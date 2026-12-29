@@ -291,3 +291,54 @@ To exercise public planning locally run
 disposable mount namespace the fixture adapter validates the exact anonymous
 curl operation and forwards it to a loopback TLS registry. This does not
 test resolution or TLS identity of the public registry.
+
+## Lazy per-job credentials
+
+The trusted controller can call `isolation::scoped::preflight` with one
+validated job and administrator bindings. Each binding pairs an opaque
+secret-store handle with an exact repository, workspace, manager, datasource,
+package, endpoint and monotonic deadline. Keep the handle and all grant
+data in the broker. A repository rule never chooses a credential or endpoint.
+
+Preflight compares every route to the job and rejects extra, duplicate
+or missing bindings before resolving any handles. Repeated references to
+one package within one job require one binding. Never preflight a combined
+set of npm and Bundler permissions. Consume each approved read with
+`Approved::issue` and a resolver returning a zeroizing bearer buffer.
+Scope and expiry are checked again before resolution and expiry is checked
+after resolution. An error must discard the group. The lease cannot be
+renewed by slow credential retrieval.
+
+Use `isolation::channel::bind` for delivery. The worker receives only its
+endpoint of the unnamed socket. A caller using the older eager API must
+already have protected the secret before the gateway sees it. The lazy
+interface does not authenticate the administrator or deploy a secret store.
+
+## Offline paired process probe
+
+Use an ephemeral Linux x86-64 CI account with rootless Podman, delegated
+cgroup v2, Rust and mold. Build the release CLI first. The image script
+uses `ldd` on that executable and its own fixture. Supply only a trusted
+build. Keep this scratch image local to the test.
+
+```sh
+RENOVO_PAIRED_IMAGE=$(bash scripts/paired_oci.sh target/release/renovo)
+export RENOVO_PAIRED_IMAGE
+cargo test --locked --test paired_oci -- --ignored
+```
+
+The production sandbox runs a fixed PID 1 probe as an unprivileged user
+with networking disabled. Both the probe and a test-only transport adapter
+check for a single loopback interface and no non-loopback IPv4 or IPv6
+routes. A mismatched workspace must fail before invoking the adapter.
+For the admitted job it checks that the real supervisor retains a synthetic
+environment marker while the broker, reader and transport have empty
+environments. The adapter accepts a synthetic authorization header only on
+stdin and returns metadata containing that marker in a discarded field.
+The supervisor must emit just the normalized version. The production
+sandbox keeps stdout and stderr private.
+
+This checks the three processes **inside one container**. It does not
+separate them into different OS users or test TLS. The adapter replaces
+curl inside this image and never opens a network connection. The separate
+TLS replay above exercises the genuine transport.

@@ -294,7 +294,7 @@ fn inspectors_and_planners_agree_on_canonical_fixed_zone_names() {
         "Etc/GMT+",
         "Etc/GMT+5:30",
         "GMT-5",
-        "Asia/Tokyo",
+        "Asia/tokyo",
         "Etc/GMT-0 ",
     ] {
         for cfg in [
@@ -305,4 +305,94 @@ fn inspectors_and_planners_agree_on_canonical_fixed_zone_names() {
             assert!(example(&cfg, Some(&clock(0))).is_err());
         }
     }
+}
+
+#[test]
+fn regional_calendar_handles_skipped_and_repeated_hours() -> Result<(), String> {
+    let open = |window: &str, now| {
+        let cfg = format!("{{timezone:'America/New_York',schedule:'{window}'}}");
+        example(&cfg, Some(&clock(now))).map(|(groups, _)| !groups.is_empty())
+    };
+    // 01:59:59 EST advances to 03:00:00 EDT. There is no local 02:00.
+    let spring = 1_710_054_000;
+    assert!(open("* 1 * * SUN", spring - 1)?);
+    assert!(open("* 3 * * SUN", spring)?);
+    for now in [spring - 1, spring, spring + 3599] {
+        assert!(!open("* 2 * * SUN", now)?);
+    }
+    // 01:59:59 EDT falls back to 01:00:00 EST. Both instants are valid.
+    let fall = 1_730_613_600;
+    for now in [fall - 3600, fall - 1, fall, fall + 3599] {
+        assert!(open("after 1am and before 2am on sunday", now)?);
+    }
+    assert!(!open("* 1 * * SUN", fall + 3600)?);
+    // One real second passes even when the clock rolls back by an hour.
+    let config = "{extends:[':timezone(America/New_York)'],schedule:'* 1 * * SUN',minimumReleaseAge:'1 hour'}";
+    let mut ctx = clock(fall - 1);
+    for timestamp in ctx.published.values_mut().flat_map(|m| m.values_mut()) {
+        *timestamp = fall - 3600;
+    }
+    assert!(example(config, Some(&ctx))?.0.is_empty());
+    ctx.now = fall;
+    assert_eq!(example(config, Some(&ctx))?.0.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn regional_names_are_locked_and_out_of_range_instants_do_not_fall_back() -> Result<(), String> {
+    use renovo::planner::inspect::{Report, inspect};
+    assert_eq!(tzdb_data::VERSION, "2026f");
+    let mut count = 0;
+    for name in tzdb_data::TZ_NAMES {
+        if !matches!(
+            name.split('/').next(),
+            Some(
+                "Africa"
+                    | "America"
+                    | "Antarctica"
+                    | "Arctic"
+                    | "Asia"
+                    | "Atlantic"
+                    | "Australia"
+                    | "Europe"
+                    | "Indian"
+                    | "Pacific"
+            )
+        ) {
+            continue;
+        }
+        let cfg = format!("{{timezone:'{name}',schedule:'* * * * *'}}");
+        assert_eq!(inspect(&cfg), Report::default(), "{name}");
+        for now in [0, 4_102_444_799] {
+            assert_eq!(example(&cfg, Some(&clock(now)))?.0.len(), 1, "{name}");
+        }
+        count += 1;
+    }
+    assert_eq!(count, 489);
+    let cfg = "{timezone:'Asia/Tokyo', schedule:'* * * * *'}";
+    for now in [4_102_444_800, u64::MAX] {
+        assert!(example(cfg, Some(&clock(now))).is_err());
+    }
+    for name in [
+        "US/Eastern",
+        "Europe/Bogus",
+        "america/New_York",
+        "Asia/../UTC",
+        "localtime",
+        "Asia/Tokyo ",
+    ] {
+        assert!(example(&format!("{{timezone:'{name}'}}"), Some(&clock(0))).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn fractional_offsets_can_cross_midnight_between_utc_hours() -> Result<(), String> {
+    // Midnight in Nepal is 18:15 UTC on the preceding day.
+    let next = 1_709_251_200 - 20700;
+    let cfg = "{extends:[':timezone(Asia/Kathmandu)'],schedule:'* 0 1 MAR FRI'}";
+    for (now, expected) in [(next - 1, 0), (next, 1), (next + 3599, 1), (next + 3600, 0)] {
+        assert_eq!(example(cfg, Some(&clock(now)))?.0.len(), expected);
+    }
+    Ok(())
 }

@@ -1,4 +1,4 @@
-//! Pure release-age and fixed-offset schedule filters. No host clock or zone database.
+//! Pure schedule and release-age filters. No host clock or host zone database.
 use serde::{Deserialize, Deserializer, de::Error};
 use std::collections::BTreeMap;
 
@@ -44,23 +44,46 @@ impl<'de> Deserialize<'de> for Age {
 }
 
 /// IANA Etc/GMT names follow the POSIX sign convention. For example,
-/// Etc/GMT+5 is five hours west of UTC. Only fixed whole-hour zones apply.
-#[derive(Clone, Copy, Default, Deserialize)]
-#[serde(try_from = "String")]
-pub(super) struct Zone(i8);
+/// Etc/GMT+5 is five hours west of UTC. Regional offsets are resolved at
+/// the trusted instant using only the locked IANA database.
+#[derive(Clone, Copy, Default)]
+pub(super) enum Zone {
+    #[default]
+    Utc,
+    Fixed(i8),
+    Region(&'static str),
+}
 
-impl TryFrom<String> for Zone {
-    type Error = &'static str;
-
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        Self::parse(&value).ok_or("unsupported timezone")
+impl<'de> Deserialize<'de> for Zone {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Self::parse(&String::deserialize(d)?)
+            .ok_or_else(|| D::Error::custom("unsupported timezone"))
     }
 }
 
 impl Zone {
     pub fn parse(value: &str) -> Option<Self> {
         if matches!(value, "UTC" | "Etc/UTC" | "Etc/GMT" | "Etc/GMT0") {
-            return Some(Self(0));
+            return Some(Self::Utc);
+        }
+        if matches!(
+            value.split_once('/')?.0,
+            "Africa"
+                | "America"
+                | "Antarctica"
+                | "Arctic"
+                | "Asia"
+                | "Atlantic"
+                | "Australia"
+                | "Europe"
+                | "Indian"
+                | "Pacific"
+        ) {
+            if !value.is_ascii() || value.len() > 64 {
+                return None;
+            }
+            let name = tzdb_data::normalize_name(value.as_bytes())?;
+            return (name == value).then_some(Self::Region(name));
         }
         let (hours, sign, limit) = if let Some(n) = value.strip_prefix("Etc/GMT+") {
             (n, -1, 12)
@@ -74,20 +97,33 @@ impl Zone {
             return None;
         }
         let n: i8 = hours.parse().ok()?;
-        (n <= limit).then_some(Self(sign * n))
+        (n <= limit).then_some(Self::Fixed(sign * n))
     }
 
-    pub fn clock(self, now: u64) -> Clock {
-        if self.0 == 0 {
-            return Clock::utc(now);
-        }
+    pub fn clock(self, now: u64) -> Result<Clock, &'static str> {
+        let offset = match self {
+            Self::Utc => return Ok(Clock::utc(now)),
+            Self::Fixed(hours) => i64::from(hours) * 3600,
+            Self::Region(name) => {
+                // No reverse conversion from potentially nonexistent or
+                // ambiguous wall times. Each instant has exactly one offset.
+                if now >= 4_102_444_800 {
+                    return Err("regional schedules require an instant before 2100");
+                }
+                let zone = tzdb_data::find_tz(name.as_bytes()).ok_or("unavailable timezone")?;
+                let local = zone
+                    .find_local_time_type(now as i64)
+                    .map_err(|_| "unavailable timezone transition")?;
+                i64::from(local.ut_offset())
+            }
+        };
         // Move into the second Gregorian cycle before shifting. Calendar
         // and weekday repeat every 400 years, including across the epoch.
         const CYCLE: u64 = 146097 * 86400;
         let local = (now % CYCLE + CYCLE)
-            .checked_add_signed(i64::from(self.0) * 3600)
-            .expect("fixed offsets are shorter than a Gregorian cycle");
-        Clock::utc(local)
+            .checked_add_signed(offset)
+            .ok_or("invalid timezone offset")?;
+        Ok(Clock::utc(local))
     }
 }
 

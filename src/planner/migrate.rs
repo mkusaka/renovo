@@ -42,6 +42,52 @@ pub fn migrate(config: &str) -> Result<String, String> {
     serde_json::to_string_pretty(&root).map_err(|_| "configuration serialization failed".into())
 }
 
+/// Opt in to the pinned Renovate release-age default in a standalone config.
+/// Validate all supported scopes before emitting anything. Explicit root
+/// values, including null, survive. This helper never runs on Git paths.
+pub fn migrate_with_renovate_age_buffer(input: &str) -> Result<String, String> {
+    let migrated = migrate(input)?;
+    let parsed = super::config::read(&[&migrated], &BTreeMap::new())?;
+    let kinds = [
+        &parsed.major,
+        &parsed.minor,
+        &parsed.patch,
+        &parsed.digest,
+        &parsed.pin_digest,
+    ];
+    let mut max_age = parsed.minimum_release_age.unwrap_or_default().0;
+    let mut max_buffer = parsed.minimum_release_age_buffer.map_or(1800, |b| b.0);
+    for (age, buffer) in kinds
+        .iter()
+        .map(|k| (k.minimum_release_age, k.minimum_release_age_buffer))
+        .chain(
+            parsed
+                .package_rules
+                .iter()
+                .map(|r| (r.minimum_release_age, r.minimum_release_age_buffer)),
+        )
+    {
+        max_age = max_age.max(age.unwrap_or_default().0);
+        max_buffer = max_buffer.max(buffer.unwrap_or_default().0);
+    }
+    // No manifests are available here. Refuse even a potentially overflowing
+    // pair of independent overrides, irrespective of their selector overlap.
+    max_age
+        .checked_add(max_buffer)
+        .ok_or("release age overflow")?;
+    let output = if max_age > 0 && parsed.minimum_release_age_buffer.is_none() {
+        let mut root = super::document::parse(&migrated)?;
+        root["minimumReleaseAgeBuffer"] = json!("30 minutes");
+        serde_json::to_string_pretty(&root).map_err(|_| "configuration serialization failed")?
+    } else {
+        migrated
+    };
+    if output.len() > 1024 * 1024 {
+        return Err("configuration exceeds budget".into());
+    }
+    Ok(output)
+}
+
 fn insert(object: &mut Object, key: &str, value: Value) -> Result<(), String> {
     if object.contains_key(key) {
         return Err(format!("conflicting option: {key}"));

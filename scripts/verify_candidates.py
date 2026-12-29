@@ -27,7 +27,7 @@ def authenticate(file, revision):
 
 
 def check(root, revision):
-    require(re.fullmatch("[0-9a-f]{40}", revision))
+    require(re.fullmatch("(?:[0-9a-f]{40}|[0-9a-f]{64})", revision) and revision.strip("0"))
     results = {}
     with TemporaryDirectory() as directory:
         # Verify the same private copy that will be inspected. No artifact code runs.

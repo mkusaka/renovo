@@ -66,3 +66,6 @@ python3 -B scripts/digest_oracle.py "$work" --binary "$binary"
 python3 -B scripts/pnpm_oracle.py --binary "$binary"
 python3 -B scripts/extra_schedule_oracle.py "$work" --binary "$binary"
 python3 -B scripts/fixed_zone_oracle.py "$work" --binary "$binary"
+python3 -B scripts/fixed_zone_oracle.py "$work" --binary "$binary" --regional
+python3 -B scripts/docker_calendar_oracle.py "$work" --binary "$binary"
+python3 -B scripts/age_migration_oracle.py "$work" --binary "$binary"

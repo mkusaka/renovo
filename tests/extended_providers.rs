@@ -827,7 +827,7 @@ fn short_tags_require_matching_precision_and_an_actual_release() -> Result<(), S
             );
         }
     }
-    for tag in ["01", "01.2", "2.01", "1.2.3.4", "latest", "v2-", "1e3"] {
+    for tag in ["1.2.3.4.5", "1..2", "latest", "v2-", "1e3"] {
         assert!(
             extract("Dockerfile", &format!("FROM node:{tag}\n"))?.is_empty(),
             "{tag}"

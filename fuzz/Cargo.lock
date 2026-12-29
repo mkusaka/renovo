@@ -534,6 +534,7 @@ dependencies = [
  "sha2",
  "tempfile",
  "toml_edit",
+ "tzdb_data",
  "url",
  "zeroize",
 ]
@@ -733,6 +734,21 @@ name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
+
+[[package]]
+name = "tz-rs"
+version = "0.7.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4fc6c929ffa10fb34f4a3c7e9a73620a83ef2e85e47f9ec3381b8289e6762f42"
+
+[[package]]
+name = "tzdb_data"
+version = "0.2.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "019648bb864b8f7e22ebe2403473626ecfebdd9c8f8af46be3879898611e1012"
+dependencies = [
+ "tz-rs",
+]
 
 [[package]]
 name = "ucd-trie"

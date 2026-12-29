@@ -21,6 +21,7 @@ jobs:
         with:
           tool: cargo-nextest
       - run: cargo fmt --all -- --check
+      - run: bash verification/retry_replay.sh
       - run: python3 -B scripts/dependency_review.py
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo nextest run --locked --workspace --all-features
@@ -61,6 +62,11 @@ jobs:
           id=$(podman image inspect localhost/renovo-probe --format '{{.Id}}')
           export RENOVO_TEST_IMAGE="sha256:${id#sha256:}"
           cargo test --locked --test oci -- --ignored
+      - name: Verify paired broker and worker in a networkless container
+        run: |
+          RENOVO_PAIRED_IMAGE=$(bash scripts/paired_oci.sh target/release/renovo)
+          export RENOVO_PAIRED_IMAGE
+          cargo test --locked --test paired_oci -- --ignored
       - name: Generate lockfiles in separate offline npm, Cargo and Bundler workers
         run: |
           image=docker.io/library/node@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f

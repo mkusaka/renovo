@@ -10,6 +10,7 @@ on:
       - 'scripts/test_abi.py'
       - 'scripts/self_host.py'
       - 'scripts/check_behavior.py'
+      - 'scripts/manifest_memory.py'
       - 'scripts/compare.py'
       - 'fixtures/preview-behavior.json'
       - 'fixtures/oracle/**'
@@ -63,6 +64,12 @@ jobs:
           export RUSTFLAGS="$RUSTFLAGS --remap-path-prefix=$PWD=. --remap-path-prefix=$HOME=builder --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo --remap-path-prefix=$sysroot=rust-sysroot"
           cargo build --locked --release
           python3 -B scripts/package.py
+          cargo build --frozen --release --target-dir target/rebuild
+          cmp -s target/release/renovo target/rebuild/release/renovo
+          python3 -B scripts/package.py --binary target/rebuild/release/renovo --out target/rebuilt-package
+          cmp -s target/dist/renovo.tar.gz target/rebuilt-package/renovo.tar.gz
+          cmp -s target/dist/SHA256SUMS target/rebuilt-package/SHA256SUMS
+          echo 'Confirmed identical offline rebuild and archive'
           python3 -B scripts/verify_preview.py --arch "${{ matrix.arch }}"
           mkdir unpack
           (cd target/dist && sha256sum -c SHA256SUMS)
@@ -73,6 +80,7 @@ jobs:
           python3 -B scripts/self_host.py --binary unpack/renovo
           python3 -B scripts/check_behavior.py --binary unpack/renovo
           python3 -B scripts/scale_gate.py --binary unpack/renovo
+          python3 -B scripts/manifest_memory.py unpack/renovo target/rebuild/release/renovo --runs 3 --gate
           if grep -aFq -e "$PWD/" -e "$HOME/" unpack/renovo; then exit 1; fi
       - if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

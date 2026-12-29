@@ -75,7 +75,7 @@ missing archive must fail before the rehearsal observes any local ref.
 
 Download both artifacts into a private directory outside the trusted,
 clean checkout. Use the directory names shown above. Set REVISION to the
-independently reviewed full 40-character Git commit. Run this from the
+independently reviewed full 40- or 64-character Git commit. Run this from the
 root of that checkout with a trusted GitHub CLI on PATH.
 
 ```sh
@@ -173,3 +173,12 @@ tests establish compatibility within their measured scope.
 
 Each runner also executes the 4,096-job gate with the packaged binary.
 These checks do not sign, promote or upload an archive on push.
+
+### Clean target rebuild
+
+Before running the candidate, each native runner builds from the locked
+sources again in an empty target directory. Cargo's frozen mode disables
+dependency resolution changes and network fetches. The executable bytes,
+package archive and checksum file must match on the same host with the
+same toolchain. The second copy stays on the runner. This exercise cannot
+prove independent-builder reproducibility or supply release authorization.

@@ -361,3 +361,21 @@ Standalone Kani 0.69.0 and CBMC 6.11.0 at unwind 3 verified one harness
 with zero of 841 checks failed and 17 unreachable in 37.87 seconds of
 verification time. The composed crate SHA-256 was
 `b69a2b98305a0d967378aeb673f80a44069b8a51ba5b05d06e2c57be695e3d61`.
+
+## Full-width retry transitions
+
+The [three-step argument](retry-notes.md) covers full-width amounts within
+the blocked-retry preconditions. The scheduler proof for the fixed example
+remains available. A single solver run for arbitrary amounts is still open.
+
+```sh
+bash verification/kani.sh retry_first retry_release retry_finish
+bash verification/retry_replay.sh
+```
+
+The replay compiles all three transcripts beside the unsplit implementation
+in one disposable crate. With Ohm Rust and mold all eight tests passed.
+The boundary regression compares the same expected balance equations
+across 540 executions of the unsplit path and its constituent stages.
+It covers both release orders and capacities around 16, 32 and 63 bits,
+up to `u64::MAX - 1`. Some endpoints coincide for small capacities.

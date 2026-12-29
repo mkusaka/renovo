@@ -96,6 +96,12 @@ pub(super) fn format_pin(
 /// Parse the unprefixed numeric Docker tag and its exact compatibility suffix.
 /// The returned suffix includes the initial dash, or is empty for plain tags.
 pub fn docker_pin(raw: &str) -> Option<(Version, usize, &str)> {
+    let (pin, suffix) = image_parts(raw)?;
+    let (version, count) = numeric_pin(pin)?;
+    Some((version, count, suffix))
+}
+
+fn image_parts(raw: &str) -> Option<(&str, &str)> {
     if raw.len() > 128 {
         return None;
     }
@@ -107,6 +113,42 @@ pub fn docker_pin(raw: &str) -> Option<(Version, usize, &str)> {
     {
         return None;
     }
-    let (version, count) = numeric_pin(pin)?;
-    Some((version, count, suffix))
+    Some((pin, suffix))
+}
+
+/// The fourth number participates in ordering without becoming SemVer
+/// build metadata. Keep the actual spelling separately in the release map.
+pub(crate) struct ImageTag<'a> {
+    pub version: Version,
+    pub revision: u64,
+    pub precision: usize,
+    pub suffix: &'a str,
+}
+
+pub(crate) fn image_tag(raw: &str, extended: bool) -> Option<ImageTag<'_>> {
+    if !extended {
+        let (version, precision, suffix) = docker_pin(raw)?;
+        return Some(ImageTag {
+            version,
+            revision: 0,
+            precision,
+            suffix,
+        });
+    }
+    let (pin, suffix) = image_parts(raw)?;
+    let mut digits = [0_u64; 4];
+    let mut precision = 0;
+    for part in pin.split('.') {
+        if part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
+        }
+        *digits.get_mut(precision)? = part.parse().ok()?;
+        precision += 1;
+    }
+    Some(ImageTag {
+        version: Version::new(digits[0], digits[1], digits[2]),
+        revision: digits[3],
+        precision,
+        suffix,
+    })
 }

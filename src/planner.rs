@@ -21,8 +21,8 @@ use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 pub use time::TimeContext;
 use time::{Age, Schedule};
-pub(crate) use versioning::docker_month;
 use versioning::{Versioning, format_pin};
+pub(crate) use versioning::{docker_month, image_tag};
 pub use versioning::{docker_pin, numeric_pin};
 
 #[derive(Default, Deserialize)]
@@ -485,7 +485,9 @@ pub fn plan_with_files(
     if source_rules && sources.is_none() {
         return Err("source URL rules require explicit metadata".into());
     }
-    let clock = time.map(|t| cfg.timezone.unwrap_or_default().clock(t.now));
+    let clock = time
+        .map(|t| cfg.timezone.unwrap_or_default().clock(t.now))
+        .transpose()?;
     if cfg.enabled == Some(false) {
         return Ok((Vec::new(), Vec::new()));
     }
@@ -553,6 +555,12 @@ pub fn plan_with_files(
         }
         let docker =
             !calendar && (dep.datasource == "docker" || matches!(mode, Versioning::Docker));
+        // Padded YYYY.MM sources require explicit calendar policy. A regular
+        // numeric Docker selector has no notion of missing calendar months.
+        let extended = dep.datasource == "docker"
+            && matches!(mode, Versioning::Docker)
+            && !(docker_month(raw).is_some() && docker_pin(raw).is_none());
+        let mut revision = 0;
         // Hosted actions runners use provider-defined calendar labels, including
         // the leading zero in Ubuntu release months. Never pad a registry tag.
         let runner = dep.manager == "github-actions" && dep.datasource == "github-runners";
@@ -574,12 +582,13 @@ pub fn plan_with_files(
                 "",
             )
         } else if docker {
-            match docker_pin(raw) {
-                Some((version, n, suffix))
+            match image_tag(raw, extended) {
+                Some(tag)
                     if dep.current.len() <= 128
-                        && (n == 3 || !matches!(mode, Versioning::Semver)) =>
+                        && (tag.precision == 3 || !matches!(mode, Versioning::Semver)) =>
                 {
-                    (Some((version, n)), suffix)
+                    revision = tag.revision;
+                    (Some((tag.version, tag.precision)), tag.suffix)
                 }
                 _ => (None, ""),
             }
@@ -615,6 +624,16 @@ pub fn plan_with_files(
         if !policies.iter().any(|p| p.enabled) {
             continue;
         }
+        if matches!(current, Some((_, 4)))
+            && (policies.iter().any(|p| p.allowed.is_some())
+                || cfg.package_rules.iter().any(|r| {
+                    r.match_current_version.is_some()
+                        && r.accepts_type(dep_type)
+                        && r.targets(dep, source)
+                }))
+        {
+            return Err("four-part Docker tags cannot use SemVer constraints".into());
+        }
         // Config validation forbids update-type selectors on rangeStrategy.
         // The effective strategy is therefore identical across all kinds.
         let projection = policies[0]
@@ -649,7 +668,7 @@ pub fn plan_with_files(
             policies[1].key(dep, KINDS[1])?,
             policies[2].key(dep, KINDS[2])?,
         ];
-        let mut best = BTreeMap::<(&GroupKey, Series), (Version, usize)>::new();
+        let mut best = BTreeMap::<(&GroupKey, Series), (Version, usize, u64, &str)>::new();
         let cache_key = (identity.as_str(), current.major, current.minor);
         let mut full = versions.as_slice();
         let mut reduced = &[][..];
@@ -669,6 +688,7 @@ pub fn plan_with_files(
                 .as_slice();
         }
         for raw in full.iter().chain(reduced.iter().flatten().copied()) {
+            let mut candidate_revision = 0;
             let candidate = if ruby_range {
                 numeric_pin(raw).map(|(v, _)| v)
             } else if cargo_requirement {
@@ -685,8 +705,12 @@ pub fn plan_with_files(
                 if raw.len() > 128 || raw.starts_with('v') != (prefix == "v") {
                     continue;
                 }
-                docker_pin(raw.strip_prefix('v').unwrap_or(raw))
-                    .and_then(|(v, n, s)| (s == flavor && n == *precision).then_some(v))
+                let tag = image_tag(raw.strip_prefix('v').unwrap_or(raw), extended);
+                tag.filter(|tag| tag.suffix == flavor && tag.precision == *precision)
+                    .map(|tag| {
+                        candidate_revision = tag.revision;
+                        tag.version
+                    })
             } else {
                 mode.candidate(raw, prefix, *precision)
             };
@@ -696,7 +720,10 @@ pub fn plan_with_files(
             if projection.is_some_and(|range| !range.changes(raw, current, &next)) {
                 continue;
             }
-            if !next.cmp_precedence(current).is_gt()
+            if !next
+                .cmp_precedence(current)
+                .then(candidate_revision.cmp(&revision))
+                .is_gt()
                 || (matches!(dep.manager.as_str(), "gomod" | "ocb")
                     && next.major != current.major
                     && next.major >= 2)
@@ -728,11 +755,14 @@ pub fn plan_with_files(
                 }
             }
             let key = (&keys[index], policy.series(KINDS[index], &next));
-            if best.get(&key).is_none_or(|(v, _)| next > *v) {
-                best.insert(key, (next, policy.minimum));
+            let observed = if extended { raw.as_str() } else { "" };
+            if best.get(&key).is_none_or(|(v, _, rev, tag)| {
+                (&next, candidate_revision, observed) > (v, *rev, *tag)
+            }) {
+                best.insert(key, (next, policy.minimum, candidate_revision, observed));
             }
         }
-        for ((base, series), (next, minimum)) in best {
+        for ((base, series), (next, minimum, _, observed)) in best {
             let name = (base.to_owned(), series);
             let (size, updates) = groups.entry(name).or_default();
             *size = (*size).max(minimum);
@@ -750,6 +780,8 @@ pub fn plan_with_files(
                     crate::providers::runner_label(&dep.name, &next)
                 } else if calendar {
                     format!("{}.{:02}", next.major, next.minor)
+                } else if extended {
+                    observed.to_owned()
                 } else {
                     format_pin(prefix, &next, *precision, flavor)
                 },

@@ -119,6 +119,9 @@ fn run() -> Result<(), String> {
         }
         return supervised(mode, std::path::Path::new(&args[1]));
     }
+    if command == Some("review-docker-digest") && args.len() == 1 {
+        return output(&providers::docker_digest::read_review(io::stdin().lock())?);
+    }
     if command == Some("review-digest") && args.len() == 1 {
         return output(&planner::digest::read_review(io::stdin().lock())?);
     }
@@ -318,7 +321,9 @@ fn run() -> Result<(), String> {
             &serde_json::json!({"files":files,"revision":revision,"config":config,"releases":{}}),
         );
     }
-    if !(cfg!(unix) && command == Some("check-provider") && args.len() == 2)
+    let age_buffer =
+        command == Some("migrate") && args.len() == 2 && args[1] == "--renovate-age-buffer";
+    if !(age_buffer || cfg!(unix) && command == Some("check-provider") && args.len() == 2)
         && !matches!(
             (command, args.len()),
             (
@@ -357,7 +362,7 @@ fn run() -> Result<(), String> {
         )
     {
         return Err(
-            "usage: renovo (plan | plan-public | extract | provider | check-provider EXECUTABLE | artifacts | artifact-stats | tracked-artifacts DIRECTORY | sandbox-status DIRECTORY | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | review-digest | inspect-config | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | lookup-paired | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | releases-for DATASOURCE PACKAGE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-homebrew-platforms GROUP BASE_SHA | branch-homebrew-platforms GROUP BASE_SHA | verify-pnpm GROUP BASE_SHA | branch-pnpm GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | plan-public | extract | provider | check-provider EXECUTABLE | artifacts | artifact-stats | tracked-artifacts DIRECTORY | sandbox-status DIRECTORY | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | review-digest | review-docker-digest | inspect-config | migrate [--renovate-age-buffer] | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | lookup-paired | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | releases-for DATASOURCE PACKAGE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-homebrew-platforms GROUP BASE_SHA | branch-homebrew-platforms GROUP BASE_SHA | verify-pnpm GROUP BASE_SHA | branch-pnpm GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }
@@ -475,7 +480,12 @@ fn run() -> Result<(), String> {
         }
         Some("migrate") => {
             let config = std::str::from_utf8(&data).map_err(|_| "invalid configuration")?;
-            let migrated = planner::migrate::migrate(config).map_err(|_| "migration failed")?;
+            let migrated = if age_buffer {
+                planner::migrate::migrate_with_renovate_age_buffer(config)
+            } else {
+                planner::migrate::migrate(config)
+            }
+            .map_err(|_| "migration failed")?;
             return std::io::Write::write_all(&mut io::stdout().lock(), migrated.as_bytes())
                 .map_err(|_| "output failed".into());
         }

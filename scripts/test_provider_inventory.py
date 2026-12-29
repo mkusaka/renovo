@@ -32,9 +32,12 @@ class InventoryTest(unittest.TestCase):
         route_table = (inventory.ROOT / "src" / "isolation" / "lookup.rs").read_text(encoding="utf-8")
         routes = set(re.findall(r'\("([^"]+)", "([^"]+)"\)', route_table))
         fixtures = inventory.fixture_ids(inventory.ROOT)
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if not line.startswith("| ") or line.startswith(("| ---", "| Manager |")):
-                continue
+        header = "| Manager | Manifest | Example lookup key | Coverage |"
+        doc = path.read_text(encoding="utf-8")
+        self.assertEqual(doc.count(header), 1)
+        table = doc.split(header + "\n", 1)[1].split("\n\n", 1)[0].splitlines()
+        self.assertEqual(table[0], "| --- | --- | --- | --- |")
+        for line in table[1:]:
             _, managers, _, example, _, _ = line.split("|")
             names = {name.strip() for name in managers.split(",")}
             sources = set(re.findall(r"`([a-z0-9-]+):[^`]+`", example))

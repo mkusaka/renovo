@@ -7,6 +7,7 @@ pub mod lookup;
 #[cfg(unix)]
 pub mod paired;
 pub mod public;
+pub mod scoped;
 
 use crate::{Group, Update};
 use serde::Serialize;
@@ -318,6 +319,10 @@ impl RegistryGateway {
         grant: RegistryGrant<'_>,
         token: Zeroizing<String>,
     ) -> Result<Self, Denied> {
+        Self::issue_with(repository, job, grant, |_| Ok(token))
+    }
+
+    fn authorize(repository: &str, job: &Job, grant: &RegistryGrant<'_>) -> Result<(), Denied> {
         if repository.trim().is_empty()
             || repository != grant.repository
             || job.workspace != grant.workspace
@@ -335,6 +340,23 @@ impl RegistryGateway {
         {
             return Err(Denied::OutsideJob);
         }
+        if grant.expires <= Instant::now() {
+            return Err(Denied::Expired);
+        }
+        approved_url(grant.endpoint)?;
+        Ok(())
+    }
+
+    /// Resolve one credential on the broker side after checking the full
+    /// scope. Secret resolution is part of the existing lease, not a renewal.
+    pub fn issue_with(
+        repository: &str,
+        job: &Job,
+        grant: RegistryGrant<'_>,
+        resolve: impl FnOnce(&RegistryGrant<'_>) -> Result<Zeroizing<String>, Denied>,
+    ) -> Result<Self, Denied> {
+        Self::authorize(repository, job, &grant)?;
+        let token = resolve(&grant)?;
         if grant.expires <= Instant::now() {
             return Err(Denied::Expired);
         }
@@ -761,6 +783,8 @@ signal.alarm(15)
 class Registry(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         expected = None if self.path == '/public' else ['Bearer fixture']
+        if self.path.startswith('/scoped/'):
+            expected = ['Bearer synthetic-' + self.path.split('/')[-1]]
         if self.headers.get_all('Authorization') != expected:
             self.send_error(403)
             return
@@ -781,6 +805,10 @@ class Registry(http.server.BaseHTTPRequestHandler):
             self.send_error(403)
             return
         body = b'{"name":"demo","versions":{"1.2.3":{}},"ignored":"fixture"}'
+        if self.path == '/scoped/dockerfile':
+            body = b'{"name":"demo","tags":["1.2.3"],"ignored":"synthetic-dockerfile"}'
+        if self.path == '/scoped/bundler':
+            body = b'[{"number":"1.2.3","ignored":"synthetic-bundler"}]'
         self.send_response(200)
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
@@ -885,6 +913,70 @@ with http.server.HTTPServer(('127.0.0.1', 0), Registry) as httpd:
             gateway.proxy.transport.test_ca = Some(server.dir.path().join("cert.pem"));
             channel::exercise_child(gateway, cancel);
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "requires loopback networking, system curl, openssl and python3"]
+    fn loopback_metadata_auth_and_redirect_denial_lazy_scope() {
+        use scoped::{Binding, preflight};
+
+        let server = local_registry();
+        let mut reads = Vec::new();
+        for (manager, datasource, file) in [
+            ("npm", "npm", "web/package.json"),
+            ("dockerfile", "docker", "web/Dockerfile"),
+            ("bundler", "rubygems", "web/Gemfile"),
+        ] {
+            // Give each job the same repository, workspace and two names.
+            // Only one of the handles will be needed by this worker.
+            let mut job = gateway_tests::job();
+            job.manager = manager.into();
+            let dep = &mut job.updates[0].dep;
+            dep.manager = manager.into();
+            dep.datasource = datasource.into();
+            dep.file = file.into();
+            let mut other = job.updates[0].clone();
+            other.dep.name = "unused".into();
+            job.updates.push(other);
+            let endpoint = format!("https://127.0.0.1:{}/scoped/{manager}", server.port);
+            let unused = format!("https://127.0.0.1:{}/cancelled", server.port);
+            let bindings = vec![
+                Binding {
+                    grant: RegistryGrant {
+                        manager,
+                        datasource,
+                        package: "unused",
+                        endpoint: &unused,
+                        ..gateway_tests::grant()
+                    },
+                    handle: "unused",
+                },
+                Binding {
+                    grant: RegistryGrant {
+                        manager,
+                        datasource,
+                        endpoint: &endpoint,
+                        ..gateway_tests::grant()
+                    },
+                    handle: manager,
+                },
+            ];
+            let mut approved = preflight("owner/repo", &job, bindings).unwrap();
+            let mut gateway = approved
+                .pop()
+                .unwrap()
+                .issue(|handle| {
+                    assert_eq!(handle, manager);
+                    reads.push(handle);
+                    Ok(Zeroizing::new(format!("synthetic-{handle}")))
+                })
+                .unwrap();
+            drop(approved);
+            gateway.proxy.transport.test_ca = Some(server.dir.path().join("cert.pem"));
+            channel::exercise_child(gateway, false);
+        }
+        assert_eq!(reads, ["npm", "dockerfile", "bundler"]);
     }
 
     #[test]

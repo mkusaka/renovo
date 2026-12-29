@@ -269,6 +269,30 @@ for a one-day minimum, set both fields explicitly. Eligibility starts at
 {"minimumReleaseAge":"1 day","minimumReleaseAgeBuffer":"30 minutes","minimumReleaseAgeBehaviour":"timestamp-required"}
 ```
 
+For a standalone configuration, opt in during conversion:
+
+```sh
+renovo migrate --renovate-age-buffer < renovate.json5 > converted.json
+```
+
+This stdin-only option performs the usual legacy renames, validates the
+result against supported offline configuration, then adds the 30-minute
+root buffer if any root, update type or package rule declares a positive
+minimum age. It preserves explicit buffers, including zero and `null`.
+With `stabilityDays: 1` the first eligible second moves from 86,400 to
+88,200. A scoped five-minute override still takes effect at 86,700.
+No buffer is inserted when all ages are absent, zero or cleared.
+
+The library equivalent is `planner::migrate::migrate_with_renovate_age_buffer`.
+Unsupported presets, malformed options and potentially overflowing age
+and buffer combinations are rejected. The overflow check uses the largest
+declared age and buffer without assuming that selectors are disjoint.
+Use a separate destination and review the normalized JSON, which can
+contain private values and drops JSON5 comments. The flag leaves the
+ordinary planner, unflagged migration and repository migration commands
+unchanged. For layered deployments, pass the 30-minute buffer as the
+lowest-precedence layer instead of adding it to a shared child config.
+
 Root settings are overridden per field by `major`, `minor` or `patch`, then
 by matching package rules in order. Explicit `null` clears the corresponding
 age or buffer. Only `timestamp-required` is supported. Invalid durations,
@@ -355,8 +379,8 @@ Set the root `timezone` option or use `:timezone(Etc/GMT-9)`. The IANA
 UTC+09:00 and `Etc/GMT+5` means UTC−05:00. The accepted names are
 `UTC`, `Etc/UTC`, `Etc/GMT`, `Etc/GMT0`, `Etc/GMT+0` through
 `Etc/GMT+12` and `Etc/GMT-0` through `Etc/GMT-14`. Use unpadded integers.
-The offsets are constant year-round. Region names, daylight saving
-transitions and fractional-hour offsets are unsupported.
+These offsets are constant year-round. For daylight saving or fractional
+offsets, select a [regional name](#regional-time-zones).
 
 Only calendar evaluation shifts. The planner and digest review apply
 weekday, day of month and time windows after converting the trusted Unix
@@ -366,6 +390,37 @@ Friday, March 1 in `Etc/GMT-9`. Release age always measures elapsed seconds.
 Run `python3 -B scripts/fixed_zone_oracle.py RENOVATE_ROOT --binary target/release/renovo`
 with a prepared pinned checkout. It compares all 32 names, alternating root
 and preset forms, across six instants and 30 cron and text windows.
+
+### Regional time zones
+
+`timezone: "America/New_York"` and `extends: [":timezone(Asia/Tokyo)"]`
+use the embedded IANA database. The planner accepts 489 case-sensitive
+names and links under Africa, America, Antarctica, Arctic, Asia, Atlantic,
+Australia, Europe, Indian and Pacific. Use the exact IANA spelling, including
+underscores. Other aliases such as `US/Eastern` and abbreviations like
+`EST` are rejected. The regional clock accepts Unix seconds from 0 through
+4,102,444,799 (1970–2099 UTC). Invalid zones and out-of-range regional
+instants fail validation without falling back to UTC.
+
+The trusted instant determines the offset. No untrusted local date is
+converted into a timestamp. In New York the local 02:00 hour on March 10,
+2024 never occurs, so `* 2 * * SUN` cannot match that date. On November 3,
+2024 both occurrences of 01:30 qualify for `* 1 * * SUN`. This evaluates
+eligibility only. The supervisor still handles idempotency.
+
+`tzdb_data` 0.2.7 embeds IANA 2026f and `tz-rs` 0.7.3 resolves the offset.
+Neither needs a host zone database or the current machine's time zone.
+Time zone rules may change after a release. Update both lockfiles and
+review the [dependency inventory](../fixtures/dependency-licenses.json)
+and boundary tests when refreshing the database. Renovate uses Node's
+time zone data, which may have a different revision. The comparison here
+covers selected historical transitions and does not predict future changes.
+
+Run `python3 -B scripts/fixed_zone_oracle.py RENOVATE_ROOT --regional --binary target/release/renovo`
+to check 5,250 decisions across 16 regions and 175 pairs of zones and
+instants. The corpus includes the half-hour transition on Lord Howe
+Island and midnight in Kathmandu. Rust tests separately exercise the
+first and last supported instant in every included region.
 
 ## Group identity and manager boundaries
 
@@ -450,7 +505,8 @@ Schedule presets include `schedule:daily`, `schedule:earlyMondays`,
 `schedule:weekly`, `schedule:monthly`, `schedule:quarterly`,
 `schedule:yearly`, `schedule:officeHours`, `schedule:nonOfficeHours`,
 `schedule:weekdays` and `schedule:weekends`. The `:timezone(...)` preset
-accepts the [fixed-offset names](#fixed-offset-time-zones). Active time windows
+accepts [fixed-offset](#fixed-offset-time-zones) and
+[regional](#regional-time-zones) names. Active time windows
 require a trusted clock. An empty list or a sole `at any time` value
 removes the schedule constraint.
 
@@ -596,12 +652,14 @@ to opt into one- and two-component tags such as `20-alpine3.20` and
 ```
 
 The `loose` option for the Docker datasource follows the same precision
-and flavor constraints. Numeric components must be canonical unsigned
-decimal values. The optional dash must be followed by one or more ASCII
-letters, digits, periods, underscores or hyphens. The full tag is bounded
-to 128 bytes. Digest references, prerelease letters attached directly to
-a number, aliases such as `latest`, and four-component tags remain outside
-this parser.
+and flavor constraints and requires canonical unsigned decimal components.
+Explicit `docker` versioning on Docker images additionally supports
+[leading zeroes and four components](providers.md#docker-differential-replay).
+Use `docker-calendar` for zero-padded year and month tags.
+The optional dash must be followed by one or more ASCII letters, digits,
+periods, underscores or hyphens. The full tag is bounded to 128 bytes.
+Digest references, prerelease letters attached directly to a number and
+aliases such as `latest` remain outside this parser.
 
 ## Source URL selectors
 

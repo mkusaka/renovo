@@ -534,3 +534,84 @@ The script verifies hashes, supplies only the observed pair of tags, compares
 the CLI with its provider subprocess, checks the entire resulting file and
 expects no further updates. PRs 75, 77 and 212 reproduce 2022.08 to 2022.09,
 2022.09 to 2022.10 and 2023.03 to 2025.02. No image is pulled or run.
+
+### Docker differential replay
+
+Run `python3 -B scripts/docker_calendar_oracle.py REFERENCE --binary target/release/renovo`
+against a provisioned, pinned Renovate reference tree containing
+`renovate.tgz`. The script verifies the source archive and selected files,
+then uses the same Docker compatibility and ordering probe as the numeric
+tag checks. It runs the Renovo CLI on synthetic Dockerfiles containing the
+tag pairs. The separate history script above checks the actual workflow bytes.
+
+The 15 comparison cases at revision `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`
+are deliberately weighted toward boundaries. Nine results agree, including
+all three Circli tag pairs, December rollover, rejection of incompatible
+precision or suffix and four ordinary Docker cases. The script asserts both expected results independently
+so an unexpected change on either side fails.
+
+| Input | Pinned Docker versioning | Renovo |
+|---|---|---|
+| 2022.08 with 2022.9, tested alone | 2022.9 | Calendar requires two month digits |
+| 2022.08 with 2022.8, 2022.09 and 2022.010 | 2022.010 | Calendar selects 2022.09 |
+| 2022.08 with 2022.13 or 2023.00, tested separately | Accepts either | Calendar limits months to 01 through 12 |
+| 2022.08 with v2022.09 or 2022.09rc1, tested separately | Accepts either in the ordering probe | Calendar excludes prefixes and prereleases |
+| 1.2.3.4 or 01.02.03 | Selects the incremented final component | Docker preserves the exact observed tag |
+| 2.4 with 02.06 | 02.06 | Docker selects 02.06 |
+| 1.2.3.9-prod with 1.2.3.010-prod | 1.2.3.010-prod | Docker preserves the fourth component and exact suffix |
+
+The upstream comparison uses the versioning API alone. Full Renovate release
+policies may filter candidates before selection. The six calendar differences
+follow the explicit date contract. The ordinary Docker cases exercise
+[extended numeric selection](../tests/docker_numeric.rs). Selecting
+`versioning: "docker"` for Docker images allows up to four unsigned decimal
+components, including leading zeroes. Values must fit in a Rust `u64`.
+Only the same prefix, component count and complete dash suffix are eligible.
+Updates keep the exact registry tag. Numerically equal spellings of the
+current pin do not trigger an update. Among equally ranked new candidates
+the lexicographically greatest tag wins, independent of input order.
+The fourth component participates in ordering and changes to it alone use
+patch policy. A four-component pin with SemVer constraints is rejected.
+Use the calendar rule for a zero-padded YYYY.MM source. Neither broad
+numeric parsing nor this comparison establishes compatibility with
+arbitrary Docker tags or attached prerelease letters.
+
+## Offline Docker image digest review
+
+`renovo review-docker-digest < review.json` inspects one supervisor-prepared
+snapshot. It returns only schema 1, `occurrences`, `tag_changed` and
+`output_sha256` for the resulting Dockerfile. The
+[example requests in the tests](../tests/docker_digest.rs) use synthetic image
+metadata. This command does not fetch manifests, run containers, edit files
+or authorize a push. Normal tag editing still skips digest-pinned references.
+
+The top-level request contains exactly these fields.
+
+| Field | Meaning |
+|---|---|
+| `schema` | Integer 1 |
+| `file`, `source` | Relative path ending in `Dockerfile` or `Containerfile` and original UTF-8 text |
+| `approval` | Reviewed `file`, `source_sha256`, `image`, `current_tag`, `next_tag`, `current_digest`, `next_digest` and `occurrences` |
+| `evidence` | Independently observed `image`, `tag`, `content_digest` and `manifest` |
+
+Compute the bare lowercase `source_sha256` over the exact source bytes.
+Image digests include the `sha256:` prefix. Obtain evidence independently
+of repository input from an authenticated registry response for the exact
+target image and tag. Preserve the response body as a UTF-8 string, including
+all whitespace. The response digest and SHA-256 of that body must both match
+the approved next digest. The command checks selected descriptor fields
+on schema 2 OCI and Docker image manifests or indexes. It does not verify
+platform availability, pull layers, authenticate registry provenance or
+prove that a tag still resolves to a given digest. Keep the approval and
+registry observation under trusted supervisor control.
+
+The restricted editor requires a new digest. It permits the same literal
+tag or a higher numeric tag with matching prefix, precision and flavor.
+Each occurrence must be a simple single-line `FROM image:tag@sha256:...`
+with an optional stage alias. Other stages may use `scratch` or a previous
+alias. Registry ports, other external images, directives, comments with
+an equals sign, continuations, heredocs, platform flags and dynamic image
+references are outside the subset. The envelope is limited to 16 MiB, the
+registry body to 1 MiB and the approval to 1,024 occurrences. Only the
+[library](../src/providers/docker_digest.rs) returns the full in-memory
+preview to the caller.

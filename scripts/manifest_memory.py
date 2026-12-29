@@ -52,17 +52,28 @@ def measure(before, after, repeats):
     return {"bytes": len(data), "manifests": 192, "repeats": repeats, **json.loads(child.stdout)}
 
 
+def gate(report):
+    require(report["report_sha256"] == "4b1869e938fe918568cf46f867f48c8491946cfaa0b7f973425acceaf6d553d9")
+    require(len(report["peak_kib"]) == len(report["median_ms"]) == 2)
+    require(all(0 < rss <= 65536 for rss in report["peak_kib"]))
+    require(all(0 < wall <= 5000 for wall in report["median_ms"]))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--gate", action="store_true")
     args = parser.parse_args()
     if sys.platform != "linux" or not 1 <= args.runs <= 100:
         parser.error("requires Linux and 1 to 100 runs")
     try:
         profile = worker if args.worker else measure
-        print(json.dumps(profile(str(args.before.resolve()), str(args.after.resolve()), args.runs)))
+        report = profile(str(args.before.resolve()), str(args.after.resolve()), args.runs)
+        print(json.dumps(report))
+        if args.gate:
+            gate(report)
     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError):
         parser.exit(1, "Manifest profile failed or plans changed\n")

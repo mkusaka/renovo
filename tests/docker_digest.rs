@@ -1,0 +1,182 @@
+//! Offline, source-bound preview. No Docker daemon or live metadata is used.
+use renovo::providers::{
+    self,
+    docker_digest::{self, Approval, Evidence},
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    io::Write,
+    process::{Command, Stdio},
+};
+
+fn hash(source: &str) -> String {
+    format!("{:x}", Sha256::digest(source))
+}
+fn manifest() -> Value {
+    json!({"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json",
+    "config":{"mediaType":"application/vnd.oci.image.config.v1+json","size":256,"digest":format!("sha256:{}","c".repeat(64))},"layers":[]})
+}
+fn input(next: &str, document: Value) -> (Value, String) {
+    let old = format!("sha256:{}", "a".repeat(64));
+    let reference = format!("org/tool:1.2-alpine@{old}");
+    let body = document.to_string();
+    let digest = format!("sha256:{}", hash(&body));
+    let target = format!("org/tool:{next}@{digest}");
+    let render = |stage: &str| {
+        format!(
+            "# FROM {reference}\r\nFROM {stage} AS build\r\nRUN echo '{reference}'\r\nFROM build AS tools\r\n  from  {stage}  as final\r\n"
+        )
+    };
+    let source = render(&reference);
+    let file = "app/Dockerfile";
+    (
+        json!({"schema":1,"source":source,"file":file,
+        "approval":{"file":file,"image":"org/tool","source_sha256":hash(&source),
+         "current_tag":"1.2-alpine","next_tag":next,"current_digest":old,
+         "next_digest":digest,"occurrences":2},
+        "evidence":{"image":"org/tool","tag":next,"content_digest":digest,"manifest":body}}),
+        render(&target),
+    )
+}
+fn review(input: &Value) -> Result<docker_digest::Review, &'static str> {
+    docker_digest::read_review(input.to_string().as_bytes())
+}
+
+#[test]
+fn approved_tag_and_digest_or_digest_only_change_all_stages() {
+    let index = json!({"schemaVersion":2,"mediaType":"application/vnd.docker.distribution.manifest.list.v2+json",
+        "manifests":[{"mediaType":"application/vnd.docker.distribution.manifest.v2+json","size":200,"digest":format!("sha256:{}","b".repeat(64))}]});
+    for (tag, doc) in [("1.12-alpine", manifest()), ("1.2-alpine", index)] {
+        let (request, expected) = input(tag, doc);
+        let source = request["source"].as_str().unwrap();
+        let approved: Approval = Approval::deserialize(&request["approval"]).unwrap();
+        let evidence: Evidence = Evidence::deserialize(&request["evidence"]).unwrap();
+        let file = approved.file;
+        assert!(providers::extract(file, source).unwrap().is_empty());
+        assert_eq!(
+            docker_digest::apply(file, source, &approved, &evidence).unwrap(),
+            expected
+        );
+        assert!(docker_digest::apply(file, &expected, &approved, &evidence).is_err());
+        let result = review(&request).unwrap();
+        assert_eq!(result.output_sha256, hash(&expected));
+        assert_eq!(result.occurrences, 2);
+        assert_eq!(result.tag_changed, tag != "1.2-alpine");
+    }
+}
+
+#[test]
+fn stale_conflicting_or_ambiguous_references_fail_closed() {
+    let (base, _) = input("1.3-alpine", manifest());
+    for (key, value) in [
+        ("/file", json!("Dockerfile")),
+        ("/schema", json!(2)),
+        ("/source", json!("private-sentinel")),
+        ("/approval/occurrences", json!(1)),
+        ("/approval/occurrences", json!(3)),
+        ("/approval/source_sha256", json!("0".repeat(64))),
+        ("/approval/current_tag", json!("1.1-alpine")),
+        (
+            "/approval/current_digest",
+            json!(format!("sha256:{}", "b".repeat(64))),
+        ),
+        (
+            "/approval/next_digest",
+            json!(format!("sha256:{}", "A".repeat(64))),
+        ),
+        ("/evidence/image", json!("other/tool")),
+        ("/evidence/tag", json!("1.4-alpine")),
+        (
+            "/evidence/content_digest",
+            json!(format!("sha256:{}", "f".repeat(64))),
+        ),
+        (
+            "/evidence/manifest",
+            json!(format!(
+                "{} ",
+                base["evidence"]["manifest"].as_str().unwrap()
+            )),
+        ),
+    ] {
+        let mut altered = base.clone();
+        *altered.pointer_mut(key).unwrap() = value;
+        assert!(review(&altered).is_err(), "{key}");
+    }
+    for line in [
+        "FROM org/tool:1.2-alpine",
+        "FROM $IMAGE",
+        "FROM scratch AS build",
+        "RUN <<EOF",
+        "RUN echo \\",
+        "FROM --platform=linux/amd64 scratch",
+        "# syntax=custom/frontend",
+    ] {
+        let mut altered = base.clone();
+        let text = format!("{line}\n{}", base["source"].as_str().unwrap());
+        altered["source"] = json!(text);
+        altered["approval"]["source_sha256"] = json!(hash(&text));
+        assert!(review(&altered).is_err(), "{line}");
+    }
+    for tag in [
+        "1.3",
+        "1.3-Alpine",
+        "1.1-alpine",
+        "1.3.0-alpine",
+        "v1.3-alpine",
+        "latest",
+        "1.3-alpine\nRUN echo marker",
+    ] {
+        assert!(review(&input(tag, manifest()).0).is_err(), "{tag}");
+    }
+}
+
+#[test]
+fn digest_matching_arbitrary_bytes_is_insufficient() {
+    let mut invalid = manifest();
+    invalid["schemaVersion"] = json!(1);
+    for doc in [
+        invalid,
+        json!({}),
+        json!({"mediaType":"application/vnd.oci.image.index.v1+json","schemaVersion":2,"manifests":[]}),
+    ] {
+        assert!(review(&input("1.4-alpine", doc).0).is_err());
+    }
+}
+
+#[test]
+fn cli_returns_only_summary_or_opaque_failure() {
+    let (mut request, expected) = input("1.3-alpine", manifest());
+    for accepted in [true, false] {
+        if !accepted {
+            request["evidence"]["extra"] = json!("private-sentinel")
+        }
+        let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
+            .env_clear()
+            .arg("review-docker-digest")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(request.to_string().as_bytes())
+            .unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert_eq!(out.status.success(), accepted);
+        if accepted {
+            assert_eq!(
+                serde_json::from_slice::<Value>(&out.stdout).unwrap(),
+                json!({"schema":1,"tag_changed":true,"occurrences":2,"output_sha256":hash(&expected)})
+            );
+            assert!(out.stderr.is_empty());
+        } else {
+            assert!(out.stdout.is_empty());
+            assert_eq!(out.stderr, b"renovo: invalid Docker digest review\n");
+        }
+    }
+}

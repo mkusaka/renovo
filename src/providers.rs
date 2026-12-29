@@ -1,7 +1,7 @@
 //! Offline providers. Only literal versions can produce edits.
 use crate::{
     Dependency, Update,
-    planner::{docker_month, docker_pin, numeric_pin},
+    planner::{docker_month, docker_pin, image_tag, numeric_pin},
 };
 use regex::Regex;
 use semver::Version;
@@ -14,6 +14,7 @@ mod catalog;
 pub mod copier;
 mod deployment;
 pub mod digest;
+pub mod docker_digest;
 mod dockerfile;
 mod dotnet;
 pub mod hermit;
@@ -611,9 +612,7 @@ fn runtime_pin(value: &str) -> bool {
 /// A suffix can select an incompatible operating system or libc. Never
 /// interpret image flavors as SemVer prereleases or drop them implicitly.
 fn image_pin(value: &str) -> bool {
-    value.len() <= 128
-        && (docker_pin(value.strip_prefix('v').unwrap_or(value)).is_some()
-            || docker_month(value).is_some())
+    value.len() <= 128 && image_tag(value.strip_prefix('v').unwrap_or(value), true).is_some()
 }
 
 fn strip_prefix(value: &str) -> &str {
@@ -945,16 +944,17 @@ pub fn edit(content: &str, update: &Update) -> Result<String, String> {
             .filter(|target| *target > month)
             .ok_or("expected a newer YYYY.MM image tag")?
     } else if dep.datasource == "docker" {
-        let (_, precision, flavor) = docker_pin(current).ok_or("invalid image tag")?;
-        let (version, count, suffix) = docker_pin(next).ok_or("invalid replacement image tag")?;
-        if precision != count
-            || flavor != suffix
+        let old = image_tag(current, true).ok_or("invalid image tag")?;
+        let new = image_tag(next, true).ok_or("invalid replacement image tag")?;
+        if old.precision != new.precision
+            || old.suffix != new.suffix
             || next.len() + prefix.len() > 128
-            || precision < 3 && !update.next.starts_with(prefix)
+            || old.precision != 3 && !update.next.starts_with(prefix)
+            || (&new.version, new.revision) <= (&old.version, old.revision)
         {
-            return Err("image tag prefix, precision or flavor changed".into());
+            return Err("image tag must advance with matching prefix, precision and flavor".into());
         }
-        version
+        new.version
     } else if let Some((_, precision @ (1 | 2))) = numeric_pin(current) {
         let (version, count) = numeric_pin(next).ok_or("expected a numeric tag")?;
         if count != precision || !update.next.starts_with(prefix) {

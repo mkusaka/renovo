@@ -295,6 +295,14 @@
     "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20",
     "MIT OR Apache-2.0"
   ],
+  "tz-rs@0.7.3": [
+    "4fc6c929ffa10fb34f4a3c7e9a73620a83ef2e85e47f9ec3381b8289e6762f42",
+    "MIT OR Apache-2.0"
+  ],
+  "tzdb_data@0.2.7": [
+    "019648bb864b8f7e22ebe2403473626ecfebdd9c8f8af46be3879898611e1012",
+    "MIT-0 OR MIT OR Apache-2.0"
+  ],
   "ucd-trie@0.1.8": [
     "8f20bdbfc9915686faa18fb5bbe8b4552778505defbf9f12289beefbc44092a6",
     "MIT OR Apache-2.0"

@@ -23,6 +23,7 @@ for harness in "$@"; do
         held_admission) source_file=admission.rs ;;
         blocked_retry) source_file=retry.rs ;;
         blocked_cancellation) source_file=blocked_cancel.rs ;;
+        retry_first|retry_release|retry_finish) source_file="$harness.rs" ;;
         single_permit_restoration|permit_restoration|accepted_pair_restoration|pending_cancellation)
             source_file=kani.rs ;;
         *) echo 'Unsupported Kani harness' >&2; exit 2 ;;

@@ -269,3 +269,18 @@ following for each trusted binary and match both full digests before comparing.
 ```sh
 python3 -B scripts/public_performance.py "$SNAPSHOTS" --binary "$BINARY" --runs 10 --max-rss-kib 65536 --max-median-ms 2000
 ```
+
+## Packaged Linux planning
+
+The [candidate run](https://github.com/mkusaka/renovo/actions/runs/52530782084)
+at revision `54d380b` passed the 21 behavior hashes and the synthetic
+4,096-job grouping gate on both native runner types.
+
+| CPU | Peak child RSS in KiB | Repeated median in ms |
+| --- | ---: | ---: |
+| x86_64 | 27,800 | 24.549 |
+| aarch64 | 26,408 | 26.049 |
+
+This checks planning in a fresh process. It excludes package manager
+processes, registry latency and sandbox setup. The runners differ and the
+two wall times do not establish a relative CPU performance result.

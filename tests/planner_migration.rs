@@ -273,3 +273,134 @@ fn npm_plan_groups_runtime_and_development_at_the_age_cutoff() -> Result<()> {
     assert_eq!(missing.stderr, b"renovo: invalid or unsupported config\n");
     Ok(())
 }
+
+#[test]
+fn pinned_age_buffer_is_a_standalone_explicit_conversion() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let plain = cli(dir.path(), &["migrate"], b"{stabilityDays:1}")?;
+    assert!(plain.status.success());
+    let converted = cli(
+        dir.path(),
+        &["migrate", "--renovate-age-buffer"],
+        b"{stabilityDays:1}",
+    )?;
+    assert!(converted.status.success() && converted.stderr.is_empty());
+    let original: Value = serde_json::from_slice(&plain.stdout)?;
+    let buffered: Value = serde_json::from_slice(&converted.stdout)?;
+    assert_eq!(original, json!({"minimumReleaseAge":"1 day"}));
+    assert_eq!(
+        buffered,
+        json!({"minimumReleaseAge":"1 day","minimumReleaseAgeBuffer":"30 minutes"})
+    );
+    for (config, now, expected) in [
+        (&original, 86400, 1),
+        (&buffered, 86400, 0),
+        (&buffered, 88199, 0),
+        (&buffered, 88200, 1),
+    ] {
+        let snapshot = json!({
+            "files":{"package.json":r#"{"dependencies":{"demo":"1.0.0"}}"#},
+            "config":config.to_string(),
+            "releases":{"npm:demo":["1.0.1"]},
+            "time":{"now":now,"published":{"npm:demo":{"1.0.1":0}}}
+        });
+        let output = cli(dir.path(), &["plan"], &serde_json::to_vec(&snapshot)?)?;
+        assert!(output.status.success() && output.stderr.is_empty());
+        let plan: Value = serde_json::from_slice(&output.stdout)?;
+        assert_eq!(plan["warnings"], json!([]));
+        assert_eq!(
+            plan["groups"].as_array().ok_or("missing groups")?.len(),
+            expected
+        );
+    }
+    for invalid in [
+        "{extends:['config:best-practices'],minimumReleaseAge:'1 day'}",
+        "{minimumReleaseAge:'illegal',private_marker:true}",
+        "{minimumReleaseAgeBuffer:'-1 hour'}",
+        "{minimumReleaseAge:'18446744073709551615 seconds'}",
+        "{major:{minimumReleaseAge:'1 day'},packageRules:[{minimumReleaseAgeBuffer:'18446744073709551615 seconds'}]}",
+        "{minimumReleaseAgeBuffer:null,minimumReleaseAgeBuffer:'30 minutes'}",
+        "{minimumReleaseAgeBehaviour:'timestamp-optional'}",
+    ] {
+        let out = cli(
+            dir.path(),
+            &["migrate", "--renovate-age-buffer"],
+            invalid.as_bytes(),
+        )?;
+        assert_eq!(out.status.code(), Some(1));
+        assert!(out.stdout.is_empty());
+        assert_eq!(out.stderr, b"renovo: migration failed\n");
+    }
+    let typo = cli(dir.path(), &["migrate", "--renovate-age-buffers"], b"{}")?;
+    assert!(!typo.status.success() && typo.stdout.is_empty());
+    assert!(fs::read_dir(dir.path())?.next().is_none());
+    Ok(())
+}
+
+#[test]
+fn explicit_buffers_and_scoped_ages_follow_pinned_renovate_thresholds() -> Result<()> {
+    use renovo::{
+        planner::{TimeContext, migrate::migrate_with_renovate_age_buffer, plan_at},
+        providers,
+    };
+    use std::collections::BTreeMap;
+    // Pinned getConfig, mergeChildConfig, resolveUpdateTypeConfig and
+    // checkMinimumReleaseAge. Candidate order is major, minor, patch.
+    let deps = providers::extract("package.json", r#"{"dependencies":{"demo":"1.0.0"}}"#)?;
+    for (input, root_buffer, limits) in [
+        ("{}", None, [0u64, 0, 0]),
+        ("{stabilityDays:0}", None, [0, 0, 0]),
+        (
+            "{minimumReleaseAge:'1 day'}",
+            Some(json!("30 minutes")),
+            [88200, 88200, 88200],
+        ),
+        (
+            "{minimumReleaseAge:'1 day',minimumReleaseAgeBuffer:null}",
+            Some(Value::Null),
+            [86400, 86400, 86400],
+        ),
+        (
+            "{minimumReleaseAge:'1 day',minimumReleaseAgeBuffer:'0 seconds'}",
+            Some(json!("0 seconds")),
+            [86400, 86400, 86400],
+        ),
+        (
+            "{minimumReleaseAge:'1 day',minimumReleaseAgeBuffer:'1 hour'}",
+            Some(json!("1 hour")),
+            [90000, 90000, 90000],
+        ),
+        (
+            "{major:{minimumReleaseAge:'1 day'},minor:{minimumReleaseAge:'1 day',minimumReleaseAgeBuffer:null},packageRules:[{matchManagers:['npm'],matchUpdateTypes:['patch'],minimumReleaseAge:'7days'}]}",
+            Some(json!("30 minutes")),
+            [88200, 86400, 606600],
+        ),
+        (
+            "{minimumReleaseAge:'1 day',packageRules:[{matchUpdateTypes:['patch'],minimumReleaseAgeBuffer:null},{matchUpdateTypes:['minor'],minimumReleaseAge:null},{matchUpdateTypes:['major'],minimumReleaseAgeBuffer:'1 hour'}]}",
+            Some(json!("30 minutes")),
+            [90000, 0, 86400],
+        ),
+    ] {
+        let migrated = migrate_with_renovate_age_buffer(input)?;
+        assert_eq!(migrate_with_renovate_age_buffer(&migrated)?, migrated);
+        let doc: Value = serde_json::from_str(&migrated)?;
+        assert_eq!(doc.get("minimumReleaseAgeBuffer"), root_buffer.as_ref());
+        for (version, threshold) in ["2.0.0", "1.1.0", "1.0.1"].into_iter().zip(limits) {
+            let releases = BTreeMap::from([("npm:demo".into(), vec![version.into()])]);
+            for now in [threshold.saturating_sub(1_u64), threshold] {
+                let ctx = TimeContext {
+                    now,
+                    published: BTreeMap::from([(
+                        "npm:demo".into(),
+                        BTreeMap::from([(version.into(), 0)]),
+                    )]),
+                };
+                let (groups, warnings) =
+                    plan_at(&[&migrated], &BTreeMap::new(), &deps, &releases, Some(&ctx))?;
+                assert!(warnings.is_empty());
+                assert_eq!(!groups.is_empty(), now >= threshold, "{input} {version}");
+            }
+        }
+    }
+    Ok(())
+}

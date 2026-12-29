@@ -183,7 +183,7 @@ pub fn review(
     {
         Status::Disabled
     } else if let Some(schedule) = policy.schedule
-        && !schedule.permits(Some(cfg.timezone.unwrap_or_default().clock(time.now)))?
+        && !schedule.permits(Some(cfg.timezone.unwrap_or_default().clock(time.now)?))?
     {
         Status::OutsideSchedule
     } else if age > 0 {

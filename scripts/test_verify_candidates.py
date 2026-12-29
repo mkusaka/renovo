@@ -44,6 +44,20 @@ class Pair(unittest.TestCase):
         with self.assertRaises(ValueError):
             candidate.check(self.root, self.revision)
 
+    @patch("verify_candidates.subprocess.run")
+    def test_full_sha256_revision_is_forwarded_to_both_checks(self, run):
+        for revision in ["0"*40, "0"*64, "a"*63, "f"*65, "B"*64, "1"*41]:
+            with self.assertRaises(ValueError):
+                candidate.check(self.root, revision)
+        run.assert_not_called()
+        revision = "bc"*32
+        report = candidate.check(self.root, revision)
+        self.assertEqual(report["revision"], revision)
+        self.assertEqual(run.call_count, 2)
+        for call in run.call_args_list:
+            args = call.args[0]
+            self.assertEqual(args[args.index("--source-digest") + 1], revision)
+
     @patch("verify_candidates.authenticate")
     def test_no_partial_verification(self, authenticate):
         with self.assertRaises(ValueError):

@@ -152,3 +152,21 @@ python3 -B scripts/public_performance.py "$SNAPSHOTS" --binary target/release/re
   The [matched benchmark](benchmark.md#matched-public-controls-across-two-builds)
   shows how startup overhead can mask planner memory use. The sandbox,
   broker and resolver are outside this measurement.
+
+## Historical patch checks
+
+All commands use previously staged public text under a trusted root,
+verified against repository SHA-256 inventories. They never fetch, install
+or run the selected projects. Targets are taken from observed changes.
+This measures reconstruction separately from release discovery.
+
+| Replay | Observed result |
+| --- | --- |
+| [npm](../scripts/public_history_npm.py) | Two previously merged updates of seven and five declarations. Both manifest results matched exactly. Replanning was empty. Yarn and Node changes are excluded. |
+| [GitHub Actions](../scripts/public_actions_history.py) | Two short-tag changes and two CodeQL groups with two annotated SHA changes each. Six edits across four merges matched. |
+| [Docker](../scripts/public_docker_history.py) | Three monthly CircleCI image updates matched under the explicit calendar strategy. |
+| [Grouping](../scripts/public_grouping.py) | Four root manifests combined for one controlled experiment. Nineteen updates across four jobs. Missing releases in any one job held the group. |
+
+The Actions replay uses a separately built `provider_action_history`
+example for reviewed annotations. No replay creates a branch or pull
+request in a source project.

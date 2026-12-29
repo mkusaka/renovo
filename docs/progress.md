@@ -345,3 +345,32 @@ The [read-only main observation](https://github.com/mkusaka/renovo/actions/runs/
 passed after the revision width change. It fetched the real repository,
 branch and open PR list twice and held the incomplete plan. The check
 does not exercise a populated bot ledger, remote writes or rollback.
+
+## Scoped access and release checks
+
+The credential broker can resolve a handle only after validating the job
+and the entire binding list. The lazy-path TLS test exercises npm, Bundler
+and Dockerfile channels separately. The [isolated probe](../scripts/paired_oci.sh)
+uses synthetic headers, a fixed transport adapter and the production CLI.
+It checks broker and worker delivery independently from real TLS.
+
+The [retry transition proof](../verification/retry-notes.md) checks the
+three steps separately. Their composition is reviewed manually. The
+bounded whole-sequence proof and cancellation check remain independent.
+The native package matrix now rebuilds in a second target directory.
+Real signature verification and promotion are still pending.
+
+## Native preview and timezone evidence
+
+The [native matrix](https://github.com/mkusaka/renovo/actions/runs/52530782084)
+at `54d380b` passed both 462-test suites with 17 environmental exclusions,
+the same 21 behavior hashes and both planning budgets. See the
+[measured RSS and latency](benchmark.md#packaged-linux-planning).
+The push did not invoke attestation or promotion.
+
+The next local build passed 476 cases with 19 environment-specific exclusions,
+143 Python tests and Clippy. The regional scheduling comparison matched
+5,250 decisions over 175 zone and instant combinations in 16 regions.
+This sample includes gaps and folds. It does not establish that all future
+time zone data releases agree. The pinned release-age migration comparison
+matched 69 decisions over eight profiles with no change to unflagged plans.

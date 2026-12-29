@@ -281,3 +281,24 @@ fn digest_schedule_uses_the_same_fixed_zone_as_regular_planning() -> Result<(), 
     }
     Ok(())
 }
+
+#[test]
+fn migration_buffer_applies_to_digest_only_configs_without_overwriting_pin_override()
+-> Result<(), String> {
+    let config = renovo::planner::migrate::migrate_with_renovate_age_buffer(
+        "{digest:{minimumReleaseAge:'3 days'},pinDigest:{minimumReleaseAge:'1 day',minimumReleaseAgeBuffer:'5 minutes'}}",
+    )?;
+    for (source_value, current, age) in [
+        (format!("{OLD} # {TAG}"), OLD, 261000),
+        (TAG.to_owned(), TAG, 86700),
+    ] {
+        let workflow = source(&source_value);
+        let approval = proposal(&workflow, current);
+        let before = review(&config, &workflow, &approval, TAG, META, &clock(age + 99))?;
+        let at = review(&config, &workflow, &approval, TAG, META, &clock(age + 100))?;
+        assert_eq!(before.status, Status::TooRecent);
+        assert_eq!(at.status, Status::ChecksPassed);
+        assert_eq!(at.minimum_age_seconds, age);
+    }
+    Ok(())
+}
