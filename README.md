@@ -28,3 +28,7 @@ Only a subset of Renovate rules and simple version literals are implemented. Con
 - [Upstream inventory](docs/upstream.md)
 - [Oracle comparison](docs/oracle.md)
 - [Phase status and release gates](docs/progress.md)
+- [Security evidence](docs/security.md)
+- [Benchmark method and smoke results](docs/benchmark.md)
+- [Budget verification](verification/README.md)
+- [Manifest fuzzing](fuzz/README.md)

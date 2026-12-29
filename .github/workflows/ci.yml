@@ -24,6 +24,7 @@ jobs:
       - run: cargo build --release --locked
       - run: python3 -B -m unittest discover -s scripts
       - run: target/release/renovo plan < fixtures/mixed.json
+      - run: cargo check --manifest-path fuzz/Cargo.toml --locked --bin manifest
       - name: Verify rootless sandbox with an offline image
         run: |
           sudo apt-get install -y podman busybox-static
