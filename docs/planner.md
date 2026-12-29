@@ -262,6 +262,24 @@ checks fetch a remote preset.
   `groupSlug`, `groupName` and release-age settings, merged field by field. A rule can override defaults for the matching update type.
 - Go major updates to v2 or later require an import path migration and are skipped.
 
+## Python TOML declarations
+
+For supported literal PyPI requirements, use `matchDepTypes` or
+`{{depType}}` to separate the following groups.
+
+| Manager | Supported declaration types |
+| --- | --- |
+| PEP 621 | `project.dependencies`, `project.optional-dependencies`, `dependency-groups` |
+| Poetry | `dependencies`, `dev-dependencies` |
+| Pipenv | `packages`, `dev-packages` |
+
+The scanner preserves extras, markers and equality operators while updating
+only the version span. The planner holds ambiguous matches, named Poetry
+groups, mixed Poetry and project metadata, and manager-specific source
+configuration when the role is needed. The pinned comparison verifies
+seven roles across three manifests, individual patches and replay. These
+rules grant no new access to indexes, package installers or lockfiles.
+
 ## Maven and NuGet XML declarations
 
 For literal versions in `pom.xml`, the planner derives `matchDepTypes` and

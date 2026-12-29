@@ -144,7 +144,7 @@ fn records(text: &str, mut required: BTreeSet<String>, packages: bool) -> Option
     (required.is_empty() && (!packages || !direct || integrity)).then_some(())
 }
 
-fn project(manifest: &str, lock: &str) -> Option<Preview> {
+fn project(manifest: &str, lock: &str, excluded: &BTreeSet<String>) -> Option<Preview> {
     let raw = parse(manifest).ok()?;
     let fields = raw.as_object()?;
     if [
@@ -212,7 +212,7 @@ fn project(manifest: &str, lock: &str) -> Option<Preview> {
                 if !VersionReq::parse(spec).ok()?.matches(&stable(base).ok()?) {
                     return None;
                 }
-                if edit {
+                if edit && !excluded.contains(name) {
                     manifest_edits.push((old, base));
                     spec_edits.push((spec, base));
                 }
@@ -238,11 +238,17 @@ fn project(manifest: &str, lock: &str) -> Option<Preview> {
 
 pub fn preview(input: impl Read) -> Result<Preview, &'static str> {
     let (manifest, lock) = graph::read(input).ok_or(BAD)?;
-    project(&manifest, &lock).ok_or(BAD)
+    project(&manifest, &lock, &BTreeSet::new()).ok_or(BAD)
 }
 
 /// Require an explicit policy which selects all npm development dependencies
 /// before running the same read-only graph preview.
 pub fn preview_with_policy(input: impl Read) -> Result<PolicyPreview, &'static str> {
-    super::super::graph::policy_preview(input, project).ok_or(BAD)
+    super::super::graph::policy_preview(input, project, false).ok_or(BAD)
+}
+
+/// Observe a policy-selected subset. Excluded declarations still participate
+/// in validation of the complete supported graph.
+pub fn preview_selected(input: impl Read) -> Result<PolicyPreview, &'static str> {
+    super::super::graph::policy_preview(input, project, true).ok_or(BAD)
 }

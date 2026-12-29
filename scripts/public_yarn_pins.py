@@ -55,7 +55,7 @@ async function read(file) {
 }
 const old = await read('original.lock');
 const next = await read('preview.lock');
-const expected = {...old};
+const expected = {...old}, subsetExpected = {...old};
 function documents(file) {
   return parseAllDocuments(readFileSync(process.env.HOME+'/'+file,'utf8')).map(doc=>{
     if (doc.errors.length) throw Error('Invalid YAML');
@@ -63,6 +63,8 @@ function documents(file) {
   });
 }
 const before = pnpm && documents('original.lock');
+const subsetBefore = pnpm && documents('original.lock');
+let subsetContent = manifest;
 const packageFile = 'package.json';
 let fileContent = manifest;
 let pins = 0;
@@ -94,6 +96,18 @@ for (const dep of extractPackageJson(JSON.parse(manifest),packageFile).deps) {
     delete expected[descriptor];
     expected[dep.packageName+'@'+pin] = locked;
   }
+  if (resolveRangeStrategy(exceptionRule) === 'pin') {
+    if (pnpm) {
+      subsetBefore.at(-1).importers['.'].devDependencies[descriptor].specifier = pin;
+    } else {
+      delete subsetExpected[descriptor];
+      subsetExpected[dep.packageName+'@'+pin] = locked;
+    }
+    subsetContent = updateDependency({fileContent:subsetContent,packageFile,upgrade:{
+      ...dep,updateType:'pin',isPin:true,newValue:pin,newVersion:pin
+    }});
+    if (!subsetContent) throw Error('Unapplied subset pin');
+  }
   fileContent = updateDependency({fileContent,packageFile,upgrade:{
      ...dep,updateType:'pin',isPin:true,newValue:pin,newVersion:pin
   }});
@@ -102,6 +116,10 @@ for (const dep of extractPackageJson(JSON.parse(manifest),packageFile).deps) {
 }
 if (exceptions !== 1) throw Error('Expected one conflict');
 const entries = x => JSON.stringify(Object.entries(x).sort());
+if (entries(subsetExpected) !== entries(await read('subset.lock'))) throw Error('Subset graph mismatch');
+if (pnpm && JSON.stringify(subsetBefore) !== JSON.stringify(documents('subset.lock'))) {
+  throw Error('Unexpected subset importer edits');
+}
 if (entries(expected) !== entries(next)) throw Error('Graph mismatch');
 if (pnpm && JSON.stringify(before) !== JSON.stringify(documents('preview.lock'))) {
   throw Error('Unexpected pnpm edits');
@@ -117,7 +135,7 @@ if (!pnpm) {
     }
   }
 }
-console.log(JSON.stringify({pins,fileContent,selectors:Object.keys(expected).length}));
+console.log(JSON.stringify({pins,fileContent,subsetContent,selectors:Object.keys(expected).length}));
 """
 
 
@@ -166,11 +184,11 @@ def compare(root, binary, corpus, *, pnpm=False, mixed=False):
            if mixed else files["renovate.json5"])
     manifest, lock = files["package.json"], files["pnpm-lock.yaml" if pnpm else "yarn.lock"]
 
-    def preview(body, graph, config=None):
+    def preview(body, graph, config=None, *, selected=False):
         envelope = dict(schema=1, manifest=body, lock=graph)
         args = [binary, command]
         if config is not None:
-            args.append("--policy")
+            args.append("--selected" if selected else "--policy")
             envelope["config"] = config
         data = json.dumps(envelope).encode()
         proc = subprocess.run(args, input=data, env={},
@@ -184,7 +202,8 @@ def compare(root, binary, corpus, *, pnpm=False, mixed=False):
     # Synthetic override probes use the actual declaration names and versions.
     scoped = {"extends": ["config:best-practices"], "npm": {"rangeStrategy": "replace"},
               "packageRules": [{"matchDepTypes": ["dependencies"], "rangeStrategy": "bump"}]}
-    dev_name = sorted(load(manifest)["devDependencies"])[0]
+    dev_name = sorted(name for name, requirement in load(manifest)["devDependencies"].items()
+                      if requirement.startswith(("^", "~")))[0]
     conflict = dict(scoped, packageRules=[{"matchDepTypes": ["devDependencies"],
                                            "matchDepNames": [dev_name], "rangeStrategy": "bump"}])
     try:
@@ -193,6 +212,11 @@ def compare(root, binary, corpus, *, pnpm=False, mixed=False):
         require(error.returncode > 0 and not error.stdout)
     else:
         raise ValueError("expected a policy conflict")
+    subset = preview(manifest, lock, json.dumps(conflict), selected=True)
+    require(subset["pins"] == pins - 1 and subset["excluded_declarations"] == 1)
+    require(not subset["full_config_supported"] and subset["policy_source"] == "best_practices")
+    require(preview(subset["manifest"], subset["lock"], json.dumps(conflict), selected=True) ==
+            dict(subset, pins=0))
     for policy, expected in [(raw, source), ('{"extends":[":pinDevDependencies"]}', "pin_dev_dependencies"),
                              (json.dumps(scoped), "best_practices")]:
         gated = preview(manifest, lock, policy)
@@ -208,7 +232,8 @@ def compare(root, binary, corpus, *, pnpm=False, mixed=False):
     with tempfile.TemporaryDirectory() as scratch:
         if not pnpm:
             shared_cases(preview, scratch)
-        for name, text in (("original.lock", lock), ("preview.lock", result["lock"])):
+        for name, text in (("original.lock", lock), ("preview.lock", result["lock"]),
+                           ("subset.lock", subset["lock"])):
             (Path(scratch) / name).write_bytes(text.encode())
         payload = json.dumps(dict(raw=raw, manifest=manifest, pnpm=pnpm, scoped=scoped, conflict=conflict)).encode()
         proc = subprocess.run(
@@ -218,9 +243,10 @@ def compare(root, binary, corpus, *, pnpm=False, mixed=False):
             check=True, timeout=300, capture_output=True)
         reference = load(proc.stdout)
     require(reference["fileContent"] == result["manifest"])
+    require(reference["subsetContent"] == subset["manifest"])
     require(reference["pins"] == result["pins"] and reference["selectors"] == selectors)
     return dict(revision=REVISION, pins=result["pins"], selectors=reference["selectors"],
-                manifest_match=True, repeat_pins=0, policy_checks=3, rejected_policies=1, synthetic_sharing_cases=0 if pnpm else 3)
+                manifest_match=True, subset_pins=subset["pins"], repeat_pins=0, policy_checks=3, rejected_policies=1, synthetic_sharing_cases=0 if pnpm else 3)
 
 
 if __name__ == "__main__":

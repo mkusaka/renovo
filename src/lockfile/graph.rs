@@ -103,22 +103,35 @@ pub struct PolicyPreview {
     pub preview: Preview,
     pub policy_source: crate::planner::operations::ranges::DevPinSource,
     pub full_config_supported: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub excluded_declarations: Option<usize>,
 }
+
+type Projection = fn(&str, &str, &std::collections::BTreeSet<String>) -> Option<Preview>;
 
 pub(super) fn policy_preview(
     input: impl Read,
-    project: fn(&str, &str) -> Option<Preview>,
+    project: Projection,
+    selected: bool,
 ) -> Option<PolicyPreview> {
     let req: PolicyRequest = envelope(input)?;
     if req.schema != 1 {
         return None;
     }
-    let policy_source =
-        crate::planner::operations::ranges::dev_pin_source(&req.config, &req.manifest)?;
-    let preview = project(&req.manifest, &req.lock)?;
+    let mut excluded = std::collections::BTreeSet::new();
+    let policy_source = crate::planner::operations::ranges::dev_pin_source(
+        &req.config,
+        &req.manifest,
+        &mut excluded,
+    )?;
+    if !selected && !excluded.is_empty() {
+        return None;
+    }
+    let preview = project(&req.manifest, &req.lock, &excluded)?;
     Some(PolicyPreview {
         preview,
         policy_source,
         full_config_supported: false,
+        excluded_declarations: selected.then_some(excluded.len()),
     })
 }

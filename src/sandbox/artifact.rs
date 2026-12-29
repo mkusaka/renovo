@@ -2,6 +2,8 @@
 use super::{Cancellation, Limits, SandboxError, spec, supervisor};
 use crate::{isolation::Job, providers};
 
+#[cfg(all(test, target_os = "linux"))]
+mod bridge;
 mod memory;
 pub use memory::{WorkerMemory, generate_artifact_memory};
 

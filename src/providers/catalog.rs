@@ -2,14 +2,14 @@
 use super::{Hit, hit, strip_prefix};
 use regex::Regex;
 use semver::Version;
-use std::sync::LazyLock;
+use std::{ops::Range, sync::LazyLock};
 use toml_edit::{ImDocument, Item, Table};
 
 static REQUIREMENT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)(?:\[[A-Za-z0-9_, .-]+\])?\s*==\s*([0-9]+\.[0-9]+\.[0-9]+)\s*(?:;.*)?$").expect("PEP 508 pin")
 });
 
-fn pep(file: &str, content: &str, item: &Item, hits: &mut Vec<Hit>) {
+fn pep(content: &str, item: &Item, mut visit: impl FnMut(&str, Range<usize>)) {
     let Some(requirements) = item.as_array() else {
         return;
     };
@@ -31,17 +31,16 @@ fn pep(file: &str, content: &str, item: &Item, hits: &mut Vec<Hit>) {
             continue;
         }
         let base = span.start + 1;
-        hits.push(hit(
-            file,
-            content,
-            ("pep621", "pypi"),
-            &caps[1],
-            base + version.start()..base + version.end(),
-        ));
+        visit(&caps[1], base + version.start()..base + version.end());
     }
 }
 
-fn requirement_tables(file: &str, content: &str, table: &Item, manager: &str, hits: &mut Vec<Hit>) {
+fn requirement_tables(
+    content: &str,
+    table: &Item,
+    manager: &str,
+    mut visit: impl FnMut(&str, Range<usize>),
+) {
     let Some(table) = table.as_table_like() else {
         return;
     };
@@ -77,58 +76,108 @@ fn requirement_tables(file: &str, content: &str, table: &Item, manager: &str, hi
         }
         if Version::parse(strip_prefix(pin)).is_ok() {
             let end = span.end - 1;
-            hits.push(hit(
-                file,
-                content,
-                (manager, "pypi"),
-                name,
-                end - pin.len()..end,
-            ));
+            visit(name, end - pin.len()..end);
         }
     }
 }
 
-fn python(file: &str, content: &str, root: &Table, hits: &mut Vec<Hit>) {
+fn python(
+    file: &str,
+    content: &str,
+    root: &Table,
+    mut visit: impl FnMut(&'static str, Option<&'static str>, &str, Range<usize>),
+) {
     if file.rsplit('/').next() == Some("Pipfile") {
         for section in ["packages", "dev-packages"] {
             if let Some(item) = root.get(section) {
-                requirement_tables(file, content, item, "pipenv", hits);
+                requirement_tables(content, item, "pipenv", |name, span| {
+                    visit("pipenv", Some(section), name, span)
+                });
             }
         }
         return;
     }
     if let Some(project) = root.get("project") {
         if let Some(deps) = project.get("dependencies") {
-            pep(file, content, deps, hits);
+            pep(content, deps, |name, span| {
+                visit("pep621", Some("project.dependencies"), name, span)
+            });
         }
         if let Some(groups) = project
             .get("optional-dependencies")
             .and_then(Item::as_table_like)
         {
             for (_, deps) in groups.iter() {
-                pep(file, content, deps, hits);
+                pep(content, deps, |name, span| {
+                    visit("pep621", Some("project.optional-dependencies"), name, span)
+                });
             }
         }
     }
     if let Some(groups) = root.get("dependency-groups").and_then(Item::as_table_like) {
         for (_, deps) in groups.iter() {
-            pep(file, content, deps, hits);
+            pep(content, deps, |name, span| {
+                visit("pep621", Some("dependency-groups"), name, span)
+            });
         }
     }
     if let Some(poetry) = root.get("tool").and_then(|tool| tool.get("poetry")) {
         for section in ["dependencies", "dev-dependencies"] {
             if let Some(deps) = poetry.get(section) {
-                requirement_tables(file, content, deps, "poetry", hits);
+                requirement_tables(content, deps, "poetry", |name, span| {
+                    visit("poetry", Some(section), name, span)
+                });
             }
         }
         if let Some(groups) = poetry.get("group").and_then(Item::as_table_like) {
             for (_, group) in groups.iter() {
                 if let Some(deps) = group.get("dependencies") {
-                    requirement_tables(file, content, deps, "poetry", hits);
+                    requirement_tables(content, deps, "poetry", |name, span| {
+                        visit("poetry", None, name, span)
+                    });
                 }
             }
         }
     }
+}
+
+pub(super) fn python_declarations<'a>(
+    dep: &crate::Dependency,
+    content: &'a str,
+) -> Result<Vec<super::declaration_index::Occurrence<'a>>, String> {
+    let doc = ImDocument::parse(content).map_err(|_| "invalid TOML manifest")?;
+    let root = doc.as_table();
+    let tool = root.get("tool");
+    let poetry = tool.and_then(|t| t.get("poetry"));
+    let unsupported = match dep.manager.as_str() {
+        "pipenv" => root.contains_key("source"),
+        "poetry" => {
+            poetry.is_none_or(|p| p.get("source").is_some())
+                || root.contains_key("project")
+                || root.contains_key("dependency-groups")
+        }
+        "pep621" => {
+            poetry.is_some()
+                || tool.is_some_and(|t| ["uv", "pdm", "hatch"].iter().any(|k| t.get(k).is_some()))
+        }
+        _ => true,
+    };
+    if unsupported {
+        return Err("unsupported Python dependency context".into());
+    }
+    let mut items = Vec::new();
+    python(&dep.file, content, root, |_, kind, name, span| {
+        items.push(super::declaration_index::Occurrence {
+            source: "pypi",
+            name: name.to_owned(),
+            current: &content[span],
+            kind,
+            alias: None,
+            promoted: false,
+        });
+    });
+    items.sort_unstable_by(|a, b| a.key().cmp(&b.key()));
+    Ok(items)
 }
 
 fn gradle(file: &str, content: &str, root: &Table, hits: &mut Vec<Hit>) {
@@ -235,7 +284,9 @@ pub(super) fn parse(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     if file.ends_with(".versions.toml") {
         gradle(file, content, doc.as_table(), &mut hits);
     } else {
-        python(file, content, doc.as_table(), &mut hits);
+        python(file, content, doc.as_table(), |manager, _, name, span| {
+            hits.push(hit(file, content, (manager, "pypi"), name, span))
+        });
     }
     Ok(hits)
 }
@@ -353,12 +404,15 @@ pub(super) fn script(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     let doc = ImDocument::parse(block.as_str()).map_err(|_| "invalid script TOML")?;
     let mut hits = Vec::new();
     if let Some(item) = doc.as_table().get("dependencies") {
-        pep(file, &block, item, &mut hits);
-        for item in &mut hits {
-            item.dep.manager = "pep723".into();
-            item.span.start += base;
-            item.span.end += base;
-        }
+        pep(&block, item, |name, span| {
+            hits.push(hit(
+                file,
+                content,
+                ("pep723", "pypi"),
+                name,
+                span.start + base..span.end + base,
+            ));
+        });
     }
     Ok(hits)
 }

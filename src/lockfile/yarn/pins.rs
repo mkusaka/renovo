@@ -17,14 +17,16 @@ struct Manifest<'a> {
     dev: BTreeMap<&'a str, &'a str>,
 }
 
-fn project(manifest: &str, lock: &str) -> Option<Preview> {
+fn project(manifest: &str, lock: &str, excluded: &BTreeSet<String>) -> Option<Preview> {
     let mut expected = verify(manifest, lock).ok()?;
     let Manifest { dev } = serde_json::from_str(manifest).ok()?;
     let mut pending = BTreeMap::new();
     for (name, spec) in dev {
         if version(spec).is_none() {
             version(spec.strip_prefix(['^', '~'])?)?;
-            pending.insert(name, spec);
+            if !excluded.contains(name) {
+                pending.insert(name, spec);
+            }
         }
     }
     let pins = pending.len();
@@ -124,11 +126,17 @@ fn project(manifest: &str, lock: &str) -> Option<Preview> {
 /// is a preview only and cannot be submitted as a verified publication.
 pub fn preview(input: impl Read) -> Result<Preview, &'static str> {
     let (manifest, lock) = super::super::graph::read(input).ok_or(BAD)?;
-    project(&manifest, &lock).ok_or(BAD)
+    project(&manifest, &lock, &BTreeSet::new()).ok_or(BAD)
 }
 
 /// Require an explicit policy which selects all npm development dependencies
 /// before running the same read-only graph preview.
 pub fn preview_with_policy(input: impl Read) -> Result<PolicyPreview, &'static str> {
-    super::super::graph::policy_preview(input, project).ok_or(BAD)
+    super::super::graph::policy_preview(input, project, false).ok_or(BAD)
+}
+
+/// Observe a policy-selected subset. Excluded declarations still participate
+/// in validation of the complete supported graph.
+pub fn preview_selected(input: impl Read) -> Result<PolicyPreview, &'static str> {
+    super::super::graph::policy_preview(input, project, true).ok_or(BAD)
 }

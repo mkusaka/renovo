@@ -158,8 +158,7 @@ pub fn inspect(source: &str) -> Result<Report, String> {
     })
 }
 
-/// The policy path proves only that every ordinary npm development
-/// declaration has the pin strategy. It confers no right to apply a pin.
+/// Source of the observed pin policy. It confers no right to apply a pin.
 #[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DevPinSource {
@@ -227,29 +226,32 @@ fn preview_strategy(root: &Map<String, Value>) -> Option<Vec<bool>> {
     capture(root)
 }
 
-pub(crate) fn dev_pin_source(source: &str, manifest: &str) -> Option<DevPinSource> {
+pub(crate) fn dev_pin_source(
+    source: &str,
+    manifest: &str,
+    excluded: &mut std::collections::BTreeSet<String>,
+) -> Option<DevPinSource> {
     if source.len() > 1024 * 1024 {
         return None;
     }
     if let Some((review, explicit)) = checked_with(source, preview_strategy) {
         // The dev pin preset follows all manager settings. Only subsequent
-        // rules can override it. Hold the entire preview if even an already
-        // exact dev declaration is outside the approved pin policy.
+        // rules can override it. Report exceptions for already exact
+        // declarations as well as ranges. Never silently omit a rule.
         if review
             .settings
             .package_rules
             .iter()
             .any(|rule| rule.range_strategy.is_some())
         {
-            let report = manifest::evaluate(&review, &explicit, manifest).ok()?;
+            let report = manifest::evaluate(&review, &explicit, manifest, |name| {
+                excluded.insert(name.to_owned());
+            })
+            .ok()?;
             if !report
                 .counts
                 .iter()
-                .any(|row| row.dep_type == "devDependencies")
-                || report
-                    .counts
-                    .iter()
-                    .any(|row| row.dep_type == "devDependencies" && row.strategy != Strategy::Pin)
+                .any(|row| row.dep_type == "devDependencies" && row.strategy == Strategy::Pin)
             {
                 return None;
             }

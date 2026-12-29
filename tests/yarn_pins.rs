@@ -212,3 +212,41 @@ fn policy_rejects_missing_fields_conflicting_overrides_and_unrelated_rules() {
         );
     }
 }
+
+#[test]
+fn subset_preview_validates_skipped_declarations_and_preserves_their_ranges()
+-> Result<(), Box<dyn std::error::Error>> {
+    use renovo::lockfile::yarn::pins::{preview_selected, preview_with_policy};
+    let config = "{extends:['config:best-practices'],packageRules:[{matchDepNames:['extra'],rangeStrategy:'bump'}]}";
+    let request = |manifest: &str, lock: &str| {
+        json!({"schema":1,"manifest":manifest,"lock":lock,"config":config}).to_string()
+    };
+    let input = request(MANIFEST, &graph());
+    assert!(preview_with_policy(input.as_bytes()).is_err());
+    let result = preview_selected(input.as_bytes())?;
+    assert_eq!(result.excluded_declarations, Some(1));
+    assert_eq!(result.preview.pins, 1);
+    assert_eq!(
+        result.preview.manifest,
+        MANIFEST.replace(r#""@org/dev":"^1.0.0""#, r#""@org/dev":"1.2.3""#)
+    );
+    assert!(result.preview.lock.contains("~0.1.0"));
+    let repeat =
+        preview_selected(request(&result.preview.manifest, &result.preview.lock).as_bytes())?;
+    assert_eq!(repeat.preview.pins, 0);
+    assert_eq!(repeat.preview.lock, result.preview.lock);
+    let invalid = graph().replace("~0.1.0", "~0.2.0");
+    assert!(preview_selected(request(MANIFEST, &invalid).as_bytes()).is_err());
+    assert!(
+        preview_selected(
+            input
+                .replace(
+                    "matchDepNames:['extra']",
+                    "matchDepTypes:['devDependencies']"
+                )
+                .as_bytes()
+        )
+        .is_err()
+    );
+    Ok(())
+}

@@ -766,3 +766,17 @@ renews the timeout. A worker with no budget sends no bytes. The existing
 30-second ceiling and 16 MiB response cap still apply. The clock is
 checked before and after parsing. It cannot preempt the parser. The
 broker still enforces its own potentially shorter grant lifetime.
+
+### Request-time resolution for private sockets
+
+When handing a socket to a worker, call `channel::bind_scoped` on one
+preflighted package. Keep the controller's revocation handle and invoke
+`broker.serve_with(resolve)` on the broker side. The resolver takes just
+that binding's opaque handle. A closed socket, extra request bytes,
+revocation before admission or expiration before admission costs no
+credential lookup. The broker checks revocation again after resolution
+and before starting transport. Revocation cannot interrupt a secret store
+already handling a request or recall an accepted network request. Apply a
+deadline in the secret store as well. The existing `bind` API accepts a
+previously issued gateway and therefore acquires credentials earlier.
+The direct private batch collector has no worker request socket.

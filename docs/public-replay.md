@@ -423,6 +423,22 @@ development exception. Three accepted policies use the same locked
 candidate per declaration and require unchanged files on a second run.
 The fourth must fail without returning a partial preview.
 
+### Previewing a selected subset
+
+Use `--selected` instead of `--policy` with the same envelope to permit
+individual strategy exceptions. At least one development declaration
+must retain the pin strategy when a local rule overrides the strategy.
+The response adds `excluded_declarations`, including exact versions
+excluded by policy. Skipped dependencies still participate in all graph
+checks. Their requirements and importer entries are unchanged. The command
+does not apply alternative strategies or produce a publishable change.
+
+The pinned comparison tests the same synthetic exception against the three
+public snapshots in both modes. It compares the selected manifest to the
+upstream npm editor and the selector or importer changes to the original
+graph with only eligible pins applied. Repeating the preview must change
+nothing.
+
 ### Intervening branch writer
 
 On the first update group of each nonempty public case the local replay

@@ -22,6 +22,11 @@ pub struct Approved<'a, H> {
 }
 
 impl<H> Approved<'_, H> {
+    #[cfg(unix)]
+    pub(super) fn expires(&self) -> std::time::Instant {
+        self.binding.grant.expires
+    }
+
     pub fn issue(
         self,
         resolve: impl FnOnce(H) -> Result<Zeroizing<String>, Denied>,

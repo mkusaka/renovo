@@ -5,7 +5,10 @@ use std::collections::{BTreeMap, btree_map::Entry};
 pub(crate) fn supports(dep: &Dependency) -> bool {
     matches!(
         dep.manager.as_str(),
-        "cargo"
+        "pep621"
+            | "poetry"
+            | "pipenv"
+            | "cargo"
             | "github-actions"
             | "composer"
             | "deno"
@@ -62,6 +65,8 @@ impl<'a> Index<'a> {
     ) -> Result<&'static str, String> {
         let name = dep.file.rsplit('/').next();
         let supported = match (dep.manager.as_str(), dep.datasource.as_str()) {
+            ("pep621" | "poetry", "pypi") => name == Some("pyproject.toml"),
+            ("pipenv", "pypi") => name == Some("Pipfile"),
             ("maven", "maven") => name == Some("pom.xml"),
             ("nuget", "nuget") => {
                 name.is_some_and(|n| n != "packages.config" && super::xml::nuget_file(n))
@@ -90,6 +95,9 @@ impl<'a> Index<'a> {
                     .ok_or("dependency type requires the original file")?;
                 slot.insert(match dep.manager.as_str() {
                     "github-actions" => super::actions_types::scan(&dep.file, content)?,
+                    "pipenv" | "pep621" | "poetry" => {
+                        super::catalog::python_declarations(dep, content)?
+                    }
                     "nuget" | "maven" => super::xml::declarations(&dep.file, content)?,
                     "terraform" => terraform(&dep.file, content)?,
                     "dockerfile" => super::dockerfile::types::scan(content)?,

@@ -13,9 +13,9 @@ use std::time::{Duration, Instant};
 
 const REQUEST: &[u8] = b"RENOVO/1 RELEASES\n";
 
-pub struct Broker {
+pub struct Broker<G = RegistryGateway> {
     socket: UnixStream,
-    gateway: RegistryGateway,
+    gateway: G,
     revoked: Arc<AtomicBool>,
 }
 
@@ -24,6 +24,21 @@ pub struct Revocation(UnixStream, Arc<AtomicBool>);
 
 /// All three endpoints close on exec unless explicitly passed to a child.
 pub fn bind(gateway: RegistryGateway) -> Result<(Broker, Worker, Revocation), Denied> {
+    pair(gateway)
+}
+
+pub type ScopedBroker<'a, H> = Broker<super::scoped::Approved<'a, H>>;
+
+/// Bind one preflighted package without reading a token. The controller
+/// keeps the broker and revoker. Only the worker endpoint crosses the boundary.
+pub fn bind_scoped<H>(
+    grant: super::scoped::Approved<'_, H>,
+) -> Result<(ScopedBroker<'_, H>, Worker, Revocation), Denied> {
+    remaining(grant.expires())?;
+    pair(grant)
+}
+
+fn pair<G>(gateway: G) -> Result<(Broker<G>, Worker, Revocation), Denied> {
     let (broker, worker) = UnixStream::pair().map_err(|_| Denied::Transport)?;
     let revoke = broker.try_clone().map_err(|_| Denied::Transport)?;
     let revoked = Arc::new(AtomicBool::new(false));
@@ -51,15 +66,41 @@ impl Revocation {
 
 impl Broker {
     pub fn serve(self) -> Result<(), Denied> {
+        let deadline = self.gateway.proxy.expires;
+        self.respond(deadline, Ok)
+    }
+}
+
+impl<H> Broker<super::scoped::Approved<'_, H>> {
+    /// The resolver never runs for an incomplete or already revoked request.
+    /// Resolution and transport consume the same original grant deadline.
+    pub fn serve_with(
+        self,
+        resolve: impl FnOnce(H) -> Result<zeroize::Zeroizing<String>, Denied>,
+    ) -> Result<(), Denied> {
+        let deadline = self.gateway.expires();
+        self.respond(deadline, |grant| grant.issue(resolve))
+    }
+}
+
+impl<G> Broker<G> {
+    fn respond(
+        self,
+        deadline: Instant,
+        issue: impl FnOnce(G) -> Result<RegistryGateway, Denied>,
+    ) -> Result<(), Denied> {
         if self.revoked.load(Ordering::Acquire) {
             return Err(Denied::OutsideJob);
         }
-        let expires = self.gateway.proxy.expires;
-        serve(self.socket, expires, move || {
+        serve(self.socket, deadline, move || {
             if self.revoked.load(Ordering::Acquire) {
                 return Err(Denied::OutsideJob);
             }
-            self.gateway.releases()
+            let gateway = issue(self.gateway)?;
+            if self.revoked.load(Ordering::Acquire) {
+                return Err(Denied::OutsideJob);
+            }
+            gateway.releases()
         })
     }
 }
@@ -244,6 +285,61 @@ mod tests {
     use super::*;
     use std::thread;
     const WAIT: Duration = Duration::from_secs(5);
+    #[test]
+    fn scoped_channel_defers_resolution_until_request_and_eof() {
+        use crate::isolation::{gateway_tests, scoped};
+        let job = gateway_tests::job();
+        for mode in ["closed", "revoked", "extra", "failed", "during"] {
+            let binding = scoped::Binding {
+                grant: gateway_tests::grant(),
+                handle: 7,
+            };
+            let route = scoped::preflight("owner/repo", &job, vec![binding])
+                .unwrap()
+                .pop()
+                .unwrap();
+            let (broker, mut worker, revoke) = bind_scoped(route).unwrap();
+            if mode != "closed" {
+                worker.0.write_all(REQUEST).unwrap();
+            }
+            if mode == "extra" {
+                worker.0.write_all(b"x").unwrap();
+            }
+            worker.0.shutdown(Shutdown::Write).unwrap();
+            if mode == "revoked" {
+                revoke.revoke().unwrap();
+                assert_eq!(
+                    broker.serve_with(|_| panic!("unexpected read")),
+                    Err(Denied::OutsideJob)
+                );
+                continue;
+            }
+            let mut calls = 0;
+            let result = broker.serve_with(|handle| {
+                assert_eq!(handle, 7);
+                calls += 1;
+                if mode == "during" {
+                    revoke.revoke().unwrap();
+                    Ok(zeroize::Zeroizing::new("synthetic".into()))
+                } else {
+                    Err(Denied::InvalidCredential)
+                }
+            });
+            assert_eq!(calls, usize::from(matches!(mode, "failed" | "during")));
+            assert_eq!(
+                result,
+                Err(if mode == "failed" {
+                    Denied::InvalidCredential
+                } else {
+                    Denied::OutsideJob
+                })
+            );
+            let mut reply = Vec::new();
+            worker.0.read_to_end(&mut reply).unwrap();
+            assert!(reply.is_empty());
+        }
+    }
+
     #[test]
     fn worker_does_not_renew_deadline_after_progress() {
         let (mut server, client) = UnixStream::pair().unwrap();
