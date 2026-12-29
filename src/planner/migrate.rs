@@ -88,6 +88,37 @@ pub fn migrate_with_renovate_age_buffer(input: &str) -> Result<String, String> {
     Ok(output)
 }
 
+/// Adopt the npm manifest strategy used by the pinned Renovate default.
+/// Never override an explicit effective root or manager strategy. Package
+/// rules still apply last. No execution or lockfile permission is implied.
+pub fn migrate_with_npm_auto(input: &str) -> Result<String, String> {
+    let migrated = migrate(input)?;
+    let parsed = super::config::read(&[&migrated], &BTreeMap::new())?;
+    if parsed.range_strategy.is_some() || parsed.npm.range_strategy.is_some() {
+        return Ok(migrated);
+    }
+    let mut root = super::document::parse(&migrated)?;
+    let object = root
+        .as_object_mut()
+        .ok_or("expected a configuration object")?;
+    if object.contains_key("rangeStrategy") {
+        return Err("ambiguous root range strategy".into());
+    }
+    let npm = object.entry("npm").or_insert_with(|| json!({}));
+    insert(
+        npm.as_object_mut().ok_or("expected npm options")?,
+        "rangeStrategy",
+        json!("auto"),
+    )?;
+    let out =
+        serde_json::to_string_pretty(&root).map_err(|_| "configuration serialization failed")?;
+    if out.len() > 1024 * 1024 {
+        return Err("configuration exceeds budget".into());
+    }
+    super::config::read(&[&out], &BTreeMap::new())?;
+    Ok(out)
+}
+
 fn insert(object: &mut Object, key: &str, value: Value) -> Result<(), String> {
     if object.contains_key(key) {
         return Err(format!("conflicting option: {key}"));

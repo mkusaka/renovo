@@ -119,11 +119,27 @@ fn run() -> Result<(), String> {
         }
         return supervised(mode, std::path::Path::new(&args[1]));
     }
+    if command == Some("verify-bun-graph") && args.len() == 1 {
+        return output(&renovo::lockfile::bun::read_report(io::stdin().lock())?);
+    }
     if command == Some("verify-yarn-graph") && args.len() == 1 {
         return output(&renovo::lockfile::yarn::read_report(io::stdin().lock())?);
     }
     if command == Some("review-docker-digest") && args.len() == 1 {
         return output(&providers::docker_digest::read_review(io::stdin().lock())?);
+    }
+    if command == Some("inspect-maintenance") && args.len() == 2 {
+        let now = args[1]
+            .to_str()
+            .and_then(|s| s.parse::<u64>().ok())
+            .ok_or("expected a Unix timestamp")?;
+        let mut config = String::new();
+        io::stdin()
+            .lock()
+            .take(1024 * 1024 + 1)
+            .read_to_string(&mut config)
+            .map_err(|_| "invalid maintenance configuration")?;
+        return output(&planner::maintenance::inspect(&config, now)?);
     }
     if command == Some("review-digest") && args.len() == 1 {
         return output(&planner::digest::read_review(io::stdin().lock())?);
@@ -325,8 +341,11 @@ fn run() -> Result<(), String> {
         );
     }
     let age_buffer =
-        command == Some("migrate") && args.len() == 2 && args[1] == "--renovate-age-buffer";
-    if !(age_buffer || cfg!(unix) && command == Some("check-provider") && args.len() == 2)
+        command == Some("migrate") && args.iter().skip(1).any(|v| v == "--renovate-age-buffer");
+    let npm_auto = command == Some("migrate") && args.iter().skip(1).any(|v| v == "--npm-auto");
+    let migration_options = command == Some("migrate")
+        && args.len() == 1 + usize::from(age_buffer) + usize::from(npm_auto);
+    if !(migration_options || cfg!(unix) && command == Some("check-provider") && args.len() == 2)
         && !matches!(
             (command, args.len()),
             (
@@ -365,7 +384,7 @@ fn run() -> Result<(), String> {
         )
     {
         return Err(
-            "usage: renovo (plan | plan-public | extract | provider | check-provider EXECUTABLE | artifacts | artifact-stats | tracked-artifacts DIRECTORY | sandbox-status DIRECTORY | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | review-digest | review-docker-digest | verify-yarn-graph | inspect-config | migrate [--renovate-age-buffer] | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | lookup-paired | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | releases-for DATASOURCE PACKAGE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-homebrew-platforms GROUP BASE_SHA | branch-homebrew-platforms GROUP BASE_SHA | verify-pnpm GROUP BASE_SHA | branch-pnpm GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | plan-public | extract | provider | check-provider EXECUTABLE | artifacts | artifact-stats | tracked-artifacts DIRECTORY | sandbox-status DIRECTORY | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | review-digest | review-docker-digest | verify-yarn-graph | verify-bun-graph | inspect-config | inspect-maintenance UNIX_SECONDS | migrate [--renovate-age-buffer] [--npm-auto] | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | lookup-paired | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | releases-for DATASOURCE PACKAGE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-homebrew-platforms GROUP BASE_SHA | branch-homebrew-platforms GROUP BASE_SHA | verify-pnpm GROUP BASE_SHA | branch-pnpm GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }
@@ -484,7 +503,15 @@ fn run() -> Result<(), String> {
         Some("migrate") => {
             let config = std::str::from_utf8(&data).map_err(|_| "invalid configuration")?;
             let migrated = if age_buffer {
-                planner::migrate::migrate_with_renovate_age_buffer(config)
+                let first = planner::migrate::migrate_with_renovate_age_buffer(config)
+                    .map_err(|_| "migration failed")?;
+                if npm_auto {
+                    planner::migrate::migrate_with_npm_auto(&first)
+                } else {
+                    Ok(first)
+                }
+            } else if npm_auto {
+                planner::migrate::migrate_with_npm_auto(config)
             } else {
                 planner::migrate::migrate(config)
             }

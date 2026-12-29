@@ -2,8 +2,10 @@
 //! The caller must validate the edited manifest against the update plan and
 //! supply provenance obtained independently of the worker and its artifacts.
 pub mod batch;
+pub mod bun;
 pub mod bundler;
 pub mod cargo;
+mod graph;
 pub mod homebrew;
 pub mod native;
 pub mod pnpm;

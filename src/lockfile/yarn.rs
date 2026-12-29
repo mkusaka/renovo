@@ -3,14 +3,13 @@
 use super::{package_name, parse};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use semver::Version;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::Read,
 };
 
 const BAD: &str = "invalid or unsupported Yarn Classic graph";
-const LIMIT: usize = 16 * 1024 * 1024;
 type Selector<'a> = (&'a str, &'a str);
 
 #[derive(Serialize, Debug)]
@@ -244,27 +243,7 @@ pub fn verify(manifest: &str, lock: &str) -> Result<Report, &'static str> {
     audit(&parse(manifest).map_err(|_| BAD)?, lock).ok_or(BAD)
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Request {
-    schema: u8,
-    manifest: String,
-    lock: String,
-}
-
 pub fn read_report(input: impl Read) -> Result<Report, &'static str> {
-    let mut bytes = Vec::new();
-    input
-        .take(LIMIT as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| BAD)?;
-    if bytes.len() > LIMIT {
-        return Err(BAD);
-    }
-    let req: Request = serde_json::from_slice(&bytes).map_err(|_| BAD)?;
-    if req.schema != 1 {
-        return Err(BAD);
-    }
-    drop(bytes);
-    verify(&req.manifest, &req.lock)
+    let (manifest, lock) = super::graph::read(input).ok_or(BAD)?;
+    verify(&manifest, &lock)
 }

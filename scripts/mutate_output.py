@@ -1,0 +1,75 @@
+"""Run the output-cap replay against focused production mutations in one rustc build."""
+
+from pathlib import Path
+import subprocess
+import tempfile
+
+from mutate_budget import evaluate, variants
+
+ROOT = Path(__file__).resolve().parents[1]
+SANDBOX = ROOT / "src/sandbox"
+MUTATIONS = {
+    "reject_exact_batch": ("free.checked_sub(bytes)", "free.checked_sub(bytes).filter(|&n| n != 0)"),
+    "accept_overflow": ("free.checked_sub(bytes)", "Some(free.saturating_sub(bytes))"),
+    "undercharge": ("free.checked_sub(bytes)", "free.checked_sub(bytes.saturating_sub(1))"),
+    "overcharge": ("free.checked_sub(bytes)", "free.checked_sub(bytes + 1)"),
+    "debit_failed_claim": (
+        "!claim(remaining, chunk.len())",
+        "!claim(remaining, chunk.len()) && { remaining.store(0, Ordering::Relaxed); true }",
+    ),
+    "reject_exact_stream": ("chunk.len() > limit", "chunk.len() >= limit"),
+    "allow_extra_byte": ("chunk.len() > limit", "chunk.len() > limit + 1"),
+    "forget_prior_bytes": ("limit - incoming.len()", "limit"),
+    "retain_failed_chunk": (
+        "return Err(SandboxError::InvalidArtifact);",
+        "incoming.extend_from_slice(chunk); return Err(SandboxError::InvalidArtifact);",
+    ),
+    "clear_prior_bytes": ("incoming.extend_from_slice(chunk);", "incoming.clear(); incoming.extend_from_slice(chunk);"),
+    "omit_cancellation": ("if batch.is_some()", "if false"),
+    "cancel_on_control_error": ("if batch.is_some()", "if true"),
+    "ignore_cancellation": ("if self.is_cancelled()", "if self.is_cancelled() && false"),
+    "misreport_failure": ("Err(SandboxError::InvalidArtifact)", "Err(SandboxError::Cancelled)"),
+}
+
+
+def section(source, start, end):
+    if source.count(start) != 1 or source.count(end) != 1 or source.index(start) >= source.index(end):
+        raise SystemExit("Update the output campaign source boundaries")
+    return source[source.index(start):source.index(end)]
+
+
+def production():
+    supervisor = (SANDBOX / "supervisor.rs").read_text(encoding="utf-8")
+    signal = section(supervisor, "use std::sync::Arc;", "#[cfg(not(unix))]")
+    append = section(supervisor, "    fn append_chunk(", "    #[cfg(test)]\n    mod output_replay;")
+    counter = (SANDBOX / "supervisor/unix/output.rs").read_text(encoding="utf-8")
+    return (
+        "use super::SandboxError;\n" + signal
+        + "mod output {\n" + counter + "\n}\nuse output::claim;\n" + append
+    )
+
+
+def run():
+    sandbox = (ROOT / "src/sandbox.rs").read_text(encoding="utf-8")
+    errors = section(sandbox, "#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub enum SandboxError", "#[derive(Clone, Copy)]\npub struct Limits")
+    tests = (SANDBOX / "supervisor/unix/output_replay.rs").read_text(encoding="utf-8")
+    cases = variants(production(), MUTATIONS)
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        driver = ["#![forbid(unsafe_code)]", errors]
+        for name, source in cases.items():
+            (work / f"{name}.rs").write_text(
+                source + "\nmod output_replay {\n" + tests + "\n}\n", encoding="utf-8"
+            )
+            driver.append(f"mod {name};")
+        (work / "campaign.rs").write_text("\n".join(driver), encoding="utf-8")
+        subprocess.run(
+            ["rustc", "--edition=2024", "--test", "-C", "link-arg=-fuse-ld=mold",
+             "campaign.rs", "-o", "campaign"],
+            cwd=work, check=True, timeout=180,
+        )
+        evaluate(work, "./campaign", cases, "output_replay")
+
+
+if __name__ == "__main__":
+    run()

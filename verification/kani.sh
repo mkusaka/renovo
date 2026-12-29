@@ -16,6 +16,7 @@ cp "$root/src/budget.rs" project/src/
 declare -A sources
 for harness in "$@"; do
     case "$harness" in
+        stream_claims) source_file=stream_claims.rs ;;
         small_pair_restoration) source_file=small_pair.rs ;;
         held_pair_restoration) source_file=held_pair.rs ;;
         held_triple_restoration) source_file=held_triple.rs ;;
@@ -30,6 +31,12 @@ for harness in "$@"; do
     esac
     sources[$harness]=$source_file
     case "$source_file" in
+        stream_claims.rs)
+            mkdir -p project/src/sandbox/supervisor/unix
+            counter=src/sandbox/supervisor/unix/output.rs
+            cp "$root/$counter" "project/$counter"
+            cp "$root/verification/$source_file" project/verification/
+            sha256sum "project/$counter" ;;
         small_pair.rs|kani.rs) cp "$root/verification/$source_file" project/verification/ ;;
         *)
             # Append private-state probes without widening production visibility.

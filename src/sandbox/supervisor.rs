@@ -115,13 +115,32 @@ mod unix {
         supervise_stream(command, deadline, cancellation, input, limit, None)
     }
 
-    fn claim(remaining: &AtomicUsize, bytes: usize) -> bool {
-        remaining
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, |free| {
-                free.checked_sub(bytes)
-            })
-            .is_ok()
+    mod output;
+    use output::claim;
+
+    // Reserve before retaining. A read already in flight may complete
+    // after a sibling cancels, but still needs its own byte reservation.
+    fn append_chunk(
+        incoming: &mut Vec<u8>,
+        chunk: &[u8],
+        limit: usize,
+        batch: Option<&AtomicUsize>,
+        cancellation: &Cancellation,
+    ) -> Result<(), SandboxError> {
+        if chunk.len() > limit - incoming.len()
+            || batch.is_some_and(|remaining| !claim(remaining, chunk.len()))
+        {
+            if batch.is_some() {
+                cancellation.cancel();
+            }
+            return Err(SandboxError::InvalidArtifact);
+        }
+        incoming.extend_from_slice(chunk);
+        Ok(())
     }
+
+    #[cfg(test)]
+    mod output_replay;
 
     fn supervise_stream(
         mut command: Command,
@@ -177,17 +196,7 @@ mod unix {
                 match stream.read(&mut chunk) {
                     Ok(0) => reader = None,
                     Ok(n) => {
-                        // Account before retaining a chunk. Concurrent reads
-                        // can never both claim the same remaining bytes.
-                        if n > limit - incoming.len()
-                            || batch.is_some_and(|remaining| !claim(remaining, n))
-                        {
-                            if batch.is_some() {
-                                cancellation.cancel();
-                            }
-                            return Err(SandboxError::InvalidArtifact);
-                        }
-                        incoming.extend_from_slice(&chunk[..n]);
+                        append_chunk(&mut incoming, &chunk[..n], limit, batch, cancellation)?;
                         progress = true;
                     }
                     Err(e)

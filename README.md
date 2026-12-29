@@ -50,7 +50,9 @@ Only a subset of Renovate rules and simple version literals are implemented. Con
 
 Commands such as `plan` and `lookup` read one input from stdin. Commands such as `snapshot`, `migrate-check`, `migrate-branch`, `sandbox-check` and `stage-check` take their inputs from arguments and local state. Keep private metadata, configuration and credentials out of logs.
 
-- `migrate` converts selected legacy JSON5 settings to JSON. Review changes before committing. Comments are discarded.
+- `migrate` converts selected legacy JSON5 settings to JSON. Review changes before committing. Comments are discarded. Use `migrate --npm-auto` to make implicit npm range handling explicit. Existing global and npm strategies take precedence.
+- `inspect-maintenance UNIX_SECONDS` evaluates the maintenance schedule for the configuration on stdin without updating a lockfile.
+- `verify-bun-graph` checks the supplied text lockfile graph offline, including nested dependencies.
 - `migrate-check PATH BASE_SHA` reports whether migration can proceed. `migrate-branch PATH BASE_SHA` creates a local branch for a checked configuration change.
 - `sandbox-check IMAGE_ID` probes two disposable offline containers with the operator-approved BusyBox image.
 - `inspect-config` reads a JSON5 document and prints counts of unknown options, unresolved presets and validation failures. It does not print the supplied values or authorize updates.

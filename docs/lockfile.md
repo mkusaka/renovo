@@ -396,3 +396,51 @@ with the [pinned public inputs](public-replay.md). The eslint-plugin-with-tsc-er
 snapshot yielded 14 direct selectors and three wildcard peers. All 239
 selectors and 206 records were reachable across 272 dependency edges. The
 lock contained 178 SHA-512 fields and 28 legacy SHA-1 fields.
+
+## Read-only Bun text lock graph
+
+`renovo verify-bun-graph` accepts the same [schema 1 envelope](../src/lockfile/graph.rs)
+as `verify-yarn-graph`. Pass the original package.json and bun.lock texts in
+`manifest` and `lock`. It reports counts only. The envelope, manifest and
+lock limits are 16, 1 and 8 MiB respectively. The
+[reader](../src/lockfile/bun.rs) accepts strict JSON with trailing commas
+in the lock. It rejects duplicate keys, comments, binary bun.lockb, multiple
+workspaces and unrecognized package metadata.
+
+The supported snapshot has lockfileVersion 2, configVersion 1 and one
+root workspace whose name, dependency maps, peer declarations and optional
+peer set agree with the manifest. Root peers must be wildcard declarations
+also present in development dependencies. Root imports are capped at 4,096.
+Each package record must contain its npm identity and stable version, an
+empty registry override, a supported metadata object and a SHA-512 field
+decoding to exactly 64 bytes.
+
+- The reader checks up to 16,384 records and 65,536 dependency declarations.
+  A nested package shadows the outer resolution. Each enclosing scope must
+  exist. Peer resolution starts at the parent scope. Missing optional peers
+  are counted separately. Every declared optional package must still have a
+  record, independent of the current OS and CPU.
+- Supported selectors include stable triples, major-only selectors, caret
+  and tilde forms, wildcards and a limited set of numeric lower and upper
+  bounds and alternatives. The [tests](../tests/bun_graph.rs) cover scoped
+  names, cycles, a conflicting nested resolution, missing packages, malformed
+  metadata and unsupported syntax.
+- This verifies internal consistency. It does not reproduce Bun's installer,
+  validate platform eligibility, infer a trusted registry from an empty
+  field or authenticate tarballs. The command counts recorded install-script
+  flags without reading or executing package code. It grants no edit or
+  publication permission.
+
+Stage the two files from each public `mkusaka` revision in
+[the Bun inventory](../fixtures/public-bun-graphs.json) under
+`SNAPSHOTS/PROJECT/`. Run `python3 -B scripts/public_bun_graph.py SNAPSHOTS --binary target/release/renovo`.
+The harness checks both source hashes and every reported count.
+
+| Project | Direct | Reachable records | Nested | Required edges | Optional edges | Peer declarations | Missing optional peers | Install flags |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| gain | 2 | 41 | 0 | 1 | 38 | 4 | 4 | 0 |
+| pi-aim | 5 | 142 | 5 | 260 | 19 | 16 | 10 | 1 |
+| pi-lazy-agents | 3 | 141 | 7 | 255 | 19 | 14 | 10 | 2 |
+
+Peer counts in this table cover the package records. The two Pi projects
+also declare three and one wildcard peers, respectively, in their roots.

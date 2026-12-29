@@ -1,0 +1,62 @@
+{
+  "gain": {
+    "ref": "0a6041cd5626bd3557536bd04c3b60ae2d3759e3",
+    "files": {
+      "package.json": "88165332d134c316dc9db7d976872eca0e8229363ebc8ec491833040108f100c",
+      "bun.lock": "579566d4e38d588e8eefa14d9ad3d476d791a3087a06b2256bca6fe45ef93edc"
+    },
+    "expected": {
+      "schema": 1,
+      "direct": 2,
+      "root_peers": 0,
+      "records": 41,
+      "nested": 0,
+      "edges": 1,
+      "optional_edges": 38,
+      "peer_edges": 4,
+      "absent_optional_peers": 4,
+      "install_script_flags": 0,
+      "sha512_fields": 41
+    }
+  },
+  "pi-aim": {
+    "ref": "40c99e130c66cd4600f0a7201db1a1bf9c824d99",
+    "files": {
+      "package.json": "104075ee00bc93993827b1ac7739dcd8c78cf75df00af0f7e52a94906b34dd36",
+      "bun.lock": "c692aecc3bdc6244cc3914618bf81656202da91855b24a8009c100482d0bc23c"
+    },
+    "expected": {
+      "schema": 1,
+      "direct": 5,
+      "root_peers": 3,
+      "records": 142,
+      "nested": 5,
+      "edges": 260,
+      "optional_edges": 19,
+      "peer_edges": 16,
+      "absent_optional_peers": 10,
+      "install_script_flags": 1,
+      "sha512_fields": 142
+    }
+  },
+  "pi-lazy-agents": {
+    "ref": "8378325a684e5bc00b84e5d383a5fd44c1ea270a",
+    "files": {
+      "package.json": "17cab2c43ba7733c513e36df02725e8feb65b3199c9ec527427c3eb934d99f65",
+      "bun.lock": "79c1169138503ea9cd7771986efbb6f88aa62e58c72f30b77d4d1b57aa9a9df6"
+    },
+    "expected": {
+      "schema": 1,
+      "direct": 3,
+      "root_peers": 1,
+      "records": 141,
+      "nested": 7,
+      "edges": 255,
+      "optional_edges": 19,
+      "peer_edges": 14,
+      "absent_optional_peers": 10,
+      "install_script_flags": 2,
+      "sha512_fields": 141
+    }
+  }
+}

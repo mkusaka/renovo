@@ -8,6 +8,7 @@ mod group;
 use group::{GroupKey, GroupName, GroupSlug, Setting, Variant};
 mod document;
 pub mod inspect;
+pub mod maintenance;
 mod matching;
 mod ranges;
 use ranges::{Projection, RangeStrategy};

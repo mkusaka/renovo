@@ -31,6 +31,36 @@ Inspection does not migrate the input, load manifests or verify that required
 source URLs, timestamps or dependency types are available. Run `plan` with
 the actual snapshot to validate those inputs.
 
+### Inspect lock file maintenance windows
+
+Run `renovo inspect-maintenance 1704067200 < renovate.json5` to inspect
+the repository's maintenance policy at an explicit Unix second. The output
+contains `maintenance_window` (`disabled`, `inside_window` or `outside_window`)
+and `other_root_fields`, the count of unrelated root fields left unevaluated.
+This read-only diagnostic never examines lock files, chooses a manager,
+authorizes updates, invokes tools or creates jobs. The planner still rejects
+the full maintenance policy and `config:best-practices`.
+
+Maintenance defaults to disabled. When enabled without an explicit schedule,
+it runs early Monday, 00:00 inclusive to 04:00 exclusive, in the configured
+timezone (UTC by default). The inspector recognizes `:maintainLockFilesWeekly`,
+`:maintainLockFilesMonthly` (first day, same hours), `:maintainLockFilesDisabled`
+and the weekly intent in `config:best-practices`. The grouping presets
+`group:allNonMajor` and `group:definitelyTyped` leave the window unchanged.
+Root presets apply in order. A disabled preset retains the inherited schedule.
+In `lockFileMaintenance`, explicit `enabled` and `schedule` override inherited
+values. Nested `schedule:weekly` or `schedule:monthly` presets only supply
+a missing schedule. An empty schedule removes the time restriction.
+Unsupported presets, manager overrides and scheduling options in package
+rules fail inspection. Unrelated settings such as automerge, release ages
+and custom managers are counted without evaluating or validating them.
+
+Run `python3 -B scripts/maintenance_oracle.py RENOVATE_ROOT --binary target/release/renovo`
+to compare 16 profiles at 10 instants using the pinned preset resolver and
+scheduler. Pass `--public DIRECTORY` to substitute the two hash-checked
+public JSON5 configurations for their synthetic preset lists on the Renovo
+side. The reference receives only fixed preset lists for those cases.
+
 ## Merge behavior
 
 The shape tests exercise the supported fields of the pinned Renovate
@@ -1104,3 +1134,16 @@ group. The eight comparisons cover both kinds with missing timestamps,
 one second before eligibility, exactly on the boundary and one second
 after. Upstream `pinDigests` is enabled only in the reference process to
 produce the hypothetical candidate.
+
+### Converting the omitted npm strategy
+
+`renovo migrate --npm-auto` reads JSON5 on stdin and emits a validated
+standalone configuration. If neither the root nor npm has an effective
+range strategy, it adds `npm.rangeStrategy: "auto"`. Existing package
+rules still run after manager defaults. The conversion does not apply
+npm behavior to Cargo, Bun or other managers. It does not enable lock-only
+jobs or edit Git. It can be combined with `--renovate-age-buffer`.
+
+The npm oracle compares an empty configuration passed through this
+conversion with the pinned default on the same 13 range cases. An
+unconverted input keeps the original Renovo behavior.

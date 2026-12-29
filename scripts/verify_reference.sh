@@ -70,3 +70,4 @@ python3 -B scripts/fixed_zone_oracle.py "$work" --binary "$binary" --regional
 python3 -B scripts/docker_calendar_oracle.py "$work" --binary "$binary"
 python3 -B scripts/age_migration_oracle.py "$work" --binary "$binary"
 python3 -B scripts/peer_oracle.py "$work" --binary "$binary"
+python3 -B scripts/maintenance_oracle.py "$work" --binary "$binary"

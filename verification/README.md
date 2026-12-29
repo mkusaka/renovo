@@ -176,6 +176,7 @@ not require Kani or extra crate dependencies. Run from the repository root.
 RUSTFLAGS="-C link-arg=-fuse-ld=mold" cargo nextest run --locked --test scheduler_interleavings --test budget_concurrency --test fuzz_smoke
 python3 -B scripts/mutate_budget.py
 python3 -B scripts/mutate_dispatch.py
+python3 -B scripts/mutate_output.py
 ```
 
 The scheduler test enumerates 60 operation orders. Two workers release
@@ -219,10 +220,16 @@ or surviving mutation fails the command. No campaign edits production files.
   [preflight tests](dispatch_preflight.rs) use an injected callback and count
   invocations. A rejected request must not start a worker, including when
   the invalid job occurs late. The campaign never launches Podman.
+- The [output campaign](../scripts/mutate_output.py) extracts the production
+  cancellation and append functions, the atomic counter and the error type.
+  One standalone `rustc --test` invocation links the baseline and 14 variants
+  with mold. No Cargo build or Podman service is required. The replay and
+  control-operation tests must detect changes to exact byte boundaries,
+  failed debits, retained prefixes, error classification and cancellation.
 
-The local baseline tests passed and all 12 scheduler and 11 dispatch
-mutants were detected. These mutations are selected examples. They do not measure repository-wide
-mutation coverage.
+The local baseline tests passed. All 12 scheduler, 11 dispatch and 14
+output mutants were detected. These mutations are selected examples.
+They do not measure repository-wide mutation coverage.
 
 The manifest smoke test shares the libFuzzer callback in
 `fuzz/manifest_input.rs`. It checks five synthetic seeds and all single-byte
@@ -379,3 +386,43 @@ The boundary regression compares the same expected balance equations
 across 540 executions of the unsplit path and its constituent stages.
 It covers both release orders and capacities around 16, 32 and 63 bits,
 up to `u64::MAX - 1`. Some endpoints coincide for small capacities.
+
+## Shared artifact output cap
+
+Run these checks on Linux with the same pinned Kani setup as above.
+
+```sh
+bash verification/kani.sh stream_claims
+cargo test --locked --lib bounded_output_interleavings
+cargo test --locked --lib concurrent_streams_share_a_single_cumulative_output_limit
+```
+
+[stream_claims.rs](stream_claims.rs) imports the production atomic claim
+function directly. For an arbitrary 64-bit starting capacity and two
+arbitrary 64-bit request sizes, it checks each success decision, the
+intermediate balance and final conservation against a wider integer sum.
+This includes a second in-flight read after rejection of the first.
+Local Kani 0.69.0 and CBMC 6.11.0 reported zero failures across 144 checks
+(one unreachable) with unwind three. Kani models atomics sequentially.
+The requests can represent either order of successful atomic updates.
+This establishes accounting in that model and does not verify memory
+ordering, retries under contention or thread progress.
+
+The deterministic Rust [replay](../src/sandbox/supervisor/unix/output_replay.rs)
+calls the production cancellation check and chunk append functions. Two
+streams read chunks of sizes (1, 3) and (2, 1). Each has two pre-read checks,
+two append attempts and one final check. A finished stream skips its
+remaining steps. The 252 order-preserving schedules, 12 external cancellation
+choices (11 boundaries or none), eight byte capacities and four pairs of
+per-stream limits give 96,768 cases. Every step checks retained prefixes,
+remaining bytes and the cancellation flag. A rejected read must append
+nothing, consume no quota and cancel the batch. A read already past its
+check may still debit its bytes after cancellation. The next check must
+reject it. The replay treats each append as one step and excludes internal
+races between a failed claim and cancellation publication.
+
+The Linux subprocess test runs two concurrent 128 KiB streams through
+the actual socket loop, at exact capacity and one byte short. It passed
+eight additional local repetitions. These checks measure logical output
+bytes. They do not bound allocator capacity, socket buffers or resident
+memory.

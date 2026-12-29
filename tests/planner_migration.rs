@@ -404,3 +404,49 @@ fn explicit_buffers_and_scoped_ages_follow_pinned_renovate_thresholds() -> Resul
     }
     Ok(())
 }
+
+#[test]
+fn npm_auto_migration_is_scoped_idempotent_and_composable() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let convert = |args: &[&str], body: &[u8]| cli(dir.path(), args, body);
+    let flags = ["migrate", "--npm-auto", "--renovate-age-buffer"];
+    let converted = convert(&flags, b"{stabilityDays:1}")?;
+    assert!(converted.status.success());
+    let doc: Value = serde_json::from_slice(&converted.stdout)?;
+    assert_eq!(doc["minimumReleaseAgeBuffer"], "30 minutes");
+    assert_eq!(doc["npm"]["rangeStrategy"], "auto");
+    assert!(doc.get("rangeStrategy").is_none());
+    assert_eq!(
+        convert(
+            &["migrate", "--renovate-age-buffer", "--npm-auto"],
+            &converted.stdout
+        )?
+        .stdout,
+        converted.stdout
+    );
+    for config in [
+        b"{rangeStrategy:'bump'}".as_slice(),
+        b"{npm:{rangeStrategy:'replace'}}",
+    ] {
+        let plain = convert(&["migrate"], config)?;
+        assert!(plain.status.success());
+        assert_eq!(
+            convert(&["migrate", "--npm-auto"], config)?.stdout,
+            plain.stdout
+        );
+    }
+    for args in [
+        vec!["migrate", "--npm-auto", "--npm-auto"],
+        vec!["migrate", "--npm-auto", "--unknown"],
+        vec!["plan", "--npm-auto"],
+    ] {
+        let invalid = convert(&args, b"{}")?;
+        assert!(!invalid.status.success() && invalid.stdout.is_empty());
+    }
+    let refused = convert(
+        &["migrate", "--npm-auto"],
+        b"{extends:['config:best-practices']}",
+    )?;
+    assert!(!refused.status.success() && refused.stdout.is_empty());
+    Ok(())
+}

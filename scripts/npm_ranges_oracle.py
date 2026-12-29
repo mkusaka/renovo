@@ -121,7 +121,16 @@ def manifest_updates(results, mode):
 
 
 def planned(rows, mode, binary):
-    proc = subprocess.run([binary, "plan"], input=snapshot(rows, mode), env={},
+    if mode == "migrated":
+        migration = subprocess.run([binary, "migrate", "--npm-auto"], input=b"{}", env={},
+                                   capture_output=True, timeout=30, check=True)
+        require(not migration.stderr and load(migration.stdout) == {"npm": {"rangeStrategy": "auto"}})
+        request = load(snapshot(rows, "default"))
+        request["config"] = migration.stdout.decode()
+        payload = json.dumps(request).encode()
+    else:
+        payload = snapshot(rows, mode)
+    proc = subprocess.run([binary, "plan"], input=payload, env={},
                           capture_output=True, timeout=30, check=True)
     report = load(proc.stdout)
     require(not proc.stderr and report["dependencies"] == len(rows))
@@ -144,11 +153,12 @@ def replay(data, report, binary, modes):
     for mode in modes:
         rows = all_rows
         selected = {r["name"]: report["results"][r["name"]] for r in rows}
-        expected = manifest_updates(selected, mode)
+        reference_mode = "default" if mode == "migrated" else mode
+        expected = manifest_updates(selected, reference_mode)
         actual = planned(rows, mode, binary)
         differences = [row["name"] for row in rows
                        if expected.get(row["name"]) != actual.get(row["name"])]
-        locks = sum(u["lockOnly"] for r in selected.values() for u in r[mode]["updates"])
+        locks = sum(u["lockOnly"] for r in selected.values() for u in r[reference_mode]["updates"])
         print(f"{mode}: cases={len(rows)} upstream_lock_only={locks} manifest_differences={len(differences)}")
         if differences:
             print("Different cases:", ", ".join(differences))
@@ -162,8 +172,8 @@ def main():
     source.add_argument("--capture", type=Path, help="Prepared pinned Renovate root")
     source.add_argument("--reference", type=Path, default=REFERENCE)
     parser.add_argument("--binary", default="target/debug/renovo")
-    parser.add_argument("--mode", choices=MODES, action="append",
-                        help="Modes to replay (default comparison covers auto and replace)")
+    parser.add_argument("--mode", choices=(*MODES, "migrated"), action="append",
+                        help="Modes to replay (default comparison covers auto, replace and migrated defaults)")
     args = parser.parse_args()
     try:
         data = CASES.read_bytes()
@@ -173,7 +183,7 @@ def main():
             print(json.dumps(report, indent=2))
             return 0
         return replay(data, load(args.reference.read_bytes()), args.binary,
-                      args.mode or ("auto", "replace"))
+                      args.mode or ("auto", "replace", "migrated"))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError):
         print("Invalid npm range capture or comparison failed.", file=sys.stderr)
         return 2
