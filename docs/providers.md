@@ -21,7 +21,7 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | terraform | *.tf, *.tofu | `terraform-provider:hashicorp/aws`, `terraform-module:example/vpc/aws` | Public-style source paths in required_providers and registry modules. Preserves a literal = or ~> operator. |
 | helmv3 | Chart.yaml or Chart.yml | `helm:foo` | Block-form dependency lists with literal chart names and versions. |
 | docker-compose | compose.yml, compose.yaml, docker-compose.yml, docker-compose.yaml | `docker:org/widget` | Literal image tags on direct children of a service. |
-| nvm, nodenv | .nvmrc, .node-version | `node-version:node` | Three-part version with an optional v prefix. |
+| nvm, nodenv | .nvmrc, .node-version | `node-version:node` | Numeric version with an optional v prefix. |
 | pyenv, ruby-version, go-version | .python-version, .ruby-version, .go-version | `python-version:python`, `ruby-version:ruby`, `golang-version:go` | Literal tool versions. |
 | asdf | .tool-versions | `node-version:node` | A single version per line for Node, Ruby, Python, Rust, Go, Terraform, Terragrunt, OpenTofu, Bazel or Bun. |
 | rust-toolchain | rust-toolchain, rust-toolchain.toml | `rust:rust` | Literal toolchain version in a raw file or toolchain.channel field. |
@@ -38,8 +38,8 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | droneci, woodpecker | .drone.yml and .woodpecker.yml, or .yaml | `docker:org/widget` | Literal Docker tags in block-form steps, services and pipeline entries. |
 | npm | pnpm-workspace.yaml or .yml | `npm:@org/widget` | Literal named and default catalog entries. |
 | mise | mise.toml or .mise.toml | `node-version:node` | Single-string pins for supported runtime tools under tools. |
-| bazelversion | .bazelversion | `github-releases:bazelbuild/bazel` | Three-component literal version. |
-| terraform-version, terragrunt-version, opentofu-version | .terraform-version, .terragrunt-version, .opentofu-version | `github-releases:hashicorp/terraform` (Terraform) | A literal semantic version. A v prefix is retained when present. |
+| bazelversion | .bazelversion | `github-releases:bazelbuild/bazel` | Numeric literal version. |
+| terraform-version, terragrunt-version, opentofu-version | .terraform-version, .terragrunt-version, .opentofu-version | `github-releases:hashicorp/terraform` (Terraform) | A numeric runtime version. A v prefix is retained when present. |
 | bazel-module | MODULE.bazel | `bazel:widget` | Direct bazel_dep with name then version. |
 | swift | Package.swift | `github-tags:org/widget` | GitHub HTTPS URLs with from or exact. |
 | cocoapods | Podfile | `pod:Widget` | Literal pod or subspec, with optional pessimistic operator. |
@@ -60,28 +60,38 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | paket | paket.dependencies | `nuget:Widget` | Simple NuGet lines, optionally with an equality operator. The caller selects the registry. |
 | kotlin-script | build.main.kts | `maven:org.example:scripting` | Single-coordinate DependsOn annotations in *.main.kts. |
 | scalafmt | .scalafmt.conf | `github-releases:scalameta/scalafmt` | One quoted version at column zero. |
-| gleam | gleam.toml | ehex:widgete | Literal Hex pins under dependencies and dev-dependencies. |
-| pixi | pixi.toml | econda:widgete | String pins in dependencies, host-dependencies or build-dependencies. No channel or target resolution. |
-| quadlet | app.container | edocker:org/appe | One literal Image in the Container section, without continuations. |
-| tflint-plugin | .tflint.hcl | egithub-releases:org/samplee | Top-level plugin block with GitHub source and version. |
-| helm-requirements | charts/requirements.yaml | ehelm:charte | Classic Helm dependency list. Same restrictions as Chart.yaml. |
-| proto | .prototools | pnode-version:nodep | Top-level pins for recognized runtime tools. |
-| elm | elm.json | pelm-package:elm/corep | Application direct dependencies and test dependencies. Derived indirect entries are ignored. |
-| julia | Project.toml | pjulia-general-metadata:Widgetp | Direct dependency and Julia runtime compat pins. Skips source overrides. Caller resolves package identity. |
-| mint | Mintfile | pgithub-tags:org/toolp | One GitHub release tag per line. |
-| puppet | Puppetfile | ppuppet-forge:org-widgetp | Literal Forge slug and version without source options. |
-| cloudbuild | cloudbuild.yaml | udocker:org/builderu | Block-form Cloud Build steps with literal name properties. |
-| azure-pipelines | azure-pipelines.yml | udocker:org/buildu | Root and job containers or explicit resources.containers image values. |
-| tekton | task.yaml | udocker:org/toolu | Task and ClusterTask step or sidecar image values following kind. |
-| devcontainer | .devcontainer/devcontainer.json | udocker:org/devu | Top-level image in strict devcontainer.json or .devcontainer.json. No JSONC or features. |
-| crow | .crow.yml | udocker:org/appu | Block-style steps and service image values. |
-| cpanfile | cpanfile | cpan:Example | Quoted module names and requirements. The caller resolves distribution identity. |
-| typst | document.typ | typst:widget | Literal preview imports in .typ documents. |
-| rebar | rebar.config | hex:widget | Single-line Hex dependency pairs. No Erlang evaluation or dependency block resolution. |
-| setup-cfg | setup.cfg | pypi:widget | Indented exact pins in options dependency lists and extras sections. |
-| pip-compile | requirements.in | pypi:sample | Simple equality pins in requirements*.in or requirements/*.in. No output regeneration. |
+| gleam | gleam.toml | `hex:widget` | Literal Hex pins under dependencies and dev-dependencies. |
+| pixi | pixi.toml | `conda:widget` | String pins in dependencies, host-dependencies or build-dependencies. No channel or target resolution. |
+| quadlet | app.container | `docker:org/app` | One literal Image in the Container section, without continuations. |
+| tflint-plugin | .tflint.hcl | `github-releases:org/sample` | Top-level plugin block with GitHub source and version. |
+| helm-requirements | charts/requirements.yaml | `helm:chart` | Classic Helm dependency list. Same restrictions as Chart.yaml. |
+| proto | .prototools | `node-version:node` | Top-level pins for recognized runtime tools. |
+| elm | elm.json | `elm-package:elm/core` | Application direct dependencies and test dependencies. Derived indirect entries are ignored. |
+| julia | Project.toml | `julia-general-metadata:Widget` | Direct dependency and Julia runtime compat pins. Skips source overrides. Caller resolves package identity. |
+| mint | Mintfile | `github-tags:org/tool` | One GitHub release tag per line. |
+| puppet | Puppetfile | `puppet-forge:org-widget` | Literal Forge slug and version without source options. |
+| cloudbuild | cloudbuild.yaml | `docker:org/builder` | Block-form Cloud Build steps with literal name properties. |
+| azure-pipelines | azure-pipelines.yml | `docker:org/build` | Root and job containers or explicit resources.containers image values. |
+| tekton | task.yaml | `docker:org/tool` | Task and ClusterTask step or sidecar image values following kind. |
+| devcontainer | .devcontainer/devcontainer.json | `docker:org/dev` | Top-level image in strict devcontainer.json or .devcontainer.json. No JSONC or features. |
+| crow | .crow.yml | `docker:org/app` | Block-style steps and service image values. |
+| cpanfile | cpanfile | `cpan:Example` | Quoted module names and requirements. The caller resolves distribution identity. |
+| typst | document.typ | `typst:widget` | Literal preview imports in .typ documents. |
+| rebar | rebar.config | `hex:widget` | Single-line Hex dependency pairs. No Erlang evaluation or dependency block resolution. |
+| setup-cfg | setup.cfg | `pypi:widget` | Indented exact pins in options dependency lists and extras sections. |
+| pip-compile | requirements.in | `pypi:sample` | Simple equality pins in requirements*.in or requirements/*.in. No output regeneration. |
+| gitlabci-include | ci/.gitlab-ci.yml | `gitlab-tags:org/pipeline` | Block-list include project/ref pairs with numeric tags. |
+| pep723 | tool.py | `pypi:widget` | One column-zero script metadata block in Python. Exact requirements only. No Python execution or syntax analysis. |
+| homeassistant-manifest | custom_components/widget/manifest.json | `pypi:widget` | Exact requirement strings in integration manifests under components or custom_components. |
+| crossplane | provider.yaml | `docker:org/provider` | Provider, Configuration or Function package following API version and kind. |
+| travis | .travis.yml | `node-version:node` | Top-level node_js scalar or block sequence. |
+| jenkins | jenkins/plugins.txt | `jenkins-plugins:widget` | Literal plugin pins in jenkins/plugins.txt or jenkins-plugins.txt. |
+| cake | build.cake | `nuget:Example` | Ordered package and version arguments in addin or tool directives. |
+| haskell-cabal | widget.cabal | `hackage:widget` | A three-component equality pin on a build-depends line. |
+| ant | ivy.xml | `maven:org.example:widget` | Literal Ivy dependency attributes. No resolver selection or revision constraints. |
+| maven-wrapper | .mvn/wrapper/maven-wrapper.properties | `maven:org.apache.maven:apache-maven` | Unhashed official distribution ZIP only. Directory and archive versions must match and are edited together. |
 
-All providers require a full three-component SemVer literal after removing supported prefixes. The editor matches the original dependency identity, preserves its operator or tag prefix, and rejects stale or ambiguous locations. A job partition only describes intended work. It does not create an isolated operating system environment.
+Most readers require a full three-component SemVer literal after removing supported prefixes. Docker images, GitHub Actions uses, Travis Node versions, standalone runtime pins, asdf, mise and proto also recognize one- and two-component numeric tags. Short pins need `versioning: "loose"` in the planner. It selects only a supplied tag with the same precision and v prefix. A tag such as v5.1.2 cannot create v5. The editor matches the original dependency identity, preserves its operator or tag prefix, and rejects stale or ambiguous locations. A job partition only describes intended work. It does not create an isolated operating system environment.
 
 ## Known limitations
 
@@ -90,7 +100,7 @@ All providers require a full three-component SemVer literal after removing suppo
 - Gemfile, Dockerfile, Gradle, Bazel, Swift, Podfile, Mix, gemspec, sbt, EDN, Leiningen and YAML readers are line-oriented and may miss declarations or match text in embedded literals. They are not complete parsers. Review changes before use.
 - Docker digests, platform flags, variables and distribution suffixes do not have native version semantics.
 - Cargo target-specific dependencies, alternate registries, Git, local paths and workspace inheritance at the consumer site are skipped.
-- Actions commit SHAs, major-only tags, local actions and expressions are skipped. A release list must use the same tag naming convention as the existing reference.
+- Actions commit SHAs, local actions and expressions are skipped. A release list must use the same tag naming convention as the existing reference.
 - Multiple identical references within one file cannot be edited independently. Manifest edits do not guarantee a resolver can install the new version.
 
 - Python readers do not process include directives, hashes, links or compound ranges. Pipfile and Poetry skip explicit source overrides. No PEP 440 ordering is implemented.
@@ -106,7 +116,7 @@ All providers require a full three-component SemVer literal after removing suppo
 
 When the expected identity is known, use `registry::releases_for`. It rejects conflicting package names in supported response fields, including npm package and version names, crate metadata, PyPI project names, Maven coordinates, Docker repositories, Conan recipes and Packagist package keys. This is a consistency check. Pages without an identity, such as tag arrays, still require a trustworthy binding between the requested package and metadata endpoint. The raw `registry::releases` decoder has no expected identity.
 
-The response contract in `tests/registry_matrix.rs` checks 70 datasource IDs against synthetic pages in `fixtures/registry-matrix.json`. Every datasource used by the manifest matrix has at least one response example. The manifest test assigns a synthetic response to each lookup and requires the parsed releases to produce exactly the same grouped plan as the literal release map. Some additional sources are available for custom managers. Coverage is limited to the documented page shapes.
+The response contract in `tests/registry_matrix.rs` checks 75 datasource IDs against synthetic pages in `fixtures/registry-matrix.json`. Every datasource used by the manifest matrix has at least one response example. The manifest test assigns a synthetic response to each lookup and requires the parsed releases to produce exactly the same grouped plan as the literal release map. Some additional sources are available for custom managers. Coverage is limited to the documented page shapes.
 
 - For Rust, CPython and Ruby supply a GitHub tags array for the corresponding runtime. Only stable numeric three-component tags are retained. Ruby underscores become dots.
 - The rust-version alias accepts the same array as rust. Flutter platform release lists retain stable releases. A Dart archive VERSION response represents one release.
@@ -118,6 +128,8 @@ The response contract in `tests/registry_matrix.rs` checks 70 datasource IDs aga
 - git-refs accepts both branch and tag rows. Supply a filtered list to avoid namespace collisions. No branch tip or commit digest updates are inferred.
 - APKINDEX and Debian Packages text must be prefiltered to one package and architecture. RPM primary XML reads only the upstream version with zero or absent epoch. Distribution-specific ordering, release numbers and architecture constraints are not implemented.
 - MetaCPAN releases, Typst package records, Jenkins plugin versions and Azure pipeline task versions must be prefiltered to one identity. Adoptium release entries use version_data.semver. UNPKG metadata describes one concrete package release. unity3d-packages is an alias for the Unity package reader.
+- sbt-package and sbt-plugin accept Maven metadata for a caller-selected cross-build variant. A plugin may also be represented by one Ivy module revision. No Scala or sbt variant resolution is performed.
+- Custom datasource inputs accept the normalized releases array only. No network fetch, template or transformation is performed. Deprecated entries are excluded. For a single Nextcloud app or Artifactory version search the reader skips nightly or integration releases respectively.
 - Git tags accept the text format of `git ls-remote --tags`. Peeled annotated tags collapse into a single name. The reader never invokes Git.
 - Conan accepts a single-package recipe search list, without a channel or with the default `@_/_` suffix.
 - Other inputs include Ansible Galaxy role versions and collection versions, Clojars recent versions, the Homebrew formula stable version and endoflife.date latest versions per cycle. These snapshots can be incomplete and do not imply lifecycle filtering.
@@ -127,4 +139,4 @@ The integration test in `tests/contracts.rs` groups five baseline updates. The f
 
 ## Local smoke snapshot
 
-Run `renovo plan < fixtures/provider-matrix.json` to inspect the offline partitions for synthetic, single-version inputs. The matrix contract in `tests/provider_matrix.rs` expects 80 distinct Renovo manager IDs from 80 supplied files. Each contributes one update to a shared group. The test checks 80 planned job partitions, reconstructs exact file contents, rejects the now-stale plan and requires a second scan to produce no updates. A second test exercises CRLF preservation, replacement length changes, invalid replacements, identity mismatches, truncated inputs and Unicode insertions for every fixture. This counts recognized literal forms, not complete upstream compatibility. These versions are deliberately fictitious. No fixture asserts real registry availability, a resolver result or upstream parity.
+Run `renovo plan < fixtures/provider-matrix.json` to inspect the offline partitions for synthetic, single-version inputs. The matrix contract in `tests/provider_matrix.rs` expects 90 distinct Renovo manager IDs from 90 supplied files. Each contributes one update to a shared group. The test checks 90 planned job partitions, reconstructs exact file contents, rejects the now-stale plan and requires a second scan to produce no updates. A second test exercises CRLF preservation, replacement length changes, invalid replacements, identity mismatches, truncated inputs and Unicode insertions for every fixture. This counts recognized literal forms, not complete upstream compatibility. These versions are deliberately fictitious. No fixture asserts real registry availability, a resolver result or upstream parity.

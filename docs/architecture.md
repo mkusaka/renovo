@@ -27,3 +27,17 @@ Use a temporary private Git index instead of checkout to preserve staged, unstag
 Use `branch-locked GROUP BASE_SHA` with a trusted supervisor envelope containing `snapshot`, `candidates` and `trusted`. The snapshot includes the Git revision, manifests and their original sibling locks. Candidates map lockfile paths to untrusted worker output. The supervisor supplies trusted release records independently. See the [lockfile checks](lockfile.md). Never let a worker assemble the envelope.
 
 The publisher recomputes the group, validates the expected manifest patch, and admits only a complete set of matching lockfile proposals. The lock evidence borrows that exact patch. Git compares original manifest and lock blobs to the base and installs one new ref only after reconstructing the entire tree. A stale revision, missing grant or unexpected lock aborts the group. This command is limited to the documented direct-leaf subsets. The earlier `branch` command remains a manifest-only preview.
+
+## Resolve and stage one group
+
+The supervisor can run `resolve-locked GROUP BASE_SHA` using the same envelope
+as `branch-locked`, replacing `candidates` with a `runtime` policy containing
+`schema`, `workers`, `capacity_mib` and `managers` as in the artifact
+command. Providing both sources is an error. The runtime policy, grant
+records, target repository and snapshot provenance must be trusted.
+
+This path checks the Git revision and original blobs before dispatching any
+resolver. Each tool runs in an independent offline container. It verifies the
+returned batch before creating a local branch and repeats the original blob
+and revision checks at publication. Shared npm and Cargo workspace locks are
+rejected by both locked commands. See the [workspace limits](workspaces.md).

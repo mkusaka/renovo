@@ -107,3 +107,22 @@ The check needs system curl and a working trust store. A network requiring
 an ambient HTTP proxy cannot run it under the direct-transport policy.
 A passing sample gives no evidence of registry-wide availability, private
 grant revocation or pagination completeness.
+
+## Private metadata channel on Unix
+
+`isolation::channel::bind` consumes a scoped RegistryGateway. The controller
+retains the broker endpoint and revocation handle, and transfers only the
+worker descriptor to a specific child. A separate pair is created for every
+authorized request. No globally addressable listener, URL, token, header,
+or credential selector appears in the worker protocol. The worker writes
+the fixed request line, half-closes the stream and receives a bounded JSON
+version array. Invalid requests, extra data, missing EOF and expired grants
+fail closed. Revocation interrupts socket I/O and prevents unclaimed requests.
+An accepted upstream operation cannot be undone. The controller must retain
+the revocation handle and signal it when a job is cancelled.
+
+The child process test passes the socket as stdin to a synthetic reader
+with a cleared environment. This is a descriptor handoff test. Package
+tools still run offline and do not inherit any descriptor from this API.
+Giving an arbitrary worker the operator CLI's private JSON grant input would
+defeat the boundary. Only the controller may construct that input.

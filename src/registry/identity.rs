@@ -46,6 +46,13 @@ pub(super) fn json(source: &str, expected: &str, data: &Value) -> Result<(), Str
                 }
             }
         }
+        "jenkins-plugins" => {
+            if data.get("plugins").and_then(|v| v.get(expected)).is_none() {
+                return Err(MISMATCH.into());
+            }
+        }
+        "nextcloud" => check(data.get("id"))?,
+        "custom" => check(data.get("packageName"))?,
         "pypi" => check(data.pointer("/info/name"))?,
         "packagist" => {
             if !data

@@ -1,0 +1,223 @@
+//! A private, one-use Unix socket pair. The supervisor provisions one per
+//! pre-authorized package. The worker gets one endpoint, never the grant.
+use super::{Denied, RESPONSE_LIMIT, RegistryGateway};
+use std::io::{Read, Write};
+use std::net::Shutdown;
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+use std::time::{Duration, Instant};
+
+const REQUEST: &[u8] = b"RENOVO/1 RELEASES\n";
+
+pub struct Broker {
+    socket: UnixStream,
+    gateway: RegistryGateway,
+    revoked: Arc<AtomicBool>,
+}
+
+pub struct Worker(UnixStream);
+pub struct Revocation(UnixStream, Arc<AtomicBool>);
+
+/// All three endpoints close on exec unless explicitly passed to a child.
+pub fn bind(gateway: RegistryGateway) -> Result<(Broker, Worker, Revocation), Denied> {
+    let (broker, worker) = UnixStream::pair().map_err(|_| Denied::Transport)?;
+    let revoke = broker.try_clone().map_err(|_| Denied::Transport)?;
+    let revoked = Arc::new(AtomicBool::new(false));
+    Ok((
+        Broker {
+            revoked: Arc::clone(&revoked),
+            socket: broker,
+            gateway,
+        },
+        Worker(worker),
+        Revocation(revoke, revoked),
+    ))
+}
+
+impl Revocation {
+    /// Stop new requests and response delivery. This cannot retract an HTTPS
+    /// operation already accepted upstream.
+    pub fn revoke(self) -> Result<(), Denied> {
+        self.1.store(true, Ordering::Release);
+        self.0
+            .shutdown(Shutdown::Both)
+            .map_err(|_| Denied::Transport)
+    }
+}
+
+impl Broker {
+    pub fn serve(self) -> Result<(), Denied> {
+        let expires = self.gateway.proxy.expires;
+        serve(self.socket, expires, move || {
+            if self.revoked.load(Ordering::Acquire) {
+                return Err(Denied::OutsideJob);
+            }
+            self.gateway.releases()
+        })
+    }
+}
+
+fn remaining(deadline: Instant) -> Result<Duration, Denied> {
+    let time = deadline.saturating_duration_since(Instant::now());
+    if time.is_zero() {
+        Err(Denied::Expired)
+    } else {
+        Ok(time)
+    }
+}
+
+fn serve(
+    mut socket: UnixStream,
+    deadline: Instant,
+    fetch: impl FnOnce() -> Result<Vec<String>, Denied>,
+) -> Result<(), Denied> {
+    // The controller may retain a duplicate descriptor for revocation.
+    // Shut down both directions even if parsing or the remote read fails.
+    let result = (|| {
+        let mut request = [0u8; REQUEST.len() + 1];
+        let mut offset = 0;
+        loop {
+            socket
+                .set_read_timeout(Some(remaining(deadline)?))
+                .map_err(|_| Denied::Transport)?;
+            let n = socket
+                .read(&mut request[offset..])
+                .map_err(|_| Denied::Transport)?;
+            if n == 0 {
+                break;
+            }
+            offset += n;
+            if !REQUEST.starts_with(&request[..offset]) {
+                return Err(Denied::OutsideJob);
+            }
+        }
+        if offset != REQUEST.len() {
+            return Err(Denied::OutsideJob);
+        }
+        remaining(deadline)?;
+        let versions = fetch()?;
+        let body = serde_json::to_vec(&versions).map_err(|_| Denied::InvalidResponse)?;
+        if body.len() > RESPONSE_LIMIT {
+            return Err(Denied::InvalidResponse);
+        }
+        let mut bytes = body.as_slice();
+        while !bytes.is_empty() {
+            socket
+                .set_write_timeout(Some(remaining(deadline)?))
+                .map_err(|_| Denied::Transport)?;
+            let count = socket.write(bytes).map_err(|_| Denied::Transport)?;
+            if count == 0 {
+                return Err(Denied::Transport);
+            }
+            bytes = &bytes[count..];
+        }
+        Ok(())
+    })();
+    let _ = socket.shutdown(Shutdown::Both);
+    result
+}
+
+impl Worker {
+    /// Transfer the sole capability into the selected child's process.
+    pub fn into_fd(self) -> OwnedFd {
+        self.0.into()
+    }
+    pub fn from_fd(fd: OwnedFd) -> Self {
+        Self(UnixStream::from(fd))
+    }
+
+    pub fn releases(mut self, timeout: Duration) -> Result<Vec<String>, Denied> {
+        let timeout = timeout.min(Duration::from_secs(30));
+        self.0
+            .set_write_timeout(Some(timeout))
+            .map_err(|_| Denied::Transport)?;
+        self.0
+            .set_read_timeout(Some(timeout))
+            .map_err(|_| Denied::Transport)?;
+        self.0.write_all(REQUEST).map_err(|_| Denied::Transport)?;
+        self.0
+            .shutdown(Shutdown::Write)
+            .map_err(|_| Denied::Transport)?;
+        let mut data = Vec::new();
+        self.0
+            .take((RESPONSE_LIMIT + 1) as u64)
+            .read_to_end(&mut data)
+            .map_err(|_| Denied::Transport)?;
+        if data.len() > RESPONSE_LIMIT {
+            return Err(Denied::InvalidResponse);
+        }
+        serde_json::from_slice(&data).map_err(|_| Denied::InvalidResponse)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::thread;
+    const WAIT: Duration = Duration::from_secs(5);
+    #[test]
+    fn capability_has_no_address_or_header_fields() {
+        let (s, c) = UnixStream::pair().unwrap();
+        let _revocation = Revocation(s.try_clone().unwrap(), Arc::default());
+        let t = thread::spawn(move || serve(s, Instant::now() + WAIT, || Ok(vec!["1.2.3".into()])));
+        let worker = Worker::from_fd(Worker(c).into_fd());
+        assert_eq!(worker.releases(WAIT).unwrap(), ["1.2.3"]);
+        t.join().unwrap().unwrap();
+    }
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn child_receives_a_single_private_descriptor() {
+        use std::process::{Command, Stdio};
+        let (s, c) = UnixStream::pair().unwrap();
+        let child = Command::new("/usr/bin/python3")
+            .env_clear()
+            .current_dir("/")
+            .args([
+                "-I",
+                "-c",
+                r#"import json, os, socket
+assert not any("TOKEN" in name for name in os.environ)
+conn = socket.socket(fileno=0)
+conn.settimeout(10)
+conn.sendall(b"RENOVO/1 RELEASES\n")
+conn.shutdown(socket.SHUT_WR)
+assert json.load(conn.makefile("rb")) == ["1.2.3"]
+"#,
+            ])
+            .stdin(Stdio::from(Worker(c).into_fd()))
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        serve(s, Instant::now() + Duration::from_secs(15), || {
+            Ok(vec!["1.2.3".into()])
+        })
+        .unwrap();
+        assert!(child.wait_with_output().unwrap().status.success());
+    }
+
+    #[test]
+    fn malformed_repeated_and_revoked_requests_do_not_fetch() {
+        for packet in [
+            b"".as_slice(),
+            b"GET /other",
+            b"RENOVO/1 RELEASES\nRENOVO/1 RELEASES\n",
+        ] {
+            let (s, mut c) = UnixStream::pair().unwrap();
+            c.write_all(packet).unwrap();
+            c.shutdown(Shutdown::Write).unwrap();
+            assert_eq!(
+                serve(s, Instant::now() + WAIT, || panic!("unexpected read")),
+                Err(Denied::OutsideJob)
+            );
+        }
+        let (s, _c) = UnixStream::pair().unwrap();
+        Revocation(s.try_clone().unwrap(), Arc::default())
+            .revoke()
+            .unwrap();
+        assert!(serve(s, Instant::now() + WAIT, || panic!("revoked")).is_err());
+    }
+}

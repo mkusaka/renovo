@@ -172,3 +172,40 @@ Schedule presets include `schedule:daily`, `schedule:earlyMondays`,
 `schedule:weekdays` and `schedule:weekends`. The UTC timezone aliases
 `:timezone(UTC)` and `:timezone(Etc/UTC)` are supported. All schedules
 still require the trusted clock described above.
+
+## Numeric release lines
+
+The default `versioning` is `semver`. Select the narrower numeric subset of
+`loose` explicitly for managers whose extracted pins use one or two decimal
+components. For example:
+
+```json
+{
+  "packageRules": [{
+    "matchManagers": ["github-actions", "dockerfile", "nvm"],
+    "matchCurrentValue": "/^v?[0-9]+([.][0-9]+)?$/",
+    "versioning": "loose"
+  }]
+}
+```
+
+In this mode a pin and its replacement must each have the same number of
+components (one, two or three). A leading `v` must be present on both or
+neither. For example, `v4` can advance to the recorded tag `v5`. A release
+list containing only `v5.0.1` cannot establish that `v5` exists. Registry
+snapshots should preserve original tag spelling. Docker `1.10` sorts after
+`1.9`. Suffixes, prereleases, leading zeroes, build metadata and numeric
+overflow are rejected by the numeric parser. This intentionally covers
+only a subset of upstream loose versioning.
+
+For comparisons only, missing trailing components are treated as zeroes.
+This also applies to `matchCurrentVersion` and `allowedVersions`.
+`matchCurrentValue` inspects the original text. The last applicable
+`versioning` rule wins over the root option. A rule selecting versioning
+cannot depend on `matchCurrentVersion` or `matchUpdateTypes`, since parsing
+precedes both decisions. Other rules can still use these filters.
+
+The planner reports unsupported short pins under strict SemVer. The
+provider must independently support extraction and editing of the pin.
+Selecting numeric mode cannot enable arbitrary expressions, branch names,
+digest rewriting or unsupported provider formats.

@@ -277,3 +277,112 @@ pub(super) fn julia(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     }
     Ok(hits)
 }
+
+/// Replace the Python comment marker with a space so TOML spans remain
+/// byte-for-byte aligned. Only one explicitly delimited script block is safe.
+pub(super) fn script(file: &str, content: &str) -> Result<Vec<Hit>, String> {
+    let mut base = None;
+    let mut closed = false;
+    let mut block = String::new();
+    let mut offset = 0;
+    for line in content.split_inclusive('\n') {
+        offset += line.len();
+        if line.trim_end() == "# /// script" {
+            if base.replace(offset).is_some() {
+                return Err("duplicate script metadata".into());
+            }
+        } else if base.is_some() && !closed {
+            if line.trim_end() == "# ///" {
+                closed = true;
+                continue;
+            }
+            let code = line.strip_prefix('#').ok_or("invalid script metadata")?;
+            if !code.starts_with(' ') && !code.trim().is_empty() {
+                return Err("invalid script comment".into());
+            }
+            block.push(' ');
+            block.push_str(code);
+        }
+    }
+    let Some(base) = base else {
+        return Ok(Vec::new());
+    };
+    if !closed {
+        return Err("unterminated script metadata".into());
+    }
+    let doc = ImDocument::parse(block.as_str()).map_err(|_| "invalid script TOML")?;
+    let mut hits = Vec::new();
+    if let Some(item) = doc.as_table().get("dependencies") {
+        pep(file, &block, item, &mut hits);
+        for item in &mut hits {
+            item.dep.manager = "pep723".into();
+            item.span.start += base;
+            item.span.end += base;
+        }
+    }
+    Ok(hits)
+}
+
+pub(super) fn assistant_manifest(file: &str, content: &str) -> Result<Vec<Hit>, String> {
+    let data: serde_json::Value =
+        serde_json::from_str(content).map_err(|_| "invalid integration manifest")?;
+    let Some(items) = data
+        .get("requirements")
+        .and_then(serde_json::Value::as_array)
+    else {
+        return Ok(Vec::new());
+    };
+    let mut tokens = super::JSON_TOKEN.find_iter(content).peekable();
+    let mut depth = 0;
+    let mut active = false;
+    let mut found = false;
+    let mut index = 0;
+    let mut hits = Vec::new();
+    while let Some(token) = tokens.next() {
+        match token.as_str() {
+            "{" | "[" => depth += 1,
+            "}" | "]" => {
+                depth -= 1;
+                if depth == 1 {
+                    active = false;
+                }
+            }
+            text if depth == 1 && tokens.peek().is_some_and(|v| v.as_str() == ":") => {
+                let key: String = serde_json::from_str(text).map_err(|_| "invalid manifest key")?;
+                active = key == "requirements";
+                if active && found {
+                    return Err("duplicate requirements".into());
+                }
+                found |= active;
+            }
+            text if depth == 2 && active && text.starts_with('"') => {
+                let expected = items
+                    .get(index)
+                    .and_then(serde_json::Value::as_str)
+                    .ok_or("invalid requirement")?;
+                index += 1;
+                if &text[1..text.len() - 1] != expected {
+                    continue;
+                }
+                if let Some(caps) = REQUIREMENT.captures(expected)
+                    && let Some(pin) = caps.get(2)
+                    && Version::parse(pin.as_str()).is_ok()
+                {
+                    let base = token.start() + 1;
+                    hits.push(hit(
+                        file,
+                        content,
+                        ("homeassistant-manifest", "pypi"),
+                        &caps[1],
+                        base + pin.start()..base + pin.end(),
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+    if index != items.len() {
+        return Err("invalid requirements array".into());
+    }
+    Ok(hits)
+}

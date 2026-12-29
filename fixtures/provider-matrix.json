@@ -80,7 +80,17 @@
     "document.typ": "#import \"@preview/widget:1.2.3\": *\n",
     "rebar.config": "{deps, [\n  {widget, \"1.2.3\"}\n]}.\n",
     "setup.cfg": "[options]\ninstall_requires =\n  widget==1.2.3\n",
-    "requirements.in": "sample==1.2.3\n"
+    "requirements.in": "sample==1.2.3\n",
+    "ci/.gitlab-ci.yml": "include:\n  - project: org/pipeline\n    ref: v1.2.3\n    file: test.yml\n",
+    "tool.py": "# /// script\n# dependencies = [\"widget==1.2.3\"]\n# ///\n",
+    "custom_components/widget/manifest.json": "{\"requirements\":[\"widget==1.2.3\"]}\n",
+    "provider.yaml": "apiVersion: pkg.crossplane.io/v1\nkind: Provider\nspec:\n  package: org/provider:1.2.3\n",
+    ".travis.yml": "node_js:\n  - \"1.2.3\"\n",
+    "jenkins/plugins.txt": "widget:1.2.3\n",
+    "build.cake": "#addin nuget:?package=Example&version=1.2.3\n",
+    "widget.cabal": "library\n  build-depends: widget == 1.2.3\n",
+    "ivy.xml": "<ivy-module version=\"2.0\"><dependencies><dependency org=\"org.example\" name=\"widget\" rev=\"1.2.3\"/></dependencies></ivy-module>\n",
+    ".mvn/wrapper/maven-wrapper.properties": "distributionUrl=https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/1.2.3/apache-maven-1.2.3-bin.zip\n"
   },
   "releases": {
     "npm:pnpm": [
@@ -267,6 +277,24 @@
       "1.4.5"
     ],
     "pypi:sample": [
+      "1.4.5"
+    ],
+    "gitlab-tags:org/pipeline": [
+      "1.4.5"
+    ],
+    "docker:org/provider": [
+      "1.4.5"
+    ],
+    "jenkins-plugins:widget": [
+      "1.4.5"
+    ],
+    "nuget:Example": [
+      "1.4.5"
+    ],
+    "hackage:widget": [
+      "1.4.5"
+    ],
+    "maven:org.apache.maven:apache-maven": [
       "1.4.5"
     ]
   }

@@ -9,6 +9,7 @@ mod document;
 mod matching;
 pub mod migrate;
 mod time;
+mod versioning;
 pub(crate) use matching::Patterns;
 use matching::{Constraint, Current};
 use semver::Version;
@@ -16,6 +17,8 @@ use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 pub use time::TimeContext;
 use time::{Age, Clock, Schedule};
+pub use versioning::numeric_pin;
+use versioning::{Versioning, format_pin};
 
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
@@ -24,6 +27,7 @@ struct Config {
     _schema: Option<String>,
     custom_managers: crate::custom::CustomManagers,
     timezone: Option<String>,
+    versioning: Versioning,
     ignore_deps: Vec<String>,
     ignore_paths: Option<Patterns>,
     include_paths: Option<Patterns>,
@@ -65,7 +69,8 @@ struct Rule {
     match_datasources: Patterns,
     match_package_names: Patterns,
     match_file_names: Patterns,
-    match_update_types: Patterns,
+    match_update_types: Option<Patterns>,
+    versioning: Option<Versioning>,
     enabled: Option<bool>,
     minimum_group_size: Option<usize>,
     group_name: Option<GroupName>,
@@ -93,7 +98,33 @@ struct Policy<'a> {
     allowed: Option<&'a Constraint>,
 }
 
+impl Rule {
+    fn targets(&self, dep: &Dependency) -> bool {
+        self.match_managers.matches(&dep.manager)
+            && self.match_categories.as_ref().is_none_or(|set| {
+                categories::categories(&dep.manager)
+                    .iter()
+                    .any(|cat| set.matches(cat))
+            })
+            && self.match_datasources.matches(&dep.datasource)
+            && self.match_package_names.matches(&dep.name)
+            && self.match_dep_names.matches(&dep.name)
+            && self
+                .match_current_value
+                .as_ref()
+                .is_none_or(|v| v.matches(&dep.current))
+            && self.match_file_names.matches(&dep.file)
+    }
+}
+
 impl Config {
+    fn versioning(&self, dep: &Dependency) -> Versioning {
+        self.package_rules
+            .iter()
+            .rev()
+            .find_map(|r| r.versioning.filter(|_| r.targets(dep)))
+            .unwrap_or(self.versioning)
+    }
     fn policy(&self, dep: &Dependency, kind: &str, current: Option<&Version>) -> Policy<'_> {
         let options = match kind {
             "major" => &self.major,
@@ -114,25 +145,15 @@ impl Config {
             allowed: self.allowed_versions.as_ref(),
         };
         for rule in &self.package_rules {
-            if rule.match_managers.matches(&dep.manager)
-                && rule.match_categories.as_ref().is_none_or(|set| {
-                    categories::categories(&dep.manager)
-                        .iter()
-                        .any(|cat| set.matches(cat))
-                })
-                && rule.match_datasources.matches(&dep.datasource)
-                && rule.match_package_names.matches(&dep.name)
-                && rule.match_dep_names.matches(&dep.name)
-                && rule
-                    .match_current_value
-                    .as_ref()
-                    .is_none_or(|v| v.matches(&dep.current))
+            if rule.targets(dep)
                 && rule
                     .match_current_version
                     .as_ref()
                     .is_none_or(|v| current.is_some_and(|c| v.matches(c)))
-                && rule.match_file_names.matches(&dep.file)
-                && rule.match_update_types.matches(kind)
+                && rule
+                    .match_update_types
+                    .as_ref()
+                    .is_none_or(|set| set.matches(kind))
             {
                 p.enabled = rule.enabled.unwrap_or(p.enabled);
                 p.schedule = rule.schedule.as_ref().or(p.schedule);
@@ -289,8 +310,10 @@ pub fn plan_at(
             continue;
         }
         let (prefix, raw) = split_version(&dep.current);
-        let current = Version::parse(raw);
-        let mut policies = KINDS.map(|kind| cfg.policy(dep, kind, current.as_ref().ok()));
+        let mode = cfg.versioning(dep);
+        let current = mode.current(raw);
+        let mut policies =
+            KINDS.map(|kind| cfg.policy(dep, kind, current.as_ref().map(|(v, _)| v)));
         for policy in &mut policies {
             if policy.enabled
                 && let Some(schedule) = policy.schedule
@@ -306,8 +329,8 @@ pub fn plan_at(
         }
         let lookup = format!("{}:{}", dep.datasource, dep.name);
         let versions = releases.get(&lookup);
-        let (Ok(current), Some(versions)) = (&current, versions) else {
-            let reason = if current.is_err() {
+        let (Some((current, precision)), Some(versions)) = (&current, versions) else {
+            let reason = if current.is_none() {
                 "unsupported current version"
             } else {
                 "missing releases"
@@ -327,7 +350,7 @@ pub fn plan_at(
         ];
         let mut best = BTreeMap::<(&str, Series), (Version, usize)>::new();
         for raw in versions {
-            let Ok(next) = Version::parse(raw.strip_prefix('v').unwrap_or(raw)) else {
+            let Some(next) = mode.candidate(raw, prefix, *precision) else {
                 continue;
             };
             if !next.cmp_precedence(current).is_gt()
@@ -376,7 +399,7 @@ pub fn plan_at(
             *size = (*size).max(minimum);
             updates.push(Update {
                 dep: dep.clone(),
-                next: format!("{prefix}{next}"),
+                next: format_pin(prefix, &next, *precision),
             });
         }
     }

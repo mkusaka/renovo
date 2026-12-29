@@ -1,6 +1,8 @@
 //! Deterministic job planning and a transport-independent registry read policy.
 //! A Job is a plan, never evidence of a caller's identity or an OS sandbox.
 
+#[cfg(unix)]
+pub mod channel;
 pub mod lookup;
 
 use crate::{Group, Update};

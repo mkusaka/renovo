@@ -9,7 +9,20 @@ static GRADLE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^https\\?://(?:services|downloads)\.gradle\.org/distributions/gradle-([0-9]+\.[0-9]+\.[0-9]+)-(?:all|bin)\.zip$").expect("Gradle wrapper URL")
 });
 
-pub(super) fn gradle(file: &str, content: &str) -> Result<Vec<Hit>, String> {
+static MAVEN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^https\\?://repo\.maven\.apache\.org/maven2/org/apache/maven/apache-maven/([0-9]+\.[0-9]+\.[0-9]+)/apache-maven-([0-9]+\.[0-9]+\.[0-9]+)-bin\.zip$").expect("Maven wrapper URL")
+});
+
+pub(super) fn distribution(file: &str, content: &str, is_maven: bool) -> Result<Vec<Hit>, String> {
+    let (pattern, provider, name) = if is_maven {
+        (
+            &*MAVEN,
+            ("maven-wrapper", "maven"),
+            "org.apache.maven:apache-maven",
+        )
+    } else {
+        (&*GRADLE, ("gradle-wrapper", "gradle-version"), "gradle")
+    };
     let mut pos = 0;
     let mut distribution = None;
     for line in content.split_inclusive('\n') {
@@ -25,18 +38,28 @@ pub(super) fn gradle(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         let Some((key, value)) = raw.split_once('=') else {
             return Ok(Vec::new());
         };
+        if key.contains('\\') {
+            return Ok(Vec::new());
+        }
         if key.trim() != "distributionUrl" {
             continue;
         }
         if distribution.is_some() {
-            return Err("ambiguous Gradle distribution".into());
+            return Err("ambiguous wrapper distribution".into());
         }
-        let Some(caps) = GRADLE.captures(value.trim()) else {
+        let Some(caps) = pattern.captures(value.trim()) else {
             return Ok(Vec::new());
         };
         let Some(version) = caps.get(1) else {
             continue;
         };
+        if is_maven
+            && caps
+                .get(2)
+                .is_none_or(|filename| filename.as_str() != version.as_str())
+        {
+            return Ok(Vec::new());
+        }
         if Version::parse(version.as_str()).is_err() {
             continue;
         }
@@ -44,8 +67,8 @@ pub(super) fn gradle(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         distribution = Some(hit(
             file,
             content,
-            ("gradle-wrapper", "gradle-version"),
-            "gradle",
+            provider,
+            name,
             offset + version.start()..offset + version.end(),
         ));
     }

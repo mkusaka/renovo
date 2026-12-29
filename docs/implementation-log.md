@@ -27,3 +27,15 @@ Two real upstream probes ran against the pinned Renovate revision. The SemVer pr
 The local Git test rejected a lockfile with a different target before creating any branch. It then wrote the reviewed manifest and matching lockfile to a single new commit, leaving HEAD unchanged. A frozen build covering 70 manager identifiers and 60 registry page formats passed 121 ordinary tests and all-target Clippy. Five environment-dependent tests were separate. The TLS case passed locally. Two earlier CI builds failed that test at the transport boundary. A subsequent change made the curl redirect protocol set nonempty while keeping redirects disabled and exposing only the numerical process status on test failure.
 
 The 60-manager optimized smoke build produced a preview archive. Checksum verification, binary comparison after extraction and the mixed plan passed. The CycloneDX inventory contained 84 registry packages. A scan for the known local home, project, build and toolchain prefixes found none in that executable. This does not provide a signature or attest to other builds.
+
+## TLS and tool isolation on Linux
+
+[CI run 52487970202](https://github.com/mkusaka/renovo/actions/runs/52487970202)
+completed the authenticated and public loopback reads, redirect rejection,
+rootless BusyBox probes, and separate npm, Cargo and Bundler artifact
+generation. That revision passed every workflow step. It predates the
+cancellation observer, integrated Git resolver and private socket tests.
+The subsequent 90-manager snapshot passed 159 default local tests, with
+eight environment-dependent cases handled separately, plus 26 Python checks.
+The Unix channel tests used a new socket pair per request and a synthetic
+child without inherited environment credentials.

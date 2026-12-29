@@ -30,3 +30,26 @@ jobs:
         run: |
           scratch_home=$(mktemp -d)
           env -i HOME="$scratch_home" PATH="$PATH" CI=true bash scripts/verify_reference.sh
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      RUSTFLAGS: -C link-arg=-fuse-ld=mold
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y mold
+      - run: rustup toolchain install nightly --profile minimal
+      - run: cargo install cargo-fuzz --version 0.13.2 --locked
+      - name: Run a bounded synthetic manifest campaign
+        run: |
+          mkdir -p fuzz/corpus/manifest
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          for i, value in enumerate(json.loads(Path("fixtures/mixed.json").read_bytes())["files"].values()):
+              Path(f"fuzz/corpus/manifest/{i}").write_text(value)
+          PY
+          cargo +nightly fuzz run manifest -- -max_total_time=90 -max_len=65536 -timeout=15 -rss_limit_mb=2048
+          git diff --exit-code -- fuzz/Cargo.lock

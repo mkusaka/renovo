@@ -120,6 +120,33 @@ pub(super) fn json(
                     .ok_or("missing release version")?)?;
             }
         }
+        "custom" | "nextcloud" | "artifactory" => {
+            let field = if kind == "artifactory" {
+                "results"
+            } else {
+                "releases"
+            };
+            for item in data
+                .get(field)
+                .and_then(Value::as_array)
+                .ok_or("expected package releases")?
+            {
+                let skip = match kind {
+                    "nextcloud" => "isNightly",
+                    "custom" => "isDeprecated",
+                    _ => "integration",
+                };
+                if let Some(value) = item.get(skip)
+                    && value.as_bool().ok_or("invalid release flag")?
+                {
+                    continue;
+                }
+                add(item
+                    .get("version")
+                    .and_then(Value::as_str)
+                    .ok_or("missing version")?)?;
+            }
+        }
         "azure-pipelines-tasks" => {
             for row in data
                 .get("value")

@@ -9,7 +9,7 @@ fn registry_pages_cover_every_matrix_lookup() -> Result<(), String> {
     let pages: BTreeMap<String, Value> =
         serde_json::from_str(include_str!("../fixtures/registry-matrix.json"))
             .map_err(|e| e.to_string())?;
-    assert_eq!(pages.len(), 70);
+    assert_eq!(pages.len(), 75);
     let matrix: Value = serde_json::from_str(include_str!("../fixtures/provider-matrix.json"))
         .map_err(|e| e.to_string())?;
     for key in matrix["releases"]
@@ -168,4 +168,35 @@ fn package_aware_response_parsing_rejects_conflicting_metadata() -> Result<(), S
         ["1.2.3"]
     );
     Ok(())
+}
+
+#[test]
+fn variants_are_checked_before_planning() {
+    for (source, page) in [
+        (
+            "sbt-plugin",
+            r#"<ivy-module><info organisation="org" module="plugin" revision="1.4.5"/></ivy-module>"#,
+        ),
+        (
+            "sbt-package",
+            "<metadata><groupId>wrong</groupId><artifactId>foo</artifactId><versioning><versions><version>1.4.5</version></versions></versioning></metadata>",
+        ),
+        (
+            "custom",
+            r#"{"packageName":"org:other","releases":[{"version":"1.4.5"}]}"#,
+        ),
+        (
+            "nextcloud",
+            r#"{"id":"another","releases":[{"version":"1.4.5"}]}"#,
+        ),
+    ] {
+        assert!(renovo::registry::releases_for(source, "org:widget", page.as_bytes()).is_err());
+    }
+    assert!(
+        releases(
+            "artifactory",
+            br#"{"results":[{"version":"1.4.5","integration":"no"}]}"#
+        )
+        .is_err()
+    );
 }

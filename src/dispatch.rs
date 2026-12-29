@@ -28,6 +28,15 @@ struct Request {
     files: BTreeMap<String, String>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Runtime {
+    schema: u8,
+    capacity_mib: NonZeroU64,
+    workers: usize,
+    managers: BTreeMap<String, Policy>,
+}
+
 struct Work<'a> {
     job: Job,
     manifest: &'a str,
@@ -42,7 +51,17 @@ const FAILED: &str = "artifact batch failed";
 
 pub fn artifacts(input: &[u8]) -> Result<Files, &'static str> {
     let request: Request = serde_json::from_slice(input).map_err(|_| INVALID)?;
-    run(&request, |w, signal| {
+    let runtime = Runtime {
+        schema: request.schema,
+        capacity_mib: request.capacity_mib,
+        workers: request.workers,
+        managers: request.managers,
+    };
+    generate(&runtime, &request.group, &request.files)
+}
+
+pub fn generate(runtime: &Runtime, group: &Group, files: &Files) -> Result<Files, &'static str> {
+    run(runtime, group, files, |w, signal| {
         generate_artifact_cancellable(
             &w.policy.image,
             &w.job,
@@ -59,14 +78,16 @@ pub fn artifacts(input: &[u8]) -> Result<Files, &'static str> {
 }
 
 fn run(
-    req: &Request,
+    req: &Runtime,
+    group: &Group,
+    originals: &Files,
     execute: impl Fn(&Work<'_>, &Cancellation) -> Result<Artifact, &'static str> + Sync,
 ) -> Result<Files, &'static str> {
-    if req.schema != 1 || !(1..=16).contains(&req.workers) || req.group.updates.is_empty() {
+    if req.schema != 1 || !(1..=16).contains(&req.workers) || group.updates.is_empty() {
         return Err(INVALID);
     }
     let mut queue = Scheduler::new(req.capacity_mib);
-    for job in jobs(&req.group).map_err(|_| INVALID)? {
+    for job in jobs(group).map_err(|_| INVALID)? {
         let policy = req.managers.get(&job.manager).ok_or(INVALID)?;
         let memory = NonZeroU64::new(policy.memory_mib.into()).ok_or(INVALID)?;
         let file = &job.updates.first().ok_or(INVALID)?.dep.file;
@@ -87,8 +108,8 @@ fn run(
         } else {
             format!("{}/{lock_name}", job.workspace)
         };
-        let previous = req.files.get(&lock).map(String::as_str);
-        let manifest = req.files.get(file).ok_or(INVALID)?;
+        let previous = originals.get(&lock).map(String::as_str);
+        let manifest = originals.get(file).ok_or(INVALID)?;
         queue
             .enqueue(
                 Work {
@@ -176,8 +197,14 @@ mod tests {
 
     #[test]
     fn two_managers_one_budget_and_no_partial_output() {
-        let mut req = batch();
-        let files = run(&req, |w, _| {
+        let request = batch();
+        let mut req = Runtime {
+            schema: request.schema,
+            capacity_mib: request.capacity_mib,
+            workers: request.workers,
+            managers: request.managers,
+        };
+        let files = run(&req, &request.group, &request.files, |w, _| {
             assert_eq!(w.manifest, w.job.workspace);
             match w.job.manager.as_str() {
                 "npm" => {
@@ -198,13 +225,18 @@ mod tests {
         .unwrap();
         assert_eq!(files.len(), 2);
         assert!(
-            run(&req, |_, _| Ok(Artifact {
+            run(&req, &request.group, &request.files, |_, _| Ok(Artifact {
                 path: "elsewhere".into(),
                 content: String::new()
             }))
             .is_err()
         );
         req.capacity_mib = NonZeroU64::new(64).unwrap();
-        assert!(run(&req, |_, _| panic!("over budget")).is_err());
+        assert!(
+            run(&req, &request.group, &request.files, |_, _| panic!(
+                "over budget"
+            ))
+            .is_err()
+        );
     }
 }

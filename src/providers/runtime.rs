@@ -1,6 +1,5 @@
 //! Match literal, fully qualified runtime pins. Do not resolve channels or aliases.
 use super::{Hit, hit};
-use semver::Version;
 use toml_edit::ImDocument;
 
 fn tool(name: &str) -> Option<(&'static str, &'static str)> {
@@ -41,7 +40,7 @@ pub(super) fn parse(file: &str, content: &str, name: &str) -> Result<Vec<Hit>, S
                 .get("toolchain")
                 .and_then(|t| t.get("channel"))
                 && let (Some(value), Some(span)) = (item.as_str(), item.span())
-                && Version::parse(value).is_ok()
+                && super::runtime_pin(value)
                 && span.len() == value.len() + 2
                 && content.get(span.start + 1..span.end - 1) == Some(value)
             {
@@ -79,9 +78,7 @@ pub(super) fn parse(file: &str, content: &str, name: &str) -> Result<Vec<Hit>, S
         let Some(version) = parts.next() else {
             continue;
         };
-        if parts.next().is_some()
-            || Version::parse(version.strip_prefix('v').unwrap_or(version)).is_err()
-        {
+        if parts.next().is_some() || !super::runtime_pin(version) {
             continue;
         }
         hits.push(hit(
@@ -109,7 +106,7 @@ pub(super) fn tools(file: &str, content: &str, manager: &str) -> Result<Vec<Hit>
         for (key, pin) in tools.iter() {
             if let Some((source, name)) = tool(key)
                 && let (Some(value), Some(span)) = (pin.as_str(), pin.span())
-                && Version::parse(value).is_ok()
+                && super::runtime_pin(value)
                 && span.len() == value.len() + 2
                 && content.get(span.start + 1..span.end - 1) == Some(value)
             {

@@ -182,7 +182,15 @@ pub(super) fn read(layers: &[&str], catalog: &BTreeMap<String, String>) -> Resul
             *rule = Value::Object(resolved);
         }
     }
-    serde_json::from_value(Value::Object(output)).map_err(|e| format!("invalid config: {e}"))
+    let config: Config = serde_json::from_value(Value::Object(output))
+        .map_err(|e| format!("invalid config: {e}"))?;
+    if config.package_rules.iter().any(|rule| {
+        rule.versioning.is_some()
+            && (rule.match_current_version.is_some() || rule.match_update_types.is_some())
+    }) {
+        return Err("versioning must be selected before classifying versions".into());
+    }
+    Ok(config)
 }
 
 // Bound recursion before the recursive JSON5 parser runs. Delimiters in literals

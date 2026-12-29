@@ -40,6 +40,7 @@ fn dependencies() -> Vec<Dependency> {
 }
 "#,
     );
+    read("Project.toml", "[compat]\njulia='1.2.3'\n");
     for tool in ["node", "python", "ruby", "bun", "terraform", "rust", "go"] {
         read(".tool-versions", &format!("{tool} 1.2.3\n"));
         read(".prototools", &format!("{tool} = '1.2.3'\n"));

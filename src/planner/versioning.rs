@@ -1,0 +1,64 @@
+//! Narrow numeric tags for release lines. Never synthesize a tag from a more
+//! precise release. In particular, actions/foo@v3 must exist as an actual tag.
+use semver::Version;
+use serde::Deserialize;
+
+/// Parse one, two, or three canonical unsigned decimal components. Prefixes,
+/// suffixes, ranges, leading zeroes and overflows are rejected. The padded
+/// SemVer is for comparisons only. Preserve the returned component count.
+pub fn numeric_pin(raw: &str) -> Option<(Version, usize)> {
+    let mut parts = [0; 3];
+    let mut count = 0;
+    for part in raw.split('.') {
+        if part.is_empty()
+            || part.len() > 20
+            || (part.len() > 1 && part.starts_with('0'))
+            || !part.bytes().all(|b| b.is_ascii_digit())
+        {
+            return None;
+        }
+        *parts.get_mut(count)? = part.parse().ok()?;
+        count += 1;
+    }
+    Some((Version::new(parts[0], parts[1], parts[2]), count))
+}
+
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Versioning {
+    #[default]
+    Semver,
+    Loose,
+}
+
+impl Versioning {
+    pub fn current(self, raw: &str) -> Option<(Version, usize)> {
+        match self {
+            Self::Semver => Version::parse(raw).ok().map(|v| (v, 3)),
+            Self::Loose => numeric_pin(raw),
+        }
+    }
+
+    pub fn candidate(self, raw: &str, prefix: &str, precision: usize) -> Option<Version> {
+        match self {
+            Self::Semver => Version::parse(raw.strip_prefix('v').unwrap_or(raw)).ok(),
+            Self::Loose => {
+                let raw = if prefix == "v" {
+                    raw.strip_prefix('v')?
+                } else {
+                    raw
+                };
+                let (version, count) = numeric_pin(raw)?;
+                (count == precision).then_some(version)
+            }
+        }
+    }
+}
+
+pub(super) fn format_pin(prefix: &str, version: &Version, precision: usize) -> String {
+    match precision {
+        1 => format!("{prefix}{}", version.major),
+        2 => format!("{prefix}{}.{}", version.major, version.minor),
+        _ => format!("{prefix}{version}"),
+    }
+}

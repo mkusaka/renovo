@@ -89,7 +89,7 @@ fn parse(datasource: &str, expected: Option<&str>, body: &[u8]) -> Result<Vec<St
         }
         return Ok(names.into_iter().collect());
     }
-    if datasource == "maven" {
+    if matches!(datasource, "maven" | "sbt-package" | "sbt-plugin") {
         let text = std::str::from_utf8(body).map_err(|_| "invalid Maven metadata")?;
         let doc = roxmltree::Document::parse_with_options(
             text,
@@ -100,6 +100,22 @@ fn parse(datasource: &str, expected: Option<&str>, body: &[u8]) -> Result<Vec<St
         )
         .map_err(|_| "invalid Maven XML")?;
         let mut node = doc.root_element();
+        if datasource == "sbt-plugin" && node.has_tag_name("ivy-module") {
+            let mut info = node.children().filter(|n| n.has_tag_name("info"));
+            let entry = info.next().ok_or("missing Ivy release")?;
+            if info.next().is_some() {
+                return Err("ambiguous Ivy release".into());
+            }
+            let org = entry
+                .attribute("organisation")
+                .ok_or("missing Ivy organisation")?;
+            let name = entry.attribute("module").ok_or("missing Ivy module")?;
+            if expected.is_some_and(|id| id.split_once(':') != Some((org, name))) {
+                return Err("inconsistent Ivy identity".into());
+            }
+            add(entry.attribute("revision").ok_or("missing Ivy revision")?)?;
+            return Ok(names.into_iter().collect());
+        }
         if !node.has_tag_name("metadata") {
             return Err("expected Maven metadata".into());
         }

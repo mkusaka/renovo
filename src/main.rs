@@ -25,7 +25,8 @@ struct Input {
 #[serde(deny_unknown_fields)]
 struct LockedInput {
     snapshot: Input,
-    candidates: BTreeMap<String, String>,
+    candidates: Option<BTreeMap<String, String>>,
+    runtime: Option<renovo::dispatch::Runtime>,
     trusted: Vec<renovo::lockfile::batch::Release>,
 }
 
@@ -89,10 +90,10 @@ fn run() -> Result<(), String> {
             ),
             1
         ) | (Some("patch" | "releases"), 2)
-            | (Some("branch" | "branch-locked"), 3)
+            | (Some("branch" | "branch-locked" | "resolve-locked"), 3)
     ) {
         return Err(
-            "usage: renovo (plan | extract | provider | artifacts | github-draft | migrate | lookup | verify-npm | verify-cargo | verify-bundler | scm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | extract | provider | artifacts | github-draft | migrate | lookup | verify-npm | verify-cargo | verify-bundler | scm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }
@@ -158,16 +159,23 @@ fn run() -> Result<(), String> {
         }
         _ => {}
     }
-    let (input, artifacts) = if command == Some("branch-locked") {
+    let (input, artifacts) = if matches!(command, Some("branch-locked" | "resolve-locked")) {
         let LockedInput {
             snapshot,
             candidates,
+            runtime,
             trusted,
         } = serde_json::from_slice(&data).map_err(|_| "invalid locked request")?;
         if snapshot.revision.is_none() {
             return Err("missing snapshot revision".into());
         }
-        (snapshot, Some((candidates, trusted)))
+        if !matches!(
+            (command, &candidates, &runtime),
+            (Some("branch-locked"), Some(_), None) | (Some("resolve-locked"), None, Some(_))
+        ) {
+            return Err("invalid artifact source".into());
+        }
+        (snapshot, Some((candidates, runtime, trusted)))
     } else {
         (
             serde_json::from_slice::<Input>(&data).map_err(|_| "invalid snapshot")?,
@@ -220,7 +228,30 @@ fn run() -> Result<(), String> {
         let expected = input.revision.as_deref().unwrap_or(base);
         let patch =
             renovo::publish::validate_with(group, &input.files, &staged, expected, base, &custom)?;
-        let patch = if let Some((candidates, trusted)) = artifacts {
+        let patch = if let Some((candidates, runtime, trusted)) = artifacts {
+            if group.updates.iter().any(|u| {
+                graph
+                    .workspaces
+                    .iter()
+                    .any(|w| w.manifest == u.dep.file || w.members.contains(&u.dep.file))
+            }) {
+                return Err("shared workspace locks are unsupported".into());
+            }
+            let candidates = if let Some(runtime) = runtime {
+                let required = renovo::lockfile::batch::paths(group)?;
+                if required.iter().any(|p| !input.files.contains_key(p)) {
+                    return Err("missing base lock".into());
+                }
+                let paths: Vec<_> = patch.files().keys().cloned().chain(required).collect();
+                let (observed, originals) = renovo::git::capture(&paths)?;
+                if observed != base || originals.iter().any(|(k, v)| input.files.get(k) != Some(v))
+                {
+                    return Err("stale resolver input".into());
+                }
+                renovo::dispatch::generate(&runtime, group, &originals)?
+            } else {
+                candidates.ok_or("missing lock candidates")?
+            };
             let locks = renovo::lockfile::batch::validate(
                 group,
                 &input.files,

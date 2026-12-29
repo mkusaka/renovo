@@ -142,9 +142,43 @@ pub(super) fn parse(file: &str, content: &str, is_maven: bool) -> Result<Vec<Hit
     )
     .map_err(|_| "invalid XML manifest")?;
     let root = doc.root_element();
-    if is_maven {
+    if file.rsplit('/').next() == Some("ivy.xml") {
+        Ok(ivy(file, content, root))
+    } else if is_maven {
         Ok(maven(file, content, root))
     } else {
         nuget(file, content, root)
     }
+}
+
+fn ivy(file: &str, content: &str, root: Node<'_, '_>) -> Vec<Hit> {
+    let mut hits = Vec::new();
+    if root.tag_name().name() != "ivy-module" {
+        return hits;
+    }
+    for dep in root
+        .children()
+        .filter(|n| n.has_tag_name("dependencies"))
+        .flat_map(|node| node.children())
+        .filter(|n| n.has_tag_name("dependency"))
+    {
+        if let (Some(org), Some(name), Some(version)) = (
+            dep.attribute("org"),
+            dep.attribute("name"),
+            dep.attribute_node("rev"),
+        ) && safe_id(org)
+            && safe_id(name)
+            && !dep.has_attribute("revConstraint")
+            && Version::parse(&content[version.range_value()]).is_ok()
+        {
+            hits.push(hit(
+                file,
+                content,
+                ("ant", "maven"),
+                &format!("{org}:{name}"),
+                version.range_value(),
+            ));
+        }
+    }
+    hits
 }

@@ -105,6 +105,19 @@ impl ListEntry<'_> {
                     .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
         };
         let name = match source.0 {
+            "gitlabci-include" => {
+                if !name.contains('/') || !name.split('/').all(valid) {
+                    return None;
+                }
+                let span = self.version?;
+                Version::parse(
+                    content[span.clone()]
+                        .strip_prefix('v')
+                        .unwrap_or(&content[span.clone()]),
+                )
+                .ok()?;
+                return Some(hit(file, content, source, name, span));
+            }
             "helmfile" => {
                 let (repo, chart) = name.split_once('/')?;
                 if !valid(repo) {
@@ -151,6 +164,7 @@ pub(super) fn dependencies(file: &str, content: &str, filename: &str) -> Result<
         if indent == 0 && !code.starts_with("- ") {
             hits.extend(std::mem::take(&mut item).finish(file, content, source));
             source = match (filename, code) {
+                ("gitlab", "include:") => Some(("gitlabci-include", "gitlab-tags")),
                 ("Chart.yaml" | "Chart.yml", "dependencies:") => Some(("helmv3", "helm")),
                 ("helmfile.yaml" | "helmfile.yml", "releases:") => Some(("helmfile", "helm")),
                 ("requirements.yml" | "requirements.yaml", "dependencies:") => {
@@ -189,6 +203,15 @@ pub(super) fn dependencies(file: &str, content: &str, filename: &str) -> Result<
             &value[1..value.len() - 1]
         } else {
             value
+        };
+        let key = if filename == "gitlab" {
+            match key {
+                "project" => "name",
+                "ref" => "version",
+                _ => continue,
+            }
+        } else {
+            key
         };
         match key {
             "name" | "chart" if (key == "chart") == matches!(source, Some(("helmfile", _))) => {
@@ -375,7 +398,7 @@ pub(super) fn compose(file: &str, content: &str) -> Vec<Hit> {
                 value
             };
             if let Some(caps) = COMPOSE_IMAGE.captures(value)
-                && Version::parse(caps[2].strip_prefix('v').unwrap_or(&caps[2])).is_ok()
+                && super::runtime_pin(&caps[2])
             {
                 let end = end - usize::from(quoted);
                 hits.push(hit(
@@ -522,6 +545,8 @@ pub(super) fn images(file: &str, content: &str, manager: &str) -> Vec<Hit> {
     let mut offset = 0;
     let mut workload = false;
     let mut tekton = false;
+    let mut package_api = false;
+    let mut package_kind = false;
     for line in content.split_inclusive('\n') {
         let raw = line
             .split_once('#')
@@ -538,11 +563,19 @@ pub(super) fn images(file: &str, content: &str, manager: &str) -> Vec<Hit> {
             stack.clear();
             workload = false;
             tekton = false;
+            package_api = false;
+            package_kind = false;
             continue;
+        }
+        if indent == 0
+            && let Some(api) = text.strip_prefix("apiVersion:")
+        {
+            package_api = api.trim().starts_with("pkg.crossplane.io/");
         }
         if indent == 0
             && let Some(kind) = text.strip_prefix("kind:")
         {
+            package_kind = matches!(kind.trim(), "Configuration" | "Provider" | "Function");
             tekton = matches!(kind.trim(), "Task" | "ClusterTask");
             workload = matches!(
                 kind.trim(),
@@ -577,12 +610,15 @@ pub(super) fn images(file: &str, content: &str, manager: &str) -> Vec<Hit> {
         }
         let field = text.strip_prefix("- ").unwrap_or(text);
         let (key, value) = field.split_once(':').unwrap_or((field, ""));
-        let manager = if manager == "kubernetes" && tekton {
+        let manager = if manager == "kubernetes" && package_api && package_kind {
+            "crossplane"
+        } else if manager == "kubernetes" && tekton {
             "tekton"
         } else {
             manager
         };
         let allowed = match manager {
+            "crossplane" => key == "package" && matches!(stack.as_slice(), [(0, "spec")]),
             "cloudbuild" => {
                 key == "name"
                     && (list && matches!(stack.as_slice(), [(0, "steps")])
@@ -685,7 +721,7 @@ pub(super) fn images(file: &str, content: &str, manager: &str) -> Vec<Hit> {
         if allowed
             && let Some((image, trim)) = scalar(value.trim_start())
             && let Some(caps) = COMPOSE_IMAGE.captures(image)
-            && Version::parse(caps[2].strip_prefix('v').unwrap_or(&caps[2])).is_ok()
+            && super::runtime_pin(&caps[2])
         {
             let end = end - trim;
             hits.push(hit(
@@ -774,7 +810,9 @@ impl ImagePin<'_> {
             return None;
         }
         let tag = &content[span.clone()];
-        Version::parse(tag.strip_prefix('v').unwrap_or(tag)).ok()?;
+        if !super::runtime_pin(tag) {
+            return None;
+        }
         Some(hit(file, content, ("kustomize", "docker"), name, span))
     }
 }
@@ -933,7 +971,7 @@ pub(super) fn quadlet(file: &str, content: &str) -> Vec<Hit> {
             let Some(caps) = COMPOSE_IMAGE.captures(value.trim()) else {
                 return Vec::new();
             };
-            if Version::parse(super::strip_prefix(&caps[2])).is_err() {
+            if !super::runtime_pin(&caps[2]) {
                 return Vec::new();
             }
             result = Some(hit(
@@ -989,6 +1027,45 @@ pub(super) fn setup_cfg(file: &str, content: &str) -> Vec<Hit> {
                 ("setup-cfg", "pypi"),
                 &cap[1],
                 start + pin.start()..start + pin.end(),
+            ));
+        }
+    }
+    hits
+}
+
+pub(super) fn travis(file: &str, content: &str) -> Vec<Hit> {
+    let mut hits = Vec::new();
+    let mut offset = 0;
+    let mut active = false;
+    for line in content.split_inclusive('\n') {
+        let raw = line
+            .split_once('#')
+            .map_or(line, |(code, _)| code)
+            .trim_end();
+        let end = offset + raw.len();
+        offset += line.len();
+        if raw.is_empty() {
+            continue;
+        }
+        let value = if let Some(value) = raw.strip_prefix("node_js:") {
+            active = value.trim().is_empty();
+            value.trim_start()
+        } else if active && let Some(value) = raw.trim_start().strip_prefix("- ") {
+            value.trim_start()
+        } else {
+            active = false;
+            continue;
+        };
+        if let Some((pin, quote)) = scalar(value)
+            && super::runtime_pin(pin)
+        {
+            let end = end - quote;
+            hits.push(hit(
+                file,
+                content,
+                ("travis", "node-version"),
+                "node",
+                end - pin.len()..end,
             ));
         }
     }

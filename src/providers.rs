@@ -1,5 +1,5 @@
 //! Offline providers. Only literal versions can produce edits.
-use crate::{Dependency, Update};
+use crate::{Dependency, Update, planner::numeric_pin};
 use regex::Regex;
 use semver::Version;
 use std::collections::BTreeSet;
@@ -159,7 +159,7 @@ static GEM: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 static IMAGE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?im)^[ \t]*FROM[ \t]+([a-z0-9_./-]+(?::[0-9]+/[a-z0-9_./-]+)?):([0-9][a-z0-9.+-]*)(?:[ \t]+AS[ \t]+[a-z0-9_.-]+)?[ \t]*\r?$")
+    Regex::new(r"(?im)^[ \t]*FROM[ \t]+([a-z0-9_./-]+(?::[0-9]+/[a-z0-9_./-]+)?):(v?[0-9][a-z0-9.+-]*)(?:[ \t]+AS[ \t]+[a-z0-9_.-]+)?[ \t]*\r?$")
         .expect("Dockerfile pattern")
 });
 
@@ -251,7 +251,7 @@ fn actions(file: &str, content: &str) -> Vec<Hit> {
                 .captures(text)
                 .and_then(|cap| Some((cap.get(1)?, cap.get(2)?)));
             if let Some((name, version)) =
-                action.filter(|(_, version)| Version::parse(strip_prefix(version.as_str())).is_ok())
+                action.filter(|(_, version)| runtime_pin(version.as_str()))
             {
                 let base = offset + indent;
                 hits.push(hit(
@@ -270,6 +270,13 @@ fn actions(file: &str, content: &str) -> Vec<Hit> {
     hits
 }
 
+/// Short release-line tags are eligible only in selected grammars. Version
+/// selection still requires explicit loose versioning in the planner.
+fn runtime_pin(value: &str) -> bool {
+    let raw = value.strip_prefix('v').unwrap_or(value);
+    Version::parse(raw).is_ok() || numeric_pin(raw).is_some()
+}
+
 fn strip_prefix(value: &str) -> &str {
     value
         .strip_prefix("~>")
@@ -282,12 +289,13 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     let (provider, matcher) = match file.rsplit('/').next() {
         Some("dotnet-tools.json") => return dotnet::parse(file, content, "dotnet-tools"),
         Some("global.json") => return dotnet::parse(file, content, "dotnet-sdk"),
-        Some("gradle-wrapper.properties") => return wrapper::gradle(file, content),
+        Some("gradle-wrapper.properties") => return wrapper::distribution(file, content, false),
         Some("pubspec.yaml") => return Ok(text::pubspec(file, content)),
         Some(".pre-commit-config.yaml" | ".pre-commit-config.yml") => {
             return Ok(text::precommit(file, content));
         }
         Some("build.gradle" | "build.gradle.kts") => return Ok(text::gradle(file, content)),
+        Some(".travis.yml" | ".travis.yaml") => return Ok(text::travis(file, content)),
         Some("devcontainer.json" | ".devcontainer.json") => {
             return dotnet::parse(file, content, "devcontainer");
         }
@@ -302,7 +310,9 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
             return Ok(text::images(file, content, "bitbucket-pipelines"));
         }
         Some(".gitlab-ci.yml" | ".gitlab-ci.yaml") => {
-            return Ok(text::images(file, content, "gitlabci"));
+            let mut hits = text::images(file, content, "gitlabci");
+            hits.extend(text::dependencies(file, content, "gitlab")?);
+            return Ok(hits);
         }
         Some("config.yml" | "config.yaml") if file.starts_with(".circleci/") => {
             return Ok(text::images(file, content, "circleci"));
@@ -427,6 +437,22 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         Some(".prototools") => return runtime::tools(file, content, "proto"),
         Some("Mintfile") => (("mint", "github-tags"), &*literal::MINT),
         Some("Puppetfile") => (("puppet", "puppet-forge"), &*literal::PUPPET),
+        Some(name) if name.ends_with(".py") => return catalog::script(file, content),
+        Some("manifest.json")
+            if file
+                .split('/')
+                .any(|p| matches!(p, "custom_components" | "components")) =>
+        {
+            return catalog::assistant_manifest(file, content);
+        }
+        Some("maven-wrapper.properties") => return wrapper::distribution(file, content, true),
+        Some("ivy.xml") => return xml::parse(file, content, false),
+        Some(name) if name.ends_with(".cake") => (("cake", "nuget"), &*literal::CAKE),
+        Some(name) if name.ends_with(".cabal") => (("haskell-cabal", "hackage"), &*literal::CABAL),
+        Some("jenkins-plugins.txt") => (("jenkins", "jenkins-plugins"), &*literal::JENKINS),
+        Some("plugins.txt") if file.split('/').any(|s| s == "jenkins") => {
+            (("jenkins", "jenkins-plugins"), &*literal::JENKINS)
+        }
         Some("cpanfile") => (("cpanfile", "cpan"), &*literal::CPAN),
         Some(name) if name.ends_with(".typ") => (("typst", "typst"), &*literal::TYPST),
         Some("rebar.config") => (("rebar", "hex"), &*literal::REBAR),
@@ -451,7 +477,9 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     let mut hits = Vec::new();
     for caps in matcher.captures_iter(content) {
         let version = caps.get(2).ok_or("missing version")?;
-        if Version::parse(strip_prefix(version.as_str())).is_ok() {
+        if Version::parse(strip_prefix(version.as_str())).is_ok()
+            || provider.1 == "docker" && runtime_pin(version.as_str())
+        {
             hits.push(hit(file, content, provider, &caps[1], version.range()));
         }
     }
@@ -475,10 +503,26 @@ pub fn edit(content: &str, update: &Update) -> Result<String, String> {
     let current = strip_prefix(&dep.current);
     let prefix = &dep.current[..dep.current.len() - current.len()];
     let next = update.next.strip_prefix(prefix).unwrap_or(&update.next);
-    let parsed = Version::parse(next).map_err(|_| "invalid replacement version")?;
+    let parsed = if let Some((_, precision @ (1 | 2))) = numeric_pin(current) {
+        let (version, count) = numeric_pin(next).ok_or("expected a numeric tag")?;
+        if count != precision || !update.next.starts_with(prefix) {
+            return Err("tag prefix or precision changed".into());
+        }
+        version
+    } else {
+        Version::parse(next).map_err(|_| "invalid replacement version")?
+    };
     if matches!(
         dep.manager.as_str(),
-        "gradle-wrapper" | "pip_requirements" | "pep621" | "setup-cfg" | "pip-compile"
+        "gradle-wrapper"
+            | "maven-wrapper"
+            | "haskell-cabal"
+            | "pip_requirements"
+            | "pep621"
+            | "setup-cfg"
+            | "pip-compile"
+            | "pep723"
+            | "homeassistant-manifest"
     ) && (!parsed.pre.is_empty() || !parsed.build.is_empty())
     {
         return Err("unsupported nonnumeric version".into());
@@ -496,6 +540,16 @@ pub fn edit(content: &str, update: &Update) -> Result<String, String> {
         return Err("invalid image tag".into());
     }
     let mut output = content.to_owned();
+    if dep.manager == "maven-wrapper" {
+        // The URL contains the same pin in the directory and archive name.
+        // The reader verified both. Replace the later occurrence first.
+        let start = found.span.end + "/apache-maven-".len();
+        let archive = start..start + current.len();
+        if content.get(archive.clone()) != Some(current) {
+            return Err("inconsistent Maven archive".into());
+        }
+        output.replace_range(archive, next);
+    }
     output.replace_range(found.span.start + prefix.len()..found.span.end, next);
     Ok(output)
 }

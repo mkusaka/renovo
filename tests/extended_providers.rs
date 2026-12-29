@@ -729,3 +729,150 @@ fn narrow_source_grammars_leave_dynamic_values_untouched() -> Result<(), String>
     assert!(extract("rebar.config", r#"{foo, {git, "url", {tag,"1.2.3"}}}"#)?.is_empty());
     Ok(())
 }
+
+#[test]
+fn embedded_dependencies_and_project_includes() -> Result<(), String> {
+    roundtrip(
+        "app.py",
+        "#!/usr/bin/env python3\n# /// script\n# dependencies = [\n#   'tool==1.2.3',\n# ]\n# ///\nprint('hello')\n",
+        "pep723",
+        "pypi:tool",
+    )?;
+    assert!(extract("script.py", "# /// script\n# dependencies=[]").is_err());
+    assert!(extract("test.py", "dependencies=['tool==1.2.3']")?.is_empty());
+    roundtrip(
+        ".gitlab-ci.yml",
+        "include:\n - project: org/group/pipeline\n   ref: v1.2.3\n   file: test.yml\n",
+        "gitlabci-include",
+        "gitlab-tags:org/group/pipeline",
+    )?;
+    roundtrip(
+        ".travis.yml",
+        "node_js: '1.2.3'\nscript:\n  - '2.3.4'\n",
+        "travis",
+        "node-version:node",
+    )?;
+    assert!(
+        extract(
+            "provider.yaml",
+            "kind: Provider\nspec:\n  package: org/provider:1.2.3\n"
+        )?
+        .is_empty()
+    );
+    Ok(())
+}
+
+#[test]
+fn short_tags_require_matching_precision_and_an_actual_release() -> Result<(), String> {
+    use renovo::planner;
+    for (file, body, current, next, wrong) in [
+        ("Dockerfile", "FROM node:20 AS build\n", "20", "22", "22.1"),
+        (
+            "compose.yaml",
+            "services:\n  web:\n    image: org/image:v3.2\n",
+            "v3.2",
+            "v3.3",
+            "3.3",
+        ),
+        (
+            ".github/workflows/test.yml",
+            "jobs:\n  test:\n    steps:\n      - uses: org/action@v4\n",
+            "v4",
+            "v5",
+            "v5.0",
+        ),
+        (".nvmrc", "v20\n", "v20", "v22", "22"),
+        (".python-version", "3.12\n", "3.12", "3.13", "3"),
+        (".tool-versions", "node 20\n", "20", "22", "v22"),
+        (
+            ".mise.toml",
+            "[tools]\npython='3.12'\n",
+            "3.12",
+            "3.13",
+            "3.13.1",
+        ),
+        (
+            "devcontainer.json",
+            r#"{"image":"org/db:15"}"#,
+            "15",
+            "16",
+            "17.2",
+        ),
+    ] {
+        let deps = extract(file, body)?;
+        assert_eq!(deps.len(), 1, "{file}");
+        let dep = &deps[0];
+        assert_eq!(dep.current, current);
+        let key = format!("{}:{}", dep.datasource, dep.name);
+        let releases = std::collections::BTreeMap::from([(
+            key,
+            vec![next.to_owned(), wrong.to_owned(), "99.99.99".into()],
+        )]);
+        let groups = planner::plan("{versioning:'loose'}", &deps, &releases)?;
+        assert_eq!(groups.len(), 1, "{file}");
+        let update = &groups[0].updates[0];
+        assert_eq!(update.next, next, "{file}");
+        assert_eq!(edit(body, update)?, body.replace(current, next));
+        for bad in [wrong, "01", "1.02", "1.2.3", "latest"] {
+            assert!(
+                edit(
+                    body,
+                    &Update {
+                        dep: dep.clone(),
+                        next: bad.into()
+                    }
+                )
+                .is_err(),
+                "{file}: {bad}"
+            );
+        }
+    }
+    for tag in ["01", "01.2", "2.01", "1.2.3.4", "latest", "v2-slim", "1e3"] {
+        assert!(
+            extract("Dockerfile", &format!("FROM node:{tag}\n"))?.is_empty(),
+            "{tag}"
+        );
+    }
+    assert!(extract("package.json", r#"{"dependencies":{"foo":"2"}}"#)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn maven_wrapper_requires_matching_unhashed_official_archive() -> Result<(), String> {
+    let file = ".mvn/wrapper/maven-wrapper.properties";
+    let value = "distributionUrl=https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/1.2.3/apache-maven-1.2.3-bin.zip\n";
+    roundtrip(
+        file,
+        value,
+        "maven-wrapper",
+        "maven:org.apache.maven:apache-maven",
+    )?;
+    for malformed in [
+        value.replacen("1.2.3", "1.2.4", 1),
+        value.replace("repo.maven.apache.org", "mirror.example"),
+        format!("{value}distributionSha256Sum=placeholder\n"),
+    ] {
+        assert!(extract(file, &malformed)?.is_empty());
+    }
+    assert!(extract(file, &value.repeat(2)).is_err());
+    Ok(())
+}
+
+#[test]
+fn alternatives_to_fixed_dependency_versions_are_ignored() -> Result<(), String> {
+    for (path, text) in [
+        (
+            "ivy.xml",
+            r#"<ivy-module><dependencies><dependency org="org" name="foo" rev="1.2.3" revConstraint="latest"/></dependencies></ivy-module>"#,
+        ),
+        ("sample.cabal", "  build-depends: base >= 1.2.3"),
+        (
+            "build.cake",
+            "#addin nuget:?package=Example&version=1.2.3&prerelease",
+        ),
+        ("plugins.txt", "foo:1.2.3"),
+    ] {
+        assert!(extract(path, text)?.is_empty(), "{path}");
+    }
+    Ok(())
+}

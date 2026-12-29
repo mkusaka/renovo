@@ -168,3 +168,16 @@ pub(super) static TYPST: LazyLock<Regex> = LazyLock::new(|| {
 pub(super) static REBAR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?m)^[ \t]*\{[ \t]*([a-z][a-zA-Z0-9_]*)[ \t]*,[ \t]*"([0-9][0-9a-zA-Z.+-]*)"[ \t]*\},?[ \t]*(?:%[^\n]*)?\r?$"#).expect("Rebar package pair")
 });
+
+pub(super) static JENKINS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^[ \t]*([A-Za-z0-9_.-]+):([0-9][0-9A-Za-z.+-]*)[ \t]*(?:#[^\n]*)?\r?$")
+        .expect("Jenkins plugin pin")
+});
+
+pub(super) static CAKE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^[ \t]*#(?:addin|tool)[ \t]+nuget:\?package=([A-Za-z0-9_.-]+)&version=([0-9][0-9A-Za-z.+-]*)[ \t]*(?://[^\n]*)?\r?$").expect("Cake dependency directive")
+});
+
+pub(super) static CABAL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^[ \t]*build-depends:[ \t]*([A-Za-z0-9-]+)[ \t]*==[ \t]*([0-9]+\.[0-9]+\.[0-9]+),?[ \t]*(?:--[^\n]*)?\r?$").expect("Cabal exact dependency")
+});

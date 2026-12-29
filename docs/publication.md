@@ -10,3 +10,8 @@ An operator can call `renovo github-draft` for a commit already staged by an ind
 The publisher verifies commit ancestry and tree, queries both open and closed pull requests and rechecks both refs before creating a draft. An exact existing open PR returns its number without a write. Closed, conflicting and ambiguous results fail. It never updates, closes or merges. Failed responses may follow a successful write. Retry with identical approval to reconcile. Check the remote state manually if reconciliation fails. GitHub does not offer a transaction spanning ref inspection and draft creation. If a ref moves during creation, the postcondition can detect the mismatch but cannot undo the write.
 
 Transport uses a fixed HTTPS host, no inherited curl configuration, redirects or proxy environment, bounded responses and a header pipe. The local tests exercise simulated REST responses. No live PR, credential or repository was used for these tests. This command neither uploads Git objects nor provisions the independent writer.
+
+The offline SCM join supports snapshot fields from GitHub, GitLab, Gitea
+and Forgejo. See [publisher state](lifecycle.md). Draft creation is limited
+to GitHub.com. The publisher requires a separate approved repository scope.
+It never receives the registry broker's grants.
