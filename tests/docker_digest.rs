@@ -125,6 +125,8 @@ fn stale_conflicting_or_ambiguous_references_fail_closed() {
         "1.1-alpine",
         "1.3.0-alpine",
         "v1.3-alpine",
+        "1.3pre-alpine",
+        "1.3rc1-alpine",
         "latest",
         "1.3-alpine\nRUN echo marker",
     ] {

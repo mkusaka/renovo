@@ -1,7 +1,7 @@
 //! Offline providers. Only literal versions can produce edits.
 use crate::{
     Dependency, Update,
-    planner::{numeric_pin, observed_image_tag},
+    planner::{image_rank, numeric_pin, observed_image_tag},
 };
 use regex::Regex;
 use semver::Version;
@@ -55,45 +55,40 @@ const NPM_SECTIONS: &[&str] = &[
     "peerDependencies",
 ];
 
-/// Each arm retains the initial operator. Tildes append disjoint minor
-/// lines. Carets append major lines, or minor/patch lines under SemVer zero.
-/// Existing arms can start above the line's floor. Only an appended arm
-/// must start exactly at its boundary.
-fn peer_tail(requirement: &str) -> Option<(&str, bool)> {
-    let operator = match requirement.as_bytes().first()? {
-        b'^' => '^',
-        b'~' => '~',
-        _ => return None,
-    };
-    let mut previous = None;
+/// Preserve every existing arm. A new arm uses the final operator and
+/// must start at the boundary of a strictly later compatibility line.
+/// Exact versions can appear in the history but not as the final arm.
+fn peer_tail(requirement: &str) -> Option<(&str, &str, bool)> {
+    let mut previous_end = None;
     let mut last = None;
     for (i, arm) in requirement.split(" || ").enumerate() {
         if i >= 32 {
             return None;
         }
-        let raw = arm.strip_prefix(operator)?;
+        let (operator, raw) = arm.split_at(usize::from(arm.starts_with(['^', '~'])));
         let version = Version::parse(raw).ok()?;
         if !version.pre.is_empty() || !version.build.is_empty() {
             return None;
         }
         let components = (version.major, version.minor, version.patch);
-        let line = match components {
-            (major, minor, _) if operator == '~' => (major, minor, 0),
-            (0, 0, patch) => (0, 0, patch),
-            (0, minor, _) => (0, minor, 0),
-            (major, _, _) => (major, 0, 0),
+        let (line, end) = match (operator, components) {
+            ("^", (major, _, _)) if major > 0 => ((major, 0, 0), (major, u64::MAX, u64::MAX)),
+            ("^", (0, 0, _)) | ("", _) => (components, components),
+            (_, (major, minor, _)) => ((major, minor, 0), (major, minor, u64::MAX)),
         };
-        if previous.is_some_and(|prior| line <= prior) {
+        // Imported ranges may start partway through an existing major or
+        // minor. Compare the actual floor, not the full compatibility line.
+        if previous_end.is_some_and(|prior| components <= prior) {
             return None;
         }
-        previous = Some(line);
-        last = Some((raw, components == line));
+        previous_end = Some(end);
+        last = Some((operator, raw, components == line));
     }
-    last
+    last.filter(|(op, _, _)| !op.is_empty())
 }
 
-pub(crate) fn peer_floor(requirement: &str) -> Option<&str> {
-    peer_tail(requirement).map(|(floor, _)| floor)
+pub(crate) fn peer_floor(requirement: &str) -> Option<(&str, &str)> {
+    peer_tail(requirement).map(|(operator, floor, _)| (operator, floor))
 }
 
 pub(crate) type NpmDepTypes =
@@ -1025,10 +1020,10 @@ pub(crate) fn edit_scoped(content: &str, update: &Update, bun: bool) -> Result<S
             .next
             .strip_prefix(&dep.current)
             .and_then(|text| text.strip_prefix(" || "));
+        let (operator, _) = peer_floor(&dep.current).ok_or("unsupported peer edit")?;
         if dep.datasource != "npm"
-            || peer_floor(&dep.current).is_none()
-            || !matches!(peer_tail(&update.next), Some((_, true)))
-            || new_arm.is_none_or(|arm| arm.contains('|'))
+            || !matches!(peer_tail(&update.next), Some((_, _, true)))
+            || new_arm.is_none_or(|arm| arm.contains('|') || !arm.starts_with(operator))
             || npm_dep_types(&dep.file, content)?
                 .get(&dep.name)
                 .and_then(|versions| versions.get(&dep.current))
@@ -1062,7 +1057,7 @@ pub(crate) fn edit_scoped(content: &str, update: &Update, bun: bool) -> Result<S
         let new = observed_image_tag(next).ok_or("invalid replacement image tag")?;
         if old.precision != new.precision
             || old.suffix != new.suffix
-            || (&new.version, new.revision) <= (&old.version, old.revision)
+            || image_rank(&new.version, new.revision) <= image_rank(&old.version, old.revision)
         {
             return Err("image tag must advance with matching precision and flavor".into());
         }

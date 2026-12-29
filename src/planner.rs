@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub use time::TimeContext;
 use time::{Age, Schedule};
 use versioning::{Versioning, format_pin};
-pub(crate) use versioning::{docker_month, image_tag, observed_image_tag};
+pub(crate) use versioning::{docker_month, image_rank, image_tag, observed_image_tag};
 pub use versioning::{docker_pin, numeric_pin};
 
 #[derive(Default, Deserialize)]
@@ -378,7 +378,7 @@ fn split_version(dep: &Dependency) -> (&str, &str) {
         && s.contains(" || ")
         && let Some(floor) = crate::providers::peer_floor(s)
     {
-        return (&s[..1], floor);
+        return floor;
     }
     if s.starts_with("~>") || (dep.manager == "bundler" && s.starts_with(">=")) {
         let raw = s[2..].trim_start_matches([' ', '\t']);
@@ -833,10 +833,12 @@ pub fn plan_report_with_files(
             if projection.is_some_and(|range| !range.changes(raw, current, &next)) {
                 continue;
             }
-            if !next
-                .cmp_precedence(current)
-                .then(candidate_revision.cmp(&revision))
-                .is_gt()
+            let advances = if extended {
+                image_rank(&next, candidate_revision) > image_rank(current, revision)
+            } else {
+                next.cmp_precedence(current).is_gt()
+            };
+            if !advances
                 || (matches!(dep.manager.as_str(), "gomod" | "ocb")
                     && next.major != current.major
                     && next.major >= 2)
@@ -850,6 +852,7 @@ pub fn plan_report_with_files(
                 || (policy.ignore_unstable
                     && !next.pre.is_empty()
                     && (current.pre.is_empty()
+                        || candidate_revision != revision
                         || (next.major, next.minor, next.patch)
                             != (current.major, current.minor, current.patch)))
             {
@@ -870,7 +873,11 @@ pub fn plan_report_with_files(
             let key = (&keys[index], policy.series(KINDS[index], &next));
             let observed = if extended { raw.as_str() } else { "" };
             if best.get(&key).is_none_or(|(v, _, rev, tag)| {
-                (&next, candidate_revision, observed) > (v, *rev, *tag)
+                if extended {
+                    (image_rank(&next, candidate_revision), observed) > (image_rank(v, *rev), *tag)
+                } else {
+                    next > *v
+                }
             }) {
                 best.insert(key, (next, policy.minimum, candidate_revision, observed));
             }

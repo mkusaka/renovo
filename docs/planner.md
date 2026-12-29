@@ -859,7 +859,7 @@ and flavor constraints and requires canonical unsigned decimal components.
 Explicit `docker` versioning on Docker images additionally supports
 [leading zeroes and four components](providers.md#docker-differential-replay).
 It accepts optional `v` or `V` on either side and emits the exact observed
-tag. On one to three components, attached lowercase alpha, beta and rc
+tag. On one to four components, attached lowercase alpha, beta, pre and rc
 markers with optional digits are subject to `ignoreUnstable`.
 Use `docker-calendar` for strict zero-padded year and month tags.
 The optional dash must be followed by one or more ASCII letters, digits,
@@ -1052,11 +1052,23 @@ pinned default chooses widening, with these manifest results.
 
 Tildes append a new minor line. Carets append a major line, or the
 compatible minor or patch floor for version zero. Subsequent runs recognize
-up to 32 strictly increasing arms sharing the same operator. Original
+up to 32 increasing, nonoverlapping compatibility lines ending with a
+caret or tilde arm. Earlier arms may mix exact, caret and tilde requirements.
+The final operator determines how the next arm is formed. For example,
+`1.2.3 || ^2.0.0` appends `^3.0.0` for 3.4.5, while
+`^1.2.3 || ~2.4.5` appends `~3.4.0` for that release. Existing
 arms can start above the line floor. For example, `^1.2.3 || ^2.4.5`
 widens to `^1.2.3 || ^2.4.5 || ^3.0.0` for release 3.4.5. Only the new
 arm must start at the floor. The editor rejects removal, reordering,
-mixed operators and multiple new arms in one edit. Local round-trip tests cover direct and aliased peer declarations.
+changes to the final operator and multiple new arms in one edit.
+Local round-trip tests cover direct and aliased peer declarations.
+
+Overlap checks compare each existing arm’s actual lower bound to the
+previous arm’s inclusive end. This preserves gaps in `1.2.3 || ^1.4.5` and
+`1.2.3 || ~1.2.5` while rejecting overlaps such as `^1.2.3 || ~1.4.5`.
+Unions ending in an exact pin also remain unsupported. For example, the
+pinned resolver appends `1.4` to `1.2.3 || 1.4.5` for 1.4.6, which admits
+other patches on that minor line.
 This comparison covers manifest edits only. It does not certify consumer
 compatibility, peer installation or lockfile generation.
 
@@ -1148,8 +1160,8 @@ to compare three synthetic locked declarations against pinned Renovate,
 including both lock-only outcomes and one already-current lock.
 
 Run `python3 -B scripts/peer_oracle.py RENOVATE_ROOT --binary target/release/renovo`
-with the prepared pinned checkout for 24 caret, nine tilde and three
-exact peer cases plus 23 repeat plans. The check compares all 27 proposed
+with the prepared pinned checkout for 24 caret, nine tilde, three
+exact and eleven mixed peer cases plus 30 repeat plans. The check compares all 34 proposed
 edits under both root auto and the npm-specific setting produced by
 `migrate --npm-auto`. For
 `^0.4.1` with releases 0.4.1, 0.5.5 and 1.2.3, it expects separate proposals
@@ -1331,15 +1343,24 @@ templates before determining group membership.
   for those previously slugged members. Other members still render
   independently. The shared proposal keeps npm and Composer jobs separate.
 
-Slug inference is limited to simple ASCII letters, digits, spaces and
-hyphens after removing template braces. The resulting slug must meet the
-normal slug grammar. Other names keep the original local grouping policy.
-No rendered label is used as a Git ref or an authorization identifier.
+Simple inferred slugs use ASCII letters, digits, spaces and hyphens after
+removing template braces. The projection also recognizes a single literal
+`replace` expression with an optional simple prefix. For example,
+`{{replace '/' '-' depName}}` yields the internal group identity
+`replace-''-'-'-depname`. It keeps the quote style, removes slashes,
+lowercases ASCII and folds spaces to hyphens. The brace-free input is
+limited to 128 bytes. Arguments may contain `@`, `_` and replacement
+periods, but colons and resulting `--` or `..` sequences disable inference.
+Other names keep the original local grouping policy. Explicit `groupSlug`
+still requires the canonical grammar. No rendered label is used as a Git
+ref or an authorization identifier.
 
 Run `python3 -B scripts/preset_overrides_oracle.py CHECKOUT --binary target/debug/renovo`
-against the pinned checkout. All 12 overrides of the nine-dependency
+against the pinned checkout. All 18 overrides of the nine-dependency
 snapshot matched the upstream branch partitions, declarations, target
 versions and default display labels, including the two [captured collisions](../tests/fixtures/preset_collisions.json).
+Six replacement cases also check the inferred slug, upstream branch name,
+and isolation of npm and Composer jobs inside the shared group.
 
 ## Read-only GitHub Actions digest policy
 

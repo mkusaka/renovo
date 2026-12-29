@@ -1,4 +1,4 @@
-"""Compare monthly Docker tag selection with pinned Renovate."""
+"""Compare calendar tags, numeric bounds and Docker marker ordering with pinned Renovate."""
 import argparse
 import json
 from pathlib import Path
@@ -20,6 +20,7 @@ class Case(NamedTuple):
     upstream: str | None
     renovo: str | None
     strategy: str = "docker-calendar"
+    difference: str | None = None
 
 
 CASES = (
@@ -50,10 +51,13 @@ CASES += tuple(
 CASES += tuple(
     Case(name, current, releases, expected, expected, "docker")
     for name, current, releases, expected in (
+        ("revision-beats-stable", "1.2.3.4", ("1.2.3.5", "1.2.3.6rc10", "1.2.3.6rc2"), "1.2.3.6rc2"),
+        ("lower-stable", "1.2.3.4rc1", ("1.2.3.3", "1.2.3.4beta2"), None),
+        ("revision-beats-marker", "1.2.3.5rc1", ("1.2.3.6alpha1", "1.2.3.5"), "1.2.3.6alpha1"),
+        ("pre-flavor", "1.2.3.4-ubi", ("1.2.3.5pre2-ubi", "1.2.3.6rc1-full"), "1.2.3.5pre2-ubi"),
         ("drop-v", "v1.2", ("1.3",), "1.3"),
         ("add-V", "1.2", ("V1.3",), "V1.3"),
         ("change-prefix", "V2.2.01", ("v2.2.02",), "v2.2.02"),
-        ("lexical-rc", "1.2rc1", ("1.2rc2", "1.2rc10"), "1.2rc2"),
         ("stabilize", "1.2rc1", ("1.2",), "1.2"),
         ("markers", "2.0", ("2.1beta2", "2.1alpha1", "2.1rc2"), "2.1rc2"),
         ("revision", "v1.2.3.4-prod", ("1.2.3.05-prod",), "1.2.3.05-prod"),
@@ -65,6 +69,63 @@ CASES += tuple(
         ("stable-first", "1.2", ("1.3-rc", "1.3rc1", "1.3"), "1.3"),
     )
 )
+
+
+def marker_cases():
+    # Expected marker order is fixed independently of either implementation.
+    # Each row contains the winner followed by all releases, including losers.
+    contests = (
+        ("rc2", ("rc10", "rc2")),
+        ("rc2", ("rc2", "rc10")),
+        ("rc10", ("rc10",)),
+        ("rc2", ("rc2",)),
+        ("rc1", ("rc01", "rc1")),
+        ("", ("rc2", "")),
+        ("rc", ("alpha3", "beta", "rc")),
+        ("pre2", ("beta9", "pre10", "pre2")),
+    )
+    ranks = ("alpha1", "beta2", "pre", "pre2", "rc", "rc01", "rc1", "rc10", "rc2", "")
+    for precision, base in enumerate(("1", "1.2", "1.2.3", "1.2.3.4"), start=1):
+        for flavor in ("", "-slim"):
+            key = f"{precision}{flavor}"
+            for marker in ("rc", "rc1", "rc10", "rc2", "alpha1", "beta2", "pre"):
+                current = base + marker + flavor
+                for index, (winner, targets) in enumerate(contests):
+                    releases = tuple(base + tag + flavor for tag in targets)
+                    expected = base + winner + flavor if ranks.index(winner) > ranks.index(marker) else None
+                    yield Case(f"marker-{key}-{marker}-{index}", current, releases,
+                               expected, expected, "docker")
+
+            # A newer major must not compensate for mismatched precision.
+            for index, (candidate, components) in enumerate((
+                ("2rc1", 1), ("2.0rc1", 2), ("2.0.0rc1", 3),
+                ("2.0.0.0", 4), ("2.0.0.0rc1", 4), ("2", 1), ("2.0", 2), ("2.0.0", 3),
+                ("2..1", None), ("2.", None), ("2.rc1", None), ("2.0.rc1", None),
+            )):
+                tag = candidate + flavor
+                expected = tag if components == precision else None
+                yield Case(f"precision-{key}-{index}", base + "rc1" + flavor, (tag,),
+                           expected, expected, "docker")
+
+
+CASES += tuple(marker_cases())
+CASES += (
+    Case("prefix-tie", "1.2", ("v1.3", "1.03"), "1.03", "v1.3", "docker", "docker-tie"),
+    Case("prefix-tie-reversed", "1.2", ("1.03", "v1.3"), "v1.3", "v1.3", "docker"),
+    Case("padding-tie", "1.2", ("1.3", "01.03"), "01.03", "1.3", "docker", "docker-tie"),
+    Case("padding-tie-reversed", "1.2", ("01.03", "1.3"), "1.3", "1.3", "docker"),
+)
+for name, base, tag, supported in (
+    ("max-bytes", "1", "0" * 127 + "2", True),
+    ("excess-bytes", "1", "0" * 128 + "2", False),
+    ("max-u64", "1", str(2**64 - 1), True),
+    ("overflow-u64", "1", str(2**64), False),
+    ("four-part-marker", "1.2.3.4", "1.2.3.5rc1", True),
+    ("uppercase-marker", "1.2", "1.3RC1", False),
+    ("pre-marker", "1.2", "1.3pre", True),
+):
+    CASES += (Case(name, base, (tag,), tag, tag if supported else None,
+                   "docker", None if supported else "docker-bounds"),)
 
 
 def check(binary, case, work):
@@ -99,6 +160,8 @@ def check(binary, case, work):
 
 def replay(root, binary):
     verify(root)
+    require(len(CASES) == len({case.name for case in CASES}) == 597)
+    require(len({(c.strategy, c.current, c.releases) for c in CASES}) == len(CASES))
     actual = probe(root, [(c.current, c.releases) for c in CASES], DOCKER_PROBE)
     require(actual == [case.upstream for case in CASES])
     differences = {}
@@ -106,7 +169,12 @@ def replay(root, binary):
         for case in CASES:
             check(binary, case, work)
             if case.renovo != case.upstream:
-                differences.setdefault(case.strategy, []).append(case.name)
+                category = case.difference or case.strategy
+                require(category in ("docker-calendar", "docker-tie", "docker-bounds"))
+                differences.setdefault(category, []).append(case.name)
+    require({key: len(rows) for key, rows in differences.items()} == {
+        "docker-calendar": 6, "docker-tie": 2, "docker-bounds": 3,
+    })
     return dict(revision=REVISION, cases=len(CASES), expected_differences=differences,
                 matches=sum(c.renovo == c.upstream for c in CASES))
 
@@ -119,7 +187,7 @@ def main():
     try:
         print(json.dumps(replay(args.root, args.binary.resolve(strict=True)), sort_keys=True))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, tarfile.TarError):
-        print("Docker calendar comparison failed")
+        print("Docker version comparison failed")
         return 1
     return 0
 

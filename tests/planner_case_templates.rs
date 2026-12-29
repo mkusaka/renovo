@@ -147,3 +147,50 @@ fn replacement_keeps_the_expansion_and_slug_bounds() {
     let invalid_slug = r#"{groupName:'tools',groupSlug:"{{replace 'a' '.' depName}}"}"#;
     assert!(plan(invalid_slug, &deps, &releases).is_err());
 }
+
+#[test]
+fn replacement_identity_requires_projection_and_an_inherited_slug() -> Result<(), String> {
+    let deps = [dep("a"), dep("b")];
+    let mut releases = BTreeMap::from([
+        ("npm:a".into(), vec!["1.1.0".into()]),
+        ("npm:b".into(), vec!["1.1.0".into()]),
+    ]);
+    let mut config = serde_json::json!({
+        "groupName": "Base", "groupSlug":"weekly", "groupSingleUpdates":true,
+        "packageRules":[{"matchManagers":["npm"],"groupName":"{{replace 'a' 'c' depName}}"}]
+    });
+    let ordinary = plan(&config.to_string(), &deps, &releases)?;
+    assert_eq!(ordinary.len(), 2);
+    config["extends"] = serde_json::json!(["renovo:recommendedGroups"]);
+    let projected = config.to_string();
+    let sources = BTreeMap::from([("npm:a".into(), None), ("npm:b".into(), None)]);
+    let run = |config: &str, versions: &BTreeMap<_, _>| {
+        renovo::planner::plan_report_with_files(
+            &[config],
+            &BTreeMap::new(),
+            &deps,
+            versions,
+            None,
+            Some(&sources),
+            None,
+        )
+    };
+    let report = run(&projected, &releases)?;
+    let identity = "replace-'a'-'c'-depname";
+    assert_eq!(report.groups.len(), 1);
+    assert_eq!(report.groups[0].name, identity);
+    assert_eq!(report.groups[0].updates.len(), 2);
+    let labels = report.display_names.ok_or("missing labels")?;
+    assert_eq!(labels.get(identity).map(String::as_str), Some("c"));
+
+    config["groupSlug"] = serde_json::Value::Null;
+    assert_eq!(run(&config.to_string(), &releases)?.groups.len(), 2);
+    config["packageRules"][0]["groupSlug"] = identity.into();
+    assert!(run(&config.to_string(), &releases).is_err());
+
+    releases.remove("npm:a");
+    let held = run(&projected, &releases)?;
+    assert!(held.groups.is_empty());
+    assert_eq!(held.warnings.len(), 1);
+    Ok(())
+}

@@ -175,12 +175,39 @@ impl<'de> Deserialize<'de> for GroupName {
         // applyPackageRules may derive a slug before template expansion
         // when replacing a slugged group. Only model unambiguous ASCII.
         let raw_slug = if source.contains("{{") {
-            simple_slug(&source.replace(['{', '}'], ""))
+            let raw = source.replace(['{', '}'], "");
+            simple_slug(&raw).or_else(|| replacement_identity(&raw, &parts))
         } else {
             None
         };
         Ok(Self(parts, raw_slug))
     }
+}
+
+// Inferred identities may retain quotes. Never accept them as explicit slugs.
+fn replacement_identity(raw: &str, parts: &[Part]) -> Option<String> {
+    match parts {
+        [Part::Variable(_, Operation::Replace(_))] => {}
+        [
+            Part::Literal(prefix),
+            Part::Variable(_, Operation::Replace(_)),
+        ] if simple_slug(prefix).is_some() => {}
+        _ => return None,
+    }
+    if raw.len() > 128
+        || !raw
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b" -_@/.'\"".contains(&b))
+    {
+        return None;
+    }
+    let slug = raw
+        .replace('/', "")
+        .split_ascii_whitespace()
+        .collect::<Vec<_>>()
+        .join("-")
+        .to_ascii_lowercase();
+    (!slug.contains("--") && !slug.contains("..")).then_some(slug)
 }
 
 // A dependency identifier, never a URL, interpolation expression or Git ref.

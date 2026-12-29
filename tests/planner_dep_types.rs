@@ -379,6 +379,40 @@ fn imported_defaults_replace_exact_peers_and_widen_tildes_only_outside_minor_lin
         ("~0.1.0", "0.2.1", Some("~0.1.0 || ~0.2.0")),
         ("~1.2.3", "1.2.9", None),
         ("~1.2.3", "1.3.3", Some("~1.2.3 || ~1.3.0")),
+        ("1.2.3 || ^1.4.5", "1.3.4", None),
+        (
+            "1.2.3 || ^1.4.5",
+            "2.5.6",
+            Some("1.2.3 || ^1.4.5 || ^2.0.0"),
+        ),
+        ("1.2.3 || ~1.2.5", "1.2.4", None),
+        (
+            "1.2.3 || ~1.2.5",
+            "1.3.4",
+            Some("1.2.3 || ~1.2.5 || ~1.3.0"),
+        ),
+        (
+            "~1.2.3 || ^1.3.0",
+            "2.5.6",
+            Some("~1.2.3 || ^1.3.0 || ^2.0.0"),
+        ),
+        ("1.2.3 || ^2.0.0", "2.5.6", None),
+        (
+            "1.2.3 || ^2.0.0",
+            "3.4.5",
+            Some("1.2.3 || ^2.0.0 || ^3.0.0"),
+        ),
+        (
+            "^1.2.3 || ~2.4.5",
+            "2.5.6",
+            Some("^1.2.3 || ~2.4.5 || ~2.5.0"),
+        ),
+        ("~1.2.3 || ^2.4.5", "2.5.6", None),
+        (
+            "~1.2.3 || ^2.4.5",
+            "3.4.5",
+            Some("~1.2.3 || ^2.4.5 || ^3.0.0"),
+        ),
         ("^1.2.3 || ^2.4.5", "2.5.6", None),
         (
             "^1.2.3 || ^2.4.5",
@@ -440,7 +474,7 @@ fn imported_defaults_replace_exact_peers_and_widen_tildes_only_outside_minor_lin
 }
 
 #[test]
-fn peer_widening_rejects_mixed_operators_and_overlapping_tilde_arms() -> Result<(), String> {
+fn peer_widening_rejects_operator_changes_and_overlapping_tilde_arms() -> Result<(), String> {
     let source = r#"{"peerDependencies":{"widget":"~1.2.3"}}"#;
     let deps = providers::extract("package.json", source)?;
     for arm in [
@@ -457,6 +491,25 @@ fn peer_widening_rejects_mixed_operators_and_overlapping_tilde_arms() -> Result<
             next: format!("~1.2.3 || {arm}"),
         };
         assert!(providers::edit(source, &update).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn peer_history_rejects_overlaps_and_unsupported_exact_tails() -> Result<(), String> {
+    for history in [
+        "^1.2.3 || ~1.4.5",
+        "~1.2.3 || ^1.2.7",
+        "1.2.3 || ^1.2.3",
+        "1.2.3 || ~1.2.2",
+        "~1.2.3 || 1.2.9 || ~1.3.0",
+        "^1.2.3 || 1.4.5 || ^2.0.0",
+        "^1.2.3 || 2.4.5",
+        "1.2.3 || 1.2.3 || ^2.0.0",
+        "1.2.3 || ☃",
+    ] {
+        let source = format!(r#"{{"peerDependencies":{{"widget":"{history}"}}}}"#);
+        assert!(providers::extract("package.json", &source)?.is_empty());
     }
     Ok(())
 }

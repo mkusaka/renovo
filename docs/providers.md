@@ -566,12 +566,29 @@ then uses the same Docker compatibility and ordering probe as the numeric
 tag checks. It runs the Renovo CLI on synthetic Dockerfiles containing the
 tag pairs. The separate history script above checks the actual workflow bytes.
 
-The 39 comparisons at revision `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`
+The 597 comparisons at revision `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`
 include all 11 date-shaped inputs in both modes. Ordinary Docker agrees in
-all 28 cases, including the three Circli tag pairs. Calendar mode agrees on
-five cases and intentionally differs on six. The script sets
-`ignoreUnstable: false` to compare ordering with the raw upstream versioning
-API, checks each side independently, and verifies patch and replan results.
+581 of 586 cases, including the three Circli tag pairs. Calendar mode agrees
+in five of 11 cases. The script sets `ignoreUnstable: false` to compare
+ordering with the raw upstream versioning API. It checks each side against
+fixed expectations, applies every selected edit and requires an empty replan.
+
+| Cases | Inputs | Expected differences |
+|---|---|---|
+| 11 calendar | Historical dates, rollover and malformed months | Six `docker-calendar` differences from stricter date selection |
+| 31 ordinary | Same date inputs, prefixes, numeric ordering, revision precedence and exact suffixes | None |
+| 448 marker | Four precisions, two flavors, seven starting markers and eight candidate lists | None |
+| 96 precision | Same precisions and flavors against 12 single candidates, including omitted components | None |
+| 4 ties | Two pairs of equivalent spellings in both orders | Two `docker-tie` differences from stable sorting |
+| 7 bounds | Tag lengths 128 and 129 bytes, maximum and overflowing unsigned integers, and three marker forms | Three `docker-bounds` differences from parser limits |
+
+The tie cases start at `1.2`. With candidates `v1.3` then `1.03`, the pinned
+probe takes the last equal-ranked tag, `1.03`. Renovo chooses `v1.3` in
+both orders. The same difference occurs for `1.3` then `01.03`. The
+bounds checks compare numeric values with `1` and make no assertion about
+upstream ordering of adjacent large integers. Renovo declines oversized
+tags, values above `u64::MAX`, and the uppercase marker in `1.3RC1` that
+the pinned probe accepts. It accepts `1.2.3.5rc1` and `1.3pre` in this probe.
 
 | Input | Pinned Docker versioning | Renovo |
 |---|---|---|
@@ -590,14 +607,17 @@ follow the explicit date contract. The ordinary Docker cases exercise
 `versioning: "docker"` for Docker images allows up to four unsigned decimal
 components, including leading zeroes. Values must fit in a Rust `u64`.
 Component count and the complete dash suffix must match. A leading `v`
-or `V` can change or disappear. On one to three components, an attached
-lowercase `alpha`, `beta` or `rc` plus optional decimal digits marks a
+or `V` can change or disappear. On one to four components, an attached
+lowercase `alpha`, `beta`, `pre` or `rc` plus optional decimal digits marks a
 prerelease. Attached markers compare lexically (`rc2` follows `rc10`).
 A dash before a marker instead denotes a compatibility suffix.
 Updates keep the exact registry tag. Numerically equal spellings of the
 current pin do not trigger an update. Among equally ranked new candidates
 the lexicographically greatest tag wins, independent of input order.
-The fourth component participates in ordering and changes to it alone use
+All numeric components precede the marker in ordering. With
+`ignoreUnstable: false`, `1.2.3.6alpha1` follows `1.2.3.5`. By default a
+prerelease can only advance to another prerelease on the same numeric
+line, including the fourth component. Changes to that component alone use
 patch policy. A four-component pin with SemVer constraints is rejected.
 Only the planner enforces calendar and prefix selection rules. The generic
 editor receives the complete approved replacement and checks advancement,

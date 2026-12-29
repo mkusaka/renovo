@@ -735,3 +735,16 @@ cause remains unconfirmed. The explicit Podman mode uses the runtime
 already exercised by worker tests. It never falls back to running the
 fixture directly. A failed launch emits a fixed diagnostic category
 without child output. Local Bubblewrap remains the default.
+
+### Grant reception and lease timing
+
+On an unnamed supervisor socket the broker starts a monotonic clock
+before reading the frame marker. The marker, size and payload share one
+30-second maximum. Every blocking read gets only the remaining time.
+A shorter approved TTL includes time spent receiving the frame. If the
+grant arrives too late, the transport callback is never invoked.
+The broker parses the zeroizing frame directly. This eliminates the
+second 65,537-byte staging buffer and a throwaway response map on this
+path. The supervisor still owns cancellation and the outer deadline.
+Operators sending standalone JSON through a pipe must bound that pipe's
+lifetime separately.

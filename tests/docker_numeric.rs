@@ -171,3 +171,58 @@ fn prefix_change_is_observed_in_compose_and_registry_modules() -> Result<(), Str
     }
     Ok(())
 }
+
+#[test]
+fn revision_precedes_marker_in_planning_and_edits() -> Result<(), String> {
+    let input = "FROM org/image:1.2.3.5pre1-ubi\n";
+    let deps = providers::extract("Dockerfile", input)?;
+    let [dep] = deps.as_slice() else {
+        return Err("expected four-part image".into());
+    };
+    let mut tags = [
+        "1.2.3.4-ubi",
+        "1.2.3.5pre10-ubi",
+        "1.2.3.5pre2-ubi",
+        "1.2.3.6alpha1-ubi",
+        "1.2.3.7rc1-alpine",
+    ]
+    .map(String::from);
+    for _ in 0..2 {
+        let releases = BTreeMap::from([("docker:org/image".into(), tags.to_vec())]);
+        for (config, expected) in [
+            (CONFIG, "1.2.3.5pre2-ubi"),
+            (
+                "{versioning:'docker',ignoreUnstable:false}",
+                "1.2.3.6alpha1-ubi",
+            ),
+        ] {
+            let groups = planner::plan(config, &deps, &releases)?;
+            let update = &groups[0].updates[0];
+            assert_eq!(update.next, expected);
+            let output = providers::edit(input, update)?;
+            assert_eq!(output, input.replace(&dep.current, expected));
+            assert!(
+                planner::plan(
+                    config,
+                    &providers::extract("Dockerfile", &output)?,
+                    &releases
+                )?
+                .is_empty()
+            );
+        }
+        tags.reverse();
+    }
+    for earlier in ["1.2.3.4-ubi", "1.2.3.5beta9-ubi", "1.2.3.5pre1-ubi"] {
+        assert!(
+            providers::edit(
+                input,
+                &Update {
+                    dep: dep.clone(),
+                    next: earlier.into()
+                }
+            )
+            .is_err()
+        );
+    }
+    Ok(())
+}

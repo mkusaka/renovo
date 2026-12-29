@@ -241,6 +241,36 @@ pub fn run(input: impl Read) -> Result<BTreeMap<String, Vec<String>>, Denied> {
     execute(input, |transport, url, bearer| transport.fetch(url, bearer))
 }
 
+/// The broker starts the lease before reading any part of a supervisor
+/// frame. A slow writer must not renew the maximum lease with each byte.
+#[cfg(unix)]
+fn read_grant(
+    mut owner: &std::os::unix::net::UnixStream,
+    mut bytes: &mut [u8],
+    deadline: Instant,
+) -> Result<(), Denied> {
+    use std::io::ErrorKind;
+    while !bytes.is_empty() {
+        let left = deadline
+            .checked_duration_since(Instant::now())
+            .filter(|d| !d.is_zero())
+            .ok_or(Denied::Expired)?;
+        owner
+            .set_read_timeout(Some(left))
+            .map_err(|_| Denied::Transport)?;
+        match owner.read(bytes) {
+            Ok(0) => return Err(Denied::OutsideJob),
+            Ok(n) => bytes = &mut bytes[n..],
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {
+                return Err(Denied::Expired);
+            }
+            Err(_) => return Err(Denied::Transport),
+        }
+    }
+    Ok(())
+}
+
 /// Serve either a standalone EOF-terminated JSON grant or an internal
 /// length-prefixed grant. Only an unnamed full-duplex socket may carry
 /// the latter. A framed grant keeps stdin open as a supervisor lease.
@@ -262,7 +292,7 @@ pub fn serve_cli_channel(
             serve_channel(source, socket)
         }
     };
-    let mut owner = UnixStream::from(
+    let owner = UnixStream::from(
         input
             .as_fd()
             .try_clone_to_owned()
@@ -276,44 +306,47 @@ pub fn serve_cli_channel(
     }
     // Use the socket directly. Buffered stdin could prefetch extra bytes
     // and conceal trailing data from the liveness check.
+    let start = Instant::now();
+    let deadline = start + Duration::from_secs(30);
     let mut marker = [0; 1];
-    owner
-        .read_exact(&mut marker)
-        .map_err(|_| Denied::OutsideJob)?;
+    read_grant(&owner, &mut marker, deadline)?;
     if marker[0] != 0 {
         return standalone(&mut marker.as_slice().chain(owner), peer);
     }
     let mut length = [0; 4];
-    owner
-        .read_exact(&mut length)
-        .map_err(|_| Denied::OutsideJob)?;
+    read_grant(&owner, &mut length, deadline)?;
     let length = u32::from_be_bytes(length) as usize;
     if !(1..=LIMIT).contains(&length) {
         return Err(Denied::OutsideJob);
     }
     let mut bytes = Zeroizing::new(vec![0u8; length]);
-    owner
-        .read_exact(&mut bytes)
-        .map_err(|_| Denied::OutsideJob)?;
+    read_grant(&owner, &mut bytes, deadline)?;
     owner.set_nonblocking(true).map_err(|_| Denied::Transport)?;
-    serve_with(&bytes[..], peer, |transport, url, bearer| {
-        if public && bearer.is_some() {
-            return Err(Denied::InvalidCredential);
-        }
-        let body =
-            super::paired::download(transport.command(url)?, bearer, &owner, transport.expires)?;
-        let versions = if public && transport.datasource == "npm" {
-            npm_plan_response(&transport.package, &body)?
-        } else {
-            super::parse_metadata(
-                &transport.datasource,
-                &transport.package,
-                &body,
-                bearer.unwrap_or_default(),
-            )?
-        };
-        super::paired::connected(&owner, transport.expires)?;
-        Ok(versions)
+    validate_peer(&peer)?;
+    with_grant(&bytes, start, |transport, url, bearer| {
+        super::channel::serve(peer, transport.expires, || {
+            if public && bearer.is_some() {
+                return Err(Denied::InvalidCredential);
+            }
+            let body = super::paired::download(
+                transport.command(url)?,
+                bearer,
+                &owner,
+                transport.expires,
+            )?;
+            let versions = if public && transport.datasource == "npm" {
+                npm_plan_response(&transport.package, &body)?
+            } else {
+                super::parse_metadata(
+                    &transport.datasource,
+                    &transport.package,
+                    &body,
+                    bearer.unwrap_or_default(),
+                )?
+            };
+            super::paired::connected(&owner, transport.expires)?;
+            Ok(versions)
+        })
     })
 }
 
@@ -341,16 +374,22 @@ fn serve_with(
     peer: std::os::unix::net::UnixStream,
     fetch: impl FnOnce(&CurlTransport, &Url, Option<&str>) -> Result<Vec<String>, Denied>,
 ) -> Result<(), Denied> {
-    if !peer.local_addr().is_ok_and(|a| a.is_unnamed())
-        || !peer.peer_addr().is_ok_and(|a| a.is_unnamed())
-    {
-        return Err(Denied::OutsideJob);
-    }
+    validate_peer(&peer)?;
     execute(input, |transport, url, bearer| {
         super::channel::serve(peer, transport.expires, || fetch(transport, url, bearer))?;
         Ok(Vec::new())
     })
     .map(drop)
+}
+
+#[cfg(unix)]
+fn validate_peer(peer: &std::os::unix::net::UnixStream) -> Result<(), Denied> {
+    if !peer.local_addr().is_ok_and(|a| a.is_unnamed())
+        || !peer.peer_addr().is_ok_and(|a| a.is_unnamed())
+    {
+        return Err(Denied::OutsideJob);
+    }
+    Ok(())
 }
 
 /// Restrict the automatic plan path to a credential-free read. The private
@@ -398,8 +437,20 @@ fn execute(
             return Err(Denied::OutsideJob);
         }
     }
+    with_grant(&bytes[..len], start, |transport, url, bearer| {
+        let releases = fetch(transport, url, bearer)?;
+        let key = format!("{}:{}", transport.datasource, transport.package);
+        Ok(BTreeMap::from([(key, releases)]))
+    })
+}
+
+fn with_grant<T>(
+    bytes: &[u8],
+    start: Instant,
+    fetch: impl FnOnce(&CurlTransport, &Url, Option<&str>) -> Result<T, Denied>,
+) -> Result<T, Denied> {
     let Request { job, grant, bearer } =
-        serde_json::from_slice(&bytes[..len]).map_err(|_| Denied::OutsideJob)?;
+        serde_json::from_slice(bytes).map_err(|_| Denied::OutsideJob)?;
     if job != grant.scope
         || !relative(job.repository)
         || (job.workspace != "." && !relative(job.workspace))
@@ -416,8 +467,11 @@ fn execute(
         _ => return Err(Denied::InvalidCredential),
     }
     let url = approved_url(grant.endpoint)?;
-    let key = format!("{}:{}", job.datasource, job.package);
-    if bearer.is_some_and(|token| key.contains(token) || url.as_str().contains(token)) {
+    if bearer.is_some_and(|token| {
+        job.datasource.contains(token)
+            || job.package.contains(token)
+            || url.as_str().contains(token)
+    }) {
         return Err(Denied::InvalidCredential);
     }
     let expires = start + Duration::from_secs(grant.ttl_seconds.into());
@@ -432,8 +486,7 @@ fn execute(
         expires,
         result: None,
     };
-    let releases = fetch(&transport, &url, bearer)?;
-    Ok(BTreeMap::from([(key, releases)]))
+    fetch(&transport, &url, bearer)
 }
 
 #[cfg(test)]
@@ -444,6 +497,40 @@ mod tests {
     fn request() -> Value {
         let scope = json!({"repository":"owner/repo", "workspace":"app", "manager":"npm", "datasource":"npm","package":"demo"});
         json!({"job":scope,"grant":{"scope":scope,"endpoint":"https://registry.example.invalid/demo","mode":"public","ttl_seconds":10}})
+    }
+
+    #[test]
+    fn frame_receipt_consumes_the_declared_lease() {
+        let message = request().to_string();
+        let start = Instant::now() - Duration::from_secs(11);
+        assert_eq!(
+            with_grant::<()>(message.as_bytes(), start, |_, _, _| panic!(
+                "expired grant reached transport"
+            )),
+            Err(Denied::Expired)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn incomplete_frame_cannot_hold_the_broker_open() {
+        use std::{io::Write, os::unix::net::UnixStream};
+        let (owner, mut sender) = UnixStream::pair().unwrap();
+        let mut length = [0; 4];
+        sender.write_all(&[0, 0]).unwrap();
+        assert_eq!(
+            read_grant(
+                &owner,
+                &mut length,
+                Instant::now() + Duration::from_millis(40)
+            ),
+            Err(Denied::Expired)
+        );
+        drop(sender);
+        assert_eq!(
+            read_grant(&owner, &mut length, Instant::now() + Duration::from_secs(1)),
+            Err(Denied::OutsideJob)
+        );
     }
 
     #[test]

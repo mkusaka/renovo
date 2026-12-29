@@ -170,16 +170,30 @@ pub(crate) fn observed_image_tag(raw: &str) -> Option<ImageTag<'_>> {
     if !marker.is_empty() {
         // A single lowercase ASCII identifier has the same ordering in
         // SemVer and the upstream Docker comparator for these markers.
-        if tag.precision == 4
-            || !["alpha", "beta", "rc"].iter().any(|prefix| {
-                marker
-                    .strip_prefix(prefix)
-                    .is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
-            })
-        {
+        if !["alpha", "beta", "pre", "rc"].iter().any(|prefix| {
+            marker
+                .strip_prefix(prefix)
+                .is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
+        }) {
             return None;
         }
         tag.version.pre = semver::Prerelease::new(marker).ok()?;
     }
     Some(tag)
+}
+
+/// For equal precision and flavor, all numeric parts outrank the marker.
+/// The fourth component is zero on shorter pins and never breaks a tie
+/// between differently shaped tags because callers first check precision.
+pub(crate) fn image_rank(
+    version: &Version,
+    revision: u64,
+) -> (u64, u64, u64, u64, &semver::Prerelease) {
+    (
+        version.major,
+        version.minor,
+        version.patch,
+        revision,
+        &version.pre,
+    )
 }

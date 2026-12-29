@@ -10,6 +10,15 @@ from compare import REVISION, load, require
 from presets_oracle import PROBE, SNAPSHOT, SNAPSHOT_HASH, verify
 
 CAPTURE = Path(__file__).resolve().parents[1] / "tests/fixtures/preset_collisions.json"
+MEMBERS = ("@glimmer/component", "symfony/console")
+REPLACEMENTS = {
+    "{{replace 'a' 'c' depName}}": "replace-'a'-'c'-depname",
+    '{{replace "api-" "" packageName}}': 'replace-"api-"-""-packagename',
+    "{{replace '/' '-' depName}}": "replace-''-'-'-depname",
+    "{{replace '@' '_' depName}}": "replace-'@'-'_'-depname",
+    "Tools {{replace '-' ' ' depName}}": "tools-replace-'-'-'-'-depname",
+    "{{replace '_' 'v.' depName}}": "replace-'_'-'v.'-depname",
+}
 
 
 def variants(cases):
@@ -27,6 +36,8 @@ def variants(cases):
     yield cases["template"]["options"]
     yield {"packageRules": [{"matchPackageNames": ["@glimmer/component"],
                               "groupName": "Framework", "groupSlug": None}]}
+    for title in REPLACEMENTS:
+        yield {"packageRules": [{"matchPackageNames": list(MEMBERS), "groupName": title}]}
 
 
 def partition(rows):
@@ -65,6 +76,15 @@ def compare(root, binary):
     for config, line in zip(options, proc.stdout.splitlines(), strict=True):
         report = load(line)
         branches = report["branches"]
+        title = config.get("packageRules", [{}])[0].get("groupName")
+        identity = REPLACEMENTS.get(title)
+        if identity:
+            require(sorted(r["key"] for r in report["selectors"]
+                           if r["title"] == title and r["slug"] == identity)
+                    == ["npm:@glimmer/component", "packagist:symfony/console"])
+            require(tuple(sorted(u["dep"]["name"] for b in branches
+                                 if b["branch"] == "renovate/" + identity
+                                 for u in b["updates"])) == MEMBERS)
         for case in cases.values():
             if config == case["options"]:
                 selectors = {r["key"]: [r["title"], r["slug"]] for r in report["selectors"]}
@@ -88,6 +108,8 @@ def compare(root, binary):
                 require(all(u["dep"]["manager"] == job["manager"] for u in job["updates"]))
                 updates.extend(job["updates"])
             key = tuple(sorted(u["dep"]["name"] for u in updates))
+            if identity and key == MEMBERS:
+                require(group["name"] == identity and len(group["jobs"]) == 2)
             require(group["display_group_name"] == expected_labels.pop(key))
             local.append(updates)
         require(not expected_labels)
