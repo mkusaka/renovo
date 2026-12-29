@@ -1,5 +1,5 @@
 //! Local supervisor command. Only a volume summary may leave on stdout.
-use super::{BAD, Denied, PrivateFiles, Source, length, private_state};
+use super::{BAD, Denied, PrivateFiles, Source, length, pin, private_state};
 use crate::sandbox::inspection::Ledger;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -30,22 +30,6 @@ pub struct Summary {
     schema: u8,
     files: usize,
     bytes: usize,
-}
-
-fn pin(hex: &str) -> Result<[u8; 32], Denied> {
-    if hex.len() != 64
-        || !hex
-            .bytes()
-            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-    {
-        return Err(BAD);
-    }
-    let mut result = [0; 32];
-    for (byte, pair) in result.iter_mut().zip(hex.as_bytes().as_chunks::<2>().0) {
-        *byte =
-            u8::from_str_radix(std::str::from_utf8(pair).map_err(|_| BAD)?, 16).map_err(|_| BAD)?;
-    }
-    Ok(result)
 }
 
 fn directories(control: &Control<'_>, owner: u32) -> Result<(), Denied> {

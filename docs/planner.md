@@ -12,6 +12,24 @@ Later matching rules override individual fields. Top-level `enabled: false`
 skips the repository. A manager or file filter excludes a dependency before a
 release lookup, so ignored inputs do not create spurious missing-release warnings.
 
+## Package-rule glob boundaries
+
+In `matchFileNames`, `matchPackageNames`, `matchDepNames` and
+`matchSourceUrls`, ordinary wildcards match within a slash-delimited
+segment. For instance, `*.json` selects root manifests and
+`**/package.json` also selects nested ones. A repository selector like
+`https://github.com/org/*` excludes deeper paths. The exact positive
+pattern `*` matches every present value, including scoped packages.
+The negative pattern `!*` excludes single-segment values only. Regular
+expressions, including inverted expressions, keep their existing behavior.
+
+When upgrading, review rules that relied on a single wildcard crossing a
+slash. This change does not affect custom manager file discovery or path
+filters. Matching uses the package file supplied by the manager. It does
+not consult additional lock file paths or implement all minimatch syntax.
+Run `python3 -B scripts/matcher_oracle.py CHECKOUT --binary target/debug/renovo`
+to compare 18 selectors on five npm dependencies with the pinned reference.
+
 ## Inspect a configuration
 
 Run `renovo inspect-config < renovate.json5` with one raw UTF-8 JSON5 document.
@@ -1263,3 +1281,18 @@ jobs or edit Git. It can be combined with `--renovate-age-buffer`.
 The npm oracle compares an empty configuration passed through this
 conversion with the pinned default on the same 13 range cases. An
 unconverted input keeps the original Renovo behavior.
+
+## Recursive custom regex
+
+For `matchStringsStrategy: "recursive"`, supply two through eight patterns.
+Each inner search runs on the complete outer match. Named captures from
+earlier levels may provide the datasource, package name and template fields.
+Only the final pattern can supply `currentValue`. Offsets refer to the original
+UTF-8 input, even when the same version text occurs in another section.
+Repeated capture names across levels, empty matches, more than 8,192
+matches across all levels of a manager, ambiguous edits and unsupported
+routing metadata fail closed. A single pattern can use the default strategy.
+
+The pinned extraction comparison covers 21 cases and 28 dependencies at
+depths two through eight. Native tests separately exercise precise editing,
+stale updates and rejection limits.

@@ -1,0 +1,93 @@
+"""Replay the lifecycle shape of two historical dependency PRs, offline by default."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+
+from compare import load, require
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+REPOSITORY = "mkusaka/eslint-plugin-with-tsc-error"
+SHAPE = {"state": "closed", "merged": True, "draft": False, "mergeable": None,
+         "mergeable_state": "unknown", "auto_merge": None}
+
+
+def get(suffix):
+    # Public fixtures only. No inherited GitHub client credentials or redirects.
+    env = {k: os.environ[k] for k in ("HTTPS_PROXY", "https_proxy", "SSL_CERT_FILE")
+           if k in os.environ}
+    url = "https://api.github.com/repos/" + REPOSITORY + suffix
+    proc = subprocess.run(["/usr/bin/curl", "-q", "--silent", "--globoff",
+                           "--proto", "=https", "--max-time", "20", "--max-redirs", "0",
+                           "--max-filesize", "1048576", "--write-out", "%{http_code}", url],
+                          capture_output=True, check=True, env=env, timeout=25)
+    require(proc.stdout.endswith(b"200") and len(proc.stdout) <= 1048579)
+    return json.loads(proc.stdout[:-3])
+
+
+def observed(number, merge):
+    path = f"/pulls/{number}"
+    pull = get(path)
+    require(pull["number"] == number and pull["merge_commit_sha"] == merge)
+    for tip in ("base", "head"):
+        require(pull[tip]["repo"]["private"] is False)
+        require(pull[tip]["repo"]["full_name"] == REPOSITORY)
+        require(re.fullmatch("[a-f0-9]{40}", pull[tip]["sha"]))
+    require(pull["head"]["ref"].startswith("renovate/"))
+    require({k: pull[k] for k in SHAPE} == SHAPE)
+    reviews = get(path + "/reviews?per_page=100&page=1")
+    runs = get("/commits/" + pull["head"]["sha"] +
+               "/check-runs?filter=latest&per_page=100&page=1")
+    require(reviews == [] and runs["total_count"] == 0 and runs["check_runs"] == [])
+    return pull, reviews, runs
+
+
+def check(binary, snapshot, status):
+    result = subprocess.run([binary, "github-lifecycle"], env={}, timeout=10, check=True,
+                            input=json.dumps(snapshot).encode(), capture_output=True)
+    scope = snapshot["expected"]
+    require(result.stderr == b"" and load(result.stdout) == {
+        "repository_id": scope["repository_id"], "number": scope["number"],
+        "expected_base": scope["base_sha"], "expected_head": scope["head"], "status": status,
+    })
+
+
+def replay(binary, refresh):
+    snapshot = load((FIXTURES / "github-lifecycle.json").read_bytes())
+    data = snapshot["observed"]
+    check(binary, snapshot, "checks_passed")
+    # Preserve the synthetic ledger and PR identities to isolate the state gate.
+    for key in ("before", "after"):
+        data[key].update(SHAPE)
+    data.update(review_pages=[[]], runs={"total_count": 0, "check_runs": []})
+    check(binary, snapshot, "hold_pull_request")
+    print("synthetic control: checks_passed, projected closed state: hold_pull_request")
+    if refresh:
+        history = load((FIXTURES / "public-history-npm.json").read_bytes())
+        require(history["repository"] == REPOSITORY)
+        for number in (4, 5):
+            merge = history["cases"][f"eslint-pr{number}"]["merge"]
+            pull, reviews, runs = observed(number, merge)
+            # One real GET reused twice for offline replay. No temporal inference.
+            data.update(before=pull, after=pull, review_pages=[reviews], runs=runs)
+            check(binary, snapshot, "hold_changed")
+        print("two public merged PRs against unrelated synthetic ledger: hold_changed")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, required=True)
+    parser.add_argument("--refresh", action="store_true", help="six anonymous GitHub GETs")
+    args = parser.parse_args()
+    try:
+        replay(args.binary.resolve(strict=True), args.refresh)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        print("lifecycle replay unavailable or mismatched")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

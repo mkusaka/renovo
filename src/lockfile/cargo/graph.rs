@@ -3,9 +3,7 @@
 mod workspace;
 use super::{SOURCE, checksum, field, parse, version};
 use crate::{Group, publish};
-use base64::{engine::general_purpose::STANDARD, read::DecoderReader};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::Read,
@@ -277,28 +275,8 @@ impl Approval {
         if self.yanked || !checksum(&self.checksum) || self.previous_checksum == self.checksum {
             return None;
         }
-        let mut decoder = DecoderReader::new(self.crate_base64.as_bytes(), &STANDARD);
-        let mut header = [0u8; 3];
-        decoder.read_exact(&mut header).ok()?;
-        if header != [0x1f, 0x8b, 8] {
-            return None;
-        }
-        let mut digest = Sha256::new();
-        digest.update(header);
-        let mut buf = [0u8; 8192];
-        let mut len = header.len();
-        loop {
-            let n = decoder.read(&mut buf).ok()?;
-            if n == 0 {
-                break;
-            }
-            len += n;
-            if len > 8 * 1024 * 1024 {
-                return None;
-            }
-            digest.update(&buf[..n]);
-        }
-        (format!("{:x}", digest.finalize()) == self.checksum).then_some(())
+        crate::lockfile::graph::archive_sha256(&self.crate_base64, &[0x1f, 0x8b, 8], &self.checksum)
+            .then_some(())
     }
 }
 

@@ -23,6 +23,31 @@ pub(crate) use command::run as run_with_test_ca;
 pub use command::{Summary, private_artifacts};
 pub use supervisor::{JobMetadata, PackageMetadata, PrivateFiles, SecretStore};
 
+fn pin(hex: &str) -> Result<[u8; 32], Denied> {
+    if hex.len() != 64
+        || !hex
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    {
+        return Err(BAD);
+    }
+    let mut result = [0; 32];
+    for (byte, pair) in result.iter_mut().zip(hex.as_bytes().as_chunks::<2>().0) {
+        *byte =
+            u8::from_str_radix(std::str::from_utf8(pair).map_err(|_| BAD)?, 16).map_err(|_| BAD)?;
+    }
+    Ok(result)
+}
+
+// Only a missing field represents an unbound metadata-only approval.
+// Explicit null and malformed hexadecimal strings are never accepted.
+fn batch_pin<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<[u8; 32]>, D::Error> {
+    let hex = <&str>::deserialize(d)?;
+    pin(hex)
+        .map(Some)
+        .map_err(|_| serde::de::Error::custom("invalid batch pin"))
+}
+
 fn valid_handle(handle: &str) -> bool {
     (1..=64).contains(&handle.len())
         && handle
@@ -37,6 +62,8 @@ const MAX_BYTES: u64 = 256 * 1024;
 #[serde(deny_unknown_fields)]
 struct Policy<'a> {
     schema: u8,
+    #[serde(default, deserialize_with = "batch_pin")]
+    batch_sha256: Option<[u8; 32]>,
     repository: &'a str,
     revision: &'a str,
     issued_at: u64,
@@ -148,10 +175,26 @@ impl Source {
         revision: &str,
         jobs: &'a [Job],
     ) -> Result<Vec<Vec<Approved<'a, &'a str>>>, Denied> {
+        self.preflight_bound(repository, revision, jobs, None)
+    }
+
+    fn preflight_bound<'a>(
+        &'a mut self,
+        repository: &'a str,
+        revision: &str,
+        jobs: &'a [Job],
+        batch: Option<&[u8]>,
+    ) -> Result<Vec<Vec<Approved<'a, &'a str>>>, Denied> {
         let (start, wall) = self.clock.take().ok_or(BAD)?;
         let policy: Policy<'_> = serde_json::from_slice(&self.body).map_err(|_| BAD)?;
-        if policy.schema != 1
-            || policy.repository != repository
+        // The expected pin comes exclusively from the authenticated grant.
+        // Hash exactly the immutable bytes also consumed by the dispatcher.
+        match (policy.schema, policy.batch_sha256, batch) {
+            (1, None, None) => (),
+            (2, Some(expected), Some(input)) if Sha256::digest(input)[..] == expected => (),
+            _ => return Err(BAD),
+        }
+        if policy.repository != repository
             || policy.revision != revision
             || !matches!(revision.len(), 40 | 64)
             || !revision
@@ -576,5 +619,81 @@ mod tests {
         file.set_len(9).unwrap();
         fs::hard_link(&path, root.path().join("alias")).unwrap();
         assert!(store.resolve("approved", until).is_err());
+    }
+
+    #[test]
+    fn dispatch_binds_the_whole_reviewed_batch_before_any_secret_lookup() {
+        use crate::sandbox::inspection::Ledger;
+        struct NoNetwork(usize);
+        impl SecretStore for NoNetwork {
+            fn resolve(&mut self, _: &str, _: Instant) -> Result<Zeroizing<String>, Denied> {
+                self.0 += 1;
+                Err(Denied::InvalidCredential)
+            }
+        }
+        let images = |hex: &str| json!({"image":format!("sha256:{}",hex.repeat(64)),"memory_mib":128,"timeout_secs":20});
+        let batch = json!({
+            "schema":1,"workers":2,"capacity_mib":256,
+            "managers":{"npm":images("a"),"bundler":images("b")},
+            "group":group(),
+            "files":{"web/package.json":"{\"dependencies\":{\"demo\":\"1.0.0\"}}","web/Gemfile":"gem 'demo', '1.0.0'\n"}
+        });
+        let reviewed = serde_json::to_vec(&batch).unwrap();
+        let mut approval = policy();
+        approval["schema"] = json!(2);
+        approval["batch_sha256"] = json!(format!("{:x}", Sha256::digest(&reviewed)));
+        let test = |grant: &Value, bytes: &[u8]| {
+            let dir = private_dir();
+            let ledger = Ledger::open(dir.path()).unwrap();
+            let mut store = NoNetwork(0);
+            let result = source(grant).tracked_artifacts(REPO, REV, bytes, &mut store, &ledger);
+            assert!(matches!(result, Err("metadata admission failed")));
+            assert!(ledger.entries().unwrap().is_empty());
+            store.0
+        };
+        // The exact administrator-approved request reaches the resolver.
+        // It always returns a synthetic refusal before opening a transport.
+        assert_eq!(test(&approval, &reviewed), 1);
+        for (path, change) in [
+            (
+                "/managers/npm/image",
+                json!(format!("sha256:{}", "c".repeat(64))),
+            ),
+            (
+                "/managers/bundler/image",
+                batch["managers"]["npm"]["image"].clone(),
+            ),
+            ("/managers/bundler/memory_mib", json!(192)),
+            ("/managers/npm/timeout_secs", json!(21)),
+            ("/capacity_mib", json!(512)),
+            ("/workers", json!(1)),
+            ("/group/updates/0/next", json!("1.9.0")),
+            ("/files/web~1Gemfile", json!("gem 'demo', '1.0.1'\n")),
+        ] {
+            let mut modified = batch.clone();
+            *modified.pointer_mut(path).unwrap() = change;
+            assert_eq!(test(&approval, &serde_json::to_vec(&modified).unwrap()), 0);
+        }
+        let mut changed = reviewed.clone();
+        changed.push(b'\n');
+        assert_eq!(test(&approval, &changed), 0);
+        assert_eq!(test(&policy(), &reviewed), 0);
+        assert!(source(&approval).preflight(REPO, REV, &jobs()).is_err());
+        for value in [
+            Value::Null,
+            json!(""),
+            json!("A".repeat(64)),
+            json!("0".repeat(64)),
+        ] {
+            let mut wrong = approval.clone();
+            wrong["batch_sha256"] = value;
+            assert_eq!(test(&wrong, &reviewed), 0);
+        }
+        let mut downgraded = approval.clone();
+        downgraded["schema"] = json!(1);
+        assert_eq!(test(&downgraded, &reviewed), 0);
+        assert!(source(&downgraded).preflight(REPO, REV, &jobs()).is_err());
+        approval.as_object_mut().unwrap().remove("batch_sha256");
+        assert_eq!(test(&approval, &reviewed), 0);
     }
 }

@@ -581,3 +581,45 @@ members and check unchanged input drift, staged and unstaged worktree
 drift, hidden locks, foreign manifests, branch retries and stale approvals.
 The public lunox comparison exercises a single package. Neither workflow
 executes Cargo or resolves a new graph.
+
+## Hashed Python requirements
+
+`inspect-pip-hashes` reads one JSON object with `schema` 1 and `files`
+containing one repository-relative requirements*.txt path. It returns
+canonical PyPI dependency identities, hash count and the SHA-256 of the
+source. Supply both a JSON5 `config` string and a complete `releases`
+index keyed by `pypi:NAME` to plan groups. Missing release evidence fails
+the request. The source is limited to 1 MiB, the inspection request to
+4 MiB and the number of pins to 4,096.
+
+Each normalized lowercase name appears once with a stable three-part
+equality pin. Use LF line endings, one space and a continuation backslash
+after the pin, then one or two four-space-indented `--hash=sha256:` rows.
+Only the first of two hash rows carries another continuation. Blank lines,
+ordinary full-line comments and a leading `--require-hashes` are accepted.
+Includes, indexes, extras, markers, other version grammar, inline hashes,
+duplicate digests and unpinned rows are excluded. Generic pip extraction
+and custom edits cannot update the version independently on these files.
+
+`verify-pip-hashes GROUP BASE_SHA` and `branch-pip-hashes GROUP BASE_SHA`
+accept the supervisor-owned `request` in the [synthetic fixture](../tests/support/pip_hashes.json).
+The supervisor binds the complete input and expected output with
+`source_sha256` and `replacement_sha256`, alongside `revision`, `files`,
+`group` and a complete `trusted` list. Each approval names a package and
+supplies its ordered `old` and `new` arrays of artifact evidence.
+Each item includes filename, SHA-256, yanked status and base64 bytes.
+Renovo checks the name, version, archive signature bytes and payload digest.
+Only a universal py3-none-any wheel and a gzip source distribution are
+supported, at most one of each. Old hashes must match the exact input rows.
+Dropping, adding or reordering artifact kinds is rejected. Limits are
+256 updates, 16 MiB input, 12 MiB encoded archive data in total and 8 MiB
+per decoded file. Only the branch command creates a local Git ref.
+
+The supervisor must authenticate release metadata, file completeness and
+dependency compatibility. Rust does not unpack or execute archive contents,
+contact PyPI, resolve Python environments or infer transitive requirements.
+Run `python3 -B scripts/pip_hash_oracle.py --binary target/debug/renovo`
+to compare two before and two after declarations and six synthetic payloads.
+Pass `--root PINNED_SOURCE` to recapture the pinned Renovate extraction.
+Upstream delegates hash regeneration to hashin. This check invokes no
+installer and makes no claim about hashin output.

@@ -58,7 +58,7 @@ fn npm_lockfile_uses_an_offline_private_workspace() {
 fn npm_output_limit_cancels_the_batch_and_reaps_the_worker() {
     use renovo::sandbox::{
         Cancellation, SandboxError,
-        inspection::{Ledger, Observation, generate_tracked_artifact},
+        inspection::{Ledger, Observation, generate_tracked_artifact, run_tracked_offline},
     };
     use std::time::{Duration, Instant};
 
@@ -91,19 +91,54 @@ fn npm_output_limit_cancels_the_batch_and_reaps_the_worker() {
     let records = ledger.entries().unwrap();
     assert_eq!(records.len(), 1, "expected exactly one launch");
     assert!(records.values().all(|value| value == &image));
-    let until = Instant::now() + Duration::from_secs(10);
-    loop {
-        if ledger.inspect().is_ok_and(|states| {
-            states.len() == 1 && states.values().all(|s| matches!(s, Observation::Absent))
-        }) {
-            break;
+    let await_cleanup = |count: usize| {
+        let until = Instant::now() + Duration::from_secs(10);
+        loop {
+            if ledger.inspect().is_ok_and(|states| {
+                states.len() == count && states.values().all(|s| matches!(s, Observation::Absent))
+            }) {
+                break;
+            }
+            assert!(Instant::now() < until, "tracked worker remained after exit");
+            std::thread::sleep(Duration::from_millis(200));
         }
-        assert!(
-            Instant::now() < until,
-            "worker remained after output rejection"
-        );
-        std::thread::sleep(Duration::from_millis(200));
-    }
+    };
+    await_cleanup(1);
+
+    // Restart with a fresh, independent batch at the minimum supported
+    // cgroup limit. No package manager or artificial memory load needed.
+    let fresh = Cancellation::with_output_limit(1);
+    let check = r#"
+set -eu
+IFS= read -r limit < /sys/fs/cgroup/memory.max
+IFS= read -r current < /sys/fs/cgroup/memory.current
+test "$limit" = 67108864
+test "$current" -gt 0
+test ! -e package.json
+test ! -e package-lock.json
+"#;
+    run_tracked_offline(
+        &image,
+        &["/bin/sh", "-c", check],
+        Limits {
+            memory_mib: 64,
+            timeout_secs: 30,
+        },
+        &fresh,
+        |entry| ledger.record(entry),
+    )
+    .expect("fresh low-memory worker did not recover");
+    assert!(signal.is_cancelled() && !fresh.is_cancelled());
+    assert_eq!(fresh.remaining_output_bytes(), Some(1));
+    await_cleanup(2);
+    let recovered = ledger.entries().unwrap();
+    assert_eq!(recovered.len(), 2);
+    assert!(
+        records
+            .iter()
+            .all(|(name, expected)| recovered.get(name) == Some(expected))
+    );
+    assert!(recovered.values().all(|value| value == &image));
 }
 
 fn generate_new(
@@ -534,14 +569,122 @@ fn empty_ledger_and_preflight_rejections_require_no_runtime() {
 }
 
 #[cfg(target_os = "linux")]
+fn host_marker() -> tempfile::TempDir {
+    use std::{fs, os::unix::fs::PermissionsExt};
+    let private = tempfile::Builder::new()
+        .prefix("renovo-fixture-")
+        .permissions(fs::Permissions::from_mode(0o700))
+        .tempdir_in("/tmp")
+        .unwrap_or_else(|_| panic!("private probe setup failed"));
+    let marker = private.path().join("probe");
+    fs::write(&marker, "synthetic-only").unwrap();
+    fs::set_permissions(&marker, fs::Permissions::from_mode(0o600)).unwrap();
+    private
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn only_the_private_fixture_is_needed_to_resolve_the_probe() {
+    use renovo::isolation::scoped::local::{PrivateFiles, SecretStore};
+    use std::time::{Duration, Instant};
+    let private = host_marker();
+    let mut store = PrivateFiles::open(private.path()).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    assert!(
+        store
+            .resolve("probe", deadline)
+            .is_ok_and(|m| m.as_str() == "synthetic-only")
+    );
+    assert!(store.resolve("unprovisioned", deadline).is_err());
+}
+
+#[cfg(target_os = "linux")]
+fn isolated_processes(rows: &str) -> Option<[u32; 2]> {
+    let mut processes = rows.lines().map(|row| {
+        let mut columns = row.split_ascii_whitespace();
+        let pid = columns.next()?.parse::<u32>().ok()?;
+        (pid > 1 && columns.all(|mount| mount == "tmpfs")).then_some(pid)
+    });
+    let first = processes.next()??;
+    let second = processes.next()??;
+    (first != second && processes.next().is_none()).then_some([first, second])
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn host_observation_requires_two_live_processes_and_no_host_mounts() {
+    assert_eq!(isolated_processes("10 tmpfs\n11\n"), Some([10, 11]));
+    for rows in [
+        "10",
+        "1\n11",
+        "10\n0",
+        "10\n10",
+        "10\n11\n12",
+        "10 bind\n11",
+        "10\n11 tmpfs volume",
+    ] {
+        assert!(isolated_processes(rows).is_none());
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn isolated_from_broker(ids: [&str; 2], broker: u32) -> bool {
+    use std::{
+        fs,
+        os::unix::fs::MetadataExt,
+        process::{Command, Stdio},
+    };
+
+    // Only the two image-checked full IDs from this disposable ledger.
+    // Never request the complete container configuration or environment.
+    let inspect = || {
+        let mut command = Command::new("/usr/bin/timeout");
+        command
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .current_dir("/")
+            .args([
+                "--kill-after=1s",
+                "3s",
+                "/usr/bin/podman",
+                "container",
+                "inspect",
+                "--format",
+                "{{.State.Pid}} {{range .Mounts}}{{.Type}} {{end}}",
+            ])
+            .args(ids)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null());
+        for key in ["HOME", "XDG_RUNTIME_DIR"] {
+            if let Some(value) = std::env::var_os(key) {
+                command.env(key, value);
+            }
+        }
+        let output = command.output().ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        isolated_processes(std::str::from_utf8(&output.stdout).ok()?)
+    };
+    let Some(pids) = inspect() else { return false };
+    pids.iter().all(|pid| {
+        fs::metadata(format!("/proc/{pid}"))
+            .is_ok_and(|owner| owner.uid() != 0 && owner.uid() != broker)
+    }) && inspect() == Some(pids)
+}
+
+#[cfg(target_os = "linux")]
 #[test]
 #[ignore = "requires rootless Podman, RENOVO_NPM_IMAGE and RENOVO_BUNDLER_IMAGE"]
 fn scoped_npm_and_bundler_workers_overlap_then_disappear() {
+    use renovo::isolation::scoped::local::{PrivateFiles, SecretStore};
     use renovo::sandbox::{
         Cancellation, SandboxError,
         inspection::{Ledger, Observation, State, run_tracked_offline},
     };
     use std::{
+        fs,
+        os::unix::fs::MetadataExt,
         thread,
         time::{Duration, Instant},
     };
@@ -574,6 +717,8 @@ while read -r iface tail; do
     esac
 done < /proc/net/dev
 test "$loopback" = 1
+test ! -e "/tmp/$5"
+test ! -r "/tmp/$5/probe"
 mkdir workspace
 cd workspace
 printf '%s' "$1" > owner
@@ -608,10 +753,24 @@ done
     assert!(npm != ruby, "expected two distinct pinned images");
     let dir = private_dir();
     let ledger = Ledger::open(dir.path()).unwrap();
+    let broker = fs::metadata("/proc/self").unwrap().uid();
+    assert!(broker != 0, "this test requires a rootless broker");
+    let private = host_marker();
+    let mut store = PrivateFiles::open(private.path()).unwrap();
+    let mut check_host = || {
+        assert!(
+            store
+                .resolve("probe", Instant::now() + Duration::from_secs(5))
+                .is_ok_and(|marker| marker.as_str() == "synthetic-only")
+        );
+    };
+    check_host();
+    let basename = private.path().file_name().unwrap().to_str().unwrap();
     let run = |image: &str, script: &str, inputs: [&str; 4]| {
         let shell = [SETUP, script, VERIFY].concat();
         let mut args = vec!["/bin/sh", "-c", &shell, "probe"];
         args.extend(inputs);
+        args.push(basename);
         run_tracked_offline(
             image,
             &args,
@@ -660,19 +819,14 @@ done
         while !first.is_finished() && !second.is_finished() && Instant::now() < until {
             if ledger.entries().unwrap().len() == 2
                 && ledger.inspect().is_ok_and(|states| {
-                    states.len() == 2
-                        && states.values().all(|state| {
-                            matches!(
-                                state,
-                                Observation::Present {
-                                    state: State::Running,
-                                    ..
-                                }
-                            )
-                        })
+                    let mut ids = states.values().filter_map(|state| match state {
+                        Observation::Present { id, state: State::Running } => Some(id.as_str()),
+                        _ => None,
+                    });
+                    states.len() == 2 && matches!((ids.next(), ids.next()), (Some(a), Some(b)) if isolated_from_broker([a,b], broker))
                 })
             {
-                // One Podman snapshot. The ledger reader rejects duplicate IDs.
+                check_host();
                 overlap = true;
                 break;
             }
@@ -682,7 +836,10 @@ done
         let b = second.join().unwrap();
         assert_eq!(a, Ok(()), "npm workspace check failed");
         assert_eq!(b, Ok(()), "Bundler workspace check failed");
-        assert!(overlap, "never observed both tracked workers running");
+        assert!(
+            overlap,
+            "failed to confirm concurrent UID and mount isolation"
+        );
     });
 
     let records = ledger.entries().unwrap();

@@ -9,6 +9,9 @@ static PIN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?m)^[ \t]*([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[A-Za-z0-9_, .-]+\])?[ \t]*==[ \t]*([0-9]+\.[0-9]+\.[0-9]+)[ \t]*(?:;[^#\r\n\\]*)?(?:#[^\n]*)?\r?$").expect("Python requirement pattern")
 });
 pub(super) fn requirements(file: &str, content: &str) -> Vec<Hit> {
+    if crate::lockfile::pip::protected(file, content) {
+        return Vec::new();
+    }
     let manager = if file.ends_with(".in") {
         "pip-compile"
     } else {

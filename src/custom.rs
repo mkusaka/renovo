@@ -52,7 +52,7 @@ impl<'de> Deserialize<'de> for CustomManagers {
                     spec.file_format.as_deref(),
                     spec.match_strings_strategy.as_deref()
                 ),
-                ("regex", None, None | Some("any")) | ("jsonata", Some("json"), None)
+                ("regex", None, None | Some("any" | "recursive")) | ("jsonata", Some("json"), None)
             ) || !matches!(spec.versioning_template.as_deref(), None | Some("semver"))
                 || spec.match_strings.is_empty()
                 || spec.match_strings.len() > remaining
@@ -60,9 +60,13 @@ impl<'de> Deserialize<'de> for CustomManagers {
                 return Err(D::Error::custom("unsupported custom manager configuration"));
             }
             remaining -= spec.match_strings.len();
-            let mut patterns = Vec::new();
+            let recursive = spec.match_strings_strategy.as_deref() == Some("recursive");
+            if recursive && !(2..=8).contains(&spec.match_strings.len()) {
+                return Err(D::Error::custom("expected two to eight recursive patterns"));
+            }
+            let mut patterns: Vec<Regex> = Vec::new();
             let mut projections = Vec::new();
-            for raw in &spec.match_strings {
+            for (index, raw) in spec.match_strings.iter().enumerate() {
                 if spec.custom_type == "jsonata" {
                     projections
                         .push(json::Projection::compile(raw, &spec).map_err(D::Error::custom)?);
@@ -72,7 +76,27 @@ impl<'de> Deserialize<'de> for CustomManagers {
                     .size_limit(512 * 1024)
                     .build()
                     .map_err(|_| D::Error::custom("invalid custom regular expression"))?;
-                let has = |key: &str| re.capture_names().flatten().any(|name| name == key);
+                let earlier = |key: &str| {
+                    recursive
+                        && patterns
+                            .iter()
+                            .any(|r| r.capture_names().flatten().any(|name| name == key))
+                };
+                if recursive && re.capture_names().flatten().any(earlier) {
+                    return Err(D::Error::custom("shadowed recursive capture"));
+                }
+                let has = |key: &str| {
+                    earlier(key) || re.capture_names().flatten().any(|name| name == key)
+                };
+                if recursive && index + 1 < spec.match_strings.len() {
+                    if has("currentValue") || has("currentDigest") {
+                        return Err(D::Error::custom(
+                            "only the final pattern may capture a version",
+                        ));
+                    }
+                    patterns.push(re);
+                    continue;
+                }
                 if !has("currentValue")
                     || (spec.datasource_template.is_none() && !has("datasource"))
                     || (spec.dep_name_template.is_none()
@@ -134,13 +158,105 @@ fn template_value<'a>(
 }
 
 fn field(
-    captures: &Captures<'_>,
+    captures: &[Captures<'_>],
     template: &Option<String>,
     name: &str,
 ) -> Result<Option<String>, String> {
+    let lookup = |key: &str| {
+        captures
+            .iter()
+            .rev()
+            .find_map(|c| c.name(key).map(|m| m.as_str()))
+    };
     match template {
-        Some(text) => template_value(text, |key| captures.name(key).map(|m| m.as_str())).map(Some),
-        None => Ok(captures.name(name).map(|m| m.as_str().to_owned())),
+        Some(text) => template_value(text, lookup).map(Some),
+        None => Ok(lookup(name).map(str::to_owned)),
+    }
+}
+
+fn regex_hit(
+    spec: &Spec,
+    file: &str,
+    stack: &[Captures<'_>],
+    offset: usize,
+    hits: &mut Vec<Hit>,
+) -> Result<(), String> {
+    // Generic annotations may declare these groups without
+    // populating them. Never ignore a matched routing or
+    // transformation instruction, even an empty capture.
+    for captures in stack {
+        if captures.name("registryUrl").is_some()
+            || captures.name("extractVersion").is_some()
+            || captures
+                .name("versioning")
+                .is_some_and(|value| value.as_str() != "semver")
+        {
+            return Err("unsupported custom match metadata".into());
+        }
+    }
+    let version = stack
+        .last()
+        .ok_or("missing custom capture")?
+        .name("currentValue")
+        .ok_or("missing version capture")?;
+    let name = field(stack, &spec.dep_name_template, "depName")?;
+    let package = field(stack, &spec.package_name_template, "packageName")?;
+    if matches!((&name,&package),(Some(a),Some(b)) if a!=b) {
+        return Err("distinct package and dependency names unsupported".into());
+    }
+    let name = name.or(package).ok_or("missing package name")?;
+    let datasource =
+        field(stack, &spec.datasource_template, "datasource")?.ok_or("missing datasource")?;
+    if hits.len() >= 4096 {
+        return Err("too many custom matches".into());
+    }
+    hits.push(Hit::new(
+        MANAGER,
+        file,
+        name,
+        datasource,
+        version.as_str(),
+        offset + version.start()..offset + version.end(),
+    )?);
+
+    Ok(())
+}
+
+struct Recursive<'s, 'a> {
+    spec: &'s Spec,
+    file: &'s str,
+    stack: Vec<Captures<'a>>,
+    hits: &'s mut Vec<Hit>,
+    remaining: usize,
+}
+impl<'a> Recursive<'_, 'a> {
+    fn collect(
+        &mut self,
+        patterns: &[Regex],
+        content: &'a str,
+        offset: usize,
+    ) -> Result<(), String> {
+        let Some((re, rest)) = patterns.split_first() else {
+            return Err("missing pattern".into());
+        };
+        for captures in re.captures_iter(content) {
+            self.remaining = self
+                .remaining
+                .checked_sub(1)
+                .ok_or("too many recursive matches")?;
+            let matched = captures.get(0).ok_or("missing custom match")?;
+            if matched.is_empty() {
+                return Err("empty recursive match".into());
+            }
+            self.stack.push(captures);
+            if rest.is_empty() {
+                regex_hit(self.spec, self.file, &self.stack, offset, self.hits)?;
+            } else {
+                self.collect(rest, matched.as_str(), offset + matched.start())?;
+            }
+            self.stack.pop();
+        }
+        Ok(())
     }
 }
 
@@ -236,41 +352,20 @@ impl CustomManagers {
                     projection.collect(root, content, file, &mut hits)?;
                 }
             }
-            for re in patterns {
-                for captures in re.captures_iter(content) {
-                    // Generic annotations may declare these groups without
-                    // populating them. Never ignore a matched routing or
-                    // transformation instruction, even an empty capture.
-                    if captures.name("registryUrl").is_some()
-                        || captures.name("extractVersion").is_some()
-                        || captures
-                            .name("versioning")
-                            .is_some_and(|value| value.as_str() != "semver")
-                    {
-                        return Err("unsupported custom match metadata".into());
+            if spec.match_strings_strategy.as_deref() == Some("recursive") {
+                Recursive {
+                    spec,
+                    file,
+                    stack: Vec::with_capacity(patterns.len()),
+                    hits: &mut hits,
+                    remaining: 8192,
+                }
+                .collect(patterns, content, 0)?;
+            } else {
+                for re in patterns {
+                    for captures in re.captures_iter(content) {
+                        regex_hit(spec, file, std::slice::from_ref(&captures), 0, &mut hits)?;
                     }
-                    let version = captures
-                        .name("currentValue")
-                        .ok_or("missing version capture")?;
-                    let name = field(&captures, &spec.dep_name_template, "depName")?;
-                    let package = field(&captures, &spec.package_name_template, "packageName")?;
-                    if matches!((&name,&package),(Some(a),Some(b)) if a!=b) {
-                        return Err("distinct package and dependency names unsupported".into());
-                    }
-                    let name = name.or(package).ok_or("missing package name")?;
-                    let datasource = field(&captures, &spec.datasource_template, "datasource")?
-                        .ok_or("missing datasource")?;
-                    if hits.len() >= 4096 {
-                        return Err("too many custom matches".into());
-                    }
-                    hits.push(Hit::new(
-                        MANAGER,
-                        file,
-                        name,
-                        datasource,
-                        version.as_str(),
-                        version.range(),
-                    )?);
                 }
             }
         }
@@ -293,6 +388,9 @@ impl CustomManagers {
     }
 
     pub fn edit(&self, content: &str, update: &Update) -> Result<String, String> {
+        if crate::lockfile::pip::protected(&update.dep.file, content) {
+            return Err("hashed requirements need complete archive evidence".into());
+        }
         let mut matches = self
             .hits(&update.dep.file, content)?
             .into_iter()

@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 use std::{
     fs,
-    io::Write,
+    io::{Seek, Write},
     path::Path,
     process::{Command, Output, Stdio},
 };
@@ -24,13 +24,18 @@ const LEGACY: &str = r#"{
 }"#;
 
 fn cli(dir: &Path, args: &[&str], data: &[u8]) -> Result<Output> {
+    // Option errors may exit before reading stdin. Prepare all bytes before
+    // spawning so those negative cases do not race a write into a closed pipe.
+    let mut input = tempfile::tempfile()?;
+    input.write_all(data)?;
+    input.rewind()?;
     let mut command = Command::new(env!("CARGO_BIN_EXE_renovo"));
     command
         .args(args)
         .current_dir(dir)
         .env_clear()
         .env("PATH", std::env::var_os("PATH").ok_or("missing PATH")?)
-        .stdin(Stdio::piped())
+        .stdin(input)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     // Instrumented children otherwise write default.profraw in the directory
@@ -38,9 +43,7 @@ fn cli(dir: &Path, args: &[&str], data: &[u8]) -> Result<Output> {
     if let Some(profile) = std::env::var_os("LLVM_PROFILE_FILE") {
         command.env("LLVM_PROFILE_FILE", profile);
     }
-    let mut child = command.spawn()?;
-    child.stdin.take().ok_or("missing stdin")?.write_all(data)?;
-    Ok(child.wait_with_output()?)
+    Ok(command.output()?)
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<String> {

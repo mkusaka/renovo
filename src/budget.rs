@@ -59,9 +59,17 @@ impl<T> Scheduler<T> {
     /// No other thread can admit jobs concurrently. Concurrent drops can
     /// only increase the remaining budget between the check and subtraction.
     pub fn dispatch(&mut self) -> Option<(T, Permit)> {
+        self.dispatch_inner(|| {})
+    }
+
+    // The private hook exposes one interleaving to the verification harness.
+    // It is an empty statically dispatched closure in the production path.
+    #[inline]
+    fn dispatch_inner(&mut self, after_check: impl FnOnce()) -> Option<(T, Permit)> {
         if self.queue.front()?.1.get() > self.available() {
             return None;
         }
+        after_check();
         let (job, bytes) = self.queue.pop_front()?;
         self.available.fetch_sub(bytes.get(), Ordering::AcqRel);
         Some((

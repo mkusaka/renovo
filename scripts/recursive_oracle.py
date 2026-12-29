@@ -1,0 +1,64 @@
+"""Compare bounded recursive regex extraction to the pinned Renovate manager."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+from compare import unique, require
+from groups_oracle import verify
+
+PROBE = """
+import {readFileSync} from 'node:fs';
+import {extractPackageFile} from './lib/modules/manager/custom/regex/index.ts';
+const output = [];
+for (const {text, manager} of JSON.parse(readFileSync(0, 'utf8'))) {
+ const result = await extractPackageFile(text, 'x.env', manager);
+ output.push((result?.deps ?? []).map(d => [d.depName,d.datasource,d.currentValue]));
+}
+console.log(JSON.stringify(output));
+"""
+
+
+def cases():
+    for depth in range(2, 9):
+        patterns = ["BEGIN (?<scope>[a-z]+) [^;]+;"]
+        patterns.extend(["[a-z]+=[0-9.]+"] * (depth - 2))
+        patterns.append("(?<tool>[a-z]+)=(?<currentValue>[0-9.]+)")
+        manager = dict(customType="regex", managerFilePatterns=["*.env"], matchStrings=patterns,
+                       matchStringsStrategy="recursive", datasourceTemplate="npm",
+                       depNameTemplate="{{scope}}/{{tool}}")
+        for text in ("outside=3.0.0", "BEGIN one a=1.0.0;", "界 a=1.0.0 BEGIN one a=1.0.0 b=2.3.4; BEGIN two a=1.0.0;"):
+            yield dict(text=text, manager=manager)
+
+
+def compare(root, binary):
+    verify(root)
+    inputs = list(cases())
+    result = subprocess.run(["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
+                            cwd=root, input=json.dumps(inputs).encode(), check=True, timeout=240,
+                            capture_output=True, env=dict(PATH=os.environ["PATH"], LOG_LEVEL="fatal",
+                                                         RENOVATE_X_IGNORE_RE2="true"))
+    observed = json.loads(result.stdout, object_pairs_hook=unique)
+    count = 0
+    for case, expected in zip(inputs, observed, strict=True):
+        data = dict(config=json.dumps(dict(customManagers=[case["manager"]])), releases={},
+                    files={"x.env": case["text"]})
+        proc = subprocess.run([binary, "extract"], input=json.dumps(data).encode(), env={},
+                              timeout=30, capture_output=True, check=True)
+        items = json.loads(proc.stdout, object_pairs_hook=unique)
+        require(not proc.stderr and all(d["manager"] == "custom.regex" for d in items))
+        require([[d["name"], d["datasource"], d["current"]] for d in items] == expected)
+        count += len(items)
+    require(count == 28)
+    return dict(cases=len(inputs), dependencies=count, different=0)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--binary", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        print(json.dumps(compare(args.root, args.binary.resolve(strict=True))))
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        parser.exit(1, "Recursive extraction comparison failed\n")

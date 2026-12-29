@@ -109,7 +109,7 @@ jobs:
         run: >-
           bash verification/kani.sh single_permit_restoration held_pair_restoration
           held_triple_restoration held_admission refund_accounting blocked_retry blocked_cancellation
-          retry_first retry_release retry_finish stream_claims reservation_conservation
+          retry_first retry_release retry_finish stream_claims reservation_conservation refund_before_debit
   coverage:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

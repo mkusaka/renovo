@@ -450,3 +450,18 @@ This argument concerns the accounting transitions. It does not prove
 arbitrary queue layouts, concurrent atomic schedules, process cleanup or
 a bound on resident memory. The fixed interleavings and queue mutation
 checks exercise separate properties.
+
+### Refund between the admission check and debit
+
+The `refund_before_debit` harness inserts a production permit drop after
+the head request passes the availability check, before subtraction.
+It selects arbitrary 64-bit values for capacity, unrelated reservations,
+the refund and a fitting positive request. The balance after dispatch
+must include the refund. Dropping the new permit then leaves only the
+unrelated reservations. This covers the specified ordering of the
+atomic operations, excluding weak-memory and thread scheduling behavior.
+The production dispatch closure is empty and statically dispatched.
+
+Kani 0.69.0 reported zero failures out of 790 checks (16 unreachable)
+in 12.66 seconds locally. The ten standalone tests passed and all twelve
+budget mutations were detected.

@@ -106,7 +106,13 @@ pub fn reject(request: Value, branch: &str, config: &str) {
     let path = dir.path();
     let mut input = baseline(path, request);
     let before = git(path, &["show-ref"]);
-    let (first, second, manifest) = if branch == "branch-cargo-update" {
+    let (first, second, manifest) = if branch == "branch-pip-hashes" {
+        (
+            "/trusted/0/old/0/data_base64",
+            "/trusted/1/new/0/data_base64",
+            "requirements.txt",
+        )
+    } else if branch == "branch-cargo-update" {
         (
             "/trusted/0/crate_base64",
             "/trusted/1/crate_base64",
@@ -134,6 +140,9 @@ pub fn reject(request: Value, branch: &str, config: &str) {
     stale["files"][manifest] = format!(" {}", input["files"][manifest].as_str().unwrap()).into();
     assert!(!cli(path, branch, "weekly", &stale).status.success());
     assert_eq!(git(path, &["show-ref"]), before);
+    if config.is_empty() {
+        return;
+    }
     fs::create_dir_all(path.join(config).parent().unwrap()).unwrap();
     fs::write(path.join(config), "# project configuration\n").unwrap();
     git(path, &["add", "."]);

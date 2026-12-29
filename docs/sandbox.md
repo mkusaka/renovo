@@ -132,7 +132,13 @@ cargo test --locked --test artifact npm_output_limit_cancels_the_batch_and_reaps
 The probe runs the normal npm fixture with a one-byte aggregate allowance.
 It requires a recorded launch after Podman preflight, rejection during
 output collection, cancellation before a second launch and confirmed
-container absence. The existing serialized artifact CI step includes it.
+container absence. A new signal then launches an inert shell with the
+same image and ledger at the minimum 64 MiB setting. It checks the exact
+`memory.max`, positive `memory.current` and absent prior workspace files.
+Both ledger entries must become absent within bounded polling windows
+while the original signal remains cancelled. This checks recovery from
+output rejection without generating memory pressure or claiming that npm
+can run within 64 MiB. The serialized artifact CI step includes this test.
 
 ### Measuring dispatch reservations
 
@@ -256,7 +262,21 @@ exclusive directory on separate tmpfs mounts. Each runs its package manager
 offline on a fixed synthetic manifest, verifies the resulting lock and
 checks for the other worker's files once per second for six seconds.
 The supervisor requires two distinct running container IDs in one ledger
-observation and confirms both entries are absent after exit. This status-only probe embeds the synthetic inputs in trusted shell
+observation and confirms both entries are absent after exit.
+
+On Linux the host test acts as the broker. It resolves a synthetic marker
+through `PrivateFiles` from a private directory before launch and during
+overlap. Workers receive the random directory basename only and must find
+neither the directory nor a readable marker under their own temporary root.
+GNU timeout bounds two Podman inspections of the same tracked pair. The test
+projects only init PIDs and user mount types, allows only tmpfs entries and
+checks the host owner of each init process directory between observations.
+Both owners must differ from root and the broker. The runner must expose
+these procfs directory attributes. Workers can share a subordinate UID with
+each other. This checks their separation from the broker and their distinct
+filesystems on this runner.
+
+This status-only probe embeds the synthetic inputs in trusted shell
 commands. The separate artifact tests exercise the stdin bridge. No
 repository data or registry credentials belong in these commands.
 

@@ -53,8 +53,15 @@ fn private_state_is_consumed_only_after_valid_pin_and_directory_checks() {
     let launches = create("launches");
     let output = create("results");
     let rev = "a".repeat(40);
+    let body = serde_json::to_vec(&json!({
+            "schema":1,"workers":1,"capacity_mib":128,
+            "managers":{"npm":{"image":format!("sha256:{}","a".repeat(64)),"memory_mib":128,"timeout_secs":1}},
+            "group":{"name":"private-marker","updates":[{"dep":{"file":"package.json","name":"demo",
+                "manager":"npm","datasource":"npm","current":"1.0.0"},"next":"1.1.0"}]},
+            "files":{"package.json":"{\"dependencies\":{\"demo\":\"1.0.0\"}}"}
+        })).unwrap();
     let bytes=serde_json::to_vec(&json!({
-        "schema":1,"repository":"operator/private-marker","revision":rev,
+        "schema":2,"batch_sha256":format!("{:x}",Sha256::digest(&body)), "repository":"operator/private-marker","revision":rev,
         "issued_at":1,"expires_at":2,"routes":[{"workspace":".","manager":"npm",
         "datasource":"npm","package":"demo","handle":"private-marker","endpoint":"https://example.invalid/demo"}]
     })).unwrap();
@@ -74,13 +81,7 @@ fn private_state_is_consumed_only_after_valid_pin_and_directory_checks() {
     let attempt = |control: &Value| {
         let mut input = serde_json::to_vec(control).unwrap();
         input.push(b'\n');
-        input.extend(serde_json::to_vec(&json!({
-            "schema":1,"workers":1,"capacity_mib":128,
-            "managers":{"npm":{"image":format!("sha256:{}","a".repeat(64)),"memory_mib":128,"timeout_secs":1}},
-            "group":{"name":"private-marker","updates":[{"dep":{"file":"package.json","name":"demo",
-                "manager":"npm","datasource":"npm","current":"1.0.0"},"next":"1.1.0"}]},
-            "files":{"package.json":"{\"dependencies\":{\"demo\":\"1.0.0\"}}"}
-        })).unwrap());
+        input.extend_from_slice(&body);
         rejected(&input, false);
         for dir in [&output, &launches, &tokens] {
             assert_eq!(fs::read_dir(dir).unwrap().count(), 0);

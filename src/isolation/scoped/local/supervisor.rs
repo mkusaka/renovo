@@ -104,12 +104,24 @@ impl Source {
     /// or later failure yields no partial output. Cancellation discards the
     /// result but cannot recall an upstream request already in progress.
     pub fn collect(
+        self,
+        repository: &str,
+        revision: &str,
+        group: &Group,
+        store: &mut impl SecretStore,
+        cancel: &Cancellation,
+    ) -> Result<Vec<JobMetadata>, Denied> {
+        self.collect_bound(repository, revision, group, store, cancel, None)
+    }
+
+    fn collect_bound(
         mut self,
         repository: &str,
         revision: &str,
         group: &Group,
         store: &mut impl SecretStore,
         cancel: &Cancellation,
+        batch: Option<&[u8]>,
     ) -> Result<Vec<JobMetadata>, Denied> {
         running(cancel)?;
         if !(1..=4096).contains(&group.updates.len()) {
@@ -118,7 +130,7 @@ impl Source {
         let jobs = isolation::jobs(group).map_err(|_| BAD)?;
         #[cfg(test)]
         let ca = self.test_ca.take();
-        let plan = self.preflight(repository, revision, &jobs)?;
+        let plan = self.preflight_bound(repository, revision, &jobs, batch)?;
         let deadline = plan
             .iter()
             .flatten()
@@ -223,8 +235,8 @@ fn require_targets(group: &Group, results: &[JobMetadata]) -> Result<(), Denied>
 }
 
 impl Source {
-    /// Accept a bounded, trusted dispatch envelope for a verified revision.
-    /// The caller authenticates the original snapshot and runtime settings.
+    /// Require a schema 2 approval with an independent pin of the exact
+    /// dispatch bytes, including image IDs, limits, update plan and snapshot.
     /// Metadata never crosses into the offline jobs. Results remain untrusted.
     pub fn tracked_artifacts(
         self,
@@ -239,7 +251,7 @@ impl Source {
         }
         crate::dispatch::tracked_after(input, ledger, |group, signal| {
             let reports = self
-                .collect(repository, revision, group, store, signal)
+                .collect_bound(repository, revision, group, store, signal, Some(input))
                 .map_err(|_| "metadata admission failed")?;
             require_targets(group, &reports).map_err(|_| "target version unavailable")
         })

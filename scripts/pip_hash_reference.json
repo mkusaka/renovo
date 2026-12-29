@@ -1,0 +1,38 @@
+{
+  "fixture_sha256": "ee0431a0b7b672c790fb4fdcb04e955c1432e166d615338feb3ad55a5a37ed53",
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "rows": [
+    [
+      {
+        "constraint": "==1.0.0",
+        "datasource": "pypi",
+        "name": "sample-lib",
+        "package": "sample-lib",
+        "version": "1.0.0"
+      },
+      {
+        "constraint": "==1.0.0",
+        "datasource": "pypi",
+        "name": "widget",
+        "package": "widget",
+        "version": "1.0.0"
+      }
+    ],
+    [
+      {
+        "constraint": "==1.1.0",
+        "datasource": "pypi",
+        "name": "sample-lib",
+        "package": "sample-lib",
+        "version": "1.1.0"
+      },
+      {
+        "constraint": "==1.1.0",
+        "datasource": "pypi",
+        "name": "widget",
+        "package": "widget",
+        "version": "1.1.0"
+      }
+    ]
+  ]
+}

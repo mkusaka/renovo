@@ -9,6 +9,7 @@ mod graph;
 pub mod homebrew;
 mod leaf;
 pub mod native;
+pub mod pip;
 pub mod pnpm;
 pub mod receipt;
 pub mod shared;

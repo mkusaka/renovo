@@ -84,7 +84,7 @@ impl Set {
         self.globs.as_ref().is_some_and(|set| set.is_match(value))
             || self.patterns.iter().any(|re| re.is_match(value))
     }
-    fn compile<E: Error>(patterns: Vec<String>) -> Result<Self, E> {
+    fn compile<E: Error>(patterns: Vec<String>, segments: bool) -> Result<Self, E> {
         let mut set = Self::default();
         let mut builder = GlobSetBuilder::new();
         for pat in patterns {
@@ -96,6 +96,7 @@ impl Set {
             } else {
                 builder.add(
                     GlobBuilder::new(&pat)
+                        .literal_separator(segments)
                         .case_insensitive(true)
                         .build()
                         .map_err(E::custom)?,
@@ -111,18 +112,18 @@ impl Set {
 }
 
 #[derive(Default)]
-pub(crate) struct Patterns {
+pub(crate) struct Patterns<const SEGMENTS: bool = false> {
     include: Option<Set>,
     exclude: Set,
 }
 
-impl Patterns {
+impl<const SEGMENTS: bool> Patterns<SEGMENTS> {
     pub fn matches(&self, value: &str) -> bool {
         self.include.as_ref().is_none_or(|yes| yes.matches(value)) && !self.exclude.matches(value)
     }
 }
 
-impl<'de> Deserialize<'de> for Patterns {
+impl<'de, const SEGMENTS: bool> Deserialize<'de> for Patterns<SEGMENTS> {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let patterns = Vec::<String>::deserialize(d)?;
         if patterns.is_empty() {
@@ -133,6 +134,10 @@ impl<'de> Deserialize<'de> for Patterns {
         for pattern in patterns {
             if let Some(neg) = pattern.strip_prefix('!') {
                 no.push(neg.to_owned());
+            } else if SEGMENTS && pattern == "*" {
+                // Renovate short-circuits an exact positive "*" before minimatch.
+                // Its negated counterpart "!*" still uses segment matching.
+                yes.push("**".to_owned());
             } else {
                 yes.push(pattern);
             }
@@ -141,12 +146,14 @@ impl<'de> Deserialize<'de> for Patterns {
             include: if yes.is_empty() {
                 None
             } else {
-                Some(Set::compile(yes)?)
+                Some(Set::compile(yes, SEGMENTS)?)
             },
-            exclude: Set::compile(no)?,
+            exclude: Set::compile(no, SEGMENTS)?,
         })
     }
 }
+
+pub(super) type Selector = Patterns<true>;
 
 pub(super) struct Current(Set, bool);
 impl Current {
@@ -158,6 +165,56 @@ impl<'de> Deserialize<'de> for Current {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let text = String::deserialize(d)?;
         let pat = text.strip_prefix('!').unwrap_or(&text);
-        Ok(Self(Set::compile(vec![pat.to_owned()])?, pat != text))
+        Ok(Self(
+            Set::compile(vec![pat.to_owned()], false)?,
+            pat != text,
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn selector(patterns: &[&str]) -> Selector {
+        serde_json::from_value(json!(patterns)).unwrap()
+    }
+
+    #[test]
+    fn rule_globs_match_a_single_segment_unless_explicitly_recursive() {
+        for (pattern, input) in [
+            ("*.json", "web/package.json"),
+            ("web/*/package.json", "web/a/b/package.json"),
+            ("@scope*", "@scope/core"),
+            ("*core", "@scope/core"),
+            ("https://github.com/*", "https://github.com/example/core"),
+            (
+                "https://github.com/example/*",
+                "https://github.com/example/web/core",
+            ),
+        ] {
+            assert!(!selector(&[pattern]).matches(input));
+            assert!(selector(&["*"]).matches(input));
+            assert!(selector(&["!*"]).matches(input));
+            assert!(!selector(&["!**"]).matches(input));
+        }
+        assert!(selector(&["**/package.json"]).matches("package.json"));
+        assert!(selector(&["https://github.com/**"]).matches("https://github.com/example/core"));
+        assert!(selector(&["WEB/*/*.json"]).matches("web/.ci/package.json"));
+        assert!(!selector(&["!*"]).matches("package.json"));
+    }
+
+    #[test]
+    fn rule_exclusions_are_local_to_their_matching_depth() {
+        let names = selector(&["**/package.json", "!web/*/package.json", "!/private/i"]);
+        assert!(names.matches("web/package.json"));
+        assert!(!names.matches("web/.ci/package.json"));
+        assert!(names.matches("web/a/b/package.json"));
+        assert!(!names.matches("web/a/PRIVATE/package.json"));
+        assert!(selector(&["@scope/*", "!@scope/tools"]).matches("@scope/CORE"));
+        assert!(!selector(&["@scope/*", "!@scope/tools"]).matches("@scope/tools"));
+        let legacy: Patterns = serde_json::from_value(json!(["*.json"])).unwrap();
+        assert!(legacy.matches("web/package.json"));
     }
 }

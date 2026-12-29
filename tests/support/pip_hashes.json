@@ -1,0 +1,90 @@
+{
+  "request": {
+    "files": {
+      "requirements.txt": "# Synthetic hash review\n--require-hashes\n\nsample-lib==1.0.0 \\\n    --hash=sha256:d9eddf4e38d015cba7399ff46bea02e7891c365aebf9d74e178d113cc4952d58 \\\n    --hash=sha256:8213b4b4aafda995082ac10baa70676246716240c350b4408892b59faf7aeca2\nwidget==1.0.0 \\\n    --hash=sha256:d3a80b954466cef68c9c71b23d5a38121ff5ad09e4d69bd39e08de540c688c15\n"
+    },
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "source_sha256": "9cb54b34e458759aaf2fe8d520b94f5eba10fe76057d300809bb4274440d297e",
+    "replacement_sha256": "5e36052fe1d356fdf2e081d8ab948abcfba67aaa297abafccaffcb472e1de123",
+    "trusted": [
+      {
+        "package": "sample-lib",
+        "old": [
+          {
+            "filename": "sample_lib-1.0.0-py3-none-any.whl",
+            "sha256": "d9eddf4e38d015cba7399ff46bea02e7891c365aebf9d74e178d113cc4952d58",
+            "yanked": false,
+            "data_base64": "UEsDBBQAAAAAAAAAIQA5KJ3NNgAAADYAAAAjAAAAc2FtcGxlX2xpYi0xLjAuMC5kaXN0LWluZm8vTUVUQURBVEFNZXRhZGF0YS1WZXJzaW9uOiAyLjEKTmFtZTogc2FtcGxlLWxpYgpWZXJzaW9uOiAxLjAuMApQSwMEFAAAAAAAAAAhAHuDv8E7AAAAOwAAACAAAABzYW1wbGVfbGliLTEuMC4wLmRpc3QtaW5mby9XSEVFTFdoZWVsLVZlcnNpb246IDEuMApSb290LUlzLVB1cmVsaWI6IHRydWUKVGFnOiBweTMtbm9uZS1hbnkKUEsBAhQDFAAAAAAAAAAhADkonc02AAAANgAAACMAAAAAAAAAAAAAAIABAAAAAHNhbXBsZV9saWItMS4wLjAuZGlzdC1pbmZvL01FVEFEQVRBUEsBAhQDFAAAAAAAAAAhAHuDv8E7AAAAOwAAACAAAAAAAAAAAAAAAIABdwAAAHNhbXBsZV9saWItMS4wLjAuZGlzdC1pbmZvL1dIRUVMUEsFBgAAAAACAAIAnwAAAPAAAAAAAA=="
+          },
+          {
+            "filename": "sample_lib-1.0.0.tar.gz",
+            "sha256": "8213b4b4aafda995082ac10baa70676246716240c350b4408892b59faf7aeca2",
+            "yanked": false,
+            "data_base64": "H4sIAAAAAAACA+3SsQ7CIBSFYWaeoi8AgqkMfQCNMVYnV4ORoUlrTcH3Fxk0cTY6+H/Lubl3uMuJfrj24dh3J2W10Wa236zUul3uxOeYzNV1yew989G95sfeWmcWojLiC24x+Sm/F/9pG5I/++TVIUyxGy9NNddWtn4ITRVLN1TuhnxeS0mkAAAAAAAAAAAAAAAAAAD82B3zubP4ACgAAA=="
+          }
+        ],
+        "new": [
+          {
+            "filename": "sample_lib-1.1.0-py3-none-any.whl",
+            "sha256": "3e8cc4a8cc4757adb20ad8ec6ee3add443cb316156473db219cc411c58810d56",
+            "yanked": false,
+            "data_base64": "UEsDBBQAAAAAAAAAIQBcTyF1NgAAADYAAAAjAAAAc2FtcGxlX2xpYi0xLjEuMC5kaXN0LWluZm8vTUVUQURBVEFNZXRhZGF0YS1WZXJzaW9uOiAyLjEKTmFtZTogc2FtcGxlLWxpYgpWZXJzaW9uOiAxLjEuMApQSwMEFAAAAAAAAAAhAHuDv8E7AAAAOwAAACAAAABzYW1wbGVfbGliLTEuMS4wLmRpc3QtaW5mby9XSEVFTFdoZWVsLVZlcnNpb246IDEuMApSb290LUlzLVB1cmVsaWI6IHRydWUKVGFnOiBweTMtbm9uZS1hbnkKUEsBAhQDFAAAAAAAAAAhAFxPIXU2AAAANgAAACMAAAAAAAAAAAAAAIABAAAAAHNhbXBsZV9saWItMS4xLjAuZGlzdC1pbmZvL01FVEFEQVRBUEsBAhQDFAAAAAAAAAAhAHuDv8E7AAAAOwAAACAAAAAAAAAAAAAAAIABdwAAAHNhbXBsZV9saWItMS4xLjAuZGlzdC1pbmZvL1dIRUVMUEsFBgAAAAACAAIAnwAAAPAAAAAAAA=="
+          },
+          {
+            "filename": "sample_lib-1.1.0.tar.gz",
+            "sha256": "64cfffa7a11d0f8e22baaa2e136a122b1cd70ce400a0719b2ca5dc1c3cc64bf6",
+            "yanked": false,
+            "data_base64": "H4sIAAAAAAACA+3SMQ4CIRCFYWpOwQVAMBuKPYDGGFcrW4ORYpNdNQveX6TQxNpo4f81bzJTTPNSGK9DPAz9UTvjjJ3t1ku96hZb8Tm28E1Ts3jPcvSv+bF3zlsvlBVfcEs5TOW9+E+bmMMp5KD3cUr95dyquXGyC2NsVard0KUb8nmtJZECAAAAAAAAAAAAAAAAAPBjd8WZCvwAKAAA"
+          }
+        ]
+      },
+      {
+        "package": "widget",
+        "old": [
+          {
+            "filename": "widget-1.0.0-py3-none-any.whl",
+            "sha256": "d3a80b954466cef68c9c71b23d5a38121ff5ad09e4d69bd39e08de540c688c15",
+            "yanked": false,
+            "data_base64": "UEsDBBQAAAAAAAAAIQDgI1dzMgAAADIAAAAfAAAAd2lkZ2V0LTEuMC4wLmRpc3QtaW5mby9NRVRBREFUQU1ldGFkYXRhLVZlcnNpb246IDIuMQpOYW1lOiB3aWRnZXQKVmVyc2lvbjogMS4wLjAKUEsDBBQAAAAAAAAAIQB7g7/BOwAAADsAAAAcAAAAd2lkZ2V0LTEuMC4wLmRpc3QtaW5mby9XSEVFTFdoZWVsLVZlcnNpb246IDEuMApSb290LUlzLVB1cmVsaWI6IHRydWUKVGFnOiBweTMtbm9uZS1hbnkKUEsBAhQDFAAAAAAAAAAhAOAjV3MyAAAAMgAAAB8AAAAAAAAAAAAAAIABAAAAAHdpZGdldC0xLjAuMC5kaXN0LWluZm8vTUVUQURBVEFQSwECFAMUAAAAAAAAACEAe4O/wTsAAAA7AAAAHAAAAAAAAAAAAAAAgAFvAAAAd2lkZ2V0LTEuMC4wLmRpc3QtaW5mby9XSEVFTFBLBQYAAAAAAgACAJcAAADkAAAAAAA="
+          }
+        ],
+        "new": [
+          {
+            "filename": "widget-1.1.0-py3-none-any.whl",
+            "sha256": "a82b8a0bd4021aa34ccbfd8eb44061d10d58133a23e73c7c69cbb3dcd90ade4a",
+            "yanked": false,
+            "data_base64": "UEsDBBQAAAAAAAAAIQCFROvLMgAAADIAAAAfAAAAd2lkZ2V0LTEuMS4wLmRpc3QtaW5mby9NRVRBREFUQU1ldGFkYXRhLVZlcnNpb246IDIuMQpOYW1lOiB3aWRnZXQKVmVyc2lvbjogMS4xLjAKUEsDBBQAAAAAAAAAIQB7g7/BOwAAADsAAAAcAAAAd2lkZ2V0LTEuMS4wLmRpc3QtaW5mby9XSEVFTFdoZWVsLVZlcnNpb246IDEuMApSb290LUlzLVB1cmVsaWI6IHRydWUKVGFnOiBweTMtbm9uZS1hbnkKUEsBAhQDFAAAAAAAAAAhAIVE68syAAAAMgAAAB8AAAAAAAAAAAAAAIABAAAAAHdpZGdldC0xLjEuMC5kaXN0LWluZm8vTUVUQURBVEFQSwECFAMUAAAAAAAAACEAe4O/wTsAAAA7AAAAHAAAAAAAAAAAAAAAgAFvAAAAd2lkZ2V0LTEuMS4wLmRpc3QtaW5mby9XSEVFTFBLBQYAAAAAAgACAJcAAADkAAAAAAA="
+          }
+        ]
+      }
+    ],
+    "group": {
+      "name": "weekly",
+      "updates": [
+        {
+          "dep": {
+            "name": "sample-lib",
+            "file": "requirements.txt",
+            "manager": "pip_requirements",
+            "datasource": "pypi",
+            "current": "1.0.0"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "name": "widget",
+            "file": "requirements.txt",
+            "manager": "pip_requirements",
+            "datasource": "pypi",
+            "current": "1.0.0"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    }
+  },
+  "expected": {
+    "requirements.txt": "# Synthetic hash review\n--require-hashes\n\nsample-lib==1.1.0 \\\n    --hash=sha256:3e8cc4a8cc4757adb20ad8ec6ee3add443cb316156473db219cc411c58810d56 \\\n    --hash=sha256:64cfffa7a11d0f8e22baaa2e136a122b1cd70ce400a0719b2ca5dc1c3cc64bf6\nwidget==1.1.0 \\\n    --hash=sha256:a82b8a0bd4021aa34ccbfd8eb44061d10d58133a23e73c7c69cbb3dcd90ade4a\n"
+  }
+}

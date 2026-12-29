@@ -129,6 +129,9 @@ fn run() -> Result<(), String> {
         }
         return supervised(mode, std::path::Path::new(&args[1]));
     }
+    if command == Some("inspect-pip-hashes") && args.len() == 1 {
+        return output(&renovo::lockfile::pip::inspect(io::stdin().lock())?);
+    }
     if command == Some("verify-cargo-graph") && args.len() == 1 {
         return output(&renovo::lockfile::cargo::graph::read_report(
             io::stdin().lock(),
@@ -180,7 +183,9 @@ fn run() -> Result<(), String> {
         || matches!(
             command,
             Some(
-                "branch-cargo-update"
+                "verify-pip-hashes"
+                    | "branch-pip-hashes"
+                    | "branch-cargo-update"
                     | "verify-cargo-update"
                     | "verify-bun"
                     | "branch-bun"
@@ -212,6 +217,14 @@ fn run() -> Result<(), String> {
             return Err("oversized transaction".into());
         }
         return match command {
+            Some("verify-pip-hashes" | "branch-pip-hashes") => {
+                output(&renovo::publish::pip_hashes(
+                    &bytes,
+                    name,
+                    base,
+                    command == Some("branch-pip-hashes"),
+                )?)
+            }
             Some("branch-cargo-update") => {
                 output(&renovo::publish::branch_cargo_update(&bytes, name, base)?)
             }
@@ -453,7 +466,7 @@ fn run() -> Result<(), String> {
         )
     {
         return Err(
-            "usage: renovo (plan | plan-public | extract | provider | check-provider EXECUTABLE | artifacts | artifact-stats | artifact-memory | private-artifacts | tracked-artifacts DIRECTORY | sandbox-status DIRECTORY | stage-check BASE TREE COMMIT | withdraw-local BASE TREE COMMIT | restore-local BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | review-digest | review-docker-digest | verify-yarn-graph | verify-cargo-graph | branch-cargo-update GROUP BASE_SHA | verify-cargo-update GROUP BASE_SHA | verify-bun-graph | inspect-config | inspect-recommended-groups | inspect-maintenance UNIX_SECONDS | inspect-maintenance-targets UNIX_SECONDS | migrate [--renovate-age-buffer] [--npm-auto] | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | github-lifecycle | github-lifecycle-live | lookup | lookup-paired | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | releases-for DATASOURCE PACKAGE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-homebrew-platforms GROUP BASE_SHA | branch-homebrew-platforms GROUP BASE_SHA | verify-bun GROUP BASE_SHA | branch-bun GROUP BASE_SHA | verify-yarn GROUP BASE_SHA | branch-yarn GROUP BASE_SHA | verify-pnpm GROUP BASE_SHA | branch-pnpm GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | plan-public | extract | provider | check-provider EXECUTABLE | artifacts | artifact-stats | artifact-memory | private-artifacts | tracked-artifacts DIRECTORY | sandbox-status DIRECTORY | stage-check BASE TREE COMMIT | withdraw-local BASE TREE COMMIT | restore-local BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | review-digest | review-docker-digest | verify-yarn-graph | inspect-pip-hashes | verify-pip-hashes GROUP BASE_SHA | branch-pip-hashes GROUP BASE_SHA | verify-cargo-graph | branch-cargo-update GROUP BASE_SHA | verify-cargo-update GROUP BASE_SHA | verify-bun-graph | inspect-config | inspect-recommended-groups | inspect-maintenance UNIX_SECONDS | inspect-maintenance-targets UNIX_SECONDS | migrate [--renovate-age-buffer] [--npm-auto] | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | github-lifecycle | github-lifecycle-live | lookup | lookup-paired | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | releases-for DATASOURCE PACKAGE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-homebrew-platforms GROUP BASE_SHA | branch-homebrew-platforms GROUP BASE_SHA | verify-bun GROUP BASE_SHA | branch-bun GROUP BASE_SHA | verify-yarn GROUP BASE_SHA | branch-yarn GROUP BASE_SHA | verify-pnpm GROUP BASE_SHA | branch-pnpm GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }

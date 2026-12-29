@@ -161,6 +161,31 @@ snapshot. This command emits the same inspection report as the offline
 path, with no write or approval-consumption capability. Tests replay
 synthetic API shapes through an injected reader without real credentials.
 
+### Historical public PR replay
+
+Run `python3 -B scripts/public_lifecycle.py --binary target/debug/renovo`
+offline. The synthetic control returns `checks_passed`. Replacing its
+state and empty evidence lists with the historical shape, while keeping
+the synthetic ledger and branch identity, returns `hold_pull_request`.
+
+Add `--refresh` for six anonymous HTTPS GETs against the two public
+[historical npm cases](../fixtures/public-history-npm.json). The replay
+checks each pinned merge commit, public same-repository refs and the
+Renovate branch prefix. Both merged PRs returned a closed, non-draft
+state, null `mergeable` and `auto_merge`, and `mergeable_state` of
+`unknown` in the REST response. Both review lists and both latest check
+run lists were empty at collection time. That does not establish whether
+checks ran before the merges. The connector's normalized boolean
+`mergeable` field was false, so the test uses raw REST responses.
+
+The script passes each unmodified PR detail twice into the offline
+inspector alongside the public review and run responses. Both cases
+return `hold_changed` against the unrelated synthetic ledger. The replay
+does not test freshness, live credentials or a successful production
+approval. It stores no response files and prints only aggregate results.
+Unexpected API shapes, unavailable public records or changed counts
+fail the optional refresh.
+
 ## Joining an SCM response to publisher state
 
 Use `renovo scm` for synthetic or independently captured open pull request

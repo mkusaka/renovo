@@ -156,3 +156,42 @@ fn unsupported_annotation_holds_the_whole_file_without_echoing_metadata() -> Res
     }
     Ok(())
 }
+
+const NESTED: &str = r#"{customManagers:[{customType:'regex',matchStringsStrategy:'recursive',
+ managerFilePatterns:['*.env'],datasourceTemplate:'npm',depNameTemplate:'{{scope}}/{{tool}}',
+ matchStrings:['BEGIN (?<scope>[a-z]+) [^;]+;', '(?<tool>[a-z]+)=(?<currentValue>[0-9.]+)']} ]}"#;
+
+#[test]
+fn recursive_templates_retain_context_and_exact_byte_offsets() -> Result<(), String> {
+    let manager = CustomManagers::parse(NESTED)?;
+    let text = "界 unused=3.0.0 BEGIN one a=1.0.0 b=2.0.0; BEGIN two a=1.0.0;";
+    let deps = manager.extract("x.env", text)?;
+    assert_eq!(
+        deps.iter().map(|d| d.name.as_str()).collect::<Vec<_>>(),
+        ["one/a", "one/b", "two/a"]
+    );
+    let update = Update {
+        dep: deps[2].clone(),
+        next: "12.1.0".into(),
+    };
+    let edited = manager.edit(text, &update)?;
+    assert_eq!(
+        edited,
+        "界 unused=3.0.0 BEGIN one a=1.0.0 b=2.0.0; BEGIN two a=12.1.0;"
+    );
+    assert!(manager.edit(&edited, &update).is_err());
+    Ok(())
+}
+
+#[test]
+fn recursive_filters_reject_shadowing_early_versions_and_empty_matches() {
+    for key in ["currentValue", "currentDigest", "tool"] {
+        assert!(
+            CustomManagers::parse(&NESTED.replace("BEGIN ", &format!("(?<{key}>BEGIN) "))).is_err()
+        );
+    }
+    let empty = NESTED.replace("BEGIN (?<scope>[a-z]+) [^;]+;", "(?<scope>.*)");
+    assert!(custom::extract("x.env", "", &empty).is_err());
+    let many = NESTED.replace("BEGIN (?<scope>[a-z]+) [^;]+;", "(?<scope>a)");
+    assert!(custom::extract("x.env", &"a".repeat(8193), &many).is_err());
+}

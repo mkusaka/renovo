@@ -23,3 +23,35 @@ pub(super) fn read(input: impl Read) -> Option<(String, String)> {
     }
     Some((req.manifest, req.lock))
 }
+
+/// Bound decoded payload memory independently of the number of approvals.
+pub(super) fn archive_sha256(encoded: &str, magic: &[u8], expected: &str) -> bool {
+    use base64::{engine::general_purpose::STANDARD, read::DecoderReader};
+    use sha2::{Digest, Sha256};
+    let mut decoder = DecoderReader::new(encoded.as_bytes(), &STANDARD);
+    let mut header = [0; 4];
+    let Some(header) = header.get_mut(..magic.len()) else {
+        return false;
+    };
+    if decoder.read_exact(header).is_err() || header != magic {
+        return false;
+    }
+    let mut digest = Sha256::new();
+    digest.update(magic);
+    let mut len = magic.len();
+    let mut buffer = [0u8; 8192];
+    loop {
+        let Ok(n) = decoder.read(&mut buffer) else {
+            return false;
+        };
+        if n == 0 {
+            break;
+        }
+        len += n;
+        if len > 8 * 1024 * 1024 {
+            return false;
+        }
+        digest.update(&buffer[..n]);
+    }
+    len > magic.len() && format!("{:x}", digest.finalize()) == expected
+}

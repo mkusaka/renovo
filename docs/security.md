@@ -375,7 +375,9 @@ by itself establishes no administrator identity.
    Bind the gateway to the corresponding job's private channel. Discard
    the whole group if any step fails.
 
-Example schema with synthetic, expired timestamps and no credentials
+The following metadata-only schema 1 example uses synthetic, expired
+timestamps and no credentials. Dispatch requires a separate schema 2
+approval as described below.
 
 ```json
 {
@@ -515,6 +517,35 @@ requires exactly the normalized npm and Bundler results.
 cargo test --locked --lib loopback_metadata_auth_and_redirect_denial_pinned_supervisor -- --ignored
 ```
 
+### Authenticate the batch and runtime inventory
+
+A dispatch grant uses the same repository, revision, time window and
+routes as the metadata-only example, with `schema` set to **2** and one
+additional required field, `batch_sha256`. The administrator must review
+and freeze the exact artifact request first. Check all local image IDs
+against an independent inventory of trusted images, check resource limits
+and verify that the group and original files belong to the stated revision.
+
+1. Have the trusted approval service compute the lowercase hexadecimal
+   SHA-256 digest of the approved artifact request. This includes the
+   entire schema 1 dispatch object, including every manager policy,
+   worker count, capacity, target, manifest, prior lock and whitespace.
+2. Put that digest in `batch_sha256` in the separate schema 2 grant file.
+   Authenticate the complete grant file using its own independently
+   distributed `policy_sha256`. Keep approval creation outside the runner.
+   Never derive the expected digest from the untrusted incoming batch.
+3. Dispatch those exact bytes. For the CLI, hash only the bytes after
+   the control line's first LF through EOF. A final newline is significant.
+   Even reformatting a reviewed request requires a new approval.
+
+The supervisor compares the frozen grant digest to the actual dispatch
+bytes before resolving any credential. It rejects metadata-only grants
+during dispatch and rejects dispatch grants in standalone metadata calls.
+A changed image, larger budget, different target or modified manifest
+cannot reuse the approved grant. The pin commits to the supplied image
+IDs. It does not verify their origin or establish that they are installed.
+The controller must still protect private paths and the grant trust anchor.
+
 ### Check targets before launching offline jobs
 
 On Linux, call `source.tracked_artifacts(repository, revision, input, &mut
@@ -536,7 +567,9 @@ the supervisor. The credential lease covers the metadata operation. The
 offline jobs have independent runtime limits and need no credentials.
 The caller must authenticate the repository snapshot and operator policy,
 then verify generated artifacts and archive provenance independently.
-The plain `tracked-artifacts` CLI does not invoke this library-only gate.
+Use `private-artifacts` to enforce this gate. The separate
+`tracked-artifacts` command records offline launches without consulting
+private registries.
 
 The synthetic loopback test with an unavailable npm update uses no worker
 runtime. It requires both authenticated reads to complete, a target
@@ -573,7 +606,7 @@ The directory containing the policy counts as the first of the five.
 | `repository` | Verified repository identity from the operator |
 | `revision` | Verified full lowercase Git object ID |
 | `policy_sha256` | Independently authenticated 64-character lowercase hex pin |
-| `policy` | Name of the private regular grant file including its directory |
+| `policy` | Absolute path to the private schema 2 dispatch grant |
 | `secrets` | Private token directory |
 | `state` | Persistent replay state shared across invocations |
 | `launches` | Empty directory reserved for this batch's launch ledger |
@@ -581,8 +614,8 @@ The directory containing the policy counts as the first of the five.
 
 The remaining stdin bytes are the complete schema 1
 [artifact request](sandbox.md#batch-supervisor), limited to 16 MiB. Close
-the pipe after the JSON document. The operator must bind these source
-files, runtime settings and group to the confirmed revision. The CLI does
+the pipe after the JSON document. The body must match the administrator's
+[`batch_sha256` approval](#authenticate-the-batch-and-runtime-inventory). The CLI does
 not open a checkout or authenticate the process writing the pipe.
 
 On success, read `artifacts.json` inside the output directory. It contains

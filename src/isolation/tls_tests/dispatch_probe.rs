@@ -88,16 +88,17 @@ fn exercise(npm: &str, bundler: &str, rake: &str, available: bool) {
     })
     .to_string()
     .into();
-    let policy=serde_json::to_vec(&json!({
-        "schema":1,"issued_at":issue,"expires_at":issue+60,"repository":"owner/repo","revision":rev,"routes":routes
-    })).unwrap();
-    let grant = grants.join("batch");
-    write(grant.clone(), &policy);
     let input = serde_json::to_vec(&json!({
         "schema":1,"workers":2,"capacity_mib":1024,"managers":managers,
         "group":{"name":"weekly","updates":updates},"files":files
     }))
     .unwrap();
+    let policy=serde_json::to_vec(&json!({
+        "schema":2,"batch_sha256":format!("{:x}",Sha256::digest(&input)),
+        "issued_at":issue,"expires_at":issue+60,"repository":"owner/repo","revision":rev,"routes":routes
+    })).unwrap();
+    let grant = grants.join("batch");
+    write(grant.clone(), &policy);
     let ca = server.dir.path().join("cert.pem");
     if !available {
         let ledger = Ledger::open(&launches).unwrap();
