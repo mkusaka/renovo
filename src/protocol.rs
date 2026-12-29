@@ -1,4 +1,5 @@
 //! Versioned one-message provider interface. A provider has no authority to publish.
+pub mod client;
 use crate::{Dependency, Update, providers, registry};
 use serde::{Deserialize, Serialize};
 
@@ -65,7 +66,7 @@ enum Reply {
     },
 }
 
-#[derive(Serialize, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
 #[serde(rename_all = "snake_case")]
 enum Failure {
     UnsupportedSchema,

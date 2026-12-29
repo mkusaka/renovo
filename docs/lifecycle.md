@@ -88,6 +88,62 @@ Missing tracked tips or mismatched merge metadata suspend the batch.
 Verify the target tip separately and set `complete` to false on partial
 pagination of either the PR or refs list.
 
+For [Bitbucket Server and Data Center](https://developer.atlassian.com/server/bitbucket/rest/v819/api-group-pull-requests/)
+set `platform` to `bitbucket-server`. Use positive numeric repository and
+author IDs, a full lowercase 40-digit `base_sha` and the `values` arrays of
+open pull requests. Both refs must have full `refs/heads/` IDs, repository
+IDs and full commit hashes. The `state`, `open` and `closed` fields must
+agree. Follow the service's next page starts through its last page before
+setting `complete`. Do not use display IDs or branch labels as identities.
+
+For AWS CodeCommit use `platform` set to `codecommit`, an unbraced lowercase
+repository UUID and the exact same-account IAM user, role or STS assumed
+role session ARN in `bot_id`. Match full ARNs, including session names.
+Provide these additional fields through the trusted supervisor.
+
+- `repository_metadata` contains the `repositoryMetadata` object from
+  [GetRepository](https://docs.aws.amazon.com/codecommit/latest/APIReference/API_GetRepository.html).
+  The ID, name, account and repository ARN must agree.
+- `listed_ids` contains all canonical decimal strings from the
+  [ListPullRequests](https://docs.aws.amazon.com/codecommit/latest/APIReference/API_ListPullRequests.html)
+  pages for the selected open requests. Exhaust all next tokens, including
+  any additional detail reads needed to select one base branch.
+- `pages` contains arrays of [GetPullRequest](https://docs.aws.amazon.com/codecommit/latest/APIReference/API_GetPullRequest.html)
+  response objects with the outer `pullRequest` field. Each listed ID
+  needs one open detail with a single target. Missing details suspend the
+  batch. Unlisted or repeated details are invalid.
+- `base_sha` is the separately confirmed 40-digit lowercase target commit.
+  Verify current refs before submission. The PR's source and destination
+  commits describe the observed request and do not guarantee current tips.
+
+For [Gerrit changes](https://gerrit-review.googlesource.com/Documentation/rest-api-changes.html)
+use `platform` set to `gerrit`, the exact project path in `repository_id`,
+a numeric account ID and a trusted, current target commit in `base_sha`.
+Supply decoded query pages of open changes including the current revision
+and its commit metadata. Strip the Gerrit response prefix before decoding.
+The ledger's `number` is the change number and its `branch` field carries the
+Gerrit Change-Id, an uppercase I followed by 40 lowercase hex digits.
+The owner and current patch uploader must both match the bot. The reader
+checks the patch set ref, exact commit and its sole parent. A trailing
+`_more_changes` marker requires another page. Only include changes for the
+selected project and base. Multi-parent changes are unsupported.
+
+For [SCM-Manager](https://scm-manager.org/) use `platform` set to
+`scm-manager`, `namespace/name` in `repository_id` and the exact user ID in
+`bot_id`. Supply the Git repository response in `repository_metadata`.
+Here `pages` holds the original HAL page objects, each with a zero-based
+`page`, a consistent positive `pageTotal` and `_embedded.pullRequests`.
+Only open and draft PRs with positive decimal IDs are accepted. PR rows
+alone lack sufficient repository and head identity. The supervisor must
+tie the pages to the selected repository and supply independent Git tips
+for both source and target branches in `source_refs` as full `refs/heads/`
+names paired with `objectId`. Require `base_sha` to match the target tip.
+
+Gitea and Forgejo require explicit head and base repository IDs and ref names.
+The reader rejects merged or closed metadata on ostensibly open PRs.
+The local Git platform has no PR endpoint. Use local branch commands for
+that workflow. An SCM snapshot specifying `local` is rejected.
+
 Only the supervisor can establish trustworthy pagination and provenance.
 The join checks the author, target and source repository IDs, base and head
 branches, and expected commit. A changed commit holds the PR for review.

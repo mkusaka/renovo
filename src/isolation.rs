@@ -506,6 +506,17 @@ pub(crate) fn gitlab_get(url: &Url, bearer: &str) -> Result<Zeroizing<Vec<u8>>, 
     {
         return Err(Denied::OutsideJob);
     }
+    scm_get(url, bearer)
+}
+
+pub(crate) fn github_get(url: &Url, bearer: &str) -> Result<Zeroizing<Vec<u8>>, Denied> {
+    if !url.as_str().starts_with("https://api.github.com/repos/") || url.fragment().is_some() {
+        return Err(Denied::OutsideJob);
+    }
+    scm_get(url, bearer)
+}
+
+fn scm_get(url: &Url, bearer: &str) -> Result<Zeroizing<Vec<u8>>, Denied> {
     if !valid_bearer(bearer) {
         return Err(Denied::InvalidCredential);
     }

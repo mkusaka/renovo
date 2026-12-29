@@ -1,0 +1,396 @@
+//! Read a bounded, independently approved GitHub.com snapshot for reconciliation.
+//! Every network call is a GET. Neither PR content nor a worker controls the host.
+use super::{Decision, Group, Input, Platform, Record, Result, cloud_sha, normalize, review::Page};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::io::Read;
+use std::time::{Duration, Instant};
+use url::Url;
+use zeroize::Zeroizing;
+
+const FAILED: &str = "GitHub snapshot failed";
+const STALE: &str = "GitHub snapshot is stale or incomplete";
+const LIMIT: usize = 4 * 1024 * 1024;
+const PAGE_SIZE: usize = 50;
+const MAX_ROWS: usize = 1000;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Approval<'a> {
+    repository: &'a str,
+    repository_id: u64,
+    owner_id: u64,
+    bot_id: u64,
+    base: &'a str,
+    base_sha: &'a str,
+    bearer: &'a str,
+    desired: Vec<Group>,
+    records: Vec<Record>,
+    complete: bool,
+}
+
+#[derive(Deserialize, Serialize, PartialEq, Eq)]
+struct User {
+    id: u64,
+}
+#[derive(Deserialize, Serialize, PartialEq, Eq)]
+struct Repository {
+    id: u64,
+    full_name: String,
+    owner: User,
+}
+#[derive(Deserialize, Serialize, PartialEq, Eq)]
+struct Tip {
+    sha: String,
+    #[serde(rename = "ref")]
+    branch: String,
+    repo: Repository,
+}
+#[derive(Deserialize, Serialize, PartialEq, Eq)]
+struct Pull {
+    number: u64,
+    state: String,
+    user: User,
+    head: Tip,
+    base: Tip,
+    closed_at: Option<String>,
+    merged_at: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Branch {
+    name: String,
+    commit: Commit,
+}
+#[derive(Deserialize)]
+struct Commit {
+    sha: String,
+}
+
+type Body = Zeroizing<Vec<u8>>;
+
+fn component(s: &str) -> bool {
+    (1..=100).contains(&s.len())
+        && !s.starts_with(['.', '-'])
+        && !s.ends_with('.')
+        && !s.ends_with(".lock")
+        && !s.contains("..")
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-._".contains(&b))
+}
+fn validate(a: &Approval<'_>) -> Result<()> {
+    let (owner, repo) = a.repository.split_once('/').ok_or(FAILED)?;
+    if !component(owner)
+        || !component(repo)
+        || !component(a.base)
+        || !cloud_sha(a.base_sha)
+        || [a.repository_id, a.owner_id, a.bot_id].contains(&0)
+        || !(1..=4096).contains(&a.bearer.len())
+        || !a
+            .bearer
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"-._~+/=".contains(&c))
+        || a.records.len() > 64
+        || a.records.iter().any(|r| {
+            !r.branch.starts_with("renovo/")
+                || r.branch.len() > 256
+                || !r.branch.split('/').all(component)
+                || !cloud_sha(&r.head)
+                || r.number == 0
+        })
+    {
+        return Err(FAILED);
+    }
+    Ok(())
+}
+fn matches(repo: &Repository, a: &Approval<'_>) -> bool {
+    repo.id == a.repository_id && repo.owner.id == a.owner_id && repo.full_name == a.repository
+}
+
+fn check_repo(a: &Approval<'_>, get: &mut impl FnMut(&str) -> Result<Body>) -> Result<()> {
+    let repo: Repository = serde_json::from_slice(&get("")?).map_err(|_| FAILED)?;
+    if !matches(&repo, a) {
+        return Err(STALE);
+    }
+    Ok(())
+}
+fn tip(name: &str, get: &mut impl FnMut(&str) -> Result<Body>) -> Result<String> {
+    let branch: Branch =
+        serde_json::from_slice(&get(&format!("/branches/{}", name.replace('/', "%2F")))?)
+            .map_err(|_| FAILED)?;
+    if branch.name != name || !cloud_sha(&branch.commit.sha) {
+        return Err(STALE);
+    }
+    Ok(branch.commit.sha)
+}
+fn list(
+    a: &Approval<'_>,
+    get: &mut impl FnMut(&str) -> Result<Body>,
+) -> Result<BTreeMap<u64, Pull>> {
+    let mut result = BTreeMap::new();
+    let mut short = false;
+    for page in 1..=MAX_ROWS / PAGE_SIZE + 1 {
+        let path = format!(
+            "/pulls?state=open&base={}&sort=created&direction=asc&per_page={PAGE_SIZE}&page={page}",
+            a.base
+        );
+        let rows: Vec<Pull> = serde_json::from_slice(&get(&path)?).map_err(|_| FAILED)?;
+        if rows.is_empty() {
+            return Ok(result);
+        }
+        if short || rows.len() > PAGE_SIZE || result.len() + rows.len() > MAX_ROWS {
+            return Err(STALE);
+        }
+        short = rows.len() < PAGE_SIZE;
+        for row in rows {
+            if !matches(&row.base.repo, a)
+                || row.base.branch != a.base
+                || row.base.sha != a.base_sha
+                || row.state != "open"
+                || row.closed_at.is_some()
+                || row.merged_at.is_some()
+                || row.number == 0
+                || !cloud_sha(&row.head.sha)
+                || row.head.repo.id == 0
+                || row.head.repo.owner.id == 0
+                || (row.head.repo.id == a.repository_id && !matches(&row.head.repo, a))
+                || result.insert(row.number, row).is_some()
+            {
+                return Err(STALE);
+            }
+        }
+    }
+    Err(STALE)
+}
+
+fn inspect(a: Approval<'_>, mut get: impl FnMut(&str) -> Result<Body>) -> Result<Vec<Decision>> {
+    validate(&a)?;
+    check_repo(&a, &mut get)?;
+    if tip(a.base, &mut get)? != a.base_sha {
+        return Err(STALE);
+    }
+    let rows = list(&a, &mut get)?;
+    let mut complete = a.complete;
+    for record in &a.records {
+        if let Some(row) = rows.get(&record.number)
+            && row.user.id == a.bot_id
+            && row.head.branch == record.branch
+            && matches(&row.head.repo, &a)
+        {
+            complete &= tip(&record.branch, &mut get)? == row.head.sha;
+        }
+    }
+    if rows != list(&a, &mut get)? || tip(a.base, &mut get)? != a.base_sha {
+        return Err(STALE);
+    }
+    check_repo(&a, &mut get)?;
+    let rows = rows
+        .into_values()
+        .map(|r| serde_json::to_value(r).map_err(|_| FAILED))
+        .collect::<Result<Vec<_>>>()?;
+    normalize(Input {
+        platform: Platform::Github,
+        repository_id: a.repository_id.into(),
+        bot_id: a.bot_id.into(),
+        base: a.base.into(),
+        base_sha: None,
+        source_refs: None,
+        repository_metadata: None,
+        listed_ids: None,
+        desired: a.desired,
+        records: a.records,
+        pages: vec![Page::Rows(rows)],
+        complete,
+    })
+}
+
+/// Accept only a trusted supervisor envelope over a private pipe.
+pub fn status(input: impl Read) -> Result<Vec<Decision>> {
+    let mut data = Zeroizing::new(Vec::with_capacity(LIMIT + 1));
+    input
+        .take((LIMIT + 1) as u64)
+        .read_to_end(&mut data)
+        .map_err(|_| FAILED)?;
+    if data.len() > LIMIT {
+        return Err(FAILED);
+    }
+    let a: Approval<'_> = serde_json::from_slice(&data).map_err(|_| FAILED)?;
+    let root = format!("https://api.github.com/repos/{}", a.repository);
+    let bearer = a.bearer;
+    let start = Instant::now();
+    let mut remaining = 64 * 1024 * 1024usize;
+    inspect(a, |path| {
+        if start.elapsed() >= Duration::from_secs(90) {
+            return Err(STALE);
+        }
+        let url = Url::parse(&format!("{root}{path}")).map_err(|_| FAILED)?;
+        let bytes = crate::isolation::github_get(&url, bearer).map_err(|_| FAILED)?;
+        remaining = remaining.checked_sub(bytes.len()).ok_or(STALE)?;
+        Ok(bytes)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::reconcile::Action;
+    use serde_json::{Value, json};
+
+    fn approval() -> Value {
+        let group = json!({"name":"weekly","updates":[{"dep":{"manager":"npm","datasource":"npm","file":"package.json","name":"widget","current":"1.0.0"},"next":"1.1.0"}]});
+        json!({"repository":"example/project","repository_id":7,"owner_id":3,"bot_id":4,"base":"main","base_sha":"b".repeat(40),
+      "records":[{"number":2,"branch":"renovo/test","head":"a".repeat(40),"group":group}],"complete":true,
+      "desired":[group],"bearer":"fixture"})
+    }
+    fn repo() -> Value {
+        json!({"id":7,"owner":{"id":3},"full_name":"example/project"})
+    }
+    fn row() -> Value {
+        json!({"number":2,"state":"open","user":{"id":4},"title":"ignored","body":"private",
+      "head":{"repo":repo(),"sha":"a".repeat(40),"ref":"renovo/test"},
+      "base":{"repo":repo(),"sha":"b".repeat(40),"ref":"main"}})
+    }
+    fn scan(mut change: impl FnMut(usize, &str, &mut Value)) -> Result<Vec<Decision>> {
+        let data = approval().to_string();
+        let a: Approval<'_> = serde_json::from_str(&data).unwrap();
+        let mut count = 0;
+        inspect(a, |path| {
+            count += 1;
+            let mut page = match path {
+                "" => repo(),
+                "/branches/main" => json!({"name":"main","commit":{"sha":"b".repeat(40)}}),
+                "/branches/renovo%2Ftest" => {
+                    json!({"name":"renovo/test","commit":{"sha":"a".repeat(40)}})
+                }
+                "/pulls?state=open&base=main&sort=created&direction=asc&per_page=50&page=1" => {
+                    json!([row()])
+                }
+                "/pulls?state=open&base=main&sort=created&direction=asc&per_page=50&page=2" => {
+                    json!([])
+                }
+                _ => panic!("unexpected request"),
+            };
+            change(count, path, &mut page);
+            Ok(Zeroizing::new(page.to_string().into_bytes()))
+        })
+    }
+    #[test]
+    fn stable_snapshot_joins_the_existing_ledger() {
+        let mut calls = 0;
+        let result = scan(|_, _, _| calls += 1).unwrap();
+        assert_eq!(calls, 9);
+        assert_eq!(result[0].action, Action::Unchanged);
+        assert_eq!(
+            result[0].expected_head.as_deref(),
+            Some("a".repeat(40).as_str())
+        );
+        assert!(!serde_json::to_string(&result).unwrap().contains("private"));
+    }
+    #[test]
+    fn changed_or_missing_branches_and_lists_fail_closed() {
+        for index in [1, 2, 3, 6, 8, 9] {
+            assert_eq!(
+                scan(|call, _, page| if call == index {
+                    match index {
+                        1 | 9 => page["owner"]["id"] = json!(44),
+                        2 | 8 => page["commit"]["sha"] = json!("c".repeat(40)),
+                        3 => page[0]["base"]["sha"] = json!("c".repeat(40)),
+                        _ => *page = json!([]),
+                    }
+                }),
+                Err(STALE)
+            );
+        }
+        let result = scan(|_, path, page| {
+            if path.starts_with("/branches/renovo") {
+                page["commit"]["sha"] = json!("c".repeat(40));
+            }
+        })
+        .unwrap();
+        assert_eq!(result[0].action, Action::HoldIncomplete);
+        let result = scan(|_, path, page| {
+            if path.starts_with("/pulls") {
+                *page = json!([]);
+            }
+        })
+        .unwrap();
+        assert_eq!(result[0].action, Action::HoldIncomplete);
+    }
+    #[test]
+    fn a_fork_cannot_cause_a_branch_read() {
+        let result = scan(|_, path, page| {
+            assert!(!path.starts_with("/branches/renovo"));
+            if path.ends_with("page=1") {
+                page[0]["head"]["repo"] =
+                    json!({"id":9,"owner":{"id":5},"full_name":"fork/project"})
+            }
+        })
+        .unwrap();
+        assert_eq!(result[0].action, Action::HoldForeign);
+    }
+    #[test]
+    fn pagination_requires_unique_numbers_and_a_terminal_empty_page() {
+        let data = approval().to_string();
+        let a: Approval<'_> = serde_json::from_str(&data).unwrap();
+        for duplicate in [true, false] {
+            let mut calls = 0;
+            let found = list(&a, &mut |_| {
+                calls += 1;
+                let rows = match calls {
+                    1 => (1..=PAGE_SIZE)
+                        .map(|n| {
+                            let mut p = row();
+                            p["number"] = json!(n);
+                            p
+                        })
+                        .collect::<Vec<_>>(),
+                    2 => {
+                        let mut p = row();
+                        if !duplicate {
+                            p["number"] = json!(PAGE_SIZE + 1)
+                        }
+                        vec![p]
+                    }
+                    3 => vec![],
+                    _ => panic!("unexpected page"),
+                };
+                Ok(Zeroizing::new(serde_json::to_vec(&rows).unwrap()))
+            });
+            assert_eq!(
+                found.map(|r| r.len()),
+                if duplicate {
+                    Err(STALE)
+                } else {
+                    Ok(PAGE_SIZE + 1)
+                }
+            );
+        }
+        assert_eq!(list(&a, &mut |_| Err(FAILED)).map(|r| r.len()), Err(FAILED));
+    }
+    #[test]
+    fn rejects_unapproved_scope_before_contact() {
+        for (field, bad) in [
+            ("base", json!("main?next=x")),
+            ("repository", json!("user/other/repo")),
+            ("owner_id", json!(0)),
+            ("base_sha", json!("abc")),
+            ("bearer", json!("header\n")),
+        ] {
+            let mut input = approval();
+            input[field] = bad;
+            let data = input.to_string();
+            if let Ok(a) = serde_json::from_str(&data) {
+                assert_eq!(inspect(a, |_| panic!("unexpected request")), Err(FAILED));
+            } else {
+                assert_eq!(status(data.as_bytes()), Err(FAILED));
+            }
+        }
+        for url in [
+            "https://api.github.com.evil.invalid/repos/a/b",
+            "https://api.github.com/user",
+            "https://example.invalid/repos/a/b",
+        ] {
+            assert!(crate::isolation::github_get(&Url::parse(url).unwrap(), "fixture").is_err());
+        }
+    }
+}

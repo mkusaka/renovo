@@ -1,6 +1,7 @@
 //! Explicit, offline migration of selected legacy Renovate options.
-//! This returns configuration data. Never log the result or store it as a report.
+//! Never log migrated data. Only repository operations invoke Git.
 use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
 
 type Object = Map<String, Value>;
 
@@ -143,4 +144,127 @@ fn migrate_rule(rule: &mut Object) -> Result<(), String> {
         insert(rule, "matchPackageNames", Value::Array(names))?;
     }
     Ok(())
+}
+
+/// Only the migration validator can construct a set of replacement bytes.
+pub(crate) struct CheckedMigration(BTreeMap<String, String>);
+
+impl CheckedMigration {
+    pub(crate) fn files(&self) -> &BTreeMap<String, String> {
+        &self.0
+    }
+}
+
+fn config_path(path: &str) -> bool {
+    if path == ".renovaterc" {
+        return true;
+    }
+    matches!(
+        path.rsplit_once('.'),
+        Some((
+            "renovate" | ".github/renovate" | ".gitlab/renovate" | ".renovaterc",
+            "json" | "json5" | "jsonc"
+        ))
+    )
+}
+
+#[derive(Debug, serde::Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    Current,
+    Ready,
+    ReviewComments,
+}
+
+#[derive(Debug, serde::Serialize, PartialEq, Eq)]
+pub struct Check {
+    pub revision: String,
+    pub status: Status,
+}
+
+enum Decision {
+    Current,
+    ReviewComments,
+    Ready(CheckedMigration),
+}
+
+fn inspect(path: &str, original: &str) -> Result<Decision, String> {
+    let mut migrated = migrate(original)?;
+    if migrate(&migrated)? != migrated {
+        return Err("unstable migration".into());
+    }
+    super::plan_with_sources(
+        &[&migrated],
+        &BTreeMap::new(),
+        &[],
+        &BTreeMap::new(),
+        None,
+        Some(&BTreeMap::new()),
+    )
+    .map_err(|_| "unsupported migrated configuration")?;
+    if super::document::parse(original)? == super::document::parse(&migrated)? {
+        return Ok(Decision::Current);
+    }
+    if super::config::check_depth(original)? {
+        return Ok(Decision::ReviewComments);
+    }
+    migrated.push('\n');
+    if migrated.len() > 1024 * 1024 {
+        return Err("configuration exceeds budget".into());
+    }
+    Ok(Decision::Ready(CheckedMigration(
+        [(path.to_owned(), migrated)].into(),
+    )))
+}
+
+struct Snapshot {
+    revision: String,
+    originals: BTreeMap<String, String>,
+    decision: Decision,
+}
+
+fn snapshot(path: &str, expected_revision: &str) -> Result<Snapshot, String> {
+    if !config_path(path) {
+        return Err("unsupported migration path".into());
+    }
+    let (revision, originals) = crate::git::capture(&[path.to_owned()])?;
+    if revision != expected_revision {
+        return Err("stale migration revision".into());
+    }
+    let decision = inspect(path, originals.get(path).ok_or("missing migration input")?)?;
+    Ok(Snapshot {
+        revision,
+        originals,
+        decision,
+    })
+}
+
+/// Inspect a committed config without writing objects, refs, or checkout files.
+/// The result contains no configuration values and never authorizes a later write.
+pub fn check(path: &str, expected_revision: &str) -> Result<Check, String> {
+    let Snapshot {
+        revision, decision, ..
+    } = snapshot(path, expected_revision)?;
+    let status = match decision {
+        Decision::Current => Status::Current,
+        Decision::Ready(_) => Status::Ready,
+        Decision::ReviewComments => Status::ReviewComments,
+    };
+    Ok(Check { revision, status })
+}
+
+/// Create an explicit local review branch from one regular, committed config.
+/// Never accept replacement bytes, a branch name, or an uncommitted original.
+pub fn create_branch(path: &str, expected_revision: &str) -> Result<crate::git::Published, String> {
+    let Snapshot {
+        revision,
+        originals,
+        decision,
+    } = snapshot(path, expected_revision)?;
+    let checked = match decision {
+        Decision::Current => return Err("configuration already current".into()),
+        Decision::ReviewComments => return Err("migration would discard comments".into()),
+        Decision::Ready(checked) => checked,
+    };
+    crate::git::create_migration_branch(&revision, &checked, &originals)
 }

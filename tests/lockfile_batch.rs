@@ -175,3 +175,15 @@ fn rejects_unsupported_or_untrusted_paths_before_capture() {
     f.group.updates[0].dep.manager = "custom".into();
     assert!(paths(&f.group).is_err());
 }
+
+#[test]
+fn rejects_otherwise_valid_batch_when_a_parent_owns_the_lock() {
+    let mut f = fixture();
+    assert!(f.check().is_ok());
+    f.snapshot
+        .insert("package.json".into(), r#"{"workspaces":["web"]}"#.into());
+    assert!(matches!(
+        f.check(),
+        Err(reason) if reason == "shared or incomplete workspace locks are unsupported"
+    ));
+}

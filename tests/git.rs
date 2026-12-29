@@ -292,3 +292,137 @@ fn resolve_cargo_into_a_checked_branch() -> Result<()> {
     assert_eq!(repeated["created"], false);
     Ok(())
 }
+
+fn migration(dir: &Path, path: &str, base: &str) -> Result<Output> {
+    Ok(Command::new(env!("CARGO_BIN_EXE_renovo"))
+        .current_dir(dir)
+        .args(["migrate-branch", path, base])
+        .stdin(Stdio::null())
+        .output()?)
+}
+
+#[test]
+fn migration_uses_committed_config_and_never_moves_existing_refs() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    git(dir, &["init", "-q", "-b", "main"])?;
+    fs::create_dir(dir.join(".github"))?;
+    let file = ".github/renovate.json5";
+    let input = "{packages:[{packageName:'demo',stabilityDays:2}]}";
+    fs::write(dir.join(file), input)?;
+    fs::write(dir.join("package.json"), input)?;
+    fs::write(dir.join("renovate.json"), "{hostRules:[],stabilityDays:1}")?;
+    fs::write(dir.join(".renovaterc"), "{enabled: true}")?;
+    fs::write(
+        dir.join(".renovaterc.jsonc"),
+        "{stabilityDays:1,stabilityDays:2}",
+    )?;
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("package.json", dir.join("renovate.json5"))?;
+    git(dir, &["add", "."])?;
+    git(dir, &["commit", "-qm", "config"])?;
+    let base = git(dir, &["rev-parse", "HEAD"])?;
+    fs::write(dir.join(file), "staged")?;
+    git(dir, &["add", file])?;
+    fs::write(dir.join(file), "unstaged")?;
+
+    for path in [
+        "package.json",
+        "renovate.json",
+        ".renovaterc",
+        ".renovaterc.jsonc",
+        "renovate.json5",
+        "./.github/renovate.json5",
+    ] {
+        let out = migration(dir, path, &base)?;
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+    }
+    assert!(!migration(dir, file, &"0".repeat(40))?.status.success());
+    assert!(git(dir, &["for-each-ref", "refs/heads/renovo/"])?.is_empty());
+
+    let out = migration(dir, file, &base)?;
+    assert!(out.status.success());
+    let report: Value = serde_json::from_slice(&out.stdout)?;
+    assert_eq!(report.as_object().unwrap().len(), 3);
+    assert_eq!(report["created"], true);
+    let commit = report["commit"].as_str().ok_or("commit")?;
+    let branch = report["branch"].as_str().ok_or("branch")?;
+    let tree = git(dir, &["rev-parse", &format!("{commit}^{{tree}}")])?;
+    assert_eq!(branch, format!("renovo/{base}/{tree}"));
+    assert_eq!(git(dir, &["diff", "--name-only", &base, commit])?, file);
+    assert_eq!(
+        git(dir, &["show", &format!("{commit}:{file}")])?,
+        renovo::planner::migrate::migrate(input)?
+    );
+    assert_eq!(git(dir, &["show", &format!(":{file}")])?, "staged");
+    assert_eq!(fs::read_to_string(dir.join(file))?, "unstaged");
+    assert_eq!(git(dir, &["rev-parse", "HEAD"])?, base);
+
+    let retry: Value = serde_json::from_slice(&migration(dir, file, &base)?.stdout)?;
+    assert_eq!(retry["created"], false);
+    assert_eq!(retry["commit"], commit);
+    git(dir, &["branch", "-f", branch, &base])?;
+    assert!(!migration(dir, file, &base)?.status.success());
+    assert_eq!(git(dir, &["rev-parse", branch])?, base);
+    Ok(())
+}
+
+#[test]
+fn migration_check_reads_only_committed_data_and_preserves_annotations() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    git(dir, &["init", "-q", "-b", "main"])?;
+    let cases = [
+        (
+            "renovate.jsonc",
+            "{// keep this rationale\nstabilityDays:1}",
+            "review_comments",
+        ),
+        (
+            ".renovaterc.json5",
+            "{stabilityDays:1 /* generated */}",
+            "review_comments",
+        ),
+        (".renovaterc", "{// no changes\nenabled: true}", "current"),
+        (
+            "renovate.json5",
+            r#"{stabilityDays:1,$schema:'https://example.invalid/schema',groupName:'don\'t /* erase */ // this'}"#,
+            "ready",
+        ),
+    ];
+    for (file, body, _) in cases {
+        fs::write(dir.join(file), body)?;
+    }
+    git(dir, &["add", "."])?;
+    git(dir, &["commit", "-qm", "config"])?;
+    let base = git(dir, &["rev-parse", "HEAD"])?;
+    fs::write(dir.join("renovate.json5"), "{enabled:false}")?;
+    git(dir, &["add", "renovate.json5"])?;
+    let index = fs::read(dir.join(".git/index"))?;
+    let objects = git(dir, &["count-objects", "-v"])?;
+    let refs = git(dir, &["show-ref"])?;
+    for (file, _, status) in cases {
+        let out = Command::new(env!("CARGO_BIN_EXE_renovo"))
+            .current_dir(dir)
+            .env("TMPDIR", dir.join("absent"))
+            .args(["migrate-check", file, &base])
+            .stdin(Stdio::null())
+            .output()?;
+        assert!(out.status.success(), "{file}");
+        assert!(out.stderr.is_empty());
+        let report: Value = serde_json::from_slice(&out.stdout)?;
+        assert_eq!(report, serde_json::json!({"revision":base,"status":status}));
+        if status != "ready" {
+            assert!(!migration(dir, file, &base)?.status.success());
+        }
+    }
+    assert_eq!(git(dir, &["count-objects", "-v"])?, objects);
+    assert_eq!(git(dir, &["show-ref"])?, refs);
+    assert_eq!(fs::read(dir.join(".git/index"))?, index);
+    assert_eq!(
+        fs::read_to_string(dir.join("renovate.json5"))?,
+        "{enabled:false}"
+    );
+    Ok(())
+}

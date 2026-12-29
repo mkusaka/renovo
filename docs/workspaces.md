@@ -59,3 +59,34 @@ parent. A workspace declaration grants no credentials, additional files,
 shared writable directory or permission to regenerate the shared lock.
 Package manager execution for multi-manifest workspaces requires separate
 validation of the full input set and the resulting shared artifact.
+
+## Planning shared lock changes
+
+For each workspace touched by a proposed group, `discover_for_plan` adds
+a `shared_lock` field. The following example has two groups affecting the
+same lock. Each group would require its own transaction against its own
+base revision. A manifest appears at most once per group.
+
+```json
+{
+  "affected_groups": {
+    "frontend": ["apps/packages/web/package.json"],
+    "tooling": ["apps/package.json", "apps/packages/web/package.json"]
+  },
+  "conflicts": [],
+  "blockers": ["shared_resolution_disabled"]
+}
+```
+
+Every entry has `shared_resolution_disabled`. A missing root lock adds
+`missing_base_lock`. A member lock or competing npm lock format at the
+root or member adds `conflicting_locks` and lists the paths in `conflicts`.
+Any unresolved membership warning in the supplied graph conservatively adds
+`incomplete_membership` to all affected workspaces. This includes observed
+Cargo dependency, package or lint inheritance without an identified owner.
+
+The dispatch generator, native npm candidate builder and batch validator
+refuse known shared manifests and snapshots with unresolved membership.
+Always include ancestor manifests and all member and lock files in the
+snapshot. A missing ancestor can hide a workspace declaration from these
+checks. A single-manifest input alone cannot establish independence.

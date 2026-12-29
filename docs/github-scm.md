@@ -1,0 +1,59 @@
+# Read-only GitHub reconciliation
+
+Run `renovo github-scm` from a trusted supervisor. It joins observed open
+pull requests to the approved ledger using the same reconciliation logic as
+the [offline snapshot reader](lifecycle.md). It performs no remote writes.
+The output is a private array of proposed decisions. An error or hold must
+stop the corresponding action.
+
+## Supervisor envelope
+
+Send a single private JSON object on stdin. Keep it out of workers, repository
+files, command arguments, environment variables and logs. The object accepts
+these fields only.
+
+| Field | Meaning |
+| --- | --- |
+| repository | Canonical GitHub.com owner and repository separated by a slash |
+| repository_id | Approved positive numeric repository ID |
+| owner_id | Approved positive numeric owner ID |
+| bot_id | Positive numeric user ID of the PR author in the publisher ledger |
+| base | Target branch, a single conservative ASCII path component |
+| base_sha | Approved current target commit, 40 lowercase hexadecimal digits |
+| desired | Array of planned groups |
+| records | Trusted ledger entries containing number, group, branch and head |
+| complete | Set to false for any incomplete planning input or failed job |
+| bearer | Short-lived repository credential with read access to metadata, contents and pull requests |
+
+The supervisor must issue the credential specifically for this repository
+and authenticate the envelope. The reader checks returned identities and
+does not introspect the token's permission grants. Use a distinct credential
+for any later staging or publication operation.
+
+## Consistency checks
+
+1. Confirm the [repository](https://docs.github.com/en/rest/repos/repos)
+   ID, exact full name and owner ID and read the approved target tip.
+2. List [open pull requests](https://docs.github.com/en/rest/pulls/pulls)
+   filtered by base, sorted by ascending creation time. Continue through
+   an empty page. Reject repeated numbers, a nonempty page after a short
+   page, stale base metadata or a different repository.
+3. Verify the [branch tip](https://docs.github.com/en/rest/branches/branches)
+   of each matching ledger entry in the same repository, for the bot only.
+   Only trusted branch names under `renovo/` can cause a source tip read.
+   A fork cannot direct a request. A missing ledger PR or disagreement
+   between a branch tip and an observed PR holds the batch.
+4. Repeat the complete list and recheck the target and repository.
+   Compare normalized identity fields. Ignore titles, descriptions and
+   other display metadata. Reject changed observations. If an approved
+   head has changed coherently in the PR and branch, hold that PR for
+   manual review. Recheck identities and SHAs in any later writer.
+
+These reads cannot provide a transaction or detect a transient change that
+reverts between reads. The adapter accepts at most 4 MiB of input, 64
+tracked branches and 1,000 open PRs, using 50 rows per page. It permits
+64 MiB of aggregate responses, with at most 16 MiB for each response,
+a 20-second request timeout and a 90-second limit for starting new reads.
+Exceeding a limit returns an error. Transport and parsing failures never
+produce a partial decision set. Tests in `src/scm/github.rs` use synthetic
+responses, including repeated pages, changed observations and forks.

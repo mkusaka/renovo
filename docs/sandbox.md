@@ -107,3 +107,17 @@ establish VM-equivalent isolation, prove all outbound networking impossible,
 or measure enforcement of memory and CPU limits. Production operation still
 requires dedicated runtime accounts, image review, resource monitoring and
 independent reconciliation of interrupted jobs.
+
+## Deployment health check
+
+Run `renovo sandbox-check IMAGE_ID` as the same unprivileged service
+account that will run offline jobs. Supply the operator-approved local
+SHA-256 image ID of the static BusyBox probe built by CI. The command
+accepts no program, environment overrides, volume or network arguments.
+It starts two successive jobs, each limited to 128 MiB and 30 seconds.
+Each verifies UID and GID, the working directory, the loopback-only
+interface list, read-only root mount and writable temporary filesystem.
+It creates a marker that must not exist in the next job. Standard output
+contains only a versioned success report. A failed probe means the
+supervisor should not admit work on the node. The probe tests this
+specific deployment and image, without authenticating other images.

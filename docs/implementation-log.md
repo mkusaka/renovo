@@ -82,3 +82,16 @@ The authenticated TLS probe passed separately. The native npm fixture
 matched both original LF output and CRLF-translated output byte for byte.
 Linux dashboard store tests exercised competing consumers and restart
 recovery. Remote merge and review enforcement remain separate gates.
+
+## Public planner and SCM recovery
+
+[CI run 52494019401](https://github.com/mkusaka/renovo/actions/runs/52494019401)
+passed the native npm fixture and the approval store checks. A subsequent
+local GitLab simulation first failed because the fixture changed its
+numeric project ID while its synthetic request router still expected the
+old ID. Requiring the approved numeric ID and the namespace path together
+now stops that request before any MR lookup. The resulting frozen build
+passed 214 default Nextest cases, 32 Python tests, all-target Clippy, and
+the four npm reference replays. The added replay exercises source URL
+matching on React and Jest packages. None of these tests uses a live
+installation or approval credential.

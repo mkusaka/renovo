@@ -42,6 +42,7 @@ Only a subset of Renovate rules and simple version literals are implemented. Con
 - [Lifecycle decisions](docs/lifecycle.md)
 - [GitHub draft publication](docs/publication.md)
 - [GitLab status inspection](docs/gitlab.md)
+- [Read-only GitHub reconciliation](docs/github-scm.md)
 - [Packaging and rollback](docs/release.md)
 
 ## Operator commands
@@ -49,6 +50,8 @@ Only a subset of Renovate rules and simple version literals are implemented. Con
 Each invocation reads one input from stdin. Keep private metadata, configuration and credentials out of logs.
 
 - `migrate` converts selected legacy JSON5 settings to JSON. Review changes before committing. Comments are discarded.
+- `migrate-check PATH BASE_SHA` reports whether migration can proceed. `migrate-branch PATH BASE_SHA` creates a local branch for a checked configuration change.
+- `sandbox-check IMAGE_ID` probes two disposable offline containers with the operator-approved BusyBox image.
 - `releases DATASOURCE` parses a single registry response. Merge all pages before planning.
 - `lookup` performs a single scoped metadata read. Only the trusted supervisor may assemble this private input. Never use a checked-in grant.
 - `plan-public` reads a [reviewed public allowlist](docs/security.md#explicit-public-plans) and fetches public versions before planning. It never accepts private credentials.

@@ -1,5 +1,8 @@
 //! Join vendor list responses to the publisher's durable PR ledger.
 //! Neither a PR title nor a branch prefix is proof of ownership.
+pub mod github;
+mod review;
+mod vendor;
 use crate::{
     Group,
     reconcile::{Decision, PullRequest, reconcile},
@@ -17,6 +20,12 @@ enum Platform {
     Forgejo,
     Bitbucket,
     Azure,
+    #[serde(rename = "bitbucket-server")]
+    BitbucketServer,
+    Codecommit,
+    Gerrit,
+    #[serde(rename = "scm-manager")]
+    ScmManager,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -33,16 +42,18 @@ struct Input {
     repository_id: Value,
     bot_id: Value,
     base_sha: Option<String>,
-    source_refs: Option<Vec<AzureRef>>,
+    source_refs: Option<Vec<GitRef>>,
+    repository_metadata: Option<Value>,
+    listed_ids: Option<Vec<String>>,
     base: String,
     desired: Vec<Group>,
     records: Vec<Record>,
-    pages: Vec<Vec<Value>>,
+    pages: Vec<review::Page>,
     complete: bool,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct AzureRef {
+struct GitRef {
     name: String,
     object_id: String,
 }
@@ -103,8 +114,8 @@ fn matches_id(row: &Value, path: &str, expected: &Value) -> Result<bool> {
     }
 }
 
-fn branch(name: &str, azure: bool) -> Result<&str> {
-    if azure {
+fn branch(name: &str, qualified: bool) -> Result<&str> {
+    if qualified {
         name.strip_prefix("refs/heads/")
             .filter(|b| !b.is_empty())
             .ok_or(BAD)
@@ -113,11 +124,11 @@ fn branch(name: &str, azure: bool) -> Result<&str> {
     }
 }
 
-fn azure_refs(refs: Option<Vec<AzureRef>>) -> Result<BTreeMap<String, String>> {
+fn git_refs(refs: Option<Vec<GitRef>>, reserved_only: bool) -> Result<BTreeMap<String, String>> {
     let mut tips = BTreeMap::new();
     for entry in refs.ok_or(BAD)? {
         let name = branch(&entry.name, true)?;
-        if !name.starts_with("renovo/")
+        if (reserved_only && !name.starts_with("renovo/"))
             || !cloud_sha(&entry.object_id)
             || tips.insert(name.to_owned(), entry.object_id).is_some()
         {
@@ -130,40 +141,72 @@ fn azure_refs(refs: Option<Vec<AzureRef>>) -> Result<BTreeMap<String, String>> {
 /// Pages must be fetched by the trusted supervisor for a single target branch.
 /// Missing records and incomplete pagination hold every decision in the batch.
 pub fn decisions(bytes: &[u8]) -> Result<Vec<Decision>> {
+    normalize(serde_json::from_slice(bytes).map_err(|_| BAD)?)
+}
+
+fn normalize(input: Input) -> Result<Vec<Decision>> {
     let Input {
         platform,
         repository_id,
         bot_id,
         base_sha,
         source_refs,
+        repository_metadata,
+        listed_ids,
         base,
         desired,
         records,
         pages,
         mut complete,
-    } = serde_json::from_slice(bytes).map_err(|_| BAD)?;
+    } = input;
+    let pages = review::pages(platform, pages, &mut complete)?;
+    let gerrit = matches!(platform, Platform::Gerrit);
+    let manager = matches!(platform, Platform::ScmManager);
     let azure = matches!(platform, Platform::Azure);
     let bitbucket = matches!(platform, Platform::Bitbucket);
+    let server = matches!(platform, Platform::BitbucketServer);
+    let mut code = if matches!(platform, Platform::Codecommit) {
+        Some(vendor::CodeCommit::new(
+            &repository_id,
+            &bot_id,
+            repository_metadata.as_ref().ok_or(BAD)?,
+            listed_ids.ok_or(BAD)?,
+        )?)
+    } else {
+        if (!manager && repository_metadata.is_some()) || listed_ids.is_some() {
+            return Err(BAD);
+        }
+        None
+    };
     let cloud = azure || bitbucket;
-    let tips = if azure {
-        azure_refs(source_refs)?
+    let exact_sha = cloud || server || code.is_some() || gerrit || manager;
+    let tips = if azure || manager {
+        git_refs(source_refs, azure)?
     } else if source_refs.is_some() {
         return Err(BAD);
     } else {
         BTreeMap::new()
     };
-    if cloud {
+    if gerrit {
+        review::project(&repository_id)?;
+        id(&bot_id, "")?;
+    } else if manager {
+        review::repository(repository_metadata.as_ref().ok_or(BAD)?, &repository_id)?;
+        label(&bot_id, "")?;
+    } else if cloud {
         uuid(&repository_id, bitbucket)?;
         uuid(&bot_id, bitbucket)?;
-        if !base_sha.as_deref().is_some_and(cloud_sha) {
-            return Err(BAD);
-        }
-    } else {
+    } else if code.is_none() {
         id(&repository_id, "")?;
         id(&bot_id, "")?;
-        if base_sha.is_some() {
-            return Err(BAD);
-        }
+    }
+    let approved = match base_sha.as_deref() {
+        Some(sha) if exact_sha && cloud_sha(sha) => sha,
+        None if !exact_sha => "",
+        _ => return Err(BAD),
+    };
+    if manager {
+        complete &= tips.get(&base).map(String::as_str) == Some(approved);
     }
     if base.trim().is_empty() || pages.is_empty() {
         return Err(BAD);
@@ -173,8 +216,12 @@ pub fn decisions(bytes: &[u8]) -> Result<Vec<Decision>> {
     for record in records {
         if record.number == 0
             || !commit(&record.head)
-            || (cloud && !cloud_sha(&record.head))
-            || !record.branch.starts_with("renovo/")
+            || (exact_sha && !cloud_sha(&record.head))
+            || !(if gerrit {
+                review::change_id(&record.branch)
+            } else {
+                record.branch.starts_with("renovo/")
+            })
             || !branches.insert(record.branch.clone())
             || ledger.insert(record.number, record).is_some()
         {
@@ -182,85 +229,118 @@ pub fn decisions(bytes: &[u8]) -> Result<Vec<Decision>> {
         }
     }
     let mut seen = BTreeSet::new();
+    let mut changes = BTreeSet::new();
     let mut open = Vec::new();
     for row in pages.into_iter().flatten() {
-        let gitlab = matches!(platform, Platform::Gitlab);
-        if cloud {
-            let observed = label(
-                &row,
-                if azure {
-                    "/lastMergeTargetCommit/commitId"
-                } else {
-                    "/destination/commit/hash"
-                },
-            )?;
-            if !cloud_sha(observed) {
+        let vendor::Observation {
+            number,
+            source: branch,
+            head,
+            owned,
+            current,
+        } = if gerrit {
+            review::gerrit(&row, &repository_id, &bot_id, &base, approved)?
+        } else if manager {
+            review::manager(&row, &bot_id, &base, &tips)?
+        } else if let Some(api) = &mut code {
+            api.read(&row, &base, approved)?
+        } else if server {
+            vendor::server(&row, &repository_id, &bot_id, &base, approved)?
+        } else {
+            if matches!(platform, Platform::Gitea | Platform::Forgejo)
+                && (row.get("merged").is_some_and(|v| v != false)
+                    || row.get("closed_at").is_some_and(|v| !v.is_null()))
+            {
                 return Err(BAD);
             }
-            complete &= base_sha.as_deref() == Some(observed);
-        }
-        let (number, repo, target, state) = if azure {
-            (
-                "/pullRequestId",
-                "/repository/id",
-                "/targetRefName",
-                "active",
-            )
-        } else if bitbucket {
-            (
-                "/id",
-                "/destination/repository/uuid",
-                "/destination/branch/name",
-                "OPEN",
-            )
-        } else if gitlab {
-            ("/iid", "/target_project_id", "/target_branch", "opened")
-        } else {
-            ("/number", "/base/repo/id", "/base/ref", "open")
+            let mut current = true;
+            let gitlab = matches!(platform, Platform::Gitlab);
+            if cloud {
+                let observed = label(
+                    &row,
+                    if azure {
+                        "/lastMergeTargetCommit/commitId"
+                    } else {
+                        "/destination/commit/hash"
+                    },
+                )?;
+                if !cloud_sha(observed) {
+                    return Err(BAD);
+                }
+                current = approved == observed;
+            }
+            let (number, repo, target, state) = if azure {
+                (
+                    "/pullRequestId",
+                    "/repository/id",
+                    "/targetRefName",
+                    "active",
+                )
+            } else if bitbucket {
+                (
+                    "/id",
+                    "/destination/repository/uuid",
+                    "/destination/branch/name",
+                    "OPEN",
+                )
+            } else if gitlab {
+                ("/iid", "/target_project_id", "/target_branch", "opened")
+            } else {
+                ("/number", "/base/repo/id", "/base/ref", "open")
+            };
+            let number = id(&row, number)?;
+            if !matches_id(&row, repo, &repository_id)?
+                || branch(label(&row, target)?, azure)? != base
+                || label(&row, if azure { "/status" } else { "/state" })? != state
+            {
+                return Err(BAD);
+            }
+            let (branch_path, head, author, source) = if azure {
+                (
+                    "/sourceRefName",
+                    "/lastMergeSourceCommit/commitId",
+                    "/createdBy/id",
+                    "/repository/id",
+                )
+            } else if bitbucket {
+                (
+                    "/source/branch/name",
+                    "/source/commit/hash",
+                    "/author/uuid",
+                    "/source/repository/uuid",
+                )
+            } else if gitlab {
+                ("/source_branch", "/sha", "/author/id", "/source_project_id")
+            } else {
+                ("/head/ref", "/head/sha", "/user/id", "/head/repo/id")
+            };
+            let branch = branch(label(&row, branch_path)?, azure)?;
+            let head = label(&row, head)?;
+            if !commit(head) || (cloud && !cloud_sha(head)) {
+                return Err(BAD);
+            }
+            let owned = matches_id(&row, author, &bot_id)?
+                && matches_id(&row, source, &repository_id)?
+                && !(azure && row.get("forkSource").is_some_and(|v| !v.is_null()));
+            vendor::Observation {
+                number,
+                source: branch,
+                head,
+                owned,
+                current,
+            }
         };
-        let number = id(&row, number)?;
-        if !seen.insert(number)
-            || !matches_id(&row, repo, &repository_id)?
-            || branch(label(&row, target)?, azure)? != base
-            || label(&row, if azure { "/status" } else { "/state" })? != state
-        {
+        if !seen.insert(number) || (gerrit && !changes.insert(branch.to_owned())) {
             return Err(BAD);
         }
-        let (branch_path, head, author, source) = if azure {
-            (
-                "/sourceRefName",
-                "/lastMergeSourceCommit/commitId",
-                "/createdBy/id",
-                "/repository/id",
-            )
-        } else if bitbucket {
-            (
-                "/source/branch/name",
-                "/source/commit/hash",
-                "/author/uuid",
-                "/source/repository/uuid",
-            )
-        } else if gitlab {
-            ("/source_branch", "/sha", "/author/id", "/source_project_id")
-        } else {
-            ("/head/ref", "/head/sha", "/user/id", "/head/repo/id")
-        };
-        let branch = branch(label(&row, branch_path)?, azure)?;
+        complete &= current;
         let Some(record) = ledger.remove(&number) else {
-            // An untracked reserved branch can be an interrupted publication.
-            if branch.starts_with("renovo/") {
-                complete = false
+            if branch.starts_with("renovo/") || (gerrit && owned) {
+                complete = false;
             }
             continue;
         };
-        let head = label(&row, head)?;
-        if !commit(head) || (cloud && !cloud_sha(head)) {
-            return Err(BAD);
-        }
-        let bot_owned = matches_id(&row, author, &bot_id)?
-            && matches_id(&row, source, &repository_id)?
-            && record.branch == branch
-            && !(azure && row.get("forkSource").is_some_and(|v| !v.is_null()));
+        let bot_owned = owned && record.branch == branch;
         if azure && bot_owned {
             // Last merge evaluation can lag the current ref.
             complete &= tips.get(branch).map(String::as_str) == Some(head);
@@ -273,6 +353,7 @@ pub fn decisions(bytes: &[u8]) -> Result<Vec<Decision>> {
             manually_edited: head != record.head,
         })
     }
+    complete &= code.as_ref().is_none_or(vendor::CodeCommit::complete);
     reconcile(&desired, &open, complete && ledger.is_empty()).map_err(|_| BAD)
 }
 
@@ -301,6 +382,16 @@ mod tests {
                     .action
             };
             assert_eq!(run(&input), Action::Unchanged);
+            if matches!(platform, "gitea" | "forgejo") {
+                for field in ["merged", "closed_at"] {
+                    let mut conflict = input.clone();
+                    conflict["pages"][0][0][field] = json!(true);
+                    assert!(decisions(conflict.to_string().as_bytes()).is_err());
+                }
+                let mut fork = input.clone();
+                fork["pages"][0][0]["head"]["repo"]["id"] = json!(9);
+                assert_eq!(run(&fork), Action::HoldForeign);
+            }
             input["bot_id"] = json!(8);
             assert_eq!(run(&input), Action::HoldForeign);
             input["bot_id"] = json!(4);

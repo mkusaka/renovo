@@ -13,3 +13,22 @@ The response contains `schema`, the same `id`, and `result` with either `Ok` and
 - `releases` takes `datasource` and a single page of metadata as a string in `body`. It returns sorted raw versions.
 
 Provider messages contain no grants. Do not forward authorization headers. Treat file contents and metadata as private. Callers must bound response sizes, validate replies, and reconstruct patches independently. There is no automatic discovery or execution of external plugins. The Rust Provider trait dispatches statically for trusted implementations.
+
+## Rust client
+
+`protocol::client::Client::connect` accepts a statically dispatched
+transport implementing `Fn(&[u8], &mut Frame) -> io::Result<()>`.
+It negotiates schema 1 with a capability query before accepting work.
+The connected client implements the same Provider trait as Native.
+Keep one client per session. The transport must isolate each exchange,
+enforce a deadline and stream one response through the supplied writer.
+Request and reply frames are each bounded to 16 MiB. Overflow poisons the
+reply even if a transport ignores the write error. The client rejects
+wrong IDs, schema mismatches, unrelated operations, cross-file extraction
+results and unordered or duplicate releases. Transport details never
+appear in domain errors.
+
+These checks do not authorize proposed edits. Pass all edits through the
+independent publication validator and never grant a provider SCM access.
+The [client tests](../tests/protocol_client.rs) demonstrate a local
+round trip and several rejected replies.

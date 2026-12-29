@@ -112,6 +112,39 @@ pub fn run_offline_cancellable(
     supervisor::run(flags, limits, cancellation, None, 0).map(|_| ())
 }
 
+/// Run only the fixed health probe in two disposable jobs.
+/// The image ID comes from the operator, never repository configuration.
+pub fn probe(image: &str) -> Result<(), SandboxError> {
+    let limits = Limits {
+        memory_mib: 128,
+        timeout_secs: 30,
+    };
+    let probe = r#"
+        set -eu
+        test "$(/bin/busybox id -u)" = 65534
+        test "$(/bin/busybox id -g)" = 65534
+        test "$HOME" = /tmp
+        test "$(pwd)" = /tmp
+
+        # Check the kernel's network namespace without contacting any host.
+        /bin/busybox awk 'NR > 2 { if ($1 != "lo:") exit 1; seen++ }
+             END { if (seen != 1) exit 1 }' /proc/net/dev
+
+        # Confirm actual mount types and flags rather than relying on file mode.
+        /bin/busybox awk '$2 == "/" && $4 ~ /(^|,)ro(,|$)/ { root = 1 }
+             $2 == "/tmp" && $3 == "tmpfs" && $4 ~ /(^|,)rw(,|$)/ { scratch = 1 }
+             END { if (!root || !scratch) exit 1 }' /proc/mounts
+
+        test ! -e renovo-job-marker
+        printf '%s' isolated > renovo-job-marker
+        test "$(/bin/busybox cat renovo-job-marker)" = isolated
+    "#;
+    for _ in 0..2 {
+        run_offline(image, &["/bin/busybox", "sh", "-c", probe], limits)?;
+    }
+    Ok(())
+}
+
 fn check_host(bytes: &[u8]) -> Result<(), SandboxError> {
     let info: serde_json::Value =
         serde_json::from_slice(bytes).map_err(|_| SandboxError::Unavailable)?;

@@ -74,15 +74,41 @@ pub fn create_branch(
     patch: &VerifiedPatch,
     files: &BTreeMap<String, String>,
 ) -> Result<Published, String> {
+    create_tree_branch(
+        patch.revision(),
+        patch.files(),
+        files,
+        b"Update dependency manifests\n",
+    )
+}
+
+pub(crate) fn create_migration_branch(
+    base: &str,
+    checked: &crate::planner::migrate::CheckedMigration,
+    originals: &BTreeMap<String, String>,
+) -> Result<Published, String> {
+    create_tree_branch(
+        base,
+        checked.files(),
+        originals,
+        b"Migrate Renovate configuration\n",
+    )
+}
+
+fn create_tree_branch(
+    base: &str,
+    replacements: &BTreeMap<String, String>,
+    files: &BTreeMap<String, String>,
+    message: &[u8],
+) -> Result<Published, String> {
     let dir = tempfile::tempdir().map_err(|_| "cannot allocate private index")?;
     let index = &dir.path().join("index");
-    let base = patch.revision();
     if oid(index, &["rev-parse", "--verify", "HEAD"], b"")? != base {
         return Err("HEAD changed since planning".into());
     }
     git(index, &["read-tree", base], b"")?;
     let mut entries = Vec::new();
-    for (path, contents) in patch.files() {
+    for (path, contents) in replacements {
         let old = files.get(path).ok_or("missing original file")?;
         let blob = oid(index, &["hash-object", "--stdin"], old.as_bytes())?;
         let record = git(
@@ -130,11 +156,7 @@ pub fn create_branch(
             created: false,
         });
     }
-    let commit = oid(
-        index,
-        &["commit-tree", &tree, "-p", base],
-        b"Update dependency manifests\n",
-    )?;
+    let commit = oid(index, &["commit-tree", &tree, "-p", base], message)?;
     let transaction =
         format!("start\nverify HEAD {base}\ncreate {reference} {commit}\nprepare\ncommit\n");
     git(index, &["update-ref", "--stdin"], transaction.as_bytes())?;
@@ -151,8 +173,9 @@ pub fn capture(paths: &[String]) -> Result<(String, BTreeMap<String, String>), S
     if paths.is_empty() || paths.len() > 4096 {
         return Err("select 1 to 4096 manifests".into());
     }
-    let dir = tempfile::tempdir().map_err(|_| "cannot allocate private index")?;
-    let index = &dir.path().join("index");
+    // These plumbing commands only consult HEAD and the object database.
+    // Do not allocate a temporary directory or open the checkout index.
+    let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
     let base = oid(index, &["rev-parse", "--verify", "HEAD"], b"")?;
     let mut files = BTreeMap::new();
     let mut remaining = 16 * 1024 * 1024;

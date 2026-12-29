@@ -50,6 +50,26 @@ struct Reconciliation {
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let command = args.first().and_then(|v| v.to_str());
+    if command == Some("sandbox-check") && args.len() == 2 {
+        renovo::sandbox::probe(args[1].to_str().ok_or("invalid image")?)
+            .map_err(|_| "sandbox probe failed")?;
+        return output(&serde_json::json!({"schema":1,"offline":true,"disposable_jobs":2}));
+    }
+    if command == Some("migrate-check") && args.len() == 3 {
+        let path = args[1].to_str().ok_or("invalid config path")?;
+        let base = args[2].to_str().ok_or("invalid revision")?;
+        return output(&planner::migrate::check(path, base).map_err(|_| "migration check failed")?);
+    }
+    if command == Some("github-scm") && args.len() == 1 {
+        return output(&renovo::scm::github::status(io::stdin().lock())?);
+    }
+    if command == Some("migrate-branch") && args.len() == 3 {
+        let path = args[1].to_str().ok_or("invalid config path")?;
+        let base = args[2].to_str().ok_or("invalid revision")?;
+        return output(
+            &planner::migrate::create_branch(path, base).map_err(|_| "migration branch failed")?,
+        );
+    }
     if command == Some("stage-check") && args.len() == 4 {
         let arg = |i: usize| args[i].to_str().ok_or("invalid revision");
         return output(&renovo::github::check_stage(arg(1)?, arg(2)?, arg(3)?)?);
@@ -120,7 +140,7 @@ fn run() -> Result<(), String> {
             )
     ) {
         return Err(
-            "usage: renovo (plan | plan-public | extract | provider | artifacts | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | migrate | lookup | receipt | verify-npm | verify-cargo | verify-bundler | scm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-npm GROUP BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | plan-public | extract | provider | artifacts | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | receipt | verify-npm | verify-cargo | verify-bundler | scm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-npm GROUP BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }
@@ -276,11 +296,11 @@ fn run() -> Result<(), String> {
         let patch =
             renovo::publish::validate_with(group, &input.files, &staged, expected, base, &custom)?;
         let patch = if let Some((candidates, runtime, trusted)) = artifacts {
-            if group.updates.iter().any(|u| {
-                graph
-                    .workspaces
-                    .iter()
-                    .any(|w| w.manifest == u.dep.file || w.members.contains(&u.dep.file))
+            if graph.workspaces.iter().any(|workspace| {
+                workspace
+                    .shared_lock
+                    .as_ref()
+                    .is_some_and(|lock| lock.affected_groups.contains_key(&group.name))
             }) {
                 return Err("shared workspace locks are unsupported".into());
             }

@@ -98,6 +98,52 @@ A second migration produces the same JSON. No presets are fetched or expanded.
 A successful conversion does not imply support for all resulting options in the
 offline planner. In particular, release-age checks require timestamped inputs.
 
+### Read-only migration check
+
+Run `renovo migrate-check .github/renovate.json "$(git rev-parse HEAD)"`
+in the repository root, or call `planner::migrate::check(path, base)`.
+No stdin, temporary index, object write, ref change or checkout is needed.
+The response contains only the captured `revision` and `status`.
+
+| Status | Meaning |
+| --- | --- |
+| `current` | No supported transformation changes any JSON value. |
+| `ready` | A validated migration is available for local review. |
+| `review_comments` | A change would discard at least one line or block comment. Edit manually. |
+
+Any stale revision, invalid document or unsupported result is an error.
+The branch command independently reruns these checks. It proceeds only
+when the status is `ready`. The check detects all JSON5 comments, including
+generated-file markers. URLs and comment-like sequences inside quoted
+strings are data. The in-memory `migrate` command still drops comments.
+Neither repository operation processes executable configuration.
+
+### Checked local migration branch
+
+In the root of a trusted local repository, run
+`renovo migrate-branch .github/renovate.json "$(git rev-parse HEAD)"`.
+The library equivalent is `planner::migrate::create_branch(path, base)`.
+The command consumes no stdin. It selects one committed regular UTF-8
+blob and writes only the local branch name, commit ID and creation flag
+to stdout. The caller chooses the config file and the exact expected HEAD.
+
+- Accepted paths are `.renovaterc`, or the stems `renovate`, `.renovaterc`,
+  `.github/renovate` and `.gitlab/renovate` with extensions `.json`,
+  `.jsonc` or `.json5`. Embedded configuration in `package.json` is excluded.
+- A formatting-only change is rejected. The migrated document must survive
+  another migration unchanged and pass the offline planner with an empty
+  dependency set and no external preset catalog. Configurations requiring
+  unsupported options, such as `baseBranchPatterns`, require manual review.
+  No dependency metadata is resolved. This validation cannot prove that
+  the resulting rules select the same updates on actual dependencies.
+- The branch contains normalized JSON with one trailing newline. The input
+  and result must each fit within 1 MiB. Review changes for formatting,
+  intentional legacy selectors, and sensitive values before sharing.
+- Git checks the committed original and revision, uses a private index,
+  and creates `renovo/<base>/<tree>` locally. A matching existing commit with
+  that tree and sole parent is reused. A diverged branch is rejected. The
+  command never checks out, pushes, or opens a pull request.
+
 ## Offline clock policy
 
 Use `planner::plan_at` with a `TimeContext` from a trusted scheduler or a frozen

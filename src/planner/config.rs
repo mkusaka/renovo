@@ -223,7 +223,9 @@ pub(super) fn read(layers: &[&str], catalog: &BTreeMap<String, String>) -> Resul
 
 // Bound recursion before the recursive JSON5 parser runs. Delimiters in literals
 // and comments do not contribute to depth. Syntax validation stays with JSON5.
-pub(super) fn check_depth(source: &str) -> Result<(), String> {
+// Also signal comments to callers that require lossless annotations.
+pub(super) fn check_depth(source: &str) -> Result<bool, String> {
+    let mut comments = false;
     let mut depth = 0_u8;
     let mut chars = source.chars().peekable();
     while let Some(ch) = chars.next() {
@@ -246,6 +248,7 @@ pub(super) fn check_depth(source: &str) -> Result<(), String> {
                 }
             }
             '/' if chars.next_if_eq(&'/').is_some() => {
+                comments = true;
                 for c in chars.by_ref() {
                     if matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}') {
                         break;
@@ -253,6 +256,7 @@ pub(super) fn check_depth(source: &str) -> Result<(), String> {
                 }
             }
             '/' if chars.next_if_eq(&'*').is_some() => {
+                comments = true;
                 while let Some(c) = chars.next() {
                     if c == '*' && chars.next_if_eq(&'/').is_some() {
                         break;
@@ -262,5 +266,5 @@ pub(super) fn check_depth(source: &str) -> Result<(), String> {
             _ => {}
         }
     }
-    Ok(())
+    Ok(comments)
 }
