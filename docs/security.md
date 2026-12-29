@@ -2,14 +2,14 @@
 
 The planner works on snapshots. Treat the repository, release data and future worker output as untrusted. Only the supervisor may choose an image, bind a job to a proxy, resolve administrator policy or supply a credential. A serialized job is a plan and cannot authenticate a caller. Keep real secrets out of snapshots, CLI input, arguments, manifests and test fixtures. Reports can include repository-controlled strings.
 
-The registry API and the offline container probe are separate library components. No live broker, registry transport, sandboxed package installation or SCM write path is approved for production use.
+The HTTPS metadata gateway and offline container runner are separate library components. No live broker, registry transport, sandboxed package installation or SCM write path is approved for production use.
 
 | ID | Required property | Evidence in this revision | Open verification or implementation |
 | --- | --- | --- | --- |
-| SEC-01 | Workers never receive real credentials | Jobs have no credential fields. Only the trusted transport receives a bearer value in the mock read path. | Verify real worker environment, files, responses, errors and logs with synthetic credentials. |
+| SEC-01 | Workers never receive real credentials | Jobs have no credential fields. The HTTPS transport writes the bearer header to a private curl input pipe. | Verify real worker environment, files, responses, errors and logs with synthetic credentials. |
 | SEC-02 | Workers cannot write to SCM | Manifest validation and PR reconciliation return data only. | Isolate publisher credentials, enforce branch policy and compare the current head on write. |
-| SEC-03 | Each job can use only its grants | ReadProxy checks manager and package membership. Unit tests reject a different manager. | Authenticate each job channel and bind the grant to repository, workspace, package, registry and operation. |
-| SEC-04 | Credentials reach only approved destinations | Exact canonical HTTPS URL and GET only. Tests cover modified URLs and invalid endpoints. | Enforce administrator endpoint mapping, TLS verification, network policy and no redirects in a real transport. |
+| SEC-03 | Each job can use only its grants | RegistryGateway checks repository, workspace, manager, data source and package membership before issuing a one-shot read. | Authenticate each job channel and verify the administrator-supplied package to endpoint mapping. |
+| SEC-04 | Credentials reach only approved destinations | Exact canonical HTTPS URL and GET only. Curl disables redirects and ambient proxy settings and uses system TLS trust. | Enforce network-level destination restrictions and verify real registry deployments. |
 | SEC-05 | Writable workspaces are private | Jobs partition by manager and manifest parent. The probe requests a private temporary directory and no host bind mounts. | Resolve shared lockfile roots and verify filesystem isolation between concurrent jobs on a runner. |
 | SEC-06 | Worker egress must traverse the proxy | Offline launch arguments disable networking and inherited HTTP proxy variables. | Exercise runtime network denial, then verify a dedicated proxy-only channel for connected jobs. |
 | SEC-07 | Repository rules cannot expand authority | Registry grants are caller inputs separate from package rules. | Enforce policy intersection in the trusted supervisor before issuing grants. |
@@ -18,3 +18,17 @@ The registry API and the offline container probe are separate library components
 | SEC-10 | Private caches respect authorization boundaries | The probe attaches no shared package cache. | Partition any future private cache by effective access scope and verify isolation after policy changes. |
 
 See [the offline sandbox assumptions](sandbox.md), [job and proxy tests](../src/isolation.rs) and [launch specification tests](../src/sandbox.rs). Mock and argument tests establish local behavior only. Record runtime evidence against a pinned build and provisioned runner before enabling connected jobs.
+
+## HTTPS metadata gateway
+
+A trusted supervisor supplies the repository identity, validated job, exact administrator grant, deadline and single bearer credential. It must decide which endpoint belongs to each package. It must never copy a repository-supplied URL into the grant. Calling `RegistryGateway::releases` consumes the grant. The fixed curl command ignores user configuration, verifies HTTPS, accepts no client headers, follows no redirects and bounds time and response size. It expects one complete JSON response, passes parsed release names to the supervisor and discards raw data. The broker must trust the registry endpoint. Literal reflection checks do not guarantee removal of arbitrary encoded secrets.
+
+This API supports one bearer-authenticated metadata GET. It is not a transparent proxy for package-manager traffic, multi-page results or registry challenge exchanges. It assumes a trusted system curl installation. An isolated job never chooses curl arguments or an alternate certificate authority.
+
+Run the optional TLS test with Linux system curl, Python 3 and OpenSSL installed:
+
+```sh
+cargo test --locked --lib loopback_metadata_auth_and_redirect_denial -- --ignored
+```
+
+The test starts a temporary loopback server with a disposable certificate. It supplies a synthetic header, checks parsed releases and rejects a redirect. The test certificate is trusted only by the local test command.

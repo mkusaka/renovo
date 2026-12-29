@@ -4,7 +4,9 @@
 use crate::{Group, Update};
 use serde::Serialize;
 use std::collections::BTreeMap;
-use std::time::Instant;
+use std::io::{Read, Write};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 use url::Url;
 use zeroize::Zeroizing;
 
@@ -55,6 +57,8 @@ pub enum Denied {
     InvalidCredential,
     OutsideJob,
     Expired,
+    Transport,
+    InvalidResponse,
 }
 
 /// Trusted transport only. Its implementation must verify TLS and never follow
@@ -247,5 +251,396 @@ mod tests {
         let mut expired = issue(job, TARGET, Instant::now()).unwrap();
         assert_eq!(expired.get(TARGET), Err(Denied::Expired));
         assert_eq!(expired.transport.0, 0);
+    }
+}
+
+/// Trusted, exact scope for one metadata response. Never deserialize grants
+/// from repository content. The admin binds the package to the complete URL.
+pub struct RegistryGrant<'a> {
+    pub repository: &'a str,
+    pub workspace: &'a str,
+    pub manager: &'a str,
+    pub datasource: &'a str,
+    pub package: &'a str,
+    pub endpoint: &'a str,
+    pub expires: Instant,
+}
+
+/// One gateway per trusted job channel and per package. The caller supplies
+/// neither destination nor headers at read time. Raw bodies stay in the broker.
+pub struct RegistryGateway {
+    proxy: ReadProxy<CurlTransport>,
+}
+
+impl RegistryGateway {
+    pub fn issue(
+        repository: &str,
+        job: &Job,
+        grant: RegistryGrant<'_>,
+        token: Zeroizing<String>,
+    ) -> Result<Self, Denied> {
+        if repository.trim().is_empty()
+            || repository != grant.repository
+            || job.workspace != grant.workspace
+            || job.manager != grant.manager
+            || !job.updates.iter().any(|u| {
+                u.dep.name == grant.package
+                    && u.dep.datasource == grant.datasource
+                    && u.dep.manager == grant.manager
+            })
+            || job.updates.iter().any(|u| {
+                u.dep.manager != job.manager
+                    || u.dep.file.rsplit_once('/').map_or(".", |(dir, _)| dir) != job.workspace
+            })
+        {
+            return Err(Denied::OutsideJob);
+        }
+        if grant.expires <= Instant::now() {
+            return Err(Denied::Expired);
+        }
+        if token.len() > 4096
+            || !token
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"-._~+/=".contains(&c))
+        {
+            return Err(Denied::InvalidCredential);
+        }
+        let transport = CurlTransport {
+            datasource: grant.datasource.to_owned(),
+            expires: grant.expires,
+            result: None,
+        };
+        let proxy = ReadProxy::issue(
+            job,
+            grant.manager,
+            grant.package,
+            grant.endpoint,
+            grant.expires,
+            token,
+            transport,
+        )?;
+        Ok(Self { proxy })
+    }
+
+    /// A lease permits one attempt. Even failure consumes the grant.
+    pub fn releases(mut self) -> Result<Vec<String>, Denied> {
+        let endpoint = self.proxy.endpoint.as_str().to_owned();
+        self.proxy.get(&endpoint)?;
+        self.proxy
+            .transport
+            .result
+            .take()
+            .ok_or(Denied::Transport)?
+    }
+}
+
+struct CurlTransport {
+    datasource: String,
+    expires: Instant,
+    result: Option<Result<Vec<String>, Denied>>,
+}
+
+const RESPONSE_LIMIT: usize = 16 * 1024 * 1024;
+
+fn curl_command(endpoint: &Url, timeout: Duration) -> Command {
+    // The credential travels over a private pipe. Disable curlrc, ambient
+    // proxies, expansion, redirect protocols and user-defined request headers.
+    let mut command = Command::new("/usr/bin/curl");
+    command
+        .env_clear()
+        .current_dir("/")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .args([
+            "--disable",
+            "--silent",
+            "--globoff",
+            "--proto",
+            "=https",
+            "--proto-redir",
+            "-all",
+            "--max-redirs",
+            "0",
+            "--tlsv1.2",
+            "--noproxy",
+            "*",
+            "--connect-timeout",
+            "5",
+            "--max-time",
+            &format!("{:.3}", timeout.as_secs_f64()),
+            "--max-filesize",
+            &RESPONSE_LIMIT.to_string(),
+            "--header",
+            "@-",
+            "--write-out",
+            "%{response_code}",
+            "--url",
+            endpoint.as_str(),
+        ]);
+    command
+}
+
+fn parse_metadata(datasource: &str, data: &[u8], token: &str) -> Result<Vec<String>, Denied> {
+    let body = data.strip_suffix(b"200").ok_or(Denied::InvalidResponse)?;
+    if body.len() > RESPONSE_LIMIT {
+        return Err(Denied::InvalidResponse);
+    }
+    let names = crate::registry::releases(datasource, body).map_err(|_| Denied::InvalidResponse)?;
+    if names.iter().any(|name| name.contains(token)) {
+        return Err(Denied::InvalidResponse);
+    }
+    Ok(names)
+}
+
+impl CurlTransport {
+    fn fetch(&self, endpoint: &Url, bearer: &str) -> Result<Vec<String>, Denied> {
+        let remaining = self.expires.saturating_duration_since(Instant::now());
+        if remaining < Duration::from_millis(1) {
+            return Err(Denied::Expired);
+        }
+        let command = curl_command(endpoint, remaining.min(Duration::from_secs(30)));
+        self.transfer(command, bearer)
+    }
+
+    fn transfer(&self, mut command: Command, bearer: &str) -> Result<Vec<String>, Denied> {
+        let mut child = command.spawn().map_err(|_| Denied::Transport)?;
+        let mut data = Zeroizing::new(Vec::new());
+        let transfer = (|| -> std::io::Result<()> {
+            let mut input = child
+                .stdin
+                .take()
+                .ok_or_else(|| std::io::Error::other("stdin"))?;
+            input.write_all(b"Authorization: Bearer ")?;
+            input.write_all(bearer.as_bytes())?;
+            input.write_all(b"\n")?;
+            drop(input);
+            child
+                .stdout
+                .take()
+                .ok_or_else(|| std::io::Error::other("stdout"))?
+                .take((RESPONSE_LIMIT + 4) as u64)
+                .read_to_end(&mut data)?;
+            Ok(())
+        })();
+        if transfer.is_err() || data.len() > RESPONSE_LIMIT + 3 {
+            let _ = child.kill();
+        }
+        let status = child.wait().map_err(|_| Denied::Transport)?;
+        if transfer.is_err() || !status.success() {
+            return Err(Denied::Transport);
+        }
+        if Instant::now() >= self.expires {
+            return Err(Denied::Expired);
+        }
+        parse_metadata(&self.datasource, &data, bearer)
+    }
+}
+
+impl RegistryTransport for CurlTransport {
+    fn get(&mut self, endpoint: &Url, bearer: &str) -> u16 {
+        let result = self.fetch(endpoint, bearer);
+        let status = if result.is_ok() { 200 } else { 0 };
+        self.result = Some(result);
+        status
+    }
+}
+
+#[cfg(test)]
+mod gateway_tests {
+    use super::*;
+    use crate::Dependency;
+
+    fn job() -> Job {
+        Job {
+            manager: "npm".into(),
+            workspace: "web".into(),
+            updates: vec![Update {
+                dep: Dependency {
+                    manager: "npm".into(),
+                    datasource: "npm".into(),
+                    name: "demo".into(),
+                    current: "1.0.0".into(),
+                    file: "web/package.json".into(),
+                },
+                next: "1.2.0".into(),
+            }],
+        }
+    }
+
+    fn grant() -> RegistryGrant<'static> {
+        RegistryGrant {
+            repository: "owner/repo",
+            workspace: "web",
+            manager: "npm",
+            datasource: "npm",
+            package: "demo",
+            endpoint: "https://registry.example.invalid/demo",
+            expires: Instant::now() + Duration::from_secs(30),
+        }
+    }
+
+    #[test]
+    fn grants_are_bound_to_the_full_job_scope() {
+        let issue =
+            |g| RegistryGateway::issue("owner/repo", &job(), g, Zeroizing::new("fixture".into()));
+        assert!(issue(grant()).is_ok());
+        for g in [
+            RegistryGrant {
+                repository: "other/repo",
+                ..grant()
+            },
+            RegistryGrant {
+                workspace: "backend",
+                ..grant()
+            },
+            RegistryGrant {
+                manager: "bundler",
+                ..grant()
+            },
+            RegistryGrant {
+                datasource: "docker",
+                ..grant()
+            },
+            RegistryGrant {
+                package: "another",
+                ..grant()
+            },
+        ] {
+            assert!(matches!(issue(g), Err(Denied::OutsideJob)));
+        }
+        let bad = Zeroizing::new("invalid\nheader".into());
+        assert!(matches!(
+            RegistryGateway::issue("owner/repo", &job(), grant(), bad),
+            Err(Denied::InvalidCredential)
+        ));
+    }
+
+    #[test]
+    fn request_is_https_only_and_uses_private_input() {
+        let url = Url::parse(grant().endpoint).unwrap();
+        let cmd = curl_command(&url, Duration::from_secs(1));
+        let args: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
+        assert_eq!(args[0], "--disable");
+        for pair in [
+            ["--header", "@-"],
+            ["--max-redirs", "0"],
+            ["--proto", "=https"],
+        ] {
+            assert!(args.windows(2).any(|w| w == pair));
+        }
+        assert!(!args.contains(&"--location"));
+        assert!(!args.contains(&"--insecure"));
+    }
+
+    #[test]
+    fn response_status_and_reflection_are_checked() {
+        assert_eq!(
+            parse_metadata("docker", br#"{"tags":["1.2.3"]}200"#, "fixture").unwrap(),
+            ["1.2.3"]
+        );
+        for body in [
+            r#"{"tags":["1.2.3"]}302"#,
+            r#"{"tags":["fixture"]}200"#,
+            "invalid200",
+        ] {
+            assert_eq!(
+                parse_metadata("docker", body.as_bytes(), "fixture"),
+                Err(Denied::InvalidResponse)
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tls_tests {
+    use super::*;
+    use std::io::BufRead;
+
+    #[test]
+    #[ignore = "requires loopback networking, system curl, openssl and python3"]
+    fn loopback_metadata_auth_and_redirect_denial() {
+        let dir = tempfile::tempdir().unwrap();
+        let generated = Command::new("openssl")
+            .current_dir(dir.path())
+            .args([
+                "req",
+                "-newkey",
+                "ec",
+                "-pkeyopt",
+                "ec_paramgen_curve:prime256v1",
+                "-x509",
+                "-nodes",
+                "-keyout",
+                "key.pem",
+                "-out",
+                "cert.pem",
+                "-days",
+                "1",
+                "-subj",
+                "/CN=localhost",
+                "-addext",
+                "subjectAltName=IP:127.0.0.1",
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .unwrap();
+        assert!(generated.success());
+        let server = r#"
+import http.server, ssl, signal
+signal.alarm(15)
+class Registry(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.headers.get_all('Authorization') != ['Bearer fixture']:
+            self.send_error(403)
+            return
+        if self.path == '/redirect':
+            self.send_response(302)
+            self.send_header('Location', '/metadata')
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b'{"versions":{"1.2.3":{}}}')
+    def log_message(self, *args):
+        pass
+with http.server.HTTPServer(('127.0.0.1', 0), Registry) as httpd:
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain('cert.pem', 'key.pem')
+    httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
+    print(httpd.server_port, flush=True)
+    httpd.handle_request()
+    httpd.handle_request()
+"#;
+        let mut process = Command::new("python3")
+            .current_dir(dir.path())
+            .args(["-I", "-c", server])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut port = String::new();
+        std::io::BufReader::new(process.stdout.take().unwrap())
+            .read_line(&mut port)
+            .unwrap();
+        let port: u16 = port.trim().parse().unwrap();
+        let transport = CurlTransport {
+            datasource: "npm".to_owned(),
+            expires: Instant::now() + Duration::from_secs(15),
+            result: None,
+        };
+        let fetch = |path| {
+            let url = Url::parse(&format!("https://127.0.0.1:{port}/{path}")).unwrap();
+            let mut cmd = curl_command(&url, Duration::from_secs(4));
+            cmd.arg("--cacert").arg(dir.path().join("cert.pem"));
+            transport.transfer(cmd, "fixture")
+        };
+        let metadata = fetch("metadata");
+        let redirect = fetch("redirect");
+        let _ = process.kill();
+        let _ = process.wait();
+        assert_eq!(metadata.unwrap(), ["1.2.3"]);
+        assert_eq!(redirect, Err(Denied::InvalidResponse));
     }
 }

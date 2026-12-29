@@ -1,4 +1,4 @@
-//! Offline OCI smoke jobs. The supervisor owns the local image digest and
+//! Offline OCI probes and lockfile generation. The supervisor owns the local image digest and
 //! Podman installation. The supervisor chooses the in-image command. No host bind mounts are exposed.
 use std::process::{Command, Stdio};
 
@@ -10,6 +10,8 @@ pub enum SandboxError {
     NotRootless,
     Unavailable,
     Failed,
+    InvalidWorkspace,
+    InvalidArtifact,
 }
 
 #[derive(Clone, Copy)]
@@ -96,20 +98,7 @@ fn podman() -> Command {
 /// to native execution. The runtime timer bounds the container, not Podman startup.
 pub fn run_offline(image: &str, argv: &[&str], limits: Limits) -> Result<(), SandboxError> {
     let flags = spec(image, argv, limits)?;
-    let info = podman()
-        .args(["info", "--format", "json"])
-        .stdout(Stdio::piped())
-        .output()
-        .map_err(|_| SandboxError::Unavailable)?;
-    if !info.status.success() {
-        return Err(SandboxError::Unavailable);
-    }
-    let info: serde_json::Value =
-        serde_json::from_slice(&info.stdout).map_err(|_| SandboxError::Unavailable)?;
-    let host = &info["host"];
-    if host["security"]["rootless"] != true || host["cgroupVersion"] != "v2" {
-        return Err(SandboxError::NotRootless);
-    }
+    require_rootless()?;
     let status = podman()
         .args(flags)
         .status()
@@ -121,6 +110,31 @@ pub fn run_offline(image: &str, argv: &[&str], limits: Limits) -> Result<(), San
     }
 }
 
+fn require_rootless() -> Result<(), SandboxError> {
+    let info = podman()
+        .args(["info", "--format", "json"])
+        .stdout(Stdio::piped())
+        .output()
+        .map_err(|_| SandboxError::Unavailable)?;
+    if !info.status.success() {
+        return Err(SandboxError::Unavailable);
+    }
+    check_host(&info.stdout)
+}
+
+fn check_host(bytes: &[u8]) -> Result<(), SandboxError> {
+    let info: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|_| SandboxError::Unavailable)?;
+    let host = &info["host"];
+    if host["security"]["rootless"] != true || host["cgroupVersion"] != "v2" {
+        return Err(SandboxError::NotRootless);
+    }
+    Ok(())
+}
+
+mod artifact;
+pub use artifact::{Artifact, generate_artifact};
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,6 +143,20 @@ mod tests {
         memory_mib: 256,
         timeout_secs: 30,
     };
+
+    #[test]
+    fn check_structured_rootless_status() {
+        let host = br#"{"host":{"security":{"rootless":true},"cgroupVersion":"v2"}}"#;
+        assert_eq!(check_host(host), Ok(()));
+        for rejected in [
+            r#"{"host":{"security":{"rootless":false},"cgroupVersion":"v2"}}"#,
+            r#"{"host":{"security":{"rootless":true},"cgroupVersion":"v1"}}"#,
+            r#"{"host":{}}"#,
+            "oops",
+        ] {
+            assert!(check_host(rejected.as_bytes()).is_err());
+        }
+    }
 
     #[test]
     fn repository_arguments_cannot_add_host_flags() {

@@ -26,13 +26,14 @@ fn git(index: &Path, args: &[&str], data: &[u8]) -> Result<Vec<u8>, String> {
         )
         .env("GIT_INDEX_FILE", index)
         .env("GIT_NO_REPLACE_OBJECTS", "1")
+        .env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_AUTHOR_NAME", "Renovo")
         .env("GIT_COMMITTER_NAME", "Renovo")
         .env("GIT_AUTHOR_EMAIL", "renovo@example.invalid")
         .env("GIT_COMMITTER_EMAIL", "renovo@example.invalid")
         .args([
-            "--no-lazy-fetch",
+            "--no-replace-objects",
             "-c",
             "core.hooksPath=/dev/null",
             "-c",
