@@ -1,0 +1,25 @@
+#![forbid(unsafe_code)]
+use serde::{Deserialize, Serialize};
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Dependency {
+    pub manager: String,
+    pub datasource: String,
+    pub name: String,
+    pub current: String,
+    pub file: String,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Update {
+    pub dep: Dependency,
+    pub next: String,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Group {
+    pub name: String,
+    pub updates: Vec<Update>,
+}
+pub mod budget;
+pub mod isolation;
+pub mod planner;
+pub mod providers;
+pub mod sandbox;

@@ -1,0 +1,349 @@
+//! Deterministic, offline planning for the supported Renovate configuration subset.
+//! No I/O, credentials, or ambient clock. A missing lookup is distinct from an empty one.
+use crate::{Dependency, Group, Update};
+use globset::{Glob, GlobSet, GlobSetBuilder};
+use semver::{Version, VersionReq};
+use serde::{Deserialize, Deserializer, de::Error};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+struct Config {
+    #[serde(rename = "$schema")]
+    _schema: Option<String>,
+    enabled_managers: Option<Vec<String>>,
+    package_rules: Vec<Rule>,
+    enabled: Option<bool>,
+    minimum_group_size: Option<usize>,
+    group_name: Option<String>,
+    separate_major_minor: Option<bool>,
+    separate_minor_patch: Option<bool>,
+    allowed_versions: Option<Constraint>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+struct Rule {
+    #[serde(rename = "description")]
+    _description: Option<String>,
+    match_managers: Patterns,
+    match_datasources: Patterns,
+    match_package_names: Patterns,
+    match_file_names: Patterns,
+    match_update_types: Patterns,
+    enabled: Option<bool>,
+    minimum_group_size: Option<usize>,
+    group_name: Option<String>,
+    separate_major_minor: Option<bool>,
+    separate_minor_patch: Option<bool>,
+    allowed_versions: Option<Constraint>,
+}
+
+struct Constraint(VersionReq);
+
+impl<'de> Deserialize<'de> for Constraint {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(d)?;
+        VersionReq::parse(&text).map(Self).map_err(D::Error::custom)
+    }
+}
+
+#[derive(Default)]
+struct Patterns {
+    include: Option<GlobSet>,
+    exclude: Option<GlobSet>,
+}
+
+impl Patterns {
+    fn matches(&self, value: &str) -> bool {
+        self.include.as_ref().is_none_or(|set| set.is_match(value))
+            && !self.exclude.as_ref().is_some_and(|set| set.is_match(value))
+    }
+}
+
+impl<'de> Deserialize<'de> for Patterns {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let patterns = Vec::<String>::deserialize(d)?;
+        if patterns.is_empty() {
+            return Err(D::Error::custom("empty matcher"));
+        }
+        let mut yes = GlobSetBuilder::new();
+        let mut no = GlobSetBuilder::new();
+        for pattern in patterns {
+            let (target, glob) = match pattern.strip_prefix('!') {
+                Some(negative) => (&mut no, negative),
+                None => (&mut yes, pattern.as_str()),
+            };
+            if glob.is_empty()
+                || (glob.starts_with('/') && (glob.ends_with('/') || glob.ends_with("/i")))
+            {
+                return Err(D::Error::custom(
+                    "expected a glob, not a regex or empty pattern",
+                ));
+            }
+            target.add(Glob::new(glob).map_err(D::Error::custom)?);
+        }
+        let include = yes.build().map_err(D::Error::custom)?;
+        Ok(Self {
+            include: (!include.is_empty()).then_some(include),
+            exclude: Some(no.build().map_err(D::Error::custom)?),
+        })
+    }
+}
+
+struct Policy<'a> {
+    enabled: bool,
+    group: Option<&'a str>,
+    minimum: usize,
+    major: bool,
+    patch: bool,
+    allowed: Option<&'a Constraint>,
+}
+
+impl Config {
+    fn policy(&self, dep: &Dependency, kind: &str) -> Policy<'_> {
+        let mut p = Policy {
+            enabled: true,
+            group: self.group_name.as_deref(),
+            minimum: self.minimum_group_size.unwrap_or(1),
+            major: self.separate_major_minor.unwrap_or(true),
+            patch: self.separate_minor_patch.unwrap_or(false),
+            allowed: self.allowed_versions.as_ref(),
+        };
+        for rule in &self.package_rules {
+            if rule.match_managers.matches(&dep.manager)
+                && rule.match_datasources.matches(&dep.datasource)
+                && rule.match_package_names.matches(&dep.name)
+                && rule.match_file_names.matches(&dep.file)
+                && rule.match_update_types.matches(kind)
+            {
+                p.enabled = rule.enabled.unwrap_or(p.enabled);
+                p.group = rule.group_name.as_deref().or(p.group);
+                p.minimum = rule.minimum_group_size.unwrap_or(p.minimum);
+                p.major = rule.separate_major_minor.unwrap_or(p.major);
+                p.patch = rule.separate_minor_patch.unwrap_or(p.patch);
+                p.allowed = rule.allowed_versions.as_ref().or(p.allowed);
+            }
+        }
+        p
+    }
+}
+
+impl Policy<'_> {
+    fn key(&self, dep: &Dependency, kind: &str) -> String {
+        let base = self
+            .group
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("{}:{}", dep.datasource, dep.name));
+        match kind {
+            "major" if self.major => format!("{base} (major)"),
+            "patch" if self.patch => format!("{base} (patch)"),
+            _ => base,
+        }
+    }
+}
+
+fn split_version(s: &str) -> (&str, &str) {
+    for prefix in ["~> ", "~>", "^", "~", "=", "v"] {
+        if let Some(rest) = s.strip_prefix(prefix) {
+            return (prefix, rest);
+        }
+    }
+    ("", s)
+}
+
+const KINDS: [&str; 3] = ["major", "minor", "patch"];
+
+/// Use the diagnostic variant when deciding whether a scan is complete.
+pub fn plan(
+    config: &str,
+    deps: &[Dependency],
+    releases: &BTreeMap<String, Vec<String>>,
+) -> Result<Vec<Group>, String> {
+    plan_with_diagnostics(config, deps, releases).map(|(groups, _)| groups)
+}
+
+/// Missing lookups and unsupported current constraints suppress only their possible groups.
+/// Never infer deletions from a plan with warnings.
+pub fn plan_with_diagnostics(
+    config: &str,
+    deps: &[Dependency],
+    releases: &BTreeMap<String, Vec<String>>,
+) -> Result<(Vec<Group>, Vec<String>), String> {
+    let cfg: Config = json5::from_str(config).map_err(|e| format!("invalid config: {e}"))?;
+    if cfg.enabled == Some(false) {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    let mut groups = BTreeMap::<String, (usize, Vec<Update>)>::new();
+    let mut blocked = BTreeSet::new();
+    let mut warnings = BTreeSet::new();
+    for dep in deps {
+        if cfg
+            .enabled_managers
+            .as_ref()
+            .is_some_and(|list| !list.contains(&dep.manager))
+        {
+            continue;
+        }
+        let policies = KINDS.map(|kind| cfg.policy(dep, kind));
+        if !policies.iter().any(|p| p.enabled) {
+            continue;
+        }
+        let lookup = format!("{}:{}", dep.datasource, dep.name);
+        let (prefix, raw) = split_version(&dep.current);
+        let current = Version::parse(raw);
+        let versions = releases.get(&lookup);
+        let (Ok(current), Some(versions)) = (&current, versions) else {
+            let reason = if current.is_err() {
+                "unsupported current version"
+            } else {
+                "missing releases"
+            };
+            warnings.insert(format!("{lookup}: {reason}"));
+            for (kind, policy) in KINDS.iter().zip(&policies) {
+                if policy.enabled {
+                    blocked.insert(policy.key(dep, kind));
+                }
+            }
+            continue;
+        };
+        let mut best = BTreeMap::<String, (Version, usize)>::new();
+        for raw in versions {
+            let Ok(next) = Version::parse(raw.strip_prefix('v').unwrap_or(raw)) else {
+                continue;
+            };
+            if !next.pre.is_empty() || !next.cmp_precedence(current).is_gt() {
+                continue;
+            }
+            let index = if next.major != current.major {
+                0
+            } else if next.minor != current.minor {
+                1
+            } else {
+                2
+            };
+            let policy = &policies[index];
+            if !policy.enabled || policy.allowed.is_some_and(|r| !r.0.matches(&next)) {
+                continue;
+            }
+            let key = policy.key(dep, KINDS[index]);
+            if best.get(&key).is_none_or(|(v, _)| next > *v) {
+                best.insert(key, (next, policy.minimum));
+            }
+        }
+        for (name, (next, minimum)) in best {
+            let (size, updates) = groups.entry(name).or_default();
+            *size = (*size).max(minimum);
+            updates.push(Update {
+                dep: dep.clone(),
+                next: format!("{prefix}{next}"),
+            });
+        }
+    }
+
+    let mut result = Vec::new();
+    for (name, (minimum, mut updates)) in groups {
+        if blocked.contains(&name) {
+            continue;
+        }
+        updates.sort_by(|a, b| order_key(a).cmp(&order_key(b)));
+        updates.dedup();
+        if updates.len() >= minimum {
+            result.push(Group { name, updates });
+        }
+    }
+    Ok((result, warnings.into_iter().collect()))
+}
+
+fn order_key(u: &Update) -> (&str, &str, &str, &str, &str, &str) {
+    (
+        &u.dep.file,
+        &u.dep.manager,
+        &u.dep.datasource,
+        &u.dep.name,
+        &u.dep.current,
+        &u.next,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dep(name: &str, manager: &str) -> Dependency {
+        Dependency {
+            manager: manager.into(),
+            datasource: manager.into(),
+            name: name.into(),
+            current: "^1.0.0".into(),
+            file: format!("{name}.json"),
+        }
+    }
+
+    #[test]
+    fn ordered_rules_and_stable_cross_manager_grouping() -> Result<(), String> {
+        let config = r#"{
+            packageRules: [
+                {matchPackageNames: ["*"], groupName: "tools", enabled: false},
+                {matchPackageNames: ["*", "!ignored"], enabled: true},
+                {matchUpdateTypes: ["major"], enabled: false},
+            ],
+        }"#;
+        let mut deps = [dep("b", "npm"), dep("a", "docker"), dep("ignored", "npm")];
+        let mut releases = BTreeMap::from([
+            (
+                "npm:b".into(),
+                vec!["2.0.0".into(), "1.3.0".into(), "1.9.0-beta".into()],
+            ),
+            ("docker:a".into(), vec!["1.1.0".into(), "1.2.0".into()]),
+        ]);
+        let (groups, warnings) = plan_with_diagnostics(config, &deps, &releases)?;
+        assert!(warnings.is_empty());
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].name, "tools");
+        assert_eq!(groups[0].updates.len(), 2);
+        assert_eq!(groups[0].updates[0].next, "^1.2.0");
+        assert_eq!(groups[0].updates[1].next, "^1.3.0");
+        deps.reverse();
+        for versions in releases.values_mut() {
+            versions.reverse();
+        }
+        assert_eq!(groups, plan(config, &deps, &releases)?);
+        Ok(())
+    }
+
+    #[test]
+    fn missing_lookup_blocks_only_affected_groups() -> Result<(), String> {
+        let config = r#"{packageRules:[{matchManagers:["npm"],groupName:"libs"}]}"#;
+        let deps = [dep("a", "npm"), dep("b", "npm"), dep("c", "docker")];
+        let releases = BTreeMap::from([
+            ("npm:a".into(), vec!["1.1.0".into()]),
+            ("docker:c".into(), vec!["1.1.0".into()]),
+        ]);
+        let (groups, warnings) = plan_with_diagnostics(config, &deps, &releases)?;
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].updates[0].dep.name, "c");
+        Ok(())
+    }
+
+    #[test]
+    fn fail_closed_on_unknown_rules_or_invalid_globs() {
+        for config in ["{unknown:true}", "{packageRules:[{matchManagers:['[']}]}"] {
+            assert!(plan(config, &[], &BTreeMap::new()).is_err());
+        }
+    }
+
+    #[test]
+    fn limits_major_split_and_repeated_inputs() -> Result<(), String> {
+        let deps = [dep("a", "npm"), dep("a", "npm")];
+        let releases = BTreeMap::from([("npm:a".into(), vec!["1.1.0".into(), "2.0.0".into()])]);
+        assert_eq!(plan("{}", &deps, &releases)?.len(), 2);
+        assert_eq!(
+            plan("{allowedVersions:'<2.0.0'}", &deps, &releases)?.len(),
+            1
+        );
+        assert!(plan("{minimumGroupSize:2}", &deps, &releases)?.is_empty());
+        Ok(())
+    }
+}

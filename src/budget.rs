@@ -1,0 +1,153 @@
+//! Process-local admission control. Reservations count estimated bytes; the
+//! sandbox runtime must independently enforce physical resource limits.
+use std::collections::VecDeque;
+use std::num::NonZeroU64;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+#[derive(Debug)]
+pub struct Oversized<T>(pub T);
+
+/// FIFO admission avoids starving expensive jobs behind smaller requests.
+/// A single dispatcher owns the queue; running workers own their permits.
+pub struct Scheduler<T> {
+    capacity: u64,
+    available: Arc<AtomicU64>,
+    queue: VecDeque<(T, NonZeroU64)>,
+}
+
+/// Keep this value alive until the underlying worker has terminated. Dropping
+/// the permit releases exactly its own allocation, including on cancellation.
+#[must_use]
+pub struct Permit {
+    available: Arc<AtomicU64>,
+    reserved: u64,
+}
+
+impl Drop for Permit {
+    fn drop(&mut self) {
+        self.available.fetch_add(self.reserved, Ordering::Release);
+    }
+}
+
+impl<T> Scheduler<T> {
+    pub fn new(capacity: NonZeroU64) -> Self {
+        Self {
+            capacity: capacity.get(),
+            available: Arc::new(AtomicU64::new(capacity.get())),
+            queue: VecDeque::new(),
+        }
+    }
+
+    pub fn available(&self) -> u64 {
+        self.available.load(Ordering::Acquire)
+    }
+
+    pub fn pending(&self) -> usize {
+        self.queue.len()
+    }
+
+    /// Reject an impossible job immediately so it cannot block the queue.
+    pub fn enqueue(&mut self, job: T, bytes: NonZeroU64) -> Result<(), Oversized<T>> {
+        if bytes.get() > self.capacity {
+            return Err(Oversized(job));
+        }
+        self.queue.push_back((job, bytes));
+        Ok(())
+    }
+
+    /// No other thread can admit jobs concurrently. Concurrent drops can
+    /// only increase the remaining budget between the check and subtraction.
+    pub fn dispatch(&mut self) -> Option<(T, Permit)> {
+        if self.queue.front()?.1.get() > self.available() {
+            return None;
+        }
+        let (job, bytes) = self.queue.pop_front()?;
+        self.available.fetch_sub(bytes.get(), Ordering::AcqRel);
+        Some((
+            job,
+            Permit {
+                available: Arc::clone(&self.available),
+                reserved: bytes.get(),
+            },
+        ))
+    }
+
+    pub fn cancel_pending(&mut self, mut cancel: impl FnMut(&T) -> bool) {
+        self.queue.retain(|(job, _)| !cancel(job));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn size(n: u64) -> NonZeroU64 {
+        NonZeroU64::new(n).unwrap()
+    }
+
+    #[test]
+    fn oversized_work_never_blocks_and_pending_cancellation_has_no_cost() {
+        let mut s = Scheduler::new(size(10));
+        assert!(s.enqueue("large", size(11)).is_err());
+        s.enqueue("cancelled", size(10)).unwrap();
+        s.enqueue("ready", size(1)).unwrap();
+        s.cancel_pending(|name| *name == "cancelled");
+        assert_eq!(s.pending(), 1);
+        assert_eq!(s.available(), 10);
+        let (name, permit) = s.dispatch().unwrap();
+        assert_eq!(name, "ready");
+        assert_eq!(s.available(), 9);
+        std::thread::spawn(move || drop(permit)).join().unwrap();
+        assert_eq!(s.available(), 10);
+    }
+
+    #[test]
+    fn fifo_waits_for_the_oldest_job() {
+        let mut s = Scheduler::new(size(5));
+        for n in [4, 5, 1] {
+            s.enqueue(n, size(n)).unwrap();
+        }
+        let (_, first) = s.dispatch().unwrap();
+        assert!(s.dispatch().is_none());
+        drop(first);
+        let (job, second) = s.dispatch().unwrap();
+        assert_eq!(job, 5);
+        assert_eq!(s.available(), 0);
+        drop(second);
+        assert_eq!(s.dispatch().unwrap().0, 1);
+    }
+
+    #[test]
+    fn small_state_space_conserves_budget_after_each_event() {
+        // Enumerate every sequence of six events for capacities 1..=4.
+        // Events: enqueue 1/2, dispatch, release oldest/newest, cancel queued.
+        for capacity in 1..=4 {
+            for mut events in 0..6_u32.pow(6) {
+                let mut s = Scheduler::new(size(capacity));
+                let mut active = VecDeque::new();
+                for _ in 0..6 {
+                    match events % 6 {
+                        n @ 0..=1 => {
+                            let bytes = u64::from(n) + 1;
+                            assert_eq!(s.enqueue(bytes, size(bytes)).is_ok(), bytes <= capacity);
+                        }
+                        2 => {
+                            if let Some(job) = s.dispatch() {
+                                active.push_back(job);
+                            }
+                        }
+                        3 => drop(active.pop_front()),
+                        4 => drop(active.pop_back()),
+                        _ => s.cancel_pending(|_| true),
+                    }
+                    events /= 6;
+                    let reserved: u64 = active.iter().map(|(bytes, _)| *bytes).sum();
+                    assert_eq!(reserved + s.available(), capacity);
+                }
+                drop(active);
+                assert_eq!(s.available(), capacity);
+            }
+        }
+    }
+}

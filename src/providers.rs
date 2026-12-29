@@ -1,0 +1,334 @@
+//! Offline providers. Only literal versions can produce edits.
+use crate::{Dependency, Update};
+use regex::Regex;
+use semver::Version;
+use std::collections::BTreeSet;
+use std::ops::Range;
+use std::sync::LazyLock;
+
+struct Hit {
+    dep: Dependency,
+    span: Range<usize>,
+}
+
+fn hit(file: &str, source: &str, provider: (&str, &str), name: &str, span: Range<usize>) -> Hit {
+    Hit {
+        dep: Dependency {
+            file: file.into(),
+            manager: provider.0.into(),
+            datasource: provider.1.into(),
+            name: name.into(),
+            current: source[span.clone()].into(),
+        },
+        span,
+    }
+}
+
+static JSON_TOKEN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#""(?:[^"\\]|\\.)*"|[{}\[\]:,]|[^\s"{}\[\]:,]+"#).expect("JSON token pattern")
+});
+
+fn npm(file: &str, content: &str) -> Result<Vec<Hit>, String> {
+    // Validate first, then retain exact token offsets to avoid reformatting the manifest.
+    let parsed: serde_json::Value = serde_json::from_str(content)
+        .map_err(|err| format!("invalid package.json at line {}", err.line()))?;
+    if !parsed.is_object() {
+        return Err("expected a JSON object".into());
+    }
+    drop(parsed);
+    let mut hits = Vec::new();
+    let mut sections = BTreeSet::new();
+    let mut packages = BTreeSet::new();
+    let mut tokens = JSON_TOKEN.find_iter(content).peekable();
+    let mut depth = 0_usize;
+    let mut dependencies = false;
+    while let Some(token) = tokens.next() {
+        match token.as_str() {
+            "{" | "[" => depth += 1,
+            "}" | "]" => depth -= 1,
+            _ if depth <= 2 && tokens.peek().is_some_and(|t| t.as_str() == ":") => {
+                let key: String =
+                    serde_json::from_str(token.as_str()).map_err(|_| "invalid key")?;
+                tokens.next();
+                let value = tokens.peek().ok_or("missing value")?;
+                if depth == 1 {
+                    dependencies = matches!(
+                        key.as_str(),
+                        "dependencies"
+                            | "devDependencies"
+                            | "optionalDependencies"
+                            | "peerDependencies"
+                    );
+                    if dependencies {
+                        if !sections.insert(key) || value.as_str() != "{" {
+                            return Err("duplicate or invalid dependency section".into());
+                        }
+                        packages.clear();
+                    }
+                } else if dependencies {
+                    if !packages.insert(key.clone()) || !value.as_str().starts_with('"') {
+                        return Err("duplicate or invalid dependency".into());
+                    }
+                    let span = value.start() + 1..value.end() - 1;
+                    let raw = &content[span.clone()];
+                    if Version::parse(strip_prefix(raw)).is_ok() {
+                        hits.push(hit(file, content, ("npm", "npm"), &key, span));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(hits)
+}
+
+static GEM: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?m)^[ \t]*gem[ \t]+['"]([a-zA-Z0-9_.-]+)['"][ \t]*,[ \t]*['"]((?:~>[ \t]*)?[0-9][a-zA-Z0-9.+-]*)['"][ \t]*(?:#[^\n]*)?\r?$"#)
+        .expect("Gemfile pattern")
+});
+
+static IMAGE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?im)^[ \t]*FROM[ \t]+([a-z0-9_./-]+(?::[0-9]+/[a-z0-9_./-]+)?):([0-9][a-z0-9.+-]*)(?:[ \t]+AS[ \t]+[a-z0-9_.-]+)?[ \t]*\r?$")
+        .expect("Dockerfile pattern")
+});
+
+fn cargo(file: &str, content: &str) -> Result<Vec<Hit>, String> {
+    let doc = toml_edit::ImDocument::parse(content).map_err(|_| "invalid Cargo.toml")?;
+    let mut hits = Vec::new();
+    let root = doc.as_table();
+    for parent in [
+        Some(root),
+        root.get("workspace").and_then(toml_edit::Item::as_table),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        for section in ["dependencies", "dev-dependencies", "build-dependencies"] {
+            let Some(table) = parent.get(section).and_then(toml_edit::Item::as_table_like) else {
+                continue;
+            };
+            for (alias, spec) in table.iter() {
+                let (name, version) = if let Some(fields) = spec.as_table_like() {
+                    if ["git", "path", "workspace", "registry", "registry-index"]
+                        .iter()
+                        .any(|k| fields.contains_key(k))
+                    {
+                        continue;
+                    }
+                    let name = fields
+                        .get("package")
+                        .and_then(toml_edit::Item::as_str)
+                        .unwrap_or(alias);
+                    let Some(value) = fields.get("version") else {
+                        continue;
+                    };
+                    (name, value)
+                } else {
+                    (alias, spec)
+                };
+                let Some(value) = version.as_str() else {
+                    continue;
+                };
+                if Version::parse(strip_prefix(value)).is_err() {
+                    continue;
+                }
+                let raw = version.span().ok_or("missing version span")?;
+                if raw.len() == value.len() + 2
+                    && content.get(raw.start + 1..raw.end - 1) == Some(value)
+                {
+                    hits.push(hit(
+                        file,
+                        content,
+                        ("cargo", "crate"),
+                        name,
+                        raw.start + 1..raw.end - 1,
+                    ));
+                }
+            }
+        }
+    }
+    Ok(hits)
+}
+
+static ACTION: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^(?:- +)?uses: +['"]?([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(?:/[A-Za-z0-9_./-]+)?@(v?[0-9][A-Za-z0-9.+-]*)['"]? *(?:#.*)?$"#)
+        .expect("GitHub Actions pattern")
+});
+
+// Restrict to block-style jobs and steps. Never treat shell script lines as actions.
+fn actions(file: &str, content: &str) -> Vec<Hit> {
+    let mut hits = Vec::new();
+    let mut stack = Vec::<(usize, &str)>::new();
+    let mut start = 0;
+    for line in content.split_inclusive('\n') {
+        let offset = start;
+        start += line.len();
+        let trimmed = line.trim_start_matches(' ');
+        let indent = line.len() - trimmed.len();
+        let text = trimmed.trim_end();
+        if text.is_empty() || text.starts_with('#') {
+            continue;
+        }
+        while stack.last().is_some_and(|(n, _)| *n >= indent) {
+            stack.pop();
+        }
+        if matches!(
+            stack.as_slice(),
+            [(_, "jobs"), (_, _)] | [(_, "jobs"), (_, _), (_, "steps")]
+        ) {
+            let action = ACTION
+                .captures(text)
+                .and_then(|cap| Some((cap.get(1)?, cap.get(2)?)));
+            if let Some((name, version)) =
+                action.filter(|(_, version)| Version::parse(strip_prefix(version.as_str())).is_ok())
+            {
+                let base = offset + indent;
+                hits.push(hit(
+                    file,
+                    content,
+                    ("github-actions", "github-tags"),
+                    name.as_str(),
+                    base + version.start()..base + version.end(),
+                ));
+            }
+        }
+        if !text.starts_with("- ") || text.contains("run:") {
+            stack.push((indent, text.trim_end_matches(':')));
+        }
+    }
+    hits
+}
+
+fn strip_prefix(value: &str) -> &str {
+    value
+        .strip_prefix("~>")
+        .or_else(|| value.strip_prefix(['^', '~', '=', 'v']))
+        .unwrap_or(value)
+        .trim_start()
+}
+
+fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
+    let (provider, matcher) = match file.rsplit('/').next() {
+        Some("Cargo.toml") => return cargo(file, content),
+        Some(name)
+            if file.starts_with(".github/workflows/")
+                && (name.ends_with(".yml") || name.ends_with(".yaml")) =>
+        {
+            return Ok(actions(file, content));
+        }
+        Some("package.json") => return npm(file, content),
+        Some("Gemfile") => (("bundler", "rubygems"), &*GEM),
+        Some("Dockerfile" | "Containerfile") => (("dockerfile", "docker"), &*IMAGE),
+        _ => return Ok(Vec::new()),
+    };
+    let mut hits = Vec::new();
+    for caps in matcher.captures_iter(content) {
+        let version = caps.get(2).ok_or("missing version")?;
+        if Version::parse(strip_prefix(version.as_str())).is_ok() {
+            hits.push(hit(file, content, provider, &caps[1], version.range()));
+        }
+    }
+    Ok(hits)
+}
+
+pub fn extract(file: &str, content: &str) -> Result<Vec<Dependency>, String> {
+    Ok(locate(file, content)?.into_iter().map(|h| h.dep).collect())
+}
+
+/// Keep the original range operator and replace only the selected literal.
+pub fn edit(content: &str, update: &Update) -> Result<String, String> {
+    let dep = &update.dep;
+    let mut matches = locate(&dep.file, content)?
+        .into_iter()
+        .filter(|h| h.dep == *dep);
+    let found = matches.next().ok_or("stale or unsupported dependency")?;
+    if matches.next().is_some() {
+        return Err("ambiguous dependency location".into());
+    }
+    let current = strip_prefix(&dep.current);
+    let prefix = &dep.current[..dep.current.len() - current.len()];
+    let next = update.next.strip_prefix(prefix).unwrap_or(&update.next);
+    Version::parse(next).map_err(|_| "invalid replacement version")?;
+    if dep.manager == "dockerfile" && (next.contains('+') || next.len() > 128) {
+        return Err("invalid image tag".into());
+    }
+    let mut output = content.to_owned();
+    output.replace_range(found.span.start + prefix.len()..found.span.end, next);
+    Ok(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cargo_scope_and_alias() -> Result<(), String> {
+        let src = "[package]\nversion='1.2.3'\n[workspace.dependencies]\nfoo={package='bar', version='=1.2.3'}\nlocal={path='../local', version='1.2.3'}\n";
+        let deps = extract("Cargo.toml", src)?;
+        assert_eq!(deps.len(), 1);
+        assert_eq!(deps[0].name, "bar");
+        let update = Update {
+            dep: deps[0].clone(),
+            next: "=1.3.0".into(),
+        };
+        assert_eq!(edit(src, &update)?, src.replace("=1.2.3", "=1.3.0"));
+        Ok(())
+    }
+
+    #[test]
+    fn actions_skip_shell_literals_and_pinned_revisions() -> Result<(), String> {
+        let src = "jobs:\n  test:\n    steps:\n      - run: |\n          uses: bad/bad@v1.0.0\n      - uses: actions/checkout@v4.0.0 # pinned\n      - uses: actions/cache@abcdef\n";
+        let deps = extract(".github/workflows/test.yml", src)?;
+        assert_eq!(deps.len(), 1);
+        assert_eq!(deps[0].name, "actions/checkout");
+        let update = Update {
+            dep: deps[0].clone(),
+            next: "4.2.0".into(),
+        };
+        assert_eq!(edit(src, &update)?, src.replace("v4.0.0", "v4.2.0"));
+        Ok(())
+    }
+    #[test]
+    fn npm_preserves_format_and_ignores_nested_sections() -> Result<(), String> {
+        let src = r#"{ "description":"é", "other":{"dependencies":{"a":"1.2.3"}}, "devDependencies":{"@org/a":"^1.2.3", "b":"workspace:*"}} "#;
+        let deps = extract("app/package.json", src)?;
+        assert_eq!(deps.len(), 1);
+        assert_eq!(deps[0].name, "@org/a");
+        let update = Update {
+            dep: deps[0].clone(),
+            next: "1.3.0".into(),
+        };
+        assert_eq!(edit(src, &update)?, src.replace("^1.2.3", "^1.3.0"));
+        assert!(edit("{}", &update).is_err());
+        assert!(
+            extract(
+                "package.json",
+                r#"{"dependencies":{"a":"1.0.0","a":"2.0.0"}}"#
+            )
+            .is_err()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn literal_edits_are_local_and_unambiguous() -> Result<(), String> {
+        for (file, src) in [
+            (
+                "Dockerfile",
+                "FROM registry.example:5000/a:1.2.3 AS base\r\n",
+            ),
+            ("Gemfile", "  gem 'rack', '~> 1.2.3' # keep\n"),
+        ] {
+            let dep = extract(file, src)?.pop().ok_or("missing dependency")?;
+            let mut update = Update {
+                dep,
+                next: "1.4.0".into(),
+            };
+            assert_eq!(edit(src, &update)?, src.replace("1.2.3", "1.4.0"));
+            assert!(edit(&src.repeat(2), &update).is_err());
+            update.next = "2.0.0\nextra".into();
+            assert!(edit(src, &update).is_err());
+        }
+        Ok(())
+    }
+}

@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Inventory Renovate's module trees and detect changes without executing upstream code."""
+
+import argparse
+import difflib
+import json
+from pathlib import Path
+import re
+import sys
+from urllib.request import urlopen
+
+REVISION = "f9ee0f07010bbb1d12c10a3119d24c4d916ff114"
+REPO = "renovatebot/renovate"
+REPORT = Path(__file__).resolve().parents[1] / "docs" / "upstream.md"
+KINDS = ("manager", "datasource", "versioning", "platform")
+
+
+def tree(revision, source=None):
+    if not re.fullmatch("[a-f0-9]{40}", revision):
+        raise ValueError("expected a full lowercase commit SHA")
+    if source:
+        data = json.loads(source.read_bytes())
+    else:
+        url = f"https://api.github.com/repos/{REPO}/git/trees/{revision}?recursive=1"
+        with urlopen(url, timeout=45) as response:
+            data = json.load(response)
+    if data.get("truncated") is not False:
+        raise ValueError("incomplete Git tree")
+    return {entry["path"]: entry["sha"] for entry in data["tree"]}
+
+
+def inventory(entries):
+    result = {}
+    for kind in KINDS:
+        prefix = f"lib/modules/{kind}/"
+        for path in entries:
+            if path.startswith(prefix) and path.endswith("/index.ts"):
+                name = path[len(prefix):-len("/index.ts")]
+                if not name:
+                    continue
+                if kind == "manager" and name == "custom":
+                    continue
+                if kind == "platform" and name == "utils":
+                    continue
+                if "/" not in name or (kind == "manager" and name.startswith("custom/") and name.count("/") == 1):
+                    result[f"{kind}/{name.replace('/', '.')}"] = entries[path.removesuffix("/index.ts")]
+        if not any(key.startswith(kind + "/") for key in result):
+            raise ValueError(f"no {kind} modules detected; check the upstream layout")
+    for path in ("lib/config", "lib/workers", "lib/util", "lib/modules"):
+        result[path] = entries[path]
+    return result
+
+
+def render(entries):
+    lines = [
+        "# Renovate source inventory", "",
+        f"Reference commit [{REVISION}](https://github.com/{REPO}/commit/{REVISION}).", "",
+        "These are upstream source modules, not Renovo support claims. Count one direct",
+        "`index.ts` per module directory, expand custom managers, and exclude platform",
+        "utilities. Names reflect directory names and may differ from public aliases.", "",
+        "Run `python3 scripts/upstream.py` to verify this report. Run",
+        "`python3 scripts/upstream.py --compare COMMIT_SHA` to list changed module trees.",
+        "A changed shared tree can affect every provider. Changes include tests and docs.",
+        "Exit codes are 0 for no differences, 1 for changes and 2 for errors.",
+        "After review, update the script pin and run `python3 scripts/upstream.py --write`.", "",
+    ]
+    for kind in KINDS:
+        names = sorted(key.split("/", 1)[1] for key in entries if key.startswith(kind + "/"))
+        lines.extend([f"## {kind.title()} ({len(names)})", "", ", ".join(f"`{name}`" for name in names), ""])
+    return "\n".join(lines)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tree", type=Path, help="Offline recursive GitHub tree response for the pinned revision")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--write", action="store_true")
+    modes.add_argument("--compare", metavar="COMMIT_SHA")
+    args = parser.parse_args()
+    before = inventory(tree(REVISION, args.tree))
+    if args.compare:
+        after = inventory(tree(args.compare))
+        changed = False
+        for name in sorted(before.keys() | after.keys()):
+            if before.get(name) != after.get(name):
+                status = "added" if name not in before else "removed" if name not in after else "modified"
+                print(status, name)
+                changed = True
+        return int(changed)
+    report = render(before)
+    if args.write:
+        REPORT.write_text(report, encoding="utf-8")
+        return 0
+    previous = REPORT.read_text(encoding="utf-8")
+    sys.stdout.writelines(difflib.unified_diff(previous.splitlines(True), report.splitlines(True),
+                                               fromfile="recorded", tofile="generated"))
+    return int(report != previous)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"Inventory unavailable: {exc}", file=sys.stderr)
+        sys.exit(2)

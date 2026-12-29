@@ -1,0 +1,22 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "renovo"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+globset = "0.4"
+json5 = "0.4"
+regex = "1"
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+zeroize = "1"
+toml_edit = "0.22"
