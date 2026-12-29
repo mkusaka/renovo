@@ -98,6 +98,13 @@ pub fn check_plan<'a>(
             return Err("unordered planner group".into());
         }
         let original = files.get(path).ok_or("missing manifest")?;
+        if chunk.len() > 1
+            && !providers::bun_scope(path, files)
+            && providers::npm_batch::check(path, original, chunk)?
+        {
+            paths.push(path);
+            continue;
+        }
         let mut seen = BTreeSet::new();
         let mut replacement: Option<String> = None;
         for update in chunk {

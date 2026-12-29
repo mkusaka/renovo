@@ -723,6 +723,44 @@ The original registry bytes were unavailable. This result establishes no
 registry approval. The [positive review tests](../tests/docker_digest.rs)
 use a separate synthetic response and verify rejection of missing evidence.
 
+### npm alias rules and manifest edits
+
+Given the entry `"web-ui": "npm:@example/ui@^1.2.3"`, source-aware planning
+uses the manifest key `web-ui` for `matchDepNames`. The corresponding
+`matchPackageNames` value remains `@example/ui`. The extractor, registry
+lookup and resulting update use the resolved identity `npm:@example/ui`.
+A release list or registry approval for `web-ui` cannot substitute for that
+identity. A bump to `^1.3.4` changes only the range in the original string.
+This also applies to ordinary Bun dependency sections selected by a sibling
+lock marker. Bun retains its own manager identity.
+
+Group names and slugs interpolate the local key for `{{depName}}`, its
+sanitized form for `{{depNameSanitized}}`, and the registry name for
+`{{packageName}}`. For the example above, `{{depName}} {{packageName}}`
+renders `web-ui @example/ui`. With `groupSingleUpdates: false`, two different
+local aliases in separate manifests can qualify for a group label even if
+the registry name and new value coincide. This affects display and grouping
+only. The update still carries the registry identity.
+
+Use the CLI or `plan_with_files` with the exact original manifests for
+alias-aware matching. The lower-level planner without files sees only the
+resolved package name. It cannot infer local aliases and still rejects a
+matching `matchDepTypes` rule without the required source. The source index
+uses the resolved name and original range within each file. Duplicate
+declarations with that same identity block indexed planning. Catalog entries
+are outside the section index. These checks cover manifest edits only and
+do not authorize lockfile regeneration.
+
+Run `python3 -B scripts/npm_alias_oracle.py REFERENCE --binary target/release/renovo`
+to compare alias extraction, rule selection, npm range bumps and resulting
+manifest bytes with pinned Renovate. The three synthetic cases exercise
+scoped and unscoped aliases in four sections, LF and CRLF line endings,
+and unrelated release entries for the alias names. Each of the twelve
+updates must appear in the expected group and leave no further edits.
+A fourth manifest with a duplicate identity must fail planning and patching.
+The [Rust tests](../tests/npm_alias.rs) also check missing registry releases,
+per-file selectors and rejection of a changed alias key in a proposed patch.
+
 ### Bun and npm snapshot identity
 
 The [snapshot tests](../tests/bun_manager.rs) cover same-directory selection.

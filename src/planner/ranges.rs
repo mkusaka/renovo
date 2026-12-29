@@ -4,16 +4,32 @@ use semver::Version;
 use serde::Deserialize;
 use std::collections::{BTreeMap, btree_map::Entry};
 
-/// Index only original manifests needed by matchDepTypes or explicit npm auto.
+/// Index original manifests only for section, alias or npm auto policies.
 #[derive(Default)]
 pub(super) struct NpmSections<'a>(BTreeMap<&'a str, crate::providers::NpmDepTypes>);
 
 impl<'a> NpmSections<'a> {
-    pub(super) fn get(
+    /// Read only declarations already indexed during planning. Borrow the
+    /// manifest key for labels without cloning it into every update.
+    pub(super) fn dep_name<'s>(&'s self, dep: &'s Dependency) -> &'s str {
+        if matches!(dep.manager.as_str(), "npm" | "bun")
+            && dep.datasource == "npm"
+            && let Some(alias) = self
+                .0
+                .get(dep.file.as_str())
+                .and_then(|index| index.get(&dep.name, &dep.current))
+                .and_then(|item| item.alias.as_deref())
+        {
+            return alias;
+        }
+        &dep.name
+    }
+
+    pub(super) fn declaration(
         &mut self,
         dep: &'a Dependency,
         files: Option<&BTreeMap<String, String>>,
-    ) -> Result<&str, String> {
+    ) -> Result<&crate::providers::NpmDeclaration, String> {
         if !matches!(dep.manager.as_str(), "npm" | "bun") || dep.datasource != "npm" {
             return Err("dependency type unavailable for this manager".into());
         }
@@ -27,9 +43,7 @@ impl<'a> NpmSections<'a> {
             }
         };
         index
-            .get(&dep.name)
-            .and_then(|pins| pins.get(&dep.current))
-            .map(String::as_str)
+            .get(&dep.name, &dep.current)
             .ok_or_else(|| "dependency type not found in manifest".into())
     }
 }

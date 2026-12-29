@@ -667,3 +667,20 @@ passed offline rebuild comparison. Signing and production activation remain open
 - The signing gate's job filter accepted job records retrieved for
   6a65e16. This tested recorded job identities separately from the live
   branch check. Neither a signature nor a deployment was requested.
+
+On e6f0625, local Ohm Nextest passed 655 tests with 25 excluded.
+[Hosted CI](https://github.com/mkusaka/renovo/actions/runs/52569064274),
+[reference, fuzz, coverage and bounded proofs](https://github.com/mkusaka/renovo/actions/runs/52569064302)
+and [both Linux previews](https://github.com/mkusaka/renovo/actions/runs/52569064365)
+passed. No attestation job ran. Subsequent local changes expanded the
+three-reservation proof to arbitrary fitting u64 requests. The
+[proof record](../verification/README.md) lists assumptions and results.
+
+The [f189e5c coverage run](https://github.com/mkusaka/renovo/actions/runs/52571205962/job/162663481744)
+reported a transport error in the unsupported-schema fixture before the
+client could validate the peer's reply. The runner did not record an OS
+error code. The interop tests now serialize fixture installation and
+execution within each test process to avoid concurrent executable writes
+and forks, and report the fixture mode and error kind on a launch failure.
+The schema and timeout assertions remain unchanged. This test-only lock
+does not affect separate Nextest processes or production scheduling.

@@ -20,6 +20,7 @@ mod dotnet;
 pub mod hermit;
 mod json_check;
 mod literal;
+pub(crate) mod npm_batch;
 mod runtime;
 mod sources;
 mod text;
@@ -91,13 +92,36 @@ pub(crate) fn peer_floor(requirement: &str) -> Option<(&str, &str)> {
     peer_tail(requirement).map(|(operator, floor, _)| (operator, floor))
 }
 
-pub(crate) type NpmDepTypes =
-    std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>;
+pub(crate) struct NpmDeclaration {
+    name: String,
+    current: String,
+    pub section: &'static str,
+    pub alias: Option<String>,
+}
 
-/// Retain section identity only when a rule requests it. Resolve aliases and
-/// literal ranges with the same token stream used by extraction and edits.
+impl NpmDeclaration {
+    fn identity(&self) -> (&str, &str) {
+        (&self.name, &self.current)
+    }
+}
+
+/// One contiguous index per requested manifest. The registry package and
+/// requirement identify a declaration. Alias names never change lookup keys.
+#[derive(Default)]
+pub(crate) struct NpmDepTypes(Vec<NpmDeclaration>);
+
+impl NpmDepTypes {
+    pub fn get(&self, name: &str, current: &str) -> Option<&NpmDeclaration> {
+        let index = self
+            .0
+            .binary_search_by(|d| d.identity().cmp(&(name, current)))
+            .ok()?;
+        self.0.get(index)
+    }
+}
+
 pub(crate) fn npm_dep_types(file: &str, content: &str) -> Result<NpmDepTypes, String> {
-    let mut types = NpmDepTypes::new();
+    let mut types = NpmDepTypes::default();
     if file.rsplit('/').next() != Some("package.json") {
         return Ok(types);
     }
@@ -106,20 +130,29 @@ pub(crate) fn npm_dep_types(file: &str, content: &str) -> Result<NpmDepTypes, St
         content,
         ("npm", "npm"),
         NPM_SECTIONS,
-        |item, section| {
+        |item, section, alias| {
             let dep = item.dep;
-            if dep.manager == "npm"
-                && types
-                    .entry(dep.name)
-                    .or_default()
-                    .insert(dep.current, section.to_owned())
-                    .is_some()
-            {
-                return Err("ambiguous npm dependency type".into());
+            if dep.manager == "npm" {
+                types.0.push(NpmDeclaration {
+                    name: dep.name,
+                    current: dep.current,
+                    section,
+                    alias,
+                });
             }
             Ok(())
         },
     )?;
+    types
+        .0
+        .sort_unstable_by(|a, b| a.identity().cmp(&b.identity()));
+    if types
+        .0
+        .windows(2)
+        .any(|items| items[0].identity() == items[1].identity())
+    {
+        return Err("ambiguous npm dependency type".into());
+    }
     Ok(types)
 }
 
@@ -127,10 +160,10 @@ fn json_sections(
     file: &str,
     content: &str,
     provider: (&str, &str),
-    allowed: &[&str],
+    allowed: &[&'static str],
 ) -> Result<Vec<Hit>, String> {
     let mut hits = Vec::new();
-    scan_json(file, content, provider, allowed, |item, _| {
+    scan_json(file, content, provider, allowed, |item, _, _| {
         hits.push(item);
         Ok(())
     })?;
@@ -141,8 +174,8 @@ fn scan_json(
     file: &str,
     content: &str,
     provider: (&str, &str),
-    allowed: &[&str],
-    mut emit: impl FnMut(Hit, &str) -> Result<(), String>,
+    allowed: &[&'static str],
+    mut emit: impl FnMut(Hit, &'static str, Option<String>) -> Result<(), String>,
 ) -> Result<(), String> {
     // Validate first, then retain exact token offsets to avoid reformatting the manifest.
     let is_object = json_check::object(content)
@@ -194,6 +227,7 @@ fn scan_json(
                             emit(
                                 hit(file, content, provider, package, end - version.len()..end),
                                 "packageManager",
+                                None,
                             )?;
                         }
                         continue;
@@ -232,6 +266,7 @@ fn scan_json(
                                     span.end - version.len()..span.end,
                                 ),
                                 section,
+                                None,
                             )?;
                         }
                         continue;
@@ -255,6 +290,7 @@ fn scan_json(
                                 span.end - version.len()..span.end,
                             ),
                             section,
+                            Some(key),
                         )?;
                         continue;
                     }
@@ -263,13 +299,13 @@ fn scan_json(
                         && raw.contains(" || ")
                         && peer_floor(raw).is_some()
                     {
-                        emit(hit(file, content, provider, &key, span), section)?;
+                        emit(hit(file, content, provider, &key, span), section, None)?;
                         continue;
                     }
                     if Version::parse(strip_prefix(raw)).is_ok()
                         && (provider.0 != "composer" || key.contains('/'))
                     {
-                        emit(hit(file, content, provider, &key, span), section)?;
+                        emit(hit(file, content, provider, &key, span), section, None)?;
                     }
                 }
             }
@@ -1025,9 +1061,8 @@ pub(crate) fn edit_scoped(content: &str, update: &Update, bun: bool) -> Result<S
             || !matches!(peer_tail(&update.next), Some((_, _, true)))
             || new_arm.is_none_or(|arm| arm.contains('|') || !arm.starts_with(operator))
             || npm_dep_types(&dep.file, content)?
-                .get(&dep.name)
-                .and_then(|versions| versions.get(&dep.current))
-                .is_none_or(|section| section != "peerDependencies")
+                .get(&dep.name, &dep.current)
+                .is_none_or(|item| item.section != "peerDependencies")
         {
             return Err("unsupported peer edit".into());
         }
@@ -1166,8 +1201,13 @@ mod tests {
         }"#;
         let file = "web/package.json";
         let types = npm_dep_types(file, body)?;
-        assert_eq!(types.len(), 4);
-        assert_eq!(types.values().map(|pins| pins.len()).sum::<usize>(), 5);
+        assert_eq!(types.0.len(), 5);
+        assert_eq!(
+            types
+                .get("@org/lib", "^1.2.3")
+                .and_then(|item| item.alias.as_deref()),
+            Some("app")
+        );
         for (name, pin, kind) in [
             ("@org/lib", "^1.2.3", "dependencies"),
             ("@org/lib", "2.1.0", "devDependencies"),
@@ -1175,22 +1215,16 @@ mod tests {
             ("opt", "0.2.1", "optionalDependencies"),
             ("@yarnpkg/cli-dist", "4.1.0", "packageManager"),
         ] {
-            assert_eq!(
-                types
-                    .get(name)
-                    .and_then(|pins| pins.get(pin))
-                    .map(String::as_str),
-                Some(kind)
-            );
+            assert_eq!(types.get(name, pin).map(|item| item.section), Some(kind));
         }
         for dep in extract(file, body)?
             .into_iter()
             .filter(|dep| dep.manager == "npm")
         {
-            assert!(types[&dep.name].contains_key(&dep.current));
+            assert!(types.get(&dep.name, &dep.current).is_some());
         }
         assert!(npm_dep_types(file, &body.replace("2.1.0", "^1.2.3")).is_err());
-        assert!(npm_dep_types("composer.json", "not npm")?.is_empty());
+        assert!(npm_dep_types("composer.json", "not npm")?.0.is_empty());
         Ok(())
     }
 

@@ -1,4 +1,4 @@
-"""Check one synthetic npm group across 4,096 independent directories."""
+"""Check one synthetic npm group in both 4,096 directories and one dense manifest."""
 import argparse
 import hashlib
 import json
@@ -27,6 +27,35 @@ def verify(data, count):
         raise ValueError("incomplete plan")
 
 
+def dense_fixture(count):
+    pins = {f"dep-{i}": "1.0.0" for i in range(count)}
+    manifest = json.dumps({"dependencies": pins}, separators=(",", ":"))
+    return json.dumps({"files": {"package.json": manifest},
+                       "config": "{groupName:'all'}",
+                       "releases": {"npm:" + name: ["1.1.0"] for name in pins}},
+                      separators=(",", ":")).encode()
+
+
+def verify_dense(data, count):
+    report = json.loads(data)
+    group, = report["groups"]
+    job, = group["jobs"]
+    if (report["schema"] != 1 or report["warnings"] or report["dependencies"] != count
+            or group["name"] != "all" or group["checked_files"] != ["package.json"]
+            or job["manager"] != "npm" or job["workspace"] != "." or len(job["updates"]) != count):
+        raise ValueError("unexpected dense plan")
+    expected = {f"dep-{i}" for i in range(count)}
+    for update in job["updates"]:
+        dep = update["dep"]
+        if (dep["file"] != "package.json" or dep["manager"] != "npm"
+                or dep["datasource"] != "npm" or dep["current"] != "1.0.0"
+                or update["next"] != "1.1.0"):
+            raise ValueError("incorrect dense update")
+        expected.remove(dep["name"])
+    if expected:
+        raise ValueError("incomplete dense plan")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", default="target/release/renovo")
@@ -36,18 +65,22 @@ def main():
     if sys.platform != "linux":
         parser.error("requires Linux")
     count = 4096
-    snapshot = fixture(count)
+    failed = False
     try:
-        result = benchmark(args.binary, snapshot, 3)
-        data = subprocess.run([args.binary, "plan"], input=snapshot, env={},
-                              capture_output=True, timeout=60, check=True).stdout
-        verify(data, count)
-        if hashlib.sha256(data).hexdigest() != result["report_sha256"]:
-            raise ValueError("unstable output")
-        rss = max(result["first"]["child_max_rss_kib"], result["repeated_peak_child_rss_kib"])
-        wall = result["repeated_median_wall_ns"] / 1_000_000
-        print(json.dumps({"jobs": count, "peak_rss_kib": rss, "median_ms": round(wall, 3)}))
-        return int(rss > args.max_rss_kib or wall > args.max_median_ms)
+        for jobs, make, check in ((count, fixture, verify), (1, dense_fixture, verify_dense)):
+            snapshot = make(count)
+            result = benchmark(args.binary, snapshot, 3)
+            data = subprocess.run([args.binary, "plan"], input=snapshot, env={},
+                                  capture_output=True, timeout=60, check=True).stdout
+            check(data, count)
+            if hashlib.sha256(data).hexdigest() != result["report_sha256"]:
+                raise ValueError("unstable output")
+            rss = max(result["first"]["child_max_rss_kib"], result["repeated_peak_child_rss_kib"])
+            wall = result["repeated_median_wall_ns"] / 1_000_000
+            print(json.dumps({"jobs": jobs, "updates": count, "peak_rss_kib": rss,
+                              "median_ms": round(wall, 3)}), flush=True)
+            failed |= rss > args.max_rss_kib or wall > args.max_median_ms
+        return int(failed)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         parser.exit(2, "Scale check failed\n")
 

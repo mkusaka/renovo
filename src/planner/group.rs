@@ -97,7 +97,8 @@ impl Replacement {
 enum Field {
     Manager,
     Datasource,
-    Name,
+    DepName,
+    PackageName,
     Sanitized,
     Current,
     Kind,
@@ -128,7 +129,8 @@ impl Part {
         let field = match field {
             "manager" => Field::Manager,
             "datasource" => Field::Datasource,
-            "depName" | "packageName" => Field::Name,
+            "depName" => Field::DepName,
+            "packageName" => Field::PackageName,
             "depNameSanitized" => Field::Sanitized,
             "currentValue" => Field::Current,
             "updateType" => Field::Kind,
@@ -241,11 +243,28 @@ fn sanitized(input: &str, label: &mut String) -> Result<(), String> {
 }
 
 impl GroupName {
+    pub fn uses_dep_name(&self) -> bool {
+        self.0
+            .iter()
+            .any(|part| matches!(part, Part::Variable(Field::DepName | Field::Sanitized, _)))
+    }
+
     pub fn raw_slug(&self) -> Option<&str> {
         self.1.as_deref()
     }
 
     pub fn render(&self, dep: &Dependency, kind: &str) -> Result<String, String> {
+        self.render_named(dep, kind, &dep.name)
+    }
+
+    // The local manifest name affects only interpolation. Keep the
+    // registry identity on Dependency for lookups, jobs and publication.
+    pub fn render_named(
+        &self,
+        dep: &Dependency,
+        kind: &str,
+        dep_name: &str,
+    ) -> Result<String, String> {
         let directory = dep.file.rsplit_once('/').map_or("", |(dir, _)| dir);
         let mut name = String::new();
         let mut scratch = String::new();
@@ -262,14 +281,15 @@ impl GroupName {
                             manager => manager,
                         },
                         Field::Datasource => &dep.datasource,
-                        Field::Name => &dep.name,
+                        Field::DepName => dep_name,
+                        Field::PackageName => &dep.name,
                         Field::Sanitized if matches!(operation, Operation::Replace(_)) => {
                             scratch.clear();
-                            sanitized(&dep.name, &mut scratch)?;
+                            sanitized(dep_name, &mut scratch)?;
                             &scratch
                         }
                         Field::Sanitized => {
-                            sanitized(&dep.name, &mut name)?;
+                            sanitized(dep_name, &mut name)?;
                             ""
                         }
                         Field::Current => &dep.current,
@@ -352,8 +372,21 @@ impl<'de> Deserialize<'de> for GroupSlug {
 }
 
 impl GroupSlug {
+    pub fn uses_dep_name(&self) -> bool {
+        self.0.uses_dep_name()
+    }
+
     pub fn render(&self, dep: &Dependency, kind: &str) -> Result<String, String> {
-        let text = self.0.render(dep, kind)?;
+        self.render_named(dep, kind, &dep.name)
+    }
+
+    pub fn render_named(
+        &self,
+        dep: &Dependency,
+        kind: &str,
+        dep_name: &str,
+    ) -> Result<String, String> {
+        let text = self.0.render_named(dep, kind, dep_name)?;
         if !canonical(&text) {
             return Err("noncanonical rendered group slug".into());
         }

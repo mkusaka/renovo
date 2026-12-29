@@ -236,6 +236,36 @@ existing `plan_with_sources` API has no manifest context and rejects a rule
 that needs a dependency type. Tests use glob, exclusion and regular expression
 decisions captured from the pinned Renovate `applyPackageRules`.
 
+Two built-in presets disable updates by declaration section:
+
+- `:disableDevDependencies` selects `devDependencies`, `dev-dependencies`
+  and `dev`. The available npm manifest index identifies the first spelling.
+- `:disablePeerDependencies` selects `peerDependencies`.
+
+For example, this configuration keeps runtime and optional dependencies
+eligible, plus one explicitly selected development tool.
+
+```json
+{
+  "extends": [":disableDevDependencies", ":disablePeerDependencies"],
+  "enabledManagers": ["npm"],
+  "packageRules": [{"matchPackageNames": ["test-kit"], "enabled": true}]
+}
+```
+
+Both presets apply to every enabled manager. Only npm and Bun declarations
+backed by an unambiguous npm manifest section currently provide the required
+metadata. With other managers enabled, an untyped declaration fails the
+plan. To keep other managers active, use explicit scoped rules like the
+example above this section. Disabled dependencies remain in extraction
+results. The offline planner does not require their release data or include
+them in patches. This setting does not control network access.
+
+Run `python3 -B scripts/dep_presets_oracle.py CHECKOUT --binary target/debug/renovo`
+against the pinned checkout to compare each preset separately, their
+combination and local rules re-enabling an aliased development dependency.
+Three cases verify the rendered group title and displayed label.
+
 Run `python3 -B scripts/dep_types_oracle.py --binary target/release/renovo`
 to compare ten declarations in two npm manifests with the
 [pinned grouping reference](../fixtures/dep-types/npm.reference.json).
@@ -702,7 +732,14 @@ and substitution tokens such as `$1` are unsupported. Input and rendered
 labels are limited to 4 KiB. The [helper comparison](../scripts/group_case_oracle.py)
 checks five group titles and their seven updates against pinned Renovate.
 
-The `depNameSanitized` field uses the same lookup name as `depName`.
+With the original npm manifest, `depName` uses the local declaration
+key and `packageName` uses the registry package. For the declaration
+`"test-alias": "npm:test-kit@1.0.0"`, the template
+`{{depName}} {{packageName}}` yields `test-alias test-kit`. The job and
+release key still identify `test-kit`. Library calls without manifest
+context have only the registry name for both fields.
+
+The `depNameSanitized` field starts with the value of `depName`.
 It removes a leading `@types/` or `@`, lowercases ASCII letters and
 converts slash and colon separators to hyphens. Input after the prefix
 must contain letters, digits, dots or underscores separated by single

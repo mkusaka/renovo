@@ -21,6 +21,12 @@ use std::{
 const SOURCE: &str = "{\r\n  \"label\": \"update \u{1f680}\",\r\n  \"dependencies\": {\"alpha\": \"1.0.0\", \"beta\": \"1.0.0\"}\r\n}\r\n";
 const TIMEOUT: Duration = Duration::from_secs(10);
 
+// The coverage runner can execute all tests in one process. Forking while
+// a sibling writes an executable fixture can temporarily retain a writable
+// descriptor in the child, even with CLOEXEC. Keep installation and exec
+// in separate test lifetimes. Process-per-test runners remain independent.
+static FIXTURES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn peer(mode: &str) -> (tempfile::TempDir, PathBuf) {
     install(mode, include_bytes!("support/provider.py"))
 }
@@ -35,6 +41,9 @@ fn install(mode: &str, bytes: &[u8]) -> (tempfile::TempDir, PathBuf) {
 
 #[test]
 fn python_round_trip_preserves_framing_and_rejects_a_stale_edit() -> Result<(), String> {
+    let _fixtures = FIXTURES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let (_dir, file) = peer("normal");
     let cli = Client::connect(|msg, out| exchange(&file, TIMEOUT, msg, out))?;
     let input = format!("{}{SOURCE}", " ".repeat(300_000));
@@ -63,6 +72,9 @@ fn python_round_trip_preserves_framing_and_rejects_a_stale_edit() -> Result<(), 
 
 #[test]
 fn python_audit_keeps_policy_local_and_detects_trailing_space() {
+    let _fixtures = FIXTURES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let data = json!({"files":{"package.json": SOURCE},
         "config":"{groupName:'local-only'}","releases":{"npm:alpha":["1.1.0"],"npm:beta":["1.2.0"]}});
     for mode in ["normal", "drift"] {
@@ -83,13 +95,24 @@ fn python_audit_keeps_policy_local_and_detects_trailing_space() {
 
 #[test]
 fn complete_json_requires_a_supported_schema_and_timely_successful_exit() {
+    let _fixtures = FIXTURES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     for (mode, error) in [
         ("future", "invalid provider response"),
         ("exit-error", "provider unavailable"),
     ] {
         let (_dir, file) = peer(mode);
-        let reply = Client::connect(|msg, out| exchange(&file, TIMEOUT, msg, out));
-        assert_eq!(reply.err().as_deref(), Some(error));
+        let reply = Client::connect(|msg, out| {
+            exchange(&file, TIMEOUT, msg, out).inspect_err(|e| {
+                eprintln!(
+                    "fixture {mode}: {:?}, OS code {:?}",
+                    e.kind(),
+                    e.raw_os_error()
+                );
+            })
+        });
+        assert_eq!(reply.err().as_deref(), Some(error), "fixture {mode}");
     }
     let (_dir, path) = peer("delay-exit");
     let start = Instant::now();
@@ -139,6 +162,9 @@ const REQUIREMENTS: &[u8] = include_bytes!("../examples/provider_requirements.py
 
 #[test]
 fn requirements_peer_replays_two_pinned_matrix_entries() -> Result<(), String> {
+    let _fixtures = FIXTURES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let (_dir, path) = install("requirements", REQUIREMENTS);
     let matrix: Value =
         serde_json::from_str(include_str!("../fixtures/provider-matrix.json")).unwrap();
@@ -166,6 +192,9 @@ fn requirements_peer_replays_two_pinned_matrix_entries() -> Result<(), String> {
 
 #[test]
 fn requirements_peer_preserves_source_and_rejects_uncertain_inputs() -> Result<(), String> {
+    let _fixtures = FIXTURES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let (_dir, path) = install("requirements", REQUIREMENTS);
     let peer = Client::connect(|msg, reply| exchange(&path, TIMEOUT, msg, reply))?;
     let file = "app/requirements.txt";
@@ -202,6 +231,9 @@ fn requirements_peer_preserves_source_and_rejects_uncertain_inputs() -> Result<(
 
 #[test]
 fn blocked_socket_io_has_the_same_deadline_as_waiting_for_exit() {
+    let _fixtures = FIXTURES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let (_dir, path) = install("silent", b"#!/bin/sh\nexec /bin/sleep 15\n");
     let slow_write = vec![b' '; 1 << 20];
     for request in [b"{}".as_slice(), slow_write.as_slice()] {
@@ -220,6 +252,9 @@ fn blocked_socket_io_has_the_same_deadline_as_waiting_for_exit() {
 
 #[test]
 fn recovery_is_opt_in_and_limited_to_one_empty_signalled_exchange_per_audit() {
+    let _fixtures = FIXTURES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let data = json!({"files":{"package.json":SOURCE},"config":"{groupName:'local-only'}",
         "releases":{"npm:alpha":["1.1.0"],"npm:beta":["1.2.0"]}});
     for (mode, enabled, expected) in [
@@ -266,6 +301,9 @@ fn recovery_is_opt_in_and_limited_to_one_empty_signalled_exchange_per_audit() {
 
 #[test]
 fn check_provider_rejects_an_inherited_pipe_before_negotiation() {
+    let _fixtures = FIXTURES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let (dir, path) = peer("loss-always");
     let mut child = Command::new("/usr/bin/python3")
         .env_clear()
@@ -303,6 +341,9 @@ os.execv(sys.argv[1], sys.argv[1:])
 
 #[test]
 fn recovery_cannot_extend_the_original_deadline() {
+    let _fixtures = FIXTURES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     use renovo::protocol::process::Session;
     let (dir, path) = peer("loss-always");
     let session = Session::new(&path, Duration::from_millis(1), true).unwrap();

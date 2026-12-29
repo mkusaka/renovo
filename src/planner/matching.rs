@@ -144,6 +144,10 @@ pub(crate) struct Patterns<const SEGMENTS: bool = false> {
 }
 
 impl<const SEGMENTS: bool> Patterns<SEGMENTS> {
+    pub(super) fn configured(&self) -> bool {
+        self.include.is_some() || !matches!(self.exclude, Set::Empty)
+    }
+
     pub fn matches(&self, value: &str) -> bool {
         self.include.as_ref().is_none_or(|yes| yes.matches(value)) && !self.exclude.matches(value)
     }

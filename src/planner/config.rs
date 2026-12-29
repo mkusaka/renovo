@@ -96,6 +96,14 @@ fn preset(name: &str) -> Option<Value> {
         ":disableRenovate" => json!({"enabled":false}),
         ":enableRenovate" => json!({"enabled":true}),
         ":disableMajorUpdates" => json!({"major":{"enabled":false}}),
+        // Preserve the upstream scope. Unknown dependency sections must fail
+        // through the same manifest checks as explicit matchDepTypes rules.
+        ":disableDevDependencies" => json!({"packageRules":[{
+            "matchDepTypes":["devDependencies","dev-dependencies","dev"],"enabled":false
+        }]}),
+        ":disablePeerDependencies" => json!({"packageRules":[{
+            "matchDepTypes":["peerDependencies"],"enabled":false
+        }]}),
         ":separateMajorReleases" => json!({"separateMajorMinor":true}),
         ":combinePatchMinorReleases" => json!({"separateMinorPatch":false}),
         ":separatePatchReleases" => json!({"separateMinorPatch":true}),

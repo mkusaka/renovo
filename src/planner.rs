@@ -166,6 +166,10 @@ impl Rule {
     }
 
     fn targets(&self, dep: &Dependency, source: Option<&str>) -> bool {
+        self.named_targets(dep, source, &dep.name)
+    }
+
+    fn named_targets(&self, dep: &Dependency, source: Option<&str>, dep_name: &str) -> bool {
         self.match_managers.matches(&dep.manager)
             && self
                 .match_source_urls
@@ -178,7 +182,7 @@ impl Rule {
             })
             && self.match_datasources.matches(&dep.datasource)
             && self.match_package_names.matches(&dep.name)
-            && self.match_dep_names.matches(&dep.name)
+            && self.match_dep_names.matches(dep_name)
             && self
                 .match_current_value
                 .as_ref()
@@ -188,18 +192,50 @@ impl Rule {
 }
 
 impl Config {
+    fn uses_dep_name(&self) -> bool {
+        let template = |name: &Setting<GroupName>, slug: &Setting<GroupSlug>| {
+            name.resolve(None).is_some_and(GroupName::uses_dep_name)
+                || slug.resolve(None).is_some_and(GroupSlug::uses_dep_name)
+        };
+        self.group_single_updates == Some(false)
+            || self.group_single_updates.is_some() && self.projected_groups
+            || self
+                .group_name
+                .as_ref()
+                .is_some_and(GroupName::uses_dep_name)
+            || self
+                .group_slug
+                .as_ref()
+                .is_some_and(GroupSlug::uses_dep_name)
+            || [&self.major, &self.minor, &self.patch]
+                .iter()
+                .any(|kind| template(&kind.group_name, &kind.group_slug))
+            || self.package_rules.iter().any(|rule| {
+                rule.match_dep_names.configured() || template(&rule.group_name, &rule.group_slug)
+            })
+    }
+
     fn versioning(
         &self,
         dep: &Dependency,
         source: Option<&str>,
         dep_type: Option<&str>,
     ) -> Versioning {
+        self.named_versioning(dep, source, dep_type, &dep.name)
+    }
+    fn named_versioning(
+        &self,
+        dep: &Dependency,
+        source: Option<&str>,
+        dep_type: Option<&str>,
+        dep_name: &str,
+    ) -> Versioning {
         self.package_rules
             .iter()
             .rev()
             .find_map(|r| {
                 r.versioning
-                    .filter(|_| r.accepts_type(dep_type) && r.targets(dep, source))
+                    .filter(|_| r.accepts_type(dep_type) && r.named_targets(dep, source, dep_name))
             })
             .unwrap_or(self.versioning)
     }
@@ -210,6 +246,17 @@ impl Config {
         current: Option<&Version>,
         source: Option<&str>,
         dep_type: Option<&str>,
+    ) -> Policy<'_> {
+        self.named_policy(dep, kind, current, source, dep_type, &dep.name)
+    }
+    fn named_policy(
+        &self,
+        dep: &Dependency,
+        kind: &str,
+        current: Option<&Version>,
+        source: Option<&str>,
+        dep_type: Option<&str>,
+        dep_name: &str,
     ) -> Policy<'_> {
         let options = match kind {
             "major" => &self.major,
@@ -251,7 +298,7 @@ impl Config {
         };
         for rule in &self.package_rules {
             if rule.accepts_type(dep_type)
-                && rule.targets(dep, source)
+                && rule.named_targets(dep, source, dep_name)
                 && rule
                     .match_current_version
                     .as_ref()
@@ -331,13 +378,20 @@ impl Policy<'_> {
     }
 
     fn key(&self, dep: &Dependency, kind: &str) -> Result<GroupKey, String> {
+        self.named_key(dep, kind, &dep.name)
+    }
+
+    fn named_key(&self, dep: &Dependency, kind: &str, dep_name: &str) -> Result<GroupKey, String> {
         let title = self
             .group
-            .map(|name| name.render(dep, kind))
+            .map(|name| name.render_named(dep, kind, dep_name))
             .transpose()?
             .unwrap_or_else(|| format!("{}:{}", dep.datasource, dep.name));
         let title = self.projected_title.map(str::to_owned).unwrap_or(title);
-        let slug = self.slug.map(|s| s.render(dep, kind)).transpose()?;
+        let slug = self
+            .slug
+            .map(|s| s.render_named(dep, kind, dep_name))
+            .transpose()?;
         if slug.is_some() && (self.group.is_none() || title.trim().is_empty()) {
             return Err("groupSlug requires a nonempty groupName".into());
         }
@@ -537,12 +591,18 @@ struct Bucket<'a> {
     ungrouped: bool,
     // Only the opt-in projection combines different rendered titles.
     // Renovate chooses the first upgrade after sorting by dependency name.
-    first_title: Option<(&'a str, String)>,
+    first_title: Option<(&'a Dependency, String)>,
 }
 
 impl<'a> Bucket<'a> {
-    fn consider(&mut self, candidate: (&'a str, String)) {
-        if self.first_title.as_ref().is_none_or(|old| candidate < *old) {
+    fn consider(
+        &mut self,
+        candidate: (&'a Dependency, String),
+        sections: &ranges::NpmSections<'_>,
+    ) {
+        if self.first_title.as_ref().is_none_or(|old| {
+            (sections.dep_name(candidate.0), &candidate.1) < (sections.dep_name(old.0), &old.1)
+        }) {
             self.first_title = Some(candidate);
         }
     }
@@ -565,6 +625,18 @@ pub fn plan_report_with_files(
         .filter(|r| r.match_dep_types.is_some())
         .collect();
     let mut sections = ranges::NpmSections::default();
+    // Only source-aware snapshots can distinguish the local npm alias
+    // from the registry package. Scan each manifest at most once here.
+    let mut alias_files = BTreeSet::new();
+    if let Some(files) = files
+        && cfg.uses_dep_name()
+    {
+        for (path, manifest) in files {
+            if path.rsplit('/').next() == Some("package.json") && manifest.contains("npm:") {
+                alias_files.insert(path.as_str());
+            }
+        }
+    }
     let source_rules = cfg
         .package_rules
         .iter()
@@ -620,13 +692,21 @@ pub fn plan_report_with_files(
         } else {
             None
         };
-        let dep_type = if typed_rules.iter().any(|rule| rule.targets(dep, source)) {
-            Some(sections.get(dep, files)?)
+        let needs_alias = matches!(dep.manager.as_str(), "npm" | "bun")
+            && dep.datasource == "npm"
+            && alias_files.contains(dep.file.as_str());
+        let declaration = if needs_alias || typed_rules.iter().any(|rule| rule.targets(dep, source))
+        {
+            Some(sections.declaration(dep, files)?)
         } else {
             None
         };
+        let dep_type = declaration.map(|item| item.section);
+        let dep_name = declaration
+            .and_then(|item| item.alias.as_deref())
+            .unwrap_or(&dep.name);
         let (prefix, raw) = split_version(dep);
-        let mode = cfg.versioning(dep, source, dep_type);
+        let mode = cfg.named_versioning(dep, source, dep_type, dep_name);
         let calendar = matches!(mode, Versioning::DockerCalendar);
         if calendar && dep.datasource != "docker" {
             return Err("docker-calendar requires a Docker datasource".into());
@@ -675,12 +755,13 @@ pub fn plan_report_with_files(
             (mode.current(raw), "")
         };
         let mut policies = KINDS.map(|kind| {
-            cfg.policy(
+            cfg.named_policy(
                 dep,
                 kind,
                 current.as_ref().map(|(v, _)| v),
                 source,
                 dep_type,
+                dep_name,
             )
         });
         for policy in &mut policies {
@@ -708,7 +789,7 @@ pub fn plan_report_with_files(
                 || cfg.package_rules.iter().any(|r| {
                     r.match_current_version.is_some()
                         && r.accepts_type(dep_type)
-                        && r.targets(dep, source)
+                        && r.named_targets(dep, source, dep_name)
                 }))
         {
             return Err("four-part Docker tags cannot use SemVer constraints".into());
@@ -720,7 +801,7 @@ pub fn plan_report_with_files(
             .or_else(|| ruby_range.then_some(RangeStrategy::Replace))
             .map(|strategy| {
                 let section = if matches!(strategy, RangeStrategy::Auto) {
-                    Some(sections.get(dep, files)?)
+                    Some(sections.declaration(dep, files)?.section)
                 } else {
                     None
                 };
@@ -733,6 +814,12 @@ pub fn plan_report_with_files(
         {
             return Err("peer disjunction requires automatic widening".into());
         }
+        // Auto range policy may have initialized the declaration index.
+        let dep_name = if needs_alias {
+            sections.dep_name(dep)
+        } else {
+            &dep.name
+        };
         let versions = releases.get_key_value(&lookup);
         let (Some((current, precision)), Some((identity, versions))) = (&current, versions) else {
             let reason = if current.is_none() {
@@ -743,15 +830,15 @@ pub fn plan_report_with_files(
             warnings.insert(format!("{lookup}: {reason}"));
             for (kind, policy) in KINDS.iter().zip(&policies) {
                 if policy.enabled {
-                    blocked.insert(policy.key(dep, kind)?);
+                    blocked.insert(policy.named_key(dep, kind, dep_name)?);
                 }
             }
             continue;
         };
         let keys = [
-            policies[0].key(dep, KINDS[0])?,
-            policies[1].key(dep, KINDS[1])?,
-            policies[2].key(dep, KINDS[2])?,
+            policies[0].named_key(dep, KINDS[0], dep_name)?,
+            policies[1].named_key(dep, KINDS[1], dep_name)?,
+            policies[2].named_key(dep, KINDS[2], dep_name)?,
         ];
         let catalog_base;
         let current = if dep.manager == "npm"
@@ -893,7 +980,10 @@ pub fn plan_report_with_files(
                 if cfg.projected_groups
                     && let Some(group) = policy.group
                 {
-                    bucket.consider((&dep.name, group.render(dep, KINDS[index])?));
+                    bucket.consider(
+                        (dep, group.render_named(dep, KINDS[index], dep_name)?),
+                        &sections,
+                    );
                 }
             }
             bucket.updates.push(Update {
@@ -965,7 +1055,7 @@ pub fn plan_report_with_files(
                     other.minimum = other.minimum.max(bucket.minimum);
                     other.ungrouped |= bucket.ungrouped;
                     if let Some(candidate) = bucket.first_title.take() {
-                        other.consider(candidate);
+                        other.consider(candidate, &sections);
                     }
                     other.updates.append(&mut bucket.updates);
                 })
@@ -997,7 +1087,8 @@ pub fn plan_report_with_files(
                     !ungrouped
                         && (single
                             || updates.iter().skip(1).any(|u| {
-                                u.dep.name != updates[0].dep.name || u.next != updates[0].next
+                                sections.dep_name(&u.dep) != sections.dep_name(&updates[0].dep)
+                                    || u.next != updates[0].next
                             }))
                 })
                 .map(|_| first_title.map_or_else(|| base.title.clone(), |(_, title)| title));

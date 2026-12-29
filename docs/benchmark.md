@@ -68,15 +68,63 @@ repository checkout or the total service footprint.
 
 ## Scale gate
 
-`python3 -B scripts/scale_gate.py` runs the release binary with 4,096
-independent package files. It checks the exact partition set, one group,
-the requested target version, no diagnostics and identical bytes across
-five invocations. The first four invocations measure memory and timing.
-CI rejects a peak above 65,536 KiB or a median above five seconds for the
-three warm runs. These ceilings are regression checks on a synthetic
-workload. They exclude registry, supervisor and package tool costs.
-A debug run of the public-plan snapshot measured 23,268 KiB peak child RSS
-and 762 ms median wall time. Release results depend on host contention.
+Run `python3 -B scripts/scale_gate.py` against the release binary on Linux.
+Each fixture produces one group of 4,096 exact npm updates. The first
+fixture places the same dependency in 4,096 directories. The second puts
+4,096 distinct dependencies in one package.json. The gate verifies job
+partitioning, dependency membership, targets, no diagnostics and identical
+report bytes across five invocations per fixture. It measures peak child
+RSS across the first four processes and median wall time across processes
+two through four. The fifth process checks the report content. Each fixture
+must stay at or below **65,536 KiB** and **5,000 ms** independently.
+
+A local unoptimized build during concurrent compilation produced these
+diagnostic measurements with the same gate.
+
+| Layout | Jobs | Peak child RSS (KiB) | Median wall time (ms) |
+| --- | ---: | ---: | ---: |
+| Separate directories | 4,096 | 23,192 | 651.164 |
+| Single manifest | 1 | 24,704 | 672.908 |
+
+### Single-manifest validation
+
+Previously each update required a fresh manifest scan and a copy of the
+intermediate text. During `plan`, a file with at least two plain, stable
+three-component npm pins now uses one native location pass. An index of
+requested package names rejects duplicate requests. Every target must
+match one complete dependency identity, have a disjoint literal span,
+and change its value. Replacing only the digits and dots cannot change
+JSON structure or another package's position relative to the other tokens.
+The checker retains the file's hits and request index while validating
+that file. It discards them before processing the next file.
+
+The sequential editor still checks ranges, mixed edits, Bun, single edits
+and custom managers. Candidate direction is a planner policy decision.
+Patch construction and publication always reconstruct all edits, including
+aliases, and publication still compares the entire proposed file map.
+A successful dry run grants no write permission.
+
+A separate diagnostic compared two adjacent unoptimized Ohm builds linked
+with mold. For each size, call `benchmark(binary, dense_fixture(count), 2)`
+using the functions in `scripts/benchmark.py` and `scripts/scale_gate.py`.
+The table reports median child CPU time for the two repetitions after
+startup and the highest child RSS of those repetitions. Report hashes
+matched across builds for each paired size.
+
+| Exact pins | Before CPU (ms) | After CPU (ms) | Before RSS (KiB) | After RSS (KiB) |
+| ---: | ---: | ---: | ---: | ---: |
+| 128 | 805.4 | 19.2 | 15,152 | 14,796 |
+| 256 | 1,488.4 | 42.9 | 15,464 | 15,204 |
+| 512 | 8,416.4 | 35.3 | 15,632 | 15,280 |
+
+An earlier 4,096-pin input with the same shape exceeded the old build's
+60-second wall deadline. The new dense fixture recorded 399.1 ms median
+child CPU and 19,632 KiB peak repeated child RSS. No paired 4,096-pin
+speedup or byte-equivalence claim follows from that timeout. The builds
+also include changes outside the validation routine. Small sample sizes,
+concurrent compilation and launcher memory affect these measurements.
+Use the optimized CI gate for regression tracking. Both experiments
+exclude registry calls, supervisor memory, package tools and publication.
 
 ## Offline SCM page decoding
 

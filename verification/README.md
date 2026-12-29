@@ -49,13 +49,20 @@ selects the initial size and drop order independently, covering four cases
 with unwind 2. This proof assumes a valid initial reservation and excludes
 the first admission, concurrent execution and larger values.
 
-The `held_triple_restoration` harness starts with a capacity of six units,
-a valid one-unit reservation and a valid two-unit reservation. It enqueues
-and dispatches a three-unit request, then checks queue depth, exhaustion
-and exact refunds after each of the three drops. An arbitrary index below
-six selects every possible sequential release order. This covers one
-exact-fit allocation and excludes the first two admissions, queue
-contention, concurrent releases and other reservation sizes.
+The `held_triple_restoration` harness starts with two valid reservations
+and admits the third through the production FIFO. The capacity and all
+three requests are arbitrary positive 64-bit values whose sum of requests
+fits the capacity. The proof checks the pending count and the exact
+balance before and after dispatch, then after every release for all six
+sequential orders. It excludes the initial two admissions, contention
+and concurrent releases.
+
+Kani 0.69.0 and CBMC 6.11.0 verified the generalized harness with unwind
+2 in 78.61 seconds locally. Zero of 789 checks failed and 16 were
+unreachable. Composed source SHA-256 was
+`cc6fa42ede293dcc08ef86df5c9c0ab3e91e8ea3f13f66721c76784ab3607e2d`.
+The concrete replay covers all ordered positive triples that fit capacities
+3 through 12 and two more triples at maximum capacity, in all six orders.
 
 The script appends the [pair](held_pair.rs) or [triple](held_triple.rs)
 fragment to a temporary copy of the production module so it can construct
@@ -131,7 +138,7 @@ The composed crate SHA-256 was
 The scheduler source was identical to the single-permit run.
 
 On 2026-12-29, the same standalone Kani toolchain and scheduler source
-verified `held_triple_restoration` with the default solver and unwind 2.
+verified the earlier fixed-size `held_triple_restoration` with the default solver and unwind 2.
 The verifier reported 0 of 781 checks failed, 16 unreachable, one verified
 harness, zero failed harnesses and 26.81 seconds of verification time.
 The fragment SHA-256 was
