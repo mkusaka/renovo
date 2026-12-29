@@ -1,9 +1,11 @@
 //! Deterministic, offline planning for the supported Renovate configuration subset.
 //! No I/O, credentials, or ambient clock. A missing lookup is distinct from an empty one.
 use crate::{Dependency, Group, Update};
-use globset::{Glob, GlobSet, GlobSetBuilder};
-use semver::{Version, VersionReq};
-use serde::{Deserialize, Deserializer, de::Error};
+mod config;
+mod matching;
+use matching::{Constraint, Current, Patterns};
+use semver::Version;
+use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default, Deserialize)]
@@ -11,6 +13,12 @@ use std::collections::{BTreeMap, BTreeSet};
 struct Config {
     #[serde(rename = "$schema")]
     _schema: Option<String>,
+    ignore_deps: Vec<String>,
+    ignore_paths: Option<Patterns>,
+    include_paths: Option<Patterns>,
+    major: Kind,
+    minor: Kind,
+    patch: Kind,
     enabled_managers: Option<Vec<String>>,
     package_rules: Vec<Rule>,
     enabled: Option<bool>,
@@ -19,6 +27,14 @@ struct Config {
     separate_major_minor: Option<bool>,
     separate_minor_patch: Option<bool>,
     allowed_versions: Option<Constraint>,
+    ignore_unstable: Option<bool>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+struct Kind {
+    enabled: Option<bool>,
+    group_name: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -26,6 +42,9 @@ struct Config {
 struct Rule {
     #[serde(rename = "description")]
     _description: Option<String>,
+    match_dep_names: Patterns,
+    match_current_version: Option<Constraint>,
+    match_current_value: Option<Current>,
     match_managers: Patterns,
     match_datasources: Patterns,
     match_package_names: Patterns,
@@ -37,62 +56,12 @@ struct Rule {
     separate_major_minor: Option<bool>,
     separate_minor_patch: Option<bool>,
     allowed_versions: Option<Constraint>,
-}
-
-struct Constraint(VersionReq);
-
-impl<'de> Deserialize<'de> for Constraint {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let text = String::deserialize(d)?;
-        VersionReq::parse(&text).map(Self).map_err(D::Error::custom)
-    }
-}
-
-#[derive(Default)]
-struct Patterns {
-    include: Option<GlobSet>,
-    exclude: Option<GlobSet>,
-}
-
-impl Patterns {
-    fn matches(&self, value: &str) -> bool {
-        self.include.as_ref().is_none_or(|set| set.is_match(value))
-            && !self.exclude.as_ref().is_some_and(|set| set.is_match(value))
-    }
-}
-
-impl<'de> Deserialize<'de> for Patterns {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let patterns = Vec::<String>::deserialize(d)?;
-        if patterns.is_empty() {
-            return Err(D::Error::custom("empty matcher"));
-        }
-        let mut yes = GlobSetBuilder::new();
-        let mut no = GlobSetBuilder::new();
-        for pattern in patterns {
-            let (target, glob) = match pattern.strip_prefix('!') {
-                Some(negative) => (&mut no, negative),
-                None => (&mut yes, pattern.as_str()),
-            };
-            if glob.is_empty()
-                || (glob.starts_with('/') && (glob.ends_with('/') || glob.ends_with("/i")))
-            {
-                return Err(D::Error::custom(
-                    "expected a glob, not a regex or empty pattern",
-                ));
-            }
-            target.add(Glob::new(glob).map_err(D::Error::custom)?);
-        }
-        let include = yes.build().map_err(D::Error::custom)?;
-        Ok(Self {
-            include: (!include.is_empty()).then_some(include),
-            exclude: Some(no.build().map_err(D::Error::custom)?),
-        })
-    }
+    ignore_unstable: Option<bool>,
 }
 
 struct Policy<'a> {
     enabled: bool,
+    ignore_unstable: bool,
     group: Option<&'a str>,
     minimum: usize,
     major: bool,
@@ -101,10 +70,16 @@ struct Policy<'a> {
 }
 
 impl Config {
-    fn policy(&self, dep: &Dependency, kind: &str) -> Policy<'_> {
+    fn policy(&self, dep: &Dependency, kind: &str, current: Option<&Version>) -> Policy<'_> {
+        let options = match kind {
+            "major" => &self.major,
+            "minor" => &self.minor,
+            _ => &self.patch,
+        };
         let mut p = Policy {
-            enabled: true,
-            group: self.group_name.as_deref(),
+            enabled: options.enabled.unwrap_or(true),
+            ignore_unstable: self.ignore_unstable.unwrap_or(true),
+            group: options.group_name.as_deref().or(self.group_name.as_deref()),
             minimum: self.minimum_group_size.unwrap_or(1),
             major: self.separate_major_minor.unwrap_or(true),
             patch: self.separate_minor_patch.unwrap_or(false),
@@ -114,10 +89,20 @@ impl Config {
             if rule.match_managers.matches(&dep.manager)
                 && rule.match_datasources.matches(&dep.datasource)
                 && rule.match_package_names.matches(&dep.name)
+                && rule.match_dep_names.matches(&dep.name)
+                && rule
+                    .match_current_value
+                    .as_ref()
+                    .is_none_or(|v| v.matches(&dep.current))
+                && rule
+                    .match_current_version
+                    .as_ref()
+                    .is_none_or(|v| current.is_some_and(|c| v.matches(c)))
                 && rule.match_file_names.matches(&dep.file)
                 && rule.match_update_types.matches(kind)
             {
                 p.enabled = rule.enabled.unwrap_or(p.enabled);
+                p.ignore_unstable = rule.ignore_unstable.unwrap_or(p.ignore_unstable);
                 p.group = rule.group_name.as_deref().or(p.group);
                 p.minimum = rule.minimum_group_size.unwrap_or(p.minimum);
                 p.major = rule.separate_major_minor.unwrap_or(p.major);
@@ -170,7 +155,18 @@ pub fn plan_with_diagnostics(
     deps: &[Dependency],
     releases: &BTreeMap<String, Vec<String>>,
 ) -> Result<(Vec<Group>, Vec<String>), String> {
-    let cfg: Config = json5::from_str(config).map_err(|e| format!("invalid config: {e}"))?;
+    plan_layers(&[config], &BTreeMap::new(), deps, releases)
+}
+
+/// Apply layers from lowest to highest precedence, resolving only supplied snapshots
+/// and built-in presets. No arbitrary remote preset references are fetched.
+pub fn plan_layers(
+    layers: &[&str],
+    presets: &BTreeMap<String, String>,
+    deps: &[Dependency],
+    releases: &BTreeMap<String, Vec<String>>,
+) -> Result<(Vec<Group>, Vec<String>), String> {
+    let cfg = config::read(layers, presets)?;
     if cfg.enabled == Some(false) {
         return Ok((Vec::new(), Vec::new()));
     }
@@ -185,13 +181,25 @@ pub fn plan_with_diagnostics(
         {
             continue;
         }
-        let policies = KINDS.map(|kind| cfg.policy(dep, kind));
+        if cfg.ignore_deps.contains(&dep.name)
+            || cfg
+                .ignore_paths
+                .as_ref()
+                .is_some_and(|p| p.matches(&dep.file))
+            || cfg
+                .include_paths
+                .as_ref()
+                .is_some_and(|p| !p.matches(&dep.file))
+        {
+            continue;
+        }
+        let (prefix, raw) = split_version(&dep.current);
+        let current = Version::parse(raw);
+        let policies = KINDS.map(|kind| cfg.policy(dep, kind, current.as_ref().ok()));
         if !policies.iter().any(|p| p.enabled) {
             continue;
         }
         let lookup = format!("{}:{}", dep.datasource, dep.name);
-        let (prefix, raw) = split_version(&dep.current);
-        let current = Version::parse(raw);
         let versions = releases.get(&lookup);
         let (Ok(current), Some(versions)) = (&current, versions) else {
             let reason = if current.is_err() {
@@ -212,7 +220,9 @@ pub fn plan_with_diagnostics(
             let Ok(next) = Version::parse(raw.strip_prefix('v').unwrap_or(raw)) else {
                 continue;
             };
-            if !next.pre.is_empty() || !next.cmp_precedence(current).is_gt() {
+            if !next.cmp_precedence(current).is_gt()
+                || (dep.manager == "gomod" && next.major != current.major && next.major >= 2)
+            {
                 continue;
             }
             let index = if next.major != current.major {
@@ -223,7 +233,14 @@ pub fn plan_with_diagnostics(
                 2
             };
             let policy = &policies[index];
-            if !policy.enabled || policy.allowed.is_some_and(|r| !r.0.matches(&next)) {
+            if !policy.enabled
+                || policy.allowed.is_some_and(|r| !r.matches(&next))
+                || (policy.ignore_unstable
+                    && !next.pre.is_empty()
+                    && (current.pre.is_empty()
+                        || (next.major, next.minor, next.patch)
+                            != (current.major, current.minor, current.patch)))
+            {
                 continue;
             }
             let key = policy.key(dep, KINDS[index]);
