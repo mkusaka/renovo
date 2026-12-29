@@ -1,0 +1,133 @@
+{
+  "cases": [
+    {
+      "name": "locked-floor",
+      "section": "devDependencies",
+      "requirement": "^1.2.3",
+      "locked": "1.4.2",
+      "releases": [
+        "1.4.2"
+      ]
+    },
+    {
+      "name": "in-range",
+      "section": "devDependencies",
+      "requirement": "^1.2.3",
+      "locked": null,
+      "releases": [
+        "1.2.3",
+        "1.4.2"
+      ]
+    },
+    {
+      "name": "new-lock",
+      "section": "devDependencies",
+      "requirement": "^1.2.3",
+      "locked": "1.2.3",
+      "releases": [
+        "1.2.3",
+        "1.4.2"
+      ]
+    },
+    {
+      "name": "out-of-range",
+      "section": "dependencies",
+      "requirement": "^1.2.3",
+      "locked": null,
+      "releases": [
+        "1.2.3",
+        "2.3.7"
+      ]
+    },
+    {
+      "name": "zero-major",
+      "section": "devDependencies",
+      "requirement": "^0.4.1",
+      "locked": null,
+      "releases": [
+        "0.4.1",
+        "0.5.5"
+      ]
+    },
+    {
+      "name": "zero-minor",
+      "section": "devDependencies",
+      "requirement": "^0.0.1",
+      "locked": null,
+      "releases": [
+        "0.0.1",
+        "0.0.2"
+      ]
+    },
+    {
+      "name": "tilde",
+      "section": "dependencies",
+      "requirement": "~1.2.3",
+      "locked": null,
+      "releases": [
+        "1.2.3",
+        "1.2.4"
+      ]
+    },
+    {
+      "name": "tilde-out",
+      "section": "dependencies",
+      "requirement": "~1.2.3",
+      "locked": null,
+      "releases": [
+        "1.2.3",
+        "1.3.5"
+      ]
+    },
+    {
+      "name": "tilde-lock",
+      "section": "dependencies",
+      "requirement": "~1.2.3",
+      "locked": "1.2.3",
+      "releases": [
+        "1.2.3",
+        "1.2.4"
+      ]
+    },
+    {
+      "name": "exact",
+      "section": "dependencies",
+      "requirement": "1.2.3",
+      "locked": null,
+      "releases": [
+        "1.2.3",
+        "1.4.2"
+      ]
+    },
+    {
+      "name": "peer",
+      "section": "peerDependencies",
+      "requirement": "^1.2.3",
+      "locked": null,
+      "releases": [
+        "1.2.3",
+        "2.3.7"
+      ]
+    },
+    {
+      "name": "optional",
+      "section": "optionalDependencies",
+      "requirement": "^1.2.3",
+      "locked": null,
+      "releases": [
+        "1.2.3",
+        "1.2.4"
+      ]
+    },
+    {
+      "name": "tilde-zero",
+      "section": "devDependencies",
+      "requirement": "~0.0.1",
+      "locked": null,
+      "releases": [
+        "0.0.1",
+        "0.0.2"
+      ]
+    }
+  ]
+}

@@ -8,6 +8,8 @@ on:
       - 'scripts/verify_reference.sh'
       - 'fixtures/oracle/**'
       - "fixtures/schedules/**"
+      - "fixtures/dep-types/**"
+      - "fixtures/npm-ranges/**"
       - "scripts/coverage_gate.py"
       - 'fixtures/public-plan.json'
       - 'tests/**'
@@ -100,9 +102,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: bash verification/kani.sh single_permit_restoration
-      - run: bash verification/kani.sh held_pair_restoration
-      - run: bash verification/kani.sh held_triple_restoration
+      - name: Verify scheduler and permit accounting
+        run: >-
+          bash verification/kani.sh single_permit_restoration held_pair_restoration
+          held_triple_restoration held_admission refund_accounting
   coverage:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

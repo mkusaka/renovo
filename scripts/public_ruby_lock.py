@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""Replay one hash-pinned public Gemfile and Gemfile.lock as inert text.
+
+Only the reviewed snapshot grammar is recognized. Check all direct requirement
+identities, constraints and selected numeric versions independently of Renovo.
+This is neither a Ruby parser nor verification of transitive resolution,
+artifact checksums, installation or the availability of synthetic releases.
+The controlled patch changes only Gemfile. Never publish it as a lock update.
+"""
+import argparse
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+from compare import require
+from public_corpus import read_files
+
+INVENTORY = Path(__file__).resolve().parents[1] / "fixtures/public-corpus.json"
+PROJECT = "sentry-ruby-issue-repro"
+NAME = r"[a-zA-Z0-9_.-]+"
+NUM = r"(?:0|[1-9][0-9]{0,8})"
+TRIPLE = rf"{NUM}\.{NUM}\.{NUM}"
+BOUND = rf"(?:~>|>=|<) {NUM}(?:\.{NUM}){{0,2}}"
+OPTIONS = r"(?:require: false|(?:platforms|groups): \[:\w+(?:, :\w+)*\])"
+DECL = re.compile(
+    rf" *gem '(?P<name>{NAME})'(?:, '(?P<a>{BOUND})')?"
+    rf"(?:, '(?P<b>{BOUND})')?(?:, (?P<option>{OPTIONS}))? *"
+)
+
+
+def declarations(text):
+    all_deps, literals, restricted = {}, {}, set()
+    offset = 0
+    for line in text.splitlines(keepends=True):
+        code = line.partition("#")[0].rstrip()
+        if re.match(r"^\s*gem\b", code):
+            match = DECL.fullmatch(code)
+            require(match and match["name"] not in all_deps)
+            name = match["name"]
+            bounds = [match[key] for key in ("a", "b") if match[key]]
+            all_deps[name] = bounds
+            if not bounds and match["option"] == "platforms: [:mingw, :mswin, :x64_mingw, :jruby]":
+                restricted.add(name)
+            if (not match["option"] and len(bounds) == 1 and
+                    (bounds[0].startswith("~> ") or re.fullmatch(rf">= {TRIPLE}", bounds[0]))):
+                literals[name] = (bounds[0], offset + match.start("a"))
+        offset += len(line)
+    require(all_deps)
+    return all_deps, literals, restricted
+
+
+def satisfied(version, bound):
+    operator, raw = bound.split(" ")
+    parts = [int(n) for n in raw.split(".")]
+    base = tuple(parts + [0] * (3 - len(parts)))
+    if operator == "<":
+        return version < base
+    if operator == ">=":
+        return version >= base
+    require(operator == "~>")
+    count = max(1, len(parts) - 1)
+    return version >= base and version[:count] == base[:count]
+
+
+def evidence(files):
+    deps, literals, restricted = declarations(files["Gemfile"])
+    gems, platforms, direct, ruby, bundler = files["Gemfile.lock"].rstrip("\n").split("\n\n")
+    header = "GEM\n  remote: https://rubygems.org/\n  specs:\n"
+    require(gems.startswith(header))
+    require(re.fullmatch(r"PLATFORMS\n  [a-zA-Z0-9_.-]+", platforms))
+    require(re.fullmatch(rf"RUBY VERSION\n   ruby {TRIPLE}p[0-9]+", ruby))
+    require(re.fullmatch(rf"BUNDLED WITH\n   {TRIPLE}", bundler))
+    specs, edges = {}, []
+    for line in gems[len(header):].splitlines():
+        match = re.fullmatch(rf"    ({NAME}) \(({TRIPLE})(-[a-zA-Z0-9_.-]+)?\)", line)
+        if match:
+            require(match[1] not in specs and (not match[3] or match[1] not in deps))
+            specs[match[1]] = match[2]
+        else:
+            edge = re.fullmatch(rf"      ({NAME})(?: \([^()]+\))?", line)
+            require(edge and specs)
+            edges.append(edge[1])
+    require(all(edge in specs or edge == "bundler" for edge in edges))
+    require(direct.startswith("DEPENDENCIES\n"))
+    pinned = {}
+    for line in direct.splitlines()[1:]:
+        match = re.fullmatch(rf"  ({NAME})(?: \(({BOUND}(?:, {BOUND})?)\))?", line)
+        require(match and match[1] not in pinned)
+        pinned[match[1]] = match[2].split(", ") if match[2] else []
+    require(pinned == deps)
+    missing = deps.keys() - specs.keys()
+    if missing:
+        require(missing <= restricted and platforms == "PLATFORMS\n  x86_64-darwin-19")
+    for name, bounds in deps.items():
+        if name in missing:
+            continue
+        selected = tuple(map(int, specs[name].split(".")))
+        require(all(satisfied(selected, bound) for bound in bounds))
+    counts = dict(direct=len(deps), platform_without_spec=len(missing), specs=len(specs), edges=len(edges),
+                  unversioned=sum(not b for b in deps.values()), literals=len(literals))
+    return counts, {name: (bound, offset, specs[name]) for name, (bound, offset) in literals.items()}
+
+
+def control(text, literals):
+    releases, expected, bumps = {}, {}, []
+    for name, (value, start, locked) in literals.items():
+        operator, raw = value.split()
+        numbers = list(map(int, raw.split(".")))
+        versions = [locked]
+        if operator == ">=":
+            bumps.append(name)
+            replacement = f">= {locked}"
+        else:
+            # Advance beyond the entire permitted minor or major line.
+            index = 1 if len(numbers) == 3 else 0
+            numbers[index] += 1
+            numbers[index + 1:] = [0] * (len(numbers) - index - 1)
+            replacement = "~> " + ".".join(map(str, numbers))
+            versions.append(".".join(map(str, numbers + [0] * (3 - len(numbers)))))
+        releases["rubygems:" + name] = versions
+        if replacement != value:
+            expected[name] = replacement
+    for name, (old, offset, _) in sorted(literals.items(), key=lambda row: -row[1][1]):
+        require(text[offset:offset + len(old)] == old)
+        text = text[:offset] + expected.get(name, old) + text[offset + len(old):]
+    config = {"groupName": "ruby-trial", "separateMajorMinor": False}
+    if bumps:
+        config["packageRules"] = [{"matchPackageNames": bumps, "rangeStrategy": "bump"}]
+    return config, releases, expected, text
+
+
+def trial(binary, files, literals):
+    snapshot = {
+        "files": files, "config": "{}",
+        "releases": {"rubygems:" + name: [item[2]] for name, item in literals.items()},
+    }
+    with tempfile.TemporaryDirectory() as work:
+        def run(*args):
+            proc = subprocess.run([binary, *args], input=json.dumps(snapshot).encode(),
+                                  cwd=work, env={}, timeout=30, capture_output=True, check=True)
+            require(not proc.stderr)
+            return json.loads(proc.stdout)
+
+        extracted = run("extract")
+        require(len(extracted) == len(literals))
+        for dep in extracted:
+            require(dep == dict(manager="bundler", datasource="rubygems", file="Gemfile",
+                                name=dep["name"], current=literals[dep["name"]][0]))
+        require({dep["name"] for dep in extracted} == literals.keys())
+        locked = run("plan")
+        require(locked["dependencies"] == len(literals) and not locked["warnings"] and not locked["groups"])
+
+        config, releases, expected, text = control(files["Gemfile"], literals)
+        snapshot.update(config=json.dumps(config), releases=releases)
+        report = run("plan")
+        require(report["dependencies"] == len(literals) and not report["warnings"])
+        group, = report["groups"]
+        job, = group["jobs"]
+        require(group["name"] == "ruby-trial" and job["workspace"] == "." and job["manager"] == "bundler")
+        require(len(job["updates"]) == len(expected) and all(u["dep"] in extracted for u in job["updates"]))
+        require({u["dep"]["name"]: u["next"] for u in job["updates"]} == expected)
+        require(run("patch", group["name"]) == {"Gemfile": text})
+        snapshot["files"] = {**files, "Gemfile": text}
+        again = run("plan")
+        require(again["dependencies"] == len(literals) and not again["warnings"] and not again["groups"])
+        return dict(locked_groups=0, controlled_groups=1, edits=len(expected), followup_groups=0)
+
+
+def replay(root, binary):
+    directory = root / PROJECT
+    names = ("Gemfile", "Gemfile.lock")
+    require(not directory.is_symlink() and all((directory / name).is_file()
+            and not (directory / name).is_symlink() for name in names))
+    inventory = json.loads(INVENTORY.read_bytes())[PROJECT]["files"]
+    files = read_files(directory, {name: inventory[name] for name in names})
+    counts, literals = evidence(files)
+    require(counts == dict(direct=21, platform_without_spec=1, specs=89, edges=122, unversioned=9, literals=9))
+    results = trial(binary.resolve(strict=True), files, literals)
+    require(results["edits"] == 9)
+    return {**counts, **results}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--binary", required=True, type=Path)
+    args = parser.parse_args()
+    try:
+        print(json.dumps(replay(args.root, args.binary), sort_keys=True))
+    except (KeyError, OSError, TypeError, ValueError, RuntimeError, subprocess.SubprocessError):
+        sys.exit("Ruby lock evidence verification failed")
+
+
+if __name__ == "__main__":
+    main()

@@ -167,44 +167,115 @@ struct FormulaInput<'a> {
     archive_base64: &'a str,
 }
 
+const MAX_ARCHIVE: usize = crate::lockfile::homebrew::platforms::MAX_ARCHIVE;
+pub const PLATFORM_INPUT_LIMIT: usize = 44 * 1024 * 1024;
+const INVALID_FORMULA: &str = "invalid Homebrew transaction";
+
+fn valid_formula_target(name: &str, base: &str) -> bool {
+    matches!(base.len(), 40 | 64)
+        && base
+            .bytes()
+            .all(|v| v.is_ascii_digit() || matches!(v, b'a'..=b'f'))
+        && !base.bytes().all(|v| v == b'0')
+        && !name.trim().is_empty()
+}
+
+fn formula_source_matches(source: &str, sha: &str) -> bool {
+    use sha2::{Digest, Sha256};
+    source.len() <= 16 * 1024 && format!("{:x}", Sha256::digest(source.as_bytes())) == sha
+}
+
+fn formula_archive(encoded: &str) -> Result<zeroize::Zeroizing<Vec<u8>>, &'static str> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    if encoded.len() > MAX_ARCHIVE.div_ceil(3) * 4 {
+        return Err(INVALID_FORMULA);
+    }
+    let raw = zeroize::Zeroizing::new(STANDARD.decode(encoded).map_err(|_| INVALID_FORMULA)?);
+    if raw.len() > MAX_ARCHIVE {
+        return Err(INVALID_FORMULA);
+    }
+    Ok(raw)
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PlatformInput<'a> {
+    revision: &'a str,
+    group: FormulaGroup,
+    source: String,
+    manifest_sha256: &'a str,
+    #[serde(borrow)]
+    approvals: [crate::lockfile::homebrew::Approval<'a>; 4],
+    #[serde(borrow)]
+    archive_base64: [&'a str; 4],
+}
+
+/// Check the four platform archives together before creating a local ref.
+/// Only a trusted controller may supply this envelope.
+pub fn homebrew_platforms(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    write_branch: bool,
+) -> Result<serde_json::Value, &'static str> {
+    if input.len() > PLATFORM_INPUT_LIMIT || !valid_formula_target(name, base) {
+        return Err(INVALID_FORMULA);
+    }
+    let req: PlatformInput<'_> = serde_json::from_slice(input).map_err(|_| INVALID_FORMULA)?;
+    if req.group.name != name
+        || req.revision != base
+        || !formula_source_matches(&req.source, req.manifest_sha256)
+    {
+        return Err(INVALID_FORMULA);
+    }
+    let update = &req.group.updates[0];
+    let replacement = {
+        let [a, b, c, d] = req.archive_base64;
+        let archives = [
+            formula_archive(a)?,
+            formula_archive(b)?,
+            formula_archive(c)?,
+            formula_archive(d)?,
+        ];
+        crate::lockfile::homebrew::platforms::edit(
+            &req.source,
+            update,
+            &req.approvals,
+            archives.each_ref().map(|archive| archive.as_slice()),
+        )
+        .map_err(|_| INVALID_FORMULA)?
+    };
+    let path = &update.dep.file;
+    let patch = VerifiedPatch {
+        revision: base.to_owned(),
+        files: Files::from([(path.clone(), replacement)]),
+    };
+    if !write_branch {
+        return serde_json::to_value(patch.files).map_err(|_| INVALID_FORMULA);
+    }
+    let originals = Files::from([(path.clone(), req.source)]);
+    let created =
+        crate::git::create_branch(&patch, &originals).map_err(|_| "Homebrew publication failed")?;
+    serde_json::to_value(created).map_err(|_| INVALID_FORMULA)
+}
+
 fn check_homebrew(
     input: &[u8],
     name: &str,
     base: &str,
 ) -> Result<(VerifiedPatch, Files), &'static str> {
-    use base64::{Engine, engine::general_purpose::STANDARD};
-    use sha2::{Digest, Sha256};
-    use zeroize::Zeroizing;
-
-    const INVALID: &str = "invalid Homebrew transaction";
-    const MAX_ARCHIVE: usize = 8 * 1024 * 1024;
-    if input.len() > 16 * 1024 * 1024
-        || !matches!(base.len(), 40 | 64)
-        || !base
-            .bytes()
-            .all(|v| v.is_ascii_digit() || matches!(v, b'a'..=b'f'))
-        || base.bytes().all(|v| v == b'0')
-        || name.trim().is_empty()
-    {
+    const INVALID: &str = INVALID_FORMULA;
+    if input.len() > 16 * 1024 * 1024 || !valid_formula_target(name, base) {
         return Err(INVALID);
     }
     let request: FormulaInput<'_> = serde_json::from_slice(input).map_err(|_| INVALID)?;
     if request.group.name != name
         || request.revision != base
-        || request.source.len() > 16 * 1024
-        || request.archive_base64.len() > MAX_ARCHIVE.div_ceil(3) * 4
-        || format!("{:x}", Sha256::digest(request.source.as_bytes())) != request.manifest_sha256
+        || !formula_source_matches(&request.source, request.manifest_sha256)
     {
         return Err(INVALID);
     }
-    let archive = Zeroizing::new(
-        STANDARD
-            .decode(request.archive_base64)
-            .map_err(|_| INVALID)?,
-    );
-    if archive.len() > MAX_ARCHIVE {
-        return Err(INVALID);
-    }
+    let archive = formula_archive(request.archive_base64)?;
     let replacement = crate::lockfile::homebrew::edit(
         &request.source,
         &request.group.updates[0],

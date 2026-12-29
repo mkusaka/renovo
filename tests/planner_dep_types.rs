@@ -118,3 +118,64 @@ fn resolve_each_manifest_separately_and_skip_unrelated_rules() -> Result<(), Str
     assert_eq!(run(scoped, &docker, &files)?.len(), 1);
     Ok(())
 }
+
+#[test]
+fn npm_auto_preserves_compatible_floors_and_uses_original_sections() -> Result<(), String> {
+    let source = r#"{
+        "dependencies":{"library":"^1.0.0","runtime":"1.0.0"},
+        "devDependencies":{"test-alias":"npm:test-kit@~1.0.0"}
+    }"#;
+    let deps = providers::extract("package.json", source)?;
+    let files = BTreeMap::from([("package.json".to_string(), source.to_string())]);
+    let auto = "{rangeStrategy:'auto'}";
+    assert!(plan(auto, &deps, &BTreeMap::new()).is_err());
+    assert!(run(auto, &deps, &BTreeMap::new()).is_err());
+    let groups = run(auto, &deps, &files)?;
+    let updates: BTreeMap<_, _> = groups
+        .iter()
+        .flat_map(|g| g.updates.iter())
+        .map(|u| (u.dep.name.as_str(), u.next.as_str()))
+        .collect();
+    assert_eq!(
+        updates,
+        BTreeMap::from([("runtime", "1.1.0"), ("test-kit", "~1.1.0")])
+    );
+    // Omitting the strategy retains the pre-existing minimum bump behavior.
+    assert_eq!(run("{}", &deps, &files)?.len(), 3);
+    Ok(())
+}
+
+#[test]
+fn npm_auto_refuses_peer_widening_and_ambiguous_or_unrelated_inputs() -> Result<(), String> {
+    let auto = "{rangeStrategy:'auto'}";
+    for (path, body) in [
+        (
+            "package.json",
+            r#"{"peerDependencies":{"widget":"^1.0.0"}}"#,
+        ),
+        (
+            "package.json",
+            r#"{"dependencies":{"widget":"^1.0.0"},"devDependencies":{"widget":"^1.0.0"}}"#,
+        ),
+        (
+            "package.json",
+            r#"{"dependencies":{"alias":"npm:widget@^1.0.0","widget":"^1.0.0"}}"#,
+        ),
+        ("package.json", r#"{"catalog":{"widget":"^1.0.0"}}"#),
+        ("Dockerfile", "FROM widget:1.0.0\n"),
+    ] {
+        let deps = providers::extract(path, body)?;
+        assert!(!deps.is_empty());
+        let files = BTreeMap::from([(path.to_string(), body.to_string())]);
+        assert!(run(auto, &deps, &files).is_err());
+    }
+    let body = r#"{"peerDependencies":{"peer":"^1.0.0"},"dependencies":{"widget":"^1.0.0"}}"#;
+    let deps = providers::extract("package.json", body)?;
+    let files = BTreeMap::from([("package.json".into(), body.into())]);
+    let config = "{rangeStrategy:'auto',packageRules:[{matchDepTypes:['peerDependencies'],rangeStrategy:'bump'}]}";
+    let groups = run(config, &deps, &files)?;
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].updates[0].dep.name, "peer");
+    assert_eq!(groups[0].updates[0].next, "^1.1.0");
+    Ok(())
+}

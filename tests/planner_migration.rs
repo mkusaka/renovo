@@ -171,3 +171,105 @@ fn committed_check_rejects_partial_bundles_without_writes_or_disclosure() -> Res
     assert_eq!(index, fs::read(dir.join(".git/index"))?);
     Ok(())
 }
+
+#[test]
+fn inspect_config_reads_raw_json5_and_returns_only_counts() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    for (input, counts) in [
+        (
+            r#"{
+                // secret-comment
+                minimumReleaseAge:'7days',
+                packageRules:[{matchDepTypes:'devDependencies',groupName:'secret-label'}],
+            }"#,
+            [0, 0, 0, 0],
+        ),
+        (
+            r#"{
+                extends:['group:allNonMajor','config:best-practices','local:secret-name'],
+                'secret-option':'secret-value',
+                packageRules:[
+                    {matchManagers:['npm'],automerge:true},
+                    {extends:['local:secret-rule'],automerge:true,privateFlag:'secret-flag'},
+                ],
+            }"#,
+            [1, 3, 3, 0],
+        ),
+        ("{description:'secret-value',", [0, 0, 0, 1]),
+        ("{enabled:true,enabled:false}", [0, 0, 0, 1]),
+        ("{schedule:'secret-expression'}", [0, 0, 0, 1]),
+    ] {
+        let result = cli(dir.path(), &["inspect-config"], input.as_bytes())?;
+        assert!(result.status.success() && result.stderr.is_empty());
+        let [root, rules, presets, malformed] = counts;
+        let report: Value = serde_json::from_slice(&result.stdout)?;
+        assert_eq!(
+            report,
+            json!({
+                "unsupported_root_keys":root,
+                "unsupported_rule_keys":rules,
+                "unresolved_extends":presets,
+                "malformed_config":malformed
+            })
+        );
+        assert!(!std::str::from_utf8(&result.stdout)?.contains("secret"));
+    }
+    let result = cli(dir.path(), &["inspect-config"], b"secret-marker\xff")?;
+    assert!(!result.status.success() && result.stdout.is_empty());
+    assert_eq!(result.stderr, b"renovo: invalid configuration\n");
+    assert!(fs::read_dir(dir.path())?.next().is_none());
+    Ok(())
+}
+
+#[test]
+fn npm_plan_groups_runtime_and_development_at_the_age_cutoff() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let body = json!({
+        "dependencies":{"runtime-a":"1.0.0","runtime-b":"1.0.0"},
+        "devDependencies":{"tool-a":"1.0.0","tool-b":"1.0.0"}
+    });
+    let mut input = json!({
+        "files":{"package.json":body.to_string()},
+        "config":r#"{
+            minimumReleaseAge:'7days',
+            packageRules:[
+                {matchManagers:['npm'],matchDepTypes:['dependencies'],groupName:'runtime'},
+                {matchManagers:['npm'],matchDepTypes:['devDependencies'],groupName:'development'},
+            ],
+        }"#,
+        "releases":{},
+        "time":{"now":604900,"published":{}}
+    });
+    for package in ["runtime-a", "runtime-b", "tool-a", "tool-b"] {
+        let key = format!("npm:{package}");
+        input["releases"][&key] = json!(["1.1.0", "1.2.0"]);
+        input["time"]["published"][&key] = json!({"1.1.0":100,"1.2.0":101});
+    }
+    let result = cli(dir.path(), &["plan"], &serde_json::to_vec(&input)?)?;
+    assert!(result.status.success() && result.stderr.is_empty());
+    let report: Value = serde_json::from_slice(&result.stdout)?;
+    assert_eq!(report["warnings"], json!([]));
+    assert_eq!(report["dependencies"], 4);
+    let groups = report["groups"].as_array().ok_or("missing groups")?;
+    assert_eq!(groups.len(), 2);
+    for (group, label, names) in [
+        (&groups[0], "development", ["tool-a", "tool-b"]),
+        (&groups[1], "runtime", ["runtime-a", "runtime-b"]),
+    ] {
+        assert_eq!(group["name"], label);
+        let jobs = group["jobs"].as_array().ok_or("missing jobs")?;
+        assert_eq!(jobs.len(), 1);
+        assert_eq!(jobs[0]["manager"], "npm");
+        let updates = jobs[0]["updates"].as_array().ok_or("missing updates")?;
+        assert_eq!(updates.len(), 2);
+        for (update, name) in updates.iter().zip(names) {
+            assert_eq!(update["dep"]["name"], name);
+            assert_eq!(update["next"], "1.1.0");
+        }
+    }
+    input["time"] = Value::Null;
+    let missing = cli(dir.path(), &["plan"], &serde_json::to_vec(&input)?)?;
+    assert!(!missing.status.success() && missing.stdout.is_empty());
+    assert_eq!(missing.stderr, b"renovo: invalid or unsupported config\n");
+    Ok(())
+}

@@ -161,6 +161,21 @@ or `bundler_lockfile_uses_installed_gem`. Both generate a new lock with no
 prior file. The checks cover the edited dependency version in the generated
 artifact. They do not establish registry provenance or publication eligibility.
 
+For a concurrent pair using just the preloaded npm and Bundler images, run
+
+```sh
+cargo test --locked --test artifact scoped_npm_and_bundler_workers_overlap_then_disappear -- --ignored --exact --test-threads=1
+```
+
+Both workers create the same exclusive directory on their own writable
+tmpfs. Each runs its actual package manager offline on a fixed synthetic
+manifest, verifies the resulting lock and checks for the other worker's
+files for 15 seconds. The supervisor requires two distinct running container
+IDs in one ledger observation and confirms both entries are absent after
+exit. This status-only probe embeds the synthetic inputs in trusted shell
+commands. The separate artifact tests exercise the stdin bridge. No
+repository data or registry credentials belong in these commands.
+
 ## Runtime cleanup probe and limits
 
 On a dedicated Linux CI account with GNU timeout, rootless Podman and the

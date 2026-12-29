@@ -67,3 +67,77 @@ Run `python3 -B scripts/public_go_sums.py "$SNAPSHOTS"` for separate checksum
 row inspection. The snapshots contain 622 rows, with 41 requirements covered
 by both package and module rows and one by a module row alone. This does not
 authenticate the archives.
+
+## Conditional rollback
+
+Use `python3 -B scripts/public_branches.py "$SNAPSHOTS" --binary target/release/renovo`.
+Each trial creates a private Git repository without templates or remotes,
+compares the generated commit with its expected parent and exact patch,
+and resubmits the request to check idempotence. A rollback using a stale
+object ID must fail before a conditional delete of the observed tip. The
+original branch, index and working files must remain unchanged. All 82
+first-expansion groups passed. This checks manifest changes only.
+
+## Historical changes
+
+Stage each project's `go.mod` at the indicated commit as
+`PROJECT-after/go.mod` and its first parent as `PROJECT-before/go.mod`.
+Use `python3 -B scripts/public_history.py "$SNAPSHOTS" --binary target/release/renovo`.
+The two controls use independent SHA-256 checks on both versions. The expected
+files are never passed to the planner before its first edit.
+
+- [trending](https://github.com/mkusaka/trending/commit/3005ffda82593e5b8fdf1085b6ff8b1b82445d4d)
+- [tftidy](https://github.com/mkusaka/tftidy/commit/ce52e6699e9d89109a2c9436b5e6f92bb3a20436)
+
+Both complete files matched byte for byte. A second plan returned no groups
+or warnings. The catalog included only the recorded module requirements
+and the two toolchain releases. These two updates do not exercise module
+replacement or dependency resolution.
+
+## Lock evidence and policy differences
+
+The second expansion recognizes two more explicit Ruby lower bounds. Default
+Ruby planning now preserves satisfied constraints instead of moving their
+floors. The same control inputs yield 91 dependencies and 80 independently
+checked group patches across nine projects. Of 21 Ruby declarations, 12
+are still outside the editor. Unversioned, complex and option-bearing lines
+must not be inferred from the lockfile.
+
+Run these commands after the hash check using the same private staging tree.
+For the Homebrew replay, stage the unmodified `Formula/gtok.rb` bytes from
+each revision of [mkusaka/homebrew-tap](https://github.com/mkusaka/homebrew-tap)
+under its own directory. The replay checks both file digests before comparison.
+
+| Revision | File in the staging tree |
+| --- | --- |
+| `0c34dc5a4eb2df359cc3edb147612edffe74cd8f` | `$SNAPSHOTS/gtok-before/Formula/gtok.rb` |
+| `ee9ebaa4a5c180edf2201ddbce1a3f421bcdeffb` | `$SNAPSHOTS/gtok-after/Formula/gtok.rb` |
+
+```sh
+python3 -B scripts/public_cargo_locks.py "$SNAPSHOTS" --binary target/release/renovo
+python3 -B scripts/public_npm_locks.py "$SNAPSHOTS" --binary target/release/renovo
+python3 -B scripts/public_ruby_lock.py "$SNAPSHOTS" --binary target/release/renovo
+python3 -B scripts/homebrew_replay.py "$SNAPSHOTS" --binary target/release/renovo
+python3 -B scripts/public_performance.py "$SNAPSHOTS" --binary target/release/renovo --runs 5 --max-rss-kib 65536 --max-median-ms 2000
+```
+
+- The three JavaScript projects supply 31 direct npm selectors and one
+  package manager. Four wildcard peers have a matching development declaration.
+  With only locked versions available, the default strategy raised three
+  compatible caret floors on pi-speed-mode. Explicit `replace` proposed no edits.
+  The replay also checks that explicit npm `auto` agrees with `replace`
+  for these already-satisfied exact and caret declarations. A proposed
+  update, missing declaration or planner warning fails this check. Wildcard
+  peers remain outside the update set. Active peer widening is unsupported.
+  The controller does not resolve a new lockfile during this test. Lock-only
+  changes and publishing remain on hold.
+- The Ruby lock contains 89 specs. The locked-only plan proposed no edits.
+  A separate trial exercised nine edits under explicit rules and checked
+  that a second plan was empty.
+- The [tap update](https://github.com/mkusaka/homebrew-tap/commit/ee9ebaa4a5c180edf2201ddbce1a3f421bcdeffb)
+  changed four URLs, four digests and a version. The historical check
+  compares text only. It provides no evidence for the archive contents.
+- The Linux timing probe runs an untimed extraction and measures the
+  complete planner child using the same control inputs as the replay.
+  It checks output stability. Process high-water marks can include startup
+  overhead and do not measure the sandbox, broker or resolver.

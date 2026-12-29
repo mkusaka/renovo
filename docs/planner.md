@@ -12,6 +12,25 @@ Later matching rules override individual fields. Top-level `enabled: false`
 skips the repository. A manager or file filter excludes a dependency before a
 release lookup, so ignored inputs do not create spurious missing-release warnings.
 
+## Inspect a configuration
+
+Run `renovo inspect-config < renovate.json5` with one raw UTF-8 JSON5 document.
+The command reports four counts. It never prints option names, values, preset
+names or parser messages from the document.
+
+| Field | Meaning |
+| --- | --- |
+| `unsupported_root_keys` | Unknown top-level fields |
+| `unsupported_rule_keys` | Unknown fields counted separately in each package rule |
+| `unresolved_extends` | Direct preset references unavailable in their scope using built-ins alone |
+| `malformed_config` | 1 for invalid JSON5, duplicate keys, exceeded configuration limits or invalid retained settings, otherwise 0 |
+
+Successful inspection returns a report even for malformed JSON5. Check all
+four counters before proceeding. Invalid UTF-8 fails with a generic diagnostic.
+Inspection does not migrate the input, load manifests or verify that required
+source URLs, timestamps or dependency types are available. Run `plan` with
+the actual snapshot to validate those inputs.
+
 ## Merge behavior
 
 The shape tests exercise the supported fields of the pinned Renovate
@@ -89,6 +108,14 @@ Library callers supply the original file map to `plan_with_files`. The
 existing `plan_with_sources` API has no manifest context and rejects a rule
 that needs a dependency type. Tests use glob, exclusion and regular expression
 decisions captured from the pinned Renovate `applyPackageRules`.
+
+Run `python3 -B scripts/dep_types_oracle.py --binary target/release/renovo`
+to compare ten declarations in two npm manifests with the
+[pinned grouping reference](../fixtures/dep-types/npm.reference.json).
+Both orders of the rules retain the two package manager updates and exclude
+the two peer updates. A development selector after the wildcard moves two
+updates to their own group. Swapping those rules returns both to the runtime
+group. Alias comparisons use the resolved package name and original file.
 
 ## Limits
 
@@ -669,6 +696,20 @@ retain the existing planner behavior.
 
 ## Explicit manifest range strategies
 
+For npm manifests, `rangeStrategy: "auto"` preserves a compatible caret
+or tilde floor. For example, `^1.2.3` stays unchanged when the only available
+release is 1.4.2. A new major 2.3.7 produces `^2.0.0`. Use stable three-part
+requirements with an optional `^` or `~` prefix. Explicit auto requires the
+original unambiguous npm manifest and refuses peer dependencies because
+the upstream `widen` operation would write a union of ranges. Choose an
+explicit strategy for peers or exclude them with a scoped package rule.
+
+The pinned Renovate npm manager chooses `update-lockfile` for these ordinary
+requirements when the strategy is omitted or set to `auto`. Renovo's explicit
+auto covers the manifest change only. It does not produce separate lockfile-only
+proposals or infer the locked version. Omitting the option retains Renovo's
+previous behavior, which can raise compatible range floors.
+
 Use `rangeStrategy` in the root config or in an ordered package rule. The
 `:preserveSemverRanges` preset adds a wildcard rule with `replace`. Scope
 rules by manager in mixed repositories. An active unsupported manager,
@@ -695,7 +736,17 @@ Bare one- and two-part Cargo requirements also support `replace`. A short
 Cargo `bump` would require the editor to expand precision and is rejected.
 Only canonical, stable release labels participate. Age and version filters
 use the selected release, even when the written lower bound differs.
-Omitting the option keeps the existing planner behavior.
+
+The [npm range capture](../fixtures/npm-ranges/selection.reference.json)
+uses the pinned npm extractor, range resolver, current-version resolver,
+release filters, buckets and update generator. It records four modes for
+13 synthetic inputs. Run `python3 -B scripts/npm_ranges_oracle.py --binary target/release/renovo`
+to replay 12 explicit auto manifest decisions, the peer refusal and all 13
+replace decisions. Two upstream auto decisions change only the lockfile.
+The optional `--mode default --mode bump` comparison reports differences
+and exits nonzero when they exist. In the one-release caret case, Renovate
+uses the only known satisfying release as the current version even for
+`bump`, while Renovo compares against the declared minimum.
 
 A local cross-check used 126 single-release plans against the pinned
 `getNewValue` API. Each supported requirement was tested with a patch, minor

@@ -269,9 +269,20 @@ their own process boundary.
 
 For an opt-in TLS replay run `python3 -I scripts/paired_tls.py target/debug/renovo`
 on a Linux machine meeting the script's prerequisites. The loopback registry
-checks exact request counts and synthetic authorization values. Temporary
+checks exact request counts and synthetic authorization values. Three
+concurrent npm, Dockerfile and Bundler jobs use the same repository, workspace
+and package name. Each endpoint requires its own random marker and returns
+a distinct registry response. All six cross-manager replays must fail before
+HTTP. Three additional authenticated requests wait for the supervisor's
+grant socket to close. Each must disconnect within three seconds and return
+no worker payload. These checks cover bearer metadata reads, not Docker
+authentication challenges, package downloads or installation. Temporary
 trust is visible only in the test mount namespace. This uses the host
 loopback network and does not measure egress policy.
+
+A local Linux replay ran six suites, two at a time on one logical CPU.
+All 150 invocations passed, including 36 cross-manager denials and 18
+in-flight cancellations. This measures fixture reliability under contention.
 
 To exercise public planning locally run
 `python3 -I scripts/public_plan_tls.py target/debug/renovo`. Inside a

@@ -145,7 +145,7 @@ fn validate_replacement(key: &str, value: &Value) -> Result<(), String> {
                     .as_array()
                     .is_some_and(|v| v.iter().all(Value::is_string))
         }
-        "rangeStrategy" => matches!(value.as_str(), Some("replace" | "bump")),
+        "rangeStrategy" => matches!(value.as_str(), Some("auto" | "replace" | "bump")),
         "matchCurrentVersion" | "matchCurrentValue" | "versioning" => value.is_string(),
         "enabled"
         | "separateMajorMinor"

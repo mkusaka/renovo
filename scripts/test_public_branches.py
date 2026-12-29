@@ -1,0 +1,129 @@
+"""Exercise branch rehearsal against real disposable Git refs and an offline CLI double."""
+import contextlib
+import io
+import json
+from pathlib import Path
+import subprocess
+import unittest
+from unittest.mock import patch
+
+import public_branches as branches
+
+RUN = subprocess.run
+CLI = "offline-renovo"
+FILES = {"package.json": '{"dependencies":{"demo":"1.2.3"}}\n',
+         "renovate.json5": "unused configuration"}
+UPDATED = FILES["package.json"].replace("1.2.3", "1.2.4")
+
+
+class PublicBranches(unittest.TestCase):
+    def setUp(self):
+        self.mode = "normal"
+        self.calls = []
+        self.deletions = []
+        self.tip = None
+        self.workdir = None
+        self.runner = patch.object(branches.subprocess, "run", side_effect=self.dispatch)
+        self.runner.start()
+        self.addCleanup(self.runner.stop)
+
+    def dispatch(self, argv, **options):
+        root = options["cwd"]
+        self.workdir = root
+        if argv[0] == "git":
+            self.assertNotIn(argv[1], ("fetch", "clone", "push", "pull"))
+            result = RUN(argv, **options)
+            if argv[1:3] == ("update-ref", "-d"):
+                self.deletions.append((argv[3], argv[4], result.returncode))
+                if self.mode == "stale-delete-accepted":
+                    return subprocess.CompletedProcess(argv, 0, b"")
+            return result
+
+        self.assertEqual(argv[0], CLI)
+        self.assertNotIn("renovate.json5", json.loads(options["input"])["files"])
+        command = argv[1]
+        self.calls.append(command)
+        if command == "extract":
+            response = [{"name": "demo", "datasource": "npm", "manager": "npm", "current": "1.2.3"}]
+        elif command == "plan":
+            self.assertEqual(json.loads(options["input"])["releases"], {"npm:demo": ["1.2.3", "1.2.4"]})
+            response = {"warnings": ["held"] if self.mode == "warning" else [],
+                        "groups": [] if self.mode == "idle" else [{"name": "demo"}]}
+        elif command == "patch":
+            if self.mode == "patch-failure":
+                return subprocess.CompletedProcess(argv, 1, b"")
+            response = {"package.json": "unexpected" if self.mode == "wrong-patch" else UPDATED}
+        else:
+            self.assertEqual(argv[1:3], ("branch", "demo"))
+            base = argv[3]
+            self.assertEqual(base, json.loads(options["input"])["revision"])
+            created = self.tip is None
+            if created:
+                self.base = base
+                self.tip = self.create_ref(root, options["env"], base)
+            if self.mode == "checkout-mutated":
+                (root / "package.json").write_text(UPDATED)
+            response = {"created": created or self.mode == "second-creation",
+                        "commit": base if self.mode == "replay-drift" and not created else self.tip,
+                        "branch": "renovo/demo"}
+        return subprocess.CompletedProcess(argv, 0, json.dumps(response).encode())
+
+    @staticmethod
+    def create_ref(root, env, base):
+        def git(*args, data=""):
+            result = RUN(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                          *args], cwd=root, env=env, capture_output=True, check=True, timeout=10,
+                         input=data.encode())
+            return result.stdout.decode().strip()
+
+        blob = git("hash-object", "-w", "--stdin", data=UPDATED)
+        tree = git("mktree", data=f"100644 blob {blob}\tpackage.json\n")
+        tip = git("commit-tree", tree, "-p", base, "-m", "Fixture")
+        git("update-ref", "refs/heads/renovo/demo", tip)
+        return tip
+
+    def test_replay_then_compare_and_delete_rollback(self):
+        self.assertEqual(branches.trial(CLI, FILES), 1)
+        self.assertEqual(self.calls, ["extract", "plan", "patch", "branch", "branch"])
+        stale, actual = self.deletions
+        self.assertEqual(stale[:2], ("refs/heads/renovo/demo", self.base))
+        self.assertGreater(stale[2], 0)
+        self.assertEqual(actual, ("refs/heads/renovo/demo", self.tip, 0))
+        self.assertFalse(self.workdir.exists())
+
+    def test_no_groups_do_not_publish_or_delete(self):
+        self.mode = "idle"
+        self.assertEqual(branches.trial(CLI, FILES), 0)
+        self.assertEqual(self.calls, ["extract", "plan"])
+        self.assertFalse(self.deletions)
+
+    def test_failure_discards_the_entire_disposable_repository(self):
+        for mode in ("warning", "patch-failure", "second-creation", "replay-drift", "wrong-patch",
+                     "stale-delete-accepted", "checkout-mutated"):
+            with self.subTest(mode=mode):
+                self.mode, self.tip = mode, None
+                self.calls.clear()
+                with self.assertRaises(ValueError):
+                    branches.trial(CLI, FILES)
+                self.assertFalse(self.workdir.exists())
+                if mode in ("warning", "patch-failure"):
+                    self.assertNotIn("branch", self.calls)
+
+    def test_unsafe_paths_are_held_before_any_cli_call(self):
+        for key in ("../other", ".git/config", "nested/.git/hooks/sample"):
+            with self.assertRaises(ValueError):
+                branches.trial(CLI, {key: "synthetic"})
+        self.assertFalse(self.calls)
+
+    def test_report_continues_after_failures_without_paths_or_diagnostics(self):
+        cases = {name: {"files": {}, "expected": {"patched": 1}}
+                 for name in ("failed", "drift", "ok")}
+        output = io.StringIO()
+        with patch("sys.argv", ["public_branches.py", "private-root", "--binary", __file__]), \
+                patch.object(Path, "read_bytes", return_value=json.dumps(cases).encode()), \
+                patch.object(branches, "read_files", return_value={}), \
+                patch.object(branches, "trial", side_effect=[OSError("private-detail"), 2, 1]), \
+                contextlib.redirect_stdout(output):
+            self.assertEqual(branches.main(), 1)
+        self.assertEqual(output.getvalue().splitlines(),
+                         ["failed rehearsal failed", "drift rehearsal failed", "ok 1"])

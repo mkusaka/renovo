@@ -412,3 +412,141 @@ fn empty_ledger_and_preflight_rejections_require_no_runtime() {
     assert!(!String::from_utf8_lossy(&denied.stderr).contains("private-marker"));
     assert_eq!(fs::read_to_string(marker).unwrap(), "private-marker");
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires rootless Podman, RENOVO_NPM_IMAGE and RENOVO_BUNDLER_IMAGE"]
+fn scoped_npm_and_bundler_workers_overlap_then_disappear() {
+    use renovo::sandbox::{
+        Cancellation,
+        inspection::{Ledger, Observation, State, run_tracked_offline},
+    };
+    use std::{
+        thread,
+        time::{Duration, Instant},
+    };
+
+    // The probe supplies only fixed synthetic input. The two command strings
+    // never receive each other's manifests. Real repository data must use the
+    // stdin-only artifact bridge, which has its own generation tests above.
+    const SETUP: &str = r#"
+set -eu
+umask 077
+test "$(id -u)" = 65534
+test "$HOME" = /tmp
+test "$(pwd)" = /tmp
+test -z "${NPM_TOKEN+x}${NODE_AUTH_TOKEN+x}${BUNDLE_RUBYGEMS__ORG+x}${DOCKER_AUTH_CONFIG+x}"
+awk '$2 == "/tmp" && $3 == "tmpfs" && $4 ~ /(^|,)rw(,|$)/ { found=1 } END { exit !found }' /proc/mounts
+awk 'NR > 2 { if ($1 != "lo:") exit 1; seen++ } END { if (seen != 1) exit 1 }' /proc/net/dev
+mkdir workspace
+cd workspace
+printf '%s' "$1" > owner
+"#;
+    const NPM: &str = r#"
+printf '%s\n' '{"name":"npm-only","version":"1.0.0","scripts":{"postinstall":"touch unexpected"}}' > package.json
+npm install --offline --package-lock-only --ignore-scripts --no-audit --no-fund --no-update-notifier
+node -e 'if (require("./package-lock.json").packages[""].name !== "npm-only") process.exit(1)'
+"#;
+    const BUNDLER: &str = r#"
+printf '%s\n' "source 'https://rubygems.org'" "gem 'rake', '>= 13'" > Gemfile
+bundle lock --local
+grep -Eq '^    rake \(1[3-9]\.' Gemfile.lock
+"#;
+    const VERIFY: &str = r#"
+i=0
+while test "$i" -lt 15; do
+    test "$(cat owner)" = "$1"
+    test -f "$2"
+    test ! -e "$3"
+    test ! -e "$4"
+    test ! -e unexpected
+    sleep 1
+    i=$((i+1))
+done
+"#;
+
+    let npm = std::env::var("RENOVO_NPM_IMAGE").unwrap();
+    let ruby = std::env::var("RENOVO_BUNDLER_IMAGE").unwrap();
+    assert!(npm != ruby, "expected two distinct pinned images");
+    let dir = private_dir();
+    let ledger = Ledger::open(dir.path()).unwrap();
+    let run = |image: &str, script: &str, inputs: [&str; 4]| {
+        let shell = [SETUP, script, VERIFY].concat();
+        let mut args = vec!["/bin/sh", "-c", &shell, "probe"];
+        args.extend(inputs);
+        run_tracked_offline(
+            image,
+            &args,
+            Limits {
+                memory_mib: 512,
+                timeout_secs: 90,
+            },
+            &Cancellation::default(),
+            |record| ledger.record(record),
+        )
+    };
+    thread::scope(|scope| {
+        let first = scope.spawn(|| {
+            run(
+                &npm,
+                NPM,
+                ["npm", "package-lock.json", "Gemfile", "Gemfile.lock"],
+            )
+        });
+        let second = scope.spawn(|| {
+            run(
+                &ruby,
+                BUNDLER,
+                [
+                    "bundler",
+                    "Gemfile.lock",
+                    "package.json",
+                    "package-lock.json",
+                ],
+            )
+        });
+        let until = Instant::now() + Duration::from_secs(60);
+        let mut overlap = false;
+        while !first.is_finished() && !second.is_finished() && Instant::now() < until {
+            if ledger.entries().unwrap().len() == 2
+                && ledger.inspect().is_ok_and(|states| {
+                    states.len() == 2
+                        && states.values().all(|state| {
+                            matches!(
+                                state,
+                                Observation::Present {
+                                    state: State::Running,
+                                    ..
+                                }
+                            )
+                        })
+                })
+            {
+                // One Podman snapshot. The ledger reader rejects duplicate IDs.
+                overlap = true;
+                break;
+            }
+            thread::sleep(Duration::from_millis(200));
+        }
+        let a = first.join().unwrap();
+        let b = second.join().unwrap();
+        assert_eq!(a, Ok(()), "npm workspace check failed");
+        assert_eq!(b, Ok(()), "Bundler workspace check failed");
+        assert!(overlap, "never observed both tracked workers running");
+    });
+
+    let records = ledger.entries().unwrap();
+    assert_eq!(records.len(), 2);
+    for image in [&npm, &ruby] {
+        assert!(records.values().any(|value| value == image));
+    }
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        let states = ledger.inspect().unwrap();
+        if states.len() == 2 && states.values().all(|s| matches!(s, Observation::Absent)) {
+            break;
+        }
+        assert!(Instant::now() < until, "workers remained after exit");
+        thread::sleep(Duration::from_millis(200));
+    }
+}

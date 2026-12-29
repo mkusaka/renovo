@@ -1,0 +1,39 @@
+{
+  "files": {
+    "web/package.json": "{\"dependencies\":{\"web-core\":\"1.0.0\"},\"devDependencies\":{\"test-alias\":\"npm:test-kit@1.0.0\"},\"optionalDependencies\":{\"web-extra\":\"1.0.0\"},\"peerDependencies\":{\"web-peer\":\"1.0.0\"},\"packageManager\":\"npm@1.0.0\"}",
+    "api/package.json": "{\"dependencies\":{\"api-alias\":\"npm:@example/api-core@1.0.0\"},\"devDependencies\":{\"api-tools\":\"1.0.0\"},\"optionalDependencies\":{\"api-extra\":\"1.0.0\"},\"peerDependencies\":{\"api-peer\":\"1.0.0\"},\"packageManager\":\"pnpm@1.0.0\"}"
+  },
+  "config": "{\"packageRules\":[{\"matchDepTypes\":[\"*Dependencies\",\"!peerDependencies\"],\"groupName\":\"runtime\"},{\"matchDepTypes\":[\"/^dev/\"],\"groupName\":\"development\"},{\"matchDepTypes\":[\"peerDependencies\"],\"enabled\":false},{\"matchDepTypes\":[\"packageManager\"],\"groupName\":\"tools\"}]}",
+  "releases": {
+    "npm:web-core": [
+      "1.1.0"
+    ],
+    "npm:test-kit": [
+      "1.1.0"
+    ],
+    "npm:web-extra": [
+      "1.1.0"
+    ],
+    "npm:web-peer": [
+      "1.1.0"
+    ],
+    "npm:npm": [
+      "1.1.0"
+    ],
+    "npm:@example/api-core": [
+      "1.1.0"
+    ],
+    "npm:api-tools": [
+      "1.1.0"
+    ],
+    "npm:api-extra": [
+      "1.1.0"
+    ],
+    "npm:api-peer": [
+      "1.1.0"
+    ],
+    "npm:pnpm": [
+      "1.1.0"
+    ]
+  }
+}

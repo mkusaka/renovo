@@ -1,0 +1,387 @@
+{
+  "primary": {
+    "types": [
+      {
+        "file": "web/package.json",
+        "depType": "dependencies",
+        "packageName": "web-core",
+        "depName": "web-core",
+        "currentValue": "1.0.0",
+        "enabled": true,
+        "group": "runtime"
+      },
+      {
+        "file": "web/package.json",
+        "depType": "devDependencies",
+        "packageName": "test-kit",
+        "depName": "test-alias",
+        "currentValue": "1.0.0",
+        "enabled": true,
+        "group": "development"
+      },
+      {
+        "file": "web/package.json",
+        "depType": "optionalDependencies",
+        "packageName": "web-extra",
+        "depName": "web-extra",
+        "currentValue": "1.0.0",
+        "enabled": true,
+        "group": "runtime"
+      },
+      {
+        "file": "web/package.json",
+        "depType": "peerDependencies",
+        "packageName": "web-peer",
+        "depName": "web-peer",
+        "currentValue": "1.0.0",
+        "enabled": false,
+        "group": null
+      },
+      {
+        "file": "web/package.json",
+        "depType": "packageManager",
+        "packageName": "npm",
+        "depName": "npm",
+        "currentValue": "1.0.0",
+        "enabled": true,
+        "group": "tools"
+      },
+      {
+        "file": "api/package.json",
+        "depType": "dependencies",
+        "packageName": "@example/api-core",
+        "depName": "api-alias",
+        "currentValue": "1.0.0",
+        "enabled": true,
+        "group": "runtime"
+      },
+      {
+        "file": "api/package.json",
+        "depType": "devDependencies",
+        "packageName": "api-tools",
+        "depName": "api-tools",
+        "currentValue": "1.0.0",
+        "enabled": true,
+        "group": "development"
+      },
+      {
+        "file": "api/package.json",
+        "depType": "optionalDependencies",
+        "packageName": "api-extra",
+        "depName": "api-extra",
+        "currentValue": "1.0.0",
+        "enabled": true,
+        "group": "runtime"
+      },
+      {
+        "file": "api/package.json",
+        "depType": "peerDependencies",
+        "packageName": "api-peer",
+        "depName": "api-peer",
+        "currentValue": "1.0.0",
+        "enabled": false,
+        "group": null
+      },
+      {
+        "file": "api/package.json",
+        "depType": "packageManager",
+        "packageName": "pnpm",
+        "depName": "pnpm",
+        "currentValue": "1.0.0",
+        "enabled": true,
+        "group": "tools"
+      }
+    ],
+    "groups": [
+      {
+        "name": "runtime",
+        "updates": [
+          {
+            "dep": {
+              "manager": "npm",
+              "datasource": "npm",
+              "name": "@example/api-core",
+              "current": "1.0.0",
+              "file": "api/package.json"
+            },
+            "next": "1.1.0"
+          },
+          {
+            "dep": {
+              "manager": "npm",
+              "datasource": "npm",
+              "name": "api-extra",
+              "current": "1.0.0",
+              "file": "api/package.json"
+            },
+            "next": "1.1.0"
+          },
+          {
+            "dep": {
+              "manager": "npm",
+              "datasource": "npm",
+              "name": "web-core",
+              "current": "1.0.0",
+              "file": "web/package.json"
+            },
+            "next": "1.1.0"
+          },
+          {
+            "dep": {
+              "manager": "npm",
+              "datasource": "npm",
+              "name": "web-extra",
+              "current": "1.0.0",
+              "file": "web/package.json"
+            },
+            "next": "1.1.0"
+          }
+        ]
+      },
+      {
+        "name": "development",
+        "updates": [
+          {
+            "dep": {
+              "manager": "npm",
+              "datasource": "npm",
+              "name": "api-tools",
+              "current": "1.0.0",
+              "file": "api/package.json"
+            },
+            "next": "1.1.0"
+          },
+          {
+            "dep": {
+              "manager": "npm",
+              "datasource": "npm",
+              "name": "test-kit",
+              "current": "1.0.0",
+              "file": "web/package.json"
+            },
+            "next": "1.1.0"
+          }
+        ]
+      },
+      {
+        "name": "tools",
+        "updates": [
+          {
+            "dep": {
+              "manager": "npm",
+              "datasource": "npm",
+              "name": "npm",
+              "current": "1.0.0",
+              "file": "web/package.json"
+            },
+            "next": "1.1.0"
+          },
+          {
+            "dep": {
+              "manager": "npm",
+              "datasource": "npm",
+              "name": "pnpm",
+              "current": "1.0.0",
+              "file": "api/package.json"
+            },
+            "next": "1.1.0"
+          }
+        ]
+      }
+    ],
+    "warnings": [],
+    "schema": 1,
+    "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+    "snapshot_sha256": "bccce40af440cfc776509718a84b0481051740fecc99ef649fd7ce7845ca9000"
+  },
+  "reversed": {
+    "types": [
+      {
+        "file": "web/package.json",
+        "depType": "dependencies",
+        "packageName": "web-core",
+        "depName": "web-core",
+        "currentValue": "1.0.0",
+        "enabled": true,
+        "group": "runtime"
+      },
+      {
+        "file": "web/package.json",
+        "depType": "devDependencies",
+        "packageName": "test-kit",
+        "depName": "test-alias",
+        "currentValue": "1.0.0",
+        "enabled": true,
+        "group": "runtime"
+      },
+      {
+        "file": "web/package.json",
+        "depType": "optionalDependencies",
+        "packageName": "web-extra",
+        "depName": "web-extra",
+        "currentValue": "1.0.0",
+        "enabled": true,
+        "group": "runtime"
+      },
+      {
+        "file": "web/package.json",
+        "depType": "peerDependencies",
+        "packageName": "web-peer",
+        "depName": "web-peer",
+        "currentValue": "1.0.0",
+        "enabled": false,
+        "group": null
+      },
+      {
+        "file": "web/package.json",
+        "depType": "packageManager",
+        "packageName": "npm",
+        "depName": "npm",
+        "currentValue": "1.0.0",
+        "enabled": true,
+        "group": "tools"
+      },
+      {
+        "file": "api/package.json",
+        "depType": "dependencies",
+        "packageName": "@example/api-core",
+        "depName": "api-alias",
+        "currentValue": "1.0.0",
+        "enabled": true,
+        "group": "runtime"
+      },
+      {
+        "file": "api/package.json",
+        "depType": "devDependencies",
+        "packageName": "api-tools",
+        "depName": "api-tools",
+        "currentValue": "1.0.0",
+        "enabled": true,
+        "group": "runtime"
+      },
+      {
+        "file": "api/package.json",
+        "depType": "optionalDependencies",
+        "packageName": "api-extra",
+        "depName": "api-extra",
+        "currentValue": "1.0.0",
+        "enabled": true,
+        "group": "runtime"
+      },
+      {
+        "file": "api/package.json",
+        "depType": "peerDependencies",
+        "packageName": "api-peer",
+        "depName": "api-peer",
+        "currentValue": "1.0.0",
+        "enabled": false,
+        "group": null
+      },
+      {
+        "file": "api/package.json",
+        "depType": "packageManager",
+        "packageName": "pnpm",
+        "depName": "pnpm",
+        "currentValue": "1.0.0",
+        "enabled": true,
+        "group": "tools"
+      }
+    ],
+    "groups": [
+      {
+        "name": "runtime",
+        "updates": [
+          {
+            "dep": {
+              "manager": "npm",
+              "datasource": "npm",
+              "name": "@example/api-core",
+              "current": "1.0.0",
+              "file": "api/package.json"
+            },
+            "next": "1.1.0"
+          },
+          {
+            "dep": {
+              "manager": "npm",
+              "datasource": "npm",
+              "name": "api-extra",
+              "current": "1.0.0",
+              "file": "api/package.json"
+            },
+            "next": "1.1.0"
+          },
+          {
+            "dep": {
+              "manager": "npm",
+              "datasource": "npm",
+              "name": "api-tools",
+              "current": "1.0.0",
+              "file": "api/package.json"
+            },
+            "next": "1.1.0"
+          },
+          {
+            "dep": {
+              "manager": "npm",
+              "datasource": "npm",
+              "name": "test-kit",
+              "current": "1.0.0",
+              "file": "web/package.json"
+            },
+            "next": "1.1.0"
+          },
+          {
+            "dep": {
+              "manager": "npm",
+              "datasource": "npm",
+              "name": "web-core",
+              "current": "1.0.0",
+              "file": "web/package.json"
+            },
+            "next": "1.1.0"
+          },
+          {
+            "dep": {
+              "manager": "npm",
+              "datasource": "npm",
+              "name": "web-extra",
+              "current": "1.0.0",
+              "file": "web/package.json"
+            },
+            "next": "1.1.0"
+          }
+        ]
+      },
+      {
+        "name": "tools",
+        "updates": [
+          {
+            "dep": {
+              "manager": "npm",
+              "datasource": "npm",
+              "name": "npm",
+              "current": "1.0.0",
+              "file": "web/package.json"
+            },
+            "next": "1.1.0"
+          },
+          {
+            "dep": {
+              "manager": "npm",
+              "datasource": "npm",
+              "name": "pnpm",
+              "current": "1.0.0",
+              "file": "api/package.json"
+            },
+            "next": "1.1.0"
+          }
+        ]
+      }
+    ],
+    "warnings": [],
+    "schema": 1,
+    "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+    "snapshot_sha256": "f0cf4ab7c378c5ee5931b9755bf7b8a0657d99141af59117051d4fad66e58f7f"
+  }
+}

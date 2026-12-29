@@ -333,3 +333,26 @@ and object IDs unchanged. The npm and Cargo samples are small synthetic
 compressed archives. The Bundler sample is opaque synthetic data. These
 tests exercise digest binding without claiming the packages are installable
 or the receipts were retrieved from live registries.
+
+## Four-platform Homebrew formula transactions
+
+`verify-homebrew-platforms GROUP BASE_SHA` accepts a trusted supervisor
+transaction on stdin. `branch-homebrew-platforms GROUP BASE_SHA` verifies
+the same data and creates an idempotent local branch after confirming the
+commit and original bytes. There is no automatic approval, registry lookup,
+archive extraction or Ruby execution.
+
+The JSON envelope provides `revision`, a `group` with a matching name and
+one update, the complete original `source`, its lowercase `manifest_sha256`,
+four `approvals` and four `archive_base64` strings. Each approval binds
+`file`, `current_url`, `current_sha256`, `next_url` and `next_sha256`.
+Both arrays are ordered by darwin_arm64, darwin_amd64, linux_arm64,
+linux_amd64. The controller must obtain digests independently of the
+archive supplier and bind them to the reviewed repository and revision.
+
+The four-archive input limit is 44 MiB including Base64. Each compressed
+archive is limited to 8 MiB and the formula to 16 KiB. Peak memory also
+includes the decoded archive bytes during verification. A mismatch rejects
+the entire change. Changing the version and eight URL and checksum fields
+together prevents partial platform updates. See the [synthetic
+transactions](../tests/homebrew_platforms.rs) for the supported grammar.

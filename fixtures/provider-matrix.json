@@ -1,5 +1,5 @@
 {
-  "config": "{groupName:'matrix'}",
+  "config": "{groupName:'matrix',packageRules:[{matchManagers:['bundler'],rangeStrategy:'bump'}]}",
   "files": {
     "package.json": "{\"packageManager\":\"pnpm@1.2.3\"}\n",
     "Gemfile": "gem 'rack', '~> 1.2.3'\n",

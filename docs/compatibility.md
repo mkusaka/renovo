@@ -14,6 +14,27 @@ A successful parse does not establish safe publication.
 | Lookup and execution | [149 approved manager and datasource pairs](../tests/lookup_matrix.rs) bind reads to repository, workspace, manager, datasource and package. | Automatic public planning permits only reviewed npm, Cargo and Bundler inputs. The supervisor must control credentials, destinations, pagination, worker isolation and egress. |
 | Artifacts | [Lock checks](lockfile.md) validate narrow npm, Cargo and Bundler leaf upgrades. [Job tests](../tests/provider_boundaries.rs) separate Bun and npm changes within one group. | Graph changes need independent verification. Bun catalog edits do not regenerate Bun locks. No general shared-lock resolver. |
 
+## Configuration and planning evidence
+
+The [provider inventory](provider-inventory.md) counts manager and datasource
+identifiers. Selector support varies by manager. These checks use the pinned
+revision and frozen synthetic releases.
+
+| Feature | Verified behavior | Remaining boundary |
+| --- | --- | --- |
+| Grouping | Nine [grouping snapshots](../fixtures/oracle) compare 61 groups and 148 update records, including repeated cases across snapshots. The monorepo case uses 24 source URLs for 20 explicit presets and 24 near misses. | Individual monorepo selectors cover 21 package-based IDs, 45 repository IDs and nine organizations. The full `group:monorepos` bundle is unavailable. Two [slug collisions](../tests/planner_slug_divergence.rs) deliberately retain distinct group identities. |
+| npm sections | [Two rule orders](../fixtures/dep-types/npm.reference.json) exercise ten declarations in two manifests. `matchDepTypes` distinguishes runtime, development, optional, peer and package manager declarations, including npm aliases. | Requires original npm manifests. Ambiguous identities fail. An npm datasource on a different manager does not imply npm section support. |
+| npm ranges | The [range capture](../fixtures/npm-ranges/selection.reference.json) records 13 cases in four modes. Explicit `rangeStrategy: "auto"` checks stable three-part pins, caret and tilde declarations against the original npm section. | Omitted strategy can raise compatible floors. Explicit auto rejects peer widening. Two upstream auto decisions were lockfile-only and produce no manifest change here. General lockfile-only scheduling remains unavailable. |
+| Scheduling | [24 schedules at 24 instants](../fixtures/schedules/utc.reference.json) cover UTC cron, selected text forms, calendar boundaries and overnight windows. Release-age tests include compact durations such as `7days`. | A trusted clock is required. IANA local zones and DST transitions are unsupported. The default release-age buffer is zero, versus 30 minutes upstream. |
+
+Both original JSON5 files in the [public replay](public-replay.md) use
+`config:best-practices` and fail configuration validation. The planner does
+not implement the full `config:recommended` or `group:recommended` bundles,
+arbitrary `matchJsonata` expressions, repository-controlled automerge or
+post-update operations. A control plan with a different policy cannot establish
+equivalence. [Inspect raw configuration](planner.md#inspect-a-configuration)
+before testing a repository snapshot. The report contains counts only.
+
 ## Separately scoped adapters
 
 Seven upstream names are absent from the literal manifest matrix. Each

@@ -94,22 +94,41 @@ fn run() -> Result<(), String> {
         }
         return supervised(mode, std::path::Path::new(&args[1]));
     }
-    if matches!(
+    let platforms = matches!(
         command,
-        Some("verify-workspace" | "branch-workspace" | "verify-homebrew" | "branch-homebrew")
-    ) && args.len() == 3
+        Some("verify-homebrew-platforms" | "branch-homebrew-platforms")
+    );
+    if (platforms
+        || matches!(
+            command,
+            Some("verify-workspace" | "branch-workspace" | "verify-homebrew" | "branch-homebrew")
+        ))
+        && args.len() == 3
     {
         let name = args[1].to_str().ok_or("invalid group")?;
         let base = args[2].to_str().ok_or("invalid revision")?;
         let mut bytes = zeroize::Zeroizing::new(Vec::new());
+        let limit = if platforms {
+            renovo::publish::PLATFORM_INPUT_LIMIT
+        } else {
+            16 * 1024 * 1024
+        };
         io::stdin()
-            .take(16 * 1024 * 1024 + 1)
+            .take(limit as u64 + 1)
             .read_to_end(&mut bytes)
             .map_err(|_| "transaction input failed")?;
-        if bytes.len() > 16 * 1024 * 1024 {
+        if bytes.len() > limit {
             return Err("oversized transaction".into());
         }
         return match command {
+            Some("verify-homebrew-platforms" | "branch-homebrew-platforms") => {
+                output(&renovo::publish::homebrew_platforms(
+                    &bytes,
+                    name,
+                    base,
+                    command == Some("branch-homebrew-platforms"),
+                )?)
+            }
             Some("verify-homebrew") => {
                 output(renovo::publish::homebrew_proposal(&bytes, name, base)?.files())
             }
@@ -267,6 +286,7 @@ fn run() -> Result<(), String> {
                         | "plan-public"
                         | "extract"
                         | "migrate"
+                        | "inspect-config"
                         | "reconcile"
                         | "receipt"
                         | "verify-npm"
@@ -296,7 +316,7 @@ fn run() -> Result<(), String> {
         )
     {
         return Err(
-            "usage: renovo (plan | plan-public | extract | provider | check-provider EXECUTABLE | artifacts | artifact-stats | tracked-artifacts DIRECTORY | sandbox-status DIRECTORY | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | lookup-paired | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | releases-for DATASOURCE PACKAGE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | plan-public | extract | provider | check-provider EXECUTABLE | artifacts | artifact-stats | tracked-artifacts DIRECTORY | sandbox-status DIRECTORY | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | inspect-config | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | lookup-paired | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | releases-for DATASOURCE PACKAGE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-homebrew-platforms GROUP BASE_SHA | branch-homebrew-platforms GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }
@@ -403,6 +423,10 @@ fn run() -> Result<(), String> {
                 &renovo::lockfile::validate_request(&data)
                     .map_err(|_| "lock verification failed")?,
             );
+        }
+        Some("inspect-config") => {
+            let config = std::str::from_utf8(&data).map_err(|_| "invalid configuration")?;
+            return output(&planner::inspect::inspect(config));
         }
         Some("migrate") => {
             let config = std::str::from_utf8(&data).map_err(|_| "invalid configuration")?;

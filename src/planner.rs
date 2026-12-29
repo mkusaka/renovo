@@ -6,6 +6,7 @@ mod config;
 mod group;
 use group::{GroupKey, GroupName, GroupSlug, Setting, Variant};
 mod document;
+pub mod inspect;
 mod matching;
 mod ranges;
 use ranges::{Projection, RangeStrategy};
@@ -314,9 +315,10 @@ impl Policy<'_> {
     }
 }
 
-fn split_version(s: &str) -> (&str, &str) {
-    if let Some(rest) = s.strip_prefix("~>") {
-        let raw = rest.trim_start_matches([' ', '\t']);
+fn split_version(dep: &Dependency) -> (&str, &str) {
+    let s = dep.current.as_str();
+    if s.starts_with("~>") || (dep.manager == "bundler" && s.starts_with(">=")) {
+        let raw = s[2..].trim_start_matches([' ', '\t']);
         return (&s[..s.len() - raw.len()], raw);
     }
     for prefix in ["^", "~", "=", "v"] {
@@ -458,7 +460,7 @@ pub fn plan_with_files(
         .iter()
         .filter(|r| r.match_dep_types.is_some())
         .collect();
-    let mut sections = BTreeMap::new();
+    let mut sections = ranges::NpmSections::default();
     let source_rules = cfg
         .package_rules
         .iter()
@@ -525,31 +527,11 @@ pub fn plan_with_files(
             None
         };
         let dep_type = if typed_rules.iter().any(|rule| rule.targets(dep, source)) {
-            if dep.manager != "npm"
-                || dep.datasource != "npm"
-                || dep.file.rsplit('/').next() != Some("package.json")
-            {
-                return Err("dependency type unavailable for this manager".into());
-            }
-            let manifest = files
-                .and_then(|all| all.get(&dep.file))
-                .ok_or("dependency type requires the original manifest")?;
-            let index = match sections.entry(dep.file.as_str()) {
-                std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
-                std::collections::btree_map::Entry::Vacant(entry) => {
-                    entry.insert(crate::providers::npm_dep_types(&dep.file, manifest)?)
-                }
-            };
-            Some(
-                index
-                    .get(&(dep.name.clone(), dep.current.clone()))
-                    .ok_or("dependency type not found in manifest")?
-                    .as_str(),
-            )
+            Some(sections.get(dep, files)?)
         } else {
             None
         };
-        let (prefix, raw) = split_version(&dep.current);
+        let (prefix, raw) = split_version(dep);
         let mode = cfg.versioning(dep, source, dep_type);
         let docker = dep.datasource == "docker" || matches!(mode, Versioning::Docker);
         // Hosted actions runners use provider-defined calendar labels, including
@@ -560,12 +542,10 @@ pub fn plan_with_files(
             && prefix.is_empty()
             && matches!(mode, Versioning::Semver)
             && raw.matches('.').count() < 2;
-        let ruby_short = dep.manager == "bundler"
+        let ruby_range = dep.manager == "bundler"
             && dep.datasource == "rubygems"
-            && prefix.starts_with("~>")
-            && matches!(mode, Versioning::Semver)
-            && raw.matches('.').count() < 2;
-        let (current, flavor) = if cargo_requirement || ruby_short {
+            && (prefix.starts_with("~>") || prefix.starts_with(">="));
+        let (current, flavor) = if cargo_requirement || ruby_range {
             (numeric_pin(raw), "")
         } else if runner {
             (
@@ -618,8 +598,15 @@ pub fn plan_with_files(
         // The effective strategy is therefore identical across all kinds.
         let projection = policies[0]
             .range_strategy
-            .or_else(|| ruby_short.then_some(RangeStrategy::Replace))
-            .map(|strategy| Projection::resolve(strategy, dep, mode, prefix, raw))
+            .or_else(|| ruby_range.then_some(RangeStrategy::Replace))
+            .map(|strategy| {
+                let section = if matches!(strategy, RangeStrategy::Auto) {
+                    Some(sections.get(dep, files)?)
+                } else {
+                    None
+                };
+                Projection::resolve(strategy, dep, mode, prefix, raw, section)
+            })
             .transpose()?;
         let versions = releases.get_key_value(&lookup);
         let (Some((current, precision)), Some((identity, versions))) = (&current, versions) else {
@@ -661,7 +648,7 @@ pub fn plan_with_files(
                 .as_slice();
         }
         for raw in full.iter().chain(reduced.iter().flatten().copied()) {
-            let candidate = if ruby_short {
+            let candidate = if ruby_range {
                 numeric_pin(raw).map(|(v, _)| v)
             } else if cargo_requirement {
                 Version::parse(raw).ok().filter(|v| {
@@ -731,6 +718,9 @@ pub fn plan_with_files(
             updates.push(Update {
                 dep: dep.clone(),
                 next: if let Some(range) = projection {
+                    if range.needs_companion(&next) {
+                        return Err("Ruby bump requires a compound requirement".into());
+                    }
                     format_pin(prefix, &range.lower_bound(&next), *precision, "")
                 } else if cargo_requirement && *precision == 2 && next.major != current.major {
                     // A new non-zero major starts its caret line at M.0.

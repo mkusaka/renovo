@@ -15,6 +15,8 @@ import concurrent.futures
 import http.server
 import json
 from pathlib import Path
+import secrets
+import socket
 import ssl
 import subprocess
 import tempfile
@@ -22,12 +24,25 @@ import threading
 import time
 
 LARGE = 25_000
+# Let the supervisor finish its own 30s deadline and reap children first.
+PAIRED_TIMEOUT = 35
+HELD_TTL = 2
 CA_BUNDLE = "/etc/ssl/certs/ca-certificates.crt"
+
+
+# Same package, workspace and repository. Only the manager and datasource differ.
+ROUTES = {
+    "npm": ("npm", "1.2.3", {"name": "demo", "versions": {"1.2.3": {}}}),
+    "dockerfile": ("docker", "2.3.4", {"name": "demo", "tags": ["2.3.4"]}),
+    "bundler": ("rubygems", "3.4.5", [{"number": "3.4.5"}]),
+}
 
 
 class Registry(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         expected = None if self.path == "/public" else ["Bearer synthetic-" + self.path[1:]]
+        if self.path in self.server.markers:
+            expected = ["Bearer " + self.server.markers[self.path]]
         authorized = self.headers.get_all("Authorization") == expected
         with self.server.lock:
             self.server.seen[self.path if authorized else "wrong-authorization"] += 1
@@ -35,8 +50,18 @@ class Registry(http.server.BaseHTTPRequestHandler):
             self.send_error(403)
             return
 
+        if self.path in self.server.cancelled:
+            admitted, disconnected = self.server.cancelled[self.path]
+            self.connection.settimeout(15)
+            admitted.set()
+            try:
+                if self.connection.recv(1) == b"":
+                    disconnected.set()
+            except (ConnectionResetError, BrokenPipeError):
+                disconnected.set()
+            return
         if self.path == "/held":
-            time.sleep(2)
+            time.sleep(HELD_TTL + 1)
         code = {"/denied": 403, "/redirect": 302}.get(self.path, 200)
         version = {"/reflect": "synthetic-reflect", "/parallel-b": "3.4.5"}.get(self.path, "1.2.3")
         versions = {version: {}}
@@ -47,6 +72,10 @@ class Registry(http.server.BaseHTTPRequestHandler):
             "versions": versions,
             "note": "discard raw metadata",
         }
+        if self.path.startswith("/private/"):
+            # Hold the responses until all three credentials have been checked.
+            self.server.overlap.wait(timeout=10)
+            metadata = ROUTES[self.path.removeprefix("/private/")][2]
         body = b'{"name":"demo","versions":{' if self.path == "/broken" else json.dumps(metadata).encode()
         try:
             self.send_response(code)
@@ -73,6 +102,76 @@ def namespace(binary):
     ]
 
 
+def private_jobs(binary, cert, server):
+    cmd = namespace(binary) + ["--ro-bind", str(cert), CA_BUNDLE, "/renovo"]
+
+    def scope(manager):
+        return dict(repository="org/project", workspace="app", package="demo",
+                    manager=manager, datasource=ROUTES[manager][0])
+
+    def envelope(path, owner, caller):
+        grant = dict(scope=scope(owner), ttl_seconds=30, mode="bearer",
+                     endpoint=f"https://127.0.0.1:{server.server_port}{path}")
+        return json.dumps(dict(job=scope(caller), grant=grant, bearer=server.markers[path])).encode()
+
+    def paired(owner, caller):
+        data = envelope("/private/" + owner, owner, caller)
+        result = subprocess.run(cmd + ["lookup-paired"], input=data, capture_output=True,
+                                env={}, timeout=PAIRED_TIMEOUT)
+        if owner == caller:
+            if result.returncode or result.stderr or json.loads(result.stdout) != [ROUTES[owner][1]]:
+                raise RuntimeError("private registry result mismatch")
+        elif (not result.returncode or result.stdout
+              or result.stderr != b"renovo: paired metadata lookup failed\n"):
+            raise RuntimeError("cross-manager request did not fail closed")
+
+    def cancel(manager):
+        path = "/cancel/" + manager
+        admitted, disconnected = server.cancelled[path]
+        data = envelope(path, manager, manager)
+        owner, private = socket.socketpair()
+        worker, broker = socket.socketpair()
+        with owner, private, worker, broker:
+            owner.settimeout(5)
+            worker.settimeout(5)
+            with subprocess.Popen(cmd + ["lookup-channel"], stdin=private, stdout=broker,
+                                  stderr=subprocess.PIPE, env={}, close_fds=True) as child:
+                private.close()
+                broker.close()
+                try:
+                    owner.sendall(bytes(1) + len(data).to_bytes(4, "big") + data)
+                    worker.sendall(b"RENOVO/1 RELEASES\n")
+                    worker.shutdown(socket.SHUT_WR)
+                    if not admitted.wait(10):
+                        raise RuntimeError("authenticated request was not received")
+                    server.cancelling.wait(timeout=10)
+                    # Reject an early transport failure masquerading as a
+                    # successful cancellation after the barrier releases.
+                    if disconnected.is_set() or child.poll() is not None:
+                        raise RuntimeError("authenticated request ended before cancellation")
+                    owner.close()
+                    if not disconnected.wait(3) or not child.wait(timeout=3):
+                        raise RuntimeError("authenticated request survived supervisor disconnect")
+                    if worker.recv(1) or child.stderr.read() != b"renovo: metadata gateway failed\n":
+                        raise RuntimeError("unexpected cancelled lookup output")
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+
+    with concurrent.futures.ThreadPoolExecutor(len(ROUTES)) as pool:
+        # Each approval must work in its own job, then fail for both other jobs.
+        approved = [pool.submit(paired, manager, manager) for manager in ROUTES]
+        for result in approved:
+            result.result()
+        denied = [pool.submit(paired, owner, caller)
+                  for owner in ROUTES for caller in ROUTES if caller != owner]
+        for result in denied:
+            result.result()
+        cancelled = [pool.submit(cancel, manager) for manager in ROUTES]
+        for result in cancelled:
+            result.result()
+
+
 def exercise(binary, cert, server):
     def run(name, expected=None):
         scope = {
@@ -82,7 +181,7 @@ def exercise(binary, cert, server):
         grant = {
             "scope": scope.copy(),
             "mode": "public" if name == "public" else "bearer",
-            "ttl_seconds": 1 if name == "held" else 10,
+            "ttl_seconds": HELD_TTL if name == "held" else 10,
             "endpoint": f"https://127.0.0.1:{server.server_port}/{name}",
         }
         request = {"job": scope, "grant": grant}
@@ -97,7 +196,7 @@ def exercise(binary, cert, server):
         if name != "untrusted":
             cmd.extend(["--ro-bind", str(cert), CA_BUNDLE])
         cmd.extend(["/renovo", "lookup-paired"])
-        result = subprocess.run(cmd, input=envelope, capture_output=True, env={}, timeout=25)
+        result = subprocess.run(cmd, input=envelope, capture_output=True, env={}, timeout=PAIRED_TIMEOUT)
         if expected is None:
             valid = (result.returncode != 0 and not result.stdout
                      and result.stderr == b"renovo: paired metadata lookup failed\n")
@@ -120,14 +219,15 @@ def exercise(binary, cert, server):
     run("held")
     run("large", sorted(f"1.0.{i}" for i in range(LARGE)))
     run("broken")
+    private_jobs(binary, cert, server)
     expected_reads = (
         "/metadata", "/public", "/denied", "/redirect", "/identity", "/reflect",
         "/parallel-a", "/parallel-b", "/held", "/large", "/broken",
     )
     with server.lock:
-        if server.seen != collections.Counter(expected_reads):
+        if server.seen != collections.Counter((*expected_reads, *server.markers)):
             raise RuntimeError("unexpected read count, endpoint or authorization")
-    print("PASS 13 invocations, 11 authorized HTTP requests, no redirects followed")
+    print("PASS 25 invocations, 17 authorized HTTP requests, 6 cross-manager denials, 3 in-flight cancellations")
 
 
 def main():
@@ -146,6 +246,12 @@ def main():
         with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Registry) as server:
             server.lock = threading.Lock()
             server.seen = collections.Counter()
+            server.overlap = threading.Barrier(len(ROUTES))
+            server.cancelling = threading.Barrier(len(ROUTES))
+            server.cancelled = {"/cancel/" + manager: (threading.Event(), threading.Event())
+                                for manager in ROUTES}
+            server.markers = {prefix + manager: "synthetic-" + secrets.token_hex(16)
+                              for prefix in ("/private/", "/cancel/") for manager in ROUTES}
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.load_cert_chain(cert, key)
             server.socket = context.wrap_socket(server.socket, server_side=True)

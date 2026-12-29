@@ -278,3 +278,34 @@ files before comparing against 70 percent of lines and functions and 60 percent
 of regions. Missing planner or CLI measurements, duplicate paths, malformed counters or an
 empty report fail the job. Only aggregate counters enter the job summary.
 This signal includes inline tests compiled into those files.
+
+## Symbolic admission and refund accounting
+
+The decomposed checks also cover arbitrary nonzero 64-bit reservations.
+Run both with a single toolchain installation.
+
+```sh
+bash verification/kani.sh held_admission refund_accounting
+```
+
+The probes use the unchanged production scheduler, with the same standalone
+Kani 0.69.0 and CBMC 6.11.0 toolchain and unwind bound 2 as the held-pair
+test. Results on 2026-12-29 follow.
+
+| Harness | Failed checks | Unreachable | Verification time |
+|---|---:|---:|---:|
+| held_admission | 0 of 787 | 14 | 42.12 s |
+| refund_accounting | 0 of 264 | 2 | 4.42 s |
+
+The admission probe starts with one held reservation, including exhausted
+capacity, and a second request that fits the total capacity. It checks the
+FIFO head remains pending when free space is insufficient, the exact charge
+on success and restoration after dropping the second permit before the first.
+The refund probe starts with two live reservations whose sum fits the capacity.
+It checks the intermediate balance and exact restoration in either release
+order, including states with unused capacity. Neither proof models a concurrent
+instruction interleaving or proves reachability through two complete dispatches.
+
+Composed crate digests in table order are
+`426a856155841020fdce80a1515d6d7575c6ed55fb58daa8012dcd4951755b0e`
+and `aabfaf28804c90532e40e144ec4f2ef2ed0b3435258f6d0569483db199e95b33`.

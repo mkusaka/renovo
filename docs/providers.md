@@ -5,7 +5,7 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | Manager | Manifest | Example lookup key | Coverage |
 | --- | --- | --- | --- |
 | npm | package.json | `npm:@org/widget` | Top-level dependencies, devDependencies, optionalDependencies, peerDependencies. Literal npm aliases and unhashed npm, pnpm, Yarn and Bun packageManager pins are also recognized. JSON is validated and byte offsets preserve surrounding formatting. |
-| bundler | Gemfile | `rubygems:rack` | A single quoted gem name and one quoted version on a line, including a pessimistic operator. No Ruby evaluation. |
+| bundler | Gemfile | `rubygems:rack` | A single quoted gem name and one quoted version or [supported range](#bundler-requirements) on a line. No Ruby evaluation. |
 | dockerfile | Dockerfile or Containerfile and dotted variants | `docker:example/app` | Literal FROM image tags, optional registry port, platform selector and stage alias. |
 | cargo | Cargo.toml | `crate:widget` | Normal, dev and build dependency tables at the top level, under workspace or under target selectors. Renamed packages use the package field. |
 | github-actions | .github/workflows/*.yml or *.yaml | `github-tags:org/tool`, `github-runners:ubuntu` | Block-style job or step uses entries pointing to a remote repository. The repository key excludes the action subdirectory. Literal job container and service images use Docker lookups. Numeric hosted runner labels use an approved family catalog. |
@@ -389,3 +389,49 @@ conflict markers, reject files and ambiguous path sets are held. This
 checks supplied bytes only. The supervisor remains responsible for source
 authenticity, snapshot completeness, isolation of any generator, conflict
 review and atomic publication. No automatic lookup or edit route is added.
+
+
+### Bundler requirements
+
+The literal Gemfile reader accepts numeric pessimistic requirements with
+one to three components and simple three-component lower bounds. It keeps
+the existing operator, whitespace, quotes and trailing comment. It skips
+declarations without a version, multiple constraints, option-bearing lines
+and dynamic Ruby expressions. An empty warnings list does not mean the
+reader covered every declaration. Compare the inventory with the manifest
+before trusting a scan. These rules do not extend lockfile validation.
+
+The default and `rangeStrategy: "replace"` preserve compatible ranges.
+For example, `~> 3.11` can use `3.12.1` unchanged. Selecting `4.7.3`
+changes it to `~> 4.0`. A plain `>= 1.2.3` already allows higher stable
+versions. With `rangeStrategy: "bump"`, selecting `1.4.7` raises that
+lower bound to `>= 1.4.7`. A short pessimistic bump that would require
+adding a second comparator fails before editing. The provider matrix
+opts into bump for Bundler to test exact three-component text replacement.
+
+The [range tests](../tests/ruby_ranges.rs) use synthetic examples checked
+against the [pinned Renovate Ruby implementation](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/versioning/ruby/index.ts).
+The checked subset covers stable canonical numeric candidates, excluding
+native RubyGems prerelease ordering, platforms and four-component releases.
+
+## Four-platform Homebrew approvals
+
+The opt-in `lockfile::homebrew::platforms` reader handles a restricted formula
+with a GitHub homepage, stable numeric version and four literal GitHub release
+archive URLs. Each URL must identify the same owner, repository, version and
+formula name. The two operating-system blocks must appear in macOS then Linux
+order, each with an ARM branch followed by an AMD64 alternative. The filename
+format is `NAME_VERSION_OS_ARCH.tar.gz`. Arbitrary Ruby, computed URLs,
+additional targets and unrecognized directives are unsupported. The grammar
+allows a simple binary install and tightly restricted optional caveats and
+version test. The reader never interprets or executes these sections.
+
+Ordinary extraction and planning do not authorize this operation. The
+[private transaction](lockfile.md#four-platform-homebrew-formula-transactions)
+requires four independently approved old and new URL and SHA-256 pairs.
+It checks the four ordered, distinct replacement digests against compressed
+bytes, with a basic gzip header check. It does not unpack archives, validate
+the contained binaries or verify publisher identity. Both the source and
+result must fit within 16 KiB. The [synthetic tests](../tests/homebrew_platforms.rs)
+cover swapped artifacts, stale revisions, source mismatches and local branch
+replay. The separate historical replay compares manifest text only.

@@ -1,0 +1,95 @@
+"""Rehearse manifest branch creation and conditional rollback without remotes."""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+
+from public_corpus import read_files, probes
+
+
+def require(condition):
+    if not condition:
+        raise ValueError("unexpected local Git state")
+
+
+def trial(binary, files):
+    files = {name: value for name, value in files.items() if name != "renovate.json5"}
+    with tempfile.TemporaryDirectory() as home:
+        root = Path(home) / "trial"
+        root.mkdir()
+        env = {"PATH": "/usr/bin:/bin", "HOME": home, "GIT_CONFIG_NOSYSTEM": "1",
+               "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_TERMINAL_PROMPT": "0"}
+
+        def run(*args, data=None, success=True):
+            result = subprocess.run(args, input=data or b"", env=env, cwd=root,
+                                    capture_output=True, timeout=25)
+            require(result.returncode == 0 if success else result.returncode > 0)
+            return result.stdout
+
+        def git(*args):
+            return run("git", *args).decode().strip()
+
+        git("init", "-q", "--template=", "-b", "main")
+        for name, content in files.items():
+            path = (root / name).resolve()
+            require(path.is_relative_to(root) and ".git" not in path.relative_to(root).parts)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content.encode())
+        git("add", "--", ".")
+        git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "commit", "-qm", "Public snapshot")
+        base = git("rev-parse", "HEAD")
+        index = (root / ".git/index").read_bytes()
+        snapshot = {"revision": base, "files": files, "releases": {},
+                    "config": "{packageRules:[{matchManagers:['github-actions'],versioning:'loose'}]}"}
+
+        def command(*args):
+            return json.loads(run(binary, *args, data=json.dumps(snapshot).encode()))
+
+        snapshot["releases"] = probes(command("extract"))
+        plan = command("plan")
+        require(not plan["warnings"])
+        for group in plan["groups"]:
+            name = group["name"]
+            patch = command("patch", name)
+            first = command("branch", name, base)
+            second = command("branch", name, base)
+            tip = first["commit"]
+            ref = "refs/heads/" + first["branch"]
+            require(first["created"] and not second["created"] and second["commit"] == tip)
+            require(git("rev-parse", ref) == tip and git("rev-parse", tip + "^") == base)
+            changed = git("diff", "--name-only", base, tip).splitlines()
+            require(sorted(patch) == sorted(changed) and patch)
+            for file, value in patch.items():
+                require(run("git", "show", tip + ":" + file) == value.encode())
+            run("git", "update-ref", "-d", ref, base, success=False)
+            require(git("rev-parse", ref) == tip)
+            git("update-ref", "-d", ref, tip)
+        require(not git("remote") and git("branch", "--format=%(refname)") == "refs/heads/main")
+        require(git("rev-parse", "HEAD") == base and index == (root / ".git/index").read_bytes())
+        require(all((root / key).read_bytes() == value.encode() for key, value in files.items()))
+        return len(plan["groups"])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--binary", type=Path, required=True)
+    args = parser.parse_args()
+    binary = args.binary.resolve(strict=True)
+    cases = json.loads(Path("fixtures/public-corpus.json").read_bytes())
+    failed = 0
+    for name, case in cases.items():
+        try:
+            count = trial(binary, read_files(args.root / name, case["files"]))
+            require(count == case["expected"]["patched"])
+            print(name, count, flush=True)
+        except (OSError, KeyError, ValueError, subprocess.SubprocessError):
+            failed += 1
+            print(name, "rehearsal failed", flush=True)
+    return int(not cases or bool(failed))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

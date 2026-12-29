@@ -2,10 +2,42 @@
 use super::{Dependency, Versioning, numeric_pin};
 use semver::Version;
 use serde::Deserialize;
+use std::collections::{BTreeMap, btree_map::Entry};
+
+/// Index only original manifests needed by matchDepTypes or explicit npm auto.
+#[derive(Default)]
+pub(super) struct NpmSections<'a>(BTreeMap<&'a str, crate::providers::NpmDepTypes>);
+
+impl<'a> NpmSections<'a> {
+    pub(super) fn get(
+        &mut self,
+        dep: &'a Dependency,
+        files: Option<&BTreeMap<String, String>>,
+    ) -> Result<&str, String> {
+        if dep.manager != "npm" || dep.datasource != "npm" {
+            return Err("dependency type unavailable for this manager".into());
+        }
+        let index = match self.0.entry(dep.file.as_str()) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => {
+                let manifest = files
+                    .and_then(|all| all.get(&dep.file))
+                    .ok_or("dependency type requires the original manifest")?;
+                entry.insert(crate::providers::npm_dep_types(&dep.file, manifest)?)
+            }
+        };
+        index
+            .get(&dep.name)
+            .and_then(|pins| pins.get(&dep.current))
+            .map(String::as_str)
+            .ok_or_else(|| "dependency type not found in manifest".into())
+    }
+}
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(super) enum RangeStrategy {
+    Auto,
     Replace,
     Bump,
 }
@@ -16,6 +48,8 @@ pub(super) enum Projection {
     Tilde,
     Caret,
     Major,
+    Keep,
+    RubyBump(usize),
 }
 
 impl Projection {
@@ -25,18 +59,39 @@ impl Projection {
         mode: Versioning,
         prefix: &str,
         raw: &str,
+        npm_section: Option<&str>,
     ) -> Result<Self, String> {
-        if dep.manager == "bundler" && dep.datasource == "rubygems" && prefix.starts_with("~>") {
+        if matches!(strategy, RangeStrategy::Auto) {
+            match npm_section {
+                Some("peerDependencies") => return Err("npm peer widening is unsupported".into()),
+                Some(
+                    "dependencies" | "devDependencies" | "optionalDependencies" | "packageManager",
+                ) if matches!(prefix, "" | "^" | "~") => {}
+                _ => return Err("auto requires a supported npm declaration".into()),
+            }
+        }
+        if dep.manager == "bundler" && dep.datasource == "rubygems" {
             let (_, precision) = numeric_pin(raw).ok_or("unsupported Ruby requirement")?;
             if !matches!(mode, Versioning::Semver) {
                 return Err("unsupported Ruby versioning override".into());
+            }
+            if prefix.starts_with(">=") && precision == 3 {
+                return Ok(match strategy {
+                    RangeStrategy::Auto => return Err("auto requires npm".into()),
+                    RangeStrategy::Replace => Self::Keep,
+                    RangeStrategy::Bump => Self::Exact,
+                });
+            }
+            if !prefix.starts_with("~>") {
+                return Err("unsupported Ruby requirement".into());
             }
             // Ruby's pessimistic operator permits only patch updates when
             // three fields are present. One or two fields allow every
             // compatible minor, including when the major component is zero.
             return Ok(match (strategy, precision) {
-                (RangeStrategy::Replace, 1 | 2) | (RangeStrategy::Bump, 1) => Self::Major,
-                (RangeStrategy::Replace, 3) | (RangeStrategy::Bump, 2) => Self::Tilde,
+                (RangeStrategy::Replace, 1 | 2) => Self::Major,
+                (RangeStrategy::Replace, 3) => Self::Tilde,
+                (RangeStrategy::Bump, 1 | 2) => Self::RubyBump(precision),
                 _ => Self::Exact,
             });
         }
@@ -53,8 +108,8 @@ impl Projection {
             return Err("unsupported requirement for rangeStrategy".into());
         }
         Ok(match (strategy, prefix) {
-            (RangeStrategy::Replace, "~") => Self::Tilde,
-            (RangeStrategy::Replace, "^") => Self::Caret,
+            (RangeStrategy::Replace | RangeStrategy::Auto, "~") => Self::Tilde,
+            (RangeStrategy::Replace | RangeStrategy::Auto, "^") => Self::Caret,
             (RangeStrategy::Replace, "") if cargo => Self::Caret,
             _ => Self::Exact,
         })
@@ -62,10 +117,21 @@ impl Projection {
 
     pub(super) fn changes(self, raw: &str, current: &Version, next: &Version) -> bool {
         // Compatible releases do not warrant lowering an existing range.
-        !raw.starts_with('v')
+        !matches!(self, Self::Keep)
+            && !raw.starts_with('v')
             && next.pre.is_empty()
             && next.build.is_empty()
             && self.lower_bound(next) > *current
+    }
+
+    // Renovate appends a second >= comparator if retaining the original
+    // precision would discard a nonzero component of the requested bump.
+    pub(super) fn needs_companion(self, next: &Version) -> bool {
+        match self {
+            Self::RubyBump(1) => next.minor != 0 || next.patch != 0,
+            Self::RubyBump(2) => next.patch != 0,
+            _ => false,
+        }
     }
 
     pub(super) fn lower_bound(self, next: &Version) -> Version {

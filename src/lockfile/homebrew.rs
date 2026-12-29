@@ -1,5 +1,7 @@
 //! Opt-in Homebrew source updates. The ordinary version-only editor stays
 //! disabled because a Formula needs a coupled URL and content digest.
+pub mod platforms;
+
 use crate::{Dependency, Update};
 use regex::{Match, Regex};
 use semver::Version;

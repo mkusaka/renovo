@@ -252,3 +252,19 @@ Pinned reference checks now include 576 UTC schedule decisions and 91 Helm
 releases. Linux CI also interrupts a live TLS handshake on lease revocation
 and supervisor death. These checks complement the existing rootless offline
 resolver tests. No candidate publication or signed release is implied.
+
+## Public-data validation and compatibility limits
+
+On the first public replay revision the [CI trial](https://github.com/mkusaka/renovo/actions/runs/52518972030)
+passed 413 nextest cases and 91 Python tests. The [source coverage job](https://github.com/mkusaka/renovo/actions/runs/52519711924/job/162485757384)
+reported 89.91 percent of lines, 90.45 percent of functions and 87.33
+percent of regions. Initial local compilation ran out of memory while
+instrumentation overlapped the test build. Retrying with one build job
+succeeded. Keep source coverage and test builds separate on small hosts.
+
+The [second public replay](public-replay.md) separates original policy
+refusals, manifest-only changes, direct lock evidence, historical patches
+and conditional local rollback. Two real Go commits matched byte for byte.
+No live registry writes, dependency PRs, releases or repository script
+execution were required. Pinned Ruby comparisons include 21 edits, 14
+unchanged requirements and three explicit refusals of compound updates.

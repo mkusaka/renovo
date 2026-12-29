@@ -53,6 +53,7 @@ Commands such as `plan` and `lookup` read one input from stdin. Commands such as
 - `migrate` converts selected legacy JSON5 settings to JSON. Review changes before committing. Comments are discarded.
 - `migrate-check PATH BASE_SHA` reports whether migration can proceed. `migrate-branch PATH BASE_SHA` creates a local branch for a checked configuration change.
 - `sandbox-check IMAGE_ID` probes two disposable offline containers with the operator-approved BusyBox image.
+- `inspect-config` reads a JSON5 document and prints counts of unknown options, unresolved presets and validation failures. It does not print the supplied values or authorize updates.
 - `releases DATASOURCE` parses a single registry response. Merge all pages before planning.
 - `releases-for DATASOURCE PACKAGE` checks a package-specific registry response, including a chart selected from a Helm index.
 - [Compare provider versions](docs/protocol.md#offline-provider-comparison) or [replay public snapshots](docs/public-replay.md) offline.

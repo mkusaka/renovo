@@ -53,13 +53,13 @@ const NPM_SECTIONS: &[&str] = &[
     "peerDependencies",
 ];
 
+pub(crate) type NpmDepTypes =
+    std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>;
+
 /// Retain section identity only when a rule requests it. Resolve aliases and
 /// literal ranges with the same token stream used by extraction and edits.
-pub(crate) fn npm_dep_types(
-    file: &str,
-    content: &str,
-) -> Result<std::collections::BTreeMap<(String, String), String>, String> {
-    let mut types = std::collections::BTreeMap::new();
+pub(crate) fn npm_dep_types(file: &str, content: &str) -> Result<NpmDepTypes, String> {
+    let mut types = NpmDepTypes::new();
     if file.rsplit('/').next() != Some("package.json") {
         return Ok(types);
     }
@@ -72,7 +72,9 @@ pub(crate) fn npm_dep_types(
             let dep = item.dep;
             if dep.manager == "npm"
                 && types
-                    .insert((dep.name, dep.current), section.to_owned())
+                    .entry(dep.name)
+                    .or_default()
+                    .insert(dep.current, section.to_owned())
                     .is_some()
             {
                 return Err("ambiguous npm dependency type".into());
@@ -229,7 +231,7 @@ fn scan_json(
 }
 
 static GEM: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?m)^[ \t]*gem[ \t]+['"]([a-zA-Z0-9_.-]+)['"][ \t]*,[ \t]*['"]((?:~>[ \t]*)?[0-9][a-zA-Z0-9.+-]*)['"][ \t]*(?:#[^\n]*)?\r?$"#)
+    Regex::new(r#"(?m)^[ \t]*gem[ \t]+['"]([a-zA-Z0-9_.-]+)['"][ \t]*,[ \t]*['"]((?:(?:~>|>=)[ \t]*)?[0-9][a-zA-Z0-9.+-]*)['"][ \t]*(?:#[^\n]*)?\r?$"#)
         .expect("Gemfile pattern")
 });
 
@@ -882,6 +884,8 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         let version = caps.get(2).ok_or("missing version")?;
         let recognized = if provider.1 == "docker" {
             image_pin(version.as_str())
+        } else if provider.0 == "bundler" && version.as_str().starts_with(">=") {
+            numeric_pin(version.as_str()[2..].trim_start()).is_some_and(|(_, n)| n == 3)
         } else if provider.0 == "bundler" && version.as_str().starts_with("~>") {
             let value = strip_prefix(version.as_str());
             numeric_pin(value).is_some() || Version::parse(value).is_ok()
@@ -914,10 +918,22 @@ pub fn edit(content: &str, update: &Update) -> Result<String, String> {
     if matches.next().is_some() {
         return Err("ambiguous dependency location".into());
     }
-    let current = strip_prefix(&dep.current);
+    let current = if dep.manager == "bundler" && dep.current.starts_with(">=") {
+        dep.current[2..].trim_start()
+    } else {
+        strip_prefix(&dep.current)
+    };
     let prefix = &dep.current[..dep.current.len() - current.len()];
     let next = update.next.strip_prefix(prefix).unwrap_or(&update.next);
-    let parsed = if dep.datasource == "docker" {
+    let parsed = if dep.manager == "bundler" && prefix.starts_with(">=") {
+        if !update.next.starts_with(prefix) {
+            return Err("Ruby lower bound operator changed".into());
+        }
+        let (value, _) = numeric_pin(next)
+            .filter(|(_, n)| *n == 3)
+            .ok_or("expected a three-component Ruby lower bound")?;
+        value
+    } else if dep.datasource == "docker" {
         let (_, precision, flavor) = docker_pin(current).ok_or("invalid image tag")?;
         let (version, count, suffix) = docker_pin(next).ok_or("invalid replacement image tag")?;
         if precision != count
@@ -1032,7 +1048,8 @@ mod tests {
         }"#;
         let file = "web/package.json";
         let types = npm_dep_types(file, body)?;
-        assert_eq!(types.len(), 5);
+        assert_eq!(types.len(), 4);
+        assert_eq!(types.values().map(|pins| pins.len()).sum::<usize>(), 5);
         for (name, pin, kind) in [
             ("@org/lib", "^1.2.3", "dependencies"),
             ("@org/lib", "2.1.0", "devDependencies"),
@@ -1041,7 +1058,10 @@ mod tests {
             ("@yarnpkg/cli-dist", "4.1.0", "packageManager"),
         ] {
             assert_eq!(
-                types.get(&(name.into(), pin.into())).map(String::as_str),
+                types
+                    .get(name)
+                    .and_then(|pins| pins.get(pin))
+                    .map(String::as_str),
                 Some(kind)
             );
         }
@@ -1049,7 +1069,7 @@ mod tests {
             .into_iter()
             .filter(|dep| dep.manager == "npm")
         {
-            assert!(types.contains_key(&(dep.name, dep.current)));
+            assert!(types[&dep.name].contains_key(&dep.current));
         }
         assert!(npm_dep_types(file, &body.replace("2.1.0", "^1.2.3")).is_err());
         assert!(npm_dep_types("composer.json", "not npm")?.is_empty());
