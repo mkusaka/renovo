@@ -74,6 +74,13 @@ fn preset(name: &str) -> Option<Value> {
             "matchPackageNames":["actions/download-artifact","actions/upload-artifact"],
             "matchUpdateTypes":["major"],"groupName":"GitHub Artifact Actions"
         }]}),
+        // Upstream file matching uses case-sensitive directory components,
+        // while normal package selector globs are case-insensitive.
+        ":ignoreModulesAndTests" => {
+            let modules = r"/(?:^|/)(?:node_modules|bower_components|vendor|examples|__fixtures__|\.mise/locks|\.config/mise/locks)//";
+            let tests = r"/(?:^|/)(?:__tests__|tests?)//";
+            json!({"ignorePaths":[modules,tests],"nuget":{"ignorePaths":[modules]}})
+        }
         ":preserveSemverRanges" => {
             json!({"packageRules":[{"matchPackageNames":["*"],"rangeStrategy":"replace"}]})
         }
@@ -164,6 +171,17 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
             | "matchCategories" | "matchDatasources" | "matchDepNames" | "matchManagers"
             | "matchPackageNames" | "matchSourceUrls" | "matchUpdateTypes" => {
                 append(target, key, value)?
+            }
+            "nuget" => {
+                let options = value.as_object().ok_or("invalid NuGet options")?;
+                if options.is_empty() {
+                    continue;
+                }
+                if options.len() != 1 || !options.contains_key("ignorePaths") {
+                    return Err("unsupported NuGet option".into());
+                }
+                validate_replacement("ignorePaths", &options["ignorePaths"])?;
+                target.insert(key, value);
             }
             "major" | "minor" | "patch" => {
                 let Value::Object(options) = value else {
@@ -285,6 +303,15 @@ pub(super) fn read(layers: &[&str], catalog: &BTreeMap<String, String>) -> Resul
         {
             output.remove(key);
         }
+    }
+    // Preserve the explicit NuGet override even when it clears the filter.
+    if let Some(Value::Object(options)) = output.get_mut("nuget")
+        && options
+            .get("ignorePaths")
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty)
+    {
+        options.remove("ignorePaths");
     }
     let config: Config = serde_json::from_value(Value::Object(output))
         .map_err(|e| format!("invalid config: {e}"))?;

@@ -597,3 +597,40 @@ Cargo `bump` would require the editor to expand precision and is rejected.
 Only canonical, stable release labels participate. Age and version filters
 use the selected release, even when the written lower bound differs.
 Omitting the option keeps the existing planner behavior.
+
+A local cross-check used 126 single-release plans against the pinned
+`getNewValue` API. Each supported requirement was tested with a patch, minor
+and major candidate and each applicable strategy. Of these, 124 produced
+identical manifest requirements. In two npm tilde cases the raw upstream
+formatter would lower the existing minimum (`~1.2.3` to `~1.2.0` for a
+1.2.4 release, and `~0.0.1` to `~0.0.0` for 0.0.2). Both plans deliberately
+retained the original requirement. This probes the formatter in isolation,
+so it does not imply that upstream would open such a pull request.
+
+### Frozen Cargo policy comparison
+
+Using the 14 registry dependencies and synthetic release lists in
+`fixtures/cargo-ranges/self.snapshot.json`, the pinned Renovate preset
+resolver, Cargo extractor, package rule evaluator, release bucketing,
+update generator and branch planner produced these results. The probe
+supplied no source URLs and compared manifest edits only.
+
+| Renovate profile | Branches | Manifest edits |
+| --- | ---: | ---: |
+| Defaults | 6 | 6 |
+| `config:recommended` | 6 | 6 |
+| Three ordered rules | 5 | 6 |
+| `config:recommended` followed by the rules | 5 | 6 |
+
+The first rule groups Cargo crate requirements as Rust with `replace`.
+A later path rule moves `fuzz/Cargo.toml` to Fuzz. A final name rule
+combines the major upgrades of regex and serde in Runtime. The test
+`frozen_cargo_defaults_and_ordered_package_rules` checks Renovo's default
+and explicit rule plans against those partitions and exact requirements.
+Renovo labels are local group identifiers. Upstream branch names and
+single-dependency titles are outside this comparison.
+
+The pinned `config:recommended` expanded to 778 package rules plus dashboard,
+path exclusions, NuGet settings and custom managers. The matching Cargo
+partitions on these two files do not establish bundle compatibility.
+Planning with the full preset still fails explicitly.

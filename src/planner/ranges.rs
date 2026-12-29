@@ -76,6 +76,8 @@ mod tests {
             (false, "1.2.3", "2.3.7", "2.3.7", "2.3.7"),
             (false, "^1.2.3", "1.3.5", "^1.2.3", "^1.3.5"),
             (false, "^1.2.3", "2.3.7", "^2.0.0", "^2.3.7"),
+            (false, "~1.2.3", "1.2.4", "~1.2.3", "~1.2.4"),
+            (false, "~0.0.1", "0.0.2", "~0.0.1", "~0.0.2"),
             (false, "~1.2.3", "1.3.5", "~1.3.0", "~1.3.5"),
             (false, "^0.4.1", "0.5.5", "^0.5.0", "^0.5.5"),
             (false, "^0.0.0", "0.0.1", "^0.0.1", "^0.0.1"),
@@ -152,6 +154,83 @@ mod tests {
         let catalog = BTreeMap::from([("npm:a".to_owned(), releases)]);
         let groups = plan("{rangeStrategy:'replace'}", &deps, &catalog)?;
         assert_eq!(groups[0].updates[0].next, "~1.3.0");
+        Ok(())
+    }
+
+    #[test]
+    fn frozen_cargo_defaults_and_ordered_package_rules() -> Result<(), String> {
+        #[derive(serde::Deserialize)]
+        struct Snapshot {
+            files: BTreeMap<String, String>,
+            releases: BTreeMap<String, Vec<String>>,
+        }
+        let sample: Snapshot = serde_json::from_str(include_str!(
+            "../../fixtures/cargo-ranges/self.snapshot.json"
+        ))
+        .map_err(|_| "invalid self-host fixture")?;
+        let mut deps = Vec::new();
+        for (file, text) in &sample.files {
+            deps.extend(providers::extract(file, text)?);
+        }
+        assert_eq!(deps.len(), 14);
+        let rules = r#"{
+          packageRules:[
+            {matchManagers:['cargo'],matchDatasources:['crate'],rangeStrategy:'replace',groupName:'Rust'},
+            {matchFileNames:['fuzz/Cargo.toml'],groupName:'Fuzz'},
+            {matchPackageNames:['serde','regex'],groupName:'Runtime'}
+          ]
+        }"#;
+        let actual = |config: &str| -> Result<Vec<(String, String)>, String> {
+            let (groups, warnings) =
+                crate::planner::plan_with_diagnostics(config, &deps, &sample.releases)?;
+            assert!(warnings.is_empty());
+            Ok(groups
+                .into_iter()
+                .map(|group| {
+                    let mut edits = group
+                        .updates
+                        .into_iter()
+                        .map(|u| format!("{}={}", u.dep.name, u.next))
+                        .collect::<Vec<_>>();
+                    edits.sort();
+                    (group.name, edits.join(","))
+                })
+                .collect::<Vec<_>>())
+        };
+        for (config, expected) in [
+            (
+                "{}",
+                vec![
+                    ("crate:globset", "globset=0.5"),
+                    ("crate:globset (major)", "globset=2.0"),
+                    ("crate:libfuzzer-sys", "libfuzzer-sys=0.5"),
+                    ("crate:libfuzzer-sys (major)", "libfuzzer-sys=2.0"),
+                    ("crate:regex (major)", "regex=3"),
+                    ("crate:serde (major)", "serde=3"),
+                ],
+            ),
+            (
+                rules,
+                vec![
+                    ("Fuzz", "libfuzzer-sys=0.5"),
+                    ("Fuzz (major)", "libfuzzer-sys=2.0"),
+                    ("Runtime (major)", "regex=3,serde=3"),
+                    ("Rust", "globset=0.5"),
+                    ("Rust (major)", "globset=2.0"),
+                ],
+            ),
+        ] {
+            assert_eq!(
+                actual(config)?,
+                expected
+                    .into_iter()
+                    .map(|(name, edits)| (name.to_owned(), edits.to_owned()))
+                    .collect::<Vec<_>>()
+            );
+        }
+        // A matching set of manifest edits on this input cannot authorize
+        // dropping the other policies in the complete upstream bundle.
+        assert!(actual("{extends:['config:recommended']}").is_err());
         Ok(())
     }
 }

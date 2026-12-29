@@ -35,6 +35,7 @@ struct Config {
     range_strategy: Option<RangeStrategy>,
     ignore_deps: Vec<String>,
     ignore_paths: Option<Patterns>,
+    nuget: Option<NugetPaths>,
     include_paths: Option<Patterns>,
     major: Kind,
     minor: Kind,
@@ -53,6 +54,12 @@ struct Config {
     ignore_unstable: Option<bool>,
     schedule: Option<Schedule>,
     minimum_release_age: Option<Age>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+struct NugetPaths {
+    ignore_paths: Option<Patterns>,
 }
 
 #[derive(Default, Deserialize)]
@@ -400,11 +407,12 @@ pub fn plan_with_sources(
         {
             continue;
         }
+        let ignore_paths = match (&cfg.nuget, dep.manager.as_str()) {
+            (Some(paths), "nuget") => paths.ignore_paths.as_ref(),
+            _ => cfg.ignore_paths.as_ref(),
+        };
         if cfg.ignore_deps.contains(&dep.name)
-            || cfg
-                .ignore_paths
-                .as_ref()
-                .is_some_and(|p| p.matches(&dep.file))
+            || ignore_paths.is_some_and(|p| p.matches(&dep.file))
             || cfg
                 .include_paths
                 .as_ref()

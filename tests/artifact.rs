@@ -140,3 +140,100 @@ fn bundler_lockfile_uses_installed_gem() {
     assert!(content.lines().any(|line| line == edge));
     assert!(!content.contains("12.0.0"));
 }
+
+#[test]
+#[ignore = "requires the three preloaded offline tool images"]
+fn real_mixed_batch_stays_within_two_worker_reservations() {
+    use renovo::dispatch::{DispatchStats, artifacts_measured};
+    use serde_json::json;
+    let rake = std::env::var("RENOVO_RAKE_VERSION").unwrap();
+    let mut managers = json!({});
+    let mut files = json!({});
+    let mut updates = Vec::new();
+    let sources = [
+        (
+            "npm",
+            "web/package.json",
+            r#"{"name":"fixture","version":"1.0.0","dependencies":{"demo":"1.0.0"},"scripts":{"postinstall":"exit 1"}}"#,
+            "1.1.0",
+        ),
+        (
+            "cargo",
+            "app/Cargo.toml",
+            "[package]\nname='probe'\nversion='0.1.0'\nedition='2024'\n[dependencies]\ndemo='=1.0.0'\n",
+            "=1.1.0",
+        ),
+        (
+            "bundler",
+            "api/Gemfile",
+            "source 'https://rubygems.org'\ngem 'rake', '12.0.0'\n",
+            &rake,
+        ),
+    ];
+    for (manager, file, content, next) in sources {
+        let variable = format!("RENOVO_{}_IMAGE", manager.to_ascii_uppercase());
+        let image = std::env::var(variable).unwrap();
+        managers[manager] = json!({"image":image,"memory_mib":512,"timeout_secs":90});
+        files[file] = content.into();
+        let dep = providers::extract(file, content).unwrap().remove(0);
+        updates.push(Update {
+            dep,
+            next: next.into(),
+        });
+    }
+    files["web/package-lock.json"] =
+        json!({"name":"fixture","version":"1.0.0","lockfileVersion":3,"requires":true,
+        "packages":{"":{"name":"fixture","version":"1.0.0","dependencies":{"demo":"1.0.0"}},
+            "node_modules/demo":{"version":"1.1.0"}}})
+        .to_string()
+        .into();
+    let request = json!({"schema":1,"workers":3,"capacity_mib":1024,"managers":managers,
+        "group":{"name":"weekly","updates":updates},"files":files});
+    let mut stats = DispatchStats::default();
+    let result = artifacts_measured(&serde_json::to_vec(&request).unwrap(), &mut stats).unwrap();
+    assert_eq!(result.len(), 3);
+    assert!(result["api/Gemfile.lock"].contains(&format!("rake ({rake})")));
+    assert!(result["app/Cargo.lock"].contains("1.1.0"));
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&result["web/package-lock.json"]).unwrap()["packages"]
+            [""]["dependencies"]["demo"],
+        "1.1.0"
+    );
+    assert_eq!(stats.queued_mib, 1536);
+    assert_eq!(stats.peak_reserved_mib, 1024);
+    assert_eq!(stats.peak_outstanding_jobs, 2);
+    assert_eq!(stats.accepted_jobs, 3);
+    assert_eq!(stats.pending_jobs, 0);
+    assert_eq!(stats.reserved_at_exit_mib, 0);
+}
+
+#[test]
+fn rejected_measurement_emits_only_aggregate_counters() {
+    use std::{
+        io::Write,
+        process::{Command, Stdio},
+    };
+    let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
+        .arg("artifact-stats")
+        .env_clear()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(br#"{"private-marker":"private-marker"}"#)
+        .unwrap();
+    let result = child.wait_with_output().unwrap();
+    assert!(!result.status.success());
+    for data in [&result.stdout, &result.stderr] {
+        assert!(!String::from_utf8_lossy(data).contains("private-marker"));
+    }
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(report["success"], false);
+    assert_eq!(report["stats"]["queued_jobs"], 0);
+    assert!(report.get("files").is_none());
+}

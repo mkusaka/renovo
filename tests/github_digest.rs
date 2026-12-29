@@ -158,3 +158,160 @@ fn optional_tag_comment_must_match_every_approved_reference() -> Result<(), Stri
     assert!(apply_annotated(FILE, &short, &approval(&short), "v4", "v10").is_ok());
     Ok(())
 }
+
+#[test]
+fn project_workflows_accept_only_exact_in_memory_commit_and_tag_transitions() -> Result<(), String>
+{
+    use renovo::providers::digest::apply_annotated;
+    use std::collections::BTreeMap;
+
+    for (file, body) in [
+        (
+            ".github/workflows/ci.yml",
+            include_str!("../.github/workflows/ci.yml"),
+        ),
+        (
+            ".github/workflows/reference.yml",
+            include_str!("../.github/workflows/reference.yml"),
+        ),
+        (
+            ".github/workflows/candidate.yml",
+            include_str!("../.github/workflows/candidate.yml"),
+        ),
+    ] {
+        // Count the project's literal step lines independently of the scanner.
+        // The approvals below are synthetic test inputs, never operator grants.
+        let mut pins = BTreeMap::new();
+        for line in body.lines() {
+            let field = line.trim_start();
+            let Some(value) = field
+                .strip_prefix("- uses: ")
+                .or_else(|| field.strip_prefix("uses: "))
+            else {
+                continue;
+            };
+            let (reference, tag) = value.split_once(" # ").ok_or("missing pinact comment")?;
+            let (action, current) = reference
+                .split_once('@')
+                .ok_or("missing action object ID")?;
+            *pins.entry((action, current, tag)).or_insert(0_usize) += 1;
+        }
+        assert!(!pins.is_empty(), "{file}");
+        for ((action, current, tag), occurrences) in pins {
+            let approved = Approval {
+                file,
+                source_sha256: Sha256::digest(body).into(),
+                action,
+                current,
+                next: NEXT,
+                occurrences,
+            };
+            let mut version =
+                semver::Version::parse(tag.strip_prefix('v').ok_or("missing tag prefix")?)
+                    .map_err(|_| "invalid tag")?;
+            version.patch += 1;
+            let target = format!("v{version}");
+            let updated = apply_annotated(file, body, &approved, tag, &target)?;
+            let old = format!("uses: {action}@{current} # {tag}");
+            let new = format!("uses: {action}@{NEXT} # {target}");
+            assert_eq!(updated, body.replace(&old, &new), "{file}: {action}");
+            assert_eq!(updated.matches(&new).count(), occurrences);
+            assert!(apply_annotated(file, &updated, &approved, tag, &target).is_err());
+            assert_eq!(
+                providers::extract(file, body)?,
+                providers::extract(file, &updated)?
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn generated_workflows_preserve_nested_script_bytes_and_unselected_matrix_rows()
+-> Result<(), String> {
+    use renovo::providers::digest::apply_annotated;
+    let mut cases = 0;
+    for ending in ["\n", "\r\n"] {
+        for quote in ["", "'", "\""] {
+            for run in [
+                "- run: |",
+                "- 'run': >-",
+                "- \"run\": |+",
+                "- name: script\n        'run': |",
+            ] {
+                for selector in ["matrix.runner", "matrix.other"] {
+                    let render = |commit: &str, tag: &str| {
+                        let mut body = format!(
+                            "jobs:\n  build:\n    strategy:\n      matrix:\n        include:\n          - arch: aarch64\n            runner: ubuntu-22.04-arm\n    runs-on: ${{{{ {selector} }}}}\n    steps:\n"
+                        );
+                        body.push_str(&format!(
+                            "      - uses: {quote}{TARGET}@{commit}{quote} # {tag}\n"
+                        ));
+                        body.push_str(&format!(
+                            "      {run}\n          # π\n          - uses: {quote}{TARGET}@{OLD}{quote} # v1.2.3\n          uses: org/example@v1.0.0\n          strategy:\n            matrix:\n              include:\n                - arch: aarch64\n                  runner: ubuntu-20.04-arm\n"
+                        ));
+                        body.push_str(&format!(
+                            "      - name: actual step\n        uses: {quote}{TARGET}@{commit}{quote}  #  {tag}  \n      - uses: org/example@v1.0.0\n"
+                        ));
+                        body.replace('\n', ending)
+                    };
+                    let body = render(OLD, "v1.2.3");
+                    let expected = render(NEXT, "v10.11.12");
+                    let approved = approval(&body);
+                    let updated = apply_annotated(FILE, &body, &approved, "v1.2.3", "v10.11.12")?;
+                    assert_eq!(updated, expected);
+                    let deps = providers::extract(FILE, &updated)?;
+                    assert_eq!(deps.len(), 1 + usize::from(selector == "matrix.runner"));
+                    let action = deps
+                        .iter()
+                        .find(|d| d.name == "org/example")
+                        .ok_or("missing action")?;
+                    let edited = providers::edit(
+                        &updated,
+                        &Update {
+                            dep: action.clone(),
+                            next: "v2.0.0".into(),
+                        },
+                    )?;
+                    assert_eq!(
+                        edited,
+                        expected
+                            .replace("- uses: org/example@v1.0.0", "- uses: org/example@v2.0.0")
+                    );
+                    if selector == "matrix.runner" {
+                        let arm = deps
+                            .iter()
+                            .find(|d| d.name == "ubuntu-arm")
+                            .ok_or("missing matrix row")?;
+                        assert_eq!(arm.current, "22.04");
+                        let matrix = providers::edit(
+                            &updated,
+                            &Update {
+                                dep: arm.clone(),
+                                next: "24.04".into(),
+                            },
+                        )?;
+                        assert_eq!(
+                            matrix,
+                            expected.replace("ubuntu-22.04-arm", "ubuntu-24.04-arm")
+                        );
+                    }
+                    let ambiguous = body.replacen("#  v1.2.3", "#  v1.2.3 extra", 1);
+                    assert!(
+                        apply_annotated(
+                            FILE,
+                            &ambiguous,
+                            &approval(&ambiguous),
+                            "v1.2.3",
+                            "v10.11.12"
+                        )
+                        .is_err()
+                    );
+                    cases += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(cases, 48);
+    Ok(())
+}

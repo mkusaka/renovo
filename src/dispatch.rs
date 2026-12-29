@@ -50,6 +50,12 @@ const INVALID: &str = "invalid artifact batch";
 const FAILED: &str = "artifact batch failed";
 
 pub fn artifacts(input: &[u8]) -> Result<Files, &'static str> {
+    artifacts_measured(input, &mut DispatchStats::default())
+}
+
+/// Supervisor-only batch operation with redacted aggregate counters.
+pub fn artifacts_measured(input: &[u8], stats: &mut DispatchStats) -> Result<Files, &'static str> {
+    *stats = DispatchStats::default();
     let request: Request = serde_json::from_slice(input).map_err(|_| INVALID)?;
     let runtime = Runtime {
         schema: request.schema,
@@ -57,7 +63,7 @@ pub fn artifacts(input: &[u8]) -> Result<Files, &'static str> {
         workers: request.workers,
         managers: request.managers,
     };
-    generate(&runtime, &request.group, &request.files)
+    generate_with_stats(&runtime, &request.group, &request.files, stats)
 }
 
 /// Aggregate measurements for one dispatch. Reservation weights are the

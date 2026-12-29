@@ -128,3 +128,18 @@ the checkout. The script independently joins both manifests to direct
 Cargo.lock entries. It requires exact extraction, matching scope and
 an empty update plan when presented with only the locked versions.
 This offline check cannot establish whether newer releases exist.
+
+## Extended differential and isolation exercises
+
+The real npm archive rehearsal passed after downloading the reviewed
+public leaf as opaque bytes. The mixed transaction test uses synthetic
+payloads for npm, Cargo and Bundler. It checks all six committed files,
+replay and the absence of a ref when evidence is missing or mismatched.
+The opt-in archive path retains the receipt key including the manifest.
+Reusing an approved checksum under another workspace is insufficient.
+
+A subsequent Linux test build passed 322 default cases with 11 skipped.
+A separate local lock validation fuzz campaign completed 8,192 executions
+against twelve synthetic seeds, reporting 40 MiB RSS. This local campaign
+did not use AddressSanitizer. The reference workflow runs the manifest,
+registry and lock targets separately on nightly.

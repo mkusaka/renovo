@@ -12,7 +12,33 @@ Podman is invoked without image pulls, networking, HTTP proxy inheritance, image
 cargo test --locked --test oci offline_jobs_are_unprivileged_and_disposable -- --ignored
 ```
 
-The probe checks the effective user and group, loopback-only networking, read-only root and separate writable temporary storage across two invocations. It does not verify resource controller enforcement or concurrent workspace access.
+The fixed health probe checks the effective user and group, loopback-only
+networking, read-only root and separate writable temporary storage across two
+invocations. Each job requests enabled cgroups and a private cgroup namespace.
+The trusted BusyBox image checks for a cgroup2 mount and reports only three
+kernel control records, capped at 128 bytes in total. The supervisor validates
+them internally and never prints the readings. This uses the namespace inside
+the probe without mounting or traversing any host cgroup path.
+
+| Control | Required value for this probe |
+| --- | --- |
+| `memory.max` | Positive integer no greater than 134217728 bytes (128 MiB) |
+| `pids.max` | Positive integer no greater than 64 tasks |
+| `cpu.max` | Positive quota and period, with quota at most one period |
+
+A stricter cap or another CPU period can pass. An absent, unreadable,
+malformed or unlimited control fails the probe. Rootless operation and
+cgroup v2 alone do not guarantee that all three controllers have been
+delegated to a service account. Validate the actual account on each
+deployment. A missing controller calls for runtime provisioning, with
+no fallback to a host namespace or unbounded job.
+
+See the [kernel cgroup v2 interface](https://docs.kernel.org/admin-guide/cgroup-v2.html)
+and [Podman run options](https://docs.podman.io/en/latest/markdown/podman-run.1.html).
+The check observes configured limits. It creates no artificial CPU, memory
+or fork pressure, and does not establish throttling or OOM behavior under
+load. It applies to the fixed health image. Other commands require their
+own deployment evidence.
 
 ## Concurrent job isolation probe
 
@@ -179,8 +205,23 @@ SHA-256 image ID of the static BusyBox probe built by CI. The command
 accepts no program, environment overrides, volume or network arguments.
 It starts two successive jobs, each limited to 128 MiB and 30 seconds.
 Each verifies UID and GID, the working directory, the loopback-only
-interface list, read-only root mount and writable temporary filesystem.
+interface list, read-only root mount, writable temporary filesystem and
+configured cgroup v2 memory, PID and CPU ceilings.
 It creates a marker that must not exist in the next job. Standard output
 contains only a versioned success report. A failed probe means the
 supervisor should not admit work on the node. The probe tests this
 specific deployment and image, without authenticating other images.
+
+## Observe an isolated batch
+
+`renovo artifact-stats` accepts exactly the private `artifacts` envelope.
+It runs the actual offline resolvers, discards candidate files and returns
+only schema 1, success and aggregate dispatch counters. The command exits
+unsuccessfully for a rejected batch. A request that never reached dispatch
+can result in no report. An invalid dispatch request produces zero counters.
+
+The mixed runtime test supplies three distinct images and requests three
+512 MiB workers with a 1,024 MiB batch ceiling. It checks that at most two
+reservations coexist, all three lockfiles match the intended dependencies
+and the final reserved amount is zero. These are scheduler counters. The
+aggregate is not a measurement of physical RSS or host overhead.

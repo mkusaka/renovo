@@ -216,9 +216,29 @@ fn project_candidate_matrix_edits_only_reviewed_architecture() -> Result<(), Str
     for held in [
         body.replace("matrix.runner", "matrix.other"),
         body.replace("arch: aarch64", "arch: x86_64"),
-        body.replace("ubuntu-24.04-arm", "ubuntu-24.04-arm64"),
+        body.replace(&format!("ubuntu-{}-arm", arm.current), "ubuntu-24.04-arm64"),
     ] {
         assert!(providers::edit(&held, &update).is_err());
     }
+    Ok(())
+}
+
+#[test]
+fn matrix_selector_is_job_local_and_direct_tags_do_not_match_arm() -> Result<(), String> {
+    let body = "jobs:\n  linux:\n    runs-on: ${{ matrix.runner }}\n    strategy:\n      matrix:\n        include:\n          - arch: x86_64\n            runner: ubuntu-22.04\n          - arch: aarch64\n            runner: ubuntu-22.04-arm\n  other:\n    runs-on: ubuntu-22.04\n    strategy:\n      matrix:\n        include:\n          - arch: aarch64\n            runner: ubuntu-20.04-arm\n";
+    let deps = providers::extract(FILE, body)?;
+    assert_eq!(deps.len(), 2);
+    let dep = deps
+        .into_iter()
+        .find(|d| d.name == "ubuntu")
+        .ok_or("missing x86 entry")?;
+    let edited = providers::edit(
+        body,
+        &Update {
+            dep,
+            next: "24.04".into(),
+        },
+    )?;
+    assert_eq!(edited, body.replace("ubuntu-22.04\n", "ubuntu-24.04\n"));
     Ok(())
 }

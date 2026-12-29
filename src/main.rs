@@ -169,6 +169,7 @@ fn run() -> Result<(), String> {
                     | "lifecycle"
                     | "dashboard"
                     | "artifacts"
+                    | "artifact-stats"
                     | "provider"
                     | "verify-cargo"
                     | "verify-bundler"
@@ -189,7 +190,7 @@ fn run() -> Result<(), String> {
             )
     ) {
         return Err(
-            "usage: renovo (plan | plan-public | extract | provider | artifacts | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | plan-public | extract | provider | artifacts | artifact-stats | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }
@@ -210,6 +211,12 @@ fn run() -> Result<(), String> {
                 io::stdout().lock(),
             )
             .map_err(String::from);
+        }
+        Some("artifact-stats") => {
+            let mut stats = renovo::dispatch::DispatchStats::default();
+            let result = renovo::dispatch::artifacts_measured(&data, &mut stats);
+            output(&serde_json::json!({"schema":1,"success":result.is_ok(),"stats":stats}))?;
+            return result.map(drop).map_err(String::from);
         }
         Some("artifacts") => return output(&renovo::dispatch::artifacts(&data)?),
         Some("dashboard") => {

@@ -23,6 +23,9 @@ pub struct Limits {
     pub timeout_secs: u32,
 }
 
+const PID_LIMIT: u64 = 64;
+const PROBE_OUTPUT_LIMIT: usize = 128;
+
 fn spec(image: &str, argv: &[&str], limits: Limits) -> Result<Vec<String>, SandboxError> {
     let Some(hash) = image.strip_prefix("sha256:") else {
         return Err(SandboxError::Image);
@@ -62,7 +65,8 @@ fn spec(image: &str, argv: &[&str], limits: Limits) -> Result<Vec<String>, Sandb
         "--ipc=private",
         "--pid=private",
         "--uts=private",
-        "--pids-limit=64",
+        "--cgroupns=private",
+        "--cgroups=enabled",
         "--cpus=1",
         "--log-driver=none",
         "--sdnotify=ignore",
@@ -71,6 +75,7 @@ fn spec(image: &str, argv: &[&str], limits: Limits) -> Result<Vec<String>, Sandb
     .map(str::to_owned)
     .collect();
     flags.extend([
+        format!("--pids-limit={PID_LIMIT}"),
         format!("--memory={}m", limits.memory_mib),
         format!("--memory-swap={}m", limits.memory_mib),
         format!("--timeout={}", limits.timeout_secs),
@@ -133,14 +138,56 @@ pub fn probe(image: &str) -> Result<(), SandboxError> {
         # Confirm actual mount types and flags rather than relying on file mode.
         /bin/busybox awk '$2 == "/" && $4 ~ /(^|,)ro(,|$)/ { root = 1 }
              $2 == "/tmp" && $3 == "tmpfs" && $4 ~ /(^|,)rw(,|$)/ { scratch = 1 }
-             END { if (!root || !scratch) exit 1 }' /proc/mounts
+             $2 == "/sys/fs/cgroup" && $3 == "cgroup2" { unified = 1 }
+             END { if (!root || !scratch || !unified) exit 1 }' /proc/mounts
 
         test ! -e renovo-job-marker
         printf '%s' isolated > renovo-job-marker
         test "$(/bin/busybox cat renovo-job-marker)" = isolated
+
+        # Read only fixed controls at the private cgroup namespace root.
+        /bin/busybox cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/pids.max /sys/fs/cgroup/cpu.max
     "#;
     for _ in 0..2 {
-        run_offline(image, &["/bin/busybox", "sh", "-c", probe], limits)?;
+        let flags = spec(image, &["/bin/busybox", "sh", "-c", probe], limits)?;
+        let data = supervisor::run(
+            flags,
+            limits,
+            &Cancellation::default(),
+            None,
+            PROBE_OUTPUT_LIMIT,
+        )?;
+        check_cgroup_limits(&data, limits)?;
+    }
+    Ok(())
+}
+
+/// Only the fixed health image may report limits. Parse the kernel's three
+/// records without accepting unlimited, missing or ambiguous controller data.
+fn check_cgroup_limits(bytes: &[u8], limits: Limits) -> Result<(), SandboxError> {
+    let invalid = SandboxError::Limits;
+    let text = std::str::from_utf8(bytes).map_err(|_| invalid)?;
+    let mut lines = text.strip_suffix('\n').ok_or(invalid)?.split('\n');
+    let positive = |value: &str| {
+        if !value.bytes().all(|c| c.is_ascii_digit()) {
+            return Err(invalid);
+        }
+        value.parse::<u64>().ok().filter(|n| *n > 0).ok_or(invalid)
+    };
+    let memory = positive(lines.next().ok_or(invalid)?)?;
+    let pids = positive(lines.next().ok_or(invalid)?)?;
+    let (quota, period) = lines
+        .next()
+        .and_then(|line| line.split_once(' '))
+        .ok_or(invalid)?;
+    // --cpus=1 allows at most one CPU's time per period. Hosts may choose
+    // different periods or impose stricter limits than requested.
+    if lines.next().is_some()
+        || memory > u64::from(limits.memory_mib) * 1024 * 1024
+        || pids > PID_LIMIT
+        || positive(quota)? > positive(period)?
+    {
+        return Err(invalid);
     }
     Ok(())
 }
@@ -170,6 +217,41 @@ mod tests {
     };
 
     #[test]
+    fn finite_cgroup_limits_accept_stricter_caps_and_alternate_periods() {
+        for records in [
+            b"268435456\n64\n100000 100000\n".as_slice(),
+            b"134217728\n32\n10000 20000\n",
+        ] {
+            assert_eq!(check_cgroup_limits(records, LIMITS), Ok(()));
+        }
+    }
+
+    #[test]
+    fn cgroup_probe_rejects_missing_unlimited_and_over_budget_controls() {
+        for records in [
+            "max\n64\n100000 100000\n",
+            "268435456\nmax\n100000 100000\n",
+            "268435456\n64\nmax 100000\n",
+            "268435457\n64\n100000 100000\n",
+            "268435456\n65\n100000 100000\n",
+            "268435456\n64\n100001 100000\n",
+            "268435456\n64\n0 10000\n",
+            "268435456\n64\n10000 0\n",
+            "268435456\n64\n10000 20000\nextra\n",
+            "268435456\n64\n10000 20000 0\n",
+            "268435456\n64\n",
+            "268435456\n64\n10000 20000",
+            "18446744073709551616\n64\n100000 100000\n",
+            "+1\n64\n100000 100000\n",
+        ] {
+            assert_eq!(
+                check_cgroup_limits(records.as_bytes(), LIMITS),
+                Err(SandboxError::Limits)
+            );
+        }
+    }
+
+    #[test]
     fn check_structured_rootless_status() {
         let host = br#"{"host":{"security":{"rootless":true},"cgroupVersion":"v2"}}"#;
         assert_eq!(check_host(host), Ok(()));
@@ -197,6 +279,8 @@ mod tests {
             "--read-only",
             "--user=65534:65534",
             "--security-opt=no-new-privileges",
+            "--cgroupns=private",
+            "--cgroups=enabled",
             "--pids-limit=64",
             "--memory=256m",
             "--memory-swap=256m",
