@@ -6,6 +6,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MUTATIONS = {
+    "miscount_pending": ("self.queue.len()", "self.queue.len() + 1"),
+    "reserve_on_enqueue": ("self.queue.push_back", "self.available.fetch_sub(bytes.get(), Ordering::AcqRel); self.queue.push_back"),
+    "admit_oversized": ("bytes.get() > self.capacity", "bytes.get() > self.capacity.saturating_add(1)"),
+    "dispatch_last": ("self.queue.pop_front()?", "self.queue.pop_back()?"),
+    "reserve_full_capacity": ("reserved: bytes.get()", "reserved: self.capacity"),
+    "cancel_all": ("!cancel(job)", "!cancel(job) && false"),
     "reject_exact_capacity": ("bytes.get() > self.capacity", "bytes.get() >= self.capacity"),
     "prefer_newest": ("queue.push_back", "queue.push_front"),
     "reverse_cancellation": ("!cancel(job)", "cancel(job)"),
@@ -15,17 +21,46 @@ MUTATIONS = {
 }
 
 
-def run():
-    source = (ROOT / "src/budget.rs").read_text(encoding="utf-8")
-    variants = {"baseline": source}
-    for name, (before, after) in MUTATIONS.items():
+def variants(source, mutations):
+    cases = {"baseline": source}
+    for name, (before, after) in mutations.items():
         if source.count(before) != 1:
             raise SystemExit(f"Update the source anchor for {name}")
-        variants[name] = source.replace(before, after)
+        cases[name] = source.replace(before, after)
+    return cases
+
+
+def evaluate(work, executable, cases, suite):
+    survivors = []
+    for name in cases:
+        result = subprocess.run(
+            [executable, "--test-threads=1", f"{name}::{suite}::"],
+            cwd=work, capture_output=True, text=True, timeout=60, check=False,
+        )
+        if "running 0 tests" in result.stdout or "test result:" not in result.stdout:
+            raise SystemExit(f"Missing test evidence for {name}")
+        if name == "baseline":
+            if result.returncode != 0:
+                raise SystemExit("Baseline failed")
+            print("Baseline passed")
+        elif result.returncode == 101 and "test result: FAILED" in result.stdout:
+            print(f"Killed {name}")
+        elif result.returncode == 0:
+            survivors.append(name)
+        else:
+            raise SystemExit(f"Unexpected test execution error for {name}")
+    if survivors:
+        raise SystemExit("Survived: " + ", ".join(survivors))
+    print(f"Killed all {len(cases) - 1} targeted mutants")
+
+
+def run():
+    source = (ROOT / "src/budget.rs").read_text(encoding="utf-8")
+    cases = variants(source, MUTATIONS)
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         modules = []
-        for name, code in variants.items():
+        for name, code in cases.items():
             (work / f"{name}.rs").write_text(code, encoding="utf-8")
             modules.append(f"mod {name};")
         (work / "campaign.rs").write_text(
@@ -36,27 +71,7 @@ def run():
              "campaign.rs", "-o", "campaign"],
             cwd=work, check=True, timeout=180,
         )
-        survivors = []
-        for name in variants:
-            result = subprocess.run(
-                ["./campaign", "--test-threads=1", f"{name}::tests::"],
-                cwd=work, capture_output=True, text=True, timeout=60, check=False,
-            )
-            if "running 0 tests" in result.stdout or "test result:" not in result.stdout:
-                raise SystemExit(f"Missing test evidence for {name}")
-            if name == "baseline":
-                if result.returncode != 0:
-                    raise SystemExit("Baseline failed")
-                print("Baseline passed")
-            elif result.returncode == 101 and "test result: FAILED" in result.stdout:
-                print(f"Killed {name}")
-            elif result.returncode == 0:
-                survivors.append(name)
-            else:
-                raise SystemExit(f"Unexpected test execution error for {name}")
-        if survivors:
-            raise SystemExit("Survived: " + ", ".join(survivors))
-        print(f"Killed all {len(MUTATIONS)} targeted mutants")
+        evaluate(work, "./campaign", cases, "tests")
 
 
 if __name__ == "__main__":

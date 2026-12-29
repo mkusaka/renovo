@@ -61,6 +61,8 @@ pub fn artifacts(input: &[u8]) -> Result<Files, &'static str> {
 }
 
 pub fn generate(runtime: &Runtime, group: &Group, files: &Files) -> Result<Files, &'static str> {
+    crate::workspace::ensure_independent(files, group.updates.iter().map(|u| u.dep.file.as_str()))
+        .map_err(|_| INVALID)?;
     run(runtime, group, files, |w, signal| {
         generate_artifact_cancellable(
             &w.policy.image,

@@ -41,6 +41,7 @@ Only a subset of Renovate rules and simple version literals are implemented. Con
 - [Planner semantics](docs/planner.md)
 - [Lifecycle decisions](docs/lifecycle.md)
 - [GitHub draft publication](docs/publication.md)
+- [GitLab status inspection](docs/gitlab.md)
 - [Packaging and rollback](docs/release.md)
 
 ## Operator commands
@@ -50,6 +51,7 @@ Each invocation reads one input from stdin. Keep private metadata, configuration
 - `migrate` converts selected legacy JSON5 settings to JSON. Review changes before committing. Comments are discarded.
 - `releases DATASOURCE` parses a single registry response. Merge all pages before planning.
 - `lookup` performs a single scoped metadata read. Only the trusted supervisor may assemble this private input. Never use a checked-in grant.
+- `plan-public` reads a [reviewed public allowlist](docs/security.md#explicit-public-plans) and fetches public versions before planning. It never accepts private credentials.
 - `verify-npm`, `verify-cargo` and `verify-bundler` check [direct leaf upgrades](docs/lockfile.md) against independently obtained metadata.
 - `reconcile` accepts desired groups, open PR snapshots and a completeness flag as JSON fields `desired`, `open` and `complete`. It emits decisions without changing remote state.
 - `receipt` requests one reviewed public release from a fixed npm, crates.io or RubyGems endpoint. It must never receive a private package name.

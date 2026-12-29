@@ -25,6 +25,10 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y mold
       - run: cargo build --release --locked
       - run: cargo test --locked --test lookup_matrix live_public_picocolors_metadata -- --ignored
+      - name: Plan a public dependency from a reviewed permit
+        run: |
+          target/release/renovo plan-public < fixtures/public-plan.json |
+            jq -e '.dependencies == 1 and .warnings == [] and .groups[0].name == "weekly" and .groups[0].jobs[0].manager == "npm"'
       - name: Compare trusted public npm metadata with the recorded lock
         run: |
           printf '%s' '{"manager":"npm","file":"web/package.json","package":"picocolors","version":"1.1.1"}' |

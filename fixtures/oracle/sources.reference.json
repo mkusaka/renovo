@@ -1,0 +1,83 @@
+{
+  "groups": [
+    {
+      "name": "react monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "react",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "react-dom",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "jest monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "@jest/core",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "jest",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "all dependencies",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "other",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "react-helper",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    }
+  ],
+  "warnings": [],
+  "schema": 1,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "snapshot_sha256": "2b47d24373930c9eecb6d289c26acbce7c22812f9c8b3881838d38f8c4649bcd"
+}

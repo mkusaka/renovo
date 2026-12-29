@@ -2,9 +2,11 @@
 # Run one scheduler harness in a disposable Linux x86-64 toolchain.
 set -euo pipefail
 umask 077
-case "${1:-single_permit_restoration}" in
+harness=${1:-single_permit_restoration}
+case "$harness" in
+    small_pair_restoration) source_file=small_pair.rs ;;
     single_permit_restoration|permit_restoration|accepted_pair_restoration|pending_cancellation)
-        harness=${1:-single_permit_restoration} ;;
+        source_file=kani.rs ;;
     *) echo 'Unsupported Kani harness' >&2; exit 2 ;;
 esac
 if [[ $(uname -sm) != 'Linux x86_64' ]] || (( $# > 1 )); then
@@ -18,7 +20,7 @@ trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 mkdir -p project/{src,verification}
 cp "$root/src/budget.rs" project/src/
-cp "$root/verification/kani.rs" project/verification/
+cp "$root/verification/$source_file" project/verification/
 
 version=0.69.0
 digest=1e1085ea784c153027bc0160b37fc530efbebad31751158f2a8063684de23e35
@@ -38,8 +40,8 @@ ln -s "$tool" "$bundle/toolchain"
 export PATH="$bundle/bin:$tool/bin:$PATH"
 export LD_LIBRARY_PATH="$tool/lib"
 cd project
-sha256sum src/budget.rs verification/kani.rs
+sha256sum src/budget.rs "verification/$source_file"
 kani-driver --version
 cbmc --version
-timeout --kill-after=5s 600s kani-driver verification/kani.rs \
+timeout --kill-after=5s 600s kani-driver "verification/$source_file" \
     --harness "$harness" --exact --output-format terse

@@ -57,3 +57,28 @@ uses a Linux pidfd to bound each sample to 60 seconds. The timeout test
 checks that the terminated child is reaped. A deadline failure invalidates
 the run. The release workflow checks the candidate signature in a separate
 read-only job. The signing workflow still needs a manual rehearsal.
+
+## Integrated lock checks
+
+[CI run 52490275628](https://github.com/mkusaka/renovo/actions/runs/52490275628)
+passed the integrated Cargo test. An offline container updated the fixture
+against a local registry source. The validator checked the release digest
+and Git objects, created the branch and recovered the same commit on retry.
+
+For the native npm comparison, npm 11.21.3 generated separate v3 lockfiles
+with `npm install --package-lock-only --ignore-scripts --no-audit --no-fund`
+for picocolors 1.1.0 and 1.1.1 in an otherwise empty synthetic project.
+The target URL and integrity came from the public registry's version
+endpoint. Both lockfiles and only the normalized target record are retained
+in [the fixture directory](../fixtures/npm). Local package preparation
+could use the environment's network proxy. The credential-free direct
+receipt command could not reach the registry from the same environment.
+It remains a separate live check in the reference workflow.
+
+The 123-manager snapshot passed Clippy and 196 default Nextest tests
+at four test threads. The previous run reported one lingering stream
+on a pure dashboard test. The repeat finished without a leak report.
+The authenticated TLS probe passed separately. The native npm fixture
+matched both original LF output and CRLF-translated output byte for byte.
+Linux dashboard store tests exercised competing consumers and restart
+recovery. Remote merge and review enforcement remain separate gates.

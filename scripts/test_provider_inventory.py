@@ -1,5 +1,6 @@
 """Inventory drift must be reviewed whenever fixtures or the reference pin change."""
 
+import re
 import unittest
 
 import provider_inventory as inventory
@@ -20,10 +21,20 @@ class InventoryTest(unittest.TestCase):
     def test_provider_table_documents_each_manager(self):
         path = inventory.ROOT / "docs" / "providers.md"
         documented = set()
+        route_table = (inventory.ROOT / "src" / "isolation" / "lookup.rs").read_text(encoding="utf-8")
+        routes = set(re.findall(r'\("([^"]+)", "([^"]+)"\)', route_table))
+        fixtures = inventory.fixture_ids(inventory.ROOT)
         for line in path.read_text(encoding="utf-8").splitlines():
             if not line.startswith("| ") or line.startswith(("| ---", "| Manager |")):
                 continue
             _, managers, _, example, _, _ = line.split("|")
-            documented.update(name.strip() for name in managers.split(","))
+            names = {name.strip() for name in managers.split(",")}
+            sources = set(re.findall(r"`([a-z0-9-]+):[^`]+`", example))
+            for name in names:
+                self.assertTrue(any((name, source) in routes for source in sources), name)
+            for source in sources:
+                self.assertIn(source, fixtures["Datasource"])
+                self.assertTrue(any((name, source) in routes for name in names), source)
+            documented.update(names)
             self.assertRegex(example.strip(), r"^`[a-z0-9-]+:[^`]+`")
-        self.assertEqual(inventory.fixture_ids(inventory.ROOT)["Manager"], documented)
+        self.assertEqual(fixtures["Manager"], documented)

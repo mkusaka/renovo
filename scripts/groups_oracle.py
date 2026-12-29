@@ -25,7 +25,9 @@ import { normalizeDepNames } from './lib/workers/repository/extract/manager-file
 const snapshot = JSON.parse(readFileSync(0, 'utf8'));
 let options = JSON.parse(snapshot.config);
 if (options.extends) {
-  const allowed = {extends: ['group:linters', 'group:jsTest', 'group:oxlintMonorepo']};
+  const allowed = snapshot.sources
+    ? {extends: ['group:all', 'group:reactMonorepo', 'group:jestMonorepo']}
+    : {extends: ['group:linters', 'group:jsTest', 'group:oxlintMonorepo']};
   if (JSON.stringify(options) !== JSON.stringify(allowed)) throw Error('Unexpected presets');
   const {resolveConfigPresets} = await import('./lib/config/presets/index.ts');
   options = (await resolveConfigPresets(allowed)).config;
@@ -42,7 +44,9 @@ if (extracted.deps.length !== Object.keys(manifest.dependencies).length) {
 }
 for (const dep of extracted.deps) {
   normalizeDepNames(dep);
-  const releases = snapshot.releases[dep.datasource + ':' + dep.depName];
+  const key = dep.datasource + ':' + dep.depName;
+  const releases = snapshot.releases[key];
+  if (snapshot.sources?.[key]) dep.sourceUrl = snapshot.sources[key];
   if (dep.currentValue !== '1.0.0' || releases.length !== 1 || releases[0] !== '1.1.0') {
     throw Error('Expected a single synthetic minor release');
   }
@@ -98,10 +102,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="Prepared and pinned Renovate source directory")
     cases = parser.add_mutually_exclusive_group()
+    cases.add_argument("--sources", action="store_true", help="Resolve source URL grouping presets")
     cases.add_argument("--presets", action="store_true", help="Resolve built-in grouping presets")
     cases.add_argument("--templates", action="store_true", help="Use the group template fixture")
     args = parser.parse_args()
     fixture = FIXTURE.with_name("templates.snapshot.json") if args.templates else FIXTURE
+    if args.sources:
+        fixture = FIXTURE.with_name("sources.snapshot.json")
     if args.presets:
         fixture = FIXTURE.with_name("presets.snapshot.json")
     try:

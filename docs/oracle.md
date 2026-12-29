@@ -171,3 +171,20 @@ diff -u fixtures/oracle/docker.json docker.capture.json
 The command supports the same offline tarball directory as the SemVer probe.
 On a match only the reference values are recorded. On a mismatch both sets
 of values are emitted and the script exits with status 1.
+
+### Source-based monorepo rules
+
+The [source fixture](../fixtures/oracle/sources.snapshot.json) adds synthetic
+source URLs to extracted npm dependencies before calling Renovate's branch
+generator. Its [capture](../fixtures/oracle/sources.reference.json) resolves
+`group:all`, `group:reactMonorepo` and `group:jestMonorepo`. The React and Jest
+aliases produce two groups, while a dependency without a known source and
+one from another repository remain in the fallback group. This exercise
+compares rule evaluation using supplied metadata and excludes registry
+source discovery.
+
+```sh
+python3 -B scripts/groups_oracle.py "$work" --sources > sources.capture.json
+python3 -B scripts/compare.py fixtures/oracle/sources.snapshot.json \
+  sources.capture.json --binary target/debug/renovo
+```

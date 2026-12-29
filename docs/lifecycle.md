@@ -63,6 +63,31 @@ pages. Supply `platform` (github, gitlab, gitea or forgejo), positive numeric
 `records` array stores `number`, `group`, `branch` and the approved `head`.
 GitLab records use the project-local merge request IID.
 
+For [Bitbucket Cloud](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/)
+set `platform` to `bitbucket` and use canonical lowercase braced UUID strings
+for `repository_id` and `bot_id`. Supply the independently approved target
+commit in `base_sha` and collect each page's `values` array in `pages`.
+Require full lowercase 40-digit hexadecimal hashes in ledger records and
+both sides of each tracked PR. If Bitbucket returns abbreviated IDs, resolve
+the exact references through a trusted reader before submitting a snapshot.
+Never infer ownership from short hashes, display names or workspace slugs.
+A different destination commit suspends the batch. A changed source commit
+holds the tracked PR. The supervisor must check the base branch independently
+even on empty pages, where no PR contains destination metadata.
+
+For [Azure DevOps v7.1](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-requests/get-pull-requests?view=azure-devops-rest-7.1)
+set `platform` to `azure` and use unbraced lowercase UUIDs for the target
+repository and bot. Supply a full lowercase 40-digit `base_sha`, the plain
+target branch name in `base` and the `value` array of each active PR page
+in `pages`. Keep `refs/heads/` prefixes in API rows. Ledger branches omit
+the prefix. A fork or different creator cannot establish ownership.
+The last merge evaluation may lag current commits. Supply `source_refs`
+as a flat list of [Git refs](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/refs/list?view=azure-devops-rest-7.1)
+with `name` and `objectId` for the repository's Renovo branches only.
+Missing tracked tips or mismatched merge metadata suspend the batch.
+Verify the target tip separately and set `complete` to false on partial
+pagination of either the PR or refs list.
+
 Only the supervisor can establish trustworthy pagination and provenance.
 The join checks the author, target and source repository IDs, base and head
 branches, and expected commit. A changed commit holds the PR for review.
@@ -116,3 +141,56 @@ numbers, control characters and bidirectional override characters are rejected.
 Fields use code spans with backslashes and reserved characters escaped.
 Issue revisions are opaque printable identifiers of at most 256 bytes.
 The parser cannot detect replay without the adapter's durable revision store.
+
+## Durable approval consumption on Linux
+
+`reconcile::dashboard::store::Store` provides a local approval inbox for one
+trusted supervisor host. The supervisor provisions a **different private
+directory for each SCM installation, repository, base branch and managed
+issue**. The directory and its ancestors must be controlled by the supervisor,
+outside checkouts, worker mounts, shared caches and published artifacts.
+Use a dedicated service account, a canonical absolute path and directory
+mode `0700`. The store checks ownership against the current process through
+procfs. The state file must be a single-link regular file with mode `0600`.
+Treat its contents and backups as confidential since they contain the issue
+body, actor ID and revision history. Never store tokens in the issue body.
+
+1. Call `Store::open(directory, repository_id, issue_number)`. Opening cannot
+   create or reset any state. Call `initialize(posted_revision, &dashboard)`
+   **once** when enrolling a newly posted, verified bot issue. For an
+   existing enrollment, a missing ledger requires operator reconciliation.
+   Do not silently initialize after an I/O error.
+2. Verify the event as described above. Call
+   `consume(&dashboard, &trusted_issue, &verified_edit)`. It locks the
+   directory, rereads current state, checks the base and canonical body,
+   validates the edit and compares its previous revision with stored state.
+   It persists the accepted revision and pending batch before returning
+   approvals. Concurrent consumers of one edit have a single winner.
+3. Record the approvals in the supervisor's own durable lifecycle state using
+   the scoped issue revision as an idempotency key. Reconcile remote changes
+   with fresh conditional checks. After verifying the bot's replacement
+   dashboard, call `advance(expected_revision, posted_revision, &dashboard)`
+   to acknowledge the batch and accept future edits. The same operation
+   records a bot refresh when no batch is pending. Reusing an earlier
+   revision is rejected.
+4. On restart read `checkpoint()`. If `pending_previous_revision` is set,
+   independently verify the issue, base, current editor authorization and
+   latest body. Reconstruct the original dashboard from trusted planning
+   state and use `recover(&dashboard, &trusted_issue, latest_body)` to derive
+   the same approvals. Recovery is repeatable. Deduplicate by issue revision.
+   If the bot already refreshed the remote issue, verify the earlier batch
+   was durably recorded before acknowledging that refresh. If provenance or
+   state is uncertain, hold further writes and reconcile manually.
+
+The local commit writes a temporary file in the same directory, syncs the
+file, replaces the ledger atomically and syncs the directory. A failed sync
+can leave an uncertain outcome. Reopen and inspect the checkpoint before
+retrying. Use local filesystems with reliable file locking, atomic rename
+and directory sync. The lock coordinates cooperating processes on one host.
+Prevent rollback or replacement of the storage independently. There is no
+transaction spanning SCM writes and this file.
+
+The ledger refuses malformed state, state larger than 4 MiB and additional
+revisions after 4,096 unique IDs. Before reaching the limit, drain pending
+edits, retire the issue and enroll a new managed issue with a new private
+directory. Preserve the old ledger and reject events for the retired issue.

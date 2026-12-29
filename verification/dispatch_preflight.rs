@@ -1,0 +1,118 @@
+// Appended only to the isolated copies of dispatch.rs used in the campaign.
+#[cfg(test)]
+mod preflight {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    fn batch(count: usize) -> (Runtime, Group, Files) {
+        let mut files = Files::new();
+        let updates = (0..count)
+            .map(|i| {
+                let file = format!("project-{i}/package.json");
+                files.insert(file.clone(), "{}".to_owned());
+                renovo::Update {
+                    dep: renovo::Dependency {
+                        file,
+                        manager: "npm".into(),
+                        datasource: "npm".into(),
+                        name: "demo".into(),
+                        current: "1.0.0".into(),
+                    },
+                    next: "1.1.0".into(),
+                }
+            })
+            .collect();
+        let policy = Policy {
+            image: "synthetic".into(),
+            memory_mib: 128,
+            timeout_secs: 10,
+        };
+        (
+            Runtime {
+                schema: 1,
+                workers: 1,
+                capacity_mib: NonZeroU64::new(128).unwrap(),
+                managers: BTreeMap::from([("npm".into(), policy)]),
+            },
+            Group {
+                name: "batch".into(),
+                updates,
+            },
+            files,
+        )
+    }
+
+    fn reject(req: &Runtime, group: &Group, files: &Files) {
+        let calls = AtomicUsize::new(0);
+        let result = run(req, group, files, |_, _| {
+            calls.fetch_add(1, Ordering::SeqCst);
+            Err(FAILED)
+        });
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        assert_eq!(result, Err(INVALID));
+    }
+
+    #[test]
+    fn malformed_envelopes_never_reach_execution() {
+        let (mut req, group, files) = batch(1);
+        for workers in [0, 17] {
+            req.workers = workers;
+            reject(&req, &group, &files);
+        }
+        req.workers = 1;
+        req.schema = 2;
+        reject(&req, &group, &files);
+        let (req, group, files) = batch(0);
+        reject(&req, &group, &files);
+    }
+
+    #[test]
+    fn manager_policy_and_budget_must_cover_every_job() {
+        let (mut req, group, files) = batch(2);
+        let policy = req.managers.get_mut("npm").unwrap();
+        policy.memory_mib = 129;
+        reject(&req, &group, &files);
+        req.managers.get_mut("npm").unwrap().memory_mib = 0;
+        reject(&req, &group, &files);
+        req.managers.clear();
+        reject(&req, &group, &files);
+    }
+
+    #[test]
+    fn invalid_late_jobs_abort_before_the_first_call() {
+        for file in [
+            "project-1/Cargo.toml",
+            ".git/package.json",
+            "project-1/other",
+        ] {
+            let (req, mut group, mut files) = batch(2);
+            group.updates[1].dep.file = file.into();
+            files.insert(file.into(), "{}".into());
+            reject(&req, &group, &files);
+        }
+        let (req, mut group, mut files) = batch(1);
+        let mut extra = group.updates[0].clone();
+        extra.dep.file = "project-0/other".into();
+        group.updates.push(extra);
+        reject(&req, &group, &files);
+        files.clear();
+        reject(&req, &group, &files);
+    }
+
+    #[test]
+    fn admissible_limits_pass_and_oversized_batches_are_atomic() {
+        let (req, group, files) = batch(129);
+        reject(&req, &group, &files);
+        for (count, workers) in [(128, 1), (1, 16)] {
+            let (mut req, group, files) = batch(count);
+            req.workers = workers;
+            let calls = AtomicUsize::new(0);
+            let result = run(&req, &group, &files, |_, _| {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Err(FAILED)
+            });
+            assert_eq!(calls.load(Ordering::SeqCst), 1);
+            assert_eq!(result, Err(FAILED));
+        }
+    }
+}

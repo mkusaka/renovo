@@ -62,6 +62,7 @@ struct Rule {
     #[serde(rename = "description")]
     _description: Option<String>,
     match_categories: Option<Patterns>,
+    match_source_urls: Option<Patterns>,
     match_dep_names: Patterns,
     match_current_version: Option<Constraint>,
     match_current_value: Option<Current>,
@@ -99,8 +100,12 @@ struct Policy<'a> {
 }
 
 impl Rule {
-    fn targets(&self, dep: &Dependency) -> bool {
+    fn targets(&self, dep: &Dependency, source: Option<&str>) -> bool {
         self.match_managers.matches(&dep.manager)
+            && self
+                .match_source_urls
+                .as_ref()
+                .is_none_or(|set| source.is_some_and(|url| set.matches(url)))
             && self.match_categories.as_ref().is_none_or(|set| {
                 categories::categories(&dep.manager)
                     .iter()
@@ -118,14 +123,20 @@ impl Rule {
 }
 
 impl Config {
-    fn versioning(&self, dep: &Dependency) -> Versioning {
+    fn versioning(&self, dep: &Dependency, source: Option<&str>) -> Versioning {
         self.package_rules
             .iter()
             .rev()
-            .find_map(|r| r.versioning.filter(|_| r.targets(dep)))
+            .find_map(|r| r.versioning.filter(|_| r.targets(dep, source)))
             .unwrap_or(self.versioning)
     }
-    fn policy(&self, dep: &Dependency, kind: &str, current: Option<&Version>) -> Policy<'_> {
+    fn policy(
+        &self,
+        dep: &Dependency,
+        kind: &str,
+        current: Option<&Version>,
+        source: Option<&str>,
+    ) -> Policy<'_> {
         let options = match kind {
             "major" => &self.major,
             "minor" => &self.minor,
@@ -145,7 +156,7 @@ impl Config {
             allowed: self.allowed_versions.as_ref(),
         };
         for rule in &self.package_rules {
-            if rule.targets(dep)
+            if rule.targets(dep, source)
                 && rule
                     .match_current_version
                     .as_ref()
@@ -276,7 +287,27 @@ pub fn plan_at(
     releases: &BTreeMap<String, Vec<String>>,
     time: Option<&TimeContext>,
 ) -> Result<(Vec<Group>, Vec<String>), String> {
+    plan_with_sources(layers, presets, deps, releases, time, None)
+}
+
+/// Captured package source URLs are matching metadata only. No URL is fetched.
+/// A missing lookup is distinct from an explicit record of no source URL.
+pub fn plan_with_sources(
+    layers: &[&str],
+    presets: &BTreeMap<String, String>,
+    deps: &[Dependency],
+    releases: &BTreeMap<String, Vec<String>>,
+    time: Option<&TimeContext>,
+    sources: Option<&BTreeMap<String, Option<String>>>,
+) -> Result<(Vec<Group>, Vec<String>), String> {
     let cfg = config::read(layers, presets)?;
+    let source_rules = cfg
+        .package_rules
+        .iter()
+        .any(|rule| rule.match_source_urls.is_some());
+    if source_rules && sources.is_none() {
+        return Err("source URL rules require explicit metadata".into());
+    }
     if !matches!(cfg.timezone.as_deref(), None | Some("UTC" | "Etc/UTC")) {
         return Err("unsupported timezone".into());
     }
@@ -307,8 +338,33 @@ pub fn plan_at(
         {
             continue;
         }
+        let lookup = format!("{}:{}", dep.datasource, dep.name);
+        let source = if source_rules {
+            let value = sources
+                .and_then(|map| map.get(&lookup))
+                .ok_or("incomplete source URL metadata")?;
+            if let Some(text) = value {
+                if text.len() > 2048 {
+                    return Err("invalid source URL".into());
+                }
+                let url = url::Url::parse(text).map_err(|_| "invalid source URL")?;
+                if url.scheme() != "https"
+                    || url.host_str().is_none()
+                    || !url.username().is_empty()
+                    || url.password().is_some()
+                    || url.fragment().is_some()
+                    || url.query().is_some()
+                    || url.as_str() != text
+                {
+                    return Err("invalid source URL".into());
+                }
+            }
+            value.as_deref()
+        } else {
+            None
+        };
         let (prefix, raw) = split_version(&dep.current);
-        let mode = cfg.versioning(dep);
+        let mode = cfg.versioning(dep, source);
         let docker = dep.datasource == "docker" || matches!(mode, Versioning::Docker);
         let (current, flavor) = if docker {
             match docker_pin(raw) {
@@ -324,7 +380,7 @@ pub fn plan_at(
             (mode.current(raw), "")
         };
         let mut policies =
-            KINDS.map(|kind| cfg.policy(dep, kind, current.as_ref().map(|(v, _)| v)));
+            KINDS.map(|kind| cfg.policy(dep, kind, current.as_ref().map(|(v, _)| v), source));
         for policy in &mut policies {
             if policy.enabled
                 && let Some(schedule) = policy.schedule
@@ -338,7 +394,6 @@ pub fn plan_at(
         if !policies.iter().any(|p| p.enabled) {
             continue;
         }
-        let lookup = format!("{}:{}", dep.datasource, dep.name);
         let versions = releases.get(&lookup);
         let (Some((current, precision)), Some(versions)) = (&current, versions) else {
             let reason = if current.is_none() {

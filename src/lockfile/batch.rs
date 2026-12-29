@@ -143,6 +143,10 @@ pub fn validate<'a>(
     manifests: &'a publish::VerifiedPatch,
     observed_revision: &str,
 ) -> Result<VerifiedLocks<'a>, String> {
+    crate::workspace::ensure_independent(
+        snapshot,
+        group.updates.iter().map(|u| u.dep.file.as_str()),
+    )?;
     if manifests.revision() != observed_revision
         || trusted.len() != group.updates.len()
         || paths(group)?.iter().ne(candidates.keys())

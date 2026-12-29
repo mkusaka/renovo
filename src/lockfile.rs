@@ -83,7 +83,7 @@ fn parse(input: &str) -> Result<Value, String> {
         .map_err(|_| "unsupported npm JSON".into())
 }
 
-fn package_name(name: &str) -> bool {
+pub(crate) fn package_name(name: &str) -> bool {
     fn component(s: &str) -> bool {
         s.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
             && s.bytes()

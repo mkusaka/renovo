@@ -74,7 +74,7 @@ The first decomposed runs used the default solver and a 3,250,000 KiB
 virtual memory limit. CBMC exhausted the allowance on
 `accepted_pair_restoration`. For `pending_cancellation`, Kani printed a
 partial 0-of-912 check summary followed by an overall failure. The explicit
-failure is authoritative. Retrying `pending_cancellation` with MiniSat and
+failure is authoritative. Retrying both decomposed harnesses with MiniSat and
 3,650,000 KiB reached propositional reduction and exhausted memory again.
 
 ## Concrete proof-harness replay
@@ -99,7 +99,8 @@ not require Kani or extra crate dependencies. Run from the repository root.
 
 ```sh
 RUSTFLAGS="-C link-arg=-fuse-ld=mold" cargo nextest run --locked --test scheduler_interleavings --test fuzz_smoke
-python3 scripts/mutate_budget.py
+python3 -B scripts/mutate_budget.py
+python3 -B scripts/mutate_dispatch.py
 ```
 
 The scheduler test enumerates 60 operation orders. Two workers release
@@ -109,12 +110,26 @@ worker releases and one independent admission at a common barrier for 16 rounds.
 The barrier test samples real concurrency. These checks do not enumerate
 individual atomic instruction orderings or weak memory behaviors.
 
-The mutation campaign compiles one unchanged scheduler and six isolated variants
-in a temporary directory and runs each variant's production unit tests separately.
-The variants change capacity comparisons, FIFO insertion, cancellation, debit
-and refund accounting. The command fails on a stale replacement, compilation
-error, timeout, failing baseline, missing tests, or surviving variant. Results
-apply only to these six changes. There is no repository-wide mutation score.
+Each campaign verifies its baseline first, compiles each mutation as a
+separate module and runs its test set independently. A missing or ambiguous
+source anchor, compile error, timeout, failed baseline, missing test result
+or surviving mutation fails the command. No campaign edits production files.
+
+- The budget campaign mutates 12 scheduler decisions covering queue length,
+  FIFO order, admission limits, cancellation, debit and release accounting.
+  It runs the scheduler's existing production unit tests against each variant.
+- The dispatch campaign uses the checked-in Cargo.lock in an isolated copy
+  of the crate and requires the dependencies to be cached locally. It builds
+  offline, reusing the Cargo target directory. Eleven variants change schema
+  checks, worker limits, empty-batch handling, manifest paths and identity,
+  memory charging, or the 128-job boundary. The dedicated
+  [preflight tests](dispatch_preflight.rs) use an injected callback and count
+  invocations. A rejected request must not start a worker, including when
+  the invalid job occurs late. The campaign never launches Podman.
+
+The local baseline tests passed and all 12 scheduler and 11 dispatch
+mutants were detected. These mutations are selected examples. They do not measure repository-wide
+mutation coverage.
 
 The manifest smoke test shares the libFuzzer callback in
 `fuzz/manifest_input.rs`. It checks five synthetic seeds and all single-byte

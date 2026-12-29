@@ -177,3 +177,13 @@ The integration test in `tests/contracts.rs` groups five baseline updates. The f
 ## Local smoke snapshot
 
 Run `renovo plan < fixtures/provider-matrix.json` to inspect the offline partitions for synthetic, single-version inputs. The matrix contract in `tests/provider_matrix.rs` expects 123 distinct Renovo manager IDs from 123 supplied files. Each contributes one update to a shared group. The test checks 123 planned job partitions, reconstructs exact file contents, rejects the now-stale plan and requires a second scan to produce no updates. A second test exercises CRLF preservation, replacement length changes, invalid replacements, identity mismatches, truncated inputs and Unicode insertions for every fixture. This counts recognized literal forms, not complete upstream compatibility. These versions are deliberately fictitious. No fixture asserts real registry availability, a resolver result or upstream parity.
+
+## Manifest and artifact boundaries
+
+The [boundary tests](../tests/provider_boundaries.rs) distinguish three cases.
+
+- A Bun default catalog and npm dependencies can share a package.json and update group. They produce separate manager jobs. A catalog reference stays intact. A proposal that adds bun.lock or bun.lockb fails validation. A repository requiring a regenerated lockfile needs a separate artifact workflow.
+- The regex and JSONata custom managers can update literal versions together using supplied release snapshots. Their settings cannot grant access to a registry. See the [planner](planner.md) for the supported expression subset.
+- Git submodules require changing a gitlink. Hermit requires managing package links. Homebrew and the Batect wrapper can require replacement checksums. Copier can regenerate a project. Renovo omits these five built-in routes and rejects direct edits under their manager IDs. A successful parse of metadata such as a Homebrew version does not authorize a mutation.
+
+The last two cases sit outside the built-in matrix. The tests check the closed lookup policy even when a caller supplies a matching public grant. Custom text matching is still possible on files explicitly selected by a custom configuration. It cannot carry out artifact operations.

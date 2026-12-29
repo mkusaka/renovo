@@ -23,6 +23,7 @@ pub mod custom;
 pub mod dispatch;
 pub mod git;
 pub mod github;
+pub mod gitlab;
 pub mod isolation;
 pub mod lockfile;
 pub mod planner;

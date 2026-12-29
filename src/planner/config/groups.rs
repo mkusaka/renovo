@@ -1,5 +1,4 @@
-//! Offline name-based grouping. Keep metadata-dependent presets unavailable
-//! until source metadata and the corresponding platform policies are modeled.
+//! Offline name and metadata-based grouping. Source URLs come from the caller.
 use serde_json::{Value, json};
 
 fn monorepo(id: &str) -> Option<&'static [&'static str]> {
@@ -32,6 +31,64 @@ fn monorepo(id: &str) -> Option<&'static [&'static str]> {
         "syncfusion-dotnet" => &[r"/^Syncfusion\./"],
         "testing-library" => &["/^@testing-library//"],
         "wordpress" => &["/^@wordpress/"],
+        _ => return None,
+    })
+}
+
+fn source_selector(id: &str) -> Option<&'static [&'static str]> {
+    Some(match id {
+        "angular" => &["https://github.com/angular/angular"],
+        "angular-cli" => &["https://github.com/angular/angular-cli"],
+        "angular-eslint" => &["https://github.com/angular-eslint/angular-eslint"],
+        "aws-sdk-go" => &["https://github.com/aws/aws-sdk-go"],
+        "aws-sdk-go-v2" => &["https://github.com/aws/aws-sdk-go-v2"],
+        "aws-sdk-js-v3" => &["https://github.com/aws/aws-sdk-js-v3"],
+        "aws-sdk-rust" => &[
+            "https://github.com/smithy-lang/smithy-rs",
+            "https://github.com/awslabs/smithy-rs",
+            "https://github.com/awslabs/aws-sdk-rust",
+        ],
+        "babel" => &["https://github.com/babel/babel"],
+        "eslint" => &["https://github.com/eslint/eslint"],
+        "hapijs" => &["https://github.com/hapijs/**"],
+        "jest" => &[
+            "https://github.com/facebook/jest",
+            "https://github.com/jestjs/jest",
+        ],
+        "lodash" => &["https://github.com/lodash/**"],
+        "nextjs" => &[
+            "https://github.com/zeit/next.js",
+            "https://github.com/vercel/next.js",
+        ],
+        "ngrx" => &["https://github.com/ngrx/**"],
+        "nx" => &["https://github.com/nrwl/nx**"],
+        "octokit" => &["https://github.com/octokit/**"],
+        "php-enqueue" => &["https://github.com/php-enqueue/**"],
+        "playwright" => &["https://github.com/microsoft/playwright"],
+        "react" => &[
+            "https://github.com/facebook/react",
+            "https://github.com/react/react",
+        ],
+        "react-router" => &[
+            "https://github.com/ReactTraining/react-router",
+            "https://github.com/remix-run/react-router",
+        ],
+        "semantic-release" => &["https://github.com/semantic-release/**"],
+        "serde" => &["https://github.com/serde-rs/serde"],
+        "storybook" => &["https://github.com/storybookjs/storybook"],
+        "swc" => &["https://github.com/swc-project/**"],
+        "tailwindcss" => &["https://github.com/tailwindlabs/tailwindcss"],
+        "tokio-tracing" => &["https://github.com/tokio-rs/tracing"],
+        "twig" => &["https://github.com/twigphp/**"],
+        "typescript-eslint" => &["https://github.com/typescript-eslint/typescript-eslint"],
+        "vite-plus" => &["https://github.com/voidzero-dev/vite-plus"],
+        "vitest" => &["https://github.com/vitest-dev/vitest"],
+        "vue" => &[
+            "https://github.com/vuejs/vue",
+            "https://github.com/vuejs/core",
+        ],
+        "vue-cli" => &["https://github.com/vuejs/vue-cli"],
+        "vueuse" => &["https://github.com/vueuse/vueuse"],
         _ => return None,
     })
 }
@@ -73,15 +130,18 @@ fn package_selector(id: &str) -> Option<Value> {
 
 pub(super) fn lookup(name: &str) -> Option<Value> {
     if let Some(id) = name.strip_prefix("monorepo:") {
-        let patterns = monorepo(id)?;
-        return Some(json!({"matchPackageNames": patterns}));
+        if let Some(patterns) = monorepo(id) {
+            return Some(json!({"matchPackageNames": patterns}));
+        }
+        let sources = source_selector(id)?;
+        return Some(json!({"matchSourceUrls": sources}));
     }
     if let Some(id) = name.strip_prefix("packages:") {
         return package_selector(id);
     }
     let id = name.strip_prefix("group:")?;
     let rule = if let Some(key) = id.strip_suffix("Monorepo") {
-        monorepo(key)?;
+        monorepo(key).or_else(|| source_selector(key))?;
         json!({"extends":[format!("monorepo:{key}")],"groupName":format!("{key} monorepo"),"matchUpdateTypes":["digest","major","minor","patch"]})
     } else {
         match id {

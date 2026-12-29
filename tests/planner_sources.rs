@@ -1,0 +1,89 @@
+//! Source identities come from the snapshot, never inferred from package names.
+use renovo::{Dependency, Group, planner::plan_with_sources, providers};
+use serde::Deserialize;
+use std::collections::BTreeMap;
+
+#[derive(Deserialize)]
+struct Input {
+    config: String,
+    files: BTreeMap<String, String>,
+    releases: BTreeMap<String, Vec<String>>,
+    sources: BTreeMap<String, Option<String>>,
+}
+fn fixture() -> Input {
+    serde_json::from_str(include_str!("../fixtures/oracle/sources.snapshot.json")).unwrap()
+}
+
+fn run(input: &Input, deps: &[Dependency]) -> Result<Vec<Group>, String> {
+    let (groups, warnings) = plan_with_sources(
+        &[&input.config],
+        &BTreeMap::new(),
+        deps,
+        &input.releases,
+        None,
+        Some(&input.sources),
+    )?;
+    assert!(warnings.is_empty());
+    Ok(groups)
+}
+
+#[test]
+fn source_groups_match_pinned_renovate_reference() -> Result<(), String> {
+    let input = fixture();
+    let deps = providers::extract("package.json", &input.files["package.json"])?;
+    let groups = run(&input, &deps)?;
+    let reference: serde_json::Value =
+        serde_json::from_str(include_str!("../fixtures/oracle/sources.reference.json")).unwrap();
+    let mut expected: Vec<Group> = serde_json::from_value(reference["groups"].clone()).unwrap();
+    expected.sort_by(|a, b| a.name.cmp(&b.name));
+    for group in &mut expected {
+        group.updates.sort_by(|a, b| a.dep.name.cmp(&b.dep.name));
+    }
+    assert_eq!(groups, expected);
+    assert_eq!(reference["warnings"], serde_json::json!([]));
+    Ok(())
+}
+
+#[test]
+fn rejects_partial_metadata_and_noncanonical_or_credentialed_urls() -> Result<(), String> {
+    let mut input = fixture();
+    let deps = providers::extract("package.json", &input.files["package.json"])?;
+    input.sources.remove("npm:react-helper");
+    assert!(run(&input, &deps).is_err());
+    for url in [
+        "http://example.invalid/r",
+        "https://example.invalid/r?x",
+        "https://example.invalid/r#y",
+        "https://example.invalid/../r",
+        "https://user@example.invalid/r",
+        "file:///example",
+    ] {
+        input
+            .sources
+            .insert("npm:react-helper".into(), Some(url.into()));
+        let error = run(&input, &deps).unwrap_err();
+        assert_eq!(error, "invalid source URL");
+    }
+    Ok(())
+}
+
+#[test]
+fn source_rules_compose_with_filters_and_absent_metadata() -> Result<(), String> {
+    let mut input = fixture();
+    input.config=r#"{extends:['group:all','group:octokitMonorepo'],packageRules:[
+        {matchSourceUrls:['https://github.com/facebook/**','!**/jest'],matchManagers:['npm'],groupName:'facebook'}
+    ]}"#.into();
+    input.sources.insert(
+        "npm:other".into(),
+        Some("https://github.com/octokit/core.js".into()),
+    );
+    let deps = providers::extract("package.json", &input.files["package.json"])?;
+    let groups = run(&input, &deps)?;
+    assert_eq!(groups.len(), 3);
+    assert_eq!(groups[0].updates.len(), 4);
+    assert_eq!(groups[1].name, "facebook");
+    assert_eq!(groups[1].updates[0].dep.name, "react");
+    assert_eq!(groups[2].name, "octokit monorepo");
+    assert_eq!(groups[2].updates[0].dep.name, "other");
+    Ok(())
+}

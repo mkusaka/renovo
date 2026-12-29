@@ -99,6 +99,7 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
                 | "matchDepNames"
                 | "matchManagers"
                 | "matchPackageNames"
+                | "matchSourceUrls"
                 | "matchUpdateTypes"
         ) {
             let Value::Array(rules) = value else {
@@ -155,7 +156,7 @@ impl Resolver<'_> {
                         );
                     }
                     "group:monorepos" => {
-                        return Err("group:monorepos requires package source metadata".into());
+                        return Err("full monorepo catalog is unsupported".into());
                     }
                     _ => {}
                 }

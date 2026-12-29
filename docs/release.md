@@ -30,3 +30,11 @@ gh attestation verify renovo.tar.gz --repo mkusaka/renovo \
   --source-digest "${REVISION:?}" --source-ref refs/heads/main \
   --predicate-type https://slsa.dev/provenance/v1 --deny-self-hosted-runners
 ```
+
+Both CI and the candidate build run `python3 -B scripts/verify_preview.py`
+before extraction. It checks the digest manifest, a Linux x86-64 ELF header,
+the absence of the build and home prefixes, the exact set of regular members,
+file permissions, sizes, timestamps and contents, including a freshly
+computed lock inventory. This check assumes a trusted local checkout and
+build output. The separate signature check authenticates the downloaded
+candidate against an independently reviewed revision.

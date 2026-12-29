@@ -55,6 +55,17 @@ class Captures(unittest.TestCase):
             if row["upstream"] is not None:
                 self.assertIn(row["upstream"], row["releases"])
 
+    def test_source_capture_bound_to_inventory(self):
+        root = groups_oracle.FIXTURE.parent
+        report = compare.load((root / "sources.reference.json").read_bytes())
+        digest = hashlib.sha256((root / "sources.snapshot.json").read_bytes()).hexdigest()
+        self.assertEqual(report["revision"], compare.REVISION)
+        self.assertEqual(report["snapshot_sha256"], digest)
+        groups, warnings = compare.normalize(report, reference=True)
+        self.assertFalse(warnings)
+        self.assertEqual({name for name, _ in groups},
+                         {"react monorepo", "jest monorepo", "all dependencies"})
+
     def test_semver_capture_cases(self):
         path = groups_oracle.FIXTURE.parent / "semver.json"
         report = json.loads(path.read_bytes())

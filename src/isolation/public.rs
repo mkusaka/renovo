@@ -1,0 +1,159 @@
+//! Read-only collection for an operator-approved list of public dependencies.
+use super::lookup;
+use crate::Dependency;
+use serde::Deserialize;
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Deserialize, Ord, PartialOrd, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Permit {
+    file: String,
+    manager: String,
+    package: String,
+}
+
+const INVALID: &str = "public lookup not approved";
+type Releases = BTreeMap<String, Vec<String>>;
+
+fn endpoint(manager: &str, name: &str) -> Result<(&'static str, String), &'static str> {
+    if !crate::lockfile::package_name(name) {
+        return Err(INVALID);
+    }
+    match manager {
+        "npm" => Ok((
+            "npm",
+            format!("https://registry.npmjs.org/{}", name.replace('/', "%2f")),
+        )),
+        "cargo" if !name.contains(['/', '.']) => {
+            Ok(("crate", format!("https://crates.io/api/v1/crates/{name}")))
+        }
+        "bundler" if !name.contains('/') => Ok((
+            "rubygems",
+            format!("https://rubygems.org/api/v1/versions/{name}.json"),
+        )),
+        _ => Err(INVALID),
+    }
+}
+
+/// All names must be approved before the first network operation. Each scope
+/// gets a fresh one-shot public grant. Different workspaces must agree on
+/// versions before the shared planner is allowed to consume them.
+pub fn collect(
+    repository: &str,
+    permits: Vec<Permit>,
+    deps: &[Dependency],
+) -> Result<Releases, &'static str> {
+    gather(repository, permits, deps, |bytes| {
+        lookup::run(bytes).map_err(|_| "public lookup failed")
+    })
+}
+
+fn gather(
+    repository: &str,
+    permits: Vec<Permit>,
+    deps: &[Dependency],
+    mut read: impl FnMut(&[u8]) -> Result<Releases, &'static str>,
+) -> Result<Releases, &'static str> {
+    if !crate::git::valid_path(repository)
+        || permits.is_empty()
+        || permits.len() > 32
+        || permits.len() != deps.len()
+    {
+        return Err(INVALID);
+    }
+    let mut allow: BTreeSet<_> = permits.into_iter().collect();
+    let mut pending = Vec::new();
+    for dep in deps {
+        let (source, endpoint) = endpoint(&dep.manager, &dep.name)?;
+        if source != dep.datasource
+            || !crate::git::valid_path(&dep.file)
+            || !allow.remove(&Permit {
+                file: dep.file.clone(),
+                manager: dep.manager.clone(),
+                package: dep.name.clone(),
+            })
+        {
+            return Err(INVALID);
+        }
+        let workspace = dep.file.rsplit_once('/').map_or(".", |(parent, _)| parent);
+        let scope = serde_json::json!({"repository":repository,"manager":dep.manager,"package":dep.name,"workspace":workspace,"datasource":source});
+        let message=serde_json::to_vec(&serde_json::json!({"job":scope,"grant":{"scope":scope,"endpoint":endpoint,"mode":"public","ttl_seconds":10}})).map_err(|_|INVALID)?;
+        lookup::check(&message[..]).map_err(|_| INVALID)?;
+        pending.push(message);
+    }
+    let mut releases = Releases::new();
+    let mut remaining = 16 * 1024 * 1024_usize;
+    for message in pending {
+        for (name, versions) in read(&message)? {
+            for v in &versions {
+                remaining = remaining
+                    .checked_sub(v.len() + size_of::<String>())
+                    .ok_or(INVALID)?;
+            }
+            if releases.get(&name).is_some_and(|old| *old != versions) {
+                return Err("inconsistent public registry reads");
+            }
+            releases.insert(name, versions);
+        }
+    }
+    Ok(releases)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn pair(file: &str) -> (Permit, Dependency) {
+        let p = Permit {
+            file: file.into(),
+            manager: "npm".into(),
+            package: "@example/demo".into(),
+        };
+        let dep = Dependency {
+            file: p.file.clone(),
+            manager: p.manager.clone(),
+            name: p.package.clone(),
+            current: "1.0.0".into(),
+            datasource: "npm".into(),
+        };
+        (p, dep)
+    }
+
+    #[test]
+    fn all_scopes_checked_before_any_request() {
+        let (a, web) = pair("web/package.json");
+        let (b, mut api) = pair("api/package.json");
+        api.name = "unapproved".into();
+        assert!(gather("owner/repo", vec![a, b], &[web, api], |_| panic!()).is_err());
+    }
+
+    #[test]
+    fn scoped_requests_must_agree() {
+        for drift in [true, false] {
+            let (a, web) = pair("web/package.json");
+            let (b, api) = pair("api/package.json");
+            let mut calls = 0;
+            let result = gather("owner/repo", vec![b, a], &[web, api], |bytes| {
+                let v: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+                assert_eq!(v["grant"]["scope"], v["job"]);
+                assert_eq!(v["job"]["workspace"], ["web", "api"][calls]);
+                assert_eq!(
+                    v["grant"]["endpoint"],
+                    "https://registry.npmjs.org/@example%2fdemo"
+                );
+                assert!(v.get("bearer").is_none());
+                calls += 1;
+                let version = if drift && calls == 2 {
+                    "2.0.0"
+                } else {
+                    "1.0.1"
+                };
+                Ok(BTreeMap::from([(
+                    "npm:@example/demo".into(),
+                    vec![version.into()],
+                )]))
+            });
+            assert_eq!(calls, 2);
+            assert_eq!(result.is_err(), drift);
+        }
+    }
+}

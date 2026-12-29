@@ -1,0 +1,68 @@
+"""Mutate dispatch preflight in an isolated copy of the locked Cargo package."""
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+from mutate_budget import evaluate, variants
+
+ROOT = Path(__file__).resolve().parents[1]
+MUTATIONS = {
+    "accept_unknown_schema": ("req.schema != 1", "false"),
+    "allow_zero_workers": ("1..=16", "0..=16"),
+    "allow_extra_worker": ("1..=16", "1..=17"),
+    "reject_max_workers": ("1..=16", "1..=15"),
+    "allow_empty_group": ("group.updates.is_empty()", "false"),
+    "bypass_path_policy": ("!crate::git::valid_path(file)", "false"),
+    "allow_wrong_manifest": ("file.rsplit('/').next() != Some(name)", "false"),
+    "ignore_second_manifest": ("job.updates.iter().any(|u| u.dep.file != *file)", "false"),
+    "reject_last_job": ("queue.pending() > 128", "queue.pending() >= 128"),
+    "allow_extra_job": ("queue.pending() > 128", "queue.pending() > 129"),
+    "undercharge_job": ("                memory,\n", "                NonZeroU64::MIN,\n"),
+}
+
+
+def run():
+    source = (ROOT / "src/dispatch.rs").read_text(encoding="utf-8")
+    production, marker, _ = source.partition("#[cfg(test)]")
+    if not marker:
+        raise SystemExit("Missing dispatch test boundary")
+    tests = (ROOT / "verification/dispatch_preflight.rs").read_text(encoding="utf-8")
+    cases = variants(production, MUTATIONS)
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        manifest = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
+        (work / "Cargo.toml").write_text(manifest, encoding="utf-8")
+        shutil.copyfile(ROOT / "Cargo.lock", work / "Cargo.lock")
+        shutil.copytree(ROOT / "src", work / "src", ignore=shutil.ignore_patterns("main.rs"))
+        test_dir = work / "tests"
+        modules = test_dir / "variants"
+        modules.mkdir(parents=True)
+        driver = ["#![forbid(unsafe_code)]", "pub use renovo::{Group, budget, git, isolation, sandbox, workspace};"]
+        for name, code in cases.items():
+            (modules / f"{name}.rs").write_text(code + tests, encoding="utf-8")
+            driver.append(f'#[path = "variants/{name}.rs"] #[allow(dead_code, unused_variables)] mod {name};')
+        (test_dir / "dispatch_mutations.rs").write_text("\n".join(driver), encoding="utf-8")
+        env = os.environ.copy()
+        env.setdefault("CARGO_TARGET_DIR", str(ROOT / "target"))
+        env.setdefault("RUSTFLAGS", "-C link-arg=-fuse-ld=mold")
+        result = subprocess.run(
+            ["cargo", "test", "--quiet", "--locked", "--offline", "--test", "dispatch_mutations",
+             "--no-run", "--message-format=json-render-diagnostics"],
+            cwd=work, env=env, stdout=subprocess.PIPE, text=True, check=True, timeout=600,
+        )
+        executables = []
+        for line in result.stdout.splitlines():
+            event = json.loads(line)
+            if event.get("target", {}).get("name") == "dispatch_mutations" and event.get("executable"):
+                executables.append(event["executable"])
+        if len(executables) != 1:
+            raise SystemExit("Expected one compiled dispatch campaign")
+        evaluate(work, executables[0], cases, "preflight")
+
+
+if __name__ == "__main__":
+    run()

@@ -19,6 +19,15 @@ struct Input {
     #[serde(default)]
     presets: BTreeMap<String, String>,
     releases: BTreeMap<String, Vec<String>>,
+    sources: Option<BTreeMap<String, Option<String>>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PublicInput {
+    repository: String,
+    permits: Vec<isolation::public::Permit>,
+    snapshot: Input,
 }
 
 #[derive(Deserialize)]
@@ -44,6 +53,9 @@ fn run() -> Result<(), String> {
     if command == Some("stage-check") && args.len() == 4 {
         let arg = |i: usize| args[i].to_str().ok_or("invalid revision");
         return output(&renovo::github::check_stage(arg(1)?, arg(2)?, arg(3)?)?);
+    }
+    if command == Some("gitlab-status") && args.len() == 1 {
+        return output(&renovo::gitlab::status(io::stdin().lock())?);
     }
     if command == Some("github-status") && args.len() == 1 {
         return output(&renovo::github::status(io::stdin().lock())?);
@@ -87,6 +99,7 @@ fn run() -> Result<(), String> {
         (
             Some(
                 "plan"
+                    | "plan-public"
                     | "extract"
                     | "migrate"
                     | "reconcile"
@@ -107,7 +120,7 @@ fn run() -> Result<(), String> {
             )
     ) {
         return Err(
-            "usage: renovo (plan | extract | provider | artifacts | stage-check BASE TREE COMMIT | github-stage | github-status | github-draft | migrate | lookup | receipt | verify-npm | verify-cargo | verify-bundler | scm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-npm GROUP BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | plan-public | extract | provider | artifacts | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | migrate | lookup | receipt | verify-npm | verify-cargo | verify-bundler | scm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-npm GROUP BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }
@@ -174,7 +187,16 @@ fn run() -> Result<(), String> {
         }
         _ => {}
     }
-    let (input, artifacts) = if matches!(
+    let mut approval = None;
+    let (mut input, artifacts) = if command == Some("plan-public") {
+        let request: PublicInput =
+            serde_json::from_slice(&data).map_err(|_| "invalid public plan")?;
+        if !request.snapshot.releases.is_empty() {
+            return Err("public plan requires empty releases".into());
+        }
+        approval = Some((request.repository, request.permits));
+        (request.snapshot, None)
+    } else if matches!(
         command,
         Some("branch-locked" | "resolve-locked" | "branch-npm")
     ) {
@@ -220,15 +242,20 @@ fn run() -> Result<(), String> {
     if command == Some("extract") {
         return output(&deps);
     }
-    let (groups, mut warnings) = planner::plan_at(
+    if let Some((repository, permits)) = approval {
+        input.releases = isolation::public::collect(&repository, permits, &deps)?;
+    }
+    let (groups, mut warnings) = planner::plan_with_sources(
         &[&input.config],
         &input.presets,
         &deps,
         &input.releases,
         input.time.as_ref(),
+        input.sources.as_ref(),
     )
     .map_err(|_| "invalid or unsupported config")?;
-    let graph = renovo::workspace::discover(&input.files).map_err(|_| "invalid workspace graph")?;
+    let graph = renovo::workspace::discover_for_plan(&input.files, &groups)
+        .map_err(|_| "invalid workspace graph")?;
     warnings.extend(graph.warnings);
     warnings.sort_unstable();
     warnings.dedup();
@@ -292,6 +319,7 @@ fn run() -> Result<(), String> {
     let dependencies = deps.len();
     drop(deps);
     drop(input.releases);
+    drop(input.sources);
     let mut plans = Vec::with_capacity(groups.len());
     for group in &groups {
         let jobs = isolation::job_views(group)?;

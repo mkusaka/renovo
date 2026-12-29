@@ -1,6 +1,8 @@
 //! Offline, diagnostic workspace membership. Never infer authorization or access
 //! the filesystem from repository-provided roots, selectors or package metadata.
+mod locks;
 use globset::{GlobBuilder, GlobMatcher};
+pub use locks::{Blocker, SharedLock, discover_for_plan, ensure_independent};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,12 +20,18 @@ pub struct Workspace {
     pub lockfile: String,
     /// Child manifests only. The declaring manifest is recorded separately.
     pub members: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shared_lock: Option<SharedLock>,
 }
 
 #[derive(Deserialize)]
 struct Npm {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "member_list")]
     workspaces: Option<NpmMembers>,
+}
+
+fn member_list<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<NpmMembers>, D::Error> {
+    NpmMembers::deserialize(d).map(Some)
 }
 
 #[derive(Deserialize)]
@@ -81,10 +89,38 @@ fn cargo_parent(file: &str, reference: &str) -> Result<String, String> {
     Ok(at(dir, "Cargo.toml"))
 }
 
+fn inherits(table: &dyn toml_edit::TableLike) -> bool {
+    table.iter().any(|(_, value)| {
+        value.as_table_like().is_some_and(|fields| {
+            fields.get("workspace").and_then(toml_edit::Item::as_bool) == Some(true)
+        })
+    })
+}
+
+fn inherits_from_workspace(table: &dyn toml_edit::TableLike) -> bool {
+    [
+        "package",
+        "dependencies",
+        "dev-dependencies",
+        "build-dependencies",
+    ]
+    .iter()
+    .any(|section| {
+        table
+            .get(section)
+            .and_then(toml_edit::Item::as_table_like)
+            .is_some_and(inherits)
+    }) || table
+        .get("lints")
+        .and_then(|l| l.get("workspace"))
+        .and_then(toml_edit::Item::as_bool)
+        == Some(true)
+}
+
 fn declaration(
     file: &str,
     source: &str,
-    references: &mut BTreeMap<String, String>,
+    references: &mut BTreeMap<String, Option<String>>,
 ) -> Result<Option<Declaration>, String> {
     if file.ends_with("package.json") {
         let manifest: Npm =
@@ -104,7 +140,22 @@ fn declaration(
             file,
             value.as_str().ok_or("invalid Cargo workspace reference")?,
         )?;
-        references.insert(file.into(), parent);
+        if table.contains_key("workspace") || parent == file {
+            return Err("conflicting Cargo workspace roots".into());
+        }
+        references.insert(file.into(), Some(parent));
+    } else if !table.contains_key("workspace")
+        && (inherits_from_workspace(table)
+            || table
+                .get("target")
+                .and_then(toml_edit::Item::as_table_like)
+                .is_some_and(|targets| {
+                    targets.iter().any(|(_, target)| {
+                        target.as_table_like().is_some_and(inherits_from_workspace)
+                    })
+                }))
+    {
+        references.insert(file.into(), None);
     }
     let Some(workspace) = table.get("workspace") else {
         return Ok(None);
@@ -242,11 +293,12 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
             manifest: file.into(),
             lockfile: at(root, lock),
             members,
+            shared_lock: None,
         });
     }
     for (file, parent) in references {
         if let Some(owner) = owners.get(file.as_str()) {
-            if *owner != parent {
+            if parent.is_some_and(|path| *owner != path) {
                 return Err("inconsistent Cargo workspace reference".into());
             }
         } else {

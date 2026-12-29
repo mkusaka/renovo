@@ -126,3 +126,24 @@ with a cleared environment. This is a descriptor handoff test. Package
 tools still run offline and do not inherit any descriptor from this API.
 Giving an arbitrary worker the operator CLI's private JSON grant input would
 defeat the boundary. Only the controller may construct that input.
+
+## Explicit public plans
+
+`renovo plan-public < fixtures/public-plan.json` is a read-only **online**
+command for a trusted operator on a network-enabled supervisor. The outer
+object and permits must be supplied independently of repository content.
+Only approve names that may be disclosed to the public registry.
+A repository-controlled permit list would make this protection ineffective.
+Run untrusted discovery separately with `extract`. The offline `plan`
+command remains the default for private or unreviewed snapshots.
+
+Every extracted dependency must match one distinct approved manifest,
+manager and name. The entire set is checked before dispatch. npm, Cargo
+and Bundler use fixed HTTPS origins with no credentials, no redirect, and
+no operator-supplied URL. Each scope uses one sequential request, even if
+a second workspace has the same package. A changed version list between
+requests fails the plan. Limits are 32 requests, ten seconds per transfer,
+16 MiB of version strings including String descriptors in aggregate and
+the ordinary metadata response limit per read. No remote branch can be
+created from this invocation. Use an independent policy check for mutable
+registries, pagination and authorization before publishing changes.

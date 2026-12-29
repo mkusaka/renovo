@@ -1,0 +1,34 @@
+{
+  "files": {
+    "package.json": "{\"dependencies\":{\"react\":\"1.0.0\",\"react-dom\":\"1.0.0\",\"jest\":\"1.0.0\",\"@jest/core\":\"1.0.0\",\"react-helper\":\"1.0.0\",\"other\":\"1.0.0\"}}"
+  },
+  "config": "{\"extends\":[\"group:all\",\"group:reactMonorepo\",\"group:jestMonorepo\"]}",
+  "releases": {
+    "npm:react": [
+      "1.1.0"
+    ],
+    "npm:react-dom": [
+      "1.1.0"
+    ],
+    "npm:jest": [
+      "1.1.0"
+    ],
+    "npm:@jest/core": [
+      "1.1.0"
+    ],
+    "npm:react-helper": [
+      "1.1.0"
+    ],
+    "npm:other": [
+      "1.1.0"
+    ]
+  },
+  "sources": {
+    "npm:react": "https://github.com/facebook/react",
+    "npm:react-dom": "https://github.com/react/react",
+    "npm:jest": "https://github.com/jestjs/jest",
+    "npm:@jest/core": "https://github.com/facebook/jest",
+    "npm:react-helper": null,
+    "npm:other": "https://github.com/example/other"
+  }
+}

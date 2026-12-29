@@ -1,0 +1,319 @@
+//! Inspect one pre-approved pair of branches on GitLab.com using only GET.
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::io::Read;
+use url::Url;
+use zeroize::Zeroizing;
+
+type Result<T> = std::result::Result<T, &'static str>;
+const FAILED: &str = "GitLab inspection failed";
+const STALE: &str = "GitLab remote state differs from approval";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Approval<'a> {
+    project_id: u64,
+    repository: &'a str,
+    base: &'a str,
+    revision: &'a str,
+    tree: &'a str,
+    commit: &'a str,
+    bearer: &'a str,
+}
+
+#[derive(Deserialize)]
+struct Project {
+    id: u64,
+    path_with_namespace: String,
+}
+#[derive(Deserialize)]
+struct MergeRequest {
+    iid: u64,
+    state: String,
+    draft: bool,
+    source_project_id: u64,
+    target_project_id: u64,
+    project_id: u64,
+    source_branch: String,
+    target_branch: String,
+    sha: String,
+}
+#[derive(Deserialize)]
+struct Branch {
+    name: String,
+    commit: Commit,
+}
+#[derive(Deserialize)]
+struct Commit {
+    id: String,
+    parent_ids: Vec<String>,
+}
+
+fn path_safe(name: &str) -> bool {
+    name.len() <= 512
+        && name.split('/').all(|part| {
+            (1..=100).contains(&part.len())
+                && !part.starts_with(['.', '-'])
+                && !part.ends_with('.')
+                && !part.ends_with(".lock")
+                && !part.contains("..")
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        })
+}
+
+fn hash(v: &str) -> bool {
+    v.len() == 40
+        && v.bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        && v.bytes().any(|b| b != b'0')
+}
+
+fn inspect(
+    a: &Approval<'_>,
+    mut get: impl FnMut(&str) -> Result<Zeroizing<Vec<u8>>>,
+) -> Result<Value> {
+    let head = format!("renovo/{}/{}", a.revision, a.tree);
+    if a.project_id == 0
+        || !a.repository.contains('/')
+        || !path_safe(a.repository)
+        || !path_safe(a.base)
+        || a.base == head
+        || ![a.revision, a.tree, a.commit].into_iter().all(hash)
+        || a.commit == a.revision
+        || !(1..=4096).contains(&a.bearer.len())
+        || !a
+            .bearer
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"-._~+/=".contains(&c))
+    {
+        return Err(FAILED);
+    }
+    let project: Project =
+        serde_json::from_slice(&get(&a.repository.replace('/', "%2F"))?).map_err(|_| FAILED)?;
+    let id = project.id;
+    if id != a.project_id || project.path_with_namespace != a.repository {
+        return Err(STALE);
+    }
+    // Bind subsequent requests to the same numeric project, including after a rename.
+    let query = format!(
+        "{id}/merge_requests?state=all&scope=all&source_branch={}&target_branch={}&per_page=2",
+        head.replace('/', "%2F"),
+        a.base.replace('/', "%2F")
+    );
+    let list: Vec<MergeRequest> = serde_json::from_slice(&get(&query)?).map_err(|_| FAILED)?;
+    let mr = match list.as_slice() {
+        [] => Value::Null,
+        [mr] if mr.iid > 0
+            && mr.project_id == id
+            && mr.source_project_id == id
+            && mr.target_project_id == id
+            && mr.state == "opened"
+            && mr.source_branch == head
+            && mr.target_branch == a.base
+            && mr.sha == a.commit =>
+        {
+            json!({"iid":mr.iid,"draft":mr.draft})
+        }
+        _ => return Err(STALE),
+    };
+    for (branch, sha) in [(head.as_str(), a.commit), (a.base, a.revision)] {
+        let query = format!("{id}/repository/branches/{}", branch.replace('/', "%2F"));
+        let current: Branch = serde_json::from_slice(&get(&query)?).map_err(|_| FAILED)?;
+        if current.name != branch
+            || current.commit.id != sha
+            || (branch == head && current.commit.parent_ids.as_slice() != [a.revision])
+        {
+            return Err(STALE);
+        }
+    }
+    Ok(json!({"merge_request":mr,"head":a.commit,"base":a.revision}))
+}
+
+/// Read one supervisor-owned approval. Never pass repository configuration here.
+pub fn status(input: impl Read) -> Result<Value> {
+    const LIMIT: usize = 16384;
+    let mut data = Zeroizing::new(Vec::with_capacity(LIMIT + 1));
+    input
+        .take((LIMIT + 1) as u64)
+        .read_to_end(&mut data)
+        .map_err(|_| FAILED)?;
+    if data.len() > LIMIT {
+        return Err(FAILED);
+    }
+    let a: Approval<'_> = serde_json::from_slice(&data).map_err(|_| FAILED)?;
+    inspect(&a, |path| {
+        let url = Url::parse(&format!("https://gitlab.com/api/v4/projects/{path}"))
+            .map_err(|_| FAILED)?;
+        crate::isolation::gitlab_get(&url, a.bearer).map_err(|_| FAILED)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn approval() -> Approval<'static> {
+        Approval {
+            project_id: 7,
+            repository: "example/nested/project",
+            base: "release/main",
+            revision: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            tree: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            commit: "cccccccccccccccccccccccccccccccccccccccc",
+            bearer: "fixture",
+        }
+    }
+    fn pages() -> [Value; 4] {
+        let a = approval();
+        let branch = format!("renovo/{}/{}", a.revision, a.tree);
+        [
+            json!({"id":7,"path_with_namespace":a.repository}),
+            json!([{"iid":42,"state":"opened","draft":true,"project_id":7,"source_project_id":7,"target_project_id":7,"source_branch":branch,"target_branch":a.base,"sha":a.commit,"description":"private"}]),
+            json!({"name":branch,"commit":{"id":a.commit,"parent_ids":[a.revision]}}),
+            json!({"name":a.base,"commit":{"id":a.revision,"parent_ids":[]}}),
+        ]
+    }
+    fn simulate(pages: [Value; 4]) -> Result<Value> {
+        let a = approval();
+        let branch = format!("renovo%2F{}%2F{}", a.revision, a.tree);
+        let id = a.project_id;
+        let paths = [
+            "example%2Fnested%2Fproject".to_string(),
+            format!(
+                "{id}/merge_requests?state=all&scope=all&source_branch={branch}&target_branch=release%2Fmain&per_page=2"
+            ),
+            format!("{id}/repository/branches/{branch}"),
+            format!("{id}/repository/branches/release%2Fmain"),
+        ];
+        let mut requests = paths.into_iter().zip(pages);
+        let value = inspect(&a, |path| {
+            let (expected, page) = requests.next().ok_or(FAILED)?;
+            assert_eq!(path, expected);
+            Ok(Zeroizing::new(page.to_string().into_bytes()))
+        })?;
+        assert!(requests.next().is_none());
+        Ok(value)
+    }
+
+    #[test]
+    fn returns_only_approved_identity_and_draft_status() {
+        let a = approval();
+        let mut pages = pages();
+        for draft in [true, false] {
+            pages[1][0]["draft"] = json!(draft);
+            assert_eq!(
+                simulate(pages.clone()),
+                Ok(
+                    json!({"merge_request":{"iid":42,"draft":draft},"head":a.commit,"base":a.revision})
+                )
+            );
+        }
+        pages[1] = json!([]);
+        assert_eq!(
+            simulate(pages.clone()),
+            Ok(json!({"merge_request":null,"head":a.commit,"base":a.revision}))
+        );
+        pages[3]["commit"]["id"] = json!(a.commit);
+        assert_eq!(simulate(pages), Err(STALE));
+    }
+
+    #[test]
+    fn foreign_ambiguous_closed_and_stale_states_are_held() {
+        for (page, pointer, value) in [
+            (0, "/path_with_namespace", json!("other/nested/project")),
+            (0, "/id", json!(8)),
+            (1, "/0/project_id", json!(8)),
+            (1, "/0/source_project_id", json!(8)),
+            (1, "/0/target_project_id", json!(8)),
+            (1, "/0/sha", json!(approval().revision)),
+            (1, "/0/iid", json!(0)),
+            (1, "/0/state", json!("closed")),
+            (1, "/0/state", json!("merged")),
+            (1, "/0/source_branch", json!("other")),
+            (1, "/0/target_branch", json!("other")),
+            (
+                2,
+                "/commit/parent_ids",
+                json!([approval().revision, approval().tree]),
+            ),
+            (2, "/commit/id", json!(approval().tree)),
+            (3, "/name", json!("other")),
+            (3, "/commit/id", json!(approval().tree)),
+        ] {
+            let mut pages = pages();
+            *pages[page].pointer_mut(pointer).unwrap() = value;
+            assert_eq!(simulate(pages), Err(STALE), "{pointer}");
+        }
+        let mut pages = pages();
+        pages[1] = json!([pages[1][0], pages[1][0]]);
+        assert_eq!(simulate(pages), Err(STALE));
+    }
+
+    #[test]
+    fn mandatory_project_id_binds_the_first_response() {
+        let a = approval();
+        let mut request = json!({"repository":a.repository,"base":a.base,"revision":a.revision,"tree":a.tree,"commit":a.commit,"bearer":a.bearer});
+        assert_eq!(status(request.to_string().as_bytes()), Err(FAILED));
+        request["project_id"] = json!(8);
+        let encoded = request.to_string();
+        let input: Approval<'_> = serde_json::from_str(&encoded).unwrap();
+        let mut calls = 0;
+        let result = inspect(&input, |_| {
+            calls += 1;
+            Ok(Zeroizing::new(pages()[0].to_string().into_bytes()))
+        });
+        assert_eq!(result, Err(STALE));
+        assert_eq!(calls, 1);
+    }
+
+    #[test]
+    fn incomplete_remote_reads_never_become_absence() {
+        for index in 0..4 {
+            let mut pages = pages();
+            pages[index] = Value::Null;
+            assert_eq!(simulate(pages), Err(FAILED));
+        }
+        let mut pages = pages();
+        pages[1][0]["source_project_id"] = Value::Null;
+        assert_eq!(simulate(pages), Err(FAILED));
+        assert_eq!(inspect(&approval(), |_| Err(FAILED)), Err(FAILED));
+    }
+
+    #[test]
+    fn rejects_invalid_input_before_transport() {
+        for name in [
+            "project",
+            "org/../project",
+            "org/foo%2Fbar",
+            "org//repo",
+            "org/repo?x",
+            "org/repo#frag",
+        ] {
+            let mut a = approval();
+            a.repository = name;
+            assert_eq!(inspect(&a, |_| panic!("unexpected transport")), Err(FAILED));
+        }
+        let mut a = approval();
+        a.project_id = 0;
+        assert_eq!(inspect(&a, |_| panic!("unexpected transport")), Err(FAILED));
+        let mut a = approval();
+        a.bearer = "test\n";
+        assert_eq!(inspect(&a, |_| panic!("unexpected transport")), Err(FAILED));
+        assert_eq!(status(&[b' '; 16385][..]), Err(FAILED));
+        assert_eq!(
+            status(br#"{"bearer":"private","host":"example.invalid"}"#.as_slice()),
+            Err(FAILED)
+        );
+        for uri in [
+            "https://gitlab.com.example.invalid/api/v4/projects/7",
+            "https://gitlab.com/api/v4/users/7",
+            "http://gitlab.com/api/v4/projects/7",
+        ] {
+            assert_eq!(
+                crate::isolation::gitlab_get(&Url::parse(uri).unwrap(), "fixture"),
+                Err(crate::isolation::Denied::OutsideJob)
+            );
+        }
+    }
+}

@@ -4,6 +4,7 @@
 #[cfg(unix)]
 pub mod channel;
 pub mod lookup;
+pub mod public;
 
 use crate::{Group, Update};
 use serde::Serialize;
@@ -494,6 +495,28 @@ fn receive(mut command: Command, bearer: Option<&str>) -> Result<Zeroizing<Vec<u
         return Err(Denied::Transport);
     }
     Ok(data)
+}
+
+/// Only the read-only SCM inspector can derive these requests from an approval.
+pub(crate) fn gitlab_get(url: &Url, bearer: &str) -> Result<Zeroizing<Vec<u8>>, Denied> {
+    if !url
+        .as_str()
+        .starts_with("https://gitlab.com/api/v4/projects/")
+        || url.fragment().is_some()
+    {
+        return Err(Denied::OutsideJob);
+    }
+    if !valid_bearer(bearer) {
+        return Err(Denied::InvalidCredential);
+    }
+    let command = curl_command(url, Duration::from_secs(20));
+    let mut body = receive(command, Some(bearer))?;
+    if !body.ends_with(b"200") {
+        return Err(Denied::InvalidResponse);
+    }
+    let n = body.len() - 3;
+    body.truncate(n);
+    Ok(body)
 }
 
 pub(crate) fn public_release(url: &Url) -> Result<Zeroizing<Vec<u8>>, Denied> {

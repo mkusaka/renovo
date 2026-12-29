@@ -263,7 +263,7 @@ For this example, a release of `npm:widget` can change only the nested
 The resolver accepts individual name-based presets whose criteria can be
 evaluated on an offline dependency. These selectors merge by concatenating
 `matchPackageNames`, `matchDepNames`, `matchManagers`, `matchDatasources`,
-`matchCategories` and `matchUpdateTypes` in declaration order. For example,
+`matchSourceUrls`, `matchCategories` and `matchUpdateTypes` in declaration order. For example,
 `group:linters` includes selectors inherited from both ESLint and Stylelint,
 alongside names such as Prettier. Later package rules still override the
 group for a dependency.
@@ -284,9 +284,10 @@ group for a dependency.
   `solid`, `spfx`, `spock`, `syncfusion-dotnet`, `testing-library` and
   `wordpress`.
 
-`group:monorepos` is rejected. The remaining 450 repository and nine
-organization mappings require source URLs, which the dependency model
-does not carry. A package name alone cannot establish repository identity.
+`group:monorepos` is rejected. The complete upstream bundle requires
+450 repository and nine organization mappings in addition to the 21
+name-based selectors. Only the explicit subset below is available.
+A package name alone cannot establish repository identity.
 `config:recommended`, `config:best-practices`, `config:js-app`,
 `config:js-lib` and `group:recommended` are also rejected, including
 attempts to supply an empty catalog entry under those names. Their
@@ -319,3 +320,42 @@ letters, digits, periods, underscores or hyphens. The full tag is bounded
 to 128 bytes. Digest references, prerelease letters attached directly to
 a number, aliases such as `latest`, and four-component tags remain outside
 this parser.
+
+## Source URL selectors
+
+Pass the optional snapshot field `sources` or the sixth argument to
+`planner::plan_with_sources` when using `matchSourceUrls` or source-based
+presets. The trusted metadata adapter supplies the source for each
+`datasource:name` key. When a source URL rule is present, every dependency
+remaining after root filters needs an explicit entry. A missing entry
+fails planning. JSON `null` records a completed lookup with no source
+URL and does not match even a negative-only source selector. Pass metadata
+for the same revision and registry snapshot as the release list.
+
+```json
+{
+  "files": {"package.json": "{\"dependencies\":{\"react\":\"18.0.0\",\"react-dom\":\"18.0.0\"}}"},
+  "config": "{extends:['group:reactMonorepo']}",
+  "releases": {"npm:react":["18.1.0"],"npm:react-dom":["18.1.0"]},
+  "sources": {
+    "npm:react": "https://github.com/facebook/react",
+    "npm:react-dom": "https://github.com/facebook/react"
+  }
+}
+```
+
+Only canonical HTTPS URLs up to 2,048 bytes without user information,
+query parameters or fragments are accepted. These values are matching
+data only. The planner never follows them or authorizes network access.
+Source identity applies to the entire package lookup. Do not combine
+different registries or version-dependent source identities under one key.
+
+Use `group:reactMonorepo` at the top level or `extends: ["monorepo:react"]`
+within a package rule. The supported repository IDs are `angular`,
+`angular-cli`, `angular-eslint`, `aws-sdk-go`, `aws-sdk-go-v2`,
+`aws-sdk-js-v3`, `aws-sdk-rust`, `babel`, `eslint`, `jest`, `nextjs`,
+`playwright`, `react`, `react-router`, `serde`, `storybook`, `tailwindcss`,
+`tokio-tracing`, `typescript-eslint`, `vite-plus`, `vitest`, `vue`,
+`vue-cli` and `vueuse`. The nine organization presets are `hapijs`,
+`lodash`, `ngrx`, `nx`, `octokit`, `php-enqueue`, `semantic-release`,
+`swc` and `twig`.

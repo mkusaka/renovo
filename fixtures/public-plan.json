@@ -1,0 +1,11 @@
+{
+  "repository": "example/project",
+  "permits": [
+    {"file":"web/package.json","manager":"npm","package":"picocolors"}
+  ],
+  "snapshot": {
+    "files": {"web/package.json":"{\"dependencies\":{\"picocolors\":\"1.0.0\"}}"},
+    "config":"{packageRules:[{matchManagers:['npm'],groupName:'weekly'}]}",
+    "releases": {}
+  }
+}

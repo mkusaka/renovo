@@ -29,6 +29,14 @@ pub fn npm(snapshot: &Files, trusted: &[Release]) -> Result<Files, &'static str>
     if trusted.is_empty() || trusted.len() > 256 {
         return Err(INVALID);
     }
+    crate::workspace::ensure_independent(
+        snapshot,
+        trusted.iter().filter_map(|r| match r {
+            Release::Npm { file, .. } => Some(file.as_str()),
+            _ => None,
+        }),
+    )
+    .map_err(|_| INVALID)?;
     let mut partitions = BTreeMap::<String, Vec<_>>::new();
     for record in trusted {
         let Release::Npm {

@@ -65,3 +65,15 @@ The maximum child RSS among five repeated processes fell from 29,172 to
 23,136 KiB in this run. The launcher, concurrent builds and filesystem caches
 affect the measurements. This experiment does not measure package tools,
 repository checkout or the total service footprint.
+
+## Scale gate
+
+`python3 -B scripts/scale_gate.py` runs the release binary with 4,096
+independent package files. It checks the exact partition set, one group,
+the requested target version, no diagnostics and identical bytes across
+five invocations. The first four invocations measure memory and timing.
+CI rejects a peak above 65,536 KiB or a median above five seconds for the
+three warm runs. These ceilings are regression checks on a synthetic
+workload. They exclude registry, supervisor and package tool costs.
+A debug run of the public-plan snapshot measured 23,268 KiB peak child RSS
+and 762 ms median wall time. Release results depend on host contention.
