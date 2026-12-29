@@ -1,4 +1,4 @@
-//! Literal single-line FROM declarations. No Dockerfile evaluation.
+//! Literal FROM declarations and global ARG tag defaults. No Dockerfile evaluation.
 use super::{Hit, hit, image_pin};
 use regex::Regex;
 use std::{
@@ -8,14 +8,120 @@ use std::{
 };
 
 static IMAGE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^[ \t]*FROM[ \t]+(?:--platform=(?:[a-z0-9_./-]+|\$[a-z_][a-z0-9_]*|\$\{[a-z_][a-z0-9_]*\})[ \t]+)?([a-z0-9_./-]+(?::[0-9]+/[a-z0-9_./-]+)?):(v?[0-9][a-z0-9._-]*)(?:[ \t]+AS[ \t]+([a-z0-9_.-]+))?[ \t]*\r?$")
+    Regex::new(r"(?i)^[ \t]*FROM[ \t]+(?:--platform=(?:[a-z0-9_./-]+|\$[a-z_][a-z0-9_]*|\$\{[a-z_][a-z0-9_]*\})[ \t]+)?([a-z0-9_./-]+(?::[0-9]+/[a-z0-9_./-]+)?):(v?[0-9][a-z0-9._-]*|\$(?:[a-z_][a-z0-9_]*|\{[a-z_][a-z0-9_]*\}))(?:[ \t]+AS[ \t]+([a-z0-9_.-]+))?[ \t]*\r?$")
         .expect("Dockerfile pattern")
 });
+
+static ARG: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^[ \t]*(?i:ARG)[ \t]+([A-Z_][A-Z0-9_]{0,127})=([A-Za-z0-9._-]+)[ \t]*\r?$")
+        .expect("Dockerfile ARG pattern")
+});
+
+struct Argument<'a> {
+    span: Range<usize>,
+    image: Option<&'a str>,
+    references: usize,
+    tokens: usize,
+}
+
+/// Bind only global, unquoted defaults that have no other use in the file.
+/// Count bare identifier tokens too, so a stage-local ARG, shadowing or
+/// indirect use invalidates the binding without evaluating any instructions.
+fn arguments<'a>(
+    content: &'a str,
+    visit: &mut impl FnMut(&'a str, Range<usize>) -> Result<(), String>,
+) -> Result<(), String> {
+    if !content.contains(":$") {
+        return Ok(());
+    }
+    let mut args = BTreeMap::new();
+    let mut offset = 0;
+    for line in content.split_inclusive('\n') {
+        let base = offset;
+        offset += line.len();
+        let instruction = line.trim();
+        if instruction.is_empty() || instruction.starts_with('#') {
+            continue;
+        }
+        if !instruction
+            .split_ascii_whitespace()
+            .next()
+            .is_some_and(|s| s.eq_ignore_ascii_case("ARG"))
+        {
+            break;
+        }
+        if let Some(captures) = ARG.captures(line.trim_end_matches('\n')) {
+            let key = captures.get(1).ok_or("missing argument name")?.as_str();
+            let tag = captures.get(2).ok_or("missing argument value")?;
+            // Never infer an image version from proxy or platform build args.
+            if (matches!(key, "VERSION" | "TAG")
+                || key.ends_with("_VERSION")
+                || key.ends_with("_TAG"))
+                && image_pin(tag.as_str())
+            {
+                if args.len() >= 64 {
+                    return Err("too many Dockerfile image arguments".into());
+                }
+                args.insert(
+                    key,
+                    Argument {
+                        span: base + tag.start()..base + tag.end(),
+                        image: None,
+                        references: 0,
+                        tokens: 0,
+                    },
+                );
+            }
+        }
+    }
+    if args.is_empty() {
+        return Ok(());
+    }
+    let mut continuation = false;
+    for line in content.lines() {
+        let instruction = line.trim();
+        if instruction.starts_with('#') {
+            continue;
+        }
+        continuation |= instruction.ends_with(['\\', '`']);
+        for token in line.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
+            if let Some(arg) = args.get_mut(token) {
+                arg.tokens += 1;
+            }
+        }
+        if line.contains(":$")
+            && let Some(captures) = IMAGE.captures(line)
+            && let Some(key) = captures[2].strip_prefix('$')
+            && let Some(arg) = args.get_mut(key.trim_matches(['{', '}']))
+        {
+            let image = captures.get(1).ok_or("missing image")?.as_str();
+            if arg.image.replace(image).is_some_and(|old| old != image) {
+                return Err("shared Dockerfile image argument".into());
+            }
+            arg.references += 1;
+        }
+    }
+
+    // Rewrite each declaration once, in source order, before literal stages.
+    let mut ordered: Vec<_> = args
+        .into_values()
+        .filter_map(|arg| arg.image.map(|image| (image, arg)))
+        .collect();
+    ordered.sort_unstable_by_key(|(_, arg)| arg.span.start);
+    for (image, arg) in ordered {
+        if continuation || arg.tokens != arg.references + 1 {
+            return Err("ambiguous Dockerfile image argument".into());
+        }
+        visit(image, arg.span)?;
+    }
+    Ok(())
+}
 
 fn stages<'a>(
     content: &'a str,
     mut visit: impl FnMut(&'a str, Range<usize>) -> Result<(), String>,
 ) -> Result<(), String> {
+    arguments(content, &mut visit)?;
     let mut offset = 0;
     let mut continued = false;
     let mut aliases = BTreeSet::new();

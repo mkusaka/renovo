@@ -17,6 +17,16 @@ SCHEDULES = (
     "* 1 * * SUN,TUE#1", "* 1 * * MON#1,FRI#L", "* 1 * * MON#1,MON#3",
     "* 1 * * MON-FRI#1", "* 1 * * 0#1,7#L", "* 1 * * MON#1,MON",
     "* 1 * * MON#2,WED#4", "* 1 * * 1#1,1#3,1#5", "* 1 * * 1-5,0#1",
+    "before 05:00", "after 22:00", "after 09:00pm", "before 05am",
+    "after 22:00 and before 05:00 every weekday",
+    "after 22:00 and before 5am every weekday",
+    "after 10pm and before 05:00 on monday through friday",
+    "after 22:00 and before 05:00 on Monday through Friday",
+    "before 04:00 and after 21:00 on mon to fri",
+    "before 05:00 and after 21:00 on Fri to Sat",
+    "after 09:00pm on sun through thu", "on monday through friday",
+    "on Tuesday to Friday", "on wednesday through wednesday", "on sun to thu",
+    "after 9:00 and before 11:00 on monday", "after 17:00 on Monday through Friday",
     "on friday and saturday",
     "after 9pm on Fridays and Saturdays",
     "on monday and wednesday and friday",
@@ -45,6 +55,8 @@ INSTANTS = [
     for month in range(2, 13)
     for day in (1, 2)
 ] + [
+    *(f"2024-01-01T{hour}Z" for hour in (
+        "08:59:59", "09:00:00", "10:59:59", "11:00:00", "16:59:59", "17:00:00")),
     *(f"2024-02-{day:02}T01:59:59Z" for day in range(1, 30)),
     "2024-01-11T01:00:00Z", "2024-01-15T03:59:59Z", "2024-01-15T04:00:00Z",
     "2024-01-30T01:00:00Z", "2024-01-31T01:00:00Z", "2024-02-29T23:59:59Z",

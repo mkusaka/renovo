@@ -86,15 +86,17 @@ class WorkerSwitch(unittest.TestCase):
                 patch("activate.service_uid", return_value=1001), \
                 patch("activate.run_probe", side_effect=probe), \
                 patch("rehearse_worker_switch.subprocess.run", return_value=denied) as control, \
+                patch("rehearse_worker_switch.across_switch", side_effect=lambda _r, _a, _b, move: move()) as readers, \
                 patch("rollout_shadow.validate", side_effect=validate):
             with patch.dict(os.environ, {"RENOVO_NPM_IMAGE": self.env["RENOVO_CARGO_IMAGE"]}), \
                     self.assertRaises(ValueError):
                 rehearsal.policy(256)
             result = rehearsal.exercise(self.root, before, after)
+            self.assertEqual(readers.call_count, 2)
             control.assert_called_once()
             self.assertEqual(json.loads(control.call_args.kwargs["input"])["runtime"]["capacity_mib"], 64)
             self.assertEqual(capacities, [256, 64, 256, 256, 256])
             self.assertEqual(selected, [before, after, after, before])
             self.assertEqual((self.root / "current").read_bytes(), before)
-            self.assertEqual(result, dict(profiles=3, shadow_cases=9, initial=True, denied=True,
+            self.assertEqual(result, dict(profiles=3, shadow_cases=9, live_readers=2, initial=True, denied=True,
                                           upgrade=True, replay=True, rollback=True))

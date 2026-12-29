@@ -651,3 +651,19 @@ passed the networkless Podman rehearsal and all 24 public stages. At
 observed 36,900,864 bytes peak cgroup usage with a two-slot limit and
 no outstanding reservations at exit. Both [preview architectures](https://github.com/mkusaka/renovo/actions/runs/52562074511)
 passed offline rebuild comparison. Signing and production activation remain open.
+
+### Provider and deployment checks after 6a65e16
+
+- Two supervised upstream peers matched four npm edits and two Cargo
+  edits. The Cargo editor needs one disposable file to validate its
+  replacement. Only its dedicated peer can write that file.
+- Public replay at e6f0625 passed all 24 stages locally. A disposable
+  installation switched in both directions between 6a65e16 and e6f0625
+  while a planner was reading from a pipe. Old and fresh plans matched.
+- The next local comparison passed 47 npm peer cases under two policies,
+  30 repeat plans and 34 proposed edits. All 18 projected group variants
+  matched for 162 updates. Docker matched 586 of 597 cases. The remaining
+  11 cover bounds, tie policy and strict calendar validation.
+- The signing gate's job filter accepted job records retrieved for
+  6a65e16. This tested recorded job identities separately from the live
+  branch check. Neither a signature nor a deployment was requested.

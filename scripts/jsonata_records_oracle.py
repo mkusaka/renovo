@@ -1,0 +1,74 @@
+"""Compare direct JSON record extraction against the pinned Renovate manager."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+
+from compare import REVISION, load, require, unique
+from groups_oracle import verify
+
+FILE = "tools.json"
+PROBE = """
+import { readFileSync } from 'node:fs';
+import { extractPackageFile } from './lib/modules/manager/custom/jsonata/index.ts';
+const rows = [];
+for (const {source, manager, file} of JSON.parse(readFileSync(0, 'utf8'))) {
+  const result = await extractPackageFile(source, file, manager);
+  rows.push((result?.deps ?? []).map(d => [d.depName ?? d.packageName, d.datasource, d.currentValue]));
+}
+console.log(JSON.stringify({rows}));
+"""
+
+
+def fixtures():
+    first = dict(depName="alpha", datasource="npm", currentValue="1.0.0")
+    second = dict(packageName="beta", datasource="npm", currentValue="1.0.0")
+    yield "$", [first, second], {}, ["alpha", "beta"]
+    yield "$", first, {}, ["alpha"]
+    yield "$.tools", dict(tools=[first]), {}, ["alpha"]
+    yield "tools.pins", dict(tools=[dict(pins=[first]), {}, dict(pins=[second])]), {}, ["alpha", "beta"]
+    yield "tools", dict(tools=[dict(depName="alpha", currentValue="1.0.0")]), dict(datasourceTemplate="npm"), ["alpha"]
+    yield "tools", dict(tools=dict(currentValue="1.0.0")), dict(packageNameTemplate="beta", datasourceTemplate="npm"), ["beta"]
+    yield "tools", dict(tools=[]), {}, []
+    yield "tools", {}, {}, []
+
+
+def compare(root, binary):
+    verify(root)
+    rows = []
+    names = []
+    for selector, data, templates, expected in fixtures():
+        manager = dict(customType="jsonata", fileFormat="json", managerFilePatterns=[FILE],
+                       matchStrings=[selector], **templates)
+        rows.append(dict(source=json.dumps(data), file=FILE, manager=manager))
+        names.append(expected)
+    proc = subprocess.run(
+        ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
+        cwd=root, input=json.dumps(rows).encode(), capture_output=True, check=True, timeout=240,
+        env=dict(PATH=os.environ["PATH"], LOG_LEVEL="fatal", RENOVATE_X_IGNORE_RE2="true"))
+    reference = load(proc.stdout)["rows"]
+    for case, expected, upstream in zip(rows, names, reference, strict=True):
+        require(upstream == [[name, "npm", "1.0.0"] for name in expected])
+        config = dict(customManagers=[case["manager"]], enabledManagers=["custom.jsonata"])
+        payload = dict(files={FILE: case["source"]}, config=json.dumps(config),
+                       releases={"npm:" + name: ["1.1.0"] for name in expected})
+        result = subprocess.run([binary, "extract"], input=json.dumps(payload).encode(),
+                                env={}, capture_output=True, check=True, timeout=30)
+        require(not result.stderr)
+        deps = json.loads(result.stdout, object_pairs_hook=unique)
+        require(deps == [dict(manager="custom.jsonata", file=FILE, name=name,
+                              datasource=source, current=current)
+                         for name, source, current in upstream])
+    return dict(revision=REVISION, cases=len(names), dependencies=sum(map(len, names)), differences=0)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--binary", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        print(json.dumps(compare(args.root, args.binary.resolve(strict=True))))
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        parser.exit(1, "JSON record comparison failed\n")

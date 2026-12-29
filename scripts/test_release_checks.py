@@ -13,10 +13,20 @@ class ReleaseChecks(unittest.TestCase):
         self.count = 2
         self.changes = {}
         self.older = {}
+        self.jobs = {}
+        for run, names in [(900, ("test", "scm-observation")),
+                           (901, ("verify", "compare", "coverage", "fuzz", "upstream"))]:
+            rows = [dict(id=run*10+i, name=n, run_id=run, status="completed",
+                         conclusion="skipped" if n=="upstream" else "success")
+                    for i, n in enumerate(names)]
+            self.jobs[run] = dict(total_count=len(rows), jobs=rows)
 
     def fetch(self, path):
         if path == "/git/ref/heads/main":
             return self.main
+        for run, result in self.jobs.items():
+            if path == f"/actions/runs/{run}/jobs?filter=latest&per_page=100":
+                return result
         self.assertIn("head_sha=" + self.sha, path)
         name = path.split("/")[3]
         prefix = ".github/workflows/" + name
@@ -35,6 +45,28 @@ class ReleaseChecks(unittest.TestCase):
         self.main["object"]["sha"] = "a" * 64
         with self.assertRaises(ValueError):
             check(self.sha, self.fetch)
+
+    def test_job_receipts_exclude_schedule_only_job(self):
+        jobs = check(self.sha, self.fetch)["jobs"]
+        self.assertEqual(jobs["ci.yml"], {"test": 9000, "scm-observation": 9001})
+        self.assertEqual(jobs["reference.yml"], {"verify": 9010, "compare": 9011,
+                                                  "coverage": 9012, "fuzz": 9013})
+
+    def test_workflow_success_cannot_replace_required_job_evidence(self):
+        for run, result in self.jobs.items():
+            row = result["jobs"][1]
+            for change in (dict(id=True), dict(id=result["jobs"][0]["id"]), dict(run_id=7),
+                           dict(status="pending"), dict(name=None), dict(name="other"),
+                           dict(name=result["jobs"][0]["name"]), dict(conclusion="failure"),
+                           dict(conclusion="skipped")):
+                result["jobs"][1] = dict(row, **change)
+                with self.subTest(run=run, change=change), self.assertRaises(ValueError):
+                    check(self.sha, self.fetch)
+            result["jobs"][1] = row
+            result["total_count"] += 1
+            with self.assertRaises(ValueError):
+                check(self.sha, self.fetch)
+            result["total_count"] -= 1
 
     def test_no_fallback_to_older_success(self):
         for item in [dict(conclusion="failure"), dict(status="queued"), dict(head_sha="a"*64),

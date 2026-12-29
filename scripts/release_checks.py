@@ -6,7 +6,10 @@ import subprocess
 import sys
 
 REPO = "mkusaka/renovo"
-REQUIRED = ("ci.yml", "reference.yml")
+REQUIRED = {
+    "ci.yml": ("test", "scm-observation"),
+    "reference.yml": ("verify", "compare", "coverage", "fuzz"),
+}
 
 
 def require(ok):
@@ -30,6 +33,26 @@ def query(endpoint):
         capture_output=True, check=True, stdin=subprocess.DEVNULL, timeout=30)
     return json.loads(response.stdout.decode("utf-8"), object_pairs_hook=unique_object,
                       parse_constant=invalid_constant)
+
+
+def completed_jobs(get, run_id, names):
+    result = get(f"/actions/runs/{run_id}/jobs?filter=latest&per_page=100")
+    require(isinstance(result, dict) and type(result.get("total_count")) is int)
+    rows = result.get("jobs")
+    require(isinstance(rows, list) and len(rows) == result["total_count"] <= 100)
+    found = {}
+    seen = set()
+    for row in rows:
+        require(isinstance(row, dict) and type(row.get("run_id")) is int and row["run_id"] == run_id
+                and type(row.get("id")) is int and row["id"] > 0 and row["id"] not in seen
+                and isinstance(row.get("name"), str) and row["name"])
+        seen.add(row["id"])
+        name = row["name"]
+        if name in names:
+            require(name not in found and row.get("status") == "completed" and row.get("conclusion") == "success")
+            found[name] = row["id"]
+    require(set(found) == set(names))
+    return found
 
 
 def check(revision, get=query):
@@ -56,11 +79,12 @@ def check(revision, get=query):
         latest = max(runs, key=lambda r: r["run_number"])
         require(latest.get("status") == "completed" and latest.get("conclusion") == "success")
         reports[filename] = latest["id"]
+    jobs = {name: completed_jobs(get, run_id, REQUIRED[name]) for name, run_id in reports.items()}
     main = get("/git/ref/heads/main")
     require(isinstance(main, dict) and main.get("ref") == "refs/heads/main" and
             isinstance(main.get("object"), dict) and main["object"].get("type") == "commit" and
             main["object"].get("sha") == revision)
-    return {"revision": revision, "runs": reports}
+    return {"revision": revision, "runs": reports, "jobs": jobs}
 
 
 if __name__ == "__main__":

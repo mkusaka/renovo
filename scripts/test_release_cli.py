@@ -89,11 +89,20 @@ class ReleaseClients(unittest.TestCase):
                        path=".github/workflows/" + name, repository=dict(full_name=REPO),
                        status="completed", conclusion="success")
             responses.append(dict(total_count=1, workflow_runs=[run]))
+        jobs = {}
+        for name, required in [("ci.yml", ["test", "scm-observation"]),
+                               ("reference.yml", ["compare", "fuzz", "verify", "coverage"])]:
+            number = reports[name]
+            calls.append(prefix + [f"repos/{REPO}/actions/runs/{number}/jobs?filter=latest&per_page=100"])
+            jobs[name] = {key: number*10+i for i, key in enumerate(required)}
+            rows = [dict(name=key, id=uid, run_id=number, status="completed", conclusion="success")
+                    for key, uid in jobs[name].items()]
+            responses.append(dict(total_count=len(rows), jobs=rows))
         calls.append(prefix + [f"repos/{REPO}/git/ref/heads/main"])
         responses.append(dict(ref="refs/heads/main", object=dict(type="commit", sha=sha)))
-        self.assertEqual(self.invoke(args, responses, calls), dict(revision=sha, runs=reports))
+        self.assertEqual(self.invoke(args, responses, calls), dict(revision=sha, runs=reports, jobs=jobs))
         # A nonzero exit must veto even a syntactically valid, successful JSON response.
-        for index in range(3):
+        for index in range(len(calls)):
             self.invoke(args, responses, calls[:index+1], error=error, FAIL_AT=str(index))
 
     def test_both_private_archive_copies_require_successful_attestation_commands(self):

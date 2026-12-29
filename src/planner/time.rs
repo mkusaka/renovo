@@ -274,17 +274,22 @@ struct Window {
 }
 
 fn short_hour(word: &str) -> Option<u32> {
-    let (text, offset) = if let Some(hour) = word.strip_suffix("pm") {
-        (hour, 12)
+    let (digits, meridiem) = if let Some(text) = word.strip_suffix("pm") {
+        (text.strip_suffix(":00").unwrap_or(text), Some(12))
+    } else if let Some(text) = word.strip_suffix("am") {
+        (text.strip_suffix(":00").unwrap_or(text), Some(0))
     } else {
-        (word.strip_suffix("am")?, 0)
+        (word.strip_suffix(":00")?, None)
     };
-    let digits = text.strip_suffix(":00").unwrap_or(text);
-    if digits.starts_with('0') || !digits.bytes().all(|b| b.is_ascii_digit()) {
+    if digits.len() > 2 || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     let hour: u32 = digits.parse().ok()?;
-    (1..=12).contains(&hour).then_some(offset + hour % 12)
+    match meridiem {
+        Some(offset) if (1..=12).contains(&hour) => Some(offset + hour % 12),
+        None if hour < 24 => Some(hour),
+        _ => None,
+    }
 }
 
 fn weekday(day: &str) -> Option<u32> {
@@ -406,6 +411,16 @@ impl Window {
                     _ => return None,
                 }
             }
+            ["on", first, "to" | "through", last] => {
+                // Later numbers Sunday first. A descending range does not
+                // describe an overnight interval or a wrap into next week.
+                let start = weekday_list(&[first])?;
+                let end = weekday_list(&[last])?;
+                if end < start {
+                    return None;
+                }
+                window.weekday = (end << 1) - start;
+            }
             ["on", days @ ..] => window.weekday = weekday_list(days)?,
             ["every", day] if !day.bytes().any(|b| b.is_ascii_uppercase()) => {
                 window.weekday = weekday(day)?
@@ -514,6 +529,18 @@ mod tests {
             ("before 5am and after 10pm every weekday", 62, 0xc0001f),
             ("after 10:00pm and before 5:00am", 127, 0xc0001f),
             ("after 11pm every day", 127, 0x800000),
+            (
+                "after 22:00 and before 05:00 on Monday through Friday",
+                62,
+                0xc0001f,
+            ),
+            ("after 9:00 and before 11:00 on monday", 2, 0x600),
+            ("after 17:00 on Monday through Friday", 62, 0xfe0000),
+            ("after 09:00pm on sun to thu", 31, 0xe00000),
+            ("before 05am on Fri through Sat", 96, 0x1f),
+            ("on wednesday through wednesday", 8, 0xffffff),
+            ("before 00:00", 127, 0),
+            ("after 00:00", 127, 0xffffff),
             ("after 12am", 127, 0xffffff),
             ("before 12am", 127, 0),
             ("before 12pm", 127, 0xfff),
@@ -538,6 +565,17 @@ mod tests {
             "before 13pm",
             "after 0am",
             "before 4:30am",
+            "before 24:00",
+            "before 17",
+            "before 23:59",
+            "before 005:00",
+            "after 00:00am",
+            "after +9:00",
+            "before 09:00:00pm",
+            "on friday through monday",
+            "on mon to sun",
+            "on monday to friday and saturday",
+            "on monday through",
             "before +3am",
             "after 10pm and before 5am on the first day of the month extra",
             "on weekends",

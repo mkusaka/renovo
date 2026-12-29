@@ -469,6 +469,10 @@ The text parser accepts these forms with lowercase keywords and single spaces.
   `after 9pm on Fridays and Saturdays`. Names are case-insensitive.
   Full names may be plural. Short names are `mon`, `tue`, `tues`, `wed`,
   `thu`, `thur`, `thurs`, `fri`, `sat` and `sun`.
+- `on Monday through Friday` and `on mon to fri` select the inclusive
+  range. Sunday is the first day of the week. Use a list such as
+  `on Friday and Saturday and Sunday` instead of a descending span
+  such as `on Friday to Sunday`, which Renovo rejects.
 - `on the 31st day of the month` skips shorter months. Use one or two
   ordinal numbers from `1st` to `31st` with the correct English suffix,
   as in `before 4am on the 1st and 15th day of the month`.
@@ -479,8 +483,11 @@ The text parser accepts these forms with lowercase keywords and single spaces.
   `every 5 months` selects January, June and November every year.
   An optional hour window can precede either form.
 - `after 9am and before 5pm every weekday` includes 09:00 and excludes
-  17:00. Either bound may be omitted. Hours use 1 through 12 and `am` or
-  `pm`, with optional `:00`. A time window may omit its day selector.
+  17:00. Either bound may be omitted. Use 1 through 12 with `am` or
+  `pm` and optional `:00`, or 0 through 23 with mandatory `:00`.
+  Single-digit hours may include a leading zero. For example,
+  `after 22:00 and before 05:00 on Monday through Friday` selects
+  weekday nights and mornings. A time window may omit its day selector.
 - `after 10pm and before 5am on friday` selects Friday 00:00–04:59 and
   Friday 22:00–23:59. Both parts use the same day selector. To include
   Saturday morning instead, use two explicit schedules.
@@ -504,9 +511,9 @@ and compare its output with the checked-in JSON before replaying it.
 
 The additional command
 `python3 -B scripts/extra_schedule_oracle.py RENOVATE_ROOT --binary target/release/renovo`
-uses that prepared checkout directly. It compares 63 weekday-list,
-ordinal-day, mixed cron and month-interval expressions at 129 UTC instants,
-including every date of leap February and the year boundary. The 8,127
+uses that prepared checkout directly. It compares 80 weekday-list, weekday-span,
+24-hour, ordinal-day, mixed cron and month-interval expressions at 135 UTC instants,
+including every date of leap February and the year boundary. The 10,800
 decisions use the pinned migration and
 schedule functions with a fixed clock.
 
@@ -561,7 +568,7 @@ time zone data, which may have a different revision. The comparison here
 covers selected historical transitions and does not predict future changes.
 
 Run `python3 -B scripts/fixed_zone_oracle.py RENOVATE_ROOT --regional --binary target/release/renovo`
-to check 5,250 decisions across 16 regions and 175 pairs of zones and
+to check 6,300 decisions across 16 regions and 175 pairs of zones and
 instants. The corpus includes the half-hour transition on Lord Howe
 Island and midnight in Kathmandu. Rust tests separately exercise the
 first and last supported instant in every included region.
@@ -784,8 +791,9 @@ For this example, a release of `npm:widget` can change only the nested
 - Start at the root with an object projection, or navigate through dotted
   field names to an object or array of objects. An absent selector yields
   no matches. Paths allow up to 16 ASCII identifiers of at most 128 bytes,
-  beginning with a letter or underscore. The selected array is traversed
-  once per projection. Intermediate arrays are unsupported.
+  beginning with a letter or underscore. Each path step visits intermediate
+  arrays of objects in document order. When records already use the expected
+  fields, a [direct selector](jsonata-records.md) can omit the projection.
 - Set exactly one of `depName` and `packageName`, plus `datasource`, through
   field paths or double-quoted JSON literals without commas. Literal
   `depNameTemplate`, `packageNameTemplate` or `datasourceTemplate` values

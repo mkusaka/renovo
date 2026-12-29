@@ -1,0 +1,61 @@
+# Direct JSON dependency records
+
+Use a direct selector when the JSON file already contains dependency
+records. The example below reads every entry in `tools.pins`.
+
+```json
+{
+  "customManagers": [{
+    "customType": "jsonata",
+    "fileFormat": "json",
+    "managerFilePatterns": ["tools.json"],
+    "matchStrings": ["tools.pins"]
+  }]
+}
+```
+
+```json
+{
+  "tools": {
+    "pins": [
+      {"depName": "alpha", "datasource": "npm", "currentValue": "1.0.0"},
+      {"packageName": "beta", "datasource": "npm", "currentValue": "1.0.0"}
+    ]
+  }
+}
+```
+
+Use `$` for a root object or array. Paths such as `$.tools.pins` and
+`tools.pins` are equivalent. Each path step traverses arrays of objects in
+source order. Absent paths and empty arrays yield no dependencies. The
+parser accepts at most 16 dotted ASCII identifiers of up to 128 bytes
+each, starting with a letter or underscore. It rejects JSONata keywords
+(`true`, `false`, `null`, `and`, `or`, `in`), predicates, indexes, wildcards
+and function calls. Renovo never evaluates a JSONata program.
+
+Each selected object must supply one name (`depName` or `packageName`),
+a `datasource` and an unescaped `currentValue` string containing a literal
+semantic version. A literal `depNameTemplate`, `packageNameTemplate` or
+`datasourceTemplate` may supply an omitted field. The entire extraction
+fails on conflicting templates, additional record fields, duplicate keys,
+invalid values or overlapping matches. This includes extra instructions
+such as `registryUrl` and `versioning`. For differently shaped catalogs,
+use an [explicit projection](planner.md#structural-json-projections).
+
+The existing 1 MiB document limit and 4,096-match limit apply. Edits use
+the original byte range of each version and re-extract the dependencies
+afterward. Matching version text elsewhere in the file stays unchanged.
+No registry lookup, credential access or package execution occurs during
+extraction.
+
+## Verification
+
+Run `python3 -B scripts/jsonata_records_oracle.py CHECKOUT --binary target/debug/renovo`
+with the pinned Renovate checkout. Eight fixed cases compare the extracted
+names, datasources and versions, including empty results. Native tests in
+`tests/custom_json_records.rs` also exercise grouped publication, malformed
+records and parser limits. Two CLI scenarios check the full extraction,
+plan, patch and replay sequence. A JSON selector and a regex in the same
+directory produce two jobs, as do JSON selectors in separate directories.
+Missing releases on either side hold the whole group. An unsupported
+registry override prevents even the unrelated file from being patched.

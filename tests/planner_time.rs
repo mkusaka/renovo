@@ -120,6 +120,14 @@ fn weekday_lists_keep_the_day_selector_on_both_sides_of_midnight() -> Result<(),
     let jan = 1_704_067_200;
     for (expr, mask, start, end) in [
         ("on friday and saturday", 96, 0, 24),
+        (
+            "after 22:00 and before 05:00 on Monday through Friday",
+            62,
+            22,
+            5,
+        ),
+        ("before 05:00 and after 21:00 on Fri to Sat", 96, 21, 5),
+        ("after 09:00pm on sun through thu", 31, 21, 24),
         ("after 9pm on Fridays and Saturdays", 96, 21, 24),
         ("on monday and wednesday and friday", 42, 0, 24),
         (
@@ -319,13 +327,27 @@ fn regional_calendar_handles_skipped_and_repeated_hours() -> Result<(), String> 
     assert!(open("* 3 * * SUN", spring)?);
     for now in [spring - 1, spring, spring + 3599] {
         assert!(!open("* 2 * * SUN", now)?);
+        assert!(!open(
+            "after 02:00 and before 03:00 on Sunday to Monday",
+            now
+        )?);
     }
     // 01:59:59 EDT falls back to 01:00:00 EST. Both instants are valid.
     let fall = 1_730_613_600;
     for now in [fall - 3600, fall - 1, fall, fall + 3599] {
         assert!(open("after 1am and before 2am on sunday", now)?);
+        assert!(open(
+            "after 01:00 and before 02:00 on sun through tue",
+            now
+        )?);
     }
     assert!(!open("* 1 * * SUN", fall + 3600)?);
+    for now in [fall - 3601, fall + 3600] {
+        assert!(!open(
+            "after 01:00 and before 02:00 on sun through tue",
+            now
+        )?);
+    }
     // One real second passes even when the clock rolls back by an hour.
     let config = "{extends:[':timezone(America/New_York)'],schedule:'* 1 * * SUN',minimumReleaseAge:'1 hour'}";
     let mut ctx = clock(fall - 1);

@@ -191,8 +191,12 @@ push runs of CI and Reference checks for the exact main revision, then
 reads main again. A newer failed or pending check prevents reuse of a
 previous success. A revision with no matching reference run cannot be
 signed through this path. Use a revision covered by both push workflows.
-The review job records the run IDs before the separate signing jobs
-receive any write permissions. The observation cannot lock the branch.
+The review job records both run IDs and checks the latest jobs for each
+run. The test, SCM observation, comparison, fuzz, coverage and verification
+jobs must each have a unique successful result. Missing or skipped required
+jobs and partial page results block signing. The scheduled upstream
+inventory job is excluded on push. The review records these six job IDs
+before the separate signing jobs receive any write permissions. The observation cannot lock the branch.
 Recheck the revision before any promotion. This gate does not publish
 a release, and ordinary pushes do not request attestations.
 
@@ -374,3 +378,14 @@ commitment. Linux child peak RSS can include the launcher while it
 retains both executables. The temporary debug copy has its symbol
 tables stripped. The 65,536 KiB standalone gate remains in force.
 A rehearsal pass cannot be substituted for that gate.
+
+Each actual change of the current pointer now straddles an open planner
+process. The rehearsal writes the first byte of the mixed fixture to the
+old reader, withholds EOF, and changes the pointer. It checks the running
+executable's identity through Linux procfs before and after the switch.
+It then finishes the input and compares the result byte for byte with a
+new process launched through the current pointer. Both plans must contain
+one group and independent npm and Bundler jobs. The same check runs on
+rollback. Two distinct local builds passed in both directions. This
+covers concurrent readers of a disposable installation, without
+simulating the lifetime of production workers or outstanding SCM writes.

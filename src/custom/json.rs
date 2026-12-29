@@ -127,17 +127,58 @@ impl Field {
 
 pub(super) struct Projection {
     selector: Path,
-    name: Field,
-    datasource: Field,
+    metadata: Metadata,
     current: Path,
+}
+
+enum Metadata {
+    Projected {
+        name: Field,
+        datasource: Field,
+    },
+    Record {
+        name: Option<String>,
+        datasource: Option<String>,
+    },
+}
+
+impl Metadata {
+    fn resolve(&self, row: &Node<'_>) -> Result<(String, String), String> {
+        let (mut name, mut datasource) = match self {
+            Self::Record { name, datasource } => (name.as_deref(), datasource.as_deref()),
+            Self::Projected { name, datasource } => {
+                return Ok((name.resolve(row)?, datasource.resolve(row)?));
+            }
+        };
+        let Node::Object(fields) = row else {
+            return Err("expected a dependency record".into());
+        };
+        // Direct selectors return the whole record. Do not silently discard
+        // registry, digest, versioning or other unsupported instructions.
+        for (key, value) in fields {
+            let Node::Text(text) = value else {
+                return Err("expected a dependency string".into());
+            };
+            match key.as_str() {
+                "depName" | "packageName" if name.is_none() => name = Some(text),
+                "datasource" if datasource.is_none() => datasource = Some(text),
+                "currentValue" => {}
+                _ => return Err("unsupported or ambiguous dependency record".into()),
+            }
+        }
+        Ok((
+            name.ok_or("missing JSON name")?.to_owned(),
+            datasource.ok_or("missing JSON datasource")?.to_owned(),
+        ))
+    }
 }
 
 impl Projection {
     pub(super) fn compile(raw: &str, spec: &Spec) -> Result<Self, String> {
-        let (prefix, body) = raw
-            .trim()
-            .split_once('{')
-            .ok_or("missing JSON object projection")?;
+        let raw = raw.trim();
+        let Some((prefix, body)) = raw.split_once('{') else {
+            return Self::record(raw, spec);
+        };
         let selector = match prefix.trim() {
             "" | "$." => Path(vec![]),
             expr => {
@@ -183,9 +224,48 @@ impl Projection {
         }
         Ok(Self {
             selector,
-            name: name.ok_or("missing JSON name")?,
-            datasource: datasource.ok_or("missing JSON datasource")?,
+            metadata: Metadata::Projected {
+                name: name.ok_or("missing JSON name")?,
+                datasource: datasource.ok_or("missing JSON datasource")?,
+            },
             current: current.ok_or("missing JSON current value")?,
+        })
+    }
+
+    fn record(raw: &str, spec: &Spec) -> Result<Self, String> {
+        let selector = if raw == "$" {
+            Path(Vec::new())
+        } else {
+            Path::new(raw.strip_prefix("$.").unwrap_or(raw))?
+        };
+        if selector.0.iter().any(|key| {
+            matches!(
+                key.as_str(),
+                "true" | "false" | "null" | "and" | "or" | "in"
+            )
+        }) {
+            return Err("unsupported JSON path keyword".into());
+        }
+        let name = spec
+            .dep_name_template
+            .as_ref()
+            .or(spec.package_name_template.as_ref());
+        let datasource = spec.datasource_template.as_ref();
+        if (spec.dep_name_template.is_some() && spec.package_name_template.is_some())
+            || [name, datasource]
+                .into_iter()
+                .flatten()
+                .any(|v| v.is_empty() || v.contains(['{', '}']))
+        {
+            return Err("ambiguous JSON template".into());
+        }
+        Ok(Self {
+            selector,
+            metadata: Metadata::Record {
+                name: name.cloned(),
+                datasource: datasource.cloned(),
+            },
+            current: Path::new("currentValue")?,
         })
     }
 
@@ -241,11 +321,12 @@ impl Projection {
             if hits.len() >= 4096 {
                 return Err("too many custom matches".into());
             }
+            let (name, datasource) = self.metadata.resolve(row)?;
             hits.push(Hit::new(
                 JSON_MANAGER,
                 file,
-                self.name.resolve(row)?,
-                self.datasource.resolve(row)?,
+                name,
+                datasource,
                 version,
                 start..end,
             )?);

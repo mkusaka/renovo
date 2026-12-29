@@ -72,6 +72,34 @@ def policy(capacity):
     return activate.approved_policy(io.BytesIO(data), sha256(data).hexdigest())
 
 
+def across_switch(root, previous, target, move):
+    """Keep a real reader open across the pointer change in the disposable installation."""
+    source = Path("fixtures/mixed.json").read_bytes()
+    with subprocess.Popen([root / "current", "plan"], cwd="/", env={}, stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+        try:
+            # Popen has executed the native binary. EOF is deliberately withheld.
+            executable = Path("/proc") / str(child.pid) / "exe"
+            require(executable.samefile(root / previous))
+            child.stdin.write(source[:1])
+            child.stdin.flush()
+            move()
+            require(executable.samefile(root / previous) and not executable.samefile(root / "current"))
+            require((root / "current").samefile(root / target))
+            out, err = child.communicate(source[1:], timeout=15)
+            require(child.returncode == 0 and not err)
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+    fresh = subprocess.run([root / "current", "plan"], cwd="/", env={}, input=source,
+                           capture_output=True, check=True, timeout=15)
+    require(not fresh.stderr and fresh.stdout == out)
+    plan = json.loads(out)
+    require(plan["dependencies"] == 2 and len(plan["groups"]) == 1 and not plan["warnings"])
+    require(sorted(job["manager"] for job in plan["groups"][0]["jobs"]) == ["bundler", "npm"])
+
+
 def exercise(root, previous, candidate):
     before, after = (sha256(data).hexdigest() for data in (previous, candidate))
     require(before != after and activate.current(root) == "empty")
@@ -102,10 +130,10 @@ def exercise(root, previous, candidate):
                            input=denied[0], env={}, cwd="/", capture_output=True, timeout=15)
     require(check.returncode == 1 and not check.stdout
             and check.stderr == b"renovo: sandbox policy check failed\n")
-    move(before, candidate, after)
+    across_switch(root, before, after, lambda: move(before, candidate, after))
     move(after, candidate, after)
-    move(after, previous, before)
-    return dict(profiles=3, shadow_cases=9, initial=True, denied=True, upgrade=True,
+    across_switch(root, after, before, lambda: move(after, previous, before))
+    return dict(profiles=3, shadow_cases=9, live_readers=2, initial=True, denied=True, upgrade=True,
                 replay=True, rollback=True)
 
 

@@ -26,6 +26,17 @@ WINDOWS = (
     "monthly", "after 10pm and before 5am every weekday",
 )
 
+# Exercise the repeated or missing local hour with whole-hour expressions
+# and weekday ranges. Retain the historical fixed-offset comparison unchanged.
+REGIONAL_WINDOWS = WINDOWS + (
+    "after 01:00 and before 02:00 on sun through tue",
+    "after 02:00 and before 03:00 on Sunday to Monday",
+    "after 22:00 and before 05:00 on Monday through Friday",
+    "after 09:00pm on sun through thu",
+    "after 00:00 and before 04:00 on sun to mon",
+    "before 05:00 and after 21:00 on Fri to Sat",
+)
+
 # UTC boundaries, including the repeated hour, skipped hour, a 30-minute
 # transition, and midnight in zones with fractional-hour offsets. Dates
 # evaluate existing IANA rules and do not define the offsets themselves.
@@ -84,7 +95,8 @@ console.log(JSON.stringify(result));
 def compare(root, binary, regional=False):
     verify(root)
     instants = regional_instants() if regional else dict.fromkeys(ZONES, INSTANTS)
-    payload = json.dumps(dict(zones=list(instants), instants=instants, windows=WINDOWS))
+    windows = REGIONAL_WINDOWS if regional else WINDOWS
+    payload = json.dumps(dict(zones=list(instants), instants=instants, windows=windows))
     proc = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
         cwd=root, input=payload.encode(), capture_output=True, check=True, timeout=300,
@@ -93,16 +105,16 @@ def compare(root, binary, regional=False):
     )
     observed = load(proc.stdout)
     require(set(observed) == set(instants))
-    names = [f"window-{i}" for i in range(len(WINDOWS))]
+    names = [f"window-{i}" for i in range(len(windows))]
     rules = [{"matchPackageNames": [name], "schedule": [text]}
-             for name, text in zip(names, WINDOWS, strict=True)]
+             for name, text in zip(names, windows, strict=True)]
     snapshot = {
         "files": {"package.json": json.dumps({"dependencies": dict.fromkeys(names, "1.0.0")})},
         "releases": {"npm:" + name: ["1.1.0"] for name in names},
     }
     for zone, times in instants.items():
         for index, (when, bits) in enumerate(zip(times, observed[zone], strict=True)):
-            require(len(bits) == len(WINDOWS) and set(bits) <= {"0", "1"})
+            require(len(bits) == len(windows) and set(bits) <= {"0", "1"})
             require(bits[:24].count("1") == 1)
             settings = {"timezone": zone} if index % 2 else {"extends": [f":timezone({zone})"]}
             snapshot["config"] = json.dumps(dict(settings, packageRules=rules, groupName="batch"))
@@ -117,7 +129,7 @@ def compare(root, binary, regional=False):
             require(not warnings and groups == {("batch", tuple(rows)): 1})
     count = sum(map(len, instants.values()))
     return {"revision": REVISION, "zones": len(instants), "zone_instants": count,
-            "decisions": count * len(WINDOWS), "different": 0}
+            "decisions": count * len(windows), "different": 0}
 
 
 if __name__ == "__main__":

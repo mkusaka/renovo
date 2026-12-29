@@ -6,7 +6,7 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | --- | --- | --- | --- |
 | npm | package.json | `npm:@org/widget` | Top-level dependencies, devDependencies, optionalDependencies, peerDependencies. Literal npm aliases and unhashed npm, pnpm, Yarn and Bun packageManager pins are also recognized. JSON is validated and byte offsets preserve surrounding formatting. |
 | bundler | Gemfile | `rubygems:rack` | A single quoted gem name and one quoted version or [supported range](#bundler-requirements) on a line. No Ruby evaluation. |
-| dockerfile | Dockerfile or Containerfile and dotted variants | `docker:example/app` | Literal FROM image tags, optional registry port, platform selector and stage alias. |
+| dockerfile | Dockerfile or Containerfile and dotted variants | `docker:example/app` | Literal FROM tags and [global tag defaults](#dockerfile-tag-arguments), optional registry port, platform selector and stage alias. |
 | cargo | Cargo.toml | `crate:widget` | Normal, dev and build dependency tables at the top level, under workspace or under target selectors. Renamed packages use the package field. |
 | github-actions | .github/workflows/*.yml or *.yaml | `github-tags:org/tool`, `github-runners:ubuntu` | Block-style job or step uses entries pointing to a remote repository. The repository key excludes the action subdirectory. Literal job container and service images use Docker lookups. Numeric hosted runner labels use an approved family catalog. |
 | composer | composer.json | `packagist:org/widget` | Top-level require and require-dev entries for vendor/package names. |
@@ -131,7 +131,7 @@ Most readers require a full three-component SemVer literal after removing suppor
 - Unsupported paths, expressions and constraints can yield no matches. An empty result does not establish a complete scan. Never prune existing branches based on this output.
 - Workspace references, URLs, overrides and compound ranges are unsupported. JSON escape sequences in a version are not decoded for editing.
 - Gemfile, Dockerfile, Gradle, Bazel, Swift, Podfile, Mix, gemspec, sbt, EDN, Leiningen and YAML readers are line-oriented and may miss declarations or match text in embedded literals. They are not complete parsers. Review changes before use.
-- [Multi-stage Dockerfile tests](../tests/dockerfile_stages.rs) cover identical tags in several literal `FROM` instructions. Renovo plans one update per image, preserves platform selectors, stage names and line endings, and rejects a proposed patch that updates only some matching stages. Distinct recognized tags of one image or duplicate stage aliases make the file ambiguous. A non-comment line containing `<<` holds the file to avoid editing embedded script text. Line continuations, digest pins, `COPY --from`, variable expansion and stage references have no automatic version edit.
+- [Multi-stage Dockerfile tests](../tests/dockerfile_stages.rs) cover identical tags in several literal `FROM` instructions. Renovo plans one update per image, preserves platform selectors, stage names and line endings, and rejects a proposed patch that updates only some matching stages. Distinct recognized tags of one image or duplicate stage aliases make the file ambiguous. A non-comment line containing `<<` holds the file to avoid editing embedded script text. Line continuations, digest pins, `COPY --from`, general variable expansion and stage references have no automatic version edit.
 - Docker tags allow an optional v prefix and an exact hyphenated suffix such as -alpine3.20. The numeric precision and suffix must match the current image. Tags with other distributions, digest references and image-name variables are skipped.
 - Cargo handles bare one- and two-component requirements in ordinary strings, inline tables and expanded dependency tables. The [Cargo contract](../tests/cargo_requirements.rs) exercises the project and fuzz manifests directly. A stable release outside the current compatible range can advance the requirement while preserving its component count. For example, 0.4.9 satisfies 0.4 and 0.5.7 can move it to 0.5. This does not regenerate Cargo.lock or extend lockfile verification to range requirements.
 - Cargo alternate registries, Git, local paths, workspace inheritance at the consumer site, short operator-prefixed expressions and wildcard requirements are skipped.
@@ -523,6 +523,41 @@ reproduce the two resulting manifests byte for byte. All three wildcard peers
 stay untouched and replanning produces no changes. This experiment does not
 recover the original policy or historical registry data. It excludes the Yarn
 lockfile and the Node version change from PR 4.
+
+## Dockerfile tag arguments
+
+Renovo can edit a literal default before the first stage when every use of
+that argument supplies the complete tag of the same image. For example,
+
+```dockerfile
+ARG NODE_TAG=20-alpine
+FROM --platform=$BUILDPLATFORM node:${NODE_TAG} AS build
+FROM node:$NODE_TAG AS test
+```
+
+With explicit Docker versioning and a release of `22-alpine`, one update
+changes only the `ARG` value. Renovo preserves the references and leaves
+any build-time overrides to the caller. It never evaluates the Dockerfile.
+
+The [reader](../src/providers/dockerfile.rs) considers up to 64 unquoted,
+numeric defaults with uppercase ASCII identifier names of at most 128 bytes.
+Names must be `TAG`, `VERSION`, or end in `_TAG` or `_VERSION`. A quoted
+default, an image-name argument, a partial tag like `${TAG}-slim`, and a
+stage-local declaration alone produce no editable argument. For a recognized
+binding, any additional matching identifier outside comments or a line
+continuation anywhere in the file prevents an edit. This conservative check
+can hold an unrelated occurrence of the same word. Multiple images sharing
+one argument and conflicting stage values are also held. The
+[tests](../tests/dockerfile_args.rs) check source order, stale references,
+duplicate declarations, bounds and exact reconstruction.
+
+Run `python3 -B scripts/dockerfile_oracle.py REFERENCE --binary target/release/renovo`
+against the pinned reference tree. The script compares the reference
+Dockerfile extractor and rendered replacement templates with native
+extraction, patching and replanning for five synthetic files with six image
+references. It checks two deliberate holds where the reference extractor
+returns dependencies for a shared argument or an additional script use.
+This comparison does not run a builder or test upstream publication.
 
 ## Calendar-tagged container images
 
