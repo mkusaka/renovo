@@ -502,3 +502,52 @@ transaction. The local branch command also checks the base revision,
 original blobs and competing root configuration including bunfig.toml and
 bun.lockb. See the [synthetic transactions](../tests/bun_leaf.rs).
 Public graph checks do not establish release provenance or eligibility.
+
+## Cargo v4 graph and non-leaf review
+
+`verify-cargo-graph` accepts the [read-only envelope](../src/lockfile/graph.rs)
+with schema 1, manifest and lock texts. It counts root dependencies, target,
+optional and development declarations, reachable transitives and edges.
+The input is limited to 16 MiB, the manifest to 1 MiB and the lock to
+8 MiB. The graph supports 4,096 direct declarations, 16,384 packages and
+65,536 edges. A single local package owns the lock. All other entries must
+have a stable version, a lowercase SHA-256 field and the canonical crates.io
+source. Multiple transitive versions require version-qualified edges.
+Unreachable records, ambiguous edges and alternate sources fail.
+
+Supported declarations use unique package names and three-component
+versions equal to the locked value, optionally prefixed by `=`. Root and
+target-specific dependencies, build-dependencies and dev-dependencies may
+use inline tables with features, optional and default-features. Workspaces,
+aliases, patches, path dependencies and multiple declarations of one name
+remain outside this reader.
+
+`verify-cargo-update GROUP BASE_SHA` takes a trusted supervisor envelope on
+stdin. Supply the reviewed `revision`, `group`, `files` containing exactly
+Cargo.toml and Cargo.lock, and one independent `trusted` approval per
+target. The [tests](../tests/cargo_graph.rs) show the complete request.
+Each approval names the package, version, previous checksum, approved new
+checksum, ordered resolved_dependencies, yanked flag and crate_base64.
+The supervisor must authenticate this information including the exact
+resolved edges for all features and targets. Renovo verifies the digest of
+the new gzip payload against the approval. It neither unpacks the crate nor
+infers its dependency requirements from the archive. The envelope limit
+is 16 MiB with up to 256 updates, 12 MiB total base64 data and 8 MiB per
+decoded crate.
+
+Targets must be direct dependencies with no incoming edge from another
+registry package. Their outgoing edges must exactly match the approved
+list. Only the manifest version literals and matching lock version and
+checksum spans can change. The reconstructed graph must pass a second
+audit. This produces an in-memory proposal only. Publication and the
+existing direct-leaf `verify-cargo` contract are unchanged.
+
+Run `python3 -B scripts/cargo_graph_oracle.py SNAPSHOTS --binary target/debug/renovo`
+on the [pinned public inputs](public-replay.md). Add `--root PINNED_SOURCE`
+to compare manifest bytes with the pinned Renovate updater. The replay
+checks remelt and lunox, then proposes two synthetic patch releases on
+lunox. The optional and development declarations changed together, all
+nine transitive packages and 15 edges were retained and the next plan was
+empty. The test uses a synthetic snapshot identifier, checksums and
+archives. It makes no claim that these versions exist or that Cargo
+would resolve these dependencies identically.

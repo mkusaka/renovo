@@ -2,7 +2,7 @@
 use super::local_registry;
 use crate::{
     Update,
-    isolation::scoped::local::{PrivateFiles, Source},
+    isolation::scoped::local::{PrivateFiles, Source, run_with_test_ca},
     providers,
     sandbox::inspection::{Ledger, Observation},
 };
@@ -40,7 +40,7 @@ fn exercise(npm: &str, bundler: &str, rake: &str, available: bool) {
     let tokens = directory("tokens");
     let state = directory("used");
     let launches = directory("launches");
-    let ledger = Ledger::open(&launches).unwrap();
+
     let rev = "a".repeat(40);
     let issue = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -93,28 +93,47 @@ fn exercise(npm: &str, bundler: &str, rake: &str, available: bool) {
     })).unwrap();
     let grant = grants.join("batch");
     write(grant.clone(), &policy);
-    let mut source = Source::load(
-        File::open(grant).unwrap(),
-        Sha256::digest(&policy).into(),
-        &state,
-    )
-    .unwrap();
-    source.test_ca = Some(server.dir.path().join("cert.pem"));
     let input = serde_json::to_vec(&json!({
         "schema":1,"workers":2,"capacity_mib":1024,"managers":managers,
         "group":{"name":"weekly","updates":updates},"files":files
     }))
     .unwrap();
-    let mut store = PrivateFiles::open(&tokens).unwrap();
-    let result = source.tracked_artifacts("owner/repo", &rev, &input, &mut store, &ledger);
-    assert_eq!(fs::read_dir(&state).unwrap().count(), 1);
-    let records = ledger.entries().unwrap();
+    let ca = server.dir.path().join("cert.pem");
     if !available {
+        let ledger = Ledger::open(&launches).unwrap();
+        let mut source = Source::load(
+            File::open(grant).unwrap(),
+            Sha256::digest(&policy).into(),
+            &state,
+        )
+        .unwrap();
+        source.test_ca = Some(ca);
+        let mut store = PrivateFiles::open(&tokens).unwrap();
+        let result = source.tracked_artifacts("owner/repo", &rev, &input, &mut store, &ledger);
+        assert_eq!(fs::read_dir(&state).unwrap().count(), 1);
         assert!(matches!(result, Err("target version unavailable")));
-        assert!(records.is_empty());
+        assert!(ledger.entries().unwrap().is_empty());
         return;
     }
-    let artifacts = result.unwrap();
+    let output = directory("results");
+    let mut request = serde_json::to_vec(&json!({
+        "schema":1, "repository":"owner/repo", "revision":rev,
+        "policy_sha256":format!("{:x}",Sha256::digest(&policy)),
+        "policy":grant,"state":state,"secrets":tokens,"launches":launches,"output":output
+    }))
+    .unwrap();
+    request.push(b'\n');
+    request.extend(input);
+    let summary = run_with_test_ca(&request[..], Some(ca)).unwrap();
+    let ledger = Ledger::open(&launches).unwrap();
+    let records = ledger.entries().unwrap();
+    assert_eq!(fs::read_dir(&state).unwrap().count(), 1);
+    let artifacts: std::collections::BTreeMap<String, String> =
+        serde_json::from_reader(File::open(output.join("artifacts.json")).unwrap()).unwrap();
+    assert!(
+        serde_json::to_value(summary).unwrap()
+            == json!({"schema":1,"files":2,"bytes":artifacts.values().map(String::len).sum::<usize>()})
+    );
     assert_eq!(records.len(), 2);
     for image in [npm, bundler] {
         assert!(records.values().any(|id| id == image));

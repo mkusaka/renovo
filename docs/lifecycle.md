@@ -54,6 +54,50 @@ An empty example for a synthetic base revision:
   manager, datasource, package, current version and target version. This data
   must be escaped before rendering as Markdown.
 
+## Dashboard and PR limit presets
+
+The trusted adapter can provide an ordered `policy.extends` list of up to
+128 names to `lifecycle` or `dashboard`. The list never reads a repository
+file or fetches a preset. Later settings replace earlier values, and
+explicit fields override presets. An example policy is
+
+```json
+{
+  "extends": [":dependencyDashboard", ":approveMajorUpdates", ":prHourlyLimit2"],
+  "dependencyDashboard": {"enabled": true},
+  "prConcurrentLimit": 5
+}
+```
+
+- `:dependencyDashboard` and `:disableDependencyDashboard` set visibility.
+  Both the boolean and `{"enabled":true}` forms are accepted. Additional
+  issue presentation options are rejected.
+- `:dependencyDashboardApproval` requests approval for every new or
+  changed group. `:approveMajorUpdates` requests it when **any** member
+  crosses a major version. The latter requires every desired update to
+  be a forward change between exact stable npm SemVer versions in
+  `package.json`. Ranges, build metadata, prereleases, other managers and
+  inferred versions are rejected. An explicit global
+  `dependencyDashboardApproval: false` does not clear this per-update rule.
+- Approval presets imply a visible dashboard unless their approval rule
+  is overridden. Renovo rejects explicit dashboard disablement combined
+  with required approvals. A direct `dependencyDashboardApproval: true`
+  without a preset still requires explicit dashboard enablement.
+- `:prConcurrentLimit10`, `:prConcurrentLimit20`, `:prConcurrentLimitNone`,
+  `:prHourlyLimit1`, `:prHourlyLimit2`, `:prHourlyLimit4` and
+  `:prHourlyLimitNone` control creation quotas. Unspecified limits retain
+  Renovo's existing unlimited defaults. The broader `:disableRateLimiting`
+  also controls commit rates upstream and is rejected here.
+
+Run `python3 -B scripts/dashboard_oracle.py RENOVATE_ROOT --binary target/release/renovo`
+with the prepared pinned checkout. It compares 20 profiles across minor,
+major and mixed npm branches. Renovate resolves presets, generates branch
+approval flags, checks dashboard activation against an in-memory issue
+stub and computes branch limits. The replay checks Renovo immediately
+below and at the resulting quotas, for 120 lifecycle checks. Unspecified
+upstream limits are explicitly set to zero for this comparison. No SCM
+service is contacted and no approval or quota is granted by the replay.
+
 ## Joining an SCM response to publisher state
 
 Use `renovo scm` for synthetic or independently captured open pull request

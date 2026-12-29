@@ -1,0 +1,24 @@
+[
+  {
+    "package": "tool",
+    "version": "1.0.1",
+    "previous_checksum": "1111111111111111111111111111111111111111111111111111111111111111",
+    "checksum": "1083c522aae1e2cac5ea2f6ea1f816dfe74d1c4f318b88e8234cb7fa9c064d6b",
+    "resolved_dependencies": [
+      "support 2.0.0"
+    ],
+    "yanked": false,
+    "crate_base64": "H4sIAAAAAAACA+3SsQ6CMBDG8c48BelubZG4OfkYhKGRSohgSSnEx7eS6OCsLv5/y12+3OWWi973G6O0MtujDa1X0Q+9+Cyd7Mtyrcl71aYsXv2aG7PThci1+IF5ijak8+I/VaM9XWzr6uxqB5cfchnTR8hscWHq/PURrN8hs+ekGly0jY1WnbtbnENaDW7y/eKaNF3JaR5HH2JepDUt60wAAAAAAAAAAAAAAAAAAL7gDkkc3JkAKAAA"
+  },
+  {
+    "package": "widget",
+    "version": "1.0.1",
+    "previous_checksum": "2222222222222222222222222222222222222222222222222222222222222222",
+    "checksum": "03884e1d35f885d4033f0fef9561aed1914816998a3e83d1cf93563bb0a3f6b1",
+    "resolved_dependencies": [
+      "support 1.0.0"
+    ],
+    "yanked": false,
+    "crate_base64": "H4sIAAAAAAACA+3SvQrCMBSG4cy9ipLdmEhxc/IySodgYynapqRp9fKNFRGci4vvs3xwfjjLubV14+LGKK3M9mhD41X03VWsSSf7olgy+U5tPr1X3Zi92Ylcix+YxmhDOi/+UznY08U2rsp627n8kMvb8hEym10YW98/S8t3yOw9qzoXbW2jVef2HqeQloMb/XV2dZou5TgNgw8xf65pWWUCAAAAAAAAAAAAAAAAALC6B2ccJJIAKAAA"
+  }
+]

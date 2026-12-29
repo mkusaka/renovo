@@ -130,3 +130,76 @@ fn github_run_identity_and_completeness_gate_merge() -> Result<(), String> {
     assert!(run(&state).is_err());
     Ok(())
 }
+
+#[test]
+fn major_approval_applies_to_the_whole_mixed_group() -> Result<(), String> {
+    let mut state = snapshot();
+    state["open"] = json!([]);
+    state["policy"] =
+        json!({"extends":[":approveMajorUpdates"],"dependencyDashboardApproval":false});
+    assert_eq!(run(&state)?.decisions[0].action, Intent::Create);
+    let mut major = group("extra")["updates"][0].clone();
+    major["dep"]["name"] = json!("extra");
+    major["next"] = json!("2.0.0");
+    state["desired"][0]["updates"]
+        .as_array_mut()
+        .unwrap()
+        .push(major);
+    let pending = run(&state)?;
+    assert_eq!(pending.decisions[0].action, Intent::RequestApproval);
+    assert!(pending.dashboard_update.unwrap()[0].approval_required);
+    state["approvals"] = json!([{"base":state["base"],"group":state["desired"][0]}]);
+    assert_eq!(run(&state)?.decisions[0].action, Intent::Create);
+    state["desired"][0]["updates"][0]["next"] = json!("1.2.0");
+    assert_eq!(run(&state)?.decisions[0].action, Intent::RequestApproval);
+    for invalid in ["^1.2.0", "1.2.0-alpha.1", "1.2.0+build", "1.0.0", "0.9.9"] {
+        state["desired"][0]["updates"][0]["next"] = json!(invalid);
+        assert!(run(&state).is_err());
+    }
+    state["desired"][0]["updates"][0]["next"] = json!("1.2.0");
+    state["desired"][0]["updates"][0]["dep"]["manager"] = json!("custom.regex");
+    assert!(run(&state).is_err());
+    Ok(())
+}
+
+#[test]
+fn lifecycle_presets_are_ordered_then_overridden_by_explicit_values() -> Result<(), String> {
+    let mut state = snapshot();
+    state["open"] = json!([]);
+    state["policy"] = json!({"extends":[":dependencyDashboard",":disableDependencyDashboard"]});
+    assert!(run(&state)?.dashboard_update.is_none());
+    state["policy"] = json!({"extends":[":disableDependencyDashboard",":prHourlyLimit4",":prHourlyLimit1"],
+        "dependencyDashboard":{"enabled":true}});
+    state["created_last_hour"] = json!(1);
+    let result = run(&state)?;
+    assert_eq!(result.decisions[0].action, Intent::HoldQuota);
+    assert!(result.dashboard_update.unwrap()[0].waiting_for_quota);
+    state["policy"]["prHourlyLimit"] = json!(0);
+    assert_eq!(run(&state)?.decisions[0].action, Intent::Create);
+    state["policy"] = json!({"extends":[":dependencyDashboardApproval"]});
+    let result = run(&state)?;
+    assert_eq!(result.decisions[0].action, Intent::RequestApproval);
+    assert!(result.dashboard_update.unwrap()[0].approval_required);
+    Ok(())
+}
+
+#[test]
+fn malformed_or_unimplemented_policy_presets_are_rejected() {
+    let mut state = snapshot();
+    for policy in [
+        json!({"extends":["config:recommended"]}),
+        json!({"extends":[":disableRateLimiting"]}),
+        json!({"extends":[":prHourlyLimit3"]}),
+        json!({"extends":[":approveMajorUpdates",":disableDependencyDashboard"]}),
+        json!({"extends":[":dependencyDashboardApproval"],"dependencyDashboard":{"enabled":false}}),
+        json!({"dependencyDashboard":null}),
+        json!({"dependencyDashboard":{"enabled":true,"title":"other"}}),
+        json!({"dependencyDashboardApproval":true}),
+        json!({"prHourlyLimit":null}),
+        json!({"extends":[":dependencyDashboardApproval"],"dependencyDashboardApproval":null}),
+        json!({"extends":vec![":dependencyDashboard";129]}),
+    ] {
+        state["policy"] = policy;
+        assert!(run(&state).is_err());
+    }
+}

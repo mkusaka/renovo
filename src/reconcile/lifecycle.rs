@@ -1,5 +1,6 @@
 //! Pure lifecycle intents. Only the trusted SCM adapter may supply status and
 //! approvals. Serialized input itself never establishes authorization.
+mod presets;
 use super::{Action, PullRequest, reconcile, same_updates};
 use crate::Group;
 use serde::{Deserialize, Serialize};
@@ -8,12 +9,17 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 struct Policy {
-    dependency_dashboard: bool,
-    dependency_dashboard_approval: bool,
+    extends: Vec<String>,
+    #[serde(deserialize_with = "presets::dashboard")]
+    dependency_dashboard: Option<bool>,
+    #[serde(deserialize_with = "presets::present")]
+    dependency_dashboard_approval: Option<bool>,
     rebase_when_behind: bool,
     automerge: bool,
-    pr_concurrent_limit: usize,
-    pr_hourly_limit: usize,
+    #[serde(deserialize_with = "presets::present")]
+    pr_concurrent_limit: Option<usize>,
+    #[serde(deserialize_with = "presets::present")]
+    pr_hourly_limit: Option<usize>,
     required_github_checks: Vec<RequiredCheck>,
 }
 
@@ -214,6 +220,7 @@ impl Policy {
 pub fn evaluate(data: &[u8]) -> Result<Report, String> {
     let input: Snapshot = serde_json::from_slice(data).map_err(|_| "invalid lifecycle state")?;
     let policy = &input.policy;
+    let settings = policy.settings()?;
     let mut unique = BTreeSet::new();
     if policy.required_github_checks.len() > 100
         || policy.required_github_checks.iter().any(|r| {
@@ -226,10 +233,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
     {
         return Err("invalid required checks".into());
     }
-    if !revision(&input.base)
-        || input.open.iter().any(|pr| !revision(&pr.head))
-        || (policy.dependency_dashboard_approval && !policy.dependency_dashboard)
-    {
+    if !revision(&input.base) || input.open.iter().any(|pr| !revision(&pr.head)) {
         return Err("invalid revisions or dashboard policy".into());
     }
     let decisions = reconcile(&input.desired, &input.open, input.complete)?;
@@ -251,15 +255,18 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
         }
     }
     let open_count = input.open.iter().filter(|pr| pr.bot_owned).count();
-    let mut available = remaining(policy.pr_concurrent_limit, open_count).min(remaining(
-        policy.pr_hourly_limit,
+    let mut available = remaining(settings.concurrent, open_count).min(remaining(
+        settings.hourly,
         input.created_last_hour.unwrap_or(usize::MAX),
     ));
     let mut dashboard = Vec::new();
     let mut items = Vec::new();
     for decision in decisions {
-        let needs_approval =
-            policy.dependency_dashboard_approval && !approved.contains(decision.group.as_str());
+        let needs_approval = if let Some(target) = desired.get(decision.group.as_str()) {
+            settings.requires_approval(target)? && !approved.contains(decision.group.as_str())
+        } else {
+            false
+        };
         let action = match decision.action {
             Action::HoldIncomplete => Intent::HoldIncomplete,
             Action::HoldManual => Intent::HoldManual,
@@ -279,7 +286,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
             ),
         };
         if input.complete
-            && policy.dependency_dashboard
+            && settings.dashboard
             && let Some(target) = desired.get(decision.group.as_str())
         {
             let mut versions = target
@@ -304,7 +311,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
         });
     }
     let dashboard_update = (input.complete
-        && policy.dependency_dashboard
+        && settings.dashboard
         && input.dashboard.as_deref() != Some(dashboard.as_slice())
         && (input.dashboard.is_some() || !dashboard.is_empty()))
     .then_some(dashboard);

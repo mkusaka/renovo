@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Exercise synthetic Cargo upgrades on hash-bound public declarations.
+
+No project code or package manager runs. Release numbers and checksums are
+synthetic, and are not evidence that these releases exist in a registry.
+"""
+import argparse
+import base64
+import gzip
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tarfile
+from tempfile import TemporaryDirectory
+import tomllib
+
+from compare import load, require
+from groups_oracle import verify
+from public_cargo_locks import INVENTORY, audit
+from public_corpus import read_files
+
+PROBE = """
+import {readFileSync} from 'node:fs';
+import {GlobalConfig} from './lib/config/global.ts';
+import {extractPackageFile} from './lib/modules/manager/cargo/extract.ts';
+import {doAutoReplace} from './lib/workers/repository/update/branch/auto-replace.ts';
+GlobalConfig.set({localDir:process.env.HOME});
+const {manifest,targets}=JSON.parse(readFileSync(0,'utf8'));
+const packageFile='Cargo.toml';
+let content=manifest;
+for (const [name,version] of Object.entries(targets)) {
+  const extracted=await extractPackageFile(content,packageFile);
+  const index=extracted.deps.findIndex(d=>d.depName===name && d.datasource==='crate');
+  if(index<0) throw Error('missing declaration');
+  const dep=extracted.deps[index];
+  const upgrade={...dep,depIndex:index,manager:'cargo',packageFile,newValue:version,
+    newVersion:version,updateType:'patch'};
+  content=await doAutoReplace(upgrade,content,false);
+  if(!content) throw Error('missing edit');
+}
+console.log(JSON.stringify({content}));
+"""
+
+
+def reference(root, manifest, targets):
+    verify(root)
+    with TemporaryDirectory() as temp:
+        path = Path(temp, "Cargo.toml")
+        path.write_bytes(manifest.encode())
+        result = subprocess.run(
+            ["node", "--permission", "--allow-fs-read=.", "--allow-fs-read=" + temp,
+             "--allow-fs-write=" + temp, "--input-type=module", "-e", PROBE],
+            input=json.dumps(dict(manifest=manifest, targets=targets)).encode(),
+            cwd=root, capture_output=True, check=True, timeout=180,
+            env={"HOME": temp, "PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"})
+        require(load(result.stdout)["content"].encode() == path.read_bytes())
+        return path.read_bytes().decode()
+
+
+def approval(record, version):
+    name = record["name"]
+    deps = record.get("dependencies", [])
+    body = f'[package]\nname = "{name}"\nversion = "{version}"\n'
+    body += '[package.metadata.fixture]\nresolved = ' + json.dumps(deps) + '\n'
+    stream = io.BytesIO()
+    with tarfile.open(fileobj=stream, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+        member = tarfile.TarInfo(f"{name}-{version}/Cargo.toml")
+        member.size = len(body.encode())
+        tar.addfile(member, io.BytesIO(body.encode()))
+    data = gzip.compress(stream.getvalue(), mtime=0)
+    return dict(package=name, version=version, previous_checksum=record["checksum"],
+                checksum=hashlib.sha256(data).hexdigest(), resolved_dependencies=deps,
+                yanked=False, crate_base64=base64.b64encode(data).decode())
+
+
+def proposal(files):
+    targets = {"rustix": "1.1.8", "signal-hook": "0.4.8"}
+    entries = tomllib.loads(files["Cargo.lock"])["package"]
+    manifest, lock = files["Cargo.toml"], files["Cargo.lock"]
+    trusted = []
+    for name, version in targets.items():
+        record, = [item for item in entries if item["name"] == name]
+        row = approval(record, version)
+        trusted.append(row)
+        old = '"' + record["version"] + '"'
+        require(manifest.count(old) == lock.count(old) == lock.count(record["checksum"]) == 1)
+        manifest = manifest.replace(old, '"' + version + '"')
+        lock = lock.replace(old, '"' + version + '"').replace(record["checksum"], row["checksum"])
+    return targets, trusted, {"Cargo.toml": manifest, "Cargo.lock": lock}
+
+
+def replay(binary, snapshots, root):
+    def run(args, data):
+        result = subprocess.run([binary, *args], input=json.dumps(data).encode(), capture_output=True,
+                                env={}, timeout=30, check=True)
+        require(not result.stderr)
+        return load(result.stdout)
+
+    inventory = load(INVENTORY.read_bytes())
+    for repo in ("remelt", "lunox"):
+        checks = inventory[repo]["files"]
+        files = read_files(snapshots / repo, {path: checks[path] for path in ("Cargo.toml", "Cargo.lock")})
+        _, expected = audit(files)
+        lock = tomllib.loads(files["Cargo.lock"])
+        edges = sum(len(p.get("dependencies", [])) for p in lock["package"])
+        report = run(["verify-cargo-graph"], dict(schema=1, manifest=files["Cargo.toml"], lock=files["Cargo.lock"]))
+        require(report == dict(expected, schema=1, edges=edges))
+    targets, trusted, proposal_files = proposal(files)
+    snapshot = dict(files=files, config='{"groupName":"trial"}',
+                    releases={"crate:" + name: [version] for name, version in targets.items()})
+    plan = run(["plan"], snapshot)
+    group, = plan["groups"]
+    job, = group["jobs"]
+    require(not plan["warnings"] and group["name"] == "trial" and job["manager"] == "cargo")
+    # The inventory pins file hashes, so use an explicit synthetic snapshot
+    # identity for this in-memory review. It cannot be used to publish a ref.
+    base = hashlib.sha256(json.dumps(checks, sort_keys=True).encode()).hexdigest()
+    request = dict(files=files, revision=base, trusted=trusted, group=dict(name="trial", updates=job["updates"]))
+    actual = run(["verify-cargo-update", "trial", base], request)
+    require(actual == proposal_files)
+    _, after = audit(actual)
+    require(after == expected)
+    require(not run(["plan"], dict(snapshot, files=actual))["groups"])
+    if root:
+        require(reference(root, files["Cargo.toml"], targets) == actual["Cargo.toml"])
+    return dict(graphs=2, updates=len(targets), unchanged_edges=edges,
+                direct=after["direct"], transitive=after["transitive"], upstream_manifest_checked=bool(root))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("snapshots", type=Path)
+    parser.add_argument("--binary", type=Path, required=True)
+    parser.add_argument("--root", type=Path, help="pinned Renovate checkout")
+    args = parser.parse_args()
+    try:
+        print(json.dumps(replay(args.binary.resolve(strict=True), args.snapshots, args.root)))
+    except (ValueError, KeyError, OSError, TypeError, subprocess.SubprocessError, tarfile.TarError):
+        sys.exit("Cargo graph replay failed")
+
+
+if __name__ == "__main__":
+    main()

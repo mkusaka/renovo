@@ -1,0 +1,381 @@
+//! Single-root Cargo v4 graphs, including target-specific direct declarations.
+//! Approval of a non-leaf release requires independently attested resolved edges.
+use super::{SOURCE, checksum, field, parse, version};
+use crate::{Group, publish};
+use base64::{engine::general_purpose::STANDARD, read::DecoderReader};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::Read,
+};
+use toml_edit::Table;
+
+type Files = BTreeMap<String, String>;
+const BAD: &str = "invalid or unsupported Cargo graph";
+const MANIFEST: &str = "Cargo.toml";
+const LOCK: &str = "Cargo.lock";
+const SECTIONS: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
+
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub struct Report {
+    pub schema: u8,
+    pub direct: usize,
+    pub target_specific: usize,
+    pub optional: usize,
+    pub development: usize,
+    pub transitive: usize,
+    pub edges: usize,
+}
+
+fn valid(name: &str) -> bool {
+    (1..=64).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
+}
+
+struct Graph<'a> {
+    report: Report,
+    entries: BTreeMap<String, &'a Table>,
+    direct: BTreeMap<String, String>,
+    incoming: BTreeSet<&'a str>,
+}
+
+fn declarations(parent: &Table, target: bool, graph: &mut Graph<'_>) -> Option<()> {
+    if target && parent.iter().any(|(k, _)| !SECTIONS.contains(&k)) {
+        return None;
+    }
+    for section in SECTIONS {
+        let Some(entries) = parent.get(section) else {
+            continue;
+        };
+        for (name, spec) in entries.as_table()?.iter() {
+            let raw = if let Some(fields) = spec.as_table_like() {
+                for (k, v) in fields.iter() {
+                    match k {
+                        "version" => {}
+                        "optional" | "default-features" => {
+                            graph.report.optional += usize::from(v.as_bool()? && k == "optional");
+                        }
+                        "features" if v.as_array()?.iter().all(|s| s.is_str()) => {}
+                        _ => return None,
+                    }
+                }
+                fields.get("version")?.as_str()?
+            } else {
+                spec.as_str()?
+            };
+            let current = raw.strip_prefix('=').unwrap_or(raw);
+            version(current).ok()?;
+            if !valid(name)
+                || graph.direct.len() >= 4096
+                || graph.direct.insert(name.into(), current.into()).is_some()
+            {
+                return None;
+            }
+            graph.report.target_specific += usize::from(target);
+            graph.report.development += usize::from(section == "dev-dependencies");
+        }
+    }
+    Some(())
+}
+
+fn edges(entry: &Table) -> Option<Vec<&str>> {
+    match entry.get("dependencies") {
+        None => Some(Vec::new()),
+        Some(values) => values.as_array()?.iter().map(|s| s.as_str()).collect(),
+    }
+}
+
+fn audit<'a>(manifest: &Table, lock: &'a Table) -> Option<Graph<'a>> {
+    if manifest.iter().any(|(key, _)| {
+        !SECTIONS.contains(&key)
+            && !matches!(
+                key,
+                "package"
+                    | "target"
+                    | "features"
+                    | "profile"
+                    | "lints"
+                    | "lib"
+                    | "bin"
+                    | "test"
+                    | "example"
+                    | "bench"
+            )
+    }) || lock.len() != 2
+        || lock.get("version")?.as_integer()? != 4
+    {
+        return None;
+    }
+    let project = manifest.get("package")?.as_table()?;
+    let root = field(project, "name").ok()?;
+    let number = field(project, "version").ok()?;
+    version(number).ok()?;
+    if !valid(root) || project.contains_key("workspace") {
+        return None;
+    }
+    let mut graph = Graph {
+        report: Report {
+            schema: 1,
+            direct: 0,
+            target_specific: 0,
+            optional: 0,
+            development: 0,
+            transitive: 0,
+            edges: 0,
+        },
+        entries: BTreeMap::new(),
+        direct: BTreeMap::new(),
+        incoming: BTreeSet::new(),
+    };
+    declarations(manifest, false, &mut graph)?;
+    if let Some(targets) = manifest.get("target") {
+        for (_, target) in targets.as_table()?.iter() {
+            declarations(target.as_table()?, true, &mut graph)?;
+        }
+    }
+    let packages = lock.get("package")?.as_array_of_tables()?;
+    if !(1..=16384).contains(&packages.len()) {
+        return None;
+    }
+    let mut names = BTreeSet::new();
+    let mut multiple = BTreeSet::new();
+    for entry in packages {
+        let name = field(entry, "name").ok()?;
+        if !valid(name) {
+            return None;
+        }
+        if !names.insert(name) {
+            multiple.insert(name);
+        }
+    }
+    if multiple.contains(root) || graph.direct.contains_key(root) {
+        return None;
+    }
+    let mut adjacency = BTreeMap::new();
+    for entry in packages {
+        let name = field(entry, "name").ok()?;
+        let v = field(entry, "version").ok()?;
+        version(v).ok()?;
+        let mut children = BTreeSet::new();
+        let count = edges(entry)?;
+        graph.report.edges += count.len();
+        if graph.report.edges > 65536
+            || count
+                .iter()
+                .any(|&child| child == root || !children.insert(child))
+        {
+            return None;
+        }
+        let base_fields = entry
+            .len()
+            .checked_sub(usize::from(entry.contains_key("dependencies")))?;
+        if name == root {
+            if base_fields != 2
+                || v != number
+                || children
+                    .iter()
+                    .copied()
+                    .ne(graph.direct.keys().map(String::as_str))
+            {
+                return None;
+            }
+        } else {
+            if base_fields != 4
+                || field(entry, "source").ok()? != SOURCE
+                || !checksum(field(entry, "checksum").ok()?)
+            {
+                return None;
+            }
+            graph.incoming.extend(children.iter().copied());
+        }
+        let key = if multiple.contains(name) {
+            format!("{name} {v}")
+        } else {
+            name.into()
+        };
+        if graph.entries.insert(key, entry).is_some() {
+            return None;
+        }
+        adjacency.insert((name, v), children);
+    }
+    for (name, pin) in &graph.direct {
+        if field(graph.entries.get(name)?, "version").ok()? != pin {
+            return None;
+        }
+    }
+    let mut todo = vec![root];
+    let mut seen = BTreeSet::new();
+    while let Some(key) = todo.pop() {
+        if seen.insert(key) {
+            let entry = graph.entries.get(key)?;
+            let id = (field(entry, "name").ok()?, field(entry, "version").ok()?);
+            todo.extend(adjacency.get(&id)?.iter().copied());
+        }
+    }
+    if seen.len() != packages.len() {
+        return None;
+    }
+    graph.report.direct = graph.direct.len();
+    graph.report.transitive = seen.len().checked_sub(1 + graph.direct.len())?;
+    Some(graph)
+}
+
+pub fn verify(manifest: &str, lock: &str) -> Result<Report, &'static str> {
+    if manifest.len() > 1024 * 1024 || lock.len() > 8 * 1024 * 1024 {
+        return Err(BAD);
+    }
+    let manifest = parse(manifest).map_err(|_| BAD)?;
+    let lock = parse(lock).map_err(|_| BAD)?;
+    Ok(audit(manifest.as_table(), lock.as_table())
+        .ok_or(BAD)?
+        .report)
+}
+
+pub fn read_report(input: impl Read) -> Result<Report, &'static str> {
+    let (manifest, lock) = crate::lockfile::graph::read(input).ok_or(BAD)?;
+    verify(&manifest, &lock)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Approval {
+    pub package: String,
+    pub version: String,
+    pub previous_checksum: String,
+    pub checksum: String,
+    pub resolved_dependencies: Vec<String>,
+    pub yanked: bool,
+    pub crate_base64: String,
+}
+
+impl Approval {
+    fn verify(&self, remaining: &mut usize) -> Option<()> {
+        *remaining = remaining.checked_sub(self.crate_base64.len())?;
+        if self.yanked || !checksum(&self.checksum) || self.previous_checksum == self.checksum {
+            return None;
+        }
+        let mut decoder = DecoderReader::new(self.crate_base64.as_bytes(), &STANDARD);
+        let mut header = [0u8; 3];
+        decoder.read_exact(&mut header).ok()?;
+        if header != [0x1f, 0x8b, 8] {
+            return None;
+        }
+        let mut digest = Sha256::new();
+        digest.update(header);
+        let mut buf = [0u8; 8192];
+        let mut len = header.len();
+        loop {
+            let n = decoder.read(&mut buf).ok()?;
+            if n == 0 {
+                break;
+            }
+            len += n;
+            if len > 8 * 1024 * 1024 {
+                return None;
+            }
+            digest.update(&buf[..n]);
+        }
+        (format!("{:x}", digest.finalize()) == self.checksum).then_some(())
+    }
+}
+
+/// The independently authenticated supervisor attests the new resolved
+/// dependency list for this exact configuration, including all target tables.
+pub fn propose(group: &Group, files: &Files, trusted: &[Approval]) -> Result<Files, String> {
+    let manifest = files.get(MANIFEST).ok_or(BAD)?;
+    let source = files.get(LOCK).ok_or(BAD)?;
+    if files.len() != 2
+        || manifest.len() > 1024 * 1024
+        || source.len() > 8 * 1024 * 1024
+        || !(1..=256).contains(&trusted.len())
+        || trusted.len() != group.updates.len()
+    {
+        return Err(BAD.into());
+    }
+    let manifest = parse(manifest)?;
+    let lock = parse(source)?;
+    let graph = audit(manifest.as_table(), lock.as_table()).ok_or(BAD)?;
+    let mut pending: BTreeMap<_, _> = trusted.iter().map(|a| (a.package.as_str(), a)).collect();
+    let mut changes = Vec::new();
+    let mut remaining = 12 * 1024 * 1024;
+    for update in &group.updates {
+        let d = &update.dep;
+        let name = d.name.as_str();
+        let receipt = pending.remove(name).ok_or(BAD)?;
+        let old = graph.direct.get(name).ok_or(BAD)?;
+        let entry = graph.entries.get(name).ok_or(BAD)?;
+        if d.manager != "cargo"
+            || d.datasource != "crate"
+            || d.file != MANIFEST
+            || d.current.strip_prefix('=').unwrap_or(&d.current) != old
+            || update.next.strip_prefix('=').unwrap_or(&update.next) != receipt.version
+            || version(&receipt.version)? <= version(old)?
+            || graph.incoming.contains(name)
+            || field(entry, "checksum")? != receipt.previous_checksum
+            || edges(entry)
+                .ok_or(BAD)?
+                .iter()
+                .copied()
+                .ne(receipt.resolved_dependencies.iter().map(String::as_str))
+        {
+            return Err(BAD.into());
+        }
+        receipt.verify(&mut remaining).ok_or(BAD)?;
+        for (key, new) in [
+            ("version", &receipt.version),
+            ("checksum", &receipt.checksum),
+        ] {
+            let span = entry[key].span().ok_or(BAD)?;
+            if source.get(span.clone()) != Some(&format!("\"{}\"", field(entry, key)?)) {
+                return Err(BAD.into());
+            }
+            changes.push((span, new));
+        }
+    }
+    let mut patch = publish::reconstruct(group, files).map_err(|_| BAD)?;
+    changes.sort_unstable_by_key(|(span, _)| span.start);
+    let mut edited = source.clone();
+    for (span, new) in changes.into_iter().rev() {
+        edited.replace_range(span.start + 1..span.end - 1, new);
+    }
+    if verify(patch.get(MANIFEST).ok_or(BAD)?, &edited)? != graph.report {
+        return Err(BAD.into());
+    }
+    patch.insert(LOCK.into(), edited);
+    Ok(patch)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Request {
+    revision: String,
+    group: Group,
+    files: Files,
+    trusted: Vec<Approval>,
+}
+
+pub fn review(input: &[u8], name: &str, base: &str) -> Result<Files, &'static str> {
+    if input.len() > 16 * 1024 * 1024
+        || !matches!(base.len(), 40 | 64)
+        || !checksum_like(base)
+        || name.trim().is_empty()
+    {
+        return Err(BAD);
+    }
+    let crate::lockfile::Strict(data) = serde_json::from_slice(input).map_err(|_| BAD)?;
+    let req: Request = serde_json::from_value(data).map_err(|_| BAD)?;
+    if req.revision != base || req.group.name != name {
+        return Err(BAD);
+    }
+    propose(&req.group, &req.files, &req.trusted).map_err(|_| BAD)
+}
+
+fn checksum_like(value: &str) -> bool {
+    value
+        .bytes()
+        .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        && value.bytes().any(|b| b != b'0')
+}

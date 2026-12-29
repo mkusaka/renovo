@@ -1,4 +1,5 @@
 //! Cargo v4 lockfile admission for one package with direct crates.io leaves.
+pub mod graph;
 use crate::{Group, Update, providers, publish};
 use semver::Version;
 use serde::Deserialize;

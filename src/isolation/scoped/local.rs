@@ -16,7 +16,11 @@ use std::{
 };
 use zeroize::Zeroizing;
 
+mod command;
 mod supervisor;
+#[cfg(test)]
+pub(crate) use command::run as run_with_test_ca;
+pub use command::{Summary, private_artifacts};
 pub use supervisor::{JobMetadata, PackageMetadata, PrivateFiles, SecretStore};
 
 fn valid_handle(handle: &str) -> bool {

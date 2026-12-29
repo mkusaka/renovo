@@ -514,3 +514,88 @@ requires exactly the normalized npm and Bundler results.
 ```sh
 cargo test --locked --lib loopback_metadata_auth_and_redirect_denial_pinned_supervisor -- --ignored
 ```
+
+### Check targets before launching offline jobs
+
+On Linux, call `source.tracked_artifacts(repository, revision, input, &mut
+store, &ledger)` to join the private metadata supervisor and the offline
+dispatcher. Pass the same trusted request bytes as `tracked-artifacts`,
+bounded to 16 MiB, and a newly opened launch ledger. Keep its directory
+separate from persistent grant state. The library consumes the same parsed
+group throughout. Structural batch checks, selected runtime policies and
+queue admission run before credential resolution. Metadata is collected
+once per manager, workspace, data source and package. Every requested
+target must match a returned release in its own scope. This path accepts
+exact semantic versions, with an optional leading equals sign for Cargo.
+A range or unavailable target rejects the group before the first launch.
+
+The supervisor drops registry metadata before dispatch. Each fresh
+networkless container receives its own edited manifest and optional
+previous lock. The private store, grant files and complete group stay in
+the supervisor. The credential lease covers the metadata operation. The
+offline jobs have independent runtime limits and need no credentials.
+The caller must authenticate the repository snapshot and operator policy,
+then verify generated artifacts and archive provenance independently.
+The plain `tracked-artifacts` CLI does not invoke this library-only gate.
+
+The synthetic loopback test with an unavailable npm update uses no worker
+runtime. It requires both authenticated reads to complete, a target
+mismatch and an empty launch ledger. Run the provisioned test separately
+after the [offline image setup](sandbox.md#offline-cargo-and-bundler-image-probes)
+with `RENOVO_NPM_IMAGE`, `RENOVO_BUNDLER_IMAGE` and `RENOVO_RAKE_VERSION`
+set. It uses the same manifest directory for both managers, verifies two
+distinct launch records and the two expected lockfiles, and waits for
+automatic removal. It does not publish either artifact.
+
+```sh
+cargo test --locked --lib loopback_metadata_auth_and_redirect_denial_stops_unlisted_target_before_dispatch -- --ignored
+cargo test --locked --lib pinned_registry_then_offline_workers -- --ignored --test-threads=1
+```
+
+### Private artifact command on Linux
+
+Run `renovo private-artifacts` without positional arguments under a
+dedicated service identity. Feed it from a trusted controller over a
+private stdin pipe. Never accept either input record directly from a
+checkout or worker. Do not include tokens in this stream, in arguments or
+in the environment. The command resolves credentials through
+`PrivateFiles` only. It uses the system TLS trust store.
+
+The first record is one compact UTF-8 JSON object followed by LF, at most
+64 KiB including LF. Use the following fields. Paths must be absolute,
+canonical and literal JSON strings. All five directories must be distinct,
+non-nested, mode 0700 and owned by the service, with trusted ancestors.
+The directory containing the policy counts as the first of the five.
+
+| Field | Value |
+| --- | --- |
+| `schema` | Integer 1 |
+| `repository` | Verified repository identity from the operator |
+| `revision` | Verified full lowercase Git object ID |
+| `policy_sha256` | Independently authenticated 64-character lowercase hex pin |
+| `policy` | Name of the private regular grant file including its directory |
+| `secrets` | Private token directory |
+| `state` | Persistent replay state shared across invocations |
+| `launches` | Empty directory reserved for this batch's launch ledger |
+| `output` | Empty directory reserved for this batch's result |
+
+The remaining stdin bytes are the complete schema 1
+[artifact request](sandbox.md#batch-supervisor), limited to 16 MiB. Close
+the pipe after the JSON document. The operator must bind these source
+files, runtime settings and group to the confirmed revision. The CLI does
+not open a checkout or authenticate the process writing the pipe.
+
+On success, read `artifacts.json` inside the output directory. It contains
+the proposed path-to-lockfile map, written with mode 0600 via a synced
+temporary file and a no-overwrite operation. Treat the file as private
+untrusted output. The only stdout fields are `schema` (1), `files` (count)
+and `bytes` (sum of UTF-8 content lengths). A failed batch returns nonzero
+and a fixed diagnostic. Never consume output after a nonzero exit, even
+if a crash or synchronization error left a file. Retry with fresh launch
+and output directories, a new approval and the **same** replay state.
+
+Run `cargo test --locked --test private_artifacts` for subprocess tests of
+redaction, input framing, directory separation and replay. The provisioned
+`pinned_registry_then_offline_workers` test above exercises this command's
+handler with a test-only loopback trust anchor, both worker images and
+the private output file.

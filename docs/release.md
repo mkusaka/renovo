@@ -183,3 +183,15 @@ dependency resolution changes and network fetches. The executable bytes,
 package archive and checksum file must match on the same host with the
 same toolchain. The second copy stays on the runner. This exercise cannot
 prove independent-builder reproducibility or supply release authorization.
+
+## Pre-signing review
+
+A manual candidate dispatch uses a read-only job to check the latest
+push runs of CI and Reference checks for the exact main revision, then
+reads main again. A newer failed or pending check prevents reuse of a
+previous success. A revision with no matching reference run cannot be
+signed through this path. Use a revision covered by both push workflows.
+The review job records the run IDs before the separate signing jobs
+receive any write permissions. The observation cannot lock the branch.
+Recheck the revision before any promotion. This gate does not publish
+a release, and ordinary pushes do not request attestations.
