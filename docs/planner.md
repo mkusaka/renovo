@@ -299,15 +299,20 @@ For supported literal PyPI requirements, use `matchDepTypes` or
 | Manager | Supported declaration types |
 | --- | --- |
 | PEP 621 | `project.dependencies`, `project.optional-dependencies`, `dependency-groups` |
-| Poetry | `dependencies`, `dev-dependencies`, `extras` |
+| Poetry | `dependencies`, `dev-dependencies`, `extras`, literal group names |
 | Pipenv | `packages`, `dev-packages` |
 
 The scanner preserves extras, markers and equality operators while updating
-only the version span. The planner holds ambiguous matches, named Poetry
-groups, mixed Poetry and project metadata, and manager-specific source
+only the version span. The planner holds ambiguous matches,
+mixed Poetry and project metadata, and manager-specific source
 configuration when the role is needed. Optional runtime packages use
 `extras` in Poetry. Optional development packages keep `dev-dependencies`.
-The pinned comparison verifies eight roles across three manifests, a
+For `[tool.poetry.group.qa-tools.dependencies]` the type is `qa-tools`,
+including optional packages. The planner borrows the case-sensitive name
+from the original TOML key. Bare and quoted names permit 1–64 ASCII
+letters, digits, underscores or hyphens. Escapes and the reserved npm
+section `packageManager` are outside this subset.
+The pinned comparison verifies ten roles across three manifests, a
 shared JSONata group with three isolated jobs, patches and replay. These
 rules grant no new access to indexes, package installers or lockfiles.
 

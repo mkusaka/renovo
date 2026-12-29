@@ -27,7 +27,7 @@ pub(super) struct Occurrence<'a> {
     pub(super) source: &'static str,
     pub(super) name: String,
     pub(super) current: &'a str,
-    pub(super) kind: Option<&'static str>,
+    pub(super) kind: Option<&'a str>,
     pub(super) alias: Option<String>,
     pub(super) promoted: bool,
 }
@@ -62,7 +62,7 @@ impl<'a> Index<'a> {
         &mut self,
         dep: &'a Dependency,
         files: Option<&'a BTreeMap<String, String>>,
-    ) -> Result<&'static str, String> {
+    ) -> Result<&'a str, String> {
         let name = dep.file.rsplit('/').next();
         let supported = match (dep.manager.as_str(), dep.datasource.as_str()) {
             ("pep621" | "poetry", "pypi") => name == Some("pyproject.toml"),

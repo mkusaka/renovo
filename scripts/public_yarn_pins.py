@@ -167,6 +167,41 @@ def shared_cases(preview, scratch):
         (Path(scratch) / (mode + ".after")).write_bytes(result["lock"].encode())
 
 
+def committed_check(binary, command, envelope, expected, *, pnpm, selected):
+    """Stage only the policy and two inputs in a private, remote-free Git repo."""
+    with tempfile.TemporaryDirectory() as home:
+        repo = Path(home) / "snapshot"
+        repo.mkdir()
+        env = dict(PATH="/usr/bin:/bin", HOME=home, GIT_CONFIG_NOSYSTEM="1",
+                   GIT_CONFIG_GLOBAL="/dev/null", GIT_TERMINAL_PROMPT="0")
+
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=repo, env=env, input=b"",
+                                  check=True, timeout=20, capture_output=True).stdout
+
+        algorithm = "sha256" if selected else "sha1"
+        git("init", "-q", "--template=", "--object-format=" + algorithm, "-b", "main")
+        files = {"renovate.json5": envelope["config"], "package.json": envelope["manifest"],
+                 ("pnpm-lock.yaml" if pnpm else "yarn.lock"): envelope["lock"]}
+        for name, content in files.items():
+            (repo / name).write_bytes(content.encode())
+        git("add", "--", ".")
+        git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "commit", "-qm", "Development pin inputs")
+        base = git("rev-parse", "HEAD").decode().strip()
+        args = [binary.resolve(strict=True), command, "--head", base]
+        if selected:
+            args.append("--selected")
+        index = (repo / ".git/index").read_bytes()
+        refs = git("show-ref")
+        request = {key: envelope[key] for key in ("schema", "candidate_manifest", "candidate_lock")}
+        proc = subprocess.run(args, input=json.dumps(request).encode(), env=env, cwd=repo,
+                              check=True, timeout=30, capture_output=True)
+        require(not proc.stderr and proc.stdout == expected)
+        require(git("show-ref") == refs and (repo / ".git/index").read_bytes() == index)
+        require(all((repo / name).read_bytes() == data.encode() for name, data in files.items()))
+
+
 def compare(root, binary, corpus, *, pnpm=False, mixed=False):
     verify(root)
     inventory = load((Path(__file__).resolve().parents[1] / "fixtures/public-corpus.json").read_bytes())
@@ -262,12 +297,13 @@ def compare(root, binary, corpus, *, pnpm=False, mixed=False):
         require(not checked.stderr and load(checked.stdout) == dict(
             schema=1, pins=candidate["pins"], excluded_declarations=int(selected),
             full_config_supported=False, repeat_pins=0))
+        committed_check(binary, args[1], envelope, checked.stdout, pnpm=pnpm, selected=selected)
         envelope["candidate_manifest"] += " "
         altered = subprocess.run(args, input=json.dumps(envelope).encode(), env={},
                                  capture_output=True, timeout=30)
         require(altered.returncode > 0 and not altered.stdout)
     return dict(revision=REVISION, pins=result["pins"], selectors=reference["selectors"],
-                consistent_candidates=2, rejected_candidates=2,
+                consistent_candidates=2, rejected_candidates=2, committed_candidates=2,
                 manifest_match=True, subset_pins=subset["pins"], repeat_pins=0, policy_checks=3, rejected_policies=1, synthetic_sharing_cases=0 if pnpm else 3)
 
 

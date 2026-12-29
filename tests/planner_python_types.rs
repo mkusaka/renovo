@@ -119,7 +119,7 @@ fn typed_planning_holds_ambiguous_and_source_specific_sections() {
         ),
         (
             "pyproject.toml",
-            "[tool.poetry.group.qa.dependencies]\ndemo='1.0.0'",
+            "[tool.poetry.group.packageManager.dependencies]\ndemo='1.0.0'",
         ),
         (
             "pyproject.toml",
@@ -141,6 +141,45 @@ fn optional_poetry_dependencies_are_extras_only_in_the_runtime_table() -> Result
         let groups = run("pyproject.toml", &body, "{groupName:'py {{depType}}'}")?;
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].name, format!("py {role}"));
+    }
+    Ok(())
+}
+
+#[test]
+fn named_poetry_roles_come_from_literal_group_keys() -> Result<(), String> {
+    for (key, role) in [
+        ("qa-tools", "qa-tools"),
+        ("'tester'", "tester"),
+        ("\"Docs\"", "Docs"),
+    ] {
+        let body = format!(
+            "[tool.poetry.group.{key}.dependencies]\ndemo={{version='1.0.0',optional=true}}"
+        );
+        let config=serde_json::json!({"packageRules":[{"matchDepTypes":[role],"matchJsonata":[format!("depType='{role}'")],"groupName":"tools {{depType}}"}]}).to_string();
+        let groups = run("pyproject.toml", &body, &config)?;
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].name, format!("tools {role}"));
+        let files = BTreeMap::from([("pyproject.toml".into(), body.clone())]);
+        assert_eq!(
+            publish::reconstruct(&groups[0], &files)?["pyproject.toml"],
+            body.replace("1.0.0", "1.1.0")
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn unsupported_poetry_labels_are_held_only_when_a_role_is_needed() -> Result<(), String> {
+    for key in [
+        "packageManager",
+        r#""\u0071a""#,
+        "'two words'",
+        "'x.y'",
+        &"x".repeat(65),
+    ] {
+        let body = format!("[tool.poetry.group.{key}.dependencies]\ndemo='1.0.0'");
+        assert!(run("pyproject.toml", &body, "{groupName:'tools {{depType}}'}").is_err());
+        assert_eq!(run("pyproject.toml", &body, "{}")?.len(), 1);
     }
     Ok(())
 }

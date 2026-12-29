@@ -82,11 +82,33 @@ fn requirement_tables(
     }
 }
 
-fn python(
+// Recover the actual key from the manifest instead of retaining the TOML
+// tree. Decoded escapes and npm-only tool sections are outside this grammar.
+fn poetry_group<'a>(key: &toml_edit::Key, content: &'a str) -> Option<&'a str> {
+    let raw = content.get(key.span()?)?;
+    let name = raw
+        .strip_prefix('"')
+        .and_then(|s| s.strip_suffix('"'))
+        .or_else(|| raw.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')))
+        .unwrap_or(raw);
+    if name != key.get()
+        || name.is_empty()
+        || name.len() > 64
+        || !name
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))
+        || super::package_manager::section(name)
+    {
+        return None;
+    }
+    Some(name)
+}
+
+fn python<'a>(
     file: &str,
-    content: &str,
+    content: &'a str,
     root: &Table,
-    mut visit: impl FnMut(&'static str, Option<&'static str>, &str, Range<usize>),
+    mut visit: impl FnMut(&'static str, Option<&'a str>, &str, Range<usize>),
 ) {
     if file.rsplit('/').next() == Some("Pipfile") {
         for section in ["packages", "dev-packages"] {
@@ -136,10 +158,11 @@ fn python(
             }
         }
         if let Some(groups) = poetry.get("group").and_then(Item::as_table_like) {
-            for (_, group) in groups.iter() {
+            for (label, group) in groups.iter() {
                 if let Some(deps) = group.get("dependencies") {
+                    let kind = groups.key(label).and_then(|key| poetry_group(key, content));
                     requirement_tables(content, deps, "poetry", |name, span, _| {
-                        visit("poetry", None, name, span)
+                        visit("poetry", kind, name, span)
                     });
                 }
             }

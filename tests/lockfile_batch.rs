@@ -220,3 +220,55 @@ fn resolver_rejects_cross_manager_locks_and_misbound_grants_before_dispatch() {
         assert!(check(&f).is_err());
     }
 }
+
+#[test]
+fn resolver_checks_whole_prior_graph_and_receipt_provenance_before_dispatch() {
+    use renovo::lockfile::batch::resolver_inputs;
+    let reject = |f: Fixture| {
+        assert!(resolver_inputs(&f.group, &f.snapshot, &f.trusted).is_err());
+        assert!(f.check().is_err());
+    };
+    for (file, before, after) in [
+        ("Cargo.lock", "1.0.0", "0.9.0"),
+        ("Cargo.lock", "github.com", "example.invalid"),
+        (
+            "Cargo.lock",
+            "dependencies = [\"demo\"]",
+            "dependencies = []",
+        ),
+        ("Cargo.lock", "checksum = \"a", "checksum = \"z"),
+        ("web/package-lock.json", "1.0.0", "0.9.0"),
+        (
+            "web/package-lock.json",
+            "node_modules/demo",
+            "node_modules/wrong",
+        ),
+        (
+            "web/package-lock.json",
+            "\"resolved\":",
+            "\"hasInstallScript\":true,\"resolved\":",
+        ),
+    ] {
+        let mut f = fixture();
+        let source = f.snapshot.get_mut(file).unwrap();
+        assert!(source.contains(before));
+        *source = source.replace(before, after);
+        reject(f);
+    }
+    for (i, key, value) in [
+        (0, "checksum", "not-a-digest"),
+        (1, "integrity", "sha512-bad"),
+        (1, "resolved", "http://example.invalid/demo.tgz"),
+        (
+            1,
+            "resolved",
+            "https://example.invalid/demo.tgz?token=sample",
+        ),
+    ] {
+        let mut f = fixture();
+        let mut grant = serde_json::to_value(&f.trusted[i]).unwrap();
+        grant[key] = value.into();
+        f.trusted[i] = serde_json::from_value(grant).unwrap();
+        reject(f);
+    }
+}

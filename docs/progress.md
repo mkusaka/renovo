@@ -797,3 +797,20 @@ and Go peer audits together on a repeat after an earlier undiagnosed
 failure. The Cargo exchange took 54 seconds under load, close to the
 60-second session deadline. The separate private namespace rehearsal
 observed two workers, one approval and two denials after the framing change.
+
+### Read-time grants and bounded batches
+
+The ARM64 test at 4936ffb failed on the old assumption that mixing
+Docker and npm always rejects a peer preset. The replacement compares
+all groups and warnings to explicit npm and Bun rules and checks the
+Docker target. All five focused peer tests passed. At 756a964 a local
+library run passed 211 tests with nine ignored, and the scoped TLS case
+passed separately. In that case, each of npm, Bundler and Docker has a
+cancelled request and a successful request in separate child processes.
+The synthetic registry checks a different authorization value for each.
+
+The preallocated FIFO passed both decomposed proofs. The combined proof
+at 1,500,000 KiB ran out of solver memory in propositional reduction.
+The terminal failure takes precedence over partial check counts. The
+[separate trial](https://github.com/mkusaka/renovo/actions/runs/52590960272)
+uses an explicit upper bound on the verifier. See the [proof notes](../verification/README.md).

@@ -168,6 +168,15 @@ fn locked_resolver_requires_bundler_layout_even_before_execution() {
         resolver_inputs(&group, &files, std::slice::from_ref(&grant))
     };
     assert!(check(lock).is_ok());
+    assert!(check(&lock.replace("1.0.0", "0.9.0")).is_err());
+    assert!(check(&lock.replace("sha256=a", "sha256=x")).is_err());
+    assert!(check(&lock.replace("2.6.1", "2.5.0")).is_err());
+    let files = [
+        (file.to_owned(), format!("{manifest}eval_gemfile 'other'\n")),
+        ("app/Gemfile.lock".into(), lock.to_owned()),
+    ]
+    .into();
+    assert!(resolver_inputs(&group, &files, std::slice::from_ref(&grant)).is_err());
     assert!(check(&lock.replace("CHECKSUMS", "OTHER")).is_err());
     assert!(check(&lock.replace("rubygems.org", "example.invalid")).is_err());
     assert!(check("version = 4\n[[package]]\nname='demo'\n").is_err());

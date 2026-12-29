@@ -127,3 +127,25 @@ fn rejects_downgrades_and_malformed_metadata_even_when_candidate_agrees() {
         assert!(verify(&input).is_err());
     }
 }
+
+#[test]
+fn exact_comparison_checks_prefix_replacements_gaps_and_suffix() {
+    for (before, after) in [
+        ("version = 4", "# changed\nversion = 4"),
+        ("1.10.0", "1.10"),
+        ("1.10.0\"\nsource", "1.10.0\"\n\nsource"),
+        ("1.10.0", "1.10.0.1"),
+    ] {
+        let mut input = request();
+        let candidate = input["candidate_lock"].as_str().unwrap();
+        assert!(candidate.contains(before));
+        input["candidate_lock"] = candidate.replace(before, after).into();
+        assert!(verify(&input).is_err());
+    }
+    let mut input = request();
+    let candidate = input["candidate_lock"].as_str().unwrap().to_owned();
+    for suffix in [candidate.trim_end().to_owned(), format!("{candidate}\n")] {
+        input["candidate_lock"] = suffix.into();
+        assert!(verify(&input).is_err());
+    }
+}

@@ -26,6 +26,10 @@ httpx="1.0.3"
 web={version="1.0.7",optional=true}
 [tool.poetry.dev-dependencies]
 ruff={version="1.0.4",optional=true}
+[tool.poetry.group.qa-tools.dependencies]
+safety={version="1.0.8",optional=true}
+[tool.poetry.group."Docs".dependencies]
+mkdocs="1.0.9"
 ''',
  "Pipfile":'''[packages]
 flask="==1.0.5"
@@ -36,7 +40,7 @@ black={version="==1.0.6"}
 POLICY = dict(groupSingleUpdates=True, packageRules=[
     dict(matchDepTypes=[
         "project.dependencies", "project.optional-dependencies", "dependency-groups",
-        "dependencies", "dev-dependencies", "packages", "dev-packages", "extras"
+        "dependencies", "dev-dependencies", "packages", "dev-packages", "extras", "qa-tools", "Docs"
     ], groupName="py {{depType}}"),
     dict(matchJsonata=[
         "manager = 'pep621' and depType = 'project.dependencies' and packageName = 'requests'",
@@ -87,11 +91,11 @@ def reference(root):
 def compare(rows, binary):
     expected = {}
     for index, (package, role) in enumerate(zip(
-        ["requests", "click", "pytest", "httpx", "ruff", "flask", "black", "web"],
+        ["requests", "click", "pytest", "httpx", "ruff", "flask", "black", "web", "safety", "mkdocs"],
         POLICY["packageRules"][0]["matchDepTypes"], strict=True
     )):
         file, manager = (("pep/pyproject.toml", "pep621") if index < 3 else
-                         ("legacy/pyproject.toml", "poetry") if index in (3, 4, 7) else ("Pipfile", "pipenv"))
+                         ("legacy/pyproject.toml", "poetry") if index in (3, 4, 7, 8, 9) else ("Pipfile", "pipenv"))
         value = ("" if manager == "poetry" else "==") + f"1.0.{index}"
         name = "runtime" if index in (0, 3, 5) else "py " + role
         expected[package] = [file, manager, "pypi", package, package, value, None, role, name]
@@ -108,7 +112,7 @@ def compare(rows, binary):
     report = invoke("plan")
     require(report["dependencies"] == len(rows) and not report["warnings"])
     final = dict(FILES)
-    require(len(report["groups"]) == 6)
+    require(len(report["groups"]) == 8)
     for group in report["groups"]:
         name = group["name"]
         require(group["display_group_name"] == name)
@@ -137,6 +141,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         compare(reference(args.root), args.binary.resolve(strict=True))
-        print(json.dumps(dict(revision=REVISION, declarations=8, groups=6, edits=8)))
+        print(json.dumps(dict(revision=REVISION, declarations=10, groups=8, edits=10)))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         sys.exit("Python declaration comparison failed")

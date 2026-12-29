@@ -91,7 +91,7 @@ experiment reported an overall failure. This full-path target remains
 unverified even though its four concrete input cases and the narrower
 held-permit proof passed.
 
-The two decomposed harnesses remain unverified. Both use unwind 2. Each assumes two nonzero
+The two decomposed harnesses remain unverified with the default allocation. See the two-slot results below. Both use unwind 2. Each assumes two nonzero
 16-bit requests with an arbitrary 64-bit capacity. The
 `accepted_pair_restoration` case requires that both reservations fit at
 once, then checks both possible release orders. The `pending_cancellation`
@@ -529,3 +529,37 @@ Both error cases must withhold the complete output and release all permits.
 The local production baseline passed and all 15 targeted mutations were
 detected, including ignoring the path, refusing the last byte, forgetting
 earlier results and counting accepted jobs twice.
+
+## Two-slot FIFO allocation
+
+The dispatcher now checks the number of partitions before allocating its
+queue and reserves that many slots. This separates queue growth from the
+already bounded admission operation. The public default constructor still
+starts empty. The standalone Kani driver accepts a separate mode for the
+two-job production allocation. It changes only the constructor in the
+disposable copy. The same numeric types, assumptions, drop orders,
+assertions and unwinding limits apply.
+
+```sh
+bash verification/kani.sh --preallocate-pair pending_cancellation accepted_pair_restoration
+bash verification/kani.sh --preallocate-pair permit_restoration
+```
+
+The earlier hosted default-allocation runs for cancellation and combined
+restoration ended with runner shutdown signals before any proof result.
+The logs do not establish the cause. Local Kani 0.69.0 and CBMC 6.11.0
+with the preallocated queue and a 1,500,000 KiB virtual memory ceiling
+reported the following on 2026-12-29 UTC.
+
+| Harness | Failed / total | Unreachable | Verification seconds |
+| --- | --- | ---: | ---: |
+| pending_cancellation | 0 / 916 | 30 | 71.44 |
+| accepted_pair_restoration | 0 / 769 | 17 | 69.11 |
+
+Scheduler SHA-256 was
+`a5c0c6025922905ba1c449f0501fe29b6de25feb2a12421c7d35006d7375bcf1`.
+The prepared harness SHA-256 was
+`a5c1e1ec77e7f6c7fa1cf56f5aa159e2e8d03c5fa88f43c1e46a33b17822448a`.
+These results apply to the two-slot allocation. They do not prove
+the original growth path. All 15 dispatch mutations remained detectable
+after the batch-size check moved ahead of queue creation.

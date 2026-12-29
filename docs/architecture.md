@@ -41,8 +41,15 @@ resolver. Every planned update must have one matching grant by manager,
 manifest path, package and target version. The prior sibling lock must be
 present, nonempty, within input limits and match the expected format
 (npm v3, Cargo v4 or RubyGems with the ruby platform and checksums).
-This early check detects mixed inputs. Candidate validation still checks
-the full supported graph and provenance fields after resolution.
+Before dispatch, the same direct-leaf validators used at publication
+check the captured base and the structure of the supplied release evidence.
+They reject mismatched locked versions, unsupported Ruby statements,
+wrong Cargo sources, invalid digest encodings and unsupported npm URLs.
+This checks the shape of supervisor-supplied evidence without authenticating
+a registry or its archives. After resolution, candidate validation repeats
+these checks and verifies the complete proposed change. Cargo compares
+the unchanged spans and replacement bytes in order without copying the
+original lock to construct a second candidate.
 Standalone artifact generation can still create a lock from scratch.
 
 Each tool runs in an independent offline container. It verifies the

@@ -480,6 +480,15 @@ The operator still supplies the expected commit and must establish
 its trust independently. This is a point-in-time check. It does not
 lock a branch, attest to registry origin or authorize a later write.
 
+The public replay stages only the original manifest, lockfile and
+configuration in disposable, remote-free Git repositories. It compares
+the committed and stdin reports byte for byte, using SHA-1 for the full
+preview and SHA-256 for the selected subset. It checks that refs, index
+bytes and all three files remain unchanged. These commits are synthetic.
+The configuration comes from the staged public policy for the two
+full-policy projects. The mixed pnpm example uses a synthetic dev rule
+and all subset checks use synthetic policy exceptions.
+
 ### Intervening branch writer
 
 On the first update group of each nonempty public case the local replay

@@ -6,13 +6,7 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Release<'a> {
-    package: &'a str,
-    version: &'a str,
-    checksum: &'a str,
-}
+use super::CheckedRelease as Release;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -86,49 +80,65 @@ fn require(lines: &mut std::str::SplitTerminator<'_, char>, expected: &str) -> R
     Ok(())
 }
 
-fn check_lock(request: &Request<'_>, base: &Gems, target: &Gems) -> Result<(), String> {
-    let grants: BTreeMap<_, _> = request.trusted.iter().map(|r| (r.package, r)).collect();
-    let mut lines = request.original_lock.split_terminator('\n');
+fn check_lock(
+    original_lock: &str,
+    trusted: &[Release<'_>],
+    base: &Gems,
+    output: Option<(&Gems, &str)>,
+) -> Result<(), String> {
+    let grants: BTreeMap<_, _> = trusted.iter().map(|r| (r.package, r)).collect();
+    let mut lines = original_lock.split_terminator('\n');
     let header = "GEM\n  remote: https://rubygems.org/\n  specs:\n";
     for line in header.lines() {
         require(&mut lines, line)?;
     }
-    let mut expected = header.to_owned();
+    let mut expected = output.map(|_| header.to_owned());
     for (name, dep) in base {
-        let edited = target.get(name).ok_or("missing target gem")?;
         let next = grants
             .get(name.as_str())
             .map_or(dep.current.as_str(), |r| r.version);
-        if edited.current != next {
+        if let Some((target, _)) = output
+            && target.get(name).is_none_or(|edited| edited.current != next)
+        {
             return Err("unexpected target version".into());
         }
         require(&mut lines, &format!("    {name} ({})", dep.current))?;
-        writeln!(expected, "    {name} ({next})").unwrap();
+        if let Some(text) = &mut expected {
+            writeln!(text, "    {name} ({next})").unwrap();
+        }
     }
     for line in ["", "PLATFORMS", "  ruby", "", "DEPENDENCIES"] {
         require(&mut lines, line)?;
-        writeln!(expected, "{line}").unwrap();
+        if let Some(text) = &mut expected {
+            writeln!(text, "{line}").unwrap();
+        }
     }
     for (name, dep) in base {
         require(&mut lines, &format!("  {name} (= {})", dep.current))?;
-        writeln!(expected, "  {name} (= {})", target[name].current).unwrap();
+        if let (Some(text), Some((target, _))) = (&mut expected, output) {
+            writeln!(text, "  {name} (= {})", target[name].current).unwrap();
+        }
     }
     require(&mut lines, "")?;
     require(&mut lines, "CHECKSUMS")?;
-    expected.push_str("\nCHECKSUMS\n");
+    if let Some(text) = &mut expected {
+        text.push_str("\nCHECKSUMS\n");
+    }
     for (name, dep) in base {
         let old = lines
             .next()
             .and_then(|line| line.strip_prefix(&format!("  {name} ({}) sha256=", dep.current)))
             .filter(|digest| checksum(digest))
             .ok_or("missing Bundler checksum")?;
-        let hash = grants.get(name.as_str()).map_or(old, |r| r.checksum);
-        writeln!(
-            expected,
-            "  {name} ({}) sha256={hash}",
-            target[name].current
-        )
-        .unwrap();
+        if let (Some(expected), Some((target, _))) = (&mut expected, output) {
+            let hash = grants.get(name.as_str()).map_or(old, |r| r.checksum);
+            writeln!(
+                expected,
+                "  {name} ({}) sha256={hash}",
+                target[name].current
+            )
+            .unwrap();
+        }
     }
     require(&mut lines, "")?;
     require(&mut lines, "BUNDLED WITH")?;
@@ -140,15 +150,38 @@ fn check_lock(request: &Request<'_>, base: &Gems, target: &Gems) -> Result<(), S
     if tool < Version::new(2, 6, 0)
         || tool.major > 4
         || lines.next().is_some()
-        || !request.original_lock.ends_with('\n')
+        || !original_lock.ends_with('\n')
     {
         return Err("unsupported Bundler trailer".into());
     }
-    writeln!(expected, "\nBUNDLED WITH\n   {bundler}").unwrap();
-    if expected != request.candidate_lock {
-        return Err("unexpected Bundler lockfile change".into());
+    if let (Some(mut expected), Some((_, candidate))) = (expected, output) {
+        writeln!(expected, "\nBUNDLED WITH\n   {bundler}").unwrap();
+        if expected != candidate {
+            return Err("unexpected Bundler lockfile change".into());
+        }
     }
     Ok(())
+}
+
+pub(super) fn preflight(
+    file: &str,
+    text: &str,
+    lock: &str,
+    trusted: &[Release<'_>],
+) -> Result<(), String> {
+    let base = manifest(file, text)?;
+    for release in trusted {
+        approved(&base, release)?;
+    }
+    check_lock(lock, trusted, &base, None)
+}
+
+fn approved<'a>(base: &'a Gems, release: &Release<'_>) -> Result<&'a crate::Dependency, String> {
+    let dep = base.get(release.package).ok_or("unmatched gem release")?;
+    if version(release.version)? <= version(&dep.current)? || !checksum(release.checksum) {
+        return Err("invalid gem upgrade".into());
+    }
+    Ok(dep)
 }
 
 /// Trusted supervisor entry. Only candidate_lock may originate from a worker.
@@ -174,10 +207,7 @@ pub fn validate_request(input: &[u8]) -> Result<serde_json::Value, String> {
     let base = manifest(file, &request.original_manifest)?;
     let mut updates = Vec::new();
     for release in &request.trusted {
-        let dep = base.get(release.package).ok_or("unmatched gem release")?;
-        if version(release.version)? <= version(&dep.current)? || !checksum(release.checksum) {
-            return Err("invalid gem upgrade".into());
-        }
+        let dep = approved(&base, release)?;
         updates.push(Update {
             dep: dep.clone(),
             next: release.version.to_owned(),
@@ -191,6 +221,11 @@ pub fn validate_request(input: &[u8]) -> Result<serde_json::Value, String> {
     let edited =
         publish::reconstruct(&group, &files).map_err(|_| "unsupported Bundler update plan")?;
     let target = manifest(file, edited.get(file).ok_or("missing target Gemfile")?)?;
-    check_lock(&request, &base, &target)?;
+    check_lock(
+        &request.original_lock,
+        &request.trusted,
+        &base,
+        Some((&target, &request.candidate_lock)),
+    )?;
     Ok(serde_json::json!({"schema":1, "verified":true, "updates":group.updates.len()}))
 }

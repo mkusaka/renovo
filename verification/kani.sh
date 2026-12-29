@@ -6,6 +6,12 @@ if [[ $(uname -sm) != 'Linux x86_64' ]]; then
     echo 'Expected x86-64 Linux' >&2
     exit 2
 fi
+preallocate=false
+if [[ ${1:-} == --preallocate-pair ]]; then
+    shift
+    preallocate=true
+    (( $# > 0 )) || exit 2
+fi
 if (( $# == 0 )); then set -- single_permit_restoration; fi
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
@@ -15,6 +21,12 @@ mkdir -p project/{src,verification}
 cp "$root/src/budget.rs" project/src/
 declare -A sources
 for harness in "$@"; do
+    if "$preallocate"; then
+        case "$harness" in
+            permit_restoration|accepted_pair_restoration|pending_cancellation) ;;
+            *) echo 'Expected a pair harness' >&2; exit 2 ;;
+        esac
+    fi
     case "$harness" in
         refund_before_debit) source_file=interleaving.rs ;;
         refund_during_cancellation) source_file=cancel_refund.rs ;;
@@ -51,6 +63,16 @@ for harness in "$@"; do
             } > "project/verification/$source_file" ;;
     esac
 done
+
+if "$preallocate"; then
+    # Keep every assertion and unwind bound. Vary only the initial allocation
+    # so both construction paths use a single maintained proof body.
+    file=project/verification/kani.rs
+    pattern='Scheduler::new(NonZeroU64::new(capacity).unwrap())'
+    [[ $(grep -Fc "$pattern" "$file") == 4 ]]
+    sed -i 's/Scheduler::new(NonZeroU64::new(capacity)\.unwrap())/Scheduler::with_pending_capacity(NonZeroU64::new(capacity).unwrap(), 2)/g' "$file"
+    [[ $(grep -Fc 'Scheduler::with_pending_capacity(' "$file") == 4 ]]
+fi
 
 version=0.69.0
 digest=1e1085ea784c153027bc0160b37fc530efbebad31751158f2a8063684de23e35

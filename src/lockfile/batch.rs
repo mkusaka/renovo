@@ -174,32 +174,6 @@ fn partition<'a>(group: &'a Group, trusted: &'a [Release]) -> Result<Partitions<
     Ok(partitions)
 }
 
-fn prior_layout(manager: &str, lock: &str) -> bool {
-    match manager {
-        "npm" => super::parse(lock).is_ok_and(|doc| {
-            doc["lockfileVersion"].as_u64() == Some(3)
-                && doc["packages"][""].is_object()
-                && doc.get("dependencies").is_none()
-        }),
-        "cargo" => toml_edit::ImDocument::parse(lock).is_ok_and(|doc| {
-            doc.len() == 2
-                && doc.get("version").and_then(toml_edit::Item::as_integer) == Some(4)
-                && doc
-                    .get("package")
-                    .and_then(toml_edit::Item::as_array_of_tables)
-                    .is_some_and(|pkgs| !pkgs.is_empty())
-        }),
-        "bundler" => {
-            lock.starts_with("GEM\n  remote: https://rubygems.org/\n  specs:\n")
-                && lock.contains("\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n")
-                && lock.contains("\n\nCHECKSUMS\n")
-                && lock.contains("\n\nBUNDLED WITH\n   ")
-                && lock.ends_with('\n')
-        }
-        _ => false,
-    }
-}
-
 /// Check the exact locked resolver's captured inputs before worker dispatch.
 /// Publication still requires full semantic validation of each candidate.
 pub fn resolver_inputs(
@@ -216,15 +190,70 @@ pub fn resolver_inputs(
     }) {
         return Err(BAD.into());
     }
-    for (path, (manager, file, _)) in partition(group, trusted)? {
+    for (path, (manager, file, records)) in partition(group, trusted)? {
         let manifest = originals.get(file).ok_or(BAD)?;
         let previous = originals.get(&path).ok_or(BAD)?;
         if [manifest, previous]
             .iter()
             .any(|s| s.is_empty() || s.len() > 8 * 1024 * 1024 || s.contains('\0'))
-            || !prior_layout(manager, previous)
         {
             return Err(BAD.into());
+        }
+        match manager {
+            "npm" => {
+                let mut approvals = Vec::with_capacity(records.len());
+                for record in records {
+                    let Release::Npm {
+                        package,
+                        version,
+                        resolved,
+                        integrity,
+                        ..
+                    } = record
+                    else {
+                        return Err(BAD.into());
+                    };
+                    approvals.push(super::NpmRelease {
+                        package,
+                        version,
+                        resolved,
+                        integrity,
+                    });
+                }
+                super::expected_npm(manifest, previous, &approvals).map_err(|_| BAD)?;
+            }
+            "cargo" | "bundler" => {
+                let mut approvals = Vec::with_capacity(records.len());
+                for record in records {
+                    let (Release::Cargo {
+                        package,
+                        version,
+                        checksum,
+                        ..
+                    }
+                    | Release::Bundler {
+                        package,
+                        version,
+                        checksum,
+                        ..
+                    }) = record
+                    else {
+                        return Err(BAD.into());
+                    };
+                    approvals.push(super::CheckedRelease {
+                        package,
+                        version,
+                        checksum,
+                    });
+                }
+                if manager == "cargo" {
+                    super::cargo::check_lock(manifest, previous, &approvals, None)
+                } else {
+                    super::bundler::preflight(file, manifest, previous, &approvals)
+                }
+                .map_err(|_| BAD)?;
+            }
+            _ => return Err(BAD.into()),
         }
     }
     Ok(())

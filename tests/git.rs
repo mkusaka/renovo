@@ -766,6 +766,11 @@ fn resolver_preflight_precedes_even_runtime_policy_errors() -> Result<()> {
     let denied = resolve(dir, &foreign)?;
     assert!(!denied.status.success() && denied.stdout.is_empty());
     assert!(String::from_utf8(denied.stderr)?.contains("invalid locked resolver input"));
+    let mut invalid = request.clone();
+    invalid["trusted"][0]["checksum"] = "untrusted".into();
+    let denied = resolve(dir, &invalid)?;
+    assert!(!denied.status.success() && denied.stdout.is_empty());
+    assert!(String::from_utf8(denied.stderr)?.contains("invalid locked resolver input"));
     let wrong = r#"{"lockfileVersion":3,"packages":{"":{}}}"#;
     fs::write(dir.join("Cargo.lock"), wrong)?;
     git(dir, &["commit", "-qam", "wrong lock type"])?;

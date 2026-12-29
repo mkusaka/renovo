@@ -35,6 +35,14 @@ pub struct NpmRelease<'a> {
     pub integrity: &'a str,
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CheckedRelease<'a> {
+    package: &'a str,
+    version: &'a str,
+    checksum: &'a str,
+}
+
 // Reject duplicate (including escaped) object keys rather than silently
 // accepting the last value. Restrict numbers to integers to avoid rounding.
 pub(crate) struct Strict(pub(crate) Value);
@@ -146,6 +154,18 @@ pub fn validate_npm(
     candidate_lock: &str,
     trusted: &[NpmRelease<'_>],
 ) -> Result<(), String> {
+    let (manifest, expected) = expected_npm(original_manifest, original_lock, trusted)?;
+    if manifest != parse(edited_manifest)? || expected != parse(candidate_lock)? {
+        return Err("unexpected npm manifest or graph change".into());
+    }
+    Ok(())
+}
+
+fn expected_npm(
+    original_manifest: &str,
+    original_lock: &str,
+    trusted: &[NpmRelease<'_>],
+) -> Result<(Value, Value), String> {
     let mut manifest = parse(original_manifest)?;
     let mut expected = parse(original_lock)?;
     if trusted.is_empty()
@@ -227,10 +247,7 @@ pub fn validate_npm(
         node["resolved"] = release.resolved.into();
         node["integrity"] = release.integrity.into();
     }
-    if manifest != parse(edited_manifest)? || expected != parse(candidate_lock)? {
-        return Err("unexpected npm manifest or graph change".into());
-    }
-    Ok(())
+    Ok((manifest, expected))
 }
 
 #[derive(serde::Deserialize)]
