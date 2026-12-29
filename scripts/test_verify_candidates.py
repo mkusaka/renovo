@@ -58,6 +58,18 @@ class Pair(unittest.TestCase):
             args = call.args[0]
             self.assertEqual(args[args.index("--source-digest") + 1], revision)
 
+    def test_private_copies_are_scoped_to_verified_pair(self):
+        with patch("verify_candidates.authenticate"):
+            with candidate.check_pair(self.root, self.revision) as (report, binaries, copies):
+                self.assertEqual(set(binaries), set(candidate.MACHINES))
+                self.assertEqual(len(set(copies.values())), 2)
+                for arch, path in copies.items():
+                    source = self.root / ("renovo-linux-" + arch) / path.name
+                    source.write_bytes(b"replaced")
+                    self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(),
+                                     report["sha256"][arch])
+            self.assertFalse(any(path.exists() for path in copies.values()))
+
     @patch("verify_candidates.authenticate")
     def test_no_partial_verification(self, authenticate):
         with self.assertRaises(ValueError):

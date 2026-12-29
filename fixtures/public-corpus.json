@@ -47,9 +47,9 @@
     },
     "expected": {
       "config_accepted": null,
-      "extracted": 15,
-      "groups": 15,
-      "patched": 15,
+      "extracted": 16,
+      "groups": 16,
+      "patched": 16,
       "warnings": 0
     }
   },

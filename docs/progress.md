@@ -721,3 +721,10 @@ The [unsigned candidate run](https://github.com/mkusaka/renovo/actions/runs/5257
 on 3792464 passed both Linux architectures. The signed promotion jobs
 were skipped. See [release verification](release.md) for the local memory
 comparison and its simulated authentication boundary.
+
+[Reference on 3792464](https://github.com/mkusaka/renovo/actions/runs/52575239954)
+passed bounded fuzzing, coverage, upstream comparison and verification.
+The hosted mixed batch recorded largest single-worker peaks of 37,109,760
+bytes at 512 MiB per worker and 36,675,584 bytes at 128 MiB per worker.
+Both allowed two simultaneous reservations. These are individual cgroup
+measurements for the fixture, not total memory use across all processes.

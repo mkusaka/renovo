@@ -50,12 +50,7 @@ pub(super) fn supports(rule: &Map<String, Value>) -> bool {
         .any(|key| rule.contains_key(*key))
 }
 
-/// Return twenty policy observations for the fixed 'tool' 1.2.3 fixture.
-/// Only direct root and ordered rule overrides of the pinned age policy
-/// participate. Unsupported per-kind age layers fail instead of guessing
-/// how a full Renovate run would apply them.
-pub fn inspect(source: &str) -> Result<Report, String> {
-    let review = checked(source).ok_or(INVALID)?;
+fn validated(review: &super::Review) -> Result<&Config, String> {
     let cfg = &review.settings;
     if !review.age_probes_supported
         || [
@@ -70,21 +65,21 @@ pub fn inspect(source: &str) -> Result<Report, String> {
     {
         return Err(INVALID.into());
     }
+    Ok(cfg)
+}
+
+/// Return twenty policy observations for the fixed 'tool' 1.2.3 fixture.
+/// Only direct root and ordered rule overrides of the pinned age policy
+/// participate. Unsupported per-kind age layers fail instead of guessing
+/// how a full Renovate run would apply them.
+pub fn inspect(source: &str) -> Result<Report, String> {
+    let review = checked(source).ok_or(INVALID)?;
+    let cfg = validated(&review)?;
     let mut decisions = Vec::with_capacity(PROBES.len() * KINDS.len());
     for (manager, datasource, dep_type) in PROBES {
         let dep = probe(manager, datasource);
         for update_type in KINDS {
-            let mut decision = Decision {
-                manager,
-                datasource,
-                dep_type,
-                update_type,
-                age_seconds: 0,
-                buffer_seconds: 1800,
-                effective_seconds: 0,
-                age_source: Source::Default,
-                buffer_source: Source::Default,
-            };
+            let mut decision = Decision::new(manager, datasource, dep_type, update_type);
             decision.apply(cfg, &dep)?;
             decisions.push(decision);
         }
@@ -96,7 +91,102 @@ pub fn inspect(source: &str) -> Result<Report, String> {
     })
 }
 
+#[derive(Debug, Serialize)]
+pub struct NpmChecks {
+    pub schema: u8,
+    pub full_config_supported: bool,
+    pub decisions: Vec<Check>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Check {
+    pub update_type: &'static str,
+    pub effective_seconds: u64,
+    pub missing_timestamp_pending: bool,
+    pub internal_checks_filter: &'static str,
+    pub package_manager_floor_seconds: u64,
+    pub package_manager_sync: bool,
+    pub synchronized_age_seconds: Option<u64>,
+}
+
+const EXEMPT: [&str; 6] = [
+    "pin",
+    "replacement",
+    "lockFileMaintenance",
+    "bump",
+    "lockfileUpdate",
+    "rollback",
+];
+
+/// Probe a development dependency without a release timestamp. These inputs
+/// cannot override the filter, sync mode, floor or timestamp requirement.
+/// A disabled synchronization leaves any legacy npm fallback out of scope.
+pub fn inspect_npm_checks(source: &str) -> Result<NpmChecks, String> {
+    let (review, ()) = super::checked_with(source, |root| {
+        if !root.get("extends")?.as_array()?.iter().all(|name| {
+            matches!(
+                name.as_str(),
+                Some("group:allNonMajor" | "group:definitelyTyped")
+            )
+        }) {
+            return None;
+        }
+        if let Some(rules) = root.get("packageRules") {
+            let rules = rules.as_array()?;
+            if rules.len() > 4096 || rules.iter().any(|rule| rule.get("extends").is_some()) {
+                return None;
+            }
+        }
+        Some(())
+    })
+    .ok_or(INVALID)?;
+    let cfg = validated(&review)?;
+    let mut dep = probe("npm", "npm");
+    dep.file = "package.json".into();
+    let mut decisions = Vec::with_capacity(10);
+    for kind in ["major", "minor", "patch", "pinDigest"]
+        .into_iter()
+        .chain(EXEMPT)
+    {
+        let mut decision = Decision::new("npm", "npm", Some("devDependencies"), kind);
+        decision.apply(cfg, &dep)?;
+        decisions.push(Check {
+            update_type: kind,
+            effective_seconds: decision.effective_seconds,
+            missing_timestamp_pending: decision.effective_seconds > 0,
+            internal_checks_filter: "strict",
+            package_manager_floor_seconds: 3 * 86400,
+            package_manager_sync: false,
+            synchronized_age_seconds: None,
+        });
+    }
+    Ok(NpmChecks {
+        schema: 1,
+        full_config_supported: false,
+        decisions,
+    })
+}
+
 impl Decision {
+    fn new(
+        manager: &'static str,
+        datasource: &'static str,
+        dep_type: Option<&'static str>,
+        update_type: &'static str,
+    ) -> Self {
+        Self {
+            manager,
+            datasource,
+            dep_type,
+            update_type,
+            age_seconds: 0,
+            buffer_seconds: 1800,
+            effective_seconds: 0,
+            age_source: Source::Default,
+            buffer_source: Source::Default,
+        }
+    }
+
     fn apply(&mut self, cfg: &Config, dep: &Dependency) -> Result<(), &'static str> {
         if let Some(age) = cfg.minimum_release_age {
             self.age_seconds = age.0;
@@ -108,9 +198,13 @@ impl Decision {
         }
         // security:minimumReleaseAgeNpm adds a datasource rule after root
         // settings. This also applies to npm-backed custom regex managers.
-        // None of these five probes is a pin or lock-maintenance update.
+        // A later preset rule clears the age for six update types, before local rules.
         if self.datasource == "npm" {
-            self.age_seconds = 3 * 86400;
+            self.age_seconds = if EXEMPT.contains(&self.update_type) {
+                0
+            } else {
+                3 * 86400
+            };
             self.age_source = Source::NpmPreset;
         }
         for rule in &cfg.package_rules {

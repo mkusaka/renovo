@@ -1,7 +1,9 @@
 //! Read-only projection of direct development ranges onto verified Yarn v1
 //! records. The resolved versions, provenance and record bodies never change.
+pub use super::super::graph::Preview;
+use super::super::graph::rewrite;
 use super::{descriptor, quoted, verify, version};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::{collections::BTreeMap, io::Read};
 
 const BAD: &str = "invalid or unsupported Yarn development pin preview";
@@ -10,34 +12,6 @@ const BAD: &str = "invalid or unsupported Yarn development pin preview";
 struct Manifest<'a> {
     #[serde(rename = "devDependencies", default, borrow)]
     dev: BTreeMap<&'a str, &'a str>,
-}
-
-#[derive(Serialize)]
-pub struct Preview {
-    pub schema: u8,
-    pub pins: usize,
-    pub manifest: String,
-    pub lock: String,
-}
-
-/// The old literals must be borrowed directly from the verified input. Bind
-/// by byte position so identical values in unrelated fields are untouched.
-fn rewrite(source: &str, mut edits: Vec<(&str, &str)>) -> Option<String> {
-    edits.sort_unstable_by_key(|(old, _)| old.as_ptr());
-    let mut output = String::with_capacity(source.len());
-    let mut cursor = 0;
-    for (old, new) in edits {
-        let start = (old.as_ptr() as usize).checked_sub(source.as_ptr() as usize)?;
-        let end = start.checked_add(old.len())?;
-        if source.get(start..end)? != old {
-            return None;
-        }
-        output.push_str(source.get(cursor..start)?);
-        output.push_str(new);
-        cursor = end;
-    }
-    output.push_str(source.get(cursor..)?);
-    Some(output)
 }
 
 fn project(manifest: &str, lock: &str) -> Option<Preview> {

@@ -83,6 +83,7 @@ class Activation(unittest.TestCase):
         self.assertEqual(switch(self.root, self.first, b"second")["previous"], self.first)
 
     def test_streaming_allocation_budget(self):
+        import random
         import tracemalloc
         from activate import activate
         from package import assemble
@@ -94,7 +95,10 @@ class Activation(unittest.TestCase):
             directory = self.root / ("renovo-linux-" + arch)
             directory.mkdir()
             header = b"\x7fELF\x02\x01\x01" + bytes(11) + machine.to_bytes(2, "little")
-            data = assemble(header.ljust(size, b"x"), Path("Cargo.lock").read_text(),
+            # Exercise both a large compressed input and a large expansion.
+            body = (random.Random(42).randbytes(size - len(header)) if arch == "x86_64"
+                    else bytes(size - len(header)))
+            data = assemble(header + body, Path("Cargo.lock").read_text(),
                             Path("LICENSE").read_bytes(), Path("README.md").read_bytes())
             (directory / "renovo.tar.gz").write_bytes(data)
             digest = hashlib.sha256(data).hexdigest()

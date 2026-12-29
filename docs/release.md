@@ -396,7 +396,15 @@ The paired candidate checker authenticates the private copy of each
 compressed archive before inspecting its members. It now checks the ELF
 header and streams each member once, in chunks up to 64 KiB. The local
 build verifier also compares every byte against the supplied build.
-The compressed archive still resides in memory.
+Local preview checks still accept the compressed archive in memory.
+Paired verification copies each compressed input in chunks of at most
+64 KiB to separate files in a private temporary directory. The checker
+compares the digest again after authentication and streams the verified
+copy. Activation uses that same private copy before cleanup. Allow up
+to 128 MiB of temporary disk space for the two archives. A Python test
+measures traced allocations during the switch with one incompressible
+and one highly compressible 8 MiB fixture. The 6 MiB threshold excludes
+fixture setup, native allocations and the external attestation process.
 
 Two local Linux process pairs with synthetic, highly compressible 16 MiB
 ELF-shaped inputs for each architecture and a mocked attestation command
@@ -407,7 +415,7 @@ both samples to 22,924 KiB. These are verifier measurements only. They
 provide no evidence of an actual signature or release.
 
 Activation keeps the two authenticated binary digests internal to the
-checker. After rechecking the approved archive hash it copies the selected
+checker. After matching the approved archive hash it copies the selected
 executable into a private staging file with at most 64 KiB per read.
 The byte count and digest must match before linking. A verified installed
 copy can be reused. The externally visible verification report is unchanged.

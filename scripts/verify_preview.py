@@ -23,13 +23,13 @@ MACHINES = {"x86_64": 62, "aarch64": 183}
 
 def verify(archive, manifest, binary, forbidden, arch="x86_64"):
     require(binary is not None and all(prefix not in binary for prefix in forbidden))
-    check_contents(archive, manifest, arch, binary)
-
-
-def check_contents(archive, manifest, arch, binary):
-    """Check authenticated content, optionally comparing a local build byte for byte."""
     require(0 < len(archive) <= 64 << 20)
-    require(manifest == (hashlib.sha256(archive).hexdigest() + "  renovo.tar.gz\n").encode())
+    check_contents(io.BytesIO(archive), hashlib.sha256(archive).hexdigest(), manifest, arch, binary)
+
+
+def check_contents(archive, checksum, manifest, arch, binary):
+    """Check authenticated content, optionally comparing a local build byte for byte."""
+    require(manifest == (checksum + "  renovo.tar.gz\n").encode())
     digest = hashlib.sha256()
     expected = {
         "renovo": binary,
@@ -39,7 +39,7 @@ def check_contents(archive, manifest, arch, binary):
                                     indent=2, sort_keys=True) + "\n").encode(),
     }
     try:
-        with gzip.GzipFile(fileobj=io.BytesIO(archive), mode="rb") as gz, \
+        with gzip.GzipFile(fileobj=archive, mode="rb") as gz, \
                 tarfile.open(fileobj=gz, mode="r|") as tar:
             for index, member in enumerate(tar):
                 if index == 0 and binary is None:

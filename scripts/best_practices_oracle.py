@@ -28,7 +28,8 @@ import {resolveRangeStrategy} from './lib/workers/repository/process/lookup/rang
 import {resolveConfigPresets} from './lib/config/presets/index.ts';
 import {mergeChildConfig} from './lib/config/utils.ts';
 import {applyPackageRules} from './lib/util/package-rules/index.ts';
-import {calculateMinimumReleaseAgeMs} from './lib/util/minimum-release-age.ts';
+import {calculateMinimumReleaseAgeMs, checkMinimumReleaseAge,
+  calculatePackageManagerMinimumReleaseAgeMs} from './lib/util/minimum-release-age.ts';
 import {extractPackageFile} from './lib/modules/manager/custom/regex/index.ts';
 
 const effects = new Map([
@@ -101,6 +102,23 @@ for (const {project,raw,workflow,manifest} of JSON.parse(readFileSync(0,'utf8'))
     resolved_rules:config.packageRules.length, resolved_managers:config.customManagers.length};
   if (manifest) {
     const npm = getManagerConfig(full,'npm');
+    const checks = [];
+    for (const updateType of ['major','minor','patch','pinDigest','pin','replacement',
+                              'lockFileMaintenance','bump','lockfileUpdate','rollback']) {
+      const probe = {manager:'npm',datasource:'npm',depType:'devDependencies',updateType,
+        depName:'tool',packageName:'tool',currentValue:'1.2.3',packageFile:'package.json',
+        isLockFileMaintenance:updateType === 'lockFileMaintenance'};
+      const p = await applyPackageRules({...npm,...probe});
+      const age = checkMinimumReleaseAge(p,null);
+      const sync = calculatePackageManagerMinimumReleaseAgeMs({
+        config:p,upgrades:[p],manager:'npm',packageFile:'package.json'});
+      checks.push({update_type:updateType,internal_checks_filter:p.internalChecksFilter,
+        effective_seconds:age.minimumReleaseAgeMs/1000,missing_timestamp_pending:age.isPending,
+        package_manager_floor_seconds:toMs(p.minimumReleaseAgePackageManager)/1000,
+        package_manager_sync:p.minimumReleaseAgePackageManagerSync,
+        synchronized_age_seconds:sync === null ? null : sync/1000});
+    }
+    output[project].checks = checks;
     const ranges = [], actual = [];
     const apply = async dep => {
       normalizeDepNames(dep);
@@ -175,6 +193,20 @@ def group_decisions(facts):
     ]
 
 
+def check_npm_checks(project, checks):
+    require(project in (PI, ESLINT))
+    kinds = ("major", "minor", "patch", "pinDigest", "pin", "replacement",
+             "lockFileMaintenance", "bump", "lockfileUpdate", "rollback")
+    ordinary = 606600 if project == PI else 261000
+    ages = [ordinary] * 3 + [261000] + [0] * 6
+    equal(checks, [
+        dict(update_type=kind, effective_seconds=age, missing_timestamp_pending=age > 0,
+             internal_checks_filter="strict", package_manager_floor_seconds=259200,
+             package_manager_sync=False, synchronized_age_seconds=None)
+        for kind, age in zip(kinds, ages, strict=True)
+    ])
+
+
 def check_ranges(project, facts):
     require(project in (PI, ESLINT))
 
@@ -208,8 +240,8 @@ def capture(root, cases):
 
 
 def compare_inspections(binary, case, facts):
-    def inspect(command):
-        proc = subprocess.run([binary, command], input=case["raw"].encode(),
+    def inspect(command, *args):
+        proc = subprocess.run([binary, command, *args], input=case["raw"].encode(),
                               capture_output=True, check=True, timeout=15, env={})
         require(not proc.stderr)
         return load(proc.stdout)
@@ -221,6 +253,9 @@ def compare_inspections(binary, case, facts):
     equal(inspect("inspect-best-practices-groups"),
           dict(schema=1, full_config_supported=False, decisions=groups))
     if "manifest" in case:
+        check_npm_checks(case["project"], facts["checks"])
+        equal(inspect("inspect-best-practices-ages", "--npm-checks"),
+              dict(schema=1, full_config_supported=False, decisions=facts["checks"]))
         check_ranges(case["project"], facts)
         equal(inspect("inspect-best-practices-ranges"),
               dict(schema=1, full_config_supported=False, decisions=facts["ranges"]))
@@ -243,7 +278,7 @@ def run(root, binary, public):
 
         groups = compare_inspections(binary, case, facts)
         result[project] = dict(inspection=facts["inspection"], age_probes=len(facts["ages"]),
-                               range_probes=len(facts["ranges"]),
+                               range_probes=len(facts["ranges"]), check_probes=len(facts["checks"]),
                                group_probes=len(groups), grouped=sum(g["grouped"] for g in groups),
                                automerge_intents=sum(g["automerge"] for g in groups),
                                effective_seconds=sorted({row[-1] for row in facts["decisions"]}))

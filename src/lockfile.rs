@@ -117,7 +117,11 @@ fn provenance(resolved: &str, integrity: &str) -> bool {
             && url.query().is_none()
             && url.fragment().is_none()
             && url.as_str() == resolved
-    }) && integrity.strip_prefix("sha512-").is_some_and(|s| {
+    }) && sha512_integrity(integrity)
+}
+
+fn sha512_integrity(integrity: &str) -> bool {
+    integrity.strip_prefix("sha512-").is_some_and(|s| {
         let bytes = s.as_bytes();
         bytes.len() == 88
             && bytes.ends_with(b"==")

@@ -1,5 +1,7 @@
 //! Reconstruct a single-importer, leaf-only pnpm lockfileVersion 9.0 update.
 //! This is a closed serialization grammar. Unknown YAML is never interpreted.
+pub mod pins;
+
 use super::{batch::Release, shared::Archive};
 use crate::{Group, publish};
 use semver::Version;

@@ -538,3 +538,14 @@ The measurements include CLI startup, config parsing, extraction, selection,
 dry checks and report serialization under variable concurrent load. The
 sample cannot isolate the cost of any single function or establish a
 production latency target.
+
+### Serialized mixed worker batch
+
+With the tight budget enabled the hosted artifact test also gives the
+three worker slots a shared reservation capacity of 128 MiB. Each profile
+still requests 128 MiB. This permits one job at a time and must result in
+two FIFO stalls and zero outstanding reservations at exit. The test
+compares all three generated locks to the wider batch and independently
+requests the cgroup counters. Reservation capacity excludes the host,
+supervisor, Podman and unrelated tasks. It is not a process RSS limit
+for the complete installation.

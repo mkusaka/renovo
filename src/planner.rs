@@ -722,7 +722,9 @@ pub fn plan_prepared(
             None
         };
         let dep_type = declaration.map(|item| item.section);
-        let tool_pin = dep_type.is_some_and(package_manager::section);
+        let pnpm_input =
+            dep.manager == "github-actions" && dep.datasource == "npm" && dep.name == "pnpm";
+        let tool_pin = pnpm_input || dep_type.is_some_and(package_manager::section);
         let dep_name = declaration
             .and_then(|item| item.alias.as_deref())
             .unwrap_or(&dep.name);
@@ -756,7 +758,7 @@ pub fn plan_prepared(
             && (prefix.starts_with("~>") || prefix.starts_with(">="));
         let (current, flavor) = if calendar {
             (mode.current(&dep.current), "")
-        } else if cargo_requirement || ruby_range {
+        } else if cargo_requirement || ruby_range || pnpm_input {
             (numeric_pin(raw), "")
         } else if runner {
             (
@@ -909,7 +911,14 @@ pub fn plan_prepared(
         for raw in full.iter().chain(reduced.iter().flatten().copied()) {
             let mut candidate_revision = 0;
             let candidate = if tool_pin {
-                package_manager::candidate(&dep.name, raw)
+                package_manager::candidate(&dep.name, raw).filter(|v| {
+                    !pnpm_input
+                        || match *precision {
+                            1 => v.major != current.major,
+                            2 => (v.major, v.minor) != (current.major, current.minor),
+                            _ => true,
+                        }
+                })
             } else if ruby_range {
                 numeric_pin(raw).map(|(v, _)| v)
             } else if cargo_requirement {

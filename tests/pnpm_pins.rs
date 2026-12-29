@@ -1,0 +1,138 @@
+use base64::{Engine, engine::general_purpose::STANDARD};
+use renovo::lockfile::pnpm::pins::{Preview, preview};
+use serde_json::json;
+use std::{
+    io::Write,
+    process::{Command, Stdio},
+};
+
+const MANIFEST: &str = r#"{"description":"^1.0.0","devDependencies":{"@org/dev":"^1.0.0","extra":"~0.1.0","fixed":"0.9.2"},"peerDependencies":{"@org/dev":"*"},"packageManager":"pnpm@12.26.0"}"#;
+const TOOL: &str = "---\nlockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    configDependencies: {}\n    packageManagerDependencies:\n      pnpm:\n        specifier: 12.26.0\n        version: 12.26.0\n\npackages:\n\n  pnpm@12.26.0:\n    hasBin: true\n\nsnapshots:\n\n  pnpm@12.26.0: {}\n\n---\n";
+
+fn graph() -> String {
+    let digest = STANDARD.encode([42; 64]);
+    format!(
+        r#"lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    devDependencies:
+      '@org/dev':
+        specifier: ^1.0.0
+        version: 1.2.3(extra@0.1.3)
+      extra:
+        specifier: ~0.1.0
+        version: 0.1.3
+      fixed:
+        specifier: 0.9.2
+        version: 0.9.2
+
+packages:
+
+  '@org/dev@1.2.3':
+    resolution: {{integrity: sha512-{digest}}}
+
+  extra@0.1.3:
+    resolution: {{integrity: sha512-{digest}}}
+
+  fixed@0.9.2:
+    resolution: {{integrity: sha512-{digest}}}
+
+snapshots:
+
+  '@org/dev@1.2.3(extra@0.1.3)':
+    dependencies:
+      extra: 0.1.3
+
+  extra@0.1.3: {{}}
+
+  fixed@0.9.2: {{}}
+"#
+    )
+}
+
+fn run(manifest: &str, lock: &str) -> Result<Preview, &'static str> {
+    let input = json!({"schema":1,"manifest":manifest,"lock":lock}).to_string();
+    preview(input.as_bytes())
+}
+
+#[test]
+fn pins_only_direct_ranges_and_preserves_the_tool_document() -> Result<(), &'static str> {
+    for prefix in ["", TOOL] {
+        let lock = format!("{prefix}{}", graph());
+        let first = run(MANIFEST, &lock)?;
+        assert_eq!(first.pins, 2);
+        assert_eq!(
+            first.manifest,
+            MANIFEST
+                .replace(r#""@org/dev":"^1.0.0""#, r#""@org/dev":"1.2.3""#)
+                .replace("~0.1.0", "0.1.3")
+        );
+        assert_eq!(
+            first.lock,
+            lock.replace("^1.0.0", "1.2.3").replace("~0.1.0", "0.1.3")
+        );
+        let second = run(&first.manifest, &first.lock)?;
+        assert_eq!(second.pins, 0);
+        assert_eq!(second.lock, first.lock);
+        assert_eq!(second.manifest, first.manifest);
+    }
+    Ok(())
+}
+
+#[test]
+fn malformed_ambiguous_or_stale_inputs_never_yield_partial_pins() {
+    for lock in [
+        graph().replace("sha512-", "sha1-"),
+        graph().replace("0.1.3", "0.2.0"),
+        graph().replace("extra@0.1.3: {}", "extra@0.1.3: {}\n  extra@0.1.3: {}"),
+        graph().replace("extra@0.1.3: {}", "extra@0.1.4: {}"),
+        graph().replacen("(extra@0.1.3)", "", 1),
+        graph().replace(
+            "devDependencies:",
+            "devDependencies:\n      extra:\n        specifier: ~0.1.0\n        version: 0.1.3",
+        ),
+        graph().replace("packages:", "other: {}\npackages:"),
+        format!("{TOOL}{TOOL}{}", graph()),
+        format!("{TOOL}{}", graph()).replace("12.26.0", "12.26.1"),
+    ] {
+        assert!(run(MANIFEST, &lock).is_err());
+    }
+    for manifest in [
+        MANIFEST.replace("~0.1.0", "~0.1.1"),
+        MANIFEST.replace("~0.1.0", r#"\u007e0.1.0"#),
+        MANIFEST.replace("~0.1.0", "*"),
+        MANIFEST.replace(r#""fixed""#, r#""fixed":"0.9.2","fixed""#),
+        MANIFEST.replace("peerDependencies", "dependencies"),
+    ] {
+        assert!(run(&manifest, &graph()).is_err());
+    }
+}
+
+#[test]
+fn cli_rejects_extra_fields_without_disclosing_input() -> Result<(), Box<dyn std::error::Error>> {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
+        .arg("preview-pnpm-dev-pins")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let input = json!({"schema":1,"manifest":MANIFEST,"lock":graph(),"write":"private-sentinel"});
+    child
+        .stdin
+        .take()
+        .ok_or("stdin")?
+        .write_all(input.to_string().as_bytes())?;
+    let out = child.wait_with_output()?;
+    assert!(!out.status.success() && out.stdout.is_empty());
+    assert!(
+        String::from_utf8(out.stderr)?
+            .contains("invalid or unsupported pnpm development pin preview")
+    );
+    Ok(())
+}

@@ -152,3 +152,24 @@ checks the upstream strategies of 24 actual npm declarations. All 16 real
 development declarations received `pin`, including 11 in a repository
 whose root strategy is `bump`. These observations do not grant permission
 to pin an existing range, edit a lockfile or execute the original bundle.
+
+### Missing release timestamps and npm synchronization
+
+`renovo inspect-best-practices-ages --npm-checks` applies the age policy
+to a fixed development dependency (`tool` at 1.2.3 in `package.json`)
+with no release timestamp. The command without the flag retains its
+original twenty probes. The optional mode accepts the same companion
+presets as the range inspection and rejects nested rule presets.
+
+The pinned npm preset clears the wait for `pin`, `replacement`,
+`lockFileMaintenance`, `bump`, `lockfileUpdate` and `rollback`.
+A later matching package rule can restore a wait. For both public
+configurations these six checks are clear, while `pinDigest` waits
+261,000 seconds including the buffer. Major, minor and patch checks wait
+606,600 seconds for pi-speed-mode and 261,000 for eslint-plugin-with-tsc-error.
+The pinned comparison validates all ten checks for each configuration.
+
+Both policies have strict internal checks and a configured three-day
+package manager floor. Synchronization is disabled, so the synchronized
+age is null. This does not predict legacy npm command flags or authorize
+an update. The probes neither resolve releases nor start a package manager.

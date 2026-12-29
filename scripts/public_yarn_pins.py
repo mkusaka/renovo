@@ -1,4 +1,4 @@
-"""Compare a local Yarn v1 dev pin preview to the pinned upstream npm manager."""
+"""Compare a local Yarn v1 or pnpm v9 dev pin preview to the pinned upstream npm manager."""
 import argparse
 import json
 import os
@@ -20,6 +20,8 @@ import {getConfig} from './lib/config/defaults.ts';
 import {getManagerConfig, mergeChildConfig} from './lib/config/index.ts';
 import {resolveConfigPresets} from './lib/config/presets/index.ts';
 import {extractPackageJson} from './lib/modules/manager/npm/extract/common/package-file.ts';
+import {getPnpmLock} from './lib/modules/manager/npm/extract/pnpm.ts';
+import {parseAllDocuments} from 'yaml';
 import {getYarnLock} from './lib/modules/manager/npm/extract/yarn.ts';
 import {updateDependency} from './lib/modules/manager/npm/update/dependency/index.ts';
 import {normalizeDepNames} from './lib/workers/repository/extract/manager-files.ts';
@@ -28,13 +30,29 @@ import {resolveRangeStrategy} from './lib/workers/repository/process/lookup/rang
 import {resolveCurrentVersion} from './lib/workers/repository/process/lookup/current.ts';
 import npm from './lib/modules/versioning/npm/index.ts';
 GlobalConfig.set({localDir:process.env.HOME});
-const {raw, manifest} = JSON.parse(readFileSync(0,'utf8'));
+const {raw, manifest, pnpm} = JSON.parse(readFileSync(0,'utf8'));
 const {config} = await resolveConfigPresets(json5.parse(raw));
 const policy = getManagerConfig(mergeChildConfig(getConfig(),config),'npm');
-const old = await getYarnLock('original.lock');
-const next = await getYarnLock('preview.lock');
-if (!old.isYarn1 || !next.isYarn1) throw Error('Expected Yarn Classic');
-const expected = {...old.lockedVersions};
+async function read(file) {
+  if (!pnpm) {
+    const graph = await getYarnLock(file);
+    if (!graph.isYarn1) throw Error('Expected Yarn Classic');
+    return graph.lockedVersions;
+  }
+  const graph = await getPnpmLock(file);
+  if (graph.lockfileVersion !== 9) throw Error('Expected pnpm v9');
+  return graph.lockedVersionsWithPath['.'].devDependencies;
+}
+const old = await read('original.lock');
+const next = await read('preview.lock');
+const expected = {...old};
+function documents(file) {
+  return parseAllDocuments(readFileSync(process.env.HOME+'/'+file,'utf8')).map(doc=>{
+    if (doc.errors.length) throw Error('Invalid YAML');
+    return doc.toJS();
+  });
+}
+const before = pnpm && documents('original.lock');
 const packageFile = 'package.json';
 let fileContent = manifest;
 let pins = 0;
@@ -44,15 +62,21 @@ for (const dep of extractPackageJson(JSON.parse(manifest),packageFile).deps) {
   const selected = await applyPackageRules({...policy,...dep,packageFile});
   const strategy = resolveRangeStrategy(selected);
   if (strategy !== 'pin' || dep.skipReason) throw Error('Unexpected dev policy');
-  const descriptor = dep.packageName+'@'+dep.currentValue;
-  const locked = old.lockedVersions[descriptor];
+  const descriptor = pnpm ? dep.packageName : dep.packageName+'@'+dep.currentValue;
+  const locked = old[descriptor];
   if (!locked || !npm.matches(locked,dep.currentValue)) throw Error('Unresolved selector');
   const resolved = resolveCurrentVersion(dep.currentValue,locked,npm,strategy,locked,[{version:locked}]);
   const pin = npm.getPinnedValue?.(resolved) ?? resolved;
   if (pin !== locked) throw Error('Unexpected pin');
   if (npm.isSingleVersion(dep.currentValue)) continue;
-  delete expected[descriptor];
-  expected[dep.packageName+'@'+pin] = locked;
+  if (pnpm) {
+    const entry = before.at(-1).importers['.'].devDependencies[descriptor];
+    if (entry.specifier !== dep.currentValue) throw Error('Wrong specifier');
+    entry.specifier = pin;
+  } else {
+    delete expected[descriptor];
+    expected[dep.packageName+'@'+pin] = locked;
+  }
   fileContent = updateDependency({fileContent,packageFile,upgrade:{
      ...dep,updateType:'pin',isPin:true,newValue:pin,newVersion:pin
   }});
@@ -60,31 +84,37 @@ for (const dep of extractPackageJson(JSON.parse(manifest),packageFile).deps) {
   pins++;
 }
 const entries = x => JSON.stringify(Object.entries(x).sort());
-if (entries(expected) !== entries(next.lockedVersions)) throw Error('Graph mismatch');
+if (entries(expected) !== entries(next)) throw Error('Graph mismatch');
+if (pnpm && JSON.stringify(before) !== JSON.stringify(documents('preview.lock'))) {
+  throw Error('Unexpected pnpm edits');
+}
 console.log(JSON.stringify({pins,fileContent,selectors:Object.keys(expected).length}));
 """
 
 
-def compare(root, binary, corpus):
+def compare(root, binary, corpus, *, pnpm=False):
     verify(root)
     inventory = load((Path(__file__).resolve().parents[1] / "fixtures/public-corpus.json").read_bytes())
-    files = read_files(corpus / PROJECT, inventory[PROJECT]["files"])
-    manifest, lock = files["package.json"], files["yarn.lock"]
+    project = "pi-speed-mode" if pnpm else PROJECT
+    command = "preview-pnpm-dev-pins" if pnpm else "preview-yarn-dev-pins"
+    pins, selectors = (3, 5) if pnpm else (11, 239)
+    files = read_files(corpus / project, inventory[project]["files"])
+    manifest, lock = files["package.json"], files["pnpm-lock.yaml" if pnpm else "yarn.lock"]
 
     def preview(body, graph):
         data = json.dumps(dict(schema=1, manifest=body, lock=graph)).encode()
-        proc = subprocess.run([binary, "preview-yarn-dev-pins"], input=data, env={},
+        proc = subprocess.run([binary, command], input=data, env={},
                               capture_output=True, timeout=30, check=True)
         require(not proc.stderr)
         return load(proc.stdout)
 
     result = preview(manifest, lock)
-    require(result["schema"] == 1 and result["pins"] == 11)
+    require(result["schema"] == 1 and result["pins"] == pins)
     require(preview(result["manifest"], result["lock"]) == dict(result, pins=0))
     with tempfile.TemporaryDirectory() as scratch:
         for name, text in (("original.lock", lock), ("preview.lock", result["lock"])):
             (Path(scratch) / name).write_bytes(text.encode())
-        payload = json.dumps(dict(raw=files["renovate.json5"], manifest=manifest)).encode()
+        payload = json.dumps(dict(raw=files["renovate.json5"], manifest=manifest, pnpm=pnpm)).encode()
         proc = subprocess.run(
             ["node", "--permission", "--allow-fs-read=.", f"--allow-fs-read={scratch}",
              "--input-type=module", "-e", PROBE], cwd=root, input=payload,
@@ -92,7 +122,7 @@ def compare(root, binary, corpus):
             check=True, timeout=300, capture_output=True)
         reference = load(proc.stdout)
     require(reference["fileContent"] == result["manifest"])
-    require(reference["pins"] == result["pins"] and reference["selectors"] == 239)
+    require(reference["pins"] == result["pins"] and reference["selectors"] == selectors)
     return dict(revision=REVISION, pins=result["pins"], selectors=reference["selectors"],
                 manifest_match=True, repeat_pins=0)
 
@@ -102,8 +132,9 @@ if __name__ == "__main__":
     parser.add_argument("corpus", type=Path)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--binary", type=Path, required=True)
+    parser.add_argument("--pnpm", action="store_true", help="check pi-speed-mode pnpm v9 instead")
     args = parser.parse_args()
     try:
-        print(json.dumps(compare(args.root, args.binary, args.corpus), sort_keys=True))
+        print(json.dumps(compare(args.root, args.binary, args.corpus, pnpm=args.pnpm), sort_keys=True))
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
-        sys.exit("Public Yarn pin comparison failed")
+        sys.exit("Public dev pin comparison failed")

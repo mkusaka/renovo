@@ -67,8 +67,8 @@ python3 -B scripts/public_replay.py \
   [npm comparison](lockfile.md#pinned-renovate-npm-comparison).
 
 The driver copies both executables into temporary storage and checks their
-SHA-256 values before and after the run. The 25 stages include comparisons against the pinned Renovate build
-for best-practices settings, regex manager edits and Yarn dev pins, both npm
+SHA-256 values before and after the run. The 26 stages include comparisons against the pinned Renovate build
+for best-practices settings, regex manager edits, Yarn and pnpm dev pins, both npm
 catalogs, both Git object formats, offline lifecycle controls and five-run
 performance checks (65,536 KiB peak and 2,000 ms median limits). All Git
 writes stay in disposable repositories. Only stage names and status go to
@@ -133,6 +133,10 @@ Run `python3 -B scripts/public_go_sums.py "$SNAPSHOTS"` for separate checksum
 row inspection. The snapshots contain 622 rows, with 41 requirements covered
 by both package and module rows and one by a module row alone. This does not
 authenticate the archives.
+
+## Workflow input control
+
+The `mcp-shell-server` workflow contains a literal pnpm major alongside the action version. The [offline input reader](providers.md#offline-pnpm-action-inputs) adds one tool dependency and one independent synthetic update. The project now has 12 package dependencies, three action tags and one workflow tool input. Its pnpm lock evidence still concerns the 12 package dependencies only. The nine-project inventory expects 92 dependencies and 81 patches. The historical baseline above remains unchanged.
 
 ## Conditional rollback
 
@@ -327,3 +331,35 @@ selector-to-version mappings in the preview. A second preview returned
 zero pins and identical files. This compares the manifest and parsed
 lock resolutions. It does not compare Yarn-generated lock bytes or
 establish full support for the repository's best-practices policy.
+
+### pnpm v9 direct development pin preview
+
+`preview-pnpm-dev-pins` uses the same schema 1 manifest and lock string
+envelope. It accepts a single root development importer in the supported
+pnpm v9 serialization, optionally preceded by a separate pnpm tool
+document with the same exact package manager version as the manifest.
+Each declaration must match its importer specifier, stable locked version,
+direct package record with SHA-512 integrity syntax and snapshot key
+including any supported peer suffixes. The preview replaces only the
+development caret and tilde literals in package.json and the corresponding
+importer specifiers. Existing exact pins stay unchanged. The tool
+document, dependency graph and peer declarations retain their original bytes.
+
+The check covers direct bindings only. It does not validate arbitrary YAML,
+transitive dependency resolution, archive contents or workspace policy.
+A present peer suffix can list stable versions with no nested suffixes.
+Additional dependency sections in the importer, overrides, missing direct
+records and conflicting selectors block the preview. The output has no
+write authority and cannot replace a verified pnpm publication transaction.
+
+```sh
+python3 -B scripts/public_yarn_pins.py "$SNAPSHOTS" --root "$RENOVATE_ROOT" --binary target/release/renovo --pnpm
+```
+
+On the hash-checked pi-speed-mode snapshot the pinned Renovate npm manager
+selected pinning for all five direct development declarations. Two were
+already exact. The other three yielded identical manifest bytes in the
+preview and upstream editor. Renovate's pnpm reader found the same five
+resolved versions after the edit. Independent YAML parsing checked that
+only the three importer specifiers changed across both documents. A
+repeat preview produced no changes.

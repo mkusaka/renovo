@@ -366,6 +366,22 @@ fn real_mixed_batch_stays_within_two_worker_reservations() {
         tight_expected["peak_reserved_mib"] = json!(256);
         assert_eq!(serde_json::to_value(stats).unwrap(), tight_expected);
         check_worker_memory(&input, &tight_expected, 128, true);
+
+        // Preserve the same three worker slots and image policies. Only
+        // the memory budget should force serial execution and two stalls.
+        tight["capacity_mib"] = json!(128);
+        let serial = serde_json::to_vec(&tight).unwrap();
+        let mut stats = DispatchStats::default();
+        let files = artifacts_measured(&serial, &mut stats).expect("serial fixture failed");
+        assert!(
+            files == result,
+            "serial execution changed generated artifacts"
+        );
+        tight_expected["peak_reserved_mib"] = json!(128);
+        tight_expected["peak_outstanding_jobs"] = json!(1);
+        tight_expected["budget_stalls"] = json!(2);
+        assert_eq!(serde_json::to_value(stats).unwrap(), tight_expected);
+        check_worker_memory(&serial, &tight_expected, 128, true);
     }
 }
 

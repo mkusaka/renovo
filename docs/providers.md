@@ -532,6 +532,23 @@ The [tests](../tests/actions_manifest.rs) cover grouped edits, scripts, nested i
 
 Run `python3 -B scripts/actions_manifest_oracle.py REFERENCE --binary BINARY` with the prepared pinned reference. Four synthetic cases compare extracted identities and exact replacement bytes against the upstream extractor and templates. One updates a reusable workflow alongside two annotated SHA references to subpaths of the same repository. The digest pair models the public CodeQL history. Both pins must stay byte-identical during the tag edit. All four cases re-extract and replan without contacting registries.
 
+## Offline pnpm action inputs
+
+A direct `pnpm/action-setup` workflow step can have two dependencies. Its action tag uses `github-tags:pnpm/action-setup`. The literal `with.version` that follows uses `npm:pnpm`. Both belong to `github-actions`. Recognized numeric tags and lowercase full commit IDs identify this action. A SHA stays untouched. The scanner requires a block-style step with two additional spaces for the input keys. It accepts decimal majors, quoted major.minor labels and numeric triples. Unquoted two-part values can lose trailing digits in YAML and are excluded. It skips expressions, ranges, other repositories, subpaths and composite manifest inputs.
+
+Supply stable three-component releases for the tool. A full release such as `10.2.7` advances `9` to `10` and `'9.1'` to `'10.2'`. A release already on the selected line cannot trigger a no-op update. The [pinned replay](../scripts/actions_pnpm_oracle.py) compares the upstream extractor and npm replace strategy on synthetic inputs. The generic workflow editor preserves the original quotes and comments.
+
+The [grant tests](../tests/actions_pnpm.rs) keep the `github-actions` and `npm` lookup combination denied, even for public reads. This feature consumes only operator-supplied offline catalogs. To update the action tag without a tool catalog, disable that input explicitly. Unresolved enabled inputs retain the general incomplete-lookup hold.
+
+```json
+{
+  "packageRules": [
+    {"matchManagers": ["github-actions"], "matchDatasources": ["github-tags"], "versioning": "loose"},
+    {"matchManagers": ["github-actions"], "matchDatasources": ["npm"], "enabled": false}
+  ]
+}
+```
+
 ## Job containers and service images
 
 Both `container: node:16-bullseye` and a nested container `image` are eligible. A service accepts an `image` mapping or a direct scalar such as `db: postgres:10`. The shorthand requires a plain ASCII service ID starting with a letter or underscore. The Docker catalog key comes from the image, independent of the service ID. The [service tests](../tests/actions_services.rs) exercise mixed shorthand and mapping references, repeated images across jobs and steps, rejected partial updates, and denied cross-manager grants. Duplicate plain service IDs within a job and conflicting eligible versions of one image reject the workflow. Block scalars cannot supply nested image properties.

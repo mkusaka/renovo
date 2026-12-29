@@ -217,21 +217,15 @@ def activate(archives, revision, directory, expected, approved, *, policy=None, 
                               timeout=15).stdout.strip()
     require(git("rev-parse", "HEAD") == revision.encode())
     require(not git("status", "--porcelain", "--untracked-files=all"))
-    report, binaries = check_pair(archives, revision)
-    require(report["sha256"][arch] == approved)
-    with (archives / ("renovo-linux-" + arch) / "renovo.tar.gz").open("rb") as source:
-        info = os.fstat(source.fileno())
-        require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= 64 << 20)
-        data = source.read(info.st_size + 1)
-        require(len(data) == info.st_size)
-    require(len(data) <= 64 << 20 and hashlib.sha256(data).hexdigest() == approved)
-    with gzip.GzipFile(fileobj=io.BytesIO(data), mode="rb") as gz, \
-            tarfile.open(fileobj=gz, mode="r|") as archive:
-        entry = archive.next()
-        require(entry and entry.name == "renovo" and entry.isreg())
-        with archive.extractfile(entry) as stream:
-            return switch_stream(directory, expected, stream, entry.size, binaries[arch],
-                                 policy=policy, shadow=shadow)
+    with check_pair(archives, revision) as (report, binaries, copies):
+        require(report["sha256"][arch] == approved)
+        with copies[arch].open("rb") as source, gzip.GzipFile(fileobj=source, mode="rb") as gz, \
+                tarfile.open(fileobj=gz, mode="r|") as archive:
+            entry = archive.next()
+            require(entry and entry.name == "renovo" and entry.isreg())
+            with archive.extractfile(entry) as stream:
+                return switch_stream(directory, expected, stream, entry.size, binaries[arch],
+                                     policy=policy, shadow=shadow)
 
 
 if __name__ == "__main__":

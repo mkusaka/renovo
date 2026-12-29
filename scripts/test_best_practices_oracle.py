@@ -1,7 +1,7 @@
 """Reject drift in scalar types, inherited effects and age calculations."""
 import unittest
 
-from best_practices_oracle import ESLINT, PI, check_effects, check_ranges, equal, group_decisions
+from best_practices_oracle import ESLINT, PI, check_effects, check_npm_checks, check_ranges, equal, group_decisions
 
 
 class BestPractices(unittest.TestCase):
@@ -23,6 +23,29 @@ class BestPractices(unittest.TestCase):
         for actual in (0, 0.0, None, [], "false"):
             with self.subTest(actual=actual), self.assertRaises(ValueError):
                 equal({"supported": actual}, {"supported": False})
+
+    def test_missing_timestamp_policy_and_manager_sync(self):
+        checks = [
+            dict(update_type=kind, effective_seconds=261000 if i < 4 else 0,
+                 missing_timestamp_pending=i < 4, internal_checks_filter="strict",
+                 package_manager_floor_seconds=259200, package_manager_sync=False,
+                 synchronized_age_seconds=None)
+            for i, kind in enumerate(("major", "minor", "patch", "pinDigest", "pin", "replacement",
+                                      "lockFileMaintenance", "bump", "lockfileUpdate", "rollback"))
+        ]
+        check_npm_checks(ESLINT, checks)
+        for i, key, value in (
+            (3, "update_type", "pin"), (4, "effective_seconds", 261000),
+            (0, "missing_timestamp_pending", 1), (1, "synchronized_age_seconds", 0),
+            (2, "internal_checks_filter", "none"), (8, "package_manager_sync", True),
+            (9, "package_manager_floor_seconds", 261000),
+        ):
+            changed = checks.copy()
+            changed[i] = {**changed[i], key: value}
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                check_npm_checks(ESLINT, changed)
+        with self.assertRaises(ValueError):
+            check_npm_checks(PI, checks)
 
     def test_range_probe_identity_and_real_declaration_drift(self):
         def row(section):

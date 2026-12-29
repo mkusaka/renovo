@@ -26,6 +26,9 @@ def probes(deps):
     for dep in deps:
         current = dep["current"]
         key = dep["datasource"] + ":" + dep["name"]
+        if key == "npm:pnpm" and dep["manager"] == "github-actions" and current.isdecimal():
+            releases.setdefault(key, []).extend([current + ".0.0", f"{int(current)+1}.0.0"])
+            continue
         releases.setdefault(key, []).append(re.sub(r"^(?:~> *|[~^])", "", current))
         short = re.fullmatch(r"v([0-9]+)", current)
         if short and dep["manager"] == "github-actions":

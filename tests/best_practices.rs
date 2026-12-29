@@ -3,12 +3,16 @@ use std::io::{Seek, Write};
 use std::process::{Command, Output};
 
 fn invoke(command: &str, data: &[u8]) -> Output {
+    invoke_args(&[command], data)
+}
+
+fn invoke_args(args: &[&str], data: &[u8]) -> Output {
     let mut input = tempfile::tempfile().unwrap();
     input.write_all(data).unwrap();
     input.rewind().unwrap();
     Command::new(env!("CARGO_BIN_EXE_renovo"))
         .env_clear()
-        .arg(command)
+        .args(args)
         .stdin(input)
         .output()
         .unwrap()
@@ -207,5 +211,75 @@ fn npm_range_inspection_rejects_unavailable_context_and_unmodeled_presets() {
             result.stderr,
             b"renovo: invalid or unsupported best practices configuration\n"
         );
+    }
+}
+
+#[test]
+fn npm_checks_keep_pin_and_pin_digest_distinct_and_apply_explicit_overrides() {
+    let args = ["inspect-best-practices-ages", "--npm-checks"];
+    let policy = br#"{
+        extends:['config:best-practices'],minimumReleaseAge:'7 days',
+        packageRules:[
+            {matchUpdateTypes:['pin'],minimumReleaseAge:'1 hour'},
+            {matchUpdateTypes:['patch'],minimumReleaseAge:null},
+            {matchDepTypes:['dependencies'],minimumReleaseAge:'2 days'}
+        ]
+    }"#;
+    let output = invoke_args(&args, policy);
+    assert!(output.status.success() && output.stderr.is_empty());
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let expected: Vec<_> = [
+        ("major", 261000),
+        ("minor", 261000),
+        ("patch", 0),
+        ("pinDigest", 261000),
+        ("pin", 5400),
+        ("replacement", 0),
+        ("lockFileMaintenance", 0),
+        ("bump", 0),
+        ("lockfileUpdate", 0),
+        ("rollback", 0),
+    ]
+    .into_iter()
+    .map(|(kind, age)| {
+        json!({
+            "update_type":kind,"effective_seconds":age,"missing_timestamp_pending":age>0,
+            "internal_checks_filter":"strict","package_manager_floor_seconds":259200,
+            "package_manager_sync":false,"synchronized_age_seconds":null
+        })
+    })
+    .collect();
+    assert_eq!(
+        report,
+        json!({"schema":1,"full_config_supported":false,"decisions":expected})
+    );
+}
+
+#[test]
+fn npm_checks_reject_unsupported_age_context_or_manager_settings() {
+    let args = ["inspect-best-practices-ages", "--npm-checks"];
+    for setting in [
+        "minimumReleaseAgePackageManagerSync:true",
+        "minimumReleaseAgePackageManager:'2 days'",
+        "minimumReleaseAgeBehaviour:'timestamp-optional'",
+        "internalChecksFilter:'none'",
+        "minor:{minimumReleaseAge:'2 days'}",
+        "packageRules:[{extends:['group:allNonMajor']}]",
+        "packageRules:[{matchSourceUrls:['synthetic-private'],minimumReleaseAge:'1 day'}]",
+    ] {
+        let policy = format!("{{extends:['config:best-practices'],{setting}}}");
+        let output = invoke_args(&args, policy.as_bytes());
+        assert!(!output.status.success() && output.stdout.is_empty());
+        assert_eq!(
+            output.stderr,
+            b"renovo: invalid or unsupported best practices configuration\n"
+        );
+    }
+    for invalid in [
+        &[args[0], args[1], "extra"][..],
+        &["inspect-best-practices", "--npm-checks"],
+    ] {
+        let output = invoke_args(invalid, b"{extends:['config:best-practices']}");
+        assert!(!output.status.success() && output.stdout.is_empty());
     }
 }
