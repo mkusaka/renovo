@@ -1,5 +1,6 @@
 """Compare a local Yarn v1 or pnpm v9 dev pin preview to the pinned upstream npm manager."""
 import argparse
+import base64
 import json
 import os
 from pathlib import Path
@@ -88,8 +89,47 @@ if (entries(expected) !== entries(next)) throw Error('Graph mismatch');
 if (pnpm && JSON.stringify(before) !== JSON.stringify(documents('preview.lock'))) {
   throw Error('Unexpected pnpm edits');
 }
+if (!pnpm) {
+  for (const mode of ['shared','reuse','both']) {
+    const prev = await read(mode+'.before');
+    const after = await read(mode+'.after');
+    const expected = {...prev,'dev@1.2.3':'1.2.3'};
+    if (mode === 'reuse') delete expected['dev@^1.0.0'];
+    if (prev['dev@^1.0.0'] !== '1.2.3' || entries(expected) !== entries(after)) {
+      throw Error('Synthetic Yarn sharing mismatch');
+    }
+  }
+}
 console.log(JSON.stringify({pins,fileContent,selectors:Object.keys(expected).length}));
 """
+
+
+def shared_cases(preview, scratch):
+    """Synthetic production siblings reference a development selector, its pin or both."""
+    digest = base64.b64encode(bytes(64)).decode()
+
+    def record(name, selectors, edge=None):
+        header = ", ".join(f"{name}@{spec}" for spec in selectors)
+        locator = f"https://registry.yarnpkg.com/{name}/-/{name}-1.2.3.tgz#{'ab' * 20}"
+        deps = f'  dependencies:\n    dev "{edge}"\n' if edge else ""
+        return (f'{header}:\n  version "1.2.3"\n  resolved "{locator}"\n'
+                f'  integrity sha512-{digest}\n{deps}')
+
+    for mode in ("shared", "reuse", "both"):
+        prod = {"prod": "^1.0.0"}
+        runtime = record("prod", ["^1.0.0"], "1.2.3" if mode == "reuse" else "^1.0.0")
+        if mode == "both":
+            prod["other"] = "^1.0.0"
+            runtime += "\n" + record("other", ["^1.0.0"], "1.2.3")
+        prefix = "# Synthetic\n# yarn lockfile v1\n\n" + runtime + "\n"
+        manifest = json.dumps(dict(dependencies=prod, devDependencies={"dev": "^1.0.0"}))
+        lock = prefix + record("dev", ["^1.0.0"] if mode == "shared" else ["1.2.3", "^1.0.0"])
+        result = preview(manifest, lock)
+        require(result["pins"] == 1 and result["lock"].startswith(prefix))
+        require(load(result["manifest"]) == dict(dependencies=prod, devDependencies={"dev": "1.2.3"}))
+        require(preview(result["manifest"], result["lock"]) == dict(result, pins=0))
+        (Path(scratch) / (mode + ".before")).write_bytes(lock.encode())
+        (Path(scratch) / (mode + ".after")).write_bytes(result["lock"].encode())
 
 
 def compare(root, binary, corpus, *, pnpm=False, mixed=False):
@@ -126,6 +166,8 @@ def compare(root, binary, corpus, *, pnpm=False, mixed=False):
         require(marker in lock and result["lock"].split(marker)[0] == lock.split(marker)[0])
         require(result["lock"].split("\npackages:")[1:] == lock.split("\npackages:")[1:])
     with tempfile.TemporaryDirectory() as scratch:
+        if not pnpm:
+            shared_cases(preview, scratch)
         for name, text in (("original.lock", lock), ("preview.lock", result["lock"])):
             (Path(scratch) / name).write_bytes(text.encode())
         payload = json.dumps(dict(raw=raw, manifest=manifest, pnpm=pnpm)).encode()
@@ -138,7 +180,7 @@ def compare(root, binary, corpus, *, pnpm=False, mixed=False):
     require(reference["fileContent"] == result["manifest"])
     require(reference["pins"] == result["pins"] and reference["selectors"] == selectors)
     return dict(revision=REVISION, pins=result["pins"], selectors=reference["selectors"],
-                manifest_match=True, repeat_pins=0)
+                manifest_match=True, repeat_pins=0, synthetic_sharing_cases=0 if pnpm else 3)
 
 
 if __name__ == "__main__":

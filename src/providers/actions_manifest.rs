@@ -1,5 +1,7 @@
 //! Block-style action manifests. A manifest is never a workflow for digest approvals.
-use super::{WorkflowLiteral, action_pin, action_reference, actions_docker, text::scalar};
+use super::{
+    ActionRef, WorkflowLiteral, action_pin, action_reference, actions_docker, text::scalar,
+};
 use std::ops::Range;
 
 pub(super) fn matches(file: &str) -> bool {
@@ -13,7 +15,7 @@ pub(super) fn matches(file: &str) -> bool {
 
 pub(super) fn scan(
     content: &str,
-    record: &mut impl FnMut(&'static str, &str, &str, Range<usize>) -> Result<(), String>,
+    record: &mut impl FnMut(ActionRef<'_>, &str, Range<usize>) -> Result<(), String>,
 ) -> Result<(), String> {
     let mut runs = false;
     let mut seen_runs = false;
@@ -100,7 +102,7 @@ pub(super) fn scan(
         (Some("composite"), Some(start), None) => scan_steps(&content[start..end], start, record)?,
         (Some("docker"), None, Some((raw, base))) => {
             if let Some((name, tag, span)) = actions_docker::literal("image:", raw, base) {
-                record("docker", name, tag, span)?;
+                record(ActionRef::image(name, "docker"), tag, span)?;
             }
         }
         (Some("docker" | "composite"), _, _) => return Err("inconsistent action runtime".into()),
@@ -112,7 +114,7 @@ pub(super) fn scan(
 fn scan_steps(
     content: &str,
     mut offset: usize,
-    record: &mut impl FnMut(&'static str, &str, &str, Range<usize>) -> Result<(), String>,
+    record: &mut impl FnMut(ActionRef<'_>, &str, Range<usize>) -> Result<(), String>,
 ) -> Result<(), String> {
     let mut in_step = false;
     let mut uses = false;
@@ -152,7 +154,7 @@ fn scan_steps(
                 }
                 uses = true;
                 if let Some((name, tag, span)) = actions_docker::literal("uses:", value, base) {
-                    record("docker", name, tag, span)?;
+                    record(ActionRef::image(name, "docker"), tag, span)?;
                 } else if let Some((
                     WorkflowLiteral::Action {
                         repository,
@@ -164,7 +166,7 @@ fn scan_steps(
                     && action_pin(tag)
                     && reference.split('/').all(|p| !matches!(p, "" | "." | ".."))
                 {
-                    record("github-tags", repository, tag, span)?;
+                    record(ActionRef::tag(repository, reference), tag, span)?;
                 }
             }
             _ => {}

@@ -2,9 +2,12 @@
 //! records. The resolved versions, provenance and record bodies never change.
 pub use super::super::graph::Preview;
 use super::super::graph::rewrite;
-use super::{descriptor, quoted, verify, version};
+use super::{descriptor, package, quoted, verify, version};
 use serde::Deserialize;
-use std::{collections::BTreeMap, io::Read};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::Read,
+};
 
 const BAD: &str = "invalid or unsupported Yarn development pin preview";
 
@@ -15,7 +18,7 @@ struct Manifest<'a> {
 }
 
 fn project(manifest: &str, lock: &str) -> Option<Preview> {
-    let before = verify(manifest, lock).ok()?;
+    let mut expected = verify(manifest, lock).ok()?;
     let Manifest { dev } = serde_json::from_str(manifest).ok()?;
     let mut pending = BTreeMap::new();
     for (name, spec) in dev {
@@ -25,6 +28,16 @@ fn project(manifest: &str, lock: &str) -> Option<Preview> {
         }
     }
     let pins = pending.len();
+    // Every dependency edge in a verified v1 graph is reachable. Its
+    // selector must survive even if a direct development root is pinned.
+    let mut shared = BTreeSet::new();
+    for edge in lock.lines().filter_map(|line| line.strip_prefix("    ")) {
+        let (name, value) = edge.split_once(' ')?;
+        let name = package(name)?;
+        if pending.get(name) == Some(&quoted(value)?) {
+            shared.insert(name);
+        }
+    }
     let mut manifests = Vec::with_capacity(pins);
     let mut headers = Vec::with_capacity(pins);
     let mut lines = lock.lines().peekable();
@@ -32,26 +45,71 @@ fn project(manifest: &str, lock: &str) -> Option<Preview> {
         if line.is_empty() || line.starts_with([' ', '#']) {
             continue;
         }
+        let header = line.strip_suffix(':')?;
+        let (name, _) = descriptor(header.split(", ").next()?)?;
+        let Some(&old) = pending.get(name) else {
+            continue;
+        };
         let resolved = quoted(lines.peek()?.strip_prefix("  version ")?)?;
-        for item in line.strip_suffix(':')?.split(", ") {
-            let (name, spec) = descriptor(item)?;
-            if let Some(&old) = pending.get(name)
-                && old == spec
-            {
-                pending.remove(name);
-                manifests.push((old, resolved));
-                headers.push((spec, resolved));
+        let mut exact = false;
+        let mut target = None;
+        for item in header.split(", ") {
+            let (_, spec) = descriptor(item)?;
+            exact |= spec == resolved;
+            if old == spec {
+                target = Some((item, spec));
             }
         }
+        let Some((target, spec)) = target else {
+            continue;
+        };
+        pending.remove(name);
+        manifests.push((old, resolved));
+        let retain = shared.contains(name);
+        if retain && exact {
+            continue;
+        }
+        if !retain && !exact {
+            headers.push((spec, resolved.to_owned()));
+            continue;
+        }
+        // Only the target descriptor changes. Existing exact selectors
+        // can be reused because verification enforces a single record per
+        // (name, version), even when multiple versions of a name exist.
+        let mut items: Vec<_> = header
+            .split(", ")
+            .filter(|item| retain || *item != target)
+            .collect();
+        let pinned;
+        if !exact {
+            let quote = if name.starts_with('@') { "\"" } else { "" };
+            pinned = format!("{quote}{name}@{resolved}{quote}");
+            let index = items
+                .iter()
+                .position(|item| *item > pinned.as_str())
+                .unwrap_or(items.len());
+            items.insert(index, &pinned);
+        }
+        if retain {
+            expected.selectors += 1;
+        }
+        if exact {
+            expected.selectors = expected.selectors.checked_sub(1)?;
+        }
+        headers.push((header, items.join(", ")));
     }
     if !pending.is_empty() {
         return None;
     }
     let manifest = rewrite(manifest, manifests)?;
-    let lock = rewrite(lock, headers)?;
-    // An exact selector already in use would collide. An incoming edge
-    // that still needs the old range would lose its target. Reject both.
-    if verify(&manifest, &lock).ok()? != before {
+    let lock = rewrite(
+        lock,
+        headers
+            .iter()
+            .map(|(old, new)| (*old, new.as_str()))
+            .collect(),
+    )?;
+    if verify(&manifest, &lock).ok()? != expected {
         return None;
     }
     Some(Preview {

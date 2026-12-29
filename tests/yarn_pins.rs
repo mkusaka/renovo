@@ -70,17 +70,44 @@ fn direct_dev_selectors_only_are_rekeyed() -> Result<(), &'static str> {
 }
 
 #[test]
-fn sharing_an_old_selector_or_colliding_with_an_exact_one_is_held() {
+fn incoming_selectors_are_retained_and_exact_selectors_reused() -> Result<(), &'static str> {
     let shared = graph()
         .replace(r#""@org/dev@*", "#, "")
         .replace(r#""@org/dev" "*""#, r#""@org/dev" "^1.0.0""#);
     let collision = graph()
         .replace("@org/dev@*", "@org/dev@1.2.3")
         .replace(r#""@org/dev" "*""#, r#""@org/dev" "1.2.3""#);
-    for text in [shared, collision] {
-        assert!(verify(MANIFEST, &text).is_ok());
-        assert!(run(MANIFEST, &text).is_err());
+    let both = collision.replace(
+        "    \"@org/dev\" \"1.2.3\"",
+        "    \"@org/dev\" \"1.2.3\"\n    extra \"~0.1.0\"",
+    );
+    let both = both.replace("extra@~0.1.0:", "extra@0.1.3, extra@~0.1.0:");
+    let both = format!("{both}  dependencies:\n    extra \"0.1.3\"\n");
+    for (text, expected) in [
+        (shared, r#""@org/dev@1.2.3", "@org/dev@^1.0.0":"#),
+        (collision, r#""@org/dev@1.2.3":"#),
+        (both, r#""@org/dev@1.2.3":"#),
+    ] {
+        let before = verify(MANIFEST, &text)?;
+        let view = run(MANIFEST, &text)?;
+        assert_eq!(view.pins, 2);
+        assert!(view.lock.lines().any(|line| line == expected));
+        assert_eq!(
+            view.lock.contains("extra@0.1.3, extra@~0.1.0:"),
+            text.contains("extra@0.1.3, extra@~0.1.0:")
+        );
+        let after = verify(&view.manifest, &view.lock)?;
+        assert_eq!(before.edges, after.edges);
+        assert_eq!(before.records, after.records);
+        let again = run(&view.manifest, &view.lock)?;
+        assert_eq!(again.pins, 0);
+        assert_eq!(again.lock, view.lock);
     }
+    Ok(())
+}
+
+#[test]
+fn rejects_invalid_ranges_and_inconsistent_graphs() {
     assert!(
         run(
             &MANIFEST.replace("~0.1.0", "0"),

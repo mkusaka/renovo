@@ -570,6 +570,17 @@ pub(super) fn precommit(file: &str, content: &str) -> Vec<Hit> {
 /// Match direct image values only at recognized manifest locations. Exclude
 /// script bodies, environment mappings, tag interpolation and digest aliases.
 pub(super) fn images(file: &str, content: &str, manager: &str) -> Vec<Hit> {
+    map_images(file, content, manager, |hit, _| hit)
+}
+
+// Preserve container and service ancestry while it is still on the parser
+// stack. Other managers retain their ordinary untyped image representation.
+pub(super) fn map_images<T>(
+    file: &str,
+    content: &str,
+    manager: &str,
+    map: impl Fn(Hit, &'static str) -> T,
+) -> Vec<T> {
     let mut hits = Vec::new();
     let mut stack = Vec::<(usize, &str)>::new();
     let mut offset = 0;
@@ -790,12 +801,25 @@ pub(super) fn images(file: &str, content: &str, manager: &str) -> Vec<Hit> {
             && super::image_pin(&caps[2])
         {
             let end = end - trim;
-            hits.push(hit(
-                file,
-                content,
-                (manager, "docker"),
-                &caps[1],
-                end - caps[2].len()..end,
+            let kind = if manager != "github-actions" {
+                "docker"
+            } else if matches!(
+                stack.as_slice(),
+                [(0, "jobs"), (_, _), (_, "services"), (_, _)]
+            ) {
+                "service"
+            } else {
+                "container"
+            };
+            hits.push(map(
+                hit(
+                    file,
+                    content,
+                    (manager, "docker"),
+                    &caps[1],
+                    end - caps[2].len()..end,
+                ),
+                kind,
             ));
         }
         stack.push((

@@ -728,3 +728,10 @@ The hosted mixed batch recorded largest single-worker peaks of 37,109,760
 bytes at 512 MiB per worker and 36,675,584 bytes at 128 MiB per worker.
 Both allowed two simultaneous reservations. These are individual cgroup
 measurements for the fixture, not total memory use across all processes.
+
+The local replay on a2fcd31 passed all 25 stages. After adding the pnpm
+pin comparison the next local build passed 26 stages, including both Git
+object formats. The verified mixed pnpm preview additionally reproduced
+seven development pins under a synthetic rule and left all five runtime
+ranges unchanged. These local exercises do not publish any changes to
+the sampled projects.

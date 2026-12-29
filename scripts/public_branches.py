@@ -50,7 +50,7 @@ def trial(binary, files, object_format="sha1"):
         snapshot["releases"] = probes(command("extract"))
         plan = command("plan")
         require(not plan["warnings"])
-        for group in plan["groups"]:
+        for position, group in enumerate(plan["groups"]):
             name = group["name"]
             patch = command("patch", name)
             first = command("branch", name, base)
@@ -68,6 +68,22 @@ def trial(binary, files, object_format="sha1"):
                 require(run("git", "show", tip + ":" + file) == value.encode())
             run("git", "update-ref", "-d", ref, base, success=False)
             require(git("rev-parse", ref) == tip)
+            if position == 0:
+                # An independent writer advances the ref to the same tree
+                # with a different parent. Neither retry nor stale rollback
+                # may take ownership of the writer's commit.
+                advanced = git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                               "commit-tree", tree, "-p", tip, "-m", "Independent update")
+                git("update-ref", ref, advanced, tip)
+                retry = subprocess.run((binary, "branch", name, base), cwd=root, env=env,
+                                       input=json.dumps(snapshot).encode(), capture_output=True, timeout=25)
+                require(retry.returncode == 1 and not retry.stdout and
+                        retry.stderr == b"renovo: branch diverged\n")
+                require(git("rev-parse", ref) == advanced)
+                run("git", "update-ref", "-d", ref, tip, success=False)
+                require(git("rev-parse", ref) == advanced)
+                # The fixture writer restores its own update conditionally.
+                git("update-ref", ref, tip, advanced)
             git("update-ref", "-d", ref, tip)
         require(not git("remote") and git("branch", "--format=%(refname)") == "refs/heads/main")
         require(git("rev-parse", "HEAD") == base and index == (root / ".git/index").read_bytes())

@@ -1,22 +1,22 @@
 //! Resolve matchDepTypes from the exact same literal spans used for edits.
 //! One collapsed dependency may represent more than one occurrence.
-use super::{actions, actions_manifest, workflow};
+use super::{actions_manifest, walk_actions, workflow};
 use crate::Dependency;
 use std::collections::{BTreeMap, btree_map::Entry};
 
 #[derive(Default)]
-pub(crate) struct Index<'a>(BTreeMap<&'a str, Vec<Occurrence>>);
+pub(crate) struct Index<'a>(BTreeMap<&'a str, Vec<Occurrence<'a>>>);
 
-struct Occurrence {
-    source: String,
+struct Occurrence<'a> {
+    source: &'static str,
     name: String,
-    current: String,
+    current: &'a str,
     kind: &'static str,
 }
 
-impl Occurrence {
+impl Occurrence<'_> {
     fn key(&self) -> (&str, &str, &str) {
-        (&self.source, &self.name, &self.current)
+        (self.source, &self.name, self.current)
     }
 }
 
@@ -24,7 +24,7 @@ impl<'a> Index<'a> {
     pub(crate) fn lookup(
         &mut self,
         dep: &'a Dependency,
-        files: Option<&BTreeMap<String, String>>,
+        files: Option<&'a BTreeMap<String, String>>,
     ) -> Result<&'static str, String> {
         let index = match self.0.entry(&dep.file) {
             Entry::Occupied(found) => found.into_mut(),
@@ -52,51 +52,26 @@ impl<'a> Index<'a> {
     }
 }
 
-fn scan(file: &str, content: &str) -> Result<Vec<Occurrence>, String> {
+fn scan<'a>(file: &str, content: &'a str) -> Result<Vec<Occurrence<'a>>, String> {
     if !(workflow(file) || actions_manifest::matches(file)) {
         return Err("invalid action dependency type scope".into());
     }
     let mut items = Vec::new();
-    actions(file, content, |source, name, current, span| {
-        let kind = match (source, name) {
-            ("github-tags", _) => {
-                // The validated tag span immediately follows the literal '@'.
-                // A nested step path is not itself a reusable workflow.
-                let reference = content[..span.start]
-                    .strip_suffix('@')
-                    .and_then(|s| s.rsplit([' ', '\'', '"']).next())
-                    .unwrap_or_default();
-                let path = reference
-                    .strip_prefix(name)
-                    .and_then(|s| s.strip_prefix("/.github/workflows/"));
-                if path.is_some_and(|s| {
-                    !s.contains('/')
-                        && [".yml", ".yaml"]
-                            .iter()
-                            .any(|ext| s.len() > ext.len() && s.ends_with(ext))
-                }) {
-                    "workflow"
-                } else {
-                    "action"
-                }
-            }
-            ("github-runners", _) => "github-runner",
-            ("npm", "pnpm")
-            | (
-                "github-releases",
-                "actions/node-versions" | "actions/go-versions" | "actions/python-versions",
-            ) => "uses-with",
-            // A Docker identity alone cannot distinguish a job container,
-            // service, Docker action or docker:// step.
-            _ => return,
-        };
+    walk_actions(file, content, |binding, _, span| {
         items.push(Occurrence {
-            source: source.into(),
-            name: name.into(),
-            current: current.into(),
-            kind,
+            source: binding.source,
+            name: binding.name.into(),
+            current: &content[span],
+            kind: binding.kind,
         });
+        Ok(())
     })?;
     items.sort_unstable_by(|a, b| a.key().cmp(&b.key()));
+    if items.windows(2).any(|pair| {
+        let [a, b] = pair else { return false };
+        a.source == b.source && a.name == b.name && a.current != b.current
+    }) {
+        return Err("mixed workflow versions for one dependency".into());
+    }
     Ok(items)
 }

@@ -544,9 +544,19 @@ The [runtime reader](../src/providers/actions_inputs.rs) connects these exact wo
 
 The same block structure and numeric input restrictions as the pnpm reader apply. A setup action may use a numeric tag or a full lowercase commit ID. A runtime release must be a decimal triple, optionally followed by a dash and a decimal build number. An approved `1.24.3-7` release changes `go-version: '1.23'` to `go-version: '1.24'`. Build numbers are omitted from the manifest. Minimum release age uses the exact original tag as its timestamp key. Two releases on the same requested line cannot cause a partial line to expand into a full version.
 
-Supply preapproved release catalogs, including any required Node.js LTS filtering. No date-driven LTS selection, code names, version files, matrices, multiline lists or range expressions are supported. Matching uses the complete catalog package name such as `actions/node-versions`. Live lookup grants for these manager and datasource pairs remain denied. To update only action tags without a runtime catalog, use a disabling rule with `matchManagers: ["github-actions"]`, `matchDatasources: ["github-releases"]` and `enabled: false`.
+Supply preapproved release catalogs. Code names, version files, matrices, multiline lists and range expressions are outside this reader. Matching uses the complete catalog package name such as `actions/node-versions`. Live lookup grants for these manager and datasource pairs remain denied. To update only action tags without a runtime catalog, use a disabling rule with `matchManagers: ["github-actions"]`, `matchDatasources: ["github-releases"]` and `enabled: false`.
 
 The [runtime tests](../tests/actions_runtime.rs) use synthetic releases against the repository's pinned reference workflow and confirm that only the numeric input changes. The [pinned comparison](../scripts/actions_runtime_oracle.py) checks extraction, build suffix removal and the upstream Node or npm replace strategy for six synthetic cases, with byte-exact edits and idempotent replans for the four advancing inputs.
+
+### Node.js LTS selection with a supplied clock
+
+For `github-releases:actions/node-versions`, a trusted snapshot `time.now` enables the pinned Node.js schedule when the effective `ignoreUnstable` policy is true (the default). A different major becomes eligible strictly after its scheduled LTS start at 00:00 UTC. At Unix second `1761609600`, Node 24 remains ineligible. At `1761609601`, a supplied Node 24 release can advance a Node 22 input. A trailing numeric build suffix is removed before comparison. The scheduler's configured display timezone has no effect on this UTC boundary.
+
+The [bounded schedule](../src/providers/actions_inputs.rs) includes the 13 LTS starts from the pinned upstream data through major 27. Unknown majors and lines with no LTS date are ineligible for a cross-major change. A current non-LTS or unknown major can still receive updates within that line. The calculation does not infer end-of-life or a specific release's support status. Pre-filter the catalog for any stricter support requirements.
+
+When `time.now` is absent the planner has no wall clock. It trusts the supplied catalog as already filtered. Explicit `ignoreUnstable: false` permits cross-major changes without the LTS check. Both cases retain the numeric runtime tag grammar and release-age checks. The action's Git tag, other setup actions and unrelated Node.js managers are unaffected.
+
+The [schedule comparison](../scripts/actions_lts_oracle.py) checks the imported JSON against the verified pinned archive, freezes the upstream clock and compares Renovate's `filterVersions` with CLI planning. The 56 controls cover one second before, exactly at and one second after every LTS start, all non-LTS majors from 4 through 27, unknown lines and policy overrides. Re-run the comparison when refreshing the reference or changing the [runtime policy tests](../tests/actions_lts.rs).
 
 ## Offline pnpm action inputs
 

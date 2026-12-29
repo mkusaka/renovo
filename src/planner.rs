@@ -977,6 +977,13 @@ pub fn plan_prepared(
             {
                 continue;
             }
+            if policy.ignore_unstable
+                && let Some(tool) = action_tool
+                && let Some(clock) = time
+                && !tool.allows_major(current.major, next.major, clock.now)
+            {
+                continue;
+            }
             if policy.age.0 > 0 {
                 let ctx = time.ok_or("missing time context")?;
                 let Some(published) = ctx.published.get(&lookup).and_then(|all| all.get(raw))

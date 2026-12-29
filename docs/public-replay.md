@@ -305,17 +305,19 @@ ranges. The command does not evaluate repository policy. It verifies the
 whole supported Yarn v1 graph, selects each direct development dependency
 with a stable three-component caret or tilde range, and pins it to the
 version already in its matching lock record. Exact declarations remain
-unchanged. Every matching lock selector is rekeyed to the same exact
-version, preserving all other bytes, including integrity values, outgoing
-edges and other descriptors on the same record. The result must pass
-the graph checks again with unchanged counts. No archive is fetched or
-authenticated. The result confers no permission to publish.
+unchanged. A matching lock record keeps its range selector when a
+reachable dependency still uses that range. The preview reuses an
+existing exact selector on the same record or adds it when missing.
+Otherwise unused old selectors are removed. Record bodies, including
+integrity values and outgoing edges, retain their original bytes.
+The result must pass the graph checks again with unchanged counts
+except for the expected additions or removals of selectors. No archive
+is fetched or authenticated. The result confers no permission to publish.
 
-Unverifiable graphs, unsupported development ranges, escaped development
-literals, collisions with existing exact selectors and incoming edges that
-still require an old descriptor fail the preview. No partial result is
-returned. This path does not change ordinary range handling or support
-pnpm lockfiles.
+Unverifiable graphs, duplicate root declarations across sections,
+unsupported development ranges and escaped development literals fail
+the preview. No partial result is returned. This path does not change
+ordinary range handling.
 
 Run the public differential check from the repository root.
 
@@ -331,6 +333,12 @@ selector-to-version mappings in the preview. A second preview returned
 zero pins and identical files. This compares the manifest and parsed
 lock resolutions. It does not compare Yarn-generated lock bytes or
 establish full support for the repository's best-practices policy.
+
+Three separate synthetic Yarn graphs exercise production dependency edges
+that use the old range, an existing exact selector, or both. The pinned
+Yarn reader confirmed the expected selector map in each preview.
+The production record bytes were unchanged, and repeating the preview
+made no further edits.
 
 ### pnpm v9 direct development pin preview
 
@@ -373,3 +381,14 @@ The pinned upstream manager and native preview agreed on all seven
 development pins, including a nested peer context. All five runtime
 ranges and the package and snapshot records retained their original
 bytes. The second preview made zero changes.
+
+### Intervening branch writer
+
+On the first update group of each nonempty public case the local replay
+advances the generated branch with a new commit over the same tree and
+the generated tip as parent. A retry must reject the changed parent with
+the specific branch divergence diagnostic and leave the new tip intact.
+The original rollback must also fail. Only the simulated second writer
+restores its own tip with a conditional update. The normal rollback then
+runs against the original commit. The rehearsal uses temporary repositories
+with no remotes. Both Git object formats passed on a single-package fixture.

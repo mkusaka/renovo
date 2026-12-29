@@ -64,6 +64,13 @@ class PublicBranches(unittest.TestCase):
             self.assertEqual(argv[1:3], ("branch", "demo"))
             base = argv[3]
             self.assertEqual(base, json.loads(options["input"])["revision"])
+            if self.calls.count("branch") == 3 and self.mode != "claimed-diverged":
+                if self.mode == "wrong-rejection":
+                    return subprocess.CompletedProcess(argv, 1, b"", b"other failure")
+                if self.mode == "rewrote-diverged":
+                    RUN(["git", "update-ref", "refs/heads/renovo/demo", self.tip],
+                        cwd=root, env=options["env"], check=True, timeout=10)
+                return subprocess.CompletedProcess(argv, 1, b"", b"renovo: branch diverged\n")
             created = self.tip is None
             if created:
                 self.base = base
@@ -91,8 +98,10 @@ class PublicBranches(unittest.TestCase):
 
     def test_replay_then_compare_and_delete_rollback(self):
         self.assertEqual(branches.trial(CLI, FILES), 1)
-        self.assertEqual(self.calls, ["extract", "plan", "patch", "branch", "branch", "stage-check"])
-        stale, actual = self.deletions
+        self.assertEqual(self.calls, ["extract", "plan", "patch", "branch", "branch", "stage-check", "branch"])
+        stale, raced, actual = self.deletions
+        self.assertEqual(raced[:2], ("refs/heads/renovo/demo", self.tip))
+        self.assertGreater(raced[2], 0)
         self.assertEqual(stale[:2], ("refs/heads/renovo/demo", self.base))
         self.assertGreater(stale[2], 0)
         self.assertEqual(actual, ("refs/heads/renovo/demo", self.tip, 0))
@@ -106,7 +115,8 @@ class PublicBranches(unittest.TestCase):
 
     def test_failure_discards_the_entire_disposable_repository(self):
         for mode in ("warning", "patch-failure", "second-creation", "replay-drift", "wrong-patch",
-                     "stale-delete-accepted", "checkout-mutated", "extra-file"):
+                     "stale-delete-accepted", "checkout-mutated", "extra-file",
+                     "claimed-diverged", "rewrote-diverged", "wrong-rejection"):
             with self.subTest(mode=mode):
                 self.mode, self.tip = mode, None
                 self.calls.clear()

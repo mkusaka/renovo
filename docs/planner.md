@@ -238,7 +238,7 @@ case instead of selecting one of the constraints.
 ## GitHub Actions dependency types
 
 `matchDepTypes` distinguishes action tags, reusable workflows, supported
-version inputs and hosted runners. For example, a workflow can update
+version inputs, hosted runners and Docker image roles. For example, a workflow can update
 tool versions separately from the actions that install them.
 
 ```json
@@ -260,9 +260,15 @@ identity and patch boundaries. A disabled dependency needs no release data.
 
 A missing or stale declaration fails the lookup. A file using one repository
 and tag as both an action and a reusable workflow cannot apply a type rule
-to that combined dependency. Docker images in a workflow have several
-possible roles. Narrow selectors by datasource when such images are present,
-as image types are unsupported in this inspection.
+to that combined dependency.
+
+An image in a job container has type `container`, and service images have
+type `service`. Both direct values and supported nested image fields use
+the same types. A `docker://` step or a Docker action image has type
+`docker`. These three roles share a datasource. If a single file uses one
+image tag in more than one role, a type rule targeting that dependency
+fails before a patch can cross roles. Repetitions in the same role are
+edited together.
 
 ## npm dependency sections
 

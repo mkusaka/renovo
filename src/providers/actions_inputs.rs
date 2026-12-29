@@ -51,6 +51,33 @@ impl Tool {
             .find(|tool| tool.datasource == dep.datasource && tool.package == dep.name)
     }
 
+    /// The supplied epoch is the only clock. A non-LTS major can still
+    /// receive same-line updates, matching the upstream Node version policy.
+    pub(crate) fn allows_major(&self, current: u64, next: u64, now: u64) -> bool {
+        if self.package != "actions/node-versions" || current == next {
+            return true;
+        }
+        // UTC LTS starts derived from the pinned lib/data/node-js-schedule.json.
+        // scripts/actions_lts_oracle.py checks both sides of every boundary.
+        let start = match next {
+            4 => 1_444_608_000,
+            6 => 1_476_748_800,
+            8 => 1_509_408_000,
+            10 => 1_540_857_600,
+            12 => 1_571_616_000,
+            14 => 1_603_756_800,
+            16 => 1_635_206_400,
+            18 => 1_666_656_000,
+            20 => 1_698_105_600,
+            22 => 1_730_160_000,
+            24 => 1_761_609_600,
+            26 => 1_793_145_600,
+            27 => 1_823_990_400,
+            _ => return false,
+        };
+        now > start
+    }
+
     pub(crate) fn candidate(
         &self,
         raw: &str,

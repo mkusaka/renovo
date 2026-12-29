@@ -119,7 +119,7 @@ fn setup_runtime_inputs_do_not_inherit_the_action_type() -> Result<(), String> {
 }
 
 #[test]
-fn reject_missing_stale_mixed_or_untyped_occurrences() -> Result<(), String> {
+fn reject_missing_stale_or_mixed_occurrences() -> Result<(), String> {
     let deps = providers::extract(FILE, BODY)?;
     assert!(plan(RULES, &deps, &BTreeMap::new()).is_err());
     for body in [
@@ -129,7 +129,9 @@ fn reject_missing_stale_mixed_or_untyped_occurrences() -> Result<(), String> {
         let files = BTreeMap::from([(FILE.into(), body)]);
         assert!(run(RULES, &deps, &files).is_err());
     }
-    let body = BODY.replace("example/shared-actions/setup@v2", "docker://alpine:3.19");
+    let body = BODY
+        .replace("example/shared-actions/setup@v2", "docker://alpine:3.19")
+        .replace("    steps:", "    container: alpine:3.19\n    steps:");
     let files = BTreeMap::from([(FILE.into(), body.clone())]);
     let deps = providers::extract(FILE, &body)?;
     assert!(run(RULES, &deps, &files).is_err());
@@ -155,5 +157,72 @@ fn action_manifest_subpaths_are_not_workflows() -> Result<(), String> {
         publish::reconstruct(&groups[0], &files)?[file],
         body.replace("@v1", "@v2")
     );
+    Ok(())
+}
+
+#[test]
+fn classify_literal_and_object_image_roles_before_grouping() -> Result<(), String> {
+    let body = "jobs:
+  test:
+    container:
+      image: alpine:3.18
+    services:
+      db: postgres:13
+      cache:
+        image: redis:6
+    steps:
+      - uses: docker://busybox:1.35
+  build:
+    container: alpine:3.18
+";
+    let files = BTreeMap::from([(FILE.into(), body.into())]);
+    let deps = providers::extract(FILE, body)?;
+    assert_eq!(deps.len(), 4);
+    let config = "{versioning:'docker',separateMajorMinor:false,groupSingleUpdates:true,
+        packageRules:[
+            {matchDepTypes:['container'],groupName:'job'},
+            {matchDepTypes:['service'],groupName:'db'},
+            {matchDepTypes:['docker'],groupName:'step'}
+        ]}";
+    let releases = BTreeMap::from([
+        ("docker:alpine".into(), vec!["3.19".into()]),
+        ("docker:postgres".into(), vec!["14".into()]),
+        ("docker:redis".into(), vec!["7".into()]),
+        ("docker:busybox".into(), vec!["1.36".into()]),
+    ]);
+    let (groups, warnings) = plan_with_files(
+        &[config],
+        &BTreeMap::new(),
+        &deps,
+        &releases,
+        None,
+        None,
+        Some(&files),
+    )?;
+    assert!(warnings.is_empty());
+    assert_eq!(groups.len(), 3);
+    for g in &groups {
+        let expected = match g.name.as_str() {
+            "job" => body.replace("alpine:3.18", "alpine:3.19"),
+            "db" => body
+                .replace("postgres:13", "postgres:14")
+                .replace("redis:6", "redis:7"),
+            "step" => body.replace("busybox:1.35", "busybox:1.36"),
+            _ => return Err("unexpected image role".into()),
+        };
+        assert_eq!(publish::reconstruct(g, &files)?[FILE], expected);
+    }
+    Ok(())
+}
+
+#[test]
+fn action_manifest_image_is_a_docker_action() -> Result<(), String> {
+    let file = "action.yaml";
+    let body = "runs:\n  using: docker\n  image: docker://alpine:3.18\n";
+    let files = BTreeMap::from([(file.into(), body.into())]);
+    let deps = providers::extract(file, body)?;
+    assert_eq!(deps.len(), 1);
+    let config = "{packageRules:[{matchDepTypes:['docker'],enabled:false}]}";
+    assert!(run(config, &deps, &files)?.is_empty());
     Ok(())
 }

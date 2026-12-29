@@ -17,25 +17,29 @@ PINS = {
     "redis": ("service", "5", "6", 1),
     "postgres": ("service", "10", "11", 1),
 }
+RULES = [dict(matchDepTypes=[kind], groupName=kind) for kind in ("container", "service")]
 PROBE = """
 import {readFileSync} from 'node:fs';
 import {extractPackageFile} from './lib/modules/manager/github-actions/extract.ts';
 import {actionsLockFile} from './lib/modules/manager/github-actions/common.ts';
 import * as memory from './lib/util/cache/memory/index.ts';
 import {buildCacheKey} from './lib/util/cache/package/key.ts';
+import {applyPackageRules} from './lib/util/package-rules/index.ts';
 import {compile} from './lib/util/template/index.ts';
 memory.init();
 memory.set(buildCacheKey('github-actions', actionsLockFile), Promise.resolve({type:'missing'}));
-const {source,file,pins} = JSON.parse(readFileSync(0,'utf8'));
+const {source,file,pins,packageRules} = JSON.parse(readFileSync(0,'utf8'));
 const {deps} = await extractPackageFile(source,file,{});
-const rows = deps.map(dep => {
+const rows = await Promise.all(deps.map(async dep => {
   const {depType,datasource,depName,packageName,currentValue,replaceString,skipReason} = dep;
   if (depType === 'github-runner') return [depType,depName,currentValue,skipReason];
   if (datasource !== 'docker' || skipReason || dep.currentDigest) throw Error('Expected image tag');
+  const policy = await applyPackageRules({...dep,manager:'github-actions',packageFile:file,packageRules});
+  if (policy.groupName !== depType) throw Error('Unexpected grouping');
   const name = packageName ?? depName;
   const after = compile(dep.autoReplaceStringTemplate,{...dep,newValue:pins[name][2]});
   return [depType,name,currentValue,replaceString,after];
-});
+}));
 console.log(JSON.stringify({rows}));
 """
 
@@ -53,7 +57,7 @@ def reference(root):
     proc = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
         cwd=root, env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
-        input=json.dumps(dict(file=FILE, source=source, pins=PINS)).encode(),
+        input=json.dumps(dict(file=FILE, source=source, pins=PINS, packageRules=RULES)).encode(),
         check=True, timeout=150, capture_output=True,
     )
     rows = load(proc.stdout)["rows"]
@@ -96,6 +100,19 @@ def compare(source, expected, binary):
         again = invoke("plan")
         require(again["dependencies"] == 3 and not again["groups"] and not again["warnings"])
 
+        inputs["files"] = {FILE: source}
+        inputs["config"] = json.dumps(dict(versioning="docker", separateMajorMinor=False,
+                                           groupSingleUpdates=True, packageRules=RULES))
+        grouped = invoke("plan")
+        require(not grouped["warnings"] and grouped["dependencies"] == 3)
+        require(sorted(g["name"] for g in grouped["groups"]) == ["container", "service"])
+        for label in ("container", "service"):
+            projected = source
+            for name, (kind, current, target, _) in PINS.items():
+                if kind == label:
+                    projected = projected.replace(f"{name}:{current}", f"{name}:{target}")
+            require(invoke("patch", label) == {FILE: projected})
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -104,7 +121,7 @@ def main():
     args = parser.parse_args()
     try:
         compare(*reference(args.root), args.binary.resolve(strict=True))
-        print(json.dumps(dict(revision=REVISION, updates=3, occurrences=4, held_runners=2), sort_keys=True))
+        print(json.dumps(dict(revision=REVISION, updates=3, occurrences=4, held_runners=2, typed_groups=2), sort_keys=True))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, tarfile.TarError):
         sys.exit("Action service reference verification failed")
 

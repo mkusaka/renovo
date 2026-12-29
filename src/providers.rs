@@ -472,11 +472,8 @@ fn actions(
 ) -> Result<Vec<Hit>, String> {
     let mut hits = Vec::new();
     let mut seen = std::collections::BTreeMap::new();
-    let mut record = |source: &'static str,
-                      name: &str,
-                      version: &str,
-                      span: Range<usize>|
-     -> Result<(), String> {
+    walk_actions(file, content, |binding, version, span| {
+        let ActionRef { source, name, .. } = binding;
         match seen.entry((source, name.to_owned())) {
             std::collections::btree_map::Entry::Occupied(old) if old.get() != version => {
                 return Err("mixed workflow versions for one dependency".into());
@@ -495,30 +492,89 @@ fn actions(
         }
         visit(source, name, version, span);
         Ok(())
-    };
-    if actions_manifest::matches(file) {
-        actions_manifest::scan(content, &mut record)?;
-        return Ok(hits);
-    }
-    // Validate one version per image across services, job containers and steps.
-    for image in text::images(file, content, "github-actions") {
-        record("docker", &image.dep.name, &image.dep.current, image.span)?;
-    }
-    workflow_literals(content, |literal, version, span| match literal {
-        WorkflowLiteral::Input(tool) => record(tool.datasource, tool.package, version, span),
-        WorkflowLiteral::Docker(name) => record("docker", name, version, span),
-        WorkflowLiteral::Runner(family) => record("github-runners", family, version, span),
-        WorkflowLiteral::Action { repository, .. } if action_pin(version) => {
-            record("github-tags", repository, version, span)
-        }
-        _ => Ok(()),
     })?;
     Ok(hits)
+}
+
+struct ActionRef<'a> {
+    source: &'static str,
+    kind: &'static str,
+    name: &'a str,
+}
+
+impl<'a> ActionRef<'a> {
+    fn image(name: &'a str, kind: &'static str) -> Self {
+        Self {
+            source: "docker",
+            name,
+            kind,
+        }
+    }
+
+    fn tag(name: &'a str, reference: &str) -> Self {
+        let path = reference
+            .strip_prefix(name)
+            .and_then(|s| s.strip_prefix("/.github/workflows/"));
+        let workflow = path.is_some_and(|s| {
+            !s.contains('/')
+                && [".yml", ".yaml"]
+                    .iter()
+                    .any(|ext| s.len() > ext.len() && s.ends_with(ext))
+        });
+        Self {
+            source: "github-tags",
+            name,
+            kind: if workflow { "workflow" } else { "action" },
+        }
+    }
+}
+
+// Keep the literal role until after each occurrence has been visited.
+// Extraction and edits share this path with matchDepTypes indexing.
+fn walk_actions(
+    file: &str,
+    content: &str,
+    mut record: impl FnMut(ActionRef<'_>, &str, Range<usize>) -> Result<(), String>,
+) -> Result<(), String> {
+    if actions_manifest::matches(file) {
+        return actions_manifest::scan(content, &mut record);
+    }
+    for (image, kind) in text::map_images(file, content, "github-actions", |hit, kind| (hit, kind))
+    {
+        record(
+            ActionRef::image(&image.dep.name, kind),
+            &image.dep.current,
+            image.span,
+        )?;
+    }
+    workflow_literals(content, |literal, version, span| {
+        let binding = match literal {
+            WorkflowLiteral::Input(tool) => ActionRef {
+                source: tool.datasource,
+                name: tool.package,
+                kind: "uses-with",
+            },
+            WorkflowLiteral::Docker(name) => ActionRef::image(name, "docker"),
+            WorkflowLiteral::Service(name) => ActionRef::image(name, "service"),
+            WorkflowLiteral::Runner(name) => ActionRef {
+                source: "github-runners",
+                name,
+                kind: "github-runner",
+            },
+            WorkflowLiteral::Action {
+                repository,
+                reference,
+            } if action_pin(version) => ActionRef::tag(repository, reference),
+            _ => return Ok(()),
+        };
+        record(binding, version, span)
+    })
 }
 
 pub(crate) enum WorkflowLiteral<'a> {
     Input(&'static actions_inputs::Tool),
     Docker(&'a str),
+    Service(&'a str),
     Runner(&'a str),
     Action {
         repository: &'a str,
@@ -646,7 +702,7 @@ pub(crate) fn workflow_literals(
                     if let Some((name, version, span)) =
                         actions_docker::service(raw, offset + indent + key.len() + 1)
                     {
-                        visit(WorkflowLiteral::Docker(name), version, span)?;
+                        visit(WorkflowLiteral::Service(name), version, span)?;
                     }
                 }
             }

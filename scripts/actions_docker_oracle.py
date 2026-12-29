@@ -12,23 +12,28 @@ from compare import REVISION, load, require
 from groups_oracle import verify
 
 FILE = ".github/workflows/ci.yml"
+RULES = [dict(matchDepTypes=["docker"], groupName="steps")]
 PROBE = """
 import { readFileSync } from 'node:fs';
 import { extractPackageFile } from './lib/modules/manager/github-actions/extract.ts';
 import { actionsLockFile } from './lib/modules/manager/github-actions/common.ts';
 import * as memory from './lib/util/cache/memory/index.ts';
 import { buildCacheKey } from './lib/util/cache/package/key.ts';
+import { applyPackageRules } from './lib/util/package-rules/index.ts';
 import { compile } from './lib/util/template/index.ts';
 // The synthetic repository contains one workflow and no actions lockfile.
 memory.init();
 memory.set(buildCacheKey('github-actions', actionsLockFile), Promise.resolve({type:'missing'}));
 const rows = [];
-for (const [file,source,newValue] of JSON.parse(readFileSync(0,'utf8'))) {
+const {cases,packageRules} = JSON.parse(readFileSync(0,'utf8'));
+for (const [file,source,newValue] of cases) {
   const extracted = await extractPackageFile(source,file,{});
   if (extracted.deps.length !== 1) throw Error('Unexpected workflow dependencies');
   const [dep] = extracted.deps;
   const {depType,datasource,packageName,currentValue,currentDigest,replaceString} = dep;
   if (dep.skipReason || depType !== 'docker' || datasource !== 'docker') throw Error('Expected Docker step');
+  const policy = await applyPackageRules({...dep,manager:'github-actions',packageFile:file,packageRules});
+  if (policy.groupName !== 'steps') throw Error('Unexpected grouping');
   const after = newValue ? compile(dep.autoReplaceStringTemplate,{...dep,newValue}) : null;
   rows.push({name:packageName,current:currentValue ?? null,pinned:Boolean(currentDigest),before:replaceString,after});
 }
@@ -68,7 +73,8 @@ def replay(root, binary):
     proc = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
         cwd=root, env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
-        input=json.dumps(data).encode(), timeout=150, check=True, capture_output=True,
+        input=json.dumps(dict(cases=data, packageRules=RULES)).encode(),
+        timeout=300, check=True, capture_output=True,
     )
     rows = load(proc.stdout)["rows"]
     with tempfile.TemporaryDirectory() as work:
@@ -76,7 +82,8 @@ def replay(root, binary):
             _, image, current, _, pinned = fixture
             require((row["name"], row["current"], row["pinned"]) == (image, current, pinned))
             require(source.count("docker://" + row["before"]) == 1)
-            inputs = dict(config="{versioning:'docker',separateMajorMinor:false}",
+            inputs = dict(config=json.dumps(dict(versioning="docker", separateMajorMinor=False,
+                                                 groupSingleUpdates=True, packageRules=RULES)),
                           files={FILE: source}, releases={"docker:" + image: [target or "99"]})
 
             def invoke(*args):
@@ -92,6 +99,7 @@ def replay(root, binary):
             dep = dict(manager="github-actions", datasource="docker", name=image, current=current, file=FILE)
             require(invoke("extract") == [dep] and report["dependencies"] == 1)
             group, = report["groups"]
+            require(group["name"] == "steps")
             job, = group["jobs"]
             require(job["manager"] == "github-actions" and job["updates"] == [dict(dep=dep, next=target)])
             require(row["before"] == f"{image}:{current}" and row["after"] == f"{image}:{target}")
