@@ -35,7 +35,8 @@ def verify(archive, manifest, binary, forbidden, arch="x86_64"):
         for member in tar:
             require(member.name in expected)
             data = expected.pop(member.name)
-            require(member.isreg() and not member.linkname and not member.pax_headers)
+            require(member.type == tarfile.REGTYPE and not member.linkname and not member.pax_headers)
+            require(not member.uname and not member.gname)
             require(member.size == len(data) and member.uid == member.gid == member.mtime == 0)
             require(member.mode == (0o755 if member.name == "renovo" else 0o644))
             require(tar.extractfile(member).read() == data)

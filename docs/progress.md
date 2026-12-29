@@ -211,3 +211,26 @@ in addition to its tool path and still rejects any directory entry. Run
 reference checks on source and test changes to catch such regressions earlier.
 The preview verifier now checks both configured and resolved sysroot and
 Cargo paths. See [release review](release.md#check-the-toolchain-path-separately).
+
+## Coverage recovery and distribution evidence
+
+The revised [instrumented migration tests](https://github.com/mkusaka/renovo/actions/runs/52510927502/job/162456551078)
+passed with their original empty-directory assertion. The
+[primary CI run](https://github.com/mkusaka/renovo/actions/runs/52510927632)
+passed 394 ordinary cases, 12 runtime cases and 69 Python checks.
+[Reference comparison](https://github.com/mkusaka/renovo/actions/runs/52510927502/job/162456551709)
+passed the other three live Rust cases and all pinned comparisons.
+The 4,096-job planning sample peaked at 31,568 KiB with a 33.3 ms median.
+The [two native previews](https://github.com/mkusaka/renovo/actions/runs/52510927558)
+reported GLIBC 2.39 as the highest numeric requirement on both machines.
+
+Local remapping removed all observed build prefixes. Two independent
+packaging passes over the same executable produced identical archive bytes.
+The dependency inventory matched 93 registry packages and 178 dependency
+edges. The generated members had no textual owner or group. An additional
+negative test found that the verifier accepted those names if the checksum
+was replaced. The verifier now requires both fields to be empty.
+
+These are pre-release checks. No signed deployment artifact, production
+tenant shadow run or live publication and rollback was established. The
+coverage job checks nonempty output and does not enforce a percentage floor.

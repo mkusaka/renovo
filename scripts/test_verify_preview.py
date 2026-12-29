@@ -1,4 +1,6 @@
 import hashlib
+import io
+import tarfile
 from pathlib import Path
 import unittest
 from package import assemble
@@ -47,3 +49,19 @@ class Candidate(unittest.TestCase):
                 run.return_value.stdout = invalid
                 with self.assertRaises(ValueError):
                     build_prefixes()
+
+    def test_owner_names_are_empty_even_with_a_matching_checksum(self):
+        data = assemble(self.binary, Path("Cargo.lock").read_text(),
+                        Path("LICENSE").read_bytes(), Path("README.md").read_bytes())
+        for field in ("uname", "gname"):
+            output = io.BytesIO()
+            with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as src, \
+                    tarfile.open(fileobj=output, mode="w:gz") as dst:
+                for member in src:
+                    if member.name == "README.md":
+                        setattr(member, field, "synthetic-builder")
+                    dst.addfile(member, src.extractfile(member))
+            changed = output.getvalue()
+            manifest = (hashlib.sha256(changed).hexdigest() + "  renovo.tar.gz\n").encode()
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                verify(changed, manifest, self.binary, ())
