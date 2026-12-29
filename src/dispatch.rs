@@ -46,6 +46,7 @@ struct Work<'a> {
 }
 
 type Files = BTreeMap<String, String>;
+const BATCH_OUTPUT_BYTES: usize = 32 * 1024 * 1024;
 const INVALID: &str = "invalid artifact batch";
 const FAILED: &str = "artifact batch failed";
 
@@ -233,9 +234,11 @@ fn run_measured(
         pending_mib: queued_mib,
         ..DispatchStats::default()
     };
-    let signal = Cancellation::default();
+    let signal = Cancellation::with_output_limit(BATCH_OUTPUT_BYTES);
     let mut files = Files::new();
-    let mut remaining = 32 * 1024 * 1024;
+    // Also check completed files, even for injected executors that do
+    // not stream through the production sandbox supervisor.
+    let mut remaining = BATCH_OUTPUT_BYTES;
     let outcome = std::thread::scope(|scope| {
         let (tx, rx) = mpsc::channel();
         let mut active = 0;
@@ -435,7 +438,8 @@ mod tests {
         let (mut runtime, group, files) = weighted();
         runtime.capacity_mib = NonZeroU64::new(384).unwrap();
         let mut stats = DispatchStats::default();
-        run_measured(&runtime, &group, &files, &mut stats, |work, _| {
+        run_measured(&runtime, &group, &files, &mut stats, |work, signal| {
+            assert_eq!(signal.remaining_output_bytes(), Some(32 * 1024 * 1024));
             Ok(Artifact {
                 path: work.lock.clone(),
                 content: String::new(),

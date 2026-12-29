@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Compare repeated npm peer widening against the pinned Renovate lookup pipeline."""
+import argparse
+from collections import Counter
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+from compare import REVISION, load, normalize, require
+from groups_oracle import verify
+from npm_ranges_oracle import PROBE
+
+# Each row supplies a sorted release history and the exact new arm(s) expected
+# in independent updates. Include a release from the final current arm so that
+# the upstream resolver does not need to infer a missing registry history.
+ONE = "^1.2.3"
+TWO = ONE + " || ^2.0.0"
+THREE = TWO + " || ^3.0.0"
+CASES = (
+    (ONE, "1.2.3 1.9.9", ()),
+    (ONE, "1.2.3 1.9.9 2.3.7", ("^2.0.0",)),
+    (ONE, "1.2.3 2.3.7 3.4.5", ("^3.0.0",)),
+    (TWO, "1.2.3 2.3.7 2.7.0", ()),
+    (TWO, "1.2.3 2.3.7 3.4.5", ("^3.0.0",)),
+    (TWO, "1.2.3 2.3.7 3.4.5 4.1.2", ("^4.0.0",)),
+    (THREE, "1.2.3 2.3.7 3.4.5 4.1.2", ("^4.0.0",)),
+    (ONE + " || ^3.0.0", "1.2.3 2.7.7 3.1.0", ()),
+    (ONE + " || ^3.0.0", "1.2.3 2.7.7 3.4.5 4.1.2", ("^4.0.0",)),
+    (TWO, "1.2.3 2.7.7 3.1.0-alpha.1", ()),
+    ("^0.4.1", "0.4.1 0.4.9", ()),
+    ("^0.4.1", "0.4.1 0.5.5", ("^0.5.0",)),
+    ("^0.4.1", "0.4.1 1.2.3", ("^1.0.0",)),
+    ("^0.4.1", "0.4.1 0.5.5 1.2.3", ("^0.5.0", "^1.0.0")),
+    ("^0.4.1 || ^0.5.0", "0.4.1 0.5.5 0.5.6", ()),
+    ("^0.4.1 || ^0.5.0", "0.4.1 0.5.5 0.6.1", ("^0.6.0",)),
+    ("^0.0.0", "0.0.0 0.0.1", ("^0.0.1",)),
+    ("^0.0.1", "0.0.1 0.0.2", ("^0.0.2",)),
+    ("^0.0.1 || ^0.0.2", "0.0.1 0.0.2 0.0.3", ("^0.0.3",)),
+    ("^0.0.1 || ^0.0.2", "0.0.1 0.0.2 0.2.9", ("^0.2.0",)),
+)
+
+
+def compare(root, binary):
+    verify(root)
+    rows = []
+    expected = Counter()
+    for i, (current, history, arms) in enumerate(CASES):
+        name = f"peer-{i}"
+        rows.append(dict(section="peerDependencies", name=name, requirement=current,
+                         releases=history.split(), locked=None))
+        for arm in arms:
+            expected[name, current, f"{current} || {arm}"] += 1
+            # Replay every proposed edit with its own eligible release line.
+            # Two independent branches may still have a pending sibling.
+            if len(arms) == 1:
+                rows.append(dict(rows[-1], name=f"replay-{i}", requirement=f"{current} || {arm}"))
+
+    proc = subprocess.run(
+        ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
+        cwd=root, input=json.dumps({"cases": rows}).encode(), capture_output=True,
+        check=True, timeout=300, env={"PATH": os.environ["PATH"],
+                                    "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
+    )
+    results = load(proc.stdout)["results"]
+    require(set(results) == {row["name"] for row in rows})
+    reference = Counter()
+    for row in rows:
+        choices = results[row["name"]]
+        auto = choices["auto"]
+        require(choices["default"] == auto and auto["strategy"] == "widen")
+        require(auto["current"] in row["releases"])
+        for update in auto["updates"]:
+            require(update["lockOnly"] is False and update["candidate"] in row["releases"])
+            reference[row["name"], row["requirement"], update["requirement"]] += 1
+    require(expected == reference)
+
+    for config in ({"rangeStrategy": "auto"}, {"npm": {"rangeStrategy": "auto"}}):
+        manifest = {"peerDependencies": {row["name"]: row["requirement"] for row in rows}}
+        payload = {"files": {"package.json": json.dumps(manifest)}, "config": json.dumps(config),
+                   "releases": {"npm:" + row["name"]: row["releases"] for row in rows}}
+        proc = subprocess.run([binary, "plan"], input=json.dumps(payload).encode(),
+                              env={}, capture_output=True, check=True, timeout=30)
+        plan = load(proc.stdout)
+        groups, warnings = normalize(plan, reference=False)
+        require(not proc.stderr and not warnings and plan["dependencies"] == len(rows))
+        actual = Counter()
+        for (_, updates), count in groups.items():
+            require(count == 1)
+            for manager, datasource, name, current, file, target in updates:
+                require((manager, datasource, file) == ("npm", "npm", "package.json"))
+                actual[name, current, target] += 1
+        require(reference == actual)
+    return dict(revision=REVISION, cases=len(CASES), replays=len(rows) - len(CASES),
+                updates=reference.total(), configurations=2, different=0)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--binary", default="target/debug/renovo")
+    args = parser.parse_args()
+    try:
+        print(json.dumps(compare(args.root, args.binary), sort_keys=True))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError):
+        sys.exit("npm peer comparison unavailable or mismatched")

@@ -22,6 +22,11 @@ SCHEDULES = (
     "and thursday and friday and saturday",
     "before 4am every 3 months on the first day of the month",
     "after 10pm and before 5am every 3 months on the first day of the month",
+    *(f"on {day}" for day in ("mon", "tue", "tues", "wed", "thu", "thur", "thurs", "fri", "sat", "sun")),
+    "before 4am on Wed and Fri", "after 10pm and before 5am on fri and sat",
+    *(f"on the {ordinal} day of the month" for ordinal in (
+        "1st", "2nd", "3rd", "11th", "15th", "29th", "30th", "31st")),
+    "before 4am on the 1st and 15th day of the month",
     *(f"every {step} months{suffix}" for step in range(2, 13)
       for suffix in ("", " on the first day of the month")),
 )
@@ -35,7 +40,11 @@ INSTANTS = [
     f"2024-{month:02}-{day:02}T01:00:00Z"
     for month in range(2, 13)
     for day in (1, 2)
-] + ["2024-02-29T23:59:59Z", "2024-12-31T23:59:59Z", "2025-01-01T00:00:00Z"]
+] + [
+    "2024-01-11T01:00:00Z", "2024-01-15T03:59:59Z", "2024-01-15T04:00:00Z",
+    "2024-01-30T01:00:00Z", "2024-01-31T01:00:00Z", "2024-02-29T23:59:59Z",
+    "2024-12-31T23:59:59Z", "2025-01-01T00:00:00Z",
+]
 
 
 def compare(root, binary):

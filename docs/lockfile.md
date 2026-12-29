@@ -356,3 +356,43 @@ includes the decoded archive bytes during verification. A mismatch rejects
 the entire change. Changing the version and eight URL and checksum fields
 together prevents partial platform updates. See the [synthetic
 transactions](../tests/homebrew_platforms.rs) for the supported grammar.
+
+## Read-only Yarn Classic graph
+
+`renovo verify-yarn-graph` accepts one JSON object on stdin with `schema`
+equal to 1, `manifest` containing the original package.json as a string, and
+`lock` containing the original yarn.lock as a string. It returns aggregate
+counts. The command does not run Yarn, invoke project scripts, access the
+network, edit the lockfile or authorize publication.
+
+The [reader](../src/lockfile/yarn.rs) supports one root with disjoint
+dependencies and devDependencies. Wildcard peer dependencies must also
+appear under devDependencies. The reader accepts only a limited set of
+other manifest keys and does not interpret their values. It rejects
+workspaces, overrides, optional dependencies, aliases and Berry lockfiles.
+Supported selectors are an exact stable three-component version, a caret
+or tilde followed by a full stable version, a single major number or `*`.
+The lock must follow Classic v1 block order with an optional dependencies
+section. Scoped selectors and scoped child names require double quotes.
+
+Validation follows every selector from the root and checks that all
+reachable versions satisfy their ranges. Multiple selectors can share a
+record. A visited set bounds cycles. Duplicate selectors, duplicate
+package/version records, ambiguous edges, absent targets and unused
+selectors all fail. The limit is 4,096 roots, 16,384 records, 65,536
+selectors and 65,536 dependency edges. The envelope is limited to 16 MiB,
+the manifest to 1 MiB and the lock to 8 MiB. See the
+[cycle and rejection tests](../tests/yarn_graph.rs).
+
+Each recorded URL must use the exact HTTPS Yarn registry path for its
+package and version with a lowercase 40-hex fragment. The integrity field
+must decode to 64 bytes for SHA-512 or 20 bytes for legacy SHA-1. The latter
+must agree with the URL fragment and is reported separately. This measures
+internal consistency only. The graph cannot establish tarball authenticity
+or detect omitted edges without independent package metadata.
+
+Run `python3 -B scripts/public_yarn_graph.py SNAPSHOTS --binary target/release/renovo`
+with the [pinned public inputs](public-replay.md). The eslint-plugin-with-tsc-error
+snapshot yielded 14 direct selectors and three wildcard peers. All 239
+selectors and 206 records were reachable across 272 dependency edges. The
+lock contained 178 SHA-512 fields and 28 legacy SHA-1 fields.

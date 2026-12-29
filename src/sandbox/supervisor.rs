@@ -2,19 +2,46 @@
 //! A worker has no control over the supervisor-generated cleanup target.
 use super::{Limits, SandboxError};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 #[derive(Clone, Default)]
-pub struct Cancellation(Arc<AtomicBool>);
+pub struct Cancellation(Arc<Signal>);
+
+#[derive(Default)]
+struct Signal {
+    stopped: AtomicBool,
+    remaining_output: Option<AtomicUsize>,
+}
 
 impl Cancellation {
+    /// Share a cumulative artifact stdout limit across this signal's clones.
+    /// Use one fresh signal per batch. Returned bytes remain charged even
+    /// after a worker exits. Container memory limits remain independent.
+    #[must_use]
+    pub fn with_output_limit(bytes: usize) -> Self {
+        Self(Arc::new(Signal {
+            stopped: AtomicBool::new(false),
+            remaining_output: Some(AtomicUsize::new(bytes)),
+        }))
+    }
+
+    /// Snapshot of unclaimed artifact bytes. Control operations such as
+    /// Podman preflight and cleanup do not count towards this limit.
+    #[must_use]
+    pub fn remaining_output_bytes(&self) -> Option<usize> {
+        self.0
+            .remaining_output
+            .as_ref()
+            .map(|n| n.load(Ordering::Relaxed))
+    }
+
     pub fn cancel(&self) {
-        self.0.store(true, Ordering::Release);
+        self.0.stopped.store(true, Ordering::Release);
     }
 
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::Acquire)
+        self.0.stopped.load(Ordering::Acquire)
     }
 
     pub(super) fn check(&self) -> Result<(), SandboxError> {
@@ -78,11 +105,31 @@ mod unix {
     }
 
     pub(in crate::sandbox) fn supervise(
+        command: Command,
+        deadline: Instant,
+        cancellation: &Cancellation,
+        input: Option<&[u8]>,
+        limit: usize,
+    ) -> Result<Vec<u8>, SandboxError> {
+        // Podman info, inspection and cleanup are control operations.
+        supervise_stream(command, deadline, cancellation, input, limit, None)
+    }
+
+    fn claim(remaining: &AtomicUsize, bytes: usize) -> bool {
+        remaining
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |free| {
+                free.checked_sub(bytes)
+            })
+            .is_ok()
+    }
+
+    fn supervise_stream(
         mut command: Command,
         deadline: Instant,
         cancellation: &Cancellation,
         input: Option<&[u8]>,
         limit: usize,
+        batch: Option<&AtomicUsize>,
     ) -> Result<Vec<u8>, SandboxError> {
         alive(deadline, cancellation)?;
         let mut writer = None;
@@ -130,7 +177,14 @@ mod unix {
                 match stream.read(&mut chunk) {
                     Ok(0) => reader = None,
                     Ok(n) => {
-                        if n > limit - incoming.len() {
+                        // Account before retaining a chunk. Concurrent reads
+                        // can never both claim the same remaining bytes.
+                        if n > limit - incoming.len()
+                            || batch.is_some_and(|remaining| !claim(remaining, n))
+                        {
+                            if batch.is_some() {
+                                cancellation.cancel();
+                            }
                             return Err(SandboxError::InvalidArtifact);
                         }
                         incoming.extend_from_slice(&chunk[..n]);
@@ -217,7 +271,14 @@ mod unix {
         flags.insert(1, format!("--name={name}"));
         let mut command = podman();
         command.args(flags);
-        let result = supervise(command, deadline, cancellation, input, limit);
+        let result = supervise_stream(
+            command,
+            deadline,
+            cancellation,
+            input,
+            limit,
+            cancellation.0.remaining_output.as_ref(),
+        );
         if result.is_err() {
             remove(name)?;
         }
@@ -232,6 +293,92 @@ mod unix {
             let mut c = Command::new("/bin/sleep");
             c.arg("10").env_clear();
             c
+        }
+
+        fn collect(
+            signal: &Cancellation,
+            data: &[u8],
+            limit: usize,
+        ) -> Result<Vec<u8>, SandboxError> {
+            supervise_stream(
+                Command::new("/bin/cat"),
+                Instant::now() + Duration::from_secs(10),
+                signal,
+                Some(data),
+                limit,
+                signal.0.remaining_output.as_ref(),
+            )
+        }
+
+        #[test]
+        fn control_reads_do_not_spend_the_artifact_budget() {
+            let signal = Cancellation::with_output_limit(3);
+            let probe = |token: &Cancellation| {
+                supervise(
+                    Command::new("/bin/cat"),
+                    Instant::now() + Duration::from_secs(5),
+                    token,
+                    Some(b"control"),
+                    32,
+                )
+            };
+            assert_eq!(probe(&signal).unwrap(), b"control");
+            assert_eq!(signal.remaining_output_bytes(), Some(3));
+            assert_eq!(collect(&signal, b"abc", 8).unwrap(), b"abc");
+            assert_eq!(signal.remaining_output_bytes(), Some(0));
+            assert_eq!(probe(&signal).unwrap(), b"control");
+            assert!(!signal.is_cancelled());
+            assert_eq!(
+                collect(&signal, b"x", 8),
+                Err(SandboxError::InvalidArtifact)
+            );
+            assert!(signal.is_cancelled());
+            // Cleanup uses an independent, uncharged signal.
+            assert_eq!(probe(&Cancellation::default()).unwrap(), b"control");
+            assert_eq!(Cancellation::default().remaining_output_bytes(), None);
+        }
+
+        #[test]
+        fn overlarge_read_is_never_partially_debited() {
+            let remaining = AtomicUsize::new(16_383);
+            assert!(!claim(&remaining, 16_384));
+            assert!(!claim(&remaining, usize::MAX));
+            assert_eq!(remaining.load(Ordering::Relaxed), 16_383);
+            assert!(claim(&remaining, 16_383));
+            assert!(!claim(&remaining, 1));
+            let signal = Cancellation::with_output_limit(32);
+            assert_eq!(
+                collect(&signal, b"oversized", 2),
+                Err(SandboxError::InvalidArtifact)
+            );
+            assert!(signal.is_cancelled());
+        }
+
+        #[test]
+        fn concurrent_streams_share_a_single_cumulative_output_limit() {
+            let bytes = vec![b'x'; 128 * 1024];
+            for shortfall in [0, 1] {
+                let signal = Cancellation::with_output_limit(2 * bytes.len() - shortfall);
+                let gate = std::sync::Barrier::new(2);
+                let run = || {
+                    let worker = signal.clone();
+                    gate.wait();
+                    collect(&worker, &bytes, bytes.len())
+                };
+                let results = std::thread::scope(|scope| {
+                    let other = scope.spawn(run);
+                    [run(), other.join().unwrap()]
+                });
+                if shortfall == 0 {
+                    assert!(results.iter().all(|result| result.as_ref() == Ok(&bytes)));
+                    assert_eq!(signal.remaining_output_bytes(), Some(0));
+                    assert!(!signal.is_cancelled());
+                } else {
+                    assert!(results.contains(&Err(SandboxError::InvalidArtifact)));
+                    assert!(signal.is_cancelled());
+                    assert_eq!(collect(&signal, b"x", 1), Err(SandboxError::Cancelled));
+                }
+            }
         }
 
         #[test]

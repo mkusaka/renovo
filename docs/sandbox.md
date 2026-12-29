@@ -95,6 +95,38 @@ The `artifacts` command consumes a trusted schema 1 JSON object. Supply a planne
 
 FIFO reservations cover active worker memory limits. Each invocation sends just one manifest and optional old lock to each disposable container. A batch has at most 128 jobs. Results are ordered by path and capped at 32 MiB in total. Errors discard the group and signal active peers to cancel. The process still needs memory for the snapshot, pending work, I/O and Podman itself. Use an external service budget for those costs. The returned content is untrusted and must pass independent validation before publication.
 
+### Streaming output budget
+
+All workers in one tracked or untracked batch share a cumulative 32 MiB
+artifact stdout allowance. Each worker atomically claims the entire read
+before appending it to its output buffer. A read that exceeds the remaining
+allowance fails without debiting a partial chunk. The 8 MiB per-file limit
+also applies. Crossing either limit cancels the batch, including siblings
+blocked on I/O. An exact fit remains valid. Permits return when workers
+finish, but their artifact bytes stay charged through batch completion.
+The dispatcher independently checks the total size of received artifacts.
+
+Podman preflight, inspection and cleanup do not debit this allowance.
+Callers constructing standalone jobs can share a fresh
+`Cancellation::with_output_limit(bytes)` and inspect the remaining amount
+with `remaining_output_bytes()`. The default signal has no aggregate cap.
+These counters bound retained payload lengths. Spare vector capacity,
+per-worker 16 KiB read buffers, parsing overhead, I/O buffers and inputs
+still consume host memory. The limit does not measure RSS.
+
+On a Linux host with rootless Podman, delegated cgroup v2 and the
+preloaded npm image from the artifact probe, set `RENOVO_NPM_IMAGE` to
+its local SHA-256 image ID. Run the boundary case directly with
+
+```sh
+cargo test --locked --test artifact npm_output_limit_cancels_the_batch_and_reaps_the_worker -- --ignored --exact
+```
+
+The probe runs the normal npm fixture with a one-byte aggregate allowance.
+It requires a recorded launch after Podman preflight, rejection during
+output collection, cancellation before a second launch and confirmed
+container absence. The existing serialized artifact CI step includes it.
+
 ### Measuring dispatch reservations
 
 Use `dispatch::generate_with_stats(runtime, group, files, &mut stats)`
@@ -331,3 +363,28 @@ for absent, running, paused, exited and other containers. An absent container
 does not establish whether a job ever started or succeeded. Never publish
 a partial batch based on those counters. Retain records for inspection
 and use a new directory for a retry.
+
+### Supervisor restart acceptance
+
+The Linux test `status_process_requires_the_supervisor_to_release_the_ledger`
+runs the production status CLI before and after releasing an empty ledger.
+It needs no Podman service. To exercise interruption on a dedicated rootless
+account, provision the static BusyBox image described above and set
+`RENOVO_TEST_IMAGE` to its full local image ID. Run the following command.
+
+```sh
+cargo test --locked --test oci interrupted_supervisor_leaves_a_readable_record_until_runtime_cleanup -- --ignored --exact --test-threads=1
+```
+
+The first disposable supervisor records an intent and cancels it before
+launch. It then starts a bounded sleep under a second name. The controller
+checks the active ledger lock and interrupts only its own child after
+matching the expected image and unique marker. A fresh `sandbox-status`
+process must report one absent job and one running job. The test also
+checks the independently observed full container ID and waits for Podman
+auto-removal. A second status process must then report two absent jobs.
+A replacement supervisor retries the cancelled BusyBox command in a new
+ledger, using a new container name and leaving both old records intact.
+The test never asks Podman to remove a container. It covers supervisor
+loss with the runtime still available. Host reboot, storage loss and
+automatic resumption of interrupted work remain untested.

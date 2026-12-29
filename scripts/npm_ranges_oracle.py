@@ -143,16 +143,6 @@ def replay(data, report, binary, modes):
     failed = False
     for mode in modes:
         rows = all_rows
-        if mode == "auto":
-            # Widening expressions cannot be represented by the current editor.
-            peers = [r for r in rows if r["section"] == "peerDependencies"]
-            require(len(peers) == 1)
-            peer = subprocess.run([binary, "plan"], input=snapshot(peers, mode), env={},
-                                  capture_output=True, timeout=30)
-            require(peer.returncode == 1 and not peer.stdout and
-                    peer.stderr == b"renovo: invalid or unsupported config\n")
-            rows = [r for r in rows if r["section"] != "peerDependencies"]
-            print("auto: unsupported peer widening rejected")
         selected = {r["name"]: report["results"][r["name"]] for r in rows}
         expected = manifest_updates(selected, mode)
         actual = planned(rows, mode, binary)

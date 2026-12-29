@@ -396,3 +396,69 @@ fn fractional_offsets_can_cross_midnight_between_utc_hours() -> Result<(), Strin
     }
     Ok(())
 }
+
+#[test]
+fn weekday_abbreviations_only_apply_to_on_lists() -> Result<(), String> {
+    let monday = 1_704_067_200;
+    for (days, selected) in [
+        ("mon and Friday", &[0, 4][..]),
+        ("tue and THURS", &[1, 3]),
+        ("tues", &[1]),
+        ("Wed and Fri", &[2, 4]),
+        ("thu and thur", &[3]),
+        ("Sat and SUN", &[5, 6]),
+    ] {
+        let cfg = format!("{{schedule:'on {days}'}}");
+        for day in 0..7 {
+            let now = clock(monday + day * 86400);
+            assert_eq!(
+                !example(&cfg, Some(&now))?.0.is_empty(),
+                selected.contains(&day),
+                "{days} day {day}"
+            );
+        }
+    }
+    for invalid in ["on mons", "on weds", "on fri and", "every mon"] {
+        assert!(example(&format!("{{schedule:'{invalid}'}}"), Some(&clock(monday))).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn ordinal_day_lists_respect_calendar_dates_and_hour_boundaries() -> Result<(), String> {
+    let january = 1_704_067_200;
+    let leap_day = 1_709_164_800;
+    let open = |days: &str, now| {
+        let cfg = format!("{{schedule:'before 4am on the {days} day of the month'}}");
+        example(&cfg, Some(&clock(now))).map(|(groups, _)| !groups.is_empty())
+    };
+    let ordinals = [
+        "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th", "11th", "12th",
+        "13th", "14th", "15th", "16th", "17th", "18th", "19th", "20th", "21st", "22nd", "23rd",
+        "24th", "25th", "26th", "27th", "28th", "29th", "30th", "31st",
+    ];
+    for (offset, ordinal) in (0..).zip(ordinals) {
+        let now = january + offset * 86400;
+        assert!(open(ordinal, now)?);
+        assert!(!open(ordinal, now - 86400)?);
+    }
+    assert!(open("29th", leap_day)?);
+    assert!(!open("31st", leap_day)?);
+    for day in [january, january + 14 * 86400] {
+        assert!(open("1st and 15th", day + 14399)?);
+        assert!(!open("1st and 15th", day + 14400)?);
+    }
+    for invalid in [
+        "01st",
+        "0th",
+        "11st",
+        "12nd",
+        "13rd",
+        "32nd",
+        "1st and",
+        "1st and 15th extra",
+    ] {
+        assert!(open(invalid, january).is_err());
+    }
+    Ok(())
+}

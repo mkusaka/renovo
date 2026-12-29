@@ -54,6 +54,36 @@ const NPM_SECTIONS: &[&str] = &[
     "peerDependencies",
 ];
 
+/// Supported peer disjunctions retain the initial caret floor. Append
+/// disjoint major lines, or minor/patch lines under SemVer zero rules.
+pub(crate) fn peer_floor(requirement: &str) -> Option<&str> {
+    let mut previous = None;
+    let mut last = None;
+    for (i, arm) in requirement.split(" || ").enumerate() {
+        if i >= 32 {
+            return None;
+        }
+        let raw = arm.strip_prefix('^')?;
+        let version = Version::parse(raw).ok()?;
+        if !version.pre.is_empty() || !version.build.is_empty() {
+            return None;
+        }
+        let line = match (version.major, version.minor, version.patch) {
+            (0, 0, patch) => (0, 0, patch),
+            (0, minor, _) => (0, minor, 0),
+            (major, _, _) => (major, 0, 0),
+        };
+        if previous.is_some_and(|prior| {
+            line <= prior || line != (version.major, version.minor, version.patch)
+        }) {
+            return None;
+        }
+        previous = Some(line);
+        last = Some(raw);
+    }
+    last
+}
+
 pub(crate) type NpmDepTypes =
     std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>;
 
@@ -216,6 +246,14 @@ fn scan_json(
                             ),
                             section,
                         )?;
+                        continue;
+                    }
+                    if provider.0 == "npm"
+                        && section == "peerDependencies"
+                        && raw.contains(" || ")
+                        && peer_floor(raw).is_some()
+                    {
+                        emit(hit(file, content, provider, &key, span), section)?;
                         continue;
                     }
                     if Version::parse(strip_prefix(raw)).is_ok()
@@ -918,6 +956,26 @@ pub fn edit(content: &str, update: &Update) -> Result<String, String> {
     let found = matches.next().ok_or("stale or unsupported dependency")?;
     if matches.next().is_some() {
         return Err("ambiguous dependency location".into());
+    }
+    if dep.manager == "npm" && (update.next.contains("||") || dep.current.contains("||")) {
+        let new_arm = update
+            .next
+            .strip_prefix(&dep.current)
+            .and_then(|text| text.strip_prefix(" || "));
+        if dep.datasource != "npm"
+            || peer_floor(&dep.current).is_none()
+            || peer_floor(&update.next).is_none()
+            || new_arm.is_none_or(|arm| arm.contains('|'))
+            || npm_dep_types(&dep.file, content)?
+                .get(&dep.name)
+                .and_then(|versions| versions.get(&dep.current))
+                .is_none_or(|section| section != "peerDependencies")
+        {
+            return Err("unsupported peer edit".into());
+        }
+        let mut output = content.to_owned();
+        output.replace_range(found.span, &update.next);
+        return Ok(output);
     }
     let current = if dep.manager == "bundler" && dep.current.starts_with(">=") {
         dep.current[2..].trim_start()

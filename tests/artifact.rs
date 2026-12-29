@@ -3,11 +3,7 @@ use renovo::isolation::Job;
 use renovo::sandbox::{Limits, generate_artifact};
 use renovo::{Update, providers};
 
-#[test]
-#[ignore = "requires rootless Podman and a locally provisioned RENOVO_NPM_IMAGE"]
-fn npm_lockfile_uses_an_offline_private_workspace() {
-    let image =
-        std::env::var("RENOVO_NPM_IMAGE").expect("set RENOVO_NPM_IMAGE to a local image ID");
+fn npm_fixture() -> (Job, &'static str, &'static str) {
     let manifest = r#"{
         "name":"fixture","version":"1.0.0","dependencies":{"demo":"1.0.0"},
         "scripts":{"postinstall":"exit 1"}
@@ -30,6 +26,15 @@ fn npm_lockfile_uses_an_offline_private_workspace() {
             next: "1.1.0".into(),
         }],
     };
+    (job, manifest, previous)
+}
+
+#[test]
+#[ignore = "requires rootless Podman and a locally provisioned RENOVO_NPM_IMAGE"]
+fn npm_lockfile_uses_an_offline_private_workspace() {
+    let image =
+        std::env::var("RENOVO_NPM_IMAGE").expect("set RENOVO_NPM_IMAGE to a local image ID");
+    let (job, manifest, previous) = npm_fixture();
     let artifact = generate_artifact(
         &image,
         &job,
@@ -45,6 +50,60 @@ fn npm_lockfile_uses_an_offline_private_workspace() {
     let result: serde_json::Value = serde_json::from_str(&artifact.content).unwrap();
     assert_eq!(result["packages"][""]["dependencies"]["demo"], "1.1.0");
     assert_eq!(result["packages"]["node_modules/demo"]["version"], "1.1.0");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires rootless Podman and RENOVO_NPM_IMAGE"]
+fn npm_output_limit_cancels_the_batch_and_reaps_the_worker() {
+    use renovo::sandbox::{
+        Cancellation, SandboxError,
+        inspection::{Ledger, Observation, generate_tracked_artifact},
+    };
+    use std::time::{Duration, Instant};
+
+    let image =
+        std::env::var("RENOVO_NPM_IMAGE").unwrap_or_else(|_| panic!("missing npm probe image"));
+    let (job, manifest, previous) = npm_fixture();
+    let dir = private_dir();
+    let ledger = Ledger::open(dir.path()).unwrap();
+    let signal = Cancellation::with_output_limit(1);
+    let generate = || {
+        generate_tracked_artifact(
+            &image,
+            &job,
+            manifest,
+            Some(previous),
+            Limits {
+                memory_mib: 512,
+                timeout_secs: 60,
+            },
+            &signal,
+            |entry| ledger.record(entry),
+        )
+    };
+
+    // Podman info alone exceeds one byte. A recorded launch demonstrates
+    // that the metadata read did not spend the artifact allowance.
+    assert!(matches!(generate(), Err(SandboxError::InvalidArtifact)));
+    assert!(signal.is_cancelled());
+    assert!(matches!(generate(), Err(SandboxError::Cancelled)));
+    let records = ledger.entries().unwrap();
+    assert_eq!(records.len(), 1, "expected exactly one launch");
+    assert!(records.values().all(|value| value == &image));
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        if ledger.inspect().is_ok_and(|states| {
+            states.len() == 1 && states.values().all(|s| matches!(s, Observation::Absent))
+        }) {
+            break;
+        }
+        assert!(
+            Instant::now() < until,
+            "worker remained after output rejection"
+        );
+        std::thread::sleep(Duration::from_millis(200));
+    }
 }
 
 fn generate_new(

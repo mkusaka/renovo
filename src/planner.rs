@@ -334,6 +334,12 @@ impl Policy<'_> {
 
 fn split_version(dep: &Dependency) -> (&str, &str) {
     let s = dep.current.as_str();
+    if dep.manager == "npm"
+        && s.contains(" || ")
+        && let Some(floor) = crate::providers::peer_floor(s)
+    {
+        return ("^", floor);
+    }
     if s.starts_with("~>") || (dep.manager == "bundler" && s.starts_with(">=")) {
         let raw = s[2..].trim_start_matches([' ', '\t']);
         return (&s[..s.len() - raw.len()], raw);
@@ -648,6 +654,12 @@ pub fn plan_with_files(
                 Projection::resolve(strategy, dep, mode, prefix, raw, section)
             })
             .transpose()?;
+        if dep.manager == "npm"
+            && dep.current.contains(" || ")
+            && !matches!(projection, Some(Projection::WidenPeer))
+        {
+            return Err("peer disjunction requires automatic widening".into());
+        }
         let versions = releases.get_key_value(&lookup);
         let (Some((current, precision)), Some((identity, versions))) = (&current, versions) else {
             let reason = if current.is_none() {
@@ -772,7 +784,14 @@ pub fn plan_with_files(
                     if range.needs_companion(&next) {
                         return Err("Ruby bump requires a compound requirement".into());
                     }
-                    format_pin(prefix, &range.lower_bound(&next), *precision, "")
+                    if matches!(range, Projection::WidenPeer) {
+                        let widened = format!("{} || ^{}", dep.current, range.lower_bound(&next));
+                        crate::providers::peer_floor(&widened)
+                            .ok_or("unsupported peer widening")?;
+                        widened
+                    } else {
+                        format_pin(prefix, &range.lower_bound(&next), *precision, "")
+                    }
                 } else if cargo_requirement && *precision == 2 && next.major != current.major {
                     // A new non-zero major starts its caret line at M.0.
                     format!("{}.0", next.major)

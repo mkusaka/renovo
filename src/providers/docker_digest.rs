@@ -1,6 +1,8 @@
 //! Offline review of literal tag + digest pairs. The caller must authenticate
 //! registry observations independently. No operation here authorizes a push.
+mod compose;
 use crate::planner::{docker_month, image_tag};
+pub use compose::compose_history_matches;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -145,13 +147,15 @@ pub fn apply(
     a: &Approval<'_>,
     e: &Evidence<'_>,
 ) -> Result<String, &'static str> {
+    let name = file.rsplit('/').next().ok_or(INVALID)?;
+    let is_compose = matches!(
+        name,
+        "compose.yml" | "compose.yaml" | "docker-compose.yml" | "docker-compose.yaml"
+    );
     if source.len() > LIMIT
         || file != a.file
         || !crate::git::valid_path(file)
-        || !matches!(
-            file.rsplit('/').next(),
-            Some("Dockerfile" | "Containerfile")
-        )
+        || (!is_compose && !matches!(name, "Dockerfile" | "Containerfile"))
         || !(1..=1024).contains(&a.occurrences)
         || a.image.len() > 255
         || !NAME.is_match(a.image)
@@ -170,6 +174,9 @@ pub fn apply(
     }
     let expected = format!("{}:{}@{}", a.image, a.current_tag, a.current_digest);
     let target = format!("{}:{}@{}", a.image, a.next_tag, a.next_digest);
+    if is_compose {
+        return compose::preview(source, &expected, &target, a.occurrences);
+    }
     let mut aliases = BTreeSet::new();
     let mut output = String::with_capacity(source.len());
     let mut count = 0;

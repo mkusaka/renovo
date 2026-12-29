@@ -377,6 +377,49 @@ fn concurrent_offline_jobs_have_private_writes_and_no_ambient_credentials() {
 }
 
 #[cfg(target_os = "linux")]
+fn recovery_status(directory: &std::path::Path, counts: Option<(usize, usize)>) -> bool {
+    use std::process::{Command, Stdio};
+    let mut command = Command::new(env!("CARGO_BIN_EXE_renovo"));
+    command
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("sandbox-status")
+        .arg(directory)
+        .stdin(Stdio::null());
+    for key in ["HOME", "XDG_RUNTIME_DIR"] {
+        if let Some(value) = std::env::var_os(key) {
+            command.env(key, value);
+        }
+    }
+    let Ok(output) = command.output() else {
+        return false;
+    };
+    let Some((absent, running)) = counts else {
+        return output.status.code() == Some(1)
+            && output.stdout.is_empty()
+            && output.stderr == b"renovo: launch ledger unavailable\n";
+    };
+    output.status.success()
+        && output.stderr.is_empty()
+        && serde_json::from_slice::<serde_json::Value>(&output.stdout).ok()
+            == Some(serde_json::json!({
+                "schema": 1, "absent": absent, "running": running, "paused": 0, "exited": 0, "other": 0,
+            }))
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn status_process_requires_the_supervisor_to_release_the_ledger() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let ledger = renovo::sandbox::inspection::Ledger::open(dir.path()).unwrap();
+    assert!(recovery_status(dir.path(), None));
+    drop(ledger);
+    assert!(recovery_status(dir.path(), Some((0, 0))));
+}
+
+#[cfg(target_os = "linux")]
 #[test]
 #[ignore = "requires rootless Podman, GNU timeout and RENOVO_TEST_IMAGE"]
 fn interrupted_supervisor_leaves_a_readable_record_until_runtime_cleanup() {
@@ -395,6 +438,7 @@ fn interrupted_supervisor_leaves_a_readable_record_until_runtime_cleanup() {
         time::{Duration, Instant},
     };
     const CHILD: &str = "RENOVO_TEST_RECOVERY_LEDGER";
+    const RETRY: &str = "RENOVO_TEST_RECOVERY_RETRY";
     let image =
         std::env::var("RENOVO_TEST_IMAGE").expect("set RENOVO_TEST_IMAGE to a local image ID");
     let marker = |pid| format!("renovo-recovery-{pid}-probe");
@@ -402,6 +446,28 @@ fn interrupted_supervisor_leaves_a_readable_record_until_runtime_cleanup() {
     if let Some(path) = std::env::var_os(CHILD) {
         let ledger = Ledger::open(Path::new(&path)).unwrap();
         assert!(ledger.entries().unwrap().is_empty());
+        let limits = Limits {
+            memory_mib: 128,
+            timeout_secs: 75,
+        };
+        let job = ["/bin/busybox", "true"];
+        if std::env::var_os(RETRY).is_some() {
+            run_tracked_offline(&image, &job, limits, &Cancellation::default(), |entry| {
+                ledger.record(entry)
+            })
+            .unwrap();
+            return;
+        }
+        // Preserve one real durable intent cancelled before Podman run.
+        let cancelled = Cancellation::default();
+        assert_eq!(
+            run_tracked_offline(&image, &job, limits, &cancelled, |entry| {
+                ledger.record(entry)?;
+                cancelled.cancel();
+                Ok(())
+            }),
+            Err(renovo::sandbox::SandboxError::Cancelled)
+        );
         // No inherited pipes to keep the controller waiting after this
         // process dies. The attached Podman client and --rm remain alive.
         run_tracked_offline(
@@ -413,10 +479,7 @@ fn interrupted_supervisor_leaves_a_readable_record_until_runtime_cleanup() {
                 "exec /bin/busybox sleep 30",
                 &marker(std::process::id()),
             ],
-            Limits {
-                memory_mib: 128,
-                timeout_secs: 75,
-            },
+            limits,
             &Cancellation::default(),
             |entry| ledger.record(entry),
         )
@@ -470,23 +533,23 @@ fn interrupted_supervisor_leaves_a_readable_record_until_runtime_cleanup() {
         let _ = supervisor.wait();
         panic!("never observed the dedicated recovery probe");
     };
+    let refused = recovery_status(ledger_dir.path(), None);
     let interrupted = supervisor.kill().is_ok();
     let exit = supervisor.wait().expect("could not reap probe supervisor");
 
     // A new process can reopen the durable record without knowing the ID.
     // Require agreement with the independent pre-interruption observation.
+    let mixed = recovery_status(ledger_dir.path(), Some((1, 1)));
     let inspected = (|| {
         let ledger = Ledger::open(ledger_dir.path()).ok()?;
         let records = ledger.entries().ok()?;
-        let (name, stored_image) = records.first_key_value()?;
-        if records.len() != 1 || stored_image != &image {
+        if records.len() != 2 || records.values().any(|stored| stored != &image) {
             return None;
         }
         let report = ledger.inspect().ok()?;
-        if !matches!(report.get(name),Some(Observation::Present{id:seen,state:State::Running}) if seen==&id)
-        {
-            return None;
-        }
+        let (name, _) = report.iter().find(|(_, observation)| {
+            matches!(observation,Observation::Present{id:seen,state:State::Running} if seen==&id)
+        })?;
         let pinned = inspect_registered(&[Tracked {
             name,
             image: &image,
@@ -517,6 +580,11 @@ fn interrupted_supervisor_leaves_a_readable_record_until_runtime_cleanup() {
         interrupted && exit.signal() == Some(9),
         "supervisor exited before interruption"
     );
+    assert!(refused, "status accepted an active supervisor ledger");
+    assert!(
+        mixed,
+        "fresh status process did not see the surviving job and stale intent"
+    );
     let saved = inspected.expect("reopened ledger did not identify the surviving job");
     let reopened = Ledger::open(ledger_dir.path()).unwrap();
     assert!(
@@ -524,6 +592,31 @@ fn interrupted_supervisor_leaves_a_readable_record_until_runtime_cleanup() {
         "inspection modified the private record"
     );
     let after = reopened.inspect().unwrap();
-    assert_eq!(after.len(), 1);
+    assert_eq!(after.len(), 2);
     assert!(after.values().all(|state| *state == Observation::Absent));
+    drop(reopened);
+    assert!(recovery_status(ledger_dir.path(), Some((2, 0))));
+
+    // Start a fresh supervisor on a separate ledger. Never replay old records.
+    let retry = tempfile::tempdir().unwrap();
+    fs::set_permissions(retry.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let status = command
+        .env(CHILD, retry.path())
+        .env(RETRY, "1")
+        .status()
+        .unwrap();
+    assert!(status.success(), "fresh supervisor failed");
+    let removal = Instant::now() + Duration::from_secs(15);
+    while !recovery_status(retry.path(), Some((1, 0))) {
+        assert!(Instant::now() < removal, "retry was not removed");
+        thread::sleep(Duration::from_millis(250));
+    }
+    let entries = Ledger::open(retry.path()).unwrap().entries().unwrap();
+    assert!(
+        entries.len() == 1
+            && entries
+                .iter()
+                .all(|(name, pinned)| pinned == &image && !saved.contains_key(name))
+    );
+    assert!(Ledger::open(ledger_dir.path()).unwrap().entries().unwrap() == saved);
 }

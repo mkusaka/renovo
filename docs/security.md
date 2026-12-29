@@ -342,3 +342,10 @@ This checks the three processes **inside one container**. It does not
 separate them into different OS users or test TLS. The adapter replaces
 curl inside this image and never opens a network connection. The separate
 TLS replay above exercises the genuine transport.
+
+For a grouped update, pass the complete result of `isolation::jobs` to
+`scoped::preflight_jobs` with the approved bindings in any order. The
+outer result follows job order. Every inner list belongs to one manager
+and one workspace. The same package name in two workspaces requires two
+bindings. Missing authorization for the last job prevents the controller
+from obtaining any approved read, including for the first job.

@@ -293,6 +293,11 @@ ordinary planner, unflagged migration and repository migration commands
 unchanged. For layered deployments, pass the 30-minute buffer as the
 lowest-precedence layer instead of adding it to a shared child config.
 
+Run `python3 -B scripts/age_migration_oracle.py RENOVATE_ROOT --binary target/release/renovo`
+with the prepared pinned checkout to compare 69 eligibility decisions across
+major, minor, patch, digest and pinDigest updates. The comparison also checks
+that ordinary conversion retains the original zero-buffer behavior.
+
 Root settings are overridden per field by `major`, `minor` or `patch`, then
 by matching package rules in order. Explicit `null` clears the corresponding
 age or buffer. Only `timestamp-required` is supported. Invalid durations,
@@ -326,9 +331,13 @@ The text parser accepts these forms with lowercase keywords and single spaces.
   `every monday` and `on the first day of the month` select whole days.
   All seven full weekday names work.
 - `on friday and saturday` selects both days. The `on` form accepts
-  one to seven full weekday names separated by `and`, including
-  `after 9pm on Fridays and Saturdays`. Day names in this form are
-  case-insensitive and may be plural.
+  one to seven weekday names separated by `and`, including
+  `after 9pm on Fridays and Saturdays`. Names are case-insensitive.
+  Full names may be plural. Short names are `mon`, `tue`, `tues`, `wed`,
+  `thu`, `thur`, `thurs`, `fri`, `sat` and `sun`.
+- `on the 31st day of the month` skips shorter months. Use one or two
+  ordinal numbers from `1st` to `31st` with the correct English suffix,
+  as in `before 4am on the 1st and 15th day of the month`.
 - `every 3 months on the first day of the month` selects January 1,
   April 1, July 1 and October 1 for the entire day. Omitting
   `on the first day of the month` selects the entire matching months.
@@ -361,9 +370,9 @@ and compare its output with the checked-in JSON before replaying it.
 
 The additional command
 `python3 -B scripts/extra_schedule_oracle.py RENOVATE_ROOT --binary target/release/renovo`
-uses that prepared checkout directly. It compares 30 weekday-list and
-month-interval expressions at 95 UTC instants, including leap day and
-the year boundary. The 2,850 decisions use the pinned migration and
+uses that prepared checkout directly. It compares 51 weekday-list,
+ordinal-day and month-interval expressions at 100 UTC instants, including
+leap day and the year boundary. The 5,100 decisions use the pinned migration and
 schedule functions with a fixed clock.
 
 An empty list or a sole `at any time` value removes the schedule constraint.
@@ -794,9 +803,12 @@ For npm manifests, `rangeStrategy: "auto"` preserves a compatible caret
 or tilde floor. For example, `^1.2.3` stays unchanged when the only available
 release is 1.4.2. A new major 2.3.7 produces `^2.0.0`. Use stable three-part
 requirements with an optional `^` or `~` prefix. Explicit auto requires the
-original unambiguous npm manifest and refuses peer dependencies because
-the upstream `widen` operation would write a union of ranges. Choose an
-explicit strategy for peers or exclude them with a scoped package rule.
+original unambiguous npm manifest. For a stable peer
+caret requirement, auto preserves the existing declaration and appends
+one major line, for example `^1.2.3 || ^2.0.0`. Subsequent runs recognize
+up to 32 such strictly increasing arms. New arms use a major floor or the compatible minor or patch floor for version zero.
+The editor rejects removal or reordering of existing arms. Other peer
+shapes require a separate policy. This check covers manifest edits only.
 
 The pinned Renovate npm manager chooses `update-lockfile` for these ordinary
 requirements when the strategy is omitted or set to `auto`. Renovo's explicit
@@ -849,12 +861,21 @@ The [npm range capture](../fixtures/npm-ranges/selection.reference.json)
 uses the pinned npm extractor, range resolver, current-version resolver,
 release filters, buckets and update generator. It records four modes for
 13 synthetic inputs. Run `python3 -B scripts/npm_ranges_oracle.py --binary target/release/renovo`
-to replay 12 explicit auto manifest decisions, the peer refusal and all 13
+to replay all 13 explicit auto manifest decisions and all 13
 replace decisions. Two upstream auto decisions change only the lockfile.
 The optional `--mode default --mode bump` comparison reports differences
 and exits nonzero when they exist. In the one-release caret case, Renovate
 uses the only known satisfying release as the current version even for
 `bump`, while Renovo compares against the declared minimum.
+
+Run `python3 -B scripts/peer_oracle.py RENOVATE_ROOT --binary target/release/renovo`
+with the prepared pinned checkout for 20 caret peer cases and 13 repeat
+plans. The check compares both root and npm-specific auto settings. For
+`^0.4.1` with releases 0.4.1, 0.5.5 and 1.2.3, it expects separate proposals
+appending `^0.5.0` and `^1.0.0`. Each case includes a release satisfying the
+last arm. Sparse catalogs can differ. Given `^1.2.3 || ^3.0.0` and only
+1.2.3 and 2.7.7, pinned Renovate appends `^2.0.0`. Renovo skips that
+proposal to preserve increasing order.
 
 A local cross-check used 126 single-release plans against the pinned
 `getNewValue` API. Each supported requirement was tested with a patch, minor

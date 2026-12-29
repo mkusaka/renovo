@@ -47,6 +47,7 @@ pub(super) enum Projection {
     Exact,
     Tilde,
     Caret,
+    WidenPeer,
     Major,
     Keep,
     RubyBump(usize),
@@ -63,7 +64,13 @@ impl Projection {
     ) -> Result<Self, String> {
         if matches!(strategy, RangeStrategy::Auto) {
             match npm_section {
-                Some("peerDependencies") => return Err("npm peer widening is unsupported".into()),
+                Some("peerDependencies")
+                    if matches!(mode, Versioning::Semver)
+                        && crate::providers::peer_floor(&dep.current).is_some() =>
+                {
+                    return Ok(Self::WidenPeer);
+                }
+                Some("peerDependencies") => return Err("unsupported npm peer range".into()),
                 Some(
                     "dependencies" | "devDependencies" | "optionalDependencies" | "packageManager",
                 ) if matches!(prefix, "" | "^" | "~") => {}
@@ -137,8 +144,8 @@ impl Projection {
     pub(super) fn lower_bound(self, next: &Version) -> Version {
         match self {
             Self::Major => Version::new(next.major, 0, 0),
-            Self::Caret if next.major > 0 => Version::new(next.major, 0, 0),
-            Self::Caret if next.minor > 0 => Version::new(0, next.minor, 0),
+            Self::Caret | Self::WidenPeer if next.major > 0 => Version::new(next.major, 0, 0),
+            Self::Caret | Self::WidenPeer if next.minor > 0 => Version::new(0, next.minor, 0),
             Self::Tilde => Version::new(next.major, next.minor, 0),
             _ => Version::new(next.major, next.minor, next.patch),
         }

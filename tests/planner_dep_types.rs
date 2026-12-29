@@ -146,12 +146,13 @@ fn npm_auto_preserves_compatible_floors_and_uses_original_sections() -> Result<(
 }
 
 #[test]
-fn npm_auto_refuses_peer_widening_and_ambiguous_or_unrelated_inputs() -> Result<(), String> {
+fn npm_auto_refuses_unsupported_peer_ranges_and_ambiguous_or_unrelated_inputs() -> Result<(), String>
+{
     let auto = "{rangeStrategy:'auto'}";
     for (path, body) in [
         (
             "package.json",
-            r#"{"peerDependencies":{"widget":"^1.0.0"}}"#,
+            r#"{"peerDependencies":{"widget":"~0.1.0"}}"#,
         ),
         (
             "package.json",
@@ -264,4 +265,104 @@ fn npm_options_reject_misplaced_or_invalid_fields_even_if_shadowed() {
             "{bad}"
         );
     }
+}
+
+#[test]
+fn peer_auto_preserves_every_original_arm_across_replans() -> Result<(), String> {
+    let original = "{\r\n  \"peerDependencies\": {\"widget\": \"^1.2.3\"}\r\n}\r\n";
+    let file = "package.json";
+    let mut source = original.to_owned();
+    for (release, target) in [
+        ("1.5.0", None),
+        ("2.3.7", Some("^1.2.3 || ^2.0.0")),
+        ("2.7.0", None),
+        ("3.4.5", Some("^1.2.3 || ^2.0.0 || ^3.0.0")),
+    ] {
+        let deps = providers::extract(file, &source)?;
+        assert_eq!(deps.len(), 1);
+        let files = BTreeMap::from([(file.to_owned(), source.clone())]);
+        let releases = BTreeMap::from([("npm:widget".into(), vec![release.to_owned()])]);
+        let (groups, warnings) = plan_with_files(
+            &["{npm:{rangeStrategy:'auto'}}"],
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            None,
+            None,
+            Some(&files),
+        )?;
+        assert!(warnings.is_empty());
+        if let Some(next) = target {
+            let update = &groups[0].updates[0];
+            assert_eq!(update.next, next);
+            source = providers::edit(&source, update)?;
+            assert_eq!(source, original.replace("^1.2.3", next));
+            assert!(providers::edit(&source, update).is_err());
+        } else {
+            assert!(groups.is_empty());
+        }
+    }
+    let deps = providers::extract(file, &source)?;
+    let files = BTreeMap::from([(file.into(), source.clone())]);
+    for mode in ["{}", "{rangeStrategy:'replace'}", "{rangeStrategy:'bump'}"] {
+        assert!(run(mode, &deps, &files).is_err());
+    }
+    for next in [
+        "^4.0.0",
+        "^1.2.3 || ^4.0.0",
+        "^1.2.3 || ^2.0.0 || ^3.0.0 || ^3.0.1",
+        "^1.2.3 || ^2.0.0 || ^3.0.0 || ^4.0.0 || ^5.0.0",
+    ] {
+        let update = renovo::Update {
+            dep: deps[0].clone(),
+            next: next.into(),
+        };
+        assert!(providers::edit(&source, &update).is_err());
+    }
+    let non_peer = original.replace("peerDependencies", "dependencies");
+    let update = renovo::Update {
+        dep: providers::extract(file, &non_peer)?[0].clone(),
+        next: "^1.2.3 || ^2.0.0".into(),
+    };
+    assert!(providers::edit(&non_peer, &update).is_err());
+    Ok(())
+}
+
+#[test]
+fn zero_major_peers_use_the_first_compatible_component() -> Result<(), String> {
+    let mut source = r#"{"peerDependencies":{"widget":"^0.0.1"}}"#.to_owned();
+    let file = "package.json";
+    for (release, next) in [
+        ("0.0.2", Some("^0.0.1 || ^0.0.2")),
+        ("0.4.1", Some("^0.0.1 || ^0.0.2 || ^0.4.0")),
+        ("0.4.9", None),
+        ("0.5.5", Some("^0.0.1 || ^0.0.2 || ^0.4.0 || ^0.5.0")),
+        (
+            "1.2.3",
+            Some("^0.0.1 || ^0.0.2 || ^0.4.0 || ^0.5.0 || ^1.0.0"),
+        ),
+    ] {
+        let deps = providers::extract(file, &source)?;
+        assert_eq!(deps.len(), 1);
+        let releases = BTreeMap::from([("npm:widget".into(), vec![release.into()])]);
+        let files = BTreeMap::from([(file.to_owned(), source.clone())]);
+        let (groups, warnings) = plan_with_files(
+            &["{rangeStrategy:'auto'}"],
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            None,
+            None,
+            Some(&files),
+        )?;
+        assert!(warnings.is_empty());
+        if let Some(expected) = next {
+            let update = &groups[0].updates[0];
+            assert_eq!(update.next, expected);
+            source = providers::edit(&source, update)?;
+        } else {
+            assert!(groups.is_empty());
+        }
+    }
+    Ok(())
 }

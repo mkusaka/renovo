@@ -9,6 +9,7 @@ pub mod native;
 pub mod pnpm;
 pub mod receipt;
 pub mod shared;
+pub mod yarn;
 
 use semver::Version;
 use serde::de::{Deserialize, Deserializer, Error, MapAccess, SeqAccess, Visitor};

@@ -289,10 +289,36 @@ fn weekday_list(words: &[&str]) -> Option<u32> {
         if pair.get(1).is_some_and(|&separator| separator != "and") {
             return None;
         }
-        let day = pair[0].strip_suffix(['s', 'S']).unwrap_or(pair[0]);
-        mask |= weekday(day)?;
+        let day = pair[0];
+        mask |= if let Some(index) = WEEKDAYS.iter().position(|s| s.eq_ignore_ascii_case(day)) {
+            1 << index
+        } else if day.eq_ignore_ascii_case("tues") {
+            1 << 2
+        } else if day.eq_ignore_ascii_case("thur") || day.eq_ignore_ascii_case("thurs") {
+            1 << 4
+        } else {
+            // Only full names can take an extra plural suffix.
+            weekday(day.strip_suffix(['s', 'S']).unwrap_or(day))?
+        };
     }
     Some(mask)
+}
+
+fn ordinal_day(word: &str) -> Option<u32> {
+    let suffix = word.trim_start_matches(|c: char| c.is_ascii_digit());
+    let digits = word.strip_suffix(suffix)?;
+    if digits.starts_with('0') || digits.len() > 2 {
+        return None;
+    }
+    let day: u32 = digits.parse().ok()?;
+    let expected = match day {
+        1 | 21 | 31 => "st",
+        2 | 22 => "nd",
+        3 | 23 => "rd",
+        4..=30 => "th",
+        _ => return None,
+    };
+    (suffix == expected).then_some(1 << day)
 }
 
 impl Window {
@@ -328,6 +354,22 @@ impl Window {
             ["every", "weekend"] => window.weekday = 0b100_0001,
             ["monthly"] | ["every", "month"] if days.len() == words.len() => window.day = 1 << 1,
             ["on", "the", "first", "day", "of", "the", "month"] => window.day = 1 << 1,
+            ["on", "the", ordinal, "day", "of", "the", "month"] => {
+                window.day = ordinal_day(ordinal)?;
+            }
+            [
+                "on",
+                "the",
+                first,
+                "and",
+                second,
+                "day",
+                "of",
+                "the",
+                "month",
+            ] => {
+                window.day = ordinal_day(first)? | ordinal_day(second)?;
+            }
             ["every", step, "months", rest @ ..] => {
                 // Later restarts its month sequence in January of each year.
                 let step = number(step, 0, &[])

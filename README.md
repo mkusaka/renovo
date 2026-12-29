@@ -67,6 +67,8 @@ Commands such as `plan` and `lookup` read one input from stdin. Commands such as
 - `reconcile` accepts desired groups, open PR snapshots and a completeness flag as JSON fields `desired`, `open` and `complete`. It emits decisions without changing remote state.
 - `receipt` requests one reviewed public release from a fixed npm, crates.io or RubyGems endpoint. It must never receive a private package name.
 - `review-digest` evaluates a [reviewed action digest or hypothetical pin](docs/planner.md). It grants no write or lookup authority.
+- `verify-yarn-graph` checks a reviewed Yarn Classic dependency graph offline. It does not fetch packages or authorize lock edits.
+- `review-docker-digest` checks a source-bound Docker update with separately supplied registry evidence. It returns a digest and counts only.
 - `verify-pnpm GROUP BASE_SHA` reconstructs [pnpm v9-format leaf updates](docs/pnpm.md). `branch-pnpm GROUP BASE_SHA` also checks the repository layout before creating a local branch.
 - `verify-workspace GROUP BASE_SHA` checks explicit npm members, release receipts and archive digests. `branch-workspace GROUP BASE_SHA` publishes the validated transaction to a local ref. See [workspace review](docs/workspaces.md#explicit-npm-workspace-review).
 - `branch-npm GROUP BASE_SHA` edits verified direct npm leaf locks in memory. `branch-locked` accepts candidate locks and `resolve-locked` runs isolated tools. See [lock validation](docs/lockfile.md).

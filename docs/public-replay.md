@@ -137,7 +137,7 @@ python3 -B scripts/public_performance.py "$SNAPSHOTS" --binary target/release/re
   for these already-satisfied exact and caret declarations. A proposed
   update under either explicit strategy, a missing declaration or a
   planner warning fails this check. Wildcard
-  peers remain outside the update set. Active peer widening is unsupported.
+  peers remain outside the update set. Wildcard peers are outside the caret widening contract.
   The controller does not resolve a new lockfile during this test. Lock-only
   changes and publishing remain on hold.
 - The Ruby lock contains 89 specs. The locked-only plan proposed no edits.

@@ -1,6 +1,6 @@
 //! Preflight one isolated job before the broker opens any credential handle.
 use super::{Denied, Job, RegistryGateway, RegistryGrant};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
 /// A trusted administrator binds the handle directly to the complete grant.
@@ -74,6 +74,43 @@ pub fn preflight<'a, H>(
         .collect())
 }
 
+/// Authorize every partition before resolving any handle. The trusted
+/// controller must supply the complete output of isolation::jobs for the
+/// approved group. No permission crosses the manager/workspace boundary.
+pub fn preflight_jobs<'a, H>(
+    repository: &'a str,
+    jobs: &'a [Job],
+    bindings: Vec<Binding<'a, H>>,
+) -> Result<Vec<Vec<Approved<'a, H>>>, Denied> {
+    if jobs.is_empty() || jobs.len() > 256 || bindings.len() > 4096 {
+        return Err(Denied::OutsideJob);
+    }
+    let mut partitions = BTreeMap::new();
+    for job in jobs {
+        if partitions
+            .insert((job.manager.as_str(), job.workspace.as_str()), Vec::new())
+            .is_some()
+        {
+            return Err(Denied::OutsideJob);
+        }
+    }
+    for binding in bindings {
+        let key = (binding.grant.manager, binding.grant.workspace);
+        partitions
+            .get_mut(&key)
+            .ok_or(Denied::OutsideJob)?
+            .push(binding);
+    }
+    jobs.iter()
+        .map(|job| {
+            let partition = partitions
+                .remove(&(job.manager.as_str(), job.workspace.as_str()))
+                .ok_or(Denied::OutsideJob)?;
+            preflight(repository, job, partition)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -95,6 +132,60 @@ mod tests {
             },
             handle: name,
         }
+    }
+
+    #[test]
+    fn grouping_keeps_three_distinct_vault_handles_and_refuses_partial_sets() {
+        let npm = job();
+        let mut ruby = job();
+        ruby.manager = "bundler".into();
+        let dep = &mut ruby.updates[0].dep;
+        dep.manager = "bundler".into();
+        dep.file = "web/Gemfile".into();
+        dep.datasource = "rubygems".into();
+        let mut second = job();
+        second.workspace = "ui".into();
+        second.updates[0].dep.file = "ui/package.json".into();
+        let jobs = vec![npm, ruby, second];
+        let ruby = || Binding {
+            handle: "web-bundler",
+            grant: RegistryGrant {
+                manager: "bundler",
+                datasource: "rubygems",
+                endpoint: "https://gems.example.invalid/demo",
+                ..grant()
+            },
+        };
+        let second = || Binding {
+            handle: "ui-npm",
+            grant: RegistryGrant {
+                workspace: "ui",
+                endpoint: "https://ui.example.invalid/demo",
+                ..grant()
+            },
+        };
+        assert!(preflight_jobs(REPO, &jobs, vec![binding("demo"), ruby()]).is_err());
+        assert!(preflight_jobs(REPO, &jobs, vec![binding("demo"), ruby(), ruby()]).is_err());
+        assert!(preflight_jobs(REPO, &jobs[..2], vec![binding("demo"), ruby(), second()]).is_err());
+        let partitions =
+            preflight_jobs(REPO, &jobs, vec![second(), binding("demo"), ruby()]).unwrap();
+        assert_eq!(partitions.len(), 3);
+        for (mut entries, expected) in partitions
+            .into_iter()
+            .zip(["demo", "web-bundler", "ui-npm"])
+        {
+            assert_eq!(entries.len(), 1);
+            entries
+                .pop()
+                .unwrap()
+                .issue(|handle| {
+                    assert_eq!(handle, expected);
+                    Ok(Zeroizing::new("fixture".into()))
+                })
+                .unwrap();
+        }
+        let duplicated = [job(), job()];
+        assert!(preflight_jobs(REPO, &duplicated, vec![binding("demo"), binding("demo")]).is_err());
     }
 
     #[test]

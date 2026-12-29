@@ -166,3 +166,28 @@ registry and lock targets separately on nightly.
 - Use the latest [public replay](public-replay.md) and [compatibility
   matrix](compatibility.md) for measured counts. The release gate remains
   open for unsupported policies, live lifecycle recovery and signed artifacts.
+
+## Approval boundaries for production use
+
+The controller has three distinct decisions to make before a change can be
+published. A repository rule can influence which updates form a group. It
+cannot approve a registry read, approve a replacement document or approve
+a remote write. The following evidence exercises those decisions separately.
+
+| Boundary | Exercise | Residual limitation |
+| --- | --- | --- |
+| Metadata | Validate every job in the group before invoking the handle resolver. Recheck the deadline before and after resolution. | An operator still supplies authenticated grants and controls access to the secret store. |
+| Worker | Enforce the 32 MiB batch allowance as output arrives, cancel unfinished peers and check tracked container removal. | The allowance bounds retained artifact bytes. Total process RSS also includes manifests, parsers and runtime buffers. |
+| Manifest | Replay selected npm, Go, Docker and Actions changes against historical bytes and compare the complete file. | Historical target versions are supplied. An exact patch cannot authenticate registry provenance or reconstruct missing lock data. |
+| Project state | Read repository identity, head and open pull requests twice. Verify an incomplete plan is held. | This exercises read-only recovery. Live draft publication and cleanup are separate operations. |
+| Distribution | Check both native executable builds against the same 21 observations and rebuild from frozen dependencies. | An unsigned push cannot supply public signing or promotion evidence. |
+
+### Choosing a measurement boundary
+
+Generating the large npm input inside the benchmark driver contaminated
+the child high-water measurement. The revised driver generates once,
+starts a fresh measurement process and replays from a seekable file. See
+[the measurements](progress.md#packaged-behavior-and-memory-trials).
+Peak RSS improved in both local comparisons. The extra parser latency on
+large inputs is why small snapshots retain the original slice parser.
+The two preview runners enforce limits against the same output digest.

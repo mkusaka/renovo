@@ -580,7 +580,7 @@ arbitrary Docker tags or attached prerelease letters.
 
 `renovo review-docker-digest < review.json` inspects one supervisor-prepared
 snapshot. It returns only schema 1, `occurrences`, `tag_changed` and
-`output_sha256` for the resulting Dockerfile. The
+`output_sha256` for the resulting manifest. The
 [example requests in the tests](../tests/docker_digest.rs) use synthetic image
 metadata. This command does not fetch manifests, run containers, edit files
 or authorize a push. Normal tag editing still skips digest-pinned references.
@@ -590,7 +590,7 @@ The top-level request contains exactly these fields.
 | Field | Meaning |
 |---|---|
 | `schema` | Integer 1 |
-| `file`, `source` | Relative path ending in `Dockerfile` or `Containerfile` and original UTF-8 text |
+| `file`, `source` | Relative path ending in `Dockerfile`, `Containerfile` or a supported Compose name, and original UTF-8 text |
 | `approval` | Reviewed `file`, `source_sha256`, `image`, `current_tag`, `next_tag`, `current_digest`, `next_digest` and `occurrences` |
 | `evidence` | Independently observed `image`, `tag`, `content_digest` and `manifest` |
 
@@ -607,7 +607,7 @@ registry observation under trusted supervisor control.
 
 The restricted editor requires a new digest. It permits the same literal
 tag or a higher numeric tag with matching prefix, precision and flavor.
-Each occurrence must be a simple single-line `FROM image:tag@sha256:...`
+In a Dockerfile, each occurrence must be a simple single-line `FROM image:tag@sha256:...`
 with an optional stage alias. Other stages may use `scratch` or a previous
 alias. Registry ports, other external images, directives, comments with
 an equals sign, continuations, heredocs, platform flags and dynamic image
@@ -615,3 +615,26 @@ references are outside the subset. The envelope is limited to 16 MiB, the
 registry body to 1 MiB and the approval to 1,024 occurrences. Only the
 [library](../src/providers/docker_digest.rs) returns the full in-memory
 preview to the caller.
+
+### Compose digest review
+
+The same command and evidence checks support `compose.yml`, `compose.yaml`,
+`docker-compose.yml` and `docker-compose.yaml`. The
+[restricted reader](../src/providers/docker_digest/compose.rs) accepts a
+single service in two-space block syntax and exactly one literal `image`
+field. It preserves optional surrounding quotes. Supported ancillary keys
+are `container_name`, a flat environment mapping, simple port and volume
+lists and top-level volume names. Multiple services, duplicate keys,
+anchors, aliases, interpolation, inline maps, scripts and additional
+documents are outside this subset.
+
+[Bookmark-agent PR 65](https://github.com/mkusaka/bookmark-agent/pull/65)
+is a historical comparison only. Stage `docker-compose.yml` from commit
+`56446965d085c9e83e45e38c79e0cf472d9fb86a` in `bookmark-agent-pr65-after`
+and its first parent in `bookmark-agent-pr65-before`. Run
+`cargo run --locked --example provider_compose_history -- SNAPSHOTS`.
+The [example](../examples/provider_compose_history.rs) verifies both SHA-256
+values and checks that exactly one compatible image reference changed.
+The original registry bytes were unavailable. This result establishes no
+registry approval. The [positive review tests](../tests/docker_digest.rs)
+use a separate synthetic response and verify rejection of missing evidence.

@@ -180,3 +180,68 @@ fn cli_returns_only_summary_or_opaque_failure() {
         }
     }
 }
+
+fn compose(source: &str) -> Value {
+    let (mut req, _) = input("1.3-alpine", manifest());
+    req["source"] = json!(source);
+    req["file"] = json!("docker-compose.yml");
+    req["approval"]["file"] = json!("docker-compose.yml");
+    req["approval"]["source_sha256"] = json!(hash(source));
+    req["approval"]["occurrences"] = json!(1);
+    req
+}
+
+#[test]
+fn compose_history_cannot_replace_registry_evidence() {
+    let old = format!("org/tool:1.2-alpine@sha256:{}", "a".repeat(64));
+    let source = format!(
+        "# image: {old}\r\nservices:\r\n  db:\r\n    image: '{old}'\r\n    environment:\r\n      SAMPLE: demo\r\n    ports:\r\n      - '8080:80'\r\n    volumes:\r\n      - demo:/data\r\nvolumes:\r\n  demo:\r\n"
+    );
+    let mut req = compose(&source);
+    let next = format!(
+        "org/tool:1.3-alpine@{}",
+        req["evidence"]["content_digest"].as_str().unwrap()
+    );
+    let expected = source.replace(&format!("'{old}'"), &format!("'{next}'"));
+    assert!(docker_digest::compose_history_matches(&source, &expected));
+    assert!(!docker_digest::compose_history_matches(
+        &source,
+        &expected.replace("demo", "changed")
+    ));
+    assert_eq!(review(&req).unwrap().output_sha256, hash(&expected));
+    req["evidence"]["tag"] = json!("1.4-alpine");
+    assert!(review(&req).is_err());
+    req.as_object_mut().unwrap().remove("evidence");
+    assert!(review(&req).is_err());
+}
+
+#[test]
+fn compose_requires_one_literal_service_image() {
+    let old = format!("org/tool:1.2-alpine@sha256:{}", "a".repeat(64));
+    let file = format!("services:\n  db:\n    image: {old}\n");
+    let mut extra = compose(&file);
+    assert!(review(&extra).is_ok());
+    extra["approval"]["occurrences"] = json!(2);
+    assert!(review(&extra).is_err());
+    for invalid in [
+        file.replace("image:", "environment:\n      image:"),
+        file.replace("image:", "command: |\n      image:"),
+        file.replace("image:", "image: &anchor"),
+        file.replace("db:", "db: &db"),
+        file.replace("db:", "db: {"),
+        file.replace("image:", "image: ${IMAGE}\n    image:"),
+        file.replace("image:", "image: *alias\n    image:"),
+        file.replace("image:", "image:\t"),
+        format!("{file}  worker:\n    image: {old}\n"),
+        format!("{file}    image: {old}\n"),
+        format!("{file}---\n{file}"),
+        format!("{file}    environment:\n      key: one\n      key: two\n"),
+        format!("{file}    build: .\n"),
+    ] {
+        assert!(review(&compose(&invalid)).is_err());
+        assert!(!docker_digest::compose_history_matches(
+            &invalid,
+            &invalid.replace("1.2", "1.3")
+        ));
+    }
+}
