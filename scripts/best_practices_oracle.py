@@ -15,11 +15,11 @@ ESLINT = "eslint-plugin-with-tsc-error"
 PI = "pi-speed-mode"
 WORKFLOW = ".github/workflows/ci.yml"
 
-# Parse the original JSON5 independently. Only the two digest-checked inputs are
-# eligible for resolution, including their custom manager and all package rules.
+# Resolve only digest-checked public policies and the pinned fixture matrix.
 PROBE = r"""
 import {readFileSync} from 'node:fs';
 import json5 from 'json5';
+import {toMs} from './lib/util/pretty-time.ts';
 import {getConfig} from './lib/config/defaults.ts';
 import {resolveConfigPresets} from './lib/config/presets/index.ts';
 import {mergeChildConfig} from './lib/config/utils.ts';
@@ -75,14 +75,18 @@ for (const {project,raw,workflow} of JSON.parse(readFileSync(0,'utf8'))) {
       // Reapply only explicit rules to distinguish repository and rule ages
       // even when the two have equal durations.
       const explicit = await applyPackageRules({...probe,packageRules:original.packageRules ?? []});
-      const age_source = explicit.minimumReleaseAge != null ? 'package_rule' :
-        p.minimumReleaseAge === original.minimumReleaseAge ? 'repository' : 'npm_preset';
+      // These probes all use the npm age preset for npm-backed dependencies.
+      // Match by presence so an explicit null or an equal duration retains its source.
+      const age_source = Object.hasOwn(explicit,'minimumReleaseAge') ? 'package_rule' :
+        datasource === 'npm' ? 'npm_preset' :
+        Object.hasOwn(original,'minimumReleaseAge') ? 'repository' : 'default';
+      const buffer_source = Object.hasOwn(explicit,'minimumReleaseAgeBuffer') ? 'package_rule' :
+        Object.hasOwn(original,'minimumReleaseAgeBuffer') ? 'repository' : 'default';
       const effective_seconds = calculateMinimumReleaseAgeMs(p)/1000;
       const age_seconds = calculateMinimumReleaseAgeMs({...p,minimumReleaseAgeBuffer:null})/1000;
-      if (p.minimumReleaseAgeBuffer !== defaults.minimumReleaseAgeBuffer) throw Error();
       ages.push({manager,datasource,dep_type:depType ?? null,update_type:updateType,
-        age_source,buffer_source:'default',age_seconds,effective_seconds,
-        buffer_seconds:effective_seconds-age_seconds});
+        age_source,buffer_source,age_seconds,effective_seconds,
+        buffer_seconds:p.minimumReleaseAgeBuffer == null ? 0 : toMs(p.minimumReleaseAgeBuffer)/1000});
       if (p.groupName) groups.add(p.groupName);
       decisions.push([p.pinDigests,p.dependencyDashboard?.enabled ?? p.dependencyDashboard,
         p.lockFileMaintenance.enabled,Boolean(p.groupName),p.automerge,p.platformAutomerge,
@@ -138,39 +142,49 @@ def group_decisions(facts):
     ]
 
 
-def run(root, binary, public):
+def capture(root, cases):
     verify(root)
+    proc = subprocess.run(
+        ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
+        cwd=root, input=json.dumps(cases).encode(), capture_output=True, check=True, timeout=300,
+        env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
+    )
+    reference = load(proc.stdout)
+    require(set(reference) == {case["project"] for case in cases})
+    return reference
+
+
+def compare_inspections(binary, case, facts):
+    def inspect(command):
+        proc = subprocess.run([binary, command], input=case["raw"].encode(),
+                              capture_output=True, check=True, timeout=15, env={})
+        require(not proc.stderr)
+        return load(proc.stdout)
+
+    equal(inspect("inspect-best-practices"), facts["inspection"])
+    equal(inspect("inspect-best-practices-ages"),
+          dict(schema=1, full_config_supported=False, decisions=facts["ages"]))
+    groups = group_decisions(facts)
+    equal(inspect("inspect-best-practices-groups"),
+          dict(schema=1, full_config_supported=False, decisions=groups))
+    return groups
+
+
+def run(root, binary, public):
     inventory = load((ROOT / "fixtures/public-corpus.json").read_bytes())
     cases = []
     for project in (ESLINT, PI):
         files = read_files(public / project, inventory[project]["files"])
         cases.append(dict(project=project, raw=files["renovate.json5"],
                           workflow=files[WORKFLOW] if project == PI else None))
-    proc = subprocess.run(
-        ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
-        cwd=root, input=json.dumps(cases).encode(), capture_output=True, check=True, timeout=180,
-        env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
-    )
-    reference = load(proc.stdout)
-    require(set(reference) == {ESLINT, PI})
+    reference = capture(root, cases)
     result = {}
     for case in cases:
         project = case["project"]
         facts = reference[project]
         check_effects(project, facts)
 
-        def inspect(command):
-            proc = subprocess.run([binary, command], input=case["raw"].encode(),
-                                  capture_output=True, check=True, timeout=15, env={})
-            require(not proc.stderr)
-            return load(proc.stdout)
-
-        equal(inspect("inspect-best-practices"), facts["inspection"])
-        equal(inspect("inspect-best-practices-ages"),
-              dict(schema=1, full_config_supported=False, decisions=facts["ages"]))
-        groups = group_decisions(facts)
-        equal(inspect("inspect-best-practices-groups"),
-              dict(schema=1, full_config_supported=False, decisions=groups))
+        groups = compare_inspections(binary, case, facts)
         result[project] = dict(inspection=facts["inspection"], age_probes=len(facts["ages"]),
                                group_probes=len(groups), grouped=sum(g["grouped"] for g in groups),
                                automerge_intents=sum(g["automerge"] for g in groups),

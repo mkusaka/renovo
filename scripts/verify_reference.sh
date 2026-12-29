@@ -88,6 +88,8 @@ python3 -B scripts/preset_overrides_oracle.py "$work" --binary "$binary"
 python3 -B scripts/npm_bump_oracle.py "$work" --binary "$binary"
 python3 -B scripts/renovate_peer.py "$work" --binary "$binary"
 python3 -B scripts/npm_lock_oracle.py "$work" --binary "$binary"
+python3 -B scripts/empty_groups_oracle.py "$work" --binary "$binary"
+python3 -B scripts/best_practices_fixtures_oracle.py "$work" --binary "$binary"
 if [[ -n ${3:-} ]]; then
   python3 -B scripts/stage_public.py "$work/public"
   python3 -B scripts/public_shadow_export.py "$work" "$work/public/npm" "$work/shadow" --binary "$binary"

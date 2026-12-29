@@ -689,3 +689,31 @@ actual memory pressure, OOM events and simultaneous peak usage. Keep
 these aggregate reports on a private monitoring channel. They omit
 manager and package names, job identities, paths, refs and image IDs,
 but workload sizes and counts can still be sensitive.
+
+### Private command rehearsal
+
+On an unprivileged Linux host with Git, Python 3, Bubblewrap and executable
+temporary storage, run the following with a trusted native build.
+
+```sh
+python3 -I -B scripts/rehearse_private.py --binary "$BUILD"
+```
+
+The driver uses a disposable mount and PID namespace. The host network
+namespace is shared. Both curl and Podman are synthetic adapters and
+neither makes network calls. Each metadata process receives only its
+expected synthetic header over stdin. Each simulated worker launch
+must have the selected image, offline flags and its own edited manifest.
+The CLI must return aggregate statistics and persist both locks only
+in the private output. A byte mismatch consumes its own admission. The
+successful case needs a separate grant. A replay uses fresh output
+and launch directories with the original replay state. Both denials
+must finish before any transport or worker launch.
+
+The separate ignored tests selected by `pinned_registry_then_offline_workers`
+use real loopback TLS and provisioned rootless images. The three-manager
+cases place npm, Cargo and Bundler in the same workspace and use two
+512 MiB reservations. One case intentionally conflicts with an npm
+override after at least one other job has finished. The entire private
+result must be withheld and reservations returned on failure. The tests
+use a test-only certificate path and synthetic credentials.

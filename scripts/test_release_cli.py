@@ -1,0 +1,133 @@
+"""Exercise release clients with a local Git checkout and a fixture-only gh process."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+from package import assemble
+
+
+SCRIPTS = Path(__file__).resolve().parent
+REPO = "mkusaka/renovo"
+GH = '''#!/usr/bin/env python3
+import hashlib, json, os, sys
+from pathlib import Path
+
+root = Path(os.environ["HOME"])
+log = root / "calls"
+args = sys.argv[1:]
+if args[:2] == ["attestation", "verify"]:
+    archive = Path(args[2])
+    if archive.name != "renovo.tar.gz" or archive.parent.parent != root / "private":
+        sys.exit(3)
+    args[2] = hashlib.sha256(archive.read_bytes()).hexdigest()
+index = len(log.read_text().splitlines())
+with log.open("a") as f:
+    print(json.dumps(args), file=f)
+print(json.dumps(json.loads((root / "responses").read_bytes())[index]))
+print("fixture-only diagnostic", file=sys.stderr)
+if str(index) == os.environ.get("FAIL_AT"):
+    sys.exit(4)
+'''
+
+
+@unittest.skipUnless(os.name == "posix", "POSIX process fixture")
+class ReleaseClients(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.checkout = self.root / "checkout"
+        self.checkout.mkdir()
+        private = self.root / "private"
+        private.mkdir()
+        # No fallback to a host gh installation, user credentials or global git config.
+        tools = self.root / "tools"
+        tools.mkdir()
+        (tools / "python3").symlink_to(sys.executable)
+        (tools / "git").symlink_to(shutil.which("git"))
+        (tools / "gh").write_text(GH)
+        (tools / "gh").chmod(0o700)
+        self.env = dict(PATH=str(tools), HOME=str(self.root), TMPDIR=str(private),
+                        GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+                        GIT_TERMINAL_PROMPT="0")
+
+    def invoke(self, args, responses, calls, *, error=None, **env):
+        log = self.root / "calls"
+        log.write_text("")
+        (self.root / "responses").write_text(json.dumps(responses))
+        result = subprocess.run([sys.executable, *args], cwd=self.checkout, env=self.env | env,
+                                input=b"", capture_output=True, timeout=15)
+        self.assertEqual([json.loads(line) for line in log.read_text().splitlines()], calls)
+        self.assertEqual(list((self.root / "private").iterdir()), [])
+        if error:
+            self.assertEqual((result.returncode, result.stdout, result.stderr),
+                             (1, b"", (error + "\n").encode()))
+            return None
+        self.assertEqual((result.returncode, result.stderr), (0, b""))
+        return json.loads(result.stdout)
+
+    def test_main_checks_use_exact_read_queries_and_hold_failed_processes(self):
+        sha = "ab" * 32
+        args = ["-IB", SCRIPTS / "release_checks.py"]
+        self.env.update(GITHUB_REF="refs/heads/main", GITHUB_REPOSITORY=REPO, GITHUB_SHA=sha)
+        error = "Main revision or required workflow results could not be confirmed"
+        for override in ({"GITHUB_REPOSITORY": "other/renovo"}, {"GITHUB_REF": "refs/heads/topic"}):
+            self.invoke(args, [], [], error=error, **override)
+        prefix = ["api", "--hostname", "github.com", "--method", "GET"]
+        reports = {"ci.yml": 101, "reference.yml": 102}
+        calls, responses = [], []
+        for name, run_id in reports.items():
+            calls.append(prefix + [f"repos/{REPO}/actions/workflows/{name}/runs?"
+                                   f"branch=main&event=push&head_sha={sha}&per_page=100"])
+            run = dict(id=run_id, run_number=1, head_sha=sha, head_branch="main", event="push",
+                       path=".github/workflows/" + name, repository=dict(full_name=REPO),
+                       status="completed", conclusion="success")
+            responses.append(dict(total_count=1, workflow_runs=[run]))
+        calls.append(prefix + [f"repos/{REPO}/git/ref/heads/main"])
+        responses.append(dict(ref="refs/heads/main", object=dict(type="commit", sha=sha)))
+        self.assertEqual(self.invoke(args, responses, calls), dict(revision=sha, runs=reports))
+        # A nonzero exit must veto even a syntactically valid, successful JSON response.
+        for index in range(3):
+            self.invoke(args, responses, calls[:index+1], error=error, FAIL_AT=str(index))
+
+    def test_both_private_archive_copies_require_successful_attestation_commands(self):
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=self.checkout, env=self.env, timeout=15,
+                                  check=True, capture_output=True).stdout.decode().strip()
+
+        lock = '[[package]]\nname = "renovo"\nversion = "0.1.0"\n'
+        (self.checkout / "Cargo.lock").write_text(lock)
+        (self.checkout / "README.md").write_bytes(b"Fixture")
+        (self.checkout / "LICENSE").write_bytes(b"License")
+        git("init", "--template=", "-q", "-b", "main")
+        git("add", ".")
+        git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+            "commit", "-qm", "Review fixture")
+        sha = git("rev-parse", "HEAD")
+        archives = self.root / "archives"
+        digests, calls = {}, []
+        for arch, machine in (("x86_64", 62), ("aarch64", 183)):
+            elf = b"\x7fELF\x02\x01\x01" + bytes(11) + machine.to_bytes(2, "little")
+            data = assemble(elf, lock, b"License", b"Fixture")
+            digests[arch] = hashlib.sha256(data).hexdigest()
+            directory = archives / ("renovo-linux-" + arch)
+            directory.mkdir(parents=True)
+            (directory / "renovo.tar.gz").write_bytes(data)
+            (directory / "SHA256SUMS").write_text(digests[arch] + "  renovo.tar.gz\n")
+            calls.append(["attestation", "verify", digests[arch], "--repo", REPO,
+                          "--signer-workflow", REPO + "/.github/workflows/candidate.yml",
+                          "--source-digest", sha, "--source-ref", "refs/heads/main",
+                          "--predicate-type", "https://slsa.dev/provenance/v1",
+                          "--deny-self-hosted-runners"])
+        args = ["-B", SCRIPTS / "verify_candidates.py", archives, sha]
+        responses = ["fixture result", "fixture result"]
+        self.assertEqual(self.invoke(args, responses, calls), dict(revision=sha, sha256=digests))
+        for index in range(2):
+            self.invoke(args, responses, calls[:index+1], FAIL_AT=str(index),
+                        error="Signed candidate verification failed")

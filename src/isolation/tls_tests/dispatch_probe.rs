@@ -15,7 +15,14 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-fn exercise(npm: &str, bundler: &str, rake: &str, available: bool) {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Outcome {
+    Unavailable,
+    Success,
+    NpmConflict,
+}
+
+fn exercise(npm: &str, bundler: &str, rake: &str, cargo: Option<&str>, outcome: Outcome) {
     assert!(npm != bundler);
     semver::Version::parse(rake).unwrap();
     let server = local_registry();
@@ -50,11 +57,22 @@ fn exercise(npm: &str, bundler: &str, rake: &str, available: bool) {
     let mut updates = Vec::new();
     let mut files = json!({});
     let mut managers = json!({});
-    for (file, manifest, next, image, endpoint) in [
+    // The same workspace and identical npm/crate package names force the
+    // broker to distinguish manager, datasource and per-route credentials.
+    let mut sources = vec![
         (
             "web/package.json",
-            r#"{"name":"fixture","version":"1.0.0","dependencies":{"demo":"1.0.0"}}"#,
-            if available { "1.1.0" } else { "9.9.9" },
+            if outcome == Outcome::NpmConflict {
+                // npm rejects a conflicting direct-dependency override offline.
+                r#"{"name":"fixture","version":"1.0.0","dependencies":{"demo":"1.0.0"},"overrides":{"demo":"2.0.0"}}"#
+            } else {
+                r#"{"name":"fixture","version":"1.0.0","dependencies":{"demo":"1.0.0"}}"#
+            },
+            if outcome == Outcome::Unavailable {
+                "9.9.9"
+            } else {
+                "1.1.0"
+            },
             npm,
             "job-npm".to_owned(),
         ),
@@ -65,7 +83,19 @@ fn exercise(npm: &str, bundler: &str, rake: &str, available: bool) {
             bundler,
             format!("job-rake-{rake}"),
         ),
-    ] {
+    ];
+    if let Some(image) = cargo {
+        assert!(image != npm && image != bundler);
+        sources.push((
+            "web/Cargo.toml",
+            "[package]\nname='probe'\nversion='0.1.0'\nedition='2024'\n[dependencies]\ndemo='=1.0.0'\n",
+            "=1.1.0",
+            image,
+            "job-cargo".to_owned(),
+        ));
+    }
+    let jobs = sources.len();
+    for (file, manifest, next, image, endpoint) in sources {
         let dep = providers::extract(file, manifest).unwrap().remove(0);
         let handle = format!("only-{}", dep.manager);
         write(
@@ -89,7 +119,7 @@ fn exercise(npm: &str, bundler: &str, rake: &str, available: bool) {
     .to_string()
     .into();
     let input = serde_json::to_vec(&json!({
-        "schema":1,"workers":2,"capacity_mib":1024,"managers":managers,
+        "schema":1,"workers":jobs,"capacity_mib":1024,"managers":managers,
         "group":{"name":"weekly","updates":updates},"files":files
     }))
     .unwrap();
@@ -100,7 +130,7 @@ fn exercise(npm: &str, bundler: &str, rake: &str, available: bool) {
     let grant = grants.join("batch");
     write(grant.clone(), &policy);
     let ca = server.dir.path().join("cert.pem");
-    if !available {
+    if outcome == Outcome::Unavailable {
         let ledger = Ledger::open(&launches).unwrap();
         let mut source = Source::load(
             File::open(grant).unwrap(),
@@ -138,22 +168,15 @@ fn exercise(npm: &str, bundler: &str, rake: &str, available: bool) {
     request.push(b'\n');
     request.extend(input);
     let summary = run_with_test_ca(&request[..], ca);
-    assert!(summary.success());
+    assert_eq!(summary.success(), outcome == Outcome::Success);
     let ledger = Ledger::open(&launches).unwrap();
     let records = ledger.entries().unwrap();
     assert_eq!(fs::read_dir(&state).unwrap().count(), 1);
-    let artifacts: std::collections::BTreeMap<String, String> =
-        serde_json::from_reader(File::open(output.join("artifacts.json")).unwrap()).unwrap();
-    assert!(
-        serde_json::to_value(summary).unwrap()
-            == json!({"schema":1,"success":true,"artifacts":{"schema":1,"files":2,"bytes":artifacts.values().map(String::len).sum::<usize>()},
-            "stats":{"queued_jobs":2,"queued_mib":1024,"pending_jobs":0,"pending_mib":0,
-                "peak_reserved_mib":1024,"peak_outstanding_jobs":2,"budget_stalls":0,"accepted_jobs":2,"reserved_at_exit_mib":0}})
-    );
-    assert_eq!(records.len(), 2);
-    for image in [npm, bundler] {
-        assert!(records.values().any(|id| id == image));
-    }
+    let images = [npm, bundler].into_iter().chain(cargo);
+    let recorded: std::collections::BTreeSet<_> = records.values().map(String::as_str).collect();
+    assert_eq!(recorded.len(), records.len());
+    assert!(recorded.contains(npm));
+    assert!(recorded.is_subset(&images.collect()));
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
     while ledger
         .inspect()
@@ -167,7 +190,45 @@ fn exercise(npm: &str, bundler: &str, rake: &str, available: bool) {
         );
         std::thread::sleep(std::time::Duration::from_millis(250));
     }
-    assert_eq!(artifacts.len(), 2);
+    let report = serde_json::to_value(summary).unwrap();
+    let mut stats = json!({"queued_jobs":jobs,"queued_mib":jobs*512,"pending_jobs":0,"pending_mib":0,
+        "peak_reserved_mib":1024,"peak_outstanding_jobs":2,"budget_stalls":jobs-2,
+        "accepted_jobs":jobs,"reserved_at_exit_mib":0});
+    if outcome == Outcome::NpmConflict {
+        // npm is the third admission in manager order. At least one earlier
+        // worker succeeded, and the other may finish before cancellation.
+        let accepted = report["stats"]["accepted_jobs"].as_u64().unwrap();
+        assert!((1..=2).contains(&accepted));
+        // Cancellation can reach the other admitted worker before it
+        // finishes host checks and records its prelaunch identity.
+        assert!(records.len() > accepted as usize);
+        stats["accepted_jobs"] = accepted.into();
+        assert!(report == json!({"schema":1,"success":false,"artifacts":null,"stats":stats}));
+        assert!(fs::read_dir(output).unwrap().next().is_none());
+        return;
+    }
+    assert_eq!(records.len(), jobs);
+    let artifacts: std::collections::BTreeMap<String, String> =
+        serde_json::from_reader(File::open(output.join("artifacts.json")).unwrap()).unwrap();
+    assert!(
+        report
+            == json!({"schema":1,"success":true,"artifacts":{"schema":1,"files":jobs,
+        "bytes":artifacts.values().map(String::len).sum::<usize>()},"stats":stats})
+    );
+    assert_eq!(artifacts.len(), jobs);
+    if cargo.is_some() {
+        let lock = toml_edit::ImDocument::parse(&artifacts["web/Cargo.lock"]).unwrap();
+        let packages = lock["package"].as_array_of_tables().unwrap();
+        assert_eq!(packages.len(), 2);
+        assert!(
+            packages
+                .iter()
+                .any(|p| p["name"].as_str() == Some("demo")
+                    && p["version"].as_str() == Some("1.1.0"))
+        );
+        assert!(!artifacts["web/Cargo.lock"].contains("rake"));
+        assert!(!artifacts["web/package-lock.json"].contains("probe"));
+    }
     let node: serde_json::Value =
         serde_json::from_str(&artifacts["web/package-lock.json"]).unwrap();
     assert!(node["packages"][""]["dependencies"]["demo"] == "1.1.0");
@@ -185,12 +246,16 @@ fn exercise(npm: &str, bundler: &str, rake: &str, available: bool) {
 #[test]
 #[ignore = "requires loopback TLS, curl, openssl and python3"]
 fn loopback_metadata_auth_and_redirect_denial_stops_unlisted_target_before_dispatch() {
-    exercise(
-        &format!("sha256:{}", "a".repeat(64)),
-        &format!("sha256:{}", "b".repeat(64)),
-        "13.2.1",
-        false,
-    );
+    let cargo = format!("sha256:{}", "c".repeat(64));
+    for image in [None, Some(cargo.as_str())] {
+        exercise(
+            &format!("sha256:{}", "a".repeat(64)),
+            &format!("sha256:{}", "b".repeat(64)),
+            "13.2.1",
+            image,
+            Outcome::Unavailable,
+        );
+    }
 }
 
 #[test]
@@ -200,6 +265,29 @@ fn pinned_registry_then_offline_workers() {
         &std::env::var("RENOVO_NPM_IMAGE").unwrap(),
         &std::env::var("RENOVO_BUNDLER_IMAGE").unwrap(),
         &std::env::var("RENOVO_RAKE_VERSION").unwrap(),
-        true,
+        None,
+        Outcome::Success,
     );
+}
+
+fn provisioned_triple(outcome: Outcome) {
+    exercise(
+        &std::env::var("RENOVO_NPM_IMAGE").unwrap(),
+        &std::env::var("RENOVO_BUNDLER_IMAGE").unwrap(),
+        &std::env::var("RENOVO_RAKE_VERSION").unwrap(),
+        Some(&std::env::var("RENOVO_CARGO_IMAGE").unwrap()),
+        outcome,
+    );
+}
+
+#[test]
+#[ignore = "requires loopback TLS and three provisioned rootless images"]
+fn pinned_registry_then_offline_workers_charge_three_images_under_two_reservations() {
+    provisioned_triple(Outcome::Success);
+}
+
+#[test]
+#[ignore = "requires loopback TLS and three provisioned rootless images"]
+fn pinned_registry_then_offline_workers_discard_partial_success_on_late_failure() {
+    provisioned_triple(Outcome::NpmConflict);
 }

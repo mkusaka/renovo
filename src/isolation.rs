@@ -809,6 +809,8 @@ class Registry(http.server.BaseHTTPRequestHandler):
         body = b'{"name":"demo","versions":{"1.2.3":{}},"ignored":"fixture"}'
         if self.path == '/scoped/job-npm':
             body = b'{"name":"demo","versions":{"1.1.0":{}},"ignored":"synthetic-job-npm"}'
+        if self.path == '/scoped/job-cargo':
+            body = b'{"crate":{"id":"demo"},"versions":[{"crate":"demo","num":"1.1.0","yanked":false}],"ignored":"synthetic-job-cargo"}'
         if self.path.startswith('/scoped/job-rake-'):
             import json
             body = json.dumps([{"number":self.path[len('/scoped/job-rake-'):],"ignored":"synthetic-job-rake"}]).encode()

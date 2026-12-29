@@ -1,0 +1,212 @@
+#!/usr/bin/python3 -I
+"""Rehearse GitHub publication and lost responses with a trusted local Linux build.
+
+The mount namespace contains a synthetic curl and an ephemeral Git repository.
+There are no external requests. This shares the host network namespace and is
+only suitable for an independently reviewed executable. No real tokens are used.
+"""
+import argparse
+from collections import Counter
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+
+REPO = "example/fixture"
+STATE = Path("/tmp/exchange")
+CURL = Path("/usr/bin/curl")
+OPTIONS = [
+    "--disable", "--silent", "--globoff", "--proto", "=https", "--max-redirs", "0",
+    "--connect-timeout", "5", "--max-time", "20", "--config", "-",
+    "--header", "Accept: application/vnd.github+json",
+    "--header", "Content-Type: application/json", "--write-out", "%{http_code}",
+]
+
+
+def require(ok):
+    if not ok:
+        raise ValueError("publication rehearsal mismatch")
+
+
+def transport():
+    """Validate one scripted HTTP exchange and exit. Retain no header or body log."""
+    require(os.getcwd() == "/" and set(os.environ) <= {"LC_CTYPE"})
+    state = json.loads(STATE.read_bytes())
+    path, body, reply = state["pending"].pop(0)
+    require(sys.argv[1:] == [*OPTIONS, f"https://api.github.com/repos/{REPO}{path}"])
+    lines = sys.stdin.read().splitlines()
+    role = state["role"]
+    require(lines.pop(0) == f'header = "Authorization: Bearer synthetic-{role}"')
+    if body is not None:
+        require(role == ("draft" if path == "/pulls" else "stage"))
+        require(len(lines) == 1 and lines[0].startswith("data-binary = "))
+        require(json.loads(json.loads(lines[0].removeprefix("data-binary = "))) == body)
+        state["posts"].append(path)
+    else:
+        require(not lines)
+    state["calls"].append([os.getppid(), os.getpid()])
+    STATE.write_text(json.dumps(state))
+    if reply is None:
+        # The write was accepted but curl never received the response.
+        require(body is not None)
+        raise SystemExit(28)
+    print(json.dumps(reply), end="201" if body is not None else "200")
+
+
+def exercise(object_format):
+    require(CURL.read_bytes() == Path(__file__).read_bytes())
+    repo = Path("/tmp/repo")
+    repo.mkdir()
+    env = {"PATH": "/usr/bin", "HOME": "/tmp", "GIT_CONFIG_NOSYSTEM": "1",
+           "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_TERMINAL_PROMPT": "0"}
+
+    def run(*args, data=None):
+        return subprocess.run(args, env=env, cwd=repo, input=json.dumps(data).encode(),
+                              capture_output=True, timeout=20, check=True).stdout
+
+    def git(*args):
+        return run("git", *args).decode().strip()
+
+    original = '{"dependencies":{"tool":"1.2.3"}}\n'
+    changed = original.replace("1.2.3", "1.2.4")
+    manifest = repo / "package.json"
+    manifest.write_text(original)
+    git("init", "--template=", "-q", "-b", "main", "--object-format=" + object_format)
+    git("add", "package.json")
+    git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+        "commit", "-qm", "Initial manifest")
+    base = git("rev-parse", "HEAD")
+    require(len(base) == {"sha1": 40, "sha256": 64}[object_format])
+    root = git("rev-parse", "HEAD^{tree}")
+    snapshot = dict(revision=base, files={"package.json": original}, config="{}",
+                    releases={"npm:tool": ["1.2.4"]})
+    local = json.loads(run("/renovo", "branch", "npm:tool", base, data=snapshot))
+    commit = local["commit"]
+    tree = git("rev-parse", commit + "^{tree}")
+    head = f"renovo/{base}/{tree}"
+    require(local == dict(created=True, branch=head, commit=commit))
+    require(run("git", "show", commit + ":package.json") == changed.encode())
+    require(json.loads(run("/renovo", "stage-check", base, tree, commit)) ==
+            dict(files=1, revision=base, tree=tree, commit=commit))
+    remote = "a" * len(base)
+    require(remote != commit)
+    clients, transports, posts = set(), set(), Counter()
+
+    def exchange(role, steps, expected=None, *, stale=False):
+        approval = dict(repository=REPO, base="main", revision=base, tree=tree,
+                        commit=commit if role == "stage" else remote, bearer="synthetic-" + role)
+        STATE.write_text(json.dumps(dict(role=role, pending=steps, posts=[], calls=[])))
+        with subprocess.Popen(["/renovo", "github-" + role], cwd=repo, env=env,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE) as client:
+            try:
+                out, err = client.communicate(json.dumps(approval).encode(), timeout=20)
+            except subprocess.TimeoutExpired:
+                client.kill()
+                client.communicate()
+                raise
+            require(client.pid not in clients)
+            clients.add(client.pid)
+            if expected is None:
+                message = b"remote state differs from approval" if stale else b"GitHub publication failed"
+                require(client.returncode == 1 and not out and err == b"renovo: " + message + b"\n")
+            else:
+                require(client.returncode == 0 and not err and json.loads(out) == expected)
+        result = json.loads(STATE.read_bytes())
+        require(not result["pending"] and len(result["calls"]) == len(steps))
+        for parent, child in result["calls"]:
+            require(parent == client.pid and child not in transports)
+            transports.add(child)
+        posts.update(result["posts"])
+
+    def ref(name, sha):
+        return {"ref": "refs/heads/" + name, "object": {"type": "commit", "sha": sha}}
+
+    base_get = ("/git/ref/heads/main", None, ref("main", base))
+    head_get = ("/git/ref/heads/" + head, None, ref(head, remote))
+    matching = "/git/matching-refs/heads/" + head
+    meta = ("/git/commits/" + remote, None,
+            dict(sha=remote, tree=dict(sha=tree), parents=[dict(sha=base)]))
+    title = "Update dependency manifests"
+    entries = [dict(path="package.json", mode="100644", type="blob", content=changed)]
+    exchange("stage", [
+        base_get, (matching, None, []),
+        ("/git/commits/" + base, None, dict(sha=base, tree=dict(sha=root))),
+        ("/git/trees", dict(base_tree=root, tree=entries), dict(sha=tree)),
+        ("/git/commits", dict(message=title, tree=tree, parents=[base]), dict(sha=remote)),
+        meta, base_get, ("/git/refs", dict(ref="refs/heads/" + head, sha=remote), None),
+    ], None)
+    exchange("stage", [
+        base_get, (matching, None, [ref(head, remote)]), meta, base_get, head_get, base_get,
+    ], dict(commit=remote, branch=head, created=False))
+    listing = f"/pulls?state=all&head=example:{head}&base=main&per_page=2"
+    empty = [meta, (listing, None, []), head_get, base_get]
+    status = dict(head=remote, base=base, pull_request=None)
+    exchange("status", empty, status)
+    draft = dict(title=title, head=head, base="main", draft=True, maintainer_can_modify=False)
+    exchange("draft", [*empty, ("/pulls", draft, None)], None)
+    pr = dict(number=7, state="open", draft=True,
+              base=dict(ref="main", sha=base, repo=dict(full_name=REPO)),
+              head=dict(ref=head, sha=remote, repo=dict(full_name=REPO)))
+    found = [meta, (listing, None, [pr]), head_get, base_get]
+    status["pull_request"] = dict(number=7, draft=True)
+    exchange("status", found, status)
+    exchange("draft", found, dict(number=7, created=False))
+    exchange("status", found, status)
+    require(posts == Counter(["/git/trees", "/git/commits", "/git/refs", "/pulls"]))
+    recovery = dict(clients=len(clients), requests=len(transports), posts=dict(posts))
+    posts.clear()
+
+    # Independent controls. Identical SHAs on other refs and non-commit objects
+    # must be rejected before writing, even with otherwise valid PR metadata.
+    wrong_base = (base_get[0], None, ref("unrelated", base))
+    wrong_type = ref("main", base)
+    wrong_type["object"]["type"] = "tree"
+    exchange("stage", [wrong_base], stale=True)
+    exchange("stage", [(base_get[0], None, wrong_type)], stale=True)
+    exchange("status", [*found[:2], (head_get[0], None, ref("unrelated", remote))], stale=True)
+    exchange("draft", [*empty[:3], (base_get[0], None, wrong_type)], stale=True)
+    require(not posts)
+
+    # A successful POST can race a branch move. Neither the writer nor the
+    # independent read-only retry may report an approved draft in this state.
+    moved = (head_get[0], None, ref(head, "b" * len(base)))
+    exchange("draft", [*empty, ("/pulls", draft, pr), moved], stale=True)
+    exchange("status", [*found[:2], moved], stale=True)
+    require(posts == Counter(["/pulls"]))
+    require(clients.isdisjoint(transports))
+    require(git("rev-parse", "HEAD") == base and manifest.read_text() == original)
+    require(not git("status", "--porcelain"))
+    print(json.dumps(dict(simulated=True, object_format=object_format, **recovery,
+                          lost_responses=2, recovered=True, held=dict(
+                              clients=len(clients) - recovery["clients"],
+                              requests=len(transports) - recovery["requests"], posts=dict(posts)))))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, required=True)
+    parser.add_argument("--object-format", choices=("sha1", "sha256"), default="sha1")
+    args = parser.parse_args()
+    if sys.platform != "linux" or os.getuid() == 0:
+        parser.error("run as an unprivileged Linux user")
+    # Isolated Python omits the script directory. Only the outer driver
+    # needs the helper, which is intentionally absent in the child mount.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import rehearsal_namespace
+
+    rehearsal_namespace.run(args.binary, Path(__file__), ("curl",), [args.object_format])
+
+
+if __name__ == "__main__":
+    try:
+        if Path(__file__) == CURL:
+            transport()
+        elif Path(__file__) == Path("/exercise.py") and sys.argv[1:2] == ["--child"]:
+            exercise(sys.argv[2])
+        else:
+            main()
+    except (OSError, ValueError, KeyError, IndexError, TypeError, subprocess.SubprocessError):
+        raise SystemExit("Simulated publication failed") from None

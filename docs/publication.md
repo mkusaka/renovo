@@ -105,3 +105,30 @@ If the operation is interrupted, inspect both refs before deciding which
 direction to retry. A collision leaves the existing destination intact.
 Do not mirror recovery refs. Neither operation contacts a remote,
 withdraws a PR or revokes a publication approval.
+
+## Offline publication rehearsal
+
+Every stage, draft and status ref observation must return the expected
+full ref name, a commit object and the approved object ID. A matching ID
+on an unrelated branch or a non-commit response stops reconciliation.
+This includes the create-only ref response and the last read after a write.
+A hold after submission is not proof that the server did not write.
+
+Run on Linux as a non-root user with Bubblewrap, Git, Python 3 and an
+independently reviewed binary. The harness binds a synthetic transport
+over curl in a disposable mount namespace. It uses no real credentials
+or external requests. The host network namespace remains shared.
+
+```sh
+for format in sha1 sha256; do
+  python3 -I -B scripts/rehearse_publication.py --binary "$BUILD" --object-format "$format"
+done
+```
+
+The test loses the ref and draft creation responses, retries with the
+original approvals and checks the read-only recovery path. The normal
+sequence requires exactly one tree, commit, ref and draft POST. Separate
+controls exercise wrong names, wrong object types and movement after
+draft submission. These checks cover client behavior against scripted
+responses. Live GitHub permissions, rate limits and write races require
+independent testing.

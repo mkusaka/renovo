@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
     paths:
+      - 'scripts/test_release_checks.py'
+      - 'scripts/test_release_cli.py'
+      - 'scripts/rehearse_publication.py'
+      - 'scripts/rehearse_activation.py'
+      - 'scripts/rollout_shadow.py'
       - '.github/workflows/candidate.yml'
       - 'scripts/package.py'
       - 'scripts/abi.py'

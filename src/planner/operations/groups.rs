@@ -214,6 +214,31 @@ mod tests {
     }
 
     #[test]
+    fn empty_group_overrides_clear_only_the_matching_probe() -> Result<(), String> {
+        let report = inspect(
+            r#"{
+            extends:['config:best-practices','group:allNonMajor'],
+            groupName:'',
+            packageRules:[
+                {matchManagers:['npm'],groupName:''},
+                {matchDepTypes:['devDependencies'],matchUpdateTypes:['patch'],groupName:' '},
+                {matchManagers:['github-actions'],matchUpdateTypes:['digest'],groupName:'{{manager}}'}
+            ]
+        }"#,
+        )?;
+        for row in report.decisions {
+            let expected = if row.manager == "npm" {
+                row.dep_type == Some("devDependencies") && row.update_type == "patch"
+            } else {
+                matches!(row.update_type, "minor" | "patch")
+                    || (row.manager == "github-actions" && row.update_type == "digest")
+            };
+            assert_eq!(row.grouped, expected);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn missing_metadata_and_unmodeled_layers_do_not_default_to_permission() {
         for extra in [
             "automerge:1",

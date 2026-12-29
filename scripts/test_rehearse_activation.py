@@ -1,0 +1,85 @@
+"""Public rehearsal input checks, without a container runtime or candidate builds."""
+from contextlib import ExitStack
+import errno
+import os
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+from rehearse_activation import public_inputs
+
+
+@unittest.skipUnless(sys.platform == "linux", "Linux descriptor-based rehearsal")
+class PublicShadowInputs(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name) / "corpus"
+        self.root.mkdir()
+        self.expected = {f"public-{i:02}.{role}.json" for i in range(16)
+                         for role in ("snapshot", "reference")}
+        for name in self.expected:
+            (self.root / name).write_bytes(b"{}")
+
+    def test_only_expected_descriptor_names_in_stable_order(self):
+        with ExitStack() as stack:
+            files = public_inputs(self.root, stack)
+            self.assertEqual(list(files), sorted(self.expected))
+            self.assertEqual(len(set(files.values())), 32)
+            for fd in files.values():
+                self.assertEqual(os.read(fd, 3), b"{}")
+
+    def test_directory_symlink_rejected(self):
+        link = self.root.parent / "alias"
+        link.symlink_to(self.root, target_is_directory=True)
+        with ExitStack() as stack, self.assertRaises(OSError):
+            public_inputs(link, stack)
+
+    def test_extra_or_substituted_names_rejected(self):
+        for name in (".hidden", "public-16.reference.json", "public-01.json"):
+            with self.subTest(extra=name):
+                extra = self.root / name
+                extra.touch()
+                with ExitStack() as stack, self.assertRaises(ValueError):
+                    public_inputs(self.root, stack)
+                extra.unlink()
+        (self.root / "public-00.reference.json").rename(self.root / "public-0.reference.json")
+        with ExitStack() as stack, self.assertRaises(ValueError):
+            public_inputs(self.root, stack)
+
+    def test_replacement_does_not_redirect_descriptor_and_cleanup_closes_it(self):
+        name = "public-00.snapshot.json"
+        with ExitStack() as stack:
+            fd = public_inputs(self.root, stack)[name]
+            path = self.root / name
+            path.unlink()
+            path.write_bytes(b"changed")
+            self.assertEqual(os.read(fd, 10), b"{}")
+        with self.assertRaises(OSError) as error:
+            os.fstat(fd)
+        self.assertEqual(error.exception.errno, errno.EBADF)
+
+    def test_missing_invalid_or_linked_entries_rejected(self):
+        path = self.root / "public-15.snapshot.json"
+        other = self.root / "public-01.snapshot.json"
+        for kind in ("missing", "empty", "symlink", "hardlink", "fifo", "directory", "oversized"):
+            with self.subTest(kind=kind):
+                path.unlink(missing_ok=True)
+                if kind == "empty":
+                    path.touch()
+                elif kind == "symlink":
+                    path.symlink_to(other)
+                elif kind == "hardlink":
+                    path.hardlink_to(other)
+                elif kind == "fifo":
+                    os.mkfifo(path)
+                elif kind == "directory":
+                    path.mkdir()
+                elif kind == "oversized":
+                    with path.open("wb") as output:
+                        output.truncate((16 << 20) + 1)
+                with ExitStack() as stack, self.assertRaises(ValueError):
+                    public_inputs(self.root, stack)
+                if path.is_dir():
+                    path.rmdir()

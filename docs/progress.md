@@ -593,3 +593,33 @@ without running Renovo to compute expected answers. Four public histories
 produce 16 pairs. All passed the activation comparison with independent
 65,536 KiB and 2,000 ms budgets. These projections exercise the
 activation code. They leave the live deployment and signing gates open.
+
+### Publication and release rehearsals
+
+On bdb743d the public shadow export added 16 policy pairs to the nine
+synthetic controls in a local activation rehearsal. All seven scenarios
+passed using the preceding CLI revisions. The public histories supply
+manifest and lock bytes, while release catalogs are restricted to the
+installed and declared versions.
+
+The process-level publication rehearsal covers both Git object formats.
+A prior build accepted a mismatched ref response in the negative control.
+The updated publisher checks the full ref, type and object ID after each
+operation. The two lost responses were reconciled with four total POSTs
+per format. The simulated publisher never contacted GitHub. Release
+client tests now exercise two archive verification subprocesses and
+reject errors on either architecture. These tests use no signing service.
+
+[CI on bdb743d](https://github.com/mkusaka/renovo/actions/runs/52556250334)
+passed 637 nextest cases, with 23 skipped in the default run.
+The two-platform [preview](https://github.com/mkusaka/renovo/actions/runs/52556250322)
+also passed. The 128 MiB worker trial recorded 36,855,808 bytes for the
+largest worker and no residual reservation.
+
+A literal empty group name exposed four mismatches in five ordinary
+planning controls. Treating the empty value as an explicit reset in the
+shared merge path matched pinned grouping while preserving whitespace
+and templates. Fourteen inspection profiles agreed on 280 age and 280
+group and merge observations. The separate private CLI rehearsal matched
+two synthetic lookup grants and worker inputs, plus denial before both
+lookup and dispatch on a changed batch and a consumed approval.

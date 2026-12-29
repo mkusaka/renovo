@@ -4,6 +4,20 @@ on:
   push:
     branches: [main]
     paths:
+      - 'scripts/release_checks.py'
+      - 'scripts/test_release_checks.py'
+      - 'scripts/test_release_cli.py'
+      - 'scripts/rehearse_publication.py'
+      - 'scripts/rehearsal_namespace.py'
+      - 'scripts/rehearse_private.py'
+      - 'scripts/rehearse_activation.py'
+      - 'scripts/rollout_shadow.py'
+      - '.github/workflows/candidate.yml'
+      - 'scripts/verify_candidates.py'
+      - 'scripts/verify_preview.py'
+      - 'scripts/package.py'
+      - 'fixtures/provider-matrix.json'
+      - 'fixtures/mixed.json'
       - '.github/workflows/reference.yml'
       - 'scripts/verify_reference.sh'
       - 'scripts/renovate_peer.py'
@@ -56,8 +70,14 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - run: sudo apt-get update && sudo apt-get install -y mold
+      - run: sudo apt-get update && sudo apt-get install -y mold bubblewrap
       - run: cargo build --release --locked --bin renovo --example group_benchmark --example provider_action_history
+      - name: Rehearse private workers and lost publication responses with synthetic tools
+        run: |
+          python3 -IB scripts/rehearse_private.py --binary target/release/renovo
+          for format in sha1 sha256; do
+            python3 -IB scripts/rehearse_publication.py --binary target/release/renovo --object-format "$format"
+          done
       - run: cargo test --locked --test lookup_matrix live_public_picocolors_metadata -- --ignored
       - name: Plan a public dependency from a reviewed permit
         run: |

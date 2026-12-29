@@ -337,3 +337,13 @@ It does not claim to solve transitive dependencies or validate new lockfiles.
 
 The reference replay script regenerates the Cargo capture, checks byte
 equality with the retained file and runs the same offline comparison.
+
+## Best-practices observations
+
+`python3 -B scripts/best_practices_fixtures_oracle.py "$work" --binary "$BUILD"`
+prepends the trusted preset to 11 checked-in policies and includes three
+ordered-rule controls for empty group names, buffers and release-age
+precedence. The oracle compares the same 20 fixed probes for each input.
+It verifies group presence and merge intent separately from inherited
+age and buffer values. It cannot approve a branch. The two original
+public configurations are covered by the [public replay](public-replay.md).

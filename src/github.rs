@@ -140,6 +140,19 @@ enum Mode {
     Draft,
 }
 
+// A repeated object ID can appear on multiple refs. Check the full
+// association on every read and on the create-only response.
+fn commit_ref(record: &Value, reference: &str, sha: &str) -> Result<()> {
+    if record["ref"] == reference
+        && record["object"]["type"] == "commit"
+        && record["object"]["sha"] == sha
+    {
+        Ok(())
+    } else {
+        Err(STALE)
+    }
+}
+
 fn check_refs(
     a: &Approval<'_>,
     head: &str,
@@ -147,9 +160,7 @@ fn check_refs(
 ) -> Result<()> {
     for (name, sha) in [(head, a.commit), (a.base, a.revision)] {
         let current = api(&format!("/git/ref/heads/{name}"), None)?;
-        if current["object"]["sha"] != sha || current["object"]["type"] != "commit" {
-            return Err(STALE);
-        }
+        commit_ref(&current, &format!("refs/heads/{name}"), sha)?;
     }
     Ok(())
 }
@@ -264,10 +275,8 @@ fn stage_entries(
     let head = format!("heads/renovo/{}/{}", a.revision, a.tree);
     let reference = format!("refs/{head}");
     let base_path = format!("/git/ref/heads/{}", a.base);
-    let base = api(&base_path, None)?;
-    if base["object"]["sha"] != a.revision || base["object"]["type"] != "commit" {
-        return Err(STALE);
-    }
+    let base_ref = format!("refs/heads/{}", a.base);
+    commit_ref(&api(&base_path, None)?, &base_ref, a.revision)?;
     let refs = api(&format!("/git/matching-refs/{head}"), None)?;
     let refs = refs.as_array().ok_or(FAILED)?;
     let (commit, created) = match refs.as_slice() {
@@ -316,20 +325,14 @@ fn stage_entries(
     {
         return Err(STALE);
     }
-    if api(&base_path, None)?["object"]["sha"] != a.revision {
-        return Err(STALE);
-    }
+    commit_ref(&api(&base_path, None)?, &base_ref, a.revision)?;
     if created {
         let r = api("/git/refs", Some(json!({"ref":reference,"sha":commit})))?;
-        if r["ref"] != reference || r["object"]["sha"] != commit {
-            return Err(STALE);
-        }
+        commit_ref(&r, &reference, &commit)?;
     }
     let observed = api(&format!("/git/ref/{head}"), None)?;
-    if observed["object"]["sha"] != commit || api(&base_path, None)?["object"]["sha"] != a.revision
-    {
-        return Err(STALE);
-    }
+    commit_ref(&observed, &reference, &commit)?;
+    commit_ref(&api(&base_path, None)?, &base_ref, a.revision)?;
     Ok(json!({"commit":commit,"branch":head.trim_start_matches("heads/"),"created":created}))
 }
 
@@ -386,6 +389,7 @@ mod tests {
             "stale_after_write",
             "moved_after_write",
             "moved_existing",
+            "unrelated_ref",
         ] {
             let mut writes = 0;
             let result = execute(Mode::Draft, &a, |path, body| {
@@ -414,7 +418,14 @@ mod tests {
                     } else {
                         &commit
                     };
-                    return Ok(json!({"object":{"sha":id,"type":"commit"}}));
+                    let name = if scenario == "unrelated_ref" {
+                        "heads/other"
+                    } else {
+                        path.strip_prefix("/git/ref/").unwrap()
+                    };
+                    return Ok(
+                        json!({"ref":format!("refs/{name}"),"object":{"sha":id,"type":"commit"}}),
+                    );
                 }
                 assert_eq!(path, "/pulls");
                 assert_eq!(body.unwrap()["draft"], true);
@@ -460,7 +471,9 @@ mod tests {
                 } else {
                     &commit
                 };
-                Ok(json!({"object":{"sha":id,"type":"commit"}}))
+                Ok(
+                    json!({"ref":format!("refs/{}", path.strip_prefix("/git/ref/").unwrap()), "object":{"sha":id,"type":"commit"}}),
+                )
             });
             match scenario {
                 "missing" => assert!(result.unwrap()["pull_request"].is_null()),
@@ -514,6 +527,10 @@ mod stage_tests {
             "moved",
             "diverged",
             "wrong_width",
+            "wrong_base_ref",
+            "wrong_created_type",
+            "wrong_observed_ref",
+            "wrong_final_base_type",
         ] {
             let mut posts = Vec::new();
             let mut checks = 0;
@@ -528,7 +545,22 @@ mod stage_tests {
                     Ok(match path {
                         "/git/ref/heads/main" => {
                             checks += 1;
-                            json!({"object":{"type":"commit","sha":if scenario=="moved" && checks>1{&commit}else{&base}}})
+                            let name = if scenario == "wrong_base_ref" {
+                                "refs/heads/other"
+                            } else {
+                                "refs/heads/main"
+                            };
+                            let kind = if scenario == "wrong_final_base_type" && checks == 3 {
+                                "tag"
+                            } else {
+                                "commit"
+                            };
+                            let sha = if scenario == "moved" && checks > 1 {
+                                &commit
+                            } else {
+                                &base
+                            };
+                            json!({"ref":name,"object":{"type":kind,"sha":sha}})
                         }
                         "/git/trees" => {
                             assert_eq!(body.unwrap()["tree"][0]["path"], "package.json");
@@ -537,7 +569,11 @@ mod stage_tests {
                         "/git/commits" => json!({"sha":commit}),
                         "/git/refs" => {
                             assert_eq!(body.unwrap()["ref"], reference);
-                            existing
+                            if scenario == "wrong_created_type" {
+                                json!({"ref":reference,"object":{"type":"tag","sha":commit}})
+                            } else {
+                                existing
+                            }
                         }
                         _ if path.starts_with("/git/matching-refs/") => {
                             if matches!(scenario, "recover" | "diverged") {
@@ -546,7 +582,13 @@ mod stage_tests {
                                 json!([])
                             }
                         }
-                        _ if path.starts_with("/git/ref/heads/renovo/") => existing,
+                        _ if path.starts_with("/git/ref/heads/renovo/") => {
+                            if scenario == "wrong_observed_ref" {
+                                json!({"ref":"refs/heads/other","object":{"type":"commit","sha":commit}})
+                            } else {
+                                existing
+                            }
+                        }
                         _ if path == format!("/git/commits/{base}") => {
                             json!({"sha":base,"tree":{"sha":if scenario=="wrong_width"{&other}else{&local}}})
                         }
@@ -562,7 +604,10 @@ mod stage_tests {
             } else {
                 assert_eq!(result, Err(STALE));
             }
-            if scenario == "create" {
+            if matches!(
+                scenario,
+                "create" | "wrong_created_type" | "wrong_observed_ref" | "wrong_final_base_type"
+            ) {
                 assert_eq!(posts, ["/git/trees", "/git/commits", "/git/refs"])
             } else {
                 assert!(!posts.iter().any(|p| p == "/git/refs"))

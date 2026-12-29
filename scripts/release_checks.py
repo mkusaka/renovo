@@ -14,33 +14,52 @@ def require(ok):
         raise ValueError()
 
 
+def unique_object(pairs):
+    obj = dict(pairs)
+    require(len(obj) == len(pairs))
+    return obj
+
+
+def invalid_constant(_):
+    raise ValueError()
+
+
 def query(endpoint):
     response = subprocess.run(
         ["gh", "api", "--hostname", "github.com", "--method", "GET", "repos/" + REPO + endpoint],
         capture_output=True, check=True, stdin=subprocess.DEVNULL, timeout=30)
-    return json.loads(response.stdout)
+    return json.loads(response.stdout.decode("utf-8"), object_pairs_hook=unique_object,
+                      parse_constant=invalid_constant)
 
 
 def check(revision, get=query):
-    require(re.fullmatch("(?:[0-9a-f]{40}|[0-9a-f]{64})", revision) and revision.strip("0"))
+    require(isinstance(revision, str) and re.fullmatch("(?:[0-9a-f]{40}|[0-9a-f]{64})", revision)
+            and revision.strip("0"))
     reports = {}
+    # Run numbers are scoped to a workflow. A run ID identifies one run
+    # across the repository, including previous unsuccessful runs.
+    seen_ids = set()
     for filename in REQUIRED:
         result = get(f"/actions/workflows/{filename}/runs?branch=main&event=push&head_sha={revision}&per_page=100")
-        runs = result["workflow_runs"]
+        require(isinstance(result, dict) and type(result.get("total_count")) is int)
+        runs = result.get("workflow_runs")
         require(isinstance(runs, list) and 0 < len(runs) == result["total_count"] <= 100)
         for run in runs:
-            require(run["head_sha"] == revision and run["event"] == "push" and
-                    run["head_branch"] == "main" and run["repository"]["full_name"] == REPO and
-                    run["path"] == ".github/workflows/" + filename and
-                    type(run["run_number"]) is int and run["run_number"] > 0)
+            require(isinstance(run, dict) and run.get("head_sha") == revision and
+                    run.get("event") == "push" and run.get("head_branch") == "main" and
+                    isinstance(run.get("repository"), dict) and run["repository"].get("full_name") == REPO and
+                    run.get("path") == ".github/workflows/" + filename and
+                    type(run.get("run_number")) is int and run["run_number"] > 0 and
+                    type(run.get("id")) is int and run["id"] > 0 and run["id"] not in seen_ids)
+            seen_ids.add(run["id"])
         require(len({r["run_number"] for r in runs}) == len(runs))
         latest = max(runs, key=lambda r: r["run_number"])
-        require(latest["status"] == "completed" and latest["conclusion"] == "success" and
-                type(latest["id"]) is int and latest["id"] > 0)
+        require(latest.get("status") == "completed" and latest.get("conclusion") == "success")
         reports[filename] = latest["id"]
     main = get("/git/ref/heads/main")
-    require(main["ref"] == "refs/heads/main" and main["object"]["type"] == "commit" and
-            main["object"]["sha"] == revision)
+    require(isinstance(main, dict) and main.get("ref") == "refs/heads/main" and
+            isinstance(main.get("object"), dict) and main["object"].get("type") == "commit" and
+            main["object"].get("sha") == revision)
     return {"revision": revision, "runs": reports}
 
 
@@ -48,5 +67,5 @@ if __name__ == "__main__":
     try:
         require(os.environ["GITHUB_REPOSITORY"] == REPO and os.environ["GITHUB_REF"] == "refs/heads/main")
         print(json.dumps(check(os.environ["GITHUB_SHA"]), sort_keys=True))
-    except (KeyError, ValueError, TypeError, OSError, subprocess.SubprocessError):
+    except (KeyError, ValueError, TypeError, OSError, RecursionError, subprocess.SubprocessError):
         sys.exit("Main revision or required workflow results could not be confirmed")

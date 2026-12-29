@@ -179,8 +179,17 @@ fn validate_replacement(key: &str, value: &Value) -> Result<(), String> {
         .ok_or_else(|| "unsupported option or invalid option shape".into())
 }
 
+// branchifyUpgrades treats a literal empty groupName as an explicit reset.
+// Keep the key so it clears inherited labels. Whitespace and templates are
+// truthy before rendering and must retain their original identities.
+fn normalize_label(key: &str, value: &mut Value) {
+    if key == "groupName" && value.as_str() == Some("") {
+        *value = Value::Null;
+    }
+}
+
 fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<(), String> {
-    for (key, value) in source {
+    for (key, mut value) in source {
         match key.as_str() {
             "packageRules" | "customManagers" | "description" | "ignoreDeps"
             | "matchCategories" | "matchDatasources" | "matchDepNames" | "matchDepTypes"
@@ -216,13 +225,13 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
                 target.insert(key, value);
             }
             "major" | "minor" | "patch" | "digest" | "pinDigest" => {
-                let Value::Object(options) = value else {
+                let Value::Object(mut options) = value else {
                     return Err("expected update-type options".into());
                 };
                 let Value::Object(previous) = target.entry(key).or_insert_with(|| json!({})) else {
                     return Err("invalid update-type options".into());
                 };
-                for (field, entry) in &options {
+                for (field, entry) in &mut options {
                     if !matches!(
                         field.as_str(),
                         "enabled"
@@ -235,6 +244,7 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
                         return Err("unsupported update-type option".into());
                     }
                     validate_replacement(field, entry)?;
+                    normalize_label(field, entry);
                 }
                 previous.extend(options);
             }
@@ -245,6 +255,7 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
             }
             _ => {
                 validate_replacement(&key, &value)?;
+                normalize_label(&key, &mut value);
                 target.insert(key, value);
             }
         }
