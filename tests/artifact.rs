@@ -367,6 +367,12 @@ fn check_tracked_batch(
         assert!(Instant::now() < until, "tracked containers still present");
         std::thread::sleep(Duration::from_millis(150));
     }
+    let reuse = cli("tracked-artifacts", Some(dir.path()), input);
+    assert!(
+        !reuse.status.success(),
+        "a second batch reused the existing ledger"
+    );
+    assert!(reuse.stdout.is_empty());
     let recovered = Ledger::open(dir.path()).unwrap().entries().unwrap();
     assert!(recovered == records, "inspection altered the launch ledger");
 }

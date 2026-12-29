@@ -8,10 +8,15 @@ on:
       - 'scripts/verify_reference.sh'
       - 'fixtures/oracle/**'
       - 'fixtures/public-plan.json'
+      - 'tests/lookup_matrix.rs'
+      - 'tests/channel_cli.rs'
       - 'fixtures/npm/release.json'
       - 'fixtures/cargo-ranges/**'
       - 'fixtures/edits/**'
       - 'scripts/*oracle.py'
+      - 'scripts/group_benchmark.py'
+      - 'examples/group_benchmark.rs'
+      - 'fixtures/presets/**'
       - 'fuzz/fuzz_targets/**'
       - 'fuzz/seeds/**'
   schedule:
@@ -36,7 +41,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - run: sudo apt-get update && sudo apt-get install -y mold
-      - run: cargo build --release --locked
+      - run: cargo build --release --locked --bin renovo --example group_benchmark
       - run: cargo test --locked --test lookup_matrix live_public_picocolors_metadata -- --ignored
       - name: Plan a public dependency from a reviewed permit
         run: |
@@ -51,7 +56,7 @@ jobs:
       - name: Replay pinned Renovate with synthetic registry inputs
         run: |
           scratch_home=$(mktemp -d)
-          env -i HOME="$scratch_home" PATH="$PATH" CI=true bash scripts/verify_reference.sh
+          env -i HOME="$scratch_home" PATH="$PATH" CI=true bash scripts/verify_reference.sh target/release/renovo target/release/examples/group_benchmark
   fuzz:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

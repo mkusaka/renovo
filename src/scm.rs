@@ -59,12 +59,12 @@ struct Input {
     pages: Vec<review::Page>,
     complete: bool,
 }
-/// Independent supervisor projection for Gitea and Forgejo. This is not
-/// a raw branch endpoint response.
+/// Independent supervisor projection. The caller authenticates the origin
+/// and binds the observed ref to this repository before replay.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ObservedBase {
-    repository_id: u64,
+    repository_id: Value,
     branch: String,
     sha: String,
 }
@@ -208,7 +208,17 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
     let cloud = azure || bitbucket;
     if (github_base.is_some() && !matches!(platform, Platform::Github))
         || (gitlab_base.is_some() && !matches!(platform, Platform::Gitlab))
-        || (observed_base.is_some() && !matches!(platform, Platform::Gitea | Platform::Forgejo))
+        || (observed_base.is_some()
+            && !matches!(
+                platform,
+                Platform::Gitea
+                    | Platform::Forgejo
+                    | Platform::Bitbucket
+                    | Platform::BitbucketServer
+                    | Platform::Azure
+                    | Platform::Codecommit
+                    | Platform::Gerrit
+            ))
     {
         return Err(BAD);
     }
@@ -252,7 +262,7 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
         complete &= snapshot.check(id(&repository_id, "")?, &base, approved)?;
     }
     if let Some(observation) = &observed_base {
-        if observation.repository_id != id(&repository_id, "")?
+        if observation.repository_id != repository_id
             || observation.branch != base
             || !crate::gitlab::path_safe(&base)
             || !cloud_sha(&observation.sha)

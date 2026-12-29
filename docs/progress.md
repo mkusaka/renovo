@@ -132,3 +132,17 @@ passed the two-project Cargo self-check. Subsequent local runs passed
 The first twelve [wire vectors](protocol.md#compatibility-across-builds)
 passed on seven local development binaries. Release readiness still
 depends on testing the exact signed revision and deployment environment.
+
+## Worker and recovery checkpoints
+
+The [mixed batch CI run](https://github.com/mkusaka/renovo/actions/runs/52504699185)
+passed its rootless resource probes and separate npm, Cargo and Bundler
+workers. The subsequent local socket-pair build passed 351 Nextest tests
+with 12 environment-specific cases excluded. Nine development binaries
+passed 108 provider exchanges. The paired debug grouping run matched all
+21 responses per worker with peaks of 7,624 KiB for the Rust example and
+435,392 KiB for the Node reference. This sample excludes artifact workers.
+
+The supervisor can now record launches and count surviving jobs. A record
+means that launch was authorized. Only independent lock validation and
+publication checks can establish the result of an interrupted batch.

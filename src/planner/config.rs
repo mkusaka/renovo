@@ -1,6 +1,7 @@
 //! Offline configuration resolution. Preset names never grant network or file access.
 mod ecosystems;
 mod groups;
+mod recommended;
 use super::Config;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -19,6 +20,7 @@ fn preset(name: &str) -> Option<Value> {
         );
     }
     Some(match name {
+        "renovo:recommendedGroups" => return recommended::projection(),
         "schedule:daily" => json!({"schedule":["* 0-3 * * *"]}),
         "schedule:earlyMondays" | "schedule:weekly" => json!({"schedule":["* 0-3 * * 1"]}),
         "schedule:monthly" => json!({"schedule":["* 0-3 1 * *"]}),

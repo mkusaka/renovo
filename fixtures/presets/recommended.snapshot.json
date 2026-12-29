@@ -1,0 +1,49 @@
+{
+  "files": {
+    "package.json": "{\"dependencies\":{\"@glimmer/component\":\"1.0.0\",\"remark-parse\":\"1.0.0\",\"ts-jest\":\"1.0.0\",\"@types/jest\":\"1.0.0\"}}",
+    "composer.json": "{\"require\":{\"symfony/flex\":\"1.0.0\",\"symfony/console\":\"1.0.0\"}}",
+    ".github/workflows/ci.yml": "name: Automation\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/download-artifact@1.0.0\n      - uses: actions/upload-artifact@1.0.0\n",
+    "Dockerfile": "FROM node:1.0.0\n"
+  },
+  "config": "{\"extends\":[\"renovo:recommendedGroups\"]}",
+  "releases": {
+    "npm:@glimmer/component": [
+      "1.1.0"
+    ],
+    "npm:remark-parse": [
+      "1.1.0"
+    ],
+    "npm:ts-jest": [
+      "2.0.0"
+    ],
+    "npm:@types/jest": [
+      "2.0.0"
+    ],
+    "packagist:symfony/flex": [
+      "1.1.0"
+    ],
+    "packagist:symfony/console": [
+      "1.1.0"
+    ],
+    "github-tags:actions/download-artifact": [
+      "2.0.0"
+    ],
+    "github-tags:actions/upload-artifact": [
+      "1.1.0"
+    ],
+    "docker:node": [
+      "1.1.0"
+    ]
+  },
+  "sources": {
+    "npm:@glimmer/component": null,
+    "npm:remark-parse": "https://github.com/remarkjs/remark",
+    "npm:ts-jest": "https://github.com/kulshekhar/ts-jest",
+    "npm:@types/jest": null,
+    "packagist:symfony/flex": null,
+    "packagist:symfony/console": null,
+    "github-tags:actions/download-artifact": null,
+    "github-tags:actions/upload-artifact": null,
+    "docker:node": null
+  }
+}

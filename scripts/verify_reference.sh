@@ -43,3 +43,9 @@ python3 -B scripts/edit_oracle.py --reference "$work/mixed.edits.json" --binary 
 python3 -B scripts/cargo_oracle.py --capture "$work" > "$work/cargo-ranges.capture.json"
 cmp fixtures/cargo-ranges/self.reference.json "$work/cargo-ranges.capture.json"
 python3 -B scripts/cargo_oracle.py --reference "$work/cargo-ranges.capture.json" --binary "$binary"
+if [[ $# -ge 2 ]]; then
+  python3 -B scripts/group_benchmark.py "$work" --binary "$2" --runs 20 --check-rss-kib 65536
+fi
+python3 -B scripts/presets_oracle.py --capture "$work" > "$work/recommended.capture.json"
+cmp fixtures/presets/recommended.reference.json "$work/recommended.capture.json"
+python3 -B scripts/presets_oracle.py --reference "$work/recommended.capture.json" --binary "$binary"

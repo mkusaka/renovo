@@ -88,16 +88,44 @@ def benchmark(root, binary, runs):
             "renovate": measure(node, root, runs, expected)}
 
 
+def compact(report, limit_kib):
+    """Compare only parity-checked workers. The budget applies to Renovo."""
+    result = {"requests_per_worker": report["runs"] + 1}
+    for name in ("renovo", "renovate"):
+        worker = report[name]
+        samples = [worker["startup"], worker["first"], *worker["repeated"]]
+        require(len(samples) == report["runs"] + 2)
+        peak = max(row["peak_rss_kib"] for row in samples)
+        result[name] = {
+            "peak_rss_kib": peak,
+            "startup_ms": round(worker["startup"]["wall_ns"] / 1e6, 3),
+            "median_ms": round(worker["median_repeated_wall_ns"] / 1e6, 3),
+        }
+    result["within_budget"] = result["renovo"]["peak_rss_kib"] <= limit_kib
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="Prepared upstream tree, see docs/oracle.md")
     parser.add_argument("--binary", type=Path, default=Path("target/release/examples/group_benchmark"))
     parser.add_argument("--runs", type=int, default=20)
+    parser.add_argument("--check-rss-kib", type=int,
+                        help="Print paired summary and enforce a Renovo worker peak RSS ceiling")
     args = parser.parse_args()
+    if args.check_rss_kib is not None and args.check_rss_kib <= 0:
+        parser.error("Expected a positive KiB limit")
     if sys.platform != "linux" or not 1 <= args.runs <= 10000:
         parser.error("Linux and 1 to 10000 repetitions required")
     try:
-        print(json.dumps(benchmark(args.root, args.binary, args.runs), indent=2))
+        report = benchmark(args.root, args.binary, args.runs)
+        if args.check_rss_kib is not None:
+            result = compact(report, args.check_rss_kib)
+            print(json.dumps(result))
+            if not result["within_budget"]:
+                parser.exit(1, "Grouping worker exceeded its memory budget\n")
+        else:
+            print(json.dumps(report, indent=2))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"Grouping benchmark failed ({type(exc).__name__})\n")
 

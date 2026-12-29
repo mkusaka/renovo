@@ -301,3 +301,16 @@ finished. It never deletes records or removes containers. Retention,
 directory rotation and reconciliation with job ownership remain operator
 responsibilities. File permissions and advisory locking cannot protect
 against another writer running as the service account.
+
+### Recovery from the command line
+
+On Linux, provision a fresh supervisor-owned mode 0700 directory for each
+batch outside the checkout and all worker mounts. Pass its path as the only
+argument to `renovo tracked-artifacts` and supply the normal `artifacts`
+request on stdin. The command refuses a nonempty ledger and returns the
+same validated files as the untracked operation. After the supervisor exits,
+`renovo sandbox-status` with the same directory reports schema 1 and counts
+for absent, running, paused, exited and other containers. An absent container
+does not establish whether a job ever started or succeeded. Never publish
+a partial batch based on those counters. Retain records for inspection
+and use a new directory for a retry.

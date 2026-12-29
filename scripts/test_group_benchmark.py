@@ -30,6 +30,20 @@ class BenchmarkTest(unittest.TestCase):
             self.assertGreater(sample["wall_ns"], 0)
             self.assertGreater(sample["peak_rss_kib"], 0)
 
+    def test_budget_is_inclusive_and_covers_startup(self):
+        fixture = self.run_fixture(self.reply)
+        peak = max(row["peak_rss_kib"] for row in fixture["repeated"]) + 1000
+        fixture["startup"]["peak_rss_kib"] = peak
+        upstream = {**fixture, "startup": {"wall_ns": 1, "peak_rss_kib": peak * 2}}
+        report = {"renovo": fixture, "renovate": upstream, "runs": 2}
+        result = bench.compact(report, peak)
+        self.assertTrue(result["within_budget"])
+        self.assertEqual(result["requests_per_worker"], 3)
+        self.assertEqual(result["renovate"]["peak_rss_kib"], peak * 2)
+        self.assertFalse(bench.compact(report, peak - 1)["within_budget"])
+        with self.assertRaises(ValueError):
+            bench.compact({**report, "runs": 3}, peak)
+
     def test_divergence_aborts_benchmark(self):
         with self.assertRaises(ValueError):
             self.run_fixture('{"groups":[],"warnings":[]}')

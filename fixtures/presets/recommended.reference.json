@@ -1,0 +1,194 @@
+{
+  "groups": [
+    {
+      "branch": "renovate/glimmer",
+      "name": "Glimmer.js packages [glimmer]",
+      "updates": [
+        {
+          "dep": {
+            "current": "1.0.0",
+            "datasource": "npm",
+            "file": "package.json",
+            "manager": "npm",
+            "name": "@glimmer/component"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "branch": "renovate/remark",
+      "name": "remark",
+      "updates": [
+        {
+          "dep": {
+            "current": "1.0.0",
+            "datasource": "npm",
+            "file": "package.json",
+            "manager": "npm",
+            "name": "remark-parse"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "branch": "renovate/major-jest-monorepo",
+      "name": "jest monorepo (major)",
+      "updates": [
+        {
+          "dep": {
+            "current": "1.0.0",
+            "datasource": "npm",
+            "file": "package.json",
+            "manager": "npm",
+            "name": "@types/jest"
+          },
+          "next": "2.0.0"
+        },
+        {
+          "dep": {
+            "current": "1.0.0",
+            "datasource": "npm",
+            "file": "package.json",
+            "manager": "npm",
+            "name": "ts-jest"
+          },
+          "next": "2.0.0"
+        }
+      ]
+    },
+    {
+      "branch": "renovate/symfony-flex-1.x",
+      "name": "packagist:symfony/flex",
+      "updates": [
+        {
+          "dep": {
+            "current": "1.0.0",
+            "datasource": "packagist",
+            "file": "composer.json",
+            "manager": "composer",
+            "name": "symfony/flex"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "branch": "renovate/symfony",
+      "name": "symfony packages [symfony]",
+      "updates": [
+        {
+          "dep": {
+            "current": "1.0.0",
+            "datasource": "packagist",
+            "file": "composer.json",
+            "manager": "composer",
+            "name": "symfony/console"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "branch": "renovate/major-github-artifact-actions",
+      "name": "GitHub Artifact Actions (major)",
+      "updates": [
+        {
+          "dep": {
+            "current": "1.0.0",
+            "datasource": "github-tags",
+            "file": ".github/workflows/ci.yml",
+            "manager": "github-actions",
+            "name": "actions/download-artifact"
+          },
+          "next": "2.0.0"
+        }
+      ]
+    },
+    {
+      "branch": "renovate/actions-upload-artifact-1.x",
+      "name": "github-tags:actions/upload-artifact",
+      "updates": [
+        {
+          "dep": {
+            "current": "1.0.0",
+            "datasource": "github-tags",
+            "file": ".github/workflows/ci.yml",
+            "manager": "github-actions",
+            "name": "actions/upload-artifact"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "branch": "renovate/node-1.x",
+      "name": "docker:node",
+      "updates": [
+        {
+          "dep": {
+            "current": "1.0.0",
+            "datasource": "docker",
+            "file": "Dockerfile",
+            "manager": "dockerfile",
+            "name": "node"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    }
+  ],
+  "projection_sha256": "c643433635fe51c8c0c00c0e10fc5dfadfc5433d02f54f9c1e7de8cf8848a7fe",
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "schema": 1,
+  "selectors": [
+    {
+      "key": "npm:@glimmer/component",
+      "slug": "glimmer",
+      "title": "Glimmer.js packages"
+    },
+    {
+      "key": "npm:remark-parse",
+      "slug": null,
+      "title": "remark"
+    },
+    {
+      "key": "npm:ts-jest",
+      "slug": null,
+      "title": "jest monorepo"
+    },
+    {
+      "key": "npm:@types/jest",
+      "slug": null,
+      "title": "jest monorepo"
+    },
+    {
+      "key": "packagist:symfony/flex",
+      "slug": null,
+      "title": null
+    },
+    {
+      "key": "packagist:symfony/console",
+      "slug": "symfony",
+      "title": "symfony packages"
+    },
+    {
+      "key": "github-tags:actions/download-artifact",
+      "slug": null,
+      "title": "GitHub Artifact Actions"
+    },
+    {
+      "key": "github-tags:actions/upload-artifact",
+      "slug": null,
+      "title": null
+    },
+    {
+      "key": "docker:node",
+      "slug": null,
+      "title": null
+    }
+  ],
+  "snapshot_sha256": "5bd6c02083b766d632e1365f7af3029d2fcbaddd49cc8a0110126b949ae5ef9b",
+  "warnings": []
+}

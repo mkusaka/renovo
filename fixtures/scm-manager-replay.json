@@ -1,0 +1,82 @@
+{
+  "platform": "scm-manager",
+  "repository_id": "team/example",
+  "bot_id": "automation",
+  "base": "main",
+  "base_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "complete": true,
+  "desired": [
+    {
+      "name": "weekly",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "file": "package.json",
+            "name": "example-js",
+            "current": "3.0.0"
+          },
+          "next": "3.0.1"
+        }
+      ]
+    }
+  ],
+  "records": [
+    {
+      "number": 2,
+      "branch": "renovo/test",
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "group": {
+        "name": "weekly",
+        "updates": [
+          {
+            "dep": {
+              "manager": "npm",
+              "datasource": "npm",
+              "file": "package.json",
+              "name": "example-js",
+              "current": "3.0.0"
+            },
+            "next": "3.0.1"
+          }
+        ]
+      }
+    }
+  ],
+  "pages": [
+    {
+      "page": 0,
+      "pageTotal": 1,
+      "_embedded": {
+        "pullRequests": [
+          {
+            "id": "2",
+            "author": {
+              "id": "automation"
+            },
+            "target": "main",
+            "source": "renovo/test",
+            "status": "OPEN"
+          }
+        ]
+      }
+    }
+  ],
+  "repository_metadata": {
+    "namespace": "team",
+    "name": "example",
+    "type": "git",
+    "archived": false
+  },
+  "source_refs": [
+    {
+      "name": "refs/heads/renovo/test",
+      "objectId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "name": "refs/heads/main",
+      "objectId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  ]
+}

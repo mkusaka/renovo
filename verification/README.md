@@ -12,6 +12,7 @@ directory on exit. Do not expose deployment credentials to this job.
 ```sh
 bash verification/kani.sh single_permit_restoration
 bash verification/kani.sh held_pair_restoration
+bash verification/kani.sh held_triple_restoration
 ```
 
 The following larger targets require additional resources.
@@ -44,21 +45,32 @@ selects the initial size and drop order independently, covering four cases
 with unwind 2. This proof assumes a valid initial reservation and excludes
 the first admission, concurrent execution and larger values.
 
-To construct the initial state without expanding the public API, the
-script appends [the proof fragment](held_pair.rs) to an unmodified copy of
-the production module in a temporary crate. To replay all four cases with
-the standard Rust compiler from the repository root, run the following.
+The `held_triple_restoration` harness starts with a capacity of six units,
+a valid one-unit reservation and a valid two-unit reservation. It enqueues
+and dispatches a three-unit request, then checks queue depth, exhaustion
+and exact refunds after each of the three drops. An arbitrary index below
+six selects every possible sequential release order. This covers one
+exact-fit allocation and excludes the first two admissions, queue
+contention, concurrent releases and other reservation sizes.
+
+The script appends the [pair](held_pair.rs) or [triple](held_triple.rs)
+fragment to a temporary copy of the production module so it can construct
+the initial state without expanding the public API. Replay the four pair
+and six triple cases with the standard Rust compiler from the repository root.
 
 ```sh
 mkdir -p target/verification
-{
-    echo '#![forbid(unsafe_code)]'
-    cat src/budget.rs
-    echo
-    cat verification/held_pair.rs
-} > target/verification/held_pair.rs
-rustc --edition 2024 --test -C link-arg=-fuse-ld=mold target/verification/held_pair.rs -o target/verification/held_pair
-target/verification/held_pair
+for name in held_pair held_triple; do
+    {
+        echo '#![forbid(unsafe_code)]'
+        cat src/budget.rs
+        echo
+        cat "verification/$name.rs"
+    } > "target/verification/$name.rs"
+    rustc --edition 2024 --test -C link-arg=-fuse-ld=mold \
+        "target/verification/$name.rs" -o "target/verification/$name"
+    "target/verification/$name"
+done
 ```
 
 The separate `small_pair_restoration` target begins with an empty queue
@@ -78,7 +90,7 @@ bytes held by the first.
 
 The larger `permit_restoration` harness selects a nonzero 64-bit capacity and up to two arbitrary 16-bit reservation sizes. Zero sizes cannot form a reservation. Assertions cover rejection of oversized jobs, deferred dispatch when capacity is occupied, cancellation of pending work, both sequential permit drop orders, and final restoration of the full budget. The unwind bound is eight. Any unwinding failure, unsupported library operation or incomplete run leaves this target unverified.
 
-This model has one dispatcher, no concurrent interleavings, and at most two live permits. It does not cover process crashes, leaked permits, OS resource enforcement, or whether estimated bytes match a worker's actual memory use. Record the verifier version, source revision and complete result before marking the target verified.
+The model has one dispatcher and no concurrent interleavings. Only the fixed triple case reaches three live permits. It does not cover process crashes, leaked permits, OS resource enforcement, or whether estimated bytes match a worker's actual memory use. Record the verifier version, source revision and complete result before marking the target verified.
 
 ## Reproducibility
 

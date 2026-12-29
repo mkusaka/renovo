@@ -375,3 +375,155 @@ fn concurrent_offline_jobs_have_private_writes_and_no_ambient_credentials() {
         "child harness did not run the requested probe"
     );
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires rootless Podman, GNU timeout and RENOVO_TEST_IMAGE"]
+fn interrupted_supervisor_leaves_a_readable_record_until_runtime_cleanup() {
+    use renovo::sandbox::{
+        Cancellation,
+        inspection::{
+            Ledger, Observation, State, Tracked, inspect_registered, run_tracked_offline,
+        },
+    };
+    use std::{
+        fs,
+        os::unix::{fs::PermissionsExt, process::ExitStatusExt},
+        path::Path,
+        process::{Command, Stdio},
+        thread,
+        time::{Duration, Instant},
+    };
+    const CHILD: &str = "RENOVO_TEST_RECOVERY_LEDGER";
+    let image =
+        std::env::var("RENOVO_TEST_IMAGE").expect("set RENOVO_TEST_IMAGE to a local image ID");
+    let marker = |pid| format!("renovo-recovery-{pid}-probe");
+
+    if let Some(path) = std::env::var_os(CHILD) {
+        let ledger = Ledger::open(Path::new(&path)).unwrap();
+        assert!(ledger.entries().unwrap().is_empty());
+        // No inherited pipes to keep the controller waiting after this
+        // process dies. The attached Podman client and --rm remain alive.
+        run_tracked_offline(
+            &image,
+            &[
+                "/bin/busybox",
+                "sh",
+                "-c",
+                "exec /bin/busybox sleep 30",
+                &marker(std::process::id()),
+            ],
+            Limits {
+                memory_mib: 128,
+                timeout_secs: 75,
+            },
+            &Cancellation::default(),
+            |entry| ledger.record(entry),
+        )
+        .unwrap();
+        return;
+    }
+
+    let ledger_dir = tempfile::tempdir().unwrap();
+    fs::set_permissions(ledger_dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    // A killed supervisor cannot drop its scratch directory. Keep that
+    // scratch under a separate directory owned by the outer test process.
+    let scratch = tempfile::tempdir().unwrap();
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    command
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("TMPDIR", scratch.path())
+        .env(CHILD, ledger_dir.path())
+        .env("RENOVO_TEST_IMAGE", &image)
+        .args([
+            "--ignored",
+            "--exact",
+            "interrupted_supervisor_leaves_a_readable_record_until_runtime_cleanup",
+            "--test-threads=1",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    for key in ["HOME", "XDG_RUNTIME_DIR"] {
+        if let Some(value) = std::env::var_os(key) {
+            command.env(key, value);
+        }
+    }
+    let mut supervisor = command
+        .spawn()
+        .expect("could not start the isolated supervisor");
+    let marker = marker(supervisor.id());
+    let startup = Instant::now() + Duration::from_secs(35);
+    let id = loop {
+        if let Some(id) = find_probe(&image, &marker) {
+            break Some(id);
+        }
+        if Instant::now() >= startup || supervisor.try_wait().unwrap().is_some() {
+            break None;
+        }
+        thread::sleep(Duration::from_millis(200));
+    };
+    let Some(id) = id else {
+        // Without a positive match, allow the bounded job to complete under
+        // its own supervisor rather than interrupting an unidentified job.
+        let _ = supervisor.wait();
+        panic!("never observed the dedicated recovery probe");
+    };
+    let interrupted = supervisor.kill().is_ok();
+    let exit = supervisor.wait().expect("could not reap probe supervisor");
+
+    // A new process can reopen the durable record without knowing the ID.
+    // Require agreement with the independent pre-interruption observation.
+    let inspected = (|| {
+        let ledger = Ledger::open(ledger_dir.path()).ok()?;
+        let records = ledger.entries().ok()?;
+        let (name, stored_image) = records.first_key_value()?;
+        if records.len() != 1 || stored_image != &image {
+            return None;
+        }
+        let report = ledger.inspect().ok()?;
+        if !matches!(report.get(name),Some(Observation::Present{id:seen,state:State::Running}) if seen==&id)
+        {
+            return None;
+        }
+        let pinned = inspect_registered(&[Tracked {
+            name,
+            image: &image,
+            id: Some(&id),
+        }])
+        .ok()?;
+        if !matches!(pinned.as_slice(),[Observation::Present{id:seen,state:State::Running}] if seen==&id)
+        {
+            return None;
+        }
+        Some(records)
+    })();
+
+    // Always wait for the finite sleep and Podman's auto-removal, including
+    // when an observation failed. There is no test-side removal command.
+    let cleanup = Instant::now() + Duration::from_secs(85);
+    loop {
+        if observe(&["container", "exists", &id]).status.code() == Some(1) {
+            break;
+        }
+        assert!(
+            Instant::now() < cleanup,
+            "runtime did not remove the bounded recovery probe"
+        );
+        thread::sleep(Duration::from_millis(500));
+    }
+    assert!(
+        interrupted && exit.signal() == Some(9),
+        "supervisor exited before interruption"
+    );
+    let saved = inspected.expect("reopened ledger did not identify the surviving job");
+    let reopened = Ledger::open(ledger_dir.path()).unwrap();
+    assert!(
+        reopened.entries().unwrap() == saved,
+        "inspection modified the private record"
+    );
+    let after = reopened.inspect().unwrap();
+    assert_eq!(after.len(), 1);
+    assert!(after.values().all(|state| *state == Observation::Absent));
+}

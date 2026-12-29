@@ -90,3 +90,9 @@ report. Compare these exact SHA-256 values to the bytes selected for
 deployment. Signature checks bind the archive to the builder and revision.
 Reproducing the binary from source remains a separate check. The local
 unit tests simulate GitHub CLI responses and cannot prove a real signature.
+
+The CycloneDX inventory assigns a package URL as the unique component
+reference and resolves every Cargo.lock dependency to one such reference.
+Ambiguous, missing and duplicate edges stop packaging. The graph includes
+development and target-specific dependencies in the lockfile. It cannot
+identify which code the linker retained in a particular binary.

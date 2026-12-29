@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import subprocess
 import tempfile
+import sys
 from wire import verify as verify_protocol
 
 
@@ -36,6 +37,17 @@ def rehearse(binary, archive=None):
 
         def git(*args):
             return run("git", *args).decode().strip()
+
+        if sys.platform == "linux":
+            ledger = Path(root) / "ledger"
+            ledger.mkdir(mode=0o700)
+            clean = {"schema": 1, "absent": 0, "running": 0, "paused": 0,
+                     "exited": 0, "other": 0}
+            require(json.loads(run(binary, "sandbox-status", str(ledger))) == clean)
+            require(not run(binary, "tracked-artifacts", str(ledger), data={}, ok=False))
+            require(not list(ledger.iterdir()))
+            ledger.chmod(0o755)
+            require(not run(binary, "sandbox-status", str(ledger), ok=False))
 
         git("init", "-q", "-b", "main")
         files = {"web/package.json": manifest, "web/package-lock.json": original}

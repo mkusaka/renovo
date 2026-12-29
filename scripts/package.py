@@ -13,6 +13,28 @@ import tomllib
 def inventory(lock):
     packages = tomllib.loads(lock)["package"]
     app, = [p for p in packages if p["name"] == "renovo" and "source" not in p]
+    # Cargo omits versions from unambiguous dependency names. Keep both
+    # forms indexed so future lockfiles can carry several releases of a crate.
+    index = {}
+    refs = set()
+    for package in packages:
+        name, version = package["name"], package["version"]
+        ref = f"pkg:cargo/{name}@{version}"
+        if ref in refs:
+            raise ValueError("duplicate component")
+        refs.add(ref)
+        index.setdefault(name, []).append(ref)
+        index[f"{name} {version}"] = [ref]
+    edges = []
+    for package in packages:
+        targets = []
+        for key in package.get("dependencies", []):
+            matches = index.get(key, [])
+            if len(matches) != 1 or matches[0] in targets:
+                raise ValueError("invalid dependency reference")
+            targets.append(matches[0])
+        edges.append({"ref": index[f'{package["name"]} {package["version"]}'][0],
+                      "dependsOn": sorted(targets)})
     components = []
     for dep in packages:
         if dep is app:
@@ -24,11 +46,14 @@ def inventory(lock):
         components.append({
             "type": "library", "name": dep["name"], "version": dep["version"],
             "purl": f'pkg:cargo/{dep["name"]}@{dep["version"]}',
+            "bom-ref": f'pkg:cargo/{dep["name"]}@{dep["version"]}',
             "hashes": [{"alg": "SHA-256", "content": dep["checksum"]}],
         })
     return {"bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
             "metadata": {"component": {"type": "application", "name": "renovo",
-                                       "version": app["version"]}},
+                                       "version": app["version"],
+                                       "bom-ref": f'pkg:cargo/renovo@{app["version"]}'}},
+            "dependencies": edges,
             "components": components}
 
 

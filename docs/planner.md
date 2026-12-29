@@ -691,3 +691,39 @@ The same probe confirmed that `matchManagers` uses `custom.regex` and
 `{{manager}}` renders `regex` in a group name or slug. The structured JSON
 manager follows the corresponding `custom.jsonata` and `jsonata` convention.
 For a group per registry and package, use `{{datasource}} {{packageName}}`.
+
+### Opt-in recommended grouping
+
+`{"extends":["renovo:recommendedGroups"]}` enables the **55 explicit group
+rules** from the pinned Renovate `group:recommended` expansion in their
+original order. The local preset is opt-in and requires the `sources`
+snapshot described above. Supply an entry for every lookup, including
+`null` for a known absence. Local package rules can override the groups.
+For example, a later rule for `symfony/console` with a new `groupName`
+also clears the inherited `symfony` slug.
+
+The pinned upstream expansion has 56 constituent presets and 57 rules.
+Two rules set commit message topics only (Node.js and Gradle). Renovo
+omits those and retains the other 54 presets, including both Spring Boot
+rules. The bundle preserves the five explicit slugs for API Platform,
+Glimmer, go-openapi, Illuminate and Symfony. Existing individual preset
+labels have not changed.
+
+The regression test compares the digest of the 55 resolved rule objects
+against the pinned `resolveConfigPresets` result. To reproduce the reference,
+select entries containing `groupName`, remove `description`, preserve array
+order and encode as compact UTF-8 JSON with sorted object keys. A second
+test checks nine cases observed with `applyPackageRules`, including a
+major-only selector, source URLs and an excluded Symfony package.
+
+This local projection does not supply monorepo discovery, commit message
+topics, dashboard behavior or other policies from `config:recommended`.
+The full upstream preset names remain rejected.
+
+Run `python3 -B scripts/presets_oracle.py --binary target/debug/renovo`
+for an offline check against the recorded nine-dependency snapshot. To
+regenerate the reference, supply `--capture` with the prepared, pinned
+Renovate source tree. The probe provides fixed release candidates as
+inputs to `applyPackageRules` and `branchifyUpgrades`. It compares the
+actual eight branch partitions, nine updates and selector values. The
+release lookup and upstream extraction stages are outside this probe.

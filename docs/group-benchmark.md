@@ -72,3 +72,13 @@ as evidence that measurement and comparison work. They are unsuitable for
 speedup estimates or production sizing. The Node worker's memory was still
 changing during the run. Longer runs and process-level replication are
 needed to distinguish cache growth from transient allocations.
+
+## Paired CI check
+
+The reference workflow builds the example in release mode and passes it as
+the second argument to the verification script. Both workers must match the
+pinned projections on 21 requests. The 65,536 KiB ceiling applies to Renovo's
+highest sampled VmHWM, including startup. The compact report also records
+the Node worker's peak and both median processing times. Timing and the
+relative memory ratio remain informational because runner load varies.
+Omitting the second argument preserves standalone oracle replay.

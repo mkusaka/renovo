@@ -1,0 +1,80 @@
+{
+  "platform": "azure",
+  "repository_id": "a1234567-1234-1234-1234-123456789abc",
+  "bot_id": "b1234567-1234-1234-1234-123456789abc",
+  "base": "main",
+  "base_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "complete": true,
+  "desired": [
+    {
+      "name": "weekly",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "file": "package.json",
+            "name": "example-js",
+            "current": "3.0.0"
+          },
+          "next": "3.0.1"
+        }
+      ]
+    }
+  ],
+  "records": [
+    {
+      "number": 2,
+      "branch": "renovo/test",
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "group": {
+        "name": "weekly",
+        "updates": [
+          {
+            "dep": {
+              "manager": "npm",
+              "datasource": "npm",
+              "file": "package.json",
+              "name": "example-js",
+              "current": "3.0.0"
+            },
+            "next": "3.0.1"
+          }
+        ]
+      }
+    }
+  ],
+  "pages": [
+    [
+      {
+        "pullRequestId": 2,
+        "status": "active",
+        "repository": {
+          "id": "a1234567-1234-1234-1234-123456789abc"
+        },
+        "createdBy": {
+          "id": "b1234567-1234-1234-1234-123456789abc"
+        },
+        "sourceRefName": "refs/heads/renovo/test",
+        "targetRefName": "refs/heads/main",
+        "lastMergeSourceCommit": {
+          "commitId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "lastMergeTargetCommit": {
+          "commitId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      }
+    ]
+  ],
+  "observed_base": {
+    "repository_id": "a1234567-1234-1234-1234-123456789abc",
+    "branch": "main",
+    "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "source_refs": [
+    {
+      "name": "refs/heads/renovo/test",
+      "objectId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ]
+}

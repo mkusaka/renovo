@@ -146,21 +146,55 @@ tie the pages to the selected repository and supply independent Git tips
 for both source and target branches in `source_refs` as full `refs/heads/`
 names paired with `objectId`. Require `base_sha` to match the target tip.
 
-Gitea and Forgejo require explicit head and base repository IDs and ref names.
-The reader rejects merged or closed metadata on ostensibly open PRs.
-For [strict Gitea and Forgejo projections](../tests/scm_projection.rs),
-include both the approved `base_sha` and an independent `observed_base`
-object. The latter contains a positive numeric `repository_id`, the exact
-`branch` name and its observed `sha`. The supervisor must also project
-the target commit into each row's `base.sha`. All supplied object IDs in
-this mode must be nonzero, lowercase 40-digit hexadecimal values. A moved
-tip or stale row makes the plan incomplete, even when the ledger is empty.
+### Independent target observations
+
+The [projection tests](../tests/scm_projection.rs) run ten synthetic
+snapshots through the CLI and library. For example, `renovo scm < fixtures/gitea-replay.json`
+returns an unchanged decision. A moved tip suspends the batch. Wrong
+identity, malformed revisions, partial evidence and null values are errors.
+
+| Fixture | Repository ID | Target evidence per row |
+| --- | --- | --- |
+| [GitHub](../fixtures/github-replay.json) | Numeric project and owner IDs | PR base SHA plus independent `github_base` |
+| [GitLab](../fixtures/gitlab-replay.json) | Numeric project and namespace IDs | MR diff and independent `gitlab_base` |
+| [Gitea](../fixtures/gitea-replay.json) | Positive integer | Projected `base.sha` |
+| [Forgejo](../fixtures/forgejo-replay.json) | Positive integer | Projected `base.sha` |
+| [Bitbucket Cloud](../fixtures/bitbucket-replay.json) | Braced UUID | `destination.commit.hash` |
+| [Azure DevOps](../fixtures/azure-replay.json) | Unbraced UUID | `lastMergeTargetCommit.commitId` |
+| [Bitbucket Server](../fixtures/bitbucket-server-replay.json) | Positive integer | `toRef.latestCommit` |
+| [CodeCommit](../fixtures/codecommit-replay.json) | Repository UUID | Detail target's `destinationCommit` |
+| [Gerrit](../fixtures/gerrit-replay.json) | Project path | Current patch set's sole parent |
+| [SCM-Manager](../fixtures/scm-manager-replay.json) | Namespace and name | Independent Git target ref in `source_refs` |
+
+GitHub, GitLab and SCM-Manager use their own target evidence shown above.
+The other seven strict examples include the approved `base_sha`
+and a separate `observed_base` object. The object contains the exact
+`repository_id`, a plain `branch` name and the observed tip as `sha`.
+The independent branch check runs even when there are no open requests.
+Use nonzero, lowercase 40-digit hexadecimal object IDs throughout.
+Gitea and Forgejo still require explicit head and base repository IDs and
+ref names. In their basic mode, omit both fields. Both Bitbucket variants,
+Azure, CodeCommit and Gerrit always require `base_sha`. Their original
+replay inputs can omit `observed_base`, in which case the supervisor must
+check the branch independently. Azure `source_refs` remain mandatory in
+either mode. SCM-Manager always requires an independent target tip.
+
+A missing page list is invalid. Represent a completed empty query as
+`[[]]`, or one empty HAL page for SCM-Manager. Mark all partial captures
+incomplete. A missing ledger item, pending CodeCommit detail, stale
+observation or incomplete capture prevents a new proposal. A valid empty
+query with a matching target, no pending records and an independent desired
+group can produce a create decision. A decision does not reserve a branch,
+guarantee that a ref is absent, or authorize any write. There is no local
+pull request endpoint, so the local Git platform is outside this matrix.
 
 These are Renovo input fields. No assumption is made that any deployed
 version returns this shape. Authenticate the instance, repository, branch,
 pages and observations separately. If target evidence is unavailable,
 do not invent it from the expected revision. A replay cannot establish
 that the observations were simultaneous or remain current.
+
+### Additional consistency checks
 
 The local Git platform has no PR endpoint. Use local branch commands for
 that workflow. An SCM snapshot specifying `local` is rejected.

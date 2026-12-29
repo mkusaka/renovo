@@ -40,17 +40,20 @@ Library-only verification does not publish changes.
 ## SCM input contracts
 
 The [offline reader](lifecycle.md#joining-an-scm-response-to-publisher-state)
-joins a trusted ledger to supplied open requests. Synthetic response tests
-cover the following inputs. Each deployment must authenticate its snapshots.
+joins a trusted ledger to supplied open requests. The [ten synthetic replay fixtures](lifecycle.md#independent-target-observations)
+exercise the CLI and library with matching and stale target evidence.
+Each deployment must authenticate its snapshots and check completeness.
+These tests do not establish live server compatibility.
 
 | Platform | Required identity and scope | Remote commands |
 | --- | --- | --- |
 | `github` | Numeric repository and bot IDs, base branch, PR number, head ref and SHA. [Pinned replay](github-scm.md#offline-replay) adds a verified target observation. | [Read-only list reconciliation](github-scm.md) also requires owner ID and base SHA. [Staging and draft creation](publication.md) use separate approvals. |
 | `gitlab` | Numeric target and source project IDs, author ID, project-local IID, target and source branches and SHA. [Strict replay](gitlab.md#offline-replay) also checks the namespace, target branch tip and detailed diff. | [Status only](gitlab.md) checks one approved branch pair on GitLab.com. It does not establish author ownership. |
-| `bitbucket` | Braced repository and author UUIDs, full source and destination hashes and approved base SHA. | Offline only |
-| `bitbucket-server` | Numeric IDs, full branch refs, both commit hashes and approved base SHA. | Offline only |
+| `bitbucket-server` | Numeric IDs, full branch refs, both commit hashes and approved base SHA. Optional independent target tip. | Offline only |
 | `gitea`, `forgejo` | Numeric repository IDs and branch refs. Optional [supervisor projection](../tests/scm_projection.rs) binds an independent observed target and each PR base SHA. | Offline only. No assumption about native API response shapes. |
-| `azure`, `codecommit`, `gerrit`, `scm-manager` | [Vendor-specific identifiers and evidence](lifecycle.md#joining-an-scm-response-to-publisher-state) | Offline only |
+| `azure`, `bitbucket` | UUIDs, observed PR hashes and approved base SHA. [Optional independent target observations](lifecycle.md#independent-target-observations) check empty pages too. | Offline only |
+| `codecommit`, `gerrit` | [Vendor-specific identifiers and evidence](lifecycle.md#joining-an-scm-response-to-publisher-state) plus optional independent target tip. | Offline only |
+| `scm-manager` | HAL pages, namespace and repository name, source and target Git refs. | Offline only |
 
 `local` uses Git commands and has no PR reader. Missing pages, incomplete
 plans and conflicting ownership cannot authorize cleanup or mutation.

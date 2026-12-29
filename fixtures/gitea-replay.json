@@ -1,0 +1,77 @@
+{
+  "platform": "gitea",
+  "repository_id": 7,
+  "bot_id": 4,
+  "base": "main",
+  "base_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "complete": true,
+  "desired": [
+    {
+      "name": "weekly",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "file": "package.json",
+            "name": "example-js",
+            "current": "3.0.0"
+          },
+          "next": "3.0.1"
+        }
+      ]
+    }
+  ],
+  "records": [
+    {
+      "number": 2,
+      "branch": "renovo/test",
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "group": {
+        "name": "weekly",
+        "updates": [
+          {
+            "dep": {
+              "manager": "npm",
+              "datasource": "npm",
+              "file": "package.json",
+              "name": "example-js",
+              "current": "3.0.0"
+            },
+            "next": "3.0.1"
+          }
+        ]
+      }
+    }
+  ],
+  "pages": [
+    [
+      {
+        "number": 2,
+        "state": "open",
+        "user": {
+          "id": 4
+        },
+        "base": {
+          "repo": {
+            "id": 7
+          },
+          "ref": "main",
+          "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "head": {
+          "repo": {
+            "id": 7
+          },
+          "ref": "renovo/test",
+          "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    ]
+  ],
+  "observed_base": {
+    "repository_id": 7,
+    "branch": "main",
+    "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  }
+}

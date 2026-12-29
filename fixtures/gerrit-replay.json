@@ -1,0 +1,85 @@
+{
+  "platform": "gerrit",
+  "repository_id": "team/example",
+  "bot_id": 4,
+  "base": "main",
+  "base_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "complete": true,
+  "desired": [
+    {
+      "name": "weekly",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "file": "package.json",
+            "name": "example-js",
+            "current": "3.0.0"
+          },
+          "next": "3.0.1"
+        }
+      ]
+    }
+  ],
+  "records": [
+    {
+      "number": 12,
+      "branch": "Idddddddddddddddddddddddddddddddddddddddd",
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "group": {
+        "name": "weekly",
+        "updates": [
+          {
+            "dep": {
+              "manager": "npm",
+              "datasource": "npm",
+              "file": "package.json",
+              "name": "example-js",
+              "current": "3.0.0"
+            },
+            "next": "3.0.1"
+          }
+        ]
+      }
+    }
+  ],
+  "pages": [
+    [
+      {
+        "_number": 12,
+        "project": "team/example",
+        "branch": "main",
+        "status": "NEW",
+        "change_id": "Idddddddddddddddddddddddddddddddddddddddd",
+        "owner": {
+          "_account_id": 4
+        },
+        "current_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "current_revision_number": 3,
+        "revisions": {
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {
+            "_number": 3,
+            "ref": "refs/changes/12/12/3",
+            "uploader": {
+              "_account_id": 4
+            },
+            "commit": {
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "parents": [
+                {
+                  "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  ],
+  "observed_base": {
+    "repository_id": "team/example",
+    "branch": "main",
+    "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  }
+}
