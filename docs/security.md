@@ -780,3 +780,11 @@ already handling a request or recall an accepted network request. Apply a
 deadline in the secret store as well. The existing `bind` API accepts a
 previously issued gateway and therefore acquires credentials earlier.
 The direct private batch collector has no worker request socket.
+
+The Linux TLS test now binds both approved routes for each of npm,
+Docker and Bundler before resolution. One child completes its socket
+request before the supervisor cancels the grant. That path must not
+touch a handle. A separate child gets the approved package's versions
+through its own descriptor. The loopback registry checks the distinct
+synthetic authorization value per route. The test trust anchor is
+injected only in the test build after resolution.

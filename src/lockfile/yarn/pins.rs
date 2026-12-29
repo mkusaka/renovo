@@ -1,7 +1,7 @@
 //! Read-only projection of direct development ranges onto verified Yarn v1
 //! records. The resolved versions, provenance and record bodies never change.
 use super::super::graph::rewrite;
-pub use super::super::graph::{PolicyPreview, Preview};
+pub use super::super::graph::{Consistency, PolicyPreview, Preview};
 use super::{descriptor, package, quoted, verify, version};
 use serde::Deserialize;
 use std::{
@@ -139,4 +139,10 @@ pub fn preview_with_policy(input: impl Read) -> Result<PolicyPreview, &'static s
 /// in validation of the complete supported graph.
 pub fn preview_selected(input: impl Read) -> Result<PolicyPreview, &'static str> {
     super::super::graph::policy_preview(input, project, true).ok_or(BAD)
+}
+
+/// Check exact candidate bytes against the caller's policy and original files.
+/// This cannot establish provenance or authorize a write.
+pub fn verify_candidate(input: impl Read, selected: bool) -> Result<Consistency, &'static str> {
+    super::super::graph::consistency(input, project, selected).ok_or(BAD)
 }

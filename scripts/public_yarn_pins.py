@@ -245,7 +245,29 @@ def compare(root, binary, corpus, *, pnpm=False, mixed=False):
     require(reference["fileContent"] == result["manifest"])
     require(reference["subsetContent"] == subset["manifest"])
     require(reference["pins"] == result["pins"] and reference["selectors"] == selectors)
+    # The pinned editor supplies the manifest. The candidate lock is a native
+    # projection whose selectors/importer were checked above, not a lockfile
+    # produced independently by running a package manager.
+    for selected, candidate, expected, config in [
+        (False, result, reference["fileContent"], raw),
+        (True, subset, reference["subsetContent"], json.dumps(conflict)),
+    ]:
+        args = [binary, command.replace("preview-", "verify-")]
+        if selected:
+            args.append("--selected")
+        envelope = dict(schema=1, manifest=manifest, lock=lock, config=config,
+                        candidate_manifest=expected, candidate_lock=candidate["lock"])
+        checked = subprocess.run(args, input=json.dumps(envelope).encode(), env={},
+                                 capture_output=True, check=True, timeout=30)
+        require(not checked.stderr and load(checked.stdout) == dict(
+            schema=1, pins=candidate["pins"], excluded_declarations=int(selected),
+            full_config_supported=False, repeat_pins=0))
+        envelope["candidate_manifest"] += " "
+        altered = subprocess.run(args, input=json.dumps(envelope).encode(), env={},
+                                 capture_output=True, timeout=30)
+        require(altered.returncode > 0 and not altered.stdout)
     return dict(revision=REVISION, pins=result["pins"], selectors=reference["selectors"],
+                consistent_candidates=2, rejected_candidates=2,
                 manifest_match=True, subset_pins=subset["pins"], repeat_pins=0, policy_checks=3, rejected_policies=1, synthetic_sharing_cases=0 if pnpm else 3)
 
 

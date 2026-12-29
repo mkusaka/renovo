@@ -118,20 +118,104 @@ pub(super) fn policy_preview(
     if req.schema != 1 {
         return None;
     }
+    project_policy(&req.manifest, &req.lock, &req.config, project, selected)
+}
+
+fn project_policy(
+    manifest: &str,
+    lock: &str,
+    config: &str,
+    project: Projection,
+    selected: bool,
+) -> Option<PolicyPreview> {
     let mut excluded = std::collections::BTreeSet::new();
-    let policy_source = crate::planner::operations::ranges::dev_pin_source(
-        &req.config,
-        &req.manifest,
-        &mut excluded,
-    )?;
+    let policy_source =
+        crate::planner::operations::ranges::dev_pin_source(config, manifest, &mut excluded)?;
     if !selected && !excluded.is_empty() {
         return None;
     }
-    let preview = project(&req.manifest, &req.lock, &excluded)?;
+    let preview = project(manifest, lock, &excluded)?;
     Some(PolicyPreview {
         preview,
         policy_source,
         full_config_supported: false,
         excluded_declarations: selected.then_some(excluded.len()),
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Candidate {
+    schema: u8,
+    manifest: String,
+    lock: String,
+    config: String,
+    candidate_manifest: String,
+    candidate_lock: String,
+}
+
+/// Evidence of consistency with the supplied inputs only. No registry trust,
+/// release authorization or proof of how the original files were obtained.
+#[derive(serde::Serialize)]
+pub struct Consistency {
+    pub schema: u8,
+    pub pins: usize,
+    pub excluded_declarations: usize,
+    pub repeat_pins: usize,
+    pub full_config_supported: bool,
+}
+
+pub(super) fn consistency(
+    input: impl Read,
+    project: Projection,
+    selected: bool,
+) -> Option<Consistency> {
+    let Candidate {
+        schema,
+        manifest,
+        lock,
+        config,
+        candidate_manifest,
+        candidate_lock,
+    } = envelope(input)?;
+    if schema != 1 {
+        return None;
+    }
+    let (pins, excluded_declarations) = {
+        let expected = project_policy(&manifest, &lock, &config, project, selected)?;
+        if expected.preview.pins == 0
+            || expected.preview.manifest != candidate_manifest
+            || expected.preview.lock != candidate_lock
+        {
+            return None;
+        }
+        (
+            expected.preview.pins,
+            expected.excluded_declarations.unwrap_or_default(),
+        )
+    };
+    drop((manifest, lock));
+    // Re-evaluate the policy and graph after applying the proposed changes.
+    // Exact pins are still checked, including the unmodified sibling records.
+    let repeat = project_policy(
+        &candidate_manifest,
+        &candidate_lock,
+        &config,
+        project,
+        selected,
+    )?;
+    if repeat.preview.pins != 0
+        || repeat.preview.manifest != candidate_manifest
+        || repeat.preview.lock != candidate_lock
+        || repeat.excluded_declarations.unwrap_or_default() != excluded_declarations
+    {
+        return None;
+    }
+    Some(Consistency {
+        schema,
+        pins,
+        excluded_declarations,
+        repeat_pins: repeat.preview.pins,
+        full_config_supported: false,
     })
 }

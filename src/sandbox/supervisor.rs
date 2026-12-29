@@ -118,6 +118,27 @@ mod unix {
     mod output;
     use output::claim;
 
+    // Keep at most 25% or 1 MiB spare per growing buffer. Tiny initial
+    // reads and final partial increments must also respect the stream limit.
+    fn reserve_chunk(incoming: &mut Vec<u8>, additional: usize, limit: usize) -> bool {
+        let required = incoming.len() + additional; // Checked by append_chunk.
+        let capacity = incoming.capacity();
+        if required <= capacity {
+            return true;
+        }
+        let slack = (capacity / 4).min(1024 * 1024);
+        let requested = capacity.saturating_add(slack).max(required).min(limit);
+        incoming
+            .try_reserve_exact(requested - incoming.len())
+            .is_ok()
+    }
+
+    fn finish_output(incoming: Vec<u8>) -> Vec<u8> {
+        // Retain no growth slack across completed jobs, including outputs
+        // converted to String without copying by artifact readers.
+        incoming.into_boxed_slice().into_vec()
+    }
+
     // Reserve before retaining. A read already in flight may complete
     // after a sibling cancels, but still needs its own byte reservation.
     fn append_chunk(
@@ -127,8 +148,9 @@ mod unix {
         batch: Option<&AtomicUsize>,
         cancellation: &Cancellation,
     ) -> Result<(), SandboxError> {
-        if chunk.len() > limit - incoming.len()
+        if chunk.len() > limit.saturating_sub(incoming.len())
             || batch.is_some_and(|remaining| !claim(remaining, chunk.len()))
+            || !reserve_chunk(incoming, chunk.len(), limit)
         {
             if batch.is_some() {
                 cancellation.cancel();
@@ -214,7 +236,7 @@ mod unix {
             }
             if child.0.is_none() && reader.is_none() {
                 alive(deadline, cancellation)?;
-                return Ok(incoming);
+                return Ok(finish_output(incoming));
             }
             if !progress {
                 std::thread::sleep(POLL);
@@ -388,6 +410,16 @@ mod unix {
                     assert_eq!(collect(&signal, b"x", 1), Err(SandboxError::Cancelled));
                 }
             }
+        }
+
+        #[test]
+        fn returned_socket_output_keeps_no_spare_capacity() {
+            let data = vec![b'x'; 131_073];
+            let signal = Cancellation::with_output_limit(data.len());
+            let result = collect(&signal, &data, 200_000).unwrap();
+            assert_eq!(result.capacity(), data.len());
+            assert_eq!(result, data);
+            assert_eq!(signal.remaining_output_bytes(), Some(0));
         }
 
         #[test]

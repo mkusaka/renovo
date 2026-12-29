@@ -51,6 +51,7 @@ python3 -B scripts/xml_types_oracle.py "$work" --binary "$binary"
 python3 -B scripts/python_types_oracle.py "$work" --binary "$binary"
 if [[ $# -ge 2 ]]; then
   python3 -B scripts/group_benchmark.py "$work" --binary "$2" --runs 20 --check-rss-kib 65536
+  python3 -B scripts/group_benchmark.py "$work" --binary "$2" --dense --runs 4 --check-rss-kib 65536
 fi
 python3 -B scripts/presets_oracle.py --capture "$work" > "$work/recommended.capture.json"
 cmp fixtures/presets/recommended.reference.json "$work/recommended.capture.json"

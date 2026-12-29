@@ -47,8 +47,10 @@ def receive(worker, start):
     return line.strip(), {"wall_ns": elapsed, **memory(worker.pid)}
 
 
-def measure(command, cwd, count, expected):
+def measure(command, cwd, count, expected, *, dense_input=None):
     env = {"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"}
+    if dense_input is not None:
+        env["RENOVO_BENCH_DENSE"] = dense_input.decode()
     start = time.perf_counter_ns()
     with subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as worker:
@@ -74,17 +76,40 @@ def measure(command, cwd, count, expected):
             "median_repeated_wall_ns": statistics.median(row["wall_ns"] for row in repeated)}
 
 
-def benchmark(root, binary, runs):
+def expanded(snapshot, reference):
+    """Expand both sides independently of the planner under test."""
+    case = load(snapshot)
+    versions = {"blocked": "1.0.0"}
+    for group in reference["groups"]:
+        prefix = {"all packages": "alpha", "b packages": "beta"}[group["name"]]
+        sample = group["updates"][0]
+        updates = []
+        for i in range(128):
+            name = f"{prefix}-{i:03}"
+            versions[name] = "1.0.0"
+            updates.append(dict(sample, dep=dict(sample["dep"], name=name)))
+        group["updates"] = updates
+    case["files"]["package.json"] = json.dumps({"dependencies": versions}, separators=(",", ":"))
+    case["releases"] = {"npm:" + name: ["1.1.0"] for name in versions}
+    data = json.dumps(case, separators=(",", ":")).encode()
+    reference["snapshot_sha256"] = hashlib.sha256(data).hexdigest()
+    return data, reference
+
+
+def benchmark(root, binary, runs, *, dense=False):
     snapshot = FIXTURE.read_bytes()
     digest = hashlib.sha256(snapshot).hexdigest()
     reference = load((FIXTURE.parent / "groups.reference.json").read_bytes())
     require(reference["revision"] == REVISION and reference["snapshot_sha256"] == digest)
+    if dense:
+        snapshot, reference = expanded(snapshot, reference)
+        digest = reference["snapshot_sha256"]
     expected = normalize(reference, reference=True)
     verify(root)
     node = ["node", "--permission", "--allow-fs-read=.", "--input-type=module",
             "-e", node_worker(snapshot)]
     return {"revision": REVISION, "snapshot_sha256": digest, "runs": runs,
-            "renovo": measure([str(binary.resolve())], None, runs, expected),
+            "renovo": measure([str(binary.resolve())], None, runs, expected, dense_input=snapshot if dense else None),
             "renovate": measure(node, root, runs, expected)}
 
 
@@ -109,6 +134,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="Prepared upstream tree, see docs/oracle.md")
     parser.add_argument("--binary", type=Path, default=Path("target/release/examples/group_benchmark"))
+    parser.add_argument("--dense", action="store_true", help="Use 257 synthetic npm declarations")
     parser.add_argument("--runs", type=int, default=20)
     parser.add_argument("--check-rss-kib", type=int,
                         help="Print paired summary and enforce a Renovo worker peak RSS ceiling")
@@ -118,7 +144,7 @@ def main():
     if sys.platform != "linux" or not 1 <= args.runs <= 10000:
         parser.error("Linux and 1 to 10000 repetitions required")
     try:
-        report = benchmark(args.root, args.binary, args.runs)
+        report = benchmark(args.root, args.binary, args.runs, dense=args.dense)
         if args.check_rss_kib is not None:
             result = compact(report, args.check_rss_kib)
             print(json.dumps(result))

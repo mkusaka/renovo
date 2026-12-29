@@ -39,7 +39,7 @@ fn requirement_tables(
     content: &str,
     table: &Item,
     manager: &str,
-    mut visit: impl FnMut(&str, Range<usize>),
+    mut visit: impl FnMut(&str, Range<usize>, bool),
 ) {
     let Some(table) = table.as_table_like() else {
         return;
@@ -76,7 +76,8 @@ fn requirement_tables(
         }
         if Version::parse(strip_prefix(pin)).is_ok() {
             let end = span.end - 1;
-            visit(name, end - pin.len()..end);
+            let optional = spec.get("optional").and_then(Item::as_bool) == Some(true);
+            visit(name, end - pin.len()..end, optional);
         }
     }
 }
@@ -90,7 +91,7 @@ fn python(
     if file.rsplit('/').next() == Some("Pipfile") {
         for section in ["packages", "dev-packages"] {
             if let Some(item) = root.get(section) {
-                requirement_tables(content, item, "pipenv", |name, span| {
+                requirement_tables(content, item, "pipenv", |name, span, _| {
                     visit("pipenv", Some(section), name, span)
                 });
             }
@@ -124,15 +125,20 @@ fn python(
     if let Some(poetry) = root.get("tool").and_then(|tool| tool.get("poetry")) {
         for section in ["dependencies", "dev-dependencies"] {
             if let Some(deps) = poetry.get(section) {
-                requirement_tables(content, deps, "poetry", |name, span| {
-                    visit("poetry", Some(section), name, span)
+                requirement_tables(content, deps, "poetry", |name, span, optional| {
+                    let kind = if optional && section == "dependencies" {
+                        "extras"
+                    } else {
+                        section
+                    };
+                    visit("poetry", Some(kind), name, span)
                 });
             }
         }
         if let Some(groups) = poetry.get("group").and_then(Item::as_table_like) {
             for (_, group) in groups.iter() {
                 if let Some(deps) = group.get("dependencies") {
-                    requirement_tables(content, deps, "poetry", |name, span| {
+                    requirement_tables(content, deps, "poetry", |name, span, _| {
                         visit("poetry", None, name, span)
                     });
                 }

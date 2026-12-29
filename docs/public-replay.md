@@ -439,6 +439,25 @@ upstream npm editor and the selector or importer changes to the original
 graph with only eligible pins applied. Repeating the preview must change
 nothing.
 
+### Checking a proposed development pin change
+
+Use `verify-yarn-dev-pins` or `verify-pnpm-dev-pins` on stdin. Supply the
+same schema 1 request as `--policy`, with two more string fields named
+`candidate_manifest` and `candidate_lock`. The entire envelope must fit
+within 16 MiB. Pass `--selected` for a subset. The verifier reconstructs
+the expected pair from the supplied original files and policy, requires
+at least one pin and compares both files byte for byte. It rechecks the
+candidate graph and policy and requires an unchanged second projection.
+A successful response reports only the schema, pin count, excluded
+declaration count, zero repeat pins and `full_config_supported: false`.
+
+This verifies **consistency with the supplied inputs**. It cannot establish
+registry provenance, validate an untrusted starting snapshot or authorize
+publication. For each public replay the pinned npm editor supplies both
+expected manifest variants. The lockfiles come from the native projection
+and are checked against upstream selector or importer observations. The
+replay verifies both variants and rejects a one-byte discrepancy in each.
+
 ### Intervening branch writer
 
 On the first update group of each nonempty public case the local replay

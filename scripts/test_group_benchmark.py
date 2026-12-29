@@ -23,6 +23,21 @@ class BenchmarkTest(unittest.TestCase):
         )
         return bench.measure([sys.executable, "-B", "-c", program], None, 2, self.expected)
 
+    def test_dense_snapshot_preserves_block_and_partitions(self):
+        original = bench.load((bench.FIXTURE.parent / "groups.reference.json").read_bytes())
+        data, reference = bench.expanded(bench.FIXTURE.read_bytes(), original)
+        snapshot = bench.load(data)
+        deps = bench.load(snapshot["files"]["package.json"].encode())["dependencies"]
+        self.assertEqual(len(deps), 257)
+        self.assertEqual({"npm:" + name for name in deps}, set(snapshot["releases"]))
+        for group in reference["groups"]:
+            prefix = "alpha-" if group["name"] == "all packages" else "beta-"
+            names = {update["dep"]["name"] for update in group["updates"]}
+            self.assertEqual(len(names), 128)
+            self.assertEqual(names, {name for name in deps if name.startswith(prefix)})
+        self.assertIn("blocked", deps)
+        bench.normalize(reference, reference=True)
+
     def test_startup_first_and_repeated_separate(self):
         result = self.run_fixture(self.reply)
         self.assertEqual(len(result["repeated"]), 2)

@@ -262,6 +262,32 @@ checks fetch a remote preset.
   `groupSlug`, `groupName` and release-age settings, merged field by field. A rule can override defaults for the matching update type.
 - Go major updates to v2 or later require an import path migration and are skipped.
 
+## Literal JSONata package rules
+
+`matchJsonata` accepts a nonempty array of up to 32 expressions in
+`packageRules`. Expressions are alternatives. Inside an expression, join
+exact, case-sensitive string comparisons with ` and `. Each of `manager`,
+`datasource`, `packageName` and `packageFile` may appear once. The
+package name identifies the registry package even for local aliases.
+
+```json
+{
+  "packageRules": [{
+    "matchJsonata": [
+      "manager = 'pep621' and packageName = 'requests'",
+      "packageFile = 'Pipfile' and packageName = 'flask'"
+    ],
+    "groupName": "runtime"
+  }]
+}
+```
+
+Expressions are limited to 512 ASCII bytes. Use single or double quotes
+around a nonempty literal of letters, digits or characters from `_@./+:-`.
+Unsupported fields, operators, escaping and functions fail configuration
+validation. The parser builds fixed field comparisons without an evaluator.
+The other selectors on the same rule must also match.
+
 ## Python TOML declarations
 
 For supported literal PyPI requirements, use `matchDepTypes` or
@@ -270,14 +296,16 @@ For supported literal PyPI requirements, use `matchDepTypes` or
 | Manager | Supported declaration types |
 | --- | --- |
 | PEP 621 | `project.dependencies`, `project.optional-dependencies`, `dependency-groups` |
-| Poetry | `dependencies`, `dev-dependencies` |
+| Poetry | `dependencies`, `dev-dependencies`, `extras` |
 | Pipenv | `packages`, `dev-packages` |
 
 The scanner preserves extras, markers and equality operators while updating
 only the version span. The planner holds ambiguous matches, named Poetry
 groups, mixed Poetry and project metadata, and manager-specific source
-configuration when the role is needed. The pinned comparison verifies
-seven roles across three manifests, individual patches and replay. These
+configuration when the role is needed. Optional runtime packages use
+`extras` in Poetry. Optional development packages keep `dev-dependencies`.
+The pinned comparison verifies eight roles across three manifests, a
+shared JSONata group with three isolated jobs, patches and replay. These
 rules grant no new access to indexes, package installers or lockfiles.
 
 ## Maven and NuGet XML declarations

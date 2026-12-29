@@ -8,6 +8,7 @@ mod group;
 use group::{GroupKey, GroupName, GroupSlug, Setting, Variant};
 mod document;
 pub mod inspect;
+mod jsonata;
 pub mod maintenance;
 mod matching;
 pub mod npm_lock;
@@ -110,6 +111,7 @@ struct Rule {
     _description: Vec<String>,
     ignore_deps: Option<Vec<String>>,
     match_categories: Option<Patterns>,
+    match_jsonata: Option<jsonata::Expressions>,
     match_source_urls: Option<matching::Selector>,
     match_dep_names: matching::Selector,
     match_dep_types: Option<Patterns>,
@@ -172,6 +174,10 @@ impl Rule {
 
     fn named_targets(&self, dep: &Dependency, source: Option<&str>, dep_name: &str) -> bool {
         self.match_managers.matches(&dep.manager)
+            && self
+                .match_jsonata
+                .as_ref()
+                .is_none_or(|expr| expr.matches(dep))
             && self
                 .match_source_urls
                 .as_ref()

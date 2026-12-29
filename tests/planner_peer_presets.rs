@@ -175,10 +175,13 @@ fn mixed_projects_can_scope_widening_to_npm_and_bun() -> Result<(), String> {
             Some(&files),
         )
     };
-    assert!(run(PRESET).is_err());
+    // Dockerfile roles are now known when a snapshot is available.
+    // The global peer preset must leave the Docker update unchanged.
+    let global = run(PRESET)?;
     let (groups, warnings) = run(
         "{packageRules:[{matchManagers:['npm','bun'],matchDepTypes:'peerDependencies',rangeStrategy:'widen'}]}",
     )?;
+    assert_eq!(global, (groups.clone(), warnings.clone()));
     assert!(warnings.is_empty());
     let updates = groups
         .iter()

@@ -89,3 +89,26 @@ recorded 5,340 KiB peak RSS and 0.116 ms repeated median. The reference
 modules recorded 464,856 KiB and 18.76 ms. The Renovo worker met its
 65,536 KiB ceiling. These figures describe only the paired grouping sample
 and exclude the CLI, registry, sandbox and publisher.
+
+### Larger synthetic group
+
+The reference driver repeats the comparison with `--dense --runs 4`.
+The harness expands the reviewed five declarations into 128 names in
+each group and one disabled declaration. It constructs the expected
+partition from the original reference, then independently checks both
+workers against it on every request. The Rust example receives this
+synthetic snapshot in a private benchmark environment variable. The
+Node worker embeds the same serialized input. Never substitute private
+data into this benchmark. The original small benchmark uses the compiled
+fixture when the variable is absent.
+
+On the local shared Linux runner, one unoptimized Ohm Rust build using
+the planner from the request-time broker change peaked at 9,352 KiB.
+The pinned Node 24.24.0 Renovate grouping process peaked at 710,972 KiB.
+Median wall time across the four repeats was 8.9 ms and 3,670.701 ms,
+respectively. The run overlapped compilation and different processes
+experienced different contention. The comparison includes module loads
+and the upstream grouping machinery. It excludes package installation,
+SCM operations and total service memory. Do not extrapolate these values
+to a production speed ratio. CI enforces the existing 65,536 KiB Renovo
+ceiling on both cases.

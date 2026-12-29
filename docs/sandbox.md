@@ -170,9 +170,23 @@ Podman preflight, inspection and cleanup do not debit this allowance.
 Callers constructing standalone jobs can share a fresh
 `Cancellation::with_output_limit(bytes)` and inspect the remaining amount
 with `remaining_output_bytes()`. The default signal has no aggregate cap.
-These counters bound retained payload lengths. Spare vector capacity,
-per-worker 16 KiB read buffers, parsing overhead, I/O buffers and inputs
-still consume host memory. The limit does not measure RSS.
+These counters bound retained payload lengths. Each active output vector
+requests at most 25% extra space, capped at 1 MiB and the stream limit.
+The supervisor removes spare capacity before returning each completed
+buffer. Allocation failure stops the stream and cancels a charged batch.
+Control reads remain independent. Allocator rounding, transient reallocations,
+per-worker 16 KiB read buffers, parsing, I/O buffers and inputs still
+consume host memory. The limit does not measure RSS.
+
+The deterministic `full_batch_compacts_every_output_without_returning_byte_credits`
+test streams seven outputs of 4 MiB plus one byte each and one of 4 MiB
+minus seven bytes, in 16 KiB reads. It sums capacities across completed
+outputs while dropping each in turn. A local Linux comparison with ordinary
+`Vec::extend_from_slice` measured 60 MiB of summed final capacity for 32 MiB
+of payload. Bounded growth and compaction returned 32 MiB. Capacity grew
+184 times before compaction versus 79 times with ordinary vector growth.
+This is an allocation tradeoff on a deliberately uneven workload. It
+does not establish a throughput or peak RSS improvement.
 
 On a Linux host with rootless Podman, delegated cgroup v2 and the
 preloaded npm image from the artifact probe, set `RENOVO_NPM_IMAGE` to

@@ -1,5 +1,4 @@
-//! Persistent worker for scripts/group_benchmark.py. The fixture is compiled in
-//! so a benchmark cannot silently measure a different snapshot.
+//! Persistent worker for scripts/group_benchmark.py. Only synthetic snapshots.
 #![forbid(unsafe_code)]
 
 use renovo::{planner, providers};
@@ -16,6 +15,11 @@ struct Snapshot {
 }
 
 fn main() -> Result<(), String> {
+    let dense = std::env::var("RENOVO_BENCH_DENSE").ok();
+    let bytes = dense.as_ref().map_or(
+        include_bytes!("../fixtures/oracle/groups.snapshot.json").as_slice(),
+        |text| text.as_bytes(),
+    );
     let mut output = io::stdout().lock();
     let mut input = io::stdin().lock();
     let mut command = [0_u8];
@@ -25,10 +29,8 @@ fn main() -> Result<(), String> {
         if command != *b"+" {
             return Err("unknown benchmark command".into());
         }
-        let snapshot: Snapshot = serde_json::from_slice(std::hint::black_box(include_bytes!(
-            "../fixtures/oracle/groups.snapshot.json"
-        )))
-        .map_err(|_| "invalid snapshot")?;
+        let snapshot: Snapshot =
+            serde_json::from_slice(std::hint::black_box(bytes)).map_err(|_| "invalid snapshot")?;
         let deps = providers::extract("package.json", &snapshot.files["package.json"])?;
         let (groups, warnings) =
             planner::plan_with_diagnostics(&snapshot.config, &deps, &snapshot.releases)?;

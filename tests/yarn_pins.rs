@@ -250,3 +250,44 @@ fn subset_preview_validates_skipped_declarations_and_preserves_their_ranges()
     );
     Ok(())
 }
+
+#[test]
+fn supplied_candidates_must_reproduce_the_full_policy_and_graph()
+-> Result<(), Box<dyn std::error::Error>> {
+    use renovo::lockfile::yarn::pins::{preview_selected, verify_candidate};
+    let config = "{extends:['config:best-practices'],packageRules:[{matchDepNames:['extra'],rangeStrategy:'bump'}]}";
+    let mut request = json!({"schema":1,"manifest":MANIFEST,"lock":graph(),"config":config});
+    let subset = preview_selected(request.to_string().as_bytes())?;
+    request["candidate_manifest"] = json!(subset.preview.manifest);
+    request["candidate_lock"] = json!(subset.preview.lock);
+    let verify = |value: &serde_json::Value, selected| {
+        verify_candidate(value.to_string().as_bytes(), selected)
+    };
+    assert_eq!(
+        serde_json::to_value(verify(&request, true)?)?,
+        json!({"schema":1,"pins":1,"excluded_declarations":1,"repeat_pins":0,"full_config_supported":false})
+    );
+    assert!(verify(&request, false).is_err());
+    for field in ["manifest", "lock", "candidate_manifest", "candidate_lock"] {
+        let mut changed = request.clone();
+        changed[field] = json!(format!("{}\n", request[field].as_str().unwrap()));
+        assert!(verify(&changed, true).is_err(), "{field}");
+    }
+    let mut unchanged = request.clone();
+    unchanged["manifest"] = request["candidate_manifest"].clone();
+    unchanged["lock"] = request["candidate_lock"].clone();
+    assert!(verify(&unchanged, true).is_err());
+    request["config"] = json!("{extends:[':pinDevDependencies']}");
+    assert!(verify(&request, true).is_err());
+    let all = preview_selected(
+        json!({"schema":1,"manifest":MANIFEST,"lock":graph(),"config":request["config"]})
+            .to_string()
+            .as_bytes(),
+    )?;
+    request["candidate_manifest"] = json!(all.preview.manifest);
+    request["candidate_lock"] = json!(all.preview.lock);
+    assert_eq!(verify(&request, false)?.pins, 2);
+    request["unknown"] = json!(true);
+    assert!(verify(&request, false).is_err());
+    Ok(())
+}

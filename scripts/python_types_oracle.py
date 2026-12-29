@@ -23,8 +23,9 @@ qa=["pytest==1.0.2"]
 name="demo"
 [tool.poetry.dependencies]
 httpx="1.0.3"
+web={version="1.0.7",optional=true}
 [tool.poetry.dev-dependencies]
-ruff={version="1.0.4"}
+ruff={version="1.0.4",optional=true}
 ''',
  "Pipfile":'''[packages]
 flask="==1.0.5"
@@ -32,8 +33,17 @@ flask="==1.0.5"
 black={version="==1.0.6"}
 ''',
 }
-POLICY=dict(groupSingleUpdates=True,packageRules=[
- dict(matchDepTypes=["project.dependencies","project.optional-dependencies","dependency-groups","dependencies","dev-dependencies","packages","dev-packages"],groupName="py {{depType}}")
+POLICY = dict(groupSingleUpdates=True, packageRules=[
+    dict(matchDepTypes=[
+        "project.dependencies", "project.optional-dependencies", "dependency-groups",
+        "dependencies", "dev-dependencies", "packages", "dev-packages", "extras"
+    ], groupName="py {{depType}}"),
+    dict(matchJsonata=[
+        "manager = 'pep621' and packageName = 'requests'",
+        "datasource = 'pypi' and packageName = 'httpx'",
+        'packageFile = "Pipfile" and packageName = "flask"'
+    ], groupName="runtime"),
+    dict(matchJsonata=["manager = 'poetry' and packageName = 'requests'"], groupName="unreachable"),
 ])
 PROBE="""
 import {readFileSync} from 'node:fs';
@@ -77,14 +87,14 @@ def reference(root):
 def compare(rows, binary):
     expected = {}
     for index, (package, role) in enumerate(zip(
-        ["requests", "click", "pytest", "httpx", "ruff", "flask", "black"],
+        ["requests", "click", "pytest", "httpx", "ruff", "flask", "black", "web"],
         POLICY["packageRules"][0]["matchDepTypes"], strict=True
     )):
         file, manager = (("pep/pyproject.toml", "pep621") if index < 3 else
-                         ("legacy/pyproject.toml", "poetry") if index < 5 else ("Pipfile", "pipenv"))
+                         ("legacy/pyproject.toml", "poetry") if index in (3, 4, 7) else ("Pipfile", "pipenv"))
         value = ("" if manager == "poetry" else "==") + f"1.0.{index}"
-        name = "py " + role
-        expected[name] = [file, manager, "pypi", package, package, value, None, role, name]
+        name = "runtime" if index in (0, 3, 5) else "py " + role
+        expected[package] = [file, manager, "pypi", package, package, value, None, role, name]
     require(rows == sorted(expected.values()))
     releases = {"pypi:" + row[4]: ["1.1.0"] for row in rows}
     inputs = dict(files=FILES, releases=releases, config=json.dumps(POLICY))
@@ -98,18 +108,22 @@ def compare(rows, binary):
     report = invoke("plan")
     require(report["dependencies"] == len(rows) and not report["warnings"])
     final = dict(FILES)
+    require(len(report["groups"]) == 6)
     for group in report["groups"]:
         name = group["name"]
         require(group["display_group_name"] == name)
-        file, manager, source, _, package, value, _, _, _ = expected.pop(name)
-        job, = group["jobs"]
-        update, = job["updates"]
-        dep = update["dep"]
-        old = value.removeprefix("==")
-        require(job["manager"] == manager and update["next"] == "1.1.0")
-        require((dep["file"], dep["name"], dep["current"], dep["datasource"]) == (file, package, old, source))
-        require(invoke("patch", name) == {file: FILES[file].replace(old, "1.1.0")})
-        final[file] = final[file].replace(old, "1.1.0")
+        patches = {}
+        require(len(group["jobs"]) == (3 if name == "runtime" else 1))
+        for job in group["jobs"]:
+            update, = job["updates"]
+            dep = update["dep"]
+            file, manager, source, _, package, value, _, _, label = expected.pop(dep["name"])
+            old = value.removeprefix("==")
+            require(name == label and job["manager"] == manager and update["next"] == "1.1.0")
+            require((dep["file"], dep["name"], dep["current"], dep["datasource"]) == (file, package, old, source))
+            patches[file] = FILES[file].replace(old, "1.1.0")
+            final[file] = final[file].replace(old, "1.1.0")
+        require(invoke("patch", name) == patches)
     require(not expected)
     inputs["files"] = final
     again = invoke("plan")
@@ -123,6 +137,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         compare(reference(args.root), args.binary.resolve(strict=True))
-        print(json.dumps(dict(revision=REVISION, declarations=7, groups=7, edits=7)))
+        print(json.dumps(dict(revision=REVISION, declarations=8, groups=6, edits=8)))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         sys.exit("Python declaration comparison failed")

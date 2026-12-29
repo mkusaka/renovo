@@ -144,7 +144,7 @@ fn append(target: &mut Map<String, Value>, key: String, value: Value) -> Result<
     let objects = matches!(key.as_str(), "packageRules" | "customManagers");
     let entries = match value {
         Value::Array(list) => list,
-        Value::String(_) if !objects && key != "ignoreDeps" => vec![value],
+        Value::String(_) if !objects && key != "ignoreDeps" && key != "matchJsonata" => vec![value],
         _ => return Err("expected mergeable array".into()),
     };
     if entries.iter().any(|e| {
@@ -218,7 +218,7 @@ fn normalize_label(key: &str, value: &mut Value) {
 fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<(), String> {
     for (key, mut value) in source {
         match key.as_str() {
-            "packageRules" | "customManagers" | "description" | "ignoreDeps"
+            "packageRules" | "customManagers" | "description" | "ignoreDeps" | "matchJsonata"
             | "matchCategories" | "matchDatasources" | "matchDepNames" | "matchDepTypes"
             | "matchManagers" | "matchPackageNames" | "matchSourceUrls" | "matchUpdateTypes" => {
                 append(target, key, value)?

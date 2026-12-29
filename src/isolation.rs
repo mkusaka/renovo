@@ -1069,18 +1069,24 @@ with http.server.HTTPServer(('127.0.0.1', 0), Registry) as httpd:
                 },
             ];
             let mut approved = preflight("owner/repo", &job, bindings).unwrap();
-            let mut gateway = approved
-                .pop()
-                .unwrap()
-                .issue(|handle| {
+            let ca = server.dir.path().join("cert.pem");
+            let selected = approved.pop().unwrap();
+            channel::exercise_scoped(
+                approved.pop().unwrap(),
+                ca.clone(),
+                |_| panic!("cancelled route resolved a credential"),
+                true,
+            );
+            channel::exercise_scoped(
+                selected,
+                ca,
+                |handle| {
                     assert_eq!(handle, manager);
                     reads.push(handle);
                     Ok(Zeroizing::new(format!("synthetic-{handle}")))
-                })
-                .unwrap();
-            drop(approved);
-            gateway.proxy.transport.test_ca = Some(server.dir.path().join("cert.pem"));
-            channel::exercise_child(gateway, false);
+                },
+                false,
+            );
         }
         assert_eq!(reads, ["npm", "dockerfile", "bundler"]);
     }

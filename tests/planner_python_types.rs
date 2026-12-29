@@ -130,3 +130,17 @@ fn typed_planning_holds_ambiguous_and_source_specific_sections() {
         assert!(run(file, body, "{groupName:'py {{depType}}'}").is_err());
     }
 }
+
+#[test]
+fn optional_poetry_dependencies_are_extras_only_in_the_runtime_table() -> Result<(), String> {
+    for (section, role) in [
+        ("dependencies", "extras"),
+        ("dev-dependencies", "dev-dependencies"),
+    ] {
+        let body = format!("[tool.poetry.{section}]\ndemo={{optional=true,version='1.0.0'}}");
+        let groups = run("pyproject.toml", &body, "{groupName:'py {{depType}}'}")?;
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].name, format!("py {role}"));
+    }
+    Ok(())
+}

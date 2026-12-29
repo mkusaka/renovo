@@ -1,7 +1,7 @@
 //! Replay all order-preserving merges of two five-step worker histories.
 //! Each chunk has a separate cancellation check. The final check gates
 //! return of the buffered result, as in supervise_stream.
-use super::{Cancellation, SandboxError, append_chunk};
+use super::{Cancellation, SandboxError, append_chunk, finish_output};
 
 const DATA: [&[u8]; 2] = [b"abcd", b"XYZ"];
 const FIRST: [usize; 2] = [1, 2];
@@ -62,6 +62,7 @@ fn replay(order: u16, cancel_at: usize, capacity: usize, limits: [usize; 2]) {
         for i in 0..2 {
             assert_eq!(buffers[i], &DATA[i][..accepted[i]]);
             assert!(buffers[i].len() <= limits[i]);
+            assert!(buffers[i].capacity() <= limits[i]);
         }
     }
     assert_eq!(steps, [5, 5]);
@@ -97,4 +98,72 @@ fn control_overflow_preserves_the_batch_and_prior_bytes() {
     assert_eq!(buffer, b"abc");
     assert_eq!(token.remaining_output_bytes(), Some(0));
     assert!(!token.is_cancelled());
+}
+
+const MIB: usize = 1024 * 1024;
+const ARTIFACT: usize = 8 * MIB;
+
+fn replay_size(signal: &Cancellation, size: usize, step: usize) -> (usize, usize) {
+    let data = [b'x'; 16 * 1024];
+    let mut incoming = Vec::new();
+    let mut growths = 0;
+    while incoming.len() < size {
+        let n = step.min(size - incoming.len());
+        let capacity = incoming.capacity();
+        append_chunk(
+            &mut incoming,
+            &data[..n],
+            ARTIFACT,
+            signal.0.remaining_output.as_ref(),
+            signal,
+        )
+        .unwrap();
+        growths += usize::from(incoming.capacity() != capacity);
+        assert!(incoming.capacity() <= ARTIFACT);
+        assert!(incoming.capacity() - incoming.len() <= (incoming.len() / 4).min(MIB));
+    }
+    let completed = finish_output(incoming);
+    assert_eq!(completed.len(), size);
+    assert!(completed.iter().all(|&byte| byte == b'x'));
+    (completed.capacity(), growths)
+}
+
+#[test]
+fn full_batch_compacts_every_output_without_returning_byte_credits() {
+    let signal = Cancellation::with_output_limit(32 * MIB);
+    let mut retained = 0;
+    // Replay sequentially to avoid allocating an entire batch in the test.
+    for size in std::iter::repeat_n(4 * MIB + 1, 7).chain([4 * MIB - 7]) {
+        let (capacity, growths) = replay_size(&signal, size, 16 * 1024);
+        assert_eq!(capacity, size);
+        assert!(growths <= 32);
+        retained += capacity;
+        assert_eq!(signal.remaining_output_bytes(), Some(32 * MIB - retained));
+    }
+    assert_eq!(retained, 32 * MIB);
+    let mut next = Vec::new();
+    assert_eq!(
+        append_chunk(
+            &mut next,
+            b"x",
+            ARTIFACT,
+            signal.0.remaining_output.as_ref(),
+            &signal
+        ),
+        Err(SandboxError::InvalidArtifact)
+    );
+    assert!(signal.is_cancelled());
+    assert_eq!(next.capacity(), 0);
+}
+
+#[test]
+fn fragmented_reads_limit_growth_and_impossible_reservations_fail() {
+    let signal = Cancellation::with_output_limit(ARTIFACT);
+    let (capacity, growths) = replay_size(&signal, ARTIFACT, 7777);
+    assert_eq!(capacity, ARTIFACT);
+    assert!(growths <= 40);
+    assert!(!signal.is_cancelled());
+    let mut empty = Vec::new();
+    assert!(!super::reserve_chunk(&mut empty, usize::MAX, usize::MAX));
+    assert_eq!(empty.capacity(), 0);
 }

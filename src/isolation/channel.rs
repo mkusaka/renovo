@@ -232,9 +232,36 @@ fn socket_error(error: std::io::Error) -> Denied {
 /// Synchronize revocation with a completed request, before broker admission.
 #[cfg(all(test, target_os = "linux"))]
 pub(super) fn exercise_child(gateway: RegistryGateway, cancel: bool) {
-    use std::process::{Command, Stdio};
-
     let (broker, worker, lease) = bind(gateway).unwrap();
+    check_child(worker, lease, cancel, || broker.serve());
+}
+
+#[cfg(all(test, target_os = "linux"))]
+pub(super) fn exercise_scoped<H>(
+    route: super::scoped::Approved<'_, H>,
+    ca: std::path::PathBuf,
+    resolve: impl FnOnce(H) -> Result<zeroize::Zeroizing<String>, Denied>,
+    cancel: bool,
+) {
+    let (broker, worker, lease) = bind_scoped(route).unwrap();
+    let deadline = broker.gateway.expires();
+    check_child(worker, lease, cancel, || {
+        broker.respond(deadline, |grant| {
+            let mut gateway = grant.issue(resolve)?;
+            gateway.proxy.transport.test_ca = Some(ca);
+            Ok(gateway)
+        })
+    });
+}
+
+#[cfg(all(test, target_os = "linux"))]
+fn check_child(
+    worker: Worker,
+    lease: Revocation,
+    cancel: bool,
+    serve_request: impl FnOnce() -> Result<(), Denied>,
+) {
+    use std::process::{Command, Stdio};
     let mut child = Command::new("/usr/bin/python3")
         .env_clear()
         .current_dir("/")
@@ -270,7 +297,7 @@ assert data == (b"" if sys.argv[1] == "cancel" else b'["1.2.3"]')
     if cancel {
         lease.revoke().unwrap();
     }
-    let result = broker.serve();
+    let result = serve_request();
     let status = child.wait().unwrap();
     assert!(status.success());
     if cancel {
