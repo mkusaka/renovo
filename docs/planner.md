@@ -61,7 +61,7 @@ case instead of selecting one of the constraints.
   `ignoreUnstable`, `separateMultipleMajor` and `separateMultipleMinor`.
   When splitting release lines the planner picks the highest eligible candidate
   in each line. Missing lookups block every affected line. Root `major`, `minor`, and `patch` accept `enabled`,
-  `groupSlug` and `groupName` and merge field by field. A rule can override defaults for the matching update type.
+  `groupSlug`, `groupName` and release-age settings, merged field by field. A rule can override defaults for the matching update type.
 - Go major updates to v2 or later require an import path migration and are skipped.
 
 ## Limits
@@ -70,7 +70,7 @@ Resolution caps input at 1 MiB including repeated preset sources, 16 levels,
 128 expansions, 32 levels of JSON5 nesting and 4,096 package rules. Full Renovate bundles such as
 `config:recommended` require additional presets and policy features. Do not
 treat this implementation as equivalent to their expanded configurations.
-Grouping uses display names, not a verified upstream branch identity. A plan
+Grouping tracks the title, slug and release variant separately. A rendered label cannot establish ownership of an upstream branch. A plan
 with warnings is incomplete and must never authorize stale-branch cleanup.
 
 ## Custom regex managers
@@ -327,8 +327,9 @@ Schedule presets include `schedule:daily`, `schedule:earlyMondays`,
 `schedule:weekly`, `schedule:monthly`, `schedule:quarterly`,
 `schedule:yearly`, `schedule:officeHours`, `schedule:nonOfficeHours`,
 `schedule:weekdays` and `schedule:weekends`. The UTC timezone aliases
-`:timezone(UTC)` and `:timezone(Etc/UTC)` are supported. All schedules
-still require the trusted clock described above.
+`:timezone(UTC)` and `:timezone(Etc/UTC)` are supported. Active time windows
+require a trusted clock. An empty list or a sole `at any time` value
+removes the schedule constraint.
 
 ## Numeric release lines
 
@@ -362,8 +363,9 @@ This also applies to `matchCurrentVersion` and `allowedVersions`.
 cannot depend on `matchCurrentVersion` or `matchUpdateTypes`, since parsing
 precedes both decisions. Other rules can still use these filters.
 
-The planner reports unsupported short pins under strict SemVer. The
-provider must independently support extraction and editing of the pin.
+Strict SemVer generally rejects short pins. The default Cargo requirement
+parser and GitHub-hosted runner label parser handle their own short forms.
+Providers must independently support extraction and editing of each pin.
 Selecting numeric mode cannot enable arbitrary expressions, branch names,
 digest rewriting or unsupported provider formats.
 
@@ -776,6 +778,8 @@ in place.
 
 Forward comparisons used the nine-dependency recommended snapshot with
 root defaults, package-level overrides, templates and explicit slugs.
+Ten of twelve variants matched the upstream partitions and exact target
+versions after handling explicit nulls, up from eight before the fix.
 Two upstream branch-name collisions remain outside the supported behavior.
 Renovo keeps an explicit slug distinct from an equal slug inferred from
 a different title. It also renders the current dependency's template

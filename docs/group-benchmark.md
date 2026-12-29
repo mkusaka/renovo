@@ -82,3 +82,10 @@ highest sampled VmHWM, including startup. The compact report also records
 the Node worker's peak and both median processing times. Timing and the
 relative memory ratio remain informational because runner load varies.
 Omitting the second argument preserves standalone oracle replay.
+
+The [first optimized comparison](https://github.com/mkusaka/renovo/actions/runs/52507252832/job/162443794284)
+completed 21 matching requests per worker on one hosted runner. Renovo
+recorded 5,340 KiB peak RSS and 0.116 ms repeated median. The reference
+modules recorded 464,856 KiB and 18.76 ms. The Renovo worker met its
+65,536 KiB ceiling. These figures describe only the paired grouping sample
+and exclude the CLI, registry, sandbox and publisher.

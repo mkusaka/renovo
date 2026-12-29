@@ -194,12 +194,16 @@ fn run() -> Result<(), String> {
         return output(&versions);
     }
     #[cfg(unix)]
-    if command == Some("lookup-channel") && args.len() == 1 {
+    if matches!(command, Some("lookup-channel" | "public-channel")) && args.len() == 1 {
         use std::os::fd::AsFd;
         let fd = io::stdout()
             .as_fd()
             .try_clone_to_owned()
             .map_err(|_| "invalid gateway channel")?;
+        if command == Some("public-channel") {
+            return isolation::lookup::serve_public_channel(io::stdin().lock(), fd.into())
+                .map_err(|_| "public metadata gateway failed".into());
+        }
         return isolation::lookup::serve_channel(io::stdin().lock(), fd.into())
             .map_err(|_| "metadata gateway failed".into());
     }
@@ -457,7 +461,11 @@ fn run() -> Result<(), String> {
         return output(&deps);
     }
     if let Some((repository, permits)) = approval {
-        input.releases = isolation::public::collect(&repository, permits, &deps)?;
+        #[cfg(unix)]
+        let collect = isolation::public::collect_paired;
+        #[cfg(not(unix))]
+        let collect = isolation::public::collect;
+        input.releases = collect(&repository, permits, &deps)?;
     }
     let (groups, mut warnings) = planner::plan_with_sources(
         &[&input.config],

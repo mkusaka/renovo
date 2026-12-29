@@ -218,3 +218,19 @@ fn cancelling_one_reader_preserves_the_other_private_channel() {
         ["3.2.1"]
     );
 }
+
+#[test]
+fn planning_channel_rejects_a_bearer_even_for_a_matching_scope() {
+    let (server, client) = UnixStream::pair().unwrap();
+    let mut gateway = command("public-channel")
+        .stdout(Stdio::from(OwnedFd::from(server)))
+        .spawn()
+        .unwrap();
+    let worker = reader(client);
+    let request = envelope("npm", "npm", "synthetic-planning-marker");
+    serde_json::to_writer(gateway.stdin.take().unwrap(), &request).unwrap();
+    let result = gateway.wait_with_output().unwrap();
+    assert!(!result.status.success() && result.stdout.is_empty());
+    assert!(result.stderr == b"renovo: public metadata gateway failed\n");
+    denied(worker);
+}

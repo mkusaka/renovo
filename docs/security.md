@@ -233,3 +233,24 @@ This command runs trusted Renovo code. Separate processes under one OS identity
 do not enforce worker filesystem or network policy. Keep package managers in
 separate offline containers and apply independent network policy to the broker.
 Stopping either child cannot recall an upstream request already sent.
+
+On Unix the `plan-public` CLI validates every permit before spawning the
+first pair. Each approved file and dependency gets its own reader and a
+public-only broker. The broker rejects authenticated envelopes and applies
+the existing public npm release filter. The supervisor supplies the planner
+key from the validated dependency. Neither child receives a repository
+snapshot. Inconsistent releases for the same package stop the entire plan.
+The direct Rust collection API remains available to callers that supply
+their own process boundary.
+
+For an opt-in TLS replay run `python3 -I scripts/paired_tls.py target/debug/renovo`
+on a Linux machine meeting the script's prerequisites. The loopback registry
+checks exact request counts and synthetic authorization values. Temporary
+trust is visible only in the test mount namespace. This uses the host
+loopback network and does not measure egress policy.
+
+To exercise public planning locally run
+`python3 -I scripts/public_plan_tls.py target/debug/renovo`. Inside a
+disposable mount namespace the fixture adapter validates the exact anonymous
+curl operation and forwards it to a loopback TLS registry. This does not
+test resolution or TLS identity of the public registry.

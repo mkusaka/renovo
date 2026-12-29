@@ -43,8 +43,22 @@ pub fn collect(
     permits: Vec<Permit>,
     deps: &[Dependency],
 ) -> Result<Releases, &'static str> {
-    gather(repository, permits, deps, |bytes| {
+    gather(repository, permits, deps, |bytes, _| {
         lookup::public_plan(bytes).map_err(|_| "public lookup failed")
+    })
+}
+
+/// CLI entry point. Authorize the entire snapshot first, then run a
+/// dedicated broker and reader for each approved public metadata operation.
+#[cfg(unix)]
+pub fn collect_paired(
+    repository: &str,
+    permits: Vec<Permit>,
+    deps: &[Dependency],
+) -> Result<Releases, &'static str> {
+    gather(repository, permits, deps, |bytes, key| {
+        let versions = super::paired::public_plan(bytes).map_err(|_| "public lookup failed")?;
+        Ok(BTreeMap::from([(key, versions)]))
     })
 }
 
@@ -52,7 +66,7 @@ fn gather(
     repository: &str,
     permits: Vec<Permit>,
     deps: &[Dependency],
-    mut read: impl FnMut(&[u8]) -> Result<Releases, &'static str>,
+    mut read: impl FnMut(&[u8], String) -> Result<Releases, &'static str>,
 ) -> Result<Releases, &'static str> {
     if !crate::git::valid_path(repository)
         || permits.is_empty()
@@ -79,12 +93,12 @@ fn gather(
         let scope = serde_json::json!({"repository":repository,"manager":dep.manager,"package":dep.name,"workspace":workspace,"datasource":source});
         let message=serde_json::to_vec(&serde_json::json!({"job":scope,"grant":{"scope":scope,"endpoint":endpoint,"mode":"public","ttl_seconds":10}})).map_err(|_|INVALID)?;
         lookup::check(&message[..]).map_err(|_| INVALID)?;
-        pending.push(message);
+        pending.push((message, format!("{source}:{}", dep.name)));
     }
     let mut releases = Releases::new();
     let mut remaining = 16 * 1024 * 1024_usize;
-    for message in pending {
-        for (name, versions) in read(&message)? {
+    for (message, key) in pending {
+        for (name, versions) in read(&message, key)? {
             for v in &versions {
                 remaining = remaining
                     .checked_sub(v.len() + size_of::<String>())
@@ -123,7 +137,7 @@ mod tests {
         let (a, web) = pair("web/package.json");
         let (b, mut api) = pair("api/package.json");
         api.name = "unapproved".into();
-        assert!(gather("owner/repo", vec![a, b], &[web, api], |_| panic!()).is_err());
+        assert!(gather("owner/repo", vec![a, b], &[web, api], |_, _| panic!()).is_err());
     }
 
     #[test]
@@ -132,7 +146,8 @@ mod tests {
             let (a, web) = pair("web/package.json");
             let (b, api) = pair("api/package.json");
             let mut calls = 0;
-            let result = gather("owner/repo", vec![b, a], &[web, api], |bytes| {
+            let result = gather("owner/repo", vec![b, a], &[web, api], |bytes, key| {
+                assert_eq!(key, "npm:@example/demo");
                 let v: serde_json::Value = serde_json::from_slice(bytes).unwrap();
                 assert_eq!(v["grant"]["scope"], v["job"]);
                 assert_eq!(v["job"]["workspace"], ["web", "api"][calls]);

@@ -1,0 +1,160 @@
+{
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "snapshot_sha256": "5bd6c02083b766d632e1365f7af3029d2fcbaddd49cc8a0110126b949ae5ef9b",
+  "cases": {
+    "explicit": {
+      "options": {
+        "packageRules": [
+          {
+            "matchPackageNames": [
+              "@types/jest"
+            ],
+            "groupName": "Clipped",
+            "groupSlug": "jest-monorepo"
+          }
+        ]
+      },
+      "selectors": {
+        "npm:@glimmer/component": [
+          "Glimmer.js packages",
+          "glimmer"
+        ],
+        "npm:remark-parse": [
+          "remark",
+          null
+        ],
+        "npm:ts-jest": [
+          "jest monorepo",
+          null
+        ],
+        "npm:@types/jest": [
+          "Clipped",
+          "jest-monorepo"
+        ],
+        "packagist:symfony/flex": [
+          null,
+          null
+        ],
+        "packagist:symfony/console": [
+          "symfony packages",
+          "symfony"
+        ],
+        "github-tags:actions/download-artifact": [
+          "GitHub Artifact Actions",
+          null
+        ],
+        "github-tags:actions/upload-artifact": [
+          null,
+          null
+        ],
+        "docker:node": [
+          null,
+          null
+        ]
+      },
+      "branches": {
+        "renovate/glimmer": [
+          "@glimmer/component"
+        ],
+        "renovate/remark": [
+          "remark-parse"
+        ],
+        "renovate/major-jest-monorepo": [
+          "@types/jest",
+          "ts-jest"
+        ],
+        "renovate/symfony-flex-1.x": [
+          "symfony/flex"
+        ],
+        "renovate/symfony": [
+          "symfony/console"
+        ],
+        "renovate/major-github-artifact-actions": [
+          "actions/download-artifact"
+        ],
+        "renovate/actions-upload-artifact-1.x": [
+          "actions/upload-artifact"
+        ],
+        "renovate/node-1.x": [
+          "node"
+        ]
+      }
+    },
+    "template": {
+      "options": {
+        "groupName": "Tools",
+        "packageRules": [
+          {
+            "matchPackageNames": [
+              "*"
+            ],
+            "groupName": "{{manager}} {{updateType}}"
+          }
+        ]
+      },
+      "selectors": {
+        "npm:@glimmer/component": [
+          "{{manager}} {{updateType}}",
+          "manager-updatetype"
+        ],
+        "npm:remark-parse": [
+          "{{manager}} {{updateType}}",
+          null
+        ],
+        "npm:ts-jest": [
+          "{{manager}} {{updateType}}",
+          null
+        ],
+        "npm:@types/jest": [
+          "{{manager}} {{updateType}}",
+          null
+        ],
+        "packagist:symfony/flex": [
+          "{{manager}} {{updateType}}",
+          null
+        ],
+        "packagist:symfony/console": [
+          "{{manager}} {{updateType}}",
+          "manager-updatetype"
+        ],
+        "github-tags:actions/download-artifact": [
+          "{{manager}} {{updateType}}",
+          null
+        ],
+        "github-tags:actions/upload-artifact": [
+          "{{manager}} {{updateType}}",
+          null
+        ],
+        "docker:node": [
+          "{{manager}} {{updateType}}",
+          null
+        ]
+      },
+      "branches": {
+        "renovate/manager-updatetype": [
+          "@glimmer/component",
+          "symfony/console"
+        ],
+        "renovate/npm-minor": [
+          "remark-parse"
+        ],
+        "renovate/major-npm-major": [
+          "@types/jest",
+          "ts-jest"
+        ],
+        "renovate/composer-minor": [
+          "symfony/flex"
+        ],
+        "renovate/major-github-actions-major": [
+          "actions/download-artifact"
+        ],
+        "renovate/github-actions-minor": [
+          "actions/upload-artifact"
+        ],
+        "renovate/dockerfile-minor": [
+          "node"
+        ]
+      }
+    }
+  }
+}

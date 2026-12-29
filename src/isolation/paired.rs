@@ -67,6 +67,24 @@ fn check(deadline: Instant, cancel: &Cancellation) -> Result<(), Denied> {
 /// but cannot revoke a registry request, or a curl subprocess already started.
 /// Process creation and kernel reaping are outside the polling time bound.
 pub fn run(input: &[u8], timeout: Duration, cancel: &Cancellation) -> Result<Vec<String>, Denied> {
+    run_mode(input, timeout, cancel, "lookup-channel")
+}
+
+pub(super) fn public_plan(input: &[u8]) -> Result<Vec<String>, Denied> {
+    run_mode(
+        input,
+        Duration::from_secs(15),
+        &Cancellation::default(),
+        "public-channel",
+    )
+}
+
+fn run_mode(
+    input: &[u8],
+    timeout: Duration,
+    cancel: &Cancellation,
+    broker: &'static str,
+) -> Result<Vec<String>, Denied> {
     let deadline = Instant::now() + timeout.min(Duration::from_secs(30));
     check(deadline, cancel)?;
     if input.is_empty() || input.len() > INPUT_LIMIT {
@@ -80,7 +98,7 @@ pub fn run(input: &[u8], timeout: Duration, cancel: &Cancellation) -> Result<Vec
         return Err(Denied::Transport);
     }
     let mut gateway = Command::new(&executable);
-    gateway.arg("lookup-channel");
+    gateway.arg(broker);
     let mut worker = Command::new(&executable);
     worker.arg("read-channel");
     supervise(input, deadline, cancel, gateway, worker)

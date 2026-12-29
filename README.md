@@ -48,7 +48,7 @@ Only a subset of Renovate rules and simple version literals are implemented. Con
 
 ## Operator commands
 
-Each invocation reads one input from stdin. Keep private metadata, configuration and credentials out of logs.
+Commands such as `plan` and `lookup` read one input from stdin. Commands such as `snapshot`, `migrate-check`, `migrate-branch`, `sandbox-check` and `stage-check` take their inputs from arguments and local state. Keep private metadata, configuration and credentials out of logs.
 
 - `migrate` converts selected legacy JSON5 settings to JSON. Review changes before committing. Comments are discarded.
 - `migrate-check PATH BASE_SHA` reports whether migration can proceed. `migrate-branch PATH BASE_SHA` creates a local branch for a checked configuration change.

@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Opt-in replay: python3 -I scripts/public_plan_tls.py target/debug/renovo
+
+Run a trusted Linux Renovo build with the same prerequisites as paired_tls.py,
+plus /usr/bin/python3, an executable temporary directory and access to the
+test child's own parent command line inside a private PID namespace.
+
+The CLI uses a fixed public npm origin. A test adapter mounted over curl only
+inside bubblewrap checks the public-channel verb, exact arguments, URL and
+empty header stream. It replaces only the URL with the local HTTPS fixture
+and execs the real system curl. A one-day test certificate is trusted only
+inside that mount namespace. Its key remains private to the test server.
+
+This verifies permit preflight, process wiring, anonymous requests, response
+validation, version selection and consistency across two workspaces. The
+network namespace is shared. These checks establish neither external egress
+isolation nor public DNS, registry TLS identity or live npm compatibility.
+They need no registry credentials, host trust changes or elevated privileges.
+"""
+
+import argparse
+import http.server
+import json
+from pathlib import Path
+import runpy
+import ssl
+import subprocess
+import tempfile
+import threading
+
+HERE = Path(__file__).resolve().parent
+FIXTURE = HERE.parent / "fixtures" / "public-plan.json"
+ERRORS = {
+    "invalid": "public lookup not approved",
+    "inconsistent": "inconsistent public registry reads",
+    "incomplete": "public lookup failed",
+    "mismatch": "public lookup failed",
+}
+
+# Keep the allowlist narrow. A deliberate curl argument change in production
+# requires reviewing this test before it will forward another request.
+ADAPTER = r'''#!/usr/bin/python3 -I
+import os
+import re
+import sys
+
+with open(f"/proc/{os.getppid()}/cmdline", "rb") as parent:
+    if parent.read(128).split(b"\0")[1:] != [b"public-channel", b""]:
+        raise SystemExit(1)
+
+arguments = sys.argv[1:]
+if len(arguments) != 24 or not re.fullmatch(r"[0-9]{1,2}\.[0-9]{3}", arguments[15]):
+    raise SystemExit(1)
+if arguments != [
+    "--disable", "--silent", "--globoff", "--proto", "=https", "--proto-redir",
+    "=https", "--max-redirs", "0", "--tlsv1.2", "--noproxy", "*",
+    "--connect-timeout", "5", "--max-time", arguments[15],
+    "--max-filesize", "16777216", "--header", "@-", "--write-out",
+    "%{response_code}", "--url", "https://registry.npmjs.org/picocolors",
+]:
+    raise SystemExit(1)
+if sys.stdin.buffer.read(1):
+    raise SystemExit(1)
+arguments[-1] = "https://127.0.0.1:PORT/picocolors"
+os.execve("/fixture-curl", ["/fixture-curl", *arguments], {})
+'''
+
+
+class PublicRegistry(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        mode = self.server.mode
+        self.server.reads.append((self.path, "Authorization" not in self.headers))
+        changed = mode == "inconsistent" and len(self.server.reads) == 2
+        version = "1.1.0" if changed else "1.1.1"
+        package = "other" if mode == "mismatch" else "picocolors"
+        versions = {
+            v: {"name": package, "version": v}
+            for v in ("1.0.0", version, "1.2.0")
+        }
+        versions["1.2.0"]["deprecated"] = "withdrawn"
+        if mode == "incomplete":
+            del versions[version]["version"]
+        if mode == "all_deprecated":
+            for entry in versions.values():
+                entry["deprecated"] = "withdrawn"
+        body = json.dumps({"name": package, "versions": versions}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+def trial(command, server, mode):
+    server.mode = mode
+    server.reads = []
+    request = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    if mode in ("dual", "inconsistent", "invalid"):
+        request["permits"].append({
+            "file": "api/package.json",
+            "manager": "npm",
+            "package": "other" if mode == "invalid" else "picocolors",
+        })
+        files = request["snapshot"]["files"]
+        files["api/package.json"] = files["web/package.json"]
+
+    response = subprocess.run(
+        command, input=json.dumps(request).encode(), env={}, capture_output=True, timeout=30,
+    )
+    count = 0 if mode == "invalid" else len(request["permits"])
+    if server.reads != [("/picocolors", True)] * count:
+        raise RuntimeError(f"{mode}: unexpected route, authorization or read count")
+    if mode in ERRORS:
+        message = f"renovo: {ERRORS[mode]}\n".encode()
+        if response.returncode == 0 or response.stdout or response.stderr != message:
+            raise RuntimeError(f"{mode}: expected a specific redacted failure")
+    else:
+        if response.returncode != 0 or response.stderr:
+            raise RuntimeError(f"{mode}: planning failed")
+        groups = json.loads(response.stdout)["groups"]
+        if mode == "all_deprecated":
+            if groups:
+                raise RuntimeError("deprecated releases survived filtering")
+        else:
+            jobs = [job for group in groups for job in group["jobs"]]
+            expected = {"web", "api"} if mode == "dual" else {"web"}
+            if len(jobs) != count or {job["workspace"] for job in jobs} != expected:
+                raise RuntimeError(f"{mode}: incorrect workspace partition")
+            for job in jobs:
+                if [update["next"] for update in job["updates"]] != ["1.1.1"]:
+                    raise RuntimeError(f"{mode}: incorrect release selection")
+    print(f"PASS {mode} (anonymous reads = {count})", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path, help="trusted Renovo executable")
+    binary = parser.parse_args().binary.resolve(strict=True)
+    tls = runpy.run_path(str(HERE / "paired_tls.py"))
+    with tempfile.TemporaryDirectory() as directory:
+        cert = Path(directory) / "cert.pem"
+        key = Path(directory) / "key.pem"
+        adapter = Path(directory) / "adapter"
+        subprocess.run([
+            "/usr/bin/openssl", "req", "-newkey", "ec", "-pkeyopt",
+            "ec_paramgen_curve:prime256v1", "-x509", "-nodes",
+            "-keyout", str(key), "-out", str(cert), "-days", "1",
+            "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1",
+        ], env={}, check=True, capture_output=True, timeout=10)
+        with http.server.HTTPServer(("127.0.0.1", 0), PublicRegistry) as server:
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(cert, key)
+            server.socket = context.wrap_socket(server.socket, server_side=True)
+            adapter.write_text(ADAPTER.replace(":PORT/", f":{server.server_port}/"), encoding="utf-8")
+            adapter.chmod(0o700)
+            command = tls["namespace"](binary) + [
+                "--ro-bind", str(cert), tls["CA_BUNDLE"],
+                "--ro-bind", "/usr/bin/curl", "/fixture-curl",
+                "--ro-bind", str(adapter), "/usr/bin/curl",
+                "/renovo", "plan-public",
+            ]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                for mode in ("normal", "dual", *ERRORS, "all_deprecated"):
+                    trial(command, server, mode)
+            finally:
+                server.shutdown()
+                thread.join()
+
+
+if __name__ == "__main__":
+    main()

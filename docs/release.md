@@ -105,3 +105,24 @@ For an intentional upgrade, compare the output of the same command with
 Review new registry identities, crate checksums and declared license changes
 before replacing the snapshot. This check excludes local metadata paths and
 does not establish license compliance or the trustworthiness of a dependency.
+
+### Offline ELF requirements
+
+On Linux with system GNU readelf, inspect a local candidate with
+`python3 -B scripts/abi.py --binary target/release/renovo`. The standalone
+report includes `arch` (`x86_64` or `aarch64`) and `glibc_max`, the
+highest numeric GLIBC version recorded in the dynamic version requirements.
+The separate boolean `requires_dt_relr` records the GLIBC_ABI_DT_RELR marker.
+The tool reads a regular ELF64 file without executing it. It does not use
+`ldd`. It limits inputs to 128 MiB and readelf output to 4 MiB, with a
+10-second inspection timeout. It requires Linux procfs and rejects
+symlinks, unsupported machines, absent numeric requirements and unknown
+GLIBC version labels. Failures report a fixed message without file paths.
+
+Use the report to flag possible mismatches with the intended runtime.
+The lockfile covers packages for other targets as well. Neither the
+inventory nor this report proves which dependencies were linked, that
+the target loader and shared libraries are present, or that the binary
+runs on a particular distribution or CPU. Verify each actual release
+binary on its target. Candidate builds log this report after comparing the extracted executable.
+The report remains outside the package.

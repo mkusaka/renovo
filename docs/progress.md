@@ -5,7 +5,7 @@ The release decision is **no-go**. Each row records a delivered slice and remain
 | Phase | Present | Remaining release gate |
 |---|---|---|
 | P0 | Rust 2024, unsafe forbidden, locked dependencies, pinned CI | Dependency review and sustained coverage thresholds |
-| P1 | Pinned inventory, six SemVer and six Docker comparisons plus eight grouping captures and byte comparisons | Expand real reference corpus and baseline |
+| P1 | Pinned inventory, six SemVer and six Docker comparisons, eight grouping captures plus separate recommended-group, Cargo range and manifest edit checks | Expand real reference corpus and baseline |
 | P2 | Versioned provider messages, deterministic reports, bounded cancellation | Cross-version client matrix and crash recovery |
 | P3 | One-shot Unix capabilities, HTTPS metadata proxy and child TLS cancellation tests | Deployment of private Unix channels, worker egress policy and registry-specific auth flows |
 | P4 | Partitioning, FIFO budget and rootless Podman CI probe and offline artifact bridge | Broader resolver matrix and production resource tests |
@@ -25,7 +25,7 @@ The release decision is **no-go**. Each row records a delivered slice and remain
 
 ## Decisions and experiments
 
-The repository began with MIT licensing. Implementations use original code. The upstream pin binds the inventory and the two behavioral probes. A source count cannot establish behavioral compatibility. Captured comparisons must use the same snapshot and reference revision.
+The repository began with MIT licensing. Implementations use original code. The upstream pin binds the inventory and behavioral probes. A source count cannot establish behavioral compatibility. Captured comparisons must use the same snapshot and reference revision.
 
 Use one immutable snapshot per plan. Returning file names and checked updates limits public output. Keep publication disabled until an independent validator can verify both manifest and generated lockfile changes against an authenticated revision. [CI run 52482993327](https://github.com/mkusaka/renovo/actions/runs/52482993327) passed the rootless OCI probe after the JSON preflight fix. This covers two disposable jobs with synthetic inputs.
 
@@ -162,3 +162,35 @@ Local Kani checked six release orders for three held permits with 781
 checks and no failures, including 16 unreachable checks. The proof starts
 from two valid reservations. The threaded checks separately exercise
 cancellation during release. Review real deployments independently.
+
+## Trusted supervisor validation
+
+The [ledger run](https://github.com/mkusaka/renovo/actions/runs/52506471959)
+and [reference suite](https://github.com/mkusaka/renovo/actions/runs/52504118611)
+both passed. [Subsequent native previews](https://github.com/mkusaka/renovo/actions/runs/52507252881)
+also passed on both architectures. A local intermediate Dockerfile editor
+incorrectly accepted duplicate named stages. Requiring distinct stage names
+restored the original rejection test without losing valid shared tags.
+
+The corrected build passed all 391 default Nextest cases, with 15 separate
+environment checks. Twelve development builds passed 144 protocol exchanges.
+An isolated TLS exercise passed 13 supervised lookup cases including two
+concurrent bearer scopes, expiry, unauthorized responses, redirect refusal,
+a 64 KiB grant envelope and a 25,000-version response. This exercise used
+synthetic credentials and isolated test trust. A successful lookup does
+not certify a production registry or tenant boundary.
+
+## Public planning candidate
+
+[CI](https://github.com/mkusaka/renovo/actions/runs/52507252763) passed
+the interrupted supervisor and two-slot mixed batch checks. The subsequent
+local candidate passed 394 Nextest cases, 15 environment checks excluded,
+and 68 Python tests. The 4,096-job debug replay peaked at 23,284 KiB.
+The pinned grouping and manifest checks matched. Two additional collision
+cases intentionally preserve distinct grouping identities.
+
+On Unix, public planning now authorizes every dependency before handing
+each read to fresh broker and reader processes. Seven local planning cases
+validated the public-only route against synthetic loopback responses.
+The opt-in test adapter substitutes the network destination. Live public
+metadata is exercised separately in the reference workflow.

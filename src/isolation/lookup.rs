@@ -244,13 +244,33 @@ pub fn run(input: impl Read) -> Result<BTreeMap<String, Vec<String>>, Denied> {
 /// process. Only this process receives the private grant on a separate pipe.
 #[cfg(unix)]
 pub fn serve_channel(input: impl Read, peer: std::os::unix::net::UnixStream) -> Result<(), Denied> {
+    serve_with(input, peer, |transport, url, bearer| {
+        transport.fetch(url, bearer)
+    })
+}
+
+/// A separate command prevents a public plan from using raw inspection semantics.
+#[cfg(unix)]
+pub fn serve_public_channel(
+    input: impl Read,
+    peer: std::os::unix::net::UnixStream,
+) -> Result<(), Denied> {
+    serve_with(input, peer, public_fetch)
+}
+
+#[cfg(unix)]
+fn serve_with(
+    input: impl Read,
+    peer: std::os::unix::net::UnixStream,
+    fetch: impl FnOnce(&CurlTransport, &Url, Option<&str>) -> Result<Vec<String>, Denied>,
+) -> Result<(), Denied> {
     if !peer.local_addr().is_ok_and(|a| a.is_unnamed())
         || !peer.peer_addr().is_ok_and(|a| a.is_unnamed())
     {
         return Err(Denied::OutsideJob);
     }
     execute(input, |transport, url, bearer| {
-        super::channel::serve(peer, transport.expires, || transport.fetch(url, bearer))?;
+        super::channel::serve(peer, transport.expires, || fetch(transport, url, bearer))?;
         Ok(Vec::new())
     })
     .map(drop)
@@ -259,16 +279,22 @@ pub fn serve_channel(input: impl Read, peer: std::os::unix::net::UnixStream) -> 
 /// Restrict the automatic plan path to a credential-free read. The private
 /// supervisor lookup API keeps its raw release inspection semantics.
 pub(super) fn public_plan(input: impl Read) -> Result<BTreeMap<String, Vec<String>>, Denied> {
-    execute(input, |transport, url, bearer| {
-        if bearer.is_some() {
-            return Err(Denied::InvalidCredential);
-        }
-        if transport.datasource != "npm" {
-            return transport.fetch(url, None);
-        }
-        let data = transport.download(transport.command(url)?, None)?;
-        npm_plan_response(&transport.package, &data)
-    })
+    execute(input, public_fetch)
+}
+
+fn public_fetch(
+    transport: &CurlTransport,
+    url: &Url,
+    bearer: Option<&str>,
+) -> Result<Vec<String>, Denied> {
+    if bearer.is_some() {
+        return Err(Denied::InvalidCredential);
+    }
+    if transport.datasource != "npm" {
+        return transport.fetch(url, None);
+    }
+    let data = transport.download(transport.command(url)?, None)?;
+    npm_plan_response(&transport.package, &data)
 }
 
 fn npm_plan_response(package: &str, data: &[u8]) -> Result<Vec<String>, Denied> {
