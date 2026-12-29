@@ -16,7 +16,7 @@ Packaging, workflow and dependency changes on main run both native build and reh
 
 `python3 -B scripts/shadow.py fixtures/oracle --max-rss-kib 65536 --max-median-ms 2000` exercises the retained synthetic grouping capture on Linux. These generous budgets catch gross regressions. Set deployment budgets from production measurements. Each private corpus must pair every NAME.snapshot.json with NAME.reference.json, as described in the oracle guide. Keep the files on a trusted volume outside the checkout. Run with a read-only service identity and no credentials. The script verifies snapshot provenance, reference revision, normalized updates, diagnostics, repeatability, child RSS and median wall time. It reports only numeric case IDs, counts and measurements. Exit 1 blocks promotion on any mismatch, warning or budget breach. Exit 2 signals missing evidence or execution errors.
 
-The final candidate job downloads a fresh copy on a GitHub-hosted runner
+Each architecture verification job downloads a fresh copy on a GitHub-hosted runner
 with read-only access. It checks the signer workflow, source commit, main
 ref and SLSA provenance predicate using GitHub CLI. Four attempts allow for
 attestation indexing. A missing claim or mismatched digest blocks the job.

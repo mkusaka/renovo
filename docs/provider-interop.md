@@ -121,3 +121,26 @@ release executable at one revision. This detects build-mode differences.
 Keep the previous verified executable for cross-revision testing. The
 public fixtures do not establish equivalence for private policies or
 arbitrary manifests.
+
+## Direct Renovate npm peer
+
+Prepare the pinned, isolated source tree from the reference guide and run
+`python3 -B scripts/renovate_peer.py "$work" --binary target/release/renovo`.
+The harness checks the upstream archive and TypeScript files, creates a
+temporary executable and runs the normal Rust `check-provider` command.
+The peer uses Node.js 24 with read access limited to the prepared source
+tree. The supervisor supplies the synthetic grouping snapshot, without
+credentials, repository scripts, network access or a write operation.
+Each call starts a new process. No third-party code ships in the Rust CLI.
+
+The pinned npm extractor and dependency editor operate on a single
+package.json with ordinary dependency sections. The bridge maps plain
+names directly, without the repository-wide manager normalization pass.
+In the local trial that larger import exceeded the shared 60-second
+deadline under load. The focused import completed five extractions in
+one manifest and four edit comparisons across two groups in 19 seconds.
+The separate metadata probe checks the bridge's local npm page decoder.
+It does not run Renovate's HTTP datasource. A stale original version must
+be rejected without emitting edited content. The peer accepts safe integer
+request IDs for this fixture and is not a general implementation for
+arbitrary repositories or untrusted data.

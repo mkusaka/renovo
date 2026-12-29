@@ -17,6 +17,7 @@ declare -A sources
 for harness in "$@"; do
     case "$harness" in
         refund_before_debit) source_file=interleaving.rs ;;
+        refund_during_cancellation) source_file=cancel_refund.rs ;;
         reservation_conservation) source_file=conservation.rs ;;
         stream_claims) source_file=stream_claims.rs ;;
         small_pair_restoration) source_file=small_pair.rs ;;

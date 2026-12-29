@@ -1,0 +1,91 @@
+"""Run the offline public snapshot checks against one trusted Renovo build."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def stages(binary, helper, corpus, npm_corpus, reference):
+    cli = ("--binary", binary)
+    for name in ("public_corpus", "public_grouping", "public_custom", "public_history",
+                 "public_history_npm", "public_docker_history", "public_cargo_locks",
+                 "public_ruby_lock", "public_npm_locks", "public_bun_graph",
+                 "public_yarn_graph", "homebrew_replay"):
+        yield name, name, (corpus, *cli)
+    yield "go_sums", "public_go_sums", (corpus,)
+    yield "actions", "public_actions_history", (corpus, *cli, "--helper", helper)
+    yield "shadow", "public_shadow", (*cli, "--public", corpus)
+    yield "lifecycle", "public_lifecycle", cli
+    yield "npm_graph", "public_npm_graph", (npm_corpus, *cli, "--branches")
+    oracle = (npm_corpus, *cli, "--root", reference)
+    yield "npm_both", "public_npm_oracle", oracle
+    yield "npm_installed", "public_npm_oracle", (*oracle, "--locked-only")
+    for fmt in ("sha1", "sha256"):
+        yield "branches_" + fmt, "public_branches", (corpus, *cli, "--object-format", fmt)
+    yield "performance", "public_performance", (
+        corpus, *cli, "--runs", "5", "--max-rss-kib", "65536", "--max-median-ms", "2000")
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def execute(binary, helper, corpus, npm_corpus, reference):
+    node = shutil.which("node")
+    if (not node or not all(path.is_dir() for path in (corpus, npm_corpus, reference))
+            or not all(path.is_file() and os.access(path, os.X_OK) for path in (binary, helper))):
+        raise ValueError("missing replay input")
+    with tempfile.TemporaryDirectory() as home:
+        work = Path(home)
+        # Copy both executables once. A concurrent local rebuild cannot change later stages.
+        cli = work / "renovo"
+        action = work / "provider_action_history"
+        for src, dest in ((binary, cli), (helper, action)):
+            shutil.copyfile(src, dest)
+            dest.chmod(0o500)
+        fingerprints = (digest(cli), digest(action))
+        env = {"PATH": f"{Path(node).resolve().parent}:/usr/bin:/bin", "HOME": home, "TMPDIR": home,
+               "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}
+        results = {}
+        for label, script, args in stages(cli, action, corpus, npm_corpus, reference):
+            # Only trusted local drivers run. Each driver owns its child timeouts.
+            argv = [sys.executable, "-B", "-E", "-s", ROOT / "scripts" / (script + ".py"), *args]
+            try:
+                result = subprocess.run(argv, cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                status = "passed" if result.returncode == 0 else "failed"
+            except (OSError, subprocess.SubprocessError):
+                status = "failed"
+            results[label] = status
+            print(label, status, file=sys.stderr, flush=True)
+        if (digest(cli), digest(action)) != fingerprints:
+            raise ValueError("replay executable changed")
+        return dict(schema=1, binary_sha256=fingerprints[0], helper_sha256=fingerprints[1],
+                    stages=results, passed=sum(v == "passed" for v in results.values()))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for option in ("binary", "actions-helper", "corpus", "npm-corpus", "renovate-root"):
+        parser.add_argument("--" + option, type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        report = execute(*(path.resolve(strict=True) for path in (
+            args.binary, args.actions_helper, args.corpus, args.npm_corpus, args.renovate_root)))
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        print("Replay inputs or executable verification failed", file=sys.stderr)
+        return 2
+    print(json.dumps(report, sort_keys=True))
+    return int(not report["stages"] or report["passed"] != len(report["stages"]))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

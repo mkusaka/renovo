@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/reference.yml'
       - 'scripts/verify_reference.sh'
+      - 'scripts/renovate_peer.py'
       - 'fixtures/oracle/**'
       - "fixtures/schedules/**"
       - "fixtures/dep-types/**"
@@ -35,8 +36,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: reference-${{ github.ref }}
-  cancel-in-progress: false
+  group: reference-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 jobs:
   compare:
     runs-on: ubuntu-24.04
@@ -110,6 +111,7 @@ jobs:
           bash verification/kani.sh single_permit_restoration held_pair_restoration
           held_triple_restoration held_admission refund_accounting blocked_retry blocked_cancellation
           retry_first retry_release retry_finish stream_claims reservation_conservation refund_before_debit
+          refund_during_cancellation
   coverage:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

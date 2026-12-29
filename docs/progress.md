@@ -485,7 +485,7 @@ descriptor on the test harness. No deadline or assertion was relaxed.
 
 - Staging can require a digest covering the private shadow inputs and
   budgets, followed by replay against the exact staged executable.
-  Seven activation rehearsal stages passed. Two rejected switches
+  Seven activation rehearsal stages passed. Three rejected switches
   preserved the active build. The run used 185 real plan invocations
   with simulated Git, provenance and worker observations.
 - The opt-in singleton presentation comparison now checks six labels
@@ -510,3 +510,36 @@ four public npm samples in both modes, including output bytes.
 The first all-target build of the projected group change found a test
 fixture missing the new resolver flag. Initializing it to the ordinary
 non-projected state preserves the reference digest check.
+
+### Direct peer and reproducible field controls
+
+- A disposable Node peer running the pinned Renovate npm extractor
+  and editor matched the Rust supervisor on five dependencies and four
+  intermediate edits in two groups. The stale edit control was denied.
+  This is a synthetic protocol comparison with no registry credentials.
+- The [offline public replay](public-replay.md) passed all 22 stages
+  with a single staged build. The sample included 91 extracted pins,
+  80 patch controls, eleven historical updates, 160 local branch trials
+  and both npm catalog shapes. Replays are read-only toward upstream
+  repositories. They do not constitute a production rollout.
+- The cancellation and refund harness passed 3,370 concrete cases and
+  a bounded Kani run with 881 checks, zero failures and 17 unreachable
+  properties. The ordering is fixed. This is not a general concurrency proof.
+- The CI queue accumulated superseded commits, including revisions with
+  known failures. New pushes can replace earlier push checks on the same
+  ref. Manual dispatch and scheduled reference checks have independent
+  concurrency identities. Only the exact reviewed revision can pass
+  the pre-signing check.
+
+### Reproducible inputs and packaged measurements
+
+- Staging by immutable revision fetched 60 files totaling 1,203,083
+  bytes. All 60 SHA-256 digests matched the reviewed inventories.
+  The eleven history entries use verified first parents.
+- Local Nextest at 4e16bf0 passed 617 cases and skipped 23 external
+  controls. The [x86-64 candidate](https://github.com/mkusaka/renovo/actions/runs/52546679276/job/162578104933)
+  passed the same tests and produced identical offline rebuild bytes.
+  The 192-manifest plan peaked at 22,120 KiB with a 167.33 ms median.
+  The two request decoding controls peaked at 22,136 KiB and took
+  41.72 and 42.23 ms on that runner. The rebuilt copy is a repeat of
+  the same code, not a prior release.

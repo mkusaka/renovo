@@ -296,6 +296,27 @@ fn graph(manifest: &Value, lock: &Value, audit: bool) -> Option<Value> {
     }
     Some(report)
 }
+
+/// Single-package observation for the planner. Check the complete graph
+/// first. A valid transitive or nested installation is never a direct pin.
+pub(crate) fn direct_lock(manifest: &str, lock: &str, package: &str) -> Option<(String, Version)> {
+    if !package_name(package) {
+        return None;
+    }
+    let manifest = parse(manifest).ok()?;
+    let lock = parse(lock).ok()?;
+    graph(&manifest, &lock, true)?;
+    let requirement = match (
+        manifest["dependencies"].get(package),
+        manifest["devDependencies"].get(package),
+    ) {
+        (Some(value), None) | (None, Some(value)) => value.as_str()?,
+        _ => return None,
+    };
+    let node = lock["packages"].get(format!("node_modules/{package}"))?;
+    Some((requirement.to_owned(), stable(node["version"].as_str()?)?))
+}
+
 pub fn read_report(input: impl Read) -> Result<Value, &'static str> {
     let (manifest, lock) = super::graph::read(input).ok_or(BAD)?;
     graph(
@@ -501,4 +522,70 @@ pub(crate) fn checked(
     }
     let patch = propose(&req).ok_or(BAD)?;
     Ok((req.files, patch))
+}
+
+#[cfg(test)]
+mod observation {
+    use super::*;
+
+    fn inputs() -> (String, String) {
+        let fixture: Value =
+            serde_json::from_str(include_str!("../../tests/support/npm_graph.json")).unwrap();
+        let files = &fixture["request"]["files"];
+        (
+            files[MANIFEST].as_str().unwrap().into(),
+            files[LOCK].as_str().unwrap().into(),
+        )
+    }
+
+    #[test]
+    fn direct_observation_needs_a_unique_declaration_and_a_stable_root_pin() {
+        let (manifest, lock) = inputs();
+        for (name, req) in [("alpha", "^1.0.0"), ("widget", "1.0.1")] {
+            assert_eq!(
+                direct_lock(&manifest, &lock, name),
+                Some((req.into(), Version::new(1, 0, 1)))
+            );
+        }
+        for name in [
+            "middle",
+            "foundation",
+            "alpha/node_modules/middle",
+            "missing",
+        ] {
+            assert!(direct_lock(&manifest, &lock, name).is_none());
+        }
+        let duplicate = |s: &str| s.replace("\"widget\":", "\"alpha\": \"^1.0.0\", \"widget\":");
+        assert!(direct_lock(&duplicate(&manifest), &duplicate(&lock), "alpha").is_none());
+        let pre = |value: &str| {
+            value
+                .replace("1.0.1", "1.0.1-beta.1")
+                .replace("^1.0.0", "^1.0.1-beta.1")
+        };
+        let mut beta_lock = parse(&lock).unwrap();
+        let mut beta_manifest = parse(&manifest).unwrap();
+        for root in [&mut beta_manifest, &mut beta_lock["packages"][""]] {
+            root["dependencies"]["alpha"] = pre("^1.0.0").into();
+        }
+        let alpha = &mut beta_lock["packages"]["node_modules/alpha"];
+        for key in ["resolved", "version"] {
+            alpha[key] = pre(alpha[key].as_str().unwrap()).into();
+        }
+        assert!(graph(&beta_manifest, &beta_lock, true).is_some());
+        assert!(direct_lock(&beta_manifest.to_string(), &beta_lock.to_string(), "alpha").is_none());
+    }
+
+    #[test]
+    fn direct_observation_holds_stale_duplicate_and_unrelated_graph_errors() {
+        let (manifest, lock) = inputs();
+        for damaged in [
+            lock.replace("probe", "other"),
+            lock.replacen('{', "{\"packages\":{},", 1),
+            lock.replace("foundation-1.0.0.tgz", "foundation-2.0.0.tgz"),
+        ] {
+            assert!(direct_lock(&manifest, &damaged, "alpha").is_none());
+        }
+        let duplicate = manifest.replacen('{', "{\"dependencies\":{},", 1);
+        assert!(direct_lock(&duplicate, &lock, "alpha").is_none());
+    }
 }

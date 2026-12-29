@@ -1082,6 +1082,26 @@ and exits nonzero when they exist. In the one-release caret case, Renovate
 uses the only known satisfying release as the current version even for
 `bump`, while Renovo compares against the declared minimum.
 
+The separate `inspect-npm-lock` command reads a JSON envelope from stdin
+with `schema: 1`, `manifest` and `lock` as original JSON strings, `package`
+as one root npm dependency name, and `releases` as a strictly increasing
+array of 1–16,384 stable versions inside its existing range. Include the
+currently locked release. Only full `^x.y.z` and `~x.y.z` requirements in
+`dependencies` or `devDependencies` on an audited npm v3 graph qualify.
+Cross-range catalogs, ambiguous declarations, missing baselines and
+unsupported graphs fail. The command returns the locked version, the
+highest newer compatible candidate or null, and a `lock_only` flag.
+
+This is a catalog observation before repository policy, scheduling,
+release age, or checking whether a new dependency graph would resolve.
+It neither authenticates registry metadata nor authorizes artifact changes.
+It produces no manifest edits, jobs or branch inputs. The separate
+`locked_only` approval mode raises manifest floors and keeps resolved
+versions unchanged. Run
+`python3 -B scripts/npm_lock_oracle.py RENOVATE_ROOT --binary target/release/renovo`
+to compare three synthetic locked declarations against pinned Renovate,
+including both lock-only outcomes and one already-current lock.
+
 Run `python3 -B scripts/peer_oracle.py RENOVATE_ROOT --binary target/release/renovo`
 with the prepared pinned checkout for 20 caret peer cases and 13 repeat
 plans. The check compares both root and npm-specific auto settings. For

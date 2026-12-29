@@ -1,13 +1,17 @@
 # Budget proof target
 
-**Verified one permit and fixed-size cases with two and three live permits. General two-permit proof unverified.** The standalone harnesses use the production scheduler and stay outside the normal Cargo test targets. Unit test success does not imply proof success.
+**Verified individual accounting transitions, fixed-size permit cases and two specific refund interleavings.** The combined general two-permit proof remains open. The standalone harnesses use production code and stay outside the normal Cargo test targets. Unit test success does not imply proof success.
 
 For a manual Linux x86-64 CI run, start with Rustup, curl, GNU coreutils
 and tar on an ephemeral runner. The script verifies the pinned archive
 digest, installs its matching Rust toolchain in a private directory,
-copies the two source inputs, prints their fingerprints and runs exactly
-one harness. It limits verification to ten minutes and cleans its temporary
-directory on exit. Do not expose deployment credentials to this job.
+copies the selected production and harness sources and prints their
+fingerprints. Pass one or more harness names to share a single toolchain
+installation. Without arguments the script runs `single_permit_restoration`.
+The Reference workflow selects 14 harnesses. They run sequentially with
+a ten-minute timeout per harness and stop on the first failure. The script
+cleans its temporary directory on exit. Do not expose deployment credentials
+to this job.
 
 ```sh
 bash verification/kani.sh single_permit_restoration
@@ -90,7 +94,7 @@ bytes held by the first.
 
 The larger `permit_restoration` harness selects a nonzero 64-bit capacity and up to two arbitrary 16-bit reservation sizes. Zero sizes cannot form a reservation. Assertions cover rejection of oversized jobs, deferred dispatch when capacity is occupied, cancellation of pending work, both sequential permit drop orders, and final restoration of the full budget. The unwind bound is eight. Any unwinding failure, unsupported library operation or incomplete run leaves this target unverified.
 
-The model has one dispatcher and no concurrent interleavings. Only the fixed triple case reaches three live permits. It does not cover process crashes, leaked permits, OS resource enforcement, or whether estimated bytes match a worker's actual memory use. Record the verifier version, source revision and complete result before marking the target verified.
+The restoration models above have one dispatcher and no concurrent interleavings. Among these models only the fixed triple case reaches three live permits. Separate harnesses below inject a worker refund during admission or cancellation. None cover process crashes, leaked permits, OS resource enforcement, or whether estimated bytes match a worker's actual memory use. Record the verifier version, source revision and complete result before marking a target verified.
 
 ## Reproducibility
 
@@ -380,8 +384,9 @@ bash verification/kani.sh retry_first retry_release retry_finish
 bash verification/retry_replay.sh
 ```
 
-The replay compiles all three transcripts beside the unsplit implementation
-in one disposable crate. With Ohm Rust and mold all eight tests passed.
+The replay compiles all three transcripts beside the unsplit implementation,
+the conservation model and both refund interleavings in one disposable
+crate. With Ohm Rust and mold all eleven tests passed.
 The boundary regression compares the same expected balance equations
 across 540 executions of the unsplit path and its constituent stages.
 It covers both release orders and capacities around 16, 32 and 63 bits,
@@ -463,5 +468,39 @@ atomic operations, excluding weak-memory and thread scheduling behavior.
 The production dispatch closure is empty and statically dispatched.
 
 Kani 0.69.0 reported zero failures out of 790 checks (16 unreachable)
-in 12.66 seconds locally. The ten standalone tests passed and all twelve
+in 12.66 seconds locally. The ten standalone tests in that run passed and all twelve
 budget mutations were detected.
+
+### Worker refund during cancellation of a blocked FIFO head
+
+```sh
+bash verification/retry_replay.sh
+bash verification/kani.sh refund_during_cancellation
+```
+
+[The cancellation harness](cancel_refund.rs) starts with arbitrary positive
+64-bit capacity C, unrelated reservations H and a worker returning R.
+It assumes H is less than C and 0 < R ≤ C − H. The queue holds a
+capacity-sized head and one valid successor of arbitrary size Q. Before
+the release, the head cannot fit because only C − H − R units are free.
+
+The dispatcher cancels the head using the production queue traversal.
+While examining the successor, a production permit drop returns R. After
+compaction the sole remaining request must be the unchanged successor
+and the available budget must equal C − H. Dispatch must succeed exactly
+when Q ≤ C − H. A blocked successor stays queued. An admitted successor
+must be charged once against the original counter. Its release must
+restore C − H without refunding unrelated workers.
+
+The proof fixes the order of that single concurrent refund relative to the
+traversal. It assumes a valid initial reservation and a two-element queue.
+It does not model weak-memory behavior, arbitrary thread schedules or
+process termination. The threaded `budget_concurrency` tests cover
+different release points with concrete inputs.
+
+On 2026-12-29 Kani 0.69.0 with CBMC 6.11.0 and unwind 3 verified the
+production scheduler at SHA-256
+`f79e56492225368061ce3d260dde23598606cd36c0867e394cf7eb2dae355c69`.
+Zero of 881 checks failed, 17 were unreachable and verification took
+24.05 seconds. The standalone Ohm Rust replay checked 3,367 combinations
+for capacities 1 through 12 and three cases at `u64::MAX`.

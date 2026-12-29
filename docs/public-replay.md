@@ -1,8 +1,8 @@
 # Public manifest replay
 
-The corpus uses nine public repositories under `mkusaka`. Only content hashes,
-relative manifest names and aggregate expectations are tracked. Obtain matching
-bytes in a private staging directory with one subdirectory per repository.
+The corpus uses nine public repositories under `mkusaka`. The repository
+tracks commit IDs, content hashes, relative names and expected outcomes.
+Raw repository contents stay outside this checkout.
 Run from the Renovo source root with a trusted build.
 
 ```sh
@@ -13,6 +13,63 @@ Inputs are pinned in [the inventory](../fixtures/public-corpus.json). The script
 does not fetch repositories, install packages, invoke their scripts, write
 changes or submit PRs. A hash mismatch requires separate review. Do not update
 expected counts automatically on drift.
+
+## Stage the public inputs
+
+Use a private, operator-owned parent directory on Linux with Python 3.11+
+and curl. The destination must not exist. Run the following once online
+from the Renovo repository root.
+
+```sh
+python3 -B scripts/stage_public.py "$DESTINATION"
+export SNAPSHOTS="$DESTINATION/corpus"
+export NPM_SNAPSHOTS="$DESTINATION/npm"
+```
+
+This downloads 60 data files anonymously from immutable revisions under
+`mkusaka`. Four threads perform bounded HTTPS GETs without following
+redirects. The [revision map](../fixtures/public-refs.json) supplies
+the base project commits and eleven first parents. The other inventories
+carry the remaining revision IDs. All bytes must match their SHA-256
+pins before a completed directory is moved into place. Unavailable
+revisions, changed bytes or incomplete downloads stop staging. No source
+scripts, Git hooks, package managers or workflow definitions from the
+public projects run. Staging is separate from the offline tests.
+
+## Full offline replay
+
+Run the complete set from the Renovo root on Linux with Python 3.11+,
+Git with SHA-256 repository support, Node.js 24 and executable temporary
+storage. Supply the trusted CLI and Actions example from the same build.
+Prepare the [pinned Renovate source](oracle.md) with its archive and dependencies in
+advance. No install, fetch or live observation is part of this command.
+
+```sh
+python3 -B scripts/public_replay.py \
+  --binary target/release/renovo \
+  --actions-helper target/release/examples/provider_action_history \
+  --corpus "$SNAPSHOTS" --npm-corpus "$NPM_SNAPSHOTS" \
+  --renovate-root "$RENOVATE"
+```
+
+- `SNAPSHOTS` contains the [nine projects](../fixtures/public-corpus.json),
+  [Bun projects](../fixtures/public-bun-graphs.json), Go and Homebrew history
+  described below and `CASE-before` / `CASE-after` directories for the
+  [npm](../fixtures/public-history-npm.json), [Actions](../fixtures/public-actions-history.json)
+  and [Docker](../fixtures/public-docker-history.json) cases. Preserve the
+  relative paths and exact bytes at each merge and its first parent.
+- `NPM_SNAPSHOTS` contains one directory per [npm graph project](../fixtures/public-npm-graph.json),
+  each with `package.json` and `package-lock.json`. See the
+  [npm comparison](lockfile.md#pinned-renovate-npm-comparison).
+
+The driver copies both executables into temporary storage and checks their
+SHA-256 values before and after the run. The 22 stages include both npm
+catalogs, both Git object formats, offline lifecycle controls and five-run
+performance checks (65,536 KiB peak and 2,000 ms median limits). All Git
+writes stay in disposable repositories. Only stage names and status go to
+stderr. The JSON report on stdout contains both build hashes and per-stage
+results. Exit 1 indicates a failed stage and 2 indicates invalid driver
+inputs or a changed executable. Rerun a failed stage individually for details.
 
 ## Two distinct checks
 
