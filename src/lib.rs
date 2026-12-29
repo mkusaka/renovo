@@ -26,3 +26,4 @@ pub mod publish;
 pub mod reconcile;
 pub mod registry;
 pub mod sandbox;
+pub mod git;

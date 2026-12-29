@@ -13,3 +13,11 @@ Treat worker changes as proposals. Reconstruct expected manifest changes from th
 ## Trade-offs
 
 An always-on VM per manager would reserve resources during discovery. Use pure Rust for planning and disposable isolation for tool execution. Compare memory-time, peak memory including children, and wall time before choosing the production backend. Use static dispatch for the transport and serialize only at process boundaries. Preserve a reproducible offline path for regression tests.
+
+## Local Git publication
+
+Use `renovo snapshot web/package.json api/Gemfile renovate.json5` in a trusted local Git repository. Select paths explicitly. All selected regular files are read from the same HEAD commit. The command exports private manifest contents, so keep stdout out of public logs. A selected root or .github Renovate configuration becomes the config field. Supply the releases map separately and optionally include a presets object mapping names to JSON5 strings.
+
+`renovo extract`, `renovo plan`, `renovo patch GROUP` and `renovo branch GROUP BASE_SHA` read a snapshot on stdin. Patch emits full replacement documents. Branch creates a local manifest-only commit on a content-addressed ref. Only invoke it for reviewed, trusted inputs. It neither updates lockfiles nor pushes anything.
+
+Use a temporary private Git index instead of checkout to preserve staged, unstaged and untracked work. Compare every affected regular blob and mode to the selected base, disable hooks and filters for object creation, then atomically verify HEAD and create the new ref. A retry reuses a matching tree and parent. Diverged refs, changed bases, symlinks, stale contents and lookup warnings fail closed. The repository and Git installation must be controlled by the operator. The branch operation does not authenticate the origin of configuration or registry data.
