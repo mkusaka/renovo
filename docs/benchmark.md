@@ -293,6 +293,33 @@ archive and checksum file byte for byte. Each job passed 511 Nextest cases
 with 20 environment-dependent exclusions. These are individual runs on
 shared infrastructure.
 
+### Native preview controls at revision `4e16bf0f`
+
+The [x86_64 job](https://github.com/mkusaka/renovo/actions/runs/52546679276/job/162578104933)
+and [aarch64 job](https://github.com/mkusaka/renovo/actions/runs/52546679276/job/162578105539)
+each ran the packaged executable on Ubuntu 24.04. The table reports median
+wall time over three repetitions after the first invocation. Peak child
+RSS includes that first invocation. Each invocation starts a fresh process.
+
+| Synthetic workload | x86_64 ms | x86_64 KiB | aarch64 ms | aarch64 KiB |
+| --- | ---: | ---: | ---: | ---: |
+| Plan 4,096 jobs | 28.465 | 27,752 | 25.826 | 26,432 |
+| Plan 192 npm manifests | 167.33 | 22,120 | 155.04 | 21,088 |
+| Reject invalid `plan-public` input | 41.72 | 22,136 | 45.98 | 21,080 |
+| Reject invalid `branch-locked` input | 42.23 | 22,136 | 43.17 | 21,080 |
+
+Both plans passed the 65,536 KiB and 5,000 ms limits. The 192-manifest
+input contained 12,601,541 bytes and produced the same report digest
+on both architectures. The two refusal controls passed the 32,768 KiB
+and 2,000 ms limits. They check a specific diagnostic, exit code 1 and
+empty stdout before any registry access or branch creation.
+
+Each runner verified a byte-identical offline rebuild of its own binary.
+The manifest and refusal controls also measured that rebuild separately.
+The table excludes those repeat builds. These measurements cover the
+CLI only. They cannot establish relative CPU speed, worker memory usage
+or live registry performance.
+
 ## Object validation and worker memory
 
 The [Linux CI test](https://github.com/mkusaka/renovo/actions/runs/52540786328/job/162557745489)

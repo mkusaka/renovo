@@ -17,7 +17,7 @@ expected counts automatically on drift.
 ## Stage the public inputs
 
 Use a private, operator-owned parent directory on Linux with Python 3.11+
-and curl. The destination must not exist. Run the following once online
+and curl. Use a single writer. The destination must not exist. Proxy URLs must be free of credentials. Run the following once online
 from the Renovo repository root.
 
 ```sh
@@ -68,8 +68,12 @@ catalogs, both Git object formats, offline lifecycle controls and five-run
 performance checks (65,536 KiB peak and 2,000 ms median limits). All Git
 writes stay in disposable repositories. Only stage names and status go to
 stderr. The JSON report on stdout contains both build hashes and per-stage
-results. Exit 1 indicates a failed stage and 2 indicates invalid driver
-inputs or a changed executable. Rerun a failed stage individually for details.
+results. The `failures` map is empty on success. Each failed stage records
+its process `exit_code`, a positive `signal` number if terminated directly
+by a signal, or `driver_error: true` when no process status was available.
+Child output, exception messages and paths are omitted. The driver itself
+exits 1 for any failed stage and 2 for invalid driver inputs or a changed
+executable. Rerun a failed stage individually for details.
 
 ## Two distinct checks
 

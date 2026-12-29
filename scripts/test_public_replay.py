@@ -67,6 +67,7 @@ class PublicReplay(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertEqual(report["binary_sha256"], hashlib.sha256(b"cli").hexdigest())
         self.assertEqual(report["passed"], 22)
+        self.assertEqual(report["failures"], {})
         self.assertEqual(run.call_count, report["passed"])
         self.assertEqual(len(report["stages"]), report["passed"])
         self.assertTrue({"npm_both", "npm_installed", "branches_sha1", "branches_sha256",
@@ -90,6 +91,23 @@ class PublicReplay(unittest.TestCase):
         self.assertEqual({name for name, state in report["stages"].items() if state == "failed"},
                          {"npm_installed", "public_custom", "shadow"})
         self.assertEqual(report["stages"]["performance"], "passed")
+        self.assertEqual(report["failures"], {
+            "npm_installed": {"exit_code": 1},
+            "public_custom": {"driver_error": True},
+            "shadow": {"signal": 9},
+        })
+
+    def test_child_exit_codes_do_not_change_the_driver_exit_code(self):
+        def failed(argv, **options):
+            code = 2 if "--locked-only" in argv else 137 if "--branches" in argv else 0
+            return subprocess.CompletedProcess(argv, code, stdout=b"private diagnostic")
+
+        status, report, _ = self.invoke(failed)
+        self.assertEqual(status, 1)
+        self.assertEqual(report["failures"], {
+            "npm_installed": {"exit_code": 2},
+            "npm_graph": {"exit_code": 137},
+        })
 
     def test_missing_input_prevents_any_stage(self):
         self.helper.unlink()

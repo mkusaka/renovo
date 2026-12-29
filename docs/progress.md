@@ -543,3 +543,20 @@ non-projected state preserves the reference digest check.
   The two request decoding controls peaked at 22,136 KiB and took
   41.72 and 42.23 ms on that runner. The rebuilt copy is a repeat of
   the same code, not a prior release.
+
+### Linux isolation gate
+
+The [4e16bf0 CI run](https://github.com/mkusaka/renovo/actions/runs/52546679281)
+and [both native architectures](https://github.com/mkusaka/renovo/actions/runs/52546679276)
+passed. All three rootless workers reproduced the same locks at 128 MiB
+per job as at 512 MiB. The tight run recorded a maximum single worker
+peak of 36,724,736 bytes, a reservation peak of 256 MiB, one queue stall
+and zero outstanding reservations at exit. The authenticated registry
+fixture followed by offline workers also passed. This small fixture
+cannot predict the required cap for arbitrary projects.
+
+At 73753fe local nextest passed 621 tests with 23 environment-specific
+skips. The fresh 60-file corpus passed 22 of 22 stages. The old and new
+clients agreed on 125 edits and 88 registry responses per direction.
+Explicit npm bump controls now supply a validated lock graph and match
+all 13 cases. The omitted strategy remains a known difference.

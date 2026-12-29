@@ -45,3 +45,18 @@ class PublicStaging(unittest.TestCase):
         self.assertEqual(sum(key.parts[0] == "npm" for key in paths), 8)
         for url, _ in paths.values():
             self.assertTrue(url.startswith("https://raw.githubusercontent.com/mkusaka/"))
+
+    @patch.dict("os.environ", {"HTTPS_PROXY": "https://synthetic@example.invalid"}, clear=True)
+    @patch("stage_public.subprocess.run")
+    def test_proxy_identity_rejected_before_fetch(self, run):
+        with self.assertRaises(ValueError):
+            fetch("https://raw.githubusercontent.com/mkusaka/example")
+        run.assert_not_called()
+
+    @patch("stage_public.time.sleep")
+    @patch("stage_public.subprocess.run")
+    def test_retry_discards_first_body(self, run, sleep):
+        from subprocess import CompletedProcess
+        run.side_effect = [CompletedProcess([], 0, b"retry503"), CompletedProcess([], 0, b"correct200")]
+        self.assertEqual(fetch("https://raw.githubusercontent.com/mkusaka/example"), b"correct")
+        sleep.assert_called_once_with(1)

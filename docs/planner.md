@@ -1075,12 +1075,21 @@ The [npm range capture](../fixtures/npm-ranges/selection.reference.json)
 uses the pinned npm extractor, range resolver, current-version resolver,
 release filters, buckets and update generator. It records four modes for
 13 synthetic inputs. Run `python3 -B scripts/npm_ranges_oracle.py --binary target/release/renovo`
-to replay all 13 explicit auto manifest decisions and all 13
-replace decisions. Two upstream auto decisions change only the lockfile.
-The optional `--mode default --mode bump` comparison reports differences
-and exits nonzero when they exist. In the one-release caret case, Renovate
-uses the only known satisfying release as the current version even for
-`bump`, while Renovo compares against the declared minimum.
+to compare 13 manifest decisions each for explicit auto, replace and
+migration to npm auto. Two upstream auto decisions affect only the lock.
+Run the same command with `--mode bump` to check 13 explicit bump decisions.
+Three locked declarations share a synthetic npm v3 graph checked by
+`verify-npm-graph` before planning. Its root declarations, resolved nodes
+and locked versions match the test inputs. Registry locations and integrity
+metadata are synthetic and provide no artifact authorization. The ten
+unlocked declarations use a separate manifest without a sibling lock.
+This distinction matters when the catalog contains only 1.4.2 for
+`^1.2.3`. With a sibling lock, the lowest published compatible release is
+already 1.4.2. A preselected target without a lock would raise the floor.
+
+The separate `--mode default` diagnostic still finds 11 manifest differences
+in the 13 cases and exits nonzero. The omitted strategy retains Renovo's
+existing selection semantics. No upstream capture changed.
 
 The separate `inspect-npm-lock` command reads a JSON envelope from stdin
 with `schema: 1`, `manifest` and `lock` as original JSON strings, `package`
@@ -1370,6 +1379,74 @@ jobs or edit Git. It can be combined with `--renovate-age-buffer`.
 The npm oracle compares an empty configuration passed through this
 conversion with the pinned default on the same 13 range cases. An
 unconverted input keeps the original Renovo behavior.
+
+Keep the strategy explicit when importing a supported Renovate configuration.
+A sparse release list may describe intended manifest edits. Switching it to
+auto can suppress those edits without a warning when the existing ranges
+already allow the releases. Compare each group before adopting the migrated
+configuration and use the same policy for subsequent approval and execution.
+The presence of a lockfile alone does not establish the operator's intent.
+
+Build 77 matched all 13 pinned manifest decisions after migration. The
+omitted strategy differed on 11. Migration left the 11 retained plan
+baselines byte-identical, but the [public snapshots](public-replay.md)
+with synthetic patch releases produced these group counts under a control
+policy. Both runs returned zero warnings.
+
+| Project | Omitted strategy | Migrated npm auto |
+| --- | ---: | ---: |
+| eslint-plugin-with-tsc-error | 14 | 1 |
+| mcp-shell-server | 15 | 3 |
+| pi-speed-mode | 6 | 3 |
+| Six other projects | 45 | 45 |
+| Total | 80 | 52 |
+
+Both original public JSON5 policies still fail validation because the
+complete `config:best-practices` bundle is unsupported. The table uses
+the same replacement policy and synthetic probes as `public_corpus.py`.
+A separate replay restricted to already locked versions found three
+compatible floor increases in pi-speed-mode under the omitted strategy.
+Explicit auto and replace both proposed zero edits across all three npm
+projects. The smaller group counts do not establish lockfile freshness.
+
+From the source root, [stage the public inputs](public-replay.md#stage-the-public-inputs)
+and use the resulting `SNAPSHOTS` directory. The last diagnostic exits
+nonzero when the omitted strategy differs.
+
+```sh
+export BINARY=target/release/renovo
+python3 -B scripts/npm_ranges_oracle.py --binary "$BINARY" --mode migrated
+python3 -B scripts/public_npm_locks.py "$SNAPSHOTS" --binary "$BINARY"
+PYTHONPATH=scripts python3 -B - "$BINARY" "$SNAPSHOTS" <<'PYTHON'
+import json, subprocess, sys
+from pathlib import Path
+from check_behavior import cases
+from public_corpus import probes, read_files
+
+def run(data, *args):
+    return subprocess.run([sys.argv[1], *args], input=data, env={}, check=True,
+                          capture_output=True, timeout=30).stdout
+
+def compare(snapshot):
+    before = run(json.dumps(snapshot).encode(), "plan")
+    config = run(snapshot["config"].encode(), "migrate", "--npm-auto").decode()
+    after = run(json.dumps(dict(snapshot, config=config)).encode(), "plan")
+    return before, after
+
+plans = [compare(json.loads(p.read_bytes())) for cmd, p in cases() if cmd == "plan"]
+print("Unchanged plans", sum(a == b for a, b in plans), "of", len(plans))
+inventory = json.loads(Path("fixtures/public-corpus.json").read_bytes())
+for name, case in inventory.items():
+    files = read_files(Path(sys.argv[2]) / name, case["files"])
+    files.pop("renovate.json5", None)
+    snapshot = dict(files=files, config="{}", releases={})
+    snapshot["releases"] = probes(json.loads(run(json.dumps(snapshot).encode(), "extract")))
+    snapshot["config"] = "{packageRules:[{matchManagers:['github-actions'],versioning:'loose'}]}"
+    reports = [json.loads(data) for data in compare(snapshot)]
+    print(name, [(len(r["groups"]), len(r["warnings"])) for r in reports])
+PYTHON
+python3 -B scripts/npm_ranges_oracle.py --binary "$BINARY" --mode default
+```
 
 ## Recursive custom regex
 

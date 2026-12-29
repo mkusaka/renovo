@@ -9,7 +9,8 @@ import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
+import time
 
 from compare import load, require
 from homebrew_replay import FORMULA, SNAPSHOTS
@@ -68,14 +69,35 @@ def plan(refs):
 def fetch(url):
     # A clean environment, disabled curlrc and a fixed HTTPS host keep the
     # public fixture fetch independent of operator GitHub authentication.
-    response = subprocess.run(
-        ["/usr/bin/curl", "-q", "--silent", "--globoff", "--proto", "=https",
-         "--max-time", "30", "--retry", "2", "--max-redirs", "0",
-         "--max-filesize", str(LIMIT), "--write-out", "%{http_code}", url],
-        env={k: os.environ[k] for k in ("HTTPS_PROXY", "https_proxy", "SSL_CERT_FILE")
-             if k in os.environ}, stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=100)
-    require(response.stdout.endswith(b"200") and len(response.stdout) <= LIMIT + 3)
-    return response.stdout[:-3]
+    env = {}
+    for key in ("HTTPS_PROXY", "https_proxy", "SSL_CERT_FILE"):
+        value = os.environ.get(key)
+        if value:
+            if key != "SSL_CERT_FILE":
+                proxy = urlsplit(value)
+                require(proxy.scheme in ("http", "https") and proxy.hostname and
+                        proxy.username is None and not proxy.query and not proxy.fragment
+                        and proxy.path in ("", "/"))
+            env[key] = value
+    # Start a fresh pipe for each attempt. Curl's internal retry can append
+    # a successful response to an earlier error body on non-seekable output.
+    for attempt in range(3):
+        try:
+            response = subprocess.run(
+                ["/usr/bin/curl", "-q", "--silent", "--globoff", "--proto", "=https",
+                 "--max-time", "30", "--max-redirs", "0", "--max-filesize", str(LIMIT),
+                 "--write-out", "%{http_code}", url],
+                env=env, stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=35)
+            status = response.stdout[-3:]
+            if status == b"200":
+                require(len(response.stdout) <= LIMIT + 3)
+                return response.stdout[:-3]
+            require(status in (b"408", b"429", b"500", b"502", b"503", b"504"))
+        except subprocess.CalledProcessError as error:
+            require(error.returncode in (6, 7, 28, 52, 56))
+        if attempt < 2:
+            time.sleep(1 << attempt)
+    raise ValueError("public input unavailable")
 
 
 def stage(destination, inputs, read=fetch):

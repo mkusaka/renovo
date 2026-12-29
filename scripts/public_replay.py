@@ -55,21 +55,26 @@ def execute(binary, helper, corpus, npm_corpus, reference):
         env = {"PATH": f"{Path(node).resolve().parent}:/usr/bin:/bin", "HOME": home, "TMPDIR": home,
                "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}
         results = {}
+        failures = {}
         for label, script, args in stages(cli, action, corpus, npm_corpus, reference):
             # Only trusted local drivers run. Each driver owns its child timeouts.
             argv = [sys.executable, "-B", "-E", "-s", ROOT / "scripts" / (script + ".py"), *args]
             try:
                 result = subprocess.run(argv, cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                status = "passed" if result.returncode == 0 else "failed"
+                if result.returncode < 0:
+                    failures[label] = {"signal": -result.returncode}
+                elif result.returncode > 0:
+                    failures[label] = {"exit_code": result.returncode}
             except (OSError, subprocess.SubprocessError):
-                status = "failed"
+                failures[label] = {"driver_error": True}
+            status = "failed" if label in failures else "passed"
             results[label] = status
             print(label, status, file=sys.stderr, flush=True)
         if (digest(cli), digest(action)) != fingerprints:
             raise ValueError("replay executable changed")
         return dict(schema=1, binary_sha256=fingerprints[0], helper_sha256=fingerprints[1],
-                    stages=results, passed=sum(v == "passed" for v in results.values()))
+                    stages=results, failures=failures, passed=sum(v == "passed" for v in results.values()))
 
 
 def main():

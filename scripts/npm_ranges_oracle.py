@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Capture Renovate npm range selection with a synthetic, offline release catalog."""
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -108,8 +109,31 @@ def snapshot(rows, mode):
     for row in rows:
         sections.setdefault(row["section"], {})[row["name"]] = row["requirement"]
         releases["npm:" + row["name"]] = row["releases"]
+    files = {"package.json": json.dumps(sections)}
+    if mode == "bump" and any(row["locked"] for row in rows):
+        # Keep catalog semantics local to the sibling manifest. These
+        # synthetic entries describe selection inputs, not graph approval.
+        require(all(row["locked"] for row in rows))
+        packages = {"": sections}
+        for row in rows:
+            name, version = row["name"], row["locked"]
+            require(version in row["releases"])
+            # Synthetic provenance for graph inspection only. No registry
+            # downloads, archive approval or package execution takes place.
+            identity = f"{name}@{version}".encode()
+            integrity = base64.b64encode(hashlib.sha512(identity).digest()).decode()
+            packages["node_modules/" + name] = {
+                "version": version,
+                "resolved": f"https://registry.npmjs.org/{name}/-/{name}-{version}.tgz",
+                "integrity": "sha512-" + integrity,
+            }
+            if row["section"] == "devDependencies":
+                packages["node_modules/" + name]["dev"] = True
+        files["package-lock.json"] = json.dumps({
+            "lockfileVersion": 3, "requires": True, "packages": packages,
+        })
     return json.dumps({
-        "files": {"package.json": json.dumps(sections)},
+        "files": files,
         "config": json.dumps({} if mode == "default" else {"rangeStrategy": mode}),
         "releases": releases,
     }).encode()
@@ -130,6 +154,14 @@ def planned(rows, mode, binary):
         payload = json.dumps(request).encode()
     else:
         payload = snapshot(rows, mode)
+    if mode == "bump" and rows[0]["locked"]:
+        files = load(payload)["files"]
+        envelope = {"schema": 1, "manifest": files["package.json"], "lock": files["package-lock.json"]}
+        audit = subprocess.run([binary, "verify-npm-graph"], env={}, input=json.dumps(envelope).encode(),
+                               capture_output=True, timeout=30, check=True)
+        require(not audit.stderr and load(audit.stdout) == {
+            "schema": 1, "records": len(rows), "direct": len(rows), "edges": 0,
+        })
     proc = subprocess.run([binary, "plan"], input=payload, env={},
                           capture_output=True, timeout=30, check=True)
     report = load(proc.stdout)
@@ -155,7 +187,16 @@ def replay(data, report, binary, modes):
         selected = {r["name"]: report["results"][r["name"]] for r in rows}
         reference_mode = "default" if mode == "migrated" else mode
         expected = manifest_updates(selected, reference_mode)
-        actual = planned(rows, mode, binary)
+        # A sibling lock selects catalog mode for the whole manifest.
+        # Do not apply it to examples for which upstream had no locked input.
+        if mode == "bump":
+            actual = {}
+            for locked in (True, False):
+                subset = [row for row in rows if bool(row["locked"]) == locked]
+                if subset:
+                    actual.update(planned(subset, mode, binary))
+        else:
+            actual = planned(rows, mode, binary)
         differences = [row["name"] for row in rows
                        if expected.get(row["name"]) != actual.get(row["name"])]
         locks = sum(u["lockOnly"] for r in selected.values() for u in r[reference_mode]["updates"])

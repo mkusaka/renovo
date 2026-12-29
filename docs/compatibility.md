@@ -29,8 +29,9 @@ revision and frozen synthetic releases.
 
 On the 13 synthetic npm range cases, explicit `auto` includes the peer widening
 case in the manifest comparison. Explicit `replace` matched all 13.
-The omitted strategy differed in 11 cases and `bump` differed in one case
-with only a locked release in the catalog. In the three hash-checked public
+Explicit `bump` matched all 13 after the harness supplied an audited v3
+graph for the three locked cases. The omitted strategy differed in 11
+cases. Use explicit `auto` for the tested Renovate manifest behavior. In the three hash-checked public
 projects, `auto` and `replace` both produced zero changes using only the
 locked releases. The omitted strategy raised three compatible floors.
 
