@@ -54,6 +54,28 @@ def main():
     assert set(msg) == {"id", "min_schema", "max_schema", "request"}
     assert msg["min_schema"] == msg["max_schema"] == 1
     assert type(msg["id"]) is int and 1 <= msg["id"] < 2**64
+    if mode.startswith("loss-"):
+        # This synthetic fixture records only IDs, operation names and digests.
+        import hashlib
+        import signal
+        op = msg["request"]["op"]
+        record = os.path.join(os.path.dirname(__file__), "calls")
+        prior = []
+        if os.path.isfile(record):
+            with open(record, encoding="ascii") as stream:
+                prior = [json.loads(row) for row in stream]
+        entry = [msg["id"], op, hashlib.sha256(data).hexdigest()]
+        with open(record, "a", encoding="ascii") as stream:
+            print(json.dumps(entry), file=stream)
+        fail = ((mode == "loss-edit" and op == "edit" and entry not in prior
+                 and not any(row[1] == "edit" for row in prior)) or
+                (mode == "loss-twice" and entry not in prior) or mode == "loss-always")
+        if mode == "loss-partial":
+            os.write(1, b"{")
+        if mode == "loss-status":
+            sys.exit(1)
+        if fail or mode == "loss-partial":
+            signal.raise_signal(signal.SIGTERM)
     try:
         result = {"Ok": answer(msg["request"], mode)}
     except (ValueError, KeyError):

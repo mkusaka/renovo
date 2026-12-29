@@ -12,7 +12,7 @@ from compare import REVISION, load, normalize, require
 from groups_oracle import verify
 from npm_ranges_oracle import PROBE
 
-# Each row supplies a sorted release history and the exact new arm(s) expected
+# Each row supplies a sorted release history and the new arm(s) or exact pins
 # in independent updates. Include a release from the final current arm so that
 # the upstream resolver does not need to infer a missing registry history.
 ONE = "^1.2.3"
@@ -39,6 +39,22 @@ CASES = (
     ("^0.0.1", "0.0.1 0.0.2", ("^0.0.2",)),
     ("^0.0.1 || ^0.0.2", "0.0.1 0.0.2 0.0.3", ("^0.0.3",)),
     ("^0.0.1 || ^0.0.2", "0.0.1 0.0.2 0.2.9", ("^0.2.0",)),
+    ("~1.2.3", "1.2.3 1.2.9", ()),
+    ("~1.2.3", "1.2.3 1.3.3", ("~1.3.0",)),
+    ("~1.2.3", "1.2.3 2.5.6", ("~2.5.0",)),
+    ("~1.2.3", "1.2.3 1.3.3 2.5.6", ("~1.3.0", "~2.5.0")),
+    ("~1.2.3 || ~1.3.0", "1.2.3 1.3.3 2.5.6", ("~2.5.0",)),
+    ("~0.0.1", "0.0.1 0.0.4", ()),
+    ("~0.1.0", "0.1.0 0.2.4", ("~0.2.0",)),
+    ("^1.2.3 || ^2.4.5", "1.2.3 2.4.5 2.5.6", ()),
+    ("^1.2.3 || ^2.4.5", "1.2.3 2.4.5 3.4.5", ("^3.0.0",)),
+    ("^0.1.1 || ^0.2.3", "0.1.1 0.2.3 0.2.6", ()),
+    ("^0.1.1 || ^0.2.3", "0.1.1 0.2.3 0.3.4", ("^0.3.0",)),
+    ("~1.2.3 || ~2.4.5", "1.2.3 2.4.5 2.4.8", ()),
+    ("~1.2.3 || ~2.4.5", "1.2.3 2.4.5 2.5.6", ("~2.5.0",)),
+    ("1.2.3", "1.2.3 1.2.4", ("1.2.4",)),
+    ("1.2.3", "1.2.3 1.3.3", ("1.3.3",)),
+    ("1.2.3", "1.2.3 2.5.6", ("2.5.6",)),
 )
 
 
@@ -51,11 +67,12 @@ def compare(root, binary):
         rows.append(dict(section="peerDependencies", name=name, requirement=current,
                          releases=history.split(), locked=None))
         for arm in arms:
-            expected[name, current, f"{current} || {arm}"] += 1
+            target = f"{current} || {arm}" if current.startswith(("^", "~")) else arm
+            expected[name, current, target] += 1
             # Replay every proposed edit with its own eligible release line.
             # Two independent branches may still have a pending sibling.
             if len(arms) == 1:
-                rows.append(dict(rows[-1], name=f"replay-{i}", requirement=f"{current} || {arm}"))
+                rows.append(dict(rows[-1], name=f"replay-{i}", requirement=target))
 
     proc = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
@@ -76,7 +93,11 @@ def compare(root, binary):
             reference[row["name"], row["requirement"], update["requirement"]] += 1
     require(expected == reference)
 
-    for config in ({"rangeStrategy": "auto"}, {"npm": {"rangeStrategy": "auto"}}):
+    converted = subprocess.run([binary, "migrate", "--npm-auto"], input=b"{}", env={},
+                               capture_output=True, timeout=15, check=True)
+    migrated = load(converted.stdout)
+    require(not converted.stderr and migrated == {"npm": {"rangeStrategy": "auto"}})
+    for config in ({"rangeStrategy": "auto"}, migrated):
         manifest = {"peerDependencies": {row["name"]: row["requirement"] for row in rows}}
         payload = {"files": {"package.json": json.dumps(manifest)}, "config": json.dumps(config),
                    "releases": {"npm:" + row["name"]: row["releases"] for row in rows}}

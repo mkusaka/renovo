@@ -1,7 +1,7 @@
 //! Offline providers. Only literal versions can produce edits.
 use crate::{
     Dependency, Update,
-    planner::{docker_month, docker_pin, image_tag, numeric_pin},
+    planner::{numeric_pin, observed_image_tag},
 };
 use regex::Regex;
 use semver::Version;
@@ -55,34 +55,45 @@ const NPM_SECTIONS: &[&str] = &[
     "peerDependencies",
 ];
 
-/// Supported peer disjunctions retain the initial caret floor. Append
-/// disjoint major lines, or minor/patch lines under SemVer zero rules.
-pub(crate) fn peer_floor(requirement: &str) -> Option<&str> {
+/// Each arm retains the initial operator. Tildes append disjoint minor
+/// lines. Carets append major lines, or minor/patch lines under SemVer zero.
+/// Existing arms can start above the line's floor. Only an appended arm
+/// must start exactly at its boundary.
+fn peer_tail(requirement: &str) -> Option<(&str, bool)> {
+    let operator = match requirement.as_bytes().first()? {
+        b'^' => '^',
+        b'~' => '~',
+        _ => return None,
+    };
     let mut previous = None;
     let mut last = None;
     for (i, arm) in requirement.split(" || ").enumerate() {
         if i >= 32 {
             return None;
         }
-        let raw = arm.strip_prefix('^')?;
+        let raw = arm.strip_prefix(operator)?;
         let version = Version::parse(raw).ok()?;
         if !version.pre.is_empty() || !version.build.is_empty() {
             return None;
         }
-        let line = match (version.major, version.minor, version.patch) {
+        let components = (version.major, version.minor, version.patch);
+        let line = match components {
+            (major, minor, _) if operator == '~' => (major, minor, 0),
             (0, 0, patch) => (0, 0, patch),
             (0, minor, _) => (0, minor, 0),
             (major, _, _) => (major, 0, 0),
         };
-        if previous.is_some_and(|prior| {
-            line <= prior || line != (version.major, version.minor, version.patch)
-        }) {
+        if previous.is_some_and(|prior| line <= prior) {
             return None;
         }
         previous = Some(line);
-        last = Some(raw);
+        last = Some((raw, components == line));
     }
     last
+}
+
+pub(crate) fn peer_floor(requirement: &str) -> Option<&str> {
+    peer_tail(requirement).map(|(floor, _)| floor)
 }
 
 pub(crate) type NpmDepTypes =
@@ -234,7 +245,11 @@ fn scan_json(
                         && let Some((name, version)) =
                             raw.strip_prefix("npm:").and_then(|s| s.rsplit_once('@'))
                         && text::PACKAGE_NAME.is_match(name)
-                        && Version::parse(strip_prefix(version)).is_ok()
+                        && (Version::parse(strip_prefix(version)).is_ok()
+                            || (provider.0 == "npm"
+                                && section == "peerDependencies"
+                                && version.contains(" || ")
+                                && peer_floor(version).is_some()))
                     {
                         emit(
                             hit(
@@ -650,7 +665,7 @@ fn runtime_pin(value: &str) -> bool {
 /// A suffix can select an incompatible operating system or libc. Never
 /// interpret image flavors as SemVer prereleases or drop them implicitly.
 fn image_pin(value: &str) -> bool {
-    value.len() <= 128 && image_tag(value.strip_prefix('v').unwrap_or(value), true).is_some()
+    observed_image_tag(value).is_some()
 }
 
 fn strip_prefix(value: &str) -> &str {
@@ -1012,7 +1027,7 @@ pub(crate) fn edit_scoped(content: &str, update: &Update, bun: bool) -> Result<S
             .and_then(|text| text.strip_prefix(" || "));
         if dep.datasource != "npm"
             || peer_floor(&dep.current).is_none()
-            || peer_floor(&update.next).is_none()
+            || !matches!(peer_tail(&update.next), Some((_, true)))
             || new_arm.is_none_or(|arm| arm.contains('|'))
             || npm_dep_types(&dep.file, content)?
                 .get(&dep.name)
@@ -1025,7 +1040,9 @@ pub(crate) fn edit_scoped(content: &str, update: &Update, bun: bool) -> Result<S
         output.replace_range(found.span, &update.next);
         return Ok(output);
     }
-    let current = if dep.manager == "bundler" && dep.current.starts_with(">=") {
+    let current = if dep.datasource == "docker" {
+        dep.current.as_str()
+    } else if dep.manager == "bundler" && dep.current.starts_with(">=") {
         dep.current[2..].trim_start()
     } else {
         strip_prefix(&dep.current)
@@ -1040,25 +1057,14 @@ pub(crate) fn edit_scoped(content: &str, update: &Update, bun: bool) -> Result<S
             .filter(|(_, n)| *n == 3)
             .ok_or("expected a three-component Ruby lower bound")?;
         value
-    } else if dep.datasource == "docker"
-        // October through December are also ordinary two-part numeric
-        // tags. Keep existing non-calendar Docker edits available there.
-        && let Some(month) = docker_month(&dep.current)
-        && (docker_pin(current).is_none() || docker_month(&update.next).is_some())
-    {
-        docker_month(&update.next)
-            .filter(|target| *target > month)
-            .ok_or("expected a newer YYYY.MM image tag")?
     } else if dep.datasource == "docker" {
-        let old = image_tag(current, true).ok_or("invalid image tag")?;
-        let new = image_tag(next, true).ok_or("invalid replacement image tag")?;
+        let old = observed_image_tag(current).ok_or("invalid image tag")?;
+        let new = observed_image_tag(next).ok_or("invalid replacement image tag")?;
         if old.precision != new.precision
             || old.suffix != new.suffix
-            || next.len() + prefix.len() > 128
-            || old.precision != 3 && !update.next.starts_with(prefix)
             || (&new.version, new.revision) <= (&old.version, old.revision)
         {
-            return Err("image tag must advance with matching prefix, precision and flavor".into());
+            return Err("image tag must advance with matching precision and flavor".into());
         }
         new.version
     } else if let Some((_, precision @ (1 | 2))) = numeric_pin(current) {

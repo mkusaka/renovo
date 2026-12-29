@@ -152,7 +152,7 @@ fn npm_auto_refuses_unsupported_peer_ranges_and_ambiguous_or_unrelated_inputs() 
     for (path, body) in [
         (
             "package.json",
-            r#"{"peerDependencies":{"widget":"~0.1.0"}}"#,
+            r#"{"peerDependencies":{"widget":"~0.1.0-beta.1"}}"#,
         ),
         (
             "package.json",
@@ -363,6 +363,100 @@ fn zero_major_peers_use_the_first_compatible_component() -> Result<(), String> {
         } else {
             assert!(groups.is_empty());
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn imported_defaults_replace_exact_peers_and_widen_tildes_only_outside_minor_lines()
+-> Result<(), String> {
+    let config = renovo::planner::migrate::migrate_with_npm_auto("{}")?;
+    let path = "package.json";
+    for (start, release, expected) in [
+        ("1.2.3", "1.2.4", Some("1.2.4")),
+        ("1.2.3", "2.5.6", Some("2.5.6")),
+        ("~0.0.1", "0.0.3", None),
+        ("~0.1.0", "0.2.1", Some("~0.1.0 || ~0.2.0")),
+        ("~1.2.3", "1.2.9", None),
+        ("~1.2.3", "1.3.3", Some("~1.2.3 || ~1.3.0")),
+        ("^1.2.3 || ^2.4.5", "2.5.6", None),
+        (
+            "^1.2.3 || ^2.4.5",
+            "3.4.5",
+            Some("^1.2.3 || ^2.4.5 || ^3.0.0"),
+        ),
+        (
+            "^0.1.1 || ^0.2.3",
+            "0.3.4",
+            Some("^0.1.1 || ^0.2.3 || ^0.3.0"),
+        ),
+        ("~1.2.3 || ~2.4.5", "2.4.8", None),
+        (
+            "~1.2.3 || ~2.4.5",
+            "2.5.6",
+            Some("~1.2.3 || ~2.4.5 || ~2.5.0"),
+        ),
+        (
+            "~1.2.3 || ~1.3.0",
+            "2.5.6",
+            Some("~1.2.3 || ~1.3.0 || ~2.5.0"),
+        ),
+    ] {
+        for alias in ["", "npm:widget@"] {
+            let key = if alias.is_empty() { "widget" } else { "alias" };
+            let source = format!(r#"{{"peerDependencies":{{"{key}":"{alias}{start}"}}}}"#);
+            let catalog = BTreeMap::from([("npm:widget".into(), vec![release.into()])]);
+            let select = |source: &str| {
+                let deps = providers::extract(path, source)?;
+                assert_eq!(deps.len(), 1);
+                let files = BTreeMap::from([(path.to_owned(), source.to_owned())]);
+                let (groups, warnings) = plan_with_files(
+                    &[&config],
+                    &BTreeMap::new(),
+                    &deps,
+                    &catalog,
+                    None,
+                    None,
+                    Some(&files),
+                )?;
+                assert!(warnings.is_empty());
+                Ok::<_, String>(groups)
+            };
+            let groups = select(&source)?;
+            if let Some(next) = expected {
+                assert_eq!(groups.len(), 1);
+                let update = &groups[0].updates[0];
+                assert_eq!(update.next, next);
+                let edited = providers::edit(&source, update)?;
+                assert_eq!(edited, source.replace(start, next));
+                assert!(select(&edited)?.is_empty());
+                assert!(providers::edit(&edited, update).is_err());
+            } else {
+                assert!(groups.is_empty());
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn peer_widening_rejects_mixed_operators_and_overlapping_tilde_arms() -> Result<(), String> {
+    let source = r#"{"peerDependencies":{"widget":"~1.2.3"}}"#;
+    let deps = providers::extract("package.json", source)?;
+    for arm in [
+        "^2.0.0",
+        "2.0.0",
+        "~1.2.0",
+        "~1.3.1",
+        "~0.9.0",
+        "~1.3.0-beta",
+        "~1.3.0 || ~1.4.0",
+    ] {
+        let update = renovo::Update {
+            dep: deps[0].clone(),
+            next: format!("~1.2.3 || {arm}"),
+        };
+        assert!(providers::edit(source, &update).is_err());
     }
     Ok(())
 }

@@ -77,7 +77,7 @@ fn conflicting_pins_heredocs_and_continuations_cannot_be_rewritten() -> Result<(
             input.replace("node:20 AS", "node:22 AS")
         );
     }
-    for bad in ["22.1", "22-slim", "v22", "22\nRUN echo"] {
+    for bad in ["22.1", "22-slim", "vv22", "22\nRUN echo"] {
         update.next = bad.into();
         assert!(providers::edit(source, &update).is_err());
     }

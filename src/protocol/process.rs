@@ -1,6 +1,7 @@
 //! One fresh, trusted non-forking provider per protocol call.
 use super::{MAX, client::Frame};
 use std::{
+    cell::Cell,
     io::{self, Read, Write},
     net::Shutdown,
     os::{fd::OwnedFd, unix::net::UnixStream},
@@ -31,18 +32,59 @@ fn socket_error(error: io::Error) -> io::Error {
 pub fn exchange(
     executable: &Path,
     timeout: Duration,
-    mut request: &[u8],
+    request: &[u8],
     out: &mut Frame,
 ) -> io::Result<()> {
-    if !executable.is_absolute()
-        || timeout.is_zero()
-        || timeout > Duration::from_secs(60)
-        || request.is_empty()
-        || request.len() > MAX
-    {
-        return Err(io::ErrorKind::InvalidInput.into());
+    Session::new(executable, timeout, false)?.exchange(request, out)
+}
+
+/// A single read-only comparison with one absolute deadline. Optional
+/// recovery is budgeted across negotiation, extraction and edits together.
+/// Only use recovery with side-effect-free providers.
+pub struct Session<'a> {
+    executable: &'a Path,
+    deadline: Instant,
+    retry: Cell<bool>,
+}
+
+impl<'a> Session<'a> {
+    pub fn new(executable: &'a Path, timeout: Duration, recover: bool) -> io::Result<Self> {
+        if !executable.is_absolute() || timeout.is_zero() || timeout > Duration::from_secs(60) {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        Ok(Self {
+            executable,
+            deadline: Instant::now() + timeout,
+            retry: Cell::new(recover),
+        })
     }
-    let deadline = Instant::now() + timeout;
+
+    pub fn exchange(&self, request: &[u8], out: &mut Frame) -> io::Result<()> {
+        if request.is_empty() || request.len() > MAX || !out.is_fresh() {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        loop {
+            remaining(self.deadline)?;
+            match attempt(self.executable, self.deadline, request, out)? {
+                Outcome::Delivered => return Ok(()),
+                Outcome::Lost if self.retry.replace(false) => continue,
+                Outcome::Lost => return Err(io::Error::other("provider lost")),
+            }
+        }
+    }
+}
+
+enum Outcome {
+    Delivered,
+    Lost,
+}
+
+fn attempt(
+    executable: &Path,
+    deadline: Instant,
+    mut request: &[u8],
+    out: &mut Frame,
+) -> io::Result<Outcome> {
     let dir = tempfile::tempdir()?;
     let (mut socket, peer) = UnixStream::pair()?;
     let mut child = Command::new(executable)
@@ -76,7 +118,11 @@ pub fn exchange(
             let left = remaining(deadline)?;
             if let Some(status) = child.try_wait()? {
                 return if status.success() {
-                    Ok(())
+                    Ok(Outcome::Delivered)
+                } else if status.code().is_none() && out.is_fresh() {
+                    // The complete request was sent and the socket reached EOF.
+                    // try_wait already reaped this child. Never concatenate replies.
+                    Ok(Outcome::Lost)
                 } else {
                     Err(io::Error::other("provider failed"))
                 };

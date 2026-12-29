@@ -18,6 +18,10 @@ pub struct Frame {
 }
 
 impl Frame {
+    pub(super) fn is_fresh(&self) -> bool {
+        !self.rejected && self.bytes.is_empty()
+    }
+
     pub(super) fn bytes(&self) -> &[u8] {
         &self.bytes
     }

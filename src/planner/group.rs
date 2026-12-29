@@ -29,6 +29,72 @@ pub(super) struct GroupName(Vec<Part>, Option<String>);
 
 enum Part {
     Literal(String),
+    Variable(Field, Operation),
+}
+
+enum Operation {
+    Original,
+    Lower,
+    Upper,
+    Replace(Box<Replacement>),
+}
+
+struct Replacement {
+    find: Box<str>,
+    with: Box<str>,
+}
+
+// Renovate's replace uses a global regular expression and JS replacement
+// syntax. Only accept literals for which both languages agree exactly.
+fn argument(text: &str) -> Option<(&str, &str)> {
+    let quote = text.chars().next()?;
+    if !matches!(quote, '\'' | '"') {
+        return None;
+    }
+    let (arg, tail) = text[1..].split_once(quote)?;
+    if arg.len() > 128 || !tail.starts_with(|c: char| c.is_ascii_whitespace()) {
+        return None;
+    }
+    Some((arg, tail.trim_ascii_start()))
+}
+
+impl Replacement {
+    fn parse(args: &str) -> Option<(Operation, &str)> {
+        let (find, rest) = argument(args.trim_ascii_start())?;
+        let (with, field) = argument(rest)?;
+        let plain = |b: u8| b.is_ascii_alphanumeric() || b" /_-@:".contains(&b);
+        if find.is_empty()
+            || !find.bytes().all(plain)
+            || !with.bytes().all(|b| plain(b) || b == b'.')
+        {
+            return None;
+        }
+        Some((
+            Operation::Replace(Box::new(Self {
+                find: find.into(),
+                with: with.into(),
+            })),
+            field,
+        ))
+    }
+
+    fn append(&self, input: &str, output: &mut String) -> Result<(), String> {
+        if input.len() > 4096 {
+            return Err("group name exceeds limit".into());
+        }
+        for (index, item) in input.split(self.find.as_ref()).enumerate() {
+            let separator = if index == 0 { "" } else { self.with.as_ref() };
+            if output.len() + separator.len() + item.len() > 4096 {
+                return Err("group name exceeds limit".into());
+            }
+            output.push_str(separator);
+            output.push_str(item);
+        }
+        Ok(())
+    }
+}
+
+enum Field {
     Manager,
     Datasource,
     Name,
@@ -38,6 +104,41 @@ enum Part {
     File,
     Directory,
     Parent,
+}
+
+impl Part {
+    fn expression(key: &str) -> Option<Self> {
+        let mut words = key.split_ascii_whitespace();
+        let (operation, field) = match words.next()? {
+            "replace" => {
+                let (_, args) = key.split_once(|c: char| c.is_ascii_whitespace())?;
+                return Replacement::parse(args).and_then(|(op, field)| Self::variable(op, field));
+            }
+            "lowercase" => (Operation::Lower, words.next()?),
+            "uppercase" => (Operation::Upper, words.next()?),
+            field => (Operation::Original, field),
+        };
+        if words.next().is_some() {
+            return None;
+        }
+        Self::variable(operation, field)
+    }
+
+    fn variable(operation: Operation, field: &str) -> Option<Self> {
+        let field = match field {
+            "manager" => Field::Manager,
+            "datasource" => Field::Datasource,
+            "depName" | "packageName" => Field::Name,
+            "depNameSanitized" => Field::Sanitized,
+            "currentValue" => Field::Current,
+            "updateType" => Field::Kind,
+            "packageFile" => Field::File,
+            "packageFileDir" => Field::Directory,
+            "parentDir" => Field::Parent,
+            _ => return None,
+        };
+        Some(Self::Variable(field, operation))
+    }
 }
 
 impl<'de> Deserialize<'de> for GroupName {
@@ -56,18 +157,10 @@ impl<'de> Deserialize<'de> for GroupName {
             let (key, rest) = body
                 .split_once(end)
                 .ok_or_else(|| D::Error::custom("unterminated group template"))?;
-            parts.push(match key.trim() {
-                "manager" => Part::Manager,
-                "datasource" => Part::Datasource,
-                "depName" | "packageName" => Part::Name,
-                "depNameSanitized" => Part::Sanitized,
-                "currentValue" => Part::Current,
-                "updateType" => Part::Kind,
-                "packageFile" => Part::File,
-                "packageFileDir" => Part::Directory,
-                "parentDir" => Part::Parent,
-                _ => return Err(D::Error::custom("unsupported group template expression")),
-            });
+            parts.push(
+                Part::expression(key.trim())
+                    .ok_or_else(|| D::Error::custom("unsupported group template expression"))?,
+            );
             if rest.starts_with('}') {
                 return Err(D::Error::custom("invalid group template delimiter"));
             }
@@ -128,32 +221,57 @@ impl GroupName {
     pub fn render(&self, dep: &Dependency, kind: &str) -> Result<String, String> {
         let directory = dep.file.rsplit_once('/').map_or("", |(dir, _)| dir);
         let mut name = String::new();
+        let mut scratch = String::new();
         for part in &self.0 {
-            let value: &str = match part {
-                Part::Literal(s) => s,
-                // Renovate qualifies custom manager selectors but renders
-                // the unqualified manager name in branch templates.
-                Part::Manager => match dep.manager.as_str() {
-                    crate::custom::MANAGER => "regex",
-                    crate::custom::JSON_MANAGER => "jsonata",
-                    manager => manager,
-                },
-                Part::Datasource => &dep.datasource,
-                Part::Name => &dep.name,
-                Part::Sanitized => {
-                    sanitized(&dep.name, &mut name)?;
-                    continue;
+            let start = name.len();
+            let (value, operation): (&str, &Operation) = match part {
+                Part::Literal(s) => (s, &Operation::Original),
+                Part::Variable(field, operation) => {
+                    let value = match field {
+                        // Custom selectors use qualified names, branch templates do not.
+                        Field::Manager => match dep.manager.as_str() {
+                            crate::custom::MANAGER => "regex",
+                            crate::custom::JSON_MANAGER => "jsonata",
+                            manager => manager,
+                        },
+                        Field::Datasource => &dep.datasource,
+                        Field::Name => &dep.name,
+                        Field::Sanitized if matches!(operation, Operation::Replace(_)) => {
+                            scratch.clear();
+                            sanitized(&dep.name, &mut scratch)?;
+                            &scratch
+                        }
+                        Field::Sanitized => {
+                            sanitized(&dep.name, &mut name)?;
+                            ""
+                        }
+                        Field::Current => &dep.current,
+                        Field::Kind => kind,
+                        Field::File => &dep.file,
+                        Field::Directory => directory,
+                        Field::Parent => directory.rsplit('/').next().unwrap_or_default(),
+                    };
+                    (value, operation)
                 }
-                Part::Current => &dep.current,
-                Part::Kind => kind,
-                Part::File => &dep.file,
-                Part::Directory => directory,
-                Part::Parent => directory.rsplit('/').next().unwrap_or_default(),
             };
+            if let Operation::Replace(replacement) = operation {
+                replacement.append(value, &mut name)?;
+                continue;
+            }
             if name.len().saturating_add(value.len()) > 4096 {
                 return Err("group name exceeds limit".into());
             }
             name.push_str(value);
+            // Modify only this field, in place. Reject Unicode case mappings
+            // which may change output length or differ across runtimes.
+            match operation {
+                Operation::Original | Operation::Replace(_) => {}
+                _ if !name[start..].is_ascii() => {
+                    return Err("unsupported non-ASCII case conversion".into());
+                }
+                Operation::Lower => name[start..].make_ascii_lowercase(),
+                Operation::Upper => name[start..].make_ascii_uppercase(),
+            }
         }
         Ok(name)
     }

@@ -675,10 +675,25 @@ Both double and triple braces interpolate raw text once. Supported fields
 are `manager`, `datasource`, `depName`, `depNameSanitized`, `packageName`, `currentValue`,
 `updateType`, `packageFile`, `packageFileDir` and `parentDir`. For
 `clients/web/package.json`, the directory is `clients/web` and the parent
-is `web`. Both are empty at the repository root. Unknown fields, helpers
-and blocks are errors. Expansion is bounded to 4 KiB. Group labels remain
-untrusted data. Missing lookups withhold other updates sharing the same
-rendered group. Distinct rendered labels select candidates independently.
+is `web`. Both are empty at the repository root. Expansion is bounded to
+4 KiB. Group labels remain untrusted data. Missing lookups withhold other
+updates sharing the same rendered group. Distinct rendered labels select
+candidates independently.
+
+The `lowercase` and `uppercase` helpers accept one field with an ASCII
+value. For example, `{{lowercase parentDir}} {{uppercase manager}}`
+gives both `clients/Api/package.json` and `clients/API/package.json`
+the label `api NPM` for npm updates. Only the interpolated value changes.
+Explicit slugs still require canonical output. Unsupported helpers, unknown
+fields, blocks, nested expressions and non-ASCII case conversions fail planning.
+
+`{{replace 'core-' '' depName}}` removes every literal `core-` from a
+dependency name. The search string must be nonempty. Both quoted strings
+allow ASCII letters, digits, spaces, `/`, `_`, `-`, `@` and `:` up to
+128 bytes each. The replacement also accepts periods. Patterns, escapes
+and substitution tokens such as `$1` are unsupported. Input and rendered
+labels are limited to 4 KiB. The [helper comparison](../scripts/group_case_oracle.py)
+checks five group titles and their seven updates against pinned Renovate.
 
 The `depNameSanitized` field uses the same lookup name as `depName`.
 It removes a leading `@types/` or `@`, lowercases ASCII letters and
@@ -826,8 +841,9 @@ The Docker datasource treats the dash suffix as an exact, case-sensitive
 compatibility constraint. An image pinned to `1.2.3-slim-bookworm` can
 advance to `1.3.0-slim-bookworm`. Versions ending in `-slim`, `-alpine`,
 a different distro version, or no suffix are incompatible. The planner
-also requires the same leading `v` convention and component count. The
-numeric part controls release ordering and version constraints. A dash
+requires the same component count. Default and loose selection also
+require the same leading `v` convention. The numeric part controls
+release ordering and version constraints. A dash
 suffix is retained even when `ignoreUnstable` is enabled.
 
 The default planner accepts three-component Docker tags. Use this rule
@@ -842,10 +858,13 @@ The `loose` option for the Docker datasource follows the same precision
 and flavor constraints and requires canonical unsigned decimal components.
 Explicit `docker` versioning on Docker images additionally supports
 [leading zeroes and four components](providers.md#docker-differential-replay).
-Use `docker-calendar` for zero-padded year and month tags.
+It accepts optional `v` or `V` on either side and emits the exact observed
+tag. On one to three components, attached lowercase alpha, beta and rc
+markers with optional digits are subject to `ignoreUnstable`.
+Use `docker-calendar` for strict zero-padded year and month tags.
 The optional dash must be followed by one or more ASCII letters, digits,
 periods, underscores or hyphens. The full tag is bounded to 128 bytes.
-Digest references, prerelease letters attached directly to a number and
+Digest references, other attached markers and
 aliases such as `latest` remain outside this parser.
 
 ## Source URL selectors
@@ -1021,12 +1040,25 @@ For npm manifests, `rangeStrategy: "auto"` preserves a compatible caret
 or tilde floor. For example, `^1.2.3` stays unchanged when the only available
 release is 1.4.2. A new major 2.3.7 produces `^2.0.0`. Use stable three-part
 requirements with an optional `^` or `~` prefix. Explicit auto requires the
-original unambiguous npm manifest. For a stable peer
-caret requirement, auto preserves the existing declaration and appends
-one major line, for example `^1.2.3 || ^2.0.0`. Subsequent runs recognize
-up to 32 such strictly increasing arms. New arms use a major floor or the compatible minor or patch floor for version zero.
-The editor rejects removal or reordering of existing arms. Other peer
-shapes require a separate policy. This check covers manifest edits only.
+original unambiguous npm manifest. For stable three-part peers the
+pinned default chooses widening, with these manifest results.
+
+| Existing peer | New release | Proposed declaration |
+| --- | --- | --- |
+| `1.2.3` | 1.3.3 | `1.3.3` |
+| `^1.2.3` | 2.5.6 | `^1.2.3 \|\| ^2.0.0` |
+| `~1.2.3` | 1.2.9 | Unchanged |
+| `~1.2.3` | 2.5.6 | `~1.2.3 \|\| ~2.5.0` |
+
+Tildes append a new minor line. Carets append a major line, or the
+compatible minor or patch floor for version zero. Subsequent runs recognize
+up to 32 strictly increasing arms sharing the same operator. Original
+arms can start above the line floor. For example, `^1.2.3 || ^2.4.5`
+widens to `^1.2.3 || ^2.4.5 || ^3.0.0` for release 3.4.5. Only the new
+arm must start at the floor. The editor rejects removal, reordering,
+mixed operators and multiple new arms in one edit. Local round-trip tests cover direct and aliased peer declarations.
+This comparison covers manifest edits only. It does not certify consumer
+compatibility, peer installation or lockfile generation.
 
 The pinned Renovate npm manager chooses `update-lockfile` for these ordinary
 requirements when the strategy is omitted or set to `auto`. Renovo's explicit
@@ -1116,8 +1148,10 @@ to compare three synthetic locked declarations against pinned Renovate,
 including both lock-only outcomes and one already-current lock.
 
 Run `python3 -B scripts/peer_oracle.py RENOVATE_ROOT --binary target/release/renovo`
-with the prepared pinned checkout for 20 caret peer cases and 13 repeat
-plans. The check compares both root and npm-specific auto settings. For
+with the prepared pinned checkout for 24 caret, nine tilde and three
+exact peer cases plus 23 repeat plans. The check compares all 27 proposed
+edits under both root auto and the npm-specific setting produced by
+`migrate --npm-auto`. For
 `^0.4.1` with releases 0.4.1, 0.5.5 and 1.2.3, it expects separate proposals
 appending `^0.5.0` and `^1.0.0`. Each case includes a release satisfying the
 last arm. Sparse catalogs can differ. Given `^1.2.3 || ^3.0.0` and only

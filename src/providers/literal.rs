@@ -183,7 +183,7 @@ pub(super) static CABAL: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 pub(super) static BICEP: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?m)^[ \t]*module[ \t]+[a-zA-Z_][a-zA-Z0-9_]*[ \t]+'br:([a-z0-9.-]+/[a-z0-9_./-]+):(v?[0-9][0-9a-zA-Z._-]*)'[ \t]*=[ \t]*\{[ \t]*(?://[^\n]*)?\r?$").expect("Bicep registry module")
+    Regex::new(r"(?m)^[ \t]*module[ \t]+[a-zA-Z_][a-zA-Z0-9_]*[ \t]+'br:([a-z0-9.-]+/[a-z0-9_./-]+):([vV]?[0-9][0-9a-zA-Z._-]*)'[ \t]*=[ \t]*\{[ \t]*(?://[^\n]*)?\r?$").expect("Bicep registry module")
 });
 
 pub(super) static SCRIPT_SRC: LazyLock<Regex> = LazyLock::new(|| {

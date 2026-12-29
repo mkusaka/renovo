@@ -144,3 +144,21 @@ It does not run Renovate's HTTP datasource. A stale original version must
 be rejected without emitting edited content. The peer accepts safe integer
 request IDs for this fixture and is not a general implementation for
 arbitrary repositories or untrusted data.
+
+The [process recovery contract](protocol.md#process-loss-during-a-comparison)
+is opt-in. The Python fixture records request hashes in its disposable
+directory to verify that a lost edit is replayed unchanged. A second loss
+in another operation aborts the audit even if the first replay succeeded.
+
+### Direct Cargo edit check
+
+The same script starts a separate Cargo peer on a two-dependency slice of
+the mixed edit fixture. The pinned Cargo extractor and `doAutoReplace`
+recheck an exact requirement and an inline table after each edit. Upstream
+writes the candidate before parsing it again. The initial read-only trial
+therefore failed. Only the Cargo launcher grants Node write access to
+`Cargo.toml` in the empty per-request directory. The loader reads from
+the pinned tree. Each edit must match both the temporary file and the
+native output, including comments and unrelated features. The npm peer
+retains its read-only filesystem policy. This fixture does not run Cargo,
+create a lockfile, contact a registry or evaluate repository code.

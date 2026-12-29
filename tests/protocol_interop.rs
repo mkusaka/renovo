@@ -105,9 +105,17 @@ fn complete_json_requires_a_supported_schema_and_timely_successful_exit() {
     assert!(start.elapsed() < TIMEOUT);
 }
 
+#[path = "support/clean_exec.rs"]
+mod clean_exec;
+
 fn audit(path: &Path, data: &Value) -> std::process::Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
+    audit_options(path, data, false)
+}
+
+fn audit_options(path: &Path, data: &Value, recover: bool) -> std::process::Output {
+    let mut child = clean_exec::command()
         .arg("check-provider")
+        .args(recover.then_some("--recover"))
         .arg(path)
         .env_clear()
         // Keep instrumented child output out of the disposable repository.
@@ -208,4 +216,98 @@ fn blocked_socket_io_has_the_same_deadline_as_waiting_for_exit() {
         assert_eq!(err.kind(), std::io::ErrorKind::TimedOut);
         assert!(start.elapsed() < TIMEOUT);
     }
+}
+
+#[test]
+fn recovery_is_opt_in_and_limited_to_one_empty_signalled_exchange_per_audit() {
+    let data = json!({"files":{"package.json":SOURCE},"config":"{groupName:'local-only'}",
+        "releases":{"npm:alpha":["1.1.0"],"npm:beta":["1.2.0"]}});
+    for (mode, enabled, expected) in [
+        ("loss-always", false, 1),
+        ("loss-always", true, 2),
+        ("loss-partial", true, 1),
+        ("loss-status", true, 1),
+        ("loss-twice", true, 3),
+        ("loss-edit", true, 5),
+    ] {
+        let (dir, path) = peer(mode);
+        let output = audit_options(&path, &data, enabled);
+        let calls: Vec<Value> = fs::read_to_string(dir.path().join("calls"))
+            .unwrap()
+            .lines()
+            .map(|s| serde_json::from_str(s).unwrap())
+            .collect();
+        assert_eq!(calls.len(), expected, "{mode}");
+        if mode == "loss-edit" {
+            assert!(output.status.success() && output.stderr.is_empty());
+            assert_eq!(
+                serde_json::from_slice::<Value>(&output.stdout).unwrap()["edits"],
+                2
+            );
+            assert_eq!(calls[2][1], "edit");
+            assert_eq!(calls[2], calls[3]);
+            assert_ne!(calls[3][0], calls[4][0]);
+        } else {
+            assert!(!output.status.success() && output.stdout.is_empty());
+            assert_eq!(
+                output.stderr,
+                if mode == "loss-twice" {
+                    b"renovo: provider comparison failed\n".as_slice()
+                } else {
+                    b"renovo: provider unavailable\n".as_slice()
+                }
+            );
+            if expected > 1 {
+                assert_eq!(calls[0], calls[1]);
+            }
+        }
+    }
+}
+
+#[test]
+fn check_provider_rejects_an_inherited_pipe_before_negotiation() {
+    let (dir, path) = peer("loss-always");
+    let mut child = Command::new("/usr/bin/python3")
+        .env_clear()
+        .args([
+            "-I",
+            "-S",
+            "-c",
+            r#"
+import os, sys
+os.dup2(0, 9, inheritable=True)
+os.execv(sys.argv[1], sys.argv[1:])
+"#,
+            env!("CARGO_BIN_EXE_renovo"),
+            "check-provider",
+            "--recover",
+        ])
+        .arg(path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(include_bytes!("../fixtures/mixed.json"))
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("provider unavailable"));
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn recovery_cannot_extend_the_original_deadline() {
+    use renovo::protocol::process::Session;
+    let (dir, path) = peer("loss-always");
+    let session = Session::new(&path, Duration::from_millis(1), true).unwrap();
+    std::thread::sleep(Duration::from_millis(5));
+    let error = session.exchange(b"{}", &mut Frame::default()).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 }

@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub use time::TimeContext;
 use time::{Age, Schedule};
 use versioning::{Versioning, format_pin};
-pub(crate) use versioning::{docker_month, image_tag};
+pub(crate) use versioning::{docker_month, image_tag, observed_image_tag};
 pub use versioning::{docker_pin, numeric_pin};
 
 #[derive(Default, Deserialize)]
@@ -378,7 +378,7 @@ fn split_version(dep: &Dependency) -> (&str, &str) {
         && s.contains(" || ")
         && let Some(floor) = crate::providers::peer_floor(s)
     {
-        return ("^", floor);
+        return (&s[..1], floor);
     }
     if s.starts_with("~>") || (dep.manager == "bundler" && s.starts_with(">=")) {
         let raw = s[2..].trim_start_matches([' ', '\t']);
@@ -633,11 +633,7 @@ pub fn plan_report_with_files(
         }
         let docker =
             !calendar && (dep.datasource == "docker" || matches!(mode, Versioning::Docker));
-        // Padded YYYY.MM sources require explicit calendar policy. A regular
-        // numeric Docker selector has no notion of missing calendar months.
-        let extended = dep.datasource == "docker"
-            && matches!(mode, Versioning::Docker)
-            && !(docker_month(raw).is_some() && docker_pin(raw).is_none());
+        let extended = dep.datasource == "docker" && matches!(mode, Versioning::Docker);
         let mut revision = 0;
         // Hosted actions runners use provider-defined calendar labels, including
         // the leading zero in Ubuntu release months. Never pad a registry tag.
@@ -660,7 +656,12 @@ pub fn plan_report_with_files(
                 "",
             )
         } else if docker {
-            match image_tag(raw, extended) {
+            let tag = if extended {
+                observed_image_tag(&dep.current)
+            } else {
+                image_tag(raw, false)
+            };
+            match tag {
                 Some(tag)
                     if dep.current.len() <= 128
                         && (tag.precision == 3 || !matches!(mode, Versioning::Semver)) =>
@@ -728,7 +729,7 @@ pub fn plan_report_with_files(
             .transpose()?;
         if matches!(dep.manager.as_str(), "npm" | "bun")
             && dep.current.contains(" || ")
-            && !matches!(projection, Some(Projection::WidenPeer))
+            && !projection.is_some_and(Projection::widens_peer)
         {
             return Err("peer disjunction requires automatic widening".into());
         }
@@ -810,10 +811,14 @@ pub fn plan_report_with_files(
             } else if runner {
                 crate::providers::runner_version(&dep.name, raw).map(|(version, _)| version)
             } else if docker {
-                if raw.len() > 128 || raw.starts_with('v') != (prefix == "v") {
+                if raw.len() > 128 || !extended && raw.starts_with('v') != (prefix == "v") {
                     continue;
                 }
-                let tag = image_tag(raw.strip_prefix('v').unwrap_or(raw), extended);
+                let tag = if extended {
+                    observed_image_tag(raw)
+                } else {
+                    image_tag(raw.strip_prefix('v').unwrap_or(raw), false)
+                };
                 tag.filter(|tag| tag.suffix == flavor && tag.precision == *precision)
                     .map(|tag| {
                         candidate_revision = tag.revision;
@@ -890,8 +895,9 @@ pub fn plan_report_with_files(
                     if range.needs_companion(&next) {
                         return Err("Ruby bump requires a compound requirement".into());
                     }
-                    if matches!(range, Projection::WidenPeer) {
-                        let widened = format!("{} || ^{}", dep.current, range.lower_bound(&next));
+                    if range.widens_peer() {
+                        let widened =
+                            format!("{} || {prefix}{}", dep.current, range.lower_bound(&next));
                         crate::providers::peer_floor(&widened)
                             .ok_or("unsupported peer widening")?;
                         widened

@@ -110,3 +110,20 @@ operations. A peer that neither accepts a large write nor produces a reply
 must be terminated and reaped. The timeout also covers a peer that sends a
 complete frame but delays exit. The local interop suite passed ten consecutive
 runs after a timeout surfaced as `WouldBlock` on a loaded host.
+
+### Process loss during a comparison
+
+`check-provider --recover EXECUTABLE` allows one replay across the entire
+audit. Use this option only with trusted, side-effect-free peers. The CLI
+uses one 60-second transport deadline for negotiation and all subsequent
+calls, including recovery. A replay requires a fully sent request, EOF
+without a single response byte and a reaped child terminated by a signal.
+It uses the same bytes and request ID in a new directory and process.
+There is no retry for an ordinary error exit, a partial reply, a timeout
+or an ambiguous transport failure. The default is still one attempt.
+The transport cannot determine whether the peer processed a lost request.
+It must never be used to retry publication or credential grants.
+
+On Linux the CLI checks for inheritable descriptors beyond standard I/O
+before starting an audit. Embedders must control descriptor inheritance
+themselves. The process and its executable must still be trusted.

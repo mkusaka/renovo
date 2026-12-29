@@ -67,13 +67,10 @@ fn extraction_and_each_sequential_edit_must_match() {
 #[cfg(unix)]
 #[test]
 fn supervisor_cli_emits_only_counts_and_rejects_untrusted_paths() {
-    use std::{
-        io::Write,
-        process::{Command, Stdio},
-    };
+    use std::{io::Write, process::Stdio};
     let executable = env!("CARGO_BIN_EXE_renovo");
     for path in [executable, "relative-private-marker"] {
-        let mut child = Command::new(executable)
+        let mut child = clean_exec::command()
             .env_clear()
             .args(["check-provider", path])
             .stdin(Stdio::piped())
@@ -101,3 +98,7 @@ fn supervisor_cli_emits_only_counts_and_rejects_untrusted_paths() {
         }
     }
 }
+
+#[cfg(unix)]
+#[path = "support/clean_exec.rs"]
+mod clean_exec;

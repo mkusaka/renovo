@@ -42,10 +42,36 @@ CASES = (
 )
 
 
+# Exercise every calendar input again with ordinary Docker semantics.
+CASES += tuple(
+    case._replace(name="docker-" + case.name, strategy="docker", renovo=case.upstream)
+    for case in CASES if case.strategy == "docker-calendar"
+)
+CASES += tuple(
+    Case(name, current, releases, expected, expected, "docker")
+    for name, current, releases, expected in (
+        ("drop-v", "v1.2", ("1.3",), "1.3"),
+        ("add-V", "1.2", ("V1.3",), "V1.3"),
+        ("change-prefix", "V2.2.01", ("v2.2.02",), "v2.2.02"),
+        ("lexical-rc", "1.2rc1", ("1.2rc2", "1.2rc10"), "1.2rc2"),
+        ("stabilize", "1.2rc1", ("1.2",), "1.2"),
+        ("markers", "2.0", ("2.1beta2", "2.1alpha1", "2.1rc2"), "2.1rc2"),
+        ("revision", "v1.2.3.4-prod", ("1.2.3.05-prod",), "1.2.3.05-prod"),
+        ("flavor", "1.2-ubi", ("1.3.0-ubi", "1.3-UBI", "v1.3-ubi"), "v1.3-ubi"),
+        ("equivalent", "1.2", ("01.02", "V1.2"), None),
+        ("dash-rc", "2.1.3-rc1", ("2.1.4-rc2", "2.1.4-rc1"), "2.1.4-rc1"),
+        ("short", "v2", ("03", "v04"), "v04"),
+        ("rc-flavor", "1.2.3rc1-slim", ("1.2.3rc2-slim", "1.2.3rc3-alpine"), "1.2.3rc2-slim"),
+        ("stable-first", "1.2", ("1.3-rc", "1.3rc1", "1.3"), "1.3"),
+    )
+)
+
+
 def check(binary, case, work):
     path = "Dockerfile"
     image = "cimg/base"
-    snapshot = dict(config=json.dumps(dict(versioning=case.strategy, separateMajorMinor=False)),
+    snapshot = dict(config=json.dumps(dict(versioning=case.strategy, separateMajorMinor=False,
+                                           ignoreUnstable=False)),
                     files={path: f"FROM {image}:{case.current}\n"},
                     releases={f"docker:{image}": case.releases})
 

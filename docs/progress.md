@@ -6,7 +6,7 @@ The release decision is **no-go**. Each row records a delivered slice and remain
 |---|---|---|
 | P0 | Rust 2024, unsafe forbidden, locked dependency inventory, pinned CI and LLVM coverage floors | Sustain coverage over successive releases and review dependency changes |
 | P1 | Pinned inventory, six SemVer and six Docker comparisons, nine grouping captures, pinned schedule and package replays and nine public controls | Expand real reference corpus and baseline |
-| P2 | Versioned provider messages, offline edit comparison and bounded cancellation | Broader protocol language coverage and recovery after process loss |
+| P2 | Versioned provider messages, offline edit comparison and opt-in single replay after process loss | Broader protocol language coverage and compatibility testing |
 | P3 | Pinned complete private batches, one-shot job grants, durable replay markers and TLS broker tests | Deployment of private Unix channels, worker egress policy and registry-specific auth flows |
 | P4 | FIFO admission, offline Podman workers, target validation and private artifact output | Broader resolver matrix and production resource tests |
 | P5 | JSON5 subset, ordered rules, preset snapshots, recursive regex and structural JSON managers and opt-in npm and release-age migration | Templates, JSONata and matching parity |
@@ -643,3 +643,11 @@ passed offline rebuild comparison. The [reference job](https://github.com/mkusak
 failed during synthetic CLI startup. The next revision selects a private
 networkless Podman root filesystem on CI and distinguishes runtime from
 fixture failures. It also adds a [literal policy budget](benchmark.md#many-literal-selectors).
+
+The [6a65e16 reference job](https://github.com/mkusaka/renovo/actions/runs/52562074556)
+passed the networkless Podman rehearsal and all 24 public stages. At
+4,096 rules the hosted planning trial recorded 28,272 KiB peak RSS.
+[Worker tests](https://github.com/mkusaka/renovo/actions/runs/52562074413)
+observed 36,900,864 bytes peak cgroup usage with a two-slot limit and
+no outstanding reservations at exit. Both [preview architectures](https://github.com/mkusaka/renovo/actions/runs/52562074511)
+passed offline rebuild comparison. Signing and production activation remain open.

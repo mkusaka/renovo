@@ -152,3 +152,34 @@ pub(crate) fn image_tag(raw: &str, extended: bool) -> Option<ImageTag<'_>> {
         suffix,
     })
 }
+
+/// The explicit Docker selector compares numeric components without a
+/// prefix. Keep the observed tag for edits. Digest approvals use the
+/// stricter numeric parser independently.
+pub(crate) fn observed_image_tag(raw: &str) -> Option<ImageTag<'_>> {
+    if raw.len() > 128 {
+        return None;
+    }
+    let (pin, suffix) = image_parts(raw.strip_prefix(['v', 'V']).unwrap_or(raw))?;
+    let (numeric, marker) = pin.split_at(
+        pin.find(|c: char| !c.is_ascii_digit() && c != '.')
+            .unwrap_or(pin.len()),
+    );
+    let mut tag = image_tag(numeric, true)?;
+    tag.suffix = suffix;
+    if !marker.is_empty() {
+        // A single lowercase ASCII identifier has the same ordering in
+        // SemVer and the upstream Docker comparator for these markers.
+        if tag.precision == 4
+            || !["alpha", "beta", "rc"].iter().any(|prefix| {
+                marker
+                    .strip_prefix(prefix)
+                    .is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
+            })
+        {
+            return None;
+        }
+        tag.version.pre = semver::Prerelease::new(marker).ok()?;
+    }
+    Some(tag)
+}

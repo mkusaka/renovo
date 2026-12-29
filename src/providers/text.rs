@@ -389,7 +389,7 @@ pub(super) fn terraform(file: &str, content: &str) -> Result<Vec<Hit>, String> {
 }
 
 pub(super) static COMPOSE_IMAGE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^([A-Za-z0-9_./-]+(?::[0-9]+/[A-Za-z0-9_./-]+)?):(v?[0-9][A-Za-z0-9._-]*)$")
+    Regex::new(r"^([A-Za-z0-9_./-]+(?::[0-9]+/[A-Za-z0-9_./-]+)?):([vV]?[0-9][A-Za-z0-9._-]*)$")
         .expect("Compose image pattern")
 });
 

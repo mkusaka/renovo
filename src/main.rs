@@ -492,7 +492,10 @@ fn run() -> Result<(), String> {
     let npm_auto = command == Some("migrate") && args.iter().skip(1).any(|v| v == "--npm-auto");
     let migration_options = command == Some("migrate")
         && args.len() == 1 + usize::from(age_buffer) + usize::from(npm_auto);
-    if !(migration_options || cfg!(unix) && command == Some("check-provider") && args.len() == 2)
+    let recover = args.len() == 3 && args[1] == "--recover";
+    let provider_check =
+        cfg!(unix) && command == Some("check-provider") && (args.len() == 2 || recover);
+    if !(migration_options || provider_check)
         && !matches!(
             (command, args.len()),
             (
@@ -532,7 +535,7 @@ fn run() -> Result<(), String> {
         )
     {
         return Err(
-            "usage: renovo (plan | plan-public | extract | provider | check-provider EXECUTABLE | artifacts | artifact-stats | artifact-memory | private-artifacts [--stats] | tracked-artifacts DIRECTORY | sandbox-status DIRECTORY | stage-check BASE TREE COMMIT | withdraw-local BASE TREE COMMIT | restore-local BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | review-digest | review-docker-digest | verify-yarn-graph | verify-npm-graph | inspect-npm-lock | verify-npm-update GROUP BASE_SHA | branch-npm-update GROUP BASE_SHA | verify-gradle GROUP BASE_SHA | branch-gradle GROUP BASE_SHA | inspect-pip-hashes | verify-pip-hashes GROUP BASE_SHA | branch-pip-hashes GROUP BASE_SHA | verify-cargo-graph | branch-cargo-update GROUP BASE_SHA | verify-cargo-update GROUP BASE_SHA | verify-bun-graph | inspect-config | inspect-best-practices | inspect-best-practices-ages | inspect-best-practices-groups | inspect-recommended-groups | inspect-maintenance UNIX_SECONDS | inspect-maintenance-targets UNIX_SECONDS | migrate [--renovate-age-buffer] [--npm-auto] | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | sandbox-check --policy | github-scm | github-lifecycle | github-lifecycle-live | lookup | lookup-paired | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | releases-for DATASOURCE PACKAGE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-homebrew-platforms GROUP BASE_SHA | branch-homebrew-platforms GROUP BASE_SHA | verify-bun GROUP BASE_SHA | branch-bun GROUP BASE_SHA | verify-yarn GROUP BASE_SHA | branch-yarn GROUP BASE_SHA | verify-pnpm GROUP BASE_SHA | branch-pnpm GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | plan-public | extract | provider | check-provider [--recover] EXECUTABLE | artifacts | artifact-stats | artifact-memory | private-artifacts [--stats] | tracked-artifacts DIRECTORY | sandbox-status DIRECTORY | stage-check BASE TREE COMMIT | withdraw-local BASE TREE COMMIT | restore-local BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | review-digest | review-docker-digest | verify-yarn-graph | verify-npm-graph | inspect-npm-lock | verify-npm-update GROUP BASE_SHA | branch-npm-update GROUP BASE_SHA | verify-gradle GROUP BASE_SHA | branch-gradle GROUP BASE_SHA | inspect-pip-hashes | verify-pip-hashes GROUP BASE_SHA | branch-pip-hashes GROUP BASE_SHA | verify-cargo-graph | branch-cargo-update GROUP BASE_SHA | verify-cargo-update GROUP BASE_SHA | verify-bun-graph | inspect-config | inspect-best-practices | inspect-best-practices-ages | inspect-best-practices-groups | inspect-recommended-groups | inspect-maintenance UNIX_SECONDS | inspect-maintenance-targets UNIX_SECONDS | migrate [--renovate-age-buffer] [--npm-auto] | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | sandbox-check --policy | github-scm | github-lifecycle | github-lifecycle-live | lookup | lookup-paired | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | releases-for DATASOURCE PACKAGE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-homebrew-platforms GROUP BASE_SHA | branch-homebrew-platforms GROUP BASE_SHA | verify-bun GROUP BASE_SHA | branch-bun GROUP BASE_SHA | verify-yarn GROUP BASE_SHA | branch-yarn GROUP BASE_SHA | verify-pnpm GROUP BASE_SHA | branch-pnpm GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }
@@ -564,22 +567,19 @@ fn run() -> Result<(), String> {
         }
     }
     #[cfg(unix)]
-    if command == Some("check-provider") && args.len() == 2 {
+    if provider_check {
         use renovo::protocol::{audit, client::Client, process};
-        use std::time::{Duration, Instant};
-        let executable = std::path::Path::new(&args[1]);
+        use std::time::Duration;
+        #[cfg(target_os = "linux")]
+        renovo::isolation::paired::require_private_descriptors()
+            .map_err(|_| "provider unavailable")?;
+        let executable = std::path::Path::new(&args[1 + usize::from(recover)]);
         let input: Input = snapshot(io::stdin().lock(), "invalid snapshot")?;
         drop(data);
-        let deadline = Instant::now() + Duration::from_secs(60);
-        let peer = Client::connect(|request, reply| {
-            process::exchange(
-                executable,
-                deadline.saturating_duration_since(Instant::now()),
-                request,
-                reply,
-            )
-        })
-        .map_err(|_| "provider unavailable")?;
+        let session = process::Session::new(executable, Duration::from_secs(60), recover)
+            .map_err(|_| "provider unavailable")?;
+        let peer = Client::connect(|request, reply| session.exchange(request, reply))
+            .map_err(|_| "provider unavailable")?;
         let report = audit::compare(
             &peer,
             audit::Snapshot {

@@ -124,7 +124,7 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | ocb | builder-config.yaml | `go:example.org/tool` | Direct gomod entries in common collector component lists of builder or builder-config YAML. No import path migrations. |
 | sveltos | profile.yaml | `helm:widget` | One Profile or ClusterProfile with a two-space indented helmCharts block in spec. |
 
-Most readers require a full three-component SemVer literal after removing supported prefixes. Docker images, GitHub Actions uses, Travis Node versions, standalone runtime pins, asdf, mise and proto also recognize one- and two-component numeric tags. Short pins need `versioning: "loose"` or Docker-specific `versioning: "docker"` in the planner. It selects only a supplied tag with the same precision and v prefix. A tag such as v5.1.2 cannot create v5. The editor matches the original dependency identity, preserves its operator or tag prefix, and rejects stale or ambiguous locations. A job partition only describes intended work. It does not create an isolated operating system environment.
+Most readers require a full three-component SemVer literal after removing supported prefixes. Docker images, GitHub Actions uses, Travis Node versions, standalone runtime pins, asdf, mise and proto also recognize one- and two-component numeric tags. Short pins need `versioning: "loose"` or Docker-specific `versioning: "docker"` in the planner. Both strategies require a supplied tag with the same precision. A tag such as v5.1.2 cannot create v5. Loose selection also preserves the v prefix. Explicit Docker selection takes the whole observed tag, including its prefix. The editor matches the original dependency identity and rejects stale or ambiguous locations. A job partition only describes intended work. It does not create an isolated operating system environment.
 
 ## Known limitations
 
@@ -545,8 +545,8 @@ change within a year is minor. Internally versions compare as year, month and
 zero patch. Timestamps use the exact tag key. An observed `2025.2` cannot
 supply `2025.02`. Suffixes, prefixes and digest combinations are outside this
 mode. Extraction sees padded pins even without a rule. The default mode
-reports unsupported short versions. October through December can also be
-ordinary numeric two-part tags, so use the explicit rule across year boundaries.
+reports unsupported short versions. Ordinary Docker versioning treats every
+month as a number, so use the explicit calendar rule to enforce valid dates.
 
 To reproduce [three historical Circli transitions](../fixtures/public-docker-history.json),
 stage `.circleci/config.yml` from each listed revision of `mkusaka/circli`
@@ -566,11 +566,12 @@ then uses the same Docker compatibility and ordering probe as the numeric
 tag checks. It runs the Renovo CLI on synthetic Dockerfiles containing the
 tag pairs. The separate history script above checks the actual workflow bytes.
 
-The 15 comparison cases at revision `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`
-are deliberately weighted toward boundaries. Nine results agree, including
-all three Circli tag pairs, December rollover, rejection of incompatible
-precision or suffix and four ordinary Docker cases. The script asserts both expected results independently
-so an unexpected change on either side fails.
+The 39 comparisons at revision `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`
+include all 11 date-shaped inputs in both modes. Ordinary Docker agrees in
+all 28 cases, including the three Circli tag pairs. Calendar mode agrees on
+five cases and intentionally differs on six. The script sets
+`ignoreUnstable: false` to compare ordering with the raw upstream versioning
+API, checks each side independently, and verifies patch and replan results.
 
 | Input | Pinned Docker versioning | Renovo |
 |---|---|---|
@@ -588,15 +589,21 @@ follow the explicit date contract. The ordinary Docker cases exercise
 [extended numeric selection](../tests/docker_numeric.rs). Selecting
 `versioning: "docker"` for Docker images allows up to four unsigned decimal
 components, including leading zeroes. Values must fit in a Rust `u64`.
-Only the same prefix, component count and complete dash suffix are eligible.
+Component count and the complete dash suffix must match. A leading `v`
+or `V` can change or disappear. On one to three components, an attached
+lowercase `alpha`, `beta` or `rc` plus optional decimal digits marks a
+prerelease. Attached markers compare lexically (`rc2` follows `rc10`).
+A dash before a marker instead denotes a compatibility suffix.
 Updates keep the exact registry tag. Numerically equal spellings of the
 current pin do not trigger an update. Among equally ranked new candidates
 the lexicographically greatest tag wins, independent of input order.
 The fourth component participates in ordering and changes to it alone use
 patch policy. A four-component pin with SemVer constraints is rejected.
-Use the calendar rule for a zero-padded YYYY.MM source. Neither broad
-numeric parsing nor this comparison establishes compatibility with
-arbitrary Docker tags or attached prerelease letters.
+Only the planner enforces calendar and prefix selection rules. The generic
+editor receives the complete approved replacement and checks advancement,
+precision and flavor. It cannot infer a versioning policy from an update.
+Use the calendar rule for strict YYYY.MM selection. Other attached markers
+and arbitrary Docker tags are unsupported.
 
 ## Offline Docker image digest review
 

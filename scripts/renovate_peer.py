@@ -1,4 +1,4 @@
-"""Audit the pinned npm manager as a disposable v1 peer. Synthetic data only."""
+"""Audit the pinned npm and Cargo managers as a disposable v1 peer. Synthetic data only."""
 import argparse
 import json
 from pathlib import Path
@@ -30,6 +30,29 @@ async function respond(){
   }
   check(op==='extract'||op==='edit');
   const file=op==='extract'?request.file:request.update.dep.file;
+  if(file==='Cargo.toml'){
+    const {GlobalConfig}=await import('./lib/config/global.ts');
+    GlobalConfig.set({localDir:process.env.RENOVO_SCRATCH});
+    const {extractPackageFile}=await import('./lib/modules/manager/cargo/extract.ts');
+    const {deps}=await extractPackageFile(request.contents,file);
+    const dependencies=deps.map(d=>{
+      check(d.datasource==='crate' && typeof d.depName==='string' && typeof d.currentValue==='string');
+      return {file,name:d.depName,current:d.currentValue,datasource:'crate',manager:'cargo'};
+    });
+    if(op==='extract')return {op,dependencies};
+    const {dep,next}=request.update;
+    const matches=dependencies.flatMap((d,i)=>Object.entries(d).every(([k,v])=>dep[k]===v)?[i]:[]);
+    check(matches.length===1 && /^=?[0-9]+[.][0-9]+[.][0-9]+$/.test(next));
+    const depIndex=matches[0];
+    deps[depIndex].packageName ??= deps[depIndex].depName;
+    const {doAutoReplace}=await import('./lib/workers/repository/update/branch/auto-replace.ts');
+    const upgrade={...deps[depIndex],depIndex,manager:'cargo',packageFile:file,
+      newValue:next,newVersion:next.replace(/^=/,'')};
+    const contents=await doAutoReplace(upgrade,request.contents,false);
+    check(typeof contents==='string' && contents!==request.contents);
+    check(readFileSync(process.env.RENOVO_SCRATCH+'/Cargo.toml','utf8')===contents);
+    return {op,contents};
+  }
   check(file==='package.json');
   const parsed=JSON.parse(request.contents);
   check(Object.keys(parsed).every(k=>['dependencies','devDependencies'].includes(k)));
@@ -58,7 +81,7 @@ writeFileSync(1,out);
 """
 
 
-def launcher(root, peer):
+def launcher(root, peer, *, cargo=False):
     node = shutil.which("node")
     require(node and Path(node).is_absolute())
     # All paths are selected by the operator. No shell or repository settings.
@@ -67,9 +90,12 @@ def launcher(root, peer):
 import os, sys
 if sys.argv[1:] != ['provider']:
     sys.exit(1)
+scratch = os.getcwd()
 os.chdir({str(root)!r})
 args = {args!r}
-os.execve(args[0], args, {{'RENOVATE_X_IGNORE_RE2':'true', 'LOG_LEVEL':'fatal'}})
+if {cargo!r}:
+    args[2:2] = ['--allow-fs-read=' + scratch, '--allow-fs-write=' + scratch + '/Cargo.toml']
+os.execve(args[0], args, {{'RENOVO_SCRATCH':scratch, 'RENOVATE_X_IGNORE_RE2':'true', 'LOG_LEVEL':'fatal'}})
 """)
     peer.chmod(0o500)
 
@@ -101,7 +127,17 @@ def run(root, binary):
         original = load(fixture.read_bytes())["files"]["package.json"]
         require(exchange(dict(op="edit", contents=original, update=dict(dep=dep, next="1.1.0")))
                 == {"Err": "rejected"})
-        return dict(report, stale_edits_held=1, metadata_versions=2)
+        launcher(root, Path(directory) / "cargo-peer", cargo=True)
+        cargo = load((fixture.parents[1] / "edits/mixed.snapshot.json").read_bytes())
+        del cargo["files"]["package.json"]
+        cargo["releases"] = {k: v for k, v in cargo["releases"].items() if k.startswith("crate:")}
+        result = subprocess.run([binary, "check-provider", Path(directory) / "cargo-peer"], input=json.dumps(cargo).encode(),
+                                env={}, cwd=directory, capture_output=True, timeout=90, check=True)
+        require(not result.stderr)
+        cargo_report = load(result.stdout)
+        require(cargo_report == dict(schema=1, manifests=1, dependencies=2, groups=1, edits=2,
+                                     custom_dependencies=0))
+        return dict(report, stale_edits_held=1, metadata_versions=2, cargo=cargo_report)
 
 
 def main():

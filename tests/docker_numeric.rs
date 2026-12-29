@@ -6,6 +6,12 @@ const CONFIG: &str = "{versioning:'docker',separateMajorMinor:false}";
 fn exact_observed_spelling_survives_extended_numeric_ordering() -> Result<(), String> {
     for (old, new) in [
         ("01", "02"),
+        ("v1.2", "1.3"),
+        ("1.2", "V1.3"),
+        ("V2.2.01", "v2.2.02"),
+        ("1.2.3.9-prod", "v1.2.3.12-prod"),
+        ("1.2rc1", "1.2rc2"),
+        ("1.2rc1", "1.2"),
         ("01.2", "01.03"),
         ("2.01", "02.06"),
         ("2.4", "02.06"),
@@ -48,7 +54,7 @@ fn fourth_component_requires_exact_compatibility_and_uses_patch_policy() -> Resu
         "1.2.3.8-prod",
         "1.2.3.12",
         "1.2.3.12-Prod",
-        "v1.2.3.12-prod",
+        "vv1.2.3.12-prod",
         "1.2.3.12-prod@sha256:bad",
         "2.0.0-prod",
         "2.0.0.0.0-prod",
@@ -101,6 +107,67 @@ fn fourth_component_requires_exact_compatibility_and_uses_patch_policy() -> Resu
             .is_err()
         );
         list.reverse();
+    }
+    Ok(())
+}
+
+#[test]
+fn docker_marker_policy_is_independent_of_flavor() -> Result<(), String> {
+    let text = "FROM org/image:1.2.3-slim\n";
+    let deps = providers::extract("Dockerfile", text)?;
+    let releases = BTreeMap::from([(
+        "docker:org/image".into(),
+        [
+            "1.2.4rc1-slim",
+            "1.2.4rc2-other",
+            "1.2.5-rc2-slim",
+            "1.2.6test1-slim",
+            "1.2.7RC1-slim",
+            "1.2.8rc_1-slim",
+        ]
+        .map(String::from)
+        .to_vec(),
+    )]);
+    assert!(planner::plan(CONFIG, &deps, &releases)?.is_empty());
+    let groups = planner::plan(
+        "{versioning:'docker',ignoreUnstable:false}",
+        &deps,
+        &releases,
+    )?;
+    assert_eq!(groups[0].updates[0].next, "1.2.4rc1-slim");
+    for cfg in [
+        "{ignoreUnstable:false}",
+        "{versioning:'loose',ignoreUnstable:false}",
+    ] {
+        assert!(planner::plan(cfg, &deps, &releases)?.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn prefix_change_is_observed_in_compose_and_registry_modules() -> Result<(), String> {
+    let releases = BTreeMap::from([(
+        "docker:example.org/team/app".into(),
+        vec!["V2.3-slim".into()],
+    )]);
+    for (file, text) in [
+        (
+            "compose.yaml",
+            "services:\n  web:\n    image: example.org/team/app:v2.1-slim\n",
+        ),
+        (
+            "app.bicep",
+            "module app 'br:example.org/team/app:v2.1-slim' = {\n  name: 'app'\n}\n",
+        ),
+    ] {
+        let deps = providers::extract(file, text)?;
+        let groups = planner::plan(CONFIG, &deps, &releases)?;
+        let edited = providers::edit(text, &groups[0].updates[0])?;
+        assert_eq!(edited, text.replace("v2.1", "V2.3"));
+        let after = providers::extract(file, &edited)?;
+        assert_eq!(after[0].current, "V2.3-slim");
+        assert!(planner::plan(CONFIG, &after, &releases)?.is_empty());
+        assert!(planner::plan("{versioning:'loose'}", &deps, &releases)?.is_empty());
     }
     Ok(())
 }

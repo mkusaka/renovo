@@ -51,18 +51,29 @@ fn no_implicit_padding_or_unrelated_calendar_modes() -> Result<(), String> {
     let input = "FROM cimg/base:2022.09\n";
     let deps = providers::extract("Dockerfile", input)?;
     let releases = BTreeMap::from([("docker:cimg/base".into(), vec!["2023.02".into()])]);
-    for config in ["{}", "{versioning:'docker'}", "{versioning:'loose'}"] {
+    for config in ["{}", "{versioning:'loose'}"] {
         let (groups, warnings) = planner::plan_with_diagnostics(config, &deps, &releases)?;
         assert!(groups.is_empty() && !warnings.is_empty());
+    }
+    for next in ["2023.2", "2023.00", "2023.13", "v2023.02", "2023.02rc1"] {
+        let releases = BTreeMap::from([("docker:cimg/base".into(), vec![next.into()])]);
+        let (groups, warnings) = planner::plan_with_diagnostics(CONFIG, &deps, &releases)?;
+        assert!(groups.is_empty() && warnings.is_empty());
+        let numeric = planner::plan(
+            "{versioning:'docker',ignoreUnstable:false}",
+            &deps,
+            &releases,
+        )?;
+        assert_eq!(numeric[0].updates[0].next, next);
+        assert_eq!(
+            providers::edit(input, &numeric[0].updates[0])?,
+            input.replace("2022.09", next)
+        );
     }
     for next in [
         "2022.08",
         "2022.09",
-        "2023.2",
-        "2023.00",
-        "2023.13",
         "2023.01-slim",
-        "v2023.02",
         "2023.02.0",
         "0202.12",
         "2023.03\nextra",

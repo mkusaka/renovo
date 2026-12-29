@@ -9,7 +9,12 @@ fn roundtrip(file: &str, source: &str, expected: &str, key: &str) -> Result<(), 
     assert_eq!(format!("{}:{}", dep.datasource, dep.name), key);
     let update = Update {
         dep: dep.clone(),
-        next: "1.4.5".into(),
+        // A Docker update carries the complete observed tag, including its prefix.
+        next: if dep.datasource == "docker" {
+            dep.current.replace("1.2.3", "1.4.5")
+        } else {
+            "1.4.5".into()
+        },
     };
     let out = edit(source, &update)?;
     assert_eq!(out, source.replace("1.2.3", "1.4.5"));
@@ -772,7 +777,7 @@ fn short_tags_require_matching_precision_and_an_actual_release() -> Result<(), S
             "services:\n  web:\n    image: org/image:v3.2\n",
             "v3.2",
             "v3.3",
-            "3.3",
+            "3.3.0",
         ),
         (
             ".github/workflows/test.yml",
@@ -806,7 +811,12 @@ fn short_tags_require_matching_precision_and_an_actual_release() -> Result<(), S
         let key = format!("{}:{}", dep.datasource, dep.name);
         let releases = std::collections::BTreeMap::from([(
             key,
-            vec![next.to_owned(), wrong.to_owned(), "99.99.99".into()],
+            vec![
+                next.to_owned(),
+                wrong.to_owned(),
+                "99.99.99".into(),
+                "3.9".into(),
+            ],
         )]);
         let groups = planner::plan("{versioning:'loose'}", &deps, &releases)?;
         assert_eq!(groups.len(), 1, "{file}");

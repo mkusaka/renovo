@@ -48,6 +48,7 @@ pub(super) enum Projection {
     Tilde,
     Caret,
     WidenPeer,
+    WidenTildePeer,
     Major,
     Keep,
     RubyBump(usize),
@@ -64,11 +65,17 @@ impl Projection {
     ) -> Result<Self, String> {
         if matches!(strategy, RangeStrategy::Auto) {
             match npm_section {
-                Some("peerDependencies")
-                    if matches!(mode, Versioning::Semver)
-                        && crate::providers::peer_floor(&dep.current).is_some() =>
-                {
-                    return Ok(Self::WidenPeer);
+                Some("peerDependencies") if matches!(mode, Versioning::Semver) => {
+                    if prefix.is_empty() && numeric_pin(raw).is_some_and(|(_, n)| n == 3) {
+                        return Ok(Self::Exact);
+                    }
+                    crate::providers::peer_floor(&dep.current)
+                        .ok_or("unsupported npm peer range")?;
+                    return Ok(if prefix == "~" {
+                        Self::WidenTildePeer
+                    } else {
+                        Self::WidenPeer
+                    });
                 }
                 Some("peerDependencies") => return Err("unsupported npm peer range".into()),
                 Some(
@@ -122,6 +129,10 @@ impl Projection {
         })
     }
 
+    pub(super) fn widens_peer(self) -> bool {
+        matches!(self, Self::WidenPeer | Self::WidenTildePeer)
+    }
+
     pub(super) fn changes(self, raw: &str, current: &Version, next: &Version) -> bool {
         // Compatible releases do not warrant lowering an existing range.
         !matches!(self, Self::Keep)
@@ -146,7 +157,7 @@ impl Projection {
             Self::Major => Version::new(next.major, 0, 0),
             Self::Caret | Self::WidenPeer if next.major > 0 => Version::new(next.major, 0, 0),
             Self::Caret | Self::WidenPeer if next.minor > 0 => Version::new(0, next.minor, 0),
-            Self::Tilde => Version::new(next.major, next.minor, 0),
+            Self::Tilde | Self::WidenTildePeer => Version::new(next.major, next.minor, 0),
             _ => Version::new(next.major, next.minor, next.patch),
         }
     }

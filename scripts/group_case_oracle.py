@@ -1,0 +1,46 @@
+"""Compare group case and literal replacement helpers on fixed minor updates against pinned Renovate."""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+from compare import REVISION, compare, require
+from groups_oracle import capture
+
+
+def run(root, binary):
+    names = ["Alpha-Core", "Beta-Thing", "other", "two", "core-core-web", "core-web", "api-ui-kit"]
+    rules = [
+        dict(matchDepNames=["Alpha-Core"], groupName="{{ lowercase depName }} {{uppercase manager}}"),
+        dict(matchDepNames=["Beta-Thing"], groupName="{{{uppercase packageName}}} {{lowercase datasource}}"),
+        dict(matchDepNames=["other", "two"], groupName="{{uppercase updateType}} {{lowercase packageFile}}"),
+        dict(matchDepNames=["core-core-web", "core-web"], groupName="{{replace 'core-' '' depName}}"),
+        dict(matchDepNames=["api-ui-kit"], groupName='{{{replace "-" " " packageName}}}'),
+    ]
+    snapshot = json.dumps(dict(
+        files={"package.json": json.dumps(dict(dependencies=dict.fromkeys(names, "1.0.0")))},
+        config=json.dumps(dict(packageRules=rules, groupSingleUpdates=True)),
+        releases={"npm:" + name: ["1.1.0"] for name in names},
+    )).encode()
+    reference = capture(root, snapshot)
+    observed = sorted((g["name"], sorted(u["dep"]["name"] for u in g["updates"]))
+                      for g in reference["groups"])
+    require(observed == [("BETA-THING npm", ["Beta-Thing"]),
+                         ("MINOR package.json", ["other", "two"]),
+                         ("alpha-core NPM", ["Alpha-Core"]),
+                         ("api ui kit", ["api-ui-kit"]),
+                         ("web", ["core-core-web", "core-web"])])
+    require(not reference["warnings"] and compare(snapshot, reference, binary) == 0)
+    return dict(revision=REVISION, groups=len(observed), updates=len(names), differences=0)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--binary", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        print(json.dumps(run(args.root, args.binary.resolve(strict=True)), sort_keys=True))
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
+        sys.exit("Group case helper replay failed")
