@@ -6,6 +6,10 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 use std::sync::LazyLock;
 
+mod catalog;
+mod text;
+mod xml;
+
 struct Hit {
     dep: Dependency,
     span: Range<usize>,
@@ -28,10 +32,15 @@ static JSON_TOKEN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#""(?:[^"\\]|\\.)*"|[{}\[\]:,]|[^\s"{}\[\]:,]+"#).expect("JSON token pattern")
 });
 
-fn npm(file: &str, content: &str) -> Result<Vec<Hit>, String> {
+fn json_sections(
+    file: &str,
+    content: &str,
+    provider: (&str, &str),
+    allowed: &[&str],
+) -> Result<Vec<Hit>, String> {
     // Validate first, then retain exact token offsets to avoid reformatting the manifest.
     let parsed: serde_json::Value = serde_json::from_str(content)
-        .map_err(|err| format!("invalid package.json at line {}", err.line()))?;
+        .map_err(|err| format!("invalid manifest JSON at line {}", err.line()))?;
     if !parsed.is_object() {
         return Err("expected a JSON object".into());
     }
@@ -52,13 +61,7 @@ fn npm(file: &str, content: &str) -> Result<Vec<Hit>, String> {
                 tokens.next();
                 let value = tokens.peek().ok_or("missing value")?;
                 if depth == 1 {
-                    dependencies = matches!(
-                        key.as_str(),
-                        "dependencies"
-                            | "devDependencies"
-                            | "optionalDependencies"
-                            | "peerDependencies"
-                    );
+                    dependencies = allowed.contains(&key.as_str());
                     if dependencies {
                         if !sections.insert(key) || value.as_str() != "{" {
                             return Err("duplicate or invalid dependency section".into());
@@ -71,8 +74,10 @@ fn npm(file: &str, content: &str) -> Result<Vec<Hit>, String> {
                     }
                     let span = value.start() + 1..value.end() - 1;
                     let raw = &content[span.clone()];
-                    if Version::parse(strip_prefix(raw)).is_ok() {
-                        hits.push(hit(file, content, ("npm", "npm"), &key, span));
+                    if Version::parse(strip_prefix(raw)).is_ok()
+                        && (provider.0 != "composer" || key.contains('/'))
+                    {
+                        hits.push(hit(file, content, provider, &key, span));
                     }
                 }
             }
@@ -209,6 +214,22 @@ fn strip_prefix(value: &str) -> &str {
 
 fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     let (provider, matcher) = match file.rsplit('/').next() {
+        Some("pom.xml") => return xml::parse(file, content, true),
+        Some(name)
+            if matches!(
+                name,
+                "packages.config"
+                    | "Directory.Packages.props"
+                    | "Directory.Build.props"
+                    | "Directory.Build.targets"
+            ) || [".csproj", ".fsproj", ".vbproj"]
+                .iter()
+                .any(|ext| name.ends_with(ext)) =>
+        {
+            return xml::parse(file, content, false);
+        }
+        Some("pyproject.toml" | "Pipfile") => return catalog::parse(file, content),
+        Some(name) if name.ends_with(".versions.toml") => return catalog::parse(file, content),
         Some("Cargo.toml") => return cargo(file, content),
         Some(name)
             if file.starts_with(".github/workflows/")
@@ -216,7 +237,40 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         {
             return Ok(actions(file, content));
         }
-        Some("package.json") => return npm(file, content),
+        Some("package.json") => {
+            return json_sections(
+                file,
+                content,
+                ("npm", "npm"),
+                &[
+                    "dependencies",
+                    "devDependencies",
+                    "optionalDependencies",
+                    "peerDependencies",
+                ],
+            );
+        }
+        Some("composer.json") => {
+            return json_sections(
+                file,
+                content,
+                ("composer", "packagist"),
+                &["require", "require-dev"],
+            );
+        }
+        Some("go.mod") => return text::go(file, content),
+        Some("Chart.yaml" | "Chart.yml") => return text::helm(file, content),
+        Some(name) if name.ends_with(".tf") || name.ends_with(".tofu") => {
+            return text::terraform(file, content);
+        }
+        Some(name)
+            if name.ends_with(".txt")
+                && (name.starts_with("requirements")
+                    || name.starts_with("constraints")
+                    || file.split('/').any(|v| v == "requirements")) =>
+        {
+            return Ok(text::requirements(file, content));
+        }
         Some("Gemfile") => (("bundler", "rubygems"), &*GEM),
         Some("Dockerfile" | "Containerfile") => (("dockerfile", "docker"), &*IMAGE),
         _ => return Ok(Vec::new()),
@@ -248,7 +302,16 @@ pub fn edit(content: &str, update: &Update) -> Result<String, String> {
     let current = strip_prefix(&dep.current);
     let prefix = &dep.current[..dep.current.len() - current.len()];
     let next = update.next.strip_prefix(prefix).unwrap_or(&update.next);
-    Version::parse(next).map_err(|_| "invalid replacement version")?;
+    let parsed = Version::parse(next).map_err(|_| "invalid replacement version")?;
+    if dep.manager == "gomod"
+        && parsed.major >= 2
+        && Version::parse(current)
+            .map_err(|_| "invalid Go version")?
+            .major
+            != parsed.major
+    {
+        return Err("Go major change requires an import migration".into());
+    }
     if dep.manager == "dockerfile" && (next.contains('+') || next.len() > 128) {
         return Err("invalid image tag".into());
     }

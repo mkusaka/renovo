@@ -9,6 +9,17 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | dockerfile | Dockerfile or Containerfile | `docker:example/app` | Literal FROM image tags, optional registry port and stage alias. |
 | cargo | Cargo.toml | `crate:widget` | Normal, dev and build dependency tables at the top level or under workspace. Renamed packages use the package field. |
 | github-actions | .github/workflows/*.yml or *.yaml | `github-tags:org/tool` | Block-style job or step uses entries pointing to a remote repository. The repository key excludes the action subdirectory. |
+| composer | composer.json | `packagist:org/widget` | Top-level require and require-dev entries for vendor/package names. |
+| gomod | go.mod | `go:example.org/widget` | Direct and block require entries including indirect modules. Retains the v prefix. |
+| pip_requirements | requirements*.txt, constraints*.txt, requirements/*.txt | `pypi:foo` | Literal three-part equality pins. Preserves extras and inline environment markers. |
+| pipenv | Pipfile | `pypi:foo` | Equality pins under packages and dev-packages. |
+| pep621 | pyproject.toml | `pypi:foo` | Literal equality pins in project.dependencies and optional-dependencies arrays. |
+| poetry | pyproject.toml | `pypi:foo` | Main, development and group dependency tables, string or inline version. |
+| gradle | *.versions.toml | `maven:org.example:foo` | Literal library versions using shorthand coordinates, module or group/name. |
+| nuget | *.csproj, *.fsproj, *.vbproj, Directory.Packages.props, Directory.Build.props/targets, packages.config | `nuget:Example` | PackageReference and PackageVersion attributes or nested Version, plus legacy package entries. |
+| maven | pom.xml | `maven:org.example:foo` | Explicit groupId, artifactId and version for dependencies, plugins, extensions and parents. |
+| terraform | *.tf, *.tofu | `terraform-provider:hashicorp/aws`, `terraform-module:example/vpc/aws` | Public-style source paths in required_providers and registry modules. Preserves a literal = or ~> operator. |
+| helmv3 | Chart.yaml or Chart.yml | `helm:foo` | Block-form dependency lists with literal chart names and versions. |
 
 All providers require a full three-component SemVer literal after removing supported prefixes. The editor matches the original dependency identity, preserves its operator or tag prefix, and rejects stale or ambiguous locations. A job partition only describes intended work. It does not create an isolated operating system environment.
 
@@ -22,4 +33,14 @@ All providers require a full three-component SemVer literal after removing suppo
 - Actions commit SHAs, major-only tags, local actions and expressions are skipped. A release list must use the same tag naming convention as the existing reference.
 - Multiple identical references within one file cannot be edited independently. Manifest edits do not guarantee a resolver can install the new version.
 
-The integration test in `tests/contracts.rs` supplies one manifest per manager and groups all five updates. It checks job separation, exact edits, rejection of stale updates, re-extraction and a second plan with no changes. This is an offline contract test, not an upstream equivalence result.
+- Python readers do not process include directives, hashes, links or compound ranges. Pipfile and Poetry skip explicit source overrides. No PEP 440 ordering is implemented.
+- Go replacements, excludes and import migrations are outside the reader. The planner filters cross-major changes to v2 or later.
+- XML readers do not expand properties or imports. Gradle catalog references to shared versions are not edited.
+- Terraform support uses a limited token reader. Heredocs cause a parse error. Provider and module versions must be explicit literals with a supported operator.
+- Helm does not resolve repository identity. Supply release data only when chart names are unambiguous. Local and OCI dependencies are skipped.
+
+## Registry response readers
+
+`registry::releases` accepts a single supplied response body. It extracts version names from npm package documents, GitHub tag lists, Docker tag pages, RubyGems version lists, crates.io version lists, NuGet flat-container indexes, PyPI release documents, Terraform registry provider/module version lists, Packagist P2 responses, Go module lists and Maven metadata XML. No network requests or pagination are performed. Merge all pages before planning. Explicitly yanked releases are excluded where supported. PyPI requires at least one file that is not marked yanked. Helm requires a caller-supplied release list.
+
+The integration test in `tests/contracts.rs` groups five baseline updates. The fixtures in `tests/extended_providers.rs` cover additional readers and source-preserving edits. It checks job separation, exact edits, rejection of stale updates, re-extraction and a second plan with no changes. This is an offline contract test, not an upstream equivalence result.

@@ -1,0 +1,150 @@
+use super::{Hit, hit};
+use roxmltree::{Document, Node};
+use semver::Version;
+use std::ops::Range;
+
+fn literal(node: Node<'_, '_>, content: &str) -> Option<Range<usize>> {
+    let text = node.first_child()?;
+    if !text.is_text() || text.next_sibling().is_some() {
+        return None;
+    }
+    let span = text.range();
+    let raw = content.get(span.clone())?;
+    let start = span.start + raw.len() - raw.trim_start().len();
+    let end = start + raw.trim().len();
+    if raw.trim().is_empty() {
+        return None;
+    }
+    Some(start..end)
+}
+
+fn child<'a, 'input>(node: Node<'a, 'input>, tag: &str) -> Option<Node<'a, 'input>> {
+    let mut children = node
+        .children()
+        .filter(|n| n.is_element() && n.tag_name().name() == tag);
+    let first = children.next()?;
+    children.next().is_none().then_some(first)
+}
+
+fn safe_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
+fn nuget(file: &str, content: &str, root: Node<'_, '_>) -> Result<Vec<Hit>, String> {
+    let mut hits = Vec::new();
+    let is_packages = root.tag_name().name() == "packages" && file.ends_with("packages.config");
+    if !is_packages && root.tag_name().name() != "Project" {
+        return Ok(hits);
+    }
+    for node in root.descendants().filter(Node::is_element) {
+        let (name, version) = match node.tag_name().name() {
+            "PackageVersion" | "PackageReference"
+                if !is_packages
+                    && node
+                        .parent_element()
+                        .is_some_and(|p| p.tag_name().name() == "ItemGroup") =>
+            {
+                if node.has_attribute("VersionOverride")
+                    || node.has_attribute("Update") && node.has_attribute("Include")
+                {
+                    continue;
+                }
+                let Some(name) = node
+                    .attribute("Include")
+                    .or_else(|| node.attribute("Update"))
+                else {
+                    continue;
+                };
+                let child_version = child(node, "Version");
+                let span = match (node.attribute_node("Version"), child_version) {
+                    (Some(attr), None) => attr.range_value(),
+                    (None, Some(v)) => match literal(v, content) {
+                        Some(span) => span,
+                        None => continue,
+                    },
+                    (Some(_), Some(_)) => return Err("conflicting NuGet versions".into()),
+                    _ => continue,
+                };
+                (name, span)
+            }
+            "package" if is_packages && node.parent_element() == Some(root) => {
+                let (Some(name), Some(v)) = (node.attribute("id"), node.attribute_node("version"))
+                else {
+                    continue;
+                };
+                (name, v.range_value())
+            }
+            _ => continue,
+        };
+        if safe_id(name) && Version::parse(&content[version.clone()]).is_ok() {
+            hits.push(hit(file, content, ("nuget", "nuget"), name, version));
+        }
+    }
+    Ok(hits)
+}
+
+fn maven(file: &str, content: &str, root: Node<'_, '_>) -> Vec<Hit> {
+    let mut hits = Vec::new();
+    if root.tag_name().name() != "project" {
+        return hits;
+    }
+    for node in root.descendants().filter(Node::is_element) {
+        let Some(parent) = node.parent_element() else {
+            continue;
+        };
+        if !matches!(
+            (node.tag_name().name(), parent.tag_name().name()),
+            ("dependency", "dependencies")
+                | ("plugin", "plugins")
+                | ("parent", "project")
+                | ("extension", "extensions")
+        ) {
+            continue;
+        }
+        if node
+            .ancestors()
+            .any(|n| n.is_element() && n.tag_name().name() == "configuration")
+        {
+            continue;
+        }
+        let value = |tag| child(node, tag).and_then(|n| literal(n, content));
+        let (Some(group), Some(artifact), Some(version)) =
+            (value("groupId"), value("artifactId"), value("version"))
+        else {
+            continue;
+        };
+        let group = &content[group];
+        let artifact = &content[artifact];
+        if safe_id(group) && safe_id(artifact) && Version::parse(&content[version.clone()]).is_ok()
+        {
+            hits.push(hit(
+                file,
+                content,
+                ("maven", "maven"),
+                &format!("{group}:{artifact}"),
+                version,
+            ));
+        }
+    }
+    hits
+}
+
+pub(super) fn parse(file: &str, content: &str, is_maven: bool) -> Result<Vec<Hit>, String> {
+    let doc = Document::parse_with_options(
+        content,
+        roxmltree::ParsingOptions {
+            nodes_limit: 250_000,
+            ..Default::default()
+        },
+    )
+    .map_err(|_| "invalid XML manifest")?;
+    let root = doc.root_element();
+    if is_maven {
+        Ok(maven(file, content, root))
+    } else {
+        nuget(file, content, root)
+    }
+}

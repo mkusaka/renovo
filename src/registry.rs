@@ -8,7 +8,6 @@ pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
     if body.len() > 16 * 1024 * 1024 {
         return Err("registry response exceeds 16 MiB".into());
     }
-    let data: Value = serde_json::from_slice(body).map_err(|_| "invalid registry JSON")?;
     let mut names = BTreeSet::new();
     let mut add = |name: &str| -> Result<(), String> {
         if name.is_empty() || name.len() > 512 || name.chars().any(char::is_control) {
@@ -17,7 +16,110 @@ pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
         names.insert(name.to_owned());
         Ok(())
     };
+    if datasource == "go" {
+        for line in std::str::from_utf8(body)
+            .map_err(|_| "invalid Go module list")?
+            .lines()
+        {
+            let version = line.strip_prefix('v').ok_or("invalid Go module tag")?;
+            semver::Version::parse(version).map_err(|_| "invalid Go module version")?;
+            add(line)?;
+        }
+        return Ok(names.into_iter().collect());
+    }
+    if datasource == "maven" {
+        let text = std::str::from_utf8(body).map_err(|_| "invalid Maven metadata")?;
+        let doc = roxmltree::Document::parse_with_options(
+            text,
+            roxmltree::ParsingOptions {
+                nodes_limit: 250_000,
+                ..Default::default()
+            },
+        )
+        .map_err(|_| "invalid Maven XML")?;
+        let mut node = doc.root_element();
+        if !node.has_tag_name("metadata") {
+            return Err("expected Maven metadata".into());
+        }
+        for tag in ["versioning", "versions"] {
+            node = node
+                .children()
+                .find(|n| n.has_tag_name(tag))
+                .ok_or("missing Maven versions")?;
+        }
+        for version in node.children().filter(roxmltree::Node::is_element) {
+            if !version.has_tag_name("version") {
+                return Err("invalid Maven release entry".into());
+            }
+            add(version.text().ok_or("missing Maven version")?.trim())?;
+        }
+        return Ok(names.into_iter().collect());
+    }
+    let data: Value = serde_json::from_slice(body).map_err(|_| "invalid registry JSON")?;
+    let list = |field: &str| {
+        data.get(field)
+            .and_then(Value::as_array)
+            .ok_or("missing release list")
+    };
     match datasource {
+        "nuget" => {
+            for version in list("versions")? {
+                add(version.as_str().ok_or("invalid NuGet version")?)?;
+            }
+        }
+        "pypi" => {
+            let releases = data
+                .get("releases")
+                .and_then(Value::as_object)
+                .ok_or("missing PyPI releases")?;
+            for (name, release) in releases {
+                let mut available = false;
+                for artifact in release.as_array().ok_or("invalid PyPI file list")? {
+                    let file = artifact.as_object().ok_or("invalid PyPI file")?;
+                    available |= match file.get("yanked") {
+                        Some(v) => !v.as_bool().ok_or("invalid PyPI yanked attribute")?,
+                        None => true,
+                    };
+                }
+                if available {
+                    add(name)?;
+                }
+            }
+        }
+        "terraform-provider" | "terraform-module" | "packagist" => {
+            let versions = match datasource {
+                "terraform-provider" => list("versions")?,
+                "terraform-module" => {
+                    let [module] = list("modules")?.as_slice() else {
+                        return Err("expected one Terraform module".into());
+                    };
+                    module
+                        .get("versions")
+                        .and_then(Value::as_array)
+                        .ok_or("missing module versions")?
+                }
+                _ => {
+                    let packages = data
+                        .get("packages")
+                        .and_then(Value::as_object)
+                        .ok_or("missing Packagist packages")?;
+                    if packages.len() != 1 {
+                        return Err("expected one Packagist package".into());
+                    }
+                    packages
+                        .values()
+                        .next()
+                        .and_then(Value::as_array)
+                        .ok_or("missing Packagist versions")?
+                }
+            };
+            for version in versions {
+                add(version
+                    .get("version")
+                    .and_then(Value::as_str)
+                    .ok_or("missing release version")?)?;
+            }
+        }
         "npm" => {
             let versions = data
                 .get("versions")
@@ -91,6 +193,39 @@ mod tests {
             assert!(releases(kind, br#"{"error":"private response"}"#).is_err());
         }
         assert!(releases("docker", br#"{"tags":null}"#)?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn additional_response_formats() -> Result<(), String> {
+        for (kind, input) in [
+            ("nuget", r#"{"versions":["1.0.0"]}"#),
+            (
+                "pypi",
+                r#"{"releases":{"1.0.0":[{"yanked":true},{"yanked":false}],"2.0.0":[{"yanked":true}],"3.0.0":[]}}"#,
+            ),
+            (
+                "terraform-provider",
+                r#"{"versions":[{"version":"1.0.0"}]}"#,
+            ),
+            (
+                "terraform-module",
+                r#"{"modules":[{"versions":[{"version":"1.0.0"}]}]}"#,
+            ),
+            (
+                "packagist",
+                r#"{"packages":{"org/name":[{"version":"1.0.0"}]}}"#,
+            ),
+            (
+                "maven",
+                r#"<metadata><versioning><versions><version>1.0.0</version></versions></versioning></metadata>"#,
+            ),
+        ] {
+            assert_eq!(releases(kind, input.as_bytes())?, ["1.0.0"]);
+            assert!(releases(kind, b"{}").is_err());
+        }
+        assert_eq!(releases("go", b"v1.0.0\nv1.0.0\n")?, ["v1.0.0"]);
+        assert!(releases("go", b"v1.0.0\nbad").is_err());
         Ok(())
     }
 
