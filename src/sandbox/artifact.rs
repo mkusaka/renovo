@@ -98,7 +98,13 @@ fn frame(mut edited: String, previous: Option<&str>) -> String {
 
 fn script(recipe: &Recipe, has_previous: bool) -> String {
     let prior = if has_previous {
-        format!(r#"receive "$prior_size" {}"#, recipe.lockfile)
+        format!(
+            r#"tail -c "+$((manifest_size + 1))" {manifest} > {lock}
+test "$(wc -c < {lock})" -eq "$prior_size"
+truncate -s "$manifest_size" {manifest}"#,
+            manifest = recipe.manifest,
+            lock = recipe.lockfile
+        )
     } else {
         r#"test "$prior_size" = 0"#.to_owned()
     };
@@ -107,21 +113,23 @@ fn script(recipe: &Recipe, has_previous: bool) -> String {
 umask 077
 mkdir workspace
 cd workspace
-receive() {{
+check_size() {{
     case "$1" in ''|*[!0-9]*|0?*) exit 1 ;; esac
     test "${{#1}}" -le 7
     test "$1" -le {MAX_BYTES}
-    head -c "$1" > "$2"
-    test "$(wc -c < "$2")" -eq "$1"
 }}
 IFS= read -r frame
 case "$frame" in *:*) ;; *) exit 1 ;; esac
 manifest_size=${{frame%%:*}}
 prior_size=${{frame#*:}}
 test "$manifest_size" != 0
-receive "$manifest_size" {manifest}
+check_size "$manifest_size"
+check_size "$prior_size"
+# Read the pipe once. Buffered utilities may consume bytes of the next file.
+cat > {manifest}
+test "$(wc -c < {manifest})" -eq "$((manifest_size + prior_size))"
 {prior}
-test "$(wc -c)" -eq 0
+test "$(wc -c < {manifest})" -eq "$manifest_size"
 ( {generate} ) </dev/null >/dev/null 2>&1
 test -f {lock}
 test ! -L {lock}

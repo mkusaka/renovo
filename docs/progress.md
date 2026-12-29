@@ -852,3 +852,23 @@ The main test job at 756a964 stopped on a stale mutation anchor after
 stream allocation changed. The campaign now includes reservation and
 finalization and targets saturating subtraction. The baseline passed
 and all 14 output mutations were detected locally.
+
+### Worker input and staging
+
+At 3d9f8c9 the hosted mutation campaigns, paired OCI and both native
+preview builds passed. The artifact step failed three tests involving
+npm. The restricted report omits worker diagnostics. The same offline
+fixture passed with npm 11.21.3 outside Podman, so the cause is still
+unconfirmed. The bridge now reads the payload to EOF once, then splits
+the private file. A local dash replay passed 12 pairs including two
+8 MiB inputs. The local integration suite at that commit passed 649
+cases across 129 files with 16 ignored. A later local build passed 219
+library tests plus six separate TLS checks.
+
+For 256 existing files, stage-check used one bounded raw diff, chunked
+tree lookups and a shared blob reader. Three alternating timed trials
+after warm-up returned identical receipts. The elapsed medians for
+SHA-1 were 10.71 s before and 0.24 s after, and for SHA-256 10.72 s
+and 0.16 s. The host was shared, builds were unoptimized and the
+benchmark excludes network and publication. A 257th file, NUL data
+and a mode change each blocked approval.

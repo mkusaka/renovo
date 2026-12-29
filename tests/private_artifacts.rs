@@ -202,3 +202,103 @@ fn rejected_private_metrics_have_no_sensitive_fields_or_partial_success() {
             "accepted_jobs":0,"reserved_at_exit_mib":0}})
     );
 }
+
+#[test]
+fn scoped_preflight_consumes_a_distinct_approval_and_leaves_no_jobs_or_results() {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let root = tempfile::tempdir().unwrap();
+    let directory = |name: &str| {
+        let path = root.path().join(name);
+        fs::create_dir(&path).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+        path
+    };
+    let grants = directory("policy");
+    let tokens = directory("secrets");
+    let launches = directory("ledger");
+    let output = directory("results");
+    let state = directory("state");
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let rev = "a".repeat(40);
+    let repository = "example/private-marker";
+    let mut batch = json!({
+        "schema":1,"workers":1,"capacity_mib":128,
+        "managers":{"npm":{"image":format!("sha256:{}","a".repeat(64)),"memory_mib":128,"timeout_secs":30}},
+        "group":{"name":"private-marker","updates":[]},"files":{}
+    });
+    let mut routes = Vec::new();
+    for workspace in ["client", "server"] {
+        let file = format!("{workspace}/package.json");
+        let route = json!({"manager":"npm","datasource":"npm","package":"demo","workspace":workspace,
+                           "handle":workspace,"endpoint":"https://registry.invalid/demo"});
+        let mut header = route.clone();
+        header["schema"] = json!(1);
+        header["repository"] = json!(repository);
+        let secret = tokens.join(workspace);
+        fs::write(&secret, format!("{header}\nsynthetic-{workspace}")).unwrap();
+        fs::set_permissions(&secret, fs::Permissions::from_mode(0o600)).unwrap();
+        routes.push(route);
+        batch["files"][&file] = json!(r#"{"dependencies":{"demo":"1.0.0"}}"#);
+        batch["group"]["updates"].as_array_mut().unwrap().push(json!({
+            "dep":{"manager":"npm","datasource":"npm","file":file,"name":"demo","current":"1.0.0"},"next":"1.1.0"
+        }));
+    }
+    let invoke = |attempt: u64, schema: u8, scoped: bool, body: &Value, success: bool| {
+        let input = serde_json::to_vec(body).unwrap();
+        let policy = grants.join(format!("policy-{attempt}"));
+        let grant = serde_json::to_vec(&json!({
+            "schema":schema,"batch_sha256":format!("{:x}",Sha256::digest(&input)),
+            "repository":repository,"revision":rev,"issued_at":now-attempt,"expires_at":now+60-attempt,
+            "routes":routes
+        })).unwrap();
+        fs::write(&policy, &grant).unwrap();
+        fs::set_permissions(&policy, fs::Permissions::from_mode(0o600)).unwrap();
+        let mut request = serde_json::to_vec(&json!({
+            "schema":1,"repository":repository,"revision":rev,"scoped_credentials":scoped,
+            "policy_sha256":format!("{:x}",Sha256::digest(&grant)),"policy":policy,
+            "state":state,"launches":launches,"output":output,"secrets":tokens
+        }))
+        .unwrap();
+        request.push(b'\n');
+        request.extend(input);
+        let mut child = clean_exec::command()
+            .args(["private-artifacts", "--check-scopes"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let _ = child.stdin.take().unwrap().write_all(&request);
+        let result = child.wait_with_output().unwrap();
+        if success {
+            assert!(result.status.success() && result.stderr.is_empty());
+            assert!(
+                serde_json::from_slice::<Value>(&result.stdout)
+                    .is_ok_and(|v| v == json!({"schema":1,"offline":true,"scopes_checked":2}))
+            );
+        } else {
+            assert_eq!(result.status.code(), Some(1));
+            assert!(
+                result.stdout.is_empty()
+                    && result.stderr == b"renovo: private artifact batch failed\n"
+            );
+        }
+        for dir in [&launches, &output] {
+            assert_eq!(fs::read_dir(dir).unwrap().count(), 0);
+        }
+    };
+    invoke(0, 3, false, &batch, false);
+    assert_eq!(fs::read_dir(&state).unwrap().count(), 0);
+    invoke(0, 3, true, &batch, true);
+    invoke(0, 3, true, &batch, false);
+    invoke(1, 2, true, &batch, false);
+    let mut oversized = batch.clone();
+    oversized["capacity_mib"] = json!(127);
+    invoke(2, 3, true, &oversized, false);
+    fs::copy(tokens.join("client"), tokens.join("server")).unwrap();
+    invoke(3, 3, true, &batch, false);
+    assert_eq!(fs::read_dir(&state).unwrap().count(), 4);
+}

@@ -703,6 +703,28 @@ redaction, input framing, directory separation and replay. The provisioned
 handler with a test-only loopback trust anchor, both worker images and
 the private output file.
 
+### Offline migration check for scoped credentials
+
+Run `renovo private-artifacts --check-scopes` with the normal private control
+record, `scoped_credentials` set to `true`, and the exact intended batch
+bytes. Supply a separate independently approved **schema 3** policy. Its
+fields match the schema 2 dispatch policy, including `batch_sha256`, but
+it authorizes local inspection only. Dispatch rejects schema 3 and this
+check rejects schema 2. Use distinct approval pins and retain the same
+durable replay state. Loading a pinned policy consumes it even if a later
+check fails. Do not try a live approval as a diagnostic.
+
+The command checks directory ownership, empty output and launch directories,
+the batch hash, scheduler admission, target syntax and complete route coverage.
+It opens each bound file in turn, validates its header and token format, then
+drops the credential. It makes no registry call, runs no workers and writes
+no artifacts or launch records. The replay marker is the only persistent
+change. For two approved routes success returns
+`{"schema":1,"offline":true,"scopes_checked":2}`. Failure returns no
+partial count. This does not establish registry token privileges, available
+versions, image readiness or subsequent file contents. Obtain a fresh
+schema 2 approval for the actual run.
+
 ### Aggregate private dispatch metrics
 
 Use `renovo private-artifacts --stats` with the identical private stdin
@@ -748,7 +770,8 @@ in the private output. A byte mismatch and a mismatched credential workspace
 each consume their own admission. The successful case needs a separate
 grant. A replay uses fresh output and launch directories with the original
 replay state. All three denials must finish before any transport or worker
-launch in these cases.
+launch in these cases. The rehearsal also tests the offline inspection
+and verifies that a fresh inspection-only policy cannot start dispatch.
 
 The separate ignored tests selected by `pinned_registry_then_offline_workers`
 use real loopback TLS and provisioned rootless images. The three-manager

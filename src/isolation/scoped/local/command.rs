@@ -159,11 +159,42 @@ pub(crate) fn run_with_test_ca(input: impl BufRead, ca: PathBuf) -> PrivateRepor
     PrivateReport::collect(|stats| run(input, stats, Some(ca)))
 }
 
-fn run(
-    mut input: impl BufRead,
-    stats: &mut DispatchStats,
-    #[cfg(test)] ca: Option<PathBuf>,
-) -> Result<Summary, Denied> {
+struct Prepared {
+    repository: String,
+    revision: String,
+    source: Source,
+    store: PrivateFiles,
+    body: Zeroizing<Vec<u8>>,
+    ledger: Ledger,
+    output: Output,
+}
+
+#[derive(Serialize)]
+pub struct ScopeReport {
+    schema: u8,
+    offline: bool,
+    scopes_checked: usize,
+}
+
+/// Consume a separate inspection-only approval and verify bound files
+/// without creating a client, launching workers or persisting artifacts.
+pub fn check_scopes(input: impl BufRead) -> Result<ScopeReport, Denied> {
+    crate::isolation::paired::require_private_descriptors()?;
+    let mut batch = prepare(input, true)?;
+    let scopes_checked = batch.source.check_files(
+        &batch.repository,
+        &batch.revision,
+        &batch.body,
+        &mut batch.store,
+    )?;
+    Ok(ScopeReport {
+        schema: 1,
+        offline: true,
+        scopes_checked,
+    })
+}
+
+fn prepare(mut input: impl BufRead, require_scoped: bool) -> Result<Prepared, Denied> {
     const HEADER: u64 = 64 * 1024;
     const BATCH: u64 = 16 * 1024 * 1024;
     let mut header = Zeroizing::new(Vec::with_capacity(HEADER as usize + 1));
@@ -176,6 +207,9 @@ fn run(
         return Err(BAD);
     }
     let control: Control<'_> = serde_json::from_slice(&header).map_err(|_| BAD)?;
+    if require_scoped && !control.scoped_credentials {
+        return Err(BAD);
+    }
     let digest = pin(control.policy_sha256)?;
     let mut body = Zeroizing::new(Vec::new());
     input
@@ -192,7 +226,7 @@ fn run(
     if !ledger.entries().map_err(|_| BAD)?.is_empty() {
         return Err(BAD);
     }
-    let mut store = if control.scoped_credentials {
+    let store = if control.scoped_credentials {
         PrivateFiles::open_scoped(control.secrets)?
     } else {
         PrivateFiles::open(control.secrets)?
@@ -205,6 +239,31 @@ fn run(
         return Err(BAD);
     }
     let source = Source::load(policy, digest, control.state)?;
+    Ok(Prepared {
+        repository: control.repository.to_owned(),
+        revision: control.revision.to_owned(),
+        source,
+        store,
+        body,
+        ledger,
+        output,
+    })
+}
+
+fn run(
+    input: impl BufRead,
+    stats: &mut DispatchStats,
+    #[cfg(test)] ca: Option<PathBuf>,
+) -> Result<Summary, Denied> {
+    let Prepared {
+        repository,
+        revision,
+        source,
+        mut store,
+        body,
+        ledger,
+        output,
+    } = prepare(input, false)?;
     #[cfg(test)]
     let source = {
         let mut source = source;
@@ -212,14 +271,7 @@ fn run(
         source
     };
     let files = source
-        .tracked_artifacts_measured(
-            control.repository,
-            control.revision,
-            &body,
-            &mut store,
-            &ledger,
-            stats,
-        )
+        .tracked_artifacts_measured(&repository, &revision, &body, &mut store, &ledger, stats)
         .map_err(|_| BAD)?;
     output.store(&files)
 }

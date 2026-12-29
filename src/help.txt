@@ -78,7 +78,7 @@ Isolated workers and resolver control
   artifact-memory
   artifact-stats
   artifacts
-  private-artifacts [--stats]
+  private-artifacts [--stats | --check-scopes]
   resolve-locked GROUP BASE_SHA
   sandbox-check --policy
   sandbox-check IMAGE_ID

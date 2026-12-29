@@ -70,7 +70,7 @@ Commands such as `plan` and `lookup` read one input from stdin. Commands such as
 - `lookup-channel` and `read-channel` separate the registry broker from its worker using a [one-use Unix socket pair](docs/security.md#separate-broker-and-worker-processes-on-unix).
 - `artifact-memory` runs a separate batch and requires a [cgroup v2 peak reading](docs/sandbox.md#measuring-worker-memory) from every worker. It returns only numeric diagnostics.
 - `artifact-stats` runs the same isolated batch as `artifacts` and returns only aggregate [reservation counters](docs/sandbox.md#observe-an-isolated-batch).
-- `private-artifacts` combines Linux [pinned grants and private credential files](docs/security.md#private-artifact-command-on-linux) with tracked offline jobs. Its two-record input and output file must remain private. Only aggregate counts reach stdout.
+- `private-artifacts` combines Linux [pinned grants and private credential files](docs/security.md#private-artifact-command-on-linux) with tracked offline jobs. Its two-record input and output file must remain private. Only aggregate counts reach stdout. Use `private-artifacts --check-scopes` with an inspection-only approval to check file bindings without network access or worker launches.
 - Linux supervisors can use `tracked-artifacts DIRECTORY` and `sandbox-status DIRECTORY` for [private launch records and recovery](docs/sandbox.md#recovery-from-the-command-line).
 - `plan-public` reads a [reviewed public allowlist](docs/security.md#explicit-public-plans) and fetches public versions before planning. It never accepts private credentials.
 - `verify-npm`, `verify-cargo` and `verify-bundler` check [direct leaf upgrades](docs/lockfile.md) against independently obtained metadata.

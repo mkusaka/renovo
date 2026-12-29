@@ -20,7 +20,9 @@ mod command;
 mod supervisor;
 #[cfg(test)]
 pub(crate) use command::run_with_test_ca;
-pub use command::{PrivateReport, Summary, private_artifacts, private_artifacts_report};
+pub use command::{
+    PrivateReport, ScopeReport, Summary, check_scopes, private_artifacts, private_artifacts_report,
+};
 pub use supervisor::{JobMetadata, PackageMetadata, PrivateFiles, SecretStore};
 
 fn pin(hex: &str) -> Result<[u8; 32], Denied> {
@@ -143,6 +145,12 @@ pub struct Source {
     pub(crate) test_ca: Option<std::path::PathBuf>,
 }
 
+enum Purpose<'a> {
+    Metadata,
+    Dispatch(&'a [u8]),
+    CheckScopes(&'a [u8]),
+}
+
 impl Source {
     /// Pass an already-open regular file from a trusted private directory.
     /// Verify the complete file from offset zero regardless of caller cursor.
@@ -175,7 +183,7 @@ impl Source {
         revision: &str,
         jobs: &'a [Job],
     ) -> Result<Vec<Vec<Approved<'a, &'a str>>>, Denied> {
-        self.preflight_bound(repository, revision, jobs, None)
+        self.preflight_bound(repository, revision, jobs, Purpose::Metadata)
     }
 
     fn preflight_bound<'a>(
@@ -183,15 +191,20 @@ impl Source {
         repository: &'a str,
         revision: &str,
         jobs: &'a [Job],
-        batch: Option<&[u8]>,
+        purpose: Purpose<'_>,
     ) -> Result<Vec<Vec<Approved<'a, &'a str>>>, Denied> {
         let (start, wall) = self.clock.take().ok_or(BAD)?;
         let policy: Policy<'_> = serde_json::from_slice(&self.body).map_err(|_| BAD)?;
         // The expected pin comes exclusively from the authenticated grant.
         // Hash exactly the immutable bytes also consumed by the dispatcher.
-        match (policy.schema, policy.batch_sha256, batch) {
-            (1, None, None) => (),
-            (2, Some(expected), Some(input)) if Sha256::digest(input)[..] == expected => (),
+        match (policy.schema, policy.batch_sha256, purpose) {
+            (1, None, Purpose::Metadata) => (),
+            (2, Some(expected), Purpose::Dispatch(input))
+            | (3, Some(expected), Purpose::CheckScopes(input))
+                if Sha256::digest(input)[..] == expected =>
+            {
+                ()
+            }
             _ => return Err(BAD),
         }
         if policy.repository != repository

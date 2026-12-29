@@ -280,14 +280,21 @@ fn run_measured(
     run_admitted(req, group, originals, stats, |_| Ok(()), execute)
 }
 
-fn run_admitted(
-    req: &Runtime,
+/// Apply the same structural and reservation checks as dispatch without
+/// admitting a credential, preparing a launcher or starting a thread.
+#[cfg(target_os = "linux")]
+pub(crate) fn checked_group(input: &[u8]) -> Result<Group, &'static str> {
+    let (runtime, group, files) = parse_request(input)?;
+    ensure_independent(&group, &files)?;
+    admission_queue(&runtime, &group, &files)?;
+    Ok(group)
+}
+
+fn admission_queue<'a>(
+    req: &'a Runtime,
     group: &Group,
-    originals: &Files,
-    stats: &mut DispatchStats,
-    authorize: impl FnOnce(&Cancellation) -> Result<(), &'static str>,
-    execute: impl Fn(&Work<'_>, &Cancellation) -> Result<Artifact, &'static str> + Sync,
-) -> Result<Files, &'static str> {
+    originals: &'a Files,
+) -> Result<(Scheduler<Work<'a>>, u64), &'static str> {
     validate_runtime(req)?;
     if group.updates.is_empty() {
         return Err(INVALID);
@@ -338,6 +345,18 @@ fn run_admitted(
             .map_err(|_| INVALID)?;
         queued_mib += memory.get();
     }
+    Ok((queue, queued_mib))
+}
+
+fn run_admitted(
+    req: &Runtime,
+    group: &Group,
+    originals: &Files,
+    stats: &mut DispatchStats,
+    authorize: impl FnOnce(&Cancellation) -> Result<(), &'static str>,
+    execute: impl Fn(&Work<'_>, &Cancellation) -> Result<Artifact, &'static str> + Sync,
+) -> Result<Files, &'static str> {
+    let (mut queue, queued_mib) = admission_queue(req, group, originals)?;
     let signal = Cancellation::with_output_limit(BATCH_OUTPUT_BYTES);
     // Run the optional group-level metadata check after structural and
     // resource validation but before reserving or launching any worker.

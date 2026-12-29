@@ -51,7 +51,7 @@ impl CurrentAge {
     }
 }
 
-fn action_tag(raw: &str, prefixed: bool) -> bool {
+fn stable_tag(raw: &str, prefixed: bool) -> bool {
     if raw.starts_with('v') != prefixed {
         return false;
     }
@@ -69,7 +69,7 @@ fn action_tag(raw: &str, prefixed: bool) -> bool {
 // Each cache is scoped to a single immutable planning snapshot.
 #[derive(Default)]
 pub(super) struct Index<'a> {
-    tags: BTreeSet<(&'a str, bool)>,
+    tags: BTreeSet<(&'a str, &'a str, bool)>,
     npm: BTreeMap<&'a str, crate::lockfile::npm::DirectRanges>,
 }
 impl<'a> Index<'a> {
@@ -135,19 +135,19 @@ impl<'a> Index<'a> {
                     .ok_or("current age requires a verified direct npm range")?;
             }
             // Require one spelling family across release and timestamp catalogs.
-            ("github-actions", "github-tags") => {
+            ("github-actions", "github-tags") | ("gomod", "go") => {
                 let prefixed = dep.current.starts_with('v');
-                if !action_tag(&dep.current, prefixed) {
-                    return Err("unsupported current action tag".into());
+                if (dep.manager == "gomod" && !prefixed) || !stable_tag(&dep.current, prefixed) {
+                    return Err("unsupported current release tag".into());
                 }
-                if self.tags.insert((&dep.name, prefixed)) {
+                if self.tags.insert((&dep.datasource, &dep.name, prefixed)) {
                     let candidates = releases.get(key).into_iter().flatten();
                     let timestamps = time.published.get(key).into_iter().flat_map(BTreeMap::keys);
                     if !candidates
                         .chain(timestamps)
-                        .all(|tag| action_tag(tag, prefixed))
+                        .all(|tag| stable_tag(tag, prefixed))
                     {
-                        return Err("ambiguous action tag metadata".into());
+                        return Err("ambiguous release tag metadata".into());
                     }
                 }
             }

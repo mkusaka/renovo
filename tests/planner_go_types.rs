@@ -210,3 +210,44 @@ fn tool_defaults_never_override_explicit_disables_or_ignores() -> Result<(), Str
     }
     Ok(())
 }
+
+#[test]
+fn age_uses_stable_module_tags_after_indirect_defaults() -> Result<(), String> {
+    use renovo::planner::TimeContext;
+    let config = "{groupName:'recent',packageRules:[{matchCurrentAge:'>= 1 day',groupName:'old'}]}";
+    let check = |pin: &str, candidate: &str, age: u64, indirect: bool| {
+        let comment = if indirect { " // indirect" } else { "" };
+        let body = format!(
+            "module example.invalid/main\n\nrequire example.invalid/regular {pin}{comment}\n"
+        );
+        let deps = providers::extract(FILE, &body)?;
+        assert_eq!(deps.len(), 1);
+        let key = "go:example.invalid/regular".to_owned();
+        let time = TimeContext {
+            now: 100000,
+            published: BTreeMap::from([(
+                key.clone(),
+                BTreeMap::from([(pin.into(), 100000 - age)]),
+            )]),
+        };
+        plan_with_files(
+            &[config],
+            &BTreeMap::new(),
+            &deps,
+            &BTreeMap::from([(key, vec![candidate.into()])]),
+            (!indirect).then_some(&time),
+            None,
+            Some(&BTreeMap::from([(FILE.into(), body)])),
+        )
+    };
+    for (age, expected) in [(86399, "recent"), (86400, "old")] {
+        let (groups, warnings) = check("v1.0.0", "v1.1.0", age, false)?;
+        assert!(warnings.is_empty());
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].name, expected);
+    }
+    assert!(check("v1.0.0", "v1.1.0", 86400, true)?.0.is_empty());
+    assert!(check("v1.0.0", "1.1.0", 86400, false).is_err());
+    assert!(check("v1.0.0-20250102030405-abcdef012345", "v1.1.0", 86400, false).is_err());
+    Ok(())
+}

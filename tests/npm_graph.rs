@@ -362,3 +362,43 @@ fn repeated_edges_do_not_hide_duplicate_declarations_or_optional_overlaps() {
     files[LOCK] = graph.to_string().into();
     assert!(inspect(&files).is_err());
 }
+
+#[test]
+fn maximum_depth_keeps_local_shadows_and_hoisted_peers_distinct() {
+    let mut files = request()["files"].take();
+    let mut graph = lock(&files);
+    let records = &mut graph["packages"];
+    let mut path = "node_modules/alpha".to_owned();
+    let mut parent = String::new();
+    for i in 1..=15 {
+        let name = format!("layer-{i}");
+        records[&path]["dependencies"][&name] = "^1.0.0".into();
+        parent = path;
+        path = format!("{parent}/node_modules/{name}");
+        records[&path] = records["node_modules/foundation"].clone();
+        records[&path]["resolved"] =
+            format!("https://registry.npmjs.org/{name}/-/{name}-1.0.0.tgz").into();
+    }
+    records[&path]["peerDependencies"] = json!({"foundation":"^1.0.0","widget":"1.x"});
+    let sibling = format!("{parent}/node_modules/foundation");
+    records[&sibling] = records["node_modules/foundation"].clone();
+    records[&sibling]["version"] = "2.0.0".into();
+    records[&sibling]["resolved"] =
+        "https://registry.npmjs.org/foundation/-/foundation-2.0.0.tgz".into();
+    // Keep the sibling reachable independently, so the only conflict is
+    // whether the leaf peer incorrectly resolves to the root installation.
+    records[&parent]["dependencies"]["foundation"] = "^2".into();
+    files[LOCK] = graph.to_string().into();
+    assert!(inspect(&files).is_err());
+    graph["packages"][&path]["peerDependencies"]["foundation"] = "^2".into();
+    files[LOCK] = graph.to_string().into();
+    let report = inspect(&files).unwrap();
+    assert_eq!(report["nested"], 16);
+    assert_eq!(report["peer_edges"], 2);
+    graph["packages"][&path]["dependencies"] = json!({"foundation":"1.x"});
+    graph["packages"][format!("{path}/node_modules/foundation")] =
+        graph["packages"]["node_modules/foundation"].clone();
+    graph["packages"][&path]["peerDependencies"] = json!({"widget":"1.x"});
+    files[LOCK] = graph.to_string().into();
+    assert!(inspect(&files).is_err());
+}

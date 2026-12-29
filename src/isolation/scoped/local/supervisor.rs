@@ -1,5 +1,5 @@
 //! One trusted batch, one approved route and credential in flight at a time.
-use super::{BAD, Denied, RegistryGrant, Source, length, private_state, valid_handle};
+use super::{BAD, Denied, Purpose, RegistryGrant, Source, length, private_state, valid_handle};
 use crate::{Group, isolation, sandbox::Cancellation};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -206,6 +206,35 @@ impl<'a> Targets<'a> {
 }
 
 impl Source {
+    /// A schema 3 policy authorizes only local file and binding inspection.
+    /// Do not construct a transport or retain a token between checks.
+    pub(super) fn check_files(
+        mut self,
+        repository: &str,
+        revision: &str,
+        batch: &[u8],
+        store: &mut PrivateFiles,
+    ) -> Result<usize, Denied> {
+        if !store.scoped {
+            return Err(BAD);
+        }
+        let group = crate::dispatch::checked_group(batch).map_err(|_| BAD)?;
+        Targets::new(&group)?;
+        let jobs = isolation::jobs(&group).map_err(|_| BAD)?;
+        let approved =
+            self.preflight_bound(repository, revision, &jobs, Purpose::CheckScopes(batch))?;
+        let mut checked = 0;
+        for route in approved.into_iter().flatten() {
+            let binding = route.binding;
+            drop(store.resolve_for(binding.handle, &binding.grant)?);
+            if Instant::now() >= binding.grant.expires {
+                return Err(Denied::Expired);
+            }
+            checked += 1;
+        }
+        Ok(checked)
+    }
+
     /// Resolve the complete group before any worker starts. A denied route
     /// or later failure yields no partial output. Cancellation discards the
     /// result but cannot recall an upstream request already in progress.
@@ -239,7 +268,8 @@ impl Source {
         let jobs = isolation::jobs(group).map_err(|_| BAD)?;
         #[cfg(test)]
         let ca = self.test_ca.take();
-        let plan = self.preflight_bound(repository, revision, &jobs, batch)?;
+        let purpose = batch.map_or(Purpose::Metadata, Purpose::Dispatch);
+        let plan = self.preflight_bound(repository, revision, &jobs, purpose)?;
         let deadline = plan
             .iter()
             .flatten()

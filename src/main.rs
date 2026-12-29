@@ -132,6 +132,11 @@ fn run() -> Result<(), String> {
     #[cfg(target_os = "linux")]
     if command == Some("private-artifacts") {
         let error = "private artifact batch failed";
+        if args.len() == 2 && args[1] == "--check-scopes" {
+            let report =
+                isolation::scoped::local::check_scopes(io::stdin().lock()).map_err(|_| error)?;
+            return output(&report);
+        }
         if args.len() == 2 && args[1] == "--stats" {
             let report = isolation::scoped::local::private_artifacts_report(io::stdin().lock());
             output(&report)?;

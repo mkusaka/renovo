@@ -891,35 +891,19 @@ pub fn plan_prepared(
         };
         let installed = current.as_ref().map(|(v, _)| v);
         let mut policies = cfg.update_policies(dep, dep_name, installed, &applicable);
-        if applicable
+        let needs_age = applicable
             .iter()
-            .any(|rule| rule.match_current_age.is_some())
-        {
-            // Age rules can label a group but cannot enable a dependency.
-            // Skip lock inspection for ignored and fully disabled declarations.
-            if !policies.iter().any(|policy| policy.enabled) {
-                continue;
-            }
-            let elapsed = current_ages.elapsed(dep, &lookup, time, releases, files)?;
-            let count = applicable.len();
-            applicable.retain(|rule| {
-                rule.match_current_age
-                    .as_ref()
-                    .is_none_or(|age| elapsed.is_some_and(|seconds| age.matches(seconds)))
-            });
-            if count != applicable.len() {
-                policies = cfg.update_policies(dep, dep_name, installed, &applicable);
-            }
-        }
+            .any(|rule| rule.match_current_age.is_some());
         // A typed Go declaration carries the manager's pre-lookup default.
         // A rule that needs the candidate version or update kind cannot opt
         // it in before lookup. Keep untyped plans on their existing path.
         let dep_type = if dep.manager == "gomod"
             && dep_type.is_none()
-            && policies.iter().any(|policy| {
-                policy.group.is_some_and(GroupName::uses_dep_type)
-                    || policy.slug.is_some_and(GroupSlug::uses_dep_type)
-            }) {
+            && (needs_age
+                || policies.iter().any(|policy| {
+                    policy.group.is_some_and(GroupName::uses_dep_type)
+                        || policy.slug.is_some_and(GroupSlug::uses_dep_type)
+                })) {
             Some(sections.typed.lookup(dep, files)?)
         } else {
             dep_type
@@ -939,6 +923,28 @@ pub fn plan_prepared(
                 .unwrap_or_else(|| sections.typed.promoted(dep))
         {
             continue;
+        }
+        if needs_age {
+            // Age rules can label a group but cannot enable a dependency.
+            // Skip lock inspection for ignored and fully disabled declarations.
+            if !policies.iter().any(|policy| policy.enabled) {
+                continue;
+            }
+            let elapsed = current_ages.elapsed(dep, &lookup, time, releases, files)?;
+            let count = applicable.len();
+            applicable.retain(|rule| {
+                rule.match_current_age
+                    .as_ref()
+                    .is_none_or(|age| elapsed.is_some_and(|seconds| age.matches(seconds)))
+            });
+            if count != applicable.len() {
+                let dep_name = if needs_alias || named_declaration {
+                    sections.dep_name(dep)
+                } else {
+                    &dep.name
+                };
+                policies = cfg.update_policies(dep, dep_name, installed, &applicable);
+            }
         }
         for policy in &mut policies {
             if policy.enabled

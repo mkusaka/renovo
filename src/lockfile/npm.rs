@@ -86,12 +86,23 @@ fn parent(path: &str) -> &str {
 // resolve beside the requesting package or above it, never from its child.
 fn resolve(
     records: &[(&str, Version)],
+    nested_names: &[&str],
     path: &str,
     name: &str,
     peer: bool,
     key: &mut String,
 ) -> Option<usize> {
-    let mut dir = if peer { parent(path) } else { path };
+    // A name with no nested installation cannot be shadowed. Otherwise
+    // retain nearest-ancestor resolution, even for incompatible versions.
+    let mut dir =
+        if path.is_empty() || nested_names.is_empty() || nested_names.binary_search(&name).is_err()
+        {
+            ""
+        } else if peer {
+            parent(path)
+        } else {
+            path
+        };
     loop {
         key.clear();
         key.push_str(dir);
@@ -165,7 +176,7 @@ fn graph(manifest: &Value, lock: &Value, audit: bool) -> Option<Value> {
         return None;
     }
     let mut versions = Vec::with_capacity(packages.len() - 1);
-    let mut nested = 0;
+    let mut nested_names = Vec::new();
     let mut scripts = 0;
     for (path, node) in packages {
         if path.is_empty() {
@@ -181,7 +192,7 @@ fn graph(manifest: &Value, lock: &Value, audit: bool) -> Option<Value> {
             {
                 return None;
             }
-            nested += 1;
+            nested_names.push(name);
         }
         let version = node["version"].as_str()?;
         let resolved = node["resolved"].as_str()?;
@@ -214,6 +225,9 @@ fn graph(manifest: &Value, lock: &Value, audit: bool) -> Option<Value> {
     // One index serves lookup and visitation. Sort even with an insertion-
     // ordered JSON backend. Strict parsing has already rejected duplicate keys.
     versions.sort_unstable_by_key(|entry| entry.0);
+    let nested = nested_names.len();
+    nested_names.sort_unstable();
+    nested_names.dedup();
     let mut visited = vec![false; versions.len()];
     let mut scratch = String::new();
     let mut queue = vec![""];
@@ -254,7 +268,8 @@ fn graph(manifest: &Value, lock: &Value, audit: bool) -> Option<Value> {
                     return None;
                 }
                 let spec = spec.as_str()?;
-                let Some(index) = resolve(&versions, path, name, peer, &mut scratch) else {
+                let Some(index) = resolve(&versions, &nested_names, path, name, peer, &mut scratch)
+                else {
                     if !audit
                         || !(section == "optionalDependencies"
                             || peer && node["peerDependenciesMeta"][name]["optional"] == true)

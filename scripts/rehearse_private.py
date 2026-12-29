@@ -99,6 +99,22 @@ def exercise():
             stale = grant.with_name(attempt)
             stale.write_bytes(encode(dict(json.loads(policy), issued_at=now-offset, expires_at=now+60-offset)))
             control.update(policy=str(stale), policy_sha256=sha256(stale.read_bytes()).hexdigest())
+        if attempt == "approved":
+            for index, args in enumerate((["--check-scopes"], [])):
+                inspection = grant.with_name(f"inspect-{index}")
+                inspection.write_bytes(encode(dict(json.loads(policy), schema=3, issued_at=now-index,
+                                                   expires_at=now+60-index)))
+                probe = dict(control, policy=str(inspection), policy_sha256=sha256(inspection.read_bytes()).hexdigest())
+                result = subprocess.run(["/renovo", "private-artifacts", *args], env={}, capture_output=True,
+                                        input=encode(probe)+b"\n"+body, timeout=15)
+                if index == 0:
+                    require(result.returncode == 0 and not result.stderr)
+                    require(json.loads(result.stdout) == dict(schema=1, offline=True, scopes_checked=2))
+                else:
+                    require(result.returncode == 1 and not result.stdout)
+                    require(result.stderr == b"renovo: private artifact batch failed\n")
+                require(not any(output.iterdir()) and not any(launches.iterdir()))
+                require(not any(ROOT.glob("lookup-*")) and not any(ROOT.glob("run-*")))
         data = body + (b" " if attempt == "mismatch" else b"")
         proc = subprocess.run(["/renovo", "private-artifacts", "--stats"], env={}, capture_output=True,
                               input=encode(control)+b"\n"+data, timeout=45)
