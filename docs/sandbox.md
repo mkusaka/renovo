@@ -171,22 +171,46 @@ Callers constructing standalone jobs can share a fresh
 `Cancellation::with_output_limit(bytes)` and inspect the remaining amount
 with `remaining_output_bytes()`. The default signal has no aggregate cap.
 These counters bound retained payload lengths. Each active output vector
-requests at most 25% extra space, capped at 1 MiB and the stream limit.
-The supervisor removes spare capacity before returning each completed
-buffer. Allocation failure stops the stream and cancels a charged batch.
-Control reads remain independent. Allocator rounding, transient reallocations,
-per-worker 16 KiB read buffers, parsing, I/O buffers and inputs still
-consume host memory. The limit does not measure RSS.
+rounds short reads up to a power of two, with growth limited to 512 KiB
+of spare capacity and the stream limit. This permits up to 8 MiB of spare
+capacity across sixteen active workers. The supervisor removes spare
+capacity before returning each completed buffer. Allocation failure stops
+the stream and cancels a charged batch. Control reads remain independent.
+Allocator rounding, transient reallocations, per-worker 16 KiB read buffers,
+parsing, I/O buffers and inputs still consume host memory.
+
+#### Output capacity measurements
 
 The deterministic `full_batch_compacts_every_output_without_returning_byte_credits`
 test streams seven outputs of 4 MiB plus one byte each and one of 4 MiB
-minus seven bytes, in 16 KiB reads. It sums capacities across completed
-outputs while dropping each in turn. A local Linux comparison with ordinary
-`Vec::extend_from_slice` measured 60 MiB of summed final capacity for 32 MiB
-of payload. Bounded growth and compaction returned 32 MiB. Capacity grew
-184 times before compaction versus 79 times with ordinary vector growth.
-This is an allocation tradeoff on a deliberately uneven workload. It
-does not establish a throughput or peak RSS improvement.
+minus seven bytes, in 16 KiB reads. It sums capacities while dropping
+each output in turn. A separate Linux microbenchmark kept all eight
+buffers alive until process exit. It used the same 32 MiB byte pattern,
+atomic length debits, a fixed 16 KiB source block and the reserve and
+compaction functions built with optimization level 3. It omitted sockets,
+Podman and parsing.
+
+Each policy ran in 31 fresh processes after one warm-up. Runs were
+interleaved in shuffled order on one CPU. Wall time includes process
+startup. CPU and peak RSS are child measurements from `wait4`. Time and
+RSS values are medians. Growth counts measure observable vector capacity
+increases. The two bounded variants also requested eight final shrinks.
+These are buffer allocation requests, not allocator-internal event counts.
+
+| Policy | Growths | Retained capacity | Wall ms | CPU ms | Peak RSS KiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ordinary vector growth | 79 | 60 MiB | 63.52 | 44.38 | 33,960 |
+| 25% growth with 1 MiB cap | 184 | 32 MiB | 69.11 | 45.00 | 33,956 |
+| Aligned growth with 512 KiB cap | 111 | 32 MiB | 79.13 | 39.04 | 33,960 |
+
+The aligned policy traded more growth operations than ordinary vectors
+for a predictable capacity limit. Its measured median wall time increased
+by about 25% in this sample. The host was under contention and 90th
+percentile wall times exceeded 210 ms for all three policies. A second
+run using 7,777-byte reads recorded 88, 208 and 119 growths respectively,
+with wall medians of 66.11, 58.68 and 68.15 ms. These measurements show
+no reliable throughput or RSS improvement. Unused capacity does not
+necessarily occupy resident pages.
 
 On a Linux host with rootless Podman, delegated cgroup v2 and the
 preloaded npm image from the artifact probe, set `RENOVO_NPM_IMAGE` to

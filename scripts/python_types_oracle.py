@@ -39,9 +39,9 @@ POLICY = dict(groupSingleUpdates=True, packageRules=[
         "dependencies", "dev-dependencies", "packages", "dev-packages", "extras"
     ], groupName="py {{depType}}"),
     dict(matchJsonata=[
-        "manager = 'pep621' and packageName = 'requests'",
-        "datasource = 'pypi' and packageName = 'httpx'",
-        'packageFile = "Pipfile" and packageName = "flask"'
+        "manager = 'pep621' and depType = 'project.dependencies' and packageName = 'requests'",
+        "datasource = 'pypi' and depName = 'httpx' and depType = 'dependencies'",
+        'packageFile = "Pipfile" and packageName = "flask" and depType = "packages"'
     ], groupName="runtime"),
     dict(matchJsonata=["manager = 'poetry' and packageName = 'requests'"], groupName="unreachable"),
 ])

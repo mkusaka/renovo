@@ -292,9 +292,13 @@ fn run_admitted(
     if group.updates.is_empty() {
         return Err(INVALID);
     }
-    let mut queue = Scheduler::new(req.capacity_mib);
+    let partitions = jobs(group).map_err(|_| INVALID)?;
+    if partitions.len() > 128 {
+        return Err(INVALID);
+    }
+    let mut queue = Scheduler::with_pending_capacity(req.capacity_mib, partitions.len());
     let mut queued_mib = 0;
-    for job in jobs(group).map_err(|_| INVALID)? {
+    for job in partitions {
         let policy = req.managers.get(&job.manager).ok_or(INVALID)?;
         let memory = NonZeroU64::new(policy.memory_mib.into()).ok_or(INVALID)?;
         // Check the whole batch before even the first worker can launch.
@@ -333,9 +337,6 @@ fn run_admitted(
             )
             .map_err(|_| INVALID)?;
         queued_mib += memory.get();
-        if queue.pending() > 128 {
-            return Err(INVALID);
-        }
     }
     let signal = Cancellation::with_output_limit(BATCH_OUTPUT_BYTES);
     // Run the optional group-level metadata check after structural and

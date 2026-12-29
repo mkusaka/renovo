@@ -672,3 +672,59 @@ pub fn move_candidate(base: &str, tree: &str, commit: &str, restore: bool) -> Re
     )?;
     Ok(())
 }
+
+/// Only fixed paths, resolved from one exact local commit. Never interpret
+/// a caller-provided revision as a Git expression.
+pub(crate) fn pin_head(expected: &str) -> Option<()> {
+    let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
+    (oid(index, &["rev-parse", "--verify", "HEAD"], b"").ok()? == expected).then_some(())
+}
+
+pub(crate) fn pin_inputs(expected: &str, lock: &str) -> Option<(String, String, String)> {
+    pin_head(expected)?;
+    let mut config = None;
+    check_tree(expected, |path, name, mode| {
+        if !matches!(mode, "100644" | "100755") {
+            return false;
+        }
+        if matches!(path, "renovate.json" | "renovate.json5") {
+            return config.replace(path.to_owned()).is_none();
+        }
+        let lower = name.to_ascii_lowercase();
+        if lower.starts_with(".renovaterc") || lower.starts_with("renovate.json") {
+            return false;
+        }
+        if matches!(
+            lower.as_str(),
+            "package.json"
+                | "package-lock.json"
+                | "npm-shrinkwrap.json"
+                | "yarn.lock"
+                | "pnpm-lock.yaml"
+                | "bun.lock"
+                | "bun.lockb"
+                | "pnpm-workspace.yaml"
+                | "pnpm-workspace.yml"
+        ) {
+            return path == "package.json" || path == lock;
+        }
+        true
+    })
+    .ok()?;
+    // Inspect the root listing only after bounding the complete tree.
+    match lock {
+        "pnpm-lock.yaml" => check_pnpm(expected).ok()?,
+        "yarn.lock" => check_yarn(expected).ok()?,
+        _ => return None,
+    }
+    let config = config?;
+    let (rev, mut files) = capture(&["package.json".into(), lock.into(), config.clone()]).ok()?;
+    if rev != expected {
+        return None;
+    }
+    Some((
+        files.remove("package.json")?,
+        files.remove(lock)?,
+        files.remove(&config)?,
+    ))
+}

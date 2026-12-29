@@ -168,16 +168,40 @@ impl Rule {
             .is_none_or(|set| dep_type.is_some_and(|name| set.matches(name)))
     }
 
-    fn targets(&self, dep: &Dependency, source: Option<&str>) -> bool {
-        self.named_targets(dep, source, &dep.name)
+    fn matches(
+        &self,
+        dep: &Dependency,
+        source: Option<&str>,
+        name: &str,
+        kind: Option<&str>,
+    ) -> bool {
+        self.accepts_type(kind)
+            && self.named_targets(dep, source, name)
+            && self
+                .match_jsonata
+                .as_ref()
+                .is_none_or(|e| e.evaluate(dep, name, kind) == jsonata::Outcome::Match)
+    }
+
+    fn needs_type(&self, dep: &Dependency, source: Option<&str>, name: &str) -> bool {
+        if (self.match_dep_types.is_none() && self.match_jsonata.is_none())
+            || !self.named_targets(dep, source, name)
+        {
+            return false;
+        }
+        match self
+            .match_jsonata
+            .as_ref()
+            .map(|e| e.evaluate(dep, name, None))
+        {
+            Some(jsonata::Outcome::Miss) => false,
+            Some(jsonata::Outcome::NeedType) => true,
+            _ => self.match_dep_types.is_some(),
+        }
     }
 
     fn named_targets(&self, dep: &Dependency, source: Option<&str>, dep_name: &str) -> bool {
         self.match_managers.matches(&dep.manager)
-            && self
-                .match_jsonata
-                .as_ref()
-                .is_none_or(|expr| expr.matches(dep))
             && self
                 .match_source_urls
                 .as_ref()
@@ -221,6 +245,10 @@ impl Config {
             || self.package_rules.iter().any(|rule| {
                 rule.match_dep_names.configured()
                     || rule
+                        .match_jsonata
+                        .as_ref()
+                        .is_some_and(jsonata::Expressions::uses_dep_name)
+                    || rule
                         .ignore_deps
                         .as_ref()
                         .is_some_and(|names| !names.is_empty())
@@ -239,7 +267,7 @@ impl Config {
             .rev()
             .find_map(|r| {
                 r.versioning
-                    .filter(|_| r.accepts_type(dep_type) && r.targets(dep, source))
+                    .filter(|_| r.matches(dep, source, &dep.name, dep_type))
             })
             .unwrap_or(self.versioning)
     }
@@ -254,7 +282,7 @@ impl Config {
         let rules = self
             .package_rules
             .iter()
-            .filter(|rule| rule.accepts_type(dep_type) && rule.targets(dep, source));
+            .filter(|rule| rule.matches(dep, source, &dep.name, dep_type));
         self.policy_for_rules(dep, &dep.name, kind, current, rules)
     }
 
@@ -767,9 +795,10 @@ pub fn plan_prepared(
             None
         };
         rule_index.select(&dep.name, &mut applicable);
-        let typed = applicable
-            .iter()
-            .any(|rule| rule.match_dep_types.is_some() && rule.targets(dep, source));
+        let typed = alias_type.is_none()
+            && applicable
+                .iter()
+                .any(|rule| rule.needs_type(dep, source, &dep.name));
         let dep_type = if alias_type.is_some() {
             alias_type
         } else if typed && crate::providers::declaration_index::supports(dep) {
@@ -789,7 +818,7 @@ pub fn plan_prepared(
         let (prefix, raw) = split_version(dep);
         // The local alias and declaration type are now known. Reuse these
         // matches across version selection and all three update kinds.
-        applicable.retain(|r| r.accepts_type(dep_type) && r.named_targets(dep, source, dep_name));
+        applicable.retain(|r| r.matches(dep, source, dep_name, dep_type));
         let mode = applicable
             .iter()
             .rev()

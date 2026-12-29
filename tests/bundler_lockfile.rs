@@ -133,3 +133,42 @@ fn rejects_invalid_authorizations() {
     input["trusted"] = json!([grant, grant]);
     assert!(check(&input).is_err());
 }
+
+#[test]
+fn locked_resolver_requires_bundler_layout_even_before_execution() {
+    use renovo::{
+        Group, Update,
+        lockfile::batch::{Release, resolver_inputs},
+        providers,
+    };
+    let input = request();
+    let file = input["file"].as_str().unwrap();
+    let manifest = input["original_manifest"].as_str().unwrap();
+    let lock = input["original_lock"].as_str().unwrap();
+    let dep = providers::extract(file, manifest).unwrap().remove(0);
+    let group = Group {
+        name: "weekly".into(),
+        updates: vec![Update {
+            dep,
+            next: "1.1.0".into(),
+        }],
+    };
+    let grant = Release::Bundler {
+        file: file.into(),
+        package: "demo".into(),
+        version: "1.1.0".into(),
+        checksum: "b".repeat(64),
+    };
+    let check = |previous: &str| {
+        let files = [
+            (file.to_owned(), manifest.to_owned()),
+            ("app/Gemfile.lock".into(), previous.to_owned()),
+        ]
+        .into();
+        resolver_inputs(&group, &files, std::slice::from_ref(&grant))
+    };
+    assert!(check(lock).is_ok());
+    assert!(check(&lock.replace("CHECKSUMS", "OTHER")).is_err());
+    assert!(check(&lock.replace("rubygems.org", "example.invalid")).is_err());
+    assert!(check("version = 4\n[[package]]\nname='demo'\n").is_err());
+}

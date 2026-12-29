@@ -45,6 +45,13 @@ EXCLUSIONS = [
     (dict(packageRules=[dict(matchPackageNames=["library"], ignoreDeps=["local"])]), True),
     (dict(packageRules=[dict(matchDepNames=["local"], ignoreDeps=["library"])]), False),
     (dict(packageRules=[dict(matchDepNames=["local"], ignoreDeps=["local"])]), True),
+    (dict(packageRules=[dict(matchJsonata=[
+        "depName = 'local' and packageName = 'library' and depType = 'dependencies'"
+    ], ignoreDeps=["local"])]), True),
+    (dict(packageRules=[dict(matchJsonata=[
+        "depName = 'library' and depType = 'dependencies'",
+        "depName = 'local' and depType = 'peerDependencies'"
+    ], ignoreDeps=["local"])]), False),
 ]
 
 PROBE = """
@@ -178,6 +185,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         compare(reference(args.root), args.binary.resolve(strict=True))
-        print(json.dumps(dict(revision=REVISION, typed=7, groups=4, edits=6, disabled=1, exclusions=12)))
+        print(json.dumps(dict(revision=REVISION, typed=7, groups=4, edits=6, disabled=1, exclusions=len(EXCLUSIONS) * len(ALIASES))))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         sys.exit("Cargo declaration type comparison failed")

@@ -747,3 +747,34 @@ fn approved_gitlink_updates_only_an_existing_entry() -> Result<()> {
     assert!(!dir.join("lib/widget").exists());
     Ok(())
 }
+
+#[test]
+fn resolver_preflight_precedes_even_runtime_policy_errors() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    let mut request = cargo_snapshot(dir)?;
+    let mut missing = request.clone();
+    missing["snapshot"]["files"]
+        .as_object_mut()
+        .ok_or("files")?
+        .remove("Cargo.lock");
+    let absent = resolve(dir, &missing)?;
+    assert!(!absent.status.success() && absent.stdout.is_empty());
+    assert!(String::from_utf8(absent.stderr)?.contains("missing base lock"));
+    let mut foreign = request.clone();
+    foreign["trusted"][0]["manager"] = "bundler".into();
+    let denied = resolve(dir, &foreign)?;
+    assert!(!denied.status.success() && denied.stdout.is_empty());
+    assert!(String::from_utf8(denied.stderr)?.contains("invalid locked resolver input"));
+    let wrong = r#"{"lockfileVersion":3,"packages":{"":{}}}"#;
+    fs::write(dir.join("Cargo.lock"), wrong)?;
+    git(dir, &["commit", "-qam", "wrong lock type"])?;
+    request["snapshot"]["revision"] = git(dir, &["rev-parse", "HEAD"])?.into();
+    request["snapshot"]["files"]["Cargo.lock"] = wrong.into();
+    let refs = git(dir, &["show-ref"])?;
+    let denied = resolve(dir, &request)?;
+    assert!(!denied.status.success() && denied.stdout.is_empty());
+    assert!(String::from_utf8(denied.stderr)?.contains("invalid locked resolver input"));
+    assert_eq!(git(dir, &["show-ref"])?, refs);
+    Ok(())
+}

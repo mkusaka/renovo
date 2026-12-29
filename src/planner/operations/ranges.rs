@@ -72,9 +72,14 @@ fn capture(root: &Map<String, Value>) -> Option<Vec<bool>> {
             let rule = rule.as_object()?;
             if rule.contains_key("extends")
                 || (rule.contains_key("rangeStrategy")
-                    && ["matchCurrentVersion", "matchSourceUrls", "matchCategories"]
-                        .iter()
-                        .any(|key| rule.contains_key(*key)))
+                    && [
+                        "matchCurrentVersion",
+                        "matchJsonata",
+                        "matchSourceUrls",
+                        "matchCategories",
+                    ]
+                    .iter()
+                    .any(|key| rule.contains_key(*key)))
             {
                 return None;
             }
@@ -109,8 +114,7 @@ fn decision(
     };
     for (rule, widen) in cfg.package_rules[first..].iter().zip(explicit) {
         if let Some(strategy) = rule.range_strategy
-            && rule.accepts_type(Some(dep_type))
-            && rule.named_targets(dep, None, name)
+            && rule.matches(dep, None, name, Some(dep_type))
         {
             configured = if *widen {
                 Strategy::Widen

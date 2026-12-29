@@ -170,6 +170,10 @@ pub(super) fn consistency(
     project: Projection,
     selected: bool,
 ) -> Option<Consistency> {
+    check(envelope(input)?, project, selected)
+}
+
+fn check(candidate: Candidate, project: Projection, selected: bool) -> Option<Consistency> {
     let Candidate {
         schema,
         manifest,
@@ -177,7 +181,7 @@ pub(super) fn consistency(
         config,
         candidate_manifest,
         candidate_lock,
-    } = envelope(input)?;
+    } = candidate;
     if schema != 1 {
         return None;
     }
@@ -218,4 +222,59 @@ pub(super) fn consistency(
         repeat_pins: repeat.preview.pins,
         full_config_supported: false,
     })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HeadCandidate {
+    schema: u8,
+    candidate_manifest: String,
+    candidate_lock: String,
+}
+
+pub(super) fn committed(
+    input: impl Read,
+    project: Projection,
+    selected: bool,
+    base: &str,
+    filename: &str,
+) -> Option<Consistency> {
+    let HeadCandidate {
+        schema,
+        candidate_manifest,
+        candidate_lock,
+    } = envelope(input)?;
+    if schema != 1 {
+        return None;
+    }
+    let (manifest, lock, config) = crate::git::pin_inputs(base, filename)?;
+    let value = super::parse(&manifest).ok()?;
+    let root = value.as_object()?;
+    if [
+        "renovate",
+        "workspaces",
+        "catalog",
+        "catalogs",
+        "devEngines",
+    ]
+    .iter()
+    .any(|key| root.contains_key(*key))
+    {
+        return None;
+    }
+    drop(value);
+    let verified = check(
+        Candidate {
+            schema,
+            manifest,
+            lock,
+            config,
+            candidate_manifest,
+            candidate_lock,
+        },
+        project,
+        selected,
+    )?;
+    crate::git::pin_head(base)?;
+    Some(verified)
 }

@@ -132,6 +132,104 @@ pub fn paths(group: &Group) -> Result<Vec<String>, String> {
     Ok(files.into_iter().collect())
 }
 
+type Partitions<'a> = BTreeMap<String, (&'a str, &'a str, Vec<&'a Release>)>;
+
+fn partition<'a>(group: &'a Group, trusted: &'a [Release]) -> Result<Partitions<'a>, String> {
+    if group.updates.is_empty() || group.updates.len() != trusted.len() {
+        return Err("incomplete authorization coverage".into());
+    }
+    let mut grants = BTreeMap::new();
+    for release in trusted {
+        if grants.insert(release.key(), release).is_some() {
+            return Err("duplicate release authorization".into());
+        }
+    }
+    let mut partitions = Partitions::new();
+    for update in &group.updates {
+        let dep = &update.dep;
+        let next = if dep.manager == "cargo" && dep.current.starts_with('=') {
+            update.next.strip_prefix('=').unwrap_or(&update.next)
+        } else {
+            &update.next
+        };
+        let release = grants
+            .remove(&(
+                dep.manager.as_str(),
+                dep.file.as_str(),
+                dep.name.as_str(),
+                next,
+            ))
+            .ok_or("missing matching release authorization")?;
+        let (_, _, records) = partitions
+            .entry(sibling(update)?)
+            .or_insert_with(|| (&dep.manager, &dep.file, Vec::new()));
+        if records.len() >= 256 {
+            return Err("too many upgrades for one lockfile".into());
+        }
+        records.push(release);
+    }
+    if !grants.is_empty() {
+        return Err("incomplete authorization coverage".into());
+    }
+    Ok(partitions)
+}
+
+fn prior_layout(manager: &str, lock: &str) -> bool {
+    match manager {
+        "npm" => super::parse(lock).is_ok_and(|doc| {
+            doc["lockfileVersion"].as_u64() == Some(3)
+                && doc["packages"][""].is_object()
+                && doc.get("dependencies").is_none()
+        }),
+        "cargo" => toml_edit::ImDocument::parse(lock).is_ok_and(|doc| {
+            doc.len() == 2
+                && doc.get("version").and_then(toml_edit::Item::as_integer) == Some(4)
+                && doc
+                    .get("package")
+                    .and_then(toml_edit::Item::as_array_of_tables)
+                    .is_some_and(|pkgs| !pkgs.is_empty())
+        }),
+        "bundler" => {
+            lock.starts_with("GEM\n  remote: https://rubygems.org/\n  specs:\n")
+                && lock.contains("\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n")
+                && lock.contains("\n\nCHECKSUMS\n")
+                && lock.contains("\n\nBUNDLED WITH\n   ")
+                && lock.ends_with('\n')
+        }
+        _ => false,
+    }
+}
+
+/// Check the exact locked resolver's captured inputs before worker dispatch.
+/// Publication still requires full semantic validation of each candidate.
+pub fn resolver_inputs(
+    group: &Group,
+    originals: &Files,
+    trusted: &[Release],
+) -> Result<(), String> {
+    const BAD: &str = "invalid locked resolver input";
+    if group.updates.iter().any(|u| {
+        !matches!(
+            (u.dep.manager.as_str(), u.dep.datasource.as_str()),
+            ("npm", "npm") | ("cargo", "crate") | ("bundler", "rubygems")
+        )
+    }) {
+        return Err(BAD.into());
+    }
+    for (path, (manager, file, _)) in partition(group, trusted)? {
+        let manifest = originals.get(file).ok_or(BAD)?;
+        let previous = originals.get(&path).ok_or(BAD)?;
+        if [manifest, previous]
+            .iter()
+            .any(|s| s.is_empty() || s.len() > 8 * 1024 * 1024 || s.contains('\0'))
+            || !prior_layout(manager, previous)
+        {
+            return Err(BAD.into());
+        }
+    }
+    Ok(())
+}
+
 /// Require complete candidate coverage and a one-to-one match with the
 /// supervisor's grants. The supervisor obtains snapshot and observed_revision
 /// together from the SCM, independently of candidate bytes.
@@ -154,37 +252,8 @@ pub fn validate<'a>(
     {
         return Err("incomplete or stale lockfile batch".into());
     }
-    let mut grants = BTreeMap::new();
-    for release in trusted {
-        if grants.insert(release.key(), release).is_some() {
-            return Err("duplicate release authorization".into());
-        }
-    }
-    let mut partitions = BTreeMap::<String, (&str, &str, Vec<Value>)>::new();
-    for update in &group.updates {
-        let dep = &update.dep;
-        let next = if dep.manager == "cargo" && dep.current.starts_with('=') {
-            update.next.strip_prefix('=').unwrap_or(&update.next)
-        } else {
-            &update.next
-        };
-        let release = grants
-            .remove(&(
-                dep.manager.as_str(),
-                dep.file.as_str(),
-                dep.name.as_str(),
-                next,
-            ))
-            .ok_or("missing matching release authorization")?;
-        let (_, _, records) = partitions
-            .entry(sibling(update)?)
-            .or_insert_with(|| (&dep.manager, &dep.file, Vec::new()));
-        if records.len() >= 256 {
-            return Err("too many upgrades for one lockfile".into());
-        }
-        records.push(release.record());
-    }
-    if partitions.len() != candidates.len() || !grants.is_empty() {
+    let partitions = partition(group, trusted)?;
+    if partitions.len() != candidates.len() {
         return Err("incomplete authorization coverage".into());
     }
     #[derive(Serialize)]
@@ -210,7 +279,7 @@ pub fn validate<'a>(
             original_manifest: manifest,
             original_lock: original,
             candidate_lock: candidate,
-            trusted: records,
+            trusted: records.into_iter().map(Release::record).collect(),
         })
         .map_err(|_| "invalid release batch")?;
         match manager {

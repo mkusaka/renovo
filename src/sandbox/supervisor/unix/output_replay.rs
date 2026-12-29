@@ -120,7 +120,7 @@ fn replay_size(signal: &Cancellation, size: usize, step: usize) -> (usize, usize
         .unwrap();
         growths += usize::from(incoming.capacity() != capacity);
         assert!(incoming.capacity() <= ARTIFACT);
-        assert!(incoming.capacity() - incoming.len() <= (incoming.len() / 4).min(MIB));
+        assert!(incoming.capacity() - incoming.len() <= incoming.len().min(MIB / 2));
     }
     let completed = finish_output(incoming);
     assert_eq!(completed.len(), size);
@@ -136,7 +136,7 @@ fn full_batch_compacts_every_output_without_returning_byte_credits() {
     for size in std::iter::repeat_n(4 * MIB + 1, 7).chain([4 * MIB - 7]) {
         let (capacity, growths) = replay_size(&signal, size, 16 * 1024);
         assert_eq!(capacity, size);
-        assert!(growths <= 32);
+        assert!(growths <= 16);
         retained += capacity;
         assert_eq!(signal.remaining_output_bytes(), Some(32 * MIB - retained));
     }
@@ -161,7 +161,7 @@ fn fragmented_reads_limit_growth_and_impossible_reservations_fail() {
     let signal = Cancellation::with_output_limit(ARTIFACT);
     let (capacity, growths) = replay_size(&signal, ARTIFACT, 7777);
     assert_eq!(capacity, ARTIFACT);
-    assert!(growths <= 40);
+    assert!(growths <= 24);
     assert!(!signal.is_cancelled());
     let mut empty = Vec::new();
     assert!(!super::reserve_chunk(&mut empty, usize::MAX, usize::MAX));

@@ -458,6 +458,28 @@ expected manifest variants. The lockfiles come from the native projection
 and are checked against upstream selector or importer observations. The
 replay verifies both variants and rejects a one-byte discrepancy in each.
 
+### Binding a consistency check to a local commit
+
+In the root of a trusted local Git repository, use
+`verify-yarn-dev-pins --head BASE_SHA` or
+`verify-pnpm-dev-pins --head BASE_SHA`, optionally followed by
+`--selected`. Supply only `schema: 1`, `candidate_manifest` and
+`candidate_lock` on stdin. Additional fields are rejected. The exact
+full commit ID must match HEAD at capture and after verification.
+
+This mode reads the committed `package.json`, lockfile and one root
+`renovate.json` or `renovate.json5`. It rejects conflicting or nested
+configuration files, embedded Renovate settings, workspaces, competing
+lockfiles, nested manifests, symlinks and submodules. The repository
+tree must fit the bounded Git inventory. The original files together
+must fit a separate 16 MiB snapshot. Dirty and staged edits do not
+affect the result. Tests check unchanged refs, object counts, index
+bytes and working files in synthetic local repositories.
+
+The operator still supplies the expected commit and must establish
+its trust independently. This is a point-in-time check. It does not
+lock a branch, attest to registry origin or authorize a later write.
+
 ### Intervening branch writer
 
 On the first update group of each nonempty public case the local replay

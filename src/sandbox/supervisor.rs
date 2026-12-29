@@ -118,16 +118,20 @@ mod unix {
     mod output;
     use output::claim;
 
-    // Keep at most 25% or 1 MiB spare per growing buffer. Tiny initial
-    // reads and final partial increments must also respect the stream limit.
+    // Round short reads to powers of two. Cap each growth step at
+    // 512 KiB of slack, or 8 MiB across sixteen active batch workers.
     fn reserve_chunk(incoming: &mut Vec<u8>, additional: usize, limit: usize) -> bool {
         let required = incoming.len() + additional; // Checked by append_chunk.
         let capacity = incoming.capacity();
         if required <= capacity {
             return true;
         }
-        let slack = (capacity / 4).min(1024 * 1024);
-        let requested = capacity.saturating_add(slack).max(required).min(limit);
+        let requested = required
+            .checked_next_power_of_two()
+            .unwrap_or(limit)
+            .min(capacity.saturating_add(512 * 1024))
+            .max(required)
+            .min(limit);
         incoming
             .try_reserve_exact(requested - incoming.len())
             .is_ok()

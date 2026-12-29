@@ -23,8 +23,8 @@ MUTATIONS = {
     "bypass_path_policy": ("!crate::git::valid_path(file)", "false"),
     "allow_wrong_manifest": ("file.rsplit('/').next() != Some(name)", "false"),
     "ignore_second_manifest": ("job.updates.iter().any(|u| u.dep.file != *file)", "false"),
-    "reject_last_job": ("queue.pending() > 128", "queue.pending() >= 128"),
-    "allow_extra_job": ("queue.pending() > 128", "queue.pending() > 129"),
+    "reject_last_job": ("partitions.len() > 128", "partitions.len() >= 128"),
+    "allow_extra_job": ("partitions.len() > 128", "partitions.len() > 129"),
     "undercharge_job": ("                memory,\n", "                NonZeroU64::MIN,\n"),
 }
 
@@ -45,7 +45,8 @@ def run():
         test_dir = work / "tests"
         modules = test_dir / "variants"
         modules.mkdir(parents=True)
-        driver = ["#![forbid(unsafe_code)]", "pub use renovo::{Group, budget, git, isolation, sandbox, workspace};"]
+        driver = ["#![forbid(unsafe_code)]", '#[path = "../src/budget.rs"] pub mod budget;',
+                  "pub use renovo::{Group, git, isolation, sandbox, workspace};"]
         for name, code in cases.items():
             (modules / f"{name}.rs").write_text(code + tests, encoding="utf-8")
             driver.append(f'#[path = "variants/{name}.rs"] #[allow(dead_code, unused_variables)] mod {name};')

@@ -146,3 +146,12 @@ pub fn preview_selected(input: impl Read) -> Result<PolicyPreview, &'static str>
 pub fn verify_candidate(input: impl Read, selected: bool) -> Result<Consistency, &'static str> {
     super::super::graph::consistency(input, project, selected).ok_or(BAD)
 }
+
+/// Read the original policy and files from the expected local Git HEAD.
+pub fn verify_committed(
+    input: impl Read,
+    base: &str,
+    selected: bool,
+) -> Result<Consistency, &'static str> {
+    super::super::graph::committed(input, project, selected, base, "yarn.lock").ok_or(BAD)
+}

@@ -308,3 +308,22 @@ fn supplied_candidates_must_reproduce_the_full_policy_and_graph()
     assert!(verify(&request, false).is_err());
     Ok(())
 }
+
+#[path = "support/pin_head.rs"]
+mod pin_head;
+
+#[test]
+fn committed_policy_rejects_ambiguous_or_stale_originals() -> Result<(), Box<dyn std::error::Error>>
+{
+    let config = "{extends:['config:best-practices'],packageRules:[{matchDepNames:['extra'],rangeStrategy:'bump'}]}";
+    let input = json!({"schema":1,"manifest":MANIFEST,"lock":graph(),"config":config});
+    let result = renovo::lockfile::pnpm::pins::preview_selected(input.to_string().as_bytes())?;
+    pin_head::check(
+        "verify-pnpm-dev-pins",
+        "pnpm-lock.yaml",
+        MANIFEST,
+        &graph(),
+        &result.preview.manifest,
+        &result.preview.lock,
+    )
+}

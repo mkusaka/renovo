@@ -187,3 +187,36 @@ fn rejects_otherwise_valid_batch_when_a_parent_owns_the_lock() {
         Err(reason) if reason == "shared or incomplete workspace locks are unsupported"
     ));
 }
+
+#[test]
+fn resolver_rejects_cross_manager_locks_and_misbound_grants_before_dispatch() {
+    use renovo::lockfile::batch::resolver_inputs;
+    let check = |f: &Fixture| resolver_inputs(&f.group, &f.snapshot, &f.trusted);
+    assert!(check(&fixture()).is_ok());
+    for (path, other) in [
+        ("Cargo.lock", "web/package-lock.json"),
+        ("web/package-lock.json", "Cargo.lock"),
+    ] {
+        let mut f = fixture();
+        f.snapshot.insert(path.into(), f.snapshot[other].clone());
+        assert!(check(&f).is_err());
+        f.snapshot.insert(path.into(), String::new());
+        assert!(check(&f).is_err());
+        f.snapshot.remove(path);
+        assert!(check(&f).is_err());
+    }
+    let mut f = fixture();
+    f.group.updates[0].dep.datasource = "rubygems".into();
+    assert!(check(&f).is_err());
+    for (field, value) in [
+        ("file", "sibling/Cargo.toml"),
+        ("manager", "bundler"),
+        ("version", "1.0.1"),
+    ] {
+        let mut f = fixture();
+        let mut grant = serde_json::to_value(&f.trusted[0]).unwrap();
+        grant[field] = value.into();
+        f.trusted[0] = serde_json::from_value(grant).unwrap();
+        assert!(check(&f).is_err());
+    }
+}

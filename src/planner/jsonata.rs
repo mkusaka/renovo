@@ -8,6 +8,8 @@ enum Field {
     Datasource,
     PackageName,
     PackageFile,
+    DepName,
+    DepType,
 }
 
 struct Term {
@@ -17,19 +19,57 @@ struct Term {
 
 pub(super) struct Expressions(Vec<Vec<Term>>);
 
+#[derive(PartialEq, Eq)]
+pub(super) enum Outcome {
+    Match,
+    NeedType,
+    Miss,
+}
+
 impl Expressions {
-    pub(super) fn matches(&self, dep: &Dependency) -> bool {
-        self.0.iter().any(|terms| {
-            terms.iter().all(|term| {
-                let actual = match term.field {
+    pub(super) fn uses_dep_name(&self) -> bool {
+        self.0
+            .iter()
+            .flatten()
+            .any(|term| term.field == Field::DepName)
+    }
+
+    // Defer only a clause whose other terms match. A complete alternative
+    // wins even if an earlier term would need an unavailable manifest role.
+    pub(super) fn evaluate(
+        &self,
+        dep: &Dependency,
+        dep_name: &str,
+        dep_type: Option<&str>,
+    ) -> Outcome {
+        let mut result = Outcome::Miss;
+        'alternatives: for terms in &self.0 {
+            let mut pending = false;
+            for term in terms {
+                let actual: &str = match term.field {
                     Field::Manager => &dep.manager,
                     Field::Datasource => &dep.datasource,
                     Field::PackageName => &dep.name,
                     Field::PackageFile => &dep.file,
+                    Field::DepName => dep_name,
+                    Field::DepType => match dep_type {
+                        Some(value) => value,
+                        None => {
+                            pending = true;
+                            continue;
+                        }
+                    },
                 };
-                actual.as_str() == term.literal.as_ref()
-            })
-        })
+                if actual != term.literal.as_ref() {
+                    continue 'alternatives;
+                }
+            }
+            if !pending {
+                return Outcome::Match;
+            }
+            result = Outcome::NeedType;
+        }
+        result
     }
 }
 
@@ -45,6 +85,8 @@ fn expression(text: &str) -> Option<Vec<Term>> {
             "datasource" => Field::Datasource,
             "packageName" => Field::PackageName,
             "packageFile" => Field::PackageFile,
+            "depName" => Field::DepName,
+            "depType" => Field::DepType,
             _ => return None,
         };
         if terms.iter().any(|term| term.field == field) {

@@ -41,6 +41,7 @@ pub(super) fn supports(rule: &Map<String, Value>) -> bool {
     !(rule.contains_key("minimumReleaseAge") || rule.contains_key("minimumReleaseAgeBuffer"))
         || ![
             "extends",
+            "matchJsonata",
             "matchSourceUrls",
             "matchCategories",
             "matchCurrentVersion",
@@ -209,8 +210,7 @@ impl Decision {
         }
         for rule in &cfg.package_rules {
             if (rule.minimum_release_age.is_none() && rule.minimum_release_age_buffer.is_none())
-                || !rule.accepts_type(self.dep_type)
-                || !rule.targets(dep, None)
+                || !rule.matches(dep, None, &dep.name, self.dep_type)
                 || rule
                     .match_update_types
                     .as_ref()

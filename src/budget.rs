@@ -32,10 +32,16 @@ impl Drop for Permit {
 
 impl<T> Scheduler<T> {
     pub fn new(capacity: NonZeroU64) -> Self {
+        Self::with_pending_capacity(capacity, 0)
+    }
+
+    /// Reserve the already validated batch size once. This is an allocation
+    /// hint only. It never changes the byte budget or FIFO admission policy.
+    pub(crate) fn with_pending_capacity(capacity: NonZeroU64, pending: usize) -> Self {
         Self {
             capacity: capacity.get(),
             available: Arc::new(AtomicU64::new(capacity.get())),
-            queue: VecDeque::new(),
+            queue: VecDeque::with_capacity(pending),
         }
     }
 

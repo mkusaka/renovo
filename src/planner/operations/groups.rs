@@ -70,6 +70,7 @@ fn capture(root: &Map<String, Value>) -> Option<Local> {
             // in the pinned probes. Nested rule presets are outside this lane.
             if [
                 "extends",
+                "matchJsonata",
                 "matchSourceUrls",
                 "matchCategories",
                 "matchCurrentVersion",
@@ -114,8 +115,7 @@ pub fn inspect(source: &str) -> Result<Report, String> {
             let mut automerge = local.root.auto.unwrap_or(false);
             let mut platform_automerge = local.root.platform.unwrap_or(true);
             for (rule, flags) in rules.iter().zip(&local.rules) {
-                if rule.accepts_type(dep_type)
-                    && rule.targets(&dep, None)
+                if rule.matches(&dep, None, &dep.name, dep_type)
                     && rule
                         .match_update_types
                         .as_ref()

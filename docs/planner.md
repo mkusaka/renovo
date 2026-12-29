@@ -267,14 +267,17 @@ checks fetch a remote preset.
 `matchJsonata` accepts a nonempty array of up to 32 expressions in
 `packageRules`. Expressions are alternatives. Inside an expression, join
 exact, case-sensitive string comparisons with ` and `. Each of `manager`,
-`datasource`, `packageName` and `packageFile` may appear once. The
-package name identifies the registry package even for local aliases.
+`datasource`, `packageName`, `packageFile`, `depName` and `depType`
+may appear once. For aliases, `depName` selects the local name while
+`packageName` selects the registry package. A required `depType` is
+derived from the manifest. An alternative that already matches without it
+does not require that extra lookup.
 
 ```json
 {
   "packageRules": [{
     "matchJsonata": [
-      "manager = 'pep621' and packageName = 'requests'",
+      "manager = 'pep621' and depType = 'project.dependencies' and packageName = 'requests'",
       "packageFile = 'Pipfile' and packageName = 'flask'"
     ],
     "groupName": "runtime"

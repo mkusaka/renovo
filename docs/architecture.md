@@ -37,7 +37,15 @@ command. Providing both sources is an error. The runtime policy, grant
 records, target repository and snapshot provenance must be trusted.
 
 This path checks the Git revision and original blobs before dispatching any
-resolver. Each tool runs in an independent offline container. It verifies the
+resolver. Every planned update must have one matching grant by manager,
+manifest path, package and target version. The prior sibling lock must be
+present, nonempty, within input limits and match the expected format
+(npm v3, Cargo v4 or RubyGems with the ruby platform and checksums).
+This early check detects mixed inputs. Candidate validation still checks
+the full supported graph and provenance fields after resolution.
+Standalone artifact generation can still create a lock from scratch.
+
+Each tool runs in an independent offline container. It verifies the
 returned batch before creating a local branch and repeats the original blob
 and revision checks at publication. Shared npm and Cargo workspace locks are
 rejected by both locked commands. See the [workspace limits](workspaces.md).
