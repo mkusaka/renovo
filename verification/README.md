@@ -26,7 +26,7 @@ capacity and one arbitrary 16-bit amount. It checks admission, rejection,
 the queue length, the debit on dispatch and the refund on drop. Its unwind
 bound is two.
 
-The two decomposed harnesses also use unwind 2. Each assumes two nonzero
+The two decomposed harnesses remain unverified. Both use unwind 2. Each assumes two nonzero
 16-bit requests with an arbitrary 64-bit capacity. The
 `accepted_pair_restoration` case requires that both reservations fit at
 once, then checks both possible release orders. The `pending_cancellation`
@@ -69,6 +69,13 @@ the two-permit target. The checked-in two-permit harness retains unwind 8.
 Run it on a higher-memory runner with time and resource monitoring. Only
 record a successful result if the exact harness completed with all required
 checks.
+
+The first decomposed runs used the default solver and a 3,250,000 KiB
+virtual memory limit. CBMC exhausted the allowance on
+`accepted_pair_restoration`. For `pending_cancellation`, Kani printed a
+partial 0-of-912 check summary followed by an overall failure. The explicit
+failure is authoritative. Retrying `pending_cancellation` with MiniSat and
+3,650,000 KiB reached propositional reduction and exhausted memory again.
 
 ## Concrete proof-harness replay
 

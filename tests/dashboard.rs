@@ -171,3 +171,149 @@ fn bounded_rendering_encodes_markdown_without_display_collisions() -> Result<(),
     assert!(render(&base, &[oversized]).is_err());
     Ok(())
 }
+
+#[cfg(target_os = "linux")]
+mod persistent {
+    use super::*;
+    use renovo::reconcile::dashboard::store::{Error, Store};
+    use std::{
+        fs,
+        os::unix::fs::{PermissionsExt, symlink},
+        sync::Barrier,
+    };
+
+    fn private() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        dir
+    }
+
+    #[test]
+    fn consume_once_then_recover_and_acknowledge() -> Result<(), Error> {
+        let dir = private();
+        let store = Store::open(dir.path(), 10, 7)?;
+        let base = "c".repeat(40);
+        let dashboard = render(&base, &[entry("tools")]).unwrap();
+        let before = dashboard.body();
+        let after = before.replace("- [ ]", "- [x]");
+        let actors = BTreeSet::from([42]);
+        let scope = issue(&base, &actors);
+        let event = edit(before, &after);
+        assert!(store.checkpoint().is_err());
+        store.initialize("rev-55", &dashboard)?;
+        assert_eq!(store.initialize("rev-55", &dashboard), Err(Error::Conflict));
+        let approvals = store.consume(&dashboard, &scope, &event)?;
+        assert_eq!(
+            store.consume(&dashboard, &scope, &event),
+            Err(Error::Conflict)
+        );
+        let reopened = Store::open(dir.path(), 10, 7)?;
+        let checkpoint = reopened.checkpoint()?;
+        assert_eq!(
+            checkpoint.pending_previous_revision.as_deref(),
+            Some("rev-55")
+        );
+        assert_eq!(checkpoint.revision, "rev-56");
+        assert_eq!(reopened.recover(&dashboard, &scope, &after)?, approvals);
+        assert!(reopened.recover(&dashboard, &scope, before).is_err());
+        assert!(
+            reopened
+                .recover(&dashboard, &issue(&base, &BTreeSet::new()), &after)
+                .is_err()
+        );
+        assert_eq!(
+            reopened.advance("rev-55", "rev-57", &dashboard),
+            Err(Error::Conflict)
+        );
+        reopened.advance("rev-56", "rev-57", &dashboard)?;
+        assert!(reopened.recover(&dashboard, &scope, &after).is_err());
+        assert!(store.consume(&dashboard, &scope, &event).is_err());
+        assert!(store.advance("rev-57", "rev-55", &dashboard).is_err());
+        assert_eq!(store.checkpoint()?.revision, "rev-57");
+        Ok(())
+    }
+
+    #[test]
+    fn two_independent_consumers_have_one_winner() -> Result<(), Error> {
+        let dir = private();
+        let base = "c".repeat(40);
+        let dashboard = render(&base, &[entry("tools")]).unwrap();
+        let after = dashboard.body().replace("- [ ]", "- [x]");
+        let actors = BTreeSet::from([42]);
+        let gate = Barrier::new(2);
+        Store::open(dir.path(), 10, 7)?.initialize("rev-55", &dashboard)?;
+        let consume = || {
+            let store = Store::open(dir.path(), 10, 7).unwrap();
+            gate.wait();
+            store.consume(
+                &dashboard,
+                &issue(&base, &actors),
+                &edit(dashboard.body(), &after),
+            )
+        };
+        let results = std::thread::scope(|s| {
+            let first = s.spawn(consume);
+            let second = s.spawn(consume);
+            [first.join().unwrap(), second.join().unwrap()]
+        });
+        assert_eq!(results.iter().filter(|v| v.is_ok()).count(), 1);
+        assert_eq!(
+            results
+                .iter()
+                .filter(|v| matches!(v, Err(Error::Conflict)))
+                .count(),
+            1
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn invalid_edit_or_unrelated_dashboard_cannot_consume_revision() -> Result<(), Error> {
+        let dir = private();
+        let base = "c".repeat(40);
+        let dashboard = render(&base, &[entry("tools")]).unwrap();
+        let other = render(&base, &[entry("other")]).unwrap();
+        let store = Store::open(dir.path(), 10, 7)?;
+        store.initialize("rev-55", &dashboard)?;
+        let actors = BTreeSet::from([42]);
+        for (d, actor) in [(&dashboard, 77), (&other, 42)] {
+            let after = d.body().replace("- [ ]", "- [x]");
+            let event = VerifiedEdit {
+                actor_id: actor,
+                ..edit(d.body(), &after)
+            };
+            assert!(store.consume(d, &issue(&base, &actors), &event).is_err());
+        }
+        assert!(Store::open(dir.path(), 11, 7)?.checkpoint().is_err());
+        assert!(Store::open(dir.path(), 10, 8)?.checkpoint().is_err());
+        assert_eq!(store.checkpoint()?.revision, "rev-55");
+        Ok(())
+    }
+
+    #[test]
+    fn permissions_links_and_corruption_fail_closed() -> Result<(), Error> {
+        let dir = private();
+        let store = Store::open(dir.path(), 10, 7)?;
+        let dashboard = render(&"c".repeat(40), &[entry("tools")]).unwrap();
+        store.initialize("rev-55", &dashboard)?;
+        let file = dir.path().join("dashboard-v1.json");
+        assert_eq!(fs::metadata(&file)?.permissions().mode() & 0o777, 0o600);
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o644))?;
+        assert_eq!(store.checkpoint(), Err(Error::InvalidState));
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o600))?;
+        let link = dir.path().join("other");
+        fs::hard_link(&file, &link)?;
+        assert!(store.checkpoint().is_err());
+        fs::remove_file(&file)?;
+        symlink(&link, &file)?;
+        assert!(store.checkpoint().is_err());
+        fs::remove_file(&file)?;
+        fs::rename(link, &file)?;
+        fs::write(&file, b"{")?;
+        assert!(store.checkpoint().is_err());
+        assert!(store.initialize("rev-55", &dashboard).is_err());
+        fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o755))?;
+        assert!(Store::open(dir.path(), 10, 7).is_err());
+        Ok(())
+    }
+}

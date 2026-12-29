@@ -1,0 +1,8 @@
+{
+  "manager": "npm",
+  "file": "web/package.json",
+  "package": "picocolors",
+  "version": "1.1.1",
+  "integrity": "sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==",
+  "resolved": "https://registry.npmjs.org/picocolors/-/picocolors-1.1.1.tgz"
+}

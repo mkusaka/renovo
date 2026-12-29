@@ -19,15 +19,22 @@ fn tag(raw: &str) -> bool {
     Version::parse(raw.strip_prefix('v').unwrap_or(raw)).is_ok()
 }
 
-/// Validate the array first, then align each literal token to its entry.
-/// Only top-level extends or dependencies are considered.
-pub(super) fn json(file: &str, content: &str, presets: bool) -> Result<Vec<Hit>, String> {
-    let (field, manager) = if presets {
-        ("extends", "renovate-config")
-    } else {
-        ("dependencies", "jsonnet-bundler")
+/// Validate the full JSON object before pairing literal source spans.
+pub(super) fn json(file: &str, content: &str, manager: &str) -> Result<Vec<Hit>, String> {
+    let field = match manager {
+        "renovate-config" => "extends",
+        "devbox" => "packages",
+        "osgi" => "bundles",
+        _ => "dependencies",
     };
     let data: Value = serde_json::from_str(content).map_err(|_| "invalid source JSON")?;
+    if manager == "osgi"
+        && data
+            .get("feature-resource-version")
+            .is_some_and(|value| value.as_str() != Some("1.0"))
+    {
+        return Ok(Vec::new());
+    }
     let Some(items) = data.get(field).and_then(Value::as_array) else {
         return Ok(Vec::new());
     };
@@ -61,7 +68,58 @@ pub(super) fn json(file: &str, content: &str, presets: bool) -> Result<Vec<Hit>,
                 }
                 found |= active;
             }
-            _ if active && depth == 2 && presets && raw.starts_with('"') => {
+            _ if active
+                && manager == "osgi"
+                && ((depth == 2 && raw.starts_with('"'))
+                    || (depth == 3 && key && raw == r#""id""#)) =>
+            {
+                let coordinate = if depth == 3 {
+                    if version_seen {
+                        return Err("duplicate bundle identity".into());
+                    }
+                    version_seen = true;
+                    tokens.next();
+                    let Some(value) = tokens.peek() else {
+                        continue;
+                    };
+                    *value
+                } else {
+                    token
+                };
+                if let Some(caps) = MAVEN.captures(coordinate.as_str())
+                    && let Some(pin) = caps.get(2)
+                    && Version::parse(pin.as_str()).is_ok()
+                {
+                    let base = coordinate.start();
+                    hits.push(hit(
+                        file,
+                        content,
+                        ("osgi", "maven"),
+                        &caps[1],
+                        base + pin.start()..base + pin.end(),
+                    ));
+                }
+            }
+            _ if active && depth == 2 && manager == "devbox" && raw.starts_with('"') => {
+                let text = &raw[1..raw.len() - 1];
+                if let Some((name, version)) = text.rsplit_once('@')
+                    && !name.is_empty()
+                    && name
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+                    && Version::parse(version).is_ok()
+                {
+                    let end = token.end() - 1;
+                    hits.push(hit(
+                        file,
+                        content,
+                        ("devbox", "devbox"),
+                        name,
+                        end - version.len()..end,
+                    ));
+                }
+            }
+            _ if active && depth == 2 && manager == "renovate-config" && raw.starts_with('"') => {
                 let value = &raw[1..raw.len() - 1];
                 if let Some((name, version)) = value
                     .strip_prefix("github>")
@@ -79,7 +137,12 @@ pub(super) fn json(file: &str, content: &str, presets: bool) -> Result<Vec<Hit>,
                     ));
                 }
             }
-            _ if active && !presets && depth == 3 && key && raw == r#""version""# => {
+            _ if active
+                && manager == "jsonnet-bundler"
+                && depth == 3
+                && key
+                && raw == r#""version""# =>
+            {
                 if version_seen {
                     return Err("duplicate dependency version".into());
                 }
@@ -328,30 +391,38 @@ static BITRISE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^- ([a-zA-Z0-9_-]+)@([0-9][0-9A-Za-z.+-]*):$").expect("Bitrise step")
 });
 
-pub(super) fn workflow(file: &str, content: &str, orbs: bool) -> Vec<Hit> {
+static APM: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^- ([A-Za-z0-9_-]+/[A-Za-z0-9_.-]+)#(v?[0-9][0-9A-Za-z.+-]*)$")
+        .expect("APM GitHub reference")
+});
+pub(super) fn workflow(file: &str, content: &str, manager: &str) -> Vec<Hit> {
     let mut paths = Vec::<(usize, &str)>::new();
     let mut hits = Vec::new();
     let mut offset = 0;
     for line in content.split_inclusive('\n') {
         let raw = line
-            .split_once('#')
+            .split_once(" #")
             .map_or(line, |(code, _)| code)
             .trim_end();
         let code = raw.trim_start();
         let indent = raw.len() - code.len();
         let base = offset + indent;
         offset += line.len();
-        if code.is_empty() {
+        if code.is_empty() || code.starts_with('#') {
             continue;
         }
         while paths.last().is_some_and(|&(depth, key)| {
-            depth > indent || depth == indent && !(key == "steps" && code.starts_with("- "))
+            depth > indent
+                || depth == indent && !(matches!(key, "steps" | "apm") && code.starts_with("- "))
         }) {
             paths.pop();
         }
-        let route = match (orbs, paths.as_slice()) {
-            (true, [(0, "orbs")]) => Some((&*ORB, ("circleci", "orb"))),
-            (false, [(0, "workflows"), (_, _), (_, "steps")]) => {
+        let route = match (manager, paths.as_slice()) {
+            ("apm", [(0, "dependencies" | "devDependencies"), (_, "apm")]) => {
+                Some((&*APM, ("apm", "github-tags")))
+            }
+            ("circleci", [(0, "orbs")]) => Some((&*ORB, ("circleci", "orb"))),
+            ("bitrise", [(0, "workflows"), (_, _), (_, "steps")]) => {
                 Some((&*BITRISE, ("bitrise", "bitrise")))
             }
             _ => None,
@@ -359,7 +430,7 @@ pub(super) fn workflow(file: &str, content: &str, orbs: bool) -> Vec<Hit> {
         if let Some((pattern, provider)) = route
             && let Some(caps) = pattern.captures(code)
             && let Some(pin) = caps.get(2)
-            && Version::parse(pin.as_str()).is_ok()
+            && tag(pin.as_str())
         {
             hits.push(hit(
                 file,

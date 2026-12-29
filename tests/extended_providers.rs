@@ -1176,3 +1176,79 @@ fn deployment_entries_preserve_boundaries_and_lock_metadata() -> Result<(), Stri
     assert!(extract("vendir.yml","kind: Config\ndirectories:\n- path: lib\n  contents:\n  - path: app\n    image:\n      url: org/app:1.2.3\n")?.is_empty());
     Ok(())
 }
+
+#[test]
+fn qualified_package_references_are_scoped() -> Result<(), String> {
+    roundtrip(
+        "devbox.json",
+        r#"{"packages":["widget@1.2.3","other@latest","github:org/widget"]}"#,
+        "devbox",
+        "devbox:widget",
+    )?;
+    roundtrip(
+        "apm.yml",
+        "devDependencies:\n  apm:\n    - org/tool#v1.2.3 # pin\n    - org/widget#main\n",
+        "apm",
+        "github-tags:org/tool",
+    )?;
+    roundtrip(
+        ".vela.yml",
+        "stages:\n  ci:\n    steps:\n      - name: Build\n        image: org/app:1.2.3\n",
+        "velaci",
+        "docker:org/app",
+    )?;
+    assert!(
+        extract(
+            "package.js",
+            "Npm.depends({\n 'foo': '1.2.3',\n ...other\n});\n"
+        )?
+        .is_empty()
+    );
+    assert!(extract("pkg.yml","apiVersion: packages.glasskube.dev/v1alpha1\nkind: Other\nspec:\n  packageInfo:\n    name: widget\n    version: v1.2.3\n")?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn exact_bundle_catalog_and_component_guards() -> Result<(), String> {
+    roundtrip(
+        "src/main/features/demo.json",
+        r#"{"bundles":["org:widget:1.2.3",{"id":"org:other:latest"}]}"#,
+        "osgi",
+        "maven:org:widget",
+    )?;
+    assert!(
+        extract(
+            "src/main/features/demo.json",
+            r#"{"feature-resource-version":"2.0","bundles":["org:widget:1.2.3"]}"#
+        )?
+        .is_empty()
+    );
+    let mixed = extract(
+        "package.json",
+        r#"{"catalog":{"widget":"^1.2.3"},"dependencies":{"other":"1.2.3","widget":"catalog:"}}"#,
+    )?;
+    assert_eq!(
+        mixed.iter().map(|d| d.manager.as_str()).collect::<Vec<_>>(),
+        ["bun", "npm"]
+    );
+    let body = "receivers:\n  - gomod: example.org/tool v1.2.3\n";
+    let dep = extract("builder.yml", body)?
+        .pop()
+        .ok_or("missing collector component")?;
+    assert!(
+        edit(
+            body,
+            &Update {
+                dep: dep.clone(),
+                next: "v2.0.0".into()
+            }
+        )
+        .is_err()
+    );
+    let releases = std::collections::BTreeMap::from([(
+        "go:example.org/tool".to_owned(),
+        vec!["v2.0.0".into()],
+    )]);
+    assert!(renovo::planner::plan("{}", &[dep], &releases)?.is_empty());
+    Ok(())
+}

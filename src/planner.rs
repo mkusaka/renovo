@@ -374,7 +374,9 @@ pub fn plan_at(
                 continue;
             };
             if !next.cmp_precedence(current).is_gt()
-                || (dep.manager == "gomod" && next.major != current.major && next.major >= 2)
+                || (matches!(dep.manager.as_str(), "gomod" | "ocb")
+                    && next.major != current.major
+                    && next.major >= 2)
             {
                 continue;
             }

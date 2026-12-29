@@ -15,14 +15,14 @@ See [provider contracts](providers.md) for the accepted formats and exclusions.
 
 | Kind | Upstream | Fixture IDs | Shared names | Upstream only | Fixture only |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Manager | 124 | 114 | 108 | 16 | 6 |
+| Manager | 124 | 123 | 117 | 7 | 6 |
 | Datasource | 86 | 88 | 86 | 0 | 2 |
 
 ## Manager names
 
 ### Upstream only
 
-`apm`, `batect-wrapper`, `bun`, `copier`, `custom.jsonata`, `custom.regex`, `devbox`, `git-submodules`, `glasskube`, `hermit`, `homebrew`, `meteor`, `ocb`, `osgi`, `sveltos`, `velaci`
+`batect-wrapper`, `copier`, `custom.jsonata`, `custom.regex`, `git-submodules`, `hermit`, `homebrew`
 
 ### Fixture only
 
@@ -30,7 +30,7 @@ See [provider contracts](providers.md) for the accepted formats and exclusions.
 
 ### In both inventories
 
-`ansible`, `ansible-galaxy`, `ant`, `argocd`, `asdf`, `azure-pipelines`, `batect`, `bazel`, `bazel-module`, `bazelisk`, `bicep`, `bitbucket-pipelines`, `bitrise`, `buildkite`, `buildpacks`, `bun-version`, `bundler`, `cake`, `cargo`, `cdnurl`, `circleci`, `cloudbuild`, `cocoapods`, `composer`, `conan`, `cpanfile`, `crossplane`, `crow`, `deno`, `deps-edn`, `devcontainer`, `docker-compose`, `dockerfile`, `droneci`, `elm`, `fleet`, `flux`, `fvm`, `gemspec`, `github-actions`, `gitlabci`, `gitlabci-include`, `gleam`, `gomod`, `gradle`, `gradle-wrapper`, `haskell-cabal`, `helm-requirements`, `helm-values`, `helmfile`, `helmsman`, `helmv3`, `homeassistant-manifest`, `html`, `jenkins`, `jsonnet-bundler`, `julia`, `kotlin-script`, `kubernetes`, `kustomize`, `leiningen`, `maven`, `maven-wrapper`, `mint`, `mise`, `mix`, `nix`, `nodenv`, `npm`, `nuget`, `nvm`, `paket`, `pep621`, `pep723`, `pip-compile`, `pip_requirements`, `pip_setup`, `pipenv`, `pixi`, `poetry`, `pre-commit`, `proto`, `pub`, `puppet`, `pyenv`, `quadlet`, `rebar`, `renovate-config`, `ruby-version`, `runtime-version`, `rust-toolchain`, `sbt`, `scalafmt`, `setup-cfg`, `smithy`, `swift`, `tekton`, `terraform`, `terraform-version`, `terragrunt`, `terragrunt-version`, `tflint-plugin`, `travis`, `typst`, `unity3d`, `vendir`, `woodpecker`, `xcodegen`
+`ansible`, `ansible-galaxy`, `ant`, `apm`, `argocd`, `asdf`, `azure-pipelines`, `batect`, `bazel`, `bazel-module`, `bazelisk`, `bicep`, `bitbucket-pipelines`, `bitrise`, `buildkite`, `buildpacks`, `bun`, `bun-version`, `bundler`, `cake`, `cargo`, `cdnurl`, `circleci`, `cloudbuild`, `cocoapods`, `composer`, `conan`, `cpanfile`, `crossplane`, `crow`, `deno`, `deps-edn`, `devbox`, `devcontainer`, `docker-compose`, `dockerfile`, `droneci`, `elm`, `fleet`, `flux`, `fvm`, `gemspec`, `github-actions`, `gitlabci`, `gitlabci-include`, `glasskube`, `gleam`, `gomod`, `gradle`, `gradle-wrapper`, `haskell-cabal`, `helm-requirements`, `helm-values`, `helmfile`, `helmsman`, `helmv3`, `homeassistant-manifest`, `html`, `jenkins`, `jsonnet-bundler`, `julia`, `kotlin-script`, `kubernetes`, `kustomize`, `leiningen`, `maven`, `maven-wrapper`, `meteor`, `mint`, `mise`, `mix`, `nix`, `nodenv`, `npm`, `nuget`, `nvm`, `ocb`, `osgi`, `paket`, `pep621`, `pep723`, `pip-compile`, `pip_requirements`, `pip_setup`, `pipenv`, `pixi`, `poetry`, `pre-commit`, `proto`, `pub`, `puppet`, `pyenv`, `quadlet`, `rebar`, `renovate-config`, `ruby-version`, `runtime-version`, `rust-toolchain`, `sbt`, `scalafmt`, `setup-cfg`, `smithy`, `sveltos`, `swift`, `tekton`, `terraform`, `terraform-version`, `terragrunt`, `terragrunt-version`, `tflint-plugin`, `travis`, `typst`, `unity3d`, `velaci`, `vendir`, `woodpecker`, `xcodegen`
 
 ## Datasource names
 

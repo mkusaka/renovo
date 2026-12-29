@@ -1,0 +1,287 @@
+//! Single-host Linux approval inbox. Directory locking keeps the lock inode
+//! stable across atomic replacements of the state file. The trusted supervisor
+//! must control the directory and all ancestors for the store's lifetime.
+use super::{Approval, Dashboard, MAX_BODY, TrustedIssue, VerifiedEdit, issue_revision, revision};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::BTreeSet,
+    fs::{self, File},
+    io::{self, Read, Write},
+    os::unix::fs::MetadataExt,
+    path::{Path, PathBuf},
+};
+use tempfile::NamedTempFile;
+
+const FILE: &str = "dashboard-v1.json";
+const LIMIT: u64 = 4 * 1024 * 1024;
+const MAX_REVISIONS: usize = 4096;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Error {
+    Storage,
+    InvalidState,
+    Conflict,
+    Rejected,
+    Full,
+}
+
+impl From<io::Error> for Error {
+    fn from(_: io::Error) -> Self {
+        Self::Storage
+    }
+}
+
+/// Each directory must belong to one platform installation and base branch.
+pub struct Store {
+    directory: PathBuf,
+    owner: u32,
+    repository_id: u64,
+    issue_number: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Pending {
+    previous: String,
+    actor_id: u64,
+    after: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct State {
+    schema: u8,
+    repository_id: u64,
+    issue_number: u64,
+    base: String,
+    canonical: String,
+    current: String,
+    seen: BTreeSet<String>,
+    pending: Option<Pending>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Checkpoint {
+    pub base: String,
+    pub revision: String,
+    pub pending_previous_revision: Option<String>,
+}
+
+impl State {
+    fn next(&mut self, expected: &str, next: &str) -> Result<(), Error> {
+        if expected != self.current || !issue_revision(next) || self.seen.contains(next) {
+            return Err(Error::Conflict);
+        }
+        if self.seen.len() >= MAX_REVISIONS {
+            return Err(Error::Full);
+        }
+        self.seen.insert(next.to_owned());
+        self.current = next.to_owned();
+        Ok(())
+    }
+}
+
+impl Store {
+    /// This operation never initializes a ledger or creates the directory.
+    pub fn open(directory: &Path, repository_id: u64, issue_number: u64) -> Result<Self, Error> {
+        if repository_id == 0
+            || issue_number == 0
+            || !directory.is_absolute()
+            || directory.canonicalize()? != directory
+        {
+            return Err(Error::InvalidState);
+        }
+        let owner = fs::metadata("/proc/self")?.uid();
+        let store = Self {
+            directory: directory.to_owned(),
+            owner,
+            repository_id,
+            issue_number,
+        };
+        store.lock()?;
+        Ok(store)
+    }
+
+    fn lock(&self) -> Result<File, Error> {
+        let meta = fs::symlink_metadata(&self.directory)?;
+        if !meta.is_dir() || meta.uid() != self.owner || meta.mode() & 0o7777 != 0o700 {
+            return Err(Error::InvalidState);
+        }
+        let directory = File::open(&self.directory)?;
+        directory.lock()?;
+        let actual = directory.metadata()?;
+        if actual.dev() != meta.dev() || actual.ino() != meta.ino() {
+            return Err(Error::InvalidState);
+        }
+        Ok(directory)
+    }
+
+    // Only read under a fresh directory lock. A missing or corrupt ledger
+    // never degrades into an empty approval history.
+    fn read(&self) -> Result<State, Error> {
+        let path = self.directory.join(FILE);
+        let meta = fs::symlink_metadata(&path)?;
+        if !meta.is_file()
+            || meta.uid() != self.owner
+            || meta.mode() & 0o7777 != 0o600
+            || meta.nlink() != 1
+            || meta.len() > LIMIT
+        {
+            return Err(Error::InvalidState);
+        }
+        let mut bytes = Vec::new();
+        File::open(path)?.take(LIMIT + 1).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > LIMIT {
+            return Err(Error::InvalidState);
+        }
+        let state: State = serde_json::from_slice(&bytes).map_err(|_| Error::InvalidState)?;
+        if state.schema != 1
+            || state.repository_id != self.repository_id
+            || state.issue_number != self.issue_number
+            || !revision(&state.base)
+            || state.canonical.len() > MAX_BODY
+            || state.canonical.is_empty()
+            || state.seen.len() > MAX_REVISIONS
+            || !state.seen.contains(&state.current)
+            || state.seen.iter().any(|r| !issue_revision(r))
+            || state.pending.as_ref().is_some_and(|p| {
+                p.actor_id == 0
+                    || p.previous == state.current
+                    || !state.seen.contains(&p.previous)
+                    || p.after.len() != state.canonical.len()
+            })
+        {
+            return Err(Error::InvalidState);
+        }
+        Ok(state)
+    }
+
+    fn commit(&self, lock: &File, state: &State) -> Result<(), Error> {
+        let bytes = serde_json::to_vec(state).map_err(|_| Error::InvalidState)?;
+        if bytes.len() as u64 > LIMIT {
+            return Err(Error::Full);
+        }
+        let mut temp = NamedTempFile::new_in(&self.directory)?;
+        temp.write_all(&bytes)?;
+        temp.as_file().sync_all()?;
+        temp.persist(self.directory.join(FILE))
+            .map_err(|_| Error::Storage)?;
+        // If this fails the replacement may already be visible. Re-open and
+        // inspect the checkpoint rather than guessing whether to retry.
+        lock.sync_all()?;
+        Ok(())
+    }
+
+    /// Record the initial bot-authored revision exactly once.
+    pub fn initialize(&self, posted: &str, dashboard: &Dashboard) -> Result<(), Error> {
+        let lock = self.lock()?;
+        match fs::symlink_metadata(self.directory.join(FILE)) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+            Err(e) => return Err(e.into()),
+            Ok(_) => return Err(Error::Conflict),
+        }
+        if !issue_revision(posted) {
+            return Err(Error::Rejected);
+        }
+        self.commit(
+            &lock,
+            &State {
+                schema: 1,
+                repository_id: self.repository_id,
+                issue_number: self.issue_number,
+                base: dashboard.base.clone(),
+                canonical: dashboard.body.clone(),
+                current: posted.into(),
+                seen: BTreeSet::from([posted.into()]),
+                pending: None,
+            },
+        )
+    }
+
+    pub fn checkpoint(&self) -> Result<Checkpoint, Error> {
+        let _lock = self.lock()?;
+        let state = self.read()?;
+        Ok(Checkpoint {
+            base: state.base,
+            revision: state.current,
+            pending_previous_revision: state.pending.map(|p| p.previous),
+        })
+    }
+
+    fn matches(&self, state: &State, dashboard: &Dashboard, issue: &TrustedIssue<'_>) -> bool {
+        self.repository_id == issue.repository_id
+            && self.issue_number == issue.issue_number
+            && state.base == dashboard.base
+            && state.canonical == dashboard.body
+    }
+
+    /// Commit the checked edit and its actor before returning approval records.
+    pub fn consume(
+        &self,
+        dashboard: &Dashboard,
+        issue: &TrustedIssue<'_>,
+        event: &VerifiedEdit<'_>,
+    ) -> Result<Vec<Approval>, Error> {
+        let lock = self.lock()?;
+        let mut state = self.read()?;
+        if state.pending.is_some() || !self.matches(&state, dashboard, issue) {
+            return Err(Error::Conflict);
+        }
+        let approvals = dashboard
+            .approvals(issue, event)
+            .map_err(|_| Error::Rejected)?;
+        state.next(event.previous_revision, event.revision)?;
+        state.pending = Some(Pending {
+            previous: event.previous_revision.into(),
+            actor_id: event.actor_id,
+            after: event.after.into(),
+        });
+        self.commit(&lock, &state)?;
+        Ok(approvals)
+    }
+
+    /// Re-derive the same pending batch after a restart. The caller must
+    /// re-fetch the latest body and authorization before replaying local work.
+    pub fn recover(
+        &self,
+        dashboard: &Dashboard,
+        issue: &TrustedIssue<'_>,
+        latest_body: &str,
+    ) -> Result<Vec<Approval>, Error> {
+        let _lock = self.lock()?;
+        let state = self.read()?;
+        let pending = state.pending.as_ref().ok_or(Error::Conflict)?;
+        if !self.matches(&state, dashboard, issue) || pending.after != latest_body {
+            return Err(Error::Conflict);
+        }
+        let event = VerifiedEdit {
+            repository_id: self.repository_id,
+            issue_number: self.issue_number,
+            actor_id: pending.actor_id,
+            previous_revision: &pending.previous,
+            revision: &state.current,
+            before: &state.canonical,
+            after: &pending.after,
+        };
+        dashboard
+            .approvals(issue, &event)
+            .map_err(|_| Error::Rejected)
+    }
+
+    /// After recording the batch and confirming a bot-authored canonical
+    /// replacement, atomically acknowledge it and enable the next edit.
+    pub fn advance(
+        &self,
+        expected: &str,
+        posted: &str,
+        dashboard: &Dashboard,
+    ) -> Result<(), Error> {
+        let lock = self.lock()?;
+        let mut state = self.read()?;
+        state.next(expected, posted)?;
+        state.pending = None;
+        state.base.clone_from(&dashboard.base);
+        state.canonical.clone_from(&dashboard.body);
+        self.commit(&lock, &state)
+    }
+}

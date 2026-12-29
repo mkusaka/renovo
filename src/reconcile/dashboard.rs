@@ -1,6 +1,8 @@
 //! Render trusted lifecycle state and recognize checkbox-only edits. The SCM
 //! adapter is responsible for verifying event provenance and atomically
 //! consuming issue revisions. No repository text can supply actor identity.
+#[cfg(target_os = "linux")]
+pub mod store;
 use super::lifecycle::{Approval, Entry, revision};
 use crate::{Dependency, Group, Update};
 use std::{collections::BTreeSet, fmt::Write};

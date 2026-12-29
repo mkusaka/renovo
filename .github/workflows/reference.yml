@@ -25,6 +25,11 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y mold
       - run: cargo build --release --locked
       - run: cargo test --locked --test lookup_matrix live_public_picocolors_metadata -- --ignored
+      - name: Compare trusted public npm metadata with the recorded lock
+        run: |
+          printf '%s' '{"manager":"npm","file":"web/package.json","package":"picocolors","version":"1.1.1"}' |
+            target/release/renovo receipt > "$RUNNER_TEMP/release.json"
+          jq -S . "$RUNNER_TEMP/release.json" | diff -u <(jq -S . fixtures/npm/release.json) -
       - run: npm install --global --ignore-scripts --no-audit --no-fund pnpm@11.29.1
       - name: Replay pinned Renovate with synthetic registry inputs
         run: |

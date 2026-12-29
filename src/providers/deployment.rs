@@ -33,6 +33,12 @@ fn spec(file: &str, source: &str) -> Option<PathSpec> {
             name: "chart",
             version: "version",
         }),
+        _ if source.contains("apiVersion: packages.glasskube.dev/") => Some(PathSpec {
+            manager: "glasskube",
+            path: &["spec", "packageInfo"],
+            name: "name",
+            version: "version",
+        }),
         _ if source.contains("kind: Application") => Some(PathSpec {
             manager: "argocd",
             path: &["spec", "source"],
@@ -122,7 +128,16 @@ pub(super) fn extract(file: &str, source: &str) -> Option<Hit> {
     let name = name?;
     let span = version?;
     let pin = source.get(span.clone())?;
-    let datasource = if spec.manager == "helm-values" {
+    let datasource = if spec.manager == "glasskube" {
+        if !matches!(kind, Some("Package" | "ClusterPackage"))
+            || !api?.starts_with("packages.glasskube.dev/")
+            || !CHART.is_match(name)
+            || Version::parse(pin.strip_prefix('v').unwrap_or(pin)).is_err()
+        {
+            return None;
+        }
+        "glasskube-packages"
+    } else if spec.manager == "helm-values" {
         if !REPOSITORY.is_match(name)
             || !image_pin(pin)
             || name.contains(':') && !name.contains('/')
@@ -160,7 +175,7 @@ struct Application<'a> {
 }
 
 impl Application<'_> {
-    fn finish(self, file: &str, source: &str) -> Option<Hit> {
+    fn finish(self, file: &str, source: &str, manager: &str) -> Option<Hit> {
         let (repo, chart) = self.chart?.split_once('/')?;
         let span = self.version?;
         if self.ignored
@@ -170,7 +185,7 @@ impl Application<'_> {
         {
             return None;
         }
-        Some(hit(file, source, ("helmsman", "helm"), chart, span))
+        Some(hit(file, source, (manager, "helm"), chart, span))
     }
 }
 
@@ -194,7 +209,7 @@ pub(super) fn helmsman(file: &str, source: &str) -> Vec<Hit> {
             continue;
         }
         if indent == 0 {
-            hits.extend(std::mem::take(&mut app).finish(file, source));
+            hits.extend(std::mem::take(&mut app).finish(file, source, "helmsman"));
             active = code == "apps:";
             entry_depth = None;
             continue;
@@ -203,7 +218,7 @@ pub(super) fn helmsman(file: &str, source: &str) -> Vec<Hit> {
             continue;
         }
         if *entry_depth.get_or_insert(indent) >= indent {
-            hits.extend(std::mem::take(&mut app).finish(file, source));
+            hits.extend(std::mem::take(&mut app).finish(file, source, "helmsman"));
             field_depth = None;
             app.ignored = !code.ends_with(':');
             continue;
@@ -228,6 +243,86 @@ pub(super) fn helmsman(file: &str, source: &str) -> Vec<Hit> {
             _ => false,
         };
     }
-    hits.extend(app.finish(file, source));
+    hits.extend(app.finish(file, source, "helmsman"));
+    hits
+}
+
+pub(super) fn sveltos(file: &str, source: &str) -> Vec<Hit> {
+    let mut app = Application::default();
+    let mut hits = Vec::new();
+    let mut offset = 0;
+    let mut api = false;
+    let mut kind = false;
+    let mut spec = false;
+    let mut charts = false;
+    let mut depth = None;
+    for line in source.split_inclusive('\n') {
+        let raw = line
+            .split_once('#')
+            .map_or(line, |(code, _)| code)
+            .trim_end();
+        let mut code = raw.trim_start();
+        let indent = raw.len() - code.len();
+        let end = offset + raw.len();
+        offset += line.len();
+        if code.is_empty() {
+            continue;
+        }
+        if indent == 0 {
+            if code == "---" || code == "..." {
+                return Vec::new();
+            }
+            hits.extend(std::mem::take(&mut app).finish(file, source, "sveltos"));
+            if let Some(value) = code.strip_prefix("apiVersion:") {
+                api = super::text::scalar(value.trim())
+                    .is_some_and(|(name, _)| name.starts_with("config.projectsveltos.io/"));
+            }
+            if let Some(value) = code.strip_prefix("kind:") {
+                kind = matches!(value.trim(), "ClusterProfile" | "Profile");
+            }
+            spec = api && kind && code == "spec:";
+            charts = false;
+            depth = None;
+            continue;
+        }
+        if !spec {
+            continue;
+        }
+        if indent == 2 && !code.starts_with("- ") {
+            hits.extend(std::mem::take(&mut app).finish(file, source, "sveltos"));
+            charts = code == "helmCharts:";
+            depth = None;
+            continue;
+        }
+        if !charts {
+            continue;
+        }
+        if let Some(field) = code.strip_prefix("- ") {
+            if *depth.get_or_insert(indent) != indent {
+                continue;
+            }
+            hits.extend(std::mem::take(&mut app).finish(file, source, "sveltos"));
+            code = field;
+        } else if !depth.is_some_and(|level| level + 2 == indent) {
+            continue;
+        }
+        let Some((key, value)) = code.split_once(':') else {
+            continue;
+        };
+        let Some((value, quote)) = super::text::scalar(value.trim_start()) else {
+            app.ignored = true;
+            continue;
+        };
+        app.ignored |= match key {
+            "chartName" => app.chart.replace(value).is_some(),
+            "chartVersion" => {
+                let end = end - quote;
+                app.version.replace(end - value.len()..end).is_some()
+            }
+            "action" => value == "Uninstall",
+            _ => false,
+        };
+    }
+    hits.extend(app.finish(file, source, "sveltos"));
     hits
 }

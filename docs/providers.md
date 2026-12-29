@@ -114,6 +114,15 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | nix | flake.nix | `github-tags:org/widget` | Direct inputs.name.url assignments using an exact GitHub tag. No Nix evaluation or flake.lock updates. |
 | helmsman | desired-state.yaml | `helm:widget` | Direct app chart and version pairs in YAML desired state. Disabled apps are skipped. |
 | vendir | vendir.yml | `docker:org/app` | One Config document with path-first directories and contents and a literal image URL. No vendoring or lockfile updates. |
+| apm | apm.yml | `github-tags:org/widget` | Simple GitHub pins under dependencies.apm or devDependencies.apm. Branch and commit tracking are excluded. |
+| velaci | .vela.yml | `docker:org/app` | Literal image tags in steps, services and staged steps. |
+| glasskube | widget.yml | `glasskube-packages:widget` | One Package or ClusterPackage document with spec.packageInfo fields. Repository selection belongs to the caller. |
+| devbox | devbox.json | `devbox:widget` | Strict JSON array of name and version strings. No JSONC, lockfile or Nix resolution. |
+| meteor | package.js | `npm:widget` | One exact quoted pair per line in a complete Npm.depends block. Dynamic entries skip the block. |
+| osgi | src/main/features/demo.json | `maven:org.example:widget` | Feature model v1 bundles in strict JSON, either strings or objects with Maven IDs. |
+| bun | bun/package.json | `npm:widget` | Top-level default catalog only. Ordinary package dependencies retain their npm route. No Bun lockfile edits. |
+| ocb | builder-config.yaml | `go:example.org/tool` | Direct gomod entries in common collector component lists of builder or builder-config YAML. No import path migrations. |
+| sveltos | profile.yaml | `helm:widget` | One Profile or ClusterProfile with a two-space indented helmCharts block in spec. |
 
 Most readers require a full three-component SemVer literal after removing supported prefixes. Docker images, GitHub Actions uses, Travis Node versions, standalone runtime pins, asdf, mise and proto also recognize one- and two-component numeric tags. Short pins need `versioning: "loose"` or Docker-specific `versioning: "docker"` in the planner. It selects only a supplied tag with the same precision and v prefix. A tag such as v5.1.2 cannot create v5. The editor matches the original dependency identity, preserves its operator or tag prefix, and rejects stale or ambiguous locations. A job partition only describes intended work. It does not create an isolated operating system environment.
 
@@ -167,4 +176,4 @@ The integration test in `tests/contracts.rs` groups five baseline updates. The f
 
 ## Local smoke snapshot
 
-Run `renovo plan < fixtures/provider-matrix.json` to inspect the offline partitions for synthetic, single-version inputs. The matrix contract in `tests/provider_matrix.rs` expects 114 distinct Renovo manager IDs from 114 supplied files. Each contributes one update to a shared group. The test checks 114 planned job partitions, reconstructs exact file contents, rejects the now-stale plan and requires a second scan to produce no updates. A second test exercises CRLF preservation, replacement length changes, invalid replacements, identity mismatches, truncated inputs and Unicode insertions for every fixture. This counts recognized literal forms, not complete upstream compatibility. These versions are deliberately fictitious. No fixture asserts real registry availability, a resolver result or upstream parity.
+Run `renovo plan < fixtures/provider-matrix.json` to inspect the offline partitions for synthetic, single-version inputs. The matrix contract in `tests/provider_matrix.rs` expects 123 distinct Renovo manager IDs from 123 supplied files. Each contributes one update to a shared group. The test checks 123 planned job partitions, reconstructs exact file contents, rejects the now-stale plan and requires a second scan to produce no updates. A second test exercises CRLF preservation, replacement length changes, invalid replacements, identity mismatches, truncated inputs and Unicode insertions for every fixture. This counts recognized literal forms, not complete upstream compatibility. These versions are deliberately fictitious. No fixture asserts real registry availability, a resolver result or upstream parity.

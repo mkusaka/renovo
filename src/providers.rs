@@ -60,6 +60,7 @@ fn json_sections(
     let mut tokens = JSON_TOKEN.find_iter(content).peekable();
     let mut depth = 0_usize;
     let mut dependencies = false;
+    let mut bun_catalog = false;
     while let Some(token) = tokens.next() {
         match token.as_str() {
             "{" | "[" => depth += 1,
@@ -70,7 +71,8 @@ fn json_sections(
                 tokens.next();
                 let value = tokens.peek().ok_or("missing value")?;
                 if depth == 1 {
-                    dependencies = allowed.contains(&key.as_str());
+                    bun_catalog = provider.0 == "npm" && key == "catalog" && value.as_str() == "{";
+                    dependencies = bun_catalog || allowed.contains(&key.as_str());
                     if key == "packageManager" && provider.0 == "npm" {
                         if !sections.insert(key) {
                             return Err("duplicate packageManager".into());
@@ -107,6 +109,11 @@ fn json_sections(
                         packages.clear();
                     }
                 } else if dependencies {
+                    let provider = if bun_catalog {
+                        ("bun", "npm")
+                    } else {
+                        provider
+                    };
                     if !packages.insert(key.clone()) || !value.as_str().starts_with('"') {
                         return Err("duplicate or invalid dependency".into());
                     }
@@ -130,7 +137,7 @@ fn json_sections(
                         }
                         continue;
                     }
-                    if provider.0 == "npm"
+                    if matches!(provider.0, "npm" | "bun")
                         && let Some((name, version)) =
                             raw.strip_prefix("npm:").and_then(|s| s.rsplit_once('@'))
                         && text::PACKAGE_NAME.is_match(name)
@@ -311,8 +318,23 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
             return Ok(text::precommit(file, content));
         }
         Some("build.gradle" | "build.gradle.kts") => return Ok(text::gradle(file, content)),
-        Some("renovate.json" | ".renovaterc.json") => return sources::json(file, content, true),
-        Some("jsonnetfile.json") => return sources::json(file, content, false),
+        Some("renovate.json" | ".renovaterc.json") => {
+            return sources::json(file, content, "renovate-config");
+        }
+        Some("apm.yml" | "apm.yaml") => return Ok(sources::workflow(file, content, "apm")),
+        Some(".vela.yml" | ".vela.yaml") => return Ok(text::images(file, content, "velaci")),
+        Some(name)
+            if name.ends_with(".json")
+                && (file.starts_with("src/main/features/")
+                    || file.contains("/src/main/features/")) =>
+        {
+            return sources::json(file, content, "osgi");
+        }
+        Some("builder.yml" | "builder.yaml" | "builder-config.yaml" | "builder-config.yml") => {
+            return Ok(text::collector(file, content));
+        }
+        Some("devbox.json") => return sources::json(file, content, "devbox"),
+        Some("jsonnetfile.json") => return sources::json(file, content, "jsonnet-bundler"),
         Some("project.toml") => return sources::buildpacks(file, content),
         Some("project.yml" | "project.yaml")
             if content.lines().any(|line| line.trim_end() == "packages:") =>
@@ -322,7 +344,9 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         Some("pipeline.yml" | "pipeline.yaml") if file.starts_with(".buildkite/") => {
             return Ok(sources::buildkite(file, content));
         }
-        Some("bitrise.yml" | "bitrise.yaml") => return Ok(sources::workflow(file, content, false)),
+        Some("bitrise.yml" | "bitrise.yaml") => {
+            return Ok(sources::workflow(file, content, "bitrise"));
+        }
         Some("flake.nix") => (("nix", "github-tags"), &*literal::FLAKE),
         Some("desired-state.yml" | "desired-state.yaml") => {
             return Ok(deployment::helmsman(file, content));
@@ -365,7 +389,7 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         }
         Some("config.yml" | "config.yaml") if file.starts_with(".circleci/") => {
             let mut hits = text::images(file, content, "circleci");
-            hits.extend(sources::workflow(file, content, true));
+            hits.extend(sources::workflow(file, content, "circleci"));
             return Ok(hits);
         }
         Some("kustomization.yaml" | "kustomization.yml" | "Kustomization") => {
@@ -462,6 +486,9 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         Some(name) if name.ends_with(".yaml") || name.ends_with(".yml") => {
             let mut hits = text::images(file, content, "kubernetes");
             hits.extend(deployment::extract(file, content));
+            if content.contains("config.projectsveltos.io/") {
+                hits.extend(deployment::sveltos(file, content));
+            }
             if file
                 .split('/')
                 .any(|part| matches!(part, "tasks" | "playbooks" | "ansible"))
@@ -551,7 +578,11 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         }
         _ => return Ok(Vec::new()),
     };
-    let mut hits = Vec::new();
+    let mut hits = if file.rsplit('/').next() == Some("package.js") {
+        literal::meteor(file, content)
+    } else {
+        Vec::new()
+    };
     for caps in matcher.captures_iter(content) {
         let version = caps.get(2).ok_or("missing version")?;
         let recognized = if provider.1 == "docker" {
@@ -619,7 +650,7 @@ pub fn edit(content: &str, update: &Update) -> Result<String, String> {
     {
         return Err("unsupported nonnumeric version".into());
     }
-    if dep.manager == "gomod"
+    if matches!(dep.manager.as_str(), "gomod" | "ocb")
         && parsed.major >= 2
         && Version::parse(current)
             .map_err(|_| "invalid Go version")?

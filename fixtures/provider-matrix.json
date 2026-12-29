@@ -114,7 +114,16 @@
     "bitrise.yml": "workflows:\n  test:\n    steps:\n      - widget@1.2.3:\n",
     "flake.nix": "{\n  inputs.widget.url = \"github:org/widget/v1.2.3\";\n}\n",
     "desired-state.yaml": "apps:\n  widget:\n    chart: example/widget\n    version: 1.2.3\n",
-    "vendir.yml": "apiVersion: vendir.k14s.io/v1alpha1\nkind: Config\ndirectories:\n- path: lib\n  contents:\n  - path: app\n    image:\n      url: org/app:1.2.3\n"
+    "vendir.yml": "apiVersion: vendir.k14s.io/v1alpha1\nkind: Config\ndirectories:\n- path: lib\n  contents:\n  - path: app\n    image:\n      url: org/app:1.2.3\n",
+    "apm.yml": "dependencies:\n  apm:\n    - org/widget#v1.2.3\n",
+    ".vela.yml": "steps:\n  - name: Build\n    image: org/app:1.2.3\n",
+    "widget.yml": "apiVersion: packages.glasskube.dev/v1alpha1\nkind: ClusterPackage\nspec:\n  packageInfo:\n    name: widget\n    version: v1.2.3\n",
+    "devbox.json": "{\"packages\":[\"widget@1.2.3\"]}\n",
+    "package.js": "Npm.depends({\n  'widget': '1.2.3'\n});\n",
+    "src/main/features/demo.json": "{\"feature-resource-version\":\"1.0\",\"bundles\":[{\"id\":\"org.example:widget:1.2.3\"}]}\n",
+    "bun/package.json": "{\"catalog\":{\"widget\":\"^1.2.3\"}}\n",
+    "builder-config.yaml": "exporters:\n  - gomod: example.org/tool v1.2.3\n",
+    "profile.yaml": "apiVersion: config.projectsveltos.io/v1beta1\nkind: ClusterProfile\nspec:\n  helmCharts:\n    - chartName: example/widget\n      chartVersion: 1.2.3\n"
   },
   "releases": {
     "npm:pnpm": [
@@ -343,6 +352,15 @@
       "1.4.5"
     ],
     "bitrise:widget": [
+      "1.4.5"
+    ],
+    "glasskube-packages:widget": [
+      "1.4.5"
+    ],
+    "devbox:widget": [
+      "1.4.5"
+    ],
+    "go:example.org/tool": [
       "1.4.5"
     ]
   }

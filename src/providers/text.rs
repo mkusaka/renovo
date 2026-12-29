@@ -628,6 +628,14 @@ pub(super) fn images(file: &str, content: &str, manager: &str) -> Vec<Hit> {
                     )
             }
             "batect" => key == "image" && matches!(stack.as_slice(), [(0, "containers"), (_, _)]),
+            "velaci" => {
+                key == "image"
+                    && matches!(
+                        stack.as_slice(),
+                        [(0, "steps" | "services"), (_, "-")]
+                            | [(0, "stages"), (_, _), (_, "steps"), (_, "-")]
+                    )
+            }
             "vendir" => {
                 key == "url"
                     && matches!(
@@ -1096,6 +1104,56 @@ pub(super) fn travis(file: &str, content: &str) -> Vec<Hit> {
                 ("travis", "node-version"),
                 "node",
                 end - pin.len()..end,
+            ));
+        }
+    }
+    hits
+}
+
+pub(super) fn collector(file: &str, content: &str) -> Vec<Hit> {
+    let mut active = false;
+    let mut depth = None;
+    let mut offset = 0;
+    let mut hits = Vec::new();
+    for line in content.split_inclusive('\n') {
+        let raw = line
+            .split_once('#')
+            .map_or(line, |(code, _)| code)
+            .trim_end();
+        let code = raw.trim_start();
+        let indent = raw.len() - code.len();
+        let end = offset + raw.len();
+        offset += line.len();
+        if code.is_empty() {
+            continue;
+        }
+        if indent == 0 && !code.starts_with("- ") {
+            active = matches!(
+                code,
+                "receivers:"
+                    | "connectors:"
+                    | "exporters:"
+                    | "extensions:"
+                    | "processors:"
+                    | "providers:"
+            );
+            depth = None;
+            continue;
+        }
+        if active
+            && let Some(value) = code.strip_prefix("- gomod:")
+            && *depth.get_or_insert(indent) == indent
+            && let Some((pair, quote)) = scalar(value.trim_start())
+            && let Some(caps) = MODULE.captures(pair)
+            && Version::parse(&caps[2][1..]).is_ok()
+        {
+            let end = end - quote;
+            hits.push(hit(
+                file,
+                content,
+                ("ocb", "go"),
+                &caps[1],
+                end - caps[2].len()..end,
             ));
         }
     }

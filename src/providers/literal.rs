@@ -205,3 +205,46 @@ pub(super) static CDN: LazyLock<Regex> = LazyLock::new(|| {
 pub(super) static FLAKE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?m)^[ \t]*inputs\.[A-Za-z0-9_-]+\.url[ \t]*=[ \t]*"github:([A-Za-z0-9_-]+/[A-Za-z0-9_.-]+)/(v?[0-9][0-9A-Za-z.+-]*)"[ \t]*;[ \t]*(?:#[^\n]*)?\r?$"#).expect("tagged GitHub flake input")
 });
+
+static METEOR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^['"]((?:@[A-Za-z0-9._-]+/)?[A-Za-z0-9._-]+)['"][ \t]*:[ \t]*['"]([0-9][0-9A-Za-z.+-]*)['"],?$"#).expect("Meteor npm requirement")
+});
+pub(super) fn meteor(file: &str, content: &str) -> Vec<Hit> {
+    let mut active = false;
+    let mut offset = 0;
+    let mut hits = Vec::new();
+    let mut pending = Vec::new();
+    for line in content.split_inclusive('\n') {
+        let base = offset + line.len() - line.trim_start().len();
+        offset += line.len();
+        let field = line.trim();
+        if field.is_empty() || field.starts_with("//") {
+            continue;
+        }
+        if !active {
+            active = field == "Npm.depends({";
+            continue;
+        }
+        if field == "});" {
+            hits.append(&mut pending);
+            active = false;
+            continue;
+        }
+        if let Some(caps) = METEOR.captures(field)
+            && let Some(pin) = caps.get(2)
+            && Version::parse(pin.as_str()).is_ok()
+        {
+            pending.push(hit(
+                file,
+                content,
+                ("meteor", "npm"),
+                &caps[1],
+                base + pin.start()..base + pin.end(),
+            ));
+        } else {
+            pending.clear();
+            active = false;
+        }
+    }
+    hits
+}
