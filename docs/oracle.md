@@ -105,3 +105,30 @@ implementation files, package manifest, and lockfile with the archive. It
 trusts the prepared node_modules and generated files. Run it only against
 a freshly prepared source tree. It never invokes Renovo to derive expected
 groups. Review the diff before updating the checked-in reference.
+
+### Group name interpolation
+
+The [template fixture](../fixtures/oracle/templates.snapshot.json) applies
+`{{manager}} {{updateType}}` and `{{{datasource}}} b packages` through
+ordered rules. Its [upstream capture](../fixtures/oracle/templates.reference.json)
+matched both group labels, all four updates and the empty warning list. It
+uses the same release injection and limitations as the npm grouping fixture.
+
+```sh
+python3 -B scripts/compare.py fixtures/oracle/templates.snapshot.json \
+  fixtures/oracle/templates.reference.json --binary target/debug/renovo
+```
+
+For a fresh capture, use `python3 -B scripts/groups_oracle.py "$work" --templates`
+with the same prepared source tree.
+
+## Scheduled reference rehearsal
+
+The reference workflow reruns both npm captures and the SemVer probe with
+read-only repository access. It also invokes a single unauthenticated metadata
+request against the public npm registry. Normal pull request checks use saved
+responses and do not depend on this public service. The workflow prepares the
+pinned upstream code in a disposable directory, strips ambient environment
+variables for the reference script and checks source integrity before executing
+the generator. Changing the upstream pin requires updating the reviewed
+digests in both the probe and `scripts/verify_reference.sh`.

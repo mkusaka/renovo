@@ -19,10 +19,29 @@ pub struct Job {
     pub updates: Vec<Update>,
 }
 
+/// A report can borrow data from an immutable plan without cloning each update.
+#[derive(Serialize)]
+pub struct JobView<'a> {
+    manager: &'a str,
+    updates: Vec<&'a Update>,
+    workspace: &'a str,
+}
+
 /// Use the manifest parent until an ecosystem can supply a verified workspace
 /// root. Never share writable workspaces between these jobs.
 pub fn jobs(group: &Group) -> Result<Vec<Job>, String> {
-    let mut partitions = BTreeMap::<(&str, &str), Vec<Update>>::new();
+    Ok(job_views(group)?
+        .into_iter()
+        .map(|view| Job {
+            manager: view.manager.to_owned(),
+            workspace: view.workspace.to_owned(),
+            updates: view.updates.into_iter().cloned().collect(),
+        })
+        .collect())
+}
+
+pub fn job_views(group: &Group) -> Result<Vec<JobView<'_>>, String> {
+    let mut partitions = BTreeMap::<(&str, &str), Vec<&Update>>::new();
     for update in &group.updates {
         let dep = &update.dep;
         let path = &dep.file;
@@ -41,13 +60,13 @@ pub fn jobs(group: &Group) -> Result<Vec<Job>, String> {
         partitions
             .entry((&dep.manager, parent))
             .or_default()
-            .push(update.clone());
+            .push(update);
     }
     Ok(partitions
         .into_iter()
-        .map(|((manager, workspace), updates)| Job {
-            manager: manager.to_owned(),
-            workspace: workspace.to_owned(),
+        .map(|((manager, workspace), updates)| JobView {
+            manager,
+            workspace,
             updates,
         })
         .collect())
@@ -298,6 +317,7 @@ impl RegistryGateway {
             || repository != grant.repository
             || job.workspace != grant.workspace
             || job.manager != grant.manager
+            || !lookup::supported(grant.manager, grant.datasource)
             || !job.updates.iter().any(|u| {
                 u.dep.name == grant.package
                     && u.dep.datasource == grant.datasource
@@ -318,6 +338,7 @@ impl RegistryGateway {
         }
         let transport = CurlTransport {
             datasource: grant.datasource.to_owned(),
+            package: grant.package.to_owned(),
             expires: grant.expires,
             result: None,
         };
@@ -347,6 +368,7 @@ impl RegistryGateway {
 
 struct CurlTransport {
     datasource: String,
+    package: String,
     expires: Instant,
     result: Option<Result<Vec<String>, Denied>>,
 }
@@ -394,12 +416,18 @@ fn curl_command(endpoint: &Url, timeout: Duration) -> Command {
     command
 }
 
-fn parse_metadata(datasource: &str, data: &[u8], token: &str) -> Result<Vec<String>, Denied> {
+fn parse_metadata(
+    datasource: &str,
+    package: &str,
+    data: &[u8],
+    token: &str,
+) -> Result<Vec<String>, Denied> {
     let body = data.strip_suffix(b"200").ok_or(Denied::InvalidResponse)?;
     if body.len() > RESPONSE_LIMIT {
         return Err(Denied::InvalidResponse);
     }
-    let names = crate::registry::releases(datasource, body).map_err(|_| Denied::InvalidResponse)?;
+    let names = crate::registry::releases_for(datasource, package, body)
+        .map_err(|_| Denied::InvalidResponse)?;
     if !token.is_empty() && names.iter().any(|name| name.contains(token)) {
         return Err(Denied::InvalidResponse);
     }
@@ -452,7 +480,12 @@ impl CurlTransport {
         if Instant::now() >= self.expires {
             return Err(Denied::Expired);
         }
-        parse_metadata(&self.datasource, &data, bearer.unwrap_or_default())
+        parse_metadata(
+            &self.datasource,
+            &self.package,
+            &data,
+            bearer.unwrap_or_default(),
+        )
     }
 }
 
@@ -536,6 +569,33 @@ mod gateway_tests {
     }
 
     #[test]
+    fn matching_job_and_grant_cannot_authorize_an_unlisted_route() {
+        let mut job = job();
+        job.updates[0].dep.datasource = "docker".into();
+        let grant = RegistryGrant {
+            datasource: "docker",
+            ..grant()
+        };
+        assert!(matches!(
+            RegistryGateway::issue("owner/repo", &job, grant, Zeroizing::new("fixture".into())),
+            Err(Denied::OutsideJob)
+        ));
+    }
+
+    #[test]
+    fn mismatched_response_package_is_rejected() {
+        assert_eq!(
+            parse_metadata(
+                "npm",
+                "demo",
+                br#"{"name":"other","versions":{"1.2.3":{}}}200"#,
+                ""
+            ),
+            Err(Denied::InvalidResponse)
+        );
+    }
+
+    #[test]
     fn request_is_https_only_and_uses_private_input() {
         let url = Url::parse(grant().endpoint).unwrap();
         let cmd = curl_command(&url, Duration::from_secs(1));
@@ -555,7 +615,7 @@ mod gateway_tests {
     #[test]
     fn response_status_and_reflection_are_checked() {
         assert_eq!(
-            parse_metadata("docker", br#"{"tags":["1.2.3"]}200"#, "fixture").unwrap(),
+            parse_metadata("docker", "demo", br#"{"tags":["1.2.3"]}200"#, "fixture").unwrap(),
             ["1.2.3"]
         );
         for body in [
@@ -564,7 +624,7 @@ mod gateway_tests {
             "invalid200",
         ] {
             assert_eq!(
-                parse_metadata("docker", body.as_bytes(), "fixture"),
+                parse_metadata("docker", "demo", body.as_bytes(), "fixture"),
                 Err(Denied::InvalidResponse)
             );
         }
@@ -650,6 +710,7 @@ with http.server.HTTPServer(('127.0.0.1', 0), Registry) as httpd:
         let port: u16 = port.trim().parse().unwrap();
         let transport = CurlTransport {
             datasource: "npm".to_owned(),
+            package: "demo".to_owned(),
             expires: Instant::now() + Duration::from_secs(15),
             result: None,
         };

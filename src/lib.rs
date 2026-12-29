@@ -2,11 +2,11 @@
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Dependency {
-    pub manager: String,
-    pub datasource: String,
-    pub name: String,
     pub current: String,
+    pub datasource: String,
     pub file: String,
+    pub manager: String,
+    pub name: String,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Update {
@@ -32,3 +32,5 @@ pub mod publish;
 pub mod reconcile;
 pub mod registry;
 pub mod sandbox;
+pub mod scm;
+pub mod workspace;

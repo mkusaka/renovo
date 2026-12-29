@@ -53,3 +53,21 @@ An empty example for a synthetic base revision:
   back as the next snapshot's `dashboard`. Its version rows are ordered by file,
   manager, datasource, package, current version and target version. This data
   must be escaped before rendering as Markdown.
+
+## Joining an SCM response to publisher state
+
+Use `renovo scm` for synthetic or independently captured open pull request
+pages. Supply `platform` (github, gitlab, gitea or forgejo), positive numeric
+`repository_id` and `bot_id`, target branch `base`, `desired` groups, a
+`complete` flag and `pages` as an array of arrays. The trusted publisher's
+`records` array stores `number`, `group`, `branch` and the approved `head`.
+GitLab records use the project-local merge request IID.
+
+Only the supervisor can establish trustworthy pagination and provenance.
+The join checks the author, target and source repository IDs, base and head
+branches, and expected commit. A changed commit holds the PR for review.
+Missing ledger entries on a reserved branch or missing open PRs for tracked
+records suspend all actions until the operator reconciles the ledger with
+the platform. A duplicate number across pages rejects the response. These
+readers target a subset of each platform's REST response fields and have
+synthetic tests. They neither fetch data nor execute decisions.

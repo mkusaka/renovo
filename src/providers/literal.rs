@@ -156,3 +156,15 @@ pub(super) static MINT: LazyLock<Regex> = LazyLock::new(|| {
 pub(super) static PUPPET: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?m)^[ \t]*mod[ \t]+['"]([A-Za-z0-9_]+-[A-Za-z0-9_]+)['"][ \t]*,[ \t]*['"]([0-9][0-9A-Za-z.+-]*)['"][ \t]*(?:#[^\n]*)?\r?$"#).expect("Puppet Forge dependency")
 });
+
+pub(super) static CPAN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?m)^[ \t]*(?:requires|recommends|suggests)[ \t]+['"]([A-Za-z][A-Za-z0-9_]*(?:::[A-Za-z0-9_]+)*)['"][ \t]*,[ \t]*['"]([0-9][0-9a-zA-Z.+-]*)['"][ \t]*;[ \t]*(?:#[^\n]*)?\r?$"#).expect("CPAN dependency")
+});
+
+pub(super) static TYPST: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?m)^[ \t]*#import[ \t]+"@preview/([a-z0-9-]+):([0-9][0-9a-zA-Z.+-]*)"[ \t]*(?::[ \t]*(?:\*|[A-Za-z0-9_, -]+))?[ \t]*(?://[^\n]*)?\r?$"#).expect("Typst preview package")
+});
+
+pub(super) static REBAR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?m)^[ \t]*\{[ \t]*([a-z][a-zA-Z0-9_]*)[ \t]*,[ \t]*"([0-9][0-9a-zA-Z.+-]*)"[ \t]*\},?[ \t]*(?:%[^\n]*)?\r?$"#).expect("Rebar package pair")
+});

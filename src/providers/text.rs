@@ -9,6 +9,11 @@ static PIN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?m)^[ \t]*([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[A-Za-z0-9_, .-]+\])?[ \t]*==[ \t]*([0-9]+\.[0-9]+\.[0-9]+)[ \t]*(?:;[^#\r\n\\]*)?(?:#[^\n]*)?\r?$").expect("Python requirement pattern")
 });
 pub(super) fn requirements(file: &str, content: &str) -> Vec<Hit> {
+    let manager = if file.ends_with(".in") {
+        "pip-compile"
+    } else {
+        "pip_requirements"
+    };
     PIN.captures_iter(content)
         .filter_map(|c| {
             let version = c.get(2)?;
@@ -16,7 +21,7 @@ pub(super) fn requirements(file: &str, content: &str) -> Vec<Hit> {
             Some(hit(
                 file,
                 content,
-                ("pip_requirements", "pypi"),
+                (manager, "pypi"),
                 &c[1],
                 version.range(),
             ))
@@ -330,7 +335,7 @@ pub(super) fn terraform(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     Ok(hits)
 }
 
-static COMPOSE_IMAGE: LazyLock<Regex> = LazyLock::new(|| {
+pub(super) static COMPOSE_IMAGE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^([A-Za-z0-9_./-]+(?::[0-9]+/[A-Za-z0-9_./-]+)?):(v?[0-9][A-Za-z0-9.-]*)$")
         .expect("Compose image pattern")
 });
@@ -516,6 +521,7 @@ pub(super) fn images(file: &str, content: &str, manager: &str) -> Vec<Hit> {
     let mut stack = Vec::<(usize, &str)>::new();
     let mut offset = 0;
     let mut workload = false;
+    let mut tekton = false;
     for line in content.split_inclusive('\n') {
         let raw = line
             .split_once('#')
@@ -531,11 +537,13 @@ pub(super) fn images(file: &str, content: &str, manager: &str) -> Vec<Hit> {
         if indent == 0 && text == "---" {
             stack.clear();
             workload = false;
+            tekton = false;
             continue;
         }
         if indent == 0
             && let Some(kind) = text.strip_prefix("kind:")
         {
+            tekton = matches!(kind.trim(), "Task" | "ClusterTask");
             workload = matches!(
                 kind.trim(),
                 "Pod"
@@ -560,6 +568,8 @@ pub(super) fn images(file: &str, content: &str, manager: &str) -> Vec<Hit> {
                                 | "ephemeralContainers"
                                 | "docker"
                                 | "steps"
+                                | "jobs"
+                                | "sidecars"
                                 | "services"
                         ))
         }) {
@@ -567,7 +577,33 @@ pub(super) fn images(file: &str, content: &str, manager: &str) -> Vec<Hit> {
         }
         let field = text.strip_prefix("- ").unwrap_or(text);
         let (key, value) = field.split_once(':').unwrap_or((field, ""));
+        let manager = if manager == "kubernetes" && tekton {
+            "tekton"
+        } else {
+            manager
+        };
         let allowed = match manager {
+            "cloudbuild" => {
+                key == "name"
+                    && (list && matches!(stack.as_slice(), [(0, "steps")])
+                        || matches!(stack.as_slice(), [(0, "steps"), (_, "-")]))
+            }
+            "azure-pipelines" => {
+                (key == "container" && matches!(stack.as_slice(), [] | [(0, "jobs"), (_, "-")]))
+                    || (key == "image"
+                        && matches!(
+                            stack.as_slice(),
+                            [(0, "resources"), (_, "containers"), (_, "-")]
+                        ))
+            }
+            "tekton" => {
+                key == "image"
+                    && matches!(
+                        stack.as_slice(),
+                        [(0, "spec"), (_, "steps" | "sidecars")]
+                            | [(0, "spec"), (_, "steps" | "sidecars"), (_, "-")]
+                    )
+            }
             "gitlabci"
                 if !matches!(
                     stack.first(),
@@ -604,7 +640,7 @@ pub(super) fn images(file: &str, content: &str, manager: &str) -> Vec<Hit> {
                                 | [(0, "jobs"), (_, _), (_, "services"), (_, _)]
                         ))
             }
-            "droneci" | "woodpecker" => {
+            "droneci" | "woodpecker" | "crow" => {
                 key == "image"
                     && matches!(
                         stack.as_slice(),
@@ -910,4 +946,51 @@ pub(super) fn quadlet(file: &str, content: &str) -> Vec<Hit> {
         }
     }
     result.into_iter().collect()
+}
+
+pub(super) fn setup_cfg(file: &str, content: &str) -> Vec<Hit> {
+    let mut hits = Vec::new();
+    let mut section = "";
+    let mut active = false;
+    let mut position = 0;
+    for line in content.split_inclusive('\n') {
+        let start = position;
+        position += line.len();
+        let raw = line.trim_end();
+        let field = raw.trim_start();
+        if field.is_empty() || field.starts_with([';', '#']) {
+            continue;
+        }
+        if field.starts_with('[') {
+            section = field;
+            active = false;
+            continue;
+        }
+        if field.len() == raw.len() {
+            active = field.split_once('=').is_some_and(|(key, value)| {
+                value.trim().is_empty()
+                    && (section == "[options.extras_require]"
+                        || section == "[options]"
+                            && matches!(
+                                key.trim(),
+                                "install_requires" | "tests_require" | "setup_requires"
+                            ))
+            });
+            continue;
+        }
+        if active
+            && let Some(cap) = PIN.captures(raw)
+            && let Some(pin) = cap.get(2)
+            && Version::parse(pin.as_str()).is_ok()
+        {
+            hits.push(hit(
+                file,
+                content,
+                ("setup-cfg", "pypi"),
+                &cap[1],
+                start + pin.start()..start + pin.end(),
+            ));
+        }
+    }
+    hits
 }

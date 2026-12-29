@@ -90,9 +90,11 @@ def capture(root, snapshot):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="Prepared and pinned Renovate source directory")
+    parser.add_argument("--templates", action="store_true", help="Use the group template fixture")
     args = parser.parse_args()
+    fixture = FIXTURE.with_name("templates.snapshot.json") if args.templates else FIXTURE
     try:
-        print(json.dumps(capture(args.root.resolve(), FIXTURE.read_bytes()), indent=2))
+        print(json.dumps(capture(args.root.resolve(), fixture.read_bytes()), indent=2))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         print(f"Grouping capture failed ({type(exc).__name__})", file=sys.stderr)
         return 2

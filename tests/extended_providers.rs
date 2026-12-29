@@ -680,3 +680,52 @@ fn ignore_derived_or_alternate_sources() -> Result<(), String> {
     assert!(extract(".prototools", "node='latest'")?.is_empty());
     Ok(())
 }
+
+#[test]
+fn scope_ci_image_references_to_supported_paths() -> Result<(), String> {
+    roundtrip(
+        "devcontainer.json",
+        r#"{"image":"org/app:1.2.3","other":{"image":"org/app:2.0.0"}}"#,
+        "devcontainer",
+        "docker:org/app",
+    )?;
+    roundtrip(
+        "cloudbuild.yml",
+        "steps:\n- name: org/tool:1.2.3\n  args:\n    - name: org/other:2.0.0\n",
+        "cloudbuild",
+        "docker:org/tool",
+    )?;
+    roundtrip(
+        "azure-pipelines.yml",
+        "jobs:\n- job: Build\n  container: org/tool:1.2.3\n",
+        "azure-pipelines",
+        "docker:org/tool",
+    )?;
+    roundtrip(
+        "task.yml",
+        "kind: Task\nspec:\n  steps:\n    - name: build\n      image: org/tool:1.2.3\n---\nkind: Other\nspec:\n  steps:\n    - image: org/other:2.0.0\n",
+        "tekton",
+        "docker:org/tool",
+    )?;
+    Ok(())
+}
+
+#[test]
+fn narrow_source_grammars_leave_dynamic_values_untouched() -> Result<(), String> {
+    roundtrip(
+        "setup.cfg",
+        "[options.extras_require]\ntest =\n   foo==1.2.3\n[metadata]\nother =\n   bar==2.0.0\n",
+        "setup-cfg",
+        "pypi:foo",
+    )?;
+    roundtrip(
+        "requirements/test.in",
+        "-r requirements.in\nfoo[bar]==1.2.3\n",
+        "pip-compile",
+        "pypi:foo",
+    )?;
+    assert!(extract("cpanfile", "requires 'Example', $version;")?.is_empty());
+    assert!(extract("doc.typ", r#"#import "@local/widget:1.2.3": *"#)?.is_empty());
+    assert!(extract("rebar.config", r#"{foo, {git, "url", {tag,"1.2.3"}}}"#)?.is_empty());
+    Ok(())
+}

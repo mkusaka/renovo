@@ -35,6 +35,8 @@ Only a subset of Renovate rules and simple version literals are implemented. Con
 - [Budget verification](verification/README.md)
 - [Manifest fuzzing](fuzz/README.md)
 - [Implementation log](docs/implementation-log.md)
+- [Provider inventory delta](docs/provider-inventory.md)
+- [Workspace graph](docs/workspaces.md)
 - [Provider protocol](docs/protocol.md)
 - [Planner semantics](docs/planner.md)
 - [Lifecycle decisions](docs/lifecycle.md)

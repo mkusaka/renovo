@@ -1,0 +1,58 @@
+{
+  "groups": [
+    {
+      "name": "npm minor",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "able",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "alpha",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "npm b packages",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "beta",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "boom",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    }
+  ],
+  "warnings": [],
+  "schema": 1,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "snapshot_sha256": "bfb157a2ac8677ce2c06c46f325bb79e1bfee8f4a68d9a9ef69945f75ded00f1"
+}

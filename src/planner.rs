@@ -1,7 +1,10 @@
 //! Deterministic, offline planning for the supported Renovate configuration subset.
 //! No I/O, credentials, or ambient clock. A missing lookup is distinct from an empty one.
 use crate::{Dependency, Group, Update};
+mod categories;
 mod config;
+mod group;
+use group::GroupName;
 mod document;
 mod matching;
 pub mod migrate;
@@ -31,7 +34,7 @@ struct Config {
     package_rules: Vec<Rule>,
     enabled: Option<bool>,
     minimum_group_size: Option<usize>,
-    group_name: Option<String>,
+    group_name: Option<GroupName>,
     separate_major_minor: Option<bool>,
     separate_multiple_major: Option<bool>,
     separate_multiple_minor: Option<bool>,
@@ -46,7 +49,7 @@ struct Config {
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 struct Kind {
     enabled: Option<bool>,
-    group_name: Option<String>,
+    group_name: Option<GroupName>,
 }
 
 #[derive(Default, Deserialize)]
@@ -54,6 +57,7 @@ struct Kind {
 struct Rule {
     #[serde(rename = "description")]
     _description: Option<String>,
+    match_categories: Option<Patterns>,
     match_dep_names: Patterns,
     match_current_version: Option<Constraint>,
     match_current_value: Option<Current>,
@@ -64,7 +68,7 @@ struct Rule {
     match_update_types: Patterns,
     enabled: Option<bool>,
     minimum_group_size: Option<usize>,
-    group_name: Option<String>,
+    group_name: Option<GroupName>,
     separate_major_minor: Option<bool>,
     separate_multiple_major: Option<bool>,
     separate_multiple_minor: Option<bool>,
@@ -80,7 +84,7 @@ struct Policy<'a> {
     ignore_unstable: bool,
     schedule: Option<&'a Schedule>,
     age: Age,
-    group: Option<&'a str>,
+    group: Option<&'a GroupName>,
     minimum: usize,
     major: bool,
     multi_major: bool,
@@ -101,7 +105,7 @@ impl Config {
             ignore_unstable: self.ignore_unstable.unwrap_or(true),
             schedule: self.schedule.as_ref(),
             age: self.minimum_release_age.unwrap_or_default(),
-            group: options.group_name.as_deref().or(self.group_name.as_deref()),
+            group: options.group_name.as_ref().or(self.group_name.as_ref()),
             minimum: self.minimum_group_size.unwrap_or(1),
             major: self.separate_major_minor.unwrap_or(true),
             multi_major: self.separate_multiple_major.unwrap_or(false),
@@ -111,6 +115,11 @@ impl Config {
         };
         for rule in &self.package_rules {
             if rule.match_managers.matches(&dep.manager)
+                && rule.match_categories.as_ref().is_none_or(|set| {
+                    categories::categories(&dep.manager)
+                        .iter()
+                        .any(|cat| set.matches(cat))
+                })
                 && rule.match_datasources.matches(&dep.datasource)
                 && rule.match_package_names.matches(&dep.name)
                 && rule.match_dep_names.matches(&dep.name)
@@ -129,7 +138,7 @@ impl Config {
                 p.schedule = rule.schedule.as_ref().or(p.schedule);
                 p.age = rule.minimum_release_age.unwrap_or(p.age);
                 p.ignore_unstable = rule.ignore_unstable.unwrap_or(p.ignore_unstable);
-                p.group = rule.group_name.as_deref().or(p.group);
+                p.group = rule.group_name.as_ref().or(p.group);
                 p.minimum = rule.minimum_group_size.unwrap_or(p.minimum);
                 p.major = rule.separate_major_minor.unwrap_or(p.major);
                 p.multi_major = rule.separate_multiple_major.unwrap_or(p.multi_major);
@@ -168,16 +177,17 @@ impl Policy<'_> {
         }
     }
 
-    fn key(&self, dep: &Dependency, kind: &str) -> String {
+    fn key(&self, dep: &Dependency, kind: &str) -> Result<String, String> {
         let base = self
             .group
-            .map(str::to_owned)
+            .map(|name| name.render(dep, kind))
+            .transpose()?
             .unwrap_or_else(|| format!("{}:{}", dep.datasource, dep.name));
-        match kind {
+        Ok(match kind {
             "major" if self.major => format!("{base} (major)"),
             "patch" if self.patch => format!("{base} (patch)"),
             _ => base,
-        }
+        })
     }
 }
 
@@ -305,12 +315,16 @@ pub fn plan_at(
             warnings.insert(format!("{lookup}: {reason}"));
             for (kind, policy) in KINDS.iter().zip(&policies) {
                 if policy.enabled {
-                    blocked.insert(policy.key(dep, kind));
+                    blocked.insert(policy.key(dep, kind)?);
                 }
             }
             continue;
         };
-        let keys = std::array::from_fn::<_, 3, _>(|i| policies[i].key(dep, KINDS[i]));
+        let keys = [
+            policies[0].key(dep, KINDS[0])?,
+            policies[1].key(dep, KINDS[1])?,
+            policies[2].key(dep, KINDS[2])?,
+        ];
         let mut best = BTreeMap::<(&str, Series), (Version, usize)>::new();
         for raw in versions {
             let Ok(next) = Version::parse(raw.strip_prefix('v').unwrap_or(raw)) else {

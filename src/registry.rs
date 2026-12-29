@@ -1,10 +1,25 @@
 //! Parse a single supplied registry response. Pagination and transport belong to callers.
+mod identity;
+mod packages;
 use serde_json::Value;
 use std::collections::BTreeSet;
 
 /// Return deterministic raw release names. Callers must merge all pages before planning.
 /// Errors omit response data, which can contain private package metadata.
 pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
+    parse(datasource, None, body)
+}
+
+/// Reject mismatched identities in supported response fields. The supervisor
+/// must bind the request URL independently because identity may be absent.
+pub fn releases_for(datasource: &str, package: &str, body: &[u8]) -> Result<Vec<String>, String> {
+    if package.trim().is_empty() || package.chars().any(char::is_control) {
+        return Err("invalid package identity".into());
+    }
+    parse(datasource, Some(package), body)
+}
+
+fn parse(datasource: &str, expected: Option<&str>, body: &[u8]) -> Result<Vec<String>, String> {
     if body.len() > 16 * 1024 * 1024 {
         return Err("registry response exceeds 16 MiB".into());
     }
@@ -16,6 +31,10 @@ pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
         names.insert(name.to_owned());
         Ok(())
     };
+    if matches!(datasource, "deb" | "apk" | "rpm") {
+        packages::index(datasource, body, add)?;
+        return Ok(names.into_iter().collect());
+    }
     if datasource == "julia-general-metadata" {
         let text = std::str::from_utf8(body).map_err(|_| "invalid Julia metadata")?;
         let doc = toml_edit::ImDocument::parse(text).map_err(|_| "invalid Julia version file")?;
@@ -84,6 +103,9 @@ pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
         if !node.has_tag_name("metadata") {
             return Err("expected Maven metadata".into());
         }
+        if let Some(name) = expected {
+            identity::maven(node, name)?;
+        }
         for tag in ["versioning", "versions"] {
             node = node
                 .children()
@@ -99,6 +121,9 @@ pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
         return Ok(names.into_iter().collect());
     }
     let data: Value = serde_json::from_slice(body).map_err(|_| "invalid registry JSON")?;
+    if let Some(name) = expected {
+        identity::json(datasource, name, &data)?;
+    }
     let list = |field: &str| {
         data.get(field)
             .and_then(Value::as_array)
@@ -191,6 +216,7 @@ pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
                 let plain = recipe.strip_suffix("@_/_").unwrap_or(recipe);
                 let (name, version) = plain.split_once('/').ok_or("invalid Conan recipe")?;
                 if name.is_empty()
+                    || expected.is_some_and(|e| e != name)
                     || package.replace(name).is_some_and(|p| p != name)
                     || version.contains(['@', '/', '#'])
                 {
@@ -480,7 +506,7 @@ pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
                 add(name)?;
             }
         }
-        "npm" | "unity3d" => {
+        "npm" | "unity3d" | "unity3d-packages" => {
             let versions = data
                 .get("versions")
                 .and_then(Value::as_object)
@@ -541,7 +567,7 @@ pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
                 }
             }
         }
-        _ => return Err("unsupported registry datasource".into()),
+        _ => packages::json(datasource, &data, add)?,
     }
     Ok(names.into_iter().collect())
 }

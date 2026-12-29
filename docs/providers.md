@@ -70,6 +70,16 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | julia | Project.toml | pjulia-general-metadata:Widgetp | Direct dependency and Julia runtime compat pins. Skips source overrides. Caller resolves package identity. |
 | mint | Mintfile | pgithub-tags:org/toolp | One GitHub release tag per line. |
 | puppet | Puppetfile | ppuppet-forge:org-widgetp | Literal Forge slug and version without source options. |
+| cloudbuild | cloudbuild.yaml | udocker:org/builderu | Block-form Cloud Build steps with literal name properties. |
+| azure-pipelines | azure-pipelines.yml | udocker:org/buildu | Root and job containers or explicit resources.containers image values. |
+| tekton | task.yaml | udocker:org/toolu | Task and ClusterTask step or sidecar image values following kind. |
+| devcontainer | .devcontainer/devcontainer.json | udocker:org/devu | Top-level image in strict devcontainer.json or .devcontainer.json. No JSONC or features. |
+| crow | .crow.yml | udocker:org/appu | Block-style steps and service image values. |
+| cpanfile | cpanfile | cpan:Example | Quoted module names and requirements. The caller resolves distribution identity. |
+| typst | document.typ | typst:widget | Literal preview imports in .typ documents. |
+| rebar | rebar.config | hex:widget | Single-line Hex dependency pairs. No Erlang evaluation or dependency block resolution. |
+| setup-cfg | setup.cfg | pypi:widget | Indented exact pins in options dependency lists and extras sections. |
+| pip-compile | requirements.in | pypi:sample | Simple equality pins in requirements*.in or requirements/*.in. No output regeneration. |
 
 All providers require a full three-component SemVer literal after removing supported prefixes. The editor matches the original dependency identity, preserves its operator or tag prefix, and rejects stale or ambiguous locations. A job partition only describes intended work. It does not create an isolated operating system environment.
 
@@ -94,7 +104,9 @@ All providers require a full three-component SemVer literal after removing suppo
 
 `registry::releases` accepts a single supplied response body. It extracts version names from npm and Unity package documents, JSR package metadata excluding yanked versions, GitHub tag and non-draft release lists, non-retracted Dart package versions, Docker tag pages, RubyGems version lists, crates.io version lists, .NET per-channel SDK release metadata, NuGet flat-container indexes, PyPI release documents, Terraform registry provider/module version lists, Packagist P2 responses, Go module lists, Gradle/Node/Go version arrays and Maven metadata XML. No network requests or pagination are performed. Merge all pages before planning. Explicitly yanked releases are excluded where supported. PyPI requires at least one file that is not marked yanked. Additional readers cover Bazel Central Registry metadata excluding yanked versions, Hex packages excluding retired releases, CocoaPods trunk pod details, Artifact Hub chart details, Docker Hub tag pages, GitLab/Gitea/Forgejo tag and non-draft release arrays, and Bitbucket Cloud/Server tag lists. Generic Helm YAML indexes require caller-supplied release lists.
 
-The response contract in `tests/registry_matrix.rs` checks 60 datasource IDs against synthetic pages in `fixtures/registry-matrix.json`. Every datasource used by the manifest matrix has at least one response example. The manifest test assigns a synthetic response to each lookup and requires the parsed releases to produce exactly the same grouped plan as the literal release map. Some additional sources are available for custom managers. Coverage is limited to the documented page shapes.
+When the expected identity is known, use `registry::releases_for`. It rejects conflicting package names in supported response fields, including npm package and version names, crate metadata, PyPI project names, Maven coordinates, Docker repositories, Conan recipes and Packagist package keys. This is a consistency check. Pages without an identity, such as tag arrays, still require a trustworthy binding between the requested package and metadata endpoint. The raw `registry::releases` decoder has no expected identity.
+
+The response contract in `tests/registry_matrix.rs` checks 70 datasource IDs against synthetic pages in `fixtures/registry-matrix.json`. Every datasource used by the manifest matrix has at least one response example. The manifest test assigns a synthetic response to each lookup and requires the parsed releases to produce exactly the same grouped plan as the literal release map. Some additional sources are available for custom managers. Coverage is limited to the documented page shapes.
 
 - For Rust, CPython and Ruby supply a GitHub tags array for the corresponding runtime. Only stable numeric three-component tags are retained. Ruby underscores become dots.
 - The rust-version alias accepts the same array as rust. Flutter platform release lists retain stable releases. A Dart archive VERSION response represents one release.
@@ -104,6 +116,8 @@ The response contract in `tests/registry_matrix.rs` checks 60 datasource IDs aga
 - Julia General Versions.toml entries must have a tree identifier and a SemVer key. Yanked entries are skipped.
 - Supply only tags for Azure Repos, one addon for EKS or one database engine for RDS. These readers extract identifiers and do not evaluate platform compatibility.
 - git-refs accepts both branch and tag rows. Supply a filtered list to avoid namespace collisions. No branch tip or commit digest updates are inferred.
+- APKINDEX and Debian Packages text must be prefiltered to one package and architecture. RPM primary XML reads only the upstream version with zero or absent epoch. Distribution-specific ordering, release numbers and architecture constraints are not implemented.
+- MetaCPAN releases, Typst package records, Jenkins plugin versions and Azure pipeline task versions must be prefiltered to one identity. Adoptium release entries use version_data.semver. UNPKG metadata describes one concrete package release. unity3d-packages is an alias for the Unity package reader.
 - Git tags accept the text format of `git ls-remote --tags`. Peeled annotated tags collapse into a single name. The reader never invokes Git.
 - Conan accepts a single-package recipe search list, without a channel or with the default `@_/_` suffix.
 - Other inputs include Ansible Galaxy role versions and collection versions, Clojars recent versions, the Homebrew formula stable version and endoflife.date latest versions per cycle. These snapshots can be incomplete and do not imply lifecycle filtering.
@@ -113,4 +127,4 @@ The integration test in `tests/contracts.rs` groups five baseline updates. The f
 
 ## Local smoke snapshot
 
-Run `renovo plan < fixtures/provider-matrix.json` to inspect the offline partitions for synthetic, single-version inputs. The matrix contract in `tests/provider_matrix.rs` expects 70 distinct Renovo manager IDs from 70 supplied files. Each contributes one update to a shared group. The test checks 70 planned job partitions, reconstructs exact file contents, rejects the now-stale plan and requires a second scan to produce no updates. This counts recognized literal forms, not complete upstream compatibility. These versions are deliberately fictitious. No fixture asserts real registry availability, a resolver result or upstream parity.
+Run `renovo plan < fixtures/provider-matrix.json` to inspect the offline partitions for synthetic, single-version inputs. The matrix contract in `tests/provider_matrix.rs` expects 80 distinct Renovo manager IDs from 80 supplied files. Each contributes one update to a shared group. The test checks 80 planned job partitions, reconstructs exact file contents, rejects the now-stale plan and requires a second scan to produce no updates. A second test exercises CRLF preservation, replacement length changes, invalid replacements, identity mismatches, truncated inputs and Unicode insertions for every fixture. This counts recognized literal forms, not complete upstream compatibility. These versions are deliberately fictitious. No fixture asserts real registry availability, a resolver result or upstream parity.

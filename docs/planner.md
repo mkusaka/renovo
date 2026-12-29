@@ -123,3 +123,52 @@ and `Etc/UTC` are accepted. Natural-language schedules and local time zones are
 not supported. Later matching rules may override the schedule and age threshold.
 A missing clock when time gates are active returns an error. An empty plan
 outside the window must not be interpreted as permission to close active PRs.
+
+## Package selector presets and templates
+
+Package rules can inherit offline presets with their own `extends`. The same
+cycle and expansion limits apply to the repository and all inherited rules
+together. A rule can inherit selectors such as `packages:react`,
+`packages:angularJs`, `packages:atlaskit`, `packages:eslint`,
+`packages:stylelint` or `packages:vite`. A repository preset containing
+another `packageRules` array is invalid inside a rule. Selector presets can
+also be grouped with the two-argument form `:group(packages:eslint,Lint)`.
+Arguments cannot contain a comma.
+
+Additional built-in grouping presets include `group:atlaskit`,
+`group:stylelint`, `group:vite`, `group:puppeteer`, `group:react` and
+`group:jestPlusTypes`. The last two select the corresponding type packages.
+The full React and Jest monorepo groups require additional source metadata.
+
+`matchCategories` accepts the same patterns as `matchManagers`. At least one
+category of the manager must satisfy the entire pattern list. Managers with
+no recorded category cannot satisfy this selector. The mapping is pinned
+to the [upstream inventory](upstream.md) and must be refreshed on upstream
+changes. A category entry does not imply extraction support for that manager.
+
+```json
+{
+  "extends": ["group:vite", ":group(packages:eslint,Lint)"],
+  "packageRules": [{
+    "extends": ["packages:react"],
+    "matchCategories": ["js"],
+    "groupName": "{{parentDir}} React {{updateType}}"
+  }]
+}
+```
+
+Both double and triple braces interpolate raw text once. Supported fields
+are `manager`, `datasource`, `depName`, `packageName`, `currentValue`,
+`updateType`, `packageFile`, `packageFileDir` and `parentDir`. For
+`clients/web/package.json`, the directory is `clients/web` and the parent
+is `web`. Both are empty at the repository root. Unknown fields, helpers
+and blocks are errors. Expansion is bounded to 4 KiB. Group labels remain
+untrusted data. Missing lookups withhold other updates sharing the same
+rendered group. Distinct rendered labels select candidates independently.
+
+Schedule presets include `schedule:daily`, `schedule:earlyMondays`,
+`schedule:weekly`, `schedule:monthly`, `schedule:quarterly`,
+`schedule:yearly`, `schedule:officeHours`, `schedule:nonOfficeHours`,
+`schedule:weekdays` and `schedule:weekends`. The UTC timezone aliases
+`:timezone(UTC)` and `:timezone(Etc/UTC)` are supported. All schedules
+still require the trusted clock described above.

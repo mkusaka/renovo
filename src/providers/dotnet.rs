@@ -1,4 +1,4 @@
-//! Match Elm, .NET SDK and tool versions in validated, strict JSON.
+//! Match dev container, Elm, .NET SDK and tool versions in validated, strict JSON.
 //! Value spans, rather than serialized objects, preserve the surrounding document.
 use super::{Hit, JSON_TOKEN, hit};
 use semver::Version;
@@ -32,6 +32,27 @@ pub(super) fn parse(file: &str, source: &str, manager: &str) -> Result<Vec<Hit>,
                 let (_, keys) = stack.last_mut().ok_or("unexpected manifest key")?;
                 if !keys.insert(key.clone()) {
                     return Err("duplicate manifest key".into());
+                }
+                if manager == "devcontainer" {
+                    if stack.len() == 1
+                        && key == "image"
+                        && let Some(raw) = tokens.peek().filter(|v| v.as_str().starts_with('"'))
+                    {
+                        let value = &source[raw.start() + 1..raw.end() - 1];
+                        if let Some(caps) = super::text::COMPOSE_IMAGE.captures(value)
+                            && Version::parse(super::strip_prefix(&caps[2])).is_ok()
+                        {
+                            let end = raw.end() - 1;
+                            hits.push(hit(
+                                file,
+                                source,
+                                ("devcontainer", "docker"),
+                                &caps[1],
+                                end - caps[2].len()..end,
+                            ));
+                        }
+                    }
+                    continue;
                 }
                 if manager != "elm" && key != "version" {
                     continue;

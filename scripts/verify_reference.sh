@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Trusted reference preparation only. Run on a disposable machine without credentials.
+set -euo pipefail
+binary=${1:-target/release/renovo}
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+(
+  set -eu
+  cd "$work"
+  rev=f9ee0f07010bbb1d12c10a3119d24c4d916ff114
+  curl -fsSL "https://codeload.github.com/renovatebot/renovate/tar.gz/$rev" -o renovate.tgz
+  echo 'bef5ec52209c2b47529063225aa64fb77cc768d61cc178d301be64a952a3556f  renovate.tgz' | sha256sum -c -
+  tar -xzf renovate.tgz --strip-components=1
+  pnpm install --prod --no-optional --frozen-lockfile --ignore-scripts
+  curl -fsSL https://registry.npmjs.org/emojibase-data/-/emojibase-data-17.0.0.tgz -o emoji.tgz
+  test "$(openssl dgst -sha512 -binary emoji.tgz | openssl base64 -A)" = 'Yvgb5AWoHViHV/gq1qr5ZAarcBip+B27/ZLRsUJkbgAEaLlZ/fof9g882LTpmEpyhBNEC0m2SEmItljHsTygjA=='
+  mkdir -p node_modules/emojibase-data
+  tar -xzf emoji.tgz --strip-components=1 -C node_modules/emojibase-data package/en/shortcodes/github.json
+  node tools/generate-imports.mjs
+)
+python3 -B scripts/semver_oracle.py --binary "$binary" > "$work/semver.json"
+cmp fixtures/oracle/semver.json "$work/semver.json"
+for fixture in groups templates; do
+  args=()
+  if [[ "$fixture" == templates ]]; then args+=(--templates); fi
+  python3 -B scripts/groups_oracle.py "$work" "${args[@]}" > "$work/$fixture.capture.json"
+  python3 -B scripts/compare.py "fixtures/oracle/$fixture.snapshot.json" "$work/$fixture.capture.json" --binary "$binary"
+done

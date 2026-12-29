@@ -66,3 +66,44 @@ Example public lookup input:
 For the public mode, omit `bearer`. For a private read, set `grant.mode` to `bearer` and provide a top-level `bearer` string only through trusted, private stdin. Never pass it in arguments, environment variables, repository files or test logs. Use an unescaped ASCII bearer value of up to 4096 bytes. The reader owns a fixed zeroizing 64 KiB payload buffer. The upstream producer, OS pipes and curl have separate memory lifetimes. The TTL is 1 to 30 seconds from the start of the read. The caller must also enforce a timeout on its own pipe.
 
 A successful call returns only a planner release map, for example `{"npm:semver":["1.2.3"]}`. The caller must ensure endpoint completeness before combining the map with a snapshot. Authentication failures and rejected or incomplete requests must remain missing lookups. Never convert them into empty release lists.
+
+### Manager and datasource policy
+
+The one-shot lookup and the job-bound registry gateway share a closed
+[route list](../src/isolation/lookup.rs). Rust generates both the matcher
+and its audit list from the same literal pairs and rejects duplicate
+patterns during compilation. A match permits only the named combination.
+For example, Docker access for a GitHub Actions job does not authorize an
+npm job to read Docker metadata. Repository configuration cannot add routes.
+
+The [matrix test](../tests/lookup_matrix.rs) re-extracts the checked-in
+provider fixtures and requires an exact match against this policy. It adds
+secondary routes for Galaxy roles, GitHub Actions container images, Deno
+npm imports, Terraform providers, and the runtime sources supported by
+asdf, mise and proto. For each release, both public and synthetic bearer
+requests are checked without a live transport. A mismatch in repository,
+workspace, manager, datasource or package must be rejected. Add an extraction
+case and review its corresponding route whenever the supported set changes.
+
+`lookup::check` validates a request without opening a connection. It issues
+no reusable permission. Each actual request repeats the checks. The transport
+also validates supported package identity fields when present in registry
+metadata. Absence of an identity field does not authenticate a response.
+The administrator must still bind every endpoint to its authorized package.
+
+### Optional public metadata check
+
+On an isolated CI runner with direct HTTPS egress to registry.npmjs.org,
+run the following command. This opt-in test invokes the actual lookup CLI
+for one public package, picocolors, without credentials. It checks for one
+normalized release map containing version 1.1.1. It does not follow links,
+fetch tarballs, install packages, or contact a private registry.
+
+```sh
+cargo test --locked --test lookup_matrix live_public_picocolors_metadata -- --ignored
+```
+
+The check needs system curl and a working trust store. A network requiring
+an ambient HTTP proxy cannot run it under the direct-transport policy.
+A passing sample gives no evidence of registry-wide availability, private
+grant revocation or pagination completeness.

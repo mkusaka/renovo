@@ -85,13 +85,14 @@ fn run() -> Result<(), String> {
                     | "provider"
                     | "verify-cargo"
                     | "verify-bundler"
+                    | "scm"
             ),
             1
         ) | (Some("patch" | "releases"), 2)
             | (Some("branch" | "branch-locked"), 3)
     ) {
         return Err(
-            "usage: renovo (plan | extract | provider | artifacts | github-draft | migrate | lookup | verify-npm | verify-cargo | verify-bundler | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | extract | provider | artifacts | github-draft | migrate | lookup | verify-npm | verify-cargo | verify-bundler | scm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }
@@ -115,6 +116,7 @@ fn run() -> Result<(), String> {
                     .map_err(|_| "invalid lifecycle state")?,
             );
         }
+        Some("scm") => return output(&renovo::scm::decisions(&data)?),
         Some("verify-bundler") => {
             return output(
                 &renovo::lockfile::bundler::validate_request(&data)
@@ -190,7 +192,7 @@ fn run() -> Result<(), String> {
     if command == Some("extract") {
         return output(&deps);
     }
-    let (groups, warnings) = planner::plan_at(
+    let (groups, mut warnings) = planner::plan_at(
         &[&input.config],
         &input.presets,
         &deps,
@@ -198,6 +200,10 @@ fn run() -> Result<(), String> {
         input.time.as_ref(),
     )
     .map_err(|_| "invalid or unsupported config")?;
+    let graph = renovo::workspace::discover(&input.files).map_err(|_| "invalid workspace graph")?;
+    warnings.extend(graph.warnings);
+    warnings.sort_unstable();
+    warnings.dedup();
     if args.len() > 1 {
         if !warnings.is_empty() {
             return Err("incomplete lookup".into());
@@ -230,18 +236,51 @@ fn run() -> Result<(), String> {
         };
         return output(&renovo::git::create_branch(&patch, &input.files)?);
     }
-    let mut plans = Vec::new();
+    let dependencies = deps.len();
+    drop(deps);
+    drop(input.releases);
+    let mut plans = Vec::with_capacity(groups.len());
     for group in &groups {
-        let jobs = isolation::jobs(group)?;
+        let jobs = isolation::job_views(group)?;
         let staged = renovo::publish::reconstruct_with(group, &input.files, &custom)?;
-        plans.push(serde_json::json!({"name":group.name,"jobs":jobs,"checked_files":staged.keys().collect::<Vec<_>>()}));
+        plans.push(Plan {
+            checked_files: staged.into_keys().collect(),
+            jobs,
+            name: &group.name,
+        });
     }
-    let report = serde_json::json!({"schema":1,"groups":plans,"warnings":warnings,"dependencies":deps.len()});
-    output(&report)
+    drop(input.files);
+    output(&Report {
+        dependencies,
+        groups: plans,
+        schema: 1,
+        warnings,
+        workspaces: graph.workspaces,
+    })
 }
+
+#[derive(serde::Serialize)]
+struct Plan<'a> {
+    checked_files: Vec<String>,
+    jobs: Vec<isolation::JobView<'a>>,
+    name: &'a str,
+}
+
+#[derive(serde::Serialize)]
+struct Report<'a> {
+    dependencies: usize,
+    groups: Vec<Plan<'a>>,
+    schema: u8,
+    warnings: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    workspaces: Vec<renovo::workspace::Workspace>,
+}
+
 fn output(report: &impl serde::Serialize) -> Result<(), String> {
-    serde_json::to_writer_pretty(io::stdout().lock(), report).map_err(|_| "output failed")?;
-    Ok(())
+    use std::io::Write;
+    let mut sink = io::BufWriter::new(io::stdout().lock());
+    serde_json::to_writer_pretty(&mut sink, report).map_err(|_| "output failed")?;
+    sink.flush().map_err(|_| "output failed".into())
 }
 fn main() -> ExitCode {
     match run() {

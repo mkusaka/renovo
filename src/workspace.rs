@@ -1,0 +1,258 @@
+//! Offline, diagnostic workspace membership. Never infer authorization or access
+//! the filesystem from repository-provided roots, selectors or package metadata.
+use globset::{GlobBuilder, GlobMatcher};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Graph {
+    pub workspaces: Vec<Workspace>,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Workspace {
+    pub manager: &'static str,
+    pub root: String,
+    pub manifest: String,
+    pub lockfile: String,
+    /// Child manifests only. The declaring manifest is recorded separately.
+    pub members: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct Npm {
+    #[serde(default)]
+    workspaces: Option<NpmMembers>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum NpmMembers {
+    List(Vec<String>),
+    Object { packages: Vec<String> },
+}
+
+#[derive(Default)]
+struct Declaration {
+    members: Vec<String>,
+    exclude: Vec<String>,
+}
+
+fn directory(path: &str) -> &str {
+    path.rsplit_once('/').map_or(".", |(dir, _)| dir)
+}
+
+fn at(root: &str, name: &str) -> String {
+    if root == "." {
+        name.into()
+    } else {
+        format!("{root}/{name}")
+    }
+}
+
+fn cargo_list(value: Option<&toml_edit::Item>) -> Result<Vec<String>, String> {
+    let Some(value) = value else {
+        return Ok(Vec::new());
+    };
+    value
+        .as_array()
+        .ok_or("invalid Cargo workspace list")?
+        .iter()
+        .map(|v| {
+            v.as_str()
+                .map(String::from)
+                .ok_or_else(|| "invalid Cargo workspace member".into())
+        })
+        .collect()
+}
+
+// An explicit Cargo package.workspace may name an ancestor, never a location
+// outside the supplied snapshot. Check it against the owner's declaration below.
+fn cargo_parent(file: &str, reference: &str) -> Result<String, String> {
+    let mut dir = directory(file);
+    for part in reference.split('/') {
+        match part {
+            "." => (),
+            ".." if dir != "." => dir = directory(dir),
+            _ => return Err("invalid Cargo workspace reference".into()),
+        }
+    }
+    Ok(at(dir, "Cargo.toml"))
+}
+
+fn declaration(
+    file: &str,
+    source: &str,
+    references: &mut BTreeMap<String, String>,
+) -> Result<Option<Declaration>, String> {
+    if file.ends_with("package.json") {
+        let manifest: Npm =
+            serde_json::from_str(source).map_err(|_| "invalid npm workspace declaration")?;
+        return Ok(manifest.workspaces.map(|value| Declaration {
+            members: match value {
+                NpmMembers::Object { packages } | NpmMembers::List(packages) => packages,
+            },
+            ..Declaration::default()
+        }));
+    }
+    let manifest =
+        toml_edit::ImDocument::parse(source).map_err(|_| "invalid Cargo workspace declaration")?;
+    let table = manifest.as_table();
+    if let Some(value) = table.get("package").and_then(|p| p.get("workspace")) {
+        let parent = cargo_parent(
+            file,
+            value.as_str().ok_or("invalid Cargo workspace reference")?,
+        )?;
+        references.insert(file.into(), parent);
+    }
+    let Some(workspace) = table.get("workspace") else {
+        return Ok(None);
+    };
+    let workspace = workspace.as_table_like().ok_or("invalid Cargo workspace")?;
+    Ok(Some(Declaration {
+        members: cargo_list(workspace.get("members"))?,
+        exclude: cargo_list(workspace.get("exclude"))?,
+    }))
+}
+
+struct Selector {
+    root: bool,
+    include: bool,
+    pattern: GlobMatcher,
+}
+
+impl Selector {
+    fn parse(raw: &str, include: bool) -> Result<Self, String> {
+        let raw = raw.strip_prefix("./").unwrap_or(raw);
+        let path = raw.strip_suffix('/').unwrap_or(raw);
+        if path.len() > 512
+            || (path != "." && !crate::git::valid_path(path))
+            || path.contains(['{', '}', '[', ']'])
+            || path.starts_with('!')
+        {
+            return Err("invalid workspace pattern".into());
+        }
+        let pattern = GlobBuilder::new(path)
+            .literal_separator(true)
+            .build()
+            .map_err(|_| "invalid workspace pattern")?
+            .compile_matcher();
+        Ok(Self {
+            root: path == ".",
+            include,
+            pattern,
+        })
+    }
+}
+
+/// Resolve explicit npm and Cargo workspace patterns over manifest paths only.
+/// A partial capture can prove observed membership but cannot establish that all
+/// members are present. Claims by more than one root are always rejected.
+pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
+    let mut declarations = BTreeMap::new();
+    let mut references = BTreeMap::new();
+    let mut manifests = Vec::new();
+    let mut patterns = 0usize;
+    for (file, source) in files {
+        let basename = file.rsplit('/').next().unwrap_or_default();
+        if !matches!(basename, "package.json" | "Cargo.toml") {
+            continue;
+        }
+        if !crate::git::valid_path(file) || file.len() > 4096 || manifests.len() >= 16384 {
+            return Err("invalid or excessive workspace manifests".into());
+        }
+        manifests.push((file.as_str(), basename));
+        if let Some(spec) = declaration(file, source, &mut references)? {
+            patterns += spec.members.len() + spec.exclude.len();
+            if patterns > 4096 || declarations.len() >= 256 {
+                return Err("workspace declaration limit exceeded".into());
+            }
+            declarations.insert(file.as_str(), spec);
+        }
+    }
+    if patterns * manifests.len() > 4_000_000 {
+        return Err("workspace matching budget exceeded".into());
+    }
+    let mut graph = Graph::default();
+    let mut owners = BTreeMap::new();
+    let mut warnings = BTreeSet::new();
+    for (&file, spec) in &declarations {
+        let root = directory(file);
+        let npm = file.ends_with("package.json");
+        let (manager, lock) = if npm {
+            ("npm", "package-lock.json")
+        } else {
+            ("cargo", "Cargo.lock")
+        };
+        let mut selectors = Vec::new();
+        for raw in &spec.members {
+            let negated = npm && raw.starts_with('!');
+            selectors.push(Selector::parse(
+                if negated { &raw[1..] } else { raw },
+                !negated,
+            )?);
+        }
+        for raw in &spec.exclude {
+            selectors.push(Selector::parse(raw, false)?);
+        }
+        let mut matched = vec![false; selectors.len()];
+        let mut members = Vec::new();
+        for &(candidate, basename) in &manifests {
+            if npm != (basename == "package.json") {
+                continue;
+            }
+            let dir = directory(candidate);
+            let relative = if candidate == file {
+                "."
+            } else if root == "." {
+                dir
+            } else if let Some(rest) = dir.strip_prefix(root).and_then(|p| p.strip_prefix('/')) {
+                rest
+            } else {
+                continue;
+            };
+            if relative.split('/').any(|s| s == "node_modules") {
+                continue;
+            }
+            let mut include = false;
+            for (selector, seen) in selectors.iter().zip(&mut matched) {
+                if selector.pattern.is_match(relative) {
+                    if candidate == file && !selector.root {
+                        continue;
+                    }
+                    *seen = true;
+                    include = selector.include;
+                }
+            }
+            if include && candidate != file {
+                if declarations.contains_key(candidate) || owners.insert(candidate, file).is_some()
+                {
+                    return Err("ambiguous workspace membership".into());
+                }
+                members.push(candidate.to_owned());
+            }
+        }
+        if selectors.iter().zip(matched).any(|(s, m)| s.include && !m) {
+            warnings.insert(format!("{file}: unmatched workspace member pattern"));
+        }
+        graph.workspaces.push(Workspace {
+            manager,
+            root: root.into(),
+            manifest: file.into(),
+            lockfile: at(root, lock),
+            members,
+        });
+    }
+    for (file, parent) in references {
+        if let Some(owner) = owners.get(file.as_str()) {
+            if *owner != parent {
+                return Err("inconsistent Cargo workspace reference".into());
+            }
+        } else {
+            warnings.insert(format!("{file}: unresolved Cargo workspace reference"));
+        }
+    }
+    graph.warnings = warnings.into_iter().collect();
+    Ok(graph)
+}

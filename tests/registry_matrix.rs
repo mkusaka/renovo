@@ -9,7 +9,7 @@ fn registry_pages_cover_every_matrix_lookup() -> Result<(), String> {
     let pages: BTreeMap<String, Value> =
         serde_json::from_str(include_str!("../fixtures/registry-matrix.json"))
             .map_err(|e| e.to_string())?;
-    assert_eq!(pages.len(), 60);
+    assert_eq!(pages.len(), 70);
     let matrix: Value = serde_json::from_str(include_str!("../fixtures/provider-matrix.json"))
         .map_err(|e| e.to_string())?;
     for key in matrix["releases"]
@@ -68,5 +68,104 @@ git-tree-sha1="0000000000000000000000000000000000000001"
 yanked=true
 "#;
     assert!(releases("julia-general-metadata", yanked)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn reject_mixed_packages_and_incomplete_pages() {
+    for (source, body) in [
+        (
+            "deb",
+            "Package: one\nVersion: 1.0.0\n\nPackage: two\nVersion: 2.0.0\n",
+        ),
+        ("apk", "P:one\nV:1.0.0\n\nP:one\n"),
+        (
+            "rpm",
+            r#"<metadata><package type="rpm"><name>foo</name><version epoch="1" ver="1.0.0"/></package></metadata>"#,
+        ),
+        (
+            "jenkins-plugins",
+            r#"{"plugins":{"x":{"1.0.0":{"version":"1.2.3"}}}}"#,
+        ),
+        (
+            "typst",
+            r#"[{"name":"one","version":"1.0.0"},{"name":"two","version":"2.0.0"}]"#,
+        ),
+        (
+            "cpan",
+            r#"{"hits":{"hits":[{"_source":{"version":"1.0.0"}}]}}"#,
+        ),
+        (
+            "azure-pipelines-tasks",
+            r#"{"value":[{"id":"widget","version":{"major":1,"minor":0}}]}"#,
+        ),
+        ("unpkg", r#"{"version":"1.0.0"}"#),
+    ] {
+        assert!(releases(source, body.as_bytes()).is_err(), "{source}");
+    }
+}
+
+#[test]
+fn package_aware_response_parsing_rejects_conflicting_metadata() -> Result<(), String> {
+    use renovo::registry::releases_for;
+    for (source, expected, body) in [
+        (
+            "npm",
+            "widget",
+            r#"{"name":"private","versions":{"1.2.3":{}}}"#,
+        ),
+        (
+            "npm",
+            "widget",
+            r#"{"name":"widget","versions":{"1.2.3":{"name":"private"}}}"#,
+        ),
+        (
+            "pypi",
+            "widget",
+            r#"{"info":{"name":"private"},"releases":{"1.2.3":[{}]}}"#,
+        ),
+        (
+            "crate",
+            "widget",
+            r#"{"crate":{"id":"widget"},"versions":[{"crate":"private","num":"1.2.3","yanked":false}]}"#,
+        ),
+        ("docker", "widget", r#"{"name":"private","tags":["1.2.3"]}"#),
+        (
+            "maven",
+            "org:widget",
+            "<metadata><groupId>org</groupId><artifactId>private</artifactId><versioning><versions><version>1.2.3</version></versions></versioning></metadata>",
+        ),
+        (
+            "packagist",
+            "org/widget",
+            r#"{"packages":{"org/private":[{"version":"1.2.3"}]}}"#,
+        ),
+        ("conan", "widget", r#"{"results":["private/1.2.3"]}"#),
+        (
+            "typst",
+            "widget",
+            r#"[{"name":"private","version":"1.2.3"}]"#,
+        ),
+    ] {
+        assert_eq!(releases(source, body.as_bytes())?, ["1.2.3"]);
+        let error = releases_for(source, expected, body.as_bytes()).expect_err("package confusion");
+        assert!(!error.contains("private"), "{source}");
+    }
+    assert_eq!(
+        releases_for(
+            "pypi",
+            "My_Package",
+            br#"{"info":{"name":"my-package"},"releases":{"1.2.3":[{}]}}"#
+        )?,
+        ["1.2.3"]
+    );
+    assert_eq!(
+        releases_for(
+            "docker",
+            "redis",
+            br#"{"name":"library/redis","tags":["1.2.3"]}"#
+        )?,
+        ["1.2.3"]
+    );
     Ok(())
 }

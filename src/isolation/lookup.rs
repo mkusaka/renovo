@@ -58,25 +58,132 @@ fn relative(value: &str) -> bool {
         })
 }
 
-fn supported(manager: &str, source: &str) -> bool {
-    matches!(
-        (manager, source),
-        ("npm", "npm")
-            | ("cargo", "crate")
-            | ("bundler", "rubygems")
-            | ("dockerfile" | "docker-compose", "docker")
-            | ("nuget" | "dotnet-tools", "nuget")
-            | ("maven" | "gradle", "maven")
-            | ("gomod", "go")
-            | ("composer", "packagist")
-            | ("github-actions" | "pre-commit", "github-tags")
-            | ("pub", "dart")
-            | ("terraform", "terraform-provider" | "terraform-module")
-            | ("pip_requirements" | "pep621", "pypi")
-            | ("dotnet-sdk", "dotnet-version")
-            | ("nvm" | "nodenv", "node-version")
-            | ("gradle-wrapper", "gradle-version")
-    )
+// Emit a closed match and the exact same audit list. Duplicate pairs are
+// unreachable patterns and fail compilation. Fixture changes cannot grant
+// new access without an explicit policy change.
+macro_rules! allow_pairs {
+    ($(($manager:literal, $source:literal)),+ $(,)?) => {
+        /// Built-in metadata routes, independent of any repository configuration.
+        pub const PAIRS: &[(&str, &str)] = &[$(($manager, $source)),+];
+
+        #[deny(unreachable_patterns)]
+        pub(super) fn supported(manager: &str, source: &str) -> bool {
+            matches!((manager, source), $(($manager, $source))|+)
+        }
+    };
+}
+
+// Generated from the provider matrix and documented secondary routes.
+// tests/lookup_matrix.rs derives the expected set independently.
+allow_pairs! {
+    ("ansible-galaxy", "galaxy"),
+    ("ansible-galaxy", "galaxy-collection"),
+    ("asdf", "github-releases"),
+    ("asdf", "golang-version"),
+    ("asdf", "node-version"),
+    ("asdf", "npm"),
+    ("asdf", "python-version"),
+    ("asdf", "ruby-version"),
+    ("asdf", "rust"),
+    ("azure-pipelines", "docker"),
+    ("bazel-module", "bazel"),
+    ("bazelversion", "github-releases"),
+    ("bitbucket-pipelines", "docker"),
+    ("bun-version", "npm"),
+    ("bundler", "rubygems"),
+    ("cargo", "crate"),
+    ("circleci", "docker"),
+    ("cloudbuild", "docker"),
+    ("cocoapods", "pod"),
+    ("composer", "packagist"),
+    ("conan", "conan"),
+    ("cpanfile", "cpan"),
+    ("crow", "docker"),
+    ("deno", "jsr"),
+    ("deno", "npm"),
+    ("deps-edn", "clojure"),
+    ("devcontainer", "docker"),
+    ("docker-compose", "docker"),
+    ("dockerfile", "docker"),
+    ("dotnet-sdk", "dotnet-version"),
+    ("dotnet-tools", "nuget"),
+    ("droneci", "docker"),
+    ("elm", "elm-package"),
+    ("fvm", "flutter-version"),
+    ("gemspec", "rubygems"),
+    ("github-actions", "docker"),
+    ("github-actions", "github-tags"),
+    ("gitlabci", "docker"),
+    ("gleam", "hex"),
+    ("go-version", "golang-version"),
+    ("gomod", "go"),
+    ("gradle", "maven"),
+    ("gradle-wrapper", "gradle-version"),
+    ("helm-requirements", "helm"),
+    ("helmfile", "helm"),
+    ("helmv3", "helm"),
+    ("julia", "julia-general-metadata"),
+    ("kotlin-script", "maven"),
+    ("kubernetes", "docker"),
+    ("kustomize", "docker"),
+    ("leiningen", "clojure"),
+    ("maven", "maven"),
+    ("mint", "github-tags"),
+    ("mise", "github-releases"),
+    ("mise", "golang-version"),
+    ("mise", "node-version"),
+    ("mise", "npm"),
+    ("mise", "python-version"),
+    ("mise", "ruby-version"),
+    ("mise", "rust"),
+    ("mix", "hex"),
+    ("nodenv", "node-version"),
+    ("npm", "npm"),
+    ("nuget", "nuget"),
+    ("nvm", "node-version"),
+    ("opentofu-version", "github-releases"),
+    ("paket", "nuget"),
+    ("pep621", "pypi"),
+    ("pip-compile", "pypi"),
+    ("pip_requirements", "pypi"),
+    ("pipenv", "pypi"),
+    ("pixi", "conda"),
+    ("poetry", "pypi"),
+    ("pre-commit", "github-tags"),
+    ("proto", "github-releases"),
+    ("proto", "golang-version"),
+    ("proto", "node-version"),
+    ("proto", "npm"),
+    ("proto", "python-version"),
+    ("proto", "ruby-version"),
+    ("proto", "rust"),
+    ("pub", "dart"),
+    ("puppet", "puppet-forge"),
+    ("pyenv", "python-version"),
+    ("quadlet", "docker"),
+    ("rebar", "hex"),
+    ("ruby-version", "ruby-version"),
+    ("rust-toolchain", "rust"),
+    ("sbt", "maven"),
+    ("sbt-version", "maven"),
+    ("scalafmt", "github-releases"),
+    ("setup-cfg", "pypi"),
+    ("swift", "github-tags"),
+    ("tekton", "docker"),
+    ("terraform", "terraform-module"),
+    ("terraform", "terraform-provider"),
+    ("terraform-version", "github-releases"),
+    ("terragrunt-version", "github-releases"),
+    ("tflint-plugin", "github-releases"),
+    ("typst", "typst"),
+    ("unity3d", "unity3d"),
+    ("woodpecker", "docker"),
+}
+
+/// Check the full request envelope without opening a transport or issuing a
+/// credential. A successful check cannot be reused to authorize a later read.
+pub fn check(input: impl Read) -> Result<(), Denied> {
+    execute(input, |_, _, _| Ok(Vec::new())).map(drop)
 }
 
 /// The supervisor must authenticate both the caller and the source of the grant.
@@ -133,6 +240,7 @@ fn execute(
     }
     let transport = CurlTransport {
         datasource: job.datasource.to_owned(),
+        package: job.package.to_owned(),
         expires,
         result: None,
     };

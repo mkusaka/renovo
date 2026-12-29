@@ -49,3 +49,19 @@ and no warnings. The five repeats had a median of 25.65 ms. Maximum observed
 child RSS including startup was 17,536 KiB. The generous smoke limits were
 2,000 ms and 65,536 KiB. For the separate in-process comparison with the real
 upstream modules see [the paired grouping experiment](group-benchmark.md).
+
+## Reducing memory during reporting
+
+`python3 -B scripts/scale.py BEFORE AFTER --count 4096 --runs 5` builds a
+synthetic cross-directory group and checks that both executables emit the
+same bytes. On the 60-manager release build the original reporting path
+cloned update strings into owned jobs and built a second JSON tree. The
+comparison build borrowed immutable updates, freed the discovery and
+release arrays before reporting, serialized typed fields and buffered stdout.
+Both used ohm-rust and mold. The report hash was
+`7067221e5f77b8915d4277c70f47e48080f5c1af379a3f4a2281e137f4f389e7`.
+
+The maximum child RSS among five repeated processes fell from 29,172 to
+23,136 KiB in this run. The launcher, concurrent builds and filesystem caches
+affect the measurements. This experiment does not measure package tools,
+repository checkout or the total service footprint.

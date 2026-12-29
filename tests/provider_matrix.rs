@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 const MANAGERS: &[&str] = &[
     "ansible-galaxy",
     "asdf",
+    "azure-pipelines",
     "bazel-module",
     "bazelversion",
     "bitbucket-pipelines",
@@ -14,11 +15,15 @@ const MANAGERS: &[&str] = &[
     "bundler",
     "cargo",
     "circleci",
+    "cloudbuild",
     "cocoapods",
     "composer",
     "conan",
+    "cpanfile",
+    "crow",
     "deno",
     "deps-edn",
+    "devcontainer",
     "docker-compose",
     "dockerfile",
     "dotnet-sdk",
@@ -53,6 +58,7 @@ const MANAGERS: &[&str] = &[
     "opentofu-version",
     "paket",
     "pep621",
+    "pip-compile",
     "pip_requirements",
     "pipenv",
     "pixi",
@@ -63,16 +69,20 @@ const MANAGERS: &[&str] = &[
     "puppet",
     "pyenv",
     "quadlet",
+    "rebar",
     "ruby-version",
     "rust-toolchain",
     "sbt",
     "sbt-version",
     "scalafmt",
+    "setup-cfg",
     "swift",
+    "tekton",
     "terraform",
     "terraform-version",
     "terragrunt-version",
     "tflint-plugin",
+    "typst",
     "unity3d",
     "woodpecker",
 ];
@@ -116,14 +126,14 @@ fn complete_matrix_one_group_isolated_jobs_and_verified_edit() -> Result<(), Str
             .map_err(|e| e.to_string())?;
     let mut normalized = BTreeMap::new();
     for key in matrix.releases.keys() {
-        let (source, _) = key.split_once(':').ok_or("invalid lookup key")?;
+        let (source, package) = key.split_once(':').ok_or("invalid lookup key")?;
         let page = pages.get(source).ok_or("missing registry fixture")?;
         let body = page
             .as_str()
             .map_or_else(|| page.to_string(), str::to_owned);
         normalized.insert(
             key.clone(),
-            renovo::registry::releases(source, body.as_bytes())?,
+            renovo::registry::releases_for(source, package, body.as_bytes())?,
         );
     }
     let (from_pages, page_warnings) =
@@ -158,5 +168,38 @@ fn complete_matrix_one_group_isolated_jobs_and_verified_edit() -> Result<(), Str
     let (again, warnings) =
         planner::plan_with_diagnostics(&matrix.config, &after, &matrix.releases)?;
     assert!(again.is_empty() && warnings.is_empty());
+    Ok(())
+}
+
+#[test]
+fn every_reader_preserves_crlf_and_rechecks_identity() -> Result<(), String> {
+    let matrix: Matrix = serde_json::from_str(include_str!("../fixtures/provider-matrix.json"))
+        .map_err(|e| e.to_string())?;
+    for (file, raw) in matrix.files {
+        let text = raw.replace("\r\n", "\n").replace('\n', "\r\n");
+        let mut deps = providers::extract(&file, &text)?;
+        assert_eq!(deps.len(), 1, "{file}");
+        let mut request = renovo::Update {
+            dep: deps.pop().ok_or("missing dependency")?,
+            next: "1.23.456".to_owned(),
+        };
+        let changed = providers::edit(&text, &request)?;
+        assert_eq!(changed, text.replace("1.2.3", "1.23.456"), "{file}");
+        assert!(providers::edit(&changed, &request).is_err(), "{file}");
+        request.dep.datasource.push_str("-other");
+        assert!(providers::edit(&text, &request).is_err(), "{file}");
+        request.dep = providers::extract(&file, &text)?
+            .pop()
+            .ok_or("missing dependency")?;
+        request.next = "1.4.5\nmore".into();
+        assert!(providers::edit(&text, &request).is_err(), "{file}");
+        // Exercise text boundaries independently of successful parsing.
+        for (start, _) in text.char_indices().step_by(11) {
+            let _ = providers::extract(&file, &text[..start]);
+            let mut amended = text.clone();
+            amended.insert(start, '例');
+            let _ = providers::extract(&file, &amended);
+        }
+    }
     Ok(())
 }

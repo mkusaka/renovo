@@ -80,3 +80,30 @@ Run a single provisioned test with the filter `cargo_lockfile_uses_local_source`
 or `bundler_lockfile_uses_installed_gem`. Both generate a new lock with no
 prior file. The checks cover the edited dependency version in the generated
 artifact. They do not establish registry provenance or publication eligibility.
+
+## Runtime cleanup probe and limits
+
+On a dedicated Linux CI account with GNU timeout, rootless Podman and the
+preloaded BusyBox probe image, run both ignored tests together.
+
+```sh
+cargo test --locked --test oci -- --ignored
+```
+
+The cleanup test waits until Podman reports a running process for the exact
+image and test marker. One job receives a cancellation request through the
+supervisor's shared token. A second reaches its deadline. The test checks
+that both exit unsuccessfully and that Podman reports each full container
+ID absent, including stopped containers. It never removes containers itself.
+The timeout case accepts a runtime failure near the deadline because Podman's
+own timer and the supervisor can race. Individual observation commands have
+a separate timeout.
+
+This test covers cooperative cancellation and deadline cleanup on a functioning
+host. It does not cover host signals, supervisor crashes, loss of the runtime,
+orphaned helper processes, uninterruptible kernel waits, or cleanup of external
+storage. Rootless containers share the host kernel. These probes do not
+establish VM-equivalent isolation, prove all outbound networking impossible,
+or measure enforcement of memory and CPU limits. Production operation still
+requires dedicated runtime accounts, image review, resource monitoring and
+independent reconciliation of interrupted jobs.

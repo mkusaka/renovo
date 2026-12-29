@@ -22,6 +22,16 @@ class Captures(unittest.TestCase):
         self.assertEqual(groups.total(), 2)
         self.assertEqual(sum(len(rows) for _, rows in groups), 4)
 
+    def test_template_capture_bound_to_snapshot_and_inventory(self):
+        root = groups_oracle.FIXTURE.parent
+        report = compare.load((root / "templates.reference.json").read_bytes())
+        digest = hashlib.sha256((root / "templates.snapshot.json").read_bytes()).hexdigest()
+        self.assertEqual(report["revision"], compare.REVISION)
+        self.assertEqual(report["snapshot_sha256"], digest)
+        groups, warnings = compare.normalize(report, reference=True)
+        self.assertFalse(warnings)
+        self.assertEqual({name for name, _ in groups}, {"npm minor", "npm b packages"})
+
     def test_semver_capture_cases(self):
         path = groups_oracle.FIXTURE.parent / "semver.json"
         report = json.loads(path.read_bytes())

@@ -288,6 +288,16 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
             return Ok(text::precommit(file, content));
         }
         Some("build.gradle" | "build.gradle.kts") => return Ok(text::gradle(file, content)),
+        Some("devcontainer.json" | ".devcontainer.json") => {
+            return dotnet::parse(file, content, "devcontainer");
+        }
+        Some("azure-pipelines.yml" | "azure-pipelines.yaml") => {
+            return Ok(text::images(file, content, "azure-pipelines"));
+        }
+        Some("cloudbuild.yml" | "cloudbuild.yaml") => {
+            return Ok(text::images(file, content, "cloudbuild"));
+        }
+        Some(".crow.yml" | ".crow.yaml") => return Ok(text::images(file, content, "crow")),
         Some("bitbucket-pipelines.yml" | "bitbucket-pipelines.yaml") => {
             return Ok(text::images(file, content, "bitbucket-pipelines"));
         }
@@ -417,6 +427,17 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         Some(".prototools") => return runtime::tools(file, content, "proto"),
         Some("Mintfile") => (("mint", "github-tags"), &*literal::MINT),
         Some("Puppetfile") => (("puppet", "puppet-forge"), &*literal::PUPPET),
+        Some("cpanfile") => (("cpanfile", "cpan"), &*literal::CPAN),
+        Some(name) if name.ends_with(".typ") => (("typst", "typst"), &*literal::TYPST),
+        Some("rebar.config") => (("rebar", "hex"), &*literal::REBAR),
+        Some("setup.cfg") => return Ok(text::setup_cfg(file, content)),
+        Some(name)
+            if name.ends_with(".in")
+                && (name.starts_with("requirements")
+                    || file.split('/').any(|v| v == "requirements")) =>
+        {
+            return Ok(text::requirements(file, content));
+        }
         Some("MODULE.bazel") => (("bazel-module", "bazel"), &*literal::BAZEL),
         Some("Package.swift") => (("swift", "github-tags"), &*literal::SWIFT),
         Some("Podfile") => (("cocoapods", "pod"), &*literal::POD),
@@ -457,7 +478,7 @@ pub fn edit(content: &str, update: &Update) -> Result<String, String> {
     let parsed = Version::parse(next).map_err(|_| "invalid replacement version")?;
     if matches!(
         dep.manager.as_str(),
-        "gradle-wrapper" | "pip_requirements" | "pep621"
+        "gradle-wrapper" | "pip_requirements" | "pep621" | "setup-cfg" | "pip-compile"
     ) && (!parsed.pre.is_empty() || !parsed.build.is_empty())
     {
         return Err("unsupported nonnumeric version".into());

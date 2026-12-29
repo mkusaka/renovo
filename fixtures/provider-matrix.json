@@ -70,7 +70,17 @@
     "elm.json": "{\"type\":\"application\",\"dependencies\":{\"direct\":{\"elm/core\":\"1.2.3\"},\"indirect\":{}}}\n",
     "Project.toml": "[deps]\nWidget=\"00000000-0000-4000-8000-000000000001\"\n[compat]\nWidget=\"=1.2.3\"\n",
     "Mintfile": "org/tool@v1.2.3\n",
-    "Puppetfile": "mod 'org-widget', '1.2.3'\n"
+    "Puppetfile": "mod 'org-widget', '1.2.3'\n",
+    "cloudbuild.yaml": "steps:\n  - name: org/builder:1.2.3\n",
+    "azure-pipelines.yml": "container: org/build:1.2.3\n",
+    "task.yaml": "apiVersion: tekton.dev/v1\nkind: Task\nspec:\n  steps:\n  - image: org/tool:1.2.3\n",
+    ".devcontainer/devcontainer.json": "{\"image\":\"org/dev:1.2.3\"}\n",
+    ".crow.yml": "steps:\n  build:\n    image: org/app:1.2.3\n",
+    "cpanfile": "requires 'Example', '1.2.3';\n",
+    "document.typ": "#import \"@preview/widget:1.2.3\": *\n",
+    "rebar.config": "{deps, [\n  {widget, \"1.2.3\"}\n]}.\n",
+    "setup.cfg": "[options]\ninstall_requires =\n  widget==1.2.3\n",
+    "requirements.in": "sample==1.2.3\n"
   },
   "releases": {
     "npm:pnpm": [
@@ -239,6 +249,24 @@
       "1.4.5"
     ],
     "puppet-forge:org-widget": [
+      "1.4.5"
+    ],
+    "docker:org/builder": [
+      "1.4.5"
+    ],
+    "docker:org/tool": [
+      "1.4.5"
+    ],
+    "docker:org/dev": [
+      "1.4.5"
+    ],
+    "cpan:Example": [
+      "1.4.5"
+    ],
+    "typst:widget": [
+      "1.4.5"
+    ],
+    "pypi:sample": [
       "1.4.5"
     ]
   }

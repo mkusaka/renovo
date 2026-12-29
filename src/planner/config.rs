@@ -4,7 +4,61 @@ use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
 fn preset(name: &str) -> Option<Value> {
+    if let Some(args) = name
+        .strip_prefix(":group(")
+        .and_then(|s| s.strip_suffix(')'))
+    {
+        let (selector, label) = args.split_once(',')?;
+        if selector.trim().is_empty() || label.trim().is_empty() || label.contains(',') {
+            return None;
+        }
+        return Some(
+            json!({"packageRules":[{"extends":[selector.trim()],"groupName":label.trim()}]}),
+        );
+    }
     Some(match name {
+        "schedule:daily" => json!({"schedule":["* 0-3 * * *"]}),
+        "schedule:earlyMondays" | "schedule:weekly" => json!({"schedule":["* 0-3 * * 1"]}),
+        "schedule:monthly" => json!({"schedule":["* 0-3 1 * *"]}),
+        "schedule:nonOfficeHours" => json!({"schedule":["* 0-4,22-23 * * 1-5","* * * * 0,6"]}),
+        "schedule:officeHours" => json!({"schedule":["* 8-17 * * 1-5"]}),
+        "schedule:quarterly" => json!({"schedule":["* * 1 */3 *"]}),
+        "schedule:weekdays" => json!({"schedule":["* * * * 1-5"]}),
+        "schedule:weekends" => json!({"schedule":["* * * * 0,6"]}),
+        "schedule:yearly" => json!({"schedule":["* * 1 */12 *"]}),
+        ":timezone(UTC)" | ":timezone(Etc/UTC)" => json!({"timezone":"UTC"}),
+        "packages:angularJs" => {
+            json!({"matchPackageNames":["angular","angular-animate","angular-scroll","angular-sanitize"]})
+        }
+        "packages:atlaskit" => json!({"matchPackageNames":["@atlaskit/**"]}),
+        "packages:eslint" => {
+            json!({"matchPackageNames":["*/eslint-plugin","@babel/eslint-parser","@eslint/**","@eslint-community/**","@stylistic/eslint-plugin**","@types/eslint","@types/eslint__**","@typescript-eslint/**","babel-eslint","eslint**","typescript-eslint"]})
+        }
+        "packages:react" => {
+            json!({"matchDatasources":["npm"],"matchPackageNames":["@types/react**","react**"]})
+        }
+        "packages:stylelint" => json!({"matchPackageNames":["stylelint**"]}),
+        "packages:vite" => {
+            json!({"matchDatasources":["npm"],"matchPackageNames":["vite","**vite-plugin**","@vitejs/**"]})
+        }
+        "group:atlaskit" => {
+            json!({"packageRules":[{"extends":["packages:atlaskit"],"groupName":"Atlassian Atlaskit packages"}]})
+        }
+        "group:stylelint" => {
+            json!({"packageRules":[{"extends":["packages:stylelint"],"groupName":"stylelint packages","separateMajorMinor":false}]})
+        }
+        "group:vite" => {
+            json!({"packageRules":[{"extends":["packages:vite"],"groupName":"Vite packages"}]})
+        }
+        "group:react" => {
+            json!({"packageRules":[{"matchPackageNames":["@types/react","@types/react-dom","@types/react-is"],"groupName":"react monorepo"}]})
+        }
+        "group:puppeteer" => {
+            json!({"packageRules":[{"matchDatasources":["npm"],"matchPackageNames":["puppeteer","puppeteer-core"],"groupName":"Puppeteer"}]})
+        }
+        "group:jestPlusTypes" => {
+            json!({"packageRules":[{"matchPackageNames":["@types/jest"],"groupName":"jest monorepo"}]})
+        }
         "group:all" => json!({
             "groupName":"all dependencies","separateMajorMinor":false,
             "packageRules":[{"matchPackageNames":["*"],"groupName":"all dependencies"}]
@@ -121,6 +175,12 @@ pub(super) fn read(layers: &[&str], catalog: &BTreeMap<String, String>) -> Resul
     for text in layers {
         let data = resolver.parse(text)?;
         merge(&mut output, resolver.resolve(data)?)?;
+    }
+    if let Some(Value::Array(rules)) = output.get_mut("packageRules") {
+        for rule in rules.iter_mut().filter(|v| v.get("extends").is_some()) {
+            let resolved = resolver.resolve(rule.take())?;
+            *rule = Value::Object(resolved);
+        }
     }
     serde_json::from_value(Value::Object(output)).map_err(|e| format!("invalid config: {e}"))
 }

@@ -39,3 +39,14 @@ Use one immutable snapshot per plan. Returning file names and checked updates li
 
 The outstanding controls include a trusted production scheduler, resolver caches, supervised egress, independent registry provenance and verified remote publication. Keep production writes disabled while these gates remain open.
 The local fuzz smoke build reached the 100-second timeout while compiling dependencies. CI checks the separate locked workspace. No fuzz campaign has completed.
+
+## Expanded verification
+
+The 80-manager, 70-datasource frozen snapshot passed all-target Clippy,
+145 default Nextest cases and 25 Python checks. Seven environment-specific
+cases are separate. See the [identifier delta](provider-inventory.md),
+[workspace boundary](workspaces.md) and [paired profile](group-benchmark.md).
+The two pinned npm group captures include template interpolation and
+explicit release inputs. Production registry, authorization and runtime
+claims require independent evidence. The runner image and registry network
+can affect these checks even when the offline cases pass.
