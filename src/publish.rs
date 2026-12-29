@@ -1,0 +1,152 @@
+//! Pure validation of replacement contents for existing regular manifests.
+//! Trusted callers must supply an immutable snapshot and a plan for its revision.
+//! Filesystem metadata and SCM compare-and-swap belong to the eventual publisher.
+use crate::{Group, providers};
+use std::collections::{BTreeMap, BTreeSet};
+
+type Files = BTreeMap<String, String>;
+
+/// A checked manifest-only patch. Does not confer permission to publish.
+pub struct VerifiedPatch {
+    revision: String,
+    files: Files,
+}
+
+impl VerifiedPatch {
+    pub fn revision(&self) -> &str {
+        &self.revision
+    }
+
+    pub fn files(&self) -> &Files {
+        &self.files
+    }
+}
+
+/// Derive the entire expected diff using the trusted provider code. Do not use
+/// worker output as the input to any subsequent manifest edits.
+pub fn reconstruct(group: &Group, files: &Files) -> Result<Files, String> {
+    if group.updates.is_empty() {
+        return Err("empty update group".into());
+    }
+    let mut staged = BTreeMap::new();
+    let mut seen = BTreeSet::new();
+    for update in &group.updates {
+        let dep = &update.dep;
+        let file = &dep.file;
+        if file.contains(['\\', ':'])
+            || file.chars().any(char::is_control)
+            || file.split('/').any(|part| {
+                matches!(part, "" | "." | "..")
+                    || part
+                        .trim_end_matches(['.', ' '])
+                        .eq_ignore_ascii_case(".git")
+            })
+        {
+            return Err("invalid manifest path".into());
+        }
+        if !seen.insert((file, &dep.manager, &dep.name)) {
+            return Err("duplicate planned dependency".into());
+        }
+        let original = files.get(file).ok_or("missing manifest")?;
+        let current = staged.get(file).unwrap_or(original);
+        let changed = providers::edit(current, update)?;
+        if changed == *current {
+            return Err("empty manifest edit".into());
+        }
+        staged.insert(file.clone(), changed);
+    }
+    Ok(staged)
+}
+
+/// Compare exact bytes for every replacement. Reject stale, missing, extra,
+/// partially updated or reformatted content. Retain only trusted reconstruction.
+pub fn validate(
+    group: &Group,
+    files: &Files,
+    proposed: &Files,
+    expected_revision: &str,
+    observed_revision: &str,
+) -> Result<VerifiedPatch, String> {
+    if !matches!(expected_revision.len(), 40 | 64)
+        || !expected_revision.bytes().all(|b| b.is_ascii_hexdigit())
+        || expected_revision.bytes().all(|b| b == b'0')
+        || observed_revision != expected_revision
+    {
+        return Err("invalid or stale revision".into());
+    }
+    let expected = reconstruct(group, files)?;
+    if expected != *proposed {
+        return Err("patch does not match the complete group".into());
+    }
+    Ok(VerifiedPatch {
+        revision: expected_revision.to_owned(),
+        files: expected,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Update;
+
+    fn fixture() -> Result<(Group, Files), String> {
+        let path = "web/package.json";
+        let source = r#"{"dependencies":{"one":"1.0.0","two":"1.1.0"}}"#;
+        let updates = providers::extract(path, source)?
+            .into_iter()
+            .map(|dep| Update {
+                dep,
+                next: "1.2.0".into(),
+            })
+            .collect();
+        Ok((
+            Group {
+                name: "web".into(),
+                updates,
+            },
+            Files::from([(path.into(), source.into())]),
+        ))
+    }
+
+    #[test]
+    fn accepts_complete_group_only() -> Result<(), String> {
+        let (group, files) = fixture()?;
+        let rev = "a".repeat(40);
+        let mut proposed = Files::from([(
+            "web/package.json".into(),
+            r#"{"dependencies":{"one":"1.2.0","two":"1.2.0"}}"#.into(),
+        )]);
+        let verified = validate(&group, &files, &proposed, &rev, &rev)?;
+        assert_eq!(verified.files(), &proposed);
+        assert_eq!(verified.revision(), rev);
+        assert!(validate(&group, &files, &proposed, &rev, &"b".repeat(40)).is_err());
+        assert!(validate(&group, &files, &proposed, "", "").is_err());
+        proposed.insert("extra".into(), String::new());
+        assert!(validate(&group, &files, &proposed, &rev, &rev).is_err());
+        proposed.remove("extra");
+        proposed.insert(
+            "web/package.json".into(),
+            files["web/package.json"].replace("1.0.0", "1.2.0"),
+        );
+        assert!(validate(&group, &files, &proposed, &rev, &rev).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_ambiguous_and_unsafe_plans() -> Result<(), String> {
+        let (mut group, files) = fixture()?;
+        group.updates.push(group.updates[0].clone());
+        assert!(reconstruct(&group, &files).is_err());
+        group.updates.truncate(1);
+        for path in [
+            ".git/package.json",
+            "../package.json",
+            "a/.GIT/package.json",
+        ] {
+            group.updates[0].dep.file = path.into();
+            let snapshot = Files::from([(path.into(), files["web/package.json"].clone())]);
+            assert!(reconstruct(&group, &snapshot).is_err());
+        }
+        Ok(())
+    }
+}

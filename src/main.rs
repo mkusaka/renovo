@@ -48,14 +48,7 @@ fn run() -> Result<(), String> {
     let mut plans = Vec::new();
     for group in &groups {
         let jobs = isolation::jobs(group)?;
-        let mut staged = BTreeMap::new();
-        for update in &group.updates {
-            let file = &update.dep.file;
-            let original = input.files.get(file).ok_or("missing manifest")?;
-            let current = staged.get(file).unwrap_or(original);
-            let changed = providers::edit(current, update)?;
-            staged.insert(file, changed);
-        }
+        let staged = renovo::publish::reconstruct(group, &input.files)?;
         plans.push(serde_json::json!({"name":group.name,"jobs":jobs,"checked_files":staged.keys().collect::<Vec<_>>()}));
     }
     let report = serde_json::json!({"schema":1,"groups":plans,"warnings":warnings,"dependencies":deps.len()});

@@ -22,4 +22,7 @@ pub mod budget;
 pub mod isolation;
 pub mod planner;
 pub mod providers;
+pub mod publish;
+pub mod reconcile;
+pub mod registry;
 pub mod sandbox;

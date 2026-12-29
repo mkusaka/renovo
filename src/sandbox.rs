@@ -1,5 +1,5 @@
 //! Offline OCI smoke jobs. The supervisor owns the local image digest and
-//! Podman installation. This API never accepts a host path, shell or mount.
+//! Podman installation. The supervisor chooses the in-image command. No host bind mounts are exposed.
 use std::process::{Command, Stdio};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,0 +1,101 @@
+//! Drive the public stdin/stdout boundary without writing any snapshots to disk.
+use serde_json::{Value, json};
+use std::io::Write;
+use std::process::{Command, Output, Stdio};
+
+const MIXED: &[u8] = include_bytes!("../fixtures/mixed.json");
+const CANARY: &str = "synthetic-private-marker";
+
+fn plan(input: &[u8]) -> std::io::Result<Output> {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
+        .arg("plan")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let mut stdin = child
+        .stdin
+        .take()
+        .ok_or_else(|| std::io::Error::other("no stdin pipe"))?;
+    stdin.write_all(input)?;
+    drop(stdin);
+    child.wait_with_output()
+}
+
+fn reject(input: &[u8]) -> std::io::Result<()> {
+    let out = plan(input)?;
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    let message = String::from_utf8_lossy(&out.stderr);
+    assert!(message.starts_with("renovo: "));
+    assert!(!message.contains(CANARY));
+    Ok(())
+}
+
+#[test]
+fn mixed_snapshot_is_deterministic() -> Result<(), Box<dyn std::error::Error>> {
+    let first = plan(MIXED)?;
+    let second = plan(MIXED)?;
+    assert!(first.status.success() && second.status.success());
+    assert!(first.stderr.is_empty() && second.stderr.is_empty());
+    assert_eq!(first.stdout, second.stdout);
+    let report: Value = serde_json::from_slice(&first.stdout)?;
+    assert_eq!(report["schema"], 1);
+    assert_eq!(report["warnings"], json!([]));
+    assert_eq!(report["dependencies"], 2);
+    let groups = report["groups"].as_array().ok_or("missing groups")?;
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0]["name"], "weekly");
+    assert_eq!(
+        groups[0]["checked_files"],
+        json!(["api/Gemfile", "web/package.json"])
+    );
+    assert_eq!(groups[0]["jobs"].as_array().ok_or("missing jobs")?.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn reject_unsafe_paths_before_extraction() -> std::io::Result<()> {
+    for path in [
+        "/package.json",
+        "a/../package.json",
+        "./package.json",
+        ".git/config",
+        "sub/.git/config",
+        "a//package.json",
+        "a\\package.json",
+        "X:/package.json",
+        "a\nfile",
+    ] {
+        let input = json!({"files":{(path):"{}"}, "config":"{}", "releases":{}});
+        reject(&serde_json::to_vec(&input)?)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn errors_do_not_echo_untrusted_input() -> std::io::Result<()> {
+    reject(CANARY.as_bytes())?;
+    for input in [
+        json!({"files":{}, "config":"{}", "releases":{}, "unknown":CANARY}),
+        json!({"files":{}, "config":format!("{{invalid:'{CANARY}'}}"), "releases":{}}),
+        json!({"files":{"package.json":CANARY}, "config":"{}", "releases":{}}),
+    ] {
+        reject(&serde_json::to_vec(&input)?)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn report_does_not_emit_manifest_contents() -> std::io::Result<()> {
+    let mut input: Value = serde_json::from_slice(MIXED)?;
+    input["files"]["web/package.json"] =
+        json!({"description":CANARY, "dependencies":{"example":"1.0.0"}})
+            .to_string()
+            .into();
+    let out = plan(&serde_json::to_vec(&input)?)?;
+    assert!(out.status.success());
+    assert!(!String::from_utf8_lossy(&out.stdout).contains(CANARY));
+    assert!(out.stderr.is_empty());
+    Ok(())
+}
