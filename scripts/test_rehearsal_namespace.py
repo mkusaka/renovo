@@ -1,6 +1,7 @@
-"""Check rehearsal mounts and process isolation without launching bubblewrap."""
+"""Check rehearsal mounts and process isolation without launching either container runtime."""
 from contextlib import ExitStack
 import io
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -15,6 +16,7 @@ class RehearsalNamespace(unittest.TestCase):
         stack = ExitStack()
         self.addCleanup(stack.close)
         root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        stack.enter_context(patch.dict(os.environ, {"RENOVO_REHEARSAL": "bubblewrap"}))
         self.source = root / "driver.py"
         self.source.write_bytes(b"#!/usr/bin/python3 -I\n")
         self.binary = root / "renovo"
@@ -91,3 +93,80 @@ class RehearsalNamespace(unittest.TestCase):
         cmd = self.launch.call_args.args[0]
         self.assertFalse(cmd[cmd.index("/exercise.py") - 1].exists())
         self.assertEqual(self.stdout.getvalue(), b"")
+
+    def test_unknown_runtime_fails_without_fallback(self):
+        os.environ["RENOVO_REHEARSAL"] = "other"
+        with self.assertRaises(ValueError):
+            namespace.run(self.binary, self.source, ("curl",), [])
+        self.launch.assert_not_called()
+
+    def test_podman_rootfs_is_private_even_with_restrictive_umask(self):
+        runtime = {"HOME": "/fixture/home", "XDG_RUNTIME_DIR": "/fixture/runtime"}
+        os.environ.update(runtime, RENOVO_REHEARSAL="podman", PATH="/fixture/bin",
+                          DOCKER_HOST="unix:///var/run/docker.sock", CONTAINER_HOST="fixture",
+                          GITHUB_TOKEN="fixture-only", HTTPS_PROXY="https://proxy.invalid")
+        flags = [
+            "--rm", "--network=none", "--http-proxy=false", "--no-hosts", "--read-only",
+            "--read-only-tmpfs=false", "--cap-drop=all", "--security-opt=no-new-privileges",
+            "--user=65534:65534", "--workdir=/", "--pids-limit=64", "--memory=512m",
+            "--timeout=80", "--log-driver=none",
+            "--tmpfs=/tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777",
+            "--volume=/usr/lib:/usr/lib:ro",
+        ]
+        if Path("/usr/lib64").is_dir():
+            flags.append("--volume=/usr/lib64:/usr/lib64:ro")
+
+        def inspect(command, **options):
+            self.assertEqual(options["env"], {"PATH": "/usr/bin:/bin", **runtime})
+            self.assertEqual(options["stdin"], subprocess.DEVNULL)
+            self.assertTrue(options["capture_output"])
+            self.assertEqual(command[:2], ["/usr/bin/podman", "run"])
+            boundary = command.index("--rootfs")
+            # The exact option set rules out image names, extra volumes,
+            # host sockets, writable library mounts and host environment flags.
+            self.assertCountEqual(command[2:boundary], flags)
+            root = command[boundary + 1]
+            self.assertEqual(command[boundary + 2:], ["/usr/bin/python3", "-I", "-B",
+                                                     "/exercise.py", "--child", *args])
+            self.assertFalse(root.parent.stat().st_mode & 0o077)
+            self.assertEqual((root / "lib").readlink(), Path("usr/lib"))
+            if Path("/usr/lib64").is_dir():
+                self.assertEqual((root / "lib64").readlink(), Path("usr/lib64"))
+            for directory in (root, root / "usr", root / "usr/bin", root / "usr/lib"):
+                self.assertEqual(directory.stat().st_mode & 0o777, 0o755)
+            files = {str(path.relative_to(root)) for path in root.rglob("*") if path.is_file()}
+            self.assertEqual(files, {"renovo", "exercise.py", "usr/bin/git", "usr/bin/python3",
+                                     *("usr/bin/" + tool for tool in tools)})
+            for name in files:
+                self.assertEqual((root / name).stat().st_mode & 0o777, 0o555)
+            self.assertEqual((root / "renovo").read_bytes(), self.binary.read_bytes())
+            self.assertEqual((root / "exercise.py").read_bytes(), self.source.read_bytes())
+            for tool in tools:
+                self.assertTrue((root / "usr/bin" / tool).samefile(root / "exercise.py"))
+            return subprocess.CompletedProcess(command, 0, stdout=b"ok", stderr=b"private")
+
+        self.launch.side_effect = inspect
+        previous = os.umask(0o077)
+        try:
+            for tools, args in [(("curl",), ["sha1"]), (("curl", "podman"), [])]:
+                with self.subTest(tools=tools):
+                    namespace.run(self.binary, self.source, tools, args)
+                    cmd = self.launch.call_args.args[0]
+                    self.assertFalse(cmd[cmd.index("--rootfs") + 1].exists())
+        finally:
+            os.umask(previous)
+        self.assertEqual(self.stdout.getvalue(), b"okok")
+
+    def test_podman_failure_reports_only_fixed_stage_and_cleans_up(self):
+        os.environ["RENOVO_REHEARSAL"] = "podman"
+        for status, stage in [(125, "runtime setup"), (126, "command permission"),
+                              (127, "missing executable"), (1, "fixture execution")]:
+            self.launch.side_effect = subprocess.CalledProcessError(
+                status, "private argv", output=b"private output", stderr=b"private diagnostic")
+            with self.subTest(status=status), patch.object(namespace.sys, "stderr", io.StringIO()) as errors:
+                with self.assertRaises(subprocess.CalledProcessError):
+                    namespace.run(self.binary, self.source, ("curl",), [])
+                self.assertEqual(errors.getvalue(), f"Rehearsal failed during {stage}\n")
+                self.assertEqual(self.stdout.getvalue(), b"")
+                cmd = self.launch.call_args.args[0]
+                self.assertFalse(cmd[cmd.index("--rootfs") + 1].exists())

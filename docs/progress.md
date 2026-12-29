@@ -634,3 +634,12 @@ The [bdb743d reference run](https://github.com/mkusaka/renovo/actions/runs/52556
 fetched all 60 pinned inputs, matched all 16 shadow pairs and passed
 24 of 24 public stages. The release review, signing and attestation
 verification jobs remain manual. No production environment was modified.
+
+[Hosted CI on 3b7bad5](https://github.com/mkusaka/renovo/actions/runs/52559093488/job/162621242386)
+passed the three authenticated worker tests, including rejection of partial
+output. Real rootless profiles passed all five switch outcomes with nine
+shadow cases. Both [native builds](https://github.com/mkusaka/renovo/actions/runs/52559093478)
+passed offline rebuild comparison. The [reference job](https://github.com/mkusaka/renovo/actions/runs/52559093505/job/162621242533)
+failed during synthetic CLI startup. The next revision selects a private
+networkless Podman root filesystem on CI and distinguishes runtime from
+fixture failures. It also adds a [literal policy budget](benchmark.md#many-literal-selectors).

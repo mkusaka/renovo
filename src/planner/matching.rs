@@ -75,24 +75,50 @@ impl<'de> Deserialize<'de> for Constraint {
 }
 
 #[derive(Default)]
-struct Set {
-    globs: Option<GlobSet>,
-    patterns: Vec<Regex>,
+enum Set {
+    #[default]
+    Empty,
+    Literal(String),
+    Compiled {
+        globs: Option<GlobSet>,
+        patterns: Vec<Regex>,
+    },
 }
 impl Set {
     fn matches(&self, value: &str) -> bool {
-        self.globs.as_ref().is_some_and(|set| set.is_match(value))
-            || self.patterns.iter().any(|re| re.is_match(value))
+        match self {
+            Self::Empty => false,
+            Self::Literal(text) => text.eq_ignore_ascii_case(value),
+            Self::Compiled { globs, patterns } => {
+                globs.as_ref().is_some_and(|set| set.is_match(value))
+                    || patterns.iter().any(|re| re.is_match(value))
+            }
+        }
     }
     fn compile<E: Error>(patterns: Vec<String>, segments: bool) -> Result<Self, E> {
-        let mut set = Self::default();
+        if patterns.is_empty() {
+            return Ok(Self::Empty);
+        }
+        // A single plain manager or package name needs no regex automaton.
+        // Keep all path separators, escapes and glob syntax on the general path.
+        if let [text] = patterns.as_slice()
+            && (1..=256).contains(&text.len())
+            && text
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"._-@+".contains(&c))
+        {
+            return Ok(Self::Literal(
+                patterns.into_iter().next().expect("one literal"),
+            ));
+        }
+        let mut regexes = Vec::new();
         let mut builder = GlobSetBuilder::new();
         for pat in patterns {
             if pat.is_empty() {
                 return Err(E::custom("empty matcher"));
             }
             if let Some(re) = regex(&pat).map_err(E::custom)? {
-                set.patterns.push(re);
+                regexes.push(re);
             } else {
                 builder.add(
                     GlobBuilder::new(&pat)
@@ -104,10 +130,10 @@ impl Set {
             }
         }
         let globs = builder.build().map_err(E::custom)?;
-        if !globs.is_empty() {
-            set.globs = Some(globs);
-        }
-        Ok(set)
+        Ok(Self::Compiled {
+            globs: (!globs.is_empty()).then_some(globs),
+            patterns: regexes,
+        })
     }
 }
 
@@ -176,6 +202,44 @@ impl<'de> Deserialize<'de> for Current {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn direct_literals_agree_with_globset() {
+        for text in [
+            "npm",
+            "k",
+            "S",
+            "cargo",
+            "@team",
+            ".env",
+            "v1.2.3+test",
+            "dev_dep",
+            "some-lib",
+        ] {
+            let literal = selector(&[text]);
+            let negated = selector(&[&format!("!{text}")]);
+            let compiled = selector(&[text, text]);
+            assert!(matches!(literal.include, Some(Set::Literal(_))));
+            for input in [
+                text,
+                &text.to_ascii_uppercase(),
+                &format!("dir/{text}"),
+                &format!("{text}/"),
+                &format!("{text}\n"),
+                "",
+                "K",
+                "ſ",
+                "日本語",
+            ] {
+                assert_eq!(
+                    literal.matches(input),
+                    compiled.matches(input),
+                    "{text}: {input}"
+                );
+                assert_ne!(negated.matches(input), compiled.matches(input));
+            }
+        }
+    }
 
     fn selector(patterns: &[&str]) -> Selector {
         serde_json::from_value(json!(patterns)).unwrap()

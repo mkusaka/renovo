@@ -50,6 +50,7 @@ jobs:
       - run: python3 -B scripts/mutate_output.py
       - run: python3 -B scripts/shadow.py fixtures/oracle --max-rss-kib 65536 --max-median-ms 2000
       - run: python3 -B scripts/scale_gate.py
+      - run: python3 -B scripts/policy_scale.py
       - run: target/release/renovo plan < fixtures/mixed.json
       - run: target/release/renovo plan < fixtures/provider-matrix.json > /dev/null
       - run: cargo check --manifest-path fuzz/Cargo.toml --locked --bins

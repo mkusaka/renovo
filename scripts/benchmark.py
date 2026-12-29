@@ -36,13 +36,13 @@ def wait_for_plan(pid, timeout=60):
         raise
 
 
-def invoke(binary, snapshot):
+def invoke(binary, snapshot, command="plan"):
     with tempfile.TemporaryFile() as output, open(os.devnull, "wb") as sink:
         snapshot.seek(0)
         redirects = [(os.POSIX_SPAWN_DUP2, file.fileno(), fd)
                      for fd, file in enumerate((snapshot, output, sink))]
         start = time.perf_counter_ns()
-        pid = os.posix_spawnp(binary, [binary, "plan"], {}, file_actions=redirects)
+        pid = os.posix_spawnp(binary, [binary, command], {}, file_actions=redirects)
         _, status, usage = wait_for_plan(pid)
         elapsed = time.perf_counter_ns() - start
         if status:
@@ -59,14 +59,14 @@ def invoke(binary, snapshot):
         }, hashlib.sha256(data).hexdigest()
 
 
-def benchmark(binary, data, count):
+def benchmark(binary, data, count, *, command="plan"):
     with tempfile.TemporaryFile() as snapshot:
         snapshot.write(data)
         snapshot.flush()
-        first, digest = invoke(binary, snapshot)
+        first, digest = invoke(binary, snapshot, command)
         repeated = []
         for _ in range(count):
-            sample, current = invoke(binary, snapshot)
+            sample, current = invoke(binary, snapshot, command)
             if current != digest:
                 raise ValueError("plan output changed across invocations")
             repeated.append(sample)

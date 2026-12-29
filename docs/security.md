@@ -717,3 +717,21 @@ cases place npm, Cargo and Bundler in the same workspace and use two
 override after at least one other job has finished. The entire private
 result must be withheld and reservations returned on failure. The tests
 use a test-only certificate path and synthetic credentials.
+
+### Networkless CI rehearsal
+
+The reference job selects `RENOVO_REHEARSAL=podman` for both synthetic
+CLI drivers. A private root filesystem contains only the tested binary,
+the Python and Git programs and the synthetic tools. System library
+directories are read-only. The outer rootless runtime requests no network,
+no proxy forwarding, no capabilities, a read-only root, a bounded tmpfs
+and UID 65534. The synthetic inner Podman records requests without
+starting containers. It cannot access the host runtime socket. The
+real worker integration lives in the separate CI job.
+
+The earlier Bubblewrap invocation exited before the reference suite
+and supplied only a generic error on the hosted runner. Its precise
+cause remains unconfirmed. The explicit Podman mode uses the runtime
+already exercised by worker tests. It never falls back to running the
+fixture directly. A failed launch emits a fixed diagnostic category
+without child output. Local Bubblewrap remains the default.

@@ -1,13 +1,45 @@
 """Mount a trusted local rehearsal and synthetic tools in a Linux namespace.
 
-The network namespace is shared with the host. Use only independently reviewed
+The default Bubblewrap backend shares the host network namespace.
+The CI Podman backend requests a private network with no egress. Use only independently reviewed
 builds and synthetic fixtures. The helper never installs a host command.
 """
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+
+
+def podman(root, binary, mock, tools):
+    # A standalone root filesystem, with no image pull, repository mount
+    # or inherited runtime environment. Only trusted local files enter it.
+    root.mkdir(mode=0o755)
+    for name in ("usr", "usr/bin", "usr/lib", "tmp", "etc", "dev", "proc", "sys"):
+        (root / name).mkdir(mode=0o755)
+    (root / "lib").symlink_to("usr/lib")
+    libs = ["--volume=/usr/lib:/usr/lib:ro"]
+    if Path("/usr/lib64").is_dir():
+        (root / "usr/lib64").mkdir(mode=0o755)
+        (root / "lib64").symlink_to("usr/lib64")
+        libs.append("--volume=/usr/lib64:/usr/lib64:ro")
+    for source, name in [(binary, "renovo"), (mock, "exercise.py"),
+                         ("/usr/bin/git", "usr/bin/git"), ("/usr/bin/python3", "usr/bin/python3")]:
+        shutil.copyfile(source, root / name)
+        (root / name).chmod(0o555)
+    for tool in tools:
+        os.link(root / "exercise.py", root / "usr/bin" / tool)
+    # Directory permissions must be traversable by the unprivileged
+    # container user even if the invoking operator uses umask 077. The
+    # parent TemporaryDirectory remains 0700 and is never mounted.
+    for directory, _, _ in os.walk(root):
+        os.chmod(directory, 0o755)
+    return ["/usr/bin/podman", "run", "--rm", "--network=none", "--http-proxy=false",
+            "--no-hosts", "--read-only", "--read-only-tmpfs=false", "--cap-drop=all",
+            "--security-opt=no-new-privileges", "--user=65534:65534", "--workdir=/",
+            "--pids-limit=64", "--memory=512m", "--timeout=80", "--log-driver=none",
+            "--tmpfs=/tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777", *libs, "--rootfs", root]
 
 
 def run(binary: Path, source: Path, tools: tuple[str, ...], child_args: list[str]) -> None:
@@ -33,7 +65,24 @@ def run(binary: Path, source: Path, tools: tuple[str, ...], child_args: list[str
             cmd.extend(["--ro-bind", mock, "/usr/bin/" + tool])
         if Path("/usr/lib64").is_dir():
             cmd.extend(["--ro-bind", "/usr/lib64", "/usr/lib64", "--symlink", "usr/lib64", "/lib64"])
+        env = {}
+        backend = os.environ.get("RENOVO_REHEARSAL", "bubblewrap")
+        if backend == "podman":
+            cmd = podman(Path(work) / "root", binary, mock, tools)
+            env = {"PATH": "/usr/bin:/bin"}
+            for name in ("HOME", "XDG_RUNTIME_DIR"):
+                if name in os.environ:
+                    env[name] = os.environ[name]
+        elif backend != "bubblewrap":
+            raise ValueError("unknown runtime")
         cmd.extend(["/usr/bin/python3", "-I", "-B", "/exercise.py", "--child", *child_args])
-        result = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, env={},
-                                timeout=90, check=True)
+        try:
+            result = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, env=env,
+                                    timeout=90, check=True)
+        except subprocess.CalledProcessError as error:
+            if backend == "podman":
+                category = {125: "runtime setup", 126: "command permission",
+                            127: "missing executable"}.get(error.returncode, "fixture execution")
+                print(f"Rehearsal failed during {category}", file=sys.stderr)
+            raise
         sys.stdout.buffer.write(result.stdout)

@@ -375,3 +375,24 @@ In a separate ordinary plan with 192 independent manifests the peak
 across two different debug builds was 26,596 and 27,252 KiB with the
 same output hash. There was no measurable end-to-end RSS improvement
 from avoiding a temporary JSON tree for these small individual files.
+
+## Many literal selectors
+
+`python3 -B scripts/policy_scale.py --binary target/release/renovo` measures
+4,096 npm rules over the fixed grouping probes. Each rule has one literal
+package and one literal manager selector. All package selectors miss.
+The input is 564,194 bytes with SHA-256
+`8b75564aefd8af2a8dd9925f0445ebd35bc95520ea352a57146d703d07ab0d35`.
+CI checks stable output, 20 ungrouped observations, 65,536 KiB peak RSS
+and a repeated median below or equal to 2,000 ms.
+
+A local diagnostic used three interleaved runs per build, compiling both
+with the same unoptimized Ohm Clippy driver and mold. The old build at
+3b7bad5 recorded 97,320 KiB peak child RSS and a 9,991.8 ms median.
+With direct ASCII literal comparison and the duplicate-aware JSON reader,
+the peak was 25,440 KiB and the median was 386.9 ms. Output bytes matched.
+The parser change alone still reached 97,576 KiB. Avoiding compiled glob
+sets for individual literals accounted for most of the memory improvement.
+These numbers concern one synthetic policy, exclude package managers
+and are sensitive to concurrent builds. Use optimized CI observations
+when setting service budgets.

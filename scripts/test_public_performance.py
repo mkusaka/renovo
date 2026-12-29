@@ -22,7 +22,8 @@ class PublicPerformance(unittest.TestCase):
         for peaks in ((40, 30, 20, 10), (10, 20, 40, 30)):
             packets = []
 
-            def invoke(binary, snapshot):
+            def invoke(binary, snapshot, command):
+                self.assertEqual(command, "plan")
                 snapshot.seek(0)
                 packets.append(snapshot.read())
                 i = len(packets) - 1

@@ -64,7 +64,22 @@ impl<'de> Deserialize<'de> for Document {
 }
 
 pub(super) fn parse(text: &str) -> Result<Value, String> {
-    super::config::check_depth(text)?;
+    let comments = super::config::check_depth(text)?;
+    // Plain JSON selectors are frequent in generated policies. Use the
+    // same duplicate-aware visitor without the JSON5 parse tree. Leave
+    // escapes, non-ASCII text and numeric literals to the original reader.
+    // With no backslashes, every second quote-delimited span is a string.
+    if !comments
+        && text.is_ascii()
+        && !text.contains('\\')
+        && text
+            .split('"')
+            .step_by(2)
+            .all(|part| !part.bytes().any(|b| b.is_ascii_digit()))
+        && let Some(value) = parse_json(text)
+    {
+        return Ok(value);
+    }
     json5::from_str::<Document>(text)
         .map(|doc| doc.0)
         .map_err(|_| "invalid or ambiguous JSON5 configuration".into())
@@ -73,4 +88,37 @@ pub(super) fn parse(text: &str) -> Result<Value, String> {
 /// Parse a strict JSON manifest with the same duplicate-key checks as JSON5.
 pub(super) fn parse_json(text: &str) -> Option<Value> {
     serde_json::from_str::<Document>(text).ok().map(|d| d.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generated_policy_documents_match_the_json5_reader() {
+        let selectors = [
+            r#"{"matchManagers":["npm"],"enabled":false}"#,
+            r#"{"groupName":"1.2.3","minimumReleaseAge":"3 days","labels":[]}"#,
+            r#"{"groupName":null,"enabled":true,"description":"[ ] { } //"}"#,
+            r#"{"groupName":"quoted \"name\"","labels":["日本語"]}"#,
+            r#"{"prHourlyLimit":2,"groupName":"tools"}"#,
+            r#"{groupName:'tools', /* preserve JSON5 */ enabled:true,}"#,
+        ];
+        for rule in selectors {
+            for n in [1, 2, 32] {
+                let source = format!(r#"{{"packageRules":[{}]}}"#, vec![rule; n].join(","));
+                let expected = json5::from_str::<Document>(&source).map(|v| v.0).unwrap();
+                assert_eq!(parse(&source).unwrap(), expected);
+            }
+        }
+        for bad in [
+            r#"{"groupName":"a","groupName":"b"}"#,
+            r#"{"packageRules":[{"enabled":false,"enabled":true}]}"#,
+            r#"{"a":true,"\u0061":false}"#,
+            r#"{"groupName":"tools"} {"enabled":true}"#,
+        ] {
+            assert!(parse(bad).is_err());
+        }
+        assert!(parse(&format!("{}null{}", "[".repeat(33), "]".repeat(33))).is_err());
+    }
 }
