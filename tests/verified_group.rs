@@ -75,7 +75,20 @@ fn git(dir: &Path, args: &[&str]) -> String {
 }
 
 fn setup(dir: &Path) -> Value {
-    git(dir, &["init", "-q", "-b", "main"]);
+    setup_format(dir, "sha1")
+}
+
+fn setup_format(dir: &Path, format: &str) -> Value {
+    git(
+        dir,
+        &[
+            "init",
+            "-q",
+            "-b",
+            "main",
+            &format!("--object-format={format}"),
+        ],
+    );
     let mut files = locks(
         "1.0.0",
         &format!("sha512-{}==", "A".repeat(86)),
@@ -111,23 +124,37 @@ fn setup(dir: &Path) -> Value {
 }
 
 fn invoke(dir: &Path, request: &Value) -> Output {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_renovo"))
-        .current_dir(dir)
-        .args([
+    cli(
+        dir,
+        &[
             "branch-verified",
             "weekly",
             request["snapshot"]["revision"].as_str().unwrap(),
-        ])
-        .stdin(Stdio::piped())
+        ],
+        Some(request),
+    )
+}
+
+fn cli(dir: &Path, args: &[&str], input: Option<&Value>) -> Output {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_renovo"))
+        .current_dir(dir)
+        .args(args)
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    cmd.stdin
-        .take()
-        .unwrap()
-        .write_all(&serde_json::to_vec(request).unwrap())
-        .unwrap();
+    if let Some(request) = input {
+        cmd.stdin
+            .take()
+            .unwrap()
+            .write_all(&serde_json::to_vec(request).unwrap())
+            .unwrap();
+    }
     let output = cmd.wait_with_output().unwrap();
     for data in [NPM, GEM, CRATE] {
         assert!(!String::from_utf8_lossy(&output.stdout).contains(data));
@@ -219,4 +246,117 @@ fn wrong_scope_or_evidence_never_creates_any_ref() {
     let mut absent = request;
     absent.as_object_mut().unwrap().remove("payloads");
     reject(&absent);
+}
+
+fn success(output: Output) -> Value {
+    assert!(output.status.success() && output.stderr.is_empty());
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+fn reject(output: Output) {
+    assert!(!output.status.success() && output.stdout.is_empty());
+}
+
+#[test]
+fn mixed_plan_rejects_partial_candidates_and_recovers_one_exact_tree() {
+    for format in ["sha1", "sha256"] {
+        let repo = tempfile::tempdir().unwrap();
+        let dir = repo.path();
+        let request = setup_format(dir, format);
+        let snapshot = &request["snapshot"];
+        let base = snapshot["revision"].as_str().unwrap();
+        let plan = success(cli(dir, &["plan"], Some(snapshot)));
+        assert_eq!(plan["warnings"], json!([]));
+        assert_eq!(plan["dependencies"], 3);
+        assert_eq!(plan["groups"].as_array().unwrap().len(), 1);
+        let group = &plan["groups"][0];
+        assert_eq!(group["name"], "weekly");
+        assert_eq!(
+            group["checked_files"],
+            json!(["api/Gemfile", "cli/Cargo.toml", "web/package.json"])
+        );
+        let jobs = group["jobs"].as_array().unwrap();
+        assert_eq!(jobs.len(), 3);
+        let patch = success(cli(dir, &["patch", "weekly"], Some(snapshot)));
+        assert_eq!(patch.as_object().unwrap().len(), 3);
+        for (job, (manager, workspace, file, datasource)) in jobs.iter().zip([
+            ("bundler", "api", "api/Gemfile", "rubygems"),
+            ("cargo", "cli", "cli/Cargo.toml", "crate"),
+            ("npm", "web", "web/package.json", "npm"),
+        ]) {
+            assert_eq!(job["manager"], manager);
+            assert_eq!(job["workspace"], workspace);
+            assert_eq!(job["updates"].as_array().unwrap().len(), 1);
+            let dep = &job["updates"][0]["dep"];
+            assert_eq!(dep["manager"], manager);
+            assert_eq!(dep["datasource"], datasource);
+            assert_eq!(dep["file"], file);
+            assert_eq!(dep["name"], "demo");
+            assert_eq!(
+                patch[file],
+                snapshot["files"][file]
+                    .as_str()
+                    .unwrap()
+                    .replace("1.0.0", "1.1.0")
+            );
+        }
+
+        // The operator's index and checkout are intentionally different from
+        // the immutable snapshot. No transition may replace either version.
+        let file = "api/Gemfile.lock";
+        fs::write(dir.join(file), "local index").unwrap();
+        git(dir, &["add", file]);
+        fs::write(dir.join(file), "local edits").unwrap();
+        let index = fs::read(dir.join(".git/index")).unwrap();
+        let preserved = || {
+            assert_eq!(git(dir, &["rev-parse", "HEAD"]).trim(), base);
+            assert_eq!(fs::read(dir.join(".git/index")).unwrap(), index);
+            assert_eq!(fs::read_to_string(dir.join(file)).unwrap(), "local edits");
+        };
+        let initial = refs(dir);
+        for path in request["candidates"].as_object().unwrap().keys() {
+            let mut partial = request.clone();
+            partial["candidates"].as_object_mut().unwrap().remove(path);
+            reject(invoke(dir, &partial));
+            partial["candidates"][path] = snapshot["files"][path].clone();
+            reject(invoke(dir, &partial));
+            assert_eq!(refs(dir), initial);
+            preserved();
+        }
+        let created = success(invoke(dir, &request));
+        let commit = created["commit"].as_str().unwrap();
+        let tree = git(dir, &["rev-parse", &format!("{commit}^{{tree}}")]);
+        let tree = tree.trim();
+        let change =
+            |command: &str, expected: &str| cli(dir, &[command, base, expected, commit], None);
+        let checked = success(change("stage-check", tree));
+        assert_eq!(checked["files"], 6);
+        assert_eq!(checked["tree"], tree);
+        let published = refs(dir);
+        reject(change("withdraw-local", base));
+        assert_eq!(refs(dir), published);
+        assert_eq!(success(change("withdraw-local", tree))["restored"], false);
+        let held = refs(dir);
+        assert_eq!(
+            git(
+                dir,
+                &["rev-parse", &format!("refs/renovo/recovery/{base}/{tree}")]
+            )
+            .trim(),
+            commit
+        );
+        assert!(git(dir, &["branch", "--list", "renovo/*"]).is_empty());
+        reject(change("stage-check", tree));
+        reject(invoke(dir, &request));
+        reject(change("restore-local", base));
+        assert_eq!(refs(dir), held);
+        preserved();
+        assert_eq!(success(change("restore-local", tree))["restored"], true);
+        assert_eq!(success(change("stage-check", tree)), checked);
+        let retry = success(invoke(dir, &request));
+        assert_eq!(retry["created"], false);
+        assert_eq!(retry["commit"], commit);
+        assert_eq!(refs(dir), published);
+        preserved();
+    }
 }

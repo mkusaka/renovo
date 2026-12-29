@@ -55,11 +55,20 @@ pub(super) fn elapsed(
     key: &str,
     time: Option<&TimeContext>,
 ) -> Result<Option<i128>, String> {
-    if dep.manager != "npm"
-        || dep.datasource != "npm"
-        || semver::Version::parse(&dep.current).is_err()
-    {
-        return Err("matchCurrentAge requires an exact npm version".into());
+    let version = semver::Version::parse(&dep.current)
+        .map_err(|_| "matchCurrentAge requires an exact version")?;
+    match (dep.manager.as_str(), dep.datasource.as_str()) {
+        ("npm", "npm") => {}
+        ("pep621" | "pipenv" | "pip_requirements", "pypi")
+            if version.pre.is_empty()
+                && version.build.is_empty()
+                && dep.name.split('-').all(|word| {
+                    !word.is_empty()
+                        && word
+                            .bytes()
+                            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+                }) => {}
+        _ => return Err("unsupported current release identity".into()),
     }
     let time = time.ok_or("matchCurrentAge requires a trusted time context")?;
     let published = time

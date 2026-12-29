@@ -127,3 +127,66 @@ fn age_selector_rejects_non_grouping_effects_and_invalid_times() {
     bad.now = u64::MAX;
     assert!(run(RULE, value, Some(&bad)).is_err());
 }
+#[test]
+fn canonical_python_pins_use_exact_release_metadata_only() -> Result<(), String> {
+    let clock = TimeContext {
+        now: NOW,
+        published: BTreeMap::from([
+            (
+                "pypi:demo-name".into(),
+                BTreeMap::from([("1.0.0".into(), NOW - 86400), ("1.1.0".into(), NOW)]),
+            ),
+            (
+                "npm:demo-name".into(),
+                BTreeMap::from([("1.0.0".into(), NOW)]),
+            ),
+        ]),
+    };
+    for (file, body) in [
+        ("Pipfile", "[packages]\n'demo-name'='==1.0.0'"),
+        ("requirements.txt", "demo-name==1.0.0\n"),
+        (
+            "pyproject.toml",
+            "[project]\ndependencies=['demo-name[docs]==1.0.0']",
+        ),
+    ] {
+        let deps = providers::extract(file, body)?;
+        let files = BTreeMap::from([(file.into(), body.into())]);
+        let releases = BTreeMap::from([("pypi:demo-name".into(), vec!["1.1.0".into()])]);
+        let (groups, warnings) = plan_with_files(
+            &[RULE],
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            Some(&clock),
+            None,
+            Some(&files),
+        )?;
+        assert!(warnings.is_empty());
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].name, "old");
+        assert_eq!(
+            renovo::publish::reconstruct(&groups[0], &files)?[file],
+            body.replace("1.0.0", "1.1.0")
+        );
+        for name in ["Demo-Name", "demo_name", "demo.name", "demo--name"] {
+            let body = body.replace("demo-name", name);
+            let deps = providers::extract(file, &body)?;
+            assert_eq!(deps.len(), 1);
+            let files = BTreeMap::from([(file.into(), body)]);
+            assert!(
+                plan_with_files(
+                    &[RULE],
+                    &BTreeMap::new(),
+                    &deps,
+                    &releases,
+                    Some(&clock),
+                    None,
+                    Some(&files)
+                )
+                .is_err()
+            );
+        }
+    }
+    Ok(())
+}

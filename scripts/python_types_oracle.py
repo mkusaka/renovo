@@ -49,7 +49,17 @@ POLICY = dict(groupSingleUpdates=True, packageRules=[
     ], groupName="runtime"),
     dict(matchJsonata=["manager = 'poetry' and packageName = 'requests'"], groupName="unreachable"),
 ])
+NOW = 1_700_000_000
+PINS = {
+    "pyproject.toml": "[project]\nname='demo'\ndependencies=['demo-name[docs]==1.0.0','Mixed_Name==1.0.1']\n",
+    "Pipfile": "[packages]\ndemo-name='==1.0.0'\nMixed_Name='==1.0.1'\n",
+    "requirements.txt": "demo-name==1.0.0\nMixed_Name==1.0.1\n",
+}
+CURRENT = dict(matchCurrentAge=">= 1 day", groupName="old")
 PROBE="""
+import {mock} from 'node:test';
+import {api} from './lib/modules/versioning/pep440/index.ts';
+import {extractPackageFile as pip_requirements} from './lib/modules/manager/pip_requirements/extract.ts';
 import {readFileSync} from 'node:fs';
 import {GlobalConfig} from './lib/config/global.ts';
 import {extractPackageFile as pep621} from './lib/modules/manager/pep621/extract.ts';
@@ -59,7 +69,7 @@ import {normalizeDepNames} from './lib/workers/repository/extract/manager-files.
 import {applyPackageRules} from './lib/util/package-rules/index.ts';
 import {compile} from './lib/util/template/index.ts';
 GlobalConfig.set({localDir:process.env.HOME});
-const {files,packageRules}=JSON.parse(readFileSync(0,'utf8'));
+const {files,packageRules,pinFiles,now,current}=JSON.parse(readFileSync(0,'utf8'));
 const rows=[];
 for (const [packageFile,source] of Object.entries(files)) {
  const manager=packageFile==='Pipfile'?'pipenv':packageFile.startsWith('legacy/')?'poetry':'pep621';
@@ -70,7 +80,20 @@ for (const [packageFile,source] of Object.entries(files)) {
    rows.push([packageFile,manager,dep.datasource,dep.depName,dep.packageName,dep.currentValue,dep.skipReason,dep.depType,compile(p.groupName,p)]);
  }
 }
-console.log(JSON.stringify({rows}));
+mock.timers.enable({apis:['Date'],now:now*1000});
+const pins=[];
+for (const [packageFile,source] of Object.entries(pinFiles)) {
+ const manager=packageFile==='Pipfile'?'pipenv':packageFile==='requirements.txt'?'pip_requirements':'pep621';
+ const {deps}=await ({pep621,pip_requirements,pipenv}[manager])(source,packageFile,{});
+ for(const dep of deps) {
+   normalizeDepNames(dep);
+   if (dep.skipReason || !api.isSingleVersion(dep.currentValue) || !api.isStable(dep.currentVersion)) throw Error();
+   const currentVersionTimestamp=new Date((now-86400)*1000).toISOString();
+   const p=await applyPackageRules({...dep,manager,packageFile,currentVersionTimestamp,packageRules:[current]});
+   pins.push([packageFile,manager,dep.datasource,dep.depName,dep.packageName,dep.currentVersion,p.groupName]);
+ }
+}
+console.log(JSON.stringify({rows,pins}));
 """
 
 
@@ -80,12 +103,45 @@ def reference(root):
         result = subprocess.run(
             ["node", "--permission", "--allow-fs-read=.", f"--allow-fs-read={home}",
              "--input-type=module", "-e", PROBE], cwd=root,
-            input=json.dumps(dict(files=FILES, packageRules=POLICY["packageRules"])).encode(),
+            input=json.dumps(dict(files=FILES, packageRules=POLICY["packageRules"], pinFiles=PINS,
+                                  now=NOW, current=CURRENT)).encode(),
             env={"PATH": os.environ["PATH"], "HOME": home,
                  "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
             capture_output=True, check=True, timeout=300,
         )
-    return sorted(load(result.stdout)["rows"])
+    data = load(result.stdout)
+    return sorted(data["rows"]), sorted(data["pins"])
+
+
+def compare_pins(pins, binary):
+    expected = []
+    for file, manager in [("Pipfile", "pipenv"), ("pyproject.toml", "pep621"),
+                          ("requirements.txt", "pip_requirements")]:
+        expected.append([file, manager, "pypi", "demo-name", "demo-name", "1.0.0", "old"])
+        expected.append([file, manager, "pypi", "Mixed_Name", "mixed-name", "1.0.1", "old"])
+    require(pins == sorted(expected))
+    for file, manager, source, dep, package, version, label in pins:
+        unsupported = dep != package
+        text = {
+            "pipenv": f"[packages]\n{dep}='=={version}'\n",
+            "pep621": f"[project]\nname='demo'\ndependencies=['{dep}[docs]=={version}']\n",
+            "pip_requirements": f"{dep}=={version}\n",
+        }[manager]
+        key = source + ":" + package
+        inputs = dict(files={file: text}, releases={key: ["1.1.0"]},
+                      config=json.dumps(dict(packageRules=[CURRENT])),
+                      time=dict(now=NOW, published={key: {version: NOW - 86400}}))
+        result = subprocess.run([binary, "plan"], input=json.dumps(inputs).encode(), env={},
+                                timeout=30, capture_output=True)
+        if unsupported:
+            require(result.returncode > 0 and not result.stdout)
+            continue
+        require(result.returncode == 0 and not result.stderr)
+        report = load(result.stdout)
+        require(report["dependencies"] == 1 and not report["warnings"])
+        group, = report["groups"]
+        job, = group["jobs"]
+        require(group["name"] == label and job["manager"] == manager)
 
 
 def compare(rows, binary):
@@ -140,7 +196,10 @@ if __name__ == "__main__":
     parser.add_argument("--binary", type=Path, required=True)
     args = parser.parse_args()
     try:
-        compare(reference(args.root), args.binary.resolve(strict=True))
-        print(json.dumps(dict(revision=REVISION, declarations=10, groups=8, edits=10)))
+        rows, pins = reference(args.root)
+        binary = args.binary.resolve(strict=True)
+        compare(rows, binary)
+        compare_pins(pins, binary)
+        print(json.dumps(dict(revision=REVISION, declarations=10, groups=8, edits=10, current_pins=3, held=3)))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         sys.exit("Python declaration comparison failed")

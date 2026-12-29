@@ -426,3 +426,21 @@ with whole-binary extraction versus 23,000 and 22,792 KiB with streaming.
 The comparison includes paired verification and the local atomic switch.
 Tests cover short reads, truncation, trailing data, equal-length changes
 and preservation of the prior installation on failure.
+
+### Process loss while linking a verified binary
+
+The switch holds the directory lock while linking the staged file under
+its digest and removing its temporary name. If the process exits between
+those operations, a retry for the same authenticated digest can finish
+the interrupted unlink. This is limited to one matching staging name,
+exactly two links, the same inode, the expected size, owner, executable
+mode and content digest. A different hard link, a staging symlink or
+an unexpected link count blocks activation. Unrelated entries are never
+removed. The normal checks still run before any pointer change.
+
+The subprocess integration test exits immediately after the real hard
+link and separately after the real pointer replacement. Before replacement
+the previous binary remains current. After replacement a stale expected
+digest must fail. Retrying against the observed digest and rolling back
+must succeed. The tests simulate process exit, not a loss of durable
+storage or a real attestation service.

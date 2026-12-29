@@ -82,6 +82,52 @@ class Activation(unittest.TestCase):
         self.assertFalse(list(self.root.glob("pending-*")))
         self.assertEqual(switch(self.root, self.first, b"second")["previous"], self.first)
 
+    def test_process_loss_at_link_and_rename_boundaries(self):
+        import sys
+
+        program = """
+import os, sys
+from pathlib import Path
+from unittest.mock import patch
+from activate import switch
+original = getattr(os, sys.argv[3])
+def stop_after(*args):
+    original(*args)
+    os._exit(71)
+with patch("activate.os." + sys.argv[3], side_effect=stop_after):
+    switch(Path(sys.argv[1]), sys.argv[2], b"second")
+"""
+        second = hashlib.sha256(b"second").hexdigest()
+        for operation in ("link", "replace"):
+            child = subprocess.run([sys.executable, "-B", "-c", program, str(self.root),
+                                    self.first, operation], cwd=Path(__file__).parent,
+                                   capture_output=True, timeout=15)
+            self.assertEqual(child.returncode, 71)
+            observed = current(self.root)
+            self.assertEqual(observed, self.first if operation == "link" else second)
+            if operation == "link":
+                self.assertEqual((self.root / second).stat().st_nlink, 2)
+            else:
+                with self.assertRaises(ValueError):
+                    switch(self.root, self.first, b"second")
+            self.assertEqual(switch(self.root, observed, b"second")["current"], second)
+            self.assertEqual((self.root / second).stat().st_nlink, 1)
+            self.assertFalse(list(self.root.glob("staging-*")))
+            self.assertEqual(switch(self.root, second, b"first")["current"], self.first)
+
+    def test_unrelated_hard_link_is_not_recovered(self):
+        second = self.root / hashlib.sha256(b"second").hexdigest()
+        second.write_bytes(b"second")
+        second.chmod(0o500)
+        os.link(second, self.root / "retained")
+        decoy = self.root / ("staging-" + "a" * 32)
+        decoy.symlink_to(second)
+        with self.assertRaises(ValueError):
+            switch(self.root, self.first, b"second")
+        self.assertEqual(current(self.root), self.first)
+        self.assertTrue(decoy.is_symlink())
+        self.assertEqual(second.stat().st_nlink, 2)
+
     def test_streaming_allocation_budget(self):
         import random
         import tracemalloc

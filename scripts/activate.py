@@ -153,6 +153,24 @@ def switch(root, expected, binary, *, policy=None, shadow=None):
                          hashlib.sha256(binary).hexdigest(), policy=policy, shadow=shadow)
 
 
+def finish_staging(directory, target, size, fd):
+    """Complete the link/unlink step interrupted after installing this digest."""
+    info = target.lstat()
+    if info.st_nlink == 1:
+        return
+    require(info.st_nlink == 2 and stat.S_ISREG(info.st_mode) and
+            info.st_uid == os.geteuid() and stat.S_IMODE(info.st_mode) == 0o500 and
+            info.st_size == size and fingerprint(target) == target.name)
+    with os.scandir(directory) as entries:
+        for entry in entries:
+            if (re.fullmatch(r"staging-[0-9a-f]{32}", entry.name) and
+                    os.path.samestat(info, entry.stat(follow_symlinks=False))):
+                os.unlink(entry.name, dir_fd=fd)
+                os.fsync(fd)
+                return
+    raise ValueError("Unexpected link to staged executable")
+
+
 def switch_stream(root, expected, stream, size, key, *, policy=None, shadow=None):
     """Stage the binary only if its verified digest is not already installed."""
     require(0 < size <= 64 << 20 and re.fullmatch("[0-9a-f]{64}", key))
@@ -185,6 +203,8 @@ def switch_stream(root, expected, stream, size, key, *, policy=None, shadow=None
                 finally:
                     temp.unlink()
             os.fsync(fd)
+        else:
+            finish_staging(directory, target, size, fd)
         installed(target)
         if policy is not None:
             validate_deployment(target, policy)

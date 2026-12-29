@@ -364,8 +364,19 @@ repository. All three managers use the package name `demo` and the same
 target version. The fixture deliberately orders receipts and payloads
 differently. It checks every byte of the six published files, retries the
 same transaction and verifies that invalid evidence leaves all ref names
-and object IDs unchanged. The npm and Cargo samples are small synthetic
-compressed archives. The Bundler sample is opaque synthetic data. These
+and object IDs unchanged.
+
+A second replay uses both Git SHA-1 and SHA-256 repositories. It checks
+one plan with three separate manager jobs and compares the manifest patch
+before supplying the independently keyed receipts and artifacts. Omitting
+or leaving any one of the three locks stale must prevent the commit.
+After `stage-check` confirms all six changes, `withdraw-local` moves the
+candidate to the recovery namespace. Repeating the publication cannot
+recreate the withdrawn branch. A mismatched tree blocks restoration.
+`restore-local` returns the original commit and a retry reuses it. The
+operator's staged and unstaged edits survive all transitions.
+
+The npm and Cargo samples are small synthetic compressed archives. The Bundler sample is opaque synthetic data. These
 tests exercise digest binding without claiming the packages are installable
 or the receipts were retrieved from live registries.
 

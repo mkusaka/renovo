@@ -404,8 +404,11 @@ to include the hash-bound public cases. This applies a synthetic
 Renovate npm lock reader and updater provide the reference manifest.
 The lock candidate is checked separately against the original JSON
 with only the development specifiers changed. The two cases with
-inconsistent package names remain held. The same candidate must pass
-both stdin verification and a synthetic Git HEAD check.
+inconsistent package names remain held. Both accepted graphs also run
+the synthetic single-package exception used in the Yarn and pnpm checks.
+The two npm graphs yielded 23 pins with the standalone preset and 21
+with exceptions. Each candidate must pass both stdin verification and
+a synthetic Git HEAD check.
 
 ### Checking the development pin policy
 
@@ -454,11 +457,14 @@ excluded by policy. Skipped dependencies still participate in all graph
 checks. Their requirements and importer entries are unchanged. The command
 does not apply alternative strategies or produce a publishable change.
 
-The pinned comparison tests the same synthetic exception against the three
-public snapshots in both modes. It compares the selected manifest to the
+The pinned comparison tests the same synthetic exception pattern on
+each supported public snapshot, excluding the first sorted development
+name with a caret or tilde requirement. It compares the selected manifest to the
 upstream npm editor and the selector or importer changes to the original
 graph with only eligible pins applied. Repeating the preview must change
-nothing.
+nothing. A separate synthetic CLI matrix uses the same manifest with
+three independent projects. Each verifier must accept its own lockfile
+and reject both foreign formats.
 
 ### Checking a proposed development pin change
 
@@ -474,7 +480,7 @@ declaration count, zero repeat pins and `full_config_supported: false`.
 
 This verifies **consistency with the supplied inputs**. It cannot establish
 registry provenance, validate an untrusted starting snapshot or authorize
-publication. For Yarn and pnpm, the pinned npm editor supplies both
+publication. For each public replay the pinned npm editor supplies both
 expected manifest variants. The lockfiles come from the native projection
 and are checked against upstream selector or importer observations. The
 replay verifies both variants and rejects a one-byte discrepancy in each.

@@ -205,6 +205,17 @@ def committed_check(binary, command, envelope, expected, *, pnpm, selected):
         require(all((repo / name).read_bytes() == data.encode() for name, data in files.items()))
 
 
+def override_policies(manifest):
+    # Synthetic override probes use the actual declaration names and versions.
+    scoped = {"extends": ["config:best-practices"], "npm": {"rangeStrategy": "replace"},
+              "packageRules": [{"matchDepTypes": ["dependencies"], "rangeStrategy": "bump"}]}
+    dev_name = sorted(name for name, requirement in load(manifest)["devDependencies"].items()
+                      if requirement.startswith(("^", "~")))[0]
+    conflict = dict(scoped, packageRules=[{"matchDepTypes": ["devDependencies"],
+                                           "matchDepNames": [dev_name], "rangeStrategy": "bump"}])
+    return scoped, conflict
+
+
 def compare(root, binary, corpus, *, pnpm=False, mixed=False):
     verify(root)
     inventory = load((Path(__file__).resolve().parents[1] / "fixtures/public-corpus.json").read_bytes())
@@ -237,13 +248,7 @@ def compare(root, binary, corpus, *, pnpm=False, mixed=False):
     result = preview(manifest, lock)
     require(result["schema"] == 1 and result["pins"] == pins)
     source = "package_rule" if mixed else "best_practices"
-    # Synthetic override probes use the actual declaration names and versions.
-    scoped = {"extends": ["config:best-practices"], "npm": {"rangeStrategy": "replace"},
-              "packageRules": [{"matchDepTypes": ["dependencies"], "rangeStrategy": "bump"}]}
-    dev_name = sorted(name for name, requirement in load(manifest)["devDependencies"].items()
-                      if requirement.startswith(("^", "~")))[0]
-    conflict = dict(scoped, packageRules=[{"matchDepTypes": ["devDependencies"],
-                                           "matchDepNames": [dev_name], "rangeStrategy": "bump"}])
+    scoped, conflict = override_policies(manifest)
     try:
         preview(manifest, lock, json.dumps(conflict))
     except subprocess.CalledProcessError as error:
