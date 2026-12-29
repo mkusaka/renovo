@@ -132,6 +132,7 @@ allow_pairs! {
     ("fvm", "flutter-version"),
     ("gemspec", "rubygems"),
     ("github-actions", "docker"),
+    ("github-actions", "github-runners"),
     ("github-actions", "github-tags"),
     ("gitlabci", "docker"),
     ("gitlabci-include", "gitlab-tags"),

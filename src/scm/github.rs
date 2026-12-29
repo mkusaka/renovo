@@ -71,6 +71,62 @@ struct Commit {
     sha: String,
 }
 
+/// Offline evidence from two GET responses, independent of PR metadata.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Snapshot {
+    repository: String,
+    owner_id: u64,
+    repository_metadata: Repository,
+    branch: Branch,
+}
+
+impl Snapshot {
+    pub(super) fn check(&self, repository_id: u64, base: &str, sha: &str) -> Result<bool> {
+        let (owner, name) = self.repository.split_once('/').ok_or(FAILED)?;
+        if !component(owner)
+            || !component(name)
+            || !component(base)
+            || self.owner_id == 0
+            || !self
+                .repository_metadata
+                .matches(repository_id, self.owner_id, &self.repository)
+            || self.branch.name != base
+            || !cloud_sha(&self.branch.commit.sha)
+        {
+            return Err(FAILED);
+        }
+        Ok(self.branch.commit.sha == sha)
+    }
+
+    pub(super) fn pr_current(&self, row: &serde_json::Value, sha: &str) -> Result<bool> {
+        let observed = super::label(row, "/base/sha")?;
+        if !cloud_sha(observed) {
+            return Err(FAILED);
+        }
+        for path in ["/base/repo", "/head/repo"] {
+            let repo = row.pointer(path).ok_or(FAILED)?;
+            if super::id(repo, "/id")? == self.repository_metadata.id
+                && (super::id(repo, "/owner/id")? != self.owner_id
+                    || super::label(repo, "/full_name")? != self.repository)
+            {
+                return Err(FAILED);
+            }
+        }
+        Ok(observed == sha)
+    }
+}
+
+impl Repository {
+    fn matches(&self, id: u64, owner: u64, name: &str) -> bool {
+        !self.archived
+            && !self.disabled
+            && self.id == id
+            && self.owner.id == owner
+            && self.full_name == name
+    }
+}
+
 type Body = Zeroizing<Vec<u8>>;
 
 fn component(s: &str) -> bool {
@@ -108,11 +164,7 @@ fn validate(a: &Approval<'_>) -> Result<()> {
     Ok(())
 }
 fn matches(repo: &Repository, a: &Approval<'_>) -> bool {
-    !repo.archived
-        && !repo.disabled
-        && repo.id == a.repository_id
-        && repo.owner.id == a.owner_id
-        && repo.full_name == a.repository
+    repo.matches(a.repository_id, a.owner_id, a.repository)
 }
 
 fn check_repo(a: &Approval<'_>, get: &mut impl FnMut(&str) -> Result<Body>) -> Result<()> {
@@ -398,6 +450,66 @@ mod tests {
                 crate::scm::decisions(offline.to_string().as_bytes()).unwrap(),
                 "{mutation}"
             );
+        }
+    }
+
+    fn replay() -> Value {
+        let mut v = approval();
+        let fields = v.as_object_mut().unwrap();
+        for name in ["repository", "owner_id", "bearer"] {
+            fields.remove(name);
+        }
+        v["platform"] = json!("github");
+        v["github_base"] = json!({"owner_id":3,"repository":"example/project","repository_metadata":repo(),
+            "branch":{"name":"main","commit":{"sha":"b".repeat(40)}}});
+        v["pages"] = json!([[row()]]);
+        v
+    }
+
+    #[test]
+    fn replay_checks_target_even_with_empty_pages() {
+        let action = |v: &Value| {
+            crate::scm::decisions(v.to_string().as_bytes())
+                .unwrap()
+                .remove(0)
+                .action
+        };
+        let mut v = replay();
+        assert_eq!(action(&v), Action::Unchanged);
+        v["pages"][0][0]["base"]["sha"] = json!("c".repeat(40));
+        assert_eq!(action(&v), Action::HoldIncomplete);
+        v["records"] = json!([]);
+        v["pages"] = json!([[]]);
+        assert_eq!(action(&v), Action::Create);
+        v["github_base"]["branch"]["commit"]["sha"] = json!("c".repeat(40));
+        assert_eq!(action(&v), Action::HoldIncomplete);
+    }
+
+    #[test]
+    fn replay_rejects_wrong_scope_and_incomplete_evidence() {
+        for (path, change) in [
+            ("/base_sha", Value::Null),
+            ("/github_base", Value::Null),
+            ("/platform", json!("forgejo")),
+            ("/github_base/repository", json!("other/project")),
+            ("/github_base/owner_id", json!(99)),
+            ("/github_base/branch/name", json!("other")),
+            ("/github_base/repository_metadata/id", json!(88)),
+            ("/pages/0/0/base/repo/owner/id", json!(99)),
+            ("/pages/0/0/head/repo/full_name", json!("other/project")),
+            ("/pages/0/0/base/sha", json!("short")),
+        ] {
+            let mut v = replay();
+            *v.pointer_mut(path).unwrap() = change;
+            assert!(
+                crate::scm::decisions(v.to_string().as_bytes()).is_err(),
+                "{path}"
+            );
+        }
+        for name in ["base_sha", "github_base"] {
+            let mut v = replay();
+            v.as_object_mut().unwrap().remove(name);
+            assert!(crate::scm::decisions(v.to_string().as_bytes()).is_err());
         }
     }
 

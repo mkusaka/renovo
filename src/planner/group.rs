@@ -82,3 +82,75 @@ impl GroupName {
         Ok(name)
     }
 }
+
+/// Explicit slugs are canonical already. Do not silently fold or escape input
+/// into an identity that may collide with a different repository rule.
+pub(super) struct GroupSlug(GroupName);
+
+fn canonical(text: &str) -> bool {
+    (1..=128).contains(&text.len())
+        && !text.starts_with('-')
+        && !text.ends_with('-')
+        && !text.contains("--")
+        && text
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+}
+
+impl<'de> Deserialize<'de> for GroupSlug {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let template = GroupName::deserialize(d)?;
+        let mut example = String::new();
+        for part in &template.0 {
+            example.push_str(match part {
+                Part::Literal(value) => value,
+                _ => "x",
+            });
+        }
+        if !canonical(&example) {
+            return Err(D::Error::custom("noncanonical group slug"));
+        }
+        Ok(Self(template))
+    }
+}
+
+impl GroupSlug {
+    pub fn render(&self, dep: &Dependency, kind: &str) -> Result<String, String> {
+        let text = self.0.render(dep, kind)?;
+        if !canonical(&text) {
+            return Err("noncanonical rendered group slug".into());
+        }
+        Ok(text)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Variant {
+    Combined,
+    Major,
+    Patch,
+}
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct GroupKey {
+    pub title: String,
+    pub slug: Option<String>,
+    pub variant: Variant,
+}
+
+impl GroupKey {
+    pub fn label(self) -> String {
+        let mut name = self.title;
+        if let Some(slug) = self.slug {
+            name.push_str(" [");
+            name.push_str(&slug);
+            name.push(']');
+        }
+        name.push_str(match self.variant {
+            Variant::Combined => "",
+            Variant::Major => " (major)",
+            Variant::Patch => " (patch)",
+        });
+        name
+    }
+}

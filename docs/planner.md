@@ -12,6 +12,31 @@ Later matching rules override individual fields. Top-level `enabled: false`
 skips the repository. A manager or file filter excludes a dependency before a
 release lookup, so ignored inputs do not create spurious missing-release warnings.
 
+## Merge behavior
+
+The shape tests exercise the supported fields of the pinned Renovate
+`mergeChildConfig` and `resolveConfigPresets` functions. The projection
+omits descriptive prose from built-in selectors. For example, extending
+both `packages:react` and `packages:vite` retains both occurrences of
+the npm datasource and appends package name patterns in order.
+
+| Option | Inheritance |
+| --- | --- |
+| `ignoreDeps`, `packageRules`, `customManagers`, `description` | Append in order, including duplicates. An empty child list keeps the inherited entries. |
+| `matchCategories`, `matchDatasources`, `matchDepNames`, `matchManagers`, `matchPackageNames`, `matchSourceUrls`, `matchUpdateTypes` | Append selectors. A single string is normalized to a list first. |
+| `matchFileNames`, `enabledManagers`, `ignorePaths`, `includePaths`, `schedule` | Replace. Empty path filter lists clear inherited path filters. |
+| `major`, `minor`, `patch` | Merge the supported `enabled`, `groupSlug` and `groupName` fields individually. |
+| `matchCurrentVersion`, `matchCurrentValue` | Declare each once in a rule and its inheritance chain. Conflicting inherited strings are rejected. |
+
+A repository or rule description accepts a string or list of strings.
+Description text has no effect on matching. `ignoreDeps` and file selectors
+require lists. Unsupported options and malformed option shapes fail even
+when a later layer would overwrite the offending value. Matching expressions
+are compiled after inheritance. The current-version selectors are marked
+mergeable in the pinned upstream schema, but combining two string constraints
+there produced a character-indexed object. Renovo rejects that ambiguous
+case instead of selecting one of the constraints.
+
 ## Supported configuration
 
 - Built-ins: `group:all`, `group:allNonMajor`, `group:githubArtifactActions`,
@@ -35,8 +60,8 @@ release lookup, so ignored inputs do not create spurious missing-release warning
   `separateMajorMinor`, `separateMinorPatch`, `allowedVersions`, and
   `ignoreUnstable`, `separateMultipleMajor` and `separateMultipleMinor`.
   When splitting release lines the planner picks the highest eligible candidate
-  in each line. Missing lookups block every affected line. Root `major`, `minor`, and `patch` accept `enabled`
-  and `groupName` and merge field by field. A rule can override defaults for the matching update type.
+  in each line. Missing lookups block every affected line. Root `major`, `minor`, and `patch` accept `enabled`,
+  `groupSlug` and `groupName` and merge field by field. A rule can override defaults for the matching update type.
 - Go major updates to v2 or later require an import path migration and are skipped.
 
 ## Limits
@@ -186,6 +211,43 @@ and `Etc/UTC` are accepted. Natural-language schedules and local time zones are
 not supported. Later matching rules may override the schedule and age threshold.
 A missing clock when time gates are active returns an error. An empty plan
 outside the window must not be interpreted as permission to close active PRs.
+
+## Group identity and manager boundaries
+
+By default the planner uses the package lookup key as the title. Two managers
+using the same datasource and package can share a proposal. Every manifest
+and manager keeps its own update record and still passes through normal job
+partitioning. A common `groupName` can also combine multiple datasources.
+
+For explicit partitions, set `groupSlug` with a nonempty `groupName` at the
+root, in update-type settings, or in a matching package rule. For example:
+
+```json
+{"groupName":"Tooling","groupSlug":"{{manager}}","separateMajorMinor":true}
+```
+
+The npm and Bun managers now produce distinct labels such as
+`Tooling [npm]` and `Tooling [bun]`. Major upgrades add ` (major)` and
+separate major lines add a version suffix such as ` 2.x`. Pass the full
+reported label to the patch or branch command. Without an explicit slug,
+existing labels are unchanged. A later rule with a fresh title and no
+slug clears an inherited slug.
+
+Slugs use the same bounded template fields as group names. The rendered
+value must contain 1 to 128 lowercase ASCII letters, digits and single
+internal hyphens. Invalid or conflicting slugs fail planning. The planner
+keeps the title, slug and split variant separate until rendering. If distinct
+proposals render the same final label, planning fails. In particular a
+literal `Tooling [npm]` cannot silently merge with that generated title.
+Group labels never supply a Git ref or grant permission to publish.
+
+The pinned Renovate `generateBranchName` probe checked npm, Bun and
+Dockerfile candidates with shared, absent and manager-specific slugs.
+Its two major lines, minor line and patch branch form four partitions
+under a shared identity and twelve under a manager-specific identity.
+Renovo retains these partitions while using its own display labels and
+content-addressed local Git refs. It does not emulate arbitrary slug
+sanitization, branch prefixes or user-defined Git ref templates.
 
 ## Package selector presets and templates
 
@@ -435,3 +497,35 @@ available inside package rules. `group:polymer`, `group:primer`,
 `group:socketio`, `group:glimmer` and `group:fusionjs` use package names.
 These groups reproduce planner labels and membership. Upstream branch
 slug preferences are outside the scope of the local Git publisher.
+
+### Runtime and server-side grouping
+
+The following preset IDs take the `group:` prefix. They project the
+dependency selectors and group labels into the planner. Message topics,
+platform slugs and release discovery behavior are outside that projection.
+
+- `nodeJsWithTypes` joins the Node.js runtime and Docker image selectors
+  with npm `@types/node`. Calico, kindest and the devcontainer feature are
+  excluded. The npm package named `node` is outside the runtime selector.
+  `nodeJs` alone only sets an upstream message topic and remains unsupported.
+- `dotNetCore`, `java` and `goOpenapi` scope their matches to Docker,
+  java-version and Go respectively.
+- `flyway`, `micrometer`, `resilience4j`, `hibernateCommons`,
+  `hibernateCore`, `hibernateOgm` and `hibernateValidator` use package
+  coordinates. `springBoot` also recognizes the bare dependency name
+  `org.springframework.boot`. Other Spring presets use `spring` followed
+  by one of `Amqp`, `Android`, `Batch`, `Cloud`, `Core`, `Data`, `Hateoas`,
+  `Integration`, `Kafka`, `Ldap`, `Mobile`, `Osgi`, `RestDocs`, `Roo`,
+  `Scala`, `Security`, `Session`, `Shell`, `Social`, `Statemachine`,
+  `Webflow` or `Ws`.
+- `apiPlatform`, `jwtFramework`, `phpstan` and `symfony` target Packagist.
+  The exclusions for API Platform packs, Symfony contracts, polyfills and
+  other independent releases remain in effect. `illuminate` checks the name.
+- `jekyllEcosystem` and `jestPlusTSJest` require captured source URLs.
+  The latter adds ts-jest major upgrades to the Jest monorepo group.
+
+The planner test uses 37 synthetic minor candidates checked against
+`resolveConfigPresets` and `applyPackageRules` at the pinned revision.
+It checks labels and exclusions, including absent source metadata. This
+comparison does not establish full branch behavior, Maven range support,
+or the presence of a registry adapter for every datasource.

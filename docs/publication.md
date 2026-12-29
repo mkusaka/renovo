@@ -60,3 +60,9 @@ state. A null pull_request means no matching PR was observed while both
 refs pointed to the approved commits. Revalidate before retrying. A closed
 PR, ambiguous history, moved ref, unavailable API or changed tree stops
 recovery. Never turn this observation into merge authorization.
+
+Before reporting a new or reused draft, the writer checks both branch tips
+again. A move after the POST returns an error even when the POST response
+matched the approval. An open PR can already exist in this case. Use the
+read-only recovery flow and obtain a fresh approval for any changed tree.
+GitHub can still move a ref after the last observation.

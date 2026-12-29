@@ -1,4 +1,5 @@
 //! Offline configuration resolution. Preset names never grant network or file access.
+mod ecosystems;
 mod groups;
 use super::Config;
 use serde_json::{Map, Value, json};
@@ -84,44 +85,106 @@ fn preset(name: &str) -> Option<Value> {
         }
         ":separateMultipleMinorReleases" => json!({"separateMultipleMinor":true}),
         ":ignoreUnstable" => json!({"ignoreUnstable":true}),
-        _ => return groups::lookup(name),
+        _ => {
+            return groups::lookup(name)
+                .or_else(|| ecosystems::lookup(name.strip_prefix("group:")?));
+        }
     })
+}
+
+// The pinned schema only allows scalar shorthand on some list options.
+// Normalize before inheritance to avoid replacing a selector with a string.
+fn append(target: &mut Map<String, Value>, key: String, value: Value) -> Result<(), String> {
+    let objects = matches!(key.as_str(), "packageRules" | "customManagers");
+    let entries = match value {
+        Value::Array(list) => list,
+        Value::String(_) if !objects && key != "ignoreDeps" => vec![value],
+        _ => return Err("expected mergeable array".into()),
+    };
+    if entries.iter().any(|e| {
+        if objects {
+            !e.is_object()
+        } else {
+            !e.is_string()
+        }
+    }) {
+        return Err("invalid mergeable array entry".into());
+    }
+    let Value::Array(previous) = target.entry(key).or_insert_with(|| json!([])) else {
+        return Err("invalid mergeable array".into());
+    };
+    if previous.len() + entries.len() > 4096 {
+        return Err("too many configuration entries".into());
+    }
+    previous.extend(entries);
+    Ok(())
+}
+
+// Validate shapes before replacement so a later layer cannot mask malformed
+// values. The typed Config and Rule decoders check scope and compile matchers.
+fn validate_replacement(key: &str, value: &Value) -> Result<(), String> {
+    let valid = match key {
+        "enabledManagers" | "ignorePaths" | "includePaths" | "matchFileNames" => value
+            .as_array()
+            .is_some_and(|v| v.len() <= 4096 && v.iter().all(Value::is_string)),
+        "schedule" => {
+            value.is_string()
+                || value
+                    .as_array()
+                    .is_some_and(|v| v.iter().all(Value::is_string))
+        }
+        "matchCurrentVersion" | "matchCurrentValue" | "versioning" | "groupSlug" => {
+            value.is_string()
+        }
+        "enabled"
+        | "separateMajorMinor"
+        | "separateMultipleMajor"
+        | "separateMultipleMinor"
+        | "separateMinorPatch"
+        | "ignoreUnstable" => value.is_null() || value.is_boolean(),
+        "groupName" | "timezone" | "minimumReleaseAge" | "allowedVersions" | "$schema" => {
+            value.is_null() || value.is_string()
+        }
+        "minimumGroupSize" => value.is_null() || value.is_u64(),
+        _ => false,
+    };
+    valid
+        .then_some(())
+        .ok_or_else(|| "unsupported option or invalid option shape".into())
 }
 
 fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<(), String> {
     for (key, value) in source {
-        if matches!(
-            key.as_str(),
-            "packageRules"
-                | "customManagers"
-                | "matchCategories"
-                | "matchDatasources"
-                | "matchDepNames"
-                | "matchManagers"
-                | "matchPackageNames"
-                | "matchSourceUrls"
-                | "matchUpdateTypes"
-        ) {
-            let Value::Array(rules) = value else {
-                return Err("expected mergeable array".into());
-            };
-            let Value::Array(previous) = target.entry(key).or_insert_with(|| json!([])) else {
-                return Err("invalid mergeable array".into());
-            };
-            if previous.len() + rules.len() > 4096 {
-                return Err("too many configuration entries".into());
+        match key.as_str() {
+            "packageRules" | "customManagers" | "description" | "ignoreDeps"
+            | "matchCategories" | "matchDatasources" | "matchDepNames" | "matchManagers"
+            | "matchPackageNames" | "matchSourceUrls" | "matchUpdateTypes" => {
+                append(target, key, value)?
             }
-            previous.extend(rules);
-        } else if matches!(key.as_str(), "major" | "minor" | "patch") {
-            let Value::Object(options) = value else {
-                return Err("expected update-type options".into());
-            };
-            let Value::Object(previous) = target.entry(key).or_insert_with(|| json!({})) else {
-                return Err("invalid update-type options".into());
-            };
-            previous.extend(options);
-        } else {
-            target.insert(key, value);
+            "major" | "minor" | "patch" => {
+                let Value::Object(options) = value else {
+                    return Err("expected update-type options".into());
+                };
+                let Value::Object(previous) = target.entry(key).or_insert_with(|| json!({})) else {
+                    return Err("invalid update-type options".into());
+                };
+                for (field, entry) in &options {
+                    if !matches!(field.as_str(), "enabled" | "groupName" | "groupSlug") {
+                        return Err("unsupported update-type option".into());
+                    }
+                    validate_replacement(field, entry)?;
+                }
+                previous.extend(options);
+            }
+            "matchCurrentValue" | "matchCurrentVersion" if target.contains_key(&key) => {
+                // Upstream marks these strings mergeable, but recursive merging
+                // produces an object rather than a usable selector.
+                return Err("ambiguous inherited current-version matcher".into());
+            }
+            _ => {
+                validate_replacement(&key, &value)?;
+                target.insert(key, value);
+            }
         }
     }
     Ok(())
@@ -205,9 +268,18 @@ pub(super) fn read(layers: &[&str], catalog: &BTreeMap<String, String>) -> Resul
         merge(&mut output, resolver.resolve(data)?)?;
     }
     if let Some(Value::Array(rules)) = output.get_mut("packageRules") {
-        for rule in rules.iter_mut().filter(|v| v.get("extends").is_some()) {
+        for rule in rules {
             let resolved = resolver.resolve(rule.take())?;
             *rule = Value::Object(resolved);
+        }
+    }
+    for key in ["includePaths", "ignorePaths"] {
+        if output
+            .get(key)
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty)
+        {
+            output.remove(key);
         }
     }
     let config: Config = serde_json::from_value(Value::Object(output))
@@ -267,4 +339,56 @@ pub(super) fn check_depth(source: &str) -> Result<bool, String> {
         }
     }
     Ok(comments)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Captured from mergeChildConfig and resolveConfigPresets at the inventory
+    // revision. Keep duplicate datasource selectors to detect accidental dedup.
+    #[test]
+    fn merged_shapes_match_pinned_renovate() -> Result<(), String> {
+        let mut resolver = Resolver {
+            catalog: &BTreeMap::new(),
+            active: vec![],
+            remaining: 128,
+            budget: 1024 * 1024,
+        };
+        let selectors = resolver.resolve(json!({"extends":["packages:react","packages:vite"]}))?;
+        assert_eq!(
+            Value::Object(selectors),
+            json!({
+                "matchDatasources":["npm","npm"],
+                "matchPackageNames":["@types/react**","react**","vite","**vite-plugin**","@vitejs/**"]
+            })
+        );
+
+        let mut root=resolver.resolve(json!({
+            "ignoreDeps":["alpha"],"enabledManagers":["npm"],"includePaths":["a"],
+            "ignorePaths":["b"],"schedule":["* 1 * * *"],"major":{"enabled":false,"groupName":"first"}
+        }))?;
+        merge(
+            &mut root,
+            resolver.resolve(json!({
+                "ignoreDeps":["beta"],"enabledManagers":["cargo"],"includePaths":["c"],
+                "ignorePaths":["d"],"schedule":["* 2 * * *"],"major":{"groupName":"last"}
+            }))?,
+        )?;
+        assert_eq!(
+            Value::Object(root),
+            json!({
+                "ignoreDeps":["alpha","beta"],"enabledManagers":["cargo"],"includePaths":["c"],
+                "ignorePaths":["d"],"schedule":["* 2 * * *"],"major":{"enabled":false,"groupName":"last"}
+            })
+        );
+
+        let mut rule=resolver.resolve(json!({"description":"parent","matchFileNames":["first"],"matchPackageNames":"a","matchManagers":"cargo"}))?;
+        merge(&mut rule, resolver.resolve(json!({"description":["child"],"matchFileNames":["last"],"matchPackageNames":["b"],"matchManagers":["npm"]}))?)?;
+        assert_eq!(
+            Value::Object(rule),
+            json!({"description":["parent","child"],"matchFileNames":["last"],"matchPackageNames":["a","b"],"matchManagers":["cargo","npm"]})
+        );
+        Ok(())
+    }
 }

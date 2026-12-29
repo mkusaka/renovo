@@ -95,3 +95,21 @@ passed 214 default Nextest cases, 32 Python tests, all-target Clippy, and
 the four npm reference replays. The added replay exercises source URL
 matching on React and Jest packages. None of these tests uses a live
 installation or approval credential.
+
+## Shared lock ownership, compatibility and memory
+
+A single-manifest resolver cannot decide whether two sibling manifests
+share a root lock. Keep its rejection path and require an explicit reviewed
+member list for the separate workspace transaction. Replay a real npm
+lock before and after the update and compare the Git tree, index and refs.
+Verify compressed bytes against independent receipts before publishing.
+Checksum validation alone cannot establish that a package is safe to run.
+
+The [compatibility inventory](compatibility.md) distinguishes name matches,
+local transformations, live reads and publication. Group comparisons use
+five synthetic snapshots with a pinned upstream build. The ecosystem case
+spans ten ecosystems and twenty dependencies. A release-history cache
+reduces repeated sorting within one plan. Dropping unused PR text during
+deserialization reduced measured peak memory on synthetic long-body pages.
+See [paired measurements](benchmark.md) for workload sizes and timing
+tradeoffs. Neither result establishes a production memory budget.

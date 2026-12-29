@@ -8,7 +8,7 @@ This compares identifiers only. A shared name does not establish behavioral pari
 a live registry connection, support for the full grammar or lockfile generation.
 Different names can cover the same use case. Aliases are counted separately.
 Metadata-only fixtures include aws-machine-image, azure-bicep-resource, github-digest,
-github-runners and kubernetes-api. No built-in update route consumes these identifiers.
+and kubernetes-api. No built-in update route consumes these identifiers.
 Only the offline manifest matrix and single-page response fixtures count here.
 Platforms and versioning implementations are outside this report.
 The two custom managers have separate snapshot-only projection and edit tests.

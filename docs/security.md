@@ -78,7 +78,7 @@ npm job to read Docker metadata. Repository configuration cannot add routes.
 
 The [matrix test](../tests/lookup_matrix.rs) re-extracts the checked-in
 provider fixtures and requires an exact match against this policy. It adds
-secondary routes for Galaxy roles, GitHub Actions container images, Deno
+secondary routes for Galaxy roles, GitHub Actions images and hosted runner labels, Deno
 npm imports, Terraform providers, and the runtime sources supported by
 asdf, mise and proto. For each release, both public and synthetic bearer
 requests are checked without a live transport. A mismatch in repository,

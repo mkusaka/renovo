@@ -44,8 +44,11 @@ pub(super) fn decode(
                         .transpose()
                         .map(|v| v.unwrap_or(default))
                 };
-                if flag("isStable", true)? && !flag("isDeprecated", false)? {
-                    add(string(release, "version")?)?;
+                let version = string(release, "version")?;
+                let stable = flag("isStable", true)?;
+                let deprecated = flag("isDeprecated", false)?;
+                if stable && !deprecated {
+                    add(version)?;
                 }
             }
         }

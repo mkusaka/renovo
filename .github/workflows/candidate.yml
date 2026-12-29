@@ -1,5 +1,15 @@
 name: Verify preview candidate
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/candidate.yml'
+      - 'scripts/package.py'
+      - 'scripts/verify_preview.py'
+      - 'scripts/rehearse.py'
+      - 'Cargo.lock'
+      - 'Cargo.toml'
 permissions:
   contents: read
 jobs:
@@ -43,13 +53,15 @@ jobs:
           python3 -B scripts/rehearse.py --binary unpack/renovo
           unpack/renovo plan < fixtures/provider-matrix.json > /dev/null
           if grep -aFq -e "$PWD/" -e "$HOME/" unpack/renovo; then exit 1; fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: renovo-linux-${{ matrix.arch }}
           path: target/dist/
           if-no-files-found: error
           retention-days: 7
   attest:
+    if: github.event_name == 'workflow_dispatch'
     needs: build
     strategy:
       matrix:

@@ -5,22 +5,22 @@ The release decision is **no-go**. Each row records a delivered slice and remain
 | Phase | Present | Remaining release gate |
 |---|---|---|
 | P0 | Rust 2024, unsafe forbidden, locked dependencies, pinned CI | Audit, coverage, target matrix |
-| P1 | Pinned inventory, six SemVer and six Docker comparisons plus four npm captures | Expand real reference corpus and baseline |
+| P1 | Pinned inventory, six SemVer and six Docker comparisons plus five grouping captures | Expand real reference corpus and baseline |
 | P2 | Versioned provider messages, deterministic reports, bounded cancellation | Cross-version client matrix and crash recovery |
 | P3 | Scoped one-shot HTTPS metadata reads, normalized responses, loopback TLS test | Deployment of private Unix channels, worker egress policy and registry-specific auth flows |
 | P4 | Partitioning, FIFO budget and rootless Podman CI probe and offline artifact bridge | Broader resolver matrix and production resource tests |
 | P5 | JSON5 subset, ordered rules, preset snapshots, regex and structural JSON managers and migration | Templates, JSONata and matching parity |
 | P6 | Static provider trait, bounded v1 Rust client and matrix contracts | External runtime adapters and version compatibility |
-| P7 | SemVer series, group selection, UTC cron and release age | Shared lock resolution, branch identity, scheduling parity |
-| P8 | Atomic verified manifest and lockfile branches, GitHub staging, read-only recovery and drafts | Artifact checks and conditional SCM writes |
+| P7 | SemVer series, group selection, UTC cron and release age | General workspace resolution, branch identity, scheduling parity |
+| P8 | Verified local branches including shared npm leaf updates, GitHub staging, read-only recovery and drafts | Artifact checks and conditional SCM writes |
 | P9 | [Native literal readers and editors](providers.md) | Broader native lock graphs and remaining priority managers |
 | P10 | 123 manager fixtures, 88 registry parsers and scoped SCM snapshots | Implement remaining providers and platforms |
 | P11 | Durable local dashboard approvals and read-only GitHub reconciliation | Live SCM enforcement and lifecycle parity |
 | P12 | Upstream tree diff, normalized comparison and checked migration branches | Broader automated reference coverage and migration PRs |
 | P13 | Bounded libFuzzer campaign, properties and 23 detected scheduler and dispatch mutations | Longer sanitizer runs and broader mutation campaigns |
-| P14 | Bounded scheduler interleavings, cancellation tests and a single-permit Kani proof | Multi-permit proofs, bounded concurrency and runtime checks |
+| P14 | Bounded scheduler interleavings, cancellation tests and Kani checks for single and already-held permits | Unrestricted multi-permit proofs, bounded concurrency and runtime checks |
 | P15 | Repeatable offline workloads and configurable RSS and latency gates | Comparative performance and memory budgets |
-| P16 | Operator CLI, shadow mode and rollback guide | Live recovery rehearsal, production shadow runs and operational evidence |
+| P16 | Operator CLI, shadow comparison and local rollback rehearsal | Live recovery rehearsal, production shadow runs and operational evidence |
 | P17 | Linux preview matrix, lockfile SBOM and candidate attestation workflow | Verify signed artifacts, supported targets, promotion and release |
 
 ## Decisions and experiments
@@ -74,3 +74,18 @@ three repeated samples for 4,096 npm manifests. The benchmark excludes
 the registry, controller and tool containers. The subsequent 230-test
 snapshot passed all default Nextest cases with eight environment-specific
 cases excluded. Production signing and live changes remain untested.
+
+## Validation on 2026-12-29
+
+[CI run 52498263331](https://github.com/mkusaka/renovo/actions/runs/52498263331)
+passed the release rehearsal, five synthetic group replays, TLS checks and
+the rootless worker tests for npm, Cargo and Bundler. The subsequent local
+workspace transaction build passed 266 default tests with eight excluded
+and 39 Python checks. Two members share one lock and a single local Git
+commit. A competing lock or missing receipt prevents publication.
+
+The [reference workflow](https://github.com/mkusaka/renovo/actions/runs/52496068117)
+passed its initial Kani, sanitizer fuzz and coverage jobs. The later local
+two-permit check starts with the first permit held. Its result is scoped to
+the documented bounds. See [verification](../verification/README.md) for
+the proof assumptions and separate local fuzz campaigns.

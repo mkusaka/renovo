@@ -61,7 +61,12 @@ pages. Supply `platform` (github, gitlab, gitea or forgejo), positive numeric
 `repository_id` and `bot_id`, target branch `base`, `desired` groups, a
 `complete` flag and `pages` as an array of arrays. The trusted publisher's
 `records` array stores `number`, `group`, `branch` and the approved `head`.
-GitLab records use the project-local merge request IID.
+GitLab records use the project-local merge request IID. The basic form for
+these four platforms omits `base_sha` and cannot establish the current
+target commit. Verify it independently. GitHub also has a [pinned replay
+form](github-scm.md#offline-replay) accepting both `base_sha` and
+`github_base`. The live GitHub and GitLab commands have separate
+[approval contracts](compatibility.md#scm-input-contracts).
 
 For [Bitbucket Cloud](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/)
 set `platform` to `bitbucket` and use canonical lowercase braced UUID strings
@@ -160,8 +165,8 @@ synthetic records shaped after the linked vendor APIs.
   revision if the recorded real actor differs.
 
 Only the supervisor can establish trustworthy pagination and provenance.
-The join checks the author, target and source repository IDs, base and head
-branches, and expected commit. A changed commit holds the PR for review.
+The join checks the actor, platform-specific repository and branch evidence,
+and expected commit. A changed commit holds the PR for review.
 Missing ledger entries on a reserved branch or missing open PRs for tracked
 records suspend all actions until the operator reconciles the ledger with
 the platform. A duplicate number across pages rejects the response. These

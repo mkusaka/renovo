@@ -57,3 +57,31 @@ a 20-second request timeout and a 90-second limit for starting new reads.
 Exceeding a limit returns an error. Transport and parsing failures never
 produce a partial decision set. Tests in `src/scm/github.rs` use synthetic
 responses, including repeated pages, changed observations and forks.
+
+## Offline replay
+
+Run the synthetic example without a credential or network access.
+
+```sh
+renovo scm < fixtures/github-replay.json
+```
+
+The [fixture](../fixtures/github-replay.json) has one unchanged tracked PR.
+Use the ordinary offline GitHub envelope plus both of the following fields.
+
+- `base_sha` is a trusted, independently approved 40-digit lowercase commit.
+- `github_base` contains the approved `repository` and numeric `owner_id`,
+  a `repository_metadata` object from the repository GET, and a `branch`
+  object from the target branch GET. The approved repository ID remains
+  in the outer envelope.
+
+A stale branch tip holds the entire batch even when the PR list is empty.
+Every row must carry the observed `base.sha`. Repository IDs, canonical
+names, owner IDs and the target branch must agree. Mismatched identities,
+malformed SHAs or only one of the two fields cause an error. Supplying
+neither retains the basic offline reader without target verification.
+Explicit null values cannot select this fallback.
+
+The supervisor must authenticate the captures and verify freshness,
+pagination and source tips. Offline replay cannot establish when the data
+was read. Never copy the credential into either the snapshot or its output.

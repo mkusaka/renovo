@@ -108,9 +108,12 @@ fields.
 | members | Unique relative paths to all member manifests, excluding the root |
 | candidates | One proposed package-lock.json from the resolver |
 | trusted | One verified npm release record per affected member and package |
+| archives | One object per unique package with package and tgz_base64 fields |
 
 The CLI accepts one repository-root workspace and up to 64 explicit
-members. Verification returns counts only. The isolated resolver must
+members. Each compressed payload must match the SHA-512 integrity in the
+independently trusted receipt and the proposed root lock. The supervisor
+checks the bytes without extracting or executing the archive. Verification returns counts only. The isolated resolver must
 never supply the complete envelope or choose the members. The operator
 must supply the full reviewed snapshot and corresponding release records.
 No live lookup or package installation runs in either command.

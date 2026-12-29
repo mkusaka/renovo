@@ -238,6 +238,57 @@ fn cargo(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     Ok(hits)
 }
 
+/// A runner family defines the literal grammar. Ubuntu labels carry an
+/// explicit two-digit release month, while Windows and macOS use integers.
+pub(crate) fn runner_version(family: &str, raw: &str) -> Option<(Version, usize)> {
+    match family {
+        "ubuntu" => {
+            let (year, month) = raw.split_once('.')?;
+            if year.len() != 2
+                || !year.bytes().all(|b| b.is_ascii_digit())
+                || year.starts_with('0')
+                || !matches!(month, "04" | "10")
+            {
+                return None;
+            }
+            Some((Version::new(year.parse().ok()?, month.parse().ok()?, 0), 2))
+        }
+        "macos" if raw.len() == 2 => numeric_pin(raw).filter(|(_, n)| *n == 1),
+        "windows" if raw.len() == 4 && raw.starts_with("20") => {
+            numeric_pin(raw).filter(|(_, n)| *n == 1)
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn runner_label(family: &str, version: &Version) -> String {
+    if family == "ubuntu" {
+        format!("{}.{:02}", version.major, version.minor)
+    } else {
+        version.major.to_string()
+    }
+}
+
+fn runner(file: &str, content: &str, text: &str, base: usize) -> Option<Hit> {
+    let raw = text.strip_prefix("runs-on: ")?;
+    let value = raw.split_once(" #").map_or(raw, |(s, _)| s).trim();
+    let label = if let Some(quote) = value.chars().next().filter(|q| matches!(q, '\'' | '"')) {
+        value.strip_prefix(quote)?.strip_suffix(quote)?
+    } else {
+        value
+    };
+    let (family, version) = label.split_once('-')?;
+    runner_version(family, version)?;
+    let start = base + text.find(label)? + family.len() + 1;
+    Some(hit(
+        file,
+        content,
+        ("github-actions", "github-runners"),
+        family,
+        start..start + version.len(),
+    ))
+}
+
 static ACTION: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^(?:- +)?uses: +['"]?([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(?:/[A-Za-z0-9_./-]+)?@(v?[0-9][A-Za-z0-9.+-]*)['"]? *(?:#.*)?$"#)
         .expect("GitHub Actions pattern")
@@ -259,6 +310,11 @@ fn actions(file: &str, content: &str) -> Vec<Hit> {
         }
         while stack.last().is_some_and(|(n, _)| *n >= indent) {
             stack.pop();
+        }
+        if matches!(stack.as_slice(), [(0, "jobs"), (_, job)] if !job.is_empty() && job.bytes().all(|c|c.is_ascii_alphanumeric() || b"_-".contains(&c)))
+            && let Some(pin) = runner(file, content, text, offset + indent)
+        {
+            hits.push(pin);
         }
         if matches!(
             stack.as_slice(),
@@ -614,7 +670,15 @@ pub fn edit(content: &str, update: &Update) -> Result<String, String> {
     let current = strip_prefix(&dep.current);
     let prefix = &dep.current[..dep.current.len() - current.len()];
     let next = update.next.strip_prefix(prefix).unwrap_or(&update.next);
-    let parsed = if dep.datasource == "docker" {
+    let parsed = if dep.datasource == "github-runners" {
+        let (current, _) = runner_version(&dep.name, &dep.current).ok_or("invalid runner label")?;
+        let (target, _) =
+            runner_version(&dep.name, &update.next).ok_or("invalid runner replacement")?;
+        if target <= current {
+            return Err("runner replacement must advance".into());
+        }
+        target
+    } else if dep.datasource == "docker" {
         let (_, precision, flavor) = docker_pin(current).ok_or("invalid image tag")?;
         let (version, count, suffix) = docker_pin(next).ok_or("invalid replacement image tag")?;
         if precision != count

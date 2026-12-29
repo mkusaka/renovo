@@ -58,5 +58,6 @@ Each invocation reads one input from stdin. Keep private metadata, configuration
 - `verify-npm`, `verify-cargo` and `verify-bundler` check [direct leaf upgrades](docs/lockfile.md) against independently obtained metadata.
 - `reconcile` accepts desired groups, open PR snapshots and a completeness flag as JSON fields `desired`, `open` and `complete`. It emits decisions without changing remote state.
 - `receipt` requests one reviewed public release from a fixed npm, crates.io or RubyGems endpoint. It must never receive a private package name.
+- `verify-workspace GROUP BASE_SHA` checks explicit npm members, release receipts and archive digests. `branch-workspace GROUP BASE_SHA` publishes the validated transaction to a local ref. See [workspace review](docs/workspaces.md#explicit-npm-workspace-review).
 - `branch-npm GROUP BASE_SHA` edits verified direct npm leaf locks in memory. `branch-locked` accepts candidate locks and `resolve-locked` runs isolated tools. See [lock validation](docs/lockfile.md).
 - `stage-check BASE TREE COMMIT` inspects approved local Git objects. Separate supervisor invocations of `github-stage`, `github-status` and `github-draft` handle staging, recovery and draft creation. See [publication](docs/publication.md).

@@ -164,3 +164,74 @@ with the [public release record](../fixtures/npm/release.json). A supervisor
 must bind a separate record to each manifest path. The root manifest and
 both workspace links stay unchanged. This capture covers a single hoisted
 leaf with no transitive dependencies.
+
+## Reviewing a shared npm lock
+
+Use `lockfile::shared::validate` only for a deliberately reviewed workspace.
+Independent lock checks continue to reject shared roots. The supervisor
+supplies a `Review` with a base revision, a repository-relative root
+`package.json` path, the complete set of member manifest paths excluding
+the root, and a snapshot containing exactly those manifests and one adjacent
+root `package-lock.json`. The candidate map holds only that lock. Snapshot
+size is limited to 32 MiB and each parsed JSON document to 8 MiB.
+
+The private root must list 1–128 literal workspace directories in an array.
+Directory components start with a lowercase ASCII letter or digit, may
+also contain dots, underscores and hyphens, and cannot end in a dot.
+Globs, overlapping members, nested workspaces and `node_modules` paths fail
+validation. Each manifest requires a unique package name and stable version.
+The v3 lock must match all members, their links and their exact direct
+dependencies. Only hoisted registry leaves are supported. Scripts, overrides,
+peer dependencies, transitive edges and additional nodes are rejected.
+
+The validator reconstructs the manifest edits at the reviewed revision.
+For each changed leaf, every user including root and development users must
+join the same group and supply a separate trusted record. The 1–256 updates
+must agree per leaf on a higher stable version, canonical npm registry URL
+and SHA-512 integrity. Only those declarations and the three release fields
+may change. JSON comparison ignores whitespace and key order, while
+duplicate keys fail even if their values agree.
+
+The supervisor remains responsible for the completeness of the snapshot,
+including checking for other controlling locks, and for verifying that
+approved archives are direct leaves without install hooks. Validation
+does not inspect files outside the snapshot, download archives or authorize
+publication. Recheck the base revision at publication time.
+
+Run `cargo nextest run --test shared_workspace` for positive and negative
+checks against the captured workspace, including a nested project root.
+
+## Checking archive bytes before a local branch
+
+For independent npm locks, `renovo branch-npm-verified GROUP BASE_SHA`
+uses the same `snapshot` and `trusted` fields as `branch-npm`. It requires
+an additional top-level `archives` array. The original `branch-npm`
+command retains its receipt-only behavior and rejects an archive array.
+Supervisors that require integrity verification must select the verified
+command themselves and fail if it fails.
+
+`verify-workspace` and `branch-workspace` require the same archive array
+alongside the reviewed workspace transaction. The CLI restricts these
+commands to a repository-root workspace with at most 64 members.
+
+- Supply one object with `package` and `tgz_base64` for each unique updated
+  package. Use standard padded base64 over the original compressed bytes,
+  without spaces or line breaks. No local file paths or credentials are needed.
+- Independently obtain a trusted npm release receipt for each updated
+  manifest and package. All users of a package must agree on version,
+  canonical public registry tarball URL and SHA-512 integrity.
+- Allow up to 8 MiB compressed per archive and 12 MiB combined base64,
+  subject to the 16 MiB overall CLI request limit. Split larger independent
+  groups upstream. Never split consumers of the same shared leaf.
+
+`lockfile::shared::verify_archives` checks the gzip signature and hashes
+decoded blocks with SHA-512 using a 3 KiB scratch buffer. The input JSON
+and encoded strings still count toward peak memory. Only the reviewed
+manifests and lockfiles can enter the branch. A matching digest confirms
+byte identity with the supplied receipt. It gives no assurance about the
+trustworthiness of the receipt, tar structure, install hooks or package
+behavior. The verifier never extracts archives or executes package code.
+
+Run `cargo nextest run --test shared_archives` to exercise malformed
+encodings, tampering, receipt agreement, block boundaries and branch creation
+in a temporary repository with a synthetic npm tarball.

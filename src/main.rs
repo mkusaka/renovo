@@ -37,6 +37,7 @@ struct LockedInput {
     candidates: Option<BTreeMap<String, String>>,
     runtime: Option<renovo::dispatch::Runtime>,
     trusted: Vec<renovo::lockfile::batch::Release>,
+    archives: Option<Vec<renovo::lockfile::shared::Archive>>,
 }
 
 #[derive(Deserialize)]
@@ -153,12 +154,18 @@ fn run() -> Result<(), String> {
             1
         ) | (Some("patch" | "releases"), 2)
             | (
-                Some("branch" | "branch-locked" | "resolve-locked" | "branch-npm"),
+                Some(
+                    "branch"
+                        | "branch-locked"
+                        | "resolve-locked"
+                        | "branch-npm"
+                        | "branch-npm-verified"
+                ),
                 3
             )
     ) {
         return Err(
-            "usage: renovo (plan | plan-public | extract | provider | artifacts | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | receipt | verify-npm | verify-cargo | verify-bundler | scm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-npm GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | plan-public | extract | provider | artifacts | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | receipt | verify-npm | verify-cargo | verify-bundler | scm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }
@@ -236,26 +243,28 @@ fn run() -> Result<(), String> {
         (request.snapshot, None)
     } else if matches!(
         command,
-        Some("branch-locked" | "resolve-locked" | "branch-npm")
+        Some("branch-locked" | "resolve-locked" | "branch-npm" | "branch-npm-verified")
     ) {
         let LockedInput {
             snapshot,
             candidates,
             runtime,
             trusted,
+            archives,
         } = serde_json::from_slice(&data).map_err(|_| "invalid locked request")?;
         if snapshot.revision.is_none() {
             return Err("missing snapshot revision".into());
         }
         if !matches!(
-            (command, &candidates, &runtime),
-            (Some("branch-npm"), None, None)
-                | (Some("branch-locked"), Some(_), None)
-                | (Some("resolve-locked"), None, Some(_))
+            (command, &candidates, &runtime, &archives),
+            (Some("branch-npm"), None, None, None)
+                | (Some("branch-npm-verified"), None, None, Some(_))
+                | (Some("branch-locked"), Some(_), None, None)
+                | (Some("resolve-locked"), None, Some(_), None)
         ) {
             return Err("invalid artifact source".into());
         }
-        (snapshot, Some((candidates, runtime, trusted)))
+        (snapshot, Some((candidates, runtime, trusted, archives)))
     } else {
         (
             serde_json::from_slice::<Input>(&data).map_err(|_| "invalid snapshot")?,
@@ -313,7 +322,7 @@ fn run() -> Result<(), String> {
         let expected = input.revision.as_deref().unwrap_or(base);
         let patch =
             renovo::publish::validate_with(group, &input.files, &staged, expected, base, &custom)?;
-        let patch = if let Some((candidates, runtime, trusted)) = artifacts {
+        let patch = if let Some((candidates, runtime, trusted, archives)) = artifacts {
             if graph.workspaces.iter().any(|workspace| {
                 workspace
                     .shared_lock
@@ -322,7 +331,7 @@ fn run() -> Result<(), String> {
             }) {
                 return Err("shared workspace locks are unsupported".into());
             }
-            let candidates = if command == Some("branch-npm") {
+            let candidates = if matches!(command, Some("branch-npm" | "branch-npm-verified")) {
                 renovo::lockfile::native::npm(&input.files, &trusted)?
             } else if let Some(runtime) = runtime {
                 let required = renovo::lockfile::batch::paths(group)?;
@@ -348,6 +357,10 @@ fn run() -> Result<(), String> {
                 base,
             )
             .map_err(|_| "artifact verification failed")?;
+            if let Some(archives) = archives {
+                renovo::lockfile::shared::verify_archives(group, &trusted, &archives)
+                    .map_err(|_| "npm archive verification failed")?;
+            }
             renovo::publish::with_locks(&locks)?
         } else {
             patch

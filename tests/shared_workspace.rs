@@ -211,6 +211,8 @@ fn rejects_hidden_edges_links_extra_nodes_and_unrelated_changes() {
             json!({"other":"1.0.0"}),
         ),
         ("node_modules/picocolors", "hasInstallScript", json!(true)),
+        ("node_modules/picocolors", "dev", json!(true)),
+        ("node_modules/picocolors", "license", json!({})),
         ("node_modules/api", "resolved", json!("web")),
         ("node_modules/api", "link", json!(false)),
         ("node_modules/extra", "version", json!("1.0.0")),

@@ -209,3 +209,51 @@ fn exact_versions_unions_and_inclusive_ranges() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[test]
+fn accumulated_ignore_list_and_replaceable_path_filters() -> Result<(), String> {
+    let (deps, releases) = input();
+    let catalog=BTreeMap::from([("org:default".into(),"{description:'base',ignoreDeps:['widget-old'],includePaths:['absent/**'],ignorePaths:['other/**']}".into())]);
+    let (groups, warnings) = plan_layers(
+        &[
+            "{extends:['org:default'],ignoreDeps:['widget'],description:['project']}",
+            "{ignoreDeps:[],ignorePaths:[],includePaths:[],packageRules:[{matchManagers:'npm',matchPackageNames:'other',matchUpdateTypes:'major',enabled:false}]}",
+        ],
+        &catalog,
+        &deps,
+        &releases,
+    )?;
+    assert!(warnings.is_empty());
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].updates.len(), 1);
+    assert_eq!(groups[0].updates[0].dep.name, "other");
+    assert_eq!(groups[0].updates[0].next, "^1.1.0");
+    Ok(())
+}
+
+#[test]
+fn ambiguous_matchers_and_shadowed_bad_shapes_are_rejected() {
+    for field in ["matchCurrentValue", "matchCurrentVersion"] {
+        let catalog = BTreeMap::from([("org:constraint".into(), format!("{{{field}:'1.0.0'}}"))]);
+        let cfg = format!("{{packageRules:[{{extends:['org:constraint'],{field}:'2.0.0'}}]}}");
+        assert!(plan_layers(&[&cfg], &catalog, &[], &BTreeMap::new()).is_err());
+    }
+    for parent in [
+        "{enabledManagers:'npm'}",
+        "{ignorePaths:[false]}",
+        "{ignoreDeps:'other'}",
+        "{schedule:[null]}",
+        "{description:[{}]}",
+        "{minor:{enabled:[]}}",
+        "{packageRules:[{matchFileNames:'**'}]}",
+        "{major:{hostRules:[]}}",
+        "{force:{enabled:true}}",
+        "{minimumGroupSize:'1'}",
+    ] {
+        let child = "{enabledManagers:['npm'],ignorePaths:[],ignoreDeps:[],schedule:[],description:'ok',minor:{enabled:true},minimumGroupSize:1}";
+        assert!(
+            plan_layers(&[parent, child], &BTreeMap::new(), &[], &BTreeMap::new()).is_err(),
+            "{parent}"
+        );
+    }
+}

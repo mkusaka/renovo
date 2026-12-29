@@ -27,6 +27,10 @@ fn dependencies() -> Vec<Dependency> {
         ".github/workflows/build.yml",
         "jobs:\n  build:\n    container: org/image:1.2.3\n",
     );
+    read(
+        ".github/workflows/test.yml",
+        "jobs:\n  test:\n    runs-on: ubuntu-22.04\n",
+    );
     read("deno.json", r#"{"imports":{"widget":"npm:widget@1.2.3"}}"#);
     read(
         "example.tf",

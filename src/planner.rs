@@ -4,7 +4,7 @@ use crate::{Dependency, Group, Update};
 mod categories;
 mod config;
 mod group;
-use group::GroupName;
+use group::{GroupKey, GroupName, GroupSlug, Variant};
 mod document;
 mod matching;
 pub mod migrate;
@@ -23,6 +23,8 @@ pub use versioning::{docker_pin, numeric_pin};
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 struct Config {
+    #[serde(rename = "description")]
+    _description: Vec<String>,
     #[serde(rename = "$schema")]
     _schema: Option<String>,
     custom_managers: crate::custom::CustomManagers,
@@ -39,6 +41,7 @@ struct Config {
     enabled: Option<bool>,
     minimum_group_size: Option<usize>,
     group_name: Option<GroupName>,
+    group_slug: Option<GroupSlug>,
     separate_major_minor: Option<bool>,
     separate_multiple_major: Option<bool>,
     separate_multiple_minor: Option<bool>,
@@ -54,13 +57,14 @@ struct Config {
 struct Kind {
     enabled: Option<bool>,
     group_name: Option<GroupName>,
+    group_slug: Option<GroupSlug>,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 struct Rule {
     #[serde(rename = "description")]
-    _description: Option<String>,
+    _description: Vec<String>,
     match_categories: Option<Patterns>,
     match_source_urls: Option<Patterns>,
     match_dep_names: Patterns,
@@ -75,6 +79,7 @@ struct Rule {
     enabled: Option<bool>,
     minimum_group_size: Option<usize>,
     group_name: Option<GroupName>,
+    group_slug: Option<GroupSlug>,
     separate_major_minor: Option<bool>,
     separate_multiple_major: Option<bool>,
     separate_multiple_minor: Option<bool>,
@@ -91,6 +96,7 @@ struct Policy<'a> {
     schedule: Option<&'a Schedule>,
     age: Age,
     group: Option<&'a GroupName>,
+    slug: Option<&'a GroupSlug>,
     minimum: usize,
     major: bool,
     multi_major: bool,
@@ -148,6 +154,11 @@ impl Config {
             schedule: self.schedule.as_ref(),
             age: self.minimum_release_age.unwrap_or_default(),
             group: options.group_name.as_ref().or(self.group_name.as_ref()),
+            slug: options.group_slug.as_ref().or_else(|| {
+                self.group_slug
+                    .as_ref()
+                    .filter(|_| options.group_name.is_none())
+            }),
             minimum: self.minimum_group_size.unwrap_or(1),
             major: self.separate_major_minor.unwrap_or(true),
             multi_major: self.separate_multiple_major.unwrap_or(false),
@@ -170,6 +181,9 @@ impl Config {
                 p.schedule = rule.schedule.as_ref().or(p.schedule);
                 p.age = rule.minimum_release_age.unwrap_or(p.age);
                 p.ignore_unstable = rule.ignore_unstable.unwrap_or(p.ignore_unstable);
+                if rule.group_name.is_some() || rule.group_slug.is_some() {
+                    p.slug = rule.group_slug.as_ref();
+                }
                 p.group = rule.group_name.as_ref().or(p.group);
                 p.minimum = rule.minimum_group_size.unwrap_or(p.minimum);
                 p.major = rule.separate_major_minor.unwrap_or(p.major);
@@ -209,16 +223,25 @@ impl Policy<'_> {
         }
     }
 
-    fn key(&self, dep: &Dependency, kind: &str) -> Result<String, String> {
-        let base = self
+    fn key(&self, dep: &Dependency, kind: &str) -> Result<GroupKey, String> {
+        let title = self
             .group
             .map(|name| name.render(dep, kind))
             .transpose()?
             .unwrap_or_else(|| format!("{}:{}", dep.datasource, dep.name));
-        Ok(match kind {
-            "major" if self.major => format!("{base} (major)"),
-            "patch" if self.patch => format!("{base} (patch)"),
-            _ => base,
+        let slug = self.slug.map(|s| s.render(dep, kind)).transpose()?;
+        if slug.is_some() && (self.group.is_none() || title.trim().is_empty()) {
+            return Err("groupSlug requires a nonempty groupName".into());
+        }
+        let variant = match kind {
+            "major" if self.major => Variant::Major,
+            "patch" if self.patch => Variant::Patch,
+            _ => Variant::Combined,
+        };
+        Ok(GroupKey {
+            title,
+            slug,
+            variant,
         })
     }
 }
@@ -357,7 +380,7 @@ pub fn plan_with_sources(
     if cfg.enabled == Some(false) {
         return Ok((Vec::new(), Vec::new()));
     }
-    let mut groups = BTreeMap::<(String, Series), (usize, Vec<Update>)>::new();
+    let mut groups = BTreeMap::<(GroupKey, Series), (usize, Vec<Update>)>::new();
     // Borrow the lookup identity and winning labels only within this snapshot.
     let mut maxima = BTreeMap::new();
     let mut blocked = BTreeSet::new();
@@ -410,7 +433,15 @@ pub fn plan_with_sources(
         let (prefix, raw) = split_version(&dep.current);
         let mode = cfg.versioning(dep, source);
         let docker = dep.datasource == "docker" || matches!(mode, Versioning::Docker);
-        let (current, flavor) = if docker {
+        // Hosted actions runners use provider-defined calendar labels, including
+        // the leading zero in Ubuntu release months. Never pad a registry tag.
+        let runner = dep.manager == "github-actions" && dep.datasource == "github-runners";
+        let (current, flavor) = if runner {
+            (
+                crate::providers::runner_version(&dep.name, &dep.current),
+                "",
+            )
+        } else if docker {
             match docker_pin(raw) {
                 Some((version, n, suffix))
                     if dep.current.len() <= 128
@@ -458,11 +489,12 @@ pub fn plan_with_sources(
             policies[1].key(dep, KINDS[1])?,
             policies[2].key(dep, KINDS[2])?,
         ];
-        let mut best = BTreeMap::<(&str, Series), (Version, usize)>::new();
+        let mut best = BTreeMap::<(&GroupKey, Series), (Version, usize)>::new();
         let cache_key = (identity.as_str(), current.major, current.minor);
         let mut full = versions.as_slice();
         let mut reduced = &[][..];
         if versions.len() >= 32
+            && !runner
             && !docker
             && matches!(mode, Versioning::Semver)
             && can_reuse_maxima(&dep.manager, current, &policies)
@@ -475,7 +507,9 @@ pub fn plan_with_sources(
                 .as_slice();
         }
         for raw in full.iter().chain(reduced.iter().flatten().copied()) {
-            let candidate = if docker {
+            let candidate = if runner {
+                crate::providers::runner_version(&dep.name, raw).map(|(version, _)| version)
+            } else if docker {
                 if raw.len() > 128 || raw.starts_with('v') != (prefix == "v") {
                     continue;
                 }
@@ -518,7 +552,7 @@ pub fn plan_with_sources(
                     continue;
                 }
             }
-            let key = (keys[index].as_str(), policy.series(KINDS[index], &next));
+            let key = (&keys[index], policy.series(KINDS[index], &next));
             if best.get(&key).is_none_or(|(v, _)| next > *v) {
                 best.insert(key, (next, policy.minimum));
             }
@@ -529,11 +563,25 @@ pub fn plan_with_sources(
             *size = (*size).max(minimum);
             updates.push(Update {
                 dep: dep.clone(),
-                next: format_pin(prefix, &next, *precision, flavor),
+                next: if runner {
+                    crate::providers::runner_label(&dep.name, &next)
+                } else {
+                    format_pin(prefix, &next, *precision, flavor)
+                },
             });
         }
     }
 
+    let mut titles = BTreeMap::new();
+    for key in groups.keys().map(|(key, _)| key).chain(&blocked) {
+        if let Some(slug) = key.slug.as_deref()
+            && titles
+                .insert(slug, key.title.as_str())
+                .is_some_and(|old| old != key.title)
+        {
+            return Err("conflicting titles for group slug".into());
+        }
+    }
     let mut result = Vec::new();
     for ((base, series), (minimum, mut updates)) in groups {
         if blocked.contains(&base) {
@@ -543,7 +591,7 @@ pub fn plan_with_sources(
         updates.dedup();
         if updates.len() >= minimum {
             result.push(Group {
-                name: series.label(base),
+                name: series.label(base.label()),
                 updates,
             });
         }

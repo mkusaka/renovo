@@ -10,7 +10,7 @@ Production promotion still requires an independently verified signing identity, 
 
 ## Attestation rehearsal
 
-The candidate workflow runs on manual dispatch from main. Its build job has read-only repository access and packages separate Linux x86-64 and AArch64 previews on native runners for seven days. The separate attestation job downloads only the archive and checksum, verifies them and signs build provenance using GitHub OIDC. It has no checkout step and runs no project binary. Verify the downloaded archive with `gh attestation verify renovo.tar.gz --repo mkusaka/renovo`, inspect the source commit and workflow, then check the checksum. A configured workflow alone supplies no attestation. It does not publish a GitHub Release or a crate.
+Packaging, workflow and dependency changes on main run both native build and rehearsal jobs with read-only permissions. Only manual dispatch from main enables artifact upload, signing and provenance verification. Its build job has read-only repository access and packages separate Linux x86-64 and AArch64 previews on native runners for seven days. The separate attestation job downloads only the archive and checksum, verifies them and signs build provenance using GitHub OIDC. It has no checkout step and runs no project binary. Verify the downloaded archive with `gh attestation verify renovo.tar.gz --repo mkusaka/renovo`, inspect the source commit and workflow, then check the checksum. A configured workflow alone supplies no attestation. It does not publish a GitHub Release or a crate.
 
 ## Shadow checks
 

@@ -1,0 +1,9 @@
+{
+  "file": ".github/workflows/build.yml",
+  "workflow": "jobs:\n  linux:\n    runs-on: 'ubuntu-22.04' # preserve\n  windows:\n    runs-on: windows-2022\n  mac:\n    runs-on: \"macos-14\"\n",
+  "catalogs": [
+    {"name":"ubuntu","releases":[{"version":"22.04"},{"version":"24.04"},{"version":"26.04","isStable":false}]},
+    {"name":"windows","releases":[{"version":"2022"},{"version":"2025"},{"version":"2026","isDeprecated":true}]},
+    {"name":"macos","releases":[{"version":"14"},{"version":"15"},{"version":"26","isStable":false}]}
+  ]
+}

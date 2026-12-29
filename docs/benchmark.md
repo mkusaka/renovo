@@ -153,3 +153,26 @@ python3 -B scripts/scale.py AFTER BEFORE --count 128 --releases 2048 --runs 5
 
 The 512-release report SHA-256 was
 `38690aa7a8f88b5f43f373c0543b706d467e155f3ffbc92f471c192473a61f36`.
+
+### Releasing display text while decoding
+
+A second paired run used the same workload, debug toolchain and five-run
+procedure. The new decoder validates titles, subjects, descriptions and
+bodies, then drops each field before retaining the row. The complete input
+bytes still live until parsing finishes. The candidate build also included
+additional checks on vendor metadata, so this comparison measures the two
+builds together. All output bytes matched the decision digest above.
+
+| Rows per page | Display text | Median child peak RSS (KiB) | Median CPU (ms) | Median wall (ms) |
+| ---: | --- | ---: | ---: | ---: |
+| 50 | Retained | 32,052 | 366 | 807 |
+| 50 | Released | 22,156 | 384 | 800 |
+| 1,000 | Retained | 32,032 | 645 | 823 |
+| 1,000 | Released | 22,284 | 532 | 1,125 |
+
+Median peak RSS decreased by 9,896 KiB and 9,748 KiB respectively.
+The workload includes about 10 MiB of unused display text. Smaller bodies
+will leave less memory to recover. Concurrent compilation and tests limit
+timing comparisons. The retained source used the direct decoder above.
+The released source digest under the same convention was
+`29872705a60442655a19024bfef7ffdfd3ef53e4077253723f60479b601ed57b`.

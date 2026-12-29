@@ -524,6 +524,26 @@ fn complete_workspace_publishes_one_local_commit_and_holds_on_conflict() -> Resu
     git(dir, &["commit", "-qm", "original"])?;
     let base = git(dir, &["rev-parse", "HEAD"])?;
     let mut request = serde_json::json!({"revision":base,"group":{"name":"weekly","updates":updates},"files":files,"members":members,"trusted":receipts,"candidates":{"package-lock.json":candidate}});
+    // Substitute the SRI for an independently generated, synthetic USTAR.
+    let integrity = "sha512-l9auhhHeIERGnqiDC7qq/UiipkOxU8q30WhX5MQNpJa7STcqq+Fda+VdIqTZu2Jr+zBU+qDPXKnPPUS1cX/g4g==";
+    let original = request["trusted"][0]["integrity"].as_str().unwrap();
+    request["candidates"]["package-lock.json"] = candidate.replace(original, integrity).into();
+    for receipt in request["trusted"].as_array_mut().unwrap() {
+        receipt["integrity"] = integrity.into();
+    }
+    assert!(
+        !workspace_command(dir, &request, "branch-workspace")?
+            .status
+            .success()
+    );
+    request["archives"] = serde_json::json!([{"package":"picocolors","tgz_base64":"H4sIAAAAAAACA+3NuwoCMRCF4al9Cpla1kTWLXybEIKslyQkarP47kZtxFpE8P+mOIfTTHZ+77ZhmZ/Z7WqK8mGmGfr+kc17GrN+6ffd2mFlZW7kC8715Ep7L/9p0uiOQTeaR598OqRSdaGXUOqYYptt106vMwEAAAAAAAAAAAAAAAAA/JQbKFJ1ogAoAAA="}]);
+    let mut invalid = request.clone();
+    invalid["archives"][0]["tgz_base64"] = "H4sIAAAA".into();
+    assert!(
+        !workspace_command(dir, &invalid, "branch-workspace")?
+            .status
+            .success()
+    );
     let verified = workspace_command(dir, &request, "verify-workspace")?;
     assert!(
         verified.status.success(),
@@ -548,7 +568,10 @@ fn complete_workspace_publishes_one_local_commit_and_holds_on_conflict() -> Resu
     let id = result["commit"].as_str().ok_or("missing commit")?;
     assert_eq!(
         git(dir, &["show", &format!("{id}:package-lock.json")])?,
-        candidate.trim()
+        request["candidates"]["package-lock.json"]
+            .as_str()
+            .unwrap()
+            .trim()
     );
     for member in members {
         assert!(git(dir, &["show", &format!("{id}:{member}")])?.contains("1.1.1"));

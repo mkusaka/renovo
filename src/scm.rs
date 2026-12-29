@@ -41,7 +41,10 @@ struct Input {
     platform: Platform,
     repository_id: Value,
     bot_id: Value,
+    #[serde(default, deserialize_with = "present")]
     base_sha: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    github_base: Option<github::Snapshot>,
     source_refs: Option<Vec<GitRef>>,
     repository_metadata: Option<Value>,
     listed_ids: Option<Vec<String>>,
@@ -59,6 +62,12 @@ struct GitRef {
 }
 type Result<T> = std::result::Result<T, &'static str>;
 const BAD: &str = "invalid SCM snapshot";
+
+fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    value: D,
+) -> std::result::Result<Option<T>, D::Error> {
+    T::deserialize(value).map(Some)
+}
 fn id(obj: &Value, path: &str) -> Result<u64> {
     obj.pointer(path)
         .and_then(Value::as_u64)
@@ -150,6 +159,7 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
         repository_id,
         bot_id,
         base_sha,
+        github_base,
         source_refs,
         repository_metadata,
         listed_ids,
@@ -179,7 +189,10 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
         None
     };
     let cloud = azure || bitbucket;
-    let exact_sha = cloud || server || code.is_some() || gerrit || manager;
+    if github_base.is_some() && !matches!(platform, Platform::Github) {
+        return Err(BAD);
+    }
+    let exact_sha = cloud || server || code.is_some() || gerrit || manager || github_base.is_some();
     let tips = if azure || manager {
         git_refs(source_refs, azure)?
     } else if source_refs.is_some() {
@@ -205,6 +218,9 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
         None if !exact_sha => "",
         _ => return Err(BAD),
     };
+    if let Some(snapshot) = &github_base {
+        complete &= snapshot.check(id(&repository_id, "")?, &base, approved)?;
+    }
     if manager {
         complete &= tips.get(&base).map(String::as_str) == Some(approved);
     }
@@ -244,7 +260,10 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
             {
                 return Err(BAD);
             }
-            let mut current = true;
+            let mut current = match &github_base {
+                Some(snapshot) => snapshot.pr_current(&row, approved)?,
+                None => true,
+            };
             if cloud {
                 let observed = label(
                     &row,

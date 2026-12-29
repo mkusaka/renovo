@@ -146,6 +146,7 @@ struct WorkspaceInput {
     members: Vec<String>,
     candidates: Files,
     trusted: Vec<crate::lockfile::batch::Release>,
+    archives: Vec<crate::lockfile::shared::Archive>,
 }
 
 pub fn workspace(
@@ -192,6 +193,8 @@ pub fn workspace(
         &patch,
     )
     .map_err(|_| INVALID)?;
+    crate::lockfile::shared::verify_archives(&request.group, &request.trusted, &request.archives)
+        .map_err(|_| INVALID)?;
     if !write_branch {
         return Ok(
             serde_json::json!({"verified":true,"members":members.len(),"updates":request.group.updates.len()}),

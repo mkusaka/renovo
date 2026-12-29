@@ -112,9 +112,11 @@ fn approvals<'a>(group: &Group, trusted: &'a [Release]) -> Result<Approvals<'a>,
             return Err("conflicting npm workspace approvals".into());
         }
     }
+    let mut planned = BTreeSet::new();
     for update in &group.updates {
         let dep = &update.dep;
-        if dep.manager != "npm"
+        if !planned.insert((&dep.file, &dep.name))
+            || dep.manager != "npm"
             || dep.datasource != "npm"
             || !users
                 .get(dep.file.as_str())
@@ -145,6 +147,10 @@ fn membership(
         let dir = item.as_str().ok_or(INVALID)?;
         let file = format!("{prefix}{dir}/package.json");
         if !path(dir)
+            || matches!(
+                dir.split('/').next(),
+                Some("package.json" | "package-lock.json")
+            )
             || !review.members.contains(&file)
             || !review.snapshot.contains_key(&file)
             || members.insert(dir.to_owned(), file).is_some()
@@ -168,6 +174,7 @@ fn membership(
 struct Graph {
     names: BTreeSet<String>,
     leaves: BTreeMap<String, String>,
+    production: BTreeSet<String>,
 }
 
 impl Graph {
@@ -194,7 +201,12 @@ impl Graph {
                 "workspaces",
             ],
         )?;
-        if !dir.is_empty() && manifest.get("workspaces").is_some() {
+        if (!dir.is_empty() && manifest.get("workspaces").is_some())
+            || manifest.get("private").is_some_and(|v| !v.is_boolean())
+            || ["license", "description"]
+                .iter()
+                .any(|key| manifest.get(*key).is_some_and(|v| !v.is_string()))
+        {
             return Err(INVALID.into());
         }
         let name = manifest["name"].as_str().ok_or(INVALID)?;
@@ -223,9 +235,15 @@ impl Graph {
         if node
             .get("name")
             .map_or_else(|| dir.rsplit('/').next() != Some(name), |n| n != name)
-            || ["version", "workspaces", "dependencies", "devDependencies"]
-                .iter()
-                .any(|k| manifest.get(*k) != node.get(*k))
+            || [
+                "version",
+                "license",
+                "workspaces",
+                "dependencies",
+                "devDependencies",
+            ]
+            .iter()
+            .any(|k| manifest.get(*k) != node.get(*k))
         {
             return Err(MISMATCH.into());
         }
@@ -245,6 +263,9 @@ impl Graph {
                         .is_some_and(|prev| prev != old)
                 {
                     return Err(INVALID.into());
+                }
+                if section == "dependencies" {
+                    self.production.insert(package.clone());
                 }
                 if let Some(target) = approved.targets.get(package.as_str()) {
                     if !approved
@@ -287,7 +308,9 @@ impl Graph {
             )?;
             if entry["version"] != version
                 || entry.get("name").is_some_and(|n| n != &name)
-                || entry.get("dev").is_some_and(|v| !v.is_boolean())
+                || entry.get("license").is_some_and(|v| !v.is_string())
+                || entry.get("dev").map_or(Some(false), Value::as_bool)
+                    != Some(!self.production.contains(&name))
             {
                 return Err(MISMATCH.into());
             }
@@ -365,6 +388,69 @@ pub fn validate(
     graph.verify_leaves(packages, approved)?;
     if expected != parse(candidates.get(&lock).ok_or(MISMATCH)?)? {
         return Err(MISMATCH.into());
+    }
+    Ok(())
+}
+
+/// One compressed tarball per unique package in the reviewed group.
+/// No path, URL, or digest is accepted from this source.
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Archive {
+    pub package: String,
+    pub tgz_base64: String,
+}
+
+/// Verify local compressed bytes against the same independent npm receipts
+/// used by [validate]. This does not unpack files or assess their contents.
+pub fn verify_archives(
+    group: &Group,
+    trusted: &[Release],
+    archives: &[Archive],
+) -> Result<(), String> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use sha2::{Digest, Sha512};
+
+    const ERROR: &str = "invalid npm workspace archive";
+    const MAX: usize = 8 * 1024 * 1024;
+    let mut pending = approvals(group, trusted)?.targets;
+    if pending.len() != archives.len() {
+        return Err(ERROR.into());
+    }
+    let mut remaining = 12 * 1024 * 1024usize;
+    for archive in archives {
+        let target = pending.remove(archive.package.as_str()).ok_or(ERROR)?;
+        remaining = remaining
+            .checked_sub(archive.tgz_base64.len())
+            .ok_or(ERROR)?;
+        if archive.tgz_base64.len() > MAX.div_ceil(3) * 4 {
+            return Err(ERROR.into());
+        }
+        // Each full encoded block maps to 3 KiB. Padding is legal only
+        // in the final block. Never allocate a second copy of the tarball.
+        let mut buffer = [0; 3072];
+        let mut chunks = archive.tgz_base64.as_bytes().chunks(4096).peekable();
+        let mut hasher = Sha512::new();
+        let mut size = 0;
+        while let Some(chunk) = chunks.next() {
+            let len = STANDARD
+                .decode_slice(chunk, &mut buffer)
+                .map_err(|_| ERROR)?;
+            if (chunks.peek().is_some() && len != buffer.len())
+                || (size == 0 && !buffer[..len].starts_with(&[0x1f, 0x8b, 0x08]))
+            {
+                return Err(ERROR.into());
+            }
+            size += len;
+            hasher.update(&buffer[..len]);
+        }
+        if !(1..=MAX).contains(&size) {
+            return Err(ERROR.into());
+        }
+        let digest = hasher.finalize();
+        if target.integrity.strip_prefix("sha512-").ok_or(ERROR)? != STANDARD.encode(digest) {
+            return Err(ERROR.into());
+        }
     }
     Ok(())
 }

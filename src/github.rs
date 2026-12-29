@@ -134,6 +134,20 @@ enum Mode {
     Draft,
 }
 
+fn check_refs(
+    a: &Approval<'_>,
+    head: &str,
+    api: &mut impl FnMut(&str, Option<Value>) -> Result<Value>,
+) -> Result<()> {
+    for (name, sha) in [(head, a.commit), (a.base, a.revision)] {
+        let current = api(&format!("/git/ref/heads/{name}"), None)?;
+        if current["object"]["sha"] != sha || current["object"]["type"] != "commit" {
+            return Err(STALE);
+        }
+    }
+    Ok(())
+}
+
 fn execute(
     mode: Mode,
     a: &Approval<'_>,
@@ -177,23 +191,13 @@ fn execute(
             [pr] => json!({"number":check(pr)?,"draft":pr["draft"].as_bool().ok_or(STALE)?}),
             _ => return Err(STALE),
         };
-        for (name, sha) in [(&head[..], a.commit), (a.base, a.revision)] {
-            let current = api(&format!("/git/ref/heads/{name}"), None)?;
-            if current["object"]["sha"] != sha || current["object"]["type"] != "commit" {
-                return Err(STALE);
-            }
-        }
+        check_refs(a, &head, &mut api)?;
         return Ok(json!({"pull_request":found,"head":a.commit,"base":a.revision}));
     }
     let (pr, created) = match list.as_array().ok_or(FAILED)?.as_slice() {
         [pr] => (pr.clone(), false),
         [] => {
-            for (name, sha) in [(&head[..], a.commit), (a.base, a.revision)] {
-                let current = api(&format!("/git/ref/heads/{name}"), None)?;
-                if current["object"]["sha"] != sha || current["object"]["type"] != "commit" {
-                    return Err(STALE);
-                }
-            }
+            check_refs(a, &head, &mut api)?;
             let body = json!({"title":"Update dependency manifests","head":head,"base":a.base,"draft":true,
                 "maintainer_can_modify":false});
             let pr = api("/pulls", Some(body))?;
@@ -204,7 +208,9 @@ fn execute(
         }
         _ => return Err(STALE),
     };
-    Ok(json!({"number":check(&pr)?,"created":created}))
+    let number = check(&pr)?;
+    check_refs(a, &head, &mut api)?;
+    Ok(json!({"number":number,"created":created}))
 }
 
 /// Accept exactly one trusted approval over a private pipe. Never read repository JSON here.
@@ -367,6 +373,8 @@ mod tests {
             "foreign",
             "wrong_tree",
             "stale_after_write",
+            "moved_after_write",
+            "moved_existing",
         ] {
             let mut writes = 0;
             let result = execute(Mode::Draft, &a, |path, body| {
@@ -378,7 +386,7 @@ mod tests {
                 if path.starts_with("/pulls?") {
                     let mut saved = pr.clone();
                     match scenario {
-                        "existing" => {}
+                        "existing" | "moved_existing" => {}
                         "closed" => saved["state"] = json!("closed"),
                         "foreign" => saved["head"]["repo"]["full_name"] = json!("other/project"),
                         _ => return Ok(json!([])),
@@ -386,7 +394,9 @@ mod tests {
                     return Ok(json!([saved]));
                 }
                 if path.starts_with("/git/ref/heads/") {
-                    let id = if scenario == "changed" {
+                    let id = if matches!(scenario, "changed" | "moved_existing")
+                        || (scenario == "moved_after_write" && writes > 0)
+                    {
                         "wrong"
                     } else if path.ends_with("main") {
                         &revision
@@ -406,7 +416,10 @@ mod tests {
             });
             assert_eq!(
                 writes,
-                usize::from(matches!(scenario, "new" | "stale_after_write"))
+                usize::from(matches!(
+                    scenario,
+                    "new" | "stale_after_write" | "moved_after_write"
+                ))
             );
             if matches!(scenario, "new" | "existing") {
                 assert_eq!(result, Ok(json!({"number":7,"created":scenario=="new"})));

@@ -150,3 +150,17 @@ fn read_only_scm_envelopes_are_private_and_separate_from_plans() -> std::io::Res
     }
     Ok(())
 }
+
+#[test]
+fn offline_github_replay_checks_the_approved_target() -> Result<(), Box<dyn std::error::Error>> {
+    let mut input: Value = serde_json::from_str(include_str!("../fixtures/github-replay.json"))?;
+    for expected in ["unchanged", "hold_incomplete"] {
+        let output = invoke(&["scm"], &serde_json::to_vec(&input)?)?;
+        assert!(output.status.success());
+        assert!(output.stderr.is_empty());
+        let rows: Value = serde_json::from_slice(&output.stdout)?;
+        assert_eq!(rows[0]["action"], expected);
+        input["github_base"]["branch"]["commit"]["sha"] = json!("f".repeat(40));
+    }
+    Ok(())
+}
