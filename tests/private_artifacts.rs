@@ -2,6 +2,8 @@
 #![forbid(unsafe_code)]
 
 //! Only synthetic, deliberately unauthorized requests. No network or Podman.
+#[path = "support/clean_exec.rs"]
+mod clean_exec;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -12,7 +14,7 @@ use std::{
 };
 
 fn rejected(input: &[u8], extra: bool) {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_renovo"));
+    let mut command = clean_exec::command();
     command
         .env_clear()
         .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|file| ("LLVM_PROFILE_FILE", file)))

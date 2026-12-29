@@ -1,4 +1,7 @@
 //! Requires trusted preloaded manager images. See docs/sandbox.md.
+#[path = "support/clean_exec.rs"]
+mod clean_exec;
+
 use renovo::isolation::Job;
 use renovo::sandbox::{Limits, generate_artifact};
 use renovo::{Update, providers};
@@ -447,11 +450,8 @@ fn rejected_memory_request_emits_no_partial_report() {
 }
 
 fn cli(command: &str, directory: Option<&std::path::Path>, input: &[u8]) -> std::process::Output {
-    use std::{
-        io::Write,
-        process::{Command, Stdio},
-    };
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_renovo"));
+    use std::{io::Write, process::Stdio};
+    let mut cmd = clean_exec::command();
     cmd.arg(command);
     if let Some(dir) = directory {
         cmd.arg(dir);

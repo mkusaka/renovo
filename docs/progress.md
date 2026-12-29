@@ -469,3 +469,15 @@ presets.
 - Local Nextest passed 588 tests at 2185bfe with 23 environment-specific
   tests skipped. The Linux activation rehearsal uses simulated provenance
   and container responses. It verifies switching and restoration logic only.
+
+### Private channel fixture isolation
+
+Both the [main job](https://github.com/mkusaka/renovo/actions/runs/52543804257/job/162568144781)
+and [ARM build](https://github.com/mkusaka/renovo/actions/runs/52543804394/job/162568144905)
+observed connection reset before the one-second lease elapsed. Passing
+one additional inherited file descriptor reproduced the exact reset
+locally. The positive test launcher now closes unrelated runner descriptors
+before replacing itself with the CLI. The production preflight and the
+negative tests with deliberately inherited descriptors are unchanged.
+All eight channel tests passed ten consecutive times with an extra
+descriptor on the test harness. No deadline or assertion was relaxed.

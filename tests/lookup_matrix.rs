@@ -1,4 +1,7 @@
 //! Audit the closed lookup policy against real extraction without network access.
+#[cfg(unix)]
+#[path = "support/clean_exec.rs"]
+mod clean_exec;
 use renovo::{
     Dependency,
     isolation::{Denied, lookup},
@@ -185,13 +188,13 @@ fn live_public_picocolors_metadata_separate_worker() {
     use std::{
         io::Write,
         os::{fd::OwnedFd, unix::net::UnixStream},
-        process::{Command, Stdio},
+        process::Stdio,
     };
     let scope = json!({"repository":"example/sample","workspace":".","manager":"npm","datasource":"npm","package":"picocolors"});
     let grant = json!({"job":scope,"grant":{"scope":scope,"mode":"public","ttl_seconds":30,
         "endpoint":"https://registry.npmjs.org/picocolors"}});
     let (broker, reader) = UnixStream::pair().unwrap();
-    let mut gateway = Command::new(env!("CARGO_BIN_EXE_renovo"))
+    let mut gateway = clean_exec::command()
         .env_clear()
         .arg("lookup-channel")
         .stdin(Stdio::piped())
@@ -199,7 +202,7 @@ fn live_public_picocolors_metadata_separate_worker() {
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
-    let worker = Command::new(env!("CARGO_BIN_EXE_renovo"))
+    let worker = clean_exec::command()
         .env_clear()
         .arg("read-channel")
         .stdin(Stdio::from(OwnedFd::from(reader)))
@@ -224,15 +227,12 @@ fn live_public_picocolors_metadata_separate_worker() {
 #[test]
 #[ignore = "public npm read with trusted process supervision"]
 fn live_public_picocolors_metadata_supervised_pair() {
-    use std::{
-        io::Write,
-        process::{Command, Stdio},
-    };
+    use std::{io::Write, process::Stdio};
     let scope = json!({"repository":"example/sample","workspace":".","manager":"npm",
                        "datasource":"npm","package":"picocolors"});
     let grant = json!({"job":scope,"grant":{"scope":scope,"mode":"public","ttl_seconds":30,
                        "endpoint":"https://registry.npmjs.org/picocolors"}});
-    let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
+    let mut child = clean_exec::command()
         .env_clear()
         .arg("lookup-paired")
         .stdin(Stdio::piped())

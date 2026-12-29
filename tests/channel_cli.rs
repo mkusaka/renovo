@@ -1,4 +1,7 @@
 #![cfg(unix)]
+#[cfg(unix)]
+#[path = "support/clean_exec.rs"]
+mod clean_exec;
 use serde_json::json;
 use std::{
     io::{Read, Write},
@@ -8,7 +11,7 @@ use std::{
 };
 
 fn command(verb: &str) -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_renovo"));
+    let mut cmd = clean_exec::command();
     cmd.env_clear()
         .arg(verb)
         .stdin(Stdio::piped())

@@ -1,6 +1,9 @@
 #![cfg(unix)]
 #![forbid(unsafe_code)]
 
+#[cfg(unix)]
+#[path = "support/clean_exec.rs"]
+mod clean_exec;
 use renovo::{
     isolation::{Denied, paired},
     sandbox::Cancellation,
@@ -41,7 +44,7 @@ fn paired_processes_reject_mismatched_job_and_invalid_ttl_without_output() {
         } else {
             envelope["grant"]["ttl_seconds"] = json!(0);
         }
-        let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
+        let mut child = clean_exec::command()
             .arg("lookup-paired")
             .env_clear()
             .stdin(Stdio::piped())
@@ -106,7 +109,7 @@ fn in_flight_curl_disconnects_on_revocation_and_supervisor_death() {
         }))
         .unwrap();
 
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_renovo"));
+        let mut cmd = clean_exec::command();
         cmd.env_clear().stderr(Stdio::piped());
         let mut lease = None;
         let mut peer = None;
