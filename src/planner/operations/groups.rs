@@ -73,6 +73,7 @@ fn capture(root: &Map<String, Value>) -> Option<Local> {
                 "matchJsonata",
                 "matchSourceUrls",
                 "matchCategories",
+                "matchCurrentAge",
                 "matchCurrentVersion",
                 "matchFileNames",
                 "ignoreDeps",

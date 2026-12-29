@@ -154,20 +154,30 @@ def main():
     parser.add_argument("root", type=Path)
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--branches", action="store_true", help="rehearse local SHA-1 and SHA-256 Git branches")
+    parser.add_argument("--reference", type=Path, help="compare dev pins with the pinned Renovate tree")
     args = parser.parse_args()
     try:
         binary = args.binary.resolve(strict=True)
         inventory = Path(__file__).resolve().parents[1] / "fixtures/public-npm-graph.json"
         cases = json.loads(inventory.read_bytes())
         require(len(cases) == 4)
+        pin_cases = []
         for name, case in cases.items():
             require(name.isascii() and name.replace("-", "").isalnum())
             require(set(case["files"]) == {MANIFEST, LOCK})
-            check(binary, read_files(args.root / name, case["files"]), case, args.branches)
+            files = read_files(args.root / name, case["files"])
+            check(binary, files, case, args.branches)
+            if args.reference:
+                count = {"linear-mcp": 12, "node-fetch-retry-ts": 11}.get(name)
+                require((count is None) == (case["graph"] is None))
+                pin_cases.append((files[MANIFEST], files[LOCK], count))
             status = "verified" if case["graph"] else "held"
             if args.branches and case["graph"]:
                 status = "verified with SHA-1 and SHA-256 recovery"
             print(name, case["commit"], case["direct"], status)
+        if args.reference:
+            from public_npm_pins import compare
+            print("Verified npm development pins", compare(args.reference, binary, pin_cases))
     except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError):
         print("npm graph replay failed")
         return 1

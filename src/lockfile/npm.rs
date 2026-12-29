@@ -1,4 +1,5 @@
 //! Nested npm v3 inspection, locked range floors and flat artifact changes.
+pub mod pins;
 use super::{batch::Release, package_name, parse, provenance, yarn::permits};
 use crate::{Group, publish};
 use semver::Version;

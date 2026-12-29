@@ -181,8 +181,11 @@ def committed_check(binary, command, envelope, expected, *, pnpm, selected):
 
         algorithm = "sha256" if selected else "sha1"
         git("init", "-q", "--template=", "--object-format=" + algorithm, "-b", "main")
+        lock = "pnpm-lock.yaml" if pnpm else "yarn.lock"
+        if command == "verify-npm-dev-pins":
+            lock = "package-lock.json"
         files = {"renovate.json5": envelope["config"], "package.json": envelope["manifest"],
-                 ("pnpm-lock.yaml" if pnpm else "yarn.lock"): envelope["lock"]}
+                 lock: envelope["lock"]}
         for name, content in files.items():
             (repo / name).write_bytes(content.encode())
         git("add", "--", ".")

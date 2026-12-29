@@ -181,7 +181,9 @@ fn validate_replacement(key: &str, value: &Value) -> Result<(), String> {
         }
         "groupSingleUpdates" => value.is_boolean(),
         "rangeStrategy" => matches!(value.as_str(), Some("auto" | "replace" | "bump")),
-        "matchCurrentVersion" | "matchCurrentValue" | "versioning" => value.is_string(),
+        "matchCurrentAge" | "matchCurrentVersion" | "matchCurrentValue" | "versioning" => {
+            value.is_string()
+        }
         "enabled"
         | "separateMajorMinor"
         | "separateMultipleMajor"
@@ -275,7 +277,9 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
                 }
                 previous.extend(options);
             }
-            "matchCurrentValue" | "matchCurrentVersion" if target.contains_key(&key) => {
+            "matchCurrentAge" | "matchCurrentValue" | "matchCurrentVersion"
+                if target.contains_key(&key) =>
+            {
                 // Upstream marks these strings mergeable, but recursive merging
                 // produces an object rather than a usable selector.
                 return Err("ambiguous inherited current-version matcher".into());
@@ -431,6 +435,20 @@ impl Resolver<'_> {
                     )
                 {
                     return Err("widen requires only peerDependencies".into());
+                }
+                // Timestamp selectors run after resolution. They cannot decide
+                // how to resolve a version or authorize an update.
+                if resolved.contains_key("matchCurrentAge")
+                    && (!(resolved.contains_key("groupName") || resolved.contains_key("groupSlug"))
+                        || resolved.keys().any(|key| {
+                            !key.starts_with("match")
+                                && !matches!(
+                                    key.as_str(),
+                                    "groupName" | "groupSlug" | "description"
+                                )
+                        }))
+                {
+                    return Err("matchCurrentAge supports grouping effects only".into());
                 }
                 *rule = Value::Object(resolved);
             }

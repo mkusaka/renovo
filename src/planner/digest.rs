@@ -142,7 +142,7 @@ pub fn review(
     if cfg
         .package_rules
         .iter()
-        .any(|r| r.match_source_urls.is_some())
+        .any(|r| r.match_source_urls.is_some() || r.match_current_age.is_some())
         || !matches!(
             cfg.versioning(&dep, None, Some("action")),
             Versioning::Semver

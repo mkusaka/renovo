@@ -397,6 +397,19 @@ pub(crate) fn check_cargo_graph(
 }
 
 fn check_tree(base: &str, mut accept: impl FnMut(&str, &str, &str) -> bool) -> Result<(), String> {
+    visit_tree(
+        &["ls-tree", "-r", "-z", "--full-tree", base],
+        |path, mode| {
+            let Ok(path) = std::str::from_utf8(path) else {
+                return false;
+            };
+            let name = path.rsplit('/').next().unwrap_or(path);
+            accept(path, name, mode)
+        },
+    )
+}
+
+fn visit_tree(args: &[&str], mut accept: impl FnMut(&[u8], &str) -> bool) -> Result<(), String> {
     let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
     if git(index, &["rev-parse", "--show-prefix"], b"")? != b"\n" {
         return Err("expected repository root".into());
@@ -404,7 +417,7 @@ fn check_tree(base: &str, mut accept: impl FnMut(&str, &str, &str) -> bool) -> R
     // Stream the inventory. Stop at the first conflicting path, 8 MiB
     // of names or an unusually long record, whichever comes first.
     use std::io::{BufRead, BufReader, Read};
-    let mut child = command(index, &["ls-tree", "-r", "-z", "--full-tree", base])?;
+    let mut child = command(index, args)?;
     drop(child.stdin.take());
     let valid = (|| {
         let mut reader = BufReader::new(child.stdout.take()?);
@@ -423,14 +436,15 @@ fn check_tree(base: &str, mut accept: impl FnMut(&str, &str, &str) -> bool) -> R
             if path.pop() != Some(0) {
                 return None;
             }
-            let (header, path) = std::str::from_utf8(&path).ok()?.split_once('\t')?;
+            let tab = path.iter().position(|&b| b == b'\t')?;
+            let header = std::str::from_utf8(&path[..tab]).ok()?;
+            let path = &path[tab + 1..];
             if header.len() > 95 || path.len() > 4096 {
                 return None;
             }
             remaining = remaining.checked_sub(path.len() + 1)?;
             let (mode, _) = header.split_once(' ')?;
-            let name = path.rsplit('/').next()?;
-            if !accept(path, name, mode) {
+            if !accept(path, mode) {
                 return None;
             }
         }
@@ -569,15 +583,12 @@ pub(crate) fn check_bun(base: &str) -> Result<(), String> {
 }
 
 fn check_leaf_project(base: &str, lock: &str) -> Result<(), String> {
-    let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
-    if git(index, &["rev-parse", "--show-prefix"], b"")? != b"\n" {
-        return Err("expected repository root".into());
-    }
-    let entries = git(
-        index,
-        &["ls-tree", "-z", "--name-only", "--full-tree", base],
-        b"",
-    )?;
+    visit_tree(&["ls-tree", "-z", "--full-tree", base], |path, _| {
+        allowed_leaf_name(path, lock)
+    })
+}
+
+fn allowed_leaf_name(path: &[u8], lock: &str) -> bool {
     let forbidden = [
         "pnpm-workspace.yaml",
         "pnpm-workspace.yml",
@@ -602,18 +613,12 @@ fn check_leaf_project(base: &str, lock: &str) -> Result<(), String> {
         ".pnp.cjs",
         ".pnp.loader.mjs",
     ];
-    for path in entries.split(|&b| b == 0) {
-        if forbidden
+    !forbidden
+        .iter()
+        .any(|n| *n != lock && path.eq_ignore_ascii_case(n.as_bytes()))
+        && !["package.json", lock]
             .iter()
-            .any(|n| *n != lock && path.eq_ignore_ascii_case(n.as_bytes()))
-            || ["package.json", lock]
-                .iter()
-                .any(|n| path != n.as_bytes() && path.eq_ignore_ascii_case(n.as_bytes()))
-        {
-            return Err("unsupported leaf project layout".into());
-        }
-    }
-    Ok(())
+            .any(|n| path != n.as_bytes() && path.eq_ignore_ascii_case(n.as_bytes()))
 }
 
 /// Move one exact local branch into recovery storage, or undo the move.
@@ -713,6 +718,7 @@ pub(crate) fn pin_inputs(expected: &str, lock: &str) -> Option<(String, String, 
     .ok()?;
     // Inspect the root listing only after bounding the complete tree.
     match lock {
+        "package-lock.json" => check_leaf_project(expected, lock).ok()?,
         "pnpm-lock.yaml" => check_pnpm(expected).ok()?,
         "yarn.lock" => check_yarn(expected).ok()?,
         _ => return None,

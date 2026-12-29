@@ -56,3 +56,27 @@ Each tool runs in an independent offline container. It verifies the
 returned batch before creating a local branch and repeats the original blob
 and revision checks at publication. Shared npm and Cargo workspace locks are
 rejected by both locked commands. See the [workspace limits](workspaces.md).
+
+### Paired Cargo resolver rehearsal
+
+Two independent projects request the same crate from two starting versions.
+The Git integration test uses separate file-scoped approvals. It requires a
+stale second lock or a well-formed but incorrect second checksum to leave
+all refs unchanged. Correct evidence must commit the four expected blobs
+byte for byte. A retry reuses the commit and preserves the index and
+working tree.
+
+The ordinary `paired_cargo_candidates_are_atomic_and_file_scoped` test uses
+synthetic candidate locks. To also reproduce both candidates using the host
+Cargo before testing `branch-locked`, run the following from a trusted checkout.
+
+```sh
+RENOVO_TEST_OFFLINE_CARGO=1 cargo test --locked --test git paired_cargo_candidates_are_atomic_and_file_scoped
+```
+
+The opt-in comparison uses `cargo generate-lockfile --offline` on generated
+empty crates, a synthetic directory source and an isolated Cargo home.
+The separate provisioned `resolve_cargo_into_a_checked_branch` test exercises
+`resolve-locked` with two independent rootless worker jobs under one worker
+reservation. Both use synthetic checksum metadata. Neither establishes
+provenance for a real registry release.

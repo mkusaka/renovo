@@ -707,6 +707,20 @@ publication dates from repository configuration. An example context is:
 ```
 
 The `published` keys match the release map and the raw release label exactly.
+
+For an exact npm pin, a package rule such as
+`{"matchManagers":["npm"],"matchCurrentAge":">= 30 days","groupName":"older pins"}`
+uses the timestamp for the **current** version under its registry package
+identity. Use `<`, `<=`, `>` or `>=` with a duration in seconds through
+weeks. Age is signed so a future timestamp remains younger than zero.
+The comparison requires a trusted time context. A missing current release
+timestamp leaves the rule unmatched. Ranges and other managers require
+additional resolution context and fail when targeted by this selector.
+Only group names and slugs can be changed by these rules. The pinned
+comparison checks 20 combinations including exact cutoffs, missing dates
+and a future timestamp.
+
+Candidate filtering uses the timestamp for each proposed version.
 `minimumReleaseAge` and `minimumReleaseAgeBuffer` accept a nonnegative integer
 and a unit from seconds through weeks. Compact forms such as `7days`, `7d`,
 `24hr`, `2h`, `30mins`, `5m`, `120s` and `1w` work alongside spaced forms.

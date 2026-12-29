@@ -125,7 +125,11 @@ pub fn check(
         ".renovaterc",
         "sub/package.json",
         "pnpm-workspace.yaml",
-        "package-lock.json",
+        if lock == "package-lock.json" {
+            "yarn.lock"
+        } else {
+            "package-lock.json"
+        },
     ] {
         let path = dir.join(conflict);
         fs::create_dir_all(path.parent().unwrap())?;

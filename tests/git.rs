@@ -7,6 +7,9 @@ use std::{
 };
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 fn git(dir: &Path, args: &[&str]) -> Result<String> {
+    Ok(git_raw(dir, args)?.trim().to_owned())
+}
+fn git_raw(dir: &Path, args: &[&str]) -> Result<String> {
     let output = Command::new("git")
         .current_dir(dir)
         .args([
@@ -23,7 +26,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<String> {
         output.status.success(),
         "fixture Git command failed: {args:?}"
     );
-    Ok(String::from_utf8(output.stdout)?.trim().to_owned())
+    Ok(String::from_utf8(output.stdout)?)
 }
 fn branch(dir: &Path, base: &str, snapshot: &Value) -> Result<Output> {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_renovo"))
@@ -295,10 +298,13 @@ dependencies = [
     }))
 }
 fn resolve(dir: &Path, request: &Value) -> Result<Output> {
+    locked(dir, "resolve-locked", request)
+}
+fn locked(dir: &Path, command: &str, request: &Value) -> Result<Output> {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_renovo"))
         .current_dir(dir)
         .args([
-            "resolve-locked",
+            command,
             "weekly",
             request["snapshot"]["revision"].as_str().ok_or("revision")?,
         ])
@@ -332,33 +338,173 @@ fn resolution_rechecks_base_blobs_and_refuses_mixed_sources() -> Result<()> {
     Ok(())
 }
 
-#[test]
-#[ignore = "requires the provisioned offline Cargo image and rootless Podman"]
-fn resolve_cargo_into_a_checked_branch() -> Result<()> {
-    let temp = tempfile::tempdir()?;
-    let dir = temp.path();
-    let mut request = cargo_snapshot(dir)?;
-    request["runtime"]["managers"]["cargo"]["image"] = std::env::var("RENOVO_CARGO_IMAGE")?.into();
-    let first = resolve(dir, &request)?;
+fn paired_cargo_snapshot(dir: &Path) -> Result<Value> {
+    let mut input = cargo_snapshot(dir)?;
+    fs::create_dir(dir.join("second"))?;
+    for name in ["Cargo.toml", "Cargo.lock"] {
+        let target = format!("second/{name}");
+        let body = input["snapshot"]["files"][name]
+            .as_str()
+            .ok_or("source")?
+            .replace("probe", "second_probe")
+            .replace("1.0.0", "1.0.1");
+        fs::write(dir.join(&target), &body)?;
+        input["snapshot"]["files"][target] = body.into();
+    }
+    git(dir, &["add", "second"])?;
+    git(dir, &["commit", "-qm", "second package"])?;
+    input["snapshot"]["revision"] = git(dir, &["rev-parse", "HEAD"])?.into();
+    let mut grant = input["trusted"][0].clone();
+    grant["file"] = "second/Cargo.toml".into();
+    input["trusted"]
+        .as_array_mut()
+        .ok_or("grants")?
+        .insert(0, grant);
+    Ok(input)
+}
+
+// Exercise a toolchain only on opt-in, empty crates and our own directory
+// source. No repository content, user cache or inherited compiler wrapper.
+fn offline_cargo_lock(edited: &str, previous: &str) -> Result<String> {
+    let tmp = tempfile::tempdir()?;
+    let work = tmp.path();
+    for subpath in ["src", "vendor/demo/src", ".cargo"] {
+        fs::create_dir_all(work.join(subpath))?;
+    }
+    fs::write(work.join("src/lib.rs"), "")?;
+    fs::write(work.join("Cargo.toml"), edited)?;
+    fs::write(work.join("Cargo.lock"), previous)?;
+    fs::write(
+        work.join(".cargo/config.toml"),
+        "[source.crates-io]\nreplace-with = \"fixture\"\n[source.fixture]\ndirectory = \"vendor\"\n",
+    )?;
+    fs::write(work.join("vendor/demo/src/lib.rs"), "")?;
+    fs::write(
+        work.join("vendor/demo/Cargo.toml"),
+        "[package]\nname = \"demo\"\nversion = \"1.1.0\"\nedition = \"2021\"\n",
+    )?;
+    fs::write(
+        work.join("vendor/demo/.cargo-checksum.json"),
+        serde_json::to_vec(&serde_json::json!({"files":{},"package":format!("{:064}",1)}))?,
+    )?;
+    let mut cargo = Command::new("cargo");
+    cargo.current_dir(work).env_clear();
+    for key in [
+        "PATH",
+        "HOME",
+        "RUSTUP_HOME",
+        "RUSTUP_TOOLCHAIN",
+        "LD_LIBRARY_PATH",
+    ] {
+        if let Some(v) = std::env::var_os(key) {
+            cargo.env(key, v);
+        }
+    }
+    let result = cargo
+        .env("CARGO_HOME", work.join("home"))
+        .env("CARGO_NET_OFFLINE", "true")
+        .args(["generate-lockfile", "--offline"])
+        .output()?;
     assert!(
-        first.status.success(),
-        "{}",
-        String::from_utf8_lossy(&first.stderr)
+        result.status.success(),
+        "synthetic offline Cargo resolution failed"
     );
+    Ok(fs::read_to_string(work.join("Cargo.lock"))?)
+}
+
+fn exercise_paired_cargo(dir: &Path, mut input: Value, workers: bool) -> Result<()> {
+    let mut expected = serde_json::Map::new();
+    let mut locks = serde_json::Map::new();
+    for (prefix, old) in [("", "1.0.0"), ("second/", "1.0.1")] {
+        let manifest = format!("{prefix}Cargo.toml");
+        let lock = format!("{prefix}Cargo.lock");
+        let edited = input["snapshot"]["files"][&manifest]
+            .as_str()
+            .ok_or("manifest")?
+            .replace(old, "1.1.0");
+        let previous = input["snapshot"]["files"][&lock].as_str().ok_or("lock")?;
+        let candidate = previous
+            .replace(old, "1.1.0")
+            .replace(&"a".repeat(64), &format!("{:064}", 1));
+        if !workers && std::env::var("RENOVO_TEST_OFFLINE_CARGO").as_deref() == Ok("1") {
+            let generated = offline_cargo_lock(&edited, previous)?;
+            assert_eq!(generated, candidate);
+            locks.insert(lock.clone(), generated.into());
+        } else {
+            locks.insert(lock.clone(), candidate.clone().into());
+        }
+        expected.insert(manifest, edited.into());
+        expected.insert(lock, candidate.into());
+    }
+    let command = if workers {
+        input["runtime"]["managers"]["cargo"]["image"] =
+            std::env::var("RENOVO_CARGO_IMAGE")?.into();
+        "resolve-locked"
+    } else {
+        input.as_object_mut().ok_or("request")?.remove("runtime");
+        input["candidates"] = locks.into();
+        "branch-locked"
+    };
+    let before = git(dir, &["show-ref"])?;
+    let mut stale = input.clone();
+    stale["snapshot"]["files"]["second/Cargo.lock"] = "stale".into();
+    let denied = locked(dir, command, &stale)?;
+    assert!(!denied.status.success() && denied.stdout.is_empty());
+    assert_eq!(git(dir, &["show-ref"])?, before);
+    let mut wrong = input.clone();
+    wrong["trusted"][0]["checksum"] = format!("{:064}", 2).into();
+    let denied = locked(dir, command, &wrong)?;
+    assert!(!denied.status.success() && denied.stdout.is_empty());
+    assert!(String::from_utf8(denied.stderr)?.contains("artifact verification failed"));
+    assert_eq!(git(dir, &["show-ref"])?, before);
+
+    let first = locked(dir, command, &input)?;
+    assert!(first.status.success() && first.stderr.is_empty());
     let report: Value = serde_json::from_slice(&first.stdout)?;
+    assert_eq!(report["created"], true);
     let id = report["commit"].as_str().ok_or("commit")?;
     assert_eq!(
         git(dir, &["rev-parse", "HEAD"])?,
-        request["snapshot"]["revision"]
+        input["snapshot"]["revision"]
     );
-    assert!(git(dir, &["show", &format!("{id}:Cargo.toml")])?.contains("=1.1.0"));
-    assert!(git(dir, &["show", &format!("{id}:Cargo.lock")])?.contains(&format!("{:064}", 1)));
-    let replay = resolve(dir, &request)?;
+    assert_eq!(
+        git(dir, &["rev-parse", &format!("{id}^")])?,
+        input["snapshot"]["revision"]
+    );
+    assert_eq!(
+        git(dir, &["diff", "--name-only", "HEAD", id])?
+            .lines()
+            .count(),
+        4
+    );
+    for (file, text) in expected {
+        assert_eq!(
+            git_raw(dir, &["show", &format!("{id}:{file}")])?,
+            text.as_str().ok_or("content")?
+        );
+    }
+    let refs = git(dir, &["show-ref"])?;
+    let replay = locked(dir, command, &input)?;
     assert!(replay.status.success());
     let repeated: Value = serde_json::from_slice(&replay.stdout)?;
     assert_eq!(repeated["commit"], id);
     assert_eq!(repeated["created"], false);
+    assert!(git(dir, &["status", "--porcelain"])?.is_empty());
+    assert_eq!(git(dir, &["show-ref"])?, refs);
     Ok(())
+}
+
+#[test]
+fn paired_cargo_candidates_are_atomic_and_file_scoped() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    exercise_paired_cargo(temp.path(), paired_cargo_snapshot(temp.path())?, false)
+}
+
+#[test]
+#[ignore = "requires the provisioned offline Cargo image and rootless Podman"]
+fn resolve_cargo_into_a_checked_branch() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    exercise_paired_cargo(temp.path(), paired_cargo_snapshot(temp.path())?, true)
 }
 
 fn migration(dir: &Path, path: &str, base: &str) -> Result<Output> {

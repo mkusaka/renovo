@@ -68,7 +68,7 @@ python3 -B scripts/public_replay.py \
 
 The driver copies both executables into temporary storage and checks their
 SHA-256 values before and after the run. The 26 stages include comparisons against the pinned Renovate build
-for best-practices settings, regex manager edits, Yarn and pnpm dev pins, both npm
+for best-practices settings, regex manager edits, Yarn, pnpm and npm dev pins, both npm
 catalogs, both Git object formats, offline lifecycle controls and five-run
 performance checks (65,536 KiB peak and 2,000 ms median limits). All Git
 writes stay in disposable repositories. Only stage names and status go to
@@ -386,9 +386,30 @@ development pins, including a nested peer context. All five runtime
 ranges and the package and snapshot records retained their original
 bytes. The second preview made zero changes.
 
+### npm v3 development pins
+
+`preview-npm-dev-pins` takes the same schema 1 envelope, with a
+`package-lock.json` string in `lock`. The existing npm v3 graph audit
+must pass before and after pinning. The root must contain 1–256 direct
+development dependencies with stable exact, caret or tilde requirements.
+Only range literals and the corresponding root lockfile requirements
+may change. Package records, resolved identities and integrity values
+stay untouched. An exact declaration remains unchanged. The command
+does not invoke npm or grant the existing floor-raising publisher any
+new authority.
+
+Run `python3 scripts/public_npm_graph.py "$NPM_CORPUS" --binary "$RENOVO" --reference "$REFERENCE" --branches`
+to include the hash-bound public cases. This applies a synthetic
+`:pinDevDependencies` policy to the staged manifests. The pinned
+Renovate npm lock reader and updater provide the reference manifest.
+The lock candidate is checked separately against the original JSON
+with only the development specifiers changed. The two cases with
+inconsistent package names remain held. The same candidate must pass
+both stdin verification and a synthetic Git HEAD check.
+
 ### Checking the development pin policy
 
-Use `preview-yarn-dev-pins --policy` or `preview-pnpm-dev-pins --policy`
+Use `preview-npm-dev-pins --policy`, `preview-yarn-dev-pins --policy` or `preview-pnpm-dev-pins --policy`
 to require the development pin strategy before creating the preview. Add
 one field to the schema 1 request, `config`, containing JSON or JSON5
 **text**. The reply adds `policy_source` and `full_config_supported: false`.
@@ -415,7 +436,7 @@ the flag reject the extra field. The native policy check covers only
 development pin selection. It does not evaluate schedules, age gates,
 artifact generation, approval or publication.
 
-Both comparison commands above check the preview against the pinned
+The Yarn and pnpm comparisons check the preview against the pinned
 Renovate npm rule resolver for the staged or synthetic policy and the
 standalone preset. Two additional synthetic policies exercise the real
 manifests with an npm manager setting, a runtime-only rule and a single
@@ -441,7 +462,7 @@ nothing.
 
 ### Checking a proposed development pin change
 
-Use `verify-yarn-dev-pins` or `verify-pnpm-dev-pins` on stdin. Supply the
+Use `verify-npm-dev-pins`, `verify-yarn-dev-pins` or `verify-pnpm-dev-pins` on stdin. Supply the
 same schema 1 request as `--policy`, with two more string fields named
 `candidate_manifest` and `candidate_lock`. The entire envelope must fit
 within 16 MiB. Pass `--selected` for a subset. The verifier reconstructs
@@ -453,7 +474,7 @@ declaration count, zero repeat pins and `full_config_supported: false`.
 
 This verifies **consistency with the supplied inputs**. It cannot establish
 registry provenance, validate an untrusted starting snapshot or authorize
-publication. For each public replay the pinned npm editor supplies both
+publication. For Yarn and pnpm, the pinned npm editor supplies both
 expected manifest variants. The lockfiles come from the native projection
 and are checked against upstream selector or importer observations. The
 replay verifies both variants and rejects a one-byte discrepancy in each.
@@ -461,7 +482,7 @@ replay verifies both variants and rejects a one-byte discrepancy in each.
 ### Binding a consistency check to a local commit
 
 In the root of a trusted local Git repository, use
-`verify-yarn-dev-pins --head BASE_SHA` or
+`verify-npm-dev-pins --head BASE_SHA`, `verify-yarn-dev-pins --head BASE_SHA` or
 `verify-pnpm-dev-pins --head BASE_SHA`, optionally followed by
 `--selected`. Supply only `schema: 1`, `candidate_manifest` and
 `candidate_lock` on stdin. Additional fields are rejected. The exact

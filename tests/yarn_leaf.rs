@@ -147,3 +147,14 @@ fn cli_binds_both_replacements_to_one_local_commit() {
 fn cli_rejects_tampering_and_hidden_workspace_without_modifying_refs() {
     transaction::reject(request(2), "branch-yarn", ".yarnrc.yml");
 }
+
+#[test]
+fn root_policy_checks_directories_and_case_variants() {
+    for config in [
+        ".yarn/releases/manager.cjs",
+        "PACKAGE.JSON",
+        "PNPM-LOCK.YAML",
+    ] {
+        transaction::reject(request(2), "branch-yarn", config);
+    }
+}

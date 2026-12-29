@@ -184,3 +184,13 @@ controls exercise wrong names, wrong object types and movement after
 draft submission. These checks cover client behavior against scripted
 responses. Live GitHub permissions, rate limits and write races require
 independent testing.
+
+### Root inventories for leaf updates
+
+Bun, Yarn and pnpm leaf checks stream root entries one record at a
+time. This includes directories such as `.yarn` even when every file
+below them has an unrelated name. Inventory and record limits match
+the recursive checks (8 MiB of names including terminators, 4,096
+bytes per path). Names are compared as bytes with ASCII case folding
+for reserved files. Oversized inventories and incomplete records hold
+the update. The check stops at the first conflict and reaps Git.

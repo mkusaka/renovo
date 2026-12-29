@@ -3,6 +3,7 @@
 use crate::{Dependency, Group, Update, providers::package_manager};
 mod categories;
 mod config;
+mod current_age;
 pub mod digest;
 mod group;
 use group::{GroupKey, GroupName, GroupSlug, Setting, Variant};
@@ -116,6 +117,7 @@ struct Rule {
     match_dep_names: matching::Selector,
     match_dep_types: Option<Patterns>,
     match_current_version: Option<Constraint>,
+    match_current_age: Option<current_age::CurrentAge>,
     match_current_value: Option<Current>,
     match_managers: Patterns,
     match_datasources: Patterns,
@@ -819,6 +821,17 @@ pub fn plan_prepared(
         // The local alias and declaration type are now known. Reuse these
         // matches across version selection and all three update kinds.
         applicable.retain(|r| r.matches(dep, source, dep_name, dep_type));
+        if applicable
+            .iter()
+            .any(|rule| rule.match_current_age.is_some())
+        {
+            let elapsed = current_age::elapsed(dep, &lookup, time)?;
+            applicable.retain(|rule| {
+                rule.match_current_age
+                    .as_ref()
+                    .is_none_or(|age| elapsed.is_some_and(|seconds| age.matches(seconds)))
+            });
+        }
         let mode = applicable
             .iter()
             .rev()

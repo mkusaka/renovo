@@ -17,6 +17,8 @@ from compare import REVISION, load, normalize, require
 from groups_oracle import verify
 
 NOW = 1_700_000_000
+CURRENT_RULES = ["> 1 day", ">= 1 day", "<1d", "<= 24 hours"]
+CURRENT_AGES = [86399, 86400, 86401, None, -1]
 KINDS = ("major", "minor", "patch", "digest", "pinDigest")
 RELEASES = {"major": "2.0.0", "minor": "1.1.0", "patch": "1.0.1"}
 PROFILES = (
@@ -51,7 +53,8 @@ import {getConfig} from './lib/config/defaults.ts';
 import {mergeChildConfig} from './lib/config/utils.ts';
 import {resolveUpdateTypeConfig} from './lib/workers/repository/process/lookup/filter-checks.ts';
 import {calculateMinimumReleaseAgeMs,checkMinimumReleaseAge} from './lib/util/minimum-release-age.ts';
-const {now,profiles,kinds}=JSON.parse(readFileSync(0,'utf8'));
+import {applyPackageRules} from './lib/util/package-rules/index.ts';
+const {now,profiles,kinds,currentRules,currentAges}=JSON.parse(readFileSync(0,'utf8'));
 mock.timers.enable({apis:['Date'],now:now*1000});
 const results=[];
 for (const profile of profiles) {
@@ -70,7 +73,18 @@ for (const profile of profiles) {
   }
   results.push(row);
 }
-console.log(JSON.stringify({results}));
+const installed=[];
+for(const seconds of currentAges) {
+  const currentVersionTimestamp=seconds===null?undefined:new Date((now-seconds)*1000).toISOString();
+  for(const matchCurrentAge of currentRules) {
+    const resolved=await applyPackageRules({
+      manager:'npm', datasource:'npm', depName:'demo', currentVersionTimestamp,
+      packageRules:[{matchCurrentAge,groupName:'selected'}],
+    });
+    installed.push(resolved.groupName==='selected');
+  }
+}
+console.log(JSON.stringify({results,installed}));
 """
 
 
@@ -112,15 +126,41 @@ def eligible(binary, config, kind, elapsed):
     return result["status"] == "checks_passed"
 
 
+def current_decisions(binary, installed):
+    decisions = []
+    for seconds in CURRENT_AGES:
+        published = {"1.1.0": NOW - 2}
+        if seconds is not None:
+            published["1.0.0"] = NOW - seconds
+        for condition in CURRENT_RULES:
+            config = dict(groupName="fallback", packageRules=[
+                dict(matchCurrentAge=condition, groupName="selected"),
+            ])
+            plan = call(binary, ["plan"], {
+                "files": {"package.json": '{"dependencies":{"demo":"1.0.0"}}'},
+                "config": json.dumps(config), "releases": {"npm:demo": ["1.1.0"]},
+                "time": {"now": NOW, "published": {"npm:demo": published}},
+            })
+            require(plan["dependencies"] == 1 and not plan["warnings"])
+            group, = plan["groups"]
+            require(group["name"] in {"fallback", "selected"})
+            decisions.append(group["name"] == "selected")
+    require(installed == decisions and sum(decisions) == 8)
+    return len(decisions)
+
+
 def compare(root, binary):
     verify(root)
     reference = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
         cwd=root, capture_output=True, check=True, timeout=300,
-        input=json.dumps(dict(now=NOW, profiles=PROFILES, kinds=KINDS)).encode(),
+        input=json.dumps(dict(now=NOW, profiles=PROFILES, kinds=KINDS,
+                              currentRules=CURRENT_RULES, currentAges=CURRENT_AGES)).encode(),
         env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
     )
-    rows = load(reference.stdout)["results"]
+    data = load(reference.stdout)
+    current = current_decisions(binary, data["installed"])
+    rows = data["results"]
     count = 0
     migrate = ["migrate", "--renovate-age-buffer"]
     for config, row in zip(PROFILES, rows, strict=True):
@@ -137,7 +177,7 @@ def compare(root, binary):
     require(eligible(binary, PROFILES[1], "patch", 86400))
     require(not eligible(binary, call(binary, migrate, PROFILES[1]), "patch", 86400))
     return {"revision": REVISION, "profiles": len(rows), "kinds": len(KINDS),
-            "decisions": count, "different": 0, "unflagged_threshold_preserved": True}
+            "decisions": count, "current_age_decisions": current, "different": 0, "unflagged_threshold_preserved": True}
 
 
 if __name__ == "__main__":
