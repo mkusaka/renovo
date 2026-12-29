@@ -51,6 +51,9 @@ impl Revocation {
 
 impl Broker {
     pub fn serve(self) -> Result<(), Denied> {
+        if self.revoked.load(Ordering::Acquire) {
+            return Err(Denied::OutsideJob);
+        }
         let expires = self.gateway.proxy.expires;
         serve(self.socket, expires, move || {
             if self.revoked.load(Ordering::Acquire) {
@@ -151,6 +154,58 @@ impl Worker {
             return Err(Denied::InvalidResponse);
         }
         serde_json::from_slice(&data).map_err(|_| Denied::InvalidResponse)
+    }
+}
+
+/// Exercise a real grant, TLS client and child process against a local registry.
+/// Synchronize revocation with a completed request, before broker admission.
+#[cfg(all(test, target_os = "linux"))]
+pub(super) fn exercise_child(gateway: RegistryGateway, cancel: bool) {
+    use std::process::{Command, Stdio};
+
+    let (broker, worker, lease) = bind(gateway).unwrap();
+    let mut child = Command::new("/usr/bin/python3")
+        .env_clear()
+        .current_dir("/")
+        .args([
+            "-I",
+            "-c",
+            r#"import os, signal, socket, sys
+signal.alarm(12)
+# CPython can set LC_CTYPE during isolated interpreter startup.
+assert set(os.environ).issubset({"LC_CTYPE"})
+conn = socket.socket(fileno=0)
+conn.settimeout(10)
+conn.sendall(b"RENOVO/1 RELEASES\n")
+conn.shutdown(socket.SHUT_WR)
+sys.stdout.buffer.write(b"!")
+sys.stdout.buffer.flush()
+try:
+    data = conn.makefile("rb").read(1024)
+except ConnectionResetError:
+    data = b""
+assert data == (b"" if sys.argv[1] == "cancel" else b'["1.2.3"]')
+"#,
+            if cancel { "cancel" } else { "read" },
+        ])
+        .stdin(Stdio::from(worker.into_fd()))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut ready = [0; 1];
+    child.stdout.take().unwrap().read_exact(&mut ready).unwrap();
+    assert_eq!(ready, *b"!");
+    if cancel {
+        lease.revoke().unwrap();
+    }
+    let result = broker.serve();
+    let status = child.wait().unwrap();
+    assert!(status.success());
+    if cancel {
+        assert_eq!(result, Err(Denied::OutsideJob));
+    } else {
+        result.unwrap();
     }
 }
 

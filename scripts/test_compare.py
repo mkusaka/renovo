@@ -24,7 +24,7 @@ class CompareTests(unittest.TestCase):
         }
         self.actual = {
             "schema": 1, "groups": [{"name": "tools", "jobs": [
-                {"updates": [update("b")]}, {"updates": [update("a")]}]}],
+                {"manager": "npm", "workspace": ".", "updates": [update("b"), update("a")]}]}],
             "warnings": ["b", "a"],
         }
 
@@ -39,7 +39,23 @@ class CompareTests(unittest.TestCase):
         run.return_value.stdout = json.dumps(self.actual).encode()
         self.assertEqual(compare.compare(self.snapshot, self.ref, "renovo"), 0)
         run.assert_called_once_with(["renovo", "plan"], input=self.snapshot,
-                                    capture_output=True, check=True, timeout=60)
+                                    capture_output=True, check=True, timeout=60, env={})
+
+    def test_unchanged_groups_must_still_partition_jobs_correctly(self):
+        jobs = self.actual["groups"][0]["jobs"]
+        self.assertFalse(self.diff())
+        for change in ({"manager": "bundler"}, {"workspace": "ui"}, {"extra": True}):
+            before = jobs[0]
+            jobs[0] = {**before, **change}
+            with self.assertRaises(ValueError):
+                self.diff()
+            jobs[0] = before
+        jobs.append({**jobs[0], "updates": [jobs[0]["updates"].pop()]})
+        with self.assertRaises(ValueError):
+            self.diff()
+        jobs[1]["workspace"] = "ui"
+        jobs[1]["updates"][0]["dep"]["file"] = "ui/package.json"
+        self.assertTrue(self.diff())
 
     def test_exact_update(self):
         self.ref["groups"][0]["updates"][0]["next"] = "1.1.0"

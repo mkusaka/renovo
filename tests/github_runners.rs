@@ -102,7 +102,7 @@ fn dynamic_ambiguous_and_non_runner_literals_cannot_be_rewritten() -> Result<(),
             "{next}"
         );
     }
-    let ambiguous = format!("{text}  other:\n    runs-on: ubuntu-22.04\n");
+    let ambiguous = format!("{text}  other:\n    runs-on: ubuntu-20.04\n");
     assert!(
         providers::edit(
             &ambiguous,
@@ -122,6 +122,39 @@ fn dynamic_ambiguous_and_non_runner_literals_cannot_be_rewritten() -> Result<(),
             registry::releases_for("github-runners", "ubuntu", page.to_string().as_bytes())
                 .is_err()
         );
+    }
+    Ok(())
+}
+
+#[test]
+fn one_update_covers_all_identical_job_pins_and_no_shell_text() -> Result<(), String> {
+    let body = "jobs:\n  unit:\n    runs-on: ubuntu-22.04\n    steps:\n      - run: |\n          runs-on: ubuntu-22.04\n  check:\n    runs-on: 'ubuntu-22.04' # keep\n";
+    let deps = providers::extract(FILE, body)?;
+    assert_eq!(deps.len(), 1);
+    let groups = planner::plan(
+        "{}",
+        &deps,
+        &BTreeMap::from([("github-runners:ubuntu".into(), vec!["24.04".into()])]),
+    )?;
+    assert_eq!(groups[0].updates.len(), 1);
+    let update = &groups[0].updates[0];
+    let after = providers::edit(body, update)?;
+    assert_eq!(
+        after,
+        body.replace("    runs-on: 'ubuntu-22.04'", "    runs-on: 'ubuntu-24.04'")
+            .replacen("ubuntu-22.04", "ubuntu-24.04", 1)
+    );
+    assert!(providers::edit(&after, update).is_err());
+    let mut forged = update.clone();
+    forged.dep.file = "deploy.yml".into();
+    assert!(providers::edit(body, &forged).is_err());
+    for bad in [
+        body.replace("  check:", "  unit:"),
+        body.replace("  check:\n", ""),
+        body.replace("'ubuntu-22.04'", "'ubuntu-20.04'"),
+    ] {
+        assert!(providers::extract(FILE, &bad).is_err());
+        assert!(providers::edit(&bad, update).is_err());
     }
     Ok(())
 }

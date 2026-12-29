@@ -56,7 +56,20 @@ def normalize(report, *, reference):
         else:
             jobs = group["jobs"]
             require(isinstance(jobs, list) and jobs)
-            rows = [item for job in jobs for item in updates(job["updates"])]
+            partitions = set()
+            rows = []
+            for job in jobs:
+                require(isinstance(job, dict) and set(job) == {"manager", "workspace", "updates"})
+                key = job["manager"], job["workspace"]
+                require(all(isinstance(x, str) and x for x in key))
+                require(key not in partitions)
+                partitions.add(key)
+                for row in updates(job["updates"]):
+                    file = row[4]
+                    require(not any(part in ("", ".", "..") for part in file.split("/")))
+                    require(not any(c in file for c in ("\\", ":")))
+                    require(key == (row[0], file.rpartition("/")[0] or "."))
+                    rows.append(row)
         groups.append((group["name"], tuple(sorted(rows))))
     return Counter(groups), Counter(report["warnings"])
 
@@ -66,7 +79,7 @@ def compare(snapshot, reference, binary):
     require(reference["snapshot_sha256"] == hashlib.sha256(snapshot).hexdigest())
     expected = normalize(reference, reference=True)
     proc = subprocess.run([binary, "plan"], input=snapshot, capture_output=True,
-                          check=True, timeout=60)
+                          check=True, timeout=60, env={})
     actual = normalize(load(proc.stdout), reference=False)
     for name, left, right in zip(("groups", "warnings"), expected, actual):
         print(f"{name}: missing={(left - right).total()} unexpected={(right - left).total()}")

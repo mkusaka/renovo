@@ -1,0 +1,152 @@
+{
+  "schema": 1,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "groups": [
+    {
+      "name": "Tooling (major) 2.x",
+      "branch": "renovate/major-2-tooling",
+      "updates": [
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "npm/package.json",
+            "manager": "npm",
+            "datasource": "npm"
+          },
+          "next": "2.0.0"
+        },
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "bun/package.json",
+            "manager": "bun",
+            "datasource": "npm"
+          },
+          "next": "2.0.0"
+        },
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "docker/Dockerfile",
+            "manager": "dockerfile",
+            "datasource": "docker"
+          },
+          "next": "2.0.0"
+        }
+      ]
+    },
+    {
+      "name": "Tooling (major) 3.x",
+      "branch": "renovate/major-3-tooling",
+      "updates": [
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "npm/package.json",
+            "manager": "npm",
+            "datasource": "npm"
+          },
+          "next": "3.0.0"
+        },
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "bun/package.json",
+            "manager": "bun",
+            "datasource": "npm"
+          },
+          "next": "3.0.0"
+        },
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "docker/Dockerfile",
+            "manager": "dockerfile",
+            "datasource": "docker"
+          },
+          "next": "3.0.0"
+        }
+      ]
+    },
+    {
+      "name": "Tooling 1.4.x",
+      "branch": "renovate/minor-1.4-tooling",
+      "updates": [
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "npm/package.json",
+            "manager": "npm",
+            "datasource": "npm"
+          },
+          "next": "1.4.0"
+        },
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "bun/package.json",
+            "manager": "bun",
+            "datasource": "npm"
+          },
+          "next": "1.4.0"
+        },
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "docker/Dockerfile",
+            "manager": "dockerfile",
+            "datasource": "docker"
+          },
+          "next": "1.4.0"
+        }
+      ]
+    },
+    {
+      "name": "Tooling (patch)",
+      "branch": "renovate/patch-tooling",
+      "updates": [
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "npm/package.json",
+            "manager": "npm",
+            "datasource": "npm"
+          },
+          "next": "1.0.1"
+        },
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "bun/package.json",
+            "manager": "bun",
+            "datasource": "npm"
+          },
+          "next": "1.0.1"
+        },
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "docker/Dockerfile",
+            "manager": "dockerfile",
+            "datasource": "docker"
+          },
+          "next": "1.0.1"
+        }
+      ]
+    }
+  ],
+  "warnings": [],
+  "snapshot_sha256": "63eb554a6e8c8a33ccbe0d871234e1f252b141c16375e52c47b936917844de67"
+}

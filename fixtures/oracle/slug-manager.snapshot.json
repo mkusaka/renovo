@@ -1,0 +1,22 @@
+{
+  "files": {
+    "npm/package.json": "{\"dependencies\":{\"widget\":\"1.0.0\"}}",
+    "bun/package.json": "{\"catalog\":{\"widget\":\"1.0.0\"}}",
+    "docker/Dockerfile": "FROM widget:1.0.0\n"
+  },
+  "config": "{\"groupName\":\"Tooling\",\"separateMultipleMajor\":true,\"separateMultipleMinor\":true,\"separateMinorPatch\":true,\"separateMajorMinor\":true,\"groupSlug\":\"{{manager}}\"}",
+  "releases": {
+    "npm:widget": [
+      "1.0.1",
+      "1.4.0",
+      "2.0.0",
+      "3.0.0"
+    ],
+    "docker:widget": [
+      "1.0.1",
+      "1.4.0",
+      "2.0.0",
+      "3.0.0"
+    ]
+  }
+}

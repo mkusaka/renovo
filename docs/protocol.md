@@ -32,3 +32,19 @@ These checks do not authorize proposed edits. Pass all edits through the
 independent publication validator and never grant a provider SCM access.
 The [client tests](../tests/protocol_client.rs) demonstrate a local
 round trip and several rejected replies.
+
+## Isolated protocol exchanges on Unix
+
+Use `Client::connect(|request, frame| process::exchange(path, timeout, request, frame))`
+with a supervisor-selected absolute path to a trusted, non-forking Renovo
+binary. Each call starts the provider subcommand in an empty temporary
+directory with a cleared environment, discarded stderr and a private
+socket for stdin and stdout. A single deadline spans writes, reads and
+exit. The transport terminates and waits for the direct child on failure.
+Select a positive deadline no greater than 60 seconds.
+
+This adapter does not confine filesystem or network access, prevent
+inherited non-CLOEXEC descriptors or manage descendants. Run it within a
+provisioned sandbox when isolation is required. Never use repository
+configuration to select the executable. The integration test exercises
+negotiation and frames larger than a typical socket buffer.

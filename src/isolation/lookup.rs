@@ -306,6 +306,8 @@ fn execute(
         return Err(Denied::Expired);
     }
     let transport = CurlTransport {
+        #[cfg(test)]
+        test_ca: None,
         datasource: job.datasource.to_owned(),
         package: job.package.to_owned(),
         expires,

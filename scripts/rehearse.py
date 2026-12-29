@@ -1,5 +1,7 @@
 """Exercise create, replay, inspection and conditional rollback in a disposable clone."""
 import argparse
+import base64
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -11,7 +13,7 @@ def require(value):
         raise ValueError("unexpected branch state")
 
 
-def rehearse(binary):
+def rehearse(binary, archive=None):
     binary = str(Path(binary).resolve(strict=True))
     manifest = '{"name":"probe","version":"0.1.0","dependencies":{"picocolors":"1.1.0"}}\n'
     tree = Path("fixtures/npm")
@@ -47,6 +49,16 @@ def rehearse(binary):
                     "config": "{packageRules:[{matchManagers:['npm'],groupName:'weekly'}]}"}
         payload = {"snapshot": snapshot, "trusted": [receipt]}
         command = (binary, "branch-npm", "weekly", base)
+        if archive is not None:
+            require(0 < archive.stat().st_size <= 8 << 20)
+            compressed = archive.read_bytes()
+            digest = base64.b64encode(hashlib.sha512(compressed).digest()).decode()
+            require(receipt["integrity"] == "sha512-" + digest)
+            command = (binary, "branch-npm-verified", "weekly", base)
+            run(*command, data=payload, ok=False)
+            payload["archives"] = [{"package": receipt["package"], "tgz_base64":
+                                    base64.b64encode(compressed).decode()}]
+            require(not git("branch", "--list", "renovo/*"))
         first = json.loads(run(*command, data=payload))
         ref = "refs/heads/" + first["branch"]
         commit = first["commit"]
@@ -71,8 +83,10 @@ def rehearse(binary):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", default="target/release/renovo")
+    parser.add_argument("--archive", type=Path)
+    args = parser.parse_args()
     try:
-        rehearse(parser.parse_args().binary)
+        rehearse(args.binary, args.archive)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         parser.exit(1, "Local publication rehearsal failed\n")
     print("Local publication rehearsal passed")

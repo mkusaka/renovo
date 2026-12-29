@@ -18,6 +18,10 @@ trap 'rm -rf -- "$work"' EXIT
   tar -xzf emoji.tgz --strip-components=1 -C node_modules/emojibase-data package/en/shortcodes/github.json
   node tools/generate-imports.mjs
 )
+# Check the public fixture as opaque bytes. Never install or unpack this archive.
+curl -qfsS --proto '=https' --max-time 30 --max-filesize 8388608 \
+  https://registry.npmjs.org/picocolors/-/picocolors-1.1.1.tgz -o "$work/leaf.tgz"
+python3 -B scripts/rehearse.py --binary "$binary" --archive "$work/leaf.tgz"
 python3 -B scripts/semver_oracle.py --binary "$binary" > "$work/semver.json"
 cmp fixtures/oracle/semver.json "$work/semver.json"
 python3 -B scripts/semver_oracle.py --docker --binary "$binary" > "$work/docker.json"
@@ -26,5 +30,10 @@ for fixture in groups templates presets sources ecosystems; do
   args=()
   if [[ "$fixture" != groups ]]; then args+=("--$fixture"); fi
   python3 -B scripts/groups_oracle.py "$work" "${args[@]}" > "$work/$fixture.capture.json"
+  python3 -B scripts/compare.py "fixtures/oracle/$fixture.snapshot.json" "$work/$fixture.capture.json" --binary "$binary"
+done
+python3 -B scripts/identity_oracle.py "$work" "$work"
+for fixture in identity slug slug-manager; do
+  cmp "fixtures/oracle/$fixture.reference.json" "$work/$fixture.capture.json"
   python3 -B scripts/compare.py "fixtures/oracle/$fixture.snapshot.json" "$work/$fixture.capture.json" --binary "$binary"
 done

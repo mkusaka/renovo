@@ -10,7 +10,7 @@ The release decision is **no-go**. Each row records a delivered slice and remain
 | P3 | Scoped one-shot HTTPS metadata reads, normalized responses, loopback TLS test | Deployment of private Unix channels, worker egress policy and registry-specific auth flows |
 | P4 | Partitioning, FIFO budget and rootless Podman CI probe and offline artifact bridge | Broader resolver matrix and production resource tests |
 | P5 | JSON5 subset, ordered rules, preset snapshots, regex and structural JSON managers and migration | Templates, JSONata and matching parity |
-| P6 | Static provider trait, bounded v1 Rust client and matrix contracts | External runtime adapters and version compatibility |
+| P6 | Static provider trait, bounded v1 Rust client and Unix process transport | External runtime adapters and version compatibility |
 | P7 | SemVer series, group selection, UTC cron and release age | General workspace resolution, branch identity, scheduling parity |
 | P8 | Verified local branches including shared npm leaf updates, GitHub staging, read-only recovery and drafts | Artifact checks and conditional SCM writes |
 | P9 | [Native literal readers and editors](providers.md) | Broader native lock graphs and remaining priority managers |
@@ -85,7 +85,14 @@ and 39 Python checks. Two members share one lock and a single local Git
 commit. A competing lock or missing receipt prevents publication.
 
 The [reference workflow](https://github.com/mkusaka/renovo/actions/runs/52496068117)
-passed its initial Kani, sanitizer fuzz and coverage jobs. The later local
+passed all four jobs including live public metadata and the pinned reference replay. The later local
 two-permit check starts with the first permit held. Its result is scoped to
 the documented bounds. See [verification](../verification/README.md) for
 the proof assumptions and separate local fuzz campaigns.
+
+[CI run 52498976145](https://github.com/mkusaka/renovo/actions/runs/52498976145)
+passed the shared workspace branch transaction and SCM snapshot tests.
+The next local snapshot passed 275 default tests including archive SRI
+checks. Isolated channel tests subsequently verified child delivery and
+pre-admission cancellation against a local TLS endpoint. These tests use
+synthetic credentials and do not provision a production worker network.

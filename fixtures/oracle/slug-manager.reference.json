@@ -1,0 +1,200 @@
+{
+  "schema": 1,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "groups": [
+    {
+      "name": "Tooling [bun] (major) 2.x",
+      "branch": "renovate/major-2-bun",
+      "updates": [
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "bun/package.json",
+            "manager": "bun",
+            "datasource": "npm"
+          },
+          "next": "2.0.0"
+        }
+      ]
+    },
+    {
+      "name": "Tooling [dockerfile] (major) 2.x",
+      "branch": "renovate/major-2-dockerfile",
+      "updates": [
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "docker/Dockerfile",
+            "manager": "dockerfile",
+            "datasource": "docker"
+          },
+          "next": "2.0.0"
+        }
+      ]
+    },
+    {
+      "name": "Tooling [npm] (major) 2.x",
+      "branch": "renovate/major-2-npm",
+      "updates": [
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "npm/package.json",
+            "manager": "npm",
+            "datasource": "npm"
+          },
+          "next": "2.0.0"
+        }
+      ]
+    },
+    {
+      "name": "Tooling [bun] (major) 3.x",
+      "branch": "renovate/major-3-bun",
+      "updates": [
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "bun/package.json",
+            "manager": "bun",
+            "datasource": "npm"
+          },
+          "next": "3.0.0"
+        }
+      ]
+    },
+    {
+      "name": "Tooling [dockerfile] (major) 3.x",
+      "branch": "renovate/major-3-dockerfile",
+      "updates": [
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "docker/Dockerfile",
+            "manager": "dockerfile",
+            "datasource": "docker"
+          },
+          "next": "3.0.0"
+        }
+      ]
+    },
+    {
+      "name": "Tooling [npm] (major) 3.x",
+      "branch": "renovate/major-3-npm",
+      "updates": [
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "npm/package.json",
+            "manager": "npm",
+            "datasource": "npm"
+          },
+          "next": "3.0.0"
+        }
+      ]
+    },
+    {
+      "name": "Tooling [bun] 1.4.x",
+      "branch": "renovate/minor-1.4-bun",
+      "updates": [
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "bun/package.json",
+            "manager": "bun",
+            "datasource": "npm"
+          },
+          "next": "1.4.0"
+        }
+      ]
+    },
+    {
+      "name": "Tooling [dockerfile] 1.4.x",
+      "branch": "renovate/minor-1.4-dockerfile",
+      "updates": [
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "docker/Dockerfile",
+            "manager": "dockerfile",
+            "datasource": "docker"
+          },
+          "next": "1.4.0"
+        }
+      ]
+    },
+    {
+      "name": "Tooling [npm] 1.4.x",
+      "branch": "renovate/minor-1.4-npm",
+      "updates": [
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "npm/package.json",
+            "manager": "npm",
+            "datasource": "npm"
+          },
+          "next": "1.4.0"
+        }
+      ]
+    },
+    {
+      "name": "Tooling [bun] (patch)",
+      "branch": "renovate/patch-bun",
+      "updates": [
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "bun/package.json",
+            "manager": "bun",
+            "datasource": "npm"
+          },
+          "next": "1.0.1"
+        }
+      ]
+    },
+    {
+      "name": "Tooling [dockerfile] (patch)",
+      "branch": "renovate/patch-dockerfile",
+      "updates": [
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "docker/Dockerfile",
+            "manager": "dockerfile",
+            "datasource": "docker"
+          },
+          "next": "1.0.1"
+        }
+      ]
+    },
+    {
+      "name": "Tooling [npm] (patch)",
+      "branch": "renovate/patch-npm",
+      "updates": [
+        {
+          "dep": {
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "npm/package.json",
+            "manager": "npm",
+            "datasource": "npm"
+          },
+          "next": "1.0.1"
+        }
+      ]
+    }
+  ],
+  "warnings": [],
+  "snapshot_sha256": "031add5f0c72047388ad25529494045ed61b1774a17699d864a6ca0dcd40ba6d"
+}

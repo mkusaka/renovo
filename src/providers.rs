@@ -269,7 +269,7 @@ pub(crate) fn runner_label(family: &str, version: &Version) -> String {
     }
 }
 
-fn runner(file: &str, content: &str, text: &str, base: usize) -> Option<Hit> {
+fn runner(text: &str, base: usize) -> Option<(&str, &str, Range<usize>)> {
     let raw = text.strip_prefix("runs-on: ")?;
     let value = raw.split_once(" #").map_or(raw, |(s, _)| s).trim();
     let label = if let Some(quote) = value.chars().next().filter(|q| matches!(q, '\'' | '"')) {
@@ -280,25 +280,57 @@ fn runner(file: &str, content: &str, text: &str, base: usize) -> Option<Hit> {
     let (family, version) = label.split_once('-')?;
     runner_version(family, version)?;
     let start = base + text.find(label)? + family.len() + 1;
-    Some(hit(
-        file,
-        content,
-        ("github-actions", "github-runners"),
-        family,
-        start..start + version.len(),
-    ))
+    Some((family, version, start..start + version.len()))
 }
 
 static ACTION: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"^(?:- +)?uses: +['"]?([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(?:/[A-Za-z0-9_./-]+)?@(v?[0-9][A-Za-z0-9.+-]*)['"]? *(?:#.*)?$"#)
+    Regex::new(r#"^uses: +(['"]?)([A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*)(?:/[A-Za-z0-9_./-]+)?@(v?[0-9][A-Za-z0-9.+-]*)(['"]?)(?: +#.*)?$"#)
         .expect("GitHub Actions pattern")
 });
 
+fn action_pin(version: &str) -> bool {
+    // Never interpret an all-numeric Git object identifier as a release line.
+    !(version.len() >= 7 && version.bytes().all(|c| c.is_ascii_hexdigit())) && runtime_pin(version)
+}
+
 // Restrict to block-style jobs and steps. Never treat shell script lines as actions.
-fn actions(file: &str, content: &str) -> Vec<Hit> {
+fn actions(
+    file: &str,
+    content: &str,
+    mut visit: impl FnMut(&str, &str, &str, Range<usize>),
+) -> Result<Vec<Hit>, String> {
     let mut hits = text::images(file, content, "github-actions");
+    let mut runner_jobs = BTreeSet::new();
+    let mut action_jobs = BTreeSet::new();
+    let mut seen = std::collections::BTreeMap::new();
+    let mut record = |source: &'static str,
+                      name: &str,
+                      version: &str,
+                      span: Range<usize>|
+     -> Result<(), String> {
+        match seen.entry((source, name.to_owned())) {
+            std::collections::btree_map::Entry::Occupied(old) if old.get() != version => {
+                return Err("mixed workflow versions for one dependency".into());
+            }
+            std::collections::btree_map::Entry::Occupied(_) => {}
+            std::collections::btree_map::Entry::Vacant(new) => {
+                new.insert(version.to_owned());
+                hits.push(hit(
+                    file,
+                    content,
+                    ("github-actions", source),
+                    name,
+                    span.clone(),
+                ));
+            }
+        }
+        visit(source, name, version, span);
+        Ok(())
+    };
     let mut stack = Vec::<(usize, &str)>::new();
     let mut start = 0;
+    let mut step_indent = None;
+    let mut step_uses = false;
     for line in content.split_inclusive('\n') {
         let offset = start;
         start += line.len();
@@ -311,36 +343,124 @@ fn actions(file: &str, content: &str) -> Vec<Hit> {
         while stack.last().is_some_and(|(n, _)| *n >= indent) {
             stack.pop();
         }
-        if matches!(stack.as_slice(), [(0, "jobs"), (_, job)] if !job.is_empty() && job.bytes().all(|c|c.is_ascii_alphanumeric() || b"_-".contains(&c)))
-            && let Some(pin) = runner(file, content, text, offset + indent)
-        {
-            hits.push(pin);
-        }
-        if matches!(
-            stack.as_slice(),
-            [(_, "jobs"), (_, _)] | [(_, "jobs"), (_, _), (_, "steps")]
-        ) {
-            let action = ACTION
-                .captures(text)
-                .and_then(|cap| Some((cap.get(1)?, cap.get(2)?)));
-            if let Some((name, version)) =
-                action.filter(|(_, version)| runtime_pin(version.as_str()))
+        let mut candidate = None;
+        match stack.as_slice() {
+            [(0, "jobs"), (_, job)]
+                if !job.is_empty()
+                    && job
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c)) =>
             {
-                let base = offset + indent;
-                hits.push(hit(
-                    file,
-                    content,
-                    ("github-actions", "github-tags"),
-                    name.as_str(),
-                    base + version.start()..base + version.end(),
-                ));
+                step_indent = None;
+                if text.starts_with("runs-on:") {
+                    if !runner_jobs.insert(*job) {
+                        return Err("duplicate runs-on for one workflow job".into());
+                    }
+                    if let Some((family, version, span)) = runner(text, offset + indent) {
+                        record("github-runners", family, version, span)?;
+                    }
+                } else if text.starts_with("uses:") {
+                    if !action_jobs.insert(*job) {
+                        return Err("duplicate workflow uses".into());
+                    }
+                    candidate = Some((text, offset + indent));
+                }
             }
+            [(0, "jobs"), (_, _), (_, "steps")] => {
+                if let Some(rest) = text.strip_prefix("- ")
+                    && *step_indent.get_or_insert(indent) == indent
+                {
+                    step_uses = false;
+                    let value = rest.trim_start_matches(' ');
+                    candidate = Some((value, offset + indent + text.len() - value.len()));
+                } else if step_indent.is_some_and(|n| n + 2 == indent) {
+                    candidate = Some((text, offset + indent));
+                }
+                if candidate.is_some_and(|(value, _)| value.starts_with("uses:"))
+                    && std::mem::replace(&mut step_uses, true)
+                {
+                    return Err("duplicate step uses".into());
+                }
+            }
+            _ => {}
         }
-        if !text.starts_with("- ") || text.contains("run:") {
+        if let Some((value, base)) = candidate
+            && let Some(caps) = ACTION.captures(value)
+            && caps[1] == caps[4]
+            && let Some(version) = caps.get(3)
+            && action_pin(version.as_str())
+        {
+            record(
+                "github-tags",
+                &caps[2],
+                version.as_str(),
+                base + version.start()..base + version.end(),
+            )?;
+        }
+        let run_step = text
+            .strip_prefix("- ")
+            .and_then(|s| s.split_once(':'))
+            .is_some_and(|(key, _)| key.trim().trim_matches(['\'', '"']) == "run");
+        if !text.starts_with("- ") || run_step {
             stack.push((indent, text.trim_end_matches(':')));
         }
     }
-    hits
+    Ok(hits)
+}
+
+fn edit_workflow(content: &str, update: &Update) -> Result<String, String> {
+    let dep = &update.dep;
+    if dep.manager != "github-actions" || !workflow(&dep.file) {
+        return Err("invalid workflow scope".into());
+    }
+    let (prefix, next) = if dep.datasource == "github-runners" {
+        let (current, _) = runner_version(&dep.name, &dep.current).ok_or("invalid runner label")?;
+        let (target, _) =
+            runner_version(&dep.name, &update.next).ok_or("invalid runner replacement")?;
+        if target <= current {
+            return Err("runner replacement must advance".into());
+        }
+        ("", update.next.as_str())
+    } else {
+        let prefix = if dep.current.starts_with('v') {
+            "v"
+        } else {
+            ""
+        };
+        let old = &dep.current[prefix.len()..];
+        let next = update.next.strip_prefix(prefix).unwrap_or(&update.next);
+        if !action_pin(&update.next) {
+            return Err("invalid action replacement".into());
+        }
+        if let Some((_, precision @ (1 | 2))) = numeric_pin(old) {
+            if !update.next.starts_with(prefix)
+                || numeric_pin(next).is_none_or(|(_, n)| n != precision)
+            {
+                return Err("action pin precision changed".into());
+            }
+        } else if Version::parse(next).is_err() {
+            return Err("invalid action version".into());
+        }
+        (prefix, next)
+    };
+    let mut output = String::with_capacity(content.len());
+    let mut offset = 0;
+    actions(&dep.file, content, |source, name, version, span| {
+        if source == dep.datasource && name == dep.name && version == dep.current {
+            output.push_str(&content[offset..span.start + prefix.len()]);
+            output.push_str(next);
+            offset = span.end;
+        }
+    })?;
+    if offset == 0 {
+        return Err("stale workflow version".into());
+    }
+    output.push_str(&content[offset..]);
+    Ok(output)
+}
+
+fn workflow(file: &str) -> bool {
+    file.starts_with(".github/workflows/") && (file.ends_with(".yml") || file.ends_with(".yaml"))
 }
 
 /// Short release-line tags are eligible only in selected grammars. Version
@@ -490,12 +610,7 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
             return Ok(text::compose(file, content));
         }
         Some("Cargo.toml") => return cargo(file, content),
-        Some(name)
-            if file.starts_with(".github/workflows/")
-                && (name.ends_with(".yml") || name.ends_with(".yaml")) =>
-        {
-            return Ok(actions(file, content));
-        }
+        Some(_) if workflow(file) => return actions(file, content, |_, _, _, _| {}),
         Some("mise.toml" | ".mise.toml") => return runtime::tools(file, content, "mise"),
         Some("pnpm-workspace.yaml" | "pnpm-workspace.yml") => return Ok(text::pnpm(file, content)),
         Some("package.json") => {
@@ -660,6 +775,11 @@ pub fn extract(file: &str, content: &str) -> Result<Vec<Dependency>, String> {
 /// Keep the original range operator and replace only the selected literal.
 pub fn edit(content: &str, update: &Update) -> Result<String, String> {
     let dep = &update.dep;
+    if dep.datasource == "github-runners"
+        || (dep.manager == "github-actions" && dep.datasource == "github-tags")
+    {
+        return edit_workflow(content, update);
+    }
     let mut matches = locate(&dep.file, content)?
         .into_iter()
         .filter(|h| h.dep == *dep);
@@ -670,15 +790,7 @@ pub fn edit(content: &str, update: &Update) -> Result<String, String> {
     let current = strip_prefix(&dep.current);
     let prefix = &dep.current[..dep.current.len() - current.len()];
     let next = update.next.strip_prefix(prefix).unwrap_or(&update.next);
-    let parsed = if dep.datasource == "github-runners" {
-        let (current, _) = runner_version(&dep.name, &dep.current).ok_or("invalid runner label")?;
-        let (target, _) =
-            runner_version(&dep.name, &update.next).ok_or("invalid runner replacement")?;
-        if target <= current {
-            return Err("runner replacement must advance".into());
-        }
-        target
-    } else if dep.datasource == "docker" {
+    let parsed = if dep.datasource == "docker" {
         let (_, precision, flavor) = docker_pin(current).ok_or("invalid image tag")?;
         let (version, count, suffix) = docker_pin(next).ok_or("invalid replacement image tag")?;
         if precision != count

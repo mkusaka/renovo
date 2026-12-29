@@ -59,3 +59,14 @@ original HEAD, index bytes and working files. CI runs this with the extracted
 executable. No remote or user repository is configured for this exercise.
 A successful rehearsal does not test network interruption or authorize a
 remote rollback.
+
+Before flattening an update group for comparison, the shadow check verifies
+that each manager and manifest parent has exactly one job, every update
+belongs to that job and no extra job fields are present. A matching list
+of package versions cannot compensate for an incorrect job boundary.
+
+The reference check additionally passes the public picocolors fixture
+archive to the rehearsal with `--archive`. Python checks its SHA-512
+against the recorded receipt before the supervisor rechecks the same
+bytes in `branch-npm-verified`. Neither step extracts the package. A
+missing archive must fail before the rehearsal observes any local ref.

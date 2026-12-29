@@ -340,6 +340,8 @@ impl RegistryGateway {
             return Err(Denied::InvalidCredential);
         }
         let transport = CurlTransport {
+            #[cfg(test)]
+            test_ca: None,
             datasource: grant.datasource.to_owned(),
             package: grant.package.to_owned(),
             expires: grant.expires,
@@ -370,6 +372,8 @@ impl RegistryGateway {
 }
 
 struct CurlTransport {
+    #[cfg(test)]
+    test_ca: Option<std::path::PathBuf>,
     datasource: String,
     package: String,
     expires: Instant,
@@ -443,10 +447,14 @@ impl CurlTransport {
         if remaining < Duration::from_millis(1) {
             return Err(Denied::Expired);
         }
-        Ok(curl_command(
-            endpoint,
-            remaining.min(Duration::from_secs(30)),
-        ))
+        let command = curl_command(endpoint, remaining.min(Duration::from_secs(30)));
+        #[cfg(test)]
+        if let Some(ca) = &self.test_ca {
+            let mut local = command;
+            local.arg("--cacert").arg(ca);
+            return Ok(local);
+        }
+        Ok(command)
     }
 
     fn fetch(&self, endpoint: &Url, bearer: Option<&str>) -> Result<Vec<String>, Denied> {
@@ -571,7 +579,7 @@ mod gateway_tests {
     use super::*;
     use crate::Dependency;
 
-    fn job() -> Job {
+    pub(super) fn job() -> Job {
         Job {
             manager: "npm".into(),
             workspace: "web".into(),
@@ -588,7 +596,7 @@ mod gateway_tests {
         }
     }
 
-    fn grant() -> RegistryGrant<'static> {
+    pub(super) fn grant() -> RegistryGrant<'static> {
         RegistryGrant {
             repository: "owner/repo",
             workspace: "web",
@@ -704,11 +712,22 @@ mod tls_tests {
     use super::*;
     use std::io::BufRead;
 
-    #[test]
-    #[ignore = "requires loopback networking, system curl, openssl and python3"]
-    fn loopback_metadata_auth_and_redirect_denial() {
+    struct Server {
+        dir: tempfile::TempDir,
+        port: u16,
+        process: std::process::Child,
+    }
+    impl Drop for Server {
+        fn drop(&mut self) {
+            let _ = self.process.kill();
+            let _ = self.process.wait();
+        }
+    }
+
+    fn local_registry() -> Server {
         let dir = tempfile::tempdir().unwrap();
-        let generated = Command::new("openssl")
+        let generated = Command::new("/usr/bin/openssl")
+            .env_clear()
             .current_dir(dir.path())
             .args([
                 "req",
@@ -749,7 +768,12 @@ class Registry(http.server.BaseHTTPRequestHandler):
             self.send_header('Content-Length', '0')
             self.end_headers()
             return
-        body = b'{"versions":{"1.2.3":{}}}'
+        if self.path == '/cancelled':
+            self.server.unexpected = True
+        if getattr(self.server, 'unexpected', False):
+            self.send_error(403)
+            return
+        body = b'{"name":"demo","versions":{"1.2.3":{}},"ignored":"fixture"}'
         self.send_response(200)
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
@@ -764,7 +788,8 @@ with http.server.HTTPServer(('127.0.0.1', 0), Registry) as httpd:
     for _ in range(3):
         httpd.handle_request()
 "#;
-        let mut process = Command::new("python3")
+        let mut process = Command::new("/usr/bin/python3")
+            .env_clear()
             .current_dir(dir.path())
             .args(["-I", "-c", server])
             .stdout(Stdio::piped())
@@ -776,7 +801,39 @@ with http.server.HTTPServer(('127.0.0.1', 0), Registry) as httpd:
             .read_line(&mut port)
             .unwrap();
         let port: u16 = port.trim().parse().unwrap();
+        Server { dir, port, process }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "requires loopback networking, system curl, openssl and python3"]
+    fn loopback_metadata_auth_and_redirect_denial_child_channel() {
+        let server = local_registry();
+        for (path, cancel) in [("cancelled", true), ("private", false)] {
+            let endpoint = format!("https://127.0.0.1:{}/{path}", server.port);
+            let grant = RegistryGrant {
+                endpoint: &endpoint,
+                ..gateway_tests::grant()
+            };
+            let mut gateway = RegistryGateway::issue(
+                "owner/repo",
+                &gateway_tests::job(),
+                grant,
+                Zeroizing::new("fixture".into()),
+            )
+            .unwrap();
+            gateway.proxy.transport.test_ca = Some(server.dir.path().join("cert.pem"));
+            channel::exercise_child(gateway, cancel);
+        }
+    }
+
+    #[test]
+    #[ignore = "requires loopback networking, system curl, openssl and python3"]
+    fn loopback_metadata_auth_and_redirect_denial() {
+        let server = local_registry();
+        let port = server.port;
         let transport = CurlTransport {
+            test_ca: None,
             datasource: "npm".to_owned(),
             package: "demo".to_owned(),
             expires: Instant::now() + Duration::from_secs(15),
@@ -785,14 +842,12 @@ with http.server.HTTPServer(('127.0.0.1', 0), Registry) as httpd:
         let fetch = |path| {
             let url = Url::parse(&format!("https://127.0.0.1:{port}/{path}")).unwrap();
             let mut cmd = curl_command(&url, Duration::from_secs(4));
-            cmd.arg("--cacert").arg(dir.path().join("cert.pem"));
+            cmd.arg("--cacert").arg(server.dir.path().join("cert.pem"));
             transport.transfer(cmd, (path != "public").then_some("fixture"))
         };
         let metadata = fetch("metadata");
         let public = fetch("public");
         let redirect = fetch("redirect");
-        let _ = process.kill();
-        let _ = process.wait();
         assert_eq!(metadata.unwrap(), ["1.2.3"]);
         assert_eq!(public.unwrap(), ["1.2.3"]);
         assert_eq!(redirect, Err(Denied::InvalidResponse));

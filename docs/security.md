@@ -25,13 +25,25 @@ A trusted supervisor supplies the repository identity, validated job, exact admi
 
 This API supports one bearer-authenticated metadata GET. It is not a transparent proxy for package-manager traffic, multi-page results or registry challenge exchanges. It assumes a trusted system curl installation. An isolated job never chooses curl arguments or an alternate certificate authority.
 
-Run the optional TLS test with Linux system curl, Python 3 and OpenSSL installed:
+Run the optional TLS tests on Linux with system curl, Python 3 and OpenSSL installed.
 
 ```sh
 cargo test --locked --lib loopback_metadata_auth_and_redirect_denial -- --ignored
 ```
 
-The test starts a temporary loopback server with a disposable certificate. It supplies a synthetic header, checks parsed releases and rejects a redirect. The test certificate is trusted only by the local test command.
+Each test starts a temporary loopback server with a disposable certificate.
+One checks anonymous and synthetic authenticated requests plus redirect denial.
+The second transfers the worker socket to a real child with a cleared
+environment. It sends the fixed request line and accepts only the exact
+version array. The server requires the synthetic bearer header and includes
+an extra field that the child must never receive. The custom CA is scoped
+to a test-only curl command. Production gateways keep system TLS trust.
+
+The cancellation case waits until a child queues its complete request,
+then revokes the lease before broker admission. The child must receive
+no bytes. A subsequent authorized request to the same fixture fails if the
+cancelled path was reached. This checks pre-admission revocation. An
+in-flight upstream request can still complete after revocation.
 
 ## One-shot supervisor lookup
 
@@ -121,9 +133,9 @@ fail closed. Revocation interrupts socket I/O and prevents unclaimed requests.
 An accepted upstream operation cannot be undone. The controller must retain
 the revocation handle and signal it when a job is cancelled.
 
-The child process test passes the socket as stdin to a synthetic reader
-with a cleared environment. This is a descriptor handoff test. Package
-tools still run offline and do not inherit any descriptor from this API.
+The ordinary child process test checks descriptor handoff using a stub.
+The optional TLS tests above exercise the gateway through that same channel.
+Package tools still run offline and do not inherit a descriptor from this API.
 Giving an arbitrary worker the operator CLI's private JSON grant input would
 defeat the boundary. Only the controller may construct that input.
 

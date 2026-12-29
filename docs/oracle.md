@@ -206,3 +206,39 @@ python3 -B scripts/groups_oracle.py "$work" --ecosystems > ecosystems.capture.js
 python3 -B scripts/compare.py fixtures/oracle/ecosystems.snapshot.json \
   ecosystems.capture.json --binary target/debug/renovo
 ```
+
+### Branch identity and explicit slugs
+
+The [identity](../fixtures/oracle/identity.reference.json),
+[shared slug](../fixtures/oracle/slug.reference.json) and
+[manager slug](../fixtures/oracle/slug-manager.reference.json) captures use
+the pinned `generateBranchName` and `getConfig` functions. For each case
+the probe supplies 12 synthetic upgrade candidates for one dependency
+across npm, a Bun catalog and a Dockerfile. Each manager contributes one
+patch, one minor and two major lines. The upstream function receives
+normalized candidates directly. This probe does not run upstream
+extraction, release selection or PR operations.
+
+The probe partitions by the actual upstream ref. It translates only the
+known ref spellings to Renovo display labels. The raw upstream names
+remain in the capture under `branch`. Unknown spellings fail the probe.
+These functions do not produce a warning list. The comparator expects
+no Renovo warnings. The default and shared slug each produce four branches.
+The manager-specific template produces twelve. The local publisher never
+uses those upstream refs as destinations.
+
+To reproduce with a prepared pinned checkout and a fresh output directory:
+
+```sh
+out=$(mktemp -d)
+python3 -B scripts/identity_oracle.py "$work" "$out"
+for case in identity slug slug-manager; do
+  cmp "fixtures/oracle/$case.reference.json" "$out/$case.capture.json"
+  python3 -B scripts/compare.py "fixtures/oracle/$case.snapshot.json" \
+    "$out/$case.capture.json" --binary target/debug/renovo
+done
+```
+
+The reference script runs the same checks including exact capture equality.
+The offline shadow corpus compares group membership, display labels and
+warnings without requiring Node.js or a network connection.
