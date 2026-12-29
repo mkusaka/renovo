@@ -763,3 +763,14 @@ passed 245 tests. Two concurrent Clippy code-generation attempts were
 killed. A local Ohm build with one frontend job, one backend job and
 128 codegen units completed, with a separate Clippy metadata check.
 See the [lock callback](../fuzz/README.md) for the 19-seed campaign.
+
+### Local withdrawal and compatibility checks
+
+The full follow-up replay with the new diagnostic driver completed all
+26 stages, including both Git object formats. A separate regression
+failed against the previous binary when retrying a withdrawn tree.
+Both local create and reuse transactions now require the matching
+recovery ref to be absent. Eight local Git tests and the competing
+writer test passed with the change. The disposable Git tests do not
+establish remote write safety. The scoped preset comparisons also
+passed for 22 npm catalogs and 12 action digest cases.

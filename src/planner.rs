@@ -867,7 +867,7 @@ pub fn plan_prepared(
                         None
                     }
                 })
-                .unwrap_or(false)
+                .unwrap_or_else(|| sections.typed.promoted(dep))
         {
             continue;
         }

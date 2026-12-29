@@ -15,6 +15,7 @@ pub(super) fn scan<'a>(file: &str, content: &'a str) -> Result<Vec<Occurrence<'a
             current: &content[span],
             kind: Some(binding.kind),
             alias: None,
+            promoted: false,
         });
         Ok(())
     })?;

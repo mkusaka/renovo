@@ -22,6 +22,7 @@ import { readFileSync } from 'node:fs';
 import { mock } from 'node:test';
 import { GlobalConfig } from './lib/config/global.ts';
 import { getConfig } from './lib/config/defaults.ts';
+import { resolveConfigPresets } from './lib/config/presets/index.ts';
 import { getDatasourceFor } from './lib/modules/datasource/common.ts';
 import { extractPackageFile } from './lib/modules/manager/github-actions/extract.ts';
 import { normalizeDepNames } from './lib/workers/repository/extract/manager-files.ts';
@@ -35,7 +36,8 @@ const tags=getDatasourceFor('github-tags');
 tags.getDigest=async()=>{ throw Error('Unexpected second lookup'); };
 const reports=[];
 for(const row of rows) {
-  const options={...getConfig(),...JSON.parse(row.config),manager:'github-actions',
+  const policy=(await resolveConfigPresets(JSON.parse(row.config))).config;
+  const options={...getConfig(),...policy,manager:'github-actions',
                  pinDigests:true,internalChecksFilter:'strict',packageFile:row.file};
   const {deps}=await extractPackageFile(row.workflow,row.file,options);
   if(deps.length!==1 || deps[0].datasource!=='github-tags' || deps[0].currentValue!==row.tag)
@@ -93,6 +95,15 @@ def cases():
                 "current": current, "next": sha, "occurrences": 1, "metadata": {"sha": sha},
                 "now": NOW, "published": None if age is None else NOW - age,
             })
+    # A bare tag is a pinDigest. A commit on the same tag is a digest
+    # refresh. A local kind override can re-enable only the latter.
+    for source in [rows[2], rows[6]]:
+        for override in (False, True):
+            policy = load(source["config"])
+            policy["extends"] = [":disableDigestUpdates"]
+            if override:
+                policy["digest"]["enabled"] = True
+            rows.append(dict(source, config=json.dumps(policy)))
     return rows
 
 
@@ -111,8 +122,12 @@ def compare(root, binary):
                               capture_output=True, check=True, timeout=30, env={})
         require(not proc.stderr and load(proc.stdout) == expected)
     for kind in ("digest", "pinDigest"):
-        require([r["status"] for r in reference if r["update_type"] == kind] ==
+        require([r["status"] for r in reference[:8] if r["update_type"] == kind] ==
                 ["missing_timestamp", "too_recent", "checks_passed", "checks_passed"])
+    require([(r["update_type"], r["status"]) for r in reference[8:]] == [
+        ("pinDigest", "checks_passed"), ("pinDigest", "checks_passed"),
+        ("digest", "disabled"), ("digest", "checks_passed"),
+    ])
     return {"revision": REVISION, "cases": len(rows), "different": 0}
 
 

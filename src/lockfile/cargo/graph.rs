@@ -8,7 +8,7 @@ pub use inspection::read_report;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use toml_edit::Table;
-pub(crate) use workspace::wildcard_parents;
+pub(crate) use workspace::wildcard_inventory;
 
 type Files = BTreeMap<String, String>;
 const BAD: &str = "invalid or unsupported Cargo graph";
@@ -266,7 +266,7 @@ pub struct Approval {
     pub package: String,
     pub version: String,
     pub previous_checksum: String,
-    /// Required on all approvals for workspace member feature or optional inputs.
+    /// Required on all approvals for member wildcards, features or optional flags.
     #[serde(default)]
     pub workspace_sha256: Option<String>,
     pub checksum: String,

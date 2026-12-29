@@ -16,6 +16,19 @@ fn preset(name: &str) -> Option<Value> {
         super::time::Zone::parse(zone)?;
         return Some(json!({"timezone": zone}));
     }
+    if let Some(package) = name
+        .strip_prefix(":doNotPinPackage(")
+        .and_then(|s| s.strip_suffix(')'))
+    {
+        // Only a single literal package identity is accepted. Do not
+        // interpolate matcher syntax or parse additional preset arguments.
+        if !crate::lockfile::package_name(package) {
+            return None;
+        }
+        return Some(json!({"packageRules":[{
+            "matchPackageNames":[package],"rangeStrategy":"replace"
+        }]}));
+    }
     if let Some(args) = name
         .strip_prefix(":group(")
         .and_then(|s| s.strip_suffix(')'))
@@ -97,6 +110,7 @@ fn preset(name: &str) -> Option<Value> {
         }
         ":disableRenovate" => json!({"enabled":false}),
         ":enableRenovate" => json!({"enabled":true}),
+        ":disableDigestUpdates" => json!({"digest":{"enabled":false}}),
         ":disableMajorUpdates" => json!({"major":{"enabled":false}}),
         // Preserve the upstream scope. Unknown dependency sections must fail
         // through the same manifest checks as explicit matchDepTypes rules.

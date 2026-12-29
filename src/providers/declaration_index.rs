@@ -18,6 +18,7 @@ pub(super) struct Occurrence<'a> {
     pub(super) current: &'a str,
     pub(super) kind: Option<&'static str>,
     pub(super) alias: Option<String>,
+    pub(super) promoted: bool,
 }
 
 impl Occurrence<'_> {
@@ -27,7 +28,7 @@ impl Occurrence<'_> {
 }
 
 impl<'a> Index<'a> {
-    pub(crate) fn alias(&self, dep: &Dependency) -> Option<&str> {
+    fn indexed(&self, dep: &Dependency) -> Option<&Occurrence<'_>> {
         let items = self.0.get(dep.file.as_str())?;
         let key = (
             dep.datasource.as_str(),
@@ -35,7 +36,15 @@ impl<'a> Index<'a> {
             dep.current.as_str(),
         );
         let position = items.binary_search_by(|item| item.key().cmp(&key)).ok()?;
-        items[position].alias.as_deref()
+        items.get(position)
+    }
+
+    pub(crate) fn alias(&self, dep: &Dependency) -> Option<&str> {
+        self.indexed(dep)?.alias.as_deref()
+    }
+
+    pub(crate) fn promoted(&self, dep: &Dependency) -> bool {
+        self.indexed(dep).is_some_and(|item| item.promoted)
     }
 
     pub(crate) fn lookup(
@@ -100,6 +109,7 @@ fn cargo(content: &str) -> Result<Vec<Occurrence<'_>>, String> {
             current: &content[span],
             kind,
             alias: alias.map(str::to_owned),
+            promoted: false,
         });
     })?;
     items.sort_unstable_by(|a, b| a.key().cmp(&b.key()));
@@ -142,6 +152,7 @@ fn json<'a>(dep: &Dependency, content: &'a str) -> Result<Vec<Occurrence<'a>>, S
             current: &content[hit.span],
             kind: Some(kind),
             alias: None,
+            promoted: false,
         });
         Ok(())
     })?;
@@ -150,14 +161,6 @@ fn json<'a>(dep: &Dependency, content: &'a str) -> Result<Vec<Occurrence<'a>>, S
 }
 
 fn go(content: &str) -> Result<Vec<Occurrence<'_>>, String> {
-    // A tool directive can promote its longest matching indirect dependency.
-    // Reject that context until the promotion can be derived unambiguously.
-    if content
-        .lines()
-        .any(|line| line.split_ascii_whitespace().next() == Some("tool"))
-    {
-        return Err("unsupported Go tool dependency context".into());
-    }
     let mut items = Vec::new();
     super::text::walk_go(content, |source, name, kind, span| {
         items.push(Occurrence {
@@ -166,8 +169,10 @@ fn go(content: &str) -> Result<Vec<Occurrence<'_>>, String> {
             kind,
             current: &content[span],
             alias: None,
+            promoted: false,
         });
     })?;
     items.sort_unstable_by(|a, b| a.key().cmp(&b.key()));
+    super::go_tools::apply(content, &mut items)?;
     Ok(items)
 }

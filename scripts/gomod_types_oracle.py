@@ -31,13 +31,33 @@ TYPED_RULES = [
     dict(matchDepTypes=["indirect"], matchPackageNames=["example.invalid/forced"], enabled=False),
     dict(matchDepTypes=["indirect"], ignoreDeps=["example.invalid/ignored"]),
 ]
+TOOL_BASE = """module example.invalid/root
+
+go 1.24
+
+require (
+    example.invalid/project v1.0.0 // indirect
+    example.invalid/project/sub v1.0.0 // indirect
+    example.invalid/project/sub2 v1.0.0 // indirect
+    example.invalid/other v1.0.0 // indirect
+)
+"""
+TOOLS = [
+    "tool example.invalid/project/sub/cmd/agent\n",
+    "tool (\n    example.invalid/project/sub/cmd/agent\n    example.invalid/other\n)\n",
+    "tool example.invalid/project/subset/tool\n",
+    "tool example.invalid/projectextra\n",
+    "tool example.invalid/project/sub2\n",
+]
+PROMOTED = [["project/sub"], ["project/sub", "other"], ["project"], [], ["project/sub2"]]
+
 PROBE = """
 import { readFileSync } from 'node:fs';
 import { extractPackageFile } from './lib/modules/manager/gomod/extract.ts';
 import { applyPackageRules } from './lib/util/package-rules/index.ts';
 import { compile } from './lib/util/template/index.ts';
 import { normalizeDepNames } from './lib/workers/repository/extract/manager-files.ts';
-const {source,packageRules}=JSON.parse(readFileSync(0,'utf8'));
+const {source,packageRules,tools}=JSON.parse(readFileSync(0,'utf8'));
 const typed=[];
 for (const dep of extractPackageFile(source).deps) {
   if (dep.skipReason) throw Error();
@@ -48,7 +68,12 @@ for (const dep of extractPackageFile(source).deps) {
   typed.push([dep.depName,dep.depType,dep.enabled ?? true,p.enabled,p.ignoreDeps.includes(dep.depName),
               compile(p.groupName,p)]);
 }
-console.log(JSON.stringify({typed}));
+const promoted=tools.map(text=>{
+  const deps=extractPackageFile(text).deps.filter(dep=>dep.depType!=='golang');
+  if (deps.length!==4 || deps.some(dep=>dep.skipReason || dep.depType!=='indirect')) throw Error();
+  return deps.filter(dep=>dep.enabled!==false).map(dep=>dep.depName);
+});
+console.log(JSON.stringify({typed,promoted}));
 """
 
 EXPECTED = [
@@ -66,11 +91,14 @@ def reference(root):
     verify(root)
     proc = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
-        input=json.dumps(dict(source=TYPED_SOURCE, packageRules=TYPED_RULES)).encode(),
+        input=json.dumps(dict(source=TYPED_SOURCE, packageRules=TYPED_RULES,
+                              tools=[TOOL_BASE + line for line in TOOLS])).encode(),
         cwd=root, timeout=300, check=True, capture_output=True,
         env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
     )
-    rows = load(proc.stdout)["typed"]
+    result = load(proc.stdout)
+    require(result["promoted"] == [["example.invalid/" + name for name in names] for names in PROMOTED])
+    rows = result["typed"]
     require(json.dumps(rows) == json.dumps(EXPECTED))
     return rows
 
@@ -117,6 +145,27 @@ def compare(rows, binary):
     require(again["dependencies"] == len(rows) and not again["warnings"] and not again["groups"])
 
 
+    for directive, names in zip(TOOLS, PROMOTED, strict=True):
+        source = TOOL_BASE + directive
+        inputs.update(files={TYPED_FILE: source}, config="{groupName:'{{depType}}'}",
+                      releases={"go:example.invalid/" + key: ["v1.0.1"] for key in names})
+        result = invoke("plan")
+        require(result["dependencies"] == 4 and not result["warnings"])
+        if not names:
+            require(not result["groups"])
+            continue
+        group, = result["groups"]
+        require(group["name"] == "indirect")
+        patch = source
+        for key in names:
+            prefix = "example.invalid/" + key
+            patch = patch.replace(prefix + " v1.0.0", prefix + " v1.0.1")
+        require(invoke("patch", "indirect") == {TYPED_FILE: patch})
+        inputs["files"] = {TYPED_FILE: patch}
+        again = invoke("plan")
+        require(not again["groups"] and not again["warnings"])
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
@@ -124,6 +173,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         compare(reference(args.root), args.binary.resolve(strict=True))
-        print(json.dumps(dict(revision=REVISION, typed=7, groups=3, edits=4, held=3)))
+        print(json.dumps(dict(revision=REVISION, typed=7, groups=3, edits=4, held=3, tool_cases=len(TOOLS))))
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
         sys.exit("Go declaration comparison failed")

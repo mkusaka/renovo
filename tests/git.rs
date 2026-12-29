@@ -118,6 +118,8 @@ fn create_and_retry(format: &str) -> Result<()> {
     git(dir, &["update-ref", &recovery, &base])?;
     assert!(!change("withdraw-local", commit)?.status.success());
     assert!(check(&tree)?.status.success());
+    // An existing branch with a conflicting recovery marker is also held.
+    assert!(!branch(dir, &base, &input)?.status.success());
     assert_eq!(git(dir, &["rev-parse", &recovery])?, base);
     git(dir, &["update-ref", "-d", &recovery, &base])?;
     let linked = tempfile::tempdir()?;
@@ -136,6 +138,8 @@ fn create_and_retry(format: &str) -> Result<()> {
     assert!(!change("withdraw-local", commit)?.status.success());
     git(dir, &["worktree", "remove", "--force", path])?;
     assert!(change("withdraw-local", commit)?.status.success());
+    let held = branch(dir, &base, &input)?;
+    assert!(!held.status.success() && held.stdout.is_empty());
     assert!(!check(&tree)?.status.success());
     assert!(!change("withdraw-local", commit)?.status.success());
     assert_eq!(
@@ -146,6 +150,9 @@ fn create_and_retry(format: &str) -> Result<()> {
         commit
     );
     assert!(change("restore-local", commit)?.status.success());
+    let restored: Value = serde_json::from_slice(&branch(dir, &base, &input)?.stdout)?;
+    assert_eq!(restored["created"], false);
+    assert_eq!(restored["commit"], commit);
     assert!(check(&tree)?.status.success());
     assert!(!change("restore-local", commit)?.status.success());
     assert_eq!(git(dir, &["show", ":web/package.json"])?, "staged");

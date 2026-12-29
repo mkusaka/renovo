@@ -237,7 +237,7 @@ checks fetch a remote preset.
 ## Supported configuration
 
 - Built-ins: `group:all`, `group:allNonMajor`, `group:githubArtifactActions`,
-  `:disableRenovate`, `:enableRenovate`, `:disableMajorUpdates`,
+  `:disableRenovate`, `:enableRenovate`, `:disableMajorUpdates`, `:disableDigestUpdates`,
   `:separateMajorReleases`, `:combinePatchMinorReleases`,
   `:separatePatchReleases`, `:separateMultipleMajorReleases`,
   `:separateMultipleMinorReleases`, and `:ignoreUnstable`.
@@ -289,11 +289,21 @@ requirements alike. A selector scoped to an unrelated manager or package
 does not change those defaults.
 
 The supported forms are standalone `require` lines, indented block entries
-and exact unannotated toolchains. A type lookup rejects unsupported comment
-layouts and files containing Go tool directives because the manager may
-promote a matching indirect dependency. The pinned Go type oracle compares
-the seven extracted update candidates, their initial and final policy
-states, three groups and four edits.
+and exact unannotated toolchains. A simple `tool` directive changes the
+initial default for its longest matching module, comparing whole path
+components. For example, `tool example.org/project/sub/cmd` selects
+`example.org/project/sub` before `example.org/project`. The declaration
+remains `indirect` and explicit disables or exclusions still apply. The
+planner edits only the versioned requirement, never a tool path.
+
+Single directives and indented tool blocks support at most 4,096 literal
+paths, each limited to 1,024 bytes and 64 components. Type lookups reject
+unsupported comment layouts. In a file containing tools, every requirement
+must be recognized and the only additional directives supported are
+`module`, `go` and `toolchain`. The pinned Go type oracle compares seven
+update candidates, their initial and final states, three groups and four
+edits. Five additional tool cases cover exact paths, nested modules,
+blocks and similar prefixes.
 
 ## Composer and Deno JSON declarations
 
@@ -1375,6 +1385,19 @@ non-SemVer mode or incompatible requirement fails planning. Combining
 `matchUpdateTypes` and `rangeStrategy` in one rule is invalid because
 the strategy precedes update classification.
 
+`:doNotPinPackage(@org/kit)` adds a `replace` rule for that package.
+Renovo accepts a single literal, lowercase npm-style name, including a
+scoped name. Wildcards, template arguments and extra parameters fail
+resolution. With an npm `bump` policy and a declared `^1.0.0`, the exception
+keeps an in-range floor while still allowing `^2.0.0`. A later matching
+rule may override it. Explicit lock graph pin previews do not evaluate
+repository configuration.
+
+The [locked catalog comparison](../scripts/npm_bump_oracle.py) uses
+synthetic npm releases. Four additional cases compare scoped and unscoped
+package exceptions and their nonmatching siblings against the pinned
+preset resolver, package rules and npm lookup.
+
 | Current requirement | Release | `replace` | `bump` |
 | --- | --- | --- | --- |
 | npm `1.2.3` | 2.3.7 | 2.3.7 | 2.3.7 |
@@ -1707,10 +1730,13 @@ Run `python3 -B scripts/digest_oracle.py RENOVATE_ROOT --binary target/release/r
 against the prepared pinned checkout. It supplies an offline GitHub tag
 catalog and a fixed clock to Renovate. Upstream extraction, `lookupUpdates`,
 and `resolveUpdateTypeConfig` determine the digest kind, age checks and
-group. The eight comparisons cover both kinds with missing timestamps,
+group. Eight comparisons cover both kinds with missing timestamps,
 one second before eligibility, exactly on the boundary and one second
-after. Upstream `pinDigests` is enabled only in the reference process to
-produce the hypothetical candidate.
+after. Four additional synthetic cases check `:disableDigestUpdates`
+on both kinds, with and without an explicit `digest.enabled: true`
+override. The preset disables refreshes while leaving initial pin
+proposals unchanged. Upstream `pinDigests` is enabled only in the
+reference process to produce the hypothetical candidate.
 
 ### Converting the omitted npm strategy
 

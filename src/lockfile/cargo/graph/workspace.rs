@@ -134,22 +134,60 @@ fn expand<'a>(
     (selected.len() + 2 == files.len()).then_some(selected)
 }
 
-pub(crate) fn wildcard_parents(files: &Files) -> Option<Vec<String>> {
-    let doc = parse(files.get(MANIFEST)?).ok()?;
-    let Some(ws) = doc.get("workspace") else {
-        return Some(Vec::new());
-    };
+#[derive(Default)]
+pub(crate) struct Inventory {
+    pub(crate) prefixes: Vec<String>,
+    pub(crate) excluded: BTreeMap<String, bool>,
+}
+
+fn directory(dir: &str) -> bool {
+    dir.len() <= 256
+        && dir
+            .split('/')
+            .all(|s| valid(s) && s.as_bytes()[0].is_ascii_alphanumeric())
+}
+
+fn inventory(ws: &Table) -> Option<Inventory> {
     let list = ws.get("members")?.as_array()?;
-    Some(
-        list.iter()
-            .filter_map(|item| {
-                item.as_str()?
-                    .strip_suffix('*')
-                    .filter(|s| s.ends_with('/'))
-                    .map(str::to_owned)
-            })
-            .collect(),
-    )
+    if !(1..=64).contains(&list.len()) {
+        return None;
+    }
+    let mut result = Inventory::default();
+    for item in list {
+        if let Some(prefix) = item.as_str()?.strip_suffix("/*") {
+            if !directory(prefix) {
+                return None;
+            }
+            result.prefixes.push(format!("{prefix}/"));
+        }
+    }
+    if let Some(item) = ws.get("exclude") {
+        let exclusions = item.as_array()?;
+        if !(1..=64).contains(&exclusions.len()) {
+            return None;
+        }
+        for exclusion in exclusions {
+            let dir = exclusion.as_str()?;
+            if !directory(dir)
+                || !result
+                    .prefixes
+                    .iter()
+                    .any(|p| dir.strip_prefix(p).is_some_and(|tail| !tail.contains('/')))
+                || result.excluded.insert(dir.to_owned(), false).is_some()
+            {
+                return None;
+            }
+        }
+    }
+    Some(result)
+}
+
+pub(crate) fn wildcard_inventory(files: &Files) -> Option<Inventory> {
+    let doc = parse(files.get(MANIFEST)?).ok()?;
+    match doc.get("workspace") {
+        None => Some(Inventory::default()),
+        Some(ws) => inventory(ws.as_table()?),
+    }
 }
 
 pub(super) fn members(manifest: &Table, files: &Files, graph: &mut Graph<'_>) -> Option<Roots> {
@@ -157,10 +195,12 @@ pub(super) fn members(manifest: &Table, files: &Files, graph: &mut Graph<'_>) ->
         return None;
     }
     let ws = manifest.get("workspace")?.as_table()?;
-    if ws
-        .iter()
-        .any(|(k, _)| !matches!(k, "resolver" | "members" | "dependencies" | "package"))
-        || !matches!(ws.get("resolver")?.as_str()?, "2" | "3")
+    if ws.iter().any(|(k, _)| {
+        !matches!(
+            k,
+            "resolver" | "members" | "dependencies" | "package" | "exclude"
+        )
+    }) || !matches!(ws.get("resolver")?.as_str()?, "2" | "3")
     {
         return None;
     }
@@ -190,15 +230,15 @@ pub(super) fn members(manifest: &Table, files: &Files, graph: &mut Graph<'_>) ->
 
     let mut roots = Roots::new();
     let mut paths = BTreeSet::new();
+    for dir in inventory(ws)?.excluded.keys() {
+        if !paths.insert(dir.to_ascii_lowercase()) {
+            return None;
+        }
+    }
     let mut used = BTreeSet::new();
     let mut remaining = 65536usize;
     for dir in expand(list, files, graph)? {
-        if dir.len() > 256
-            || !dir
-                .split('/')
-                .all(|s| valid(s) && s.as_bytes()[0].is_ascii_alphanumeric())
-            || !paths.insert(dir.to_ascii_lowercase())
-        {
+        if !directory(dir) || !paths.insert(dir.to_ascii_lowercase()) {
             return None;
         }
         let path = format!("{dir}/{MANIFEST}");

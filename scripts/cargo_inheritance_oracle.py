@@ -16,6 +16,7 @@ from compare import REVISION, load, require
 ROOT = """[workspace]
 resolver = "3"
 members = ["apps/*"]
+exclude = ["apps/docs"]
 
 [workspace.package]
 version = "1.0.0"
@@ -74,6 +75,8 @@ def metadata(root_manifest, required):
             (path.parent / "src/lib.rs").write_bytes(b"")
             path.write_text(body)
         (directory / "apps/README.md").write_text("regular files are ignored")
+        (directory / "apps/docs").mkdir()
+        (directory / "apps/docs/README.md").write_text("explicitly excluded directory")
         env = {key: os.environ[key] for key in ("PATH", "HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN",
                                                  "LD_LIBRARY_PATH") if key in os.environ}
         env.update(CARGO_HOME=str(directory / "cargo-home"), CARGO_NET_OFFLINE="true")

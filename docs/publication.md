@@ -148,6 +148,9 @@ renovo stage-check "$base" "$tree" "$commit"
 
 Withdrawal atomically moves the proposal from the local branch namespace
 to `refs/renovo/recovery/BASE/TREE`. Restoration reverses that transaction.
+Local branch creation and idempotent retries require an absent recovery
+ref for that base and tree in the same transaction. A withdrawn proposal
+therefore stays on hold until an explicit restore.
 Both directions verify HEAD, require the recorded tip, tree and single
 parent, reject checked-out candidates and require an absent destination.
 If the operation is interrupted, inspect both refs before deciding which

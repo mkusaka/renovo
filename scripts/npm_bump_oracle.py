@@ -32,6 +32,8 @@ PROBE = """
 import { readFileSync } from 'node:fs';
 import { GlobalConfig } from './lib/config/global.ts';
 import { getConfig } from './lib/config/defaults.ts';
+import { resolveConfigPresets } from './lib/config/presets/index.ts';
+import { applyPackageRules } from './lib/util/package-rules/index.ts';
 import { getDatasourceFor } from './lib/modules/datasource/common.ts';
 import { extractPackageJson } from './lib/modules/manager/npm/extract/common/package-file.ts';
 import { normalizeDepNames } from './lib/workers/repository/extract/manager-files.ts';
@@ -50,8 +52,9 @@ for (const row of JSON.parse(readFileSync(0,'utf8'))) {
     queried=true;
     return {releases:versions.map(version=>({version,releaseTimestamp:'2023-01-01T00:00:00Z'}))};
   };
-  const options = {...getConfig(), ...dep, manager:'npm', packageFile:'package.json',
-                   rangeStrategy:'bump',lockedVersion:locked??undefined};
+  const policy = row.policy ? (await resolveConfigPresets(row.policy)).config : {};
+  const options = await applyPackageRules({...getConfig(),rangeStrategy:'bump',...policy,...dep,
+                   manager:'npm', packageFile:'package.json',lockedVersion:locked??undefined});
   const {val,err} = (await lookupUpdates(options)).unwrap();
   if (err || !val || !queried || val.updates.some(u=>u.isLockfileUpdate))
     throw Error('unexpected lookup outcome');
@@ -70,6 +73,19 @@ def cases():
                        locked=requirement[1:] if resolved else None)
             reason = "invalid-value" if versions and not matches and not resolved else None
             yield row, dict(name=name, targets=targets, warnings=int(not versions), skip=reason)
+
+
+    # Keep the catalog and direct requirement fixed. The preset must
+    # suppress only the matching package's in-range bump.
+    for name, selector, targets in [
+        ("hold-kit", "hold-kit", ["^2.0.0"]),
+        ("hold-kit-addon", "hold-kit", ["^1.4.0", "^2.0.0"]),
+        ("@org/scoped", "@org/scoped", ["^2.0.0"]),
+        ("@org/sibling", "@org/scoped", ["^1.4.0", "^2.0.0"]),
+    ]:
+        row = dict(name=name, requirement="^1.0.0", versions=["1.3.0", "1.4.0", "2.0.0"],
+                   locked="1.3.0", policy={"extends": [f":doNotPinPackage({selector})"]})
+        yield row, dict(name=name, targets=targets, warnings=0, skip=None)
 
 
 def reference(root, rows):
@@ -92,7 +108,8 @@ def native(binary, row):
     if row["locked"] is not None:
         packages["node_modules/" + name] = {"version": row["locked"]}
     lock = {"name": "fixture", "lockfileVersion": 3, "packages": packages}
-    snapshot = dict(config='{"npm":{"rangeStrategy":"bump"}}',
+    policy = {"npm": {"rangeStrategy": "bump"}, **row.get("policy", {})}
+    snapshot = dict(config=json.dumps(policy),
                     files={"package.json": json.dumps(package), "package-lock.json": json.dumps(lock)},
                     releases={"npm:" + name: row["versions"]})
     result = subprocess.run([binary, "plan"], input=json.dumps(snapshot).encode(), env={},

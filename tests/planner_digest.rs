@@ -327,3 +327,27 @@ fn all_digest_preset_excludes_the_first_pin() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[test]
+fn disable_digest_preset_targets_refreshes_and_respects_local_precedence() -> Result<(), String> {
+    for (raw, current, disabled) in [
+        (format!("{OLD} # {TAG}"), OLD, Status::Disabled),
+        (TAG.into(), TAG, Status::ChecksPassed),
+    ] {
+        let body = source(&raw);
+        let approved = proposal(&body, current);
+        let status = |cfg| {
+            review(cfg, &body, &approved, TAG, META, &clock(604900)).map(|report| report.status)
+        };
+        assert_eq!(status("{extends:[':disableDigestUpdates']}")?, disabled);
+        assert_eq!(
+            status("{extends:[':disableDigestUpdates'],digest:{enabled:true}}")?,
+            Status::ChecksPassed
+        );
+        assert_eq!(
+            status("{extends:[':disableDigestUpdates'],pinDigest:{enabled:false}}")?,
+            Status::Disabled
+        );
+    }
+    Ok(())
+}

@@ -23,6 +23,7 @@ pub mod digest;
 pub mod docker_digest;
 mod dockerfile;
 mod dotnet;
+mod go_tools;
 pub mod hermit;
 mod json_check;
 mod literal;

@@ -217,3 +217,51 @@ fn package_based_monorepo_presets_compile_and_reject_source_based_presets() -> R
     assert!(plan("{extends:['group:reactMonorepo']}", &[], &BTreeMap::new()).is_err());
     Ok(())
 }
+
+#[test]
+fn literal_package_exception_keeps_an_in_range_floor_but_permits_major_replacement()
+-> Result<(), String> {
+    let (deps, mut releases) = input(&["@org/kit", "@org/kit-extra"]);
+    for candidates in releases.values_mut() {
+        *candidates = vec!["1.0.0".into(), "1.2.0".into(), "2.0.0".into()];
+    }
+    let root = "{extends:[':doNotPinPackage(@org/kit)'],rangeStrategy:'bump'}";
+    let groups = plan(root, &deps, &releases)?;
+    let count = |name: &str| {
+        groups
+            .iter()
+            .flat_map(|g| &g.updates)
+            .filter(|u| u.dep.name == name)
+            .count()
+    };
+    assert_eq!(count("@org/kit"), 1);
+    assert_eq!(count("@org/kit-extra"), 2);
+    assert!(
+        groups
+            .iter()
+            .flat_map(|g| &g.updates)
+            .any(|u| u.dep.name == "@org/kit" && u.next == "^2.0.0")
+    );
+    let overridden = "{extends:[':doNotPinPackage(@org/kit)'],rangeStrategy:'bump',packageRules:[{matchPackageNames:['@org/kit'],rangeStrategy:'bump'}]}";
+    assert_eq!(
+        plan(overridden, &deps, &releases)?
+            .iter()
+            .map(|g| g.updates.len())
+            .sum::<usize>(),
+        4
+    );
+    for arg in [
+        "",
+        "kit,extra",
+        "@org/*",
+        "!test",
+        "@scope/kit/extra",
+        "{{depName}}",
+        "../private",
+        "pkg || other",
+    ] {
+        let config = format!("{{extends:[':doNotPinPackage({arg})']}}");
+        assert!(plan(&config, &deps, &releases).is_err(), "{arg}");
+    }
+    Ok(())
+}

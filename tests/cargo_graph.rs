@@ -748,7 +748,6 @@ fn wildcard_patterns_are_exact_nonoverlapping_and_single_level() {
 
 #[test]
 fn wildcard_directories_are_bound_to_the_tracked_tree() {
-    use transaction::{baseline, cli, git};
     for (file, mode, accepted) in [
         ("apps/README.md", "100644", true),
         ("apps/a/src/lib.rs", "100644", true),
@@ -758,32 +757,99 @@ fn wildcard_directories_are_bound_to_the_tracked_tree() {
         ("apps/link", "120000", false),
         ("apps/submodule", "160000", false),
     ] {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path();
-        let mut input = baseline(path, glob_workspace());
-        bind_workspace(&mut input);
-        let object = if mode == "160000" {
-            "HEAD"
-        } else {
-            "HEAD:Cargo.toml"
-        };
-        let id = git(path, &["rev-parse", object]);
-        git(
-            path,
-            &[
-                "update-index",
-                "--add",
-                "--cacheinfo",
-                &format!("{mode},{},{file}", id.trim()),
-            ],
-        );
-        git(path, &["commit", "-qm", "inventory"]);
-        input["revision"] = git(path, &["rev-parse", "HEAD"]).trim().into();
-        let before = git(path, &["show-ref"]);
-        let result = cli(path, "branch-cargo-update", "weekly", &input);
-        assert_eq!(result.status.success(), accepted, "{file}");
-        if !accepted {
-            assert_eq!(git(path, &["show-ref"]), before);
-        }
+        check_inventory(glob_workspace(), file, mode, accepted);
     }
+}
+
+fn check_inventory(source: Value, file: &str, mode: &str, accepted: bool) {
+    use transaction::{baseline, cli, git};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let mut input = baseline(path, source);
+    bind_workspace(&mut input);
+    let object = if mode == "160000" {
+        "HEAD"
+    } else {
+        "HEAD:Cargo.toml"
+    };
+    let id = git(path, &["rev-parse", object]);
+    git(
+        path,
+        &[
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            &format!("{mode},{},{file}", id.trim()),
+        ],
+    );
+    git(path, &["commit", "-qm", "inventory"]);
+    input["revision"] = git(path, &["rev-parse", "HEAD"]).trim().into();
+    let before = git(path, &["show-ref"]);
+    let result = cli(path, "branch-cargo-update", "weekly", &input);
+    assert_eq!(result.status.success(), accepted, "{file}");
+    if !accepted {
+        assert_eq!(git(path, &["show-ref"]), before);
+    }
+}
+
+fn excluded_workspace(exclude: &str) -> Value {
+    let mut input = glob_workspace();
+    input["files"]["Cargo.toml"] = input["files"]["Cargo.toml"]
+        .as_str()
+        .unwrap()
+        .replace("[workspace]", &format!("[workspace]\nexclude = {exclude}"))
+        .into();
+    bind_workspace(&mut input);
+    input
+}
+
+#[test]
+fn literal_excludes_cannot_mask_members_or_escape_the_wildcard() {
+    let input = excluded_workspace(r#"["apps/docs"]"#);
+    assert!(proposal(&input).is_ok());
+    let mut stale = input;
+    stale["files"]["Cargo.toml"] = stale["files"]["Cargo.toml"]
+        .as_str()
+        .unwrap()
+        .replace("apps/docs", "apps/misc")
+        .into();
+    assert!(proposal(&stale).is_err());
+    for exclude in [
+        r#"["apps/a"]"#,
+        r#"["apps/B"]"#,
+        r#"["apps/doc", "apps/DOC"]"#,
+        r#"["apps/doc", "apps/doc"]"#,
+        r#"["apps/doc/other"]"#,
+        r#"["apps/../doc"]"#,
+        r#"["apps/*"]"#,
+        r#"["apps/docs/"]"#,
+        r#"["other/docs"]"#,
+        "[]",
+        "[1]",
+    ] {
+        assert!(proposal(&excluded_workspace(exclude)).is_err(), "{exclude}");
+    }
+}
+
+#[test]
+fn tracked_excludes_must_be_real_directories_without_other_cargo_inputs() {
+    for (file, mode, accepted) in [
+        ("apps/docs/README", "100644", true),
+        ("apps/docs/sub/README", "100644", true),
+        ("apps/docs", "100644", false),
+        ("apps/docs/Cargo.toml", "100644", false),
+        ("apps/docs/sub/Cargo.lock", "100644", false),
+        ("apps/docs/.cargo/config", "100644", false),
+        ("apps/docs/link", "120000", false),
+        ("apps/docs/submodule", "160000", false),
+        ("apps/README.md", "100644", false),
+    ] {
+        check_inventory(excluded_workspace(r#"["apps/docs"]"#), file, mode, accepted);
+    }
+    check_inventory(
+        excluded_workspace(r#"["apps/docs", "apps/readme"]"#),
+        "apps/docs/README",
+        "100644",
+        false,
+    );
 }

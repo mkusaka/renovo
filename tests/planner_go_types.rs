@@ -87,8 +87,13 @@ fn indirect_opt_in_must_precede_lookup_and_never_overrides_ignored_names() -> Re
 fn reject_unmodeled_tools_stale_context_and_multiword_comments() {
     let config = "{groupName:'{{depType}}'}";
     for body in [
-        format!("{BODY}tool example.invalid/tool/cmd\n"),
-        format!("{BODY}tool (\n example.invalid/tool/cmd\n)\n"),
+        format!("{BODY}tool example.invalid/tool/cmd // unsupported\n"),
+        format!("{BODY}tool (\n example.invalid/tool/../cmd\n)\n"),
+        format!("{BODY}tool example.invalid/tool/cmd\nreplace example.invalid/tool => ./local\n"),
+        format!("{BODY}tool example.invalid/tool/cmd\nrequire example.invalid/tool/cmd bad\n"),
+        format!("{BODY}tool example.invalid/tool/{}\n", "a".repeat(1025)),
+        format!("{BODY}tool example.invalid/tool/{}a\n", "a/".repeat(64)),
+        format!("{BODY}{}", "tool example.invalid/tool/cmd\n".repeat(4097)),
         BODY.replace("// indirect", "// indirect custom"),
         BODY.replace("toolchain go1.24.1", "toolchain go1.24.1 // pinned"),
         BODY.replace("\texample.invalid/tool", "example.invalid/tool"),
@@ -122,5 +127,86 @@ fn source_identity_and_case_sensitive_indirect_marker() -> Result<(), String> {
         )
         .is_err()
     );
+    Ok(())
+}
+
+#[test]
+fn tool_directives_promote_only_the_longest_matching_module() -> Result<(), String> {
+    let base = "module example.invalid/root
+go 1.24
+require (
+    example.invalid/project v1.0.0 // indirect
+    example.invalid/project/sub v1.0.0 // indirect
+    example.invalid/project/sub2 v1.0.0 // indirect
+    example.invalid/other v1.0.0 // indirect
+)
+";
+    for (tool, names) in [
+        (
+            "tool example.invalid/project/sub/cmd/agent\n",
+            vec!["project/sub"],
+        ),
+        (
+            "tool (\n    example.invalid/project/sub/cmd/agent\n    example.invalid/other\n)\n",
+            vec!["other", "project/sub"],
+        ),
+        (
+            "tool example.invalid/project/subset/tool\n",
+            vec!["project"],
+        ),
+        ("tool example.invalid/projectextra\n", vec![]),
+        ("tool example.invalid/project/sub2\n", vec!["project/sub2"]),
+    ] {
+        let body = format!("{base}{tool}");
+        let files = BTreeMap::from([(FILE.into(), body.clone())]);
+        let deps = providers::extract(FILE, &body)?;
+        assert_eq!(deps.len(), 4);
+        let releases = names
+            .iter()
+            .map(|n| (format!("go:example.invalid/{n}"), vec!["v1.0.1".into()]))
+            .collect();
+        let (groups, warnings) = plan_with_files(
+            &["{groupName:'{{depType}}'}"],
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            None,
+            None,
+            Some(&files),
+        )?;
+        assert!(warnings.is_empty());
+        if names.is_empty() {
+            assert!(groups.is_empty());
+            continue;
+        }
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].name, "indirect");
+        let mut expected = body;
+        for name in names {
+            expected = expected.replace(
+                &format!("example.invalid/{name} v1.0.0"),
+                &format!("example.invalid/{name} v1.0.1"),
+            );
+        }
+        assert_eq!(publish::reconstruct(&groups[0], &files)?[FILE], expected);
+    }
+    Ok(())
+}
+
+#[test]
+fn tool_defaults_never_override_explicit_disables_or_ignores() -> Result<(), String> {
+    let body = format!(
+        "{}tool example.invalid/tool/cmd\n",
+        BODY.replace("go 1.23", "go 1.24")
+    );
+    for config in [
+        "{groupName:'{{depType}}',packageRules:[{matchDepTypes:['indirect'],enabled:false}]}",
+        "{groupName:'{{depType}}',ignoreDeps:['example.invalid/tool']}",
+        "{groupName:'{{depType}}',packageRules:[{matchDepTypes:['indirect'],ignoreDeps:['example.invalid/tool']}]}",
+    ] {
+        let groups = run(&body, config, false)?;
+        assert_eq!(groups.len(), 2);
+        assert!(groups.iter().all(|group| group.name != "indirect"));
+    }
     Ok(())
 }

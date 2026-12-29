@@ -569,12 +569,20 @@ For a virtual workspace, include Cargo.toml, Cargo.lock and every member's
 Cargo.toml in `files`. Supply 1–64 non-overlapping relative member directories.
 A literal member or a terminal one-level wildcard such as `apps/*` must
 match at least one supplied member. Each member must match exactly once.
-Recursive patterns, other glob syntax, exclusions and nested members are
+Recursive patterns, other glob syntax and nested members are
 unsupported. Expansion uses only the submitted paths. Any wildcard requires
 the full `workspace_sha256` on every approval, even for plain dependencies.
 The local branch command checks each tracked directory under that prefix
 against the approved members. It permits ordinary files directly in the
 containing directory, and rejects matching symlinks and Git submodules.
+An explicit `exclude = ["apps/docs"]` may name 1–64 distinct literal
+directories directly under a wildcard parent. Exclusions cannot mask
+supplied members. Approval binds the exact exclusion list in the root
+manifest. Inspection alone cannot prove a directory exists. At branch
+creation every excluded directory must contain tracked regular files,
+with no symlinks, submodules, competing Cargo manifests, locks or
+`.cargo` configuration. This is intentionally stricter than Cargo, which
+also tolerates missing excluded directories and unrelated nested projects.
 Untracked checkout files play no role in the reviewed commit.
 
 The virtual root contains only

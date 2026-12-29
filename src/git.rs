@@ -154,6 +154,10 @@ fn finish(index: &Path, base: &str, entries: &[u8], message: &[u8]) -> Result<Pu
     let tree = oid(index, &["write-tree"], b"")?;
     let branch = format!("renovo/{base}/{tree}");
     let reference = format!("refs/heads/{branch}");
+    // Withdrawal is a durable hold on this base/tree pair. Keep the check
+    // in both transactions so a stale publisher cannot undo recovery.
+    let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+    let absent = "0".repeat(base.len());
     let existing = git(
         index,
         &["for-each-ref", "--format=%(refname)", &reference],
@@ -161,8 +165,9 @@ fn finish(index: &Path, base: &str, entries: &[u8], message: &[u8]) -> Result<Pu
     )?;
     if existing.is_empty() {
         let commit = oid(index, &["commit-tree", &tree, "-p", base], message)?;
-        let transaction =
-            format!("start\nverify HEAD {base}\ncreate {reference} {commit}\nprepare\ncommit\n");
+        let transaction = format!(
+            "start\nverify HEAD {base}\nverify {recovery} {absent}\ncreate {reference} {commit}\nprepare\ncommit\n"
+        );
         if git(index, &["update-ref", "--stdin"], transaction.as_bytes()).is_ok() {
             return Ok(Published {
                 branch,
@@ -183,8 +188,9 @@ fn finish(index: &Path, base: &str, entries: &[u8], message: &[u8]) -> Result<Pu
     if meta.trim_ascii() != format!("{tree} {base}").as_bytes() {
         return Err("branch diverged".into());
     }
-    let verify =
-        format!("start\nverify HEAD {base}\nverify {reference} {commit}\nprepare\ncommit\n");
+    let verify = format!(
+        "start\nverify HEAD {base}\nverify {recovery} {absent}\nverify {reference} {commit}\nprepare\ncommit\n"
+    );
     git(index, &["update-ref", "--stdin"], verify.as_bytes())?;
     Ok(Published {
         branch,
@@ -350,17 +356,27 @@ pub(crate) fn check_cargo_graph(
     if observed != base || &originals != files {
         return Err("Cargo graph snapshot mismatch".into());
     }
-    let prefixes =
-        crate::lockfile::cargo::graph::wildcard_parents(files).ok_or("invalid Cargo workspace")?;
+    let mut inventory = crate::lockfile::cargo::graph::wildcard_inventory(files)
+        .ok_or("invalid Cargo workspace")?;
     let members = files
         .keys()
         .filter_map(|p| p.strip_suffix("/Cargo.toml"))
         .collect::<std::collections::BTreeSet<_>>();
     check_tree(base, |path, name, mode| {
-        for prefix in &prefixes {
+        for prefix in &inventory.prefixes {
             if let Some(child) = path.strip_prefix(prefix) {
                 match child.split_once('/') {
-                    Some((dir, _)) if members.contains(&path[..prefix.len() + dir.len()]) => {}
+                    Some((dir, _)) => {
+                        let member = &path[..prefix.len() + dir.len()];
+                        if let Some(found) = inventory.excluded.get_mut(member) {
+                            if !matches!(mode, "100644" | "100755") {
+                                return false;
+                            }
+                            *found = true;
+                        } else if !members.contains(member) {
+                            return false;
+                        }
+                    }
                     None if matches!(mode, "100644" | "100755") => {}
                     _ => return false,
                 }
@@ -373,10 +389,14 @@ pub(crate) fn check_cargo_graph(
                 .iter()
                 .any(|n| name.eq_ignore_ascii_case(n))
                 || files.contains_key(path))
-    })
+    })?;
+    if inventory.excluded.values().any(|seen| !seen) {
+        return Err("missing excluded Cargo directory".into());
+    }
+    Ok(())
 }
 
-fn check_tree(base: &str, accept: impl Fn(&str, &str, &str) -> bool) -> Result<(), String> {
+fn check_tree(base: &str, mut accept: impl FnMut(&str, &str, &str) -> bool) -> Result<(), String> {
     let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
     if git(index, &["rev-parse", "--show-prefix"], b"")? != b"\n" {
         return Err("expected repository root".into());
