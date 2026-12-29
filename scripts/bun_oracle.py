@@ -29,6 +29,10 @@ import { extractAllPackageFiles } from './lib/modules/manager/bun/extract.ts';
 import { updateDependency } from './lib/modules/manager/bun/update.ts';
 import { branchifyUpgrades } from './lib/workers/repository/updates/branchify.ts';
 import { normalizeDepNames } from './lib/workers/repository/extract/manager-files.ts';
+import { getDatasourceFor } from './lib/modules/datasource/common.ts';
+import { lookupUpdates } from './lib/workers/repository/process/lookup/index.ts';
+import { applyPackageRules } from './lib/util/package-rules/index.ts';
+import {mock} from 'node:test';
 GlobalConfig.set({localDir:process.env.HOME});
 const cases = JSON.parse(readFileSync(0, 'utf8'));
 const packageFile = 'package.json';
@@ -69,7 +73,29 @@ for (const selected of cases) {
   }))};
   results.push({displayNames,group,manifest:fileContent,lockFiles:extracted.lockFiles,types});
 }
-console.log(JSON.stringify({withoutLock:noLock.length,results}));
+mock.timers.enable({apis:['Date'],now:1700000000000});
+const registry=getDatasourceFor('npm');
+const [current]=await extractAllPackageFiles({},[packageFile,'bun.lock']);
+const labels={};
+for (const dep of current.deps) {
+  normalizeDepNames(dep);
+  if(dep.currentValue!=='1.0.0' || dep.datasource!=='npm' || dep.skipReason) throw Error();
+  const seconds=dep.depName==='demo'?86400:86399;
+  const stamp=new Date(Date.now()-seconds*1000).toISOString();
+  let queried=false;
+  registry.getReleases=async()=>{
+    queried=true;
+    return {releases:[{version:'1.0.0',releaseTimestamp:stamp},
+                      {version:'1.1.0',releaseTimestamp:new Date(Date.now()-1000).toISOString()}]};
+  };
+  const options=await applyPackageRules({...getConfig(),...dep,manager:'bun',packageFile,groupName:'recent',
+    packageRules:[{matchCurrentAge:'>= 1 day',groupName:'old'}]});
+  const {val,err}=(await lookupUpdates(options)).unwrap();
+  if (!queried || err || val.currentVersion!=='1.0.0' || val.currentVersionTimestamp!==stamp ||
+      val.updates.length!==1 || val.updates[0].newValue!=='1.1.0') throw Error();
+  labels[dep.depName]=(await applyPackageRules({...options,currentVersionTimestamp:val.currentVersionTimestamp})).groupName;
+}
+console.log(JSON.stringify({withoutLock:noLock.length,results,labels}));
 """
 
 
@@ -147,6 +173,26 @@ def compare(ref, runs):
                 manager_identity_matches=4, display_name_matches=6)
 
 
+def current_labels(binary, files):
+    now = 1700000000
+    inputs = dict(files=files, releases={"npm:" + name: ["1.1.0"] for name in NAMES},
+                  config="{groupName:'recent',packageRules:[{matchCurrentAge:'>= 1 day',groupName:'old'}]}",
+                  time=dict(now=now, published={"npm:demo": {"1.0.0": now - 86400},
+                                                "npm:@org/two": {"1.0.0": now - 86399}}))
+    proc = subprocess.run([binary, "plan"], input=json.dumps(inputs).encode(),
+                          timeout=30, check=True, capture_output=True, env={})
+    result = load(proc.stdout)
+    require(not proc.stderr and not result["warnings"] and result["dependencies"] == len(NAMES))
+    labels = {}
+    for group in result["groups"]:
+        job, = group["jobs"]
+        update, = job["updates"]
+        require(job["manager"] == "bun" and update["next"] == "1.1.0")
+        labels[update["dep"]["name"]] = group["name"]
+    require(len(result["groups"]) == len(labels) == len(NAMES))
+    return labels
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
@@ -159,7 +205,11 @@ def main():
         ref = load(CAPTURE.read_bytes())
         report = compare(ref, runs)
         if args.root:
-            require(capture(args.root.resolve(strict=True), fixture(pairs, ())) == ref)
+            original = fixture(pairs, ())
+            observed = capture(args.root.resolve(strict=True), original)
+            require(observed.pop("labels") == current_labels(binary, original) ==
+                    {"demo": "old", "@org/two": "recent"})
+            require(observed == ref)
         print(json.dumps(dict(report, pinned_source_checked=bool(args.root))))
     except (OSError, ValueError, TypeError, KeyError, tarfile.TarError, subprocess.SubprocessError):
         sys.exit("Bun reference comparison failed")

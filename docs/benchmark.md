@@ -629,3 +629,26 @@ alternating pairs restricted to one CPU with `taskset` measured 1,313.3
 versus 1,206.6 ms and 29,348 versus 27,744 KiB. CPU varied from 782 to
 1,811 ms across individual executions. Both trials support a modest
 memory reduction. The timing measurements are inconclusive.
+
+### Nested npm lookups and hoisted peers
+
+`python3 -B scripts/npm_nested_scale.py --baseline BEFORE --binary AFTER --nodes 4096 --levels 16 --runs 3`
+profiles a synthetic v3 lockfile with one directly pinned development
+range. The root package leads to multiple scoped plugins, with each
+plugin pulling in a private chain of dependencies. Every chain member
+also requires a shared package and a shared peer installed at the root.
+One in four declares a missing optional dependency. The example uses
+16 levels including the top installation. The graph verifier checks the
+record and edge counts before timing, and an additional 17-level case
+must be rejected. The supported graph has at most 16,384 installed nodes,
+15 nested path separators and 2,048 bytes per nested path, with an 8 MiB
+limit on each parsed JSON document. These are input limits, not latency
+guarantees.
+
+The harness records child CPU and peak RSS on Linux. It also samples
+the size of the child's named heap mapping every 10 ms. This is a
+virtual address range, not a count of live Rust allocations. It can miss
+short peaks and excludes separate memory mappings. Samples are read
+only from the benchmark's own child, with no paths or addresses reported.
+The test alternates executable order after each pair, discards the first
+pair and requires identical preview output hashes.

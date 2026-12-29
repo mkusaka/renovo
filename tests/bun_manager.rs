@@ -127,3 +127,56 @@ fn bun_options_do_not_leak_into_npm_or_the_single_file_wire_protocol() {
     .unwrap();
     assert_eq!((report.dependencies, report.edits), (2, 1));
 }
+
+#[test]
+fn exact_bun_age_groups_are_scoped_to_npm_metadata() {
+    let config = "{groupName:'node',packageRules:[{matchManagers:['bun'],groupName:'recent'},{matchManagers:['bun'],matchCurrentAge:'>= 1 day',groupName:'old'}]}";
+    let input = json!({"files":{"app/package.json":BODY,"package.json":BODY,"app/bun.lock":""},
+    "config":config,"releases":{"npm:demo":["1.1.0"],"npm:widget":["1.1.0"]},
+    "time":{"now":100000,"published":{
+        "npm:demo":{"1.0.0":13600},"npm:widget":{"1.0.0":13601},"bun:widget":{"1.0.0":1}
+    }}});
+    let plan = run(&["plan"], &input);
+    let groups = plan["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 3);
+    let node = groups.iter().find(|g| g["name"] == "node").unwrap();
+    assert_eq!(node["jobs"][0]["manager"], "npm");
+    assert_eq!(node["jobs"][0]["updates"].as_array().unwrap().len(), 2);
+    for (label, name) in [("old", "demo"), ("recent", "widget")] {
+        let patch = run(&["patch", label], &input);
+        let expected = BODY.replace(
+            &format!(r#""{name}":"1.0.0""#),
+            &format!(r#""{name}":"1.1.0""#),
+        );
+        assert_eq!(patch, json!({"app/package.json":expected}));
+    }
+}
+
+#[test]
+fn bun_ranges_cannot_substitute_the_declared_floor_for_the_locked_version() {
+    use renovo::planner::{TimeContext, plan_with_files};
+    let files = BTreeMap::from([
+        (
+            "package.json".to_owned(),
+            r#"{"dependencies":{"demo":"^1.0.0"}}"#.to_owned(),
+        ),
+        ("bun.lock".to_owned(), String::new()),
+    ]);
+    let deps = providers::extract_in_snapshot("package.json", &files).unwrap();
+    let time = TimeContext {
+        now: 100000,
+        published: BTreeMap::from([("npm:demo".into(), BTreeMap::from([("1.0.0".into(), 1)]))]),
+    };
+    assert!(
+        plan_with_files(
+            &["{packageRules:[{matchCurrentAge:'>= 1 day',groupName:'old'}]}"],
+            &BTreeMap::new(),
+            &deps,
+            &BTreeMap::from([("npm:demo".into(), vec!["2.0.0".into()])]),
+            Some(&time),
+            None,
+            Some(&files),
+        )
+        .is_err()
+    );
+}

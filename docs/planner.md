@@ -748,6 +748,8 @@ Go modules use the exact stable `v1.2.3` form with a consistent prefix
 throughout each module's release and timestamp metadata. A matching age
 selector observes the manager's default hold for indirect requirements.
 Pseudo-versions, suffixes and toolchain declarations are unsupported.
+Bun uses the npm publication for the exact stable version in the Bun
+manifest. Bun ranges remain unsupported for age grouping.
 For npm, exact versions use their declared label. A direct caret or tilde
 range with a stable three-component floor uses the version from a verified
 sibling `package-lock.json` v3 or a root Yarn Classic v1 lock. The

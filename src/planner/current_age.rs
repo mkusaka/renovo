@@ -152,6 +152,7 @@ impl<'a> Index<'a> {
                 }
             }
             ("npm", "npm") if semver::Version::parse(&dep.current).is_ok() => {}
+            ("bun", "npm") if stable_tag(&dep.current, false) => {}
             ("pep621" | "pipenv" | "pip_requirements", "pypi")
                 if semver::Version::parse(&dep.current)
                     .is_ok_and(|v| v.pre.is_empty() && v.build.is_empty())
