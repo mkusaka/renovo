@@ -21,3 +21,15 @@ manager execution, isolation, and publication.
 Keep the same hardware, build profile, fixture hash, and OS for comparisons. Record
 the revision and toolchain with each result. No upstream performance baseline has
 been established.
+
+## Debug smoke run
+
+An unoptimized build on the mixed npm and Bundler fixture produced identical
+output across 11 invocations. The initial invocation took 72.10 ms. The ten
+repeats had median wall time 320.53 ms (range 63.95–982.23 ms) and a maximum
+reported child RSS of 13,824 KiB. This run overlapped other builds. The spread
+and launcher overhead make it unsuitable as a performance target or comparison
+against Renovate. These numbers only check that collection works.
+
+- Snapshot SHA-256: `425a310b0cc3e5d9c941d63aea719250d6bb373cd6d65d6fe8c7f7a46ebab078`
+- Report SHA-256: `f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18`

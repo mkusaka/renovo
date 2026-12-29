@@ -1,0 +1,92 @@
+"""Offline checks for the upstream source inventory and change detector."""
+
+import contextlib
+import io
+import json
+import unittest
+from unittest.mock import patch
+
+import upstream
+
+
+def fixture():
+    entries = dict.fromkeys(("lib/config", "lib/workers", "lib/util", "lib/modules"), "1" * 40)
+    for kind in upstream.KINDS:
+        entries[f"lib/modules/{kind}/index.ts"] = "2" * 40
+        add_module(entries, f"{kind}/example")
+    add_module(entries, "manager/custom")
+    add_module(entries, "manager/custom/regex")
+    add_module(entries, "manager/example/helper")
+    add_module(entries, "platform/utils")
+    return entries
+
+
+def add_module(entries, key):
+    entries[f"lib/modules/{key}"] = "3" * 40
+    entries[f"lib/modules/{key}/index.ts"] = "4" * 40
+
+
+def response(entries, **metadata):
+    rows = [{"path": name, "sha": sha} for name, sha in entries.items()]
+    return io.BytesIO(json.dumps({"tree": rows, **metadata}).encode())
+
+
+def compare(before, after):
+    out = io.StringIO()
+    replies = [response(entries, truncated=False) for entries in (before, after)]
+    with patch.object(upstream, "urlopen", side_effect=replies), \
+            patch("sys.argv", ["upstream.py", "--compare", "a" * 40]), \
+            contextlib.redirect_stdout(out):
+        result = upstream.main()
+    return result, out.getvalue().splitlines()
+
+
+class InventoryTests(unittest.TestCase):
+    def test_public_module_layout(self):
+        found = upstream.inventory(fixture())
+        self.assertEqual(
+            {key for key in found if not key.startswith("lib/")},
+            {"manager/custom.regex", "manager/example", "datasource/example",
+             "platform/example", "versioning/example"},
+        )
+
+    def test_reordering_is_not_a_change(self):
+        entries = fixture()
+        self.assertEqual(compare(entries, dict(reversed(entries.items()))), (0, []))
+
+    def test_changed_trees_even_with_unchanged_index(self):
+        before = fixture()
+        after = before.copy()
+        del after["lib/modules/manager/custom/regex/index.ts"]
+        del after["lib/modules/manager/custom/regex"]
+        add_module(after, "manager/custom/jsonata")
+        after["lib/modules/datasource/example"] = "5" * 40
+        after["lib/config"] = "6" * 40
+        after["lib/modules"] = "7" * 40
+        self.assertEqual(compare(before, after), (1, [
+            "modified datasource/example", "modified lib/config", "modified lib/modules",
+            "added manager/custom.jsonata", "removed manager/custom.regex",
+        ]))
+
+    def test_incomplete_tree_fails_closed(self):
+        for flags in ({}, {"truncated": True}, {"truncated": None}):
+            with self.subTest(flags=flags), patch.object(
+                upstream, "urlopen", return_value=response(fixture(), **flags)
+            ), self.assertRaisesRegex(ValueError, "incomplete"):
+                upstream.tree(upstream.REVISION)
+
+    def test_missing_module_family(self):
+        entries = fixture()
+        del entries["lib/modules/platform/example/index.ts"]
+        with self.assertRaisesRegex(ValueError, "no platform"):
+            upstream.inventory(entries)
+
+    def test_ref_must_be_pinned_before_network_access(self):
+        with patch.object(upstream, "urlopen") as fetch:
+            with self.assertRaises(ValueError):
+                upstream.tree("main")
+            fetch.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

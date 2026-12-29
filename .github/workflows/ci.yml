@@ -24,3 +24,13 @@ jobs:
       - run: cargo build --release --locked
       - run: python3 -B -m unittest discover -s scripts
       - run: target/release/renovo plan < fixtures/mixed.json
+      - name: Verify rootless sandbox with an offline image
+        run: |
+          sudo apt-get install -y podman busybox-static
+          context=$(mktemp -d)
+          cp "$(command -v busybox)" "$context/busybox"
+          printf 'FROM scratch\nCOPY busybox /bin/busybox\n' > "$context/Containerfile"
+          podman build --network=none --tag localhost/renovo-probe "$context"
+          id=$(podman image inspect localhost/renovo-probe --format '{{.Id}}')
+          export RENOVO_TEST_IMAGE="sha256:${id#sha256:}"
+          cargo test --locked --test oci -- --ignored
