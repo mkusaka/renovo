@@ -84,7 +84,8 @@ class PublicBranches(unittest.TestCase):
                         cwd=root, env=options["env"], check=True, timeout=10)
                 return subprocess.CompletedProcess(argv, 1, b"", b"renovo: branch diverged\n")
             if self.calls.count("branch") == 4 and self.mode != "ignore-hold":
-                return subprocess.CompletedProcess(argv, 1, b"")
+                diagnostic = b"other failure" if self.mode == "wrong-hold" else b"renovo: git operation rejected\n"
+                return subprocess.CompletedProcess(argv, 1, b"", diagnostic)
             created = self.tip is None
             if created:
                 self.base = base
@@ -131,7 +132,7 @@ class PublicBranches(unittest.TestCase):
     def test_failure_discards_the_entire_disposable_repository(self):
         for mode in ("warning", "patch-failure", "second-creation", "replay-drift", "wrong-patch",
                      "stale-delete-accepted", "checkout-mutated", "extra-file",
-                     "claimed-diverged", "rewrote-diverged", "wrong-rejection", "ignore-hold", "no-move"):
+                     "claimed-diverged", "rewrote-diverged", "wrong-rejection", "ignore-hold", "no-move", "wrong-hold"):
             with self.subTest(mode=mode):
                 self.mode, self.tip = mode, None
                 self.calls.clear()
@@ -149,13 +150,13 @@ class PublicBranches(unittest.TestCase):
 
     def test_report_continues_after_failures_without_paths_or_diagnostics(self):
         cases = {name: {"files": {}, "expected": {"patched": 1}}
-                 for name in ("failed", "drift", "ok")}
+                 for name in ("failed", "drift", "timeout", "ok")}
         output = io.StringIO()
         with patch("sys.argv", ["public_branches.py", "private-root", "--binary", __file__]), \
                 patch.object(Path, "read_bytes", return_value=json.dumps(cases).encode()), \
                 patch.object(branches, "read_files", return_value={}), \
-                patch.object(branches, "trial", side_effect=[OSError("private-detail"), 2, 1]), \
+                patch.object(branches, "trial", side_effect=[OSError("private-detail"), 2, subprocess.TimeoutExpired("private", 25), 1]), \
                 contextlib.redirect_stdout(output):
             self.assertEqual(branches.main(), 1)
         self.assertEqual(output.getvalue().splitlines(),
-                         ["failed rehearsal failed", "drift rehearsal failed", "ok 1"])
+                         ["failed rehearsal failed", "drift rehearsal failed", "timeout rehearsal timeout", "ok 1"])

@@ -5,6 +5,7 @@ pub mod batch;
 pub mod bun;
 pub mod bundler;
 pub mod cargo;
+pub mod go_sums;
 pub mod gradle;
 mod graph;
 pub mod homebrew;

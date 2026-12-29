@@ -145,6 +145,14 @@ fn run() -> Result<(), String> {
             io::stdin().lock(),
         )?);
     }
+    if command == Some("inspect-best-practices-ranges")
+        && args.len() == 2
+        && args[1] == "--manifest"
+    {
+        let error = "invalid or unsupported npm manifest policy";
+        let request = snapshot(io::stdin().lock(), error)?;
+        return output(&planner::operations::ranges::inspect_manifest(request).map_err(|_| error)?);
+    }
     let npm_checks = command == Some("inspect-best-practices-ages")
         && args.len() == 2
         && args[1] == "--npm-checks";
@@ -191,6 +199,9 @@ fn run() -> Result<(), String> {
     }
     if command == Some("verify-npm-graph") && args.len() == 1 {
         return output(&renovo::lockfile::npm::read_report(io::stdin().lock())?);
+    }
+    if command == Some("inspect-go-sums") && args.len() == 1 {
+        return output(&renovo::lockfile::go_sums::read_report(io::stdin().lock())?);
     }
     if command == Some("verify-bundler-graph") && args.len() == 1 {
         return output(&renovo::lockfile::bundler::graph::read_report(
@@ -569,7 +580,7 @@ fn run() -> Result<(), String> {
         )
     {
         return Err(
-            "usage: renovo (plan | plan-public | extract | provider | check-provider [--recover] EXECUTABLE | artifacts | artifact-stats | artifact-memory | private-artifacts [--stats] | tracked-artifacts DIRECTORY | sandbox-status DIRECTORY | stage-check BASE TREE COMMIT | withdraw-local BASE TREE COMMIT | restore-local BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | review-digest | review-docker-digest | verify-yarn-graph | preview-yarn-dev-pins [--policy] | preview-pnpm-dev-pins [--policy] | verify-npm-graph | inspect-npm-lock | verify-npm-update GROUP BASE_SHA | branch-npm-update GROUP BASE_SHA | verify-gradle GROUP BASE_SHA | branch-gradle GROUP BASE_SHA | inspect-pip-hashes | verify-pip-hashes GROUP BASE_SHA | branch-pip-hashes GROUP BASE_SHA | verify-cargo-graph | branch-cargo-update GROUP BASE_SHA | verify-cargo-update GROUP BASE_SHA | verify-bundler-graph | verify-bun-graph | inspect-config | inspect-best-practices | inspect-best-practices-ages [--npm-checks] | inspect-best-practices-groups | inspect-best-practices-ranges | inspect-recommended-groups | inspect-maintenance UNIX_SECONDS | inspect-maintenance-targets UNIX_SECONDS | migrate [--renovate-age-buffer] [--npm-auto] | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | sandbox-check --policy | github-scm | github-lifecycle | github-lifecycle-live | lookup | lookup-paired | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | releases-for DATASOURCE PACKAGE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-homebrew-platforms GROUP BASE_SHA | branch-homebrew-platforms GROUP BASE_SHA | verify-bun GROUP BASE_SHA | branch-bun GROUP BASE_SHA | verify-yarn GROUP BASE_SHA | branch-yarn GROUP BASE_SHA | verify-pnpm GROUP BASE_SHA | branch-pnpm GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | plan-public | extract | provider | check-provider [--recover] EXECUTABLE | artifacts | artifact-stats | artifact-memory | private-artifacts [--stats] | tracked-artifacts DIRECTORY | sandbox-status DIRECTORY | stage-check BASE TREE COMMIT | withdraw-local BASE TREE COMMIT | restore-local BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | review-digest | review-docker-digest | verify-yarn-graph | preview-yarn-dev-pins [--policy] | preview-pnpm-dev-pins [--policy] | verify-npm-graph | inspect-npm-lock | verify-npm-update GROUP BASE_SHA | branch-npm-update GROUP BASE_SHA | verify-gradle GROUP BASE_SHA | branch-gradle GROUP BASE_SHA | inspect-pip-hashes | verify-pip-hashes GROUP BASE_SHA | branch-pip-hashes GROUP BASE_SHA | verify-cargo-graph | branch-cargo-update GROUP BASE_SHA | verify-cargo-update GROUP BASE_SHA | inspect-go-sums | verify-bundler-graph | verify-bun-graph | inspect-config | inspect-best-practices | inspect-best-practices-ages [--npm-checks] | inspect-best-practices-groups | inspect-best-practices-ranges [--manifest] | inspect-recommended-groups | inspect-maintenance UNIX_SECONDS | inspect-maintenance-targets UNIX_SECONDS | migrate [--renovate-age-buffer] [--npm-auto] | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | sandbox-check --policy | github-scm | github-lifecycle | github-lifecycle-live | lookup | lookup-paired | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | releases-for DATASOURCE PACKAGE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-homebrew-platforms GROUP BASE_SHA | branch-homebrew-platforms GROUP BASE_SHA | verify-bun GROUP BASE_SHA | branch-bun GROUP BASE_SHA | verify-yarn GROUP BASE_SHA | branch-yarn GROUP BASE_SHA | verify-pnpm GROUP BASE_SHA | branch-pnpm GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }

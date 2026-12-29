@@ -136,8 +136,18 @@ npm range strategies. Its 16 fixed probes combine runtime, development,
 optional and peer declarations with direct or aliased names and exact
 or caret requirements. The manifest is `package.json`, the registry
 package is `tool`, the alias is `alias`, and the base version is 1.2.3.
-The report contains only fixed categories and strategies. It does not
-read a caller's manifest or resolve releases.
+Without an argument the command accepts raw JSON5 configuration.
+With `--manifest` it accepts a JSON object with `schema: 1`, a JSON5
+`config` string and a strict JSON `manifest` string, each up to 1 MiB.
+It counts declarations by section, configured strategy and effective
+strategy without returning names, versions or configuration values.
+The report excludes engine metadata and covers up to 4,096 direct
+declarations in the four sections above, plus exact npm or pnpm
+`packageManager` versions within that limit. Supported requirements
+include stable three-component pins, caret and tilde ranges, their npm
+aliases and direct wildcard stars in peers. Unsupported requirements,
+duplicate JSON keys, workspace declarations and overrides reject the
+request. Neither mode resolves releases or triggers edits.
 
 The pinned best-practices bundle applies a development pin rule after
 root and manager settings. A later matching rule can override it.
@@ -148,7 +158,7 @@ nested rule presets and range rules requiring source URL, resolved
 current-version or category metadata.
 
 The public comparison checks all 16 probes per configuration and separately
-checks the upstream strategies of 24 actual npm declarations. All 16 real
+compares native counts to the upstream strategies of 24 actual npm declarations. All 16 real
 development declarations received `pin`, including 11 in a repository
 whose root strategy is `bump`. These observations do not grant permission
 to pin an existing range, edit a lockfile or execute the original bundle.

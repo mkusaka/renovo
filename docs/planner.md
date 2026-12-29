@@ -262,6 +262,22 @@ checks fetch a remote preset.
   `groupSlug`, `groupName` and release-age settings, merged field by field. A rule can override defaults for the matching update type.
 - Go major updates to v2 or later require an import path migration and are skipped.
 
+## Terraform registry declarations
+
+For literal registry sources in `.tf` and `.tofu`, `matchDepTypes` and
+`{{depType}}` distinguish `required_provider` from `module`. A provider
+declared as `cloud` with source `hashicorp/aws` uses `cloud` for
+`matchDepNames`, `ignoreDeps` and `{{depName}}`. The registry source
+remains the identity for `matchPackageNames`, metadata lookup and edits.
+A module uses its full registry source for both names, independent of
+the local module label.
+
+These rules reuse the existing literal scanner. Typed planning rejects
+ambiguous declarations, duplicate provider keys and unsupported bindings.
+It grants no additional registry access or lockfile permissions.
+The pinned comparison checks two provider bindings and a registry module,
+then verifies each isolated edit and replans the updated manifest.
+
 ## Dockerfile image roles
 
 The last supported registry `FROM` has type `final`. Preceding registry

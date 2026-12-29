@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, btree_map::Entry};
 pub(crate) fn supports(dep: &Dependency) -> bool {
     matches!(
         dep.manager.as_str(),
-        "cargo" | "github-actions" | "composer" | "deno" | "gomod" | "dockerfile"
+        "cargo" | "github-actions" | "composer" | "deno" | "gomod" | "dockerfile" | "terraform"
     )
 }
 
@@ -55,6 +55,9 @@ impl<'a> Index<'a> {
         let name = dep.file.rsplit('/').next();
         let supported = match (dep.manager.as_str(), dep.datasource.as_str()) {
             ("gomod", "go" | "golang-version") => name == Some("go.mod"),
+            ("terraform", "terraform-module" | "terraform-provider") => {
+                name.is_some_and(|n| n.ends_with(".tf") || n.ends_with(".tofu"))
+            }
             ("dockerfile", "docker") => name.is_some_and(super::dockerfile::matches),
             ("cargo", "crate") => name == Some("Cargo.toml"),
             ("composer", "packagist") => name == Some("composer.json"),
@@ -75,6 +78,7 @@ impl<'a> Index<'a> {
                     .ok_or("dependency type requires the original file")?;
                 slot.insert(match dep.manager.as_str() {
                     "github-actions" => super::actions_types::scan(&dep.file, content)?,
+                    "terraform" => terraform(&dep.file, content)?,
                     "dockerfile" => super::dockerfile::types::scan(content)?,
                     "cargo" => cargo(content)?,
                     "gomod" => go(content)?,
@@ -176,5 +180,42 @@ fn go(content: &str) -> Result<Vec<Occurrence<'_>>, String> {
     })?;
     items.sort_unstable_by(|a, b| a.key().cmp(&b.key()));
     super::go_tools::apply(content, &mut items)?;
+    Ok(items)
+}
+
+fn terraform<'a>(file: &str, content: &'a str) -> Result<Vec<Occurrence<'a>>, String> {
+    let mut items = Vec::new();
+    let mut keys = std::collections::BTreeSet::new();
+    super::text::walk_terraform(file, content, |source, name, local, span| {
+        let (kind, alias) = match (source, local) {
+            ("terraform-module", None) => ("module", None),
+            ("terraform-provider", Some(key)) => {
+                let key = key
+                    .strip_prefix('"')
+                    .and_then(|s| s.strip_suffix('"'))
+                    .unwrap_or(key);
+                if !key.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                    || !key
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+                    || !keys.insert(key)
+                {
+                    return Err("unsupported Terraform provider key".into());
+                }
+                ("required_provider", Some(key.to_owned()))
+            }
+            _ => return Err("unsupported Terraform declaration".into()),
+        };
+        items.push(Occurrence {
+            source,
+            name: name.into(),
+            current: &content[span],
+            kind: Some(kind),
+            alias,
+            promoted: false,
+        });
+        Ok(())
+    })?;
+    items.sort_unstable_by(|a, b| a.key().cmp(&b.key()));
     Ok(items)
 }

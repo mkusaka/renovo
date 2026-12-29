@@ -240,8 +240,8 @@ def capture(root, cases):
 
 
 def compare_inspections(binary, case, facts):
-    def inspect(command, *args):
-        proc = subprocess.run([binary, command, *args], input=case["raw"].encode(),
+    def inspect(command, *args, data=None):
+        proc = subprocess.run([binary, command, *args], input=(case["raw"] if data is None else data).encode(),
                               capture_output=True, check=True, timeout=15, env={})
         require(not proc.stderr)
         return load(proc.stdout)
@@ -259,6 +259,17 @@ def compare_inspections(binary, case, facts):
         check_ranges(case["project"], facts)
         equal(inspect("inspect-best-practices-ranges"),
               dict(schema=1, full_config_supported=False, decisions=facts["ranges"]))
+        counts = {}
+        for entry in facts["manifest_ranges"]:
+            key = (entry["dep_type"], entry["configured"], entry["strategy"])
+            counts[key] = counts.get(key, 0) + 1
+        expected = [dict(dep_type=d, configured=c, strategy=s, count=n)
+                    for (d, c, s), n in sorted(counts.items())]
+        request = json.dumps(dict(schema=1, manifest=case["manifest"], config=case["raw"]))
+        report = inspect("inspect-best-practices-ranges", "--manifest", data=request)
+        report["counts"].sort(key=lambda row: (row["dep_type"], row["configured"], row["strategy"]))
+        equal(report, dict(schema=1, full_config_supported=False, declarations=len(facts["manifest_ranges"]),
+                           counts=expected))
     return groups
 
 

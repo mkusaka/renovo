@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -58,7 +59,20 @@ class GoSumCoverage(unittest.TestCase):
             inventory.write_text(json.dumps({"synthetic": {"files": digests}}))
             with patch.object(sums, "INVENTORY", inventory), \
                     patch.object(sums, "EXPECTED", {"synthetic": (1, 1, 0, 6)}):
-                self.assertEqual(sums.replay(root)["synthetic"]["both"], 1)
+                observed = sums.replay(root)["synthetic"]
+                self.assertEqual(observed["both"], 1)
+                report = dict(schema=1, complete=True, **observed)
+                answer = subprocess.CompletedProcess([], 0, json.dumps(report).encode(), b"")
+                with patch.object(subprocess, "run", return_value=answer) as cli:
+                    self.assertEqual(sums.replay(root, inventory)["synthetic"], observed)
+                    self.assertEqual(cli.call_args.args[0][1], "inspect-go-sums")
+                    self.assertEqual(cli.call_args.kwargs["env"], {})
+                    self.assertEqual(json.loads(cli.call_args.kwargs["input"]), {
+                        "schema": 1, "manifest": files["go.mod"].decode(), "lock": CHECKSUMS,
+                    })
+                    answer.stdout = json.dumps(dict(report, complete=False)).encode()
+                    with self.assertRaises(ValueError):
+                        sums.replay(root, inventory)
                 with patch.dict(sums.EXPECTED, synthetic=(1, 0, 1, 6)), self.assertRaises(ValueError):
                     sums.replay(root)
                 path = project / "go.sum"

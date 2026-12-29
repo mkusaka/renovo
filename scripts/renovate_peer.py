@@ -1,4 +1,4 @@
-"""Audit the pinned npm and Cargo managers as a disposable v1 peer. Synthetic data only."""
+"""Audit the pinned npm, Go and Cargo managers as a disposable v1 peer. Synthetic data only."""
 import argparse
 import json
 from pathlib import Path
@@ -30,6 +30,24 @@ async function respond(){
   }
   check(op==='extract'||op==='edit');
   const file=op==='extract'?request.file:request.update.dep.file;
+  if(file==='go.mod'){
+    const {extractPackageFile}=await import('./lib/modules/manager/gomod/extract.ts');
+    const {deps}=extractPackageFile(request.contents);
+    const dependencies=deps.map(d=>{
+      check(d.datasource==='go' && d.depType==='require' && typeof d.depName==='string'
+        && typeof d.currentValue==='string');
+      return {file,name:d.depName,current:d.currentValue,datasource:'go',manager:'gomod'};
+    });
+    if(op==='extract')return {op,dependencies};
+    const {dep,next}=request.update;
+    const matches=dependencies.flatMap((d,i)=>Object.entries(d).every(([k,v])=>dep[k]===v)?[i]:[]);
+    check(matches.length===1 && /^v1[.][0-9]+[.][0-9]+$/.test(next));
+    const {updateDependency}=await import('./lib/modules/manager/gomod/update.ts');
+    const contents=updateDependency({fileContent:request.contents,packageFile:file,
+      upgrade:{...deps[matches[0]],newValue:next,updateType:'patch'}});
+    check(typeof contents==='string' && contents!==request.contents);
+    return {op,contents};
+  }
   if(file==='Cargo.toml'){
     const {GlobalConfig}=await import('./lib/config/global.ts');
     GlobalConfig.set({localDir:process.env.RENOVO_SCRATCH});
@@ -137,7 +155,18 @@ def run(root, binary):
         cargo_report = load(result.stdout)
         require(cargo_report == dict(schema=1, manifests=1, dependencies=2, groups=1, edits=2,
                                      custom_dependencies=0))
-        return dict(report, stale_edits_held=1, metadata_versions=2, cargo=cargo_report)
+        module = ("module example.invalid/test\n\nrequire (\n"
+                  "\texample.org/widget v1.2.3 // retain\n\texample.org/other v1.0.0\n)\n")
+        go = dict(config="{packageRules:[{matchManagers:['gomod'],groupName:'modules'}]}",
+                  files={"go.mod": module},
+                  releases={"go:example.org/widget": ["v1.2.4"], "go:example.org/other": ["v1.0.1"]})
+        result = subprocess.run([binary, "check-provider", peer], input=json.dumps(go).encode(),
+                                env={}, cwd=directory, capture_output=True, timeout=90, check=True)
+        require(not result.stderr)
+        go_report = load(result.stdout)
+        require(go_report == dict(schema=1, manifests=1, dependencies=2, groups=1, edits=2,
+                                  custom_dependencies=0))
+        return dict(report, stale_edits_held=1, metadata_versions=2, cargo=cargo_report, gomod=go_report)
 
 
 def main():

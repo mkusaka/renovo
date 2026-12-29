@@ -46,6 +46,7 @@ python3 -B scripts/cargo_oracle.py --reference "$work/cargo-ranges.capture.json"
 python3 -B scripts/cargo_inheritance_oracle.py "$work" --binary "$binary"
 python3 -B scripts/cargo_types_oracle.py "$work" --binary "$binary"
 python3 -B scripts/json_types_oracle.py "$work" --binary "$binary"
+python3 -B scripts/terraform_types_oracle.py "$work" --binary "$binary"
 if [[ $# -ge 2 ]]; then
   python3 -B scripts/group_benchmark.py "$work" --binary "$2" --runs 20 --check-rss-kib 65536
 fi

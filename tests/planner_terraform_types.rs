@@ -1,0 +1,136 @@
+//! The provider key, registry source and module block label are separate.
+use renovo::{Group, planner::plan_with_files, providers, publish};
+use std::collections::BTreeMap;
+
+const BODY: &str = r#"terraform {
+  required_providers {
+    cloud = {
+      source = "hashicorp/aws"
+      version = "1.0.0"
+    }
+    random = {
+      source = "hashicorp/random"
+      version = "2.0.0"
+    }
+  }
+}
+module "sample" {
+  source = "example/network/aws"
+  version = "3.0.0"
+}
+"#;
+const RULES: &str = r#"{
+    packageRules:[
+      {matchDepTypes:['module','required_provider'],groupName:'tf {{depType}}'},
+      {matchDepNames:['cloud'],matchPackageNames:['hashicorp/aws'],groupName:'{{depName}} {{depType}}'},
+      {matchDepNames:['sample','hashicorp/aws'],enabled:false},
+      {matchPackageNames:['cloud'],enabled:false}
+    ]
+}"#;
+
+fn run(config: &str, file: &str, body: &str) -> Result<Vec<Group>, String> {
+    let deps = providers::extract(file, body)?;
+    let files = BTreeMap::from([(file.into(), body.into())]);
+    let releases = BTreeMap::from([
+        (
+            "terraform-provider:hashicorp/aws".into(),
+            vec!["1.1.0".into()],
+        ),
+        (
+            "terraform-provider:hashicorp/random".into(),
+            vec!["2.1.0".into()],
+        ),
+        ("terraform-provider:cloud".into(), vec!["9.9.9".into()]),
+        (
+            "terraform-module:example/network/aws".into(),
+            vec!["3.1.0".into()],
+        ),
+    ]);
+    let (groups, warnings) = plan_with_files(
+        &[config],
+        &BTreeMap::new(),
+        &deps,
+        &releases,
+        None,
+        None,
+        Some(&files),
+    )?;
+    assert!(warnings.is_empty());
+    Ok(groups)
+}
+
+#[test]
+fn provider_local_name_and_module_identity_use_the_source_manifest() -> Result<(), String> {
+    for file in ["main.tf", "infra/main.tofu"] {
+        let groups = run(RULES, file, BODY)?;
+        assert_eq!(groups.len(), 3);
+        let files = BTreeMap::from([(file.into(), BODY.into())]);
+        for group in groups {
+            let (name, old, new) = match group.name.as_str() {
+                "cloud required_provider" => ("hashicorp/aws", "1.0.0", "1.1.0"),
+                "tf required_provider" => ("hashicorp/random", "2.0.0", "2.1.0"),
+                "tf module" => ("example/network/aws", "3.0.0", "3.1.0"),
+                _ => return Err("unexpected Terraform role".into()),
+            };
+            assert_eq!(group.updates.len(), 1);
+            assert_eq!(group.updates[0].dep.name, name);
+            assert_eq!(
+                publish::reconstruct(&group, &files)?[file],
+                BODY.replace(old, new)
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn only_the_local_provider_key_or_complete_module_name_matches_ignores() -> Result<(), String> {
+    for config in [
+        "{ignoreDeps:['cloud','example/network/aws']}",
+        "{packageRules:[{matchDepTypes:['required_provider'],ignoreDeps:['cloud']},{matchManagers:['terraform'],ignoreDeps:['example/network/aws']}]}",
+    ] {
+        let groups = run(config, "main.tf", BODY)?;
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].updates[0].dep.name, "hashicorp/random");
+    }
+    let groups = run(
+        "{ignoreDeps:['hashicorp/aws','sample'],groupName:'{{depType}}'}",
+        "main.tf",
+        BODY,
+    )?;
+    assert_eq!(groups.iter().map(|g| g.updates.len()).sum::<usize>(), 3);
+    Ok(())
+}
+
+#[test]
+fn ambiguous_bindings_and_stale_sources_fail_without_registry_fallback() -> Result<(), String> {
+    for body in [
+        BODY.replace("random =", "cloud ="),
+        BODY.replace("cloud =", "cloud.env ="),
+        BODY.replace("cloud =", "\"not a key\" ="),
+        BODY.replace("hashicorp/random", "hashicorp/aws")
+            .replace("2.0.0", "1.0.0"),
+    ] {
+        assert!(run(RULES, "main.tf", &body).is_err());
+    }
+    let deps = providers::extract("main.tf", BODY)?;
+    for stale in [
+        BODY.replace("1.0.0", "1.1.0"),
+        BODY.replace("hashicorp/aws", "private.example/hashicorp/aws"),
+    ] {
+        let files = BTreeMap::from([("main.tf".into(), stale)]);
+        assert!(
+            plan_with_files(
+                &[RULES],
+                &BTreeMap::new(),
+                &deps,
+                &BTreeMap::new(),
+                None,
+                None,
+                Some(&files)
+            )
+            .is_err()
+        );
+    }
+    Ok(())
+}

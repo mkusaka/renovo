@@ -774,3 +774,16 @@ recovery ref to be absent. Eight local Git tests and the competing
 writer test passed with the change. The disposable Git tests do not
 establish remote write safety. The scoped preset comparisons also
 passed for 22 npm catalogs and 12 action digest cases.
+
+### Additional policy and recovery evidence
+
+Policy-bound previews reproduced 11 Yarn pins and three pnpm pins on
+two public configurations plus seven pnpm pins under a synthetic policy.
+Running the previews again proposed zero additional pins. The independent
+Ruby check agreed on 21 direct declarations, 89 specifications and 122
+resolved edges. Neither check grants publication authority.
+
+The local withdrawal trial passed on all nine SHA-1 snapshots. One SHA-256
+trial failed for modi during concurrent compilation. Its isolated rerun
+completed 19 groups. The cause was not recorded. The driver now labels
+timeouts separately and requires the expected rejection on retries.

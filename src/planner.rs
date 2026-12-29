@@ -655,14 +655,16 @@ pub fn plan_prepared(
 ) -> Result<PlanReport, String> {
     let PreparedPlan(cfg) = prepared;
     let mut sections = ranges::Sections::default();
-    // Only source-aware snapshots can distinguish the local npm or Cargo alias
+    // Only source-aware snapshots can distinguish the local declaration name
     // from the registry package. Scan each manifest at most once here.
     let mut alias_files = BTreeSet::new();
     if let Some(files) = files
         && cfg.uses_dep_name()
     {
         for (path, manifest) in files {
-            if path.rsplit('/').next() == Some("package.json") && manifest.contains("npm:")
+            if (path.ends_with(".tf") || path.ends_with(".tofu"))
+                && manifest.contains("required_providers")
+                || path.rsplit('/').next() == Some("package.json") && manifest.contains("npm:")
                 || path.rsplit('/').next() == Some("Cargo.toml")
                     && (manifest.contains('\\')
                         || manifest.split("package").skip(1).any(|tail| {
@@ -719,16 +721,17 @@ pub fn plan_prepared(
         {
             continue;
         }
-        let cargo_alias = dep.manager == "cargo"
-            && dep.datasource == "crate"
-            && alias_files.contains(dep.file.as_str());
+        let named_declaration = matches!(
+            (dep.manager.as_str(), dep.datasource.as_str()),
+            ("cargo", "crate") | ("terraform", "terraform-provider")
+        ) && alias_files.contains(dep.file.as_str());
         let needs_alias = matches!(dep.manager.as_str(), "npm" | "bun")
             && dep.datasource == "npm"
             && (alias_files.contains(dep.file.as_str())
                 || files.is_some() && package_manager::registry_name(&dep.name));
         // Resolve the local declaration before the root ignore check. Release
         // and source metadata always remain keyed by the registry identity.
-        let alias_type = if cargo_alias {
+        let alias_type = if named_declaration {
             Some(sections.typed.lookup(dep, files)?)
         } else if needs_alias && alias_files.contains(dep.file.as_str()) {
             Some(sections.declaration(dep, files)?.section)
@@ -772,7 +775,7 @@ pub fn plan_prepared(
         };
         let action_tool = crate::providers::actions_inputs::Tool::dependency(dep);
         let tool_pin = action_tool.is_some() || dep_type.is_some_and(package_manager::section);
-        let dep_name = if needs_alias || cargo_alias {
+        let dep_name = if needs_alias || named_declaration {
             sections.dep_name(dep)
         } else {
             &dep.name
@@ -933,7 +936,7 @@ pub fn plan_prepared(
             dep_type
         };
         // Auto range policy may have initialized the declaration index.
-        let dep_name = if needs_alias || cargo_alias {
+        let dep_name = if needs_alias || named_declaration {
             sections.dep_name(dep)
         } else {
             &dep.name

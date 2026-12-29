@@ -57,6 +57,9 @@ class PublicReplay(unittest.TestCase):
                 self.assertEqual(copied.read_bytes(), b"cli")
                 seen.add(copied)
                 self.binary.write_bytes(b"replacement")
+            if Path(argv[4]).name == "public_go_sums.py":
+                self.assertEqual(argv[5], (self.root / "corpus").resolve())
+                self.assertEqual(argv[6], "--binary")
             if Path(argv[4]).name == "public_yarn_pins.py":
                 self.assertEqual(argv[5], (self.root / "corpus").resolve())
                 self.assertEqual(argv[argv.index("--root") + 1], (self.root / "renovate-root").resolve())

@@ -977,3 +977,28 @@ declarations when the snapshot includes a sibling `package-lock.json`.
 The planner uses a satisfying release from the supplied catalog without
 inventing a missing floor release. The comparison checks manifest edits
 only. The two stale project identities still block lock transactions.
+
+## Go checksum row coverage
+
+`inspect-go-sums` accepts a JSON object with `schema` set to 1 and strings
+`manifest` for go.mod and `lock` for go.sum. The schema 1 report counts
+`requirements`, `checksum_rows`, `both`, `go_mod_only`, `zip_only` and
+`missing`. A valid inspection can exit successfully with partial coverage.
+Check `complete` to require both rows for every listed dependency.
+
+Each requirement, including indirect dependencies, is matched by exact
+case-sensitive module path and version. Older versions remain in the row
+count. Each row must have a unique identity and a canonical h1 encoding of
+32 bytes. The parser accepts a module directive, a numeric Go language
+version, an optional three-component toolchain and literal require lines
+or blocks. It accepts versioned pseudo-versions and `+incompatible`.
+Unsupported directives such as replace and exclude, duplicated requirements
+and malformed checksums are held. Limits are 16,384 requirements, 65,536
+rows, 4,096 bytes per LF-delimited line, 1 MiB for go.mod, 8 MiB for go.sum
+and 16 MiB for the JSON envelope.
+
+This report checks row coverage only. It cannot authenticate downloads,
+check a checksum database proof, validate semantic import versioning or
+select the final module graph. It authorizes no writes. Run
+`python3 -B scripts/public_go_sums.py CORPUS --binary BINARY` to compare
+with the independent reader for three hash-pinned public snapshots.

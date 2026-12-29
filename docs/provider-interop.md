@@ -162,3 +162,12 @@ the pinned tree. Each edit must match both the temporary file and the
 native output, including comments and unrelated features. The npm peer
 retains its read-only filesystem policy. This fixture does not run Cargo,
 create a lockfile, contact a registry or evaluate repository code.
+
+### Direct Go module edit check
+
+The read-only launcher also checks one synthetic go.mod with two direct
+requirements in a block. The pinned Go manager extracts the current lines
+on each request and applies two patch updates in planner order. Renovo
+compares the complete text, including indentation and a retained comment.
+The probe grants no filesystem writes and runs neither Go nor a resolver.
+It covers neither module path changes nor go.sum authentication.

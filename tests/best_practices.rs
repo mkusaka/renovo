@@ -283,3 +283,55 @@ fn npm_checks_reject_unsupported_age_context_or_manager_settings() {
         assert!(!output.status.success() && output.stdout.is_empty());
     }
 }
+
+fn manifest_counts(config: &str, manifest: &str) -> Output {
+    let input = json!({"schema":1,"manifest":manifest,"config":config});
+    invoke_args(
+        &["inspect-best-practices-ranges", "--manifest"],
+        input.to_string().as_bytes(),
+    )
+}
+
+#[test]
+fn real_declarations_use_their_aliases_and_requirements_without_returning_them() {
+    let config = r#"{
+        extends:['config:best-practices'],
+        packageRules:[{matchPackageNames:['@private/tool'],matchDepNames:['private-alias'],
+                       matchCurrentValue:'^1.2.3',rangeStrategy:'bump'}]
+    }"#;
+    let manifest = r#"{
+        "devDependencies":{"private-alias":"npm:@private/tool@^1.2.3","@private/tool":"^1.2.3","other":"~2.0.1"},
+        "peerDependencies":{"other":"*"},"packageManager":"pnpm@12.26.0"
+    }"#;
+    let result = manifest_counts(config, manifest);
+    assert!(result.status.success() && result.stderr.is_empty());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&result.stdout).unwrap(),
+        json!({
+            "schema":1,"full_config_supported":false,"declarations":5,
+            "counts":[
+                {"dep_type":"devDependencies","configured":"bump","strategy":"bump","count":1},
+                {"dep_type":"devDependencies","configured":"pin","strategy":"pin","count":2},
+                {"dep_type":"packageManager","configured":"auto","strategy":"update-lockfile","count":1},
+                {"dep_type":"peerDependencies","configured":"auto","strategy":"widen","count":1}
+            ]
+        })
+    );
+}
+
+#[test]
+fn manifest_range_projection_rejects_partial_or_ambiguous_inputs() {
+    for manifest in [
+        r#"{"dependencies":{"private":"1.0.0","private":"1.0.0"}}"#,
+        r#"{"dependencies":{"private":"file:../private"},"devDependencies":{"valid":"1.2.3"}}"#,
+        r#"{"devDependencies":{"private":"*"}}"#,
+        r#"{"workspaces":["private"]}"#,
+        r#"{"packageManager":"private@1.2.3"}"#,
+        r#"{"optionalDependencies":["private"]}"#,
+    ] {
+        let result = manifest_counts("{extends:['config:best-practices']}", manifest);
+        assert!(!result.status.success() && result.stdout.is_empty());
+        assert!(!String::from_utf8_lossy(&result.stderr).contains("private"));
+    }
+    assert!(!manifest_counts("{}", "{}").status.success());
+}

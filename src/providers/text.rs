@@ -299,12 +299,30 @@ static HCL: LazyLock<Regex> = LazyLock::new(|| {
 
 #[derive(Default)]
 struct Block<'a> {
-    kind: &'a str,
+    kind: &'static str,
+    local: Option<&'a str>,
     source: Option<&'a str>,
     version: Option<Range<usize>>,
 }
 pub(super) fn terraform(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     let mut hits = Vec::new();
+    walk_terraform(file, content, |source, name, _, span| {
+        let manager = if source == "github-releases" {
+            "tflint-plugin"
+        } else {
+            "terraform"
+        };
+        hits.push(hit(file, content, (manager, source), name, span));
+        Ok(())
+    })?;
+    Ok(hits)
+}
+
+pub(super) fn walk_terraform<'a>(
+    file: &str,
+    content: &'a str,
+    mut visit: impl FnMut(&'static str, &str, Option<&'a str>, Range<usize>) -> Result<(), String>,
+) -> Result<(), String> {
     let lint = file.rsplit('/').next() == Some(".tflint.hcl");
     let mut stack = Vec::<Block>::new();
     let mut prev = "";
@@ -333,6 +351,7 @@ pub(super) fn terraform(file: &str, content: &str) -> Result<Vec<Hit>, String> {
                 };
                 stack.push(Block {
                     kind,
+                    local: (kind == "terraform-provider" && earlier != ".").then_some(before),
                     ..Default::default()
                 });
             }
@@ -350,13 +369,7 @@ pub(super) fn terraform(file: &str, content: &str) -> Result<Vec<Hit>, String> {
                         })
                         && Version::parse(&content[span.clone()]).is_ok()
                     {
-                        hits.push(hit(
-                            file,
-                            content,
-                            ("tflint-plugin", "github-releases"),
-                            repo,
-                            span,
-                        ));
+                        visit("github-releases", repo, None, span)?;
                     }
                     continue;
                 }
@@ -373,7 +386,7 @@ pub(super) fn terraform(file: &str, content: &str) -> Result<Vec<Hit>, String> {
                         })
                         && Version::parse(&content[span.clone()]).is_ok()
                     {
-                        hits.push(hit(file, content, ("terraform", b.kind), name, span));
+                        visit(b.kind, name, b.local, span)?;
                     }
                 }
             }
@@ -408,7 +421,7 @@ pub(super) fn terraform(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     if !stack.is_empty() {
         return Err("unclosed HCL block".into());
     }
-    Ok(hits)
+    Ok(())
 }
 
 pub(super) static COMPOSE_IMAGE: LazyLock<Regex> = LazyLock::new(|| {

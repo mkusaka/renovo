@@ -19,7 +19,7 @@ def stages(binary, helper, corpus, npm_corpus, reference):
                  "public_ruby_lock", "public_npm_locks", "public_bun_graph",
                  "public_yarn_graph", "homebrew_replay"):
         yield name, name, (corpus, *cli)
-    yield "go_sums", "public_go_sums", (corpus,)
+    yield "go_sums", "public_go_sums", (corpus, *cli)
     yield "actions", "public_actions_history", (corpus, *cli, "--helper", helper)
     yield "shadow", "public_shadow", (*cli, "--public", corpus)
     yield "best_practices", "best_practices_oracle", (reference, "--public", corpus, *cli)

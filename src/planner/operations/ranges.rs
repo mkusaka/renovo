@@ -1,7 +1,9 @@
-//! Observe the pinned npm range policy on fixed declarations. No release
+//! Observe the pinned npm range policy on fixed or supplied declarations. No release
 //! selection, manifest edit, pin approval or lockfile job is produced.
+mod manifest;
 use super::{INVALID, checked_with, probe};
 use crate::planner::ranges::RangeStrategy;
+pub use manifest::{ManifestReport, ManifestRequest, inspect_manifest};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -12,7 +14,7 @@ const SECTIONS: [&str; 4] = [
     "peerDependencies",
 ];
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Strategy {
     Auto,
@@ -82,10 +84,13 @@ fn capture(root: &Map<String, Value>) -> Option<Vec<bool>> {
     Some(explicit)
 }
 
-/// The best-practices dev pin rule follows root and manager options but
-/// precedes local package rules. Only ordinary, non-security updates are probed.
-pub fn inspect(source: &str) -> Result<Report, String> {
-    let (review, explicit) = checked_with(source, capture).ok_or(INVALID)?;
+fn decision(
+    review: &super::Review,
+    explicit: &[bool],
+    dep: &crate::Dependency,
+    name: &str,
+    dep_type: &str,
+) -> Result<(Strategy, Strategy), String> {
     let cfg = &review.settings;
     let first = cfg
         .package_rules
@@ -97,6 +102,35 @@ pub fn inspect(source: &str) -> Result<Report, String> {
         .range_strategy
         .or(cfg.range_strategy)
         .map_or(Strategy::Auto, Strategy::from);
+    let mut configured = if dep_type == "devDependencies" {
+        Strategy::Pin
+    } else {
+        base
+    };
+    for (rule, widen) in cfg.package_rules[first..].iter().zip(explicit) {
+        if let Some(strategy) = rule.range_strategy
+            && rule.accepts_type(Some(dep_type))
+            && rule.named_targets(dep, None, name)
+        {
+            configured = if *widen {
+                Strategy::Widen
+            } else {
+                strategy.into()
+            };
+        }
+    }
+    let strategy = match configured {
+        Strategy::Auto if dep_type == "peerDependencies" => Strategy::Widen,
+        Strategy::Auto => Strategy::UpdateLockfile,
+        other => other,
+    };
+    Ok((configured, strategy))
+}
+
+/// The best-practices dev pin rule follows root and manager options but
+/// precedes local package rules. Only ordinary, non-security updates are probed.
+pub fn inspect(source: &str) -> Result<Report, String> {
+    let (review, explicit) = checked_with(source, capture).ok_or(INVALID)?;
     let mut dep = probe("npm", "npm");
     dep.file = "package.json".into();
     let mut decisions = Vec::with_capacity(SECTIONS.len() * 4);
@@ -106,28 +140,7 @@ pub fn inspect(source: &str) -> Result<Report, String> {
             for (requirement, value) in [("exact", "1.2.3"), ("caret", "^1.2.3")] {
                 dep.current.clear();
                 dep.current.push_str(value);
-                let mut configured = if dep_type == "devDependencies" {
-                    Strategy::Pin
-                } else {
-                    base
-                };
-                for (rule, widen) in cfg.package_rules[first..].iter().zip(&explicit) {
-                    if let Some(strategy) = rule.range_strategy
-                        && rule.accepts_type(Some(dep_type))
-                        && rule.named_targets(&dep, None, name)
-                    {
-                        configured = if *widen {
-                            Strategy::Widen
-                        } else {
-                            strategy.into()
-                        };
-                    }
-                }
-                let strategy = match configured {
-                    Strategy::Auto if dep_type == "peerDependencies" => Strategy::Widen,
-                    Strategy::Auto => Strategy::UpdateLockfile,
-                    other => other,
-                };
+                let (configured, strategy) = decision(&review, &explicit, &dep, name, dep_type)?;
                 decisions.push(Decision {
                     dep_type,
                     aliased,

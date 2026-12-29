@@ -27,6 +27,12 @@ def trial(binary, files, object_format="sha1"):
             require(result.returncode == 0 if success else result.returncode > 0)
             return result.stdout
 
+        def rejected_retry(name, reason):
+            retry = subprocess.run((binary, "branch", name, base), cwd=root, env=env,
+                                   input=json.dumps(snapshot).encode(), capture_output=True, timeout=25)
+            require(retry.returncode == 1 and not retry.stdout and
+                    retry.stderr == b"renovo: " + reason + b"\n")
+
         def git(*args):
             return run("git", *args).decode().strip()
 
@@ -75,10 +81,7 @@ def trial(binary, files, object_format="sha1"):
                 advanced = git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
                                "commit-tree", tree, "-p", tip, "-m", "Independent update")
                 git("update-ref", ref, advanced, tip)
-                retry = subprocess.run((binary, "branch", name, base), cwd=root, env=env,
-                                       input=json.dumps(snapshot).encode(), capture_output=True, timeout=25)
-                require(retry.returncode == 1 and not retry.stdout and
-                        retry.stderr == b"renovo: branch diverged\n")
+                rejected_retry(name, b"branch diverged")
                 require(git("rev-parse", ref) == advanced)
                 run("git", "update-ref", "-d", ref, tip, success=False)
                 require(git("rev-parse", ref) == advanced)
@@ -92,8 +95,7 @@ def trial(binary, files, object_format="sha1"):
                     require(git("rev-parse", present) == tip)
                     require(not git("for-each-ref", "--format=%(refname)", absent))
                     if not restore:
-                        require(not run(binary, "branch", name, base,
-                                        data=json.dumps(snapshot).encode(), success=False))
+                        rejected_retry(name, b"git operation rejected")
                         require(git("rev-parse", recovery) == tip)
                         require(not git("for-each-ref", "--format=%(refname)", ref))
                 reused = command("branch", name, base)
@@ -119,6 +121,9 @@ def main():
             count = trial(binary, read_files(args.root / name, case["files"]), args.object_format)
             require(count == case["expected"]["patched"])
             print(name, count, flush=True)
+        except subprocess.TimeoutExpired:
+            failed += 1
+            print(name, "rehearsal timeout", flush=True)
         except (OSError, KeyError, ValueError, subprocess.SubprocessError):
             failed += 1
             print(name, "rehearsal failed", flush=True)

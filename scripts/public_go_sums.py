@@ -9,7 +9,9 @@ import base64
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
+import tempfile
 
 from public_corpus import read_files
 
@@ -74,7 +76,7 @@ def coverage(manifest, checksums):
     return result
 
 
-def replay(root):
+def replay(root, binary=None):
     inventory = json.loads(INVENTORY.read_bytes())
     results = {}
     for project, (total, both, mod_only, rows) in EXPECTED.items():
@@ -89,6 +91,15 @@ def replay(root):
         if observed != dict(requirements=total, both=both, go_mod_only=mod_only,
                             missing=0, zip_only=0, checksum_rows=rows):
             raise ValueError("coverage drift")
+        if binary is not None:
+            payload = dict(schema=1, manifest=files["go.mod"], lock=files["go.sum"])
+            with tempfile.TemporaryDirectory() as work:
+                proc = subprocess.run([binary.resolve(strict=True), "inspect-go-sums"],
+                                      input=json.dumps(payload).encode(), cwd=work, env={},
+                                      check=True, capture_output=True, timeout=30)
+            expected = dict(schema=1, complete=both == total, **observed)
+            if proc.stderr or json.loads(proc.stdout) != expected:
+                raise ValueError("native Go checksum coverage drift")
         results[project] = observed
     return results
 
@@ -96,10 +107,11 @@ def replay(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
+    parser.add_argument("--binary", type=Path)
     args = parser.parse_args()
     try:
-        print(json.dumps(replay(args.root), sort_keys=True))
-    except (OSError, ValueError, TypeError, KeyError, RuntimeError):
+        print(json.dumps(replay(args.root, args.binary), sort_keys=True))
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError, subprocess.SubprocessError):
         sys.exit("Go checksum coverage verification failed")
 
 

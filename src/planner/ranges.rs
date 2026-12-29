@@ -15,7 +15,7 @@ impl<'a> Sections<'a> {
     /// Read only declarations already indexed during planning. Borrow the
     /// manifest key for labels without cloning it into every update.
     pub(super) fn dep_name<'s>(&'s self, dep: &'s Dependency) -> &'s str {
-        if dep.manager == "cargo" {
+        if matches!(dep.manager.as_str(), "cargo" | "terraform") {
             return self.typed.alias(dep).unwrap_or(&dep.name);
         }
         if matches!(dep.manager.as_str(), "npm" | "bun")
