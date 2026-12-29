@@ -32,3 +32,37 @@ cargo test --locked --lib loopback_metadata_auth_and_redirect_denial -- --ignore
 ```
 
 The test starts a temporary loopback server with a disposable certificate. It supplies a synthetic header, checks parsed releases and rejects a redirect. The test certificate is trusted only by the local test command.
+
+## One-shot supervisor lookup
+
+`isolation::lookup::run` consumes one request from a private reader. Send a fresh request for each package. The trusted supervisor supplies the independently authorized scope, endpoint and authentication mode. Never accept a complete request from a repository, package script or worker. Matching fields check consistency, not the identity of the submitting process. Bind the invocation to one job and enforce external destination policy at the supervisor boundary.
+
+Example public lookup input:
+
+```json
+{
+  "job": {
+    "repository": "owner/repo",
+    "workspace": "web",
+    "manager": "npm",
+    "datasource": "npm",
+    "package": "semver"
+  },
+  "grant": {
+    "scope": {
+      "repository": "owner/repo",
+      "workspace": "web",
+      "manager": "npm",
+      "datasource": "npm",
+      "package": "semver"
+    },
+    "endpoint": "https://registry.npmjs.org/semver",
+    "mode": "public",
+    "ttl_seconds": 20
+  }
+}
+```
+
+For the public mode, omit `bearer`. For a private read, set `grant.mode` to `bearer` and provide a top-level `bearer` string only through trusted, private stdin. Never pass it in arguments, environment variables, repository files or test logs. Use an unescaped ASCII bearer value of up to 4096 bytes. The reader owns a fixed zeroizing 64 KiB payload buffer. The upstream producer, OS pipes and curl have separate memory lifetimes. The TTL is 1 to 30 seconds from the start of the read. The caller must also enforce a timeout on its own pipe.
+
+A successful call returns only a planner release map, for example `{"npm:semver":["1.2.3"]}`. The caller must ensure endpoint completeness before combining the map with a snapshot. Authentication failures and rejected or incomplete requests must remain missing lookups. Never convert them into empty release lists.

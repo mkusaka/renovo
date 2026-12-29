@@ -15,13 +15,28 @@ struct Input {
     #[serde(default)]
     revision: Option<String>,
     #[serde(default)]
+    time: Option<planner::TimeContext>,
+    #[serde(default)]
     presets: BTreeMap<String, String>,
     releases: BTreeMap<String, Vec<String>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Reconciliation {
+    desired: Vec<renovo::Group>,
+    open: Vec<renovo::reconcile::PullRequest>,
+    complete: bool,
 }
 
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let command = args.first().and_then(|v| v.to_str());
+    if command == Some("lookup") && args.len() == 1 {
+        return output(
+            &isolation::lookup::run(io::stdin().lock()).map_err(|_| "metadata lookup failed")?,
+        );
+    }
     if command == Some("snapshot") {
         let paths = args[1..]
             .iter()
@@ -47,10 +62,14 @@ fn run() -> Result<(), String> {
     }
     if !matches!(
         (command, args.len()),
-        (Some("plan" | "extract"), 1) | (Some("patch"), 2) | (Some("branch"), 3)
+        (
+            Some("plan" | "extract" | "migrate" | "reconcile" | "verify-npm" | "lifecycle"),
+            1
+        ) | (Some("patch" | "releases"), 2)
+            | (Some("branch"), 3)
     ) {
         return Err(
-            "usage: renovo (plan | extract | patch GROUP | branch GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | extract | migrate | lookup | verify-npm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }
@@ -62,6 +81,42 @@ fn run() -> Result<(), String> {
         .map_err(|_| "snapshot read failed")?;
     if data.len() as u64 > MAX {
         return Err("snapshot exceeds 16 MiB".into());
+    }
+    match command {
+        Some("lifecycle") => {
+            return output(
+                &renovo::reconcile::lifecycle::evaluate(&data)
+                    .map_err(|_| "invalid lifecycle state")?,
+            );
+        }
+        Some("verify-npm") => {
+            return output(
+                &renovo::lockfile::validate_request(&data)
+                    .map_err(|_| "lock verification failed")?,
+            );
+        }
+        Some("migrate") => {
+            let config = std::str::from_utf8(&data).map_err(|_| "invalid configuration")?;
+            let migrated = planner::migrate::migrate(config).map_err(|_| "migration failed")?;
+            return std::io::Write::write_all(&mut io::stdout().lock(), migrated.as_bytes())
+                .map_err(|_| "output failed".into());
+        }
+        Some("releases") => {
+            let source = args[1].to_str().ok_or("invalid datasource")?;
+            return output(
+                &renovo::registry::releases(source, &data).map_err(|_| "invalid metadata")?,
+            );
+        }
+        Some("reconcile") => {
+            let state: Reconciliation =
+                serde_json::from_slice(&data).map_err(|_| "invalid state")?;
+            return output(&renovo::reconcile::reconcile(
+                &state.desired,
+                &state.open,
+                state.complete,
+            )?);
+        }
+        _ => {}
     }
     let input: Input = serde_json::from_slice(&data).map_err(|_| "invalid snapshot")?;
     drop(data);
@@ -82,9 +137,14 @@ fn run() -> Result<(), String> {
     if command == Some("extract") {
         return output(&deps);
     }
-    let (groups, warnings) =
-        planner::plan_layers(&[&input.config], &input.presets, &deps, &input.releases)
-            .map_err(|_| "invalid or unsupported config")?;
+    let (groups, warnings) = planner::plan_at(
+        &[&input.config],
+        &input.presets,
+        &deps,
+        &input.releases,
+        input.time.as_ref(),
+    )
+    .map_err(|_| "invalid or unsupported config")?;
     if args.len() > 1 {
         if !warnings.is_empty() {
             return Err("incomplete lookup".into());

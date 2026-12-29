@@ -7,8 +7,12 @@ const MIXED: &[u8] = include_bytes!("../fixtures/mixed.json");
 const CANARY: &str = "synthetic-private-marker";
 
 fn plan(input: &[u8]) -> std::io::Result<Output> {
+    invoke(&["plan"], input)
+}
+
+fn invoke(args: &[&str], input: &[u8]) -> std::io::Result<Output> {
     let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
-        .arg("plan")
+        .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -97,5 +101,31 @@ fn report_does_not_emit_manifest_contents() -> std::io::Result<()> {
     assert!(out.status.success());
     assert!(!String::from_utf8_lossy(&out.stdout).contains(CANARY));
     assert!(out.stderr.is_empty());
+    Ok(())
+}
+
+#[test]
+fn operator_commands_use_separate_inputs() -> Result<(), Box<dyn std::error::Error>> {
+    let migrated = invoke(&["migrate"], br#"{baseBranches:['main']}"#)?;
+    assert!(migrated.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&migrated.stdout)?,
+        json!({"baseBranchPatterns":["main"]})
+    );
+    let versions = invoke(&["releases", "npm"], br#"{"versions":{"1.2.0":{}}}"#)?;
+    assert_eq!(
+        serde_json::from_slice::<Value>(&versions.stdout)?,
+        json!(["1.2.0"])
+    );
+    let state = invoke(
+        &["reconcile"],
+        br#"{"desired":[],"open":[],"complete":true}"#,
+    )?;
+    assert_eq!(serde_json::from_slice::<Value>(&state.stdout)?, json!([]));
+    for command in [&["migrate"][..], &["reconcile"], &["releases", "npm"]] {
+        let err = invoke(command, CANARY.as_bytes())?;
+        assert!(!err.status.success());
+        assert!(!String::from_utf8_lossy(&err.stderr).contains(CANARY));
+    }
     Ok(())
 }

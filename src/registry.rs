@@ -62,6 +62,52 @@ pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
             .ok_or("missing release list")
     };
     match datasource {
+        "helm" => {
+            // Artifact Hub package details. Generic index.yaml documents can contain
+            // multiple charts and cannot be resolved without the requested identity.
+            for item in list("available_versions")? {
+                add(item
+                    .get("version")
+                    .and_then(Value::as_str)
+                    .ok_or("invalid chart version")?)?;
+            }
+        }
+        "bitbucket-tags" | "bitbucket-server-tags" => {
+            let key = if datasource == "bitbucket-tags" {
+                "name"
+            } else {
+                "displayId"
+            };
+            for row in list("values")? {
+                add(row
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .ok_or("invalid Bitbucket tag")?)?;
+            }
+        }
+        "dart" | "github-releases" | "gitea-releases" | "forgejo-releases" | "gitlab-releases" => {
+            let (versions, field, flag) = if datasource == "dart" {
+                (list("versions")?, "version", "retracted")
+            } else {
+                (
+                    data.as_array().ok_or("expected a release array")?,
+                    "tag_name",
+                    "draft",
+                )
+            };
+            for release in versions {
+                let version = release
+                    .get(field)
+                    .and_then(Value::as_str)
+                    .ok_or("missing version")?;
+                if let Some(hidden) = release.get(flag)
+                    && hidden.as_bool().ok_or("invalid release status")?
+                {
+                    continue;
+                }
+                add(version)?;
+            }
+        }
         "dotnet-version" => {
             for release in list("releases")? {
                 let sdks = release
@@ -150,6 +196,14 @@ pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
                 add(name)?;
             }
         }
+        "docker" if data.get("results").is_some() && data.get("tags").is_none() => {
+            for row in list("results")? {
+                add(row
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .ok_or("invalid Docker Hub tag")?)?;
+            }
+        }
         "docker" => {
             let tags = data.get("tags").ok_or("missing Docker tags")?;
             if !tags.is_null() {
@@ -158,8 +212,8 @@ pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
                 }
             }
         }
-        "github-tags" | "rubygems" | "crate" | "node-version" | "golang-version"
-        | "gradle-version" => {
+        "github-tags" | "gitlab-tags" | "gitea-tags" | "forgejo-tags" | "rubygems" | "crate"
+        | "node-version" | "golang-version" | "gradle-version" => {
             let (rows, field) = match datasource {
                 "crate" => (data.get("versions").ok_or("missing crate versions")?, "num"),
                 "rubygems" => (&data, "number"),
@@ -248,6 +302,41 @@ mod tests {
         }
         assert_eq!(releases("go", b"v1.0.0\nv1.0.0\n")?, ["v1.0.0"]);
         assert!(releases("go", b"v1.0.0\nbad").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn hosted_registry_page_shapes() -> Result<(), String> {
+        for source in ["github-tags", "gitlab-tags", "gitea-tags", "forgejo-tags"] {
+            assert_eq!(releases(source, br#"[{"name":"v1.2.3"}]"#)?, ["v1.2.3"]);
+            assert!(releases(source, br#"[{"error":"not found"}]"#).is_err());
+        }
+        for source in [
+            "github-releases",
+            "gitlab-releases",
+            "gitea-releases",
+            "forgejo-releases",
+        ] {
+            assert_eq!(
+                releases(
+                    source,
+                    br#"[{"tag_name":"v1.2.3"},{"tag_name":"v1.3.0","draft":true}]"#
+                )?,
+                ["v1.2.3"]
+            );
+        }
+        for (source, page) in [
+            ("bitbucket-tags", r#"{"values":[{"name":"1.2.3"}]}"#),
+            (
+                "bitbucket-server-tags",
+                r#"{"values":[{"displayId":"1.2.3"}]}"#,
+            ),
+            ("helm", r#"{"available_versions":[{"version":"1.2.3"}]}"#),
+            ("docker", r#"{"results":[{"name":"1.2.3"}]}"#),
+        ] {
+            assert_eq!(releases(source, page.as_bytes())?, ["1.2.3"]);
+            assert!(releases(source, b"{}").is_err());
+        }
         Ok(())
     }
 

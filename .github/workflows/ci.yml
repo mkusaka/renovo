@@ -1,5 +1,8 @@
 name: CI
 on: [push, pull_request, workflow_dispatch]
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -24,6 +27,7 @@ jobs:
       - run: cargo build --release --locked
       - run: python3 -B -m unittest discover -s scripts
       - run: target/release/renovo plan < fixtures/mixed.json
+      - run: target/release/renovo plan < fixtures/provider-matrix.json > /dev/null
       - run: cargo check --manifest-path fuzz/Cargo.toml --locked --bin manifest
       - run: cargo test --locked --lib loopback_metadata_auth_and_redirect_denial -- --ignored
       - name: Verify rootless sandbox with an offline image
@@ -36,3 +40,9 @@ jobs:
           id=$(podman image inspect localhost/renovo-probe --format '{{.Id}}')
           export RENOVO_TEST_IMAGE="sha256:${id#sha256:}"
           cargo test --locked --test oci -- --ignored
+      - name: Generate a lockfile in a fresh offline npm worker
+        run: |
+          image=docker.io/library/node@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+          id=$(podman pull --quiet "$image")
+          export RENOVO_NPM_IMAGE="sha256:${id#sha256:}"
+          cargo test --locked --test artifact -- --ignored

@@ -1,0 +1,123 @@
+{
+  "config": "{groupName:'matrix'}",
+  "files": {
+    "package.json": "{\"packageManager\":\"pnpm@1.2.3\"}\n",
+    "Gemfile": "gem 'rack', '~> 1.2.3'\n",
+    "Dockerfile": "FROM org/base:1.2.3\n",
+    "Cargo.toml": "[dependencies]\nwidget = \"1.2.3\"\n",
+    ".github/workflows/ci.yml": "jobs:\n  test:\n    steps:\n      - uses: org/tool@v1.2.3\n",
+    "composer.json": "{\"require\":{\"org/widget\":\"^1.2.3\"}}\n",
+    "go.mod": "require example.org/widget v1.2.3\n",
+    "requirements.txt": "foo==1.2.3\n",
+    "Pipfile": "[packages]\nabc='==1.2.3'\n",
+    "python/pyproject.toml": "[project]\ndependencies=['bar==1.2.3']\n",
+    "poetry/pyproject.toml": "[tool.poetry.dependencies]\nwidget='^1.2.3'\n",
+    "gradle/libs.versions.toml": "[libraries]\nwidget='org.example:widget:1.2.3'\n",
+    "Directory.Packages.props": "<Project><ItemGroup><PackageVersion Include=\"Foo\" Version=\"1.2.3\"/></ItemGroup></Project>\n",
+    "pom.xml": "<project><dependencies><dependency><groupId>org.example</groupId><artifactId>bar</artifactId><version>1.2.3</version></dependency></dependencies></project>\n",
+    "example.tf": "module \"example\" {\n  source = \"example/vpc/aws\"\n  version = \"1.2.3\"\n}\n",
+    "Chart.yaml": "dependencies:\n- name: sample\n  version: 1.2.3\n",
+    "compose.yml": "services:\n  app:\n    image: org/app:1.2.3\n",
+    ".nvmrc": "v1.2.3\n",
+    ".node-version": "1.2.3\n",
+    ".python-version": "1.2.3\n",
+    ".ruby-version": "1.2.3\n",
+    ".go-version": "1.2.3\n",
+    ".tool-versions": "rust 1.2.3\n",
+    "rust-toolchain.toml": "[toolchain]\nchannel='1.2.3'\n",
+    "global.json": "{\"sdk\":{\"version\":\"1.2.3\"}}\n",
+    ".config/dotnet-tools.json": "{\"tools\":{\"widget\":{\"version\":\"1.2.3\"}}}\n",
+    "gradle/wrapper/gradle-wrapper.properties": "distributionUrl=https://services.gradle.org/distributions/gradle-1.2.3-bin.zip\n",
+    "pubspec.yaml": "dependencies:\n  foo: 1.2.3\n",
+    ".pre-commit-config.yaml": "repos:\n- repo: https://github.com/org/hook\n  rev: v1.2.3\n",
+    ".gitlab-ci.yml": "test:\n  image: org/app:1.2.3\n",
+    ".circleci/config.yml": "jobs:\n  build:\n    docker:\n      - image: org/app:1.2.3\n",
+    "deploy.yml": "kind: Pod\nspec:\n  containers:\n  - image: org/app:1.2.3\n",
+    ".drone.yml": "steps:\n- name: build\n  image: org/app:1.2.3\n",
+    ".woodpecker.yml": "steps:\n  build:\n    image: org/app:1.2.3\n",
+    "kustomization.yaml": "images:\n- name: org/app\n  newTag: '1.2.3'\n"
+  },
+  "releases": {
+    "npm:pnpm": [
+      "1.4.5"
+    ],
+    "rubygems:rack": [
+      "1.4.5"
+    ],
+    "docker:org/base": [
+      "1.4.5"
+    ],
+    "crate:widget": [
+      "1.4.5"
+    ],
+    "github-tags:org/tool": [
+      "1.4.5"
+    ],
+    "packagist:org/widget": [
+      "1.4.5"
+    ],
+    "go:example.org/widget": [
+      "1.4.5"
+    ],
+    "pypi:foo": [
+      "1.4.5"
+    ],
+    "pypi:abc": [
+      "1.4.5"
+    ],
+    "pypi:bar": [
+      "1.4.5"
+    ],
+    "pypi:widget": [
+      "1.4.5"
+    ],
+    "maven:org.example:widget": [
+      "1.4.5"
+    ],
+    "nuget:Foo": [
+      "1.4.5"
+    ],
+    "maven:org.example:bar": [
+      "1.4.5"
+    ],
+    "terraform-module:example/vpc/aws": [
+      "1.4.5"
+    ],
+    "helm:sample": [
+      "1.4.5"
+    ],
+    "docker:org/app": [
+      "1.4.5"
+    ],
+    "node-version:node": [
+      "1.4.5"
+    ],
+    "python-version:python": [
+      "1.4.5"
+    ],
+    "ruby-version:ruby": [
+      "1.4.5"
+    ],
+    "golang-version:go": [
+      "1.4.5"
+    ],
+    "rust:rust": [
+      "1.4.5"
+    ],
+    "dotnet-version:dotnet-sdk": [
+      "1.4.5"
+    ],
+    "nuget:widget": [
+      "1.4.5"
+    ],
+    "gradle-version:gradle": [
+      "1.4.5"
+    ],
+    "dart:foo": [
+      "1.4.5"
+    ],
+    "github-tags:org/hook": [
+      "1.4.5"
+    ]
+  }
+}

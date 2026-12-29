@@ -29,7 +29,8 @@ release lookup, so ignored inputs do not create spurious missing-release warning
   package and dependency name.
 - `matchCurrentValue` tests the raw constraint. `matchCurrentVersion` tests
   its parsed version. `allowedVersions` applies to candidate versions.
-  Version filters accept Rust semver requirements or regular expressions.
+  Version filters accept Rust semver requirements, exact full versions,
+  unions with `||`, inclusive full-version hyphen ranges and regular expressions.
 - Root and rule controls include `enabled`, `groupName`, `minimumGroupSize`,
   `separateMajorMinor`, `separateMinorPatch`, `allowedVersions`, and
   `ignoreUnstable`, `separateMultipleMajor` and `separateMultipleMinor`.
@@ -80,3 +81,45 @@ round trip with the original prefix. Overlaps, ambiguous edits, recursive and
 combination strategies, JSONata, registry URL overrides, and digest replacement
 are unsupported. Bounds per configuration are 32 managers and 64 expressions,
 with up to 4,096 matches per file.
+
+## Explicit migration
+
+`planner::migrate::migrate` converts a JSON5 configuration to JSON in memory.
+It accepts the configuration itself, not a planning snapshot. Review its output
+before saving. Output includes supplied fields unchanged where no transformation
+applies and may therefore contain sensitive configuration. Do not put it in logs,
+public artifacts, or test fixtures. JSON5 comments and formatting are discarded.
+
+The migration handles legacy `packages`, package name and regex selectors with
+exclusions, `regexManagers`, custom manager `fileMatch`, selected manager and
+datasource aliases, `baseBranches`, release separation flags, and integer
+`stabilityDays`. Mixed old and new spellings of the same option are rejected.
+A second migration produces the same JSON. No presets are fetched or expanded.
+A successful conversion does not imply support for all resulting options in the
+offline planner. In particular, release-age checks require timestamped inputs.
+
+## Offline clock policy
+
+Use `planner::plan_at` with a `TimeContext` from a trusted scheduler or a frozen
+test capture. Timestamps are nonnegative Unix seconds. Never derive the clock or
+publication dates from repository configuration. An example context is:
+
+```json
+{"now":90000,"published":{"npm:foo":{"1.1.0":0,"1.2.0":3600}}}
+```
+
+The `published` keys match the release map and the raw release label exactly.
+`minimumReleaseAge` accepts an integer and a unit from seconds through weeks.
+The threshold is inclusive. Eligible releases without timestamps withhold the
+affected group and produce a warning. Younger releases are filtered before
+selecting the highest remaining version. Neither the host clock nor the network
+is consulted.
+
+`schedule` accepts one numeric five-field UTC cron string or an array (OR).
+The minute must be `*`. Use lists, inclusive ranges, and steps on ranges or
+wildcards. Day-of-month and day-of-week are both required if constrained.
+Sunday is 0 or 7. An empty list removes the schedule constraint. Only `UTC`
+and `Etc/UTC` are accepted. Natural-language schedules and local time zones are
+not supported. Later matching rules may override the schedule and age threshold.
+A missing clock when time gates are active returns an error. An empty plan
+outside the window must not be interpreted as permission to close active PRs.

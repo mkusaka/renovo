@@ -2,12 +2,17 @@
 //! No I/O, credentials, or ambient clock. A missing lookup is distinct from an empty one.
 use crate::{Dependency, Group, Update};
 mod config;
+mod document;
 mod matching;
+pub mod migrate;
+mod time;
 pub(crate) use matching::Patterns;
 use matching::{Constraint, Current};
 use semver::Version;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
+pub use time::TimeContext;
+use time::{Age, Clock, Schedule};
 
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
@@ -15,6 +20,7 @@ struct Config {
     #[serde(rename = "$schema")]
     _schema: Option<String>,
     custom_managers: crate::custom::CustomManagers,
+    timezone: Option<String>,
     ignore_deps: Vec<String>,
     ignore_paths: Option<Patterns>,
     include_paths: Option<Patterns>,
@@ -32,6 +38,8 @@ struct Config {
     separate_minor_patch: Option<bool>,
     allowed_versions: Option<Constraint>,
     ignore_unstable: Option<bool>,
+    schedule: Option<Schedule>,
+    minimum_release_age: Option<Age>,
 }
 
 #[derive(Default, Deserialize)]
@@ -63,11 +71,15 @@ struct Rule {
     separate_minor_patch: Option<bool>,
     allowed_versions: Option<Constraint>,
     ignore_unstable: Option<bool>,
+    schedule: Option<Schedule>,
+    minimum_release_age: Option<Age>,
 }
 
 struct Policy<'a> {
     enabled: bool,
     ignore_unstable: bool,
+    schedule: Option<&'a Schedule>,
+    age: Age,
     group: Option<&'a str>,
     minimum: usize,
     major: bool,
@@ -87,6 +99,8 @@ impl Config {
         let mut p = Policy {
             enabled: options.enabled.unwrap_or(true),
             ignore_unstable: self.ignore_unstable.unwrap_or(true),
+            schedule: self.schedule.as_ref(),
+            age: self.minimum_release_age.unwrap_or_default(),
             group: options.group_name.as_deref().or(self.group_name.as_deref()),
             minimum: self.minimum_group_size.unwrap_or(1),
             major: self.separate_major_minor.unwrap_or(true),
@@ -112,6 +126,8 @@ impl Config {
                 && rule.match_update_types.matches(kind)
             {
                 p.enabled = rule.enabled.unwrap_or(p.enabled);
+                p.schedule = rule.schedule.as_ref().or(p.schedule);
+                p.age = rule.minimum_release_age.unwrap_or(p.age);
                 p.ignore_unstable = rule.ignore_unstable.unwrap_or(p.ignore_unstable);
                 p.group = rule.group_name.as_deref().or(p.group);
                 p.minimum = rule.minimum_group_size.unwrap_or(p.minimum);
@@ -219,7 +235,23 @@ pub fn plan_layers(
     deps: &[Dependency],
     releases: &BTreeMap<String, Vec<String>>,
 ) -> Result<(Vec<Group>, Vec<String>), String> {
+    plan_at(layers, presets, deps, releases, None)
+}
+
+/// Run with a trusted clock and publication metadata. Missing release timestamps
+/// withhold affected groups when an age requirement is active.
+pub fn plan_at(
+    layers: &[&str],
+    presets: &BTreeMap<String, String>,
+    deps: &[Dependency],
+    releases: &BTreeMap<String, Vec<String>>,
+    time: Option<&TimeContext>,
+) -> Result<(Vec<Group>, Vec<String>), String> {
     let cfg = config::read(layers, presets)?;
+    if !matches!(cfg.timezone.as_deref(), None | Some("UTC" | "Etc/UTC")) {
+        return Err("unsupported timezone".into());
+    }
+    let clock = time.map(|t| Clock::utc(t.now));
     if cfg.enabled == Some(false) {
         return Ok((Vec::new(), Vec::new()));
     }
@@ -248,7 +280,17 @@ pub fn plan_layers(
         }
         let (prefix, raw) = split_version(&dep.current);
         let current = Version::parse(raw);
-        let policies = KINDS.map(|kind| cfg.policy(dep, kind, current.as_ref().ok()));
+        let mut policies = KINDS.map(|kind| cfg.policy(dep, kind, current.as_ref().ok()));
+        for policy in &mut policies {
+            if policy.enabled
+                && let Some(schedule) = policy.schedule
+            {
+                policy.enabled = schedule.permits(clock)?;
+            }
+            if policy.enabled && policy.age.0 > 0 && time.is_none() {
+                return Err("minimumReleaseAge requires a trusted time context".into());
+            }
+        }
         if !policies.iter().any(|p| p.enabled) {
             continue;
         }
@@ -296,6 +338,18 @@ pub fn plan_layers(
                             != (current.major, current.minor, current.patch)))
             {
                 continue;
+            }
+            if policy.age.0 > 0 {
+                let ctx = time.ok_or("missing time context")?;
+                let Some(published) = ctx.published.get(&lookup).and_then(|all| all.get(raw))
+                else {
+                    warnings.insert(format!("{lookup}: missing release timestamp"));
+                    blocked.insert(keys[index].clone());
+                    continue;
+                };
+                if ctx.now.saturating_sub(*published) < policy.age.0 {
+                    continue;
+                }
             }
             let key = (keys[index].as_str(), policy.series(KINDS[index], &next));
             if best.get(&key).is_none_or(|(v, _)| next > *v) {

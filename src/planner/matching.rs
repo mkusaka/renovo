@@ -24,14 +24,14 @@ fn regex(pattern: &str) -> Result<Option<Regex>, String> {
 }
 
 pub(super) enum Constraint {
-    Range(VersionReq),
+    Ranges(Vec<VersionReq>),
     Pattern(Regex, bool),
 }
 
 impl Constraint {
     pub fn matches(&self, version: &Version) -> bool {
         match self {
-            Self::Range(req) => req.matches(version),
+            Self::Ranges(reqs) => reqs.iter().any(|req| req.matches(version)),
             Self::Pattern(re, invert) => re.is_match(&version.to_string()) != *invert,
         }
     }
@@ -44,9 +44,33 @@ impl<'de> Deserialize<'de> for Constraint {
         if let Some(re) = regex(pat).map_err(D::Error::custom)? {
             return Ok(Self::Pattern(re, pat != text));
         }
-        VersionReq::parse(&text)
-            .map(Self::Range)
-            .map_err(D::Error::custom)
+        let ranges = text
+            .split("||")
+            .map(|range| {
+                let raw = range.trim();
+                let normalized = if Version::parse(raw).is_ok() {
+                    // Bare full versions are exact, whereas VersionReq defaults to caret.
+                    format!("={raw}")
+                } else if let Some((start, end)) = raw.split_once(" - ") {
+                    if Version::parse(start).is_err() || Version::parse(end).is_err() {
+                        return Err(D::Error::custom("invalid inclusive version range"));
+                    }
+                    format!(">={start}, <={end}")
+                } else if !raw.contains(',')
+                    && raw.split_whitespace().count() > 1
+                    && raw.split_whitespace().all(|part| {
+                        part.starts_with(['<', '>', '='])
+                            && part.chars().any(|c| c.is_ascii_digit())
+                    })
+                {
+                    raw.split_whitespace().collect::<Vec<_>>().join(", ")
+                } else {
+                    raw.to_owned()
+                };
+                VersionReq::parse(&normalized).map_err(D::Error::custom)
+            })
+            .collect::<Result<Vec<_>, D::Error>>()?;
+        Ok(Self::Ranges(ranges))
     }
 }
 

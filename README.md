@@ -1,6 +1,6 @@
 # Renovo
 
-Renovo is an experimental Rust dependency update planner. It accepts an offline snapshot, groups updates across package managers, partitions work by manager and manifest directory, and checks proposed edits in memory. It does not install packages, write files, access private registries or open pull requests.
+Renovo is an experimental Rust dependency update planner. It accepts an offline snapshot, groups updates across package managers, partitions work by manager and manifest directory, and checks proposed edits in memory. The plan command is read-only. The explicit branch command can write a local Git ref. Remote publication is not enabled.
 
 ## Try it
 
@@ -18,6 +18,8 @@ python3 -B -m unittest discover -s scripts
 
 The example places npm and Bundler updates in one weekly group with separate jobs. The input is a JSON object of up to 16 MiB. Supply repository-relative file names mapped to text in `files`, a JSON5 configuration string in `config`, and version arrays keyed by datasource and package in `releases`. The output includes job proposals and diagnostics. Treat package names and paths as private. Use synthetic inputs for public reports.
 
+Use `renovo snapshot PATH...` to export selected committed blobs from a trusted repository. Supply the release map to the snapshot before planning. Use `renovo extract` for dependency discovery or `renovo patch GROUP` to emit the complete replacement manifests for one group. The output contains private file contents. Keep it out of CI logs. After reviewing the inputs, `renovo branch GROUP BASE_SHA` creates a local manifest-only branch with an isolated Git index. All three commands read the snapshot on stdin. See [Git publication](docs/architecture.md#local-git-publication).
+
 Only a subset of Renovate rules and simple version literals are implemented. Constraints use Rust SemVer semantics. Incomplete scans cannot authorize publication or pruning. Do not run this preview with production secrets.
 
 ## Engineering notes
@@ -32,3 +34,15 @@ Only a subset of Renovate rules and simple version literals are implemented. Con
 - [Benchmark method and smoke results](docs/benchmark.md)
 - [Budget verification](verification/README.md)
 - [Manifest fuzzing](fuzz/README.md)
+- [Implementation log](docs/implementation-log.md)
+- [Planner semantics](docs/planner.md)
+
+## Operator commands
+
+Each invocation reads one input from stdin. Keep private metadata, configuration and credentials out of logs.
+
+- `migrate` converts selected legacy JSON5 settings to JSON. Review changes before committing. Comments are discarded.
+- `releases DATASOURCE` parses a single registry response. Merge all pages before planning.
+- `lookup` performs a single scoped metadata read. Only the trusted supervisor may assemble this private input. Never use a checked-in grant.
+- `verify-npm` checks [direct leaf upgrades](docs/lockfile.md) against independently obtained metadata.
+- `reconcile` accepts desired groups, open PR snapshots and a completeness flag as JSON fields `desired`, `open` and `complete`. It emits decisions without changing remote state.

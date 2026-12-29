@@ -65,6 +65,35 @@ fn json_sections(
                 let value = tokens.peek().ok_or("missing value")?;
                 if depth == 1 {
                     dependencies = allowed.contains(&key.as_str());
+                    if key == "packageManager" && provider.0 == "npm" {
+                        if !sections.insert(key) {
+                            return Err("duplicate packageManager".into());
+                        }
+                        if let Some(pin) = value
+                            .as_str()
+                            .strip_prefix('"')
+                            .and_then(|v| v.strip_suffix('"'))
+                            && let Some((name, version)) = pin.split_once('@')
+                            && matches!(name, "npm" | "yarn" | "pnpm" | "bun")
+                            && !version.contains('+')
+                            && Version::parse(version).is_ok()
+                        {
+                            let end = value.end() - 1;
+                            let package = if name == "yarn" && !version.starts_with("1.") {
+                                "@yarnpkg/cli-dist"
+                            } else {
+                                name
+                            };
+                            hits.push(hit(
+                                file,
+                                content,
+                                provider,
+                                package,
+                                end - version.len()..end,
+                            ));
+                        }
+                        continue;
+                    }
                     if dependencies {
                         if !sections.insert(key) || value.as_str() != "{" {
                             return Err("duplicate or invalid dependency section".into());
@@ -220,6 +249,24 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         Some("dotnet-tools.json") => return dotnet::parse(file, content, false),
         Some("global.json") => return dotnet::parse(file, content, true),
         Some("gradle-wrapper.properties") => return wrapper::gradle(file, content),
+        Some("pubspec.yaml") => return Ok(text::pubspec(file, content)),
+        Some(".pre-commit-config.yaml" | ".pre-commit-config.yml") => {
+            return Ok(text::precommit(file, content));
+        }
+        Some("build.gradle" | "build.gradle.kts") => return Ok(text::gradle(file, content)),
+        Some(".gitlab-ci.yml" | ".gitlab-ci.yaml") => {
+            return Ok(text::images(file, content, "gitlabci"));
+        }
+        Some("config.yml" | "config.yaml") if file.starts_with(".circleci/") => {
+            return Ok(text::images(file, content, "circleci"));
+        }
+        Some("kustomization.yaml" | "kustomization.yml" | "Kustomization") => {
+            return text::kustomize(file, content);
+        }
+        Some(".drone.yml" | ".drone.yaml") => return Ok(text::images(file, content, "droneci")),
+        Some(".woodpecker.yml" | ".woodpecker.yaml") => {
+            return Ok(text::images(file, content, "woodpecker"));
+        }
         Some("pom.xml") => return xml::parse(file, content, true),
         Some(name)
             if matches!(
@@ -290,6 +337,9 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         {
             return Ok(text::requirements(file, content));
         }
+        Some(name) if name.ends_with(".yaml") || name.ends_with(".yml") => {
+            return Ok(text::images(file, content, "kubernetes"));
+        }
         Some("Gemfile") => (("bundler", "rubygems"), &*GEM),
         Some("Dockerfile" | "Containerfile") => (("dockerfile", "docker"), &*IMAGE),
         _ => return Ok(Vec::new()),
@@ -338,9 +388,7 @@ pub fn edit(content: &str, update: &Update) -> Result<String, String> {
     {
         return Err("Go major change requires an import migration".into());
     }
-    if matches!(dep.manager.as_str(), "dockerfile" | "docker-compose")
-        && (next.contains('+') || next.len() + prefix.len() > 128)
-    {
+    if dep.datasource == "docker" && (next.contains('+') || next.len() + prefix.len() > 128) {
         return Err("invalid image tag".into());
     }
     let mut output = content.to_owned();

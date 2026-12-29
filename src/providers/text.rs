@@ -323,3 +323,403 @@ pub(super) fn compose(file: &str, content: &str) -> Vec<Hit> {
     }
     hits
 }
+
+/// Strip a matching YAML quote pair. Escapes are not decoded. Only literal
+/// versions and package identifiers will pass the caller's syntax checks.
+fn scalar(raw: &str) -> Option<(&str, usize)> {
+    if raw.starts_with(['"', '\'']) {
+        if raw.len() < 2 || raw.as_bytes().first() != raw.as_bytes().last() {
+            return None;
+        }
+        Some((&raw[1..raw.len() - 1], 1))
+    } else {
+        Some((raw, 0))
+    }
+}
+
+pub(super) fn pubspec(file: &str, content: &str) -> Vec<Hit> {
+    let mut hits = Vec::new();
+    let mut active = false;
+    let mut indent = None;
+    let mut offset = 0;
+    for line in content.split_inclusive('\n') {
+        let raw = line
+            .split_once('#')
+            .map_or(line, |(code, _)| code)
+            .trim_end();
+        let end = offset + raw.len();
+        offset += line.len();
+        if raw.is_empty() {
+            continue;
+        }
+        let code = raw.trim_start();
+        let depth = raw.len() - code.len();
+        if depth == 0 {
+            active = matches!(
+                code,
+                "dependencies:" | "dev_dependencies:" | "dependency_overrides:"
+            );
+            indent = None;
+            continue;
+        }
+        if !active || *indent.get_or_insert(depth) != depth {
+            continue;
+        }
+        if let Some((name, v)) = code.split_once(':')
+            && !name.is_empty()
+            && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            && let Some((v, offset)) = scalar(v.trim_start())
+            && Version::parse(v.strip_prefix('^').unwrap_or(v)).is_ok()
+        {
+            let end = end - offset;
+            hits.push(hit(
+                file,
+                content,
+                ("pub", "dart"),
+                name,
+                end - v.len()..end,
+            ));
+        }
+    }
+    hits
+}
+
+pub(super) fn precommit(file: &str, content: &str) -> Vec<Hit> {
+    let mut hits = Vec::new();
+    let mut active = false;
+    let mut repo = None;
+    let mut level = None;
+    let mut offset = 0;
+    for line in content.split_inclusive('\n') {
+        let raw = line
+            .split_once('#')
+            .map_or(line, |(code, _)| code)
+            .trim_end();
+        let end = offset + raw.len();
+        offset += line.len();
+        let text = raw.trim_start();
+        if text.is_empty() {
+            continue;
+        }
+        let depth = raw.len() - text.len();
+        if depth == 0 && !text.starts_with("- ") {
+            active = text == "repos:";
+            repo = None;
+            level = None;
+            continue;
+        }
+        if !active {
+            continue;
+        }
+        if text.starts_with("- ") && *level.get_or_insert(depth) == depth {
+            repo = text
+                .strip_prefix("- repo:")
+                .and_then(|s| scalar(s.trim()))
+                .and_then(|(s, _)| s.strip_prefix("https://github.com/"))
+                .map(|s| s.strip_suffix(".git").unwrap_or(s))
+                .filter(|s| {
+                    s.split('/').count() == 2
+                        && s.split('/').all(|part| {
+                            !part.is_empty()
+                                && part
+                                    .bytes()
+                                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+                        })
+                });
+        }
+        if level.is_some_and(|n| n + 2 == depth)
+            && let Some(raw_version) = text.strip_prefix("rev:")
+            && let Some(name) = repo.take()
+            && let Some((version, trim)) = scalar(raw_version.trim_start())
+            && Version::parse(version.strip_prefix('v').unwrap_or(version)).is_ok()
+        {
+            let end = end - trim;
+            hits.push(hit(
+                file,
+                content,
+                ("pre-commit", "github-tags"),
+                name,
+                end - version.len()..end,
+            ));
+        }
+    }
+    hits
+}
+
+/// Match direct image values only at recognized manifest locations. Exclude
+/// script bodies, environment mappings, tag interpolation and digest aliases.
+pub(super) fn images(file: &str, content: &str, manager: &str) -> Vec<Hit> {
+    let mut hits = Vec::new();
+    let mut stack = Vec::<(usize, &str)>::new();
+    let mut offset = 0;
+    let mut workload = false;
+    for line in content.split_inclusive('\n') {
+        let raw = line
+            .split_once('#')
+            .map_or(line, |(code, _)| code)
+            .trim_end();
+        let text = raw.trim_start();
+        let indent = raw.len() - text.len();
+        let end = offset + raw.len();
+        offset += line.len();
+        if text.is_empty() {
+            continue;
+        }
+        if indent == 0 && text == "---" {
+            stack.clear();
+            workload = false;
+            continue;
+        }
+        if indent == 0
+            && let Some(kind) = text.strip_prefix("kind:")
+        {
+            workload = matches!(
+                kind.trim(),
+                "Pod"
+                    | "Deployment"
+                    | "DaemonSet"
+                    | "StatefulSet"
+                    | "Job"
+                    | "CronJob"
+                    | "ReplicaSet"
+                    | "ReplicationController"
+            );
+        }
+        let list = text.starts_with("- ");
+        while stack.last().is_some_and(|&(depth, key)| {
+            depth > indent
+                || depth == indent
+                    && !(list
+                        && matches!(
+                            key,
+                            "containers"
+                                | "initContainers"
+                                | "ephemeralContainers"
+                                | "docker"
+                                | "steps"
+                                | "services"
+                        ))
+        }) {
+            stack.pop();
+        }
+        let field = text.strip_prefix("- ").unwrap_or(text);
+        let (key, value) = field.split_once(':').unwrap_or((field, ""));
+        let allowed = match manager {
+            "gitlabci"
+                if !matches!(
+                    stack.first(),
+                    Some((
+                        0,
+                        "variables"
+                            | "workflow"
+                            | "include"
+                            | "stages"
+                            | "script"
+                            | "before_script"
+                            | "after_script"
+                    ))
+                ) =>
+            {
+                key == "image" && (stack.is_empty() || matches!(stack.as_slice(), [(0, _)]))
+                    || key == "name"
+                        && matches!(stack.as_slice(), [(0, "image")] | [(0, _), (_, "image")])
+            }
+            "droneci" | "woodpecker" => {
+                key == "image"
+                    && matches!(
+                        stack.as_slice(),
+                        [(0, "steps" | "services" | "pipeline"), (_, _)]
+                    )
+            }
+            "circleci" => {
+                key == "image"
+                    && matches!(
+                        stack.as_slice(),
+                        [(0, "jobs" | "executors"), (_, _), (_, "docker")]
+                    )
+            }
+            "kubernetes" if workload && key == "image" => {
+                let parent = if stack.last().is_some_and(|(_, key)| *key == "-") {
+                    &stack[..stack.len() - 1]
+                } else {
+                    &stack
+                };
+                matches!(
+                    parent,
+                    [
+                        (0, "spec"),
+                        (_, "containers" | "initContainers" | "ephemeralContainers")
+                    ] | [
+                        (0, "spec"),
+                        (_, "template"),
+                        (_, "spec"),
+                        (_, "containers" | "initContainers")
+                    ] | [
+                        (0, "spec"),
+                        (_, "jobTemplate"),
+                        (_, "spec"),
+                        (_, "template"),
+                        (_, "spec"),
+                        (_, "containers" | "initContainers")
+                    ]
+                )
+            }
+            _ => false,
+        };
+        if allowed
+            && let Some((image, trim)) = scalar(value.trim_start())
+            && let Some(caps) = COMPOSE_IMAGE.captures(image)
+            && Version::parse(caps[2].strip_prefix('v').unwrap_or(&caps[2])).is_ok()
+        {
+            let end = end - trim;
+            hits.push(hit(
+                file,
+                content,
+                (manager, "docker"),
+                &caps[1],
+                end - caps[2].len()..end,
+            ));
+        }
+        stack.push((indent, if list { "-" } else { key }));
+    }
+    hits
+}
+
+static GRADLE_DEP: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+    r#"^(?:api|implementation|compileOnly|runtimeOnly|annotationProcessor|testImplementation|testRuntimeOnly|testCompileOnly|classpath|kapt|ksp)\s*(?:\(\s*)?["']([a-zA-Z0-9._-]+:[a-zA-Z0-9._-]+):([0-9][a-zA-Z0-9.+-]*)["']\s*\)?\s*;?\s*(?://.*)?$"#
+).expect("Gradle dependency literal")
+});
+
+pub(super) fn gradle(file: &str, content: &str) -> Vec<Hit> {
+    let mut hits = Vec::new();
+    let mut scope = None;
+    let mut offset = 0;
+    let mut comment = false;
+    for line in content.split_inclusive('\n') {
+        let start = offset;
+        offset += line.len();
+        let code = line.trim();
+        if comment || code.starts_with("/*") {
+            comment = !code.contains("*/");
+            continue;
+        }
+        if code.starts_with("//") {
+            continue;
+        }
+        let indent = line.len() - line.trim_start().len();
+        if matches!(code, "dependencies {" | "dependencies{") {
+            scope = Some(indent);
+            continue;
+        }
+        if scope.is_some_and(|d| indent <= d) && code.starts_with('}') {
+            scope = None;
+            continue;
+        }
+        if scope.is_none() {
+            continue;
+        }
+        if let Some(caps) = GRADLE_DEP.captures(code)
+            && let Some(version) = caps.get(2)
+            && Version::parse(version.as_str()).is_ok()
+        {
+            let base = start + indent;
+            hits.push(hit(
+                file,
+                content,
+                ("gradle", "maven"),
+                &caps[1],
+                base + version.start()..base + version.end(),
+            ));
+        }
+    }
+    hits
+}
+
+#[derive(Default)]
+struct ImagePin<'a> {
+    name: Option<&'a str>,
+    replacement: Option<&'a str>,
+    tag: Option<Range<usize>>,
+    digest: bool,
+}
+
+impl ImagePin<'_> {
+    fn finish(self, file: &str, content: &str) -> Option<Hit> {
+        let original = self.name?;
+        let name = self.replacement.unwrap_or(original);
+        let span = self.tag?;
+        if self.digest
+            || !name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._/-:".contains(&b))
+            || name.is_empty()
+        {
+            return None;
+        }
+        let tag = &content[span.clone()];
+        Version::parse(tag.strip_prefix('v').unwrap_or(tag)).ok()?;
+        Some(hit(file, content, ("kustomize", "docker"), name, span))
+    }
+}
+
+pub(super) fn kustomize(file: &str, content: &str) -> Result<Vec<Hit>, String> {
+    let mut hits = Vec::new();
+    let mut active = false;
+    let mut level = None;
+    let mut item = ImagePin::default();
+    let mut offset = 0;
+    for line in content.split_inclusive('\n') {
+        let raw = line
+            .split_once('#')
+            .map_or(line, |(code, _)| code)
+            .trim_end();
+        let mut text = raw.trim_start();
+        let indent = raw.len() - text.len();
+        let end = offset + raw.len();
+        offset += line.len();
+        if text.is_empty() {
+            continue;
+        }
+        if indent == 0 && !text.starts_with("- ") {
+            hits.extend(std::mem::take(&mut item).finish(file, content));
+            active = text == "images:";
+            level = None;
+            continue;
+        }
+        if !active {
+            continue;
+        }
+        if let Some(field) = text.strip_prefix("- ") {
+            if *level.get_or_insert(indent) != indent {
+                continue;
+            }
+            hits.extend(std::mem::take(&mut item).finish(file, content));
+            text = field.trim_start();
+        } else if !level.is_some_and(|d| d + 2 == indent) {
+            continue;
+        }
+        let Some((key, raw_value)) = text.split_once(':') else {
+            continue;
+        };
+        let Some((value, trim)) = scalar(raw_value.trim_start()) else {
+            return Err("invalid image scalar".into());
+        };
+        let end = end - trim;
+        let duplicate = match key {
+            "name" => item.name.replace(value).is_some(),
+            "newName" => item.replacement.replace(value).is_some(),
+            "newTag" => item.tag.replace(end - value.len()..end).is_some(),
+            "digest" => {
+                item.digest = true;
+                false
+            }
+            _ => false,
+        };
+        if duplicate {
+            return Err("duplicate image field".into());
+        }
+    }
+    hits.extend(item.finish(file, content));
+    Ok(hits)
+}

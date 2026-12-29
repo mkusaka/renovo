@@ -186,3 +186,26 @@ fn bounds_recursive_parsing_without_counting_delimiters_in_literals() {
     assert!(plan(&invalid, &[], &BTreeMap::new()).is_err());
     assert!(plan(&valid, &[], &BTreeMap::new()).is_ok());
 }
+
+#[test]
+fn exact_versions_unions_and_inclusive_ranges() -> Result<(), String> {
+    let (deps, releases) = input();
+    for (range, expected) in [
+        ("1.0.1", vec!["^1.0.1"]),
+        (">=1.0.1 <1.1.0", vec!["^1.0.1"]),
+        ("1.0.0 - 1.1.0", vec!["^1.1.0"]),
+        ("1.0.1 || 2.0.0", vec!["^1.0.1", "^2.0.0"]),
+    ] {
+        let groups = plan(
+            &format!("{{allowedVersions:'{range}'}}"),
+            &deps[..1],
+            &releases,
+        )?;
+        let selected = groups
+            .iter()
+            .map(|g| g.updates[0].next.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(selected, expected);
+    }
+    Ok(())
+}

@@ -283,3 +283,144 @@ fn wrappers_require_a_consistent_checksum_policy() -> Result<(), String> {
     );
     Ok(())
 }
+
+#[test]
+fn tool_pins_and_alternate_package_sources() -> Result<(), String> {
+    roundtrip(
+        "package.json",
+        r#"{"packageManager":"pnpm@1.2.3"}"#,
+        "npm",
+        "npm:pnpm",
+    )?;
+    assert!(
+        extract(
+            "package.json",
+            r#"{"packageManager":"pnpm@1.2.3+sha512.example"}"#
+        )?
+        .is_empty()
+    );
+    roundtrip(
+        "pubspec.yaml",
+        "dependencies:\n  example: '^1.2.3'\n  local:\n    path: ../local\n",
+        "pub",
+        "dart:example",
+    )?;
+    roundtrip(
+        ".pre-commit-config.yaml",
+        "repos:\n- repo: https://github.com/org/hook.git\n  rev: v1.2.3 # pinned\n  hooks:\n  - id: example\n",
+        "pre-commit",
+        "github-tags:org/hook",
+    )?;
+    roundtrip(
+        "pyproject.toml",
+        "[dependency-groups]\ntest=['widget==1.2.3']\n",
+        "pep621",
+        "pypi:widget",
+    )?;
+    assert_eq!(
+        renovo::registry::releases(
+            "dart",
+            br#"{"versions":[{"version":"1.0.0"},{"version":"2.0.0","retracted":true}]}"#
+        )?,
+        ["1.0.0"]
+    );
+    assert_eq!(
+        renovo::registry::releases(
+            "github-releases",
+            br#"[{"tag_name":"v1.0.0"},{"tag_name":"v2.0.0","draft":true}]"#
+        )?,
+        ["v1.0.0"]
+    );
+    Ok(())
+}
+
+#[test]
+fn literal_image_and_build_pins_respect_structure() -> Result<(), String> {
+    for (file, content, manager, key) in [
+        (
+            "build.gradle.kts",
+            "dependencies {\n  implementation(\"org:widget:1.2.3\")\n}\n",
+            "gradle",
+            "maven:org:widget",
+        ),
+        (
+            "build.gradle",
+            "dependencies {\n  api 'org:widget:1.2.3' // keep\n}\n",
+            "gradle",
+            "maven:org:widget",
+        ),
+        (
+            ".gitlab-ci.yml",
+            "build:\n  image: org/widget:1.2.3\n",
+            "gitlabci",
+            "docker:org/widget",
+        ),
+        (
+            ".circleci/config.yml",
+            "jobs:\n  build:\n    docker:\n      - image: org/widget:1.2.3\n",
+            "circleci",
+            "docker:org/widget",
+        ),
+        (
+            "deploy.yaml",
+            "kind: Deployment\nspec:\n  template:\n    spec:\n      containers:\n      - name: example\n        image: org/widget:1.2.3\n",
+            "kubernetes",
+            "docker:org/widget",
+        ),
+        (
+            "example.yaml",
+            "kind: Pod\nspec:\n  initContainers:\n    - image: org/widget:1.2.3\n",
+            "kubernetes",
+            "docker:org/widget",
+        ),
+    ] {
+        roundtrip(file, content, manager, key)?;
+    }
+    for (file, content) in [
+        (
+            "example.yaml",
+            "kind: ConfigMap\nspec:\n  containers:\n    - image: org/widget:1.2.3\n",
+        ),
+        (
+            ".gitlab-ci.yml",
+            "build:\n  script: |\n    image: org/widget:1.2.3\n",
+        ),
+        (
+            "build.gradle",
+            "dependencies {\n  /*\n  api 'org:widget:1.2.3'\n  */\n}\n",
+        ),
+    ] {
+        assert!(extract(file, content)?.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn deployment_tags_respect_registry_rewrites_and_digests() -> Result<(), String> {
+    roundtrip(
+        "kustomization.yaml",
+        "images:\n- name: foo\n  newName: registry.example/org/widget\n  newTag: 'v1.2.3'\n",
+        "kustomize",
+        "docker:registry.example/org/widget",
+    )?;
+    assert!(
+        extract(
+            "Kustomization",
+            "images:\n- name: foo\n  newTag: 1.2.3\n  digest: sha256:demo\n"
+        )?
+        .is_empty()
+    );
+    roundtrip(
+        ".drone.yml",
+        "steps:\n- name: build\n  image: org/widget:1.2.3\n",
+        "droneci",
+        "docker:org/widget",
+    )?;
+    roundtrip(
+        ".woodpecker.yml",
+        "steps:\n  build:\n    image: org/widget:1.2.3\n",
+        "woodpecker",
+        "docker:org/widget",
+    )?;
+    Ok(())
+}

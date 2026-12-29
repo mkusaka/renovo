@@ -110,6 +110,11 @@ fn python(file: &str, content: &str, root: &Table, hits: &mut Vec<Hit>) {
             }
         }
     }
+    if let Some(groups) = root.get("dependency-groups").and_then(Item::as_table_like) {
+        for (_, deps) in groups.iter() {
+            pep(file, content, deps, hits);
+        }
+    }
     if let Some(poetry) = root.get("tool").and_then(|tool| tool.get("poetry")) {
         for section in ["dependencies", "dev-dependencies"] {
             if let Some(deps) = poetry.get(section) {

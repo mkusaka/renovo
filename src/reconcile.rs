@@ -1,6 +1,7 @@
 //! Pure reconciliation for one repository and one base branch at a time.
 //! Ownership and manual-change detection must come from the trusted SCM reader.
 //! Group names are stable keys, not display titles inferred from human PRs.
+pub mod lifecycle;
 use crate::{Group, Update};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};

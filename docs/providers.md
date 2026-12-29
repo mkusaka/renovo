@@ -4,7 +4,7 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 
 | Manager | Manifest | Example lookup key | Coverage |
 | --- | --- | --- | --- |
-| npm | package.json | `npm:@org/widget` | Top-level dependencies, devDependencies, optionalDependencies, peerDependencies. JSON is validated and byte offsets preserve surrounding formatting. |
+| npm | package.json | `npm:@org/widget` | Top-level dependencies, devDependencies, optionalDependencies, peerDependencies. Unhashed npm, pnpm, Yarn and Bun packageManager pins are also recognized. JSON is validated and byte offsets preserve surrounding formatting. |
 | bundler | Gemfile | `rubygems:rack` | A single quoted gem name and one quoted version on a line, including a pessimistic operator. No Ruby evaluation. |
 | dockerfile | Dockerfile or Containerfile | `docker:example/app` | Literal FROM image tags, optional registry port and stage alias. |
 | cargo | Cargo.toml | `crate:widget` | Normal, dev and build dependency tables at the top level or under workspace. Renamed packages use the package field. |
@@ -13,7 +13,7 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | gomod | go.mod | `go:example.org/widget` | Direct and block require entries including indirect modules. Retains the v prefix. |
 | pip_requirements | requirements*.txt, constraints*.txt, requirements/*.txt | `pypi:foo` | Literal three-part equality pins. Preserves extras and inline environment markers. |
 | pipenv | Pipfile | `pypi:foo` | Equality pins under packages and dev-packages. |
-| pep621 | pyproject.toml | `pypi:foo` | Literal equality pins in project.dependencies and optional-dependencies arrays. |
+| pep621 | pyproject.toml | `pypi:foo` | Literal equality pins in project.dependencies, optional-dependencies and dependency-groups arrays. |
 | poetry | pyproject.toml | `pypi:foo` | Main, development and group dependency tables, string or inline version. |
 | gradle | *.versions.toml | `maven:org.example:foo` | Literal library versions using shorthand coordinates, module or group/name. |
 | nuget | *.csproj, *.fsproj, *.vbproj, Directory.Packages.props, Directory.Build.props/targets, packages.config | `nuget:Example` | PackageReference and PackageVersion attributes or nested Version, plus legacy package entries. |
@@ -28,6 +28,14 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | dotnet-sdk | global.json | `dotnet-version:dotnet-sdk` | Exact SDK version, preserving roll-forward policy. |
 | dotnet-tools | dotnet-tools.json | `nuget:dotnet-ef` | Version fields scoped to the tools object. |
 | gradle-wrapper | gradle-wrapper.properties | `gradle-version:gradle` | Official HTTPS distributions with three numeric version components. Checksum-bearing files are skipped. |
+| pub | pubspec.yaml | `dart:widget` | Literal pins or caret versions in dependency, dev dependency and override maps. |
+| pre-commit | .pre-commit-config.yaml or .yml | `github-tags:org/hook` | A GitHub HTTPS repo entry followed by a three-component revision, optionally v-prefixed. |
+| gradle | build.gradle, build.gradle.kts | `maven:org.example:widget` | Literal Maven coordinates in common classpath, API, implementation and test dependency declarations. |
+| gitlabci | .gitlab-ci.yml or .yaml | `docker:org/widget` | Job, default and top-level image tags. |
+| circleci | .circleci/config.yml or .yaml | `docker:org/widget` | Block-style jobs and executors Docker image tags. |
+| kubernetes | *.yaml or *.yml | `docker:org/widget` | Explicit workload kind followed by spec. Recognizes common pod, deployment and cron job container paths. |
+| kustomize | Kustomization, kustomization.yaml or .yml | `docker:org/widget` | Block-form images lists with a newTag. Respects newName and skips digest entries. |
+| droneci, woodpecker | .drone.yml and .woodpecker.yml, or .yaml | `docker:org/widget` | Literal Docker tags in block-form steps, services and pipeline entries. |
 
 All providers require a full three-component SemVer literal after removing supported prefixes. The editor matches the original dependency identity, preserves its operator or tag prefix, and rejects stale or ambiguous locations. A job partition only describes intended work. It does not create an isolated operating system environment.
 
@@ -35,7 +43,7 @@ All providers require a full three-component SemVer literal after removing suppo
 
 - Unsupported paths, expressions and constraints can yield no matches. An empty result does not establish a complete scan. Never prune existing branches based on this output.
 - npm aliases, workspace references, URLs, overrides and compound ranges are unsupported. JSON escape sequences in a version are not decoded for editing.
-- Gemfile, Dockerfile and Actions readers are line-oriented and may miss declarations or match text in embedded literals. They are not complete parsers. Review changes before use.
+- Gemfile, Dockerfile, Gradle and YAML readers are line-oriented and may miss declarations or match text in embedded literals. They are not complete parsers. Review changes before use.
 - Docker digests, platform flags, variables and distribution suffixes do not have native version semantics.
 - Cargo target-specific dependencies, alternate registries, Git, local paths and workspace inheritance at the consumer site are skipped.
 - Actions commit SHAs, major-only tags, local actions and expressions are skipped. A release list must use the same tag naming convention as the existing reference.
@@ -49,6 +57,11 @@ All providers require a full three-component SemVer literal after removing suppo
 
 ## Registry response readers
 
-`registry::releases` accepts a single supplied response body. It extracts version names from npm package documents, GitHub tag lists, Docker tag pages, RubyGems version lists, crates.io version lists, .NET per-channel SDK release metadata, NuGet flat-container indexes, PyPI release documents, Terraform registry provider/module version lists, Packagist P2 responses, Go module lists, Gradle/Node/Go version arrays and Maven metadata XML. No network requests or pagination are performed. Merge all pages before planning. Explicitly yanked releases are excluded where supported. PyPI requires at least one file that is not marked yanked. Helm and Python/Ruby/Rust runtimes require caller-supplied release lists.
+`registry::releases` accepts a single supplied response body. It extracts version names from npm package documents, GitHub tag and non-draft release lists, non-retracted Dart package versions, Docker tag pages, RubyGems version lists, crates.io version lists, .NET per-channel SDK release metadata, NuGet flat-container indexes, PyPI release documents, Terraform registry provider/module version lists, Packagist P2 responses, Go module lists, Gradle/Node/Go version arrays and Maven metadata XML. No network requests or pagination are performed. Merge all pages before planning. Explicitly yanked releases are excluded where supported. PyPI requires at least one file that is not marked yanked. Additional readers cover Artifact Hub chart details, Docker Hub tag pages, GitLab/Gitea/Forgejo tag and non-draft release arrays, and Bitbucket Cloud/Server tag lists. Helm YAML repository indexes and Python/Ruby/Rust runtimes require caller-supplied release lists.
 
 The integration test in `tests/contracts.rs` groups five baseline updates. The fixtures in `tests/extended_providers.rs` cover additional readers and source-preserving edits. The baseline test checks job separation, exact edits, rejection of stale updates, re-extraction and a second plan with no changes. This is an offline contract test, not an upstream equivalence result.
+
+
+## Local smoke snapshot
+
+Run `renovo plan < fixtures/provider-matrix.json` to inspect the offline partitions for synthetic, single-version inputs. The matrix contract in `tests/provider_matrix.rs` expects 35 distinct Renovo manager IDs from 35 supplied files. Each contributes one update to a shared group. The test checks 35 planned job partitions, reconstructs exact file contents, rejects the now-stale plan and requires a second scan to produce no updates. This counts recognized literal forms, not complete upstream compatibility. These versions are deliberately fictitious. No fixture asserts real registry availability, a resolver result or upstream parity.

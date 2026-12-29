@@ -1,6 +1,8 @@
 //! Deterministic job planning and a transport-independent registry read policy.
 //! A Job is a plan, never evidence of a caller's identity or an OS sandbox.
 
+pub mod lookup;
+
 use crate::{Group, Update};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -61,6 +63,30 @@ pub enum Denied {
     InvalidResponse,
 }
 
+fn approved_url(approved_endpoint: &str) -> Result<Url, Denied> {
+    let endpoint = Url::parse(approved_endpoint).map_err(|_| Denied::InvalidEndpoint)?;
+    if endpoint.scheme() != "https"
+        || endpoint.host_str().is_none()
+        || !endpoint.username().is_empty()
+        || endpoint.password().is_some()
+        || endpoint.query().is_some()
+        || endpoint.fragment().is_some()
+        || endpoint.path() == "/"
+        || endpoint.as_str() != approved_endpoint
+    {
+        return Err(Denied::InvalidEndpoint);
+    }
+    Ok(endpoint)
+}
+
+fn valid_bearer(token: &str) -> bool {
+    !token.is_empty()
+        && token.len() <= 4096
+        && token
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"-._~+/=".contains(&c))
+}
+
 /// Trusted transport only. Its implementation must verify TLS and never follow
 /// redirects or reflect authorization headers. No transport is selected by jobs.
 pub trait RegistryTransport {
@@ -97,18 +123,7 @@ impl<T: RegistryTransport> ReadProxy<T> {
         {
             return Err(Denied::OutsideJob);
         }
-        let endpoint = Url::parse(approved_endpoint).map_err(|_| Denied::InvalidEndpoint)?;
-        if endpoint.scheme() != "https"
-            || endpoint.host_str().is_none()
-            || !endpoint.username().is_empty()
-            || endpoint.password().is_some()
-            || endpoint.query().is_some()
-            || endpoint.fragment().is_some()
-            || endpoint.path() == "/"
-            || endpoint.as_str() != approved_endpoint
-        {
-            return Err(Denied::InvalidEndpoint);
-        }
+        let endpoint = approved_url(approved_endpoint)?;
         if token.is_empty() || !token.bytes().all(|b| b.is_ascii_graphic()) {
             return Err(Denied::InvalidCredential);
         }
@@ -298,11 +313,7 @@ impl RegistryGateway {
         if grant.expires <= Instant::now() {
             return Err(Denied::Expired);
         }
-        if token.len() > 4096
-            || !token
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || b"-._~+/=".contains(&c))
-        {
+        if !valid_bearer(&token) {
             return Err(Denied::InvalidCredential);
         }
         let transport = CurlTransport {
@@ -387,14 +398,14 @@ fn parse_metadata(datasource: &str, data: &[u8], token: &str) -> Result<Vec<Stri
         return Err(Denied::InvalidResponse);
     }
     let names = crate::registry::releases(datasource, body).map_err(|_| Denied::InvalidResponse)?;
-    if names.iter().any(|name| name.contains(token)) {
+    if !token.is_empty() && names.iter().any(|name| name.contains(token)) {
         return Err(Denied::InvalidResponse);
     }
     Ok(names)
 }
 
 impl CurlTransport {
-    fn fetch(&self, endpoint: &Url, bearer: &str) -> Result<Vec<String>, Denied> {
+    fn fetch(&self, endpoint: &Url, bearer: Option<&str>) -> Result<Vec<String>, Denied> {
         let remaining = self.expires.saturating_duration_since(Instant::now());
         if remaining < Duration::from_millis(1) {
             return Err(Denied::Expired);
@@ -403,7 +414,7 @@ impl CurlTransport {
         self.transfer(command, bearer)
     }
 
-    fn transfer(&self, mut command: Command, bearer: &str) -> Result<Vec<String>, Denied> {
+    fn transfer(&self, mut command: Command, bearer: Option<&str>) -> Result<Vec<String>, Denied> {
         let mut child = command.spawn().map_err(|_| Denied::Transport)?;
         let mut data = Zeroizing::new(Vec::new());
         let transfer = (|| -> std::io::Result<()> {
@@ -411,9 +422,11 @@ impl CurlTransport {
                 .stdin
                 .take()
                 .ok_or_else(|| std::io::Error::other("stdin"))?;
-            input.write_all(b"Authorization: Bearer ")?;
-            input.write_all(bearer.as_bytes())?;
-            input.write_all(b"\n")?;
+            if let Some(value) = bearer {
+                input.write_all(b"Authorization: Bearer ")?;
+                input.write_all(value.as_bytes())?;
+                input.write_all(b"\n")?;
+            }
             drop(input);
             child
                 .stdout
@@ -433,13 +446,13 @@ impl CurlTransport {
         if Instant::now() >= self.expires {
             return Err(Denied::Expired);
         }
-        parse_metadata(&self.datasource, &data, bearer)
+        parse_metadata(&self.datasource, &data, bearer.unwrap_or_default())
     }
 }
 
 impl RegistryTransport for CurlTransport {
     fn get(&mut self, endpoint: &Url, bearer: &str) -> u16 {
-        let result = self.fetch(endpoint, bearer);
+        let result = self.fetch(endpoint, Some(bearer));
         let status = if result.is_ok() { 200 } else { 0 };
         self.result = Some(result);
         status
@@ -592,7 +605,8 @@ import http.server, ssl, signal
 signal.alarm(15)
 class Registry(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.headers.get_all('Authorization') != ['Bearer fixture']:
+        expected = None if self.path == '/public' else ['Bearer fixture']
+        if self.headers.get_all('Authorization') != expected:
             self.send_error(403)
             return
         if self.path == '/redirect':
@@ -613,8 +627,8 @@ with http.server.HTTPServer(('127.0.0.1', 0), Registry) as httpd:
     context.load_cert_chain('cert.pem', 'key.pem')
     httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
     print(httpd.server_port, flush=True)
-    httpd.handle_request()
-    httpd.handle_request()
+    for _ in range(3):
+        httpd.handle_request()
 "#;
         let mut process = Command::new("python3")
             .current_dir(dir.path())
@@ -637,13 +651,15 @@ with http.server.HTTPServer(('127.0.0.1', 0), Registry) as httpd:
             let url = Url::parse(&format!("https://127.0.0.1:{port}/{path}")).unwrap();
             let mut cmd = curl_command(&url, Duration::from_secs(4));
             cmd.arg("--cacert").arg(dir.path().join("cert.pem"));
-            transport.transfer(cmd, "fixture")
+            transport.transfer(cmd, (path != "public").then_some("fixture"))
         };
         let metadata = fetch("metadata");
+        let public = fetch("public");
         let redirect = fetch("redirect");
         let _ = process.kill();
         let _ = process.wait();
         assert_eq!(metadata.unwrap(), ["1.2.3"]);
+        assert_eq!(public.unwrap(), ["1.2.3"]);
         assert_eq!(redirect, Err(Denied::InvalidResponse));
     }
 }

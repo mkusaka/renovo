@@ -22,6 +22,7 @@ pub mod budget;
 pub mod custom;
 pub mod git;
 pub mod isolation;
+pub mod lockfile;
 pub mod planner;
 pub mod providers;
 pub mod publish;

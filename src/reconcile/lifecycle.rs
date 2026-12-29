@@ -1,0 +1,241 @@
+//! Pure lifecycle intents. Only the trusted SCM adapter may supply status and
+//! approvals. Serialized input itself never establishes authorization.
+use super::{Action, PullRequest, reconcile, same_updates};
+use crate::Group;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+struct Policy {
+    dependency_dashboard: bool,
+    dependency_dashboard_approval: bool,
+    rebase_when_behind: bool,
+    automerge: bool,
+    pr_concurrent_limit: usize,
+    pr_hourly_limit: usize,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Snapshot {
+    desired: Vec<Group>,
+    open: Vec<PullRequest>,
+    complete: bool,
+    base: String,
+    #[serde(default)]
+    policy: Policy,
+    created_last_hour: Option<usize>,
+    #[serde(default)]
+    approvals: Vec<Approval>,
+    #[serde(default)]
+    checks: Vec<Check>,
+    dashboard: Option<Vec<Entry>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Approval {
+    base: String,
+    group: Group,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Check {
+    number: u64,
+    head: String,
+    base: String,
+    behind: bool,
+    required_checks_passed: bool,
+    mergeable: bool,
+    reviews_satisfied: bool,
+    draft: bool,
+    #[serde(default)]
+    auto_merge_pending: bool,
+    #[serde(default)]
+    rebase_pending: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Intent {
+    HoldIncomplete,
+    HoldManual,
+    HoldForeign,
+    HoldChecks,
+    HoldQuota,
+    RequestApproval,
+    Create,
+    Update,
+    Close,
+    Rebase,
+    Automerge,
+    Unchanged,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Item {
+    pub group: String,
+    pub number: Option<u64>,
+    pub expected_head: Option<String>,
+    pub action: Intent,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Entry {
+    pub name: String,
+    pub number: Option<u64>,
+    pub approval_required: bool,
+    pub waiting_for_quota: bool,
+    pub versions: Vec<[String; 6]>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Report {
+    pub expected_base: String,
+    pub decisions: Vec<Item>,
+    /// None means leave the dashboard untouched. Empty means remove all managed entries.
+    pub dashboard_update: Option<Vec<Entry>>,
+}
+
+fn revision(value: &str) -> bool {
+    matches!(value.len(), 40 | 64)
+        && value.bytes().all(|b| b.is_ascii_hexdigit())
+        && value.bytes().any(|b| b != b'0')
+}
+
+fn remaining(limit: usize, used: usize) -> usize {
+    if limit == 0 {
+        usize::MAX
+    } else {
+        limit.saturating_sub(used)
+    }
+}
+
+impl Policy {
+    fn existing(&self, check: Option<&Check>, head: Option<&str>, base: &str) -> Intent {
+        if !self.automerge && !self.rebase_when_behind {
+            return Intent::Unchanged;
+        }
+        let Some(c) = check else {
+            return Intent::HoldChecks;
+        };
+        if c.base != base || Some(c.head.as_str()) != head || c.draft {
+            return Intent::HoldChecks;
+        }
+        if c.rebase_pending || c.auto_merge_pending {
+            return Intent::Unchanged;
+        }
+        if c.behind {
+            return if self.rebase_when_behind {
+                Intent::Rebase
+            } else {
+                Intent::HoldChecks
+            };
+        }
+        if !self.automerge {
+            return Intent::Unchanged;
+        }
+        if c.mergeable && c.required_checks_passed && c.reviews_satisfied {
+            Intent::Automerge
+        } else {
+            Intent::HoldChecks
+        }
+    }
+}
+
+/// Compute intentions only. Re-read authorization and compare both refs before
+/// any future write. Never accept the CLI's JSON as proof of an approval.
+pub fn evaluate(data: &[u8]) -> Result<Report, String> {
+    let input: Snapshot = serde_json::from_slice(data).map_err(|_| "invalid lifecycle state")?;
+    let policy = &input.policy;
+    if !revision(&input.base)
+        || input.open.iter().any(|pr| !revision(&pr.head))
+        || (policy.dependency_dashboard_approval && !policy.dependency_dashboard)
+    {
+        return Err("invalid revisions or dashboard policy".into());
+    }
+    let decisions = reconcile(&input.desired, &input.open, input.complete)?;
+    let desired: BTreeMap<_, _> = input.desired.iter().map(|g| (g.name.as_str(), g)).collect();
+    let mut reports = BTreeMap::new();
+    for check in &input.checks {
+        if reports.insert(check.number, check).is_some() {
+            return Err("ambiguous check status".into());
+        }
+    }
+    let mut approved = BTreeSet::new();
+    for a in &input.approvals {
+        if a.base == input.base
+            && desired
+                .get(a.group.name.as_str())
+                .is_some_and(|group| same_updates(group, &a.group))
+        {
+            approved.insert(a.group.name.as_str());
+        }
+    }
+    let open_count = input.open.iter().filter(|pr| pr.bot_owned).count();
+    let mut available = remaining(policy.pr_concurrent_limit, open_count).min(remaining(
+        policy.pr_hourly_limit,
+        input.created_last_hour.unwrap_or(usize::MAX),
+    ));
+    let mut dashboard = Vec::new();
+    let mut items = Vec::new();
+    for decision in decisions {
+        let needs_approval =
+            policy.dependency_dashboard_approval && !approved.contains(decision.group.as_str());
+        let action = match decision.action {
+            Action::HoldIncomplete => Intent::HoldIncomplete,
+            Action::HoldManual => Intent::HoldManual,
+            Action::HoldForeign => Intent::HoldForeign,
+            Action::Close => Intent::Close,
+            Action::Create | Action::Update if needs_approval => Intent::RequestApproval,
+            Action::Create if available == 0 => Intent::HoldQuota,
+            Action::Create => {
+                available -= 1;
+                Intent::Create
+            }
+            Action::Update => Intent::Update,
+            Action::Unchanged => policy.existing(
+                decision.number.and_then(|n| reports.get(&n)).copied(),
+                decision.expected_head.as_deref(),
+                &input.base,
+            ),
+        };
+        if input.complete
+            && policy.dependency_dashboard
+            && let Some(target) = desired.get(decision.group.as_str())
+        {
+            let mut versions = target
+                .updates
+                .iter()
+                .map(|u| super::key(u).map(str::to_owned))
+                .collect::<Vec<_>>();
+            versions.sort_unstable();
+            dashboard.push(Entry {
+                name: decision.group.clone(),
+                number: decision.number,
+                approval_required: action == Intent::RequestApproval,
+                waiting_for_quota: action == Intent::HoldQuota,
+                versions,
+            });
+        }
+        items.push(Item {
+            group: decision.group,
+            number: decision.number,
+            expected_head: decision.expected_head,
+            action,
+        });
+    }
+    let dashboard_update = (input.complete
+        && policy.dependency_dashboard
+        && input.dashboard.as_deref() != Some(dashboard.as_slice())
+        && (input.dashboard.is_some() || !dashboard.is_empty()))
+    .then_some(dashboard);
+    Ok(Report {
+        expected_base: input.base,
+        decisions: items,
+        dashboard_update,
+    })
+}

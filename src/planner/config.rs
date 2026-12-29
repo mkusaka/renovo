@@ -106,8 +106,7 @@ impl Resolver<'_> {
             .budget
             .checked_sub(text.len())
             .ok_or("configuration exceeds budget")?;
-        check_depth(text)?;
-        json5::from_str(text).map_err(|_| "invalid JSON5 configuration".into())
+        super::document::parse(text)
     }
 }
 
@@ -128,7 +127,7 @@ pub(super) fn read(layers: &[&str], catalog: &BTreeMap<String, String>) -> Resul
 
 // Bound recursion before the recursive JSON5 parser runs. Delimiters in literals
 // and comments do not contribute to depth. Syntax validation stays with JSON5.
-fn check_depth(source: &str) -> Result<(), String> {
+pub(super) fn check_depth(source: &str) -> Result<(), String> {
     let mut depth = 0_u8;
     let mut chars = source.chars().peekable();
     while let Some(ch) = chars.next() {
