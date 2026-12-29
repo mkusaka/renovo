@@ -452,3 +452,61 @@ it recorded a 24.55 ms median and 32,328 KiB peak RSS. One file with
 exclude patch generation. The next scale check additionally compares
 the full dense patch against an independently constructed manifest and
 replans it, requiring zero proposals and zero diagnostics.
+
+## Literal package rules across many dependencies
+
+Run `python3 -B scripts/rule_index_benchmark.py BEFORE AFTER --runs 2`
+with two local Linux binaries. Each snapshot contains one npm manifest
+with 1,024 distinct packages and one already-current release per package.
+The script pairs a no-rules control with a second workload containing
+1,024 rules. Each of those rules matches one package by name and restricts
+the manager to npm. The lack of new versions keeps manifest editing out
+of the comparison. Each pair must produce byte-identical reports.
+
+On plans with at least 16 dependencies and 32 expanded rules, Renovo
+indexes positive, plain ASCII singleton `matchPackageNames` selectors.
+The index uses the existing case-insensitive literal semantics. Scoped
+names containing slashes, regexes, globs, negative selectors, arrays
+with several names and unconstrained rules stay on the general path.
+Both lists retain original positions so a later wildcard can override
+an earlier literal and vice versa. The lookup uses the registry name.
+The original matcher still evaluates the local alias, dependency type,
+manager and other selectors before applying a candidate. The planner
+reuses those results across version selection and the three update
+kinds. Version constraints and kind-specific tests remain separate.
+
+Memory includes a position per rule on indexed plans, a lookup table
+for distinct literals and a reusable vector of candidate references.
+With many distinct singleton names, each dependency can skip unrelated
+literal rules. A list containing only globs or the same literal repeated
+throughout can still require a full scan per dependency. Differential
+tests pair aliases and mixed-case names with the unindexed path and
+rotate exact and wildcard overrides through five rule orders.
+
+Local observations on two unoptimized Ohm/mold builds follow. Each
+column uses the two repetitions after the first process. Values are
+medians for time and maxima for child RSS.
+
+| Dependencies | Rules | Lookup | Wall (ms) | Child CPU (ms) | RSS (KiB) |
+| ---: | ---: | --- | ---: | ---: | ---: |
+| 1,024 | 0 | Previous | 141.56 | 64.63 | 15,364 |
+| 1,024 | 0 | Revised | 78.76 | 38.90 | 15,004 |
+| 1,024 | 1,024 | Previous | 2,292.57 | 1,550.45 | 18,240 |
+| 1,024 | 1,024 | Revised | 98.25 | 88.47 | 18,116 |
+
+All four cases produced identical output. A separate check used six
+rotations of a 98-dependency plan with actual updates, two aliases,
+mixed-case literal selectors, negative patterns, a glob and a regex.
+Each rotation produced six to ten groups and matched the prior binary
+byte for byte. The no-rules control illustrates the variability of
+concurrent builds. This small sample supports a reduction in repeated
+rule evaluation cost. It cannot establish a general memory improvement
+or predict optimized service latency.
+
+The policy scale gate also plans 4,096 npm pins against 4,096 ordered
+literal rules. It checks membership of each update exactly once across
+two groups, target versions, diagnostics and repeat output hashes before
+applying the same 64 MiB and two-second median limits as inspection.
+A concurrent unoptimized local trial yielded correct groups at 30,180 KiB
+but took 3,648 ms at the median. The optimized hosted run determines
+whether the release profile meets the budget.

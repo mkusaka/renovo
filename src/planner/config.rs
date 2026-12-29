@@ -1,5 +1,6 @@
 //! Offline configuration resolution. Preset names never grant network or file access.
 mod ecosystems;
+mod file_patterns;
 mod groups;
 mod monorepos;
 mod recommended;
@@ -370,7 +371,10 @@ fn normalize(layers: &[&str], catalog: &BTreeMap<String, String>) -> Result<(Val
             if widen {
                 rule["rangeStrategy"] = json!("auto");
             }
-            let resolved = resolver.resolve(rule.take())?;
+            let mut resolved = resolver.resolve(rule.take())?;
+            if let Some(Value::Array(patterns)) = resolved.get_mut("matchFileNames") {
+                file_patterns::normalize(patterns)?;
+            }
             if widen
                 && !matches!(
                     resolved.get("matchDepTypes").and_then(Value::as_array).map(Vec::as_slice),

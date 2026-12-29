@@ -23,12 +23,33 @@ pattern `*` matches every present value, including scoped packages.
 The negative pattern `!*` excludes single-segment values only. Regular
 expressions, including inverted expressions, keep their existing behavior.
 
+`matchFileNames` also supports one complete path segment containing
+literal alternatives. For example, this rule selects `package.json`
+outside two directory trees.
+
+```json
+{
+  "packageRules": [{
+    "matchFileNames": ["**/package.json", "!@(web|.ci)/**"],
+    "groupName": "Shared packages"
+  }]
+}
+```
+
+The leading `!` excludes both alternatives. A list of only exclusions
+starts with all files eligible. The glob is limited to 4,096 bytes and
+each of the 2–32 alternatives to 128 bytes. Use ASCII letters, digits,
+periods, underscores, hyphens, `@` and `+` inside the alternatives.
+The surrounding path can also use `/`, `*` and `?`. Nested alternatives,
+partial segments and wildcard alternatives fail configuration validation.
+An escaped operator such as `\@` retains its literal meaning.
+
 When upgrading, review rules that relied on a single wildcard crossing a
 slash. This change does not affect custom manager file discovery or path
 filters. Matching uses the package file supplied by the manager. It does
 not consult additional lock file paths or implement all minimatch syntax.
 Run `python3 -B scripts/matcher_oracle.py CHECKOUT --binary target/debug/renovo`
-to compare 18 selectors on five npm dependencies with the pinned reference.
+to compare 26 selectors on five npm dependencies with the pinned reference.
 The same command compares five rendered dependency labels and their four
 resulting branch partitions with Renovate's `applyUpdateConfig`.
 
@@ -196,8 +217,9 @@ case instead of selecting one of the constraints.
   A positive match is required if any positives exist. Any matching negative
   rejects the candidate. Glob matching is case-insensitive. Regular expressions
   use Rust regex syntax with `/expression/`, `/expression/i` and optional
-  leading `!` for negation. The current data model uses one name for both
-  package and dependency name.
+  leading `!` for negation. For an npm alias in the original manifest,
+  `matchDepNames` selects the local key and `matchPackageNames` selects
+  the registry package.
 - `matchCurrentValue` tests the raw constraint. `matchCurrentVersion` tests
   its parsed version. `allowedVersions` applies to candidate versions.
   Version filters accept Rust semver requirements, exact full versions,

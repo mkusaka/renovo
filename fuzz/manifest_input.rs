@@ -1,6 +1,7 @@
 use renovo::{
-    Update,
+    Dependency, Group, Update,
     providers::{edit, extract},
+    publish,
 };
 
 const FILES: [&str; 5] = [
@@ -15,10 +16,25 @@ pub fn check(bytes: &[u8]) {
     let Ok(text) = std::str::from_utf8(bytes) else {
         return;
     };
+    // Exercise multi-edit paths even when the engine has not yet produced
+    // a second syntactically valid declaration in the raw JSON corpus.
+    if let [a, b, rest @ ..] = bytes
+        && a & 7 == 3
+    {
+        let sep = if b & 1 == 0 { "\r\n" } else { " " };
+        let prefix = if b & 2 == 0 { "" } else { "npm:@scope/widget@" };
+        let source = format!(r#"{{"dependencies":{{"a":"{prefix}1.0.{a}",{sep}"b":"2.0.{b}"}}}}"#);
+        let deps = extract("package.json", &source).unwrap();
+        assert_eq!(deps.len(), 2);
+        compare_edits(&source, &deps, rest);
+    }
     for file in FILES {
         let Ok(deps) = extract(file, text) else {
             continue;
         };
+        if file == "package.json" && deps.len() > 1 && bytes.len() <= 65536 {
+            compare_edits(text, &deps, bytes);
+        }
         // Bound repeated rescans, even when a fuzzer generates a very large manifest.
         for dep in deps.into_iter().take(4) {
             let update = Update {
@@ -36,4 +52,46 @@ pub fn check(bytes: &[u8]) {
             let _ = edit(text, &arbitrary);
         }
     }
+}
+
+// Compare the optimized single-manifest path with the public single-edit
+// implementation, including refusal. The caller supplies distinct targets.
+fn compare_edits(text: &str, deps: &[Dependency], controls: &[u8]) {
+    let mut updates = Vec::with_capacity(4);
+    for (i, dep) in deps.iter().take(4).enumerate() {
+        if dep.manager != "npm"
+            || dep.datasource != "npm"
+            || updates.iter().any(|u: &Update| u.dep.name == dep.name)
+        {
+            continue;
+        }
+        let byte = controls.get(i).copied().unwrap_or_default();
+        let next = format!("{}.{}.{}", byte, i, u16::from(byte) * 100);
+        if next != dep.current {
+            updates.push(Update {
+                dep: dep.clone(),
+                next,
+            });
+        }
+    }
+    if updates.len() < 2 {
+        return;
+    }
+    if controls.last().is_some_and(|b| b & 1 != 0) {
+        updates.reverse();
+    }
+    let sequential = updates.iter().try_fold(text.to_owned(), |current, update| {
+        edit(&current, update)
+            .ok()
+            .filter(|changed| changed != &current)
+    });
+    let group = Group {
+        name: "sample".into(),
+        updates,
+    };
+    let files = std::collections::BTreeMap::from([("package.json".to_owned(), text.to_owned())]);
+    let batch = publish::reconstruct(&group, &files).ok();
+    let expected = sequential
+        .map(|content| std::collections::BTreeMap::from([("package.json".to_owned(), content)]));
+    assert!(batch == expected);
 }

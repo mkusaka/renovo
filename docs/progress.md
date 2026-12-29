@@ -692,3 +692,9 @@ two in-flight readers across upgrade and rollback. The [dense planning
 sample](benchmark.md) now has optimized hosted measurements. The local
 all-target Clippy pass on f189e5c succeeded. Its concurrent Nextest build
 was killed before running the suite, so it supplies no local test count.
+
+The [reference run](https://github.com/mkusaka/renovo/actions/runs/52572515618)
+on 100fd7d passed public comparison, coverage, fuzzing and all 14 Kani
+harnesses. The [unsigned candidate](https://github.com/mkusaka/renovo/actions/runs/52572515578)
+passed offline rebuild checks on both Linux architectures. These runs
+supply no signed release evidence.

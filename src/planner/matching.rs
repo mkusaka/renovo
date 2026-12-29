@@ -144,6 +144,15 @@ pub(crate) struct Patterns<const SEGMENTS: bool = false> {
 }
 
 impl<const SEGMENTS: bool> Patterns<SEGMENTS> {
+    // Only the same plain, ASCII-only singleton as Set::matches. Negation,
+    // regex, globs, multi-name lists and unconstrained rules stay general.
+    pub(super) fn positive_literal(&self) -> Option<&str> {
+        match (&self.include, &self.exclude) {
+            (Some(Set::Literal(name)), Set::Empty) => Some(name),
+            _ => None,
+        }
+    }
+
     pub(super) fn configured(&self) -> bool {
         self.include.is_some() || !matches!(self.exclude, Set::Empty)
     }

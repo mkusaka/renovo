@@ -8,6 +8,8 @@ fn mutations_of_synthetic_manifests_preserve_parser_invariants() {
         br#"{"dependencies":{"example":"^1.0.0"}}"#,
         b"[dependencies]\nexample = { version = \"1.0.0\" }\n",
         b"gem 'example', '1.0.0'\n",
+        br#"{"dependencies":{"a":"npm:alpha@1.2.3","b":"2.0.0"}}"#,
+        b"ARG TAG=1.0.0\nFROM example:${TAG}\n",
         b"FROM example:1.0.0\n",
         b"jobs:\n  test:\n    steps:\n      - uses: example/action@v1.0.0\n",
     ];

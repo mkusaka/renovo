@@ -14,6 +14,7 @@ pub mod npm_lock;
 pub mod operations;
 mod ranges;
 pub mod recommended;
+mod rule_index;
 use ranges::{Projection, RangeStrategy};
 pub mod migrate;
 mod time;
@@ -221,21 +222,12 @@ impl Config {
         source: Option<&str>,
         dep_type: Option<&str>,
     ) -> Versioning {
-        self.named_versioning(dep, source, dep_type, &dep.name)
-    }
-    fn named_versioning(
-        &self,
-        dep: &Dependency,
-        source: Option<&str>,
-        dep_type: Option<&str>,
-        dep_name: &str,
-    ) -> Versioning {
         self.package_rules
             .iter()
             .rev()
             .find_map(|r| {
                 r.versioning
-                    .filter(|_| r.accepts_type(dep_type) && r.named_targets(dep, source, dep_name))
+                    .filter(|_| r.accepts_type(dep_type) && r.targets(dep, source))
             })
             .unwrap_or(self.versioning)
     }
@@ -247,17 +239,20 @@ impl Config {
         source: Option<&str>,
         dep_type: Option<&str>,
     ) -> Policy<'_> {
-        self.named_policy(dep, kind, current, source, dep_type, &dep.name)
+        let rules = self
+            .package_rules
+            .iter()
+            .filter(|rule| rule.accepts_type(dep_type) && rule.targets(dep, source));
+        self.policy_for_rules(dep, kind, current, rules)
     }
-    fn named_policy(
-        &self,
+
+    fn policy_for_rules<'a>(
+        &'a self,
         dep: &Dependency,
         kind: &str,
         current: Option<&Version>,
-        source: Option<&str>,
-        dep_type: Option<&str>,
-        dep_name: &str,
-    ) -> Policy<'_> {
+        rules: impl Iterator<Item = &'a Rule>,
+    ) -> Policy<'a> {
         let options = match kind {
             "major" => &self.major,
             "minor" => &self.minor,
@@ -296,13 +291,11 @@ impl Config {
                 _ => self.range_strategy,
             },
         };
-        for rule in &self.package_rules {
-            if rule.accepts_type(dep_type)
-                && rule.named_targets(dep, source, dep_name)
-                && rule
-                    .match_current_version
-                    .as_ref()
-                    .is_none_or(|v| current.is_some_and(|c| v.matches(c)))
+        for rule in rules {
+            if rule
+                .match_current_version
+                .as_ref()
+                .is_none_or(|v| current.is_some_and(|c| v.matches(c)))
                 && rule
                     .match_update_types
                     .as_ref()
@@ -619,11 +612,6 @@ pub fn plan_report_with_files(
     files: Option<&BTreeMap<String, String>>,
 ) -> Result<PlanReport, String> {
     let cfg = config::read(layers, presets)?;
-    let typed_rules: Vec<_> = cfg
-        .package_rules
-        .iter()
-        .filter(|r| r.match_dep_types.is_some())
-        .collect();
     let mut sections = ranges::NpmSections::default();
     // Only source-aware snapshots can distinguish the local npm alias
     // from the registry package. Scan each manifest at most once here.
@@ -654,6 +642,8 @@ pub fn plan_report_with_files(
             ..Default::default()
         });
     }
+    let rule_index = rule_index::RuleIndex::new(&cfg.package_rules, deps.len());
+    let mut applicable = Vec::new();
     let mut groups = BTreeMap::<(GroupKey, Series), Bucket>::new();
     // Borrow the lookup identity and winning labels only within this snapshot.
     let mut maxima = BTreeMap::new();
@@ -696,7 +686,11 @@ pub fn plan_report_with_files(
             && dep.datasource == "npm"
             && (alias_files.contains(dep.file.as_str())
                 || files.is_some() && package_manager::registry_name(&dep.name));
-        let declaration = if needs_alias || typed_rules.iter().any(|rule| rule.targets(dep, source))
+        rule_index.select(&dep.name, &mut applicable);
+        let declaration = if needs_alias
+            || applicable
+                .iter()
+                .any(|rule| rule.match_dep_types.is_some() && rule.targets(dep, source))
         {
             Some(sections.declaration(dep, files)?)
         } else {
@@ -708,7 +702,14 @@ pub fn plan_report_with_files(
             .and_then(|item| item.alias.as_deref())
             .unwrap_or(&dep.name);
         let (prefix, raw) = split_version(dep);
-        let mode = cfg.named_versioning(dep, source, dep_type, dep_name);
+        // The local alias and declaration type are now known. Reuse these
+        // matches across version selection and all three update kinds.
+        applicable.retain(|r| r.accepts_type(dep_type) && r.named_targets(dep, source, dep_name));
+        let mode = applicable
+            .iter()
+            .rev()
+            .find_map(|r| r.versioning)
+            .unwrap_or(cfg.versioning);
         let calendar = matches!(mode, Versioning::DockerCalendar);
         if calendar && dep.datasource != "docker" {
             return Err("docker-calendar requires a Docker datasource".into());
@@ -757,13 +758,11 @@ pub fn plan_report_with_files(
             (mode.current(raw), "")
         };
         let mut policies = KINDS.map(|kind| {
-            cfg.named_policy(
+            cfg.policy_for_rules(
                 dep,
                 kind,
                 current.as_ref().map(|(v, _)| v),
-                source,
-                dep_type,
-                dep_name,
+                applicable.iter().copied(),
             )
         });
         for policy in &mut policies {

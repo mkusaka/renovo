@@ -105,3 +105,12 @@ runtime and LLVM coverage on the callback and graph and pnpm modules.
 It reused compiled dependencies and earlier npm validation code without
 coverage instrumentation. AddressSanitizer was disabled. The workflow
 runs the full target separately with nightly Rust.
+
+For npm, the manifest target compares the complete reconstructed patch
+against consecutive public single edits, including whether either path
+declines. It selects at most four distinct package names and can reverse
+their order. A bounded synthetic two-pin input derived from the same bytes
+exercises the fast path even while the fuzzer is learning the structure
+of raw JSON. These cases vary version width, a scoped alias, whitespace
+and CRLF. The deterministic smoke corpus also includes an ARG-based image
+reference. This comparison does not grant permission to publish a patch.

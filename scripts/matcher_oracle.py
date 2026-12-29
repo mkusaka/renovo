@@ -51,6 +51,14 @@ SELECTORS = [
     {"matchFileNames": ["web/**/package.json", "!**/.private/**"]},
     {"matchFileNames": ["!web/?ools/package.json"]},
     {"matchFileNames": ["{web,.ci}/package.json"]},
+    {"matchFileNames": ["**/@(package.json|Cargo.toml)"]},
+    {"matchFileNames": ["@(WEB|.ci)/package.json"]},
+    {"matchFileNames": ["web/**/@(package.json|yarn.lock)"]},
+    {"matchFileNames": ["**/package.json", "!@(web|.ci)/**"]},
+    {"matchFileNames": ["web/**/package.json", "!**/@(tools|.private)/**"]},
+    {"matchFileNames": ["!**/@(tools|.private)/**", "!.ci/**"]},
+    {"matchFileNames": [r"\@(web|.ci)/package.json"]},
+    {"matchFileNames": [r"/^web\/(tools|\.private)\/package\.json$/"]},
     {"matchPackageNames": ["@scope*"]},
     {"matchPackageNames": ["@SCOPE/*", "!@scope/tools"]},
     {"matchPackageNames": ["*", "!/^@other/"]},
@@ -72,7 +80,7 @@ def reference(root):
     result = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
         cwd=root, input=json.dumps(dict(selectors=SELECTORS, dependencies=deps, labels=LABELS)).encode(),
-        capture_output=True, check=True, timeout=120,
+        capture_output=True, check=True, timeout=300,
         env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
     )
     return load(result.stdout)

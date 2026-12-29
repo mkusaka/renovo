@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 use std::sync::LazyLock;
 
+mod actions_docker;
 pub mod batect;
 mod catalog;
 pub mod copier;
@@ -465,7 +466,7 @@ fn actions(
     content: &str,
     mut visit: impl FnMut(&str, &str, &str, Range<usize>),
 ) -> Result<Vec<Hit>, String> {
-    let mut hits = text::images(file, content, "github-actions");
+    let mut hits = Vec::new();
     let mut seen = std::collections::BTreeMap::new();
     let mut record = |source: &'static str,
                       name: &str,
@@ -491,7 +492,12 @@ fn actions(
         visit(source, name, version, span);
         Ok(())
     };
+    // Validate one version per image across services, job containers and steps.
+    for image in text::images(file, content, "github-actions") {
+        record("docker", &image.dep.name, &image.dep.current, image.span)?;
+    }
     workflow_literals(content, |literal, version, span| match literal {
+        WorkflowLiteral::Docker(name) => record("docker", name, version, span),
         WorkflowLiteral::Runner(family) => record("github-runners", family, version, span),
         WorkflowLiteral::Action { repository, .. } if action_pin(version) => {
             record("github-tags", repository, version, span)
@@ -502,6 +508,7 @@ fn actions(
 }
 
 pub(crate) enum WorkflowLiteral<'a> {
+    Docker(&'a str),
     Runner(&'a str),
     Action {
         repository: &'a str,
@@ -608,6 +615,12 @@ pub(crate) fn workflow_literals(
             _ => {}
         }
         if let Some((value, base)) = candidate
+            && matches!(stack.as_slice(), [(0, "jobs"), (_, _), (_, "steps")])
+            && value.contains("docker://")
+            && let Some((name, version, span)) = actions_docker::literal(value, base)
+        {
+            visit(WorkflowLiteral::Docker(name), version, span)?;
+        } else if let Some((value, base)) = candidate
             && let Some(caps) = ACTION.captures(value)
             && caps[1] == caps[4]
             && let Some(repository) = caps.get(2)
@@ -634,10 +647,50 @@ pub(crate) fn workflow_literals(
     Ok(())
 }
 
+fn image_replacement(current: &str, next: &str) -> Result<Version, String> {
+    let old = observed_image_tag(current).ok_or("invalid image tag")?;
+    let new = observed_image_tag(next).ok_or("invalid replacement image tag")?;
+    if old.precision != new.precision
+        || old.suffix != new.suffix
+        || image_rank(&new.version, new.revision) <= image_rank(&old.version, old.revision)
+    {
+        return Err("image tag must advance with matching precision and flavor".into());
+    }
+    Ok(new.version)
+}
+
 fn edit_workflow(content: &str, update: &Update) -> Result<String, String> {
     let dep = &update.dep;
     if dep.manager != "github-actions" || !workflow(&dep.file) {
         return Err("invalid workflow scope".into());
+    }
+    if dep.datasource == "docker" {
+        image_replacement(&dep.current, &update.next)?;
+        // The YAML and step readers report independent spans. Reorder only
+        // this image's offsets before applying any replacements.
+        let mut spans = Vec::new();
+        actions(&dep.file, content, |source, name, version, span| {
+            if source == "docker" && name == dep.name && version == dep.current {
+                spans.push(span);
+            }
+        })?;
+        if spans.is_empty() {
+            return Err("stale workflow image".into());
+        }
+        spans.sort_unstable_by_key(|s| s.start);
+        let mut output = String::with_capacity(content.len());
+        let mut offset = 0;
+        for span in spans {
+            output.push_str(
+                content
+                    .get(offset..span.start)
+                    .ok_or("overlapping image spans")?,
+            );
+            output.push_str(&update.next);
+            offset = span.end;
+        }
+        output.push_str(&content[offset..]);
+        return Ok(output);
     }
     let (prefix, next) = if dep.datasource == "github-runners" {
         let (current, _) = runner_version(&dep.name, &dep.current).ok_or("invalid runner label")?;
@@ -1039,7 +1092,8 @@ pub fn edit(content: &str, update: &Update) -> Result<String, String> {
 pub(crate) fn edit_scoped(content: &str, update: &Update, bun: bool) -> Result<String, String> {
     let dep = &update.dep;
     if dep.datasource == "github-runners"
-        || (dep.manager == "github-actions" && dep.datasource == "github-tags")
+        || (dep.manager == "github-actions"
+            && matches!(dep.datasource.as_str(), "github-tags" | "docker"))
     {
         return edit_workflow(content, update);
     }
@@ -1107,15 +1161,7 @@ pub(crate) fn edit_scoped(content: &str, update: &Update, bun: bool) -> Result<S
             .ok_or("expected a three-component Ruby lower bound")?;
         value
     } else if dep.datasource == "docker" {
-        let old = observed_image_tag(current).ok_or("invalid image tag")?;
-        let new = observed_image_tag(next).ok_or("invalid replacement image tag")?;
-        if old.precision != new.precision
-            || old.suffix != new.suffix
-            || image_rank(&new.version, new.revision) <= image_rank(&old.version, old.revision)
-        {
-            return Err("image tag must advance with matching precision and flavor".into());
-        }
-        new.version
+        image_replacement(current, next)?
     } else if let Some((_, precision @ (1 | 2))) = numeric_pin(current) {
         let (version, count) = numeric_pin(next).ok_or("expected a numeric tag")?;
         if count != precision || !update.next.starts_with(prefix) {
