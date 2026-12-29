@@ -56,6 +56,26 @@ def verify_dense(data, count):
         raise ValueError("incomplete dense plan")
 
 
+def dense_patch(binary, count):
+    snapshot = dense_fixture(count)
+    proc = subprocess.run([binary, "patch", "all"], input=snapshot, env={},
+                          capture_output=True, timeout=60, check=True)
+    expected = {"dependencies": {f"dep-{i}": "1.1.0" for i in range(count)}}
+    files = {"package.json": json.dumps(expected, separators=(",", ":"))}
+    if proc.stderr or json.loads(proc.stdout) != files:
+        raise ValueError("incorrect dense patch")
+    updated = json.loads(snapshot)
+    updated["files"] = files
+    replay = subprocess.run([binary, "plan"], input=json.dumps(updated).encode(), env={},
+                            capture_output=True, timeout=60, check=True)
+    result = json.loads(replay.stdout)
+    if (replay.stderr or result["schema"] != 1 or result["dependencies"] != count
+            or result["warnings"] or result["groups"]):
+        raise ValueError("dense patch was not idempotent")
+    print(json.dumps({"patched": count, "pending": 0,
+                      "sha256": hashlib.sha256(files["package.json"].encode()).hexdigest()}))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", default="target/release/renovo")
@@ -80,6 +100,7 @@ def main():
             print(json.dumps({"jobs": jobs, "updates": count, "peak_rss_kib": rss,
                               "median_ms": round(wall, 3)}), flush=True)
             failed |= rss > args.max_rss_kib or wall > args.max_median_ms
+        dense_patch(args.binary, count)
         return int(failed)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         parser.exit(2, "Scale check failed\n")

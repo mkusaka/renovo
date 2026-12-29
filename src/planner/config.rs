@@ -104,6 +104,9 @@ fn preset(name: &str) -> Option<Value> {
         ":disablePeerDependencies" => json!({"packageRules":[{
             "matchDepTypes":["peerDependencies"],"enabled":false
         }]}),
+        ":widenPeerDependencies" => json!({"packageRules":[{
+            "matchDepTypes":["peerDependencies"],"rangeStrategy":"widen"
+        }]}),
         ":separateMajorReleases" => json!({"separateMajorMinor":true}),
         ":combinePatchMinorReleases" => json!({"separateMinorPatch":false}),
         ":separatePatchReleases" => json!({"separateMinorPatch":true}),
@@ -360,7 +363,22 @@ fn normalize(layers: &[&str], catalog: &BTreeMap<String, String>) -> Result<(Val
     }
     if let Some(Value::Array(rules)) = output.get_mut("packageRules") {
         for rule in rules {
+            // The pinned npm manager resolves auto to widen only for peers.
+            // Keep root/manager strategies unchanged and validate the final
+            // selector after resolving any inherited matchDepTypes entries.
+            let widen = rule.get("rangeStrategy").and_then(Value::as_str) == Some("widen");
+            if widen {
+                rule["rangeStrategy"] = json!("auto");
+            }
             let resolved = resolver.resolve(rule.take())?;
+            if widen
+                && !matches!(
+                    resolved.get("matchDepTypes").and_then(Value::as_array).map(Vec::as_slice),
+                    Some([section]) if section == "peerDependencies"
+                )
+            {
+                return Err("widen requires only peerDependencies".into());
+            }
             *rule = Value::Object(resolved);
         }
     }

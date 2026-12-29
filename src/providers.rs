@@ -21,6 +21,7 @@ pub mod hermit;
 mod json_check;
 mod literal;
 pub(crate) mod npm_batch;
+pub(crate) mod package_manager;
 mod runtime;
 mod sources;
 mod text;
@@ -189,6 +190,7 @@ fn scan_json(
     let mut depth = 0_usize;
     let mut section = None;
     let mut bun_catalog = false;
+    let mut dev_engines = false;
     while let Some(token) = tokens.next() {
         match token.as_str() {
             "{" | "[" => depth += 1,
@@ -199,46 +201,47 @@ fn scan_json(
                 tokens.next();
                 let value = tokens.peek().ok_or("missing value")?;
                 if depth == 1 {
+                    dev_engines =
+                        provider.0 == "npm" && key == "devEngines" && value.as_str() == "{";
+                    if provider.0 == "npm" && key == "devEngines" && !sections.insert(key.clone()) {
+                        return Err("duplicate devEngines".into());
+                    }
                     bun_catalog = provider.0 == "npm" && key == "catalog" && value.as_str() == "{";
                     section = if bun_catalog {
                         Some("catalog")
                     } else {
                         allowed.iter().copied().find(|s| *s == key)
                     };
-                    if key == "packageManager" && provider.0 == "npm" {
-                        if !sections.insert(key) {
-                            return Err("duplicate packageManager".into());
-                        }
-                        if let Some(pin) = value
-                            .as_str()
-                            .strip_prefix('"')
-                            .and_then(|v| v.strip_suffix('"'))
-                            && let Some((name, version)) = pin.split_once('@')
-                            && matches!(name, "npm" | "yarn" | "pnpm" | "bun")
-                            && !version.contains('+')
-                            && Version::parse(version).is_ok()
-                        {
-                            let end = value.end() - 1;
-                            let package = if name == "yarn" && !version.starts_with("1.") {
-                                "@yarnpkg/cli-dist"
-                            } else {
-                                name
-                            };
-                            emit(
-                                hit(file, content, provider, package, end - version.len()..end),
-                                "packageManager",
-                                None,
-                            )?;
-                        }
-                        continue;
-                    }
                     if section.is_some() {
                         if !sections.insert(key) || value.as_str() != "{" {
                             return Err("duplicate or invalid dependency section".into());
                         }
                         packages.clear();
+                        continue;
                     }
-                } else if let Some(section) = section {
+                }
+                if key == "packageManager" && provider.0 == "npm" && (depth == 1 || dev_engines) {
+                    if !sections.insert(key) {
+                        return Err("ambiguous package manager declarations".into());
+                    }
+                    if let Some((item, alias)) =
+                        package_manager::declaration(file, content, *value, depth == 2)
+                    {
+                        emit(
+                            item,
+                            if depth == 1 {
+                                "packageManager"
+                            } else {
+                                "devEngines.packageManager"
+                            },
+                            alias,
+                        )?;
+                    }
+                    continue;
+                }
+                if depth == 2
+                    && let Some(section) = section
+                {
                     let provider = if bun_catalog {
                         ("bun", "npm")
                     } else {
@@ -1048,6 +1051,22 @@ pub(crate) fn edit_scoped(content: &str, update: &Update, bun: bool) -> Result<S
     let found = matches.next().ok_or("stale or unsupported dependency")?;
     if matches.next().is_some() {
         return Err("ambiguous dependency location".into());
+    }
+    if matches!(dep.manager.as_str(), "npm" | "bun")
+        && dep.datasource == "npm"
+        && package_manager::registry_name(&dep.name)
+        && let Some(item) = npm_dep_types(&dep.file, content)?.get(&dep.name, &dep.current)
+        && package_manager::section(item.section)
+    {
+        // An explicit top-level tool replacement can change Yarn generations.
+        // Source-aware planning never proposes that transition implicitly.
+        let replacement = Version::parse(&update.next).map_err(|_| "invalid tool version")?;
+        if !replacement.build.is_empty()
+            || (item.section == "devEngines.packageManager"
+                && package_manager::candidate(&dep.name, &update.next).is_none())
+        {
+            return Err("unsupported package manager transition".into());
+        }
     }
     if matches!(dep.manager.as_str(), "npm" | "bun")
         && (update.next.contains("||") || dep.current.contains("||"))

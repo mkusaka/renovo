@@ -2,6 +2,7 @@
 use super::{BAD, Denied, Source, length, private_state, valid_handle};
 use crate::{Group, isolation, sandbox::Cancellation};
 use std::{
+    collections::{BTreeMap, BTreeSet},
     fs::{self, File},
     os::{
         fd::AsRawFd,
@@ -99,6 +100,58 @@ fn running(signal: &Cancellation) -> Result<(), Denied> {
     }
 }
 
+enum Admission {
+    Inspection(Vec<JobMetadata>),
+    Verified,
+    Unavailable,
+}
+
+type Route<'a> = (&'a str, &'a str, &'a str, &'a str);
+
+/// Only the target identities are kept across private registry reads.
+struct Targets<'a>(BTreeMap<Route<'a>, BTreeSet<&'a str>>);
+
+impl<'a> Targets<'a> {
+    fn new(group: &'a Group) -> Result<Self, Denied> {
+        let mut required = BTreeMap::new();
+        for update in &group.updates {
+            let dep = &update.dep;
+            let workspace = dep.file.rsplit_once('/').map_or(".", |(dir, _)| dir);
+            let next = if dep.manager == "cargo" {
+                update.next.strip_prefix('=').unwrap_or(&update.next)
+            } else {
+                &update.next
+            };
+            semver::Version::parse(next).map_err(|_| BAD)?;
+            required
+                .entry((
+                    dep.manager.as_str(),
+                    workspace,
+                    dep.datasource.as_str(),
+                    dep.name.as_str(),
+                ))
+                .or_insert_with(BTreeSet::new)
+                .insert(next);
+        }
+        Ok(Self(required))
+    }
+
+    fn accept(&mut self, route: Route<'a>, versions: &[String]) -> Result<(), Denied> {
+        let mut pending = self.0.remove(&route).ok_or(BAD)?;
+        for version in versions {
+            pending.remove(version.as_str());
+            if pending.is_empty() {
+                return Ok(());
+            }
+        }
+        Err(BAD)
+    }
+
+    fn complete(self) -> Result<(), Denied> {
+        if self.0.is_empty() { Ok(()) } else { Err(BAD) }
+    }
+}
+
 impl Source {
     /// Resolve the complete group before any worker starts. A denied route
     /// or later failure yields no partial output. Cancellation discards the
@@ -111,7 +164,10 @@ impl Source {
         store: &mut impl SecretStore,
         cancel: &Cancellation,
     ) -> Result<Vec<JobMetadata>, Denied> {
-        self.collect_bound(repository, revision, group, store, cancel, None)
+        match self.collect_bound(repository, revision, group, store, cancel, None)? {
+            Admission::Inspection(result) => Ok(result),
+            _ => Err(BAD),
+        }
     }
 
     fn collect_bound(
@@ -122,7 +178,7 @@ impl Source {
         store: &mut impl SecretStore,
         cancel: &Cancellation,
         batch: Option<&[u8]>,
-    ) -> Result<Vec<JobMetadata>, Denied> {
+    ) -> Result<Admission, Denied> {
         running(cancel)?;
         if !(1..=4096).contains(&group.updates.len()) {
             return Err(BAD);
@@ -139,14 +195,21 @@ impl Source {
             .binding
             .grant
             .expires;
-        let mut result = Vec::with_capacity(plan.len());
+        let mut targets = match batch {
+            Some(_) => match Targets::new(group) {
+                Ok(required) => Some(required),
+                Err(_) => return Ok(Admission::Unavailable),
+            },
+            None => None,
+        };
+        let mut result = Vec::new();
         let mut remaining = isolation::RESPONSE_LIMIT;
         for (job, routes) in jobs.iter().zip(plan) {
-            let mut packages = Vec::with_capacity(routes.len());
+            let mut packages = Vec::new();
             for route in routes {
                 let grant = &route.binding.grant;
-                let package = grant.package.to_owned();
-                let datasource = grant.datasource.to_owned();
+                let package = grant.package;
+                let datasource = grant.datasource;
                 let expires = grant.expires;
                 let gateway = route.issue(|handle| {
                     running(cancel)?;
@@ -168,11 +231,27 @@ impl Source {
                         .checked_sub(version.len() + size_of::<String>())
                         .ok_or(Denied::InvalidResponse)?;
                 }
+                if let Some(required) = &mut targets {
+                    let key = (
+                        job.manager.as_str(),
+                        job.workspace.as_str(),
+                        datasource,
+                        package,
+                    );
+                    if required.accept(key, &versions).is_err() {
+                        return Ok(Admission::Unavailable);
+                    }
+                    // Discard this page before resolving the next credential.
+                    continue;
+                }
                 packages.push(PackageMetadata {
-                    datasource,
-                    package,
+                    datasource: datasource.to_owned(),
+                    package: package.to_owned(),
                     versions,
                 });
+            }
+            if targets.is_some() {
+                continue;
             }
             result.push(JobMetadata {
                 manager: job.manager.clone(),
@@ -184,53 +263,13 @@ impl Source {
         if Instant::now() >= deadline {
             return Err(Denied::Expired);
         }
-        Ok(result)
-    }
-}
-
-fn require_targets(group: &Group, results: &[JobMetadata]) -> Result<(), Denied> {
-    use std::collections::{BTreeMap, BTreeSet};
-    let mut required = BTreeMap::new();
-    for update in &group.updates {
-        let dep = &update.dep;
-        let workspace = dep.file.rsplit_once('/').map_or(".", |(dir, _)| dir);
-        let next = if dep.manager == "cargo" {
-            update.next.strip_prefix('=').unwrap_or(&update.next)
-        } else {
-            &update.next
-        };
-        semver::Version::parse(next).map_err(|_| BAD)?;
-        required
-            .entry((
-                dep.manager.as_str(),
-                workspace,
-                dep.datasource.as_str(),
-                dep.name.as_str(),
-            ))
-            .or_insert_with(BTreeSet::new)
-            .insert(next);
-    }
-    for job in results {
-        for package in &job.packages {
-            let key = (
-                job.manager.as_str(),
-                job.workspace.as_str(),
-                package.datasource.as_str(),
-                package.package.as_str(),
-            );
-            let mut pending = required.remove(&key).ok_or(BAD)?;
-            for version in &package.versions {
-                pending.remove(version.as_str());
+        Ok(match targets {
+            Some(required) => {
+                required.complete()?;
+                Admission::Verified
             }
-            if !pending.is_empty() {
-                return Err(BAD);
-            }
-        }
-    }
-    if required.is_empty() {
-        Ok(())
-    } else {
-        Err(BAD)
+            None => Admission::Inspection(result),
+        })
     }
 }
 
@@ -272,10 +311,11 @@ impl Source {
             return Err("invalid artifact batch");
         }
         crate::dispatch::tracked_after(input, ledger, stats, |group, signal| {
-            let reports = self
-                .collect_bound(repository, revision, group, store, signal, Some(input))
-                .map_err(|_| "metadata admission failed")?;
-            require_targets(group, &reports).map_err(|_| "target version unavailable")
+            match self.collect_bound(repository, revision, group, store, signal, Some(input)) {
+                Ok(Admission::Verified) => Ok(()),
+                Ok(Admission::Unavailable) => Err("target version unavailable"),
+                _ => Err("metadata admission failed"),
+            }
         })
     }
 }
@@ -284,6 +324,47 @@ impl Source {
 mod tests {
     use super::*;
     use crate::isolation::gateway_tests::job;
+
+    fn require_targets(group: &Group, results: &[JobMetadata]) -> Result<(), Denied> {
+        let mut targets = Targets::new(group)?;
+        for job in results {
+            for package in &job.packages {
+                targets.accept(
+                    (
+                        &job.manager,
+                        &job.workspace,
+                        &package.datasource,
+                        &package.package,
+                    ),
+                    &package.versions,
+                )?;
+            }
+        }
+        targets.complete()
+    }
+
+    #[test]
+    fn every_requested_version_must_be_observed_on_one_page() {
+        let mut group = Group {
+            name: "fixture".into(),
+            updates: job().updates,
+        };
+        let mut second = group.updates[0].clone();
+        second.next = "1.3.0".into();
+        group.updates.push(second);
+        let key = ("npm", "web", "npm", "demo");
+        let mut missing = Targets::new(&group).unwrap();
+        assert!(
+            missing
+                .accept(key, &["1.2.0".into(), "1.2.0".into()])
+                .is_err()
+        );
+        let mut full = Targets::new(&group).unwrap();
+        let versions = ["1.3.0".into(), "1.2.0".into()];
+        full.accept(key, &versions).unwrap();
+        assert!(full.accept(key, &versions).is_err());
+        full.complete().unwrap();
+    }
 
     #[test]
     fn target_membership_is_scoped_to_each_job_and_exact_version() {

@@ -12,6 +12,32 @@ from compare import REVISION, load, normalize, require
 from groups_oracle import verify
 from npm_ranges_oracle import PROBE
 
+PRESET = {"extends": [":widenPeerDependencies"]}
+EXPLICIT = {"packageRules": [{"matchDepTypes": ["peerDependencies"], "rangeStrategy": "widen"}]}
+
+# Resolve both the preset and the ordinary rule before running the same
+# release selection pipeline used for the default and automatic modes.
+PEER_PROBE = """
+import { resolveConfigPresets } from './lib/config/presets/index.ts';
+import { applyPackageRules } from './lib/util/package-rules/index.ts';
+const {config:preset} = await resolveConfigPresets(""" + json.dumps(PRESET) + """);
+delete preset.description;
+const explicit = """ + json.dumps(EXPLICIT) + """;
+""" + PROBE.replace(
+    "['default','auto','replace','bump']", "['default','auto','preset','explicit']"
+).replace(
+    "if(mode!=='default') config.rangeStrategy=mode;",
+    """
+    if (mode === 'auto') config.rangeStrategy = mode;
+    if (mode === 'preset' || mode === 'explicit') {
+      const rules = mode === 'preset' ? preset : explicit;
+      const policy = await applyPackageRules({...config,...rules});
+      if (policy.rangeStrategy !== 'widen') throw Error('Unresolved peer rule');
+      config.rangeStrategy = policy.rangeStrategy;
+    }
+    """
+).replace("JSON.stringify({results})", "JSON.stringify({preset,results})")
+
 # Each row supplies a sorted release history and the new arm(s) or exact pins
 # in independent updates. Include a release from the final current arm so that
 # the upstream resolver does not need to infer a missing registry history.
@@ -86,18 +112,21 @@ def compare(root, binary):
                 rows.append(dict(rows[-1], name=f"replay-{i}", requirement=target))
 
     proc = subprocess.run(
-        ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
+        ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PEER_PROBE],
         cwd=root, input=json.dumps({"cases": rows}).encode(), capture_output=True,
         check=True, timeout=300, env={"PATH": os.environ["PATH"],
                                     "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
     )
-    results = load(proc.stdout)["results"]
+    observed = load(proc.stdout)
+    require(observed["preset"] == EXPLICIT)
+    results = observed["results"]
     require(set(results) == {row["name"] for row in rows})
     reference = Counter()
     for row in rows:
         choices = results[row["name"]]
         auto = choices["auto"]
-        require(choices["default"] == auto and auto["strategy"] == "widen")
+        require(choices["default"] == choices["preset"] == choices["explicit"] == auto
+                and auto["strategy"] == "widen")
         require(auto["current"] in row["releases"])
         for update in auto["updates"]:
             require(update["lockOnly"] is False and update["candidate"] in row["releases"])
@@ -108,7 +137,8 @@ def compare(root, binary):
                                capture_output=True, timeout=15, check=True)
     migrated = load(converted.stdout)
     require(not converted.stderr and migrated == {"npm": {"rangeStrategy": "auto"}})
-    for config in ({"rangeStrategy": "auto"}, migrated):
+    configs = ({"rangeStrategy": "auto"}, migrated, PRESET, EXPLICIT)
+    for config in configs:
         manifest = {"peerDependencies": {row["name"]: row["requirement"] for row in rows}}
         payload = {"files": {"package.json": json.dumps(manifest)}, "config": json.dumps(config),
                    "releases": {"npm:" + row["name"]: row["releases"] for row in rows}}
@@ -125,7 +155,7 @@ def compare(root, binary):
                 actual[name, current, target] += 1
         require(reference == actual)
     return dict(revision=REVISION, cases=len(CASES), replays=len(rows) - len(CASES),
-                updates=reference.total(), configurations=2, different=0)
+                updates=reference.total(), configurations=len(configs), different=0)
 
 
 if __name__ == "__main__":

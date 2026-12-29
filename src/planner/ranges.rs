@@ -93,7 +93,11 @@ impl Projection {
                 }
                 Some("peerDependencies") => return Err("unsupported npm peer range".into()),
                 Some(
-                    "dependencies" | "devDependencies" | "optionalDependencies" | "packageManager",
+                    "dependencies"
+                    | "devDependencies"
+                    | "optionalDependencies"
+                    | "packageManager"
+                    | "devEngines.packageManager",
                 ) if matches!(prefix, "" | "^" | "~") => {}
                 _ => return Err("auto requires a supported npm declaration".into()),
             }

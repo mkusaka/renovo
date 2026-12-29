@@ -1108,6 +1108,31 @@ arm must start at the floor. The editor rejects removal, reordering,
 changes to the final operator and multiple new arms in one edit.
 Local round-trip tests cover direct and aliased peer declarations.
 
+Use `{"extends":[":widenPeerDependencies"]}` to apply widening to peers
+while retaining the configured strategy for other sections. In projects
+with several managers, scope the equivalent package rule to npm.
+
+```json
+{
+  "packageRules": [{
+    "matchManagers": ["npm"],
+    "matchDepTypes": ["peerDependencies"],
+    "rangeStrategy": "widen"
+  }]
+}
+```
+
+Renovo accepts `widen` only on a direct package rule whose resolved
+`matchDepTypes` contains exactly `peerDependencies`. The original manifest
+must identify an unambiguous npm or Bun peer declaration. A global or
+manager-level `widen`, a wildcard section or a second section is rejected.
+The preset itself has no manager filter. A matching dependency without
+section metadata stops planning. Later package rules can override the
+strategy. Exact peers still receive exact versions. The
+[pinned comparison](../scripts/peer_oracle.py) checks the preset and rule
+against the npm default and automatic strategies before comparing Renovo's
+manifest edits.
+
 Overlap checks compare each existing arm’s actual lower bound to the
 previous arm’s inclusive end. This preserves gaps in `1.2.3 || ^1.4.5` and
 `1.2.3 || ~1.2.5` while rejecting overlaps such as `^1.2.3 || ~1.4.5`.
@@ -1206,9 +1231,9 @@ including both lock-only outcomes and one already-current lock.
 
 Run `python3 -B scripts/peer_oracle.py RENOVATE_ROOT --binary target/release/renovo`
 with the prepared pinned checkout for 24 caret, nine tilde, three
-exact and eleven mixed peer cases plus 30 repeat plans. The check compares all 34 proposed
-edits under both root auto and the npm-specific setting produced by
-`migrate --npm-auto`. For
+exact and eleven mixed peer cases plus 30 repeat plans. The check compares
+all 34 proposed edits under root auto, the npm-specific setting produced
+by `migrate --npm-auto`, `:widenPeerDependencies` and its explicit rule. For
 `^0.4.1` with releases 0.4.1, 0.5.5 and 1.2.3, it expects separate proposals
 appending `^0.5.0` and `^1.0.0`. Each case includes a release satisfying the
 last arm. Sparse catalogs can differ. Given `^1.2.3 || ^3.0.0` and only

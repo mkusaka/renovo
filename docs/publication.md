@@ -18,6 +18,55 @@ can inspect an approved branch pair using a separate read credential. See [publi
 to GitHub.com. The publisher requires a separate approved repository scope.
 It never receives the registry broker's grants.
 
+## Reconstructing an npm manifest
+
+For a group that updates two or more exact pins in a single npm
+`package.json`, `patch` can reconstruct the expected bytes in one source
+pass. The regular native locator still parses the entire original and
+validates each target's manager, datasource, name, file and current value.
+Each requested package name must occur only once in the plan. Each
+target must match a single literal span. Selected spans must be
+disjoint. Missing, ambiguous, unchanged and stale edits fail the group.
+
+Only stable, unprefixed three-component numeric versions qualify. A
+replacement cannot change JSON punctuation or another token's identity.
+The writer appends unchanged source slices and new literals in source
+order, keeping aliases, formatting and unrelated fields intact. It
+returns nothing until every target has been checked. This requires one
+output buffer, the file's extracted hits and an index of requested edits.
+
+Sequential replay remains active for multiple files, ranges, mixed
+managers, custom edits, Bun and all package manager identities
+(`npm`, `bun`, `pnpm`, `yarn`, `@yarnpkg/cli-dist`). In particular, moving
+Yarn across major versions can change the effective package name used by
+the next edit. An audit observer still sees each native transformation in
+the requested order and can veto any intermediate step. The existing
+1,024-edit audit bound and 16 MiB ordinary CLI snapshot limit still apply.
+
+Validation always reconstructs from the trusted snapshot and compares
+the complete proposed file map and exact bytes, even after a successful
+dry run. Neither a plan nor a patch authorizes a push or a draft PR.
+Revision, path, artifact and Git checks remain in their original stages.
+
+### Direct patch comparison
+
+Using `dense_fixture(512)` from `scripts/scale_gate.py` as stdin to
+`renovo patch all`, two fresh invocations per unoptimized Ohm/mold
+build produced the same 11,198 stdout bytes. The SHA-256 was
+`e5416cfa67adc64ff5d8de6dff390bfa2ef312239b12c371a4f37f430466bfcc`.
+The decoded map also matched an independent substitution of all 512
+fixture versions from `1.0.0` to `1.1.0`.
+
+| Reconstruction | Wall time, run 1 | Wall time, run 2 |
+| --- | ---: | ---: |
+| Sequential | 6.9861 s | 9.8413 s |
+| One native pass | 0.1093 s | 0.0642 s |
+
+These two samples include process startup and planning under variable
+host load. They do not estimate release performance or Git and network
+costs. The scale gate also checks a 4,096-pin patch and replans the
+result to ensure no updates remain.
+
 ## Staging an approved commit
 
 `renovo github-stage` uses the same private approval fields but a different

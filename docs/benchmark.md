@@ -444,3 +444,11 @@ sets for individual literals accounted for most of the memory improvement.
 These numbers concern one synthetic policy, exclude package managers
 and are sensitive to concurrent builds. Use optimized CI observations
 when setting service budgets.
+
+The [100fd7d Linux CI run](https://github.com/mkusaka/renovo/actions/runs/52572515598/job/162668039288)
+measured the release planner on both layouts. For 4,096 independent jobs
+it recorded a 24.55 ms median and 32,328 KiB peak RSS. One file with
+4,096 updates recorded 18.19 ms and 33,032 KiB. These measurements
+exclude patch generation. The next scale check additionally compares
+the full dense patch against an independently constructed manifest and
+replans it, requiring zero proposals and zero diagnostics.

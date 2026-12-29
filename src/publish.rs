@@ -33,6 +33,18 @@ pub fn reconstruct_with(
     files: &Files,
     custom: &crate::custom::CustomManagers,
 ) -> Result<Files, String> {
+    // Only a complete single-manifest group can skip sequential replay.
+    // Keep protocol observers on the ordinary path, including vetoes.
+    if let [first, _, ..] = group.updates.as_slice() {
+        let file = &first.dep.file;
+        check_path(file)?;
+        if !providers::bun_scope(file, files)
+            && let Some(original) = files.get(file)
+            && let Some(output) = providers::npm_batch::reconstruct(file, original, &group.updates)?
+        {
+            return Ok(Files::from([(file.clone(), output)]));
+        }
+    }
     reconstruct_observed(group, files, custom, |_, _, _| Ok(()))
 }
 
@@ -692,6 +704,36 @@ mod tests {
             },
             Files::from([(path.into(), source.into())]),
         ))
+    }
+
+    #[test]
+    fn observed_npm_updates_retain_intermediate_states_and_vetoes() -> Result<(), String> {
+        let (mut group, files) = fixture()?;
+        group.updates.reverse();
+        let path = "web/package.json";
+        let expected = reconstruct(&group, &files)?;
+        let mut prior = files[path].clone();
+        let mut count = 0;
+        let result = reconstruct_observed(
+            &group,
+            &files,
+            &crate::custom::CustomManagers::default(),
+            |before, update, after| {
+                assert_eq!(before, prior);
+                assert_eq!(update, &group.updates[count]);
+                count += 1;
+                prior = after.to_owned();
+                if count == 2 {
+                    assert_eq!(after, expected[path]);
+                    return Err("veto".into());
+                }
+                assert_ne!(after, expected[path]);
+                Ok(())
+            },
+        );
+        assert_eq!(count, 2);
+        assert_eq!(result, Err("veto".into()));
+        Ok(())
     }
 
     #[test]

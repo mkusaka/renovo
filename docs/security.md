@@ -583,7 +583,16 @@ target must match a returned release in its own scope. This path accepts
 exact semantic versions, with an optional leading equals sign for Cargo.
 A range or unavailable target rejects the group before the first launch.
 
-The supervisor drops registry metadata before dispatch. Each fresh
+For artifact admission the supervisor indexes the exact requested targets
+once, then checks and drops each page before resolving the next credential.
+All versions still count against the cumulative metadata budget. A missing
+target stops later reads immediately. The standalone inspection API
+continues to return complete job metadata. A local TLS control leaves the
+npm credential absent and withholds the earlier Bundler target. The broker
+must report the missing target before it tries to open the npm credential,
+with zero launches and no artifact output.
+
+Each fresh
 networkless container receives its own edited manifest and optional
 previous lock. The private store, grant files and complete group stay in
 the supervisor. The credential lease covers the metadata operation. The

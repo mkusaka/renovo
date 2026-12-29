@@ -18,6 +18,7 @@ use std::{
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Outcome {
     Unavailable,
+    FirstUnavailable,
     Success,
     NpmConflict,
 }
@@ -79,7 +80,11 @@ fn exercise(npm: &str, bundler: &str, rake: &str, cargo: Option<&str>, outcome: 
         (
             "web/Gemfile",
             "source 'https://rubygems.org'\ngem 'rake', '12.0.0'\n",
-            rake,
+            if outcome == Outcome::FirstUnavailable {
+                "13.2.2"
+            } else {
+                rake
+            },
             bundler,
             format!("job-rake-{rake}"),
         ),
@@ -130,7 +135,12 @@ fn exercise(npm: &str, bundler: &str, rake: &str, cargo: Option<&str>, outcome: 
     let grant = grants.join("batch");
     write(grant.clone(), &policy);
     let ca = server.dir.path().join("cert.pem");
-    if outcome == Outcome::Unavailable {
+    if matches!(outcome, Outcome::Unavailable | Outcome::FirstUnavailable) {
+        if outcome == Outcome::FirstUnavailable {
+            // Bundler comes first. A subsequent read of the absent npm
+            // credential would produce a distinct metadata admission error.
+            fs::remove_file(tokens.join("only-npm")).unwrap();
+        }
         let ledger = Ledger::open(&launches).unwrap();
         let mut source = Source::load(
             File::open(grant).unwrap(),
@@ -247,6 +257,13 @@ fn exercise(npm: &str, bundler: &str, rake: &str, cargo: Option<&str>, outcome: 
 #[ignore = "requires loopback TLS, curl, openssl and python3"]
 fn loopback_metadata_auth_and_redirect_denial_stops_unlisted_target_before_dispatch() {
     let cargo = format!("sha256:{}", "c".repeat(64));
+    exercise(
+        &format!("sha256:{}", "a".repeat(64)),
+        &format!("sha256:{}", "b".repeat(64)),
+        "13.2.1",
+        None,
+        Outcome::FirstUnavailable,
+    );
     for image in [None, Some(cargo.as_str())] {
         exercise(
             &format!("sha256:{}", "a".repeat(64)),

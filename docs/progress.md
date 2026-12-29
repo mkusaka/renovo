@@ -684,3 +684,11 @@ execution within each test process to avoid concurrent executable writes
 and forks, and report the fixture mode and error kind on a launch failure.
 The schema and timeout assertions remain unchanged. This test-only lock
 does not affect separate Nextest processes or production scheduling.
+
+[CI on 100fd7d](https://github.com/mkusaka/renovo/actions/runs/52572515598/job/162668039288)
+passed 688 Nextest cases with 25 skipped by that invocation. The separate
+hosted worker rehearsal confirmed three profiles, nine shadow pairs and
+two in-flight readers across upgrade and rollback. The [dense planning
+sample](benchmark.md) now has optimized hosted measurements. The local
+all-target Clippy pass on f189e5c succeeded. Its concurrent Nextest build
+was killed before running the suite, so it supplies no local test count.

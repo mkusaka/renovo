@@ -1,5 +1,5 @@
-//! Dry-run validation of independent literal edits in one npm manifest.
-//! Publication still reconstructs every byte through the ordinary editor.
+//! Exact npm pins can be edited independently when replacement cannot
+//! change a package's identity. Observer-driven edits remain sequential.
 use super::{Update, locate, numeric_pin};
 use std::collections::BTreeMap;
 
@@ -7,24 +7,29 @@ fn exact(text: &str) -> bool {
     matches!(numeric_pin(text), Some((_, 3)))
 }
 
-/// Return false to replay the general editor. Only unprefixed, stable,
-/// three-component npm pins can take this path. Their substitutions cannot
-/// change JSON token boundaries, section selection or another package name.
-pub(crate) fn check(file: &str, original: &str, updates: &[Update]) -> Result<bool, String> {
+/// Return None when the general editor is required. Only unprefixed,
+/// stable three-component pins can take this path. A plain replacement
+/// cannot change JSON syntax or subsequent token identities. Yarn uses
+/// different package names depending on its major version, so its
+/// packageManager and possible aliases must use ordered replay.
+fn visit(
+    file: &str,
+    original: &str,
+    updates: &[Update],
+    mut emit: impl FnMut(&str, &str),
+) -> Result<Option<usize>, String> {
     if updates.len() < 2
         || file.rsplit('/').next() != Some("package.json")
         || !updates.iter().all(|u| {
             u.dep.manager == "npm"
                 && u.dep.datasource == "npm"
                 && u.dep.file == file
-                // Yarn changes package identity across major versions. Replay
-                // every possible packageManager identity in original order.
-                && !matches!(u.dep.name.as_str(), "npm" | "pnpm" | "bun" | "yarn" | "@yarnpkg/cli-dist")
+                && !super::package_manager::registry_name(&u.dep.name)
                 && exact(&u.dep.current)
                 && exact(&u.next)
         })
     {
-        return Ok(false);
+        return Ok(None);
     }
     let mut pending = BTreeMap::new();
     for update in updates {
@@ -32,7 +37,7 @@ pub(crate) fn check(file: &str, original: &str, updates: &[Update]) -> Result<bo
             return Err("empty manifest edit".into());
         }
         if pending
-            .insert(update.dep.name.as_str(), (&update.dep, false))
+            .insert(update.dep.name.as_str(), (update, false))
             .is_some()
         {
             return Err("duplicate planned dependency".into());
@@ -46,7 +51,7 @@ pub(crate) fn check(file: &str, original: &str, updates: &[Update]) -> Result<bo
         let Some((expected, seen)) = pending.get_mut(hit.dep.name.as_str()) else {
             continue;
         };
-        if hit.dep != **expected {
+        if hit.dep != expected.dep {
             continue;
         }
         if *seen || hit.span.start < end || original.get(hit.span.clone()) != Some(&hit.dep.current)
@@ -54,10 +59,80 @@ pub(crate) fn check(file: &str, original: &str, updates: &[Update]) -> Result<bo
             return Err("ambiguous dependency location".into());
         }
         *seen = true;
+        emit(&original[end..hit.span.start], &expected.next);
         end = hit.span.end;
     }
     if pending.values().any(|(_, found)| !found) {
         return Err("stale or unsupported dependency".into());
     }
-    Ok(true)
+    Ok(Some(end))
+}
+
+pub(crate) fn check(file: &str, original: &str, updates: &[Update]) -> Result<bool, String> {
+    Ok(visit(file, original, updates, |_, _| {})?.is_some())
+}
+
+/// Emit in source order. No bytes escape until every target has matched
+/// once and the rest of the file has been checked for duplicate matches.
+pub(crate) fn reconstruct(
+    file: &str,
+    original: &str,
+    updates: &[Update],
+) -> Result<Option<String>, String> {
+    let mut output = String::new();
+    let tail = visit(file, original, updates, |unchanged, next| {
+        output.push_str(unchanged);
+        output.push_str(next);
+    })?;
+    Ok(tail.map(|end| {
+        output.push_str(&original[end..]);
+        output
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Update, check, reconstruct};
+
+    #[test]
+    fn tool_registry_identities_always_use_sequential_edits() -> Result<(), String> {
+        let path = "package.json";
+        for (tool, version, expected) in [
+            ("npm", "10.0.0", "npm"),
+            ("pnpm", "9.0.0", "pnpm"),
+            ("bun", "1.0.0", "bun"),
+            ("yarn", "1.0.0", "yarn"),
+            ("yarn", "4.0.0", "@yarnpkg/cli-dist"),
+        ] {
+            for declaration in [
+                format!(r#""packageManager":"{tool}@{version}""#),
+                format!(
+                    r#""devEngines":{{"packageManager":{{"name":"{tool}","version":"{version}"}}}}"#
+                ),
+            ] {
+                let content = format!(r#"{{{declaration},"dependencies":{{"example":"1.0.0"}}}}"#);
+                let updates: Vec<_> = crate::providers::extract(path, &content)?
+                    .into_iter()
+                    .map(|dep| Update {
+                        next: dep.current.replace(".0.0", ".0.1"),
+                        dep,
+                    })
+                    .collect();
+                assert_eq!(updates.len(), 2);
+                assert_eq!(updates[0].dep.name, expected);
+                assert!(!check(path, &content, &updates)?);
+                assert!(reconstruct(path, &content, &updates)?.is_none());
+            }
+        }
+        let content = r#"{"dependencies":{"npm-extra":"1.0.0","example":"1.0.0"}}"#;
+        let updates: Vec<_> = crate::providers::extract(path, content)?
+            .into_iter()
+            .map(|dep| Update {
+                dep,
+                next: "1.0.1".into(),
+            })
+            .collect();
+        assert!(check(path, content, &updates)?);
+        Ok(())
+    }
 }

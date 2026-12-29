@@ -1,6 +1,6 @@
 //! Deterministic, offline planning for the supported Renovate configuration subset.
 //! No I/O, credentials, or ambient clock. A missing lookup is distinct from an empty one.
-use crate::{Dependency, Group, Update};
+use crate::{Dependency, Group, Update, providers::package_manager};
 mod categories;
 mod config;
 pub mod digest;
@@ -694,7 +694,8 @@ pub fn plan_report_with_files(
         };
         let needs_alias = matches!(dep.manager.as_str(), "npm" | "bun")
             && dep.datasource == "npm"
-            && alias_files.contains(dep.file.as_str());
+            && (alias_files.contains(dep.file.as_str())
+                || files.is_some() && package_manager::registry_name(&dep.name));
         let declaration = if needs_alias || typed_rules.iter().any(|rule| rule.targets(dep, source))
         {
             Some(sections.declaration(dep, files)?)
@@ -702,6 +703,7 @@ pub fn plan_report_with_files(
             None
         };
         let dep_type = declaration.map(|item| item.section);
+        let tool_pin = dep_type.is_some_and(package_manager::section);
         let dep_name = declaration
             .and_then(|item| item.alias.as_deref())
             .unwrap_or(&dep.name);
@@ -872,6 +874,7 @@ pub fn plan_report_with_files(
             && projection.is_none()
             && !cargo_requirement
             && !runner
+            && !tool_pin
             && !docker
             && matches!(mode, Versioning::Semver)
             && can_reuse_maxima(&dep.manager, current, &policies)
@@ -885,7 +888,9 @@ pub fn plan_report_with_files(
         }
         for raw in full.iter().chain(reduced.iter().flatten().copied()) {
             let mut candidate_revision = 0;
-            let candidate = if ruby_range {
+            let candidate = if tool_pin {
+                package_manager::candidate(&dep.name, raw)
+            } else if ruby_range {
                 numeric_pin(raw).map(|(v, _)| v)
             } else if cargo_requirement {
                 Version::parse(raw).ok().filter(|v| {

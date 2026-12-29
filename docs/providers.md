@@ -4,7 +4,7 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 
 | Manager | Manifest | Example lookup key | Coverage |
 | --- | --- | --- | --- |
-| npm | package.json | `npm:@org/widget` | Top-level dependencies, devDependencies, optionalDependencies, peerDependencies. Literal npm aliases and unhashed npm, pnpm, Yarn and Bun packageManager pins are also recognized. JSON is validated and byte offsets preserve surrounding formatting. |
+| npm | package.json | `npm:@org/widget` | Top-level dependencies, devDependencies, optionalDependencies, peerDependencies. Literal npm aliases and [unhashed tool pins](#npm-package-manager-declarations) are also recognized. JSON is validated and byte offsets preserve surrounding formatting. |
 | bundler | Gemfile | `rubygems:rack` | A single quoted gem name and one quoted version or [supported range](#bundler-requirements) on a line. No Ruby evaluation. |
 | dockerfile | Dockerfile or Containerfile and dotted variants | `docker:example/app` | Literal FROM tags and [global tag defaults](#dockerfile-tag-arguments), optional registry port, platform selector and stage alias. |
 | cargo | Cargo.toml | `crate:widget` | Normal, dev and build dependency tables at the top level, under workspace or under target selectors. Renamed packages use the package field. |
@@ -722,6 +722,41 @@ values and checks that exactly one compatible image reference changed.
 The original registry bytes were unavailable. This result establishes no
 registry approval. The [positive review tests](../tests/docker_digest.rs)
 use a separate synthetic response and verify rejection of missing evidence.
+
+### npm package manager declarations
+
+A top-level `"packageManager": "pnpm@9.1.2"` and a single
+`"devEngines": {"packageManager": {"name": "pnpm", "version": "9.1.2", "onFail": "warn"}}`
+are separate supported forms. The rule selector `matchDepTypes` uses
+`packageManager` or `devEngines.packageManager`, respectively. An update
+changes only the version bytes and preserves unrelated runtime declarations,
+line endings and any `onFail` setting. A manifest containing both forms or
+duplicate manager fields is rejected to avoid partially updating a pair.
+
+The [reader](../src/providers/package_manager.rs) supports npm, pnpm, Bun
+and Yarn. The local Yarn name remains `yarn` for `matchDepNames` and group
+interpolation. The package for release lookup and `matchPackageNames` is
+`yarn` for majors zero and one, and `@yarnpkg/cli-dist` from major two.
+Source-aware plans select only observed, stable three-component versions
+and never switch between these registry identities. The low-level editor
+retains support for an explicitly supplied top-level Yarn replacement across
+that boundary. Such a replacement needs separate operator review. A plain
+dependency on the npm package `yarn` does not inherit tool policy.
+
+Use the CLI or pass the exact manifests to `plan_with_files`. The lower-level
+planner cannot infer tool identity from an ordinary dependency record alone.
+The nested form accepts an exact stable version in one object. Arrays,
+ranges, escaped version strings and Corepack hashes are outside this path.
+No tool runs and no integrity field is stripped or synthesized. The pinned
+upstream artifact step needs additional integrity evidence, including the
+Yarn executable for modern Yarn. This replay covers manifest edits only.
+
+Run `python3 -B scripts/package_manager_oracle.py REFERENCE --binary target/release/renovo`
+to compare extraction, selector matching, version projection, full manifest
+edits and empty replans with the pinned npm implementation. The 12 synthetic
+cases pair each declaration form with npm, pnpm, Bun and three Yarn major
+lines. The [regression tests](../tests/npm_package_manager.rs) cover
+competing declarations, unsupported integrity metadata and large catalogs.
 
 ### npm alias rules and manifest edits
 
