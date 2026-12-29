@@ -235,6 +235,29 @@ case instead of selecting one of the constraints.
   `groupSlug`, `groupName` and release-age settings, merged field by field. A rule can override defaults for the matching update type.
 - Go major updates to v2 or later require an import path migration and are skipped.
 
+## Composer and Deno JSON declarations
+
+For supported Packagist declarations in `composer.json`, `matchDepTypes`
+and `{{depType}}` distinguish `require` and `require-dev`. In `deno.json`,
+direct npm and JSR import literals have type `imports`. Their lookup keys
+retain the original datasource and registry package.
+
+```json
+{
+  "packageRules": [
+    {"matchManagers":["composer"],"matchDepTypes":["require*"],"groupName":"php {{depType}}"},
+    {"matchManagers":["deno"],"matchDepTypes":["imports"],"groupName":"deno imports"}
+  ]
+}
+```
+
+The index reads only the original manifest. A type lookup rejects
+ambiguous package and requirement pairs, missing or stale declarations,
+Composer repository overrides, Deno scopes and external import maps.
+Neither lockfile resolution nor registry credentials are inferred from
+a section. `scripts/json_types_oracle.py` compares both pinned managers,
+six extracted declarations, three groups and five byte-preserving edits.
+
 ## Cargo dependency types
 
 `matchDepTypes` recognizes `dependencies`, `dev-dependencies` and
@@ -582,11 +605,14 @@ The text parser accepts these forms with lowercase keywords and single spaces.
   `every monday` and `on the first day of the month` select whole days.
   All seven full weekday names work.
 - `on friday and saturday` selects both days. The `on` form accepts
-  one to seven weekday names separated by `and`, including
-  `after 9pm on Fridays and Saturdays`. Names are case-insensitive.
+  one to seven weekday names separated by `and` or commas, including
+  `after 9pm on Fridays and Saturdays`, `on mon, wed, fri` and
+  `on Mondays, Wednesdays and Fridays`. A comma can have one following
+  space. Reject a trailing comma or a comma immediately before `and`.
+  Names are case-insensitive.
   Full names may be plural. Short names are `mon`, `tue`, `tues`, `wed`,
   `thu`, `thur`, `thurs`, `fri`, `sat` and `sun`.
-- `on Monday through Friday` and `on mon to fri` select the inclusive
+- `on Monday through Friday`, `on mon to fri` and `on Mon-Fri` select the inclusive
   range. Sunday is the first day of the week. Use a list such as
   `on Friday and Saturday and Sunday` instead of a descending span
   such as `on Friday to Sunday`, which Renovo rejects.
@@ -605,9 +631,19 @@ The text parser accepts these forms with lowercase keywords and single spaces.
   Single-digit hours may include a leading zero. For example,
   `after 22:00 and before 05:00 on Monday through Friday` selects
   weekday nights and mornings. A time window may omit its day selector.
+- A weekday list or span, `every weekday` or `every weekend` can
+  precede the time window. For example, `on fri, sat before 5am`
+  and `every weekday after 10pm and before 5am` use the same local
+  day selectors as their time-first equivalents.
 - `after 10pm and before 5am on friday` selects Friday 00:00–04:59 and
   Friday 22:00–23:59. Both parts use the same day selector. To include
   Saturday morning instead, use two explicit schedules.
+
+Two superficially similar expressions remain unsupported. The pinned
+migration changes `on the last day of the month` to the first day.
+Use `* * L * *` for the actual last day. The pinned scheduler matches
+`at 5am on friday` only at the exact time. Use `* 5 * * FRI` for
+the full hour.
 
 Calendar tests replay the first and last second of each hour of January
 1–7, 2024 against observations from the pinned Renovate `migrateConfig`
@@ -628,9 +664,9 @@ and compare its output with the checked-in JSON before replaying it.
 
 The additional command
 `python3 -B scripts/extra_schedule_oracle.py RENOVATE_ROOT --binary target/release/renovo`
-uses that prepared checkout directly. It compares 80 weekday-list, weekday-span,
+uses that prepared checkout directly. It compares 98 weekday-list, weekday-span,
 24-hour, ordinal-day, mixed cron and month-interval expressions at 135 UTC instants,
-including every date of leap February and the year boundary. The 10,800
+including every date of leap February and the year boundary. The 13,230
 decisions use the pinned migration and
 schedule functions with a fixed clock.
 

@@ -576,3 +576,104 @@ fn reviewed_workspace_still_requires_exact_options_and_edge_identity() {
     }
     assert!(proposal(&swapped).is_err());
 }
+
+fn inspect_graph(body: &str) -> std::process::Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
+        .arg("verify-cargo-graph")
+        .env_clear()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(body.as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn inspection_emits_only_audited_counts_and_bound_workspace_digest() {
+    let mut input = featured_workspace();
+    let path = "apps/a/Cargo.toml";
+    input["files"][path] = format!(
+        "# SYNTHETIC_PRIVATE_MARKER \u{03bb}\r\n{}",
+        input["files"][path].as_str().unwrap().replace('\n', "\r\n")
+    )
+    .into();
+    let envelope = json!({"schema":1,"files":input["files"]}).to_string();
+    let report = inspect_graph(&envelope);
+    assert!(report.status.success() && report.stderr.is_empty());
+    let summary: Value = serde_json::from_slice(&report.stdout).unwrap();
+    let digest = &summary["workspace_sha256"];
+    assert_ne!(digest, &input["trusted"][0]["workspace_sha256"]);
+    bind_workspace(&mut input);
+    assert_eq!(
+        summary,
+        json!({"schema":1,"direct":2,"target_specific":2,"optional":1,"development":1,"transitive":2,"edges":5,"workspace_sha256":input["trusted"][0]["workspace_sha256"],"workspace_binding_required":true})
+    );
+    assert!(proposal(&input).is_ok());
+
+    // Spelling an equivalent Unicode escape
+    // must not change the original file bytes.
+    let escaped = envelope.replace('\u{03bb}', r"\u03bb");
+    assert_ne!(escaped, envelope);
+    assert_eq!(inspect_graph(&escaped).stdout, report.stdout);
+    let changed = inspect_graph(&envelope.replace(r"\r\n", r"\n"));
+    assert!(changed.status.success());
+    assert_ne!(
+        serde_json::from_slice::<Value>(&changed.stdout).unwrap()["workspace_sha256"],
+        *digest
+    );
+
+    let plain = inspect_graph(&json!({"schema":1,"files":workspace()["files"]}).to_string());
+    assert!(plain.status.success() && plain.stderr.is_empty());
+    let parsed: Value = serde_json::from_slice(&plain.stdout).unwrap();
+    assert_eq!(parsed["workspace_binding_required"], false);
+    assert_eq!(parsed["workspace_sha256"].as_str().unwrap().len(), 64);
+    let legacy = inspect_graph(&json!({"schema":1,"manifest":MANIFEST,"lock":lock()}).to_string());
+    assert!(legacy.status.success() && legacy.stderr.is_empty());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&legacy.stdout).unwrap(),
+        json!(verify(MANIFEST, &lock()).unwrap())
+    );
+}
+
+#[test]
+fn invalid_workspace_never_emits_partial_digest_or_private_data() {
+    let files = &featured_workspace()["files"];
+    let good = json!({"schema":1,"files":files}).to_string();
+    let mut missing = files.clone();
+    missing.as_object_mut().unwrap().remove("apps/b/Cargo.toml");
+    for body in [
+        json!({"schema":1,"files":missing}).to_string(),
+        json!({"schema":1,"files":request()["files"]}).to_string(),
+        json!({"schema":1,"files":files,"manifest":null}).to_string(),
+        json!({"schema":1,"lock":"SYNTHETIC_PRIVATE_MARKER","files":files}).to_string(),
+        json!({"schema":1,"files":files,"trusted":[]}).to_string(),
+        json!({"schema":2,"files":files}).to_string(),
+        json!([1, files]).to_string(),
+        good.replace(
+            r#""Cargo.lock":"#,
+            r#""Cargo.\u006cock":"duplicate","Cargo.lock":"#,
+        ),
+        good.replace(
+            "apps/a/Cargo.toml",
+            "../SYNTHETIC_PRIVATE_MARKER/Cargo.toml",
+        ),
+        good.replacen("alpha", "SYNTHETIC_PRIVATE_MARKER", 1),
+        format!("{good}{{}}"),
+    ] {
+        assert_ne!(body, good);
+        let result = inspect_graph(&body);
+        assert_eq!(result.status.code(), Some(1));
+        assert!(result.stdout.is_empty());
+        assert_eq!(
+            result.stderr,
+            b"renovo: invalid or unsupported Cargo graph\n"
+        );
+    }
+}

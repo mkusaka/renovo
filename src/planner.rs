@@ -763,7 +763,7 @@ pub fn plan_prepared(
             .any(|rule| rule.match_dep_types.is_some() && rule.targets(dep, source));
         let dep_type = if alias_type.is_some() {
             alias_type
-        } else if typed && matches!(dep.manager.as_str(), "github-actions" | "cargo") {
+        } else if typed && crate::providers::declaration_index::supports(dep) {
             Some(sections.typed.lookup(dep, files)?)
         } else if needs_alias || typed {
             Some(sections.declaration(dep, files)?.section)
@@ -895,13 +895,11 @@ pub fn plan_prepared(
                 policy.group.is_some_and(GroupName::uses_dep_type)
                     || policy.slug.is_some_and(GroupSlug::uses_dep_type)
             }) {
-            Some(
-                if matches!(dep.manager.as_str(), "github-actions" | "cargo") {
-                    sections.typed.lookup(dep, files)?
-                } else {
-                    sections.declaration(dep, files)?.section
-                },
-            )
+            Some(if crate::providers::declaration_index::supports(dep) {
+                sections.typed.lookup(dep, files)?
+            } else {
+                sections.declaration(dep, files)?.section
+            })
         } else {
             dep_type
         };
@@ -1176,10 +1174,12 @@ pub fn plan_prepared(
             ungrouped,
             first_title,
         } = bucket;
-        if blocked.contains(&base) {
+        // A deduplication can only shrink the group. Projected groups must
+        // still be checked for conflicting targets even below the minimum.
+        if blocked.contains(&base) || (!cfg.projected_groups && updates.len() < minimum) {
             continue;
         }
-        updates.sort_unstable_by(|a, b| order_key(a).cmp(&order_key(b)));
+        updates.sort_by(|a, b| order_key(a).cmp(&order_key(b)));
         updates.dedup();
         if cfg.projected_groups && updates.windows(2).any(|rows| rows[0].dep == rows[1].dep) {
             return Err("conflicting targets in projected group".into());

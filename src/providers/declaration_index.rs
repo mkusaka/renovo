@@ -2,6 +2,13 @@
 use crate::Dependency;
 use std::collections::{BTreeMap, btree_map::Entry};
 
+pub(crate) fn supports(dep: &Dependency) -> bool {
+    matches!(
+        dep.manager.as_str(),
+        "cargo" | "github-actions" | "composer" | "deno"
+    )
+}
+
 #[derive(Default)]
 pub(crate) struct Index<'a>(BTreeMap<&'a str, Vec<Occurrence<'a>>>);
 
@@ -36,8 +43,18 @@ impl<'a> Index<'a> {
         dep: &'a Dependency,
         files: Option<&'a BTreeMap<String, String>>,
     ) -> Result<&'static str, String> {
-        if (dep.manager == "cargo") != (dep.datasource == "crate") {
-            return Err("unsupported declaration datasource".into());
+        let name = dep.file.rsplit('/').next();
+        let supported = match (dep.manager.as_str(), dep.datasource.as_str()) {
+            ("cargo", "crate") => name == Some("Cargo.toml"),
+            ("composer", "packagist") => name == Some("composer.json"),
+            ("deno", "npm" | "jsr") => name == Some("deno.json"),
+            ("github-actions", _) => {
+                super::workflow(&dep.file) || super::actions_manifest::matches(&dep.file)
+            }
+            _ => false,
+        };
+        if !supported {
+            return Err("unsupported declaration scope".into());
         }
         let index = match self.0.entry(&dep.file) {
             Entry::Occupied(found) => found.into_mut(),
@@ -47,7 +64,8 @@ impl<'a> Index<'a> {
                     .ok_or("dependency type requires the original file")?;
                 slot.insert(match dep.manager.as_str() {
                     "github-actions" => super::actions_types::scan(&dep.file, content)?,
-                    "cargo" if dep.file.rsplit('/').next() == Some("Cargo.toml") => cargo(content)?,
+                    "cargo" => cargo(content)?,
+                    "composer" | "deno" => json(dep, content)?,
                     _ => return Err("unsupported declaration scope".into()),
                 })
             }
@@ -62,7 +80,7 @@ impl<'a> Index<'a> {
         let first = matches
             .next()
             .ok_or("dependency type unavailable for this declaration")?;
-        if matches.any(|item| dep.manager == "cargo" || item.kind != first.kind) {
+        if matches.any(|item| dep.manager != "github-actions" || item.kind != first.kind) {
             return Err("ambiguous dependency type".into());
         }
         first
@@ -81,6 +99,49 @@ fn cargo(content: &str) -> Result<Vec<Occurrence<'_>>, String> {
             kind,
             alias: alias.map(str::to_owned),
         });
+    })?;
+    items.sort_unstable_by(|a, b| a.key().cmp(&b.key()));
+    Ok(items)
+}
+
+// Read only location-changing fields. The literal scanner below retains the
+// original spans and rejects duplicate or malformed declaration sections.
+#[derive(serde::Deserialize)]
+struct Locations {
+    repositories: Option<serde::de::IgnoredAny>,
+    #[serde(rename = "importMap")]
+    import_map: Option<serde::de::IgnoredAny>,
+    scopes: Option<serde::de::IgnoredAny>,
+}
+
+fn json<'a>(dep: &Dependency, content: &'a str) -> Result<Vec<Occurrence<'a>>, String> {
+    let locations: Locations =
+        serde_json::from_str(content).map_err(|_| "invalid JSON declaration context")?;
+    let (provider, sections): (_, &[&'static str]) = match dep.manager.as_str() {
+        "composer" if locations.repositories.is_none() => {
+            (("composer", "packagist"), &["require", "require-dev"])
+        }
+        "deno" if locations.import_map.is_none() && locations.scopes.is_none() => {
+            (("deno", "npm"), &["imports"])
+        }
+        _ => return Err("unsupported JSON declaration context".into()),
+    };
+    let mut items = Vec::new();
+    super::scan_json(&dep.file, content, provider, sections, |hit, kind, _| {
+        let source = match hit.dep.datasource.as_str() {
+            "npm" => "npm",
+            "jsr" => "jsr",
+            "packagist" => "packagist",
+            _ => return Err("unsupported JSON declaration datasource".into()),
+        };
+        items.push(Occurrence {
+            source,
+            name: hit.dep.name,
+            current: &content[hit.span],
+            kind: Some(kind),
+            alias: None,
+        });
+        Ok(())
     })?;
     items.sort_unstable_by(|a, b| a.key().cmp(&b.key()));
     Ok(items)

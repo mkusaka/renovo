@@ -1,13 +1,12 @@
 //! Single-root Cargo v4 graphs, including target-specific direct declarations.
 //! Approval of a non-leaf release requires independently attested resolved edges.
+mod inspection;
 mod workspace;
 use super::{SOURCE, checksum, field, parse, version};
 use crate::{Group, publish};
+pub use inspection::read_report;
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    io::Read,
-};
+use std::collections::{BTreeMap, BTreeSet};
 use toml_edit::Table;
 
 type Files = BTreeMap<String, String>;
@@ -25,6 +24,10 @@ pub struct Report {
     pub development: usize,
     pub transitive: usize,
     pub edges: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workspace_sha256: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workspace_binding_required: Option<bool>,
 }
 
 fn valid(name: &str) -> bool {
@@ -140,6 +143,8 @@ fn audit<'a>(manifest: &Table, lock: &'a Table, files: Option<&Files>) -> Option
             development: 0,
             transitive: 0,
             edges: 0,
+            workspace_sha256: None,
+            workspace_binding_required: None,
         },
         entries: BTreeMap::new(),
         direct: BTreeMap::new(),
@@ -252,11 +257,6 @@ pub fn verify(manifest: &str, lock: &str) -> Result<Report, &'static str> {
     Ok(audit(manifest.as_table(), lock.as_table(), None)
         .ok_or(BAD)?
         .report)
-}
-
-pub fn read_report(input: impl Read) -> Result<Report, &'static str> {
-    let (manifest, lock) = crate::lockfile::graph::read(input).ok_or(BAD)?;
-    verify(&manifest, &lock)
 }
 
 #[derive(Deserialize)]

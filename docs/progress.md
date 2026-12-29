@@ -743,3 +743,12 @@ grouping gate produced 4,096 updates in two groups at 27.31 ms median
 and 33,372 KiB peak child RSS. Both [candidate rebuilds](https://github.com/mkusaka/renovo/actions/runs/52578558714)
 passed without signing. The later local 26-stage replay also passed
 with the intervening Git writer controls in both object formats.
+
+[Reference on a2fcd31](https://github.com/mkusaka/renovo/actions/runs/52578558725)
+passed comparison, Kani, coverage and bounded fuzzing. The subsequent
+local schedule replay matched 13,230 decisions across 98 expressions
+and 135 UTC times. A fresh-home Cargo metadata check passed on the
+synthetic inherited workspace. Reference CI now resolves the toolchain
+before clearing the environment so the scratch home needs no rustup
+configuration. The workflow path filters cover changes to activation,
+the release checks and the fuzz harness. Pinact and actionlint passed.

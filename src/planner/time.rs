@@ -306,30 +306,59 @@ fn weekday(day: &str) -> Option<u32> {
     Some(1 << index)
 }
 
+fn named_day(day: &str) -> Option<u32> {
+    if let Some(index) = WEEKDAYS.iter().position(|s| s.eq_ignore_ascii_case(day)) {
+        Some(1 << index)
+    } else if day.eq_ignore_ascii_case("tues") {
+        Some(1 << 2)
+    } else if day.eq_ignore_ascii_case("thur") || day.eq_ignore_ascii_case("thurs") {
+        Some(1 << 4)
+    } else {
+        weekday(day.strip_suffix(['s', 'S']).unwrap_or(day))
+    }
+}
+
 fn weekday_list(words: &[&str]) -> Option<u32> {
-    // Require one to seven day names joined by literal "and". Never
-    // accept a trailing separator or unparsed suffix as a shorter window.
-    if words.len() > 13 || words.len().is_multiple_of(2) {
-        return None;
-    }
+    // Commas may have a following space. Never accept an empty list item,
+    // a missing separator, or a partial parse that loses a day restriction.
+    let mut words = words.iter().copied();
+    let mut count = 0;
     let mut mask = 0;
-    for pair in words.chunks(2) {
-        if pair.get(1).is_some_and(|&separator| separator != "and") {
-            return None;
+    loop {
+        let word = words.next()?;
+        let token = word.strip_suffix(',').unwrap_or(word);
+        for day in token.split(',') {
+            count += 1;
+            if count > 7 {
+                return None;
+            }
+            mask |= named_day(day)?;
         }
-        let day = pair[0];
-        mask |= if let Some(index) = WEEKDAYS.iter().position(|s| s.eq_ignore_ascii_case(day)) {
-            1 << index
-        } else if day.eq_ignore_ascii_case("tues") {
-            1 << 2
-        } else if day.eq_ignore_ascii_case("thur") || day.eq_ignore_ascii_case("thurs") {
-            1 << 4
-        } else {
-            // Only full names can take an extra plural suffix.
-            weekday(day.strip_suffix(['s', 'S']).unwrap_or(day))?
-        };
+        if word.ends_with(',') {
+            continue;
+        }
+        match words.next() {
+            Some("and") => {}
+            None => return Some(mask),
+            _ => return None,
+        }
     }
-    Some(mask)
+}
+
+fn weekdays(words: &[&str]) -> Option<u32> {
+    let (first, last) = match words {
+        ["every", "weekday"] | ["on", "every", "weekday"] => return Some(0b011_1110),
+        ["every", "weekend"] => return Some(0b100_0001),
+        ["on", first, "to" | "through", last] => (*first, *last),
+        ["on", span] if span.contains('-') => span.split_once('-')?,
+        ["on", days @ ..] => return weekday_list(days),
+        _ => return None,
+    };
+    // Later numbers Sunday first. A descending range does not describe
+    // an overnight interval or a wrap into next week.
+    let start = named_day(first)?;
+    let end = named_day(last)?;
+    (start <= end).then(|| (end << 1) - start)
 }
 
 fn ordinal_day(word: &str) -> Option<u32> {
@@ -359,6 +388,14 @@ impl Window {
             | ["before", b, "and", "after", a, rest @ ..] => (short_hour(a)?, short_hour(b)?, rest),
             ["before", b, rest @ ..] => (0, short_hour(b)?, rest),
             ["after", a, rest @ ..] => (short_hour(a)?, 24, rest),
+            [rest @ .., "after", a, "and", "before", b]
+            | [rest @ .., "before", b, "and", "after", a]
+                if weekdays(rest).is_some() =>
+            {
+                (short_hour(a)?, short_hour(b)?, rest)
+            }
+            [rest @ .., "before", b] if weekdays(rest).is_some() => (0, short_hour(b)?, rest),
+            [rest @ .., "after", a] if weekdays(rest).is_some() => (short_hour(a)?, 24, rest),
             [] => return None,
             _ => (0, 24, words),
         };
@@ -378,8 +415,6 @@ impl Window {
         match days {
             [] => {}
             ["every", "day"] if days.len() < words.len() => {}
-            ["every", "weekday"] | ["on", "every", "weekday"] => window.weekday = 0b011_1110,
-            ["every", "weekend"] => window.weekday = 0b100_0001,
             ["monthly"] | ["every", "month"] if days.len() == words.len() => window.day = 1 << 1,
             ["on", "the", "first", "day", "of", "the", "month"] => window.day = 1 << 1,
             ["on", "the", ordinal, "day", "of", "the", "month"] => {
@@ -411,21 +446,12 @@ impl Window {
                     _ => return None,
                 }
             }
-            ["on", first, "to" | "through", last] => {
-                // Later numbers Sunday first. A descending range does not
-                // describe an overnight interval or a wrap into next week.
-                let start = weekday_list(&[first])?;
-                let end = weekday_list(&[last])?;
-                if end < start {
-                    return None;
-                }
-                window.weekday = (end << 1) - start;
-            }
-            ["on", days @ ..] => window.weekday = weekday_list(days)?,
-            ["every", day] if !day.bytes().any(|b| b.is_ascii_uppercase()) => {
+            ["every", day]
+                if !day.bytes().any(|b| b.is_ascii_uppercase()) && weekday(day).is_some() =>
+            {
                 window.weekday = weekday(day)?
             }
-            _ => return None,
+            _ => window.weekday = weekdays(days)?,
         }
         Some(window)
     }

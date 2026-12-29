@@ -505,7 +505,7 @@ Public graph checks do not establish release provenance or eligibility.
 
 ## Cargo v4 graph and non-leaf review
 
-`verify-cargo-graph` accepts the [read-only envelope](../src/lockfile/graph.rs)
+`verify-cargo-graph` accepts the [read-only envelope](../src/lockfile/cargo/graph/inspection.rs)
 with schema 1, manifest and lock texts. It counts root dependencies, target,
 optional and development declarations, reachable transitives and edges.
 The input is limited to 16 MiB, the manifest to 1 MiB and the lock to
@@ -519,13 +519,13 @@ Supported declarations use unique package names and three-component
 versions equal to the locked value, optionally prefixed by `=`. Root and
 target-specific dependencies, build-dependencies and dev-dependencies may
 use inline tables with features, optional and default-features. The two-file reader excludes workspaces, aliases, patches, path dependencies
-and multiple declarations of one name. The transaction API also admits
+and multiple declarations of one name. The inspection and transaction APIs also admit
 explicit virtual workspace inputs under the conditions below.
 
 `verify-cargo-update GROUP BASE_SHA` takes a trusted supervisor envelope on
-stdin. Supply the reviewed `revision`, `group`, `files` containing exactly
-Cargo.toml and Cargo.lock, and one independent `trusted` approval per
-target. The [tests](../tests/cargo_graph.rs) show the complete request.
+stdin. Supply the reviewed `revision`, `group`, `files` containing the
+root Cargo.toml and Cargo.lock, any required workspace member manifests,
+and one independent `trusted` approval per target. The [tests](../tests/cargo_graph.rs) show the complete request.
 Each approval names the package, version, previous checksum, approved new
 checksum, ordered resolved_dependencies, yanked flag and crate_base64.
 The supervisor must authenticate this information including the exact
@@ -589,6 +589,45 @@ and arbitrary cfg expressions are rejected. The member limit is 256 KiB
 per manifest, with at most 65,536 inherited declarations across the workspace.
 One approved root declaration can serve several members. The lock must
 represent the exact edge set of every member.
+
+### Inspect a workspace before approving an update
+
+Run `verify-cargo-graph` with an object containing exactly `schema` set to
+1 and `files` set to the original virtual workspace file map. The following
+example assumes a trusted, clean checkout at the reviewed revision, two
+literal members and a trusted `renovo` executable on PATH. Collect all
+members declared by the root. Supply only reviewed regular files.
+
+```sh
+set -o pipefail
+python3 -IB - <<'PYTHON' | renovo verify-cargo-graph
+import json
+from pathlib import Path
+
+names = ("Cargo.toml", "Cargo.lock", "apps/a/Cargo.toml", "apps/b/Cargo.toml")
+try:
+    files = {name: Path(name).read_bytes().decode("utf-8") for name in names}
+except (OSError, UnicodeError):
+    raise SystemExit("Unable to read workspace input") from None
+print(json.dumps({"schema": 1, "files": files}))
+PYTHON
+```
+
+The command returns graph counts, `workspace_sha256` and
+`workspace_binding_required` only after the complete supplied graph passes.
+It never reads the checkout itself or emits filenames, package versions or
+file contents. The digest uses decoded UTF-8 bytes. Equivalent JSON escapes
+and key order do not matter. Line endings and trailing newlines do.
+The 16 MiB envelope cap includes JSON encoding overhead.
+
+Use a trusted supervisor to compare this digest with the exact snapshot
+used for independent resolution. Check the expected edge counts and every
+approved package's resolved dependencies. If `workspace_binding_required`
+is true, place the matching digest in every `trusted` row, then submit the
+same unchanged `files` to `verify-cargo-update`. Never authorize an update
+from an untrusted worker's digest alone. Inspection does not check remote
+provenance or identify unlisted files outside the submitted map. The
+local branch command separately checks the tracked tree at the base.
 
 ### Inherited member options
 

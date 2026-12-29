@@ -126,6 +126,10 @@ def replay(root, binary):
             require(not result.stderr)
             return load(result.stdout)
 
+    report = run(["verify-cargo-graph"], {"schema": 1, "files": files})
+    require(report == dict(schema=1, direct=2, target_specific=2, optional=1, development=1,
+                           transitive=0, edges=3, workspace_binding_required=True,
+                           workspace_sha256=digest.hexdigest()))
     plan = run(["plan"], snapshot)
     require(not plan["warnings"] and plan["dependencies"] == 2)
     group, = plan["groups"]

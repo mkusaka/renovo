@@ -554,8 +554,8 @@ for the complete installation.
 
 Candidate groups borrow the input dependency through conflict detection,
 deduplication and group-size checks. Only emitted updates clone those
-fields. An unstable sort uses all dependency fields and the destination as
-its key, so tied rows are identical and deduplicated.
+fields. The initial experiment also tried an unstable sort using all
+dependency fields and the destination as its key.
 
 A local unoptimized comparison ran four alternating pairs with 4,096
 long npm names (112 repeated characters after the prefix and a distinct
@@ -566,3 +566,18 @@ both peaked at 22,480 KiB and CPU went from 744 to 889 ms. Both report
 hashes matched their respective baselines. Concurrent builds make these
 timings noisy. The change targets allocations for held updates and does
 not establish a speedup for emitted groups.
+
+A nine-pair repeat confirmed higher CPU time on emitted groups with the
+experimental sort (548 to 770 ms). The final version restores stable
+sorting and skips sorting when the raw count cannot meet the minimum,
+except where a projected group must still be checked for conflicts.
+With nine new alternating pairs against the original owned baseline,
+held peaks were 21,032 and 20,036 KiB, emitted peaks both 22,560 KiB.
+Median CPU time was 656 versus 472 ms held and 1,476 versus 1,402 ms
+emitted. Child CPU varied considerably under shared host load, so only
+compare builds within a pair of runs. Output hashes were identical.
+
+To reproduce on Linux, run
+`python3 -B scripts/candidate_memory.py BEFORE AFTER --runs 9` with
+two trusted executable paths. Each row lists baseline then candidate.
+The command checks emitted counts and stable hashes in both cases.
