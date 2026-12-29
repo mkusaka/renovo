@@ -48,7 +48,8 @@ jobs:
       - run: python3 -B -m unittest discover -s scripts
       - name: Verify packaged Linux executable
         run: |
-          export RUSTFLAGS="$RUSTFLAGS --remap-path-prefix=$PWD=. --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo --remap-path-prefix=$HOME=builder"
+          sysroot=$(rustc --print sysroot)
+          export RUSTFLAGS="$RUSTFLAGS --remap-path-prefix=$PWD=. --remap-path-prefix=$HOME=builder --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo --remap-path-prefix=$sysroot=rust-sysroot"
           cargo build --locked --release
           python3 -B scripts/package.py
           python3 -B scripts/verify_preview.py --arch "${{ matrix.arch }}"

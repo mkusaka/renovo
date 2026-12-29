@@ -33,3 +33,17 @@ class Candidate(unittest.TestCase):
                 (self.binary, readme, (), b"unexpected entry")]:
             with self.assertRaises(ValueError):
                 self.check(binary, doc, forbidden, extra)
+
+    def test_toolchain_and_registry_outside_home_are_checked(self):
+        from unittest.mock import patch
+        from verify_preview import build_prefixes
+        with patch("verify_preview.subprocess.run") as run, patch.dict(
+                "os.environ", {"CARGO_HOME": "/synthetic/registry"}):
+            run.return_value.stdout = b"/synthetic/toolchain\n"
+            prefixes = build_prefixes()
+            self.assertIn(b"/synthetic/toolchain/", prefixes)
+            self.assertIn(b"/synthetic/registry/", prefixes)
+            for invalid in [b"", b"relative", b"/"]:
+                run.return_value.stdout = invalid
+                with self.assertRaises(ValueError):
+                    build_prefixes()

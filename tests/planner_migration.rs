@@ -24,15 +24,21 @@ const LEGACY: &str = r#"{
 }"#;
 
 fn cli(dir: &Path, args: &[&str], data: &[u8]) -> Result<Output> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_renovo"));
+    command
         .args(args)
         .current_dir(dir)
         .env_clear()
         .env("PATH", std::env::var_os("PATH").ok_or("missing PATH")?)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
+        .stderr(Stdio::piped());
+    // Instrumented children otherwise write default.profraw in the directory
+    // being checked for migration side effects. Keep the test runner's sink.
+    if let Some(profile) = std::env::var_os("LLVM_PROFILE_FILE") {
+        command.env("LLVM_PROFILE_FILE", profile);
+    }
+    let mut child = command.spawn()?;
     child.stdin.take().ok_or("missing stdin")?.write_all(data)?;
     Ok(child.wait_with_output()?)
 }

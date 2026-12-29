@@ -27,7 +27,8 @@ jobs:
       - run: cargo test --locked --workspace --doc
       - name: Build a path-remapped preview
         run: |
-          export RUSTFLAGS="$RUSTFLAGS --remap-path-prefix=$PWD=. --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo --remap-path-prefix=$HOME=builder"
+          sysroot=$(rustc --print sysroot)
+          export RUSTFLAGS="$RUSTFLAGS --remap-path-prefix=$PWD=. --remap-path-prefix=$HOME=builder --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo --remap-path-prefix=$sysroot=rust-sysroot"
           cargo build --release --locked
           python3 -B scripts/package.py
           python3 -B scripts/verify_preview.py

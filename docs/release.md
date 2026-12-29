@@ -126,3 +126,20 @@ the target loader and shared libraries are present, or that the binary
 runs on a particular distribution or CPU. Verify each actual release
 binary on its target. Candidate builds log this report after comparing the extracted executable.
 The report remains outside the package.
+
+### Check the toolchain path separately
+
+The first local optimized replay removed the checkout and home prefixes,
+but an independently installed Rust toolchain still left 25 source paths
+in the executable. That archive was withheld. Remap the compiler sysroot
+explicitly after any broader prefix and check both the configured and
+resolved paths of the toolchain, Cargo home, user home and checkout.
+The commands below use the active Rust toolchain and directories without spaces.
+
+```sh
+sysroot=$(rustc --print sysroot)
+export RUSTFLAGS="-C link-arg=-fuse-ld=mold --remap-path-prefix=$PWD=. --remap-path-prefix=$HOME=builder --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo --remap-path-prefix=$sysroot=rust-sysroot"
+cargo build --release --locked
+python3 -B scripts/package.py
+python3 -B scripts/verify_preview.py
+```

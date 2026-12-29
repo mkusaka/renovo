@@ -3,6 +3,8 @@ import argparse
 import hashlib
 import io
 import json
+import os
+import subprocess
 from pathlib import Path
 import sys
 import tarfile
@@ -40,6 +42,18 @@ def verify(archive, manifest, binary, forbidden, arch="x86_64"):
     require(not expected)
 
 
+def build_prefixes():
+    # The Rust toolchain and registry can live outside HOME, especially in CI.
+    result = subprocess.run(["rustc", "--print", "sysroot"], capture_output=True,
+                            check=True, timeout=15)
+    root = Path(os.fsdecode(result.stdout.rstrip(b"\r\n")))
+    require(root.is_absolute() and root != Path("/"))
+    cargo = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo")).absolute()
+    paths = (Path.cwd(), Path.home(), cargo, root)
+    return {os.fsencode(prefix) + b"/" for path in paths
+            for prefix in (path, path.resolve()) if prefix != Path("/")}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dist", type=Path, default=Path("target/dist"))
@@ -50,8 +64,8 @@ def main():
         archive = args.dist / "renovo.tar.gz"
         require(archive.stat().st_size <= 64 << 20)
         verify(archive.read_bytes(), (args.dist / "SHA256SUMS").read_bytes(),
-               args.binary.read_bytes(), [(str(p) + "/").encode() for p in (Path.cwd(), Path.home())], args.arch)
-    except (OSError, tarfile.TarError, EOFError, ValueError, KeyError):
+               args.binary.read_bytes(), build_prefixes(), args.arch)
+    except (OSError, subprocess.SubprocessError, tarfile.TarError, EOFError, ValueError, KeyError):
         sys.exit("Preview archive failed verification")
 
 

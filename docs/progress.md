@@ -194,3 +194,20 @@ each read to fresh broker and reader processes. Seven local planning cases
 validated the public-only route against synthetic loopback responses.
 The opt-in test adapter substitutes the network destination. Live public
 metadata is exercised separately in the reference workflow.
+
+## Instrumented test and preview corrections
+
+[CI](https://github.com/mkusaka/renovo/actions/runs/52509270654) passed
+394 ordinary Rust cases, 12 runtime cases and 68 Python tests. The
+[reference comparison](https://github.com/mkusaka/renovo/actions/runs/52509270599/job/162450595911)
+passed three more live metadata tests and the pinned comparisons.
+[Native preview builds](https://github.com/mkusaka/renovo/actions/runs/52509270655)
+passed on both architectures. Those results did not include a signature.
+
+The coverage run failed its read-only migration assertion under LLVM
+instrumentation. Clearing the child's environment also discarded the profile
+destination. The test now preserves only the runner's profiling destination
+in addition to its tool path and still rejects any directory entry. Run
+reference checks on source and test changes to catch such regressions earlier.
+The preview verifier now checks both configured and resolved sysroot and
+Cargo paths. See [release review](release.md#check-the-toolchain-path-separately).
