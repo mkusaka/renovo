@@ -198,7 +198,8 @@ impl Config {
             name.resolve(None).is_some_and(GroupName::uses_dep_name)
                 || slug.resolve(None).is_some_and(GroupSlug::uses_dep_name)
         };
-        self.group_single_updates == Some(false)
+        !self.ignore_deps.is_empty()
+            || self.group_single_updates == Some(false)
             || self.group_single_updates.is_some() && self.projected_groups
             || self
                 .group_name
@@ -212,7 +213,12 @@ impl Config {
                 .iter()
                 .any(|kind| template(&kind.group_name, &kind.group_slug))
             || self.package_rules.iter().any(|rule| {
-                rule.match_dep_names.configured() || template(&rule.group_name, &rule.group_slug)
+                rule.match_dep_names.configured()
+                    || rule
+                        .ignore_deps
+                        .as_ref()
+                        .is_some_and(|names| !names.is_empty())
+                    || template(&rule.group_name, &rule.group_slug)
             })
     }
 
@@ -243,12 +249,13 @@ impl Config {
             .package_rules
             .iter()
             .filter(|rule| rule.accepts_type(dep_type) && rule.targets(dep, source));
-        self.policy_for_rules(dep, kind, current, rules)
+        self.policy_for_rules(dep, &dep.name, kind, current, rules)
     }
 
     fn policy_for_rules<'a>(
         &'a self,
         dep: &Dependency,
+        dep_name: &str,
         kind: &str,
         current: Option<&Version>,
         rules: impl Iterator<Item = &'a Rule>,
@@ -306,7 +313,7 @@ impl Config {
                 if rule
                     .ignore_deps
                     .as_ref()
-                    .is_some_and(|names| names.contains(&dep.name))
+                    .is_some_and(|names| names.iter().any(|name| name == dep_name))
                 {
                     p.enabled = false;
                     break;
@@ -595,10 +602,18 @@ pub struct PlanReport {
     pub display_names: Option<BTreeMap<String, String>>,
 }
 
+// Keep candidates tied to the input until the full group is accepted.
+// Held, duplicate and below-minimum candidates never need owned dependencies.
+#[derive(PartialEq, Eq)]
+struct Candidate<'a> {
+    dep: &'a Dependency,
+    next: String,
+}
+
 #[derive(Default)]
 struct Bucket<'a> {
     minimum: usize,
-    updates: Vec<Update>,
+    updates: Vec<Candidate<'a>>,
     ungrouped: bool,
     // Only the opt-in projection combines different rendered titles.
     // Renovate chooses the first upgrade after sorting by dependency name.
@@ -696,14 +711,39 @@ pub fn plan_prepared(
             (Some(paths), "nuget") => paths.ignore_paths.as_ref(),
             _ => cfg.ignore_paths.as_ref(),
         };
-        if cfg.ignore_deps.contains(&dep.name)
-            || ignore_paths.is_some_and(|p| p.matches(&dep.file))
+        if ignore_paths.is_some_and(|p| p.matches(&dep.file))
             || cfg
                 .include_paths
                 .as_ref()
                 .is_some_and(|p| !p.matches(&dep.file))
         {
             continue;
+        }
+        let cargo_alias = dep.manager == "cargo"
+            && dep.datasource == "crate"
+            && alias_files.contains(dep.file.as_str());
+        let needs_alias = matches!(dep.manager.as_str(), "npm" | "bun")
+            && dep.datasource == "npm"
+            && (alias_files.contains(dep.file.as_str())
+                || files.is_some() && package_manager::registry_name(&dep.name));
+        // Resolve the local declaration before the root ignore check. Release
+        // and source metadata always remain keyed by the registry identity.
+        let alias_type = if cargo_alias {
+            Some(sections.typed.lookup(dep, files)?)
+        } else if needs_alias && alias_files.contains(dep.file.as_str()) {
+            Some(sections.declaration(dep, files)?.section)
+        } else {
+            None
+        };
+        if !cfg.ignore_deps.is_empty() {
+            let local = if alias_type.is_some() {
+                sections.dep_name(dep)
+            } else {
+                &dep.name
+            };
+            if cfg.ignore_deps.iter().any(|name| name == local) {
+                continue;
+            }
         }
         let lookup = format!("{}:{}", dep.datasource, dep.name);
         let source = if source_rules {
@@ -717,20 +757,13 @@ pub fn plan_prepared(
         } else {
             None
         };
-        let cargo_alias = dep.manager == "cargo"
-            && dep.datasource == "crate"
-            && alias_files.contains(dep.file.as_str());
-        let needs_alias = matches!(dep.manager.as_str(), "npm" | "bun")
-            && dep.datasource == "npm"
-            && (alias_files.contains(dep.file.as_str())
-                || files.is_some() && package_manager::registry_name(&dep.name));
         rule_index.select(&dep.name, &mut applicable);
         let typed = applicable
             .iter()
             .any(|rule| rule.match_dep_types.is_some() && rule.targets(dep, source));
-        let dep_type = if cargo_alias
-            || (typed && matches!(dep.manager.as_str(), "github-actions" | "cargo"))
-        {
+        let dep_type = if alias_type.is_some() {
+            alias_type
+        } else if typed && matches!(dep.manager.as_str(), "github-actions" | "cargo") {
             Some(sections.typed.lookup(dep, files)?)
         } else if needs_alias || typed {
             Some(sections.declaration(dep, files)?.section)
@@ -803,6 +836,7 @@ pub fn plan_prepared(
         let mut policies = KINDS.map(|kind| {
             cfg.policy_for_rules(
                 dep,
+                dep_name,
                 kind,
                 current.as_ref().map(|(v, _)| v),
                 applicable.iter().copied(),
@@ -1058,8 +1092,8 @@ pub fn plan_prepared(
                     );
                 }
             }
-            bucket.updates.push(Update {
-                dep: dep.clone(),
+            bucket.updates.push(Candidate {
+                dep,
                 next: if let Some(range) = projection {
                     if range.needs_companion(&next) {
                         return Err("Ruby bump requires a compound requirement".into());
@@ -1145,7 +1179,7 @@ pub fn plan_prepared(
         if blocked.contains(&base) {
             continue;
         }
-        updates.sort_by(|a, b| order_key(a).cmp(&order_key(b)));
+        updates.sort_unstable_by(|a, b| order_key(a).cmp(&order_key(b)));
         updates.dedup();
         if cfg.projected_groups && updates.windows(2).any(|rows| rows[0].dep == rows[1].dep) {
             return Err("conflicting targets in projected group".into());
@@ -1159,7 +1193,7 @@ pub fn plan_prepared(
                     !ungrouped
                         && (single
                             || updates.iter().skip(1).any(|u| {
-                                sections.dep_name(&u.dep) != sections.dep_name(&updates[0].dep)
+                                sections.dep_name(u.dep) != sections.dep_name(updates[0].dep)
                                     || u.next != updates[0].next
                             }))
                 })
@@ -1168,6 +1202,13 @@ pub fn plan_prepared(
             if let (Some(map), Some(label)) = (&mut display_names, display) {
                 map.insert(name.clone(), label);
             }
+            let updates = updates
+                .into_iter()
+                .map(|candidate| Update {
+                    dep: candidate.dep.clone(),
+                    next: candidate.next,
+                })
+                .collect();
             result.push(Group { name, updates });
         }
     }
@@ -1182,7 +1223,7 @@ pub fn plan_prepared(
     })
 }
 
-fn order_key(u: &Update) -> (&str, &str, &str, &str, &str, &str) {
+fn order_key<'a>(u: &'a Candidate<'_>) -> (&'a str, &'a str, &'a str, &'a str, &'a str, &'a str) {
     (
         &u.dep.file,
         &u.dep.manager,

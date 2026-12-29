@@ -49,7 +49,8 @@ const config = mergeChildConfig(
   {...getConfig(), errors: [], warnings: [], semanticCommits: 'disabled'},
   options
 );
-const file = 'package.json';
+// One fixed nested synthetic fixture also exercises directory templates.
+const file = Object.hasOwn(snapshot.files, 'package.json') ? 'package.json' : 'app/front-admin/package.json';
 const manifest = JSON.parse(snapshot.files[file]);
 const extracted = extractPackageJson(manifest, file);
 if (extracted.deps.length !== Object.keys(manifest.dependencies).length) {

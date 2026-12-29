@@ -1,5 +1,6 @@
 """Exercise Cargo workspace package defaults and inherited platform edges offline."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -22,7 +23,7 @@ edition = "2024"
 
 [workspace.dependencies]
 tool = "1.0.0"
-widget = { version = "1.0.0" }
+widget = { version = "1.0.0", features = ["shared"] }
 """
 MEMBERS = {
     "apps/a/Cargo.toml": """[package]
@@ -31,7 +32,7 @@ version.workspace = true
 edition.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-widget.workspace = true
+widget = { workspace = true, features = ["fast"], optional = true }
 """,
     "apps/b/Cargo.toml": """[package]
 name = "beta"
@@ -43,6 +44,7 @@ widget = { workspace = true }
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 tool.workspace = true
+tool.features = ["test-hooks"]
 """,
 }
 LOCK = """version = 4
@@ -88,6 +90,9 @@ def metadata(root_manifest, required):
             require(item["version"] == "1.0.0" and item["edition"] == edition)
             for dep in item["dependencies"]:
                 require(dep["req"] == "^" + required and dep["source"] == REGISTRY)
+                wanted = ["shared", "fast"] if name == "alpha" else (
+                    ["test-hooks"] if dep["name"] == "tool" else ["shared"])
+                require(sorted(dep["features"]) == sorted(wanted) and dep["optional"] == (name == "alpha"))
                 edges.remove((dep["name"], dep["kind"], dep["target"]))
             require(not edges)
 
@@ -98,8 +103,19 @@ def replay(root, binary):
     lock = LOCK
     for i, name in enumerate(targets, 1):
         lock += f'\n[[package]]\nname = "{name}"\nversion = "1.0.0"\nsource = "{REGISTRY}"\nchecksum = "{str(i)*64}"\n'
-    trusted = [approval(pkg, targets[pkg["name"]]) for pkg in tomllib.loads(lock)["package"] if "source" in pkg]
     files = {"Cargo.toml": ROOT, "Cargo.lock": lock, **MEMBERS}
+    digest = hashlib.sha256(b"renovo-cargo-workspace-v1\0")
+    for item in sorted(files.items()):
+        for value in item:
+            raw = value.encode("utf-8")
+            digest.update(len(raw).to_bytes(8, "big"))
+            digest.update(raw)
+    trusted = []
+    for pkg in tomllib.loads(lock)["package"]:
+        if "source" in pkg:
+            features = ["fast", "shared"] if pkg["name"] == "widget" else ["test-hooks"]
+            row = approval(pkg, targets[pkg["name"]], features=features)
+            trusted.append(dict(row, workspace_sha256=digest.hexdigest()))
     snapshot = dict(files=files, config="{groupName:'shared'}",
                     releases={"crate:" + name: [version] for name, version in targets.items()})
 

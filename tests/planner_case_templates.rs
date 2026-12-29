@@ -194,3 +194,71 @@ fn replacement_identity_requires_projection_and_an_inherited_slug() -> Result<()
     assert_eq!(held.warnings.len(), 1);
     Ok(())
 }
+
+#[test]
+fn split_lookup_projects_fields_and_holds_only_matching_segments() -> Result<(), String> {
+    let deps = [dep("api-tools"), dep("db-tools"), dep("db-driver")];
+    let mut releases: BTreeMap<_, _> = deps
+        .iter()
+        .map(|item| (format!("npm:{}", item.name), vec!["1.1.0".into()]))
+        .collect();
+    let config = r#"{groupName:"{{lookup (split packageFileDir '/') 0}} {{{lookup (split packageName '-') 1}}} {{lookup (split currentValue '.') 0}}"}"#;
+    let groups = plan(config, &deps, &releases)?;
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[0].name, "Clients driver 1");
+    assert_eq!(groups[1].name, "Clients tools 1");
+    assert_eq!(groups[1].updates.len(), 2);
+    releases.remove("npm:api-tools");
+    let (held, warnings) = plan_with_diagnostics(config, &deps, &releases)?;
+    assert_eq!(warnings.len(), 1);
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0].name, "Clients driver 1");
+    Ok(())
+}
+
+#[test]
+fn split_lookup_handles_empty_parts_sanitized_inputs_and_canonical_slugs() -> Result<(), String> {
+    let deps = [dep("@my-org/kit")];
+    let releases = BTreeMap::from([("npm:@my-org/kit".into(), vec!["1.1.0".into()])]);
+    let config = r#"{groupName:"{{lookup (split depNameSanitized '-') 1}}:{{lookup (split parentDir '-') 20}}end",groupSlug:'group-{{lookup (split depName "/") 1}}'}"#;
+    assert_eq!(
+        plan(config, &deps, &releases)?[0].name,
+        "org:end [group-kit]"
+    );
+    let bad = r#"{groupName:"valid",groupSlug:"{{lookup (split packageName '/') 4}}"}"#;
+    assert!(plan(bad, &deps, &releases).is_err());
+    let deps = [dep("a--b")];
+    let releases = BTreeMap::from([("npm:a--b".into(), vec!["1.1.0".into()])]);
+    let empty = r#"{groupName:"x{{lookup (split packageName '-') 1}}y"}"#;
+    assert_eq!(plan(empty, &deps, &releases)?[0].name, "xy");
+    Ok(())
+}
+
+#[test]
+fn split_lookup_does_not_evaluate_expressions_or_object_properties() {
+    for args in [
+        "(split packageName '-') -1",
+        "(split packageName '-') 256",
+        "(split packageName '-') 01",
+        "(split packageName '-') length",
+        "(split packageName '-') 0 extra",
+        "(split depName '') 0",
+        "(split depName separator) 1",
+        "(split (lowercase depName) '-') 0",
+        "(split invalid '-') 0",
+        "(split depName '-')0",
+        "(splitdepName '-') 0",
+        "(split depName '-) 1",
+        "(split depName 'x\\y') 0",
+        "(split depName '.') +1",
+        "(split depName '.')",
+        "packageName 1",
+        &format!("(split depName '{}') 0", "x".repeat(129)),
+    ] {
+        let config = serde_json::json!({"groupName":format!("{{{{lookup {args}}}}}")});
+        assert!(
+            plan(&config.to_string(), &[], &BTreeMap::new()).is_err(),
+            "{args}"
+        );
+    }
+}

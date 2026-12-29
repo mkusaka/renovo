@@ -577,8 +577,8 @@ for editions 2015, 2018, 2021 and 2024. The resolved member version must
 match its local lock record. A shared dependency update never rewrites
 the workspace package version.
 
-Normal, development and build dependencies use `workspace = true` without
-overrides. Members may also declare inherited dependencies under up to
+Normal, development and build dependencies use `workspace = true`.
+Members may also declare inherited dependencies under up to
 128 target tables. The reader accepts `cfg(unix)`, `cfg(windows)`, literal
 `cfg(target_os = "linux")` or `cfg(target_arch = "wasm32")` forms and
 three- to five-component target names such as `x86_64-unknown-linux-gnu`.
@@ -590,8 +590,39 @@ per manifest, with at most 65,536 inherited declarations across the workspace.
 One approved root declaration can serve several members. The lock must
 represent the exact edge set of every member.
 
+### Inherited member options
+
+An inherited member dependency may request additive `features` as an
+array of 1–128 distinct names, each 1–64 ASCII letters, digits, underscores
+or hyphens. Normal dependency sections, including target-specific ones, may
+set a Boolean `optional`. An optional dependency still needs a lock edge.
+Member-level source, version and `default-features` overrides are rejected.
+The graph validator compares exact dependency references for every package
+before and after the edit, including disambiguating version strings.
+
+When any member supplies either option, every independently approved
+release row must contain the same lowercase hex `workspace_sha256`. This
+also applies to explicit `optional = false`. Existing approvals without
+these member options need no new field. If any row supplies the digest,
+all rows must match it. Use `lockfile::cargo::graph::workspace_sha256`
+on the original `files` map, or compute it as follows.
+
+1. Initialize SHA-256 with the ASCII bytes of `renovo-cargo-workspace-v1`
+   followed by a single zero byte.
+2. Visit every original path and body, including the shared lock, in
+   ascending UTF-8 path byte order.
+3. Feed each path then its body, each preceded by its own byte length
+   encoded as an unsigned 64-bit big-endian integer. Preserve line endings.
+
+The trusted supervisor must independently verify crate features and
+resolved edges across all target and feature combinations before approving
+a candidate. The digest prevents replay against another workspace snapshot.
+It cannot authenticate a release, establish that a feature exists or resolve
+dependencies. A deployment without that evidence must hold the update.
+
 The [inheritance replay](../scripts/cargo_inheritance_oracle.py) uses two
-synthetic members and three inherited edges. It calls
+synthetic members and three inherited edges, including shared and added
+features and an optional target dependency. It calls
 `cargo metadata --offline --no-deps` before and after an update, compares
 the root edit to pinned Renovate and checks every byte of the proposed lock.
 Cargo metadata verifies declaration inheritance only. No project builds or

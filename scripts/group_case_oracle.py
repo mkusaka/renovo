@@ -1,4 +1,4 @@
-"""Compare group case and literal replacement helpers on fixed minor updates against pinned Renovate."""
+"""Compare case, replacement and split lookup helpers on fixed minor updates against pinned Renovate."""
 import argparse
 import json
 from pathlib import Path
@@ -11,7 +11,14 @@ from groups_oracle import capture
 
 def run(root, binary):
     names = ["Alpha-Core", "Beta-Thing", "other", "two", "core-core-web", "core-web", "api-ui-kit"]
+    names.extend(["api-tools", "db-tools", "@org/helper", "small", "govern", "first", "second"])
     rules = [
+        dict(matchDepNames=["api-tools", "db-tools"], groupName="{{lookup (split packageName '-') 1}}"),
+        dict(matchDepNames=["@org/helper"], groupName='service {{{lookup (split depName "/") 1}}}'),
+        dict(matchDepNames=["small"], groupName="missing:{{lookup (split packageName '-') 9}}end"),
+        dict(matchDepNames=["govern"], groupName="major {{lookup (split currentValue '.') 0}}"),
+        dict(matchDepNames=["first"], groupName="folder {{lookup (split packageFileDir '/') 0}}"),
+        dict(matchDepNames=["second"], groupName="parent {{lookup (split parentDir '-') 1}}"),
         dict(matchDepNames=["Alpha-Core"], groupName="{{ lowercase depName }} {{uppercase manager}}"),
         dict(matchDepNames=["Beta-Thing"], groupName="{{{uppercase packageName}}} {{lowercase datasource}}"),
         dict(matchDepNames=["other", "two"], groupName="{{uppercase updateType}} {{lowercase packageFile}}"),
@@ -19,7 +26,7 @@ def run(root, binary):
         dict(matchDepNames=["api-ui-kit"], groupName='{{{replace "-" " " packageName}}}'),
     ]
     snapshot = json.dumps(dict(
-        files={"package.json": json.dumps(dict(dependencies=dict.fromkeys(names, "1.0.0")))},
+        files={"app/front-admin/package.json": json.dumps(dict(dependencies=dict.fromkeys(names, "1.0.0")))},
         config=json.dumps(dict(packageRules=rules, groupSingleUpdates=True)),
         releases={"npm:" + name: ["1.1.0"] for name in names},
     )).encode()
@@ -27,9 +34,15 @@ def run(root, binary):
     observed = sorted((g["name"], sorted(u["dep"]["name"] for u in g["updates"]))
                       for g in reference["groups"])
     require(observed == [("BETA-THING npm", ["Beta-Thing"]),
-                         ("MINOR package.json", ["other", "two"]),
+                         ("MINOR app/front-admin/package.json", ["other", "two"]),
                          ("alpha-core NPM", ["Alpha-Core"]),
                          ("api ui kit", ["api-ui-kit"]),
+                         ("folder app", ["first"]),
+                         ("major 1", ["govern"]),
+                         ("missing:end", ["small"]),
+                         ("parent admin", ["second"]),
+                         ("service helper", ["@org/helper"]),
+                         ("tools", ["api-tools", "db-tools"]),
                          ("web", ["core-core-web", "core-web"])])
     require(not reference["warnings"] and compare(snapshot, reference, binary) == 0)
     return dict(revision=REVISION, groups=len(observed), updates=len(names), differences=0)

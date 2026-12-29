@@ -549,3 +549,20 @@ compares all three generated locks to the wider batch and independently
 requests the cgroup counters. Reservation capacity excludes the host,
 supervisor, Podman and unrelated tasks. It is not a process RSS limit
 for the complete installation.
+
+### Deferred dependency ownership
+
+Candidate groups borrow the input dependency through conflict detection,
+deduplication and group-size checks. Only emitted updates clone those
+fields. An unstable sort uses all dependency fields and the destination as
+its key, so tied rows are identical and deduplicated.
+
+A local unoptimized comparison ran four alternating pairs with 4,096
+long npm names (112 repeated characters after the prefix and a distinct
+numeric suffix), one weekly group and 1.0.0 to 1.1.0 updates. At a minimum
+group size of 4,097, peak child RSS went from 21,344 to 19,796 KiB and
+median child CPU from 664 to 464 ms. At the exact threshold of 4,096,
+both peaked at 22,480 KiB and CPU went from 744 to 889 ms. Both report
+hashes matched their respective baselines. Concurrent builds make these
+timings noisy. The change targets allocations for held updates and does
+not establish a speedup for emitted groups.

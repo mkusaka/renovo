@@ -735,3 +735,11 @@ object formats. The verified mixed pnpm preview additionally reproduced
 seven development pins under a synthetic rule and left all five runtime
 ranges unchanged. These local exercises do not publish any changes to
 the sampled projects.
+
+[CI on a2fcd31](https://github.com/mkusaka/renovo/actions/runs/52578558750/job/162689122723)
+passed 726 Nextest tests with 25 skipped by that invocation. Separate
+hosted jobs covered the worker switch and rollback. The 4,096-rule
+grouping gate produced 4,096 updates in two groups at 27.31 ms median
+and 33,372 KiB peak child RSS. Both [candidate rebuilds](https://github.com/mkusaka/renovo/actions/runs/52578558714)
+passed without signing. The later local 26-stage replay also passed
+with the intervening Git writer controls in both object formats.

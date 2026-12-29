@@ -105,7 +105,10 @@ jobs:
       - name: Compare pinned Renovate and replay public snapshots
         run: |
           scratch_home=$(mktemp -d)
-          env -i HOME="$scratch_home" PATH="$PATH" CI=true bash scripts/verify_reference.sh target/release/renovo target/release/examples/group_benchmark target/release/examples/provider_action_history
+          # Resolve the real Cargo and rustc before changing HOME. The
+          # isolated metadata probe has no rustup configuration of its own.
+          toolchain_bin=$(dirname "$(rustup which cargo)")
+          env -i HOME="$scratch_home" PATH="$toolchain_bin:$PATH" CI=true bash scripts/verify_reference.sh target/release/renovo target/release/examples/group_benchmark target/release/examples/provider_action_history
   fuzz:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

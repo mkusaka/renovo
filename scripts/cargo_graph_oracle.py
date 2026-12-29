@@ -61,11 +61,13 @@ def reference(root, manifest, targets):
         return path.read_bytes().decode()
 
 
-def approval(record, version):
+def approval(record, version, *, features=()):
     name = record["name"]
     deps = record.get("dependencies", [])
     body = f'[package]\nname = "{name}"\nversion = "{version}"\n'
     body += '[package.metadata.fixture]\nresolved = ' + json.dumps(deps) + '\n'
+    if features:
+        body += "[features]\n" + "".join(f"{json.dumps(key)} = []\n" for key in features)
     stream = io.BytesIO()
     with tarfile.open(fileobj=stream, mode="w", format=tarfile.USTAR_FORMAT) as tar:
         member = tarfile.TarInfo(f"{name}-{version}/Cargo.toml")

@@ -466,3 +466,113 @@ fn reject_unbound_workspace_fields_repeated_targets_and_local_overrides() {
         assert!(proposal(&changed).is_err(), "{file} {from}");
     }
 }
+
+fn bind_workspace(input: &mut Value) {
+    let files = serde_json::from_value(input["files"].clone()).unwrap();
+    let hash = renovo::lockfile::cargo::graph::workspace_sha256(&files);
+    for approval in input["trusted"].as_array_mut().unwrap() {
+        approval["workspace_sha256"] = hash.clone().into();
+    }
+}
+
+fn featured_workspace() -> Value {
+    let mut input = inherited_workspace();
+    for (file, from, to) in [
+        (
+            "apps/a/Cargo.toml",
+            "widget.workspace = true",
+            "widget = { workspace = true, features = [\"fast\"], optional = true }",
+        ),
+        (
+            "apps/b/Cargo.toml",
+            "tool.workspace = true",
+            "tool.workspace = true\ntool.features = [\"test-hooks\"]",
+        ),
+    ] {
+        input["files"][file] = input["files"][file]
+            .as_str()
+            .unwrap()
+            .replace(from, to)
+            .into();
+    }
+    bind_workspace(&mut input);
+    input
+}
+
+#[test]
+fn reviewed_member_features_bind_every_receipt_and_allow_atomic_retry() {
+    let input = featured_workspace();
+    let patch = proposal(&input).unwrap();
+    assert_eq!(patch, proposal(&inherited_workspace()).unwrap());
+    transaction::commit(
+        input.clone(),
+        patch,
+        "verify-cargo-update",
+        "branch-cargo-update",
+    );
+    for index in 0..2 {
+        let mut missing = input.clone();
+        missing["trusted"][index]
+            .as_object_mut()
+            .unwrap()
+            .remove("workspace_sha256");
+        assert!(proposal(&missing).is_err());
+        let mut forged = input.clone();
+        forged["trusted"][index]["workspace_sha256"] = "b".repeat(64).into();
+        assert!(proposal(&forged).is_err());
+    }
+    let mut stripped = input.clone();
+    stripped["files"] = inherited_workspace()["files"].clone();
+    assert!(proposal(&stripped).is_err());
+    for file in [
+        "Cargo.toml",
+        "Cargo.lock",
+        "apps/a/Cargo.toml",
+        "apps/b/Cargo.toml",
+    ] {
+        let mut drift = input.clone();
+        drift["files"][file] = format!("{}\n", input["files"][file].as_str().unwrap()).into();
+        assert!(proposal(&drift).is_err());
+    }
+}
+
+#[test]
+fn reviewed_workspace_still_requires_exact_options_and_edge_identity() {
+    let input = featured_workspace();
+    for (file, from, to) in [
+        ("apps/a/Cargo.toml", "optional = true", "optional = 'yes'"),
+        (
+            "apps/a/Cargo.toml",
+            "optional = true",
+            "default-features = false",
+        ),
+        ("apps/a/Cargo.toml", "[\"fast\"]", "[\"fast\", \"fast\"]"),
+        ("apps/a/Cargo.toml", "[\"fast\"]", "[1]"),
+        ("apps/a/Cargo.toml", "[\"fast\"]", "[]"),
+        ("apps/a/Cargo.toml", "[\"fast\"]", "[\"dep:other\"]"),
+        (
+            "apps/b/Cargo.toml",
+            "tool.workspace = true",
+            "tool.workspace = true\ntool.optional = true",
+        ),
+        (
+            "Cargo.lock",
+            "dependencies = [\"widget\"]",
+            "dependencies = [\"tool\"]",
+        ),
+        ("Cargo.lock", "support 1.0.0", "support 2.0.0"),
+    ] {
+        let mut bad = input.clone();
+        let original = input["files"][file].as_str().unwrap();
+        assert!(original.contains(from));
+        bad["files"][file] = original.replace(from, to).into();
+        bind_workspace(&mut bad);
+        assert!(proposal(&bad).is_err(), "{file}: {to}");
+    }
+    let mut swapped = input.clone();
+    for index in 0..2 {
+        swapped["trusted"][index]["resolved_dependencies"] =
+            input["trusted"][1 - index]["resolved_dependencies"].clone();
+    }
+    assert!(proposal(&swapped).is_err());
+}

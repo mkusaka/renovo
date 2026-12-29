@@ -809,7 +809,18 @@ value. For example, `{{lowercase parentDir}} {{uppercase manager}}`
 gives both `clients/Api/package.json` and `clients/API/package.json`
 the label `api NPM` for npm updates. Only the interpolated value changes.
 Explicit slugs still require canonical output. Unsupported helpers, unknown
-fields, blocks, nested expressions and non-ASCII case conversions fail planning.
+fields, blocks, arbitrary nested expressions and non-ASCII case conversions
+fail planning.
+
+One supported subexpression is `{{lookup (split packageFileDir '/') 0}}`.
+For `app/front-admin/package.json`, this returns `app` and
+`{{lookup (split parentDir '-') 1}}` returns `admin`. The split accepts a
+single supported field, a quoted literal separator of 1–128 ASCII bytes
+(letters, digits, spaces, `/`, `_`, `-`, `@`, `:` or `.`) and a zero-based
+decimal index from 0 to 255. Leading zeros, dynamic keys and property
+access are rejected. An absent segment expands to empty text, so use a
+literal prefix or suffix if a segment might be missing. The renderer
+borrows one segment and never builds a list of the other segments.
 
 `{{replace 'core-' '' depName}}` removes every literal `core-` from a
 dependency name. The search string must be nonempty. Both quoted strings
@@ -817,7 +828,7 @@ allow ASCII letters, digits, spaces, `/`, `_`, `-`, `@` and `:` up to
 128 bytes each. The replacement also accepts periods. Patterns, escapes
 and substitution tokens such as `$1` are unsupported. Input and rendered
 labels are limited to 4 KiB. The [helper comparison](../scripts/group_case_oracle.py)
-checks five group titles and their seven updates against pinned Renovate.
+checks 11 group titles and their 14 updates against pinned Renovate.
 
 With the original npm manifest, `depName` uses the local declaration
 key and `packageName` uses the registry package. For the declaration
@@ -1464,6 +1475,16 @@ release records. A missing release record for one of these dependencies
 cannot block an otherwise complete group. Source matching still requires
 the trusted metadata snapshot. Combining `ignoreDeps` with
 `matchUpdateTypes` in one rule is rejected.
+
+For aliases in npm, Bun and Cargo manifests, root and rule exclusions
+compare the local declaration name. If `local` depends on the registry
+package `library`, use `ignoreDeps: ["local"]` to exclude that declaration.
+To disable every alias for a registry package, use a rule with
+`matchPackageNames: ["library"]` and `enabled: false`. Release and trusted
+source records always use `library`. Library calls without original files
+retain the supplied dependency name. The Cargo type oracle also exercises
+12 alias cases against the pinned `fetchUpdates` path with dependency
+lookups disabled.
 
 Ten matching cases were checked with the pinned Renovate pre-lookup
 `applyPackageRules` and the exact-name membership check in `fetch.lookup`.

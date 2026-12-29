@@ -52,12 +52,34 @@ fn inherited(
         for (dep, spec) in deps.as_table()?.iter() {
             *remaining = remaining.checked_sub(1)?;
             let fields = spec.as_table_like()?;
-            if fields.len() != 1
-                || !fields.get("workspace")?.as_bool()?
+            if !fields.get("workspace")?.as_bool()?
                 || !graph.direct.contains_key(dep)
                 || !edges.insert(dep.to_owned())
             {
                 return None;
+            }
+            for (key, value) in fields.iter() {
+                match key {
+                    "workspace" => continue,
+                    "features" => {
+                        let items = value.as_array()?;
+                        if !(1..=128).contains(&items.len()) {
+                            return None;
+                        }
+                        let mut seen = BTreeSet::new();
+                        for feature in items {
+                            let name = feature.as_str()?;
+                            if !valid(name) || !seen.insert(name) {
+                                return None;
+                            }
+                        }
+                    }
+                    "optional" if section == "dependencies" => {
+                        graph.report.optional += usize::from(value.as_bool()?);
+                    }
+                    _ => return None,
+                }
+                graph.inherited_options = true;
             }
             graph.report.target_specific += usize::from(target);
             graph.report.development += usize::from(section == "dev-dependencies");

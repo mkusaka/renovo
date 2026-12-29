@@ -37,6 +37,65 @@ enum Operation {
     Lower,
     Upper,
     Replace(Box<Replacement>),
+    Lookup(Box<Lookup>),
+}
+
+struct Lookup {
+    separator: Box<str>,
+    index: u8,
+}
+
+impl Lookup {
+    // A single documented Handlebars subexpression, with no property
+    // access. The separator and index are constants, never input fields.
+    fn parse(args: &str) -> Option<(Operation, &str)> {
+        let args = args.trim_ascii_start().strip_prefix("(split")?;
+        if !args.starts_with(|c: char| c.is_ascii_whitespace()) {
+            return None;
+        }
+        let (field, args) = args
+            .trim_ascii_start()
+            .split_once(|c: char| c.is_ascii_whitespace())?;
+        let (quoted, index) = args.split_once(')')?;
+        if !index.starts_with(|c: char| c.is_ascii_whitespace()) {
+            return None;
+        }
+        let index = index.trim_ascii();
+        if !index.bytes().all(|b| b.is_ascii_digit()) || index.len() > 1 && index.starts_with('0') {
+            return None;
+        }
+        let quoted = quoted.trim_ascii();
+        let quote = quoted.chars().next()?;
+        if !matches!(quote, '\'' | '"') {
+            return None;
+        }
+        let separator = quoted.strip_prefix(quote)?.strip_suffix(quote)?;
+        if separator.is_empty()
+            || separator.len() > 128
+            || !separator
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b" /_-@:.".contains(&b))
+        {
+            return None;
+        }
+        Some((
+            Operation::Lookup(Box::new(Self {
+                separator: separator.into(),
+                index: index.parse().ok()?,
+            })),
+            field,
+        ))
+    }
+
+    fn select<'a>(&self, input: &'a str) -> Result<&'a str, String> {
+        if input.len() > 4096 {
+            return Err("group name exceeds limit".into());
+        }
+        Ok(input
+            .split(self.separator.as_ref())
+            .nth(usize::from(self.index))
+            .unwrap_or_default())
+    }
 }
 
 struct Replacement {
@@ -112,6 +171,10 @@ impl Part {
     fn expression(key: &str) -> Option<Self> {
         let mut words = key.split_ascii_whitespace();
         let (operation, field) = match words.next()? {
+            "lookup" => {
+                let (_, args) = key.split_once(|c: char| c.is_ascii_whitespace())?;
+                return Lookup::parse(args).and_then(|(op, field)| Self::variable(op, field));
+            }
             "replace" => {
                 let (_, args) = key.split_once(|c: char| c.is_ascii_whitespace())?;
                 return Replacement::parse(args).and_then(|(op, field)| Self::variable(op, field));
@@ -295,7 +358,12 @@ impl GroupName {
                             dep_type.ok_or("group template requires dependency type")?
                         }
                         Field::PackageName => &dep.name,
-                        Field::Sanitized if matches!(operation, Operation::Replace(_)) => {
+                        Field::Sanitized
+                            if matches!(
+                                operation,
+                                Operation::Replace(_) | Operation::Lookup(_)
+                            ) =>
+                        {
                             scratch.clear();
                             sanitized(dep_name, &mut scratch)?;
                             &scratch
@@ -317,6 +385,10 @@ impl GroupName {
                 replacement.append(value, &mut name)?;
                 continue;
             }
+            let value = match operation {
+                Operation::Lookup(lookup) => lookup.select(value)?,
+                _ => value,
+            };
             if name.len().saturating_add(value.len()) > 4096 {
                 return Err("group name exceeds limit".into());
             }
@@ -324,7 +396,7 @@ impl GroupName {
             // Modify only this field, in place. Reject Unicode case mappings
             // which may change output length or differ across runtimes.
             match operation {
-                Operation::Original | Operation::Replace(_) => {}
+                Operation::Original | Operation::Replace(_) | Operation::Lookup(_) => {}
                 _ if !name[start..].is_ascii() => {
                     return Err("unsupported non-ASCII case conversion".into());
                 }
