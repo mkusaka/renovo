@@ -43,13 +43,24 @@ pub fn compare(peer: &impl Provider, snapshot: Snapshot<'_>) -> Result<Report, &
     let custom = CustomManagers::parse_layers(&[config], presets).map_err(|_| INVALID)?;
     let mut deps = Vec::new();
     let mut local = 0;
+    // Protocol v1 only sees a single manifest. Remember which normalized
+    // entries came from npm so edits use the same wire identity as extraction.
+    let mut rebound = Vec::new();
     for (path, source) in files {
         let extra = custom.extract(path, source).map_err(|_| INVALID)?;
         local += extra.len();
         deps.extend(extra);
-        let expected = Native.extract(path, source).map_err(|_| INVALID)?;
+        let mut expected = Native.extract(path, source).map_err(|_| INVALID)?;
         if peer.extract(path, source).map_err(|_| DIFFERENT)? != expected {
             return Err(DIFFERENT);
+        }
+        if crate::providers::bun_scope(path, files) {
+            for (index, dep) in expected.iter_mut().enumerate() {
+                if dep.manager == "npm" {
+                    rebound.push(deps.len() + index);
+                    crate::providers::bind_bun(dep);
+                }
+            }
         }
         deps.extend(expected);
     }
@@ -71,10 +82,28 @@ pub fn compare(peer: &impl Provider, snapshot: Snapshot<'_>) -> Result<Report, &
     {
         return Err("incomplete provider comparison");
     }
+    let rebound = rebound
+        .into_iter()
+        .map(|index| {
+            let dep = &deps[index];
+            (dep.file.as_str(), dep.name.as_str(), dep.current.as_str())
+        })
+        .collect::<std::collections::BTreeSet<_>>();
     let mut edits = 0;
     for group in &groups {
         publish::reconstruct_observed(group, files, &custom, |current, update, native| {
-            if edits >= 1024 || peer.edit(current, update)? != native {
+            let dep = &update.dep;
+            let mut raw;
+            let wire = if dep.manager == "bun"
+                && rebound.contains(&(dep.file.as_str(), dep.name.as_str(), dep.current.as_str()))
+            {
+                raw = update.clone();
+                raw.dep.manager = "npm".into();
+                &raw
+            } else {
+                update
+            };
+            if edits >= 1024 || peer.edit(current, wire)? != native {
                 return Err(DIFFERENT.into());
             }
             edits += 1;

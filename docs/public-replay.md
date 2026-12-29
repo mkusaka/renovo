@@ -178,3 +178,17 @@ snapshots with both `--object-format sha1` and `--object-format sha256`.
 Each run checked 80 proposed branches, including idempotent replay,
 exact staging metadata and conditional deletion in a disposable local
 repository. The targets are synthetic. No remote ref was changed.
+
+### Public npm observation
+
+`python3 -B scripts/public_shadow.py --binary "$BINARY" --public "$SNAPSHOTS"`
+checks the original declarations for tslib and compare-versions against the
+hash-bound eslint-plugin-with-tsc-error snapshot. Without a snapshot directory
+the same two reviewed declarations are embedded. Only those declarations
+and an explicit range and group policy enter the plan. The remaining project
+settings and dependencies are excluded.
+
+By default the observation uses fixed release lists. Adding `--live`
+requests two public metadata pages using separate grants and no credentials.
+The observation requires both updates, checks job and dependency identities
+and emits counts. It never installs dependencies or creates branches.

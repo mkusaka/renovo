@@ -302,3 +302,28 @@ fn migration_buffer_applies_to_digest_only_configs_without_overwriting_pin_overr
     }
     Ok(())
 }
+
+#[test]
+fn all_digest_preset_excludes_the_first_pin() -> Result<(), String> {
+    for (current, raw, label) in [
+        (
+            OLD,
+            format!("{OLD} # {TAG}"),
+            "all digest updates [all-digest]",
+        ),
+        (TAG, TAG.to_owned(), "github-tags:example/widget"),
+    ] {
+        let body = source(&raw);
+        let report = review(
+            "{extends:['group:allDigest']}",
+            &body,
+            &proposal(&body, current),
+            TAG,
+            META,
+            &clock(3600),
+        )?;
+        assert_eq!(report.status, Status::ChecksPassed);
+        assert_eq!(report.group, label);
+    }
+    Ok(())
+}

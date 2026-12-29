@@ -128,7 +128,8 @@ def capture(root, original, branches):
     return ref
 
 
-def run_case(binary, pairs, selected):
+def run_case(binary, pairs, selected, *, manager="yarn", render=fixture):
+    require(manager in ("yarn", "bun"))
     with TemporaryDirectory() as scratch:
         env = {"PATH": os.environ["PATH"], "HOME": scratch, "GIT_CONFIG_NOSYSTEM": "1",
                "GIT_CONFIG_GLOBAL": os.devnull}
@@ -138,11 +139,11 @@ def run_case(binary, pairs, selected):
                                   capture_output=True, input=json.dumps(data).encode() if data else b"")
             return proc.stdout
 
-        original = fixture(pairs, ())
+        original = render(pairs, ())
         for name, content in original.items():
             Path(scratch, name).write_bytes(content.encode())
         run("git", "init", "-q", "-b", "main")
-        run("git", "add", "package.json", "yarn.lock")
+        run("git", "add", "package.json", manager + ".lock")
         run("git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
             "commit", "-qm", "fixture")
         base = run("git", "rev-parse", "HEAD").decode().strip()
@@ -152,12 +153,12 @@ def run_case(binary, pairs, selected):
         require(plan["dependencies"] == 2 and plan["warnings"] == [])
         group, = plan["groups"]
         job, = group["jobs"]
-        require(job["manager"] == "npm" and job["workspace"] == ".")
+        require(job["manager"] == ("bun" if manager == "bun" else "npm") and job["workspace"] == ".")
         group = {"name": group["name"], "updates": job["updates"]}
         request = dict(revision=base, files=original, group=group, trusted=[pairs[i] for i in selected])
-        proposed = load(run(binary, "verify-yarn", "weekly", base, data=request))
-        require(proposed == fixture(pairs, selected))
-        result = load(run(binary, "branch-yarn", "weekly", base, data=request))
+        proposed = load(run(binary, "verify-" + manager, "weekly", base, data=request))
+        require(proposed == render(pairs, selected))
+        result = load(run(binary, "branch-" + manager, "weekly", base, data=request))
         commit = result["commit"]
         require(result["created"] is True and run("git", "rev-parse", commit + "^").decode().strip() == base)
         actual = {name: run("git", "show", commit + ":" + name).decode() for name in original}

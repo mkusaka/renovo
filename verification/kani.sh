@@ -16,6 +16,7 @@ cp "$root/src/budget.rs" project/src/
 declare -A sources
 for harness in "$@"; do
     case "$harness" in
+        reservation_conservation) source_file=conservation.rs ;;
         stream_claims) source_file=stream_claims.rs ;;
         small_pair_restoration) source_file=small_pair.rs ;;
         held_pair_restoration) source_file=held_pair.rs ;;

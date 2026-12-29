@@ -49,6 +49,7 @@ fn version(raw: &str) -> Option<Version> {
 }
 
 pub(super) fn approvals<'a>(
+    manager: &str,
     group: &Group,
     trusted: &'a [Pair],
     expected: &mut serde_json::Value,
@@ -70,7 +71,7 @@ pub(super) fn approvals<'a>(
         let name = dep.name.as_str();
         let pair = targets.get(name).ok_or(BAD)?;
         if dep.file != "package.json"
-            || dep.manager != "npm"
+            || dep.manager != manager
             || dep.datasource != "npm"
             || !planned.insert(name)
             || version(&dep.current).ok_or(BAD)? >= version(&update.next).ok_or(BAD)?

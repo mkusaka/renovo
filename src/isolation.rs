@@ -733,6 +733,8 @@ mod gateway_tests {
 
 #[cfg(test)]
 mod tls_tests {
+    #[cfg(target_os = "linux")]
+    mod dispatch_probe;
     use super::*;
     use std::io::BufRead;
 
@@ -805,6 +807,15 @@ class Registry(http.server.BaseHTTPRequestHandler):
             self.send_error(403)
             return
         body = b'{"name":"demo","versions":{"1.2.3":{}},"ignored":"fixture"}'
+        if self.path == '/scoped/job-npm':
+            body = b'{"name":"demo","versions":{"1.1.0":{}},"ignored":"synthetic-job-npm"}'
+        if self.path.startswith('/scoped/job-rake-'):
+            import json
+            body = json.dumps([{"number":self.path[len('/scoped/job-rake-'):],"ignored":"synthetic-job-rake"}]).encode()
+        if self.path == '/scoped/team-npm':
+            body = b'{"name":"demo","versions":{"1.2.3":{}},"ignored":"synthetic-team-npm"}'
+        if self.path == '/scoped/team-bundler':
+            body = b'[{"number":"2.0.0","ignored":"synthetic-team-bundler"}]'
         if self.path == '/scoped/dockerfile':
             body = b'{"name":"demo","tags":["1.2.3"],"ignored":"synthetic-dockerfile"}'
         if self.path == '/scoped/bundler':
@@ -837,6 +848,99 @@ with http.server.HTTPServer(('127.0.0.1', 0), Registry) as httpd:
             .unwrap();
         let port: u16 = port.trim().parse().unwrap();
         Server { dir, port, process }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "requires loopback networking, system curl, openssl and python3"]
+    fn loopback_metadata_auth_and_redirect_denial_pinned_supervisor() {
+        use crate::sandbox::Cancellation;
+        use scoped::local::{PrivateFiles, Source};
+        use serde_json::json;
+        use sha2::{Digest, Sha256};
+        use std::{
+            fs::{self, File, OpenOptions},
+            os::unix::fs::{OpenOptionsExt, PermissionsExt},
+            time::{SystemTime, UNIX_EPOCH},
+        };
+
+        let server = local_registry();
+        let root = tempfile::tempdir().unwrap();
+        let directory = |name: &str| {
+            let path = root.path().join(name);
+            fs::create_dir(&path).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+            path
+        };
+        let state = directory("state");
+        let secrets = directory("tokens");
+        let write = |path: std::path::PathBuf, bytes: &[u8]| {
+            OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(path)
+                .unwrap()
+                .write_all(bytes)
+                .unwrap();
+        };
+        write(secrets.join("left"), b"synthetic-team-npm");
+        write(secrets.join("right"), b"synthetic-team-bundler");
+        let mut store = PrivateFiles::open(&secrets).unwrap();
+        let mut group = Group {
+            name: "demo".into(),
+            updates: gateway_tests::job().updates,
+        };
+        let mut ruby = group.updates[0].clone();
+        ruby.dep.manager = "bundler".into();
+        ruby.dep.datasource = "rubygems".into();
+        ruby.dep.file = "web/Gemfile".into();
+        group.updates.push(ruby);
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let rev = "a".repeat(40);
+        let mut policy = json!({
+            "schema":1,"issued_at":now,"expires_at":now+60,"repository":"owner/repo","revision":rev,
+            "routes":[
+                {"workspace":"web","manager":"npm","datasource":"npm","package":"demo",
+                 "endpoint":format!("https://127.0.0.1:{}/scoped/team-npm",server.port),
+                 "handle":"left"},
+                {"workspace":"web","manager":"bundler","datasource":"rubygems","package":"demo",
+                 "endpoint":format!("https://127.0.0.1:{}/scoped/team-bundler",server.port),
+                 "handle":"right"}
+            ]
+        });
+        let bytes = serde_json::to_vec(&policy).unwrap();
+        let pin = Sha256::digest(&bytes).into();
+        let path = root.path().join("policy");
+        write(path.clone(), &bytes);
+
+        // A substituted mapping must never reach the secret store or consume the pin.
+        policy["routes"][0]["handle"] = json!("right");
+        policy["routes"][1]["handle"] = json!("left");
+        let other = root.path().join("swapped");
+        write(other.clone(), &serde_json::to_vec(&policy).unwrap());
+        assert!(Source::load(File::open(other).unwrap(), pin, &state).is_err());
+        let mut source = Source::load(File::open(path).unwrap(), pin, &state).unwrap();
+        source.test_ca = Some(server.dir.path().join("cert.pem"));
+        let result = source.collect(
+            "owner/repo",
+            &rev,
+            &group,
+            &mut store,
+            &Cancellation::default(),
+        );
+        let output = serde_json::to_value(result.unwrap()).unwrap();
+        assert!(
+            output
+                == json!([
+                    {"manager":"bundler","workspace":"web","packages":[{"datasource":"rubygems","package":"demo","versions":["2.0.0"]}]},
+                    {"manager":"npm","workspace":"web","packages":[{"datasource":"npm","package":"demo","versions":["1.2.3"]}]}
+                ]),
+            "unexpected supervisor metadata"
+        );
     }
 
     #[cfg(target_os = "linux")]

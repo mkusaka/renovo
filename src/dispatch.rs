@@ -87,23 +87,39 @@ pub fn tracked_artifacts(
     input: &[u8],
     ledger: &crate::sandbox::inspection::Ledger,
 ) -> Result<Files, &'static str> {
+    tracked_after(input, ledger, |_, _| Ok(()))
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn tracked_after(
+    input: &[u8],
+    ledger: &crate::sandbox::inspection::Ledger,
+    authorize: impl FnOnce(&Group, &Cancellation) -> Result<(), &'static str>,
+) -> Result<Files, &'static str> {
     let (runtime, group, files) = parse_request(input)?;
     ensure_independent(&group, &files)?;
     if !ledger.entries().map_err(|_| FAILED)?.is_empty() {
         return Err("launch ledger already used");
     }
-    run(&runtime, &group, &files, |w, signal| {
-        crate::sandbox::inspection::generate_tracked_artifact(
-            &w.policy.image,
-            &w.job,
-            w.manifest,
-            w.previous,
-            w.policy.limits(),
-            signal,
-            |entry| ledger.record(entry),
-        )
-        .map_err(|_| FAILED)
-    })
+    run_admitted(
+        &runtime,
+        &group,
+        &files,
+        &mut DispatchStats::default(),
+        |signal| authorize(&group, signal),
+        |w, signal| {
+            crate::sandbox::inspection::generate_tracked_artifact(
+                &w.policy.image,
+                &w.job,
+                w.manifest,
+                w.previous,
+                w.policy.limits(),
+                signal,
+                |entry| ledger.record(entry),
+            )
+            .map_err(|_| FAILED)
+        },
+    )
 }
 
 /// Aggregate measurements for one dispatch. Reservation weights are the
@@ -185,6 +201,17 @@ fn run_measured(
     stats: &mut DispatchStats,
     execute: impl Fn(&Work<'_>, &Cancellation) -> Result<Artifact, &'static str> + Sync,
 ) -> Result<Files, &'static str> {
+    run_admitted(req, group, originals, stats, |_| Ok(()), execute)
+}
+
+fn run_admitted(
+    req: &Runtime,
+    group: &Group,
+    originals: &Files,
+    stats: &mut DispatchStats,
+    authorize: impl FnOnce(&Cancellation) -> Result<(), &'static str>,
+    execute: impl Fn(&Work<'_>, &Cancellation) -> Result<Artifact, &'static str> + Sync,
+) -> Result<Files, &'static str> {
     if req.schema != 1 || !(1..=16).contains(&req.workers) || group.updates.is_empty() {
         return Err(INVALID);
     }
@@ -233,6 +260,10 @@ fn run_measured(
             return Err(INVALID);
         }
     }
+    let signal = Cancellation::with_output_limit(BATCH_OUTPUT_BYTES);
+    // Run the optional group-level metadata check after structural and
+    // resource validation but before reserving or launching any worker.
+    authorize(&signal)?;
     *stats = DispatchStats {
         queued_jobs: queue.pending(),
         pending_jobs: queue.pending(),
@@ -240,7 +271,6 @@ fn run_measured(
         pending_mib: queued_mib,
         ..DispatchStats::default()
     };
-    let signal = Cancellation::with_output_limit(BATCH_OUTPUT_BYTES);
     let mut files = Files::new();
     // Also check completed files, even for injected executors that do
     // not stream through the production sandbox supervisor.
@@ -438,10 +468,17 @@ mod tests {
             );
             let mut stats = DispatchStats::default();
             let calls = std::sync::atomic::AtomicUsize::new(0);
-            let result = run_measured(&runtime, &group, &files, &mut stats, |_, _| {
-                calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                Err(FAILED)
-            });
+            let result = run_admitted(
+                &runtime,
+                &group,
+                &files,
+                &mut stats,
+                |_| panic!("metadata gate reached before policy validation"),
+                |_, _| {
+                    calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    Err(FAILED)
+                },
+            );
             assert_eq!(calls.into_inner(), 0);
             assert_eq!(result, Err(FAILED));
             assert_eq!(stats, DispatchStats::default());

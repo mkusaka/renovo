@@ -20,7 +20,7 @@ fn endpoint(manager: &str, name: &str) -> Result<(&'static str, String), &'stati
         return Err(INVALID);
     }
     match manager {
-        "npm" => Ok((
+        "npm" | "bun" => Ok((
             "npm",
             format!("https://registry.npmjs.org/{}", name.replace('/', "%2f")),
         )),
@@ -138,6 +138,37 @@ mod tests {
         let (b, mut api) = pair("api/package.json");
         api.name = "unapproved".into();
         assert!(gather("owner/repo", vec![a, b], &[web, api], |_, _| panic!()).is_err());
+    }
+
+    #[test]
+    fn bun_requires_its_own_permit_even_with_the_same_npm_endpoint() {
+        let (npm, mut dep) = pair("web/package.json");
+        dep.manager = "bun".into();
+        assert!(
+            gather(
+                "owner/repo",
+                vec![npm],
+                std::slice::from_ref(&dep),
+                |_, _| panic!()
+            )
+            .is_err()
+        );
+        let (mut bun, _) = pair("web/package.json");
+        bun.manager = "bun".into();
+        let result = gather("owner/repo", vec![bun], &[dep], |bytes, key| {
+            let message: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+            assert_eq!(message["job"]["manager"], "bun");
+            assert_eq!(message["job"]["datasource"], "npm");
+            assert_eq!(message["job"], message["grant"]["scope"]);
+            assert_eq!(message["grant"]["mode"], "public");
+            assert_eq!(
+                message["grant"]["endpoint"],
+                "https://registry.npmjs.org/@example%2fdemo"
+            );
+            assert_eq!(key, "npm:@example/demo");
+            Ok(BTreeMap::from([(key, vec!["1.1.0".into()])]))
+        });
+        assert_eq!(result.unwrap()["npm:@example/demo"], ["1.1.0"]);
     }
 
     #[test]

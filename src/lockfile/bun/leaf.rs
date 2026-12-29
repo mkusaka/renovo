@@ -101,7 +101,7 @@ pub fn propose(group: &Group, snapshot: &Files, trusted: &[Pair]) -> Result<File
     {
         return Err(BAD.into());
     }
-    let targets = crate::lockfile::leaf::approvals(group, trusted, &mut expected, origin)?;
+    let targets = crate::lockfile::leaf::approvals("bun", group, trusted, &mut expected, origin)?;
     let edited = replace(&mut lock, source, &targets).ok_or(BAD)?;
     let mut patch = publish::reconstruct(group, snapshot).map_err(|_| BAD)?;
     let changed = patch.get(MANIFEST).ok_or(BAD)?;

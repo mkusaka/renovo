@@ -58,7 +58,7 @@ fn files(first: &str, second: &str) -> Value {
 fn request(count: usize) -> Value {
     let receipts = pairs();
     let trusted = &receipts.as_array().unwrap()[..count];
-    let updates:Vec<_>=trusted.iter().map(|p|json!({"dep":{"name":p["package"],"manager":"npm","datasource":"npm","file":"package.json","current":"1.0.0"},"next":"1.1.0"})).collect();
+    let updates:Vec<_>=trusted.iter().map(|p|json!({"dep":{"name":p["package"],"manager":"bun","datasource":"npm","file":"package.json","current":"1.0.0"},"next":"1.1.0"})).collect();
     json!({"revision":"a".repeat(40),"group":{"name":"weekly","updates":updates},"files":files("old","old"),"trusted":trusted})
 }
 
@@ -115,6 +115,7 @@ fn all_approvals_and_default_npm_origin_are_mandatory() {
         ("/trusted/1/new/script_free_leaf", json!(false)),
         ("/trusted/0/new/tgz_base64", json!("H4sIAAA")),
         ("/trusted/0/old/tgz_base64", json!("H4sIAAA")),
+        ("/group/updates/0/dep/manager", json!("npm")),
         ("/group/updates/0/dep/current", json!("^1.0.0")),
     ] {
         let mut input = request(2);

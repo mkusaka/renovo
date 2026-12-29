@@ -72,9 +72,10 @@ pub fn propose(group: &Group, snapshot: &Files, trusted: &[Pair]) -> Result<File
         return Err(BAD.into());
     }
     let before = audit(&expected, lock).ok_or(BAD)?;
-    let targets = crate::lockfile::leaf::approvals(group, trusted, &mut expected, |n, v, r, i| {
-        provenance(n, v, r, i) == Some(true)
-    })?;
+    let targets =
+        crate::lockfile::leaf::approvals("npm", group, trusted, &mut expected, |n, v, r, i| {
+            provenance(n, v, r, i) == Some(true)
+        })?;
     let edited = replace(lock, &targets).ok_or(BAD)?;
     let mut patch = publish::reconstruct(group, snapshot).map_err(|_| BAD)?;
     let changed = patch.get(MANIFEST).ok_or(BAD)?;

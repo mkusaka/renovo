@@ -186,7 +186,7 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
             | "matchManagers" | "matchPackageNames" | "matchSourceUrls" | "matchUpdateTypes" => {
                 append(target, key, value)?
             }
-            "npm" => {
+            "npm" | "bun" => {
                 let Value::Object(options) = value else {
                     return Err("invalid npm options".into());
                 };
@@ -323,7 +323,7 @@ impl Resolver<'_> {
     }
 }
 
-pub(super) fn read(layers: &[&str], catalog: &BTreeMap<String, String>) -> Result<Config, String> {
+fn normalize(layers: &[&str], catalog: &BTreeMap<String, String>) -> Result<Value, String> {
     let mut resolver = Resolver {
         catalog,
         active: Vec::new(),
@@ -359,7 +359,35 @@ pub(super) fn read(layers: &[&str], catalog: &BTreeMap<String, String>) -> Resul
     {
         options.remove("ignorePaths");
     }
-    let config: Config = serde_json::from_value(Value::Object(output))
+    Ok(Value::Object(output))
+}
+
+// This projection is only used by the read-only inspection endpoint.
+// Never register either full preset name in the executable resolver.
+pub(super) fn recommended_groups(catalog: String) -> Result<Config, String> {
+    use sha2::{Digest, Sha256};
+    const PROJECTION: &str = r#"{
+        "extends":["group:monorepos","renovo:recommendedGroups"],
+        "packageRules":[
+            {"groupName":"commander","matchDatasources":["npm"],"matchPackageNames":["@commander-js/extra-typings","commander"],"matchUpdateTypes":["major"]},
+            {"groupName":"SimpleWebAuthn","matchDatasources":["npm"],"matchPackageNames":["@simplewebauthn/browser","@simplewebauthn/server"],"matchUpdateTypes":["major"]}
+        ]
+    }"#;
+    let presets = BTreeMap::from([("group:monorepos".into(), catalog)]);
+    let value = normalize(&[PROJECTION], &presets)?;
+    let raw = serde_json::to_vec(&value).map_err(|_| "invalid group projection")?;
+    // Pinned resolveConfigPresets output, keeping groupName rules only,
+    // removing descriptions and sorting object keys. Array order is policy.
+    if format!("{:x}", Sha256::digest(raw))
+        != "50422a2058ab15c9d6bd8e671fef3fdc94bf879dde64a7ce71a3c6098d86b225"
+    {
+        return Err("recommended group projection drift".into());
+    }
+    serde_json::from_value(value).map_err(|_| "invalid group projection".into())
+}
+
+pub(super) fn read(layers: &[&str], catalog: &BTreeMap<String, String>) -> Result<Config, String> {
+    let config: Config = serde_json::from_value(normalize(layers, catalog)?)
         .map_err(|e| format!("invalid config: {e}"))?;
     if config.package_rules.iter().any(|rule| {
         rule.versioning.is_some()

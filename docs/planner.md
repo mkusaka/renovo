@@ -91,6 +91,53 @@ proposal. With `--public DIRECTORY`, the two public configurations, manifests
 and locks are hash-checked. Only selected manifest fields and preset and
 lock names reach the reference.
 
+### Inspect recommended grouping policies
+
+`renovo inspect-recommended-groups` assigns group names and slugs to
+already classified updates. It accepts exactly `config:recommended` or
+`config:best-practices` as its `preset`. This read-only operation does
+not extract, select, schedule or authorize updates. Neither full preset
+can be passed to `plan`.
+
+Use the exact [pinned monorepo catalog](#pinned-monorepo-catalog) and
+pass one through 1,024 updates. The entire JSON input must fit in 1 MiB.
+For example, run the following from the prepared Renovate checkout with
+the Renovo executable on the search path.
+
+```sh
+jq -n --rawfile catalog lib/data/monorepo.json '{
+  schema: 1, preset: "config:recommended", catalog: $catalog,
+  updates: [
+    {manager:"npm", datasource:"npm", name:"commander", source_url:null, update_type:"major"},
+    {manager:"npm", datasource:"npm", name:"commander", source_url:null, update_type:"minor"}
+  ]
+}' | renovo inspect-recommended-groups
+```
+
+The first assignment has `group_name: "commander"` and the second has
+no group. Each update requires an explicit canonical HTTPS `source_url`
+or `null` for known absence. The name must serve as both dependency and
+package name. Supported update types are `major`, `minor`, `patch`, `digest`
+and `pinDigest`. Results contain zero-based input indices, names and slugs.
+`distinct_groups` counts unique nonempty label and slug pairs, excluding
+ungrouped entries. This does not predict branch count or merge behavior.
+
+Both pinned bundles contain 536 explicit grouping rules. They combine
+479 monorepo rules, 55 recommended grouping rules and two major-only rules
+for Commander and SimpleWebAuthn. Renovo checks the digest of the normalized
+ordered rules before using them. No repository rules or overrides can be
+submitted to this endpoint. Each response includes `scope` set to
+`group_assignment_only`, `full_config_supported: false`, the excluded root
+option names and the count of omitted package rules. The counts are 242 of
+778 for recommended and 255 of 791 for best practices. Omitted policies
+include replacements, versioning, file exclusions, security checks,
+maintenance, dashboard behavior and PR presentation.
+
+Run `python3 -B scripts/recommended_groups_oracle.py RENOVATE_ROOT --binary target/release/renovo`
+to compare the rule digest and 34 classified updates per preset against
+the full upstream `resolveConfigPresets` and `applyPackageRules` results.
+The pinned sample has 13 distinct label and slug pairs for each preset.
+
 ## Merge behavior
 
 The shape tests exercise the supported fields of the pinned Renovate
@@ -813,6 +860,18 @@ assignment, not PR creation or branch naming.
 
 
 ### Additional ecosystem groups
+
+`group:pulumi` gives five distinct groups the same title. The slugs
+`pulumi-node`, `pulumi-python`, `pulumi-go`, `pulumi-java` and
+`pulumi-dotnet` distinguish npm, PyPI, Go, Maven and NuGet updates.
+For example, `pulumi-aws` matches on PyPI and stays independent on npm.
+`group:drupal-core` matches `drupal/core` and `drupal/core-*`.
+`group:allDigest` applies to digest refreshes in `review-digest`,
+leaving initial `pinDigest` proposals separate. It does not enable pinning.
+
+Run `python3 -B scripts/ecosystem_groups_oracle.py RENOVATE_ROOT --binary target/release/renovo`
+to compare 15 minor updates across nine branches and two digest policy
+decisions with the pinned `applyPackageRules` and `branchifyUpgrades`.
 
 Use `group:allApollographql`, `group:remark`, `group:vitePlus` or
 `group:gatsbyMonorepo` with captured sources. The first checks Apollo's

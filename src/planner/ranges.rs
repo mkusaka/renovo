@@ -14,7 +14,7 @@ impl<'a> NpmSections<'a> {
         dep: &'a Dependency,
         files: Option<&BTreeMap<String, String>>,
     ) -> Result<&str, String> {
-        if dep.manager != "npm" || dep.datasource != "npm" {
+        if !matches!(dep.manager.as_str(), "npm" | "bun") || dep.datasource != "npm" {
             return Err("dependency type unavailable for this manager".into());
         }
         let index = match self.0.entry(dep.file.as_str()) {

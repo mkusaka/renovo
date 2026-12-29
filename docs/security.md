@@ -438,3 +438,79 @@ Two child processes open the same grant before the test releases their
 start gates. Exactly one can preflight the group. Both exit before a third
 process tries the same pin and must be denied. Only temporary test state
 is used. No network access or actual credentials are required.
+
+### Broker-side collection with a private credential directory
+
+For a Linux supervisor, use `Source::collect` instead of calling
+`preflight` manually. It consumes the admitted source, partitions the
+supplied group, validates **all** grants and resolves one handle at a time.
+Only the broker supplies the Authorization header. Every read uses the
+pinned route, system TLS trust and the existing one-shot HTTPS gateway.
+The broker returns separate version lists per manager, workspace, data
+source and package. Keep the entire result in the trusted supervisor.
+Do not send this aggregate, the directory descriptor or grant material
+to a worker. Give each job only its own normalized metadata.
+
+The controller supplies the authenticated digest, trusted policy file,
+persistent replay state, private token directory and verified snapshot
+identity. An embedding example follows.
+
+```rust
+use renovo::{
+    Group,
+    isolation::{Denied, scoped::local::{JobMetadata, PrivateFiles, Source}},
+    sandbox::Cancellation,
+};
+use std::{fs::File, path::Path};
+
+struct BrokerConfig<'a> {
+    policy: File,
+    expected_digest: [u8; 32],
+    state: &'a Path,
+    secrets: &'a Path,
+}
+
+fn read_group(
+    config: BrokerConfig<'_>,
+    repository: &str,
+    revision: &str,
+    approved_group: &Group,
+    cancellation: &Cancellation,
+) -> Result<Vec<JobMetadata>, Denied> {
+    let source = Source::load(config.policy, config.expected_digest, config.state)?;
+    let mut store = PrivateFiles::open(config.secrets)?;
+    source.collect(repository, revision, approved_group, &mut store, cancellation)
+}
+```
+
+Use a dedicated service-owned mode 0700 credential directory with trusted
+ancestors, separate from replay state and launch ledgers. The supervisor
+pins the directory by descriptor and never enumerates the entries. Each
+handle names one regular file owned by the service account with mode 0400
+or 0600, one hard link and 1–4096 bytes of raw bearer text without a
+trailing newline. Use immutable files and atomic replacement for rotation.
+Do not provision secrets in the checkout or image. The service account
+and its filesystem must be trusted. Each route needs a distinct handle.
+The administrator remains responsible for assigning the correct token
+and endpoint. Handle uniqueness alone cannot verify token privileges.
+
+Alternatively implement `SecretStore::resolve` using a trusted external
+service. Enforce its deadline, return a zeroizing buffer and avoid logging
+handles, credentials or responses. The supervisor limits groups to 4,096
+updates and applies a cumulative 16 MiB allowance to returned version text
+and string descriptors. On failure, expiry or observed cancellation the
+entire return value is discarded. Already issued registry reads cannot
+be recalled. A blocking credential provider or HTTPS operation can delay
+cancellation until it returns. This API is a trusted broker component.
+Process identities, network policy and worker isolation remain separate
+deployment responsibilities.
+
+The following synthetic test uses two distinct local bearer files with
+the same package name and workspace. The server requires different
+headers on the two routes and supplies different versions. A substituted
+handle mapping fails the original pin before any lookup. The final check
+requires exactly the normalized npm and Bundler results.
+
+```sh
+cargo test --locked --lib loopback_metadata_auth_and_redirect_denial_pinned_supervisor -- --ignored
+```

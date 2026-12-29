@@ -58,6 +58,8 @@ jobs:
         run: |
           target/release/renovo plan-public < fixtures/public-plan.json |
             jq -e '.dependencies == 1 and .warnings == [] and .groups[0].name == "weekly" and .groups[0].jobs[0].manager == "npm"'
+      - name: Observe two public npm dependency updates without writing
+        run: python3 -B scripts/public_shadow.py --binary target/release/renovo --live
       - name: Compare trusted public npm metadata with the recorded lock
         run: |
           printf '%s' '{"manager":"npm","file":"web/package.json","package":"picocolors","version":"1.1.1"}' |
@@ -107,7 +109,7 @@ jobs:
         run: >-
           bash verification/kani.sh single_permit_restoration held_pair_restoration
           held_triple_restoration held_admission refund_accounting blocked_retry blocked_cancellation
-          retry_first retry_release retry_finish stream_claims
+          retry_first retry_release retry_finish stream_claims reservation_conservation
   coverage:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

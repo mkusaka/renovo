@@ -16,6 +16,16 @@ use std::{
 };
 use zeroize::Zeroizing;
 
+mod supervisor;
+pub use supervisor::{JobMetadata, PackageMetadata, PrivateFiles, SecretStore};
+
+fn valid_handle(handle: &str) -> bool {
+    (1..=64).contains(&handle.len())
+        && handle
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
 const BAD: Denied = Denied::OutsideJob;
 const MAX_BYTES: u64 = 256 * 1024;
 
@@ -98,6 +108,8 @@ fn claim(path: &Path, owner: u32, digest: &sha2::digest::Output<Sha256>) -> Resu
 pub struct Source {
     body: Zeroizing<Vec<u8>>,
     clock: Option<(Instant, SystemTime)>,
+    #[cfg(test)]
+    pub(crate) test_ca: Option<std::path::PathBuf>,
 }
 
 impl Source {
@@ -116,7 +128,12 @@ impl Source {
             return Err(BAD);
         }
         claim(state, owner, &digest)?;
-        Ok(Self { body, clock })
+        Ok(Self {
+            body,
+            clock,
+            #[cfg(test)]
+            test_ca: None,
+        })
     }
 
     /// Bind the snapshot to the verified repository revision and complete
@@ -155,13 +172,7 @@ impl Source {
         let mut handles = BTreeSet::new();
         let mut bindings = Vec::with_capacity(policy.routes.len());
         for route in policy.routes {
-            if !(1..=64).contains(&route.handle.len())
-                || !route
-                    .handle
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
-                || !handles.insert(route.handle)
-            {
+            if !valid_handle(route.handle) || !handles.insert(route.handle) {
                 return Err(BAD);
             }
             bindings.push(Binding {
@@ -486,5 +497,80 @@ mod tests {
         restart.1.write_all(&pin).unwrap();
         assert_eq!(finish(restart), 0);
         assert_eq!(fs::read_dir(root.path().join("state")).unwrap().count(), 1);
+    }
+
+    fn group() -> crate::Group {
+        crate::Group {
+            name: "fixture".into(),
+            updates: jobs().into_iter().flat_map(|j| j.updates).collect(),
+        }
+    }
+
+    #[test]
+    fn supervisor_preflights_all_routes_and_rechecks_cancellation_after_resolution() {
+        use crate::sandbox::Cancellation;
+        struct Recorder(Cancellation, Vec<String>);
+        impl SecretStore for Recorder {
+            fn resolve(&mut self, key: &str, _: Instant) -> Result<Zeroizing<String>, Denied> {
+                self.1.push(key.to_owned());
+                self.0.cancel();
+                Ok(Zeroizing::new("synthetic".into()))
+            }
+        }
+        let cancel = Cancellation::default();
+        let mut store = Recorder(cancel.clone(), Vec::new());
+        let mut wrong = policy();
+        wrong["routes"][1]["workspace"] = json!("other");
+        assert!(
+            source(&wrong)
+                .collect(REPO, REV, &group(), &mut store, &cancel)
+                .is_err()
+        );
+        assert!(store.1.is_empty());
+        assert!(
+            source(&policy())
+                .collect(REPO, REV, &group(), &mut store, &cancel)
+                .is_err()
+        );
+        assert!(cancel.is_cancelled());
+        assert_eq!(store.1, ["ruby-1"]);
+        assert!(
+            source(&policy())
+                .collect(REPO, REV, &group(), &mut store, &cancel)
+                .is_err()
+        );
+        assert_eq!(store.1, ["ruby-1"]);
+    }
+
+    #[test]
+    fn descriptor_store_reads_only_one_private_bounded_regular_file() {
+        let root = private_dir();
+        let path = root.path().join("approved");
+        let mut store = PrivateFiles::open(root.path()).unwrap();
+        let until = Instant::now() + Duration::from_secs(15);
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)
+            .unwrap();
+        file.write_all(b"synthetic").unwrap();
+        assert!(store.resolve("../approved", until).is_err());
+        assert!(store.resolve("approved", Instant::now()).is_err());
+        std::os::unix::fs::symlink(&path, root.path().join("linked")).unwrap();
+        assert!(store.resolve("linked", until).is_err());
+        assert!(store.resolve("approved", until).is_ok());
+        file.set_permissions(fs::Permissions::from_mode(0o644))
+            .unwrap();
+        assert!(store.resolve("approved", until).is_err());
+        file.set_permissions(fs::Permissions::from_mode(0o600))
+            .unwrap();
+        file.write_all(b"\n").unwrap();
+        assert!(store.resolve("approved", until).is_err());
+        file.set_len(4097).unwrap();
+        assert!(store.resolve("approved", until).is_err());
+        file.set_len(9).unwrap();
+        fs::hard_link(&path, root.path().join("alias")).unwrap();
+        assert!(store.resolve("approved", until).is_err());
     }
 }

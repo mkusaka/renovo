@@ -6,7 +6,7 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 {
     echo '#![forbid(unsafe_code)]'
-    for source in src/budget.rs verification/{retry,retry_first,retry_release,retry_finish,retry_replay}.rs; do
+    for source in src/budget.rs verification/{conservation,retry,retry_first,retry_release,retry_finish,retry_replay}.rs; do
         cat "$source"
         echo
     done

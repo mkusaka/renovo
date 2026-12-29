@@ -942,22 +942,70 @@ pub fn extract(file: &str, content: &str) -> Result<Vec<Dependency>, String> {
     Ok(locate(file, content)?.into_iter().map(|h| h.dep).collect())
 }
 
+type Snapshot = std::collections::BTreeMap<String, String>;
+
+/// Only a sibling lock selects Bun. Single-file extraction remains independent
+/// of filesystem state. A binary lock marker grants no permission to edit it.
+pub(crate) fn bun_scope(file: &str, files: &Snapshot) -> bool {
+    let Some(dir) = file.strip_suffix("package.json") else {
+        return false;
+    };
+    if dir.is_empty() {
+        return files.contains_key("bun.lock") || files.contains_key("bun.lockb");
+    }
+    if !dir.ends_with('/') {
+        return false;
+    }
+    let mut path = String::with_capacity(dir.len() + 9);
+    path.push_str(dir);
+    path.push_str("bun.lock");
+    if files.contains_key(&path) {
+        return true;
+    }
+    path.push('b');
+    files.contains_key(&path)
+}
+
+pub(crate) fn bind_bun(dep: &mut Dependency) {
+    if dep.manager == "npm" && dep.datasource == "npm" {
+        dep.manager.clear();
+        dep.manager.push_str("bun");
+    }
+}
+
+/// Apply manager selection after extraction, before policy and job partitioning.
+pub fn extract_in_snapshot(file: &str, files: &Snapshot) -> Result<Vec<Dependency>, String> {
+    let mut deps = extract(file, files.get(file).ok_or("missing manifest")?)?;
+    if bun_scope(file, files) {
+        deps.iter_mut().for_each(bind_bun);
+    }
+    Ok(deps)
+}
+
 /// Keep the original range operator and replace only the selected literal.
 pub fn edit(content: &str, update: &Update) -> Result<String, String> {
+    edit_scoped(content, update, false)
+}
+
+pub(crate) fn edit_scoped(content: &str, update: &Update, bun: bool) -> Result<String, String> {
     let dep = &update.dep;
     if dep.datasource == "github-runners"
         || (dep.manager == "github-actions" && dep.datasource == "github-tags")
     {
         return edit_workflow(content, update);
     }
-    let mut matches = locate(&dep.file, content)?
-        .into_iter()
-        .filter(|h| h.dep == *dep);
+    let mut hits = locate(&dep.file, content)?;
+    if bun {
+        hits.iter_mut().for_each(|hit| bind_bun(&mut hit.dep));
+    }
+    let mut matches = hits.into_iter().filter(|h| h.dep == *dep);
     let found = matches.next().ok_or("stale or unsupported dependency")?;
     if matches.next().is_some() {
         return Err("ambiguous dependency location".into());
     }
-    if dep.manager == "npm" && (update.next.contains("||") || dep.current.contains("||")) {
+    if matches!(dep.manager.as_str(), "npm" | "bun")
+        && (update.next.contains("||") || dep.current.contains("||"))
+    {
         let new_arm = update
             .next
             .strip_prefix(&dep.current)

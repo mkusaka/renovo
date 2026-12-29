@@ -52,6 +52,7 @@ fn check_path(file: &str) -> Result<(), String> {
 }
 
 fn transform(
+    files: &Files,
     custom: &crate::custom::CustomManagers,
     current: &str,
     update: &crate::Update,
@@ -64,7 +65,8 @@ fn transform(
     ) {
         custom.edit(current, update)?
     } else {
-        let native = providers::edit(current, update)?;
+        let native =
+            providers::edit_scoped(current, update, providers::bun_scope(&dep.file, files))?;
         observe(current, update, &native)?;
         native
     };
@@ -100,7 +102,7 @@ pub fn check_plan<'a>(
                 return Err("duplicate planned dependency".into());
             }
             let current = replacement.as_deref().unwrap_or(original);
-            replacement = Some(transform(custom, current, update, |_, _, _| Ok(()))?);
+            replacement = Some(transform(files, custom, current, update, |_, _, _| Ok(()))?);
         }
         paths.push(path);
     }
@@ -129,7 +131,7 @@ pub(crate) fn reconstruct_observed(
         }
         let original = files.get(file).ok_or("missing manifest")?;
         let current = staged.get(file).unwrap_or(original);
-        let changed = transform(custom, current, update, &mut observe)?;
+        let changed = transform(files, custom, current, update, &mut observe)?;
         staged.insert(file.clone(), changed);
     }
     Ok(staged)

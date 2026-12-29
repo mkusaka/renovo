@@ -30,6 +30,25 @@ pub(super) fn lookup(id: &str) -> Option<Value> {
         return spring(component);
     }
     let rule = match id {
+        "allDigest" => json!({
+            "groupName":"all digest updates","groupSlug":"all-digest",
+            "matchPackageNames":["*"],"matchUpdateTypes":["digest"]
+        }),
+        "drupal-core" => json!({
+            "groupName":"Drupal core","matchPackageNames":["drupal/core","drupal/core-*"]
+        }),
+        "pulumi" => {
+            let rules:Vec<_>=[
+                ("npm","@pulumi/**","pulumi-node"),
+                ("pypi","pulumi-**","pulumi-python"),
+                ("go","github.com/pulumi/**","pulumi-go"),
+                ("maven","com.pulumi**","pulumi-java"),
+                ("nuget","Pulumi**","pulumi-dotnet"),
+            ].into_iter().map(|(source,pattern,slug)|json!({
+               "groupName":"Pulumi","groupSlug":slug,"matchDatasources":[source],"matchPackageNames":[pattern]
+            })).collect();
+            return Some(json!({"packageRules":rules}));
+        }
         "nodeJsWithTypes" => {
             return Some(json!({"packageRules":[
                 {"matchDatasources":["docker","node-version"],"groupName":"Node.js",

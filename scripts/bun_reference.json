@@ -1,0 +1,90 @@
+{
+  "evidence_sha256": "85972f1a8fc3a65158eb83cc36ad5f56f997c64be66a25478f9ee74f5c2a7bc9",
+  "results": [
+    {
+      "group": {
+        "updates": [
+          {
+            "dep": {
+              "current": "1.0.0",
+              "datasource": "npm",
+              "file": "package.json",
+              "manager": "bun",
+              "name": "demo"
+            },
+            "next": "1.1.0"
+          }
+        ]
+      },
+      "lockFiles": [
+        "bun.lock"
+      ],
+      "manifest": "{\n  \"name\": \"fixture\",\n  \"private\": true,\n  \"dependencies\": {\n    \"demo\": \"1.1.0\"\n  },\n  \"devDependencies\": {\n    \"@org/two\": \"1.0.0\"\n  }\n}\n",
+      "types": {
+        "@org/two": "devDependencies",
+        "demo": "dependencies"
+      }
+    },
+    {
+      "group": {
+        "updates": [
+          {
+            "dep": {
+              "current": "1.0.0",
+              "datasource": "npm",
+              "file": "package.json",
+              "manager": "bun",
+              "name": "@org/two"
+            },
+            "next": "1.1.0"
+          }
+        ]
+      },
+      "lockFiles": [
+        "bun.lock"
+      ],
+      "manifest": "{\n  \"name\": \"fixture\",\n  \"private\": true,\n  \"dependencies\": {\n    \"demo\": \"1.0.0\"\n  },\n  \"devDependencies\": {\n    \"@org/two\": \"1.1.0\"\n  }\n}\n",
+      "types": {
+        "@org/two": "devDependencies",
+        "demo": "dependencies"
+      }
+    },
+    {
+      "group": {
+        "name": "weekly",
+        "updates": [
+          {
+            "dep": {
+              "current": "1.0.0",
+              "datasource": "npm",
+              "file": "package.json",
+              "manager": "bun",
+              "name": "@org/two"
+            },
+            "next": "1.1.0"
+          },
+          {
+            "dep": {
+              "current": "1.0.0",
+              "datasource": "npm",
+              "file": "package.json",
+              "manager": "bun",
+              "name": "demo"
+            },
+            "next": "1.1.0"
+          }
+        ]
+      },
+      "lockFiles": [
+        "bun.lock"
+      ],
+      "manifest": "{\n  \"name\": \"fixture\",\n  \"private\": true,\n  \"dependencies\": {\n    \"demo\": \"1.1.0\"\n  },\n  \"devDependencies\": {\n    \"@org/two\": \"1.1.0\"\n  }\n}\n",
+      "types": {
+        "@org/two": "devDependencies",
+        "demo": "dependencies"
+      }
+    }
+  ],
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "withoutLock": 0
+}

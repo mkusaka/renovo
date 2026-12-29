@@ -393,3 +393,22 @@ retained a group name that the reference omitted. A lock-only update did
 not satisfy the previous exact selector in four upstream probes. The
 independent lock receipts test byte preservation and integrity separately
 from the pinned upstream reader.
+
+## Provider and policy comparison
+
+At `20fca13`, local Clippy passed with warnings denied and Nextest passed
+511 cases with 20 skipped. The [CI test job](https://github.com/mkusaka/renovo/actions/runs/52535514056/job/162539660681)
+also exercised rootless and separate offline image checks. The migration
+test matched 13 additional npm manifest selections after making the default
+strategy explicit. Two hash-bound public configurations participated in
+160 maintenance window decisions and 16 target checks, all matching the
+pinned reference. These decisions do not generate missing lockfiles.
+
+The monorepo catalog probe matched 734 assignments. The first comparison
+found two differences for a duplicate selector. Preserving the last value
+at the existing key position corrected both. Pulumi and Drupal controls
+matched 15 updates across nine groups, with two additional digest checks.
+The group-only probe for recommended and best-practices matched 34 labels
+per profile. It reports omitted policy, including 242 and 255 rules
+respectively. Never treat those projections as approval to run the full
+presets.

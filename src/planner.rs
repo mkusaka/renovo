@@ -11,6 +11,7 @@ pub mod inspect;
 pub mod maintenance;
 mod matching;
 mod ranges;
+pub mod recommended;
 use ranges::{Projection, RangeStrategy};
 pub mod migrate;
 mod time;
@@ -40,6 +41,7 @@ struct Config {
     ignore_deps: Vec<String>,
     ignore_paths: Option<Patterns>,
     npm: NpmOptions,
+    bun: NpmOptions,
     nuget: Option<NugetPaths>,
     include_paths: Option<Patterns>,
     major: Kind,
@@ -233,10 +235,10 @@ impl Config {
             multi_minor: self.separate_multiple_minor.unwrap_or(false),
             patch: self.separate_minor_patch.unwrap_or(false),
             allowed: self.allowed_versions.as_ref(),
-            range_strategy: if dep.manager == "npm" {
-                self.npm.range_strategy.or(self.range_strategy)
-            } else {
-                self.range_strategy
+            range_strategy: match dep.manager.as_str() {
+                "npm" => self.npm.range_strategy.or(self.range_strategy),
+                "bun" => self.bun.range_strategy.or(self.range_strategy),
+                _ => self.range_strategy,
             },
         };
         for rule in &self.package_rules {
@@ -333,9 +335,27 @@ impl Policy<'_> {
     }
 }
 
+fn validate_source(text: &str) -> Result<(), &'static str> {
+    if text.len() > 2048 {
+        return Err("invalid source URL");
+    }
+    let url = url::Url::parse(text).map_err(|_| "invalid source URL")?;
+    if url.scheme() != "https"
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.fragment().is_some()
+        || url.query().is_some()
+        || url.as_str() != text
+    {
+        return Err("invalid source URL");
+    }
+    Ok(())
+}
+
 fn split_version(dep: &Dependency) -> (&str, &str) {
     let s = dep.current.as_str();
-    if dep.manager == "npm"
+    if matches!(dep.manager.as_str(), "npm" | "bun")
         && s.contains(" || ")
         && let Some(floor) = crate::providers::peer_floor(s)
     {
@@ -530,20 +550,7 @@ pub fn plan_with_files(
                 .and_then(|map| map.get(&lookup))
                 .ok_or("incomplete source URL metadata")?;
             if let Some(text) = value {
-                if text.len() > 2048 {
-                    return Err("invalid source URL".into());
-                }
-                let url = url::Url::parse(text).map_err(|_| "invalid source URL")?;
-                if url.scheme() != "https"
-                    || url.host_str().is_none()
-                    || !url.username().is_empty()
-                    || url.password().is_some()
-                    || url.fragment().is_some()
-                    || url.query().is_some()
-                    || url.as_str() != text
-                {
-                    return Err("invalid source URL".into());
-                }
+                validate_source(text)?;
             }
             value.as_deref()
         } else {
@@ -655,7 +662,7 @@ pub fn plan_with_files(
                 Projection::resolve(strategy, dep, mode, prefix, raw, section)
             })
             .transpose()?;
-        if dep.manager == "npm"
+        if matches!(dep.manager.as_str(), "npm" | "bun")
             && dep.current.contains(" || ")
             && !matches!(projection, Some(Projection::WidenPeer))
         {

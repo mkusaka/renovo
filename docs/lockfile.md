@@ -482,7 +482,9 @@ Yarn replay above exercises structural verification only.
 
 `verify-bun GROUP BASE_SHA` and `branch-bun GROUP BASE_SHA` accept the
 [same paired review](#yarn-classic-leaf-transactions) and size limits with
-`bun.lock` in place of yarn.lock. Both archives require the canonical npm
+`bun.lock` in place of yarn.lock. Each trusted update must use manager
+`bun` and datasource `npm`. An npm manager approval cannot be reused.
+Both archives require the canonical npm
 public registry URL without a fragment. The supervisor must attest that
 each package needs an empty metadata object, including no dependencies,
 install scripts, platform restrictions or binaries. The verifier checks

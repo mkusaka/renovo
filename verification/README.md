@@ -426,3 +426,27 @@ the actual socket loop, at exact capacity and one byte short. It passed
 eight additional local repetitions. These checks measure logical output
 bytes. They do not bound allocator capacity, socket buffers or resident
 memory.
+
+## One-step conservation with arbitrary outstanding reservations
+
+Run `bash verification/kani.sh reservation_conservation`. Kani 0.69.0
+reported zero failed checks out of 811 (14 unreachable) in 34.04 seconds
+on the local run. The standalone harness appends the production scheduler
+and uses its actual enqueue, dispatch and permit destructor.
+
+Start with a positive 64-bit capacity C and a sum H of all live reservations
+between zero and C. The available balance is C minus H. The initial empty
+scheduler has H equal to zero. An arbitrary positive request Q has three
+outcomes. An oversized request is rejected, a blocked head stays queued,
+and an admitted head holds Q against the same counter. The latter changes
+the balance to C minus (H plus Q). A release of any selected live permit
+of size Q at most H changes the balance to C minus (H minus Q). These
+steps preserve the invariant for sequential histories by induction, with
+no fixed bound on how many reservations the sum represents.
+
+The admission step starts with an empty pending queue and checks the one
+new head. The refund step assumes the selected permit is genuinely live.
+This argument concerns the accounting transitions. It does not prove
+arbitrary queue layouts, concurrent atomic schedules, process cleanup or
+a bound on resident memory. The fixed interleavings and queue mutation
+checks exercise separate properties.

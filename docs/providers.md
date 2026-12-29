@@ -120,7 +120,7 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | devbox | devbox.json | `devbox:widget` | Strict JSON array of name and version strings. No JSONC, lockfile or Nix resolution. |
 | meteor | package.js | `npm:widget` | One exact quoted pair per line in a complete Npm.depends block. Dynamic entries skip the block. |
 | osgi | src/main/features/demo.json | `maven:org.example:widget` | Feature model v1 bundles in strict JSON, either strings or objects with Maven IDs. |
-| bun | bun/package.json | `npm:widget` | Top-level default catalog only. Ordinary package dependencies retain their npm route. No Bun lockfile edits. |
+| bun | bun/package.json | `npm:widget` | Top-level default catalog and ordinary package declarations when the snapshot includes a sibling bun.lock or bun.lockb. Registry datasource remains npm. |
 | ocb | builder-config.yaml | `go:example.org/tool` | Direct gomod entries in common collector component lists of builder or builder-config YAML. No import path migrations. |
 | sveltos | profile.yaml | `helm:widget` | One Profile or ClusterProfile with a two-space indented helmCharts block in spec. |
 
@@ -250,7 +250,7 @@ Run `renovo plan < fixtures/provider-matrix.json` to inspect the offline partiti
 
 The [boundary tests](../tests/provider_boundaries.rs) distinguish three cases.
 
-- A Bun default catalog and npm dependencies can share a package.json and update group. They produce separate manager jobs. A catalog reference stays intact. A proposal that adds bun.lock or bun.lockb fails validation. A repository requiring a regenerated lockfile needs a separate artifact workflow.
+- Without a sibling Bun lock, a Bun default catalog and npm dependencies in one package.json produce separate manager jobs. With a sibling lock, the supervisor binds ordinary declarations to Bun before grouping. Catalog references stay intact. Manifest-only proposals cannot add or replace lockfiles.
 - The regex and JSONata custom managers can update literal versions together using supplied release snapshots. Their settings cannot grant access to a registry. See the [planner](planner.md) for the supported expression subset.
 - Git submodules require changing a gitlink. Hermit requires managing package links. Homebrew and the Batect wrapper can require replacement checksums. Copier can regenerate a project. Renovo rejects direct manifest edits under these five manager IDs. [Separate adapters](compatibility.md#separately-scoped-adapters) handle reviewed inputs. A successful parse of metadata such as a Homebrew version does not authorize a mutation.
 
@@ -638,3 +638,28 @@ values and checks that exactly one compatible image reference changed.
 The original registry bytes were unavailable. This result establishes no
 registry approval. The [positive review tests](../tests/docker_digest.rs)
 use a separate synthetic response and verify rejection of missing evidence.
+
+### Bun and npm snapshot identity
+
+The [snapshot tests](../tests/bun_manager.rs) cover same-directory selection.
+A sibling bun.lock or bun.lockb selects manager `bun` with datasource `npm`.
+Without one, ordinary package.json dependencies use manager `npm`. A lock in
+another directory has no effect. Parent workspace membership is not inferred.
+The binary lock may be represented by an empty marker for selection. Its
+contents cannot be updated. Competing locks do not authorize publication.
+
+Use `matchManagers` or `enabledManagers` to target Bun independently. The
+`bun.rangeStrategy` option applies independently of `npm.rangeStrategy`.
+Ordinary Bun sections support `matchDepTypes`. Public lookup requires explicit
+Bun approval, even for a package already approved for npm. Credentials and
+job permissions never transfer between those managers. Protocol v1 still
+operates on one file. The supervisor restores the original per-file identity
+for the provider comparison after applying the snapshot policy.
+
+Run `python3 -B scripts/bun_oracle.py --binary target/debug/renovo` for three
+disposable branch comparisons. Add `--root PINNED_SOURCE` to check the
+captured reference against the pinned Renovate checkout. All four updates
+agree on manager, datasource and membership. Renovate omits the group name
+on both singleton branches. Renovo retains the configured group name.
+Renovate delegates lock generation to Bun. The [transaction](lockfile.md#bun-text-lock-leaf-transactions)
+checks lock bytes against synthetic archive receipts independently.
