@@ -235,15 +235,38 @@ fn field(text: &str, min: u32, max: u32, names: &[&str]) -> Option<u32> {
     Some(bits)
 }
 
-#[derive(Clone, Copy)]
-enum Occurrence {
-    Any,
-    Nth(u32),
-    Last,
+// Bits 1 through 5 mark numbered occurrences. The final occurrence can
+// also be the fourth or fifth, so keep its flag independent.
+const LAST: u8 = 1 << 6;
+
+fn occurrences(text: &str) -> Option<[u8; 7]> {
+    let mut result = [0; 7];
+    for entry in text.split(',') {
+        let (days, mask) = if let Some((days, n)) = entry.split_once('#') {
+            if days.contains(['*', '/']) {
+                return None;
+            }
+            let mask = match n {
+                "L" => LAST,
+                "1" | "2" | "3" | "4" | "5" => 1 << n.parse::<u8>().ok()?,
+                _ => return None,
+            };
+            (days, mask)
+        } else {
+            (entry, u8::MAX)
+        };
+        let bits = field(days, 0, 7, &WEEKDAYS)?;
+        for index in 0..=7 {
+            if bits & (1 << index) != 0 {
+                result[index % 7] |= mask;
+            }
+        }
+    }
+    Some(result)
 }
 
 struct Window {
-    occurrence: Occurrence,
+    occurrence: [u8; 7],
     hour: u32,
     day: u32,
     month: u32,
@@ -335,7 +358,7 @@ impl Window {
             _ => (0, 24, words),
         };
         let mut window = Self {
-            occurrence: Occurrence::Any,
+            occurrence: [u8::MAX; 7],
             day: u32::MAX,
             month: u32::MAX,
             weekday: u32::MAX,
@@ -402,46 +425,33 @@ impl Window {
         let ["*", hour, day, month, weekday] = parts.as_slice() else {
             return None;
         };
-        let (weekday, occurrence) = if let Some((name, n)) = weekday.split_once('#') {
-            // Qualify a single weekday only. Lists have per-entry ordinals.
-            number(name, 0, &WEEKDAYS)?;
-            let ordinal = match n {
-                "L" => Occurrence::Last,
-                "1" | "2" | "3" | "4" | "5" => Occurrence::Nth(n.parse().ok()?),
-                _ => return None,
-            };
-            (name, ordinal)
-        } else {
-            (*weekday, Occurrence::Any)
-        };
-        let mut days = field(weekday, 0, 7, &WEEKDAYS)?;
-        if days & (1 << 7) != 0 {
-            days |= 1;
-        }
-        Some(Self {
-            occurrence,
-            hour: field(hour, 0, 23, &[])?,
-            // Bit zero is unused by numeric days and denotes the final day.
-            day: if *day == "L" {
+        // Bit zero is unused by numeric days and denotes the final day.
+        let mut month_days = 0;
+        for entry in day.split(',') {
+            month_days |= if entry == "L" {
                 1
             } else {
-                field(day, 1, 31, &[])?
-            },
+                field(entry, 1, 31, &[])?
+            };
+        }
+        Some(Self {
+            occurrence: occurrences(weekday)?,
+            hour: field(hour, 0, 23, &[])?,
+            day: month_days,
             month: field(month, 1, 12, &MONTHS)?,
-            weekday: days,
+            weekday: u32::MAX,
         })
     }
 
     fn covers(&self, clock: Clock) -> bool {
+        let mask = self.occurrence[clock.weekday as usize];
         self.hour & (1 << clock.hour) != 0
-            && (self.day & (1 << clock.day) != 0 || self.day == 1 && clock.day == clock.month_days)
+            && (self.day & (1 << clock.day) != 0
+                || self.day & 1 != 0 && clock.day == clock.month_days)
             && self.month & (1 << clock.month) != 0
             && self.weekday & (1 << clock.weekday) != 0
-            && match self.occurrence {
-                Occurrence::Any => true,
-                Occurrence::Nth(n) => clock.day.div_ceil(7) == n,
-                Occurrence::Last => clock.day + 7 > clock.month_days,
-            }
+            && (mask & (1 << clock.day.div_ceil(7)) != 0
+                || mask & LAST != 0 && clock.day + 7 > clock.month_days)
     }
 }
 
@@ -556,6 +566,14 @@ mod tests {
             ),
             ("* 1 * JAN,MAR MON,WED", vec![]),
             ("* 1 L * *", vec![29]),
+            ("* 1 L,2 * *", vec![2, 29]),
+            ("* 1 1,15,L * MON-FRI", vec![1, 15, 29]),
+            ("* 1 * * SUN,TUE#1", vec![4, 6, 11, 18, 25]),
+            ("* 1 * * MON#1,FRI#L", vec![5, 23]),
+            ("* 1 * * MON#1,MON#3", vec![5, 19]),
+            ("* 1 * * MON-FRI#1", vec![1, 2, 5, 6, 7]),
+            ("* 1 * * 0#1,7#L", vec![4, 25]),
+            ("* 1 * * MON#1,MON", vec![5, 12, 19, 26]),
             ("* 1 * * MON#1", vec![5]),
             ("* 1 * * 1#5", vec![]),
             ("* 1 * * FRI#L", vec![23]),
@@ -598,12 +616,15 @@ mod tests {
         for expr in [
             "* 1 * * MON#0",
             "* 1 * * THU#6",
-            "* 1 * * SUN,TUE#1",
+            "* 1 * * SUN,TUE#1,",
+            "* 1 * * MON,#1",
+            "* 1 * * MON#L,WED#6",
             "* 1 * * *#L",
             "* 1 * 13 MON",
             "* 1 * XXX MON",
             "* 1 * FEB BAD",
-            "* 1 L,2 * *",
+            "* 1 L,0 * *",
+            "* 1 2,L, * *",
             "* 1 * * 8#L",
         ] {
             assert!(Window::compile(expr).is_none(), "{expr}");

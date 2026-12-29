@@ -623,3 +623,45 @@ to compare two before and two after declarations and six synthetic payloads.
 Pass `--root PINNED_SOURCE` to recapture the pinned Renovate extraction.
 Upstream delegates hash regeneration to hashin. This check invokes no
 installer and makes no claim about hashin output.
+
+### Gradle catalog verification
+
+`verify-gradle GROUP BASE_SHA` reads a supervisor-approved transaction on stdin
+and emits the two proposed files. `branch-gradle GROUP BASE_SHA` rechecks the
+same evidence and the committed sources before creating a local branch.
+Neither command launches a Gradle wrapper, loads a JAR or contacts Maven.
+
+Use the `request` object from [the synthetic fixture](../tests/support/gradle_verification.json)
+as the input shape. Its `revision` and `group.name` must match the arguments.
+The `files` map contains exactly `gradle/libs.versions.toml` and
+`gradle/verification-metadata.xml`. The supervisor must supply independently
+approved SHA-256 maps for both complete inputs and both complete results in
+`before` and `after`. Each update requires one `trusted` record keyed by Maven
+`group:artifact`, with aligned `old` and `new` arrays of JAR and POM evidence.
+Each item contains `filename`, lowercase `sha256` and `data_base64`. The verifier
+checks file names and bytes against those receipts, the prior XML checksums,
+the JAR ZIP header and explicit Maven 4.0.0 POM group, artifact and version.
+The supervisor remains responsible for source authenticity, artifact identity
+and confirming that dependency resolution needs no other changes.
+
+The catalog must contain unique, extractable libraries. Stable three-part
+versions may advance through a direct literal or a version alias with a
+single consumer. The metadata must enable metadata verification and disable
+signature verification. Each component appears once per group and name,
+with one SHA-256 per artifact. Updated components require exactly one JAR
+and one POM. Existing origin labels on changed checksums become `Renovo`.
+Unrelated components, comments and layout are preserved. Trust overrides,
+multiple accepted digests, classifiers on updated components, inherited POM
+coordinates and signature policies are unsupported. Never weaken verification
+settings to fit this subset. A tracked secondary catalog, secondary verification
+file or `*.lockfile` blocks the branch. Ordinary catalog branch creation also
+checks for verification metadata omitted from the submitted snapshot.
+
+Limits are 16 MiB per request, 12 MiB of encoded evidence, 1 MiB per POM
+and catalog, 4 MiB for verification XML, 8,192 components, 64 artifacts per
+component and 128 updates. This path does not resolve the Gradle graph.
+Run `python3 scripts/gradle_oracle.py --binary target/debug/renovo` to compare
+catalog extraction and exact edits with the pinned Renovate capture, and
+independently inspect eight fixture payloads. Add `--root` with the prepared
+pinned checkout to repeat the source comparison. XML changes are tested
+against fixture expectations separately from the Renovate catalog comparison.

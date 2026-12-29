@@ -94,3 +94,26 @@ fn rejects_query_language_outside_subset() {
         assert!(CustomManagers::parse(&config).is_err());
     }
 }
+
+#[test]
+fn nested_array_paths_preserve_row_order_and_original_spans() -> Result<(), String> {
+    let cfg = CustomManagers::parse(CONFIG)?;
+    let original = r#"{"tools":[{"packages":[{"name":"one","pin":{"version":"1.0.0"}}]}, {}, {"packages":[]}, {"packages":{"name":"two","pin":{"version":"1.0.0"}}}]}"#;
+    let deps = cfg.extract("tools.json", original)?;
+    assert_eq!(
+        deps.iter().map(|d| d.name.as_str()).collect::<Vec<_>>(),
+        ["one", "two"]
+    );
+    let update = Update {
+        dep: deps[1].clone(),
+        next: "1.2.0".into(),
+    };
+    let edited = cfg.edit(original, &update)?;
+    assert!(edited.ends_with(r#""two","pin":{"version":"1.2.0"}}}]}"#));
+    assert_eq!(edited.replace("1.2.0", "1.0.0"), original);
+    assert!(
+        cfg.extract("tools.json", r#"{"tools":[{},{"packages":[{}]}]}"#)
+            .is_err()
+    );
+    Ok(())
+}

@@ -102,3 +102,11 @@ and budget exhaustion fail the command without emitting a partial report.
 A comparison admits up to 256 files and 1,024 native edits. A successful
 mixed-fixture comparison covers two managers in one group. It does not imply
 registry, schema or provider compatibility outside the exercised operations.
+
+Blocking Unix sockets receive a timeout based on the remaining exchange
+deadline before each read or write. An expired socket timeout can surface
+as `WouldBlock`. The adapter normalizes it to `TimedOut` on these blocking
+operations. A peer that neither accepts a large write nor produces a reply
+must be terminated and reaped. The timeout also covers a peer that sends a
+complete frame but delays exit. The local interop suite passed ten consecutive
+runs after a timeout surfaced as `WouldBlock` on a loaded host.

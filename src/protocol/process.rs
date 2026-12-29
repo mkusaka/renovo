@@ -16,6 +16,16 @@ fn remaining(deadline: Instant) -> io::Result<Duration> {
         .ok_or(io::ErrorKind::TimedOut.into())
 }
 
+// Our socket is blocking with a per-call timeout. Unix can report the
+// elapsed socket timer as EAGAIN even when the caller expects a deadline.
+fn socket_error(error: io::Error) -> io::Error {
+    if error.kind() == io::ErrorKind::WouldBlock {
+        io::ErrorKind::TimedOut.into()
+    } else {
+        error
+    }
+}
+
 /// Pass this exchange to Client::connect. The operator selects an immutable
 /// absolute executable outside the checkout. This does not sandbox the process.
 pub fn exchange(
@@ -46,7 +56,7 @@ pub fn exchange(
     let result = (|| {
         while !request.is_empty() {
             socket.set_write_timeout(Some(remaining(deadline)?))?;
-            let written = socket.write(request)?;
+            let written = socket.write(request).map_err(socket_error)?;
             if written == 0 {
                 return Err(io::ErrorKind::WriteZero.into());
             }
@@ -56,7 +66,7 @@ pub fn exchange(
         let mut buf = [0; 8192];
         loop {
             socket.set_read_timeout(Some(remaining(deadline)?))?;
-            let n = socket.read(&mut buf)?;
+            let n = socket.read(&mut buf).map_err(socket_error)?;
             if n == 0 {
                 break;
             }

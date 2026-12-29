@@ -1,5 +1,5 @@
 //! Supervisor for one trusted Renovo executable and one metadata grant.
-//! Assumes the controller has closed unrelated descriptors on exec.
+//! Linux checks inherited descriptors on credential-capable entry points.
 //! This separates data flow. It does not isolate OS users or networks.
 use super::{Denied, RESPONSE_LIMIT};
 use crate::sandbox::Cancellation;
@@ -12,6 +12,50 @@ use std::{
 use zeroize::Zeroizing;
 
 const INPUT_LIMIT: usize = 64 * 1024;
+
+// Only used at single-threaded Linux CLI boundaries before grant handling
+// or child creation. Never inspect link targets, file contents or socket data.
+#[cfg(target_os = "linux")]
+pub(super) fn require_private_descriptors() -> Result<(), Denied> {
+    use std::{fs, io::BufRead};
+    const BAD: Denied = Denied::OutsideJob;
+    // Linux fdinfo reports descriptor FD_CLOEXEC using the O_CLOEXEC bit.
+    // Sparc uses a different value from the asm-generic ABI.
+    #[cfg(any(target_arch = "sparc", target_arch = "sparc64"))]
+    const CLOEXEC: u32 = 0x400000;
+    #[cfg(not(any(target_arch = "sparc", target_arch = "sparc64")))]
+    const CLOEXEC: u32 = 0o2000000;
+
+    for (index, entry) in fs::read_dir("/proc/self/fdinfo")
+        .map_err(|_| BAD)?
+        .enumerate()
+    {
+        if index >= 256 {
+            return Err(BAD);
+        }
+        let entry = entry.map_err(|_| BAD)?;
+        let number = entry.file_name();
+        if number
+            .to_str()
+            .ok_or(BAD)?
+            .parse::<u32>()
+            .map_err(|_| BAD)?
+            <= 2
+        {
+            continue;
+        }
+        let info = fs::File::open(entry.path()).map_err(|_| BAD)?;
+        // The first two lines are the offset and octal flags. Bound the
+        // prefix even when the descriptor has extensive type-specific data.
+        let mut lines = std::io::BufReader::with_capacity(128, info.take(128)).lines();
+        let flags = lines.nth(1).ok_or(BAD)?.map_err(|_| BAD)?;
+        let octal = flags.strip_prefix("flags:").ok_or(BAD)?.trim();
+        if u32::from_str_radix(octal, 8).map_err(|_| BAD)? & CLOEXEC == 0 {
+            return Err(BAD);
+        }
+    }
+    Ok(())
+}
 
 struct Process(Option<Child>);
 
@@ -90,6 +134,10 @@ fn run_mode(
     check(deadline, cancel)?;
     if input.is_empty() || input.len() > INPUT_LIMIT {
         return Err(Denied::OutsideJob);
+    }
+    #[cfg(target_os = "linux")]
+    if broker == "lookup-channel" {
+        require_private_descriptors()?;
     }
     #[cfg(target_os = "linux")]
     let executable = std::path::PathBuf::from("/proc/self/exe");
@@ -272,6 +320,51 @@ fn exchange(
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn private_preflight_excludes_ambient_fds_only() {
+        const FLAG: &str = "RENOVO_FD_TEST_CASE";
+        if let Ok(case) = std::env::var(FLAG) {
+            let _private = UnixStream::pair().unwrap();
+            let _private_file = std::fs::File::open("/dev/null").unwrap();
+            if case == "private" {
+                assert_eq!(require_private_descriptors(), Ok(()));
+            } else {
+                assert_eq!(case, "inherited");
+                assert_eq!(require_private_descriptors(), Err(Denied::OutsideJob));
+                assert_eq!(
+                    run(b"{}", Duration::from_secs(5), &Cancellation::default()),
+                    Err(Denied::OutsideJob)
+                );
+            }
+            return;
+        }
+        // Isolate descriptor enumeration from other test threads and
+        // explicitly close any descriptors carried by the build runner.
+        let mut harness = Command::new("/usr/bin/python3");
+        harness.env_clear().args(["-I", "-c", r#"
+import os, socket, subprocess, sys
+with socket.socketpair()[0] as marker:
+    for case in ("private", "inherited"):
+        env = {"RENOVO_FD_TEST_CASE": case}
+        if "LLVM_PROFILE_FILE" in os.environ:
+            env["LLVM_PROFILE_FILE"] = os.environ["LLVM_PROFILE_FILE"]
+        subprocess.run([sys.argv[1], "private_preflight_excludes_ambient_fds_only", "--test-threads=1"],
+            env=env, check=True, timeout=10,
+            pass_fds=((marker.fileno(),) if case == "inherited" else ()))
+"#]).arg(std::env::current_exe().unwrap());
+        if let Some(profile) = std::env::var_os("LLVM_PROFILE_FILE") {
+            harness.env("LLVM_PROFILE_FILE", profile);
+        }
+        let result = harness.output().unwrap();
+        assert!(result.status.success(), "descriptor boundary failed");
+        assert_eq!(
+            String::from_utf8_lossy(&result.stdout)
+                .matches("1 passed")
+                .count(),
+            2
+        );
+    }
 
     // Substitute only the child roles. Exercise the production descriptor
     // setup, cancellation, exit status checks and bounded result collection.

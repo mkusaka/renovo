@@ -78,11 +78,14 @@ fn private_state_is_consumed_only_after_valid_pin_and_directory_checks() {
         "policy_sha256":format!("{:x}",Sha256::digest(&bytes)),
         "policy":policy,"secrets":tokens,"state":state,"launches":launches,"output":output
     });
-    let attempt = |control: &Value| {
+    let request = |control: &Value| {
         let mut input = serde_json::to_vec(control).unwrap();
         input.push(b'\n');
         input.extend_from_slice(&body);
-        rejected(&input, false);
+        input
+    };
+    let attempt = |control: &Value| {
+        rejected(&request(control), false);
         for dir in [&output, &launches, &tokens] {
             assert_eq!(fs::read_dir(dir).unwrap().count(), 0);
         }
@@ -98,10 +101,71 @@ fn private_state_is_consumed_only_after_valid_pin_and_directory_checks() {
         attempt(&invalid);
         assert_eq!(fs::read_dir(&state).unwrap().count(), 0);
     }
+    // Reopening a previous batch must never consume the new pin or
+    // overwrite an interrupted launch, staging file or completed output.
+    let name = "renovo-aabbccddeeff001122334455";
+    let launch = format!("RENOVO/1 {name} sha256:{}\n", "a".repeat(64));
+    for (field, filename, content) in [
+        ("launches", name, launch.as_str()),
+        ("output", ".unfinished", "partial"),
+        ("output", "artifacts.json", "{}"),
+    ] {
+        let stale = create(filename);
+        let marker = stale.join(filename);
+        let mut record = OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .open(&marker)
+            .unwrap();
+        record.write_all(content.as_bytes()).unwrap();
+        record.sync_all().unwrap();
+        drop(record);
+        let mut control = valid.clone();
+        control[field] = json!(stale);
+        for _ in 0..2 {
+            attempt(&control);
+            assert_eq!(fs::read_dir(&state).unwrap().count(), 0);
+            assert_eq!(fs::read_dir(&stale).unwrap().count(), 1);
+            assert!(fs::read(&marker).unwrap() == content.as_bytes());
+        }
+    }
     // Metadata admission fails because the pinned policy is expired.
     // A second invocation cannot consume the same authenticated input.
     for _ in 0..2 {
         attempt(&valid);
         assert_eq!(fs::read_dir(&state).unwrap().count(), 1);
     }
+}
+
+#[test]
+fn private_supervisor_refuses_inherited_files_before_reading_control() {
+    let mut command = Command::new("/usr/bin/python3");
+    command
+        .env_clear()
+        .args([
+            "-I",
+            "-c",
+            r#"
+import os, socket, subprocess, sys
+writer, control = socket.socketpair()
+with writer, control, open("/dev/null", "rb") as ambient:
+    env = {}
+    if "LLVM_PROFILE_FILE" in os.environ:
+        env["LLVM_PROFILE_FILE"] = os.environ["LLVM_PROFILE_FILE"]
+    result = subprocess.run([sys.argv[1], "private-artifacts"], env=env,
+        stdin=control, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        pass_fds=(ambient.fileno(),), timeout=10)
+    assert result.returncode == 1
+    assert not result.stdout and result.stderr == b"renovo: private artifact batch failed\n"
+"#,
+        ])
+        .arg(env!("CARGO_BIN_EXE_renovo"));
+    if let Some(profile) = std::env::var_os("LLVM_PROFILE_FILE") {
+        command.env("LLVM_PROFILE_FILE", profile);
+    }
+    assert!(
+        command.output().unwrap().status.success(),
+        "supervisor accepted an ambient descriptor"
+    );
 }

@@ -196,15 +196,34 @@ impl Projection {
         file: &str,
         hits: &mut Vec<Hit>,
     ) -> Result<(), String> {
-        let Some(value) = self.selector.get(root) else {
-            return Ok(());
-        };
+        self.visit(root, &self.selector.0, content, file, hits)
+    }
+
+    // JSONata maps a path step over each input row in order. Keep the
+    // original borrowed nodes so inner arrays need no flattened copy.
+    fn visit(
+        &self,
+        value: &Node<'_>,
+        keys: &[String],
+        content: &str,
+        file: &str,
+        hits: &mut Vec<Hit>,
+    ) -> Result<(), String> {
         let rows = match value {
             Node::Array(rows) => rows.as_slice(),
             Node::Object(_) => std::slice::from_ref(value),
             _ => return Err("expected JSON object or array".into()),
         };
         for row in rows {
+            if let Some((key, rest)) = keys.split_first() {
+                let Node::Object(fields) = row else {
+                    return Err("expected JSON path object".into());
+                };
+                if let Some(next) = fields.get(key) {
+                    self.visit(next, rest, content, file, hits)?;
+                }
+                continue;
+            }
             let Some(Node::Text(Cow::Borrowed(version))) = self.current.get(row) else {
                 return Err("expected literal JSON version".into());
             };

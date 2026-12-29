@@ -58,6 +58,9 @@ fn transform(
     update: &crate::Update,
     mut observe: impl FnMut(&str, &crate::Update, &str) -> Result<(), String>,
 ) -> Result<String, String> {
+    if update.dep.file == crate::lockfile::gradle::XML {
+        return Err("Gradle verification metadata requires paired evidence".into());
+    }
     let dep = &update.dep;
     let changed = if matches!(
         dep.manager.as_str(),
@@ -119,6 +122,14 @@ pub(crate) fn reconstruct_observed(
 ) -> Result<Files, String> {
     if group.updates.is_empty() {
         return Err("empty update group".into());
+    }
+    if files.contains_key(crate::lockfile::gradle::XML)
+        && group
+            .updates
+            .iter()
+            .any(|u| u.dep.file == crate::lockfile::gradle::CATALOG)
+    {
+        return Err("Gradle catalog requires paired verification metadata".into());
     }
     let mut staged = BTreeMap::new();
     let mut seen = BTreeSet::new();
@@ -586,6 +597,25 @@ pub fn branch_cargo_update(
     const ERROR: &str = "Cargo graph publication failed";
     let (originals, files) = crate::lockfile::cargo::graph::checked(input, name, base)?;
     crate::git::check_cargo_graph(base, &originals).map_err(|_| ERROR)?;
+    let patch = VerifiedPatch {
+        revision: base.into(),
+        files,
+    };
+    let published = crate::git::create_branch(&patch, &originals).map_err(|_| ERROR)?;
+    serde_json::to_value(published).map_err(|_| ERROR)
+}
+
+pub fn gradle(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    write_branch: bool,
+) -> Result<serde_json::Value, &'static str> {
+    const ERROR: &str = "Gradle verification publication failed";
+    let (originals, files) = crate::lockfile::gradle::checked(input, name, base)?;
+    if !write_branch {
+        return serde_json::to_value(files).map_err(|_| ERROR);
+    }
     let patch = VerifiedPatch {
         revision: base.into(),
         files,

@@ -251,6 +251,10 @@ pub fn serve_cli_channel(
     public: bool,
 ) -> Result<(), Denied> {
     use std::os::unix::net::UnixStream;
+    #[cfg(target_os = "linux")]
+    if !public {
+        super::paired::require_private_descriptors()?;
+    }
     let standalone = |source: &mut dyn Read, socket| {
         if public {
             serve_public_channel(source, socket)

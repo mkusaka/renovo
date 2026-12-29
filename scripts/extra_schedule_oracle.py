@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare documented Later weekday conjunctions and month intervals in UTC."""
+"""Compare Later conjunctions, month intervals and mixed cron ordinal lists in UTC."""
 import argparse
 from datetime import datetime
 import json
@@ -13,6 +13,10 @@ from groups_oracle import verify
 from schedule_oracle import PROBE
 
 SCHEDULES = (
+    "* 1 L,2 * *", "* 1 1,15,L * MON-FRI", "* 1 1-4,L * *",
+    "* 1 * * SUN,TUE#1", "* 1 * * MON#1,FRI#L", "* 1 * * MON#1,MON#3",
+    "* 1 * * MON-FRI#1", "* 1 * * 0#1,7#L", "* 1 * * MON#1,MON",
+    "* 1 * * MON#2,WED#4", "* 1 * * 1#1,1#3,1#5", "* 1 * * 1-5,0#1",
     "on friday and saturday",
     "after 9pm on Fridays and Saturdays",
     "on monday and wednesday and friday",
@@ -41,6 +45,7 @@ INSTANTS = [
     for month in range(2, 13)
     for day in (1, 2)
 ] + [
+    *(f"2024-02-{day:02}T01:59:59Z" for day in range(1, 30)),
     "2024-01-11T01:00:00Z", "2024-01-15T03:59:59Z", "2024-01-15T04:00:00Z",
     "2024-01-30T01:00:00Z", "2024-01-31T01:00:00Z", "2024-02-29T23:59:59Z",
     "2024-12-31T23:59:59Z", "2025-01-01T00:00:00Z",

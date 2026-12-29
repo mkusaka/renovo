@@ -78,6 +78,17 @@ pub fn create_branch(
     patch: &VerifiedPatch,
     files: &BTreeMap<String, String>,
 ) -> Result<Published, String> {
+    use crate::lockfile::gradle::{CATALOG, XML};
+    let changes = patch.files();
+    if changes.contains_key(XML) || changes.contains_key(CATALOG) {
+        check_tree(patch.revision(), |path, name| {
+            if name.eq_ignore_ascii_case("verification-metadata.xml") {
+                return path == XML && changes.contains_key(XML) && changes.contains_key(CATALOG);
+            }
+            !name.to_ascii_lowercase().ends_with(".lockfile")
+                && (!name.to_ascii_lowercase().ends_with(".versions.toml") || path == CATALOG)
+        })?;
+    }
     create_tree_branch(
         patch.revision(),
         patch.files(),
@@ -335,6 +346,22 @@ pub(crate) fn check_cargo_graph(
     if observed != base || &originals != files {
         return Err("Cargo graph snapshot mismatch".into());
     }
+    check_tree(base, |path, name| {
+        !path
+            .split('/')
+            .any(|part| part.eq_ignore_ascii_case(".cargo"))
+            && (!["Cargo.toml", "Cargo.lock"]
+                .iter()
+                .any(|n| name.eq_ignore_ascii_case(n))
+                || files.contains_key(path))
+    })
+}
+
+fn check_tree(base: &str, accept: impl Fn(&str, &str) -> bool) -> Result<(), String> {
+    let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
+    if git(index, &["rev-parse", "--show-prefix"], b"")? != b"\n" {
+        return Err("expected repository root".into());
+    }
     // Stream the inventory. Stop at the first conflicting path, 8 MiB
     // of names or an unusually long record, whichever comes first.
     use std::io::{BufRead, BufReader, Read};
@@ -359,14 +386,7 @@ pub(crate) fn check_cargo_graph(
             }
             let path = std::str::from_utf8(&path).ok()?;
             let name = path.rsplit('/').next()?;
-            if path
-                .split('/')
-                .any(|part| part.eq_ignore_ascii_case(".cargo"))
-                || (["Cargo.toml", "Cargo.lock"]
-                    .iter()
-                    .any(|n| name.eq_ignore_ascii_case(n))
-                    && !files.contains_key(path))
-            {
+            if !accept(path, name) {
                 return None;
             }
         }
@@ -375,7 +395,7 @@ pub(crate) fn check_cargo_graph(
         let _ = child.kill();
     }
     if !child.wait().is_ok_and(|status| status.success()) || valid.is_none() {
-        return Err("unsupported Cargo project layout".into());
+        return Err("unsupported project layout".into());
     }
     Ok(())
 }

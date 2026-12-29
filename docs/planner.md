@@ -29,6 +29,8 @@ filters. Matching uses the package file supplied by the manager. It does
 not consult additional lock file paths or implement all minimatch syntax.
 Run `python3 -B scripts/matcher_oracle.py CHECKOUT --binary target/debug/renovo`
 to compare 18 selectors on five npm dependencies with the pinned reference.
+The same command compares five rendered dependency labels and their four
+resulting branch partitions with Renovate's `applyUpdateConfig`.
 
 ## Inspect a configuration
 
@@ -440,9 +442,12 @@ or one of the text forms below.
 The minute must be `*`. Use lists, inclusive ranges, and steps on ranges or
 wildcards. Day-of-month and day-of-week are both required if constrained.
 Sunday is 0 or 7. Month and weekday fields also accept three-letter names
-without case sensitivity. An isolated `L` in the day-of-month field means
-the last day of the month. A single weekday accepts `#1` through `#5` or
-`#L` for its occurrence within the month. For example, `* 1 1-7 FEB MON`
+without case sensitivity. A day-of-month list may include `L` for the
+last day of the month, as in `* 1 1,15,L * MON-FRI`. Each weekday or
+weekday range accepts `#1` through `#5` or `#L` for its occurrence within
+the month. A comma combines these alternatives. For example,
+`* 1 * * MON#1,MON#3,FRI#L` selects the first and third Mondays and the
+last Friday during the 01:00 hour. The expressions `* 1 1-7 FEB MON`
 and `* 1 * FEB MON#1` both select the first Monday in February during the
 01:00 UTC hour. `* 1 * * FRI#L` selects the last Friday of each month.
 The calendar tests use matching dates from the pinned Renovate
@@ -495,9 +500,10 @@ and compare its output with the checked-in JSON before replaying it.
 
 The additional command
 `python3 -B scripts/extra_schedule_oracle.py RENOVATE_ROOT --binary target/release/renovo`
-uses that prepared checkout directly. It compares 51 weekday-list,
-ordinal-day and month-interval expressions at 100 UTC instants, including
-leap day and the year boundary. The 5,100 decisions use the pinned migration and
+uses that prepared checkout directly. It compares 63 weekday-list,
+ordinal-day, mixed cron and month-interval expressions at 129 UTC instants,
+including every date of leap February and the year boundary. The 8,127
+decisions use the pinned migration and
 schedule functions with a fixed clock.
 
 An empty list or a sole `at any time` value removes the schedule constraint.
@@ -627,13 +633,22 @@ changes. A category entry does not imply extraction support for that manager.
 ```
 
 Both double and triple braces interpolate raw text once. Supported fields
-are `manager`, `datasource`, `depName`, `packageName`, `currentValue`,
+are `manager`, `datasource`, `depName`, `depNameSanitized`, `packageName`, `currentValue`,
 `updateType`, `packageFile`, `packageFileDir` and `parentDir`. For
 `clients/web/package.json`, the directory is `clients/web` and the parent
 is `web`. Both are empty at the repository root. Unknown fields, helpers
 and blocks are errors. Expansion is bounded to 4 KiB. Group labels remain
 untrusted data. Missing lookups withhold other updates sharing the same
 rendered group. Distinct rendered labels select candidates independently.
+
+The `depNameSanitized` field uses the same lookup name as `depName`.
+It removes a leading `@types/` or `@`, lowercases ASCII letters and
+converts slash and colon separators to hyphens. Input after the prefix
+must contain letters, digits, dots or underscores separated by single
+internal slashes, colons or hyphens. URLs, variable expressions, repeated
+separators and other forms fail planning. The group slug still has to pass
+the stricter slug grammar. For example, `Tools {{depNameSanitized}}`
+groups `react` with `@types/react`. The field does not generate Git refs.
 
 Schedule presets include `schedule:daily`, `schedule:earlyMondays`,
 `schedule:weekly`, `schedule:monthly`, `schedule:quarterly`,
@@ -1296,3 +1311,13 @@ routing metadata fail closed. A single pattern can use the default strategy.
 The pinned extraction comparison covers 21 cases and 28 dependencies at
 depths two through eight. Native tests separately exercise precise editing,
 stale updates and rejection limits.
+
+### Nested JSON collections
+
+The structural JSON selector maps each path component over a collection
+of objects. For example, `tools.packages` visits packages in each tools
+row in source order. Missing keys contribute no rows. Non-object path
+elements, ambiguous fields and unwritable version spans reject the
+extraction. The implementation borrows the original nodes to retain exact
+byte ranges. The pinned combined probe matched 34 dependencies in 25
+recursive regex and JSON projection cases.

@@ -106,6 +106,7 @@ impl Output {
 /// batch from one private input stream. Return counts only. Never print
 /// source data, registry metadata, paths or nested errors.
 pub fn private_artifacts(input: impl BufRead) -> Result<Summary, Denied> {
+    crate::isolation::paired::require_private_descriptors()?;
     run(
         input,
         #[cfg(test)]

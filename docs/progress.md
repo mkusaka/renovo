@@ -6,22 +6,22 @@ The release decision is **no-go**. Each row records a delivered slice and remain
 |---|---|---|
 | P0 | Rust 2024, unsafe forbidden, locked dependency inventory, pinned CI and LLVM coverage floors | Sustain coverage over successive releases and review dependency changes |
 | P1 | Pinned inventory, six SemVer and six Docker comparisons, nine grouping captures, pinned schedule and package replays and nine public controls | Expand real reference corpus and baseline |
-| P2 | Versioned provider messages, offline edit comparison and bounded cancellation | Wider cross-version client matrix and crash recovery |
-| P3 | One-shot Unix capabilities, per-job credential preflight, HTTPS metadata proxy and child TLS cancellation tests | Deployment of private Unix channels, worker egress policy and registry-specific auth flows |
-| P4 | Partitioning, FIFO budget and rootless Podman CI probe and offline artifact bridge | Broader resolver matrix and production resource tests |
-| P5 | JSON5 subset, ordered rules, preset snapshots, regex and structural JSON managers and opt-in npm and release-age migration | Templates, JSONata and matching parity |
+| P2 | Versioned provider messages, offline edit comparison and bounded cancellation | Broader protocol language coverage and recovery after process loss |
+| P3 | Pinned complete private batches, one-shot job grants, durable replay markers and TLS broker tests | Deployment of private Unix channels, worker egress policy and registry-specific auth flows |
+| P4 | FIFO admission, offline Podman workers, target validation and private artifact output | Broader resolver matrix and production resource tests |
+| P5 | JSON5 subset, ordered rules, preset snapshots, recursive regex and structural JSON managers and opt-in npm and release-age migration | Templates, JSONata and matching parity |
 | P6 | Static provider trait, bounded v1 Rust client and Unix process transport | External runtime adapters and version compatibility |
 | P7 | SemVer series, group selection, time zone aware cron, selected text schedules and release age | General workspace resolution, scheduling parity |
 | P8 | Verified local branches including shared npm leaf updates, GitHub staging, read-only recovery and drafts | Artifact checks and conditional SCM writes |
-| P9 | [Native literal readers and editors](providers.md), offline Yarn Classic and Bun graph checks | Broader native lock graphs and remaining priority managers |
+| P9 | [Native literal readers and editors](providers.md), Yarn Classic and Bun verified leaf branches, Cargo graph edits and checked pip hashes | Broader native lock graphs and remaining priority managers |
 | P10 | 117 matching manager names plus seven specialized adapters, 88 registry fixtures and scoped SCM snapshots | Broader real grammars, authentication, platform operations and behavioral parity |
-| P11 | Local dashboard approvals, scoped check observations and read-only GitHub reconciliation | Live SCM enforcement and lifecycle parity |
+| P11 | Dashboard approval presets, scoped checks and GitHub lifecycle reads | Live SCM enforcement and lifecycle parity |
 | P12 | Upstream tree diff, normalized comparison and checked migration branches | Broader automated reference coverage and migration PRs |
 | P13 | Bounded libFuzzer campaign, properties and targeted scheduler, dispatch and output budget mutations | Longer sanitizer runs and broader mutation campaigns |
-| P14 | Bounded scheduler interleavings, cancellation tests and Kani checks for admission under load, stream accounting and arbitrary two-permit refunds | Unrestricted multi-permit proofs, bounded concurrency and runtime checks |
-| P15 | Repeatable offline workloads and configurable RSS and latency gates | Comparative performance and memory budgets |
-| P16 | Operator CLI, redacted config inspection, shadow comparison and 80 local rollback trials | Live recovery rehearsal, production shadow runs and operational evidence |
-| P17 | Linux preview matrix, lockfile SBOM and candidate attestation workflow | Verify real signed artifacts, promotion and release |
+| P14 | Bounded scheduler interleavings, cancellation tests and Kani checks for admission under load, stream accounting and arbitrary two-permit refunds | Unrestricted concurrent queue histories and runtime checks |
+| P15 | Repeatable planning RSS, latency gates and optional per-worker cgroup measurements | Comparative performance and memory budgets |
+| P16 | Operator CLI, redacted inspection, shadow comparison and 160 local Git rollback trials | Live recovery rehearsal, production shadow runs and operational evidence |
+| P17 | Linux offline rebuild comparison, lockfile SBOM, pre-signing review and reversible activation | Verify real signed artifacts, promotion and release |
 
 ## Decisions and experiments
 
@@ -412,3 +412,28 @@ The group-only probe for recommended and best-practices matched 34 labels
 per profile. It reports omitted policy, including 242 and 255 rules
 respectively. Never treat those projections as approval to run the full
 presets.
+
+## Release checks and remaining deployment evidence
+
+- [All reference jobs for 20fca13](https://github.com/mkusaka/renovo/actions/runs/52535514112)
+  passed. The scheduled upstream check was excluded for the push.
+- A local test of revision `99d1df3` passed 547 cases and failed on the
+  migration harness writing to a closed pipe. [The CI run](https://github.com/mkusaka/renovo/actions/runs/52539071956)
+  reproduced the failure even though both packaged builds passed. The
+  test now prepares input before spawning. All seven migration tests
+  passed against the same binary, followed by 40 consecutive repetitions
+  of the affected case. Invalid options must still fail with no stdout.
+- Private artifact dispatch binds the exact request including runtime image
+  IDs and limits to an independently reviewed digest. Credential resolution
+  happens after admission. The Linux replay directory needs durable shared
+  storage and the operator must authenticate the controller and image pins.
+- The recursive pattern and nested JSON projection comparison matched 34
+  dependency rows in 25 cases. The rule matcher agreed on 90 selections.
+  These are bounded comparisons. Arbitrary JSONata, arbitrary helper
+  expressions and the complete policy bundles remain outside these probes.
+- Two archived GitHub PRs were held against an unrelated ledger. That
+  result exercises conservative matching only. It does not validate
+  authenticated reviewer collection or authorize a write.
+- The deployment switch and reversal were exercised with local builds.
+  A real signed pair, an approved deployment target, observed production
+  shadow results and a real rollback are still missing.

@@ -1,0 +1,25 @@
+{
+  "after": [
+    {
+      "name": "org.example:alpha",
+      "version": "1.1.0"
+    },
+    {
+      "name": "org.example:widget",
+      "version": "1.1.0"
+    }
+  ],
+  "before": [
+    {
+      "name": "org.example:alpha",
+      "version": "1.0.0"
+    },
+    {
+      "name": "org.example:widget",
+      "version": "1.0.0"
+    }
+  ],
+  "catalog": "[versions]\nalphaVersion = \"1.1.0\"\n\n[libraries]\nalpha = { module = \"org.example:alpha\", version.ref = \"alphaVersion\" }\nwidget = { group = \"org.example\", name = \"widget\", version = \"1.1.0\" }\n",
+  "fixture_sha256": "a08f1c073f3e58af2c88369cc70dfb5d6330e9b3f1570f91f79a673c90e72f01",
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114"
+}

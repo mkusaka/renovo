@@ -229,6 +229,29 @@ failure discards the result. The 30-second supervision budget starts after
 stdin is read. The launcher must bound its own input producer and close all
 unrelated descriptors on exec.
 
+On Linux the credential-capable `lookup-paired` supervisor checks before
+spawning, `lookup-channel` checks before consuming a grant and
+`private-artifacts` checks before reading the control line. All require
+readable `/proc/self/fdinfo`, at most 256 entries including the enumeration
+descriptor, and close-on-exec on every descriptor above stderr. Only the
+numeric descriptor and a bounded prefix containing its flags are examined.
+No target names or contents are requested. A launcher that retains an
+inheritable service socket, file or jobserver pipe must close it in the
+child before exec. Run these dedicated entry points single-threaded.
+The check is a point-in-time preflight, so it cannot prevent a concurrent
+thread from changing descriptors. It does not validate the origin of
+standard streams. Public planning and the reader role have no such check.
+On other Unix systems the launcher enforces the descriptor policy.
+
+The ordinary nextest suite runs the descriptor regression in fresh
+processes with explicit inheritance, independent of build runner handles.
+On a Linux runner with Python 3 use
+`cargo nextest run --locked -E 'test(private_preflight_excludes_ambient_fds_only)'`.
+For the complete synthetic TLS replay, run
+`python3 -I scripts/paired_tls.py target/debug/renovo` on the dedicated
+loopback test host described by the script. The launcher closes ambient
+CI descriptors before starting the broker.
+
 This command runs trusted Renovo code. Separate processes under one OS identity
 do not enforce worker filesystem or network policy. Keep package managers in
 separate offline containers and apply independent network policy to the broker.
@@ -586,6 +609,14 @@ cargo test --locked --lib pinned_registry_then_offline_workers -- --ignored --te
 ```
 
 ### Private artifact command on Linux
+
+After a restart, preserve the launch ledger and private output directory.
+A previous launch, incomplete temporary output or completed result prevents
+admission before the new approval is claimed. Check the old ledger with
+`sandbox-status` and reconcile any survivors independently. Keep the original
+replay state, supply fresh empty launch and output directories, and obtain a
+new approval if the earlier pin was consumed. The supervisor never resumes
+a partial result or deletes a previous record.
 
 Run `renovo private-artifacts` without positional arguments under a
 dedicated service identity. Feed it from a trusted controller over a

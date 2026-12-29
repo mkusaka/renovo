@@ -223,3 +223,43 @@ fn in_flight_curl_disconnects_on_revocation_and_supervisor_death() {
         assert!(stderr == expected, "unexpected cancellation diagnostic");
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn broker_rejects_ambient_socket_before_requesting_grant_bytes() {
+    // Hold both channels open without sending anything. If preflight is
+    // skipped, reading the first grant byte would wait until the timeout.
+    let mut harness = Command::new("/usr/bin/python3");
+    harness
+        .env_clear()
+        .args([
+            "-I",
+            "-c",
+            r#"
+import os, socket, subprocess, sys
+owner, grant = socket.socketpair()
+reader, output = socket.socketpair()
+unrelated, ambient = socket.socketpair()
+with owner, grant, reader, output, unrelated, ambient:
+    env = {}
+    if "LLVM_PROFILE_FILE" in os.environ:
+        env["LLVM_PROFILE_FILE"] = os.environ["LLVM_PROFILE_FILE"]
+    result = subprocess.run([sys.argv[1], "lookup-channel"], env=env,
+        stdin=grant, stdout=output, stderr=subprocess.PIPE, timeout=10,
+        pass_fds=(ambient.fileno(),))
+    assert result.returncode != 0
+    assert result.stderr == b"renovo: metadata gateway failed\n"
+    output.close()
+    reader.settimeout(2)
+    assert reader.recv(1) == b""
+"#,
+        ])
+        .arg(env!("CARGO_BIN_EXE_renovo"));
+    if let Some(profile) = std::env::var_os("LLVM_PROFILE_FILE") {
+        harness.env("LLVM_PROFILE_FILE", profile);
+    }
+    assert!(
+        harness.output().unwrap().status.success(),
+        "broker did not reject inherited descriptor"
+    );
+}

@@ -191,3 +191,21 @@ fn requirements_peer_preserves_source_and_rejects_uncertain_inputs() -> Result<(
     );
     Ok(())
 }
+
+#[test]
+fn blocked_socket_io_has_the_same_deadline_as_waiting_for_exit() {
+    let (_dir, path) = install("silent", b"#!/bin/sh\nexec /bin/sleep 15\n");
+    let slow_write = vec![b' '; 1 << 20];
+    for request in [b"{}".as_slice(), slow_write.as_slice()] {
+        let start = Instant::now();
+        let err = exchange(
+            &path,
+            Duration::from_millis(200),
+            request,
+            &mut Frame::default(),
+        )
+        .unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::TimedOut);
+        assert!(start.elapsed() < TIMEOUT);
+    }
+}

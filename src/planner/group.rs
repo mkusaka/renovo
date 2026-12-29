@@ -32,6 +32,7 @@ enum Part {
     Manager,
     Datasource,
     Name,
+    Sanitized,
     Current,
     Kind,
     File,
@@ -59,6 +60,7 @@ impl<'de> Deserialize<'de> for GroupName {
                 "manager" => Part::Manager,
                 "datasource" => Part::Datasource,
                 "depName" | "packageName" => Part::Name,
+                "depNameSanitized" => Part::Sanitized,
                 "currentValue" => Part::Current,
                 "updateType" => Part::Kind,
                 "packageFile" => Part::File,
@@ -81,6 +83,36 @@ impl<'de> Deserialize<'de> for GroupName {
     }
 }
 
+// A dependency identifier, never a URL, interpolation expression or Git ref.
+// Write directly into the final label and reject any ambiguous separator run.
+fn sanitized(input: &str, label: &mut String) -> Result<(), String> {
+    let raw = input
+        .strip_prefix("@types/")
+        .or_else(|| input.strip_prefix('@'))
+        .unwrap_or(input);
+    if label.len().saturating_add(raw.len()) > 4096 {
+        return Err("group name exceeds limit".into());
+    }
+    let mut separator = true;
+    for byte in raw.bytes() {
+        match byte {
+            b'/' | b':' | b'-' if !separator => {
+                label.push('-');
+                separator = true;
+            }
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'.' | b'_' => {
+                label.push(byte.to_ascii_lowercase() as char);
+                separator = false;
+            }
+            _ => return Err("unsupported depNameSanitized identifier".into()),
+        }
+    }
+    if separator {
+        return Err("unsupported depNameSanitized identifier".into());
+    }
+    Ok(())
+}
+
 impl GroupName {
     pub fn render(&self, dep: &Dependency, kind: &str) -> Result<String, String> {
         let directory = dep.file.rsplit_once('/').map_or("", |(dir, _)| dir);
@@ -97,6 +129,10 @@ impl GroupName {
                 },
                 Part::Datasource => &dep.datasource,
                 Part::Name => &dep.name,
+                Part::Sanitized => {
+                    sanitized(&dep.name, &mut name)?;
+                    continue;
+                }
                 Part::Current => &dep.current,
                 Part::Kind => kind,
                 Part::File => &dep.file,
@@ -188,6 +224,34 @@ impl GroupKey {
 mod tests {
     use crate::{custom, planner::plan, providers};
     use std::collections::BTreeMap;
+
+    #[test]
+    fn sanitized_templates_only_transform_supported_package_identifiers() {
+        for (name, expected) in [
+            ("@types/react", "react"),
+            ("@Types/React", "types-react"),
+            ("@Scope/Core", "scope-core"),
+            ("Maven.Group:Tool", "maven.group-tool"),
+            ("org/repo/tool", "org-repo-tool"),
+            ("one_two", "one_two"),
+        ] {
+            let mut label = String::from("tools-");
+            super::sanitized(name, &mut label).unwrap();
+            assert_eq!(label, format!("tools-{expected}"));
+        }
+        for name in [
+            "",
+            "@types/",
+            "a--b",
+            "a//b",
+            "https://example.invalid/tool",
+            "a@b",
+            "${tool}/name",
+        ] {
+            assert!(super::sanitized(name, &mut String::new()).is_err());
+        }
+        assert!(super::sanitized("a", &mut "x".repeat(4096)).is_err());
+    }
 
     #[test]
     fn custom_and_builtin_branch_partitions_keep_provider_identity() -> Result<(), String> {

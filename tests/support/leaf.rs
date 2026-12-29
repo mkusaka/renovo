@@ -106,7 +106,13 @@ pub fn reject(request: Value, branch: &str, config: &str) {
     let path = dir.path();
     let mut input = baseline(path, request);
     let before = git(path, &["show-ref"]);
-    let (first, second, manifest) = if branch == "branch-pip-hashes" {
+    let (first, second, manifest) = if branch == "branch-gradle" {
+        (
+            "/trusted/0/old/0/data_base64",
+            "/trusted/1/new/0/data_base64",
+            "gradle/libs.versions.toml",
+        )
+    } else if branch == "branch-pip-hashes" {
         (
             "/trusted/0/old/0/data_base64",
             "/trusted/1/new/0/data_base64",

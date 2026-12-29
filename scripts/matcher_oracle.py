@@ -10,8 +10,10 @@ from groups_oracle import verify
 
 PROBE = """
 import { readFileSync } from 'node:fs';
+import { getConfig } from './lib/config/defaults.ts';
+import { applyUpdateConfig } from './lib/workers/repository/updates/flatten.ts';
 import { applyPackageRules } from './lib/util/package-rules/index.ts';
-const { selectors, dependencies } = JSON.parse(readFileSync(0, 'utf8'));
+const { selectors, dependencies, labels } = JSON.parse(readFileSync(0, 'utf8'));
 const matrix = [];
 for (const selector of selectors) {
   const packageRules = [{ ...selector, enabled: false }];
@@ -22,8 +24,18 @@ for (const selector of selectors) {
   }
   matrix.push(matched.sort());
 }
-console.log(JSON.stringify({matrix}));
+const titles = labels.map(depName => {
+  const update = applyUpdateConfig({
+    ...getConfig(), depName, packageName:depName, datasource:'npm', manager:'npm',
+    packageFile:'package.json', currentValue:'1.0.0', newValue:'1.1.0',
+    newVersion:'1.1.0', updateType:'minor', newMajor:1, newMinor:1,
+    groupName:'Tools {{depNameSanitized}}', groupSlug:'tool-{{{depNameSanitized}}}'
+  });
+  return [update.groupName, update.branchName];
+});
+console.log(JSON.stringify({matrix, titles}));
 """
+LABELS = ["@scope/core", "@types/react", "react", "@other/lib", "plain-tool"]
 CASES = [
     ("root", "package.json", "https://github.com/example/root"),
     ("@scope/core", "web/package.json", "https://github.com/example/core"),
@@ -59,11 +71,11 @@ def reference(root):
             for name, file, source in CASES]
     result = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
-        cwd=root, input=json.dumps(dict(selectors=SELECTORS, dependencies=deps)).encode(),
+        cwd=root, input=json.dumps(dict(selectors=SELECTORS, dependencies=deps, labels=LABELS)).encode(),
         capture_output=True, check=True, timeout=120,
         env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
     )
-    return load(result.stdout)["matrix"]
+    return load(result.stdout)
 
 
 def native(binary, selector):
@@ -83,18 +95,43 @@ def native(binary, selector):
     return sorted(names - set(kept))
 
 
+def compare_labels(binary, titles):
+    expected = {}
+    for name, (title, branch) in zip(LABELS, titles, strict=True):
+        require(branch.startswith("renovate/tool-"))
+        label = title + " [" + branch.removeprefix("renovate/") + "]"
+        expected.setdefault(label, []).append(name)
+    snapshot = {
+        "config": json.dumps({"groupName": "Tools {{depNameSanitized}}",
+                              "groupSlug": "tool-{{{depNameSanitized}}}"}),
+        "files": {"package.json": json.dumps({"dependencies": dict.fromkeys(LABELS, "1.0.0")})},
+        "releases": {"npm:" + name: ["1.1.0"] for name in LABELS},
+    }
+    proc = subprocess.run([binary, "plan"], input=json.dumps(snapshot).encode(),
+                          env={}, capture_output=True, timeout=15, check=True)
+    result = load(proc.stdout)
+    require(not result["warnings"] and result["dependencies"] == len(LABELS))
+    require(len(result["groups"]) == len(expected) == 4)
+    for group in result["groups"]:
+        names = sorted(u["dep"]["name"] for j in group["jobs"] for u in j["updates"])
+        require(names == sorted(expected.pop(group["name"])))
+    require(not expected)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--binary", type=Path, required=True)
     args = parser.parse_args()
-    expected = reference(args.root)
+    report = reference(args.root)
+    expected = report["matrix"]
     require(len(expected) == len(SELECTORS))
     mismatches = [i for i, rule in enumerate(SELECTORS) if native(args.binary, rule) != expected[i]]
     if mismatches:
         print("mismatched selector indexes", mismatches)
         return 1
-    print(f"{len(CASES) * len(SELECTORS)} package-rule decisions match")
+    compare_labels(args.binary, report["titles"])
+    print(f"{len(CASES) * len(SELECTORS)} package-rule decisions and {len(LABELS)} labels match")
     return 0
 
 

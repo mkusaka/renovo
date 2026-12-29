@@ -135,6 +135,32 @@ fn gradle(file: &str, content: &str, root: &Table, hits: &mut Vec<Hit>) {
     let Some(libs) = root.get("libraries").and_then(Item::as_table_like) else {
         return;
     };
+    // A catalog alias may be shared by many libraries or plugins. Updating
+    // one declaration must never silently change another consumer.
+    let mut aliases = std::collections::BTreeMap::new();
+    let normalized = |name: &str| name.replace(['-', '_'], ".");
+    if let Some(versions) = root.get("versions").and_then(Item::as_table_like) {
+        for (key, value) in versions.iter() {
+            aliases
+                .entry(normalized(key))
+                .and_modify(|slot| *slot = None)
+                .or_insert(Some((value, 0usize)));
+        }
+        for section in ["libraries", "plugins"] {
+            if let Some(table) = root.get(section).and_then(Item::as_table_like) {
+                for (_, item) in table.iter() {
+                    if let Some(reference) = item
+                        .get("version")
+                        .and_then(|v| v.get("ref"))
+                        .and_then(Item::as_str)
+                        && let Some(Some((_, count))) = aliases.get_mut(&normalized(reference))
+                    {
+                        *count += 1;
+                    }
+                }
+            }
+        }
+    }
     for (_, lib) in libs.iter() {
         let (module, span) = if let Some(value) = lib.as_str() {
             let Some((module, _)) = value.rsplit_once(':') else {
@@ -165,6 +191,20 @@ fn gradle(file: &str, content: &str, root: &Table, hits: &mut Vec<Hit>) {
             };
             let Some(version) = lib.get("version") else {
                 continue;
+            };
+            let version = if let Some(pointer) = version.as_table_like() {
+                let Some(key) = pointer.get("ref").and_then(Item::as_str) else {
+                    continue;
+                };
+                let Some(Some((literal, 1))) = aliases.get(&normalized(key)) else {
+                    continue;
+                };
+                if pointer.len() != 1 {
+                    continue;
+                }
+                *literal
+            } else {
+                version
             };
             let (Some(literal), Some(span)) = (version.as_str(), version.span()) else {
                 continue;

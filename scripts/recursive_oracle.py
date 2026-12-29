@@ -1,4 +1,4 @@
-"""Compare bounded recursive regex extraction to the pinned Renovate manager."""
+"""Compare recursive regex and nested JSON extraction to the pinned Renovate manager."""
 import argparse
 import json
 import os
@@ -10,9 +10,11 @@ from groups_oracle import verify
 PROBE = """
 import {readFileSync} from 'node:fs';
 import {extractPackageFile} from './lib/modules/manager/custom/regex/index.ts';
+import {extractPackageFile as extractJson} from './lib/modules/manager/custom/jsonata/index.ts';
 const output = [];
 for (const {text, manager} of JSON.parse(readFileSync(0, 'utf8'))) {
- const result = await extractPackageFile(text, 'x.env', manager);
+ const result = manager.customType === 'regex' ? await extractPackageFile(text, 'x.env', manager)
+    : await extractJson(text, 'tools.json', manager);
  output.push((result?.deps ?? []).map(d => [d.depName,d.datasource,d.currentValue]));
 }
 console.log(JSON.stringify(output));
@@ -31,6 +33,15 @@ def cases():
             yield dict(text=text, manager=manager)
 
 
+    one = dict(name="one", pin=dict(version="1.2.3"))
+    two = dict(name="two", pin=dict(version="2.3.4"))
+    for tools in [[], [dict(packages=[one, two])], [dict(packages=one), dict(packages=two)],
+                  [dict(packages=[]), {}, dict(packages=[two, one])]]:
+        manager = dict(customType="jsonata", fileFormat="json", managerFilePatterns=["tools.json"],
+                       matchStrings=['tools.packages.{"depName":name,"currentValue":pin.version,"datasource":"npm"}'])
+        yield dict(text=json.dumps(dict(tools=tools)), manager=manager)
+
+
 def compare(root, binary):
     verify(root)
     inputs = list(cases())
@@ -41,15 +52,17 @@ def compare(root, binary):
     observed = json.loads(result.stdout, object_pairs_hook=unique)
     count = 0
     for case, expected in zip(inputs, observed, strict=True):
+        kind = case["manager"]["customType"]
+        path = "x.env" if kind == "regex" else "tools.json"
         data = dict(config=json.dumps(dict(customManagers=[case["manager"]])), releases={},
-                    files={"x.env": case["text"]})
+                    files={path: case["text"]})
         proc = subprocess.run([binary, "extract"], input=json.dumps(data).encode(), env={},
                               timeout=30, capture_output=True, check=True)
         items = json.loads(proc.stdout, object_pairs_hook=unique)
-        require(not proc.stderr and all(d["manager"] == "custom.regex" for d in items))
+        require(not proc.stderr and all(d["manager"] == "custom." + kind for d in items))
         require([[d["name"], d["datasource"], d["current"]] for d in items] == expected)
         count += len(items)
-    require(count == 28)
+    require(count == 34)
     return dict(cases=len(inputs), dependencies=count, different=0)
 
 

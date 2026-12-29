@@ -114,8 +114,9 @@ IFS= read -r limit < /sys/fs/cgroup/memory.max
 IFS= read -r current < /sys/fs/cgroup/memory.current
 test "$limit" = 67108864
 test "$current" -gt 0
-test ! -e package.json
-test ! -e package-lock.json
+test ! -e workspace
+test ! -e workspace/package.json
+test ! -e workspace/package-lock.json
 "#;
     run_tracked_offline(
         &image,
