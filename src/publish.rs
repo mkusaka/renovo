@@ -577,6 +577,23 @@ fn paired_leaf(
     serde_json::to_value(published).map_err(|_| INVALID)
 }
 
+/// Publish only the source-bound graph proposal after checking all input blobs.
+pub fn branch_cargo_update(
+    input: &[u8],
+    name: &str,
+    base: &str,
+) -> Result<serde_json::Value, &'static str> {
+    const ERROR: &str = "Cargo graph publication failed";
+    let (originals, files) = crate::lockfile::cargo::graph::checked(input, name, base)?;
+    crate::git::check_cargo_graph(base, &originals).map_err(|_| ERROR)?;
+    let patch = VerifiedPatch {
+        revision: base.into(),
+        files,
+    };
+    let published = crate::git::create_branch(&patch, &originals).map_err(|_| ERROR)?;
+    serde_json::to_value(published).map_err(|_| ERROR)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

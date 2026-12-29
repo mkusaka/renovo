@@ -2,6 +2,9 @@
 use super::{Cancellation, Limits, SandboxError, spec, supervisor};
 use crate::{isolation::Job, providers};
 
+mod memory;
+pub use memory::{WorkerMemory, generate_artifact_memory};
+
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 const SEPARATOR: &str = "RENOVO_END_MANIFEST_1";
 
@@ -191,8 +194,34 @@ pub(super) fn generate_with(
     launch: impl FnOnce(Vec<String>, &[u8], usize) -> Result<Vec<u8>, SandboxError>,
 ) -> Result<Artifact, SandboxError> {
     cancellation.check()?;
+    let task = invocation(image, job, manifest, previous_lock, limits, false)?;
+    let bytes = launch(task.flags, task.input.as_bytes(), MAX_BYTES)?;
+    cancellation.check()?;
+    Ok(Artifact {
+        path: task.path,
+        content: read_result(&job.manager, bytes)?,
+    })
+}
+
+struct Invocation {
+    flags: Vec<String>,
+    input: String,
+    path: String,
+}
+
+fn invocation(
+    image: &str,
+    job: &Job,
+    manifest: &str,
+    previous_lock: Option<&str>,
+    limits: Limits,
+    measure: bool,
+) -> Result<Invocation, SandboxError> {
     let (recipe, mut edited) = prepare(job, manifest, previous_lock)?;
-    let command = script(&recipe, previous_lock.is_some());
+    let mut command = script(&recipe, previous_lock.is_some());
+    if measure {
+        command.push_str(memory::TRAILER);
+    }
     let mut flags = spec(image, &["/bin/sh", "-c", &command], limits)?;
     flags.insert(1, "--interactive".into());
     if !edited.ends_with('\n') {
@@ -201,11 +230,10 @@ pub(super) fn generate_with(
     edited.push_str(SEPARATOR);
     edited.push('\n');
     edited.push_str(previous_lock.unwrap_or_default());
-    let bytes = launch(flags, edited.as_bytes(), MAX_BYTES)?;
-    cancellation.check()?;
-    Ok(Artifact {
+    Ok(Invocation {
+        flags,
+        input: edited,
         path: path(&job.workspace, recipe.lockfile),
-        content: read_result(&job.manager, bytes)?,
     })
 }
 

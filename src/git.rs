@@ -15,8 +15,8 @@ pub struct Published {
     pub created: bool,
 }
 
-fn git(index: &Path, args: &[&str], data: &[u8]) -> Result<Vec<u8>, String> {
-    let mut child = Command::new("git")
+fn command(index: &Path, args: &[&str]) -> Result<std::process::Child, String> {
+    Command::new("git")
         .env_clear()
         .env("PATH", std::env::var_os("PATH").ok_or("missing PATH")?)
         .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -46,7 +46,11 @@ fn git(index: &Path, args: &[&str], data: &[u8]) -> Result<Vec<u8>, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| "git unavailable")?;
+        .map_err(|_| "git unavailable".into())
+}
+
+fn git(index: &Path, args: &[&str], data: &[u8]) -> Result<Vec<u8>, String> {
+    let mut child = command(index, args)?;
     let written = child
         .stdin
         .take()
@@ -314,6 +318,66 @@ pub(crate) fn approved_entries(
         return Err("empty staged diff".into());
     }
     Ok(entries)
+}
+
+/// Validate even unchanged workspace member manifests against the reviewed
+/// commit. Reject competing Cargo files or configuration in the project tree.
+pub(crate) fn check_cargo_graph(
+    base: &str,
+    files: &BTreeMap<String, String>,
+) -> Result<(), String> {
+    let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
+    if git(index, &["rev-parse", "--show-prefix"], b"")? != b"\n" {
+        return Err("expected repository root".into());
+    }
+    let paths = files.keys().cloned().collect::<Vec<_>>();
+    let (observed, originals) = capture(&paths)?;
+    if observed != base || &originals != files {
+        return Err("Cargo graph snapshot mismatch".into());
+    }
+    // Stream the inventory. Stop at the first conflicting path, 8 MiB
+    // of names or an unusually long record, whichever comes first.
+    use std::io::{BufRead, BufReader, Read};
+    let mut child = command(
+        index,
+        &["ls-tree", "-r", "-z", "--name-only", "--full-tree", base],
+    )?;
+    drop(child.stdin.take());
+    let valid = (|| {
+        let mut reader = BufReader::new(child.stdout.take()?);
+        let mut remaining = 8 * 1024 * 1024usize;
+        let mut path = Vec::new();
+        loop {
+            path.clear();
+            let n = reader.by_ref().take(4097).read_until(0, &mut path).ok()?;
+            if n == 0 {
+                return Some(());
+            }
+            remaining = remaining.checked_sub(n)?;
+            if path.pop() != Some(0) {
+                return None;
+            }
+            let path = std::str::from_utf8(&path).ok()?;
+            let name = path.rsplit('/').next()?;
+            if path
+                .split('/')
+                .any(|part| part.eq_ignore_ascii_case(".cargo"))
+                || (["Cargo.toml", "Cargo.lock"]
+                    .iter()
+                    .any(|n| name.eq_ignore_ascii_case(n))
+                    && !files.contains_key(path))
+            {
+                return None;
+            }
+        }
+    })();
+    if valid.is_none() {
+        let _ = child.kill();
+    }
+    if !child.wait().is_ok_and(|status| status.success()) || valid.is_none() {
+        return Err("unsupported Cargo project layout".into());
+    }
+    Ok(())
 }
 
 /// Check every reviewed workspace input, including unchanged members, and

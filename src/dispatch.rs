@@ -70,6 +70,50 @@ pub fn artifacts_measured(input: &[u8], stats: &mut DispatchStats) -> Result<Fil
     generate_with_stats(&runtime, &group, &files, stats)
 }
 
+/// A complete diagnostic run. Samples are sorted numerically, with no
+/// paths or job identifiers. Peaks on different workers need not coincide.
+#[derive(serde::Serialize)]
+pub struct MemoryReport {
+    pub schema: u8,
+    pub stats: DispatchStats,
+    pub largest_worker_peak_bytes: u64,
+    pub workers: Vec<crate::sandbox::WorkerMemory>,
+}
+
+/// Launch normal offline jobs, require a validated cgroup sample from each
+/// successful worker, and discard all proposed files before returning.
+pub fn artifact_memory(input: &[u8]) -> Result<MemoryReport, &'static str> {
+    let (runtime, group, files) = parse_request(input)?;
+    ensure_independent(&group, &files)?;
+    let mut stats = DispatchStats::default();
+    let samples = std::sync::Mutex::new(Vec::new());
+    run_measured(&runtime, &group, &files, &mut stats, |work, signal| {
+        let (artifact, sample) = crate::sandbox::generate_artifact_memory(
+            &work.policy.image,
+            &work.job,
+            work.manifest,
+            work.previous,
+            work.policy.limits(),
+            signal,
+        )
+        .map_err(|_| FAILED)?;
+        samples.lock().map_err(|_| FAILED)?.push(sample);
+        Ok(artifact)
+    })?;
+    let mut workers = samples.into_inner().map_err(|_| FAILED)?;
+    if workers.len() != stats.queued_jobs || stats.accepted_jobs != stats.queued_jobs {
+        return Err(FAILED);
+    }
+    workers.sort_unstable_by_key(|s| (s.peak_bytes, s.maximum_bytes));
+    let largest_worker_peak_bytes = workers.last().ok_or(FAILED)?.peak_bytes;
+    Ok(MemoryReport {
+        schema: 1,
+        stats,
+        largest_worker_peak_bytes,
+        workers,
+    })
+}
+
 fn parse_request(input: &[u8]) -> Result<(Runtime, Group, Files), &'static str> {
     let request: Request = serde_json::from_slice(input).map_err(|_| INVALID)?;
     let runtime = Runtime {

@@ -165,6 +165,49 @@ The initial total is 384 MiB and the peak is 192 MiB. With a 320 MiB budget
 and two workers, cancelling the first pair leaves npm's 64 MiB unstarted.
 Run `cargo nextest run --lib dispatch::tests` to check the examples.
 
+### Measuring worker memory
+
+On a rootless cgroup v2 host, supply the regular artifact request on
+private stdin to `renovo artifact-memory`. The command performs a separate
+batch with the normal package manager recipes. It validates and discards
+the artifacts. The ordinary `artifacts` and `artifact-stats` commands do
+not require peak measurement support.
+
+The opt-in recipe checks for a unified controller mount and reads
+`memory.max` and `memory.peak` from the private cgroup namespace after
+the tool exits and its lockfile has been streamed. The shell appends a
+framed trailer to that stream. The trailer also counts against the 8 MiB
+per-worker and 32 MiB batch output budgets. The supervisor removes it
+before validating the lockfile. It rejects missing, malformed, unlimited
+or zero values and a maximum above the requested limit. A failed batch
+emits no partial report. There is no fallback to reservation weights.
+
+The schema 1 JSON report includes `stats` (reservation counters),
+`workers` (one pair of `maximum_bytes` and `peak_bytes` per worker, sorted
+by peak then limit), and `largest_worker_peak_bytes`. There are no paths,
+image names or dependency names. An individual peak may exceed its limit
+transiently. Preserve such a reading for investigation. The cgroup peak
+includes charged memory such as file cache. It excludes the supervisor
+and other workers. Peaks may occur at different times. Adding them does
+not give a simultaneous batch high-water mark. Use a dedicated host
+measurement to determine whole-service memory use.
+
+These are worker-reported diagnostics through the read point. A compromised
+worker can misreport them. Never use them to authorize a job, raise a
+budget or decide whether enforcement is working. The launch limits and
+resource checks still apply independently.
+
+After provisioning all three offline test images, run the following to
+collect numerical evidence. The test requires one positive reading from
+each worker. On a host missing `memory.peak` it checks for a failed CLI
+and verifies the counter's absence in a separate isolated container.
+Local parser and shell tests use synthetic controls and do not establish
+any production memory figure.
+
+```sh
+cargo test --locked --test artifact real_mixed_batch_stays_within_two_worker_reservations -- --ignored --exact --show-output
+```
+
 ## Offline Cargo and Bundler image probes
 
 The additional tests use the official Rust 1.95.0 and Ruby 3.4.8 slim

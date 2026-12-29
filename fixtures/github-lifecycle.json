@@ -1,0 +1,195 @@
+{
+  "schema": 1,
+  "expected": {
+    "repository_id": 7,
+    "base": "main",
+    "base_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "number": 2,
+    "branch": "renovo/test",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "group": {
+      "name": "weekly",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "file": "package.json",
+            "name": "example-js",
+            "current": "3.0.0"
+          },
+          "next": "3.0.1"
+        }
+      ]
+    }
+  },
+  "bot_id": 4,
+  "authorized_approvers": [
+    10
+  ],
+  "required_reviewers": [
+    11
+  ],
+  "required_checks": [
+    {
+      "app_id": 9,
+      "name": "test"
+    }
+  ],
+  "approval": {
+    "scope": {
+      "repository_id": 7,
+      "base": "main",
+      "base_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "number": 2,
+      "branch": "renovo/test",
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "group": {
+        "name": "weekly",
+        "updates": [
+          {
+            "dep": {
+              "manager": "npm",
+              "datasource": "npm",
+              "file": "package.json",
+              "name": "example-js",
+              "current": "3.0.0"
+            },
+            "next": "3.0.1"
+          }
+        ]
+      }
+    },
+    "actor_id": 10
+  },
+  "observed": {
+    "scope": {
+      "repository_id": 7,
+      "base": "main",
+      "base_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "number": 2,
+      "branch": "renovo/test",
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "group": {
+        "name": "weekly",
+        "updates": [
+          {
+            "dep": {
+              "manager": "npm",
+              "datasource": "npm",
+              "file": "package.json",
+              "name": "example-js",
+              "current": "3.0.0"
+            },
+            "next": "3.0.1"
+          }
+        ]
+      }
+    },
+    "before": {
+      "number": 2,
+      "state": "open",
+      "user": {
+        "id": 4
+      },
+      "base": {
+        "repo": {
+          "id": 7,
+          "owner": {
+            "id": 3
+          },
+          "full_name": "example/project",
+          "archived": false,
+          "disabled": false
+        },
+        "ref": "main",
+        "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "head": {
+        "repo": {
+          "id": 7,
+          "owner": {
+            "id": 3
+          },
+          "full_name": "example/project",
+          "archived": false,
+          "disabled": false
+        },
+        "ref": "renovo/test",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "draft": false,
+      "merged": false,
+      "auto_merge": null,
+      "mergeable": true,
+      "mergeable_state": "clean"
+    },
+    "after": {
+      "number": 2,
+      "state": "open",
+      "user": {
+        "id": 4
+      },
+      "base": {
+        "repo": {
+          "id": 7,
+          "owner": {
+            "id": 3
+          },
+          "full_name": "example/project",
+          "archived": false,
+          "disabled": false
+        },
+        "ref": "main",
+        "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "head": {
+        "repo": {
+          "id": 7,
+          "owner": {
+            "id": 3
+          },
+          "full_name": "example/project",
+          "archived": false,
+          "disabled": false
+        },
+        "ref": "renovo/test",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "draft": false,
+      "merged": false,
+      "auto_merge": null,
+      "mergeable": true,
+      "mergeable_state": "clean"
+    },
+    "complete": true,
+    "runs": {
+      "total_count": 1,
+      "check_runs": [
+        {
+          "id": 42,
+          "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "name": "test",
+          "app": {
+            "id": 9
+          },
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    "review_pages": [
+      [
+        {
+          "id": 56,
+          "user": {
+            "id": 11
+          },
+          "commit_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "state": "APPROVED"
+        }
+      ],
+      []
+    ]
+  }
+}

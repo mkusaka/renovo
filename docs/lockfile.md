@@ -518,9 +518,9 @@ Unreachable records, ambiguous edges and alternate sources fail.
 Supported declarations use unique package names and three-component
 versions equal to the locked value, optionally prefixed by `=`. Root and
 target-specific dependencies, build-dependencies and dev-dependencies may
-use inline tables with features, optional and default-features. Workspaces,
-aliases, patches, path dependencies and multiple declarations of one name
-remain outside this reader.
+use inline tables with features, optional and default-features. The two-file reader excludes workspaces, aliases, patches, path dependencies
+and multiple declarations of one name. The transaction API also admits
+explicit virtual workspace inputs under the conditions below.
 
 `verify-cargo-update GROUP BASE_SHA` takes a trusted supervisor envelope on
 stdin. Supply the reviewed `revision`, `group`, `files` containing exactly
@@ -539,8 +539,8 @@ Targets must be direct dependencies with no incoming edge from another
 registry package. Their outgoing edges must exactly match the approved
 list. Only the manifest version literals and matching lock version and
 checksum spans can change. The reconstructed graph must pass a second
-audit. This produces an in-memory proposal only. Publication and the
-existing direct-leaf `verify-cargo` contract are unchanged.
+audit. The verify command produces an in-memory proposal only. The existing
+direct-leaf `verify-cargo` contract is unchanged.
 
 Run `python3 -B scripts/cargo_graph_oracle.py SNAPSHOTS --binary target/debug/renovo`
 on the [pinned public inputs](public-replay.md). Add `--root PINNED_SOURCE`
@@ -548,6 +548,36 @@ to compare manifest bytes with the pinned Renovate updater. The replay
 checks remelt and lunox, then proposes two synthetic patch releases on
 lunox. The optional and development declarations changed together, all
 nine transitive packages and 15 edges were retained and the next plan was
-empty. The test uses a synthetic snapshot identifier, checksums and
-archives. It makes no claim that these versions exist or that Cargo
+empty. A disposable local Git repository also checks the committed bytes
+and a repeat request. The test uses a synthetic snapshot identifier,
+checksums and archives. It makes no claim that these versions exist or that Cargo
 would resolve these dependencies identically.
+
+## Cargo local branch and virtual workspaces
+
+`branch-cargo-update GROUP BASE_SHA` accepts the same independently
+reviewed evidence as `verify-cargo-update`. The root must be a trusted
+repository at the reviewed revision. The publisher compares **all** input
+blobs at HEAD, including unchanged members. It rejects additional Cargo
+manifests, additional Cargo locks and tracked .cargo configuration. The
+tree inventory is streamed with limits of 8 MiB for the listing and
+4,096 bytes per path. A private Git index creates a single local commit
+without modifying HEAD, the checkout or the user's index. A retry returns
+the same commit if the branch still matches the approved tree and parent.
+
+For a virtual workspace, include Cargo.toml, Cargo.lock and every member's
+Cargo.toml in `files`. Only a literal list of 1–64 non-overlapping relative
+member directories is supported. The virtual root contains only
+`[workspace]` with resolver 2 or 3, members and non-optional shared
+dependencies. Each member declares a unique local package name and
+explicit stable version. Dependency sections use `workspace = true`
+without overrides. Local package edges, globs, nested workspaces and
+unreferenced shared dependencies are rejected. The member limit is
+256 KiB per manifest. One approved root declaration can serve several
+members. The shared lock must represent the exact edge set of every member.
+
+The [workspace regression cases](../tests/cargo_graph.rs) use synthetic
+members and check unchanged input drift, staged and unstaged worktree
+drift, hidden locks, foreign manifests, branch retries and stale approvals.
+The public lunox comparison exercises a single package. Neither workflow
+executes Cargo or resolves a new graph.

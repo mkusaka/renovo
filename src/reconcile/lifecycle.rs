@@ -1,5 +1,6 @@
 //! Pure lifecycle intents. Only the trusted SCM adapter may supply status and
 //! approvals. Serialized input itself never establishes authorization.
+pub mod github;
 mod presets;
 use super::{Action, PullRequest, reconcile, same_updates};
 use crate::Group;
@@ -151,11 +152,23 @@ struct CheckApp {
 }
 
 impl Policy {
-    fn runs_pass(&self, c: &Check) -> bool {
+    fn valid_checks(&self) -> bool {
+        let mut unique = BTreeSet::new();
+        self.required_github_checks.len() <= 100
+            && self.required_github_checks.iter().all(|r| {
+                r.app_id != 0
+                    && !r.name.trim().is_empty()
+                    && r.name.len() <= 255
+                    && !r.name.chars().any(char::is_control)
+                    && unique.insert((r.app_id, &r.name))
+            })
+    }
+
+    fn runs_pass(&self, head: &str, runs: Option<&RunList>) -> bool {
         if self.required_github_checks.is_empty() {
-            return c.github_runs.is_none();
+            return runs.is_none();
         }
-        let Some(list) = &c.github_runs else {
+        let Some(list) = runs else {
             return false;
         };
         if list.total_count != list.check_runs.len() || list.total_count > 1000 {
@@ -164,7 +177,7 @@ impl Policy {
         let mut by_name = BTreeMap::new();
         let mut ids = BTreeSet::new();
         for row in &list.check_runs {
-            if row.head_sha != c.head
+            if row.head_sha != head
                 || row.id == 0
                 || row.app.id == 0
                 || !ids.insert(row.id)
@@ -207,7 +220,11 @@ impl Policy {
         if !self.automerge {
             return Intent::Unchanged;
         }
-        if c.mergeable && c.required_checks_passed && c.reviews_satisfied && self.runs_pass(c) {
+        if c.mergeable
+            && c.required_checks_passed
+            && c.reviews_satisfied
+            && self.runs_pass(&c.head, c.github_runs.as_ref())
+        {
             Intent::Automerge
         } else {
             Intent::HoldChecks
@@ -221,16 +238,7 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
     let input: Snapshot = serde_json::from_slice(data).map_err(|_| "invalid lifecycle state")?;
     let policy = &input.policy;
     let settings = policy.settings()?;
-    let mut unique = BTreeSet::new();
-    if policy.required_github_checks.len() > 100
-        || policy.required_github_checks.iter().any(|r| {
-            r.app_id == 0
-                || r.name.trim().is_empty()
-                || r.name.len() > 255
-                || r.name.chars().any(char::is_control)
-                || !unique.insert((r.app_id, &r.name))
-        })
-    {
+    if !policy.valid_checks() {
         return Err("invalid required checks".into());
     }
     if !revision(&input.base) || input.open.iter().any(|pr| !revision(&pr.head)) {

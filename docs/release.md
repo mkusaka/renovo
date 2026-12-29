@@ -195,3 +195,38 @@ The review job records the run IDs before the separate signing jobs
 receive any write permissions. The observation cannot lock the branch.
 Recheck the revision before any promotion. This gate does not publish
 a release, and ordinary pushes do not request attestations.
+
+## Activate and roll back a Linux executable
+
+Use an existing private directory (mode 0700) on a durable local Linux
+filesystem under trusted parents. Only one operator identity may write it.
+Keep the signed archive pair, the source checkout and the reviewed archive
+digest for **each** revision, including the previous one. The directory must
+be outside the clean checkout. In the reviewed checkout, run the following
+only when the rollout decision has been approved.
+
+```sh
+python3 -B scripts/activate.py "$ARCHIVES" "$REVISION" "$DIRECTORY" \
+  --expected-binary "$CURRENT_BINARY_SHA256" --approved-archive "$ARCHIVE_SHA256"
+```
+
+For the first install set the expected binary to `empty`. Supply the exact
+compressed archive digest for this CPU separately from the binary digest.
+The command verifies the pair, rechecks the selected archive against the
+approved digest, and installs only the executable under its content digest.
+It serializes cooperating operators with a directory lock and replaces the
+`current` symlink atomically. Start new processes using `$DIRECTORY/current`.
+Existing processes keep their original executable. Restart them separately,
+with configuration and runtime images approved for the same version.
+
+For rollback, use the previous clean source checkout, both previous signed
+archives, and the previous approved archive digest. Expect the currently
+active binary digest. On interruption inspect `current` and the referenced
+file digest before retrying. An interrupted staging attempt can leave
+unused files. The tool never purges stored executables. A runtime-specific
+health check and operational approval are external to this local switch.
+
+The local switch rehearsal used two unsigned development builds in a
+temporary directory and ran a mixed plan after installation, replacement
+and rollback. All three succeeded. Authentication in integration tests
+uses synthetic responses. Neither exercise demonstrates a live attestation.

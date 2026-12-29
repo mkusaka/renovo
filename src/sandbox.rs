@@ -213,7 +213,10 @@ mod artifact;
 #[cfg(unix)]
 pub mod inspection;
 mod supervisor;
-pub use artifact::{Artifact, generate_artifact, generate_artifact_cancellable};
+pub use artifact::{
+    Artifact, WorkerMemory, generate_artifact, generate_artifact_cancellable,
+    generate_artifact_memory,
+};
 pub use supervisor::Cancellation;
 
 #[cfg(test)]

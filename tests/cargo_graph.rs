@@ -156,3 +156,182 @@ fn cli_accepts_reviewed_evidence_and_redacts_failed_review() {
         }
     }
 }
+
+#[path = "support/leaf.rs"]
+mod transaction;
+
+fn workspace() -> Value {
+    let mut input = request();
+    input["files"]["Cargo.toml"] = r#"[workspace]
+resolver = "3"
+members = ["apps/a", "apps/b"]
+
+[workspace.dependencies]
+tool = "1.0.0"
+widget = { version = "1.0.0" }
+"#
+    .into();
+    input["files"]["apps/a/Cargo.toml"] = r#"[package]
+name = "alpha"
+version = "1.0.0"
+
+[dependencies]
+widget.workspace = true
+"#
+    .into();
+    input["files"]["apps/b/Cargo.toml"] = r#"[package]
+name = "beta"
+version = "1.0.0"
+
+[dependencies]
+widget = { workspace = true }
+
+[dev-dependencies]
+tool.workspace = true
+"#
+    .into();
+    input["files"]["Cargo.lock"] = lock()
+        .replace(
+            "name = \"demo\"",
+            r#"name = "alpha"
+version = "1.0.0"
+dependencies = ["widget"]
+
+[[package]]
+name = "beta""#,
+        )
+        .into();
+    input
+}
+
+#[test]
+fn one_commit_checks_workspace_members_but_only_edits_shared_pins_and_lock() {
+    for input in [request(), workspace()] {
+        let patch = proposal(&input).unwrap();
+        assert_eq!(patch.as_object().unwrap().len(), 2);
+        assert_eq!(
+            patch["Cargo.toml"],
+            input["files"]["Cargo.toml"]
+                .as_str()
+                .unwrap()
+                .replace("version = \"1.0.0\",", "version = \"1.0.1\",")
+                .replace("tool = \"1.0.0\"", "tool = \"1.0.1\"")
+                .replace("version = \"1.0.0\" }", "version = \"1.0.1\" }")
+        );
+        transaction::commit(input, patch, "verify-cargo-update", "branch-cargo-update");
+    }
+    transaction::reject(request(), "branch-cargo-update", ".cargo/config.toml");
+    transaction::reject(workspace(), "branch-cargo-update", "apps/b/Cargo.lock");
+    transaction::reject(workspace(), "branch-cargo-update", "unreviewed/Cargo.toml");
+}
+
+#[test]
+fn unsupported_workspace_forms_and_hidden_members_fail_closed() {
+    let input = workspace();
+    for (path, from, to) in [
+        ("Cargo.toml", "apps/a", "apps/*"),
+        ("Cargo.toml", "apps/a", "apps/b"),
+        ("Cargo.toml", "resolver = \"3\"", "exclude = [\"apps/b\"]"),
+        ("apps/a/Cargo.toml", "workspace = true", "workspace = false"),
+        ("apps/b/Cargo.toml", "workspace = true", "path = \"../a\""),
+        ("apps/a/Cargo.toml", "widget.workspace", "tool.workspace"),
+        ("apps/b/Cargo.toml", "beta", "alpha"),
+        ("Cargo.lock", "[\"tool\", \"widget\"]", "[\"widget\"]"),
+    ] {
+        let mut bad = input.clone();
+        bad["files"][path] = input["files"][path]
+            .as_str()
+            .unwrap()
+            .replace(from, to)
+            .into();
+        assert!(proposal(&bad).is_err());
+    }
+    let mut missing = input;
+    missing["files"]
+        .as_object_mut()
+        .unwrap()
+        .remove("apps/a/Cargo.toml");
+    assert!(proposal(&missing).is_err());
+}
+
+#[test]
+fn member_snapshot_mismatch_blocks_branch_while_worktree_drift_is_preserved() {
+    use transaction::{baseline, cli, git};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let input = baseline(path, workspace());
+    let branch = "branch-cargo-update";
+    let member = "apps/a/Cargo.toml";
+    let mut stale = input.clone();
+    stale["files"][member] = format!("{}\n", input["files"][member].as_str().unwrap()).into();
+    assert!(
+        review(
+            &serde_json::to_vec(&stale).unwrap(),
+            "weekly",
+            input["revision"].as_str().unwrap()
+        )
+        .is_ok()
+    );
+    let before = git(path, &["show-ref"]);
+    assert!(!cli(path, branch, "weekly", &stale).status.success());
+    assert_eq!(git(path, &["show-ref"]), before);
+    std::fs::write(path.join(member), "staged").unwrap();
+    git(path, &["add", member]);
+    std::fs::write(path.join(member), "unstaged").unwrap();
+    let result = cli(path, branch, "weekly", &input);
+    assert!(result.status.success());
+    let report: Value = serde_json::from_slice(&result.stdout).unwrap();
+    let commit = report["commit"].as_str().unwrap();
+    assert_eq!(
+        git(path, &["show", &format!("{commit}:{member}")]),
+        input["files"][member]
+    );
+    assert_eq!(git(path, &["show", &format!(":{member}")]), "staged");
+    assert_eq!(
+        std::fs::read_to_string(path.join(member)).unwrap(),
+        "unstaged"
+    );
+}
+
+#[test]
+fn workspace_replans_only_the_root_and_leaves_generic_shared_resolution_disabled() {
+    let input = workspace();
+    let plan = |files: &Value| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
+            .arg("plan")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let payload = json!({"files":files,"config":"{groupName:'weekly'}","releases":{"crate:tool":["1.0.1"],"crate:widget":["1.0.1"]}});
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(&serde_json::to_vec(&payload).unwrap())
+            .unwrap();
+        let result = child.wait_with_output().unwrap();
+        assert!(result.status.success());
+        serde_json::from_slice::<Value>(&result.stdout).unwrap()
+    };
+    let mut files = input["files"].clone();
+    let report = plan(&files);
+    assert_eq!(report["dependencies"], 2);
+    assert_eq!(report["groups"][0]["checked_files"], json!(["Cargo.toml"]));
+    assert_eq!(
+        report["workspaces"][0]["members"],
+        json!(["apps/a/Cargo.toml", "apps/b/Cargo.toml"])
+    );
+    assert_eq!(
+        report["workspaces"][0]["shared_lock"]["blockers"],
+        json!(["shared_resolution_disabled"])
+    );
+    assert_eq!(
+        report["groups"][0]["jobs"][0]["updates"],
+        input["group"]["updates"]
+    );
+    for (path, body) in proposal(&input).unwrap().as_object().unwrap() {
+        files[path] = body.clone();
+    }
+    assert_eq!(plan(&files)["groups"], json!([]));
+}

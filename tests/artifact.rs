@@ -288,8 +288,67 @@ fn real_mixed_batch_stays_within_two_worker_reservations() {
         "unexpected aggregate measurement report"
     );
 
+    check_worker_memory(&input, &expected);
     #[cfg(target_os = "linux")]
     check_tracked_batch(&input, &request, &result);
+}
+
+fn check_worker_memory(input: &[u8], expected: &serde_json::Value) {
+    use serde_json::{Value, json};
+    let output = cli("artifact-memory", None, input);
+    if !output.status.success() {
+        // Only a proven missing counter qualifies as unsupported. A launch
+        // failure, unreadable existing control or malformed report must fail.
+        let image = std::env::var("RENOVO_NPM_IMAGE").unwrap();
+        let absent = renovo::sandbox::run_offline(
+            &image,
+            &[
+                "/bin/sh",
+                "-c",
+                "test -f /sys/fs/cgroup/cgroup.controllers && test -r /sys/fs/cgroup/memory.max && test ! -e /sys/fs/cgroup/memory.peak",
+            ],
+            Limits {
+                memory_mib: 512,
+                timeout_secs: 30,
+            },
+        );
+        assert!(
+            absent.is_ok(),
+            "memory measurement failed on a supported host"
+        );
+        assert!(output.stdout.is_empty() && output.stderr == b"renovo: artifact batch failed\n");
+        eprintln!("Worker memory.peak absent. The requested report failed closed.");
+        return;
+    }
+    assert!(output.stderr.is_empty());
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let samples = report["workers"].as_array().unwrap();
+    assert_eq!(samples.len(), 3);
+    let mut largest = 0;
+    for sample in samples {
+        let peak = sample["peak_bytes"].as_u64().unwrap();
+        let limit = sample["maximum_bytes"].as_u64().unwrap();
+        assert!(peak > 0 && peak >= largest && limit > 0 && limit <= 512 * 1024 * 1024);
+        assert!(*sample == json!({"maximum_bytes":limit,"peak_bytes":peak}));
+        largest = peak;
+    }
+    assert!(
+        report
+            == json!({"schema":1,"largest_worker_peak_bytes":largest,"workers":samples,"stats":expected})
+    );
+    // Print only checked numeric summaries when run with --show-output.
+    eprintln!("Worker cgroup evidence: {report}");
+}
+
+#[test]
+fn rejected_memory_request_emits_no_partial_report() {
+    let output = cli(
+        "artifact-memory",
+        None,
+        br#"{"private-marker":"private-marker"}"#,
+    );
+    assert!(!output.status.success() && output.stdout.is_empty());
+    assert!(output.stderr == b"renovo: invalid artifact batch\n");
 }
 
 fn cli(command: &str, directory: Option<&std::path::Path>, input: &[u8]) -> std::process::Output {
@@ -303,6 +362,7 @@ fn cli(command: &str, directory: Option<&std::path::Path>, input: &[u8]) -> std:
         cmd.arg(dir);
     }
     cmd.env_clear()
+        .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|file| ("LLVM_PROFILE_FILE", file)))
         .env("PATH", "/usr/bin:/bin")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

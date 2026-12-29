@@ -98,6 +98,69 @@ below and at the resulting quotas, for 120 lifecycle checks. Unspecified
 upstream limits are explicitly set to zero for this comparison. No SCM
 service is contacted and no approval or quota is granted by the replay.
 
+## Inspecting one GitHub approval and its check evidence
+
+Run `renovo github-lifecycle < fixtures/github-lifecycle.json` to inspect the
+[synthetic example](../fixtures/github-lifecycle.json). The command reads a
+version 1 JSON envelope of at most 4 MiB. It has no network or mutation path.
+It reports only the repository ID, PR number, expected base and head SHAs,
+and a status. `checks_passed` describes that snapshot. It never grants a
+merge, consumes an approval or changes the lifecycle command.
+
+A trusted supervisor supplies the following inputs independently of the PR.
+
+* `expected` comes from the publisher ledger. It identifies the repository,
+  PR, target ref and SHA, Renovo branch and SHA, and complete update group.
+  Order within the group is irrelevant. Both `approval.scope` and
+  `observed.scope` must match every identity and update. Use an authenticated
+  approval event and bind its actor ID to the authorized list. Do not copy a
+  previously approved group into a new scope after a rebase.
+* Capture the GitHub pull request detail twice, before and after collecting
+  reviews and runs. The selected fields must remain identical, including
+  author, same-repository refs, SHAs and merge state. Require a clean, open,
+  non-draft PR with no pending auto-merge.
+* Supply the complete check run list for this head, preserving total count
+  and unique app/name pairs. Every required app/name must have succeeded.
+  Capture reviews in pages of 100 through a final empty page, up to 1,000
+  reviews. All must refer to this head. Only comments and one approval per
+  non-bot reviewer are accepted. Every required reviewer must approve.
+  Historical dismissals, stale comments and repeated approvals also hold
+  this conservative inspection.
+* Authenticate endpoints, actors, policy and collection completeness before
+  setting `observed.complete`. The inspector cannot prove provenance,
+  freshness, pagination or that a run was executed against a particular
+  base from its head SHA alone. A supervisor must independently verify the
+  run context and refresh observations before any separate privileged action.
+
+Malformed input or empty required policy lists fail validation. Incomplete
+collection, changed identity, missing approval, a blocked PR, missing runs or
+review conflicts return a corresponding `hold_*` status.
+
+### Authenticated read-only collection
+
+`renovo github-lifecycle-live` accepts the same policy and publisher ledger
+over a private stdin pipe. Remove `observed` entirely and provide top-level
+`repository` (canonical owner/name), numeric `owner_id` and a short-lived
+`bearer` restricted to this repository and read access for repository
+metadata, contents, pull requests and checks. Keep that input out of files,
+arguments, logs, job environments and untrusted worker processes.
+
+The fixed GitHub.com GET transport reads repository metadata, base and
+Renovo branch tips, then the PR detail. It collects PR reviews and latest
+check runs for the ledger head with 100 entries per page through a final
+empty page, up to 1,000 entries each. Check totals must remain constant.
+It then rereads the PR, repository and both branches. Malformed responses,
+pagination discrepancies, identity or branch drift and transport failures
+never produce a passing result. The collector caps responses at 64 MiB
+in aggregate and starts no request after 90 seconds. The 4 MiB input
+limit still applies.
+
+The supervisor supplies the authenticated approval independently. GETs
+cannot prove the exact test base of a check run or provide an atomic
+snapshot. This command emits the same inspection report as the offline
+path, with no write or approval-consumption capability. Tests replay
+synthetic API shapes through an injected reader without real credentials.
+
 ## Joining an SCM response to publisher state
 
 Use `renovo scm` for synthetic or independently captured open pull request

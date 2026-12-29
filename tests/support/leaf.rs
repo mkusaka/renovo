@@ -6,7 +6,7 @@ use std::{
     process::{Command, Output, Stdio},
 };
 
-fn git(dir: &Path, args: &[&str]) -> String {
+pub fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
         .current_dir(dir)
         .env_clear()
@@ -26,7 +26,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
-fn cli(dir: &Path, command: &str, group: &str, request: &Value) -> Output {
+pub fn cli(dir: &Path, command: &str, group: &str, request: &Value) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
         .current_dir(dir)
         .env_clear()
@@ -56,9 +56,10 @@ fn cli(dir: &Path, command: &str, group: &str, request: &Value) -> Output {
     output
 }
 
-fn baseline(dir: &Path, mut input: Value) -> Value {
+pub fn baseline(dir: &Path, mut input: Value) -> Value {
     git(dir, &["init", "-q", "-b", "main"]);
     for (path, text) in input["files"].as_object().unwrap() {
+        fs::create_dir_all(dir.join(path).parent().unwrap()).unwrap();
         fs::write(dir.join(path), text.as_str().unwrap()).unwrap();
     }
     git(dir, &["add", "."]);
@@ -105,9 +106,22 @@ pub fn reject(request: Value, branch: &str, config: &str) {
     let path = dir.path();
     let mut input = baseline(path, request);
     let before = git(path, &["show-ref"]);
+    let (first, second, manifest) = if branch == "branch-cargo-update" {
+        (
+            "/trusted/0/crate_base64",
+            "/trusted/1/crate_base64",
+            "Cargo.toml",
+        )
+    } else {
+        (
+            "/trusted/0/old/tgz_base64",
+            "/trusted/1/new/tgz_base64",
+            "package.json",
+        )
+    };
     for (pointer, value) in [
-        ("/trusted/0/old/tgz_base64", "H4sIAAAA"),
-        ("/trusted/1/new/tgz_base64", "H4sIAAAA"),
+        (first, "H4sIAAAA"),
+        (second, "H4sIAAAA"),
         ("/group/name", "unreviewed"),
         ("/revision", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
     ] {
@@ -117,10 +131,10 @@ pub fn reject(request: Value, branch: &str, config: &str) {
         assert_eq!(git(path, &["show-ref"]), before);
     }
     let mut stale = input.clone();
-    stale["files"]["package.json"] =
-        format!(" {}", input["files"]["package.json"].as_str().unwrap()).into();
+    stale["files"][manifest] = format!(" {}", input["files"][manifest].as_str().unwrap()).into();
     assert!(!cli(path, branch, "weekly", &stale).status.success());
     assert_eq!(git(path, &["show-ref"]), before);
+    fs::create_dir_all(path.join(config).parent().unwrap()).unwrap();
     fs::write(path.join(config), "# project configuration\n").unwrap();
     git(path, &["add", "."]);
     git(path, &["commit", "-qm", "new workspace"]);

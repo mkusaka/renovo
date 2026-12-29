@@ -284,3 +284,11 @@ at revision `54d380b` passed the 21 behavior hashes and the synthetic
 This checks planning in a fresh process. It excludes package manager
 processes, registry latency and sandbox setup. The runners differ and the
 two wall times do not establish a relative CPU performance result.
+
+[Revision 20fca13](https://github.com/mkusaka/renovo/actions/runs/52535514137)
+repeated the 4,096-job check. The x86_64 build measured 27,684 KiB and
+19.955 ms, the aarch64 build 26,436 KiB and 18.454 ms. Both jobs compared
+an independent offline rebuild with the original executable, compressed
+archive and checksum file byte for byte. Each job passed 511 Nextest cases
+with 20 environment-dependent exclusions. These are individual runs on
+shared infrastructure.

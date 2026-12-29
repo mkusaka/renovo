@@ -62,6 +62,7 @@ Commands such as `plan` and `lookup` read one input from stdin. Commands such as
 - `lookup` performs a single scoped metadata read. Only the trusted supervisor may assemble this private input. Never use a checked-in grant.
 - `lookup-paired` supervises a separate broker and metadata reader on Unix. Supply a single private lookup request on stdin. Only the release list is returned.
 - `lookup-channel` and `read-channel` separate the registry broker from its worker using a [one-use Unix socket pair](docs/security.md#separate-broker-and-worker-processes-on-unix).
+- `artifact-memory` runs a separate batch and requires a [cgroup v2 peak reading](docs/sandbox.md#measuring-worker-memory) from every worker. It returns only numeric diagnostics.
 - `artifact-stats` runs the same isolated batch as `artifacts` and returns only aggregate [reservation counters](docs/sandbox.md#observe-an-isolated-batch).
 - `private-artifacts` combines Linux [pinned grants and private credential files](docs/security.md#private-artifact-command-on-linux) with tracked offline jobs. Its two-record input and output file must remain private. Only aggregate counts reach stdout.
 - Linux supervisors can use `tracked-artifacts DIRECTORY` and `sandbox-status DIRECTORY` for [private launch records and recovery](docs/sandbox.md#recovery-from-the-command-line).

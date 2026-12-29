@@ -1,5 +1,6 @@
 //! Single-root Cargo v4 graphs, including target-specific direct declarations.
 //! Approval of a non-leaf release requires independently attested resolved edges.
+mod workspace;
 use super::{SOURCE, checksum, field, parse, version};
 use crate::{Group, publish};
 use base64::{engine::general_purpose::STANDARD, read::DecoderReader};
@@ -88,7 +89,7 @@ fn edges(entry: &Table) -> Option<Vec<&str>> {
     }
 }
 
-fn audit<'a>(manifest: &Table, lock: &'a Table) -> Option<Graph<'a>> {
+fn single(manifest: &Table, graph: &mut Graph<'_>) -> Option<workspace::Roots> {
     if manifest.iter().any(|(key, _)| {
         !SECTIONS.contains(&key)
             && !matches!(
@@ -104,9 +105,7 @@ fn audit<'a>(manifest: &Table, lock: &'a Table) -> Option<Graph<'a>> {
                     | "example"
                     | "bench"
             )
-    }) || lock.len() != 2
-        || lock.get("version")?.as_integer()? != 4
-    {
+    }) {
         return None;
     }
     let project = manifest.get("package")?.as_table()?;
@@ -114,6 +113,22 @@ fn audit<'a>(manifest: &Table, lock: &'a Table) -> Option<Graph<'a>> {
     let number = field(project, "version").ok()?;
     version(number).ok()?;
     if !valid(root) || project.contains_key("workspace") {
+        return None;
+    }
+    declarations(manifest, false, graph)?;
+    if let Some(targets) = manifest.get("target") {
+        for (_, target) in targets.as_table()?.iter() {
+            declarations(target.as_table()?, true, graph)?;
+        }
+    }
+    Some(BTreeMap::from([(
+        root.into(),
+        (number.into(), graph.direct.keys().cloned().collect()),
+    )]))
+}
+
+fn audit<'a>(manifest: &Table, lock: &'a Table, files: Option<&Files>) -> Option<Graph<'a>> {
+    if lock.len() != 2 || lock.get("version")?.as_integer()? != 4 {
         return None;
     }
     let mut graph = Graph {
@@ -130,12 +145,14 @@ fn audit<'a>(manifest: &Table, lock: &'a Table) -> Option<Graph<'a>> {
         direct: BTreeMap::new(),
         incoming: BTreeSet::new(),
     };
-    declarations(manifest, false, &mut graph)?;
-    if let Some(targets) = manifest.get("target") {
-        for (_, target) in targets.as_table()?.iter() {
-            declarations(target.as_table()?, true, &mut graph)?;
+    let roots = if manifest.contains_key("workspace") {
+        workspace::members(manifest, files?, &mut graph)?
+    } else {
+        if files.is_some_and(|files| files.len() != 2) {
+            return None;
         }
-    }
+        single(manifest, &mut graph)?
+    };
     let packages = lock.get("package")?.as_array_of_tables()?;
     if !(1..=16384).contains(&packages.len()) {
         return None;
@@ -151,7 +168,10 @@ fn audit<'a>(manifest: &Table, lock: &'a Table) -> Option<Graph<'a>> {
             multiple.insert(name);
         }
     }
-    if multiple.contains(root) || graph.direct.contains_key(root) {
+    if roots
+        .keys()
+        .any(|root| multiple.contains(root.as_str()) || graph.direct.contains_key(root))
+    {
         return None;
     }
     let mut adjacency = BTreeMap::new();
@@ -165,20 +185,20 @@ fn audit<'a>(manifest: &Table, lock: &'a Table) -> Option<Graph<'a>> {
         if graph.report.edges > 65536
             || count
                 .iter()
-                .any(|&child| child == root || !children.insert(child))
+                .any(|&child| roots.contains_key(child) || !children.insert(child))
         {
             return None;
         }
         let base_fields = entry
             .len()
             .checked_sub(usize::from(entry.contains_key("dependencies")))?;
-        if name == root {
+        if let Some((number, expected)) = roots.get(name) {
             if base_fields != 2
                 || v != number
                 || children
                     .iter()
                     .copied()
-                    .ne(graph.direct.keys().map(String::as_str))
+                    .ne(expected.iter().map(String::as_str))
             {
                 return None;
             }
@@ -206,7 +226,7 @@ fn audit<'a>(manifest: &Table, lock: &'a Table) -> Option<Graph<'a>> {
             return None;
         }
     }
-    let mut todo = vec![root];
+    let mut todo = roots.keys().map(String::as_str).collect::<Vec<_>>();
     let mut seen = BTreeSet::new();
     while let Some(key) = todo.pop() {
         if seen.insert(key) {
@@ -219,7 +239,7 @@ fn audit<'a>(manifest: &Table, lock: &'a Table) -> Option<Graph<'a>> {
         return None;
     }
     graph.report.direct = graph.direct.len();
-    graph.report.transitive = seen.len().checked_sub(1 + graph.direct.len())?;
+    graph.report.transitive = seen.len().checked_sub(roots.len() + graph.direct.len())?;
     Some(graph)
 }
 
@@ -229,7 +249,7 @@ pub fn verify(manifest: &str, lock: &str) -> Result<Report, &'static str> {
     }
     let manifest = parse(manifest).map_err(|_| BAD)?;
     let lock = parse(lock).map_err(|_| BAD)?;
-    Ok(audit(manifest.as_table(), lock.as_table())
+    Ok(audit(manifest.as_table(), lock.as_table(), None)
         .ok_or(BAD)?
         .report)
 }
@@ -287,7 +307,7 @@ impl Approval {
 pub fn propose(group: &Group, files: &Files, trusted: &[Approval]) -> Result<Files, String> {
     let manifest = files.get(MANIFEST).ok_or(BAD)?;
     let source = files.get(LOCK).ok_or(BAD)?;
-    if files.len() != 2
+    if !(2..=66).contains(&files.len())
         || manifest.len() > 1024 * 1024
         || source.len() > 8 * 1024 * 1024
         || !(1..=256).contains(&trusted.len())
@@ -297,7 +317,7 @@ pub fn propose(group: &Group, files: &Files, trusted: &[Approval]) -> Result<Fil
     }
     let manifest = parse(manifest)?;
     let lock = parse(source)?;
-    let graph = audit(manifest.as_table(), lock.as_table()).ok_or(BAD)?;
+    let graph = audit(manifest.as_table(), lock.as_table(), Some(files)).ok_or(BAD)?;
     let mut pending: BTreeMap<_, _> = trusted.iter().map(|a| (a.package.as_str(), a)).collect();
     let mut changes = Vec::new();
     let mut remaining = 12 * 1024 * 1024;
@@ -341,7 +361,18 @@ pub fn propose(group: &Group, files: &Files, trusted: &[Approval]) -> Result<Fil
     for (span, new) in changes.into_iter().rev() {
         edited.replace_range(span.start + 1..span.end - 1, new);
     }
-    if verify(patch.get(MANIFEST).ok_or(BAD)?, &edited)? != graph.report {
+    let next = patch.get(MANIFEST).ok_or(BAD)?;
+    if next.len() > 1024 * 1024
+        || edited.len() > 8 * 1024 * 1024
+        || audit(
+            parse(next)?.as_table(),
+            parse(&edited)?.as_table(),
+            Some(files),
+        )
+        .ok_or(BAD)?
+        .report
+            != graph.report
+    {
         return Err(BAD.into());
     }
     patch.insert(LOCK.into(), edited);
@@ -358,6 +389,16 @@ struct Request {
 }
 
 pub fn review(input: &[u8], name: &str, base: &str) -> Result<Files, &'static str> {
+    checked(input, name, base).map(|(_, patch)| patch)
+}
+
+/// Return immutable inputs as well as the derived replacements so the
+/// publisher can compare every member, including those with no edits.
+pub(crate) fn checked(
+    input: &[u8],
+    name: &str,
+    base: &str,
+) -> Result<(Files, Files), &'static str> {
     if input.len() > 16 * 1024 * 1024
         || !matches!(base.len(), 40 | 64)
         || !checksum_like(base)
@@ -370,7 +411,8 @@ pub fn review(input: &[u8], name: &str, base: &str) -> Result<Files, &'static st
     if req.revision != base || req.group.name != name {
         return Err(BAD);
     }
-    propose(&req.group, &req.files, &req.trusted).map_err(|_| BAD)
+    let patch = propose(&req.group, &req.files, &req.trusted).map_err(|_| BAD)?;
+    Ok((req.files, patch))
 }
 
 fn checksum_like(value: &str) -> bool {

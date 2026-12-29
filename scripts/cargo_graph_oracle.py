@@ -93,6 +93,40 @@ def proposal(files):
     return targets, trusted, {"Cargo.toml": manifest, "Cargo.lock": lock}
 
 
+def disposable_branch(binary, request, expected):
+    # Create a repository containing only the two hash-checked text inputs.
+    # There is no checkout, remote, build, or direct use of the staged project.
+    with TemporaryDirectory() as scratch:
+        env = {"PATH": os.environ["PATH"], "HOME": scratch, "GIT_CONFIG_NOSYSTEM": "1",
+               "GIT_CONFIG_GLOBAL": os.devnull}
+
+        def run(*args, data=None):
+            proc = subprocess.run(args, cwd=scratch, env=env, check=True, timeout=30,
+                                  capture_output=True, input=json.dumps(data).encode() if data else b"")
+            return proc.stdout
+
+        run("git", "init", "-q", "-b", "main")
+        for name, contents in request["files"].items():
+            Path(scratch, name).write_bytes(contents.encode())
+        run("git", "add", "Cargo.toml", "Cargo.lock")
+        run("git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "commit", "-qm", "reviewed snapshot")
+        base = run("git", "rev-parse", "HEAD").decode().strip()
+        data = dict(request, revision=base)
+        commit = None
+        for first in (True, False):
+            result = load(run(binary, "branch-cargo-update", "trial", base, data=data))
+            require(result["created"] is first)
+            if first:
+                commit = result["commit"]
+            require(commit == result["commit"])
+        require(run("git", "rev-parse", commit + "^").decode().strip() == base)
+        require(run("git", "rev-parse", "HEAD").decode().strip() == base)
+        require(run("git", "status", "--porcelain") == b"")
+        for path, content in expected.items():
+            require(run("git", "show", commit + ":" + path) == content.encode())
+
+
 def replay(binary, snapshots, root):
     def run(args, data):
         result = subprocess.run([binary, *args], input=json.dumps(data).encode(), capture_output=True,
@@ -122,12 +156,13 @@ def replay(binary, snapshots, root):
     request = dict(files=files, revision=base, trusted=trusted, group=dict(name="trial", updates=job["updates"]))
     actual = run(["verify-cargo-update", "trial", base], request)
     require(actual == proposal_files)
+    disposable_branch(binary, request, proposal_files)
     _, after = audit(actual)
     require(after == expected)
     require(not run(["plan"], dict(snapshot, files=actual))["groups"])
     if root:
         require(reference(root, files["Cargo.toml"], targets) == actual["Cargo.toml"])
-    return dict(graphs=2, updates=len(targets), unchanged_edges=edges,
+    return dict(graphs=2, local_commits=1, idempotent_retries=1, updates=len(targets), unchanged_edges=edges,
                 direct=after["direct"], transitive=after["transitive"], upstream_manifest_checked=bool(root))
 
 
