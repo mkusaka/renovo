@@ -727,3 +727,57 @@ Renovate source tree. The probe provides fixed release candidates as
 inputs to `applyPackageRules` and `branchifyUpgrades`. It compares the
 actual eight branch partitions, nine updates and selector values. The
 release lookup and upstream extraction stages are outside this probe.
+
+### Scoped dependency exclusions
+
+Use `ignoreDeps` in a package rule to exclude exact dependency names for
+selected managers, datasources or captured source URLs. For example:
+
+```json
+{"packageRules":[{"matchManagers":["npm"],"matchDatasources":["npm"],"ignoreDeps":["widget"]}]}
+```
+
+This leaves a Bun reference to the same npm package eligible. The name
+comparison is case-sensitive and literal. Lists append across matching
+rules, so neither an empty list nor a later `enabled: true` restores an
+ignored name. The planner skips ignored dependencies before checking
+release records. A missing release record for one of these dependencies
+cannot block an otherwise complete group. Source matching still requires
+the trusted metadata snapshot. Combining `ignoreDeps` with
+`matchUpdateTypes` in one rule is rejected.
+
+Ten matching cases were checked with the pinned Renovate pre-lookup
+`applyPackageRules` and the exact-name membership check in `fetch.lookup`.
+They cover custom and built-in managers, source exclusions, null sources,
+case sensitivity and literal wildcard characters.
+
+### Read-only migration validation
+
+`renovo migrate` converts supported legacy keys on standard input and emits
+the resulting configuration. It preserves unrelated settings, so successful
+conversion alone does not establish that the planner supports a preset.
+Treat its output as configuration data and keep it out of logs.
+
+`renovo migrate-check PATH BASE_SHA` checks the committed file against the
+planner without writing a branch. It rejects an unsupported bundle even
+when an individual supported preset is also present. The CLI regression
+covers both commands, verifies that Git objects, refs, the index and files
+remain unchanged, and plans the converted configuration at the second
+before and the exact release-age cutoff.
+
+### Explicit group overrides
+
+An omitted `groupName` or `groupSlug` inherits the current setting. An
+explicit `null` clears it in a package rule or update-type block. Replacing
+the title also removes its prior slug unless the same rule supplies a new
+one. A rule matching `ts-jest` with `groupName: null`, for example, moves
+that package out of the recommended Jest group while leaving `@types/jest`
+in place.
+
+Forward comparisons used the nine-dependency recommended snapshot with
+root defaults, package-level overrides, templates and explicit slugs.
+Two upstream branch-name collisions remain outside the supported behavior.
+Renovo keeps an explicit slug distinct from an equal slug inferred from
+a different title. It also renders the current dependency's template
+before selecting the group, avoiding collisions when different managers
+override formerly slugged rules with the same template.

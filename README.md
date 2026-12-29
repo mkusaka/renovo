@@ -55,6 +55,7 @@ Each invocation reads one input from stdin. Keep private metadata, configuration
 - `sandbox-check IMAGE_ID` probes two disposable offline containers with the operator-approved BusyBox image.
 - `releases DATASOURCE` parses a single registry response. Merge all pages before planning.
 - `lookup` performs a single scoped metadata read. Only the trusted supervisor may assemble this private input. Never use a checked-in grant.
+- `lookup-paired` supervises a separate broker and metadata reader on Unix. Supply a single private lookup request on stdin. Only the release list is returned.
 - `lookup-channel` and `read-channel` separate the registry broker from its worker using a [one-use Unix socket pair](docs/security.md#separate-broker-and-worker-processes-on-unix).
 - `artifact-stats` runs the same isolated batch as `artifacts` and returns only aggregate [reservation counters](docs/sandbox.md#observe-an-isolated-batch).
 - Linux supervisors can use `tracked-artifacts DIRECTORY` and `sandbox-status DIRECTORY` for [private launch records and recovery](docs/sandbox.md#recovery-from-the-command-line).

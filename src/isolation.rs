@@ -4,6 +4,8 @@
 #[cfg(unix)]
 pub mod channel;
 pub mod lookup;
+#[cfg(unix)]
+pub mod paired;
 pub mod public;
 
 use crate::{Group, Update};

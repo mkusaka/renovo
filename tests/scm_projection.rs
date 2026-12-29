@@ -133,13 +133,39 @@ fn independent_cloud_tip_is_required_when_provided_even_on_empty_pages() {
     }
 }
 
-#[test]
-fn replay_cli_agrees_with_library_and_does_not_echo_input() -> Result<(), Box<dyn std::error::Error>>
-{
+type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+fn invoke(command: &str, bytes: &[u8]) -> TestResult<std::process::Output> {
     use std::{
         io::Write,
         process::{Command, Stdio},
     };
+    let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
+        .arg(command)
+        .env_clear()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    child
+        .stdin
+        .take()
+        .ok_or("missing stdin")?
+        .write_all(bytes)?;
+    Ok(child.wait_with_output()?)
+}
+
+fn cli(command: &str, input: &Value) -> TestResult<Value> {
+    let output = invoke(command, &serde_json::to_vec(input)?)?;
+    assert!(
+        output.status.success() && output.stderr.is_empty(),
+        "{command}"
+    );
+    Ok(serde_json::from_slice(&output.stdout)?)
+}
+
+#[test]
+fn replay_cli_agrees_with_library_and_does_not_echo_input() -> TestResult {
     for platform in PLATFORMS {
         let mut input = projected(platform);
         let row = match platform {
@@ -150,19 +176,7 @@ fn replay_cli_agrees_with_library_and_does_not_echo_input() -> Result<(), Box<dy
         row["title"] = json!("private-synthetic-title");
         for expected in [Some("unchanged"), Some("hold_incomplete"), None] {
             let bytes = serde_json::to_vec(&input)?;
-            let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
-                .arg("scm")
-                .env_clear()
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()?;
-            child
-                .stdin
-                .take()
-                .ok_or("missing stdin")?
-                .write_all(&bytes)?;
-            let output = child.wait_with_output()?;
+            let output = invoke("scm", &bytes)?;
             if let Some(action) = expected {
                 assert!(output.status.success(), "{platform}");
                 assert!(output.stderr.is_empty());
@@ -231,4 +245,104 @@ fn empty_snapshots_require_a_real_page_complete_history_and_current_target() {
         *tip(&mut empty) = json!("0".repeat(40));
         assert!(action(&empty).is_err(), "{platform}: malformed target");
     }
+}
+
+/// The fixture supervisor owns the ledger and knows which rows it changed.
+/// These are two CLI calls. A decision is never an approval or proof of ownership.
+fn transition(input: &Value, expected: &str, owned: bool, approved: bool) -> TestResult {
+    let decisions = cli("scm", input)?;
+    let record = &input["records"][0];
+    let observed = &decisions[0];
+    let platform = &input["platform"];
+    assert_eq!(decisions.as_array().unwrap().len(), 1);
+    assert_eq!(observed["number"], record["number"], "{platform}");
+    assert_eq!(observed["group"], record["group"]["name"], "{platform}");
+    assert_eq!(observed["action"], expected, "{platform}");
+    // The synthetic remote head stays fixed even when the local ledger is stale.
+    let original = projected(platform.as_str().ok_or("missing platform")?);
+    assert_eq!(
+        observed["expected_head"], original["records"][0]["head"],
+        "{platform}"
+    );
+    let manual = observed["expected_head"] != record["head"];
+    assert_eq!(manual, expected == "hold_manual", "{platform}");
+    let mut policy = json!({
+        "base":input["base_sha"], "complete":input["complete"], "desired":input["desired"],
+        "open":[{"number":record["number"],"group":record["group"],
+            "head":observed["expected_head"],"bot_owned":owned,"manually_edited":manual}],
+        "policy":{"dependencyDashboard":true,"dependencyDashboardApproval":true,"automerge":true}
+    });
+    if approved {
+        policy["approvals"] = json!([{"base":input["base_sha"],"group":input["desired"][0]}]);
+    }
+    let report = cli("lifecycle", &policy)?;
+    assert_eq!(report["expected_base"], input["base_sha"]);
+    let mut expected_decision = observed.clone();
+    if expected == "update" && !approved {
+        expected_decision["action"] = json!("request_approval");
+        assert_eq!(report["dashboard_update"][0]["approval_required"], true);
+    }
+    assert_eq!(
+        report["decisions"],
+        json!([expected_decision]),
+        "{platform}"
+    );
+    if expected == "hold_incomplete" {
+        assert!(report["dashboard_update"].is_null());
+    }
+    Ok(())
+}
+
+#[test]
+fn existing_pr_updates_preserve_preconditions_across_approval_and_hold_states() -> TestResult {
+    for platform in PLATFORMS {
+        let mut update = projected(platform);
+        update["desired"][0]["updates"][0]["next"] = json!("9.9.9");
+        transition(&update, "update", true, false)?;
+        transition(&update, "update", true, true)?;
+
+        let mut stale = update.clone();
+        stale["records"][0]["head"] = json!("c".repeat(40));
+        transition(&stale, "hold_manual", true, true)?;
+
+        let mut foreign = update.clone();
+        foreign["records"][0]["branch"] = if platform == "gerrit" {
+            json!(format!("I{}", "f".repeat(40)))
+        } else {
+            json!("renovo/other")
+        };
+        transition(&foreign, "hold_foreign", false, true)?;
+
+        update["desired"] = json!([]);
+        transition(&update, "close", true, false)?;
+        update["complete"] = json!(false);
+        transition(&update, "hold_incomplete", true, false)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn ambiguous_open_request_or_duplicate_group_produces_no_cli_decisions() -> TestResult {
+    for platform in PLATFORMS {
+        let mut duplicate = projected(platform);
+        let page = if platform == "scm-manager" {
+            &mut duplicate["pages"][0]["_embedded"]["pullRequests"]
+        } else {
+            &mut duplicate["pages"][0]
+        };
+        let rows = page.as_array_mut().ok_or("missing request list")?;
+        rows.push(rows[0].clone());
+
+        let mut ambiguous = projected(platform);
+        let groups = ambiguous["desired"]
+            .as_array_mut()
+            .ok_or("missing groups")?;
+        groups.push(groups[0].clone());
+        for rejected in [duplicate, ambiguous] {
+            let output = invoke("scm", &serde_json::to_vec(&rejected)?)?;
+            assert!(!output.status.success(), "{platform}");
+            assert!(output.stdout.is_empty(), "{platform}");
+        }
+    }
+    Ok(())
 }

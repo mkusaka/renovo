@@ -146,9 +146,7 @@ fn validate_replacement(key: &str, value: &Value) -> Result<(), String> {
                     .is_some_and(|v| v.iter().all(Value::is_string))
         }
         "rangeStrategy" => matches!(value.as_str(), Some("replace" | "bump")),
-        "matchCurrentVersion" | "matchCurrentValue" | "versioning" | "groupSlug" => {
-            value.is_string()
-        }
+        "matchCurrentVersion" | "matchCurrentValue" | "versioning" => value.is_string(),
         "enabled"
         | "separateMajorMinor"
         | "separateMultipleMajor"
@@ -159,7 +157,7 @@ fn validate_replacement(key: &str, value: &Value) -> Result<(), String> {
         "minimumReleaseAge" | "minimumReleaseAgeBuffer" => {
             value.is_null() || serde_json::from_value::<super::Age>(value.clone()).is_ok()
         }
-        "groupName" | "timezone" | "allowedVersions" | "$schema" => {
+        "groupName" | "groupSlug" | "timezone" | "allowedVersions" | "$schema" => {
             value.is_null() || value.is_string()
         }
         "minimumGroupSize" => value.is_null() || value.is_u64(),
@@ -342,6 +340,13 @@ pub(super) fn read(layers: &[&str], catalog: &BTreeMap<String, String>) -> Resul
     {
         return Err("rangeStrategy cannot be combined with matchUpdateTypes".into());
     }
+    if config
+        .package_rules
+        .iter()
+        .any(|rule| rule.ignore_deps.is_some() && rule.match_update_types.is_some())
+    {
+        return Err("ignoreDeps cannot be combined with matchUpdateTypes".into());
+    }
     Ok(config)
 }
 
@@ -509,6 +514,90 @@ mod path_tests {
             "nuget:[]",
         ] {
             assert!(retained(bad, "cargo", "src").is_err());
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod scoped_ignore_tests {
+    use crate::{Dependency, planner::plan_with_sources};
+    use std::collections::BTreeMap;
+
+    const CONFIG: &str = r#"{
+        ignoreDeps:['root'],
+        packageRules:[
+          {matchManagers:['npm'],matchDatasources:['npm'],ignoreDeps:['widget','tool*']},
+          {matchSourceUrls:['https://github.com/org/**','!https://github.com/org/skip'],ignoreDeps:['helper']},
+          {matchManagers:['custom.regex'],ignoreDeps:['manual']},
+          {matchManagers:['npm'],ignoreDeps:[],enabled:true}
+        ]
+    }"#;
+
+    #[test]
+    fn pinned_pre_lookup_rules_skip_only_exact_names() -> Result<(), String> {
+        // Observed by applying the pinned pre-lookup rules and checking
+        // membership in the merged ignoreDeps list as fetch.lookup does.
+        for (manager, name, source, ignored) in [
+            ("npm", "widget", None, true),
+            ("npm", "Widget", None, false),
+            ("npm", "tools", None, false),
+            ("bun", "widget", None, false),
+            ("npm", "helper", Some("https://github.com/org/repo"), true),
+            ("npm", "helper", Some("https://github.com/org/skip"), false),
+            ("npm", "helper", None, false),
+            ("custom.regex", "manual", None, true),
+            ("npm", "manual", None, false),
+            ("npm", "root", None, true),
+        ] {
+            let dep = Dependency {
+                manager: manager.into(),
+                datasource: "npm".into(),
+                name: name.into(),
+                current: "1.0.0".into(),
+                file: "manifest".into(),
+            };
+            let sources = BTreeMap::from([(format!("npm:{name}"), source.map(String::from))]);
+            let (groups, warnings) = plan_with_sources(
+                &[CONFIG],
+                &BTreeMap::new(),
+                &[dep],
+                &BTreeMap::new(),
+                None,
+                Some(&sources),
+            )?;
+            assert!(groups.is_empty());
+            assert_eq!(warnings.is_empty(), ignored, "{manager} {name} {source:?}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn nested_ignore_lists_append_before_group_blocking() -> Result<(), String> {
+        let catalog = BTreeMap::from([(
+            "org:base".into(),
+            "{matchManagers:['cargo'],ignoreDeps:['a']}".into(),
+        )]);
+        let deps = ["a", "b", "c"].map(|name| Dependency {
+            name: name.into(),
+            manager: "cargo".into(),
+            datasource: "crate".into(),
+            current: "1.0.0".into(),
+            file: "Cargo.toml".into(),
+        });
+        let releases = BTreeMap::from([("crate:c".into(), vec!["1.1.0".into()])]);
+        let config = "{groupName:'rust',packageRules:[{extends:['org:base'],ignoreDeps:['b']}]}";
+        let (groups, warnings) =
+            plan_with_sources(&[config], &catalog, &deps, &releases, None, None)?;
+        assert!(warnings.is_empty());
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].updates.len(), 1);
+        assert_eq!(groups[0].updates[0].dep.name, "c");
+        for invalid in [
+            "{packageRules:[{matchUpdateTypes:['major'],ignoreDeps:['c']}]}",
+            "{packageRules:[{matchManagers:['cargo'],ignoreDeps:'c'}]}",
+        ] {
+            assert!(plan_with_sources(&[invalid], &catalog, &deps, &releases, None, None).is_err());
         }
         Ok(())
     }

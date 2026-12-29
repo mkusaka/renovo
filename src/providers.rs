@@ -14,6 +14,7 @@ mod catalog;
 pub mod copier;
 mod deployment;
 pub mod digest;
+mod dockerfile;
 mod dotnet;
 pub mod hermit;
 mod literal;
@@ -172,11 +173,6 @@ fn json_sections(
 static GEM: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?m)^[ \t]*gem[ \t]+['"]([a-zA-Z0-9_.-]+)['"][ \t]*,[ \t]*['"]((?:~>[ \t]*)?[0-9][a-zA-Z0-9.+-]*)['"][ \t]*(?:#[^\n]*)?\r?$"#)
         .expect("Gemfile pattern")
-});
-
-static IMAGE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?im)^[ \t]*FROM[ \t]+(?:--platform=(?:[a-z0-9_./-]+|\$[a-z_][a-z0-9_]*|\$\{[a-z_][a-z0-9_]*\})[ \t]+)?([a-z0-9_./-]+(?::[0-9]+/[a-z0-9_./-]+)?):(v?[0-9][a-z0-9._-]*)(?:[ \t]+AS[ \t]+[a-z0-9_.-]+)?[ \t]*\r?$")
-        .expect("Dockerfile pattern")
 });
 
 fn cargo(file: &str, content: &str) -> Result<Vec<Hit>, String> {
@@ -827,7 +823,7 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
                 || name.ends_with(".Dockerfile")
                 || name.ends_with(".Containerfile") =>
         {
-            (("dockerfile", "docker"), &*IMAGE)
+            return dockerfile::locate(file, content);
         }
         _ => return Ok(Vec::new()),
     };
@@ -916,6 +912,9 @@ pub fn edit(content: &str, update: &Update) -> Result<String, String> {
             != parsed.major
     {
         return Err("Go major change requires an import migration".into());
+    }
+    if dep.manager == "dockerfile" {
+        return dockerfile::rewrite(content, &dep.name, &dep.current, prefix, next);
     }
     let mut output = content.to_owned();
     if dep.manager == "maven-wrapper" {

@@ -2,6 +2,29 @@
 use crate::Dependency;
 use serde::{Deserialize, Deserializer, de::Error};
 
+/// A missing option inherits. An explicit null removes the inherited value.
+#[derive(Default)]
+pub(super) enum Setting<T> {
+    #[default]
+    Inherit,
+    Explicit(Option<T>),
+}
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Setting<T> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Option::deserialize(d).map(Self::Explicit)
+    }
+}
+
+impl<T> Setting<T> {
+    pub fn resolve<'a>(&'a self, previous: Option<&'a T>) -> Option<&'a T> {
+        match self {
+            Self::Inherit => previous,
+            Self::Explicit(value) => value.as_ref(),
+        }
+    }
+}
+
 pub(super) struct GroupName(Vec<Part>);
 
 enum Part {
@@ -253,6 +276,64 @@ mod tests {
                 assert_eq!(managers.join(","), members);
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn explicit_null_removes_inherited_recommended_settings() -> Result<(), String> {
+        // Pinned branchifyUpgrades forwards the custom rule after the
+        // recommended rules. ts-jest must leave the shared Jest major branch.
+        let deps = providers::extract(
+            "package.json",
+            r#"{"dependencies":{"ts-jest":"1.0.0","@types/jest":"1.0.0","@glimmer/component":"1.0.0"}}"#,
+        )?;
+        let releases = BTreeMap::from([
+            ("npm:ts-jest".into(), vec!["2.0.0".into()]),
+            ("npm:@types/jest".into(), vec!["2.0.0".into()]),
+            ("npm:@glimmer/component".into(), vec!["1.1.0".into()]),
+        ]);
+        let sources = BTreeMap::from([
+            (
+                "npm:ts-jest".into(),
+                Some("https://github.com/kulshekhar/ts-jest".into()),
+            ),
+            ("npm:@types/jest".into(), None),
+            ("npm:@glimmer/component".into(), None),
+        ]);
+        let cfg = r#"{extends:['renovo:recommendedGroups'],packageRules:[
+            {matchPackageNames:['ts-jest'],groupName:null},
+            {matchPackageNames:['@glimmer/component'],groupName:'Framework',groupSlug:null}
+        ]}"#;
+        let (groups, warnings) = crate::planner::plan_with_sources(
+            &[cfg],
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            None,
+            Some(&sources),
+        )?;
+        assert!(warnings.is_empty());
+        assert_eq!(
+            groups
+                .iter()
+                .map(|group| group.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Framework", "jest monorepo (major)", "npm:ts-jest (major)"]
+        );
+        assert_eq!(groups[1].updates.len(), 1);
+        assert_eq!(groups[1].updates[0].dep.name, "@types/jest");
+        let scoped = plan(
+            "{groupName:'All',groupSlug:'tools',major:{groupName:null},minor:{groupSlug:null}}",
+            &deps,
+            &releases,
+        )?;
+        assert_eq!(
+            scoped
+                .iter()
+                .map(|group| group.name.as_str())
+                .collect::<Vec<_>>(),
+            ["All", "npm:@types/jest (major)", "npm:ts-jest (major)"]
+        );
         Ok(())
     }
 }

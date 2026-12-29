@@ -1,6 +1,6 @@
 # Budget proof target
 
-**Single-permit and bounded two-live-permit proofs verified. General two-permit proof unverified.** The standalone harnesses use the production scheduler and stay outside the normal Cargo test targets. Unit test success does not imply proof success.
+**Verified one permit and fixed-size cases with two and three live permits. General two-permit proof unverified.** The standalone harnesses use the production scheduler and stay outside the normal Cargo test targets. Unit test success does not imply proof success.
 
 For a manual Linux x86-64 CI run, start with Rustup, curl, GNU coreutils
 and tar on an ephemeral runner. The script verifies the pinned archive
@@ -126,6 +126,16 @@ The composed crate SHA-256 was
 `68dbff11943069e841c7b6b958a7e473eed60b6e409aa8a893cb6b21f13e5af8`.
 The scheduler source was identical to the single-permit run.
 
+On 2026-12-29, the same standalone Kani toolchain and scheduler source
+verified `held_triple_restoration` with the default solver and unwind 2.
+The verifier reported 0 of 781 checks failed, 16 unreachable, one verified
+harness, zero failed harnesses and 26.81 seconds of verification time.
+The fragment SHA-256 was
+`bec5e5af19fa5e27bb32c13f3b620799927e70c9f3e2c87d9b76183236d956d1`.
+The composed crate SHA-256 was
+`26b5c0cc0796da42335568145b943ee63c7dbf50e7c01b2f9ad3e6359b281c86`.
+The Rust replay passed for all six release orders.
+
 An initial two-permit run at unwind 8 reached postprocessing but exceeded a three-minute
 local wall-clock budget. The verifier had generated 7,036 verification
 conditions before simplification. A second experimental run at unwind 2 exhausted a 3,000,000 KiB
@@ -163,7 +173,7 @@ The following checks use the normal Rust compiler, Python 3 and mold. They do
 not require Kani or extra crate dependencies. Run from the repository root.
 
 ```sh
-RUSTFLAGS="-C link-arg=-fuse-ld=mold" cargo nextest run --locked --test scheduler_interleavings --test fuzz_smoke
+RUSTFLAGS="-C link-arg=-fuse-ld=mold" cargo nextest run --locked --test scheduler_interleavings --test budget_concurrency --test fuzz_smoke
 python3 -B scripts/mutate_budget.py
 python3 -B scripts/mutate_dispatch.py
 ```
@@ -172,8 +182,26 @@ The scheduler test enumerates 60 operation orders. Two workers release
 reservations, the dispatcher cancels one pending job, and the dispatcher polls
 twice. A separate FIFO model checks every step. A second test starts two
 worker releases and one independent admission at a common barrier for 16 rounds.
-The barrier test samples real concurrency. These checks do not enumerate
-individual atomic instruction orderings or weak memory behaviors.
+The barrier test samples real concurrency.
+
+The [contended admission test](../tests/budget_concurrency.rs) adds 108
+schedules with two live worker threads holding two and five units of a
+seven-unit budget. Queued jobs request six, three and one unit. Each worker
+releases its permit at one of six points. It can finish before cancellation,
+inside one of the three predicate calls, at a barrier racing the next
+dispatch, or after that dispatch. The dispatcher cancels each of the three
+jobs in turn across the schedules. Channels enforce worker completion
+inside the selected predicate call. No elapsed-time assumption controls
+the release order.
+
+At the barrier, dispatch must succeed if the head already fits and must
+wait if even all racing refunds would leave too little capacity. Either
+outcome is legal between these bounds. The test checks exact availability
+after worker acknowledgements, FIFO order, queue length, retries and full
+restoration. A local Rust replay passed all 108 schedules on 2026-12-29.
+The test enumerates the phase assignments. The OS selects the order within
+a race. These tests do not enumerate individual atomic instruction
+orderings or weak memory behaviors.
 
 Each campaign verifies its baseline first, compiles each mutation as a
 separate module and runs its test set independently. A missing or ambiguous

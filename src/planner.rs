@@ -4,7 +4,7 @@ use crate::{Dependency, Group, Update};
 mod categories;
 mod config;
 mod group;
-use group::{GroupKey, GroupName, GroupSlug, Variant};
+use group::{GroupKey, GroupName, GroupSlug, Setting, Variant};
 mod document;
 mod matching;
 mod ranges;
@@ -77,8 +77,8 @@ struct Kind {
     #[serde(rename = "minimumReleaseAgeBehaviour")]
     _minimum_release_age_behaviour: Option<String>,
     enabled: Option<bool>,
-    group_name: Option<GroupName>,
-    group_slug: Option<GroupSlug>,
+    group_name: Setting<GroupName>,
+    group_slug: Setting<GroupSlug>,
 }
 
 #[derive(Default, Deserialize)]
@@ -86,6 +86,7 @@ struct Kind {
 struct Rule {
     #[serde(rename = "description")]
     _description: Vec<String>,
+    ignore_deps: Option<Vec<String>>,
     match_categories: Option<Patterns>,
     match_source_urls: Option<Patterns>,
     match_dep_names: Patterns,
@@ -100,8 +101,8 @@ struct Rule {
     range_strategy: Option<RangeStrategy>,
     enabled: Option<bool>,
     minimum_group_size: Option<usize>,
-    group_name: Option<GroupName>,
-    group_slug: Option<GroupSlug>,
+    group_name: Setting<GroupName>,
+    group_slug: Setting<GroupSlug>,
     separate_major_minor: Option<bool>,
     separate_multiple_major: Option<bool>,
     separate_multiple_minor: Option<bool>,
@@ -189,12 +190,12 @@ impl Config {
                 .minimum_release_age_buffer
                 .or(self.minimum_release_age_buffer)
                 .unwrap_or_default(),
-            group: options.group_name.as_ref().or(self.group_name.as_ref()),
-            slug: options.group_slug.as_ref().or_else(|| {
+            group: options.group_name.resolve(self.group_name.as_ref()),
+            slug: options.group_slug.resolve(
                 self.group_slug
                     .as_ref()
-                    .filter(|_| options.group_name.is_none())
-            }),
+                    .filter(|_| matches!(options.group_name, Setting::Inherit)),
+            ),
             minimum: self.minimum_group_size.unwrap_or(1),
             major: self.separate_major_minor.unwrap_or(true),
             multi_major: self.separate_multiple_major.unwrap_or(false),
@@ -214,16 +215,27 @@ impl Config {
                     .as_ref()
                     .is_none_or(|set| set.matches(kind))
             {
+                // ignoreDeps accumulates across matching pre-lookup rules.
+                // A later enabled:true cannot remove an exact ignored name.
+                if rule
+                    .ignore_deps
+                    .as_ref()
+                    .is_some_and(|names| names.contains(&dep.name))
+                {
+                    p.enabled = false;
+                    break;
+                }
                 p.enabled = rule.enabled.unwrap_or(p.enabled);
                 p.range_strategy = rule.range_strategy.or(p.range_strategy);
                 p.schedule = rule.schedule.as_ref().or(p.schedule);
                 p.age = rule.minimum_release_age.unwrap_or(p.age);
                 p.buffer = rule.minimum_release_age_buffer.unwrap_or(p.buffer);
                 p.ignore_unstable = rule.ignore_unstable.unwrap_or(p.ignore_unstable);
-                if rule.group_name.is_some() || rule.group_slug.is_some() {
-                    p.slug = rule.group_slug.as_ref();
+                if matches!(rule.group_name, Setting::Explicit(_)) {
+                    p.slug = None;
                 }
-                p.group = rule.group_name.as_ref().or(p.group);
+                p.slug = rule.group_slug.resolve(p.slug);
+                p.group = rule.group_name.resolve(p.group);
                 p.minimum = rule.minimum_group_size.unwrap_or(p.minimum);
                 p.major = rule.separate_major_minor.unwrap_or(p.major);
                 p.multi_major = rule.separate_multiple_major.unwrap_or(p.multi_major);

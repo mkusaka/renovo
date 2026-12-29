@@ -96,3 +96,12 @@ reference and resolves every Cargo.lock dependency to one such reference.
 Ambiguous, missing and duplicate edges stop packaging. The graph includes
 development and target-specific dependencies in the lockfile. It cannot
 identify which code the linker retained in a particular binary.
+
+### Dependency metadata review
+
+Run `python3 -B scripts/dependency_review.py` at the workspace root.
+For an intentional upgrade, compare the output of the same command with
+`--print` against the [snapshot](../fixtures/dependency-licenses.json).
+Review new registry identities, crate checksums and declared license changes
+before replacing the snapshot. This check excludes local metadata paths and
+does not establish license compliance or the trustworthiness of a dependency.

@@ -218,3 +218,36 @@ fn live_public_picocolors_metadata_separate_worker() {
     let versions: Vec<String> = serde_json::from_slice(&output.stdout).unwrap();
     assert!(versions.iter().any(|version| version == "1.1.1"));
 }
+
+#[cfg(unix)]
+#[test]
+#[ignore = "public npm read with trusted process supervision"]
+fn live_public_picocolors_metadata_supervised_pair() {
+    use std::{
+        io::Write,
+        process::{Command, Stdio},
+    };
+    let scope = json!({"repository":"example/sample","workspace":".","manager":"npm",
+                       "datasource":"npm","package":"picocolors"});
+    let grant = json!({"job":scope,"grant":{"scope":scope,"mode":"public","ttl_seconds":30,
+                       "endpoint":"https://registry.npmjs.org/picocolors"}});
+    let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
+        .env_clear()
+        .arg("lookup-paired")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(&serde_json::to_vec(&grant).unwrap())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success() && out.stderr.is_empty());
+    let versions: Vec<String> = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(versions.iter().any(|version| version == "1.1.1"));
+    assert!(versions.windows(2).all(|pair| pair[0] < pair[1]));
+}

@@ -146,3 +146,19 @@ passed 108 provider exchanges. The paired debug grouping run matched all
 The supervisor can now record launches and count surviving jobs. A record
 means that launch was authorized. Only independent lock validation and
 publication checks can establish the result of an interrupted batch.
+
+## Paired reference and release review
+
+The [native preview checks](https://github.com/mkusaka/renovo/actions/runs/52505542013)
+passed on ARM64 and x86-64. Signing was skipped on this push.
+[CI](https://github.com/mkusaka/renovo/actions/runs/52505541938) also
+passed the packaged binary and runtime probes. The next local aggregate
+passed 371 Nextest tests with 14 separate environment checks. A fresh
+pinned capture matched all eight recommended preset groups and nine updates.
+The opt-in grouping projection keeps 55 explicit grouping rules. It omits
+two message rules and does not implement the entire recommended config.
+
+Local Kani checked six release orders for three held permits with 781
+checks and no failures, including 16 unreachable checks. The proof starts
+from two valid reservations. The threaded checks separately exercise
+cancellation during release. Review real deployments independently.

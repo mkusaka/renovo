@@ -18,6 +18,8 @@ on:
       - 'examples/group_benchmark.rs'
       - 'fixtures/presets/**'
       - 'fuzz/fuzz_targets/**'
+      - 'verification/**'
+      - 'src/budget.rs'
       - 'fuzz/seeds/**'
   schedule:
     - cron: '23 4 * * 2'
@@ -94,6 +96,7 @@ jobs:
           persist-credentials: false
       - run: bash verification/kani.sh single_permit_restoration
       - run: bash verification/kani.sh held_pair_restoration
+      - run: bash verification/kani.sh held_triple_restoration
   coverage:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

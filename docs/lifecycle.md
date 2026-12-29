@@ -194,6 +194,27 @@ pages and observations separately. If target evidence is unavailable,
 do not invent it from the expected revision. A replay cannot establish
 that the observations were simultaneous or remain current.
 
+### Existing request transitions
+
+The [CLI transition tests](../tests/scm_projection.rs) exercise each of the
+ten synthetic snapshots through two independent commands. The test
+supervisor retains the trusted publication ledger, ownership and base
+approval. It first runs `scm`, checks the request number, group and observed
+head, then builds a separate `lifecycle` input. The commands do not
+authenticate each other. A successful `scm` response cannot grant approval.
+
+| Change to the fixture | Expected result |
+| --- | --- |
+| Desired version changes | SCM proposes an update. Lifecycle requests approval until the supervisor supplies the exact group and base. |
+| Recorded head differs from the observed head | Hold manual changes even with approval. Retain the observed head as a precondition. |
+| Ledger branch or Gerrit Change-Id differs | Hold foreign work even with approval. |
+| Owned group leaves a complete plan | Propose closing the existing request with its recorded identity and observed head. |
+| Group disappears during an incomplete scan | Hold the request and leave the dashboard untouched. |
+| Duplicate remote request or desired group | Reject the entire input with no decision output. |
+
+The cases verify decisions only. They do not exercise writes, prove live
+ownership, establish review status or authorize a merge.
+
 ### Additional consistency checks
 
 The local Git platform has no PR endpoint. Use local branch commands for

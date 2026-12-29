@@ -200,3 +200,36 @@ children on cancellation, enforce a supervisor deadline and never
 reuse either endpoint. The supervisor must authenticate both the grant
 and process identity. A socket pair cannot supply filesystem, network,
 kernel or account isolation on its own.
+
+Run `cargo nextest run --locked --test channel_cli` on Unix to exercise the
+[offline process tests](../tests/channel_cli.rs). They launch the real CLI
+with empty environments and synthetic bearer values. Swapping valid npm
+and Bundler jobs across grants is rejected, as are individual repository,
+workspace and package mismatches. A test relay holds back the last request
+byte to observe expiry or cancellation before a registry read. The broker
+returns no payload and both processes fail with fixed diagnostics. A
+separate pair of readers checks that closing one private channel leaves
+the other able to receive its own synthetic response.
+
+These checks assume the controller binds the correct process to each
+socket. A worker holding another job's descriptor could use that capability.
+The relay tests stop before HTTPS. See the loopback TLS tests above for
+requests already in flight. Closing a channel cannot revoke a credential
+with an upstream registry.
+
+### Supervised lookup
+
+A trusted launcher can call `renovo lookup-paired` with a private pipe carrying
+one bounded lookup envelope. The supervisor uses its installed executable,
+a fresh broker process, a fresh reader process and anonymous Unix sockets.
+The reader sees the request capability for one package. Only the supervisor
+and broker see the original credential. The reader returns compact JSON so
+whitespace expansion cannot exceed the broker's response budget. Any child
+failure discards the result. The 30-second supervision budget starts after
+stdin is read. The launcher must bound its own input producer and close all
+unrelated descriptors on exec.
+
+This command runs trusted Renovo code. Separate processes under one OS identity
+do not enforce worker filesystem or network policy. Keep package managers in
+separate offline containers and apply independent network policy to the broker.
+Stopping either child cannot recall an upstream request already sent.

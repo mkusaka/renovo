@@ -170,6 +170,30 @@ fn run() -> Result<(), String> {
         return output(&renovo::github::draft(io::stdin().lock())?);
     }
     #[cfg(unix)]
+    if command == Some("lookup-paired") && args.len() == 1 {
+        let mut input = zeroize::Zeroizing::new(vec![0_u8; 64 * 1024 + 1]);
+        let mut size = 0;
+        while size < input.len() {
+            let n = io::stdin()
+                .read(&mut input[size..])
+                .map_err(|_| "invalid metadata input")?;
+            if n == 0 {
+                break;
+            }
+            size += n;
+        }
+        if size == 0 || size == input.len() {
+            return Err("invalid metadata input".into());
+        }
+        let versions = isolation::paired::run(
+            &input[..size],
+            std::time::Duration::from_secs(30),
+            &renovo::sandbox::Cancellation::default(),
+        )
+        .map_err(|_| "paired metadata lookup failed")?;
+        return output(&versions);
+    }
+    #[cfg(unix)]
     if command == Some("lookup-channel") && args.len() == 1 {
         use std::os::fd::AsFd;
         let fd = io::stdout()
@@ -193,11 +217,14 @@ fn run() -> Result<(), String> {
             return Err("invalid worker channel".into());
         }
         let worker = isolation::channel::Worker::from_fd(socket.into());
-        return output(
-            &worker
-                .releases(std::time::Duration::from_secs(30))
-                .map_err(|_| "metadata worker failed")?,
-        );
+        // Keep the response within the broker's compact JSON byte budget.
+        use std::io::Write;
+        let versions = worker
+            .releases(std::time::Duration::from_secs(30))
+            .map_err(|_| "metadata worker failed")?;
+        let mut sink = io::BufWriter::new(io::stdout().lock());
+        serde_json::to_writer(&mut sink, &versions).map_err(|_| "output failed")?;
+        return sink.flush().map_err(|_| "output failed".into());
     }
     if command == Some("lookup") && args.len() == 1 {
         return output(
@@ -262,7 +289,7 @@ fn run() -> Result<(), String> {
             )
     ) {
         return Err(
-            "usage: renovo (plan | plan-public | extract | provider | artifacts | artifact-stats | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | plan-public | extract | provider | artifacts | artifact-stats | tracked-artifacts DIRECTORY | sandbox-status DIRECTORY | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | lookup-paired | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }
