@@ -234,6 +234,30 @@ do not enforce worker filesystem or network policy. Keep package managers in
 separate offline containers and apply independent network policy to the broker.
 Stopping either child cannot recall an upstream request already sent.
 
+The paired broker reads an internal grant frame on its private stdin
+socket. One NUL byte and a big-endian 32-bit length precede 1–65,536
+JSON bytes. The supervisor keeps its end open after sending the frame.
+The broker rejects trailing data, EOF and read errors while admitting or
+transferring a request. Standalone EOF-delimited JSON grants continue
+to work without this lifetime signal. The public-only broker rejects
+bearers in both modes.
+
+While reading HTTP metadata, the broker polls the grant socket, its
+deadline and the curl child through nonblocking I/O. Idle polls sleep for
+five milliseconds. Cancellation or loss of the supervisor closes the
+socket. The broker then kills and reaps its own curl child. The supervisor
+allows up to one second for cooperative broker exit before forcing a stop.
+Scheduling, process creation and kernel reaping have no hard latency bound.
+Killing or wedging the broker itself can still leave curl running until
+its transfer timeout. Deployments requiring stronger guarantees need a
+separately enforced process lifetime boundary.
+
+On Linux, run `cargo test --locked --test paired -- --ignored` with system
+curl and loopback networking. The test holds a synthetic TLS handshake,
+revokes the private grant in one run and terminates a disposable supervisor
+in another. Both require a prompt disconnect before curl's own five-second
+connection timeout. It neither sends a credential nor alters TLS trust.
+
 On Unix the `plan-public` CLI validates every permit before spawning the
 first pair. Each approved file and dependency gets its own reader and a
 public-only broker. The broker rejects authenticated envelopes and applies

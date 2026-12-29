@@ -50,6 +50,7 @@ fn dependencies() -> Vec<Dependency> {
         "[[io.buildpacks.group]]\nid='example/pack'\nversion='1.2.3'\n",
     );
     read("Project.toml", "[compat]\njulia='1.2.3'\n");
+    read("go.mod", "go 1.24\ntoolchain go1.25.1\n");
     for tool in ["node", "python", "ruby", "bun", "terraform", "rust", "go"] {
         read(".tool-versions", &format!("{tool} 1.2.3\n"));
         read(".prototools", &format!("{tool} = '1.2.3'\n"));

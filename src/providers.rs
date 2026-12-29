@@ -46,12 +46,64 @@ static JSON_TOKEN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#""(?:[^"\\]|\\.)*"|[{}\[\]:,]|[^\s"{}\[\]:,]+"#).expect("JSON token pattern")
 });
 
+const NPM_SECTIONS: &[&str] = &[
+    "dependencies",
+    "devDependencies",
+    "optionalDependencies",
+    "peerDependencies",
+];
+
+/// Retain section identity only when a rule requests it. Resolve aliases and
+/// literal ranges with the same token stream used by extraction and edits.
+pub(crate) fn npm_dep_types(
+    file: &str,
+    content: &str,
+) -> Result<std::collections::BTreeMap<(String, String), String>, String> {
+    let mut types = std::collections::BTreeMap::new();
+    if file.rsplit('/').next() != Some("package.json") {
+        return Ok(types);
+    }
+    scan_json(
+        file,
+        content,
+        ("npm", "npm"),
+        NPM_SECTIONS,
+        |item, section| {
+            let dep = item.dep;
+            if dep.manager == "npm"
+                && types
+                    .insert((dep.name, dep.current), section.to_owned())
+                    .is_some()
+            {
+                return Err("ambiguous npm dependency type".into());
+            }
+            Ok(())
+        },
+    )?;
+    Ok(types)
+}
+
 fn json_sections(
     file: &str,
     content: &str,
     provider: (&str, &str),
     allowed: &[&str],
 ) -> Result<Vec<Hit>, String> {
+    let mut hits = Vec::new();
+    scan_json(file, content, provider, allowed, |item, _| {
+        hits.push(item);
+        Ok(())
+    })?;
+    Ok(hits)
+}
+
+fn scan_json(
+    file: &str,
+    content: &str,
+    provider: (&str, &str),
+    allowed: &[&str],
+    mut emit: impl FnMut(Hit, &str) -> Result<(), String>,
+) -> Result<(), String> {
     // Validate first, then retain exact token offsets to avoid reformatting the manifest.
     let parsed: serde_json::Value = serde_json::from_str(content)
         .map_err(|err| format!("invalid manifest JSON at line {}", err.line()))?;
@@ -59,12 +111,11 @@ fn json_sections(
         return Err("expected a JSON object".into());
     }
     drop(parsed);
-    let mut hits = Vec::new();
     let mut sections = BTreeSet::new();
     let mut packages = BTreeSet::new();
     let mut tokens = JSON_TOKEN.find_iter(content).peekable();
     let mut depth = 0_usize;
-    let mut dependencies = false;
+    let mut section = None;
     let mut bun_catalog = false;
     while let Some(token) = tokens.next() {
         match token.as_str() {
@@ -77,7 +128,11 @@ fn json_sections(
                 let value = tokens.peek().ok_or("missing value")?;
                 if depth == 1 {
                     bun_catalog = provider.0 == "npm" && key == "catalog" && value.as_str() == "{";
-                    dependencies = bun_catalog || allowed.contains(&key.as_str());
+                    section = if bun_catalog {
+                        Some("catalog")
+                    } else {
+                        allowed.iter().copied().find(|s| *s == key)
+                    };
                     if key == "packageManager" && provider.0 == "npm" {
                         if !sections.insert(key) {
                             return Err("duplicate packageManager".into());
@@ -97,23 +152,20 @@ fn json_sections(
                             } else {
                                 name
                             };
-                            hits.push(hit(
-                                file,
-                                content,
-                                provider,
-                                package,
-                                end - version.len()..end,
-                            ));
+                            emit(
+                                hit(file, content, provider, package, end - version.len()..end),
+                                "packageManager",
+                            )?;
                         }
                         continue;
                     }
-                    if dependencies {
+                    if section.is_some() {
                         if !sections.insert(key) || value.as_str() != "{" {
                             return Err("duplicate or invalid dependency section".into());
                         }
                         packages.clear();
                     }
-                } else if dependencies {
+                } else if let Some(section) = section {
                     let provider = if bun_catalog {
                         ("bun", "npm")
                     } else {
@@ -132,13 +184,16 @@ fn json_sections(
                             && text::PACKAGE_NAME.is_match(name)
                             && Version::parse(strip_prefix(version)).is_ok()
                         {
-                            hits.push(hit(
-                                file,
-                                content,
-                                ("deno", source),
-                                name,
-                                span.end - version.len()..span.end,
-                            ));
+                            emit(
+                                hit(
+                                    file,
+                                    content,
+                                    ("deno", source),
+                                    name,
+                                    span.end - version.len()..span.end,
+                                ),
+                                section,
+                            )?;
                         }
                         continue;
                     }
@@ -148,26 +203,29 @@ fn json_sections(
                         && text::PACKAGE_NAME.is_match(name)
                         && Version::parse(strip_prefix(version)).is_ok()
                     {
-                        hits.push(hit(
-                            file,
-                            content,
-                            provider,
-                            name,
-                            span.end - version.len()..span.end,
-                        ));
+                        emit(
+                            hit(
+                                file,
+                                content,
+                                provider,
+                                name,
+                                span.end - version.len()..span.end,
+                            ),
+                            section,
+                        )?;
                         continue;
                     }
                     if Version::parse(strip_prefix(raw)).is_ok()
                         && (provider.0 != "composer" || key.contains('/'))
                     {
-                        hits.push(hit(file, content, provider, &key, span));
+                        emit(hit(file, content, provider, &key, span), section)?;
                     }
                 }
             }
             _ => {}
         }
     }
-    Ok(hits)
+    Ok(())
 }
 
 static GEM: LazyLock<Regex> = LazyLock::new(|| {
@@ -691,19 +749,7 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         Some(_) if workflow(file) => return actions(file, content, |_, _, _, _| {}),
         Some("mise.toml" | ".mise.toml") => return runtime::tools(file, content, "mise"),
         Some("pnpm-workspace.yaml" | "pnpm-workspace.yml") => return Ok(text::pnpm(file, content)),
-        Some("package.json") => {
-            return json_sections(
-                file,
-                content,
-                ("npm", "npm"),
-                &[
-                    "dependencies",
-                    "devDependencies",
-                    "optionalDependencies",
-                    "peerDependencies",
-                ],
-            );
-        }
+        Some("package.json") => return json_sections(file, content, ("npm", "npm"), NPM_SECTIONS),
         Some("composer.json") => {
             return json_sections(
                 file,
@@ -836,6 +882,9 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         let version = caps.get(2).ok_or("missing version")?;
         let recognized = if provider.1 == "docker" {
             image_pin(version.as_str())
+        } else if provider.0 == "bundler" && version.as_str().starts_with("~>") {
+            let value = strip_prefix(version.as_str());
+            numeric_pin(value).is_some() || Version::parse(value).is_ok()
         } else {
             Version::parse(strip_prefix(version.as_str())).is_ok()
         };
@@ -904,6 +953,14 @@ pub fn edit(content: &str, update: &Update) -> Result<String, String> {
     {
         return Err("unsupported nonnumeric version".into());
     }
+    if dep.manager == "gomod"
+        && dep.datasource == "golang-version"
+        && (parsed.major != 1
+            || numeric_pin(next).is_none()
+            || parsed <= Version::parse(current).map_err(|_| "invalid Go toolchain")?)
+    {
+        return Err("expected a newer numeric Go toolchain".into());
+    }
     if matches!(dep.manager.as_str(), "gomod" | "ocb")
         && parsed.major >= 2
         && Version::parse(current)
@@ -962,6 +1019,43 @@ mod tests {
         assert_eq!(edit(src, &update)?, src.replace("v4.0.0", "v4.2.0"));
         Ok(())
     }
+    #[test]
+    fn npm_sections_follow_native_alias_and_version_identity() -> Result<(), String> {
+        let body = r#"{
+          "dependencies":{"app":"npm:@org/lib@^1.2.3","workspace":"workspace:*"},
+          "devDependencies":{"@org/lib":"2.1.0"},
+          "peerDependencies":{"@org/peer":"~1.2.0"},
+          "optionalDependencies":{"opt":"0.2.1"},
+          "packageManager":"yarn@4.1.0",
+          "catalog":{"opt":"0.2.1"},
+          "ignored":{"dependencies":{"nested":"1.2.3"}}
+        }"#;
+        let file = "web/package.json";
+        let types = npm_dep_types(file, body)?;
+        assert_eq!(types.len(), 5);
+        for (name, pin, kind) in [
+            ("@org/lib", "^1.2.3", "dependencies"),
+            ("@org/lib", "2.1.0", "devDependencies"),
+            ("@org/peer", "~1.2.0", "peerDependencies"),
+            ("opt", "0.2.1", "optionalDependencies"),
+            ("@yarnpkg/cli-dist", "4.1.0", "packageManager"),
+        ] {
+            assert_eq!(
+                types.get(&(name.into(), pin.into())).map(String::as_str),
+                Some(kind)
+            );
+        }
+        for dep in extract(file, body)?
+            .into_iter()
+            .filter(|dep| dep.manager == "npm")
+        {
+            assert!(types.contains_key(&(dep.name, dep.current)));
+        }
+        assert!(npm_dep_types(file, &body.replace("2.1.0", "^1.2.3")).is_err());
+        assert!(npm_dep_types("composer.json", "not npm")?.is_empty());
+        Ok(())
+    }
+
     #[test]
     fn npm_preserves_format_and_ignores_nested_sections() -> Result<(), String> {
         let src = r#"{ "description":"é", "other":{"dependencies":{"a":"1.2.3"}}, "devDependencies":{"@org/a":"^1.2.3", "b":"workspace:*"}} "#;

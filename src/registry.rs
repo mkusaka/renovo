@@ -1,4 +1,5 @@
 //! Parse a single supplied registry response. Pagination and transport belong to callers.
+mod helm;
 mod identity;
 mod metadata;
 mod packages;
@@ -43,6 +44,12 @@ fn parse(
         names.insert(name.to_owned());
         Ok(())
     };
+    if datasource == "helm" && body.iter().find(|b| !b.is_ascii_whitespace()) != Some(&b'{') {
+        return helm::index(
+            body,
+            expected.ok_or("Helm index requires an approved chart")?,
+        );
+    }
     if matches!(datasource, "deb" | "apk" | "rpm") {
         packages::index(datasource, body, expected, add)?;
         return Ok(names.into_iter().collect());
@@ -418,8 +425,7 @@ fn parse(
             }
         }
         "helm" => {
-            // Artifact Hub package details. Generic index.yaml documents can contain
-            // multiple charts and cannot be resolved without the requested identity.
+            // Single-package Artifact Hub details. YAML indexes are handled above.
             for item in list("available_versions")? {
                 add(item
                     .get("version")

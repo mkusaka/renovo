@@ -102,3 +102,14 @@ fn source_rules_compose_with_filters_and_absent_metadata() -> Result<(), String>
     assert_eq!(groups[2].updates[0].dep.name, "other");
     Ok(())
 }
+
+#[test]
+fn pinned_repository_presets_preserve_aliases_and_boundaries() -> Result<(), String> {
+    let input: Input =
+        serde_json::from_str(include_str!("../fixtures/oracle/monorepos.snapshot.json")).unwrap();
+    assert_eq!(input.sources.len(), 72);
+    compare(
+        input,
+        include_str!("../fixtures/oracle/monorepos.reference.json"),
+    )
+}

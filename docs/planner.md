@@ -23,7 +23,7 @@ the npm datasource and appends package name patterns in order.
 | Option | Inheritance |
 | --- | --- |
 | `ignoreDeps`, `packageRules`, `customManagers`, `description` | Append in order, including duplicates. An empty child list keeps the inherited entries. |
-| `matchCategories`, `matchDatasources`, `matchDepNames`, `matchManagers`, `matchPackageNames`, `matchSourceUrls`, `matchUpdateTypes` | Append selectors. A single string is normalized to a list first. |
+| `matchCategories`, `matchDatasources`, `matchDepNames`, `matchDepTypes`, `matchManagers`, `matchPackageNames`, `matchSourceUrls`, `matchUpdateTypes` | Append selectors. A single string is normalized to a list first. |
 | `matchFileNames`, `enabledManagers`, `ignorePaths`, `includePaths`, `schedule` | Replace. Empty path filter lists clear inherited path filters. |
 | `major`, `minor`, `patch` | Merge `enabled`, `groupSlug`, `groupName` and the supported release age fields individually. |
 | `matchCurrentVersion`, `matchCurrentValue` | Declare each once in a rule and its inheritance chain. Conflicting inherited strings are rejected. |
@@ -63,6 +63,32 @@ case instead of selecting one of the constraints.
   in each line. Missing lookups block every affected line. Root `major`, `minor`, and `patch` accept `enabled`,
   `groupSlug`, `groupName` and release-age settings, merged field by field. A rule can override defaults for the matching update type.
 - Go major updates to v2 or later require an import path migration and are skipped.
+
+## npm dependency sections
+
+`matchDepTypes` selects `dependencies`, `devDependencies`,
+`optionalDependencies`, `peerDependencies` or `packageManager` in an npm
+`package.json`. Scope these rules to the npm manager in mixed projects.
+
+```json
+{
+  "packageRules": [
+    {"matchManagers":["npm"], "matchDepTypes":["devDependencies"], "groupName":"development"},
+    {"matchManagers":["npm"], "matchDepTypes":["peerDependencies"], "enabled":false}
+  ]
+}
+```
+
+The planner derives the section from the original manifest using the native
+npm extractor. It indexes a manifest once when a type rule matches the
+dependency's other file and package selectors. An unsupported manager,
+missing manifest, unmatched dependency or ambiguous name and current value
+fails the plan. This includes identical pins in multiple sections of one
+manifest. Independent manifests may classify the same pin differently.
+Library callers supply the original file map to `plan_with_files`. The
+existing `plan_with_sources` API has no manifest context and rejects a rule
+that needs a dependency type. Tests use glob, exclusion and regular expression
+decisions captured from the pinned Renovate `applyPackageRules`.
 
 ## Limits
 
@@ -197,8 +223,10 @@ publication dates from repository configuration. An example context is:
 ```
 
 The `published` keys match the release map and the raw release label exactly.
-`minimumReleaseAge` and `minimumReleaseAgeBuffer` accept nonnegative integers
-and units from seconds through weeks. The effective threshold is their sum
+`minimumReleaseAge` and `minimumReleaseAgeBuffer` accept a nonnegative integer
+and a unit from seconds through weeks. Compact forms such as `7days`, `7d`,
+`24hr`, `2h`, `30mins`, `5m`, `120s` and `1w` work alongside spaced forms.
+Fractional values and combined units are rejected. The effective threshold is their sum
 when the age is positive. A buffer alone never activates the gate.
 The threshold is inclusive. Eligible releases without timestamps withhold the
 affected group and produce a warning. Younger releases are filtered before
@@ -225,7 +253,8 @@ Tests use thresholds captured from the pinned `resolveUpdateTypeConfig` and
 `calculateMinimumReleaseAgeMs` helpers for major, minor and patch updates.
 They check the exact cutoff and the preceding second for each positive age.
 
-`schedule` accepts one five-field UTC cron string or an array (OR).
+`schedule` accepts one UTC schedule string or an array (OR). A schedule
+can use five-field cron or one of the text forms below.
 The minute must be `*`. Use lists, inclusive ranges, and steps on ranges or
 wildcards. Day-of-month and day-of-week are both required if constrained.
 Sunday is 0 or 7. Month and weekday fields also accept three-letter names
@@ -236,6 +265,37 @@ and `* 1 * FEB MON#1` both select the first Monday in February during the
 01:00 UTC hour. `* 1 * * FRI#L` selects the last Friday of each month.
 The calendar tests use matching dates from the pinned Renovate
 `cronMatches` function across February 2024.
+
+The text parser accepts these lowercase forms with single spaces.
+
+- `monthly` and `every month` mean before 05:00 UTC on the first day.
+  The separate `schedule:monthly` preset ends at 04:00 UTC.
+- `every weekday`, `every weekend`, `on monday`, `on mondays`,
+  `every monday` and `on the first day of the month` select whole days.
+  All seven full weekday names work.
+- `after 9am and before 5pm every weekday` includes 09:00 and excludes
+  17:00. Either bound may be omitted. Hours use 1 through 12 and `am` or
+  `pm`, with optional `:00`. A time window may omit its day selector.
+- `after 10pm and before 5am on friday` selects Friday 00:00–04:59 and
+  Friday 22:00–23:59. Both parts use the same day selector. To include
+  Saturday morning instead, use two explicit schedules.
+
+Calendar tests replay the first and last second of each hour of January
+1–7, 2024 against observations from the pinned Renovate `migrateConfig`
+and `isScheduledNow` functions. Unsupported expressions invalidate the
+configuration even when another item in the array matches.
+
+For a reproducible offline comparison, run
+`python3 -B scripts/schedule_oracle.py --binary target/release/renovo`.
+The [UTC reference](../fixtures/schedules/utc.reference.json) records
+one bit per instant for each schedule, with `1` indicating that Renovate
+would allow the update. The harness checks 24 expressions at 24 instants
+using one synthetic npm dependency per expression and a single planner
+call per instant. It checks 576 decisions, including overnight windows,
+weekday boundaries, leap day and named cron ordinals. Unexpected warnings,
+duplicate updates and mismatched releases fail the comparison. To refresh
+the evidence, use `--capture` with a prepared pinned Renovate source tree
+and compare its output with the checked-in JSON before replaying it.
 
 An empty list or a sole `at any time` value removes the schedule constraint.
 Only `UTC` and `Etc/UTC` are accepted. Other natural-language schedules
@@ -510,14 +570,29 @@ Source identity applies to the entire package lookup. Do not combine
 different registries or version-dependent source identities under one key.
 
 Use `group:reactMonorepo` at the top level or `extends: ["monorepo:react"]`
-within a package rule. The supported repository IDs are `angular`,
-`angular-cli`, `angular-eslint`, `aws-sdk-go`, `aws-sdk-go-v2`,
-`aws-sdk-js-v3`, `aws-sdk-rust`, `babel`, `eslint`, `gatsby`, `jest`, `nextjs`,
-`playwright`, `react`, `react-router`, `serde`, `storybook`, `tailwindcss`,
-`tokio-tracing`, `typescript-eslint`, `vite-plus`, `vitest`, `vue`,
-`vue-cli` and `vueuse`. The nine organization presets are `hapijs`,
+within a package rule. The supported repository IDs are `angular`, `angular-cli`, `angular-eslint`,
+`arrow-rs`, `astro`, `aws-cdk`, `aws-sdk-go`, `aws-sdk-go-v2`,
+`aws-sdk-js-v3`, `aws-sdk-rust`, `axum`, `babel`, `eslint`, `gatsby`,
+`jest`, `nextjs`, `nuxtjs`, `opentelemetry-rust`,
+`opentelemetry-rust-contrib`, `playwright`, `prisma`, `react`,
+`react-router`, `rust-analyzer`, `rust-futures`, `rust-wasm-bindgen`,
+`sentry-rust`, `serde`, `storybook`, `tailwindcss`, `tanstack-form`,
+`tanstack-query`, `tanstack-router`, `tanstack-table`, `tanstack-virtual`,
+`tokio-prost`, `tokio-tracing`, `turbo`, `typescript-eslint`, `vite-plus`,
+`vitest`, `vue`, `vue-cli`, `vue-language-tools` and `vueuse`.
+The nine organization presets are `hapijs`,
 `lodash`, `ngrx`, `nx`, `octokit`, `php-enqueue`, `semantic-release`,
 `swc` and `twig`.
+
+The [monorepo capture](../fixtures/oracle/monorepos.reference.json)
+compares 20 explicit presets at 24 repository URLs. The synthetic manifest
+includes two packages per URL and one near miss ending in `-extra`. Pinned
+Renovate groups the 48 matches into 20 branches and keeps the 24 near misses
+in the fallback group. To refresh, run
+`python3 -B scripts/groups_oracle.py PREPARED_ROOT --monorepos`. Replay the
+retained reference with `scripts/compare.py` or the planner source tests.
+This check covers individual presets only. The entire `group:monorepos`
+bundle remains unsupported.
 
 
 ### Additional ecosystem groups

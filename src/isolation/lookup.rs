@@ -140,6 +140,7 @@ allow_pairs! {
     ("gleam", "hex"),
     ("go-version", "golang-version"),
     ("gomod", "go"),
+    ("gomod", "golang-version"),
     ("gradle", "maven"),
     ("gradle-wrapper", "gradle-version"),
     ("haskell-cabal", "hackage"),
@@ -238,6 +239,78 @@ pub fn check(input: impl Read) -> Result<(), Denied> {
 /// is a single page keyed by datasource and package for the offline planner.
 pub fn run(input: impl Read) -> Result<BTreeMap<String, Vec<String>>, Denied> {
     execute(input, |transport, url, bearer| transport.fetch(url, bearer))
+}
+
+/// Serve either a standalone EOF-terminated JSON grant or an internal
+/// length-prefixed grant. Only an unnamed full-duplex socket may carry
+/// the latter. A framed grant keeps stdin open as a supervisor lease.
+#[cfg(unix)]
+pub fn serve_cli_channel(
+    input: impl Read + std::os::fd::AsFd,
+    peer: std::os::unix::net::UnixStream,
+    public: bool,
+) -> Result<(), Denied> {
+    use std::os::unix::net::UnixStream;
+    let standalone = |source: &mut dyn Read, socket| {
+        if public {
+            serve_public_channel(source, socket)
+        } else {
+            serve_channel(source, socket)
+        }
+    };
+    let mut owner = UnixStream::from(
+        input
+            .as_fd()
+            .try_clone_to_owned()
+            .map_err(|_| Denied::Transport)?,
+    );
+    if !owner.local_addr().is_ok_and(|a| a.is_unnamed())
+        || !owner.peer_addr().is_ok_and(|a| a.is_unnamed())
+    {
+        let mut input = input;
+        return standalone(&mut input, peer);
+    }
+    // Use the socket directly. Buffered stdin could prefetch extra bytes
+    // and conceal trailing data from the liveness check.
+    let mut marker = [0; 1];
+    owner
+        .read_exact(&mut marker)
+        .map_err(|_| Denied::OutsideJob)?;
+    if marker[0] != 0 {
+        return standalone(&mut marker.as_slice().chain(owner), peer);
+    }
+    let mut length = [0; 4];
+    owner
+        .read_exact(&mut length)
+        .map_err(|_| Denied::OutsideJob)?;
+    let length = u32::from_be_bytes(length) as usize;
+    if !(1..=LIMIT).contains(&length) {
+        return Err(Denied::OutsideJob);
+    }
+    let mut bytes = Zeroizing::new(vec![0u8; length]);
+    owner
+        .read_exact(&mut bytes)
+        .map_err(|_| Denied::OutsideJob)?;
+    owner.set_nonblocking(true).map_err(|_| Denied::Transport)?;
+    serve_with(&bytes[..], peer, |transport, url, bearer| {
+        if public && bearer.is_some() {
+            return Err(Denied::InvalidCredential);
+        }
+        let body =
+            super::paired::download(transport.command(url)?, bearer, &owner, transport.expires)?;
+        let versions = if public && transport.datasource == "npm" {
+            npm_plan_response(&transport.package, &body)?
+        } else {
+            super::parse_metadata(
+                &transport.datasource,
+                &transport.package,
+                &body,
+                bearer.unwrap_or_default(),
+            )?
+        };
+        super::paired::connected(&owner, transport.expires)?;
+        Ok(versions)
+    })
 }
 
 /// The supervisor attaches a dedicated unnamed Unix socket to this

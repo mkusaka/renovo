@@ -1,0 +1,298 @@
+{
+  "files": {
+    "package.json": "{\"dependencies\":{\"probe-arrow-rs-1\":\"1.0.0\",\"probe-arrow-rs-1-extra\":\"1.0.0\",\"probe-astro-1\":\"1.0.0\",\"probe-astro-1-extra\":\"1.0.0\",\"probe-aws-cdk-1\":\"1.0.0\",\"probe-aws-cdk-1-extra\":\"1.0.0\",\"probe-axum-1\":\"1.0.0\",\"probe-axum-1-extra\":\"1.0.0\",\"probe-nuxtjs-1\":\"1.0.0\",\"probe-nuxtjs-1-extra\":\"1.0.0\",\"probe-nuxtjs-2\":\"1.0.0\",\"probe-nuxtjs-2-extra\":\"1.0.0\",\"probe-opentelemetry-rust-1\":\"1.0.0\",\"probe-opentelemetry-rust-1-extra\":\"1.0.0\",\"probe-opentelemetry-rust-contrib-1\":\"1.0.0\",\"probe-opentelemetry-rust-contrib-1-extra\":\"1.0.0\",\"probe-prisma-1\":\"1.0.0\",\"probe-prisma-1-extra\":\"1.0.0\",\"probe-prisma-2\":\"1.0.0\",\"probe-prisma-2-extra\":\"1.0.0\",\"probe-prisma-3\":\"1.0.0\",\"probe-prisma-3-extra\":\"1.0.0\",\"probe-rust-analyzer-1\":\"1.0.0\",\"probe-rust-analyzer-1-extra\":\"1.0.0\",\"probe-rust-futures-1\":\"1.0.0\",\"probe-rust-futures-1-extra\":\"1.0.0\",\"probe-rust-wasm-bindgen-1\":\"1.0.0\",\"probe-rust-wasm-bindgen-1-extra\":\"1.0.0\",\"probe-sentry-rust-1\":\"1.0.0\",\"probe-sentry-rust-1-extra\":\"1.0.0\",\"probe-tanstack-form-1\":\"1.0.0\",\"probe-tanstack-form-1-extra\":\"1.0.0\",\"probe-tanstack-query-1\":\"1.0.0\",\"probe-tanstack-query-1-extra\":\"1.0.0\",\"probe-tanstack-router-1\":\"1.0.0\",\"probe-tanstack-router-1-extra\":\"1.0.0\",\"probe-tanstack-table-1\":\"1.0.0\",\"probe-tanstack-table-1-extra\":\"1.0.0\",\"probe-tanstack-virtual-1\":\"1.0.0\",\"probe-tanstack-virtual-1-extra\":\"1.0.0\",\"probe-tokio-prost-1\":\"1.0.0\",\"probe-tokio-prost-1-extra\":\"1.0.0\",\"probe-turbo-1\":\"1.0.0\",\"probe-turbo-1-extra\":\"1.0.0\",\"probe-turbo-2\":\"1.0.0\",\"probe-turbo-2-extra\":\"1.0.0\",\"probe-vue-language-tools-1\":\"1.0.0\",\"probe-vue-language-tools-1-extra\":\"1.0.0\",\"probe-arrow-rs-1-pair\":\"1.0.0\",\"probe-astro-1-pair\":\"1.0.0\",\"probe-aws-cdk-1-pair\":\"1.0.0\",\"probe-axum-1-pair\":\"1.0.0\",\"probe-nuxtjs-1-pair\":\"1.0.0\",\"probe-nuxtjs-2-pair\":\"1.0.0\",\"probe-opentelemetry-rust-1-pair\":\"1.0.0\",\"probe-opentelemetry-rust-contrib-1-pair\":\"1.0.0\",\"probe-prisma-1-pair\":\"1.0.0\",\"probe-prisma-2-pair\":\"1.0.0\",\"probe-prisma-3-pair\":\"1.0.0\",\"probe-rust-analyzer-1-pair\":\"1.0.0\",\"probe-rust-futures-1-pair\":\"1.0.0\",\"probe-rust-wasm-bindgen-1-pair\":\"1.0.0\",\"probe-sentry-rust-1-pair\":\"1.0.0\",\"probe-tanstack-form-1-pair\":\"1.0.0\",\"probe-tanstack-query-1-pair\":\"1.0.0\",\"probe-tanstack-router-1-pair\":\"1.0.0\",\"probe-tanstack-table-1-pair\":\"1.0.0\",\"probe-tanstack-virtual-1-pair\":\"1.0.0\",\"probe-tokio-prost-1-pair\":\"1.0.0\",\"probe-turbo-1-pair\":\"1.0.0\",\"probe-turbo-2-pair\":\"1.0.0\",\"probe-vue-language-tools-1-pair\":\"1.0.0\"}}"
+  },
+  "config": "{\"extends\":[\"group:all\",\"group:arrow-rsMonorepo\",\"group:astroMonorepo\",\"group:aws-cdkMonorepo\",\"group:axumMonorepo\",\"group:nuxtjsMonorepo\",\"group:opentelemetry-rustMonorepo\",\"group:opentelemetry-rust-contribMonorepo\",\"group:prismaMonorepo\",\"group:rust-analyzerMonorepo\",\"group:rust-futuresMonorepo\",\"group:rust-wasm-bindgenMonorepo\",\"group:sentry-rustMonorepo\",\"group:tanstack-formMonorepo\",\"group:tanstack-queryMonorepo\",\"group:tanstack-routerMonorepo\",\"group:tanstack-tableMonorepo\",\"group:tanstack-virtualMonorepo\",\"group:tokio-prostMonorepo\",\"group:turboMonorepo\",\"group:vue-language-toolsMonorepo\"]}",
+  "releases": {
+    "npm:probe-arrow-rs-1": [
+      "1.1.0"
+    ],
+    "npm:probe-arrow-rs-1-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-astro-1": [
+      "1.1.0"
+    ],
+    "npm:probe-astro-1-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-aws-cdk-1": [
+      "1.1.0"
+    ],
+    "npm:probe-aws-cdk-1-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-axum-1": [
+      "1.1.0"
+    ],
+    "npm:probe-axum-1-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-nuxtjs-1": [
+      "1.1.0"
+    ],
+    "npm:probe-nuxtjs-1-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-nuxtjs-2": [
+      "1.1.0"
+    ],
+    "npm:probe-nuxtjs-2-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-opentelemetry-rust-1": [
+      "1.1.0"
+    ],
+    "npm:probe-opentelemetry-rust-1-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-opentelemetry-rust-contrib-1": [
+      "1.1.0"
+    ],
+    "npm:probe-opentelemetry-rust-contrib-1-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-prisma-1": [
+      "1.1.0"
+    ],
+    "npm:probe-prisma-1-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-prisma-2": [
+      "1.1.0"
+    ],
+    "npm:probe-prisma-2-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-prisma-3": [
+      "1.1.0"
+    ],
+    "npm:probe-prisma-3-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-rust-analyzer-1": [
+      "1.1.0"
+    ],
+    "npm:probe-rust-analyzer-1-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-rust-futures-1": [
+      "1.1.0"
+    ],
+    "npm:probe-rust-futures-1-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-rust-wasm-bindgen-1": [
+      "1.1.0"
+    ],
+    "npm:probe-rust-wasm-bindgen-1-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-sentry-rust-1": [
+      "1.1.0"
+    ],
+    "npm:probe-sentry-rust-1-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-tanstack-form-1": [
+      "1.1.0"
+    ],
+    "npm:probe-tanstack-form-1-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-tanstack-query-1": [
+      "1.1.0"
+    ],
+    "npm:probe-tanstack-query-1-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-tanstack-router-1": [
+      "1.1.0"
+    ],
+    "npm:probe-tanstack-router-1-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-tanstack-table-1": [
+      "1.1.0"
+    ],
+    "npm:probe-tanstack-table-1-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-tanstack-virtual-1": [
+      "1.1.0"
+    ],
+    "npm:probe-tanstack-virtual-1-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-tokio-prost-1": [
+      "1.1.0"
+    ],
+    "npm:probe-tokio-prost-1-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-turbo-1": [
+      "1.1.0"
+    ],
+    "npm:probe-turbo-1-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-turbo-2": [
+      "1.1.0"
+    ],
+    "npm:probe-turbo-2-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-vue-language-tools-1": [
+      "1.1.0"
+    ],
+    "npm:probe-vue-language-tools-1-extra": [
+      "1.1.0"
+    ],
+    "npm:probe-arrow-rs-1-pair": [
+      "1.1.0"
+    ],
+    "npm:probe-astro-1-pair": [
+      "1.1.0"
+    ],
+    "npm:probe-aws-cdk-1-pair": [
+      "1.1.0"
+    ],
+    "npm:probe-axum-1-pair": [
+      "1.1.0"
+    ],
+    "npm:probe-nuxtjs-1-pair": [
+      "1.1.0"
+    ],
+    "npm:probe-nuxtjs-2-pair": [
+      "1.1.0"
+    ],
+    "npm:probe-opentelemetry-rust-1-pair": [
+      "1.1.0"
+    ],
+    "npm:probe-opentelemetry-rust-contrib-1-pair": [
+      "1.1.0"
+    ],
+    "npm:probe-prisma-1-pair": [
+      "1.1.0"
+    ],
+    "npm:probe-prisma-2-pair": [
+      "1.1.0"
+    ],
+    "npm:probe-prisma-3-pair": [
+      "1.1.0"
+    ],
+    "npm:probe-rust-analyzer-1-pair": [
+      "1.1.0"
+    ],
+    "npm:probe-rust-futures-1-pair": [
+      "1.1.0"
+    ],
+    "npm:probe-rust-wasm-bindgen-1-pair": [
+      "1.1.0"
+    ],
+    "npm:probe-sentry-rust-1-pair": [
+      "1.1.0"
+    ],
+    "npm:probe-tanstack-form-1-pair": [
+      "1.1.0"
+    ],
+    "npm:probe-tanstack-query-1-pair": [
+      "1.1.0"
+    ],
+    "npm:probe-tanstack-router-1-pair": [
+      "1.1.0"
+    ],
+    "npm:probe-tanstack-table-1-pair": [
+      "1.1.0"
+    ],
+    "npm:probe-tanstack-virtual-1-pair": [
+      "1.1.0"
+    ],
+    "npm:probe-tokio-prost-1-pair": [
+      "1.1.0"
+    ],
+    "npm:probe-turbo-1-pair": [
+      "1.1.0"
+    ],
+    "npm:probe-turbo-2-pair": [
+      "1.1.0"
+    ],
+    "npm:probe-vue-language-tools-1-pair": [
+      "1.1.0"
+    ]
+  },
+  "sources": {
+    "npm:probe-arrow-rs-1": "https://github.com/apache/arrow-rs",
+    "npm:probe-arrow-rs-1-extra": "https://github.com/apache/arrow-rs-extra",
+    "npm:probe-astro-1": "https://github.com/withastro/astro",
+    "npm:probe-astro-1-extra": "https://github.com/withastro/astro-extra",
+    "npm:probe-aws-cdk-1": "https://github.com/aws/aws-cdk",
+    "npm:probe-aws-cdk-1-extra": "https://github.com/aws/aws-cdk-extra",
+    "npm:probe-axum-1": "https://github.com/tokio-rs/axum",
+    "npm:probe-axum-1-extra": "https://github.com/tokio-rs/axum-extra",
+    "npm:probe-nuxtjs-1": "https://github.com/nuxt/nuxt.js",
+    "npm:probe-nuxtjs-1-extra": "https://github.com/nuxt/nuxt.js-extra",
+    "npm:probe-nuxtjs-2": "https://github.com/nuxt/nuxt",
+    "npm:probe-nuxtjs-2-extra": "https://github.com/nuxt/nuxt-extra",
+    "npm:probe-opentelemetry-rust-1": "https://github.com/open-telemetry/opentelemetry-rust",
+    "npm:probe-opentelemetry-rust-1-extra": "https://github.com/open-telemetry/opentelemetry-rust-extra",
+    "npm:probe-opentelemetry-rust-contrib-1": "https://github.com/open-telemetry/opentelemetry-rust-contrib",
+    "npm:probe-opentelemetry-rust-contrib-1-extra": "https://github.com/open-telemetry/opentelemetry-rust-contrib-extra",
+    "npm:probe-prisma-1": "https://github.com/prisma/orm",
+    "npm:probe-prisma-1-extra": "https://github.com/prisma/orm-extra",
+    "npm:probe-prisma-2": "https://github.com/prisma/prisma",
+    "npm:probe-prisma-2-extra": "https://github.com/prisma/prisma-extra",
+    "npm:probe-prisma-3": "https://github.com/prisma/prisma-cli",
+    "npm:probe-prisma-3-extra": "https://github.com/prisma/prisma-cli-extra",
+    "npm:probe-rust-analyzer-1": "https://github.com/rust-lang/rust-analyzer",
+    "npm:probe-rust-analyzer-1-extra": "https://github.com/rust-lang/rust-analyzer-extra",
+    "npm:probe-rust-futures-1": "https://github.com/rust-lang/futures-rs",
+    "npm:probe-rust-futures-1-extra": "https://github.com/rust-lang/futures-rs-extra",
+    "npm:probe-rust-wasm-bindgen-1": "https://github.com/wasm-bindgen/wasm-bindgen",
+    "npm:probe-rust-wasm-bindgen-1-extra": "https://github.com/wasm-bindgen/wasm-bindgen-extra",
+    "npm:probe-sentry-rust-1": "https://github.com/getsentry/sentry-rust",
+    "npm:probe-sentry-rust-1-extra": "https://github.com/getsentry/sentry-rust-extra",
+    "npm:probe-tanstack-form-1": "https://github.com/TanStack/form",
+    "npm:probe-tanstack-form-1-extra": "https://github.com/TanStack/form-extra",
+    "npm:probe-tanstack-query-1": "https://github.com/TanStack/query",
+    "npm:probe-tanstack-query-1-extra": "https://github.com/TanStack/query-extra",
+    "npm:probe-tanstack-router-1": "https://github.com/TanStack/router",
+    "npm:probe-tanstack-router-1-extra": "https://github.com/TanStack/router-extra",
+    "npm:probe-tanstack-table-1": "https://github.com/TanStack/table",
+    "npm:probe-tanstack-table-1-extra": "https://github.com/TanStack/table-extra",
+    "npm:probe-tanstack-virtual-1": "https://github.com/TanStack/virtual",
+    "npm:probe-tanstack-virtual-1-extra": "https://github.com/TanStack/virtual-extra",
+    "npm:probe-tokio-prost-1": "https://github.com/tokio-rs/prost",
+    "npm:probe-tokio-prost-1-extra": "https://github.com/tokio-rs/prost-extra",
+    "npm:probe-turbo-1": "https://github.com/vercel/turbo",
+    "npm:probe-turbo-1-extra": "https://github.com/vercel/turbo-extra",
+    "npm:probe-turbo-2": "https://github.com/vercel/turborepo",
+    "npm:probe-turbo-2-extra": "https://github.com/vercel/turborepo-extra",
+    "npm:probe-vue-language-tools-1": "https://github.com/vuejs/language-tools",
+    "npm:probe-vue-language-tools-1-extra": "https://github.com/vuejs/language-tools-extra",
+    "npm:probe-arrow-rs-1-pair": "https://github.com/apache/arrow-rs",
+    "npm:probe-astro-1-pair": "https://github.com/withastro/astro",
+    "npm:probe-aws-cdk-1-pair": "https://github.com/aws/aws-cdk",
+    "npm:probe-axum-1-pair": "https://github.com/tokio-rs/axum",
+    "npm:probe-nuxtjs-1-pair": "https://github.com/nuxt/nuxt.js",
+    "npm:probe-nuxtjs-2-pair": "https://github.com/nuxt/nuxt",
+    "npm:probe-opentelemetry-rust-1-pair": "https://github.com/open-telemetry/opentelemetry-rust",
+    "npm:probe-opentelemetry-rust-contrib-1-pair": "https://github.com/open-telemetry/opentelemetry-rust-contrib",
+    "npm:probe-prisma-1-pair": "https://github.com/prisma/orm",
+    "npm:probe-prisma-2-pair": "https://github.com/prisma/prisma",
+    "npm:probe-prisma-3-pair": "https://github.com/prisma/prisma-cli",
+    "npm:probe-rust-analyzer-1-pair": "https://github.com/rust-lang/rust-analyzer",
+    "npm:probe-rust-futures-1-pair": "https://github.com/rust-lang/futures-rs",
+    "npm:probe-rust-wasm-bindgen-1-pair": "https://github.com/wasm-bindgen/wasm-bindgen",
+    "npm:probe-sentry-rust-1-pair": "https://github.com/getsentry/sentry-rust",
+    "npm:probe-tanstack-form-1-pair": "https://github.com/TanStack/form",
+    "npm:probe-tanstack-query-1-pair": "https://github.com/TanStack/query",
+    "npm:probe-tanstack-router-1-pair": "https://github.com/TanStack/router",
+    "npm:probe-tanstack-table-1-pair": "https://github.com/TanStack/table",
+    "npm:probe-tanstack-virtual-1-pair": "https://github.com/TanStack/virtual",
+    "npm:probe-tokio-prost-1-pair": "https://github.com/tokio-rs/prost",
+    "npm:probe-turbo-1-pair": "https://github.com/vercel/turbo",
+    "npm:probe-turbo-2-pair": "https://github.com/vercel/turborepo",
+    "npm:probe-vue-language-tools-1-pair": "https://github.com/vuejs/language-tools"
+  }
+}

@@ -54,6 +54,8 @@ Commands such as `plan` and `lookup` read one input from stdin. Commands such as
 - `migrate-check PATH BASE_SHA` reports whether migration can proceed. `migrate-branch PATH BASE_SHA` creates a local branch for a checked configuration change.
 - `sandbox-check IMAGE_ID` probes two disposable offline containers with the operator-approved BusyBox image.
 - `releases DATASOURCE` parses a single registry response. Merge all pages before planning.
+- `releases-for DATASOURCE PACKAGE` checks a package-specific registry response, including a chart selected from a Helm index.
+- [Compare provider versions](docs/protocol.md#offline-provider-comparison) or [replay public snapshots](docs/public-replay.md) offline.
 - `lookup` performs a single scoped metadata read. Only the trusted supervisor may assemble this private input. Never use a checked-in grant.
 - `lookup-paired` supervises a separate broker and metadata reader on Unix. Supply a single private lookup request on stdin. Only the release list is returned.
 - `lookup-channel` and `read-channel` separate the registry broker from its worker using a [one-use Unix socket pair](docs/security.md#separate-broker-and-worker-processes-on-unix).

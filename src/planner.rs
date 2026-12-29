@@ -90,6 +90,7 @@ struct Rule {
     match_categories: Option<Patterns>,
     match_source_urls: Option<Patterns>,
     match_dep_names: Patterns,
+    match_dep_types: Option<Patterns>,
     match_current_version: Option<Constraint>,
     match_current_value: Option<Current>,
     match_managers: Patterns,
@@ -136,6 +137,12 @@ struct Policy<'a> {
 }
 
 impl Rule {
+    fn accepts_type(&self, dep_type: Option<&str>) -> bool {
+        self.match_dep_types
+            .as_ref()
+            .is_none_or(|set| dep_type.is_some_and(|name| set.matches(name)))
+    }
+
     fn targets(&self, dep: &Dependency, source: Option<&str>) -> bool {
         self.match_managers.matches(&dep.manager)
             && self
@@ -159,11 +166,19 @@ impl Rule {
 }
 
 impl Config {
-    fn versioning(&self, dep: &Dependency, source: Option<&str>) -> Versioning {
+    fn versioning(
+        &self,
+        dep: &Dependency,
+        source: Option<&str>,
+        dep_type: Option<&str>,
+    ) -> Versioning {
         self.package_rules
             .iter()
             .rev()
-            .find_map(|r| r.versioning.filter(|_| r.targets(dep, source)))
+            .find_map(|r| {
+                r.versioning
+                    .filter(|_| r.accepts_type(dep_type) && r.targets(dep, source))
+            })
             .unwrap_or(self.versioning)
     }
     fn policy(
@@ -172,6 +187,7 @@ impl Config {
         kind: &str,
         current: Option<&Version>,
         source: Option<&str>,
+        dep_type: Option<&str>,
     ) -> Policy<'_> {
         let options = match kind {
             "major" => &self.major,
@@ -205,7 +221,8 @@ impl Config {
             range_strategy: self.range_strategy,
         };
         for rule in &self.package_rules {
-            if rule.targets(dep, source)
+            if rule.accepts_type(dep_type)
+                && rule.targets(dep, source)
                 && rule
                     .match_current_version
                     .as_ref()
@@ -298,7 +315,11 @@ impl Policy<'_> {
 }
 
 fn split_version(s: &str) -> (&str, &str) {
-    for prefix in ["~> ", "~>", "^", "~", "=", "v"] {
+    if let Some(rest) = s.strip_prefix("~>") {
+        let raw = rest.trim_start_matches([' ', '\t']);
+        return (&s[..s.len() - raw.len()], raw);
+    }
+    for prefix in ["^", "~", "=", "v"] {
         if let Some(rest) = s.strip_prefix(prefix) {
             return (prefix, rest);
         }
@@ -416,7 +437,28 @@ pub fn plan_with_sources(
     time: Option<&TimeContext>,
     sources: Option<&BTreeMap<String, Option<String>>>,
 ) -> Result<(Vec<Group>, Vec<String>), String> {
+    plan_with_files(layers, presets, deps, releases, time, sources, None)
+}
+
+/// Plan against the exact in-memory manifests that produced the dependencies.
+/// Dependency types are derived only for applicable rules. The planner never
+/// opens the named files or accepts a caller-supplied section label.
+pub fn plan_with_files(
+    layers: &[&str],
+    presets: &BTreeMap<String, String>,
+    deps: &[Dependency],
+    releases: &BTreeMap<String, Vec<String>>,
+    time: Option<&TimeContext>,
+    sources: Option<&BTreeMap<String, Option<String>>>,
+    files: Option<&BTreeMap<String, String>>,
+) -> Result<(Vec<Group>, Vec<String>), String> {
     let cfg = config::read(layers, presets)?;
+    let typed_rules: Vec<_> = cfg
+        .package_rules
+        .iter()
+        .filter(|r| r.match_dep_types.is_some())
+        .collect();
+    let mut sections = BTreeMap::new();
     let source_rules = cfg
         .package_rules
         .iter()
@@ -482,8 +524,33 @@ pub fn plan_with_sources(
         } else {
             None
         };
+        let dep_type = if typed_rules.iter().any(|rule| rule.targets(dep, source)) {
+            if dep.manager != "npm"
+                || dep.datasource != "npm"
+                || dep.file.rsplit('/').next() != Some("package.json")
+            {
+                return Err("dependency type unavailable for this manager".into());
+            }
+            let manifest = files
+                .and_then(|all| all.get(&dep.file))
+                .ok_or("dependency type requires the original manifest")?;
+            let index = match sections.entry(dep.file.as_str()) {
+                std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    entry.insert(crate::providers::npm_dep_types(&dep.file, manifest)?)
+                }
+            };
+            Some(
+                index
+                    .get(&(dep.name.clone(), dep.current.clone()))
+                    .ok_or("dependency type not found in manifest")?
+                    .as_str(),
+            )
+        } else {
+            None
+        };
         let (prefix, raw) = split_version(&dep.current);
-        let mode = cfg.versioning(dep, source);
+        let mode = cfg.versioning(dep, source, dep_type);
         let docker = dep.datasource == "docker" || matches!(mode, Versioning::Docker);
         // Hosted actions runners use provider-defined calendar labels, including
         // the leading zero in Ubuntu release months. Never pad a registry tag.
@@ -493,7 +560,12 @@ pub fn plan_with_sources(
             && prefix.is_empty()
             && matches!(mode, Versioning::Semver)
             && raw.matches('.').count() < 2;
-        let (current, flavor) = if cargo_requirement {
+        let ruby_short = dep.manager == "bundler"
+            && dep.datasource == "rubygems"
+            && prefix.starts_with("~>")
+            && matches!(mode, Versioning::Semver)
+            && raw.matches('.').count() < 2;
+        let (current, flavor) = if cargo_requirement || ruby_short {
             (numeric_pin(raw), "")
         } else if runner {
             (
@@ -513,8 +585,15 @@ pub fn plan_with_sources(
         } else {
             (mode.current(raw), "")
         };
-        let mut policies =
-            KINDS.map(|kind| cfg.policy(dep, kind, current.as_ref().map(|(v, _)| v), source));
+        let mut policies = KINDS.map(|kind| {
+            cfg.policy(
+                dep,
+                kind,
+                current.as_ref().map(|(v, _)| v),
+                source,
+                dep_type,
+            )
+        });
         for policy in &mut policies {
             if policy.enabled
                 && let Some(schedule) = policy.schedule
@@ -539,6 +618,7 @@ pub fn plan_with_sources(
         // The effective strategy is therefore identical across all kinds.
         let projection = policies[0]
             .range_strategy
+            .or_else(|| ruby_short.then_some(RangeStrategy::Replace))
             .map(|strategy| Projection::resolve(strategy, dep, mode, prefix, raw))
             .transpose()?;
         let versions = releases.get_key_value(&lookup);
@@ -581,7 +661,9 @@ pub fn plan_with_sources(
                 .as_slice();
         }
         for raw in full.iter().chain(reduced.iter().flatten().copied()) {
-            let candidate = if cargo_requirement {
+            let candidate = if ruby_short {
+                numeric_pin(raw).map(|(v, _)| v)
+            } else if cargo_requirement {
                 Version::parse(raw).ok().filter(|v| {
                     // A bare Cargo requirement is a caret range. Compatible
                     // releases can change a lock, but never this manifest.

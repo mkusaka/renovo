@@ -1,4 +1,4 @@
-//! Pure release-age and UTC cron filters. The planner never reads the host clock.
+//! Pure release-age and UTC schedule filters. The planner never reads the host clock.
 use serde::{Deserialize, Deserializer, de::Error};
 use std::collections::BTreeMap;
 
@@ -22,17 +22,16 @@ pub(super) fn age_override<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Age
 
 impl<'de> Deserialize<'de> for Age {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let s = String::deserialize(d)?;
-        let parts: Vec<_> = s.split_whitespace().collect();
-        let [count, unit] = parts.as_slice() else {
-            return Err(D::Error::custom("expected a duration"));
-        };
-        let scale = match *unit {
-            "second" | "seconds" => 1,
-            "minute" | "minutes" => 60,
-            "hour" | "hours" => 3600,
-            "day" | "days" => 86400,
-            "week" | "weeks" => 604800,
+        let text = String::deserialize(d)?;
+        let duration = text.trim();
+        let unit = duration.trim_start_matches(|c: char| c.is_ascii_digit());
+        let count = &duration[..duration.len() - unit.len()];
+        let scale = match unit.trim_start() {
+            "s" | "second" | "seconds" => 1,
+            "m" | "mins" | "minute" | "minutes" => 60,
+            "h" | "hr" | "hour" | "hours" => 3600,
+            "d" | "day" | "days" => 86400,
+            "w" | "week" | "weeks" => 604800,
             _ => return Err(D::Error::custom("invalid duration unit")),
         };
         count
@@ -167,9 +166,82 @@ struct Window {
     weekday: u32,
 }
 
+fn short_hour(word: &str) -> Option<u32> {
+    let (text, offset) = if let Some(hour) = word.strip_suffix("pm") {
+        (hour, 12)
+    } else {
+        (word.strip_suffix("am")?, 0)
+    };
+    let digits = text.strip_suffix(":00").unwrap_or(text);
+    if digits.starts_with('0') || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let hour: u32 = digits.parse().ok()?;
+    (1..=12).contains(&hour).then_some(offset + hour % 12)
+}
+
 impl Window {
+    /// Compile a bounded subset of Renovate's migrated Later expressions into
+    /// the same masks as cron. Nothing is parsed on the per-release path.
+    fn text(words: &[&str]) -> Option<Self> {
+        let (start, end, days) = match words {
+            ["monthly"] | ["every", "month"] => (0, 5, words),
+            ["after", a, "and", "before", b, rest @ ..]
+            | ["before", b, "and", "after", a, rest @ ..] => (short_hour(a)?, short_hour(b)?, rest),
+            ["before", b, rest @ ..] => (0, short_hour(b)?, rest),
+            ["after", a, rest @ ..] => (short_hour(a)?, 24, rest),
+            [] => return None,
+            _ => (0, 24, words),
+        };
+        let mut window = Self {
+            occurrence: Occurrence::Any,
+            day: u32::MAX,
+            month: u32::MAX,
+            weekday: u32::MAX,
+            // ScheduleMigration splits a crossing window into two windows
+            // with identical day selectors, not a shift to the following day.
+            hour: if start > end {
+                (u32::MAX << start) | ((1 << end) - 1)
+            } else {
+                (u32::MAX << start) & ((1 << end) - 1)
+            },
+        };
+        match days {
+            [] => {}
+            ["every", "day"] if days.len() < words.len() => {}
+            ["every", "weekday"] | ["on", "every", "weekday"] => window.weekday = 0b011_1110,
+            ["every", "weekend"] => window.weekday = 0b100_0001,
+            ["monthly"] | ["every", "month"] if days.len() == words.len() => window.day = 1 << 1,
+            ["on", "the", "first", "day", "of", "the", "month"] => window.day = 1 << 1,
+            ["on" | "every", day] => {
+                let names = [
+                    "sunday",
+                    "monday",
+                    "tuesday",
+                    "wednesday",
+                    "thursday",
+                    "friday",
+                    "saturday",
+                ];
+                let name = if days[0] == "on" {
+                    day.strip_suffix('s').unwrap_or(day)
+                } else {
+                    *day
+                };
+                window.weekday = 1 << names.iter().position(|&n| n == name)?;
+            }
+            _ => return None,
+        }
+        Some(window)
+    }
+
     fn compile(text: &str) -> Option<Self> {
-        let parts: Vec<_> = text.split_whitespace().collect();
+        if !text.trim_start().starts_with('*') {
+            // Twelve words is the longest supported form. Keep an extra word
+            // so a valid prefix followed by garbage cannot be accepted.
+            return Self::text(&text.split(' ').take(13).collect::<Vec<_>>());
+        }
+        let parts: Vec<_> = text.split_whitespace().take(6).collect();
         let ["*", hour, day, month, weekday] = parts.as_slice() else {
             return None;
         };
@@ -246,7 +318,7 @@ impl<'de> Deserialize<'de> for Schedule {
         for text in windows {
             compiled.push(
                 Window::compile(&text)
-                    .ok_or_else(|| D::Error::custom("unsupported cron expression"))?,
+                    .ok_or_else(|| D::Error::custom("unsupported schedule expression"))?,
             );
         }
         Ok(Self(compiled))
@@ -256,6 +328,61 @@ impl<'de> Deserialize<'de> for Schedule {
 #[cfg(test)]
 mod tests {
     use super::{Clock, Schedule, Window};
+
+    #[test]
+    fn pinned_text_windows_match_the_first_week_of_2024() {
+        // Renovate migrateConfig then isScheduledNow with Luxon Settings.now
+        // fixed to the first and last second of each UTC hour, Monday-Sunday.
+        let week = 1_704_067_200;
+        for (text, weekdays, hours) in [
+            ("monthly", 2, 0x1f),
+            ("every month", 2, 0x1f),
+            ("on the first day of the month", 2, 0xffffff),
+            ("before 4am on mondays", 2, 0xf),
+            ("before 4am every friday", 32, 0xf),
+            ("before 5am every weekend", 65, 0x1f),
+            ("after 10pm on every weekday", 62, 0xc00000),
+            ("after 9am and before 5pm every weekday", 62, 0x01fe00),
+            ("after 10pm and before 5am every weekday", 62, 0xc0001f),
+            ("before 5am and after 10pm every weekday", 62, 0xc0001f),
+            ("after 10:00pm and before 5:00am", 127, 0xc0001f),
+            ("after 11pm every day", 127, 0x800000),
+            ("after 12am", 127, 0xffffff),
+            ("before 12am", 127, 0),
+            ("before 12pm", 127, 0xfff),
+            ("after 12pm", 127, 0xfff000),
+        ] {
+            let window = Window::compile(text).expect("captured text schedule");
+            for hour in 0..168 {
+                let expected =
+                    weekdays & (1 << ((hour / 24 + 1) % 7)) != 0 && hours & (1 << (hour % 24)) != 0;
+                for second in [0, 3599] {
+                    let now = Clock::utc(week + hour * 3600 + second);
+                    assert_eq!(window.covers(now), expected, "{text} hour {hour}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn text_schedules_do_not_accept_unsupported_suffixes_or_partial_hours() {
+        for text in [
+            "",
+            "before 13pm",
+            "after 0am",
+            "before 4:30am",
+            "before +3am",
+            "after 10pm and before 5am on the first day of the month extra",
+            "on weekends",
+            "after 10pm on weekdays",
+            "before 5am or after 6pm",
+            "before 4am monthly",
+            "every day",
+            "every friday and saturday",
+        ] {
+            assert!(Window::compile(text).is_none(), "{text}");
+        }
+    }
 
     #[test]
     fn pinned_cron_matches_february_2024() {
@@ -336,6 +463,35 @@ mod age_tests {
     use super::TimeContext;
     use crate::{Dependency, planner::plan_at};
     use std::collections::BTreeMap;
+
+    #[test]
+    fn pinned_compact_release_durations() {
+        // Exact second conversions from Renovate calculateMinimumReleaseAgeMs.
+        for (duration, seconds) in [
+            ("7days", 604800),
+            ("7d", 604800),
+            ("7day", 604800),
+            ("1second", 1),
+            ("120s", 120),
+            ("2hours", 7200),
+            ("2h", 7200),
+            ("24hr", 86400),
+            ("3minutes", 180),
+            ("5m", 300),
+            ("5mins", 300),
+            ("4weeks", 2419200),
+            ("1w", 604800),
+        ] {
+            let value = serde_json::json!(duration);
+            assert_eq!(
+                serde_json::from_value::<super::Age>(value).unwrap().0,
+                seconds
+            );
+        }
+        for invalid in ["2wk", "1.5d", "1d2h", "1 hour 30 minutes", "1", "-7days"] {
+            assert!(serde_json::from_value::<super::Age>(serde_json::json!(invalid)).is_err());
+        }
+    }
 
     fn eligible(layers: &[&str], release: &str, elapsed: u64) -> Result<bool, String> {
         let dep = Dependency {

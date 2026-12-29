@@ -18,6 +18,12 @@ def require(value):
 def rehearse(binary, archive=None):
     binary = str(Path(binary).resolve(strict=True))
     require(verify_protocol(binary) == 12)
+    with tempfile.TemporaryDirectory() as empty:
+        audit = subprocess.run([binary, "check-provider", binary], env={}, cwd=empty,
+                               input=Path("fixtures/mixed.json").read_bytes(),
+                               capture_output=True, timeout=75, check=True)
+        require(json.loads(audit.stdout) == dict(schema=1, manifests=2, groups=1,
+                                                 dependencies=2, edits=2, custom_dependencies=0))
     manifest = '{"name":"probe","version":"0.1.0","dependencies":{"picocolors":"1.1.0"}}\n'
     tree = Path("fixtures/npm")
     original = (tree / "base.json").read_text()

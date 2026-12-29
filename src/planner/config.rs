@@ -172,8 +172,8 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
     for (key, value) in source {
         match key.as_str() {
             "packageRules" | "customManagers" | "description" | "ignoreDeps"
-            | "matchCategories" | "matchDatasources" | "matchDepNames" | "matchManagers"
-            | "matchPackageNames" | "matchSourceUrls" | "matchUpdateTypes" => {
+            | "matchCategories" | "matchDatasources" | "matchDepNames" | "matchDepTypes"
+            | "matchManagers" | "matchPackageNames" | "matchSourceUrls" | "matchUpdateTypes" => {
                 append(target, key, value)?
             }
             "nuget" => {

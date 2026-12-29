@@ -1,0 +1,833 @@
+{
+  "groups": [
+    {
+      "name": "arrow-rs monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-arrow-rs-1",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-arrow-rs-1-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "all dependencies",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-arrow-rs-1-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-astro-1-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-aws-cdk-1-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-axum-1-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-nuxtjs-1-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-nuxtjs-2-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-opentelemetry-rust-1-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-opentelemetry-rust-contrib-1-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-prisma-1-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-prisma-2-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-prisma-3-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-rust-analyzer-1-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-rust-futures-1-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-rust-wasm-bindgen-1-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-sentry-rust-1-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-tanstack-form-1-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-tanstack-query-1-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-tanstack-router-1-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-tanstack-table-1-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-tanstack-virtual-1-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-tokio-prost-1-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-turbo-1-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-turbo-2-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-vue-language-tools-1-extra",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "astro monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-astro-1",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-astro-1-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "aws-cdk monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-aws-cdk-1",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-aws-cdk-1-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "axum monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-axum-1",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-axum-1-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "nuxtjs monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-nuxtjs-1",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-nuxtjs-1-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-nuxtjs-2",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-nuxtjs-2-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "opentelemetry-rust monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-opentelemetry-rust-1",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-opentelemetry-rust-1-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "opentelemetry-rust-contrib monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-opentelemetry-rust-contrib-1",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-opentelemetry-rust-contrib-1-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "prisma monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-prisma-1",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-prisma-1-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-prisma-2",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-prisma-2-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-prisma-3",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-prisma-3-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "rust-analyzer monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-rust-analyzer-1",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-rust-analyzer-1-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "rust-futures monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-rust-futures-1",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-rust-futures-1-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "rust-wasm-bindgen monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-rust-wasm-bindgen-1",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-rust-wasm-bindgen-1-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "sentry-rust monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-sentry-rust-1",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-sentry-rust-1-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "tanstack-form monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-tanstack-form-1",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-tanstack-form-1-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "tanstack-query monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-tanstack-query-1",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-tanstack-query-1-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "tanstack-router monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-tanstack-router-1",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-tanstack-router-1-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "tanstack-table monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-tanstack-table-1",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-tanstack-table-1-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "tanstack-virtual monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-tanstack-virtual-1",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-tanstack-virtual-1-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "tokio-prost monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-tokio-prost-1",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-tokio-prost-1-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "turbo monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-turbo-1",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-turbo-1-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-turbo-2",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-turbo-2-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "vue-language-tools monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-vue-language-tools-1",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "probe-vue-language-tools-1-pair",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    }
+  ],
+  "warnings": [],
+  "schema": 1,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "snapshot_sha256": "b106861ec9a54f1e336624b08321cce1d05ee6b597a4ed17ea77a2981f0419fe"
+}

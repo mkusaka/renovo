@@ -1,0 +1,120 @@
+//! Source-derived npm dependency types. Rule order and matching results were
+//! captured from Renovate applyPackageRules at the pinned revision.
+use renovo::{
+    Dependency, Group,
+    planner::{plan, plan_with_files},
+    providers,
+};
+use std::collections::BTreeMap;
+
+const RULES: &str = r#"{
+  packageRules: [
+    {matchDepTypes:['*Dependencies','!peerDependencies'], groupName:'deps'},
+    {matchDepTypes:['/^dev/'], groupName:'dev'},
+    {matchDepTypes:'peerDependencies', enabled:false},
+    {matchDepTypes:['packageManager'], groupName:'tools'}
+  ]
+}"#;
+
+fn run(
+    config: &str,
+    deps: &[Dependency],
+    files: &BTreeMap<String, String>,
+) -> Result<Vec<Group>, String> {
+    let releases = deps
+        .iter()
+        .map(|dep| {
+            (
+                format!("{}:{}", dep.datasource, dep.name),
+                vec!["1.1.0".into()],
+            )
+        })
+        .collect();
+    let (groups, warnings) = plan_with_files(
+        &[config],
+        &BTreeMap::new(),
+        deps,
+        &releases,
+        None,
+        None,
+        Some(files),
+    )?;
+    assert!(warnings.is_empty());
+    Ok(groups)
+}
+
+#[test]
+fn section_selectors_match_the_pinned_npm_rules() -> Result<(), String> {
+    let body = r#"{
+      "dependencies":{"widget":"1.0.0"},
+      "devDependencies":{"test-alias":"npm:test-kit@1.0.0"},
+      "optionalDependencies":{"plugin":"1.0.0"},
+      "peerDependencies":{"peer":"1.0.0"},
+      "packageManager":"npm@1.0.0"
+    }"#;
+    let deps = providers::extract("web/package.json", body)?;
+    assert_eq!(deps.len(), 5);
+    let files = BTreeMap::from([("web/package.json".to_owned(), body.into())]);
+    let groups = run(RULES, &deps, &files)?;
+    let labels: BTreeMap<_, _> = groups
+        .iter()
+        .flat_map(|group| {
+            group
+                .updates
+                .iter()
+                .map(|update| (update.dep.name.as_str(), group.name.as_str()))
+        })
+        .collect();
+    assert_eq!(
+        labels,
+        BTreeMap::from([
+            ("widget", "deps"),
+            ("plugin", "deps"),
+            ("test-kit", "dev"),
+            ("npm", "tools")
+        ])
+    );
+    Ok(())
+}
+
+#[test]
+fn matching_requires_unambiguous_original_sections() -> Result<(), String> {
+    let path = "package.json";
+    let deps = providers::extract(path, r#"{"dependencies":{"widget":"1.0.0"}}"#)?;
+    assert!(plan(RULES, &deps, &BTreeMap::new()).is_err());
+    for body in [
+        r#"{"dependencies":{"widget":"1.0.1"}}"#,
+        r#"{"dependencies":{"widget":"1.0.0"},"devDependencies":{"widget":"1.0.0"}}"#,
+        r#"{"dependencies":{"widget":"1.0.0","widget":"1.0.0"}}"#,
+        r#"{"catalog":{"widget":"1.0.0"}}"#,
+        "{}",
+    ] {
+        let files = BTreeMap::from([(path.to_owned(), body.into())]);
+        assert!(run(RULES, &deps, &files).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn resolve_each_manifest_separately_and_skip_unrelated_rules() -> Result<(), String> {
+    let mut files = BTreeMap::new();
+    let mut deps = Vec::new();
+    for (name, section) in [("app", "dependencies"), ("build", "devDependencies")] {
+        let path = format!("{name}/package.json");
+        let body = serde_json::json!({(section):{"widget":"1.0.0"}}).to_string();
+        deps.extend(providers::extract(&path, &body)?);
+        files.insert(path, body);
+    }
+    let groups = run(RULES, &deps, &files)?;
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[0].name, "deps");
+    assert_eq!(groups[0].updates[0].dep.file, "app/package.json");
+    assert_eq!(groups[1].name, "dev");
+    assert_eq!(groups[1].updates[0].dep.file, "build/package.json");
+    let docker = providers::extract("Dockerfile", "FROM widget:1.0.0\n")?;
+    assert!(run(RULES, &docker, &files).is_err());
+    let scoped =
+        "{packageRules:[{matchManagers:['npm'],matchDepTypes:['devDependencies'],enabled:false}]}";
+    assert_eq!(run(scoped, &docker, &files)?.len(), 1);
+    Ok(())
+}

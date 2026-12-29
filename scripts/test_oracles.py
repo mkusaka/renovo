@@ -12,6 +12,30 @@ import semver_oracle
 
 
 class Captures(unittest.TestCase):
+    def test_explicit_monorepo_presets_and_near_misses(self):
+        root = groups_oracle.FIXTURE.parent
+        data = (root / "monorepos.snapshot.json").read_bytes()
+        report = compare.load((root / "monorepos.reference.json").read_bytes())
+        self.assertEqual(report["revision"], compare.REVISION)
+        self.assertEqual(report["snapshot_sha256"], hashlib.sha256(data).hexdigest())
+        sources = compare.load(data)["sources"]
+        self.assertEqual(len(sources), 72)
+        groups, warnings = compare.normalize(report, reference=True)
+        self.assertFalse(warnings)
+        self.assertEqual(groups.total(), 21)
+        remaining = set(sources)
+        for name, rows in groups:
+            for _, datasource, package, *_ in rows:
+                key = datasource + ":" + package
+                remaining.remove(key)
+                if package.endswith("-extra"):
+                    self.assertEqual(name, "all dependencies")
+                    self.assertEqual(sources[key], sources[key.removesuffix("-extra")] + "-extra")
+                else:
+                    expected = package.removeprefix("probe-").removesuffix("-pair").rsplit("-", 1)[0]
+                    self.assertEqual(name, expected + " monorepo")
+        self.assertFalse(remaining)
+
     def test_group_capture_bound_to_snapshot_and_inventory(self):
         snapshot = groups_oracle.FIXTURE
         report = compare.load((snapshot.parent / "groups.reference.json").read_bytes())

@@ -234,3 +234,21 @@ was replaced. The verifier now requires both fields to be empty.
 These are pre-release checks. No signed deployment artifact, production
 tenant shadow run or live publication and rollback was established. The
 coverage job checks nonempty output and does not enforce a percentage floor.
+
+## Public corpus and process boundaries
+
+A [read-only replay](public-replay.md) separates configuration compatibility
+from synthetic updates on real manifests. The baseline uncovered missing
+short Ruby requirements, omitted Go toolchains and incomplete test release
+sets. Two real JSON5 policies still fail closed. npm dependency-type matching
+now derives sections from the same manifest bytes used for extraction.
+
+The mixed provider protocol rehearsal compared 15 local executable selections
+including the controller and a packaged preview. Each returned two dependencies
+and two native edits in one group. This is a fixture comparison, not an upgrade
+guarantee. Candidate checks rerun it on the packaged executable.
+
+Pinned reference checks now include 576 UTC schedule decisions and 91 Helm
+releases. Linux CI also interrupts a live TLS handshake on lease revocation
+and supervisor death. These checks complement the existing rootless offline
+resolver tests. No candidate publication or signed release is implied.

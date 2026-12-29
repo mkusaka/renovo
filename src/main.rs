@@ -201,10 +201,10 @@ fn run() -> Result<(), String> {
             .try_clone_to_owned()
             .map_err(|_| "invalid gateway channel")?;
         if command == Some("public-channel") {
-            return isolation::lookup::serve_public_channel(io::stdin().lock(), fd.into())
+            return isolation::lookup::serve_cli_channel(io::stdin().lock(), fd.into(), true)
                 .map_err(|_| "public metadata gateway failed".into());
         }
-        return isolation::lookup::serve_channel(io::stdin().lock(), fd.into())
+        return isolation::lookup::serve_cli_channel(io::stdin().lock(), fd.into(), false)
             .map_err(|_| "metadata gateway failed".into());
     }
     #[cfg(unix)]
@@ -258,42 +258,45 @@ fn run() -> Result<(), String> {
             &serde_json::json!({"files":files,"revision":revision,"config":config,"releases":{}}),
         );
     }
-    if !matches!(
-        (command, args.len()),
-        (
-            Some(
-                "plan"
-                    | "plan-public"
-                    | "extract"
-                    | "migrate"
-                    | "reconcile"
-                    | "receipt"
-                    | "verify-npm"
-                    | "lifecycle"
-                    | "dashboard"
-                    | "artifacts"
-                    | "artifact-stats"
-                    | "provider"
-                    | "verify-cargo"
-                    | "verify-bundler"
-                    | "scm"
-            ),
-            1
-        ) | (Some("patch" | "releases"), 2)
-            | (
+    if !(cfg!(unix) && command == Some("check-provider") && args.len() == 2)
+        && !matches!(
+            (command, args.len()),
+            (
                 Some(
-                    "branch"
-                        | "branch-locked"
-                        | "branch-verified"
-                        | "resolve-locked"
-                        | "branch-npm"
-                        | "branch-npm-verified"
+                    "plan"
+                        | "plan-public"
+                        | "extract"
+                        | "migrate"
+                        | "reconcile"
+                        | "receipt"
+                        | "verify-npm"
+                        | "lifecycle"
+                        | "dashboard"
+                        | "artifacts"
+                        | "artifact-stats"
+                        | "provider"
+                        | "verify-cargo"
+                        | "verify-bundler"
+                        | "scm"
                 ),
-                3
-            )
-    ) {
+                1
+            ) | (Some("patch" | "releases"), 2)
+                | (Some("releases-for"), 3)
+                | (
+                    Some(
+                        "branch"
+                            | "branch-locked"
+                            | "branch-verified"
+                            | "resolve-locked"
+                            | "branch-npm"
+                            | "branch-npm-verified"
+                    ),
+                    3
+                )
+        )
+    {
         return Err(
-            "usage: renovo (plan | plan-public | extract | provider | artifacts | artifact-stats | tracked-artifacts DIRECTORY | sandbox-status DIRECTORY | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | lookup-paired | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | plan-public | extract | provider | check-provider EXECUTABLE | artifacts | artifact-stats | tracked-artifacts DIRECTORY | sandbox-status DIRECTORY | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | lookup-paired | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | releases-for DATASOURCE PACKAGE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }
@@ -306,7 +309,45 @@ fn run() -> Result<(), String> {
     if data.len() as u64 > MAX {
         return Err("snapshot exceeds 16 MiB".into());
     }
+    #[cfg(unix)]
+    if command == Some("check-provider") && args.len() == 2 {
+        use renovo::protocol::{audit, client::Client, process};
+        use std::time::{Duration, Instant};
+        let executable = std::path::Path::new(&args[1]);
+        let input: Input = serde_json::from_slice(&data).map_err(|_| "invalid snapshot")?;
+        drop(data);
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let peer = Client::connect(|request, reply| {
+            process::exchange(
+                executable,
+                deadline.saturating_duration_since(Instant::now()),
+                request,
+                reply,
+            )
+        })
+        .map_err(|_| "provider unavailable")?;
+        let report = audit::compare(
+            &peer,
+            audit::Snapshot {
+                files: &input.files,
+                config: &input.config,
+                presets: &input.presets,
+                releases: &input.releases,
+                time: input.time.as_ref(),
+                sources: input.sources.as_ref(),
+            },
+        )?;
+        return output(&report);
+    }
     match command {
+        Some("releases-for") => {
+            let source = args[1].to_str().ok_or("invalid datasource")?;
+            let package = args[2].to_str().ok_or("invalid package")?;
+            return output(
+                &renovo::registry::releases_for(source, package, &data)
+                    .map_err(|_| "invalid metadata")?,
+            );
+        }
         Some("provider") => {
             return renovo::protocol::respond(
                 &renovo::protocol::Native,
@@ -467,13 +508,14 @@ fn run() -> Result<(), String> {
         let collect = isolation::public::collect;
         input.releases = collect(&repository, permits, &deps)?;
     }
-    let (groups, mut warnings) = planner::plan_with_sources(
+    let (groups, mut warnings) = planner::plan_with_files(
         &[&input.config],
         &input.presets,
         &deps,
         &input.releases,
         input.time.as_ref(),
         input.sources.as_ref(),
+        Some(&input.files),
     )
     .map_err(|_| "invalid or unsupported config")?;
     let graph = renovo::workspace::discover_for_plan(&input.files, &groups)

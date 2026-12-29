@@ -26,6 +26,13 @@ const snapshot = JSON.parse(readFileSync(0, 'utf8'));
 let options = JSON.parse(snapshot.config);
 if (options.extends) {
   const profiles = [
+    ['group:all', ...[
+      'arrow-rs', 'astro', 'aws-cdk', 'axum',
+      'nuxtjs', 'opentelemetry-rust', 'opentelemetry-rust-contrib', 'prisma',
+      'rust-analyzer', 'rust-futures', 'rust-wasm-bindgen', 'sentry-rust',
+      'tanstack-form', 'tanstack-query', 'tanstack-router', 'tanstack-table',
+      'tanstack-virtual', 'tokio-prost', 'turbo', 'vue-language-tools'
+    ].map(id => 'group:' + id + 'Monorepo')],
     ['group:all', 'group:reactMonorepo', 'group:jestMonorepo'],
     ['group:linters', 'group:jsTest', 'group:oxlintMonorepo'],
     ['group:all', 'group:allApollographql', 'group:remark', 'group:vitePlus',
@@ -108,12 +115,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="Prepared and pinned Renovate source directory")
     cases = parser.add_mutually_exclusive_group()
+    cases.add_argument("--monorepos", action="store_true", help="Resolve explicit source repository presets")
     cases.add_argument("--ecosystems", action="store_true", help="Resolve mixed ecosystem grouping presets")
     cases.add_argument("--sources", action="store_true", help="Resolve source URL grouping presets")
     cases.add_argument("--presets", action="store_true", help="Resolve built-in grouping presets")
     cases.add_argument("--templates", action="store_true", help="Use the group template fixture")
     args = parser.parse_args()
     fixture = FIXTURE.with_name("templates.snapshot.json") if args.templates else FIXTURE
+    if args.monorepos:
+        fixture = FIXTURE.with_name("monorepos.snapshot.json")
     if args.ecosystems:
         fixture = FIXTURE.with_name("ecosystems.snapshot.json")
     if args.sources:

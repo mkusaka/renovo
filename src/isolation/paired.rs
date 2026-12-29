@@ -9,6 +9,7 @@ use std::{
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
+use zeroize::Zeroizing;
 
 const INPUT_LIMIT: usize = 64 * 1024;
 
@@ -63,8 +64,8 @@ fn check(deadline: Instant, cancel: &Cancellation) -> Result<(), Denied> {
 /// Call only from the trusted Renovo CLI, installed at an immutable path.
 /// The caller owns and clears the bounded grant buffer. Neither child gets
 /// grant data through arguments or environment variables. The caller must
-/// discard the result on cancellation. Termination reaps both direct children
-/// but cannot revoke a registry request, or a curl subprocess already started.
+/// discard the result on cancellation. Closing the private socket signals
+/// the broker to reap curl. A registry request already sent cannot be recalled.
 /// Process creation and kernel reaping are outside the polling time bound.
 pub fn run(input: &[u8], timeout: Duration, cancel: &Cancellation) -> Result<Vec<String>, Denied> {
     run_mode(input, timeout, cancel, "lookup-channel")
@@ -104,52 +105,148 @@ fn run_mode(
     supervise(input, deadline, cancel, gateway, worker)
 }
 
+// Drop the lifetime socket first. Give a responsive broker time to reap
+// its HTTP child before falling back to Process's direct kill and wait.
+struct Session {
+    broker: Process,
+    grant: UnixStream,
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        let _ = self.grant.shutdown(std::net::Shutdown::Both);
+        let until = Instant::now() + Duration::from_secs(1);
+        while Instant::now() < until && matches!(self.broker.poll(), Ok(false)) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
 fn supervise(
-    mut input: &[u8],
+    input: &[u8],
     deadline: Instant,
     cancel: &Cancellation,
     gateway: Command,
     worker: Command,
 ) -> Result<Vec<String>, Denied> {
     let (server, client) = UnixStream::pair().map_err(|_| Denied::Transport)?;
-    let (mut grant, private) = UnixStream::pair().map_err(|_| Denied::Transport)?;
+    let (grant, private) = UnixStream::pair().map_err(|_| Denied::Transport)?;
     let (output, mut result) = UnixStream::pair().map_err(|_| Denied::Transport)?;
-    grant.set_nonblocking(true).map_err(|_| Denied::Transport)?;
-    result
-        .set_nonblocking(true)
-        .map_err(|_| Denied::Transport)?;
-    // Child descriptors come from CLOEXEC socket pairs. In particular,
-    // only the broker receives the reading end of the grant stream.
-    let mut broker = Process::start(gateway, private, server)?;
+    let mut session = Session {
+        broker: Process::start(gateway, private, server)?,
+        grant,
+    };
     check(deadline, cancel)?;
     let mut reader = Process::start(worker, client, output)?;
-    let mut bytes = Vec::new();
-    let mut chunk = [0u8; 16 * 1024];
+    // NUL is never the first byte of a JSON envelope. A bounded frame lets
+    // the broker wait for EOF as a cancellation signal after the payload.
+    let mut frame = Zeroizing::new(Vec::with_capacity(5 + input.len()));
+    frame.push(0);
+    frame.extend_from_slice(&(input.len() as u32).to_be_bytes());
+    frame.extend_from_slice(input);
+    let bytes = exchange(
+        &frame,
+        &mut session.grant,
+        &mut result,
+        RESPONSE_LIMIT,
+        || check(deadline, cancel),
+        || {
+            let done = session.broker.poll()?;
+            Ok(reader.poll()? && done)
+        },
+        false,
+    )?;
+    let versions = serde_json::from_slice(&bytes).map_err(|_| Denied::InvalidResponse)?;
+    check(deadline, cancel)?;
+    Ok(versions)
+}
+
+pub(super) fn connected(mut owner: &UnixStream, deadline: Instant) -> Result<(), Denied> {
+    if Instant::now() >= deadline {
+        return Err(Denied::Expired);
+    }
+    // A live, fully consumed grant has no further bytes. Reject trailing
+    // data and partial failures as well as EOF.
+    match owner.read(&mut [0; 1]) {
+        Err(e) if e.kind() == ErrorKind::WouldBlock => Ok(()),
+        _ => Err(Denied::OutsideJob),
+    }
+}
+
+pub(super) fn download(
+    mut command: Command,
+    bearer: Option<&str>,
+    owner: &UnixStream,
+    deadline: Instant,
+) -> Result<Zeroizing<Vec<u8>>, Denied> {
+    let (mut writer, stdin) = UnixStream::pair().map_err(|_| Denied::Transport)?;
+    let (stdout, mut reader) = UnixStream::pair().map_err(|_| Denied::Transport)?;
+    let mut header = Zeroizing::new(Vec::with_capacity(32 + bearer.map_or(0, str::len)));
+    if let Some(token) = bearer {
+        header.extend_from_slice(b"Authorization: Bearer ");
+        header.extend_from_slice(token.as_bytes());
+        header.push(b'\n');
+    }
+    connected(owner, deadline)?;
+    command
+        .stdin(Stdio::from(OwnedFd::from(stdin)))
+        .stdout(Stdio::from(OwnedFd::from(stdout)));
+    let mut curl = Process(Some(command.spawn().map_err(|_| Denied::Transport)?));
+    drop(command);
+    exchange(
+        &header,
+        &mut writer,
+        &mut reader,
+        RESPONSE_LIMIT + 3,
+        || connected(owner, deadline),
+        || curl.poll(),
+        true,
+    )
+}
+
+fn exchange(
+    mut input: &[u8],
+    writer: &mut UnixStream,
+    reader: &mut UnixStream,
+    limit: usize,
+    mut active: impl FnMut() -> Result<(), Denied>,
+    mut completed: impl FnMut() -> Result<bool, Denied>,
+    mut close_after_write: bool,
+) -> Result<Zeroizing<Vec<u8>>, Denied> {
+    writer
+        .set_nonblocking(true)
+        .map_err(|_| Denied::Transport)?;
+    reader
+        .set_nonblocking(true)
+        .map_err(|_| Denied::Transport)?;
+    let mut bytes = Zeroizing::new(Vec::new());
+    let mut chunk = Zeroizing::new([0u8; 16 * 1024]);
     let mut eof = false;
     loop {
-        check(deadline, cancel)?;
+        active()?;
         let mut progress = false;
         if !input.is_empty() {
-            match grant.write(input) {
+            match writer.write(input) {
                 Ok(0) => return Err(Denied::Transport),
                 Ok(n) => {
                     input = &input[n..];
-                    if input.is_empty() {
-                        grant
-                            .shutdown(std::net::Shutdown::Write)
-                            .map_err(|_| Denied::Transport)?;
-                    }
                     progress = true;
                 }
                 Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => {}
                 Err(_) => return Err(Denied::Transport),
             }
         }
+        if input.is_empty() && close_after_write {
+            writer
+                .shutdown(std::net::Shutdown::Write)
+                .map_err(|_| Denied::Transport)?;
+            close_after_write = false;
+        }
         if !eof {
-            match result.read(&mut chunk) {
+            match reader.read(&mut chunk[..]) {
                 Ok(0) => eof = true,
                 Ok(n) => {
-                    if n > RESPONSE_LIMIT - bytes.len() {
+                    if n > limit - bytes.len() {
                         return Err(Denied::InvalidResponse);
                     }
                     bytes.extend_from_slice(&chunk[..n]);
@@ -159,15 +256,12 @@ fn supervise(
                 Err(_) => return Err(Denied::Transport),
             }
         }
-        let broker_done = broker.poll()?;
-        let reader_done = reader.poll()?;
-        if eof && broker_done && reader_done {
+        if completed()? && eof {
             if !input.is_empty() {
                 return Err(Denied::Transport);
             }
-            let versions = serde_json::from_slice(&bytes).map_err(|_| Denied::InvalidResponse)?;
-            check(deadline, cancel)?;
-            return Ok(versions);
+            active()?;
+            return Ok(bytes);
         }
         if !progress {
             std::thread::sleep(Duration::from_millis(5));
@@ -191,7 +285,8 @@ mod tests {
     const GRANT: &[u8] = b"synthetic-envelope";
     const GATEWAY: &str = r#"import os, socket, sys
 assert set(os.environ) <= {"LC_CTYPE"}
-assert len(sys.argv) == 1 and len(sys.stdin.buffer.read()) == 18
+assert len(sys.argv) == 1 and sys.stdin.buffer.read(5) == bytes([0,0,0,0,18])
+assert len(sys.stdin.buffer.read(18)) == 18
 s = socket.socket(fileno=1)
 assert s.makefile("rb").read() == b"RENOVO/1 RELEASES\n"
 s.sendall(b'["1.2.3"]')

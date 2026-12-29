@@ -269,3 +269,12 @@ cannot be combined.
 See [registry seed generation and replay](../fuzz/README.md#registry-responses).
 No private data, live endpoints, HTTP transport or executable package code
 participated in these parser runs.
+
+## Production source coverage
+
+The reference job exports LLVM coverage with Cargo and checks the Rust files
+inside `src` using `scripts/coverage_gate.py`. The gate sums counters across
+files before comparing against 70 percent of lines and functions and 60 percent
+of regions. Missing planner or CLI measurements, duplicate paths, malformed counters or an
+empty report fail the job. Only aggregate counters enter the job summary.
+This signal includes inline tests compiled into those files.

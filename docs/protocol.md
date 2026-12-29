@@ -86,3 +86,19 @@ The same test runs the [GitLab replay fixture](../fixtures/gitlab-replay.json)
 through a separate `scm` subprocess and compares its output with the
 in-process reconciler. Sending the replay object to the provider process
 must fail. Schema v1 carries no SCM operation or publication approval.
+
+## Offline provider comparison
+
+Run `renovo check-provider /absolute/path/to/trusted/renovo < fixtures/mixed.json`
+on Linux. The absolute executable must be trusted. It receives every supplied
+file, including files with zero native matches. Use a minimal snapshot without
+secrets. This process transport is not an isolation boundary.
+
+The controller compares ordered extraction with native results, plans locally
+and compares each intermediate edit byte for byte. Local custom dependencies
+are counted separately. No config, presets, release index or publication policy
+are sent separately to the peer. Invalid plans, warnings, timeouts, divergence
+and budget exhaustion fail the command without emitting a partial report.
+A comparison admits up to 256 files and 1,024 native edits. A successful
+mixed-fixture comparison covers two managers in one group. It does not imply
+registry, schema or provider compatibility outside the exercised operations.

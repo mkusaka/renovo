@@ -7,6 +7,8 @@ on:
       - '.github/workflows/reference.yml'
       - 'scripts/verify_reference.sh'
       - 'fixtures/oracle/**'
+      - "fixtures/schedules/**"
+      - "scripts/coverage_gate.py"
       - 'fixtures/public-plan.json'
       - 'tests/**'
       - 'src/**'
@@ -117,8 +119,9 @@ jobs:
           tool: cargo-llvm-cov@0.9.4
       - name: Record aggregate coverage without source paths
         run: |
+          set -euo pipefail
           cargo llvm-cov --locked --workspace --all-features --json --summary-only --output-path "$RUNNER_TEMP/coverage.json"
-          jq -e '.data[0].totals | {lines, functions, regions} | select(.lines.count > 0 and .lines.covered > 0)' "$RUNNER_TEMP/coverage.json" >> "$GITHUB_STEP_SUMMARY"
+          python3 -B scripts/coverage_gate.py "$RUNNER_TEMP/coverage.json" | tee -a "$GITHUB_STEP_SUMMARY"
   upstream:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04

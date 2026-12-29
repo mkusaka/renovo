@@ -1,0 +1,123 @@
+{
+  "eslint-plugin-with-tsc-error": {
+    "files": {
+      "package.json": "0697774c75c657374d276ae2e3dd4b8ee545683e362007e06a91bbb4f9dc3c39",
+      "renovate.json5": "9a16a24865f516ff47967a64f5f88487c2df97275cc5fc310ac7b7c92aa6776a",
+      "yarn.lock": "9bfba30f87e5f143462e93e410acfe07ede705aaeb50aef67e587a6ee63af7ad"
+    },
+    "expected": {
+      "config_accepted": false,
+      "extracted": 14,
+      "groups": 14,
+      "patched": 14,
+      "warnings": 0
+    }
+  },
+  "gtok": {
+    "files": {
+      "go.mod": "6ff47d1e1bb9937afb71ad233077c0082b559f868306fd507b87d3ac7ad2a523",
+      "go.sum": "2c72787ccc20ccd628b85a38a4f2f22f759032672637b8fb50a52b397b97d4df"
+    },
+    "expected": {
+      "config_accepted": null,
+      "extracted": 6,
+      "groups": 6,
+      "patched": 6,
+      "warnings": 0
+    }
+  },
+  "lunox": {
+    "files": {
+      "Cargo.lock": "f13ebe279a69f3bbc9c2e8bacb31124385d47d0f92a5ae17b6a5662a36b772d9",
+      "Cargo.toml": "e6bfa7101f25374909439305c6b8638a81a444e817708bdc33a9a046be36f0d7"
+    },
+    "expected": {
+      "config_accepted": null,
+      "extracted": 2,
+      "groups": 2,
+      "patched": 2,
+      "warnings": 0
+    }
+  },
+  "mcp-shell-server": {
+    "files": {
+      ".github/workflows/ci.yml": "468ca817804d1480bd54f631dd1fa60a6b908d3eac591ab0143c651f076d6e9e",
+      "package.json": "c558464d4c6de94b6fa897fab206c238499ec3f579562d45b9cc22a17de7347f",
+      "pnpm-lock.yaml": "c9ebb7c82914c0111bbfe5bd1d43b28803e00db652cc9a18cd935bd637d9ce3d"
+    },
+    "expected": {
+      "config_accepted": null,
+      "extracted": 15,
+      "groups": 15,
+      "patched": 15,
+      "warnings": 0
+    }
+  },
+  "modi": {
+    "files": {
+      "go.mod": "08c577c3773eac661850997f368b85aaaf7c88404d1b9b8b2f1c98bf05de8cf1",
+      "go.sum": "986eea03b8f5d18940be4919bc8d88d0595cee6529054627bafce8c8f6a77bec"
+    },
+    "expected": {
+      "config_accepted": null,
+      "extracted": 23,
+      "groups": 19,
+      "patched": 19,
+      "warnings": 0
+    }
+  },
+  "pi-speed-mode": {
+    "files": {
+      ".github/workflows/ci.yml": "84ca36f25785dc4fc9ee430097131ff93855a7dbf728aa0e06ec04fcda376ddf",
+      "package.json": "3864c37d38868a1e49d9ab86d046e00d4605e0324539ac5477e3e1a99d6df317",
+      "pnpm-lock.yaml": "1ee6c4816d2ff778d6e4faf4affa25b909013b6cc821f2e444400203baf7b109",
+      "renovate.json5": "a88d1e8e8b83750afa5a7bf69fb8b5cb819a47f466256966a27b085584627144"
+    },
+    "expected": {
+      "config_accepted": false,
+      "extracted": 6,
+      "groups": 6,
+      "patched": 6,
+      "warnings": 0
+    }
+  },
+  "remelt": {
+    "files": {
+      "Cargo.lock": "472a317a8841b9edb02e666bb1c6e6260b7a671c68ec6fb53452860ce7235f97",
+      "Cargo.toml": "61d3ceea711c5ac988a8f91f0561585d9ac4f22cab51a8b937d89414cfb7fcee"
+    },
+    "expected": {
+      "config_accepted": null,
+      "extracted": 0,
+      "groups": 0,
+      "patched": 0,
+      "warnings": 0
+    }
+  },
+  "sentry-ruby-issue-repro": {
+    "files": {
+      "Gemfile": "c0833f9f15b7cd63b1e6baf3f046ebbc0208b986b42edef7c96ab6c302dcb59e",
+      "Gemfile.lock": "3c2b008f4d6fa7dcca18b8a6df63fc01c0e6c67864d97a84b7bfb4365fc104dc"
+    },
+    "expected": {
+      "config_accepted": null,
+      "extracted": 7,
+      "groups": 7,
+      "patched": 7,
+      "warnings": 0
+    }
+  },
+  "trending": {
+    "files": {
+      "go.mod": "6399ac6d5ec83efe8de29d9157a7cf4aa5cd1a83245bec97f9bed0dea7556dbc",
+      "go.sum": "a31e9c0e7a4d12316226a3e9a180ed53927df2e9299915431ef51a070da476a0"
+    },
+    "expected": {
+      "config_accepted": null,
+      "extracted": 16,
+      "groups": 13,
+      "patched": 13,
+      "warnings": 0
+    }
+  }
+}

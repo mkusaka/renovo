@@ -26,7 +26,7 @@ python3 -B scripts/semver_oracle.py --binary "$binary" > "$work/semver.json"
 cmp fixtures/oracle/semver.json "$work/semver.json"
 python3 -B scripts/semver_oracle.py --docker --binary "$binary" > "$work/docker.json"
 cmp fixtures/oracle/docker.json "$work/docker.json"
-for fixture in groups templates presets sources ecosystems; do
+for fixture in groups templates presets sources ecosystems monorepos; do
   args=()
   if [[ "$fixture" != groups ]]; then args+=("--$fixture"); fi
   python3 -B scripts/groups_oracle.py "$work" "${args[@]}" > "$work/$fixture.capture.json"
@@ -49,3 +49,8 @@ fi
 python3 -B scripts/presets_oracle.py --capture "$work" > "$work/recommended.capture.json"
 cmp fixtures/presets/recommended.reference.json "$work/recommended.capture.json"
 python3 -B scripts/presets_oracle.py --reference "$work/recommended.capture.json" --binary "$binary"
+python3 -B scripts/helm_oracle.py "$work" --binary "$binary"
+python3 -B scripts/schedule_oracle.py --capture "$work" > "$work/utc.capture.json"
+cmp fixtures/schedules/utc.reference.json "$work/utc.capture.json"
+python3 -B scripts/schedule_oracle.py --reference "$work/utc.capture.json" --binary "$binary"
+python3 -B scripts/gomod_oracle.py "$work" --binary "$binary"

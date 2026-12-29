@@ -33,6 +33,17 @@ pub fn reconstruct_with(
     files: &Files,
     custom: &crate::custom::CustomManagers,
 ) -> Result<Files, String> {
+    reconstruct_observed(group, files, custom, |_, _, _| Ok(()))
+}
+
+/// Check each non-custom transformation before it feeds the next one.
+/// An observer can veto a native transformation but cannot substitute its own.
+pub(crate) fn reconstruct_observed(
+    group: &Group,
+    files: &Files,
+    custom: &crate::custom::CustomManagers,
+    mut observe: impl FnMut(&str, &crate::Update, &str) -> Result<(), String>,
+) -> Result<Files, String> {
     if group.updates.is_empty() {
         return Err("empty update group".into());
     }
@@ -63,7 +74,9 @@ pub fn reconstruct_with(
         ) {
             custom.edit(current, update)?
         } else {
-            providers::edit(current, update)?
+            let native = providers::edit(current, update)?;
+            observe(current, update, &native)?;
+            native
         };
         if changed == *current {
             return Err("empty manifest edit".into());

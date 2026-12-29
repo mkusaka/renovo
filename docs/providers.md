@@ -10,7 +10,7 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | cargo | Cargo.toml | `crate:widget` | Normal, dev and build dependency tables at the top level, under workspace or under target selectors. Renamed packages use the package field. |
 | github-actions | .github/workflows/*.yml or *.yaml | `github-tags:org/tool`, `github-runners:ubuntu` | Block-style job or step uses entries pointing to a remote repository. The repository key excludes the action subdirectory. Literal job container and service images use Docker lookups. Numeric hosted runner labels use an approved family catalog. |
 | composer | composer.json | `packagist:org/widget` | Top-level require and require-dev entries for vendor/package names. |
-| gomod | go.mod | `go:example.org/widget` | Direct and block require entries including indirect modules. Retains the v prefix. |
+| gomod | go.mod | `go:example.org/widget` | Direct and block require entries including indirect modules and SemVer-shaped pseudo-versions. Retains the v prefix. A separate `golang-version:go` lookup updates numeric `toolchain go1.x.y` pins. |
 | pip_requirements | requirements*.txt, constraints*.txt, requirements/*.txt | `pypi:foo` | Literal three-part equality pins. Preserves extras and inline environment markers. |
 | pipenv | Pipfile | `pypi:foo` | Equality pins under packages and dev-packages. |
 | pep621 | pyproject.toml | `pypi:foo` | Literal equality pins in project.dependencies, optional-dependencies and dependency-groups arrays. |
@@ -147,7 +147,70 @@ Most readers require a full three-component SemVer literal after removing suppor
 
 ## Registry response readers
 
-`registry::releases` accepts a single supplied response body. It extracts version names from npm and Unity package documents, JSR package metadata excluding yanked versions, GitHub tag and non-draft release lists, non-retracted Dart package versions, Docker tag pages, RubyGems version lists, crates.io version lists, .NET per-channel SDK release metadata, NuGet flat-container indexes, PyPI release documents, Terraform registry provider/module version lists, Packagist P2 responses, Go module lists, Gradle/Node/Go version arrays and Maven metadata XML. No network requests or pagination are performed. Merge all pages before planning. Explicitly yanked releases are excluded where supported. PyPI requires at least one file that is not marked yanked. Additional readers cover Bazel Central Registry metadata excluding yanked versions, Hex packages excluding retired releases, CocoaPods trunk pod details, Artifact Hub chart details, Docker Hub tag pages, GitLab/Gitea/Forgejo tag and non-draft release arrays, and Bitbucket Cloud/Server tag lists. Generic Helm YAML indexes require caller-supplied release lists.
+`registry::releases` accepts a single supplied response body. It extracts version names from npm and Unity package documents, JSR package metadata excluding yanked versions, GitHub tag and non-draft release lists, non-retracted Dart package versions, Docker tag pages, RubyGems version lists, crates.io version lists, .NET per-channel SDK release metadata, NuGet flat-container indexes, PyPI release documents, Terraform registry provider/module version lists, Packagist P2 responses, Go module lists, Gradle/Node/Go version arrays and Maven metadata XML. No network requests or pagination are performed. Merge all pages before planning. Explicitly yanked releases are excluded where supported. PyPI requires at least one file that is not marked yanked. Additional readers cover Bazel Central Registry metadata excluding yanked versions, Hex packages excluding retired releases, CocoaPods trunk pod details, Artifact Hub chart details, Docker Hub tag pages, GitLab/Gitea/Forgejo tag and non-draft release arrays, and Bitbucket Cloud/Server tag lists. For Helm repository indexes, use the package-bound reader below.
+
+### Go toolchains and module pins
+
+The Go reader keeps the `go` language compatibility floor unchanged. A literal
+`toolchain go1.x.y` is eligible for a strictly newer numeric Go 1 version when
+the floor is absent or a compatible two- or three-component Go 1 version.
+Duplicate directives reject the file. A default, custom or incompatible
+toolchain yields no runtime pin. Only the numeric span is edited, preserving
+`go`, whitespace, comments and module requirements. A runtime release list
+cannot update a requirement, which uses the separate `go` datasource.
+
+The [Go tests](../tests/go_toolchain.rs) also cover current-as-release
+replays for both `v0.0.0-TIMESTAMP-REVISION` and
+`vX.Y.Z-0.TIMESTAMP-REVISION`. These are literal SemVer comparisons. They do
+not validate revision ancestry, resolve replacement directives, refresh
+`go.sum` or execute Go tools.
+
+Run `python3 -B scripts/gomod_oracle.py "$work" --binary "$binary"` with
+the prepared reference checkout described below. It generates three
+synthetic manifests and compares exact file, manager, source, name and pin
+identities for 21 direct and 21 indirect requirements plus three suggested
+toolchains. Seven requirements exercise the three Go pseudo-version forms.
+The comparison reports counts only. It verifies the reference language
+floors separately. It does not compare default enablement of indirect
+updates, commit resolution or lockfile regeneration.
+
+### Helm repository indexes
+
+Call `registry::releases_for("helm", approved_chart, bytes)` on a complete
+`index.yaml` from an independently approved repository. The supervisor binds
+the origin and chart name. This reader does not contact repositories, follow
+URLs, download archives, check chart digests or request credentials. Unbound
+`registry::releases` rejects YAML. Artifact Hub JSON keeps its separate
+single-package `available_versions` contract.
+
+The accepted block form begins with `apiVersion: v1` and `entries:`, optionally
+preceded by a document start marker. Each literal chart key has an empty
+list (`[]`) or release mappings with a matching name, a three-component SemVer
+(possibly prefixed by `v`) and a nonempty block list of URLs. The reader
+returns raw versions, including deprecated charts. It ignores app versions,
+nested dependency versions and other charts. An explicitly empty list yields
+no versions. An absent chart, duplicate chart, duplicate release or malformed
+record anywhere in the index rejects the response.
+
+This is a restricted parser with two-space indentation. It accepts simple
+scalar fields, annotations, flat maintainer and dependency records, keywords,
+sources and an optional generated timestamp or server context. Unsupported
+features include aliases, tags, multiline block scalars, inline comments,
+nested dependency lists, flow collections other than empty chart lists and
+multiple documents. Bounds are 16 MiB, 250,000 lines and 16 KiB per line.
+The [index tests](../tests/helm_index.rs) exercise both list indentations,
+cross-chart isolation and rejection of malformed trailing records.
+
+To replay a prepared, trusted reference checkout on a credential-free runner,
+use `python3 -B scripts/helm_oracle.py "$work" --binary "$binary"` with the
+same checkout and executable as `scripts/verify_reference.sh`. The replay
+checks the pinned archive, source files and three index digests before
+comparing Renovate's YAML schema projection to `releases-for helm CHART`.
+It compares each chart's exact version set, with seven chart cases and 91
+versions across the indexes. The one known empty chart is omitted by
+Renovate and represented by an empty list in Renovo. The report contains
+only aggregate counts, revision and a digest bound to each index and chart.
+This comparison excludes transport, URL selection and digest resolution.
 
 When the expected identity is known, use `registry::releases_for`. It rejects conflicting package names in supported response fields, including npm package and version names, crate metadata, PyPI project names, Maven coordinates, Docker repositories, Conan recipes, Packagist package keys, CPAN distributions, Galaxy collection identities, Puppet module slugs and Linux package indexes. This is a consistency check. Pages without an identity, such as tag arrays, still require a trustworthy binding between the requested package and metadata endpoint. The raw `registry::releases` decoder has no expected identity.
 

@@ -36,6 +36,8 @@ static MODULE: LazyLock<Regex> = LazyLock::new(|| {
 pub(super) fn go(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     let mut hits = Vec::new();
     let mut block = None;
+    let mut minimum = None;
+    let mut toolchain = None;
     let mut pos = 0;
     for line in content.split_inclusive('\n') {
         let start = pos;
@@ -59,6 +61,19 @@ pub(super) fn go(file: &str, content: &str) -> Result<Vec<Hit>, String> {
             Some(_) => continue,
             None => match code.split_once(char::is_whitespace) {
                 Some(("require", tail)) => tail.trim_start(),
+                Some(("go", tail)) => {
+                    if minimum.replace(tail.trim_start()).is_some() {
+                        return Err("duplicate Go language directive".into());
+                    }
+                    continue;
+                }
+                Some(("toolchain", tail)) => {
+                    let end = start + line.len() - line.trim_start().len() + code.len();
+                    if toolchain.replace((tail.trim_start(), end)).is_some() {
+                        return Err("duplicate Go toolchain directive".into());
+                    }
+                    continue;
+                }
                 _ => continue,
             },
         };
@@ -79,6 +94,18 @@ pub(super) fn go(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     }
     if block.is_some() {
         return Err("unclosed go.mod block".into());
+    }
+    // The go directive is a compatibility floor, not a toolchain pin.
+    // Resolve it after scanning because the directives can appear in either order.
+    if let Some((tool, end)) = toolchain
+        && let Some(raw) = tool.strip_prefix("go")
+        && let Some((version, 3)) = super::numeric_pin(raw)
+        && version.major == 1
+        && minimum.is_none_or(|floor| {
+            matches!(super::numeric_pin(floor), Some((v, 2 | 3)) if v.major == 1 && v <= version)
+        })
+    {
+        hits.push(hit(file, content, ("gomod", "golang-version"), "go", end - raw.len()..end));
     }
     Ok(hits)
 }

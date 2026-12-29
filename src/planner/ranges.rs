@@ -15,6 +15,7 @@ pub(super) enum Projection {
     Exact,
     Tilde,
     Caret,
+    Major,
 }
 
 impl Projection {
@@ -25,10 +26,24 @@ impl Projection {
         prefix: &str,
         raw: &str,
     ) -> Result<Self, String> {
+        if dep.manager == "bundler" && dep.datasource == "rubygems" && prefix.starts_with("~>") {
+            let (_, precision) = numeric_pin(raw).ok_or("unsupported Ruby requirement")?;
+            if !matches!(mode, Versioning::Semver) {
+                return Err("unsupported Ruby versioning override".into());
+            }
+            // Ruby's pessimistic operator permits only patch updates when
+            // three fields are present. One or two fields allow every
+            // compatible minor, including when the major component is zero.
+            return Ok(match (strategy, precision) {
+                (RangeStrategy::Replace, 1 | 2) | (RangeStrategy::Bump, 1) => Self::Major,
+                (RangeStrategy::Replace, 3) | (RangeStrategy::Bump, 2) => Self::Tilde,
+                _ => Self::Exact,
+            });
+        }
         let cargo = match (dep.manager.as_str(), dep.datasource.as_str()) {
             ("cargo", "crate") => true,
             ("npm" | "bun", "npm") => false,
-            _ => return Err("rangeStrategy requires npm, Bun or Cargo requirements".into()),
+            _ => return Err("unsupported requirement for rangeStrategy".into()),
         };
         let short = cargo && prefix.is_empty() && matches!(strategy, RangeStrategy::Replace);
         if !matches!(mode, Versioning::Semver)
@@ -55,6 +70,7 @@ impl Projection {
 
     pub(super) fn lower_bound(self, next: &Version) -> Version {
         match self {
+            Self::Major => Version::new(next.major, 0, 0),
             Self::Caret if next.major > 0 => Version::new(next.major, 0, 0),
             Self::Caret if next.minor > 0 => Version::new(0, next.minor, 0),
             Self::Tilde => Version::new(next.major, next.minor, 0),

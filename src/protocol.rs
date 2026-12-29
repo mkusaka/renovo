@@ -1,4 +1,5 @@
 //! Versioned one-message provider interface. A provider has no authority to publish.
+pub mod audit;
 pub mod client;
 #[cfg(unix)]
 pub mod process;

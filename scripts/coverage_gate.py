@@ -1,0 +1,55 @@
+"""Check aggregate production-source coverage without publishing filenames."""
+import json
+from pathlib import Path
+import sys
+
+FLOORS = {"lines": 70, "functions": 70, "regions": 60}
+
+
+def measure(report, source_root):
+    root = source_root.resolve()
+    totals = {key: [0, 0] for key in FLOORS}
+    seen = set()
+    dataset, = report["data"]
+    for entry in dataset["files"]:
+        name = Path(entry["filename"]).resolve()
+        if name.suffix != ".rs" or not name.is_relative_to(root):
+            continue
+        if name in seen:
+            raise ValueError("duplicate coverage")
+        seen.add(name)
+        for metric, aggregate in totals.items():
+            evidence = entry["summary"][metric]
+            covered, count = evidence["covered"], evidence["count"]
+            if type(covered) is not int or type(count) is not int or not 0 <= covered <= count:
+                raise ValueError("bad counters")
+            aggregate[0] += covered
+            aggregate[1] += count
+    if not {root / "planner.rs", root / "main.rs"} <= seen or any(not n for _, n in totals.values()):
+        raise ValueError("missing coverage")
+    return totals
+
+
+def summarize(totals):
+    rows = ["| Metric | Covered | Total | Percent | Minimum |",
+            "|---|---:|---:|---:|---:|"]
+    ok = True
+    for metric, floor in FLOORS.items():
+        covered, count = totals[metric]
+        ok &= covered * 100 >= floor * count
+        rows.append(f"| {metric} | {covered} | {count} | {100 * covered / count:.2f}% | {floor}% |")
+    return "\n".join(rows), ok
+
+
+def main():
+    try:
+        summary, passed = summarize(measure(json.loads(Path(sys.argv[1]).read_bytes()), Path("src")))
+    except (IndexError, OSError, TypeError, ValueError, KeyError, OverflowError, RuntimeError):
+        sys.exit("Invalid or incomplete LLVM coverage report")
+    print(summary, flush=True)
+    if not passed:
+        sys.exit("Source coverage below minimum")
+
+
+if __name__ == "__main__":
+    main()
