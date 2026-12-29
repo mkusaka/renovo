@@ -225,14 +225,12 @@ pub(crate) fn custom_managers(
     layers: &[&str],
     presets: &BTreeMap<String, String>,
 ) -> Result<crate::custom::CustomManagers, String> {
-    let cfg = config::read(layers, presets)?;
-    if cfg.enabled == Some(false)
-        || cfg
-            .enabled_managers
-            .as_ref()
-            .is_some_and(|names| !names.iter().any(|s| s == crate::custom::MANAGER))
-    {
+    let mut cfg = config::read(layers, presets)?;
+    if cfg.enabled == Some(false) {
         return Ok(crate::custom::CustomManagers::default());
+    }
+    if let Some(names) = cfg.enabled_managers {
+        cfg.custom_managers.retain_enabled(&names);
     }
     Ok(cfg.custom_managers)
 }

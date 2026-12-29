@@ -57,7 +57,10 @@ pub fn reconstruct_with(
         }
         let original = files.get(file).ok_or("missing manifest")?;
         let current = staged.get(file).unwrap_or(original);
-        let changed = if dep.manager == crate::custom::MANAGER {
+        let changed = if matches!(
+            dep.manager.as_str(),
+            crate::custom::MANAGER | crate::custom::JSON_MANAGER
+        ) {
             custom.edit(current, update)?
         } else {
             providers::edit(current, update)?

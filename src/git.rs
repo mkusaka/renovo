@@ -201,3 +201,87 @@ pub fn valid_path(path: &str) -> bool {
                 && !p.trim_end_matches(['.', ' ']).eq_ignore_ascii_case(".git")
         })
 }
+
+/// Collect only a locally staged, approved single-parent commit. No checkout
+/// or index reads, mode changes, symlinks, additions or deletions.
+pub(crate) fn approved_entries(
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<Vec<serde_json::Value>, String> {
+    let dir = tempfile::tempdir().map_err(|_| "private index unavailable")?;
+    let index = dir.path().join("index");
+    let reference = format!("refs/heads/renovo/{base}/{tree}");
+    if oid(&index, &["rev-parse", "--verify", &reference], b"")? != commit
+        || git(
+            &index,
+            &["show", "--no-patch", "--format=%T %P", commit],
+            b"",
+        )?
+        .trim_ascii()
+            != format!("{tree} {base}").as_bytes()
+    {
+        return Err("local approval mismatch".into());
+    }
+    let names = git(
+        &index,
+        &[
+            "diff-tree",
+            "--no-commit-id",
+            "-r",
+            "--no-renames",
+            "--name-only",
+            "-z",
+            base,
+            commit,
+        ],
+        b"",
+    )?;
+    let mut entries = Vec::new();
+    let mut budget = 8 * 1024 * 1024;
+    for name in names.split(|c| *c == 0).filter(|s| !s.is_empty()) {
+        let path = std::str::from_utf8(name).map_err(|_| "unsupported path")?;
+        if !valid_path(path) || entries.len() >= 256 {
+            return Err("unsupported staged change".into());
+        }
+        let mode = |rev: &str| -> Result<&'static str, String> {
+            let row = git(
+                &index,
+                &["--literal-pathspecs", "ls-tree", "-z", rev, "--", path],
+                b"",
+            )?;
+            if row.starts_with(b"100644 blob ") {
+                Ok("100644")
+            } else if row.starts_with(b"100755 blob ") {
+                Ok("100755")
+            } else {
+                Err("regular file required".into())
+            }
+        };
+        let prior = mode(base)?;
+        if prior != mode(commit)? {
+            return Err("mode change".into());
+        }
+        let spec = format!("{commit}:{path}");
+        let size = git(&index, &["cat-file", "-s", &spec], b"")?;
+        let n = String::from_utf8_lossy(&size)
+            .trim()
+            .parse::<usize>()
+            .map_err(|_| "unsupported size")?;
+        if n > budget {
+            return Err("staged data too large".into());
+        }
+        budget -= n;
+        let contents = String::from_utf8(git(&index, &["cat-file", "blob", &spec], b"")?)
+            .map_err(|_| "non-text change")?;
+        if contents.len() != n || contents.contains('\0') {
+            return Err("invalid staged data".into());
+        }
+        entries
+            .push(serde_json::json!({"path":path,"mode":prior,"type":"blob","content":contents}));
+    }
+    if entries.is_empty() {
+        return Err("empty staged diff".into());
+    }
+    Ok(entries)
+}

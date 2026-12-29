@@ -133,7 +133,7 @@ fn run(
         let (tx, rx) = mpsc::channel();
         let mut active = 0;
         while active > 0 || queue.pending() > 0 {
-            while active < req.workers {
+            while active < req.workers && !signal.is_cancelled() {
                 let Some((work, permit)) = queue.dispatch() else {
                     break;
                 };
@@ -145,6 +145,9 @@ fn run(
                         call(&work, stop)
                     }))
                     .unwrap_or(Err(FAILED));
+                    if result.is_err() {
+                        stop.cancel();
+                    }
                     drop(permit);
                     let _ = sender.send((work.lock, result));
                 });
@@ -238,5 +241,33 @@ mod tests {
             ))
             .is_err()
         );
+    }
+
+    #[test]
+    fn failed_resolution_cancels_an_active_peer_before_return() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::time::{Duration, Instant};
+        let request = batch();
+        let runtime = Runtime {
+            schema: 1,
+            capacity_mib: NonZeroU64::new(256).unwrap(),
+            workers: 2,
+            managers: request.managers,
+        };
+        let observed = AtomicBool::new(false);
+        let barrier = std::sync::Barrier::new(2);
+        let result = run(&runtime, &request.group, &request.files, |work, signal| {
+            barrier.wait();
+            if work.job.manager == "npm" {
+                let deadline = Instant::now() + Duration::from_secs(10);
+                while !signal.is_cancelled() && Instant::now() < deadline {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                observed.store(signal.is_cancelled(), Ordering::Release);
+            }
+            Err(FAILED)
+        });
+        assert!(result.is_err());
+        assert!(observed.load(Ordering::Acquire));
     }
 }

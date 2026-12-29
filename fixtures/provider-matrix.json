@@ -90,7 +90,28 @@
     "build.cake": "#addin nuget:?package=Example&version=1.2.3\n",
     "widget.cabal": "library\n  build-depends: widget == 1.2.3\n",
     "ivy.xml": "<ivy-module version=\"2.0\"><dependencies><dependency org=\"org.example\" name=\"widget\" rev=\"1.2.3\"/></dependencies></ivy-module>\n",
-    ".mvn/wrapper/maven-wrapper.properties": "distributionUrl=https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/1.2.3/apache-maven-1.2.3-bin.zip\n"
+    ".mvn/wrapper/maven-wrapper.properties": "distributionUrl=https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/1.2.3/apache-maven-1.2.3-bin.zip\n",
+    ".bazeliskrc": "USE_BAZEL_VERSION=1.2.3\n",
+    "app.yml": "apiVersion: argoproj.io/v1alpha1\nkind: Application\nspec:\n  source:\n    chart: widget\n    targetRevision: 1.2.3\n",
+    "release.yaml": "apiVersion: helm.toolkit.fluxcd.io/v2\nkind: HelmRelease\nspec:\n  chart:\n    spec:\n      chart: widget\n      version: 1.2.3\n",
+    "fleet.yaml": "helm:\n  chart: widget\n  version: 1.2.3\n",
+    "values.yaml": "image:\n  repository: org/tool\n  tag: \"1.2.3\"\n",
+    ".buildkite/pipeline.yml": "steps:\n  - label: Test\n    plugins:\n      - docker#v1.2.3:\n          image: tool\n",
+    "project.toml": "[[io.buildpacks.group]]\nuri = \"docker://org/tool:1.2.3\"\n",
+    "renovate.json": "{\"extends\":[\"github>org/presets#v1.2.3\"]}\n",
+    "jsonnetfile.json": "{\"dependencies\":[{\"source\":{\"git\":{\"remote\":\"https://github.com/org/lib.git\"}},\"version\":\"v1.2.3\"}]}\n",
+    "project.yml": "packages:\n  Widget:\n    url: https://github.com/org/widget.git\n    from: 1.2.3\n",
+    "setup.py": "setup(\n  install_requires=[\n    \"widget==1.2.3\",\n  ],\n)\n",
+    "main.bicep": "module widget 'br:example.org/modules/widget:1.2.3' = {\n  name: 'widget'\n}\n",
+    "index.html": "<script src=\"https://cdn.jsdelivr.net/npm/widget@1.2.3/app.js\"></script>\n",
+    "WORKSPACE.bazel": "git_repository(\n    name = \"widget\",\n    remote = \"https://github.com/org/widget.git\",\n    tag = \"v1.2.3\",\n)\n",
+    "terragrunt.hcl": "terraform {\n  source = \"git::https://github.com/org/modules.git//widget?ref=v1.2.3\"\n}\n",
+    "roles/app/tasks/main.yml": "- name: App\n  community.docker.docker_container:\n    image: org/app:1.2.3\n",
+    "batect.yml": "containers:\n  app:\n    image: org/app:1.2.3\n",
+    "runtime.txt": "python-1.2.3\n",
+    "smithy-build.json": "{\"version\":\"1.0\",\"maven\":{\"dependencies\":[\"org.example:widget:1.2.3\"]}}\n",
+    "lib.mjs": "import widget from \"https://cdn.jsdelivr.net/npm/widget@1.2.3/app.js\";\n",
+    "bitrise.yml": "workflows:\n  test:\n    steps:\n      - widget@1.2.3:\n"
   },
   "releases": {
     "npm:pnpm": [
@@ -295,6 +316,30 @@
       "1.4.5"
     ],
     "maven:org.apache.maven:apache-maven": [
+      "1.4.5"
+    ],
+    "helm:widget": [
+      "1.4.5"
+    ],
+    "github-tags:buildkite-plugins/docker-buildkite-plugin": [
+      "1.4.5"
+    ],
+    "github-tags:org/presets": [
+      "1.4.5"
+    ],
+    "github-tags:org/lib": [
+      "1.4.5"
+    ],
+    "docker:example.org/modules/widget": [
+      "1.4.5"
+    ],
+    "npm:widget": [
+      "1.4.5"
+    ],
+    "github-tags:org/modules": [
+      "1.4.5"
+    ],
+    "bitrise:widget": [
       "1.4.5"
     ]
   }

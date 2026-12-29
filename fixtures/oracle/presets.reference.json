@@ -1,0 +1,83 @@
+{
+  "groups": [
+    {
+      "name": "linters",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "eslint",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "prettier",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "JS test packages",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "jest",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "vitest",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "oxlint monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "@oxlint/plugins",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "oxlint",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    }
+  ],
+  "warnings": [],
+  "schema": 1,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "snapshot_sha256": "6c0ddc6442afadcae8393392763ffe84ca271e8091b271b9b7e6fcfbc5fda4ba"
+}

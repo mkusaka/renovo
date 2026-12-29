@@ -73,6 +73,21 @@ fn create_only_retry_preserves_worktree_and_index() -> Result<()> {
     let report: Value = serde_json::from_slice(&first.stdout)?;
     assert_eq!(report["created"], true);
     let commit = report["commit"].as_str().ok_or("commit")?;
+    let tree = git(dir, &["rev-parse", &format!("{commit}^{{tree}}")])?;
+    let check = |tree_id: &str| {
+        Command::new(env!("CARGO_BIN_EXE_renovo"))
+            .current_dir(dir)
+            .args(["stage-check", &base, tree_id, commit])
+            .output()
+    };
+    let inspected = check(&tree)?;
+    assert!(inspected.status.success());
+    let metadata: Value = serde_json::from_slice(&inspected.stdout)?;
+    assert_eq!(metadata["files"], 2);
+    assert_eq!(metadata["tree"], tree);
+    assert_eq!(metadata.as_object().unwrap().len(), 4);
+    assert!(!check(&base)?.status.success());
+    assert!(!check("--help")?.status.success());
     assert_eq!(
         git(dir, &["show", &format!("{commit}:api/Gemfile")])?,
         "gem 'sample', '2.1.0'"

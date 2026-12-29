@@ -19,6 +19,7 @@ impl<'a> Package<'a> {
 pub(super) fn index(
     kind: &str,
     body: &[u8],
+    expected: Option<&str>,
     mut add: impl FnMut(&str) -> Result<(), String>,
 ) -> Result<(), String> {
     let text = std::str::from_utf8(body).map_err(|_| "invalid package index")?;
@@ -44,7 +45,11 @@ pub(super) fn index(
                 row.children()
                     .find(|v| v.is_element() && v.tag_name().name() == key)
             };
-            package.accept(field("name").and_then(|node| node.text()))?;
+            let name = field("name").and_then(|node| node.text());
+            if expected.is_some() && expected != name {
+                return Err("inconsistent RPM package".into());
+            }
+            package.accept(name)?;
             let version = field("version").ok_or("missing RPM version")?;
             if version.attribute("epoch").is_some_and(|epoch| epoch != "0") {
                 return Err("unsupported RPM epoch".into());
@@ -67,6 +72,9 @@ pub(super) fn index(
     for line in text.lines().chain(std::iter::once("")) {
         if line.is_empty() {
             if name.is_some() || version.is_some() {
+                if expected.is_some() && expected != name {
+                    return Err("inconsistent index package".into());
+                }
                 package.accept(name.take())?;
                 add(version.take().ok_or("missing package version")?)?;
             }
@@ -145,6 +153,55 @@ pub(super) fn json(
                     .get("version")
                     .and_then(Value::as_str)
                     .ok_or("missing version")?)?;
+            }
+        }
+        "orb" => {
+            if data.get("errors").is_some() {
+                return Err("incomplete orb response".into());
+            }
+            let edges = data
+                .pointer("/data/orb/versions/edges")
+                .and_then(Value::as_array)
+                .ok_or("missing orb versions")?;
+            for entry in edges {
+                add(entry
+                    .pointer("/node/version")
+                    .and_then(Value::as_str)
+                    .ok_or("missing orb version")?)?;
+            }
+        }
+        "buildpacks-registry" => {
+            package.accept(data.get("id").and_then(Value::as_str))?;
+            for item in data
+                .get("versions")
+                .and_then(Value::as_array)
+                .ok_or("missing buildpack versions")?
+            {
+                add(item
+                    .get("version")
+                    .and_then(Value::as_str)
+                    .ok_or("missing buildpack version")?)?;
+            }
+        }
+        "bitrise" => {
+            let steps = data
+                .get("steps")
+                .and_then(Value::as_object)
+                .ok_or("missing step library")?;
+            if steps.len() != 1 {
+                return Err("expected one step".into());
+            }
+            let versions = steps
+                .values()
+                .next()
+                .and_then(|step| step.get("versions"))
+                .and_then(Value::as_object)
+                .ok_or("missing step versions")?;
+            for (name, metadata) in versions {
+                if !metadata.is_object() {
+                    return Err("invalid step version".into());
+                }
+                add(name)?;
             }
         }
         "azure-pipelines-tasks" => {

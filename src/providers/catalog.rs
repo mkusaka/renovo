@@ -386,3 +386,54 @@ pub(super) fn assistant_manifest(file: &str, content: &str) -> Result<Vec<Hit>, 
     }
     Ok(hits)
 }
+
+/// Recognize complete, literal dependency lists only. Avoid updating any
+/// entry if a list also contains computed values or spread expressions.
+pub(super) fn setup_py(file: &str, content: &str) -> Vec<Hit> {
+    let mut hits = Vec::new();
+    let mut pending = Vec::new();
+    let mut active = false;
+    let mut offset = 0;
+    for line in content.split_inclusive('\n') {
+        let raw = line.trim_end();
+        let code = raw.trim_start();
+        let base = offset + raw.len() - code.len();
+        offset += line.len();
+        if code.is_empty() || code.starts_with('#') {
+            continue;
+        }
+        if !active {
+            active = code.split_once('=').is_some_and(|(key, value)| {
+                matches!(
+                    key.trim(),
+                    "install_requires" | "tests_require" | "setup_requires"
+                ) && value.trim() == "["
+            });
+            continue;
+        }
+        if matches!(code, "]" | "],") {
+            active = false;
+            hits.append(&mut pending);
+            continue;
+        }
+        let value = code.strip_suffix(',').unwrap_or(code).trim_end();
+        if let Some((value, 1)) = super::text::scalar(value)
+            && !value.contains(['\\', '\'', '"'])
+            && let Some(caps) = REQUIREMENT.captures(value)
+            && let Some(pin) = caps.get(2)
+            && Version::parse(pin.as_str()).is_ok()
+        {
+            pending.push(hit(
+                file,
+                content,
+                ("pip_setup", "pypi"),
+                &caps[1],
+                base + 1 + pin.start()..base + 1 + pin.end(),
+            ));
+        } else {
+            active = false;
+            pending.clear();
+        }
+    }
+    hits
+}

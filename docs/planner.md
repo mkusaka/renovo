@@ -78,7 +78,7 @@ does not grant network access. The offline planner reads its release snapshot.
 Only independent matches (the `any` strategy) and literal semantic versions
 are supported. Edits replace the captured version span and require a unique
 round trip with the original prefix. Overlaps, ambiguous edits, recursive and
-combination strategies, JSONata, registry URL overrides, and digest replacement
+combination strategies, registry URL overrides, and digest replacement
 are unsupported. Bounds per configuration are 32 managers and 64 expressions,
 with up to 4,096 matches per file.
 
@@ -209,3 +209,87 @@ The planner reports unsupported short pins under strict SemVer. The
 provider must independently support extraction and editing of the pin.
 Selecting numeric mode cannot enable arbitrary expressions, branch names,
 digest rewriting or unsupported provider formats.
+
+## Structural JSON projections
+
+Renovo accepts a small, declarative subset of Renovate's `custom.jsonata`
+syntax. It navigates JSON objects and arrays without evaluating scripts.
+For example, this configuration finds version fields in a tool catalog:
+
+```json
+{
+  "customManagers": [{
+    "customType": "jsonata",
+    "fileFormat": "json",
+    "managerFilePatterns": ["tools.json"],
+    "matchStrings": [
+      "tools.packages.{ \"depName\": name, \"currentValue\": pin.version, \"datasource\": \"npm\" }"
+    ]
+  }],
+  "packageRules": [{
+    "matchManagers": ["custom.jsonata"],
+    "groupName": "tools"
+  }]
+}
+```
+
+For this example, a release of `npm:widget` can change only the nested
+`pin.version` string. The unrelated note retains its original bytes.
+
+```json
+{"note":"1.0.0","tools":{"packages":[{"name":"widget","pin":{"version":"1.0.0"}}]}}
+```
+
+- Start at the root with an object projection, or navigate through dotted
+  field names to an object or array of objects. An absent selector yields
+  no matches. Paths allow up to 16 ASCII identifiers of at most 128 bytes,
+  beginning with a letter or underscore. The selected array is traversed
+  once per projection. Intermediate arrays are unsupported.
+- Set exactly one of `depName` and `packageName`, plus `datasource`, through
+  field paths or double-quoted JSON literals without commas. Literal
+  `depNameTemplate`, `packageNameTemplate` or `datasourceTemplate` values
+  can provide omitted metadata. `currentValue` must reference an unescaped
+  literal SemVer string. Projection keys require double quotes.
+- Inputs are strict JSON up to 1 MiB. Duplicate keys, ambiguous or overlapping
+  matches, missing required row fields and invalid version strings fail.
+  Publication replaces only the validated version span, then checks that
+  the new dependency is extracted exactly once. Regex and JSON managers
+  share the match limits and can be filtered separately by `enabledManagers`.
+- No functions, predicates, computed fields, wildcards, indexes, YAML, TOML,
+  digest edits or arbitrary JSONata evaluation are supported.
+
+## Preset coverage and rejection
+
+The resolver accepts individual name-based presets whose criteria can be
+evaluated on an offline dependency. These selectors merge by concatenating
+`matchPackageNames`, `matchDepNames`, `matchManagers`, `matchDatasources`,
+`matchCategories` and `matchUpdateTypes` in declaration order. For example,
+`group:linters` includes selectors inherited from both ESLint and Stylelint,
+alongside names such as Prettier. Later package rules still override the
+group for a dependency.
+
+- Additional `packages:` selectors are `jsTest`, `jsUnitTest`, `test`,
+  `unitTest`, `phpUnitTest`, `postcss`, `googleapis`, `mapbox`,
+  `phpLinters`, `emberTemplateLint`, `tslint` and `linters`.
+- Additional `group:` presets include `linters`, `postcss`, `googleapis`,
+  `definitelyTyped`, `boto`, `pnpm`, `codemirror`, `fortawesome`,
+  `commander`, `rubyOmniauth` and `rubyOnRails`. The four test groups
+  `jsTest`, `jsUnitTest`, `test` and `unitTest` also have `NonMajor` variants.
+- The [pinned inventory](upstream.md) contains 21 monorepos selected by
+  package name. Use `monorepo:oxlint` in a package rule or
+  `group:oxlintMonorepo` at the top level. The other supported identifiers
+  are `angularmaterial`, `apache-camel`, `apache-poi`, `aws-java-sdk`,
+  `aws-java-sdk-v2`, `axis2`, `babel6`, `clarity`, `embroider`, `forge`,
+  `fullcalendar`, `oracle-database`, `prometheus-simpleclient`, `russh`,
+  `solid`, `spfx`, `spock`, `syncfusion-dotnet`, `testing-library` and
+  `wordpress`.
+
+`group:monorepos` is rejected. The remaining 450 repository and nine
+organization mappings require source URLs, which the dependency model
+does not carry. A package name alone cannot establish repository identity.
+`config:recommended`, `config:best-practices`, `config:js-app`,
+`config:js-lib` and `group:recommended` are also rejected, including
+attempts to supply an empty catalog entry under those names. Their
+expansions include unimplemented policy, security, replacement or grouping
+rules. An explicit list of supported presets allows staged adoption and
+does not provide the full behavior of those bundles.

@@ -1,4 +1,5 @@
-//! Restricted custom regex extraction. Edits replace only a validated capture.
+//! Restricted regex and structural JSON extraction. Edits replace validated spans.
+mod json;
 use crate::{
     Dependency, Update,
     planner::{self, Patterns},
@@ -9,11 +10,13 @@ use serde::{Deserialize, Deserializer, de::Error};
 use std::{collections::BTreeMap, ops::Range};
 
 pub const MANAGER: &str = "custom.regex";
+pub const JSON_MANAGER: &str = "custom.jsonata";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Spec {
     custom_type: String,
+    file_format: Option<String>,
     manager_file_patterns: Patterns,
     match_strings: Vec<String>,
     datasource_template: Option<String>,
@@ -28,6 +31,7 @@ struct Spec {
 struct Manager {
     spec: Spec,
     patterns: Vec<Regex>,
+    projections: Vec<json::Projection>,
 }
 
 #[derive(Default)]
@@ -42,9 +46,14 @@ impl<'de> Deserialize<'de> for CustomManagers {
         let mut managers = Vec::new();
         let mut remaining = 64usize;
         for spec in specs {
-            if spec.custom_type != "regex"
-                || !matches!(spec.match_strings_strategy.as_deref(), None | Some("any"))
-                || !matches!(spec.versioning_template.as_deref(), None | Some("semver"))
+            if !matches!(
+                (
+                    spec.custom_type.as_str(),
+                    spec.file_format.as_deref(),
+                    spec.match_strings_strategy.as_deref()
+                ),
+                ("regex", None, None | Some("any")) | ("jsonata", Some("json"), None)
+            ) || !matches!(spec.versioning_template.as_deref(), None | Some("semver"))
                 || spec.match_strings.is_empty()
                 || spec.match_strings.len() > remaining
             {
@@ -52,7 +61,13 @@ impl<'de> Deserialize<'de> for CustomManagers {
             }
             remaining -= spec.match_strings.len();
             let mut patterns = Vec::new();
+            let mut projections = Vec::new();
             for raw in &spec.match_strings {
+                if spec.custom_type == "jsonata" {
+                    projections
+                        .push(json::Projection::compile(raw, &spec).map_err(D::Error::custom)?);
+                    continue;
+                }
                 let re = RegexBuilder::new(raw)
                     .size_limit(512 * 1024)
                     .build()
@@ -83,7 +98,11 @@ impl<'de> Deserialize<'de> for CustomManagers {
                 }
                 patterns.push(re);
             }
-            managers.push(Manager { spec, patterns });
+            managers.push(Manager {
+                spec,
+                patterns,
+                projections,
+            });
         }
         Ok(Self(managers))
     }
@@ -140,7 +159,53 @@ struct Hit {
     span: Range<usize>,
 }
 
+impl Hit {
+    fn new(
+        manager: &str,
+        file: &str,
+        name: String,
+        datasource: String,
+        current: &str,
+        span: Range<usize>,
+    ) -> Result<Self, String> {
+        parsed(current)?;
+        if name.is_empty()
+            || name.len() > 512
+            || name.chars().any(char::is_control)
+            || datasource.is_empty()
+            || datasource.len() > 128
+            || !datasource
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        {
+            return Err("invalid custom match".into());
+        }
+        Ok(Self {
+            dep: Dependency {
+                manager: manager.into(),
+                file: file.into(),
+                name,
+                datasource,
+                current: current.into(),
+            },
+            span,
+        })
+    }
+}
+
 impl CustomManagers {
+    pub(crate) fn retain_enabled(&mut self, names: &[String]) {
+        self.0.retain(|manager| {
+            names.iter().any(|name| {
+                name == if manager.projections.is_empty() {
+                    MANAGER
+                } else {
+                    JSON_MANAGER
+                }
+            })
+        });
+    }
+
     pub fn parse(config: &str) -> Result<Self, String> {
         Self::parse_layers(&[config], &BTreeMap::new())
     }
@@ -154,16 +219,30 @@ impl CustomManagers {
 
     fn hits(&self, file: &str, content: &str) -> Result<Vec<Hit>, String> {
         let mut hits = Vec::new();
-        for Manager { spec, patterns } in &self.0 {
+        let mut document = None;
+        for Manager {
+            spec,
+            patterns,
+            projections,
+        } in &self.0
+        {
             if !spec.manager_file_patterns.matches(file) {
                 continue;
+            }
+            if !projections.is_empty() {
+                let root = match &document {
+                    Some(doc) => doc,
+                    None => document.insert(json::parse(content)?),
+                };
+                for projection in projections {
+                    projection.collect(root, content, file, &mut hits)?;
+                }
             }
             for re in patterns {
                 for captures in re.captures_iter(content) {
                     let version = captures
                         .name("currentValue")
                         .ok_or("missing version capture")?;
-                    parsed(version.as_str())?;
                     let name = field(&captures, &spec.dep_name_template, "depName")?;
                     let package = field(&captures, &spec.package_name_template, "packageName")?;
                     if matches!((&name,&package),(Some(a),Some(b)) if a!=b) {
@@ -172,28 +251,17 @@ impl CustomManagers {
                     let name = name.or(package).ok_or("missing package name")?;
                     let datasource = field(&captures, &spec.datasource_template, "datasource")?
                         .ok_or("missing datasource")?;
-                    if name.is_empty()
-                        || name.len() > 512
-                        || name.chars().any(char::is_control)
-                        || datasource.is_empty()
-                        || datasource.len() > 128
-                        || !datasource
-                            .bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-                        || hits.len() >= 4096
-                    {
-                        return Err("invalid or excessive custom matches".into());
+                    if hits.len() >= 4096 {
+                        return Err("too many custom matches".into());
                     }
-                    hits.push(Hit {
-                        dep: Dependency {
-                            manager: MANAGER.into(),
-                            file: file.into(),
-                            name,
-                            datasource,
-                            current: version.as_str().into(),
-                        },
-                        span: version.range(),
-                    });
+                    hits.push(Hit::new(
+                        MANAGER,
+                        file,
+                        name,
+                        datasource,
+                        version.as_str(),
+                        version.range(),
+                    )?);
                 }
             }
         }

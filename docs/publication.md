@@ -9,9 +9,37 @@ An operator can call `renovo github-draft` for a commit already staged by an ind
 
 The publisher verifies commit ancestry and tree, queries both open and closed pull requests and rechecks both refs before creating a draft. An exact existing open PR returns its number without a write. Closed, conflicting and ambiguous results fail. It never updates, closes or merges. Failed responses may follow a successful write. Retry with identical approval to reconcile. Check the remote state manually if reconciliation fails. GitHub does not offer a transaction spanning ref inspection and draft creation. If a ref moves during creation, the postcondition can detect the mismatch but cannot undo the write.
 
-Transport uses a fixed HTTPS host, no inherited curl configuration, redirects or proxy environment, bounded responses and a header pipe. The local tests exercise simulated REST responses. No live PR, credential or repository was used for these tests. This command neither uploads Git objects nor provisions the independent writer.
+Transport uses a fixed HTTPS host, no inherited curl configuration, redirects or proxy environment, bounded responses and a header pipe. The local tests exercise simulated REST responses. No live PR, credential or repository was used for these tests. The draft command requires a separate writer for Git objects.
 
 The offline SCM join supports snapshot fields from GitHub, GitLab, Gitea
 and Forgejo. See [publisher state](lifecycle.md). Draft creation is limited
 to GitHub.com. The publisher requires a separate approved repository scope.
 It never receives the registry broker's grants.
+
+## Staging an approved commit
+
+`renovo github-stage` uses the same private approval fields but a different
+credential. Only the staging service receives repository contents write
+permission. Its `commit` is the approved **local** commit on the exact
+content-addressed branch. The controller must approve the source repository,
+destination repository and complete tree together. Do not direct a private
+tree to a public repository. The command reads only committed regular UTF-8
+blob changes with unchanged modes. It rejects additions, removals, symlinks,
+mode changes and a mismatched parent, branch or tree.
+
+The writer verifies the remote base, builds a tree over the remote parent
+and compares the server's tree ID to the local approval before creating a
+commit. It checks the single parent and rechecks the base before issuing a
+create-only ref request. Retries accept an existing matching tree and parent.
+The response contains the remote commit ID. Review that ID and provide it
+to the separately scoped draft service. The remote commit may differ from
+the local one because GitHub supplies the author and time.
+
+Git object creation can leave unreachable objects after interruption. A base
+move detected after ref creation can leave a staged branch requiring review.
+There is no force update, automatic cleanup of divergent branches or merge.
+The transport sends proposed content and the validated token through curl's
+private configuration pipe. Input approval is limited to 16 KiB. Staged
+changes are limited to 256 files, 8 MiB of content and 8 MiB of encoded
+request data. The tests simulate REST responses and do not exercise live
+GitHub writes.

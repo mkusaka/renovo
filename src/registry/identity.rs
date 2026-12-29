@@ -46,11 +46,61 @@ pub(super) fn json(source: &str, expected: &str, data: &Value) -> Result<(), Str
                 }
             }
         }
+        "orb" => check(data.pointer("/data/orb/name"))?,
+        "buildpacks-registry" => check(data.get("id"))?,
+        "bitrise" => {
+            if data.get("steps").and_then(|v| v.get(expected)).is_none() {
+                return Err(MISMATCH.into());
+            }
+        }
         "jenkins-plugins" => {
             if data.get("plugins").and_then(|v| v.get(expected)).is_none() {
                 return Err(MISMATCH.into());
             }
         }
+        "cpan" => {
+            let distribution = expected.replace("::", "-");
+            if let Some(rows) = data.pointer("/hits/hits").and_then(Value::as_array) {
+                for row in rows {
+                    if row.pointer("/_source/distribution").and_then(Value::as_str)
+                        != Some(distribution.as_str())
+                    {
+                        return Err(MISMATCH.into());
+                    }
+                }
+            }
+        }
+        "galaxy-collection" => {
+            if let Some(rows) = data.get("data").and_then(Value::as_array) {
+                for row in rows {
+                    if row.get("namespace").is_some() || row.get("name").is_some() {
+                        let key = expected.split_once('.');
+                        let actual = row
+                            .get("namespace")
+                            .and_then(Value::as_str)
+                            .zip(row.get("name").and_then(Value::as_str));
+                        if actual.is_none() || actual != key {
+                            return Err(MISMATCH.into());
+                        }
+                    }
+                }
+            }
+        }
+        "puppet-forge" => {
+            if let Some(rows) = data.get("results").and_then(Value::as_array) {
+                for row in rows {
+                    check(row.pointer("/module/slug"))?;
+                }
+            }
+        }
+        "aws-rds" => {
+            if let Some(rows) = data.get("DBEngineVersions").and_then(Value::as_array) {
+                for row in rows {
+                    check(row.get("Engine"))?;
+                }
+            }
+        }
+        "aws-eks-addon" => check(data.pointer("/addons/0/addonName"))?,
         "nextcloud" => check(data.get("id"))?,
         "custom" => check(data.get("packageName"))?,
         "pypi" => check(data.pointer("/info/name"))?,
@@ -84,10 +134,16 @@ pub(super) fn json(source: &str, expected: &str, data: &Value) -> Result<(), Str
 
 pub(super) fn maven(root: roxmltree::Node<'_, '_>, name: &str) -> Result<(), String> {
     let component = |key: &str| {
-        root.children()
-            .find(|n| n.is_element() && n.tag_name().name() == key)
+        let mut items = root
+            .children()
+            .filter(|n| n.is_element() && n.tag_name().name() == key);
+        let result = items.next();
+        if items.next().is_some() {
+            return Err(MISMATCH);
+        }
+        Ok(result)
     };
-    match (component("groupId"), component("artifactId")) {
+    match (component("groupId")?, component("artifactId")?) {
         (None, None) => Ok(()),
         (Some(group), Some(artifact))
             if group

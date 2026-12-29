@@ -132,3 +132,22 @@ pinned upstream code in a disposable directory, strips ambient environment
 variables for the reference script and checks source integrity before executing
 the generator. Changing the upstream pin requires updating the reviewed
 digests in both the probe and `scripts/verify_reference.sh`.
+
+### Nested preset resolution
+
+The [preset fixture](../fixtures/oracle/presets.snapshot.json) uses
+`group:linters`, `group:jsTest` and `group:oxlintMonorepo` in order.
+The [pinned reference](../fixtures/oracle/presets.reference.json) was
+generated with Renovate's actual `resolveConfigPresets` before extraction
+and branch generation. Only this fixed list is allowed through the live
+preset probe. No remote preset source is required. The output contains
+three groups, six updates and no warnings. The same synthetic minor release
+and comparison limits as the other npm captures apply.
+
+```sh
+python3 -B scripts/groups_oracle.py "$work" --presets > presets.capture.json
+python3 -B scripts/compare.py fixtures/oracle/presets.snapshot.json \
+  presets.capture.json --binary target/debug/renovo
+```
+
+The Rust preset tests also compare the stored reference offline.

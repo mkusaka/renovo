@@ -9,7 +9,7 @@ fn registry_pages_cover_every_matrix_lookup() -> Result<(), String> {
     let pages: BTreeMap<String, Value> =
         serde_json::from_str(include_str!("../fixtures/registry-matrix.json"))
             .map_err(|e| e.to_string())?;
-    assert_eq!(pages.len(), 75);
+    assert_eq!(pages.len(), 78);
     let matrix: Value = serde_json::from_str(include_str!("../fixtures/provider-matrix.json"))
         .map_err(|e| e.to_string())?;
     for key in matrix["releases"]
@@ -199,4 +199,51 @@ fn variants_are_checked_before_planning() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn identity_checks_extend_to_package_indexes_and_search_pages() -> Result<(), String> {
+    use renovo::registry::releases_for;
+    for (source, name, page) in [
+        ("apk", "widget", "P:widget\nV:1.2.3\n"),
+        ("deb", "widget", "Package: widget\nVersion: 1.2.3\n"),
+        (
+            "rpm",
+            "widget",
+            r#"<metadata><package type="rpm"><name>widget</name><version ver="1.2.3"/></package></metadata>"#,
+        ),
+        (
+            "cpan",
+            "Org::Widget",
+            r#"{"hits":{"hits":[{"_source":{"distribution":"Org-Widget","version":"1.2.3"}}]}}"#,
+        ),
+        (
+            "puppet-forge",
+            "org-widget",
+            r#"{"results":[{"module":{"slug":"org-widget"},"version":"1.2.3"}]}"#,
+        ),
+        (
+            "galaxy-collection",
+            "org.widget",
+            r#"{"data":[{"namespace":"org","name":"widget","version":"1.2.3"}]}"#,
+        ),
+        (
+            "aws-rds",
+            "widget",
+            r#"{"DBEngineVersions":[{"Engine":"widget","EngineVersion":"1.2.3"}]}"#,
+        ),
+        (
+            "aws-eks-addon",
+            "widget",
+            r#"{"addons":[{"addonName":"widget","addonVersions":[{"addonVersion":"1.2.3"}]}]}"#,
+        ),
+    ] {
+        assert_eq!(releases_for(source, name, page.as_bytes())?, ["1.2.3"]);
+        assert!(
+            releases_for(source, "different", page.as_bytes()).is_err(),
+            "{source}"
+        );
+    }
+    assert!(releases_for("maven","org:widget",b"<metadata><groupId>org</groupId><artifactId>widget</artifactId><artifactId>other</artifactId><versioning><versions/></versioning></metadata>").is_err());
+    Ok(())
 }

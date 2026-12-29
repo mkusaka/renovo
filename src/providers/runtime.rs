@@ -122,3 +122,56 @@ pub(super) fn tools(file: &str, content: &str, manager: &str) -> Result<Vec<Hit>
     }
     Ok(hits)
 }
+
+pub(super) fn bazelisk(file: &str, content: &str) -> Vec<Hit> {
+    let mut version = None;
+    let mut offset = 0;
+    for line in content.split_inclusive('\n') {
+        let text = line.trim();
+        let end = offset + line.trim_end().len();
+        offset += line.len();
+        if text.is_empty() || text.starts_with('#') {
+            continue;
+        }
+        let Some((key, value)) = text.split_once('=') else {
+            return Vec::new();
+        };
+        if matches!(
+            key.trim(),
+            "BAZELISK_BASE_URL" | "BAZELISK_FORMAT_URL" | "BAZELISK_VERIFY_SHA256"
+        ) {
+            return Vec::new();
+        }
+        if key.trim() == "USE_BAZEL_VERSION" {
+            let pin = value.trim();
+            if version.is_some() || !super::runtime_pin(pin) {
+                return Vec::new();
+            }
+            version = Some(hit(
+                file,
+                content,
+                ("bazelisk", "github-releases"),
+                "bazelbuild/bazel",
+                end - pin.len()..end,
+            ));
+        }
+    }
+    version.into_iter().collect()
+}
+
+pub(super) fn runtime_txt(file: &str, content: &str) -> Vec<Hit> {
+    let Some(pin) = content.trim().strip_prefix("python-") else {
+        return Vec::new();
+    };
+    if !super::runtime_pin(pin) {
+        return Vec::new();
+    }
+    let end = content.trim_end().len();
+    vec![hit(
+        file,
+        content,
+        ("runtime-version", "python-version"),
+        "python",
+        end - pin.len()..end,
+    )]
+}

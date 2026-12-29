@@ -18,7 +18,7 @@ struct Approval<'a> {
 }
 
 type Result<T> = std::result::Result<T, &'static str>;
-const FAILED: &str = "draft publication failed";
+const FAILED: &str = "GitHub publication failed";
 const STALE: &str = "remote state differs from approval";
 const MAX: usize = 1024 * 1024;
 
@@ -58,8 +58,8 @@ fn request(a: &Approval<'_>, path: &str, body: Option<Value>) -> Result<Value> {
             "5",
             "--max-time",
             "20",
-            "--header",
-            "@-",
+            "--config",
+            "-",
             "--header",
             "Accept: application/vnd.github+json",
             "--header",
@@ -67,12 +67,17 @@ fn request(a: &Approval<'_>, path: &str, body: Option<Value>) -> Result<Value> {
             "--write-out",
             "%{http_code}",
         ]);
-    let status = if let Some(data) = body {
-        cmd.arg("--data-binary").arg(data.to_string());
-        b"201"
-    } else {
-        b"200"
-    };
+    let payload = body
+        .as_ref()
+        .map(|value| serde_json::to_string(&value.to_string()).map_err(|_| FAILED))
+        .transpose()?;
+    if payload
+        .as_ref()
+        .is_some_and(|line| line.len() > 8 * MAX || line.contains(['\n', '\r']))
+    {
+        return Err(FAILED);
+    }
+    let status = if payload.is_some() { b"201" } else { b"200" };
     let mut child = cmd
         .arg(format!(
             "https://api.github.com/repos/{}{path}",
@@ -86,7 +91,10 @@ fn request(a: &Approval<'_>, path: &str, body: Option<Value>) -> Result<Value> {
             .stdin
             .take()
             .ok_or_else(|| std::io::Error::other(FAILED))?;
-        writeln!(input, "Authorization: Bearer {}", a.bearer)?;
+        writeln!(input, "header = \"Authorization: Bearer {}\"", a.bearer)?;
+        if let Some(line) = payload {
+            writeln!(input, "data-binary = {line}")?;
+        }
         drop(input);
         child
             .stdout
@@ -105,10 +113,7 @@ fn request(a: &Approval<'_>, path: &str, body: Option<Value>) -> Result<Value> {
     serde_json::from_slice(out.strip_suffix(status).ok_or(FAILED)?).map_err(|_| FAILED)
 }
 
-fn execute(
-    a: &Approval<'_>,
-    mut api: impl FnMut(&str, Option<Value>) -> Result<Value>,
-) -> Result<Value> {
+fn validate(a: &Approval<'_>) -> Result<()> {
     let (owner, repo) = a.repository.split_once('/').ok_or(FAILED)?;
     if ![owner, repo, a.base].into_iter().all(label)
         || ![a.revision, a.tree, a.commit].into_iter().all(hash)
@@ -120,6 +125,15 @@ fn execute(
     {
         return Err(FAILED);
     }
+    Ok(())
+}
+
+fn execute(
+    a: &Approval<'_>,
+    mut api: impl FnMut(&str, Option<Value>) -> Result<Value>,
+) -> Result<Value> {
+    validate(a)?;
+    let (owner, _) = a.repository.split_once('/').ok_or(FAILED)?;
     let head = format!("renovo/{}/{}", a.revision, a.tree);
     let check = |pr: &Value| -> Result<u64> {
         if pr["state"] != "open"
@@ -174,6 +188,108 @@ fn execute(
 
 /// Accept exactly one trusted approval over a private pipe. Never read repository JSON here.
 pub fn draft(input: impl Read) -> Result<Value> {
+    read_approval(input, |a| execute(a, |path, body| request(a, path, body)))
+}
+
+/// Inspect the exact committed objects without credentials or network I/O.
+pub fn check_stage(revision: &str, tree: &str, commit: &str) -> Result<Value> {
+    if ![revision, tree, commit].into_iter().all(hash) {
+        return Err(STALE);
+    }
+    let entries = crate::git::approved_entries(revision, tree, commit).map_err(|_| STALE)?;
+    Ok(json!({"files":entries.len(),"tree":tree,"commit":commit,"revision":revision}))
+}
+
+pub fn stage(input: impl Read) -> Result<Value> {
+    read_approval(input, |a| {
+        let entries =
+            crate::git::approved_entries(a.revision, a.tree, a.commit).map_err(|_| STALE)?;
+        stage_entries(a, entries, |path, body| request(a, path, body))
+    })
+}
+
+fn stage_entries(
+    a: &Approval<'_>,
+    entries: Vec<Value>,
+    mut api: impl FnMut(&str, Option<Value>) -> Result<Value>,
+) -> Result<Value> {
+    validate(a)?;
+    let head = format!("heads/renovo/{}/{}", a.revision, a.tree);
+    let reference = format!("refs/{head}");
+    let base_path = format!("/git/ref/heads/{}", a.base);
+    let base = api(&base_path, None)?;
+    if base["object"]["sha"] != a.revision || base["object"]["type"] != "commit" {
+        return Err(STALE);
+    }
+    let refs = api(&format!("/git/matching-refs/{head}"), None)?;
+    let refs = refs.as_array().ok_or(FAILED)?;
+    let (commit, created) = match refs.as_slice() {
+        [r] if r["ref"] == reference && r["object"]["type"] == "commit" => {
+            let id = r["object"]["sha"]
+                .as_str()
+                .filter(|v| hash(v))
+                .ok_or(STALE)?;
+            (id.to_string(), false)
+        }
+        [] => {
+            let parent = api(&format!("/git/commits/{}", a.revision), None)?;
+            if parent["sha"] != a.revision {
+                return Err(STALE);
+            }
+            let root = parent["tree"]["sha"]
+                .as_str()
+                .filter(|v| hash(v))
+                .ok_or(STALE)?;
+            let tree = api("/git/trees", Some(json!({"base_tree":root,"tree":entries})))?;
+            if tree["sha"] != a.tree {
+                return Err(STALE);
+            }
+            let commit = api(
+                "/git/commits",
+                Some(
+                    json!({"message":"Update dependency manifests","tree":a.tree,"parents":[a.revision]}),
+                ),
+            )?;
+            (
+                commit["sha"]
+                    .as_str()
+                    .filter(|v| hash(v))
+                    .ok_or(FAILED)?
+                    .to_string(),
+                true,
+            )
+        }
+        _ => return Err(STALE),
+    };
+    let meta = api(&format!("/git/commits/{commit}"), None)?;
+    if meta["sha"] != commit
+        || meta["tree"]["sha"] != a.tree
+        || meta["parents"][0]["sha"] != a.revision
+        || meta["parents"].as_array().map(Vec::len) != Some(1)
+    {
+        return Err(STALE);
+    }
+    if api(&base_path, None)?["object"]["sha"] != a.revision {
+        return Err(STALE);
+    }
+    if created {
+        let r = api("/git/refs", Some(json!({"ref":reference,"sha":commit})))?;
+        if r["ref"] != reference || r["object"]["sha"] != commit {
+            return Err(STALE);
+        }
+    }
+    let observed = api(&format!("/git/ref/{head}"), None)?;
+    if observed["object"]["sha"] != commit || api(&base_path, None)?["object"]["sha"] != a.revision
+    {
+        return Err(STALE);
+    }
+    Ok(json!({"commit":commit,"branch":head.trim_start_matches("heads/"),"created":created}))
+}
+
+fn read_approval(
+    input: impl Read,
+    operation: impl FnOnce(&Approval<'_>) -> Result<Value>,
+) -> Result<Value> {
     let mut data = Zeroizing::new(Vec::with_capacity(16385));
     input
         .take(16385)
@@ -183,7 +299,8 @@ pub fn draft(input: impl Read) -> Result<Value> {
         return Err(FAILED);
     }
     let a: Approval<'_> = serde_json::from_slice(&data).map_err(|_| FAILED)?;
-    execute(&a, |path, body| request(&a, path, body))
+    validate(&a)?;
+    operation(&a)
 }
 
 #[cfg(test)]
@@ -267,5 +384,84 @@ mod tests {
             execute(&a, |_, _| panic!("unexpected network request")),
             Err(FAILED)
         );
+    }
+}
+
+#[cfg(test)]
+mod stage_tests {
+    use super::*;
+
+    #[test]
+    fn remote_ref_is_create_only_and_bound_to_the_approved_tree() {
+        let base = "a".repeat(40);
+        let tree = "b".repeat(40);
+        let commit = "c".repeat(40);
+        let local = "d".repeat(40);
+        let reference = format!("refs/heads/renovo/{base}/{tree}");
+        let approval = Approval {
+            repository: "example/project",
+            base: "main",
+            revision: &base,
+            tree: &tree,
+            commit: &local,
+            bearer: "synthetic",
+        };
+        for scenario in ["create", "recover", "drift", "moved", "diverged"] {
+            let mut posts = Vec::new();
+            let mut checks = 0;
+            let result = stage_entries(
+                &approval,
+                vec![json!({"path":"package.json","content":"{}"})],
+                |path, body| {
+                    if body.is_some() {
+                        posts.push(path.to_owned());
+                    }
+                    let existing = json!({"ref":reference,"object":{"type":"commit","sha":commit}});
+                    Ok(match path {
+                        "/git/ref/heads/main" => {
+                            checks += 1;
+                            json!({"object":{"type":"commit","sha":if scenario=="moved" && checks>1{&commit}else{&base}}})
+                        }
+                        "/git/trees" => {
+                            assert_eq!(body.unwrap()["tree"][0]["path"], "package.json");
+                            json!({"sha":if scenario=="drift"{&base}else{&tree}})
+                        }
+                        "/git/commits" => json!({"sha":commit}),
+                        "/git/refs" => {
+                            assert_eq!(body.unwrap()["ref"], reference);
+                            existing
+                        }
+                        _ if path.starts_with("/git/matching-refs/") => {
+                            if matches!(scenario, "recover" | "diverged") {
+                                json!([existing])
+                            } else {
+                                json!([])
+                            }
+                        }
+                        _ if path.starts_with("/git/ref/heads/renovo/") => existing,
+                        _ if path == format!("/git/commits/{base}") => {
+                            json!({"sha":base,"tree":{"sha":local}})
+                        }
+                        _ if path == format!("/git/commits/{commit}") => {
+                            json!({"sha":commit,"tree":{"sha":if scenario=="diverged"{&local}else{&tree}},"parents":[{"sha":base}]})
+                        }
+                        _ => panic!("unexpected endpoint"),
+                    })
+                },
+            );
+            if matches!(scenario, "create" | "recover") {
+                assert_eq!(result.unwrap()["commit"], commit);
+            } else {
+                assert_eq!(result, Err(STALE));
+            }
+            if scenario == "create" {
+                assert_eq!(posts, ["/git/trees", "/git/commits", "/git/refs"])
+            } else {
+                assert!(!posts.iter().any(|p| p == "/git/refs"))
+            }
+            if scenario == "recover" {
+                assert!(posts.is_empty())
+            }
+        }
     }
 }

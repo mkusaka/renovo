@@ -1,4 +1,5 @@
 //! Offline configuration resolution. Preset names never grant network or file access.
+mod groups;
 use super::Config;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -83,21 +84,31 @@ fn preset(name: &str) -> Option<Value> {
         }
         ":separateMultipleMinorReleases" => json!({"separateMultipleMinor":true}),
         ":ignoreUnstable" => json!({"ignoreUnstable":true}),
-        _ => return None,
+        _ => return groups::lookup(name),
     })
 }
 
 fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<(), String> {
     for (key, value) in source {
-        if key == "packageRules" || key == "customManagers" {
+        if matches!(
+            key.as_str(),
+            "packageRules"
+                | "customManagers"
+                | "matchCategories"
+                | "matchDatasources"
+                | "matchDepNames"
+                | "matchManagers"
+                | "matchPackageNames"
+                | "matchUpdateTypes"
+        ) {
             let Value::Array(rules) = value else {
-                return Err("expected rule or manager array".into());
+                return Err("expected mergeable array".into());
             };
             let Value::Array(previous) = target.entry(key).or_insert_with(|| json!([])) else {
-                return Err("invalid rule or manager list".into());
+                return Err("invalid mergeable array".into());
             };
             if previous.len() + rules.len() > 4096 {
-                return Err("too many package rules".into());
+                return Err("too many configuration entries".into());
             }
             previous.extend(rules);
         } else if matches!(key.as_str(), "major" | "minor" | "patch") {
@@ -132,6 +143,22 @@ impl Resolver<'_> {
             let names: Vec<String> =
                 serde_json::from_value(parents).map_err(|_| "expected preset list")?;
             for name in names {
+                match name.as_str() {
+                    "config:recommended"
+                    | "config:best-practices"
+                    | "config:js-app"
+                    | "config:js-lib"
+                    | "group:recommended" => {
+                        return Err(
+                            "unsupported preset bundle requires additional upstream policies"
+                                .into(),
+                        );
+                    }
+                    "group:monorepos" => {
+                        return Err("group:monorepos requires package source metadata".into());
+                    }
+                    _ => {}
+                }
                 if self.active.contains(&name) {
                     return Err("cyclic preset inheritance".into());
                 }

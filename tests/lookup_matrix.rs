@@ -40,6 +40,11 @@ fn dependencies() -> Vec<Dependency> {
 }
 "#,
     );
+    read(".circleci/config.yml", "orbs:\n  demo: example/orb@1.2.3\n");
+    read(
+        "project.toml",
+        "[[io.buildpacks.group]]\nid='example/pack'\nversion='1.2.3'\n",
+    );
     read("Project.toml", "[compat]\njulia='1.2.3'\n");
     for tool in ["node", "python", "ruby", "bun", "terraform", "rust", "go"] {
         read(".tool-versions", &format!("{tool} 1.2.3\n"));

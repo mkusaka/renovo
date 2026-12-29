@@ -125,3 +125,95 @@ fn weekly_utc_preset_requires_trusted_clock() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[test]
+fn live_preset_reference_matches_exact_group_contents() -> Result<(), String> {
+    let input: serde_json::Value =
+        serde_json::from_str(include_str!("../fixtures/oracle/presets.snapshot.json")).unwrap();
+    let captured: serde_json::Value =
+        serde_json::from_str(include_str!("../fixtures/oracle/presets.reference.json")).unwrap();
+    let deps = renovo::providers::extract(
+        "package.json",
+        input["files"]["package.json"].as_str().unwrap(),
+    )?;
+    let releases = serde_json::from_value(input["releases"].clone()).unwrap();
+    let (groups, warnings) =
+        plan_with_diagnostics(input["config"].as_str().unwrap(), &deps, &releases)?;
+    let mut expected: Vec<renovo::Group> =
+        serde_json::from_value(captured["groups"].clone()).unwrap();
+    expected.sort_by(|a, b| a.name.cmp(&b.name));
+    for group in &mut expected {
+        group.updates.sort_by(|a, b| a.dep.name.cmp(&b.dep.name));
+    }
+    assert_eq!(groups, expected);
+    assert_eq!(serde_json::json!(warnings), captured["warnings"]);
+    Ok(())
+}
+
+#[test]
+fn selector_inheritance_concatenates_package_names() -> Result<(), String> {
+    let (deps, releases) = input(&["jest", "phpunit/phpunit", "extra"]);
+    let groups = plan(
+        "{packageRules:[{extends:['packages:unitTest'],matchPackageNames:['extra'],groupName:'checks',separateMajorMinor:false}]}",
+        &deps,
+        &releases,
+    )?;
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].updates.len(), 3);
+    Ok(())
+}
+
+#[test]
+fn unsupported_bundles_cannot_be_shadowed_by_empty_snapshots() {
+    for name in [
+        "group:monorepos",
+        "config:recommended",
+        "config:best-practices",
+        "group:recommended",
+    ] {
+        let catalog = BTreeMap::from([(name.to_owned(), "{}".to_owned())]);
+        let config = format!("{{extends:['{name}']}}");
+        assert!(plan_layers(&[&config], &catalog, &[], &BTreeMap::new()).is_err());
+    }
+}
+
+#[test]
+fn package_based_monorepo_presets_compile_and_reject_source_based_presets() -> Result<(), String> {
+    let ids = [
+        "angularmaterial",
+        "apache-camel",
+        "apache-poi",
+        "aws-java-sdk",
+        "aws-java-sdk-v2",
+        "axis2",
+        "babel6",
+        "clarity",
+        "embroider",
+        "forge",
+        "fullcalendar",
+        "oracle-database",
+        "oxlint",
+        "prometheus-simpleclient",
+        "russh",
+        "solid",
+        "spfx",
+        "spock",
+        "syncfusion-dotnet",
+        "testing-library",
+        "wordpress",
+    ];
+    let presets: Vec<_> = ids.iter().map(|id| format!("group:{id}Monorepo")).collect();
+    let config = serde_json::json!({"extends":presets,"major":{"enabled":false}}).to_string();
+    let (deps, releases) = input(&[
+        "@testing-library/react",
+        "@testing-library/dom",
+        "russh-keys",
+        "russh",
+    ]);
+    let groups = plan(&config, &deps, &releases)?;
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[0].name, "russh monorepo");
+    assert_eq!(groups[1].name, "testing-library monorepo");
+    assert!(plan("{extends:['group:reactMonorepo']}", &[], &BTreeMap::new()).is_err());
+    Ok(())
+}

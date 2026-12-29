@@ -1,0 +1,26 @@
+{
+  "files": {
+    "package.json": "{\"dependencies\":{\"eslint\":\"1.0.0\",\"prettier\":\"1.0.0\",\"vitest\":\"1.0.0\",\"jest\":\"1.0.0\",\"oxlint\":\"1.0.0\",\"@oxlint/plugins\":\"1.0.0\"}}"
+  },
+  "config": "{\"extends\":[\"group:linters\",\"group:jsTest\",\"group:oxlintMonorepo\"]}",
+  "releases": {
+    "npm:eslint": [
+      "1.1.0"
+    ],
+    "npm:prettier": [
+      "1.1.0"
+    ],
+    "npm:vitest": [
+      "1.1.0"
+    ],
+    "npm:jest": [
+      "1.1.0"
+    ],
+    "npm:oxlint": [
+      "1.1.0"
+    ],
+    "npm:@oxlint/plugins": [
+      "1.1.0"
+    ]
+  }
+}

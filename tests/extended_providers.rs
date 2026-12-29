@@ -876,3 +876,164 @@ fn alternatives_to_fixed_dependency_versions_are_ignored() -> Result<(), String>
     }
     Ok(())
 }
+
+#[test]
+fn deployments_reject_ambiguous_yaml_and_unrelated_resources() -> Result<(), String> {
+    roundtrip(
+        "values.yml",
+        "image:\n  repository: org/tool\n  tag: '1.2.3'\n  pullPolicy: Always\n",
+        "helm-values",
+        "docker:org/tool",
+    )?;
+    for (path, content) in [
+        (
+            "values.yaml",
+            "image:\n  repository: org/widget\n  tag: 1.2.3\n  digest: sha256:abc\n",
+        ),
+        (
+            "values.yaml",
+            "image:\n  repository: org/widget\nimage:\n  tag: 1.2.3\n",
+        ),
+        (
+            "values.yaml",
+            "image:\n  repository: org/widget\n---\nimage:\n  tag: 1.2.3\n",
+        ),
+        (
+            "app.yaml",
+            "apiVersion: other/v1\nkind: Application\nspec:\n  source:\n    chart: widget\n    targetRevision: 1.2.3\n",
+        ),
+        ("fleet.yaml", "helm:\n  chart: ./local\n  version: 1.2.3\n"),
+        (
+            ".bazeliskrc",
+            "USE_BAZEL_VERSION=1.2.3\nBAZELISK_VERIFY_SHA256=placeholder\n",
+        ),
+    ] {
+        assert!(extract(path, content)?.is_empty(), "{path}");
+    }
+    Ok(())
+}
+
+#[test]
+fn hosted_source_references_do_not_cross_entries() -> Result<(), String> {
+    roundtrip(
+        "renovate.json",
+        r#"{"extends":["config:recommended","github>org/presets#v1.2.3"],"packageRules":[{"extends":["github>org/other#v1.0.0"]}]}"#,
+        "renovate-config",
+        "github-tags:org/presets",
+    )?;
+    roundtrip(
+        "jsonnetfile.json",
+        r#"{"dependencies":[{"source":{"local":{"directory":"foo"}},"version":"2.0.0"},{"source":{"git":{"remote":"https://github.com/org/lib.git"}},"version":"v1.2.3"}]}"#,
+        "jsonnet-bundler",
+        "github-tags:org/lib",
+    )?;
+    assert!(
+        extract(
+            "project.yml",
+            "packages:\n  One:\n    url: https://github.com/org/foo\n  Two:\n    from: 1.2.3\n"
+        )?
+        .is_empty()
+    );
+    assert!(
+        extract(
+            "project.toml",
+            "[[io.buildpacks.group]]\nuri='docker://org/widget:1.2.3@sha256:abc'\n"
+        )?
+        .is_empty()
+    );
+    assert!(
+        extract(
+            ".buildkite/pipeline.yml",
+            "steps:\n  - command: |\n      - docker#v1.2.3:\n"
+        )?
+        .is_empty()
+    );
+    Ok(())
+}
+
+#[test]
+fn repository_sources_skip_checksums_and_expressions() -> Result<(), String> {
+    for (file, text) in [
+        (
+            "index.html",
+            r#"<script src="https://unpkg.com/widget@1.2.3/app.js" integrity="synthetic"></script>"#,
+        ),
+        (
+            "setup.py",
+            "install_requires = [\n  'widget==1.2.3',\n  *other,\n]\n",
+        ),
+        (
+            "WORKSPACE",
+            r#"git_repository(name = "widget", remote = "https://github.com/org/lib.git", commit = "1.2.3")"#,
+        ),
+        (
+            "terragrunt.hcl",
+            r#"terraform {source = "git::https://github.com/org/lib.git?ref=${local.version}"}"#,
+        ),
+        (
+            "main.bicep",
+            "module app 'br:example.org/org/widget:latest' = {\n}\n",
+        ),
+    ] {
+        assert!(extract(file, text)?.is_empty(), "{file}");
+    }
+    Ok(())
+}
+
+#[test]
+fn nested_manifest_sources_are_not_confused_with_matching_literals() -> Result<(), String> {
+    roundtrip(
+        "smithy-build.json",
+        r#"{"other":{"dependencies":["org:foo:2.0.0"]},"maven":{"dependencies":["org:foo:1.2.3","org:bar:latest"]}}"#,
+        "smithy",
+        "maven:org:foo",
+    )?;
+    roundtrip(
+        "roles/app/tasks/main.yml",
+        "- name: Test\n  community.docker.docker_container:\n    name: app\n    image: org/app:1.2.3\n",
+        "ansible",
+        "docker:org/app",
+    )?;
+    assert!(extract("tasks/main.yml", "- debug:\n    image: org/tool:1.2.3\n")?.is_empty());
+    assert!(extract("runtime.txt", "python-stable\n")?.is_empty());
+    assert!(
+        extract(
+            "lib.ts",
+            r#"import widget from "https://example.org/npm/widget@1.2.3/app.js";"#
+        )?
+        .is_empty()
+    );
+    Ok(())
+}
+
+#[test]
+fn step_and_pack_registry_contracts() -> Result<(), String> {
+    roundtrip(
+        ".circleci/config.yml",
+        "orbs:\n  app: example/orb@1.2.3\njobs:\n  app: example/test@1.0.0\n",
+        "circleci",
+        "orb:example/orb",
+    )?;
+    roundtrip(
+        "project.toml",
+        "[[io.buildpacks.group]]\nid='example/pack'\nversion='1.2.3'\n",
+        "buildpacks",
+        "buildpacks-registry:example/pack",
+    )?;
+    let pages: serde_json::Value =
+        serde_json::from_str(include_str!("../fixtures/registry-matrix.json"))
+            .map_err(|e| e.to_string())?;
+    for (source, package) in [
+        ("orb", "example/orb"),
+        ("buildpacks-registry", "example/pack"),
+        ("bitrise", "widget"),
+    ] {
+        let page = pages[source].to_string();
+        assert_eq!(
+            renovo::registry::releases_for(source, package, page.as_bytes())?,
+            ["1.4.5"]
+        );
+        assert!(renovo::registry::releases_for(source, "other", page.as_bytes()).is_err());
+    }
+    Ok(())
+}

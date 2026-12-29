@@ -12,8 +12,13 @@ impl Cancellation {
         self.0.store(true, Ordering::Release);
     }
 
+    #[must_use]
+    pub fn is_cancelled(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
+
     pub(super) fn check(&self) -> Result<(), SandboxError> {
-        if self.0.load(Ordering::Acquire) {
+        if self.is_cancelled() {
             return Err(SandboxError::Cancelled);
         }
         Ok(())

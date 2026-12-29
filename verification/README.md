@@ -1,16 +1,89 @@
 # Budget proof target
 
-**Status: unverified.** Kani was unavailable in the implementation environment. The standalone harness imports the production scheduler with a relative module path and stays outside the normal Cargo test targets. Unit test success does not imply proof success.
+**Single-permit proof verified. Two-permit proof unverified.** The standalone harness imports the production scheduler with a relative module path and stays outside the normal Cargo test targets. Unit test success does not imply proof success.
 
-With the Kani Rust verifier installed and its toolchain initialized, run from the repository root:
+For a manual Linux x86-64 CI run, start with Rustup, curl, GNU coreutils
+and tar on an ephemeral runner. The script verifies the pinned archive
+digest, installs its matching Rust toolchain in a private directory,
+copies the two source inputs, prints their fingerprints and runs exactly
+one harness. It limits verification to ten minutes and cleans its temporary
+directory on exit. Do not expose deployment credentials to this job.
 
 ```sh
-kani verification/kani.rs --harness permit_restoration
+bash verification/kani.sh single_permit_restoration
+bash verification/kani.sh accepted_pair_restoration
+bash verification/kani.sh pending_cancellation
 ```
 
-The target selects a nonzero 64-bit capacity and up to two arbitrary 16-bit reservation sizes. Zero sizes cannot form a reservation. Assertions cover rejection of oversized jobs, deferred dispatch when capacity is occupied, cancellation of pending work, both sequential permit drop orders, and final restoration of the full budget. The unwind bound is eight. Any unwinding failure, unsupported library operation or incomplete run leaves this target unverified.
+Run the additional combined harness separately on a high-memory machine.
+
+```sh
+bash verification/kani.sh permit_restoration
+```
+
+The smaller `single_permit_restoration` harness selects a nonzero 64-bit
+capacity and one arbitrary 16-bit amount. It checks admission, rejection,
+the queue length, the debit on dispatch and the refund on drop. Its unwind
+bound is two.
+
+The two decomposed harnesses also use unwind 2. Each assumes two nonzero
+16-bit requests with an arbitrary 64-bit capacity. The
+`accepted_pair_restoration` case requires that both reservations fit at
+once, then checks both possible release orders. The `pending_cancellation`
+case requires that each request fits on its own while the sum exceeds
+capacity. The second request must wait, then be removable without releasing
+bytes held by the first.
+
+The larger `permit_restoration` harness selects a nonzero 64-bit capacity and up to two arbitrary 16-bit reservation sizes. Zero sizes cannot form a reservation. Assertions cover rejection of oversized jobs, deferred dispatch when capacity is occupied, cancellation of pending work, both sequential permit drop orders, and final restoration of the full budget. The unwind bound is eight. Any unwinding failure, unsupported library operation or incomplete run leaves this target unverified.
 
 This model has one dispatcher, no concurrent interleavings, and at most two live permits. It does not cover process crashes, leaked permits, OS resource enforcement, or whether estimated bytes match a worker's actual memory use. Record the verifier version, source revision and complete result before marking the target verified.
+
+## Reproducibility
+
+The standalone Linux x86-64 run used the [Kani 0.69.0 release](https://github.com/model-checking/kani/releases/tag/kani-0.69.0)
+archive `kani-0.69.0-x86_64-unknown-linux-gnu.tar.gz`. Its SHA-256 was
+`1e1085ea784c153027bc0160b37fc530efbebad31751158f2a8063684de23e35`.
+The archive specifies Rust beta-2026-12-22, rustc 1.102.0-beta.1
+(`0330530c0`), and bundles CBMC 6.11.0. Kani treats atomic operations as
+sequential and warned about unsupported constructs in the standard library.
+Retain all default safety and unwinding assertions. Any reachable unsupported
+operation, failed check or timeout prevents a successful proof.
+
+On 2026-12-29, the standalone driver verified
+`single_permit_restoration` at unwind 2. Kani reported 0 of 765 checks
+failed, 16 unreachable, one successfully verified harness and zero failed
+harnesses. The reported verification time was 36.16 seconds. The result
+covers the sequential model only. The source fingerprints identify the
+exact inputs of this run.
+
+| Input | SHA-256 |
+| --- | --- |
+| `verification/kani.rs` | `0a47222b384bc0cdfa86e66ecc1162bce97b01e707df7be7f73419e8d95d3ffc` |
+| `src/budget.rs` | `dc400ca601507c050bdf72317f77828061c76983703f440921b881e5acc4a95f` |
+
+An initial two-permit run at unwind 8 reached postprocessing but exceeded a three-minute
+local wall-clock budget. The verifier had generated 7,036 verification
+conditions before simplification. A second experimental run at unwind 2 exhausted a 3,000,000 KiB
+virtual memory allowance during CBMC verification. Neither attempt verified
+the two-permit target. The checked-in two-permit harness retains unwind 8.
+Run it on a higher-memory runner with time and resource monitoring. Only
+record a successful result if the exact harness completed with all required
+checks.
+
+## Concrete proof-harness replay
+
+The two-permit symbolic harness and this deterministic replay call the same assertion
+function with production scheduler and permit types. The replay covers
+21,168 inputs across 24 nonzero capacities, 21 choices for each 16-bit
+amount and both release orders. Inputs include zero, the maximum 16-bit
+value and the maximum 64-bit capacity. This finite sample cannot establish
+the symbolic result. It also runs the scheduler's existing unit tests.
+
+```sh
+mkdir -p target/verification
+rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/kani.rs -o target/verification/restoration
+target/verification/restoration
+```
 
 ## Bounded concurrency and mutation checks
 

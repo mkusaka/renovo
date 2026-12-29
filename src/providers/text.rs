@@ -417,7 +417,7 @@ pub(super) fn compose(file: &str, content: &str) -> Vec<Hit> {
 
 /// Strip a matching YAML quote pair. Escapes are not decoded. Only literal
 /// versions and package identifiers will pass the caller's syntax checks.
-fn scalar(raw: &str) -> Option<(&str, usize)> {
+pub(super) fn scalar(raw: &str) -> Option<(&str, usize)> {
     if raw.starts_with(['"', '\'']) {
         if raw.len() < 2 || raw.as_bytes().first() != raw.as_bytes().last() {
             return None;
@@ -618,6 +618,14 @@ pub(super) fn images(file: &str, content: &str, manager: &str) -> Vec<Hit> {
             manager
         };
         let allowed = match manager {
+            "ansible" => {
+                key == "image"
+                    && matches!(
+                        stack.last(),
+                        Some((_, "docker_container" | "community.docker.docker_container"))
+                    )
+            }
+            "batect" => key == "image" && matches!(stack.as_slice(), [(0, "containers"), (_, _)]),
             "crossplane" => key == "package" && matches!(stack.as_slice(), [(0, "spec")]),
             "cloudbuild" => {
                 key == "name"
@@ -732,7 +740,14 @@ pub(super) fn images(file: &str, content: &str, manager: &str) -> Vec<Hit> {
                 end - caps[2].len()..end,
             ));
         }
-        stack.push((indent, if list { "-" } else { key }));
+        stack.push((
+            indent,
+            if list && manager != "ansible" {
+                "-"
+            } else {
+                key
+            },
+        ));
     }
     hits
 }

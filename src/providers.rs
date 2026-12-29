@@ -7,9 +7,11 @@ use std::ops::Range;
 use std::sync::LazyLock;
 
 mod catalog;
+mod deployment;
 mod dotnet;
 mod literal;
 mod runtime;
+mod sources;
 mod text;
 mod wrapper;
 mod xml;
@@ -295,6 +297,24 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
             return Ok(text::precommit(file, content));
         }
         Some("build.gradle" | "build.gradle.kts") => return Ok(text::gradle(file, content)),
+        Some("renovate.json" | ".renovaterc.json") => return sources::json(file, content, true),
+        Some("jsonnetfile.json") => return sources::json(file, content, false),
+        Some("project.toml") => return sources::buildpacks(file, content),
+        Some("project.yml" | "project.yaml")
+            if content.lines().any(|line| line.trim_end() == "packages:") =>
+        {
+            return Ok(sources::xcodegen(file, content));
+        }
+        Some("pipeline.yml" | "pipeline.yaml") if file.starts_with(".buildkite/") => {
+            return Ok(sources::buildkite(file, content));
+        }
+        Some("bitrise.yml" | "bitrise.yaml") => return Ok(sources::workflow(file, content, false)),
+        Some("batect.yml" | "batect.yaml") => return Ok(text::images(file, content, "batect")),
+        Some("runtime.txt") => return Ok(runtime::runtime_txt(file, content)),
+        Some("smithy-build.json") => return sources::smithy(file, content),
+        Some(name) if name.ends_with(".js") || name.ends_with(".mjs") || name.ends_with(".ts") => {
+            (("cdnurl", "npm"), &*literal::CDN)
+        }
         Some(".travis.yml" | ".travis.yaml") => return Ok(text::travis(file, content)),
         Some("devcontainer.json" | ".devcontainer.json") => {
             return dotnet::parse(file, content, "devcontainer");
@@ -315,7 +335,9 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
             return Ok(hits);
         }
         Some("config.yml" | "config.yaml") if file.starts_with(".circleci/") => {
-            return Ok(text::images(file, content, "circleci"));
+            let mut hits = text::images(file, content, "circleci");
+            hits.extend(sources::workflow(file, content, true));
+            return Ok(hits);
         }
         Some("kustomization.yaml" | "kustomization.yml" | "Kustomization") => {
             return text::kustomize(file, content);
@@ -409,7 +431,15 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
             return Ok(text::requirements(file, content));
         }
         Some(name) if name.ends_with(".yaml") || name.ends_with(".yml") => {
-            return Ok(text::images(file, content, "kubernetes"));
+            let mut hits = text::images(file, content, "kubernetes");
+            hits.extend(deployment::extract(file, content));
+            if file
+                .split('/')
+                .any(|part| matches!(part, "tasks" | "playbooks" | "ansible"))
+            {
+                hits.extend(text::images(file, content, "ansible"));
+            }
+            return Ok(hits);
         }
         Some("deno.json") => return json_sections(file, content, ("deno", "npm"), &["imports"]),
         Some("manifest.json")
@@ -437,6 +467,15 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         Some(".prototools") => return runtime::tools(file, content, "proto"),
         Some("Mintfile") => (("mint", "github-tags"), &*literal::MINT),
         Some("Puppetfile") => (("puppet", "puppet-forge"), &*literal::PUPPET),
+        Some("setup.py") => {
+            let mut hits = catalog::script(file, content)?;
+            hits.extend(catalog::setup_py(file, content));
+            return Ok(hits);
+        }
+        Some("WORKSPACE" | "WORKSPACE.bazel") => (("bazel", "github-tags"), &*literal::BAZEL_GIT),
+        Some("terragrunt.hcl") => (("terragrunt", "github-tags"), &*literal::TERRAGRUNT),
+        Some(name) if name.ends_with(".html") => (("html", "npm"), &*literal::SCRIPT_SRC),
+        Some(name) if name.ends_with(".bicep") => (("bicep", "docker"), &*literal::BICEP),
         Some(name) if name.ends_with(".py") => return catalog::script(file, content),
         Some("manifest.json")
             if file
@@ -445,6 +484,7 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         {
             return catalog::assistant_manifest(file, content);
         }
+        Some(".bazeliskrc") => return Ok(runtime::bazelisk(file, content)),
         Some("maven-wrapper.properties") => return wrapper::distribution(file, content, true),
         Some("ivy.xml") => return xml::parse(file, content, false),
         Some(name) if name.ends_with(".cake") => (("cake", "nuget"), &*literal::CAKE),
@@ -517,6 +557,7 @@ pub fn edit(content: &str, update: &Update) -> Result<String, String> {
         "gradle-wrapper"
             | "maven-wrapper"
             | "haskell-cabal"
+            | "pip_setup"
             | "pip_requirements"
             | "pep621"
             | "setup-cfg"

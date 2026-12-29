@@ -53,3 +53,11 @@ jobs:
           PY
           cargo +nightly fuzz run manifest -- -max_total_time=90 -max_len=65536 -timeout=15 -rss_limit_mb=2048
           git diff --exit-code -- fuzz/Cargo.lock
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash verification/kani.sh single_permit_restoration

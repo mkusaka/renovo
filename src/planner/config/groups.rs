@@ -1,0 +1,134 @@
+//! Offline name-based grouping. Keep metadata-dependent presets unavailable
+//! until source metadata and the corresponding platform policies are modeled.
+use serde_json::{Value, json};
+
+fn monorepo(id: &str) -> Option<&'static [&'static str]> {
+    Some(match id {
+        "angularmaterial" => &["/^@angular/material/", "/^@angular/cdk/"],
+        "apache-camel" => &["/^org.apache.camel:/"],
+        "apache-poi" => &["/^org.apache.poi:/"],
+        "aws-java-sdk" => &["/^com.amazonaws:aws-java-sdk-/"],
+        "aws-java-sdk-v2" => &["/^software.amazon.awssdk:/"],
+        "axis2" => &["/^org.apache.axis2:/"],
+        "babel6" => &["/^babel6$/"],
+        "clarity" => &["/^@cds//", "/^@clr//"],
+        "embroider" => &["/^@embroider//"],
+        "forge" => &["/^@forge//"],
+        "fullcalendar" => &["/^@fullcalendar//"],
+        "oracle-database" => &[
+            "/^com.oracle.database.jdbc:/",
+            "/^com.oracle.database.nls:/",
+        ],
+        "oxlint" => &["oxlint", "@oxlint/plugins", "eslint-plugin-oxlint"],
+        "prometheus-simpleclient" => &["/^io.prometheus:simpleclient/"],
+        "russh" => &["/^russh$/", "/^russh-keys$/"],
+        "solid" => &[
+            "@solid-design-system/tokens",
+            "@solid-design-system/styles",
+            "@solid-design-system/components",
+        ],
+        "spfx" => &["/^@microsoft/sp-/", "/^@microsoft/eslint-.+-spfx$/"],
+        "spock" => &[r"/^org\.spockframework:spock-/"],
+        "syncfusion-dotnet" => &[r"/^Syncfusion\./"],
+        "testing-library" => &["/^@testing-library//"],
+        "wordpress" => &["/^@wordpress/"],
+        _ => return None,
+    })
+}
+
+fn package_selector(id: &str) -> Option<Value> {
+    Some(match id {
+        "jsUnitTest" => json!({"matchPackageNames":[
+            "@jest/**","@testing-library/**","@vitest/**","@types/testing-library__**",
+            "@types/chai","@types/ember-mocha","@types/ember-qunit","@types/enzyme",
+            "@types/istanbul","@types/jest","@types/mocha","@types/mock-fs","@types/proxyquire",
+            "@types/sinon","@types/supertest","chai**","coveralls","ember-exam","ember-mocha",
+            "ember-qunit","enzyme","istanbul","jest**","mocha**","mock-fs","nock","nyc",
+            "proxyquire","qunit**","should**","sinon**","supertest","ts-auto-mock","ts-jest","vitest"
+        ]}),
+        "phpUnitTest" => json!({"matchPackageNames":[
+            "behat/behat","brianium/paratest","facile-it/paraunit","mockery/mockery",
+            "pestphp/**","php-mock/**","phpspec/prophecy","phpspec/prophecy-phpunit",
+            "phpspec/phpspec","phpunit/phpunit"
+        ]}),
+        "jsTest" => json!({"extends":["packages:jsUnitTest"]}),
+        "test" | "unitTest" => json!({"extends":["packages:jsUnitTest","packages:phpUnitTest"]}),
+        "postcss" => json!({"matchPackageNames":["postcss","postcss-**"]}),
+        "mapbox" => json!({"matchPackageNames":["leaflet**","mapbox**"]}),
+        "googleapis" => {
+            json!({"matchDatasources":["npm"],"matchPackageNames":["google-auth-library","googleapis","@google-cloud/**"]})
+        }
+        "phpLinters" => {
+            json!({"matchPackageNames":["friendsofphp/php-cs-fixer","squizlabs/php_codesniffer","symplify/easy-coding-standard"]})
+        }
+        "emberTemplateLint" => json!({"matchPackageNames":["ember-template-lint**"]}),
+        "tslint" => json!({"matchPackageNames":["codelyzer",r"/\btslint\b/"]}),
+        "linters" => json!({
+            "extends":["packages:eslint","packages:tslint","packages:stylelint","packages:phpLinters","packages:emberTemplateLint"],
+            "matchPackageNames":["@biomejs/**","@oxlint/**","oxfmt","oxlint","prettier","remark-lint","ruff","rumdl","standard"]
+        }),
+        _ => return None,
+    })
+}
+
+pub(super) fn lookup(name: &str) -> Option<Value> {
+    if let Some(id) = name.strip_prefix("monorepo:") {
+        let patterns = monorepo(id)?;
+        return Some(json!({"matchPackageNames": patterns}));
+    }
+    if let Some(id) = name.strip_prefix("packages:") {
+        return package_selector(id);
+    }
+    let id = name.strip_prefix("group:")?;
+    let rule = if let Some(key) = id.strip_suffix("Monorepo") {
+        monorepo(key)?;
+        json!({"extends":[format!("monorepo:{key}")],"groupName":format!("{key} monorepo"),"matchUpdateTypes":["digest","major","minor","patch"]})
+    } else {
+        match id {
+            "definitelyTyped" => {
+                json!({"matchPackageNames":["@types/**"],"groupName":"definitelyTyped"})
+            }
+            "boto" => {
+                json!({"matchDatasources":["pypi"],"matchPackageNames":["boto3","botocore","s3transfer"],"groupName":"boto"})
+            }
+            "pnpm" => {
+                json!({"matchDatasources":["docker","npm"],"matchPackageNames":["pnpm","ghcr.io/pnpm/pnpm"],"groupName":"pnpm packages"})
+            }
+            "codemirror" => {
+                json!({"matchPackageNames":["@codemirror/**"],"groupName":"CodeMirror"})
+            }
+            "fortawesome" => {
+                json!({"matchPackageNames":["@fortawesome/**"],"groupName":"Font Awesome"})
+            }
+            "commander" => {
+                json!({"matchDatasources":["npm"],"matchPackageNames":["commander","@commander-js/extra-typings"],"groupName":"commander"})
+            }
+            "rubyOmniauth" => {
+                json!({"matchDatasources":["rubygems"],"matchPackageNames":["omniauth**"],"groupName":"omniauth packages"})
+            }
+            "rubyOnRails" => {
+                json!({"matchDatasources":["rubygems"],"matchPackageNames":["actioncable","actionmailbox","actionmailer","actionpack","actiontext","actionview","activejob","activemodel","activerecord","activestorage","activesupport","railties","rails"],"groupName":"Ruby on Rails packages"})
+            }
+            _ => {
+                let selector = id.strip_suffix("NonMajor").unwrap_or(id);
+                let label = match selector {
+                    "jsTest" => "JS test packages",
+                    "jsUnitTest" => "JS unit test packages",
+                    "test" => "test packages",
+                    "unitTest" => "unit test packages",
+                    "linters" if id == selector => "linters",
+                    "postcss" if id == selector => "postcss packages",
+                    "googleapis" if id == selector => "googleapis packages",
+                    _ => return None,
+                };
+                let mut rule =
+                    json!({"extends":[format!("packages:{selector}")],"groupName":label});
+                if id != selector {
+                    rule["matchUpdateTypes"] = json!(["minor", "patch"]);
+                }
+                rule
+            }
+        }
+    };
+    Some(json!({"packageRules":[rule]}))
+}

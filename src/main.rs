@@ -41,6 +41,13 @@ struct Reconciliation {
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let command = args.first().and_then(|v| v.to_str());
+    if command == Some("stage-check") && args.len() == 4 {
+        let arg = |i: usize| args[i].to_str().ok_or("invalid revision");
+        return output(&renovo::github::check_stage(arg(1)?, arg(2)?, arg(3)?)?);
+    }
+    if command == Some("github-stage") && args.len() == 1 {
+        return output(&renovo::github::stage(io::stdin().lock())?);
+    }
     if command == Some("github-draft") && args.len() == 1 {
         return output(&renovo::github::draft(io::stdin().lock())?);
     }
@@ -93,7 +100,7 @@ fn run() -> Result<(), String> {
             | (Some("branch" | "branch-locked" | "resolve-locked"), 3)
     ) {
         return Err(
-            "usage: renovo (plan | extract | provider | artifacts | github-draft | migrate | lookup | verify-npm | verify-cargo | verify-bundler | scm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | extract | provider | artifacts | stage-check BASE TREE COMMIT | github-stage | github-draft | migrate | lookup | verify-npm | verify-cargo | verify-bundler | scm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }

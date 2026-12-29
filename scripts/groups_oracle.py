@@ -23,9 +23,16 @@ import { extractPackageJson } from './lib/modules/manager/npm/extract/common/pac
 import { branchifyUpgrades } from './lib/workers/repository/updates/branchify.ts';
 import { normalizeDepNames } from './lib/workers/repository/extract/manager-files.ts';
 const snapshot = JSON.parse(readFileSync(0, 'utf8'));
+let options = JSON.parse(snapshot.config);
+if (options.extends) {
+  const allowed = {extends: ['group:linters', 'group:jsTest', 'group:oxlintMonorepo']};
+  if (JSON.stringify(options) !== JSON.stringify(allowed)) throw Error('Unexpected presets');
+  const {resolveConfigPresets} = await import('./lib/config/presets/index.ts');
+  options = (await resolveConfigPresets(allowed)).config;
+}
 const config = mergeChildConfig(
   {...getConfig(), errors: [], warnings: [], semanticCommits: 'disabled'},
-  JSON.parse(snapshot.config)
+  options
 );
 const file = 'package.json';
 const manifest = JSON.parse(snapshot.files[file]);
@@ -67,7 +74,7 @@ def verify(root):
                     continue
                 folder, _, name = item.name.partition("/")
                 require(folder == f"renovate-{REVISION}")
-                if name in ("pnpm-lock.yaml", "package.json") or (
+                if name in ("pnpm-lock.yaml", "package.json", "lib/data/monorepo.json") or (
                     name.startswith("lib/") and name.endswith(".ts") and not name.endswith(".spec.ts")
                 ):
                     require((root / name).read_bytes() == package.extractfile(item).read())
@@ -90,9 +97,13 @@ def capture(root, snapshot):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="Prepared and pinned Renovate source directory")
-    parser.add_argument("--templates", action="store_true", help="Use the group template fixture")
+    cases = parser.add_mutually_exclusive_group()
+    cases.add_argument("--presets", action="store_true", help="Resolve built-in grouping presets")
+    cases.add_argument("--templates", action="store_true", help="Use the group template fixture")
     args = parser.parse_args()
     fixture = FIXTURE.with_name("templates.snapshot.json") if args.templates else FIXTURE
+    if args.presets:
+        fixture = FIXTURE.with_name("presets.snapshot.json")
     try:
         print(json.dumps(capture(args.root.resolve(), fixture.read_bytes()), indent=2))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:

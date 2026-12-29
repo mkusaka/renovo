@@ -32,7 +32,7 @@ fn parse(datasource: &str, expected: Option<&str>, body: &[u8]) -> Result<Vec<St
         Ok(())
     };
     if matches!(datasource, "deb" | "apk" | "rpm") {
-        packages::index(datasource, body, add)?;
+        packages::index(datasource, body, expected, add)?;
         return Ok(names.into_iter().collect());
     }
     if datasource == "julia-general-metadata" {
