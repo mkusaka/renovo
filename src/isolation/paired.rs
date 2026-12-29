@@ -16,7 +16,7 @@ const INPUT_LIMIT: usize = 64 * 1024;
 // Only used at single-threaded Linux CLI boundaries before grant handling
 // or child creation. Never inspect link targets, file contents or socket data.
 #[cfg(target_os = "linux")]
-pub(super) fn require_private_descriptors() -> Result<(), Denied> {
+pub(crate) fn require_private_descriptors() -> Result<(), Denied> {
     use std::{fs, io::BufRead};
     const BAD: Denied = Denied::OutsideJob;
     // Linux fdinfo reports descriptor FD_CLOEXEC using the O_CLOEXEC bit.

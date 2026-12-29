@@ -26,6 +26,14 @@ const INVALID: &str = "unsupported npm leaf edit";
 type Files = BTreeMap<String, String>;
 
 pub fn npm(snapshot: &Files, trusted: &[Release]) -> Result<Files, &'static str> {
+    npm_specs(snapshot, trusted, None)
+}
+
+pub(super) fn npm_specs(
+    snapshot: &Files,
+    trusted: &[Release],
+    specs: Option<&BTreeMap<&str, &str>>,
+) -> Result<Files, &'static str> {
     if trusted.is_empty() || trusted.len() > 256 {
         return Err(INVALID);
     }
@@ -83,11 +91,17 @@ pub fn npm(snapshot: &Files, trusted: &[Release]) -> Result<Files, &'static str>
                 (Some(c), None) | (None, Some(c)) => *c,
                 _ => return Err(INVALID),
             };
-            if node.version != Some(current) {
+            if specs.is_none() && node.version != Some(current) {
                 return Err(INVALID);
             }
             for (old, new) in [
-                (current, version),
+                (
+                    current,
+                    match specs {
+                        None => version.as_str(),
+                        Some(ranges) => *ranges.get(name.as_str()).ok_or(INVALID)?,
+                    },
+                ),
                 (node.version.ok_or(INVALID)?, version),
                 (node.resolved.ok_or(INVALID)?, resolved),
                 (node.integrity.ok_or(INVALID)?, integrity),

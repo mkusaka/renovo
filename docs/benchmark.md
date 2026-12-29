@@ -292,3 +292,35 @@ an independent offline rebuild with the original executable, compressed
 archive and checksum file byte for byte. Each job passed 511 Nextest cases
 with 20 environment-dependent exclusions. These are individual runs on
 shared infrastructure.
+
+## Object validation and worker memory
+
+The [Linux CI test](https://github.com/mkusaka/renovo/actions/runs/52540786328/job/162557745489)
+at revision `93f0cf9` ran mixed npm, Bundler and Cargo jobs with separate
+512 MiB limits. The sorted cgroup peaks were 10,981,376, 21,487,616 and
+36,962,304 bytes. The scheduler admitted two jobs at a time, counted one
+stall and returned the outstanding reservation balance to zero. The
+reported values do not identify which manager used which peak or establish
+a simultaneous service-wide maximum. Both architecture builds passed
+575 tests and the same 192-manifest control. The x86_64 planning peak was
+22,292 KiB and the arm64 peak was 21,072 KiB on that control.
+
+Before retaining offsets for exact edits, JSON providers used to allocate
+a complete tree and drop it. The new visitor consumes the same serde_json
+tokens without retaining the tree. This preserves string, number and depth
+validation even on unused fields. The microbenchmark isolates this step.
+
+```sh
+cargo build --release --locked --example json_scan
+for mode in value scan scan value; do
+  python3 -c 'import json; print(json.dumps(dict(description="x"*(12<<20),dependencies={"widget":"1.0.0"})))' |
+    target/release/examples/json_scan "$mode"
+done
+```
+
+On the local optimized Ohm build the 12,582,969-byte input peaked at
+25,736 and 25,744 KiB in tree mode, compared with 13,516 and 13,512 KiB
+in visitor mode. Each invocation measures its own Linux high-water mark
+and reports the median of seven validation times. The local run used a
+regular file for stdin. The large description is deliberately synthetic.
+A normal project with small manifests may see little change.

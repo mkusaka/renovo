@@ -34,7 +34,7 @@ fn version(value: &str) -> Option<Version> {
     (v.pre.is_empty() && v.build.is_empty()).then_some(v)
 }
 
-fn permits(range: &str, locked: &Version) -> bool {
+pub(super) fn permits(range: &str, locked: &Version) -> bool {
     if range == "*" {
         return true;
     }

@@ -18,6 +18,7 @@ pub mod docker_digest;
 mod dockerfile;
 mod dotnet;
 pub mod hermit;
+mod json_check;
 mod literal;
 mod runtime;
 mod sources;
@@ -138,12 +139,11 @@ fn scan_json(
     mut emit: impl FnMut(Hit, &str) -> Result<(), String>,
 ) -> Result<(), String> {
     // Validate first, then retain exact token offsets to avoid reformatting the manifest.
-    let parsed: serde_json::Value = serde_json::from_str(content)
+    let is_object = json_check::object(content)
         .map_err(|err| format!("invalid manifest JSON at line {}", err.line()))?;
-    if !parsed.is_object() {
+    if !is_object {
         return Err("expected a JSON object".into());
     }
-    drop(parsed);
     let mut sections = BTreeSet::new();
     let mut packages = BTreeSet::new();
     let mut tokens = JSON_TOKEN.find_iter(content).peekable();

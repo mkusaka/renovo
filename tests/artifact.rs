@@ -282,6 +282,24 @@ fn real_mixed_batch_stays_within_two_worker_reservations() {
             "node_modules/demo":{"version":"1.1.0"}}})
         .to_string()
         .into();
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let uid = std::fs::metadata("/proc/self").unwrap().uid();
+        let control = json!({"schema":1,"service_uid":uid,"runtime":{
+            "schema":1,"workers":3,"capacity_mib":1024,"managers":managers}});
+        let result = cli(
+            "sandbox-check",
+            Some(std::path::Path::new("--policy")),
+            &serde_json::to_vec(&control).unwrap(),
+        );
+        assert!(
+            result.status.success() && result.stderr.is_empty(),
+            "deployment profile probe failed"
+        );
+        let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert!(report == json!({"schema":1,"offline":true,"profiles_checked":3}));
+    }
     let request = json!({"schema":1,"workers":3,"capacity_mib":1024,"managers":managers,
         "group":{"name":"weekly","updates":updates},"files":files});
     let input = serde_json::to_vec(&request).unwrap();
@@ -324,15 +342,40 @@ fn real_mixed_batch_stays_within_two_worker_reservations() {
         "unexpected aggregate measurement report"
     );
 
-    check_worker_memory(&input, &expected);
+    check_worker_memory(&input, &expected, 512, false);
     #[cfg(target_os = "linux")]
     check_tracked_batch(&input, &request, &result);
+
+    if let Some(value) = std::env::var_os("RENOVO_TIGHT_BUDGET") {
+        assert!(value == "1", "invalid tight-budget opt-in");
+        let mut tight = request;
+        tight["capacity_mib"] = json!(256);
+        for profile in tight["managers"].as_object_mut().unwrap().values_mut() {
+            profile["memory_mib"] = json!(128);
+        }
+        let input = serde_json::to_vec(&tight).unwrap();
+        let mut stats = DispatchStats::default();
+        let files = artifacts_measured(&input, &mut stats).expect("tight fixture failed");
+        assert!(files == result, "tight profile changed generated artifacts");
+
+        let mut tight_expected = expected;
+        tight_expected["queued_mib"] = json!(384);
+        tight_expected["peak_reserved_mib"] = json!(256);
+        assert_eq!(serde_json::to_value(stats).unwrap(), tight_expected);
+        check_worker_memory(&input, &tight_expected, 128, true);
+    }
 }
 
-fn check_worker_memory(input: &[u8], expected: &serde_json::Value) {
+fn check_worker_memory(
+    input: &[u8],
+    expected: &serde_json::Value,
+    maximum_mib: u64,
+    required: bool,
+) {
     use serde_json::{Value, json};
     let output = cli("artifact-memory", None, input);
     if !output.status.success() {
+        assert!(!required, "required tight budget measurement failed");
         // Only a proven missing counter qualifies as unsupported. A launch
         // failure, unreadable existing control or malformed report must fail.
         let image = std::env::var("RENOVO_NPM_IMAGE").unwrap();
@@ -364,7 +407,11 @@ fn check_worker_memory(input: &[u8], expected: &serde_json::Value) {
     for sample in samples {
         let peak = sample["peak_bytes"].as_u64().unwrap();
         let limit = sample["maximum_bytes"].as_u64().unwrap();
-        assert!(peak > 0 && peak >= largest && limit > 0 && limit <= 512 * 1024 * 1024);
+        let configured = maximum_mib * 1024 * 1024;
+        assert!(peak > 0 && peak >= largest && limit > 0 && limit <= configured);
+        if required {
+            assert_eq!(limit, configured, "unexpected effective memory limit");
+        }
         assert!(*sample == json!({"maximum_bytes":limit,"peak_bytes":peak}));
         largest = peak;
     }
@@ -374,6 +421,18 @@ fn check_worker_memory(input: &[u8], expected: &serde_json::Value) {
     );
     // Print only checked numeric summaries when run with --show-output.
     eprintln!("Worker cgroup evidence: {report}");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn invalid_deployment_policy_reports_no_operator_information() {
+    let out = cli(
+        "sandbox-check",
+        Some(std::path::Path::new("--policy")),
+        br#"{"schema":1,"service_uid":0,"runtime":{"marker":"private-marker"}}"#,
+    );
+    assert!(!out.status.success() && out.stdout.is_empty());
+    assert!(out.stderr == b"renovo: sandbox policy check failed\n");
 }
 
 #[test]

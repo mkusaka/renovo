@@ -46,6 +46,37 @@ pub struct Runtime {
     managers: BTreeMap<String, Policy>,
 }
 
+fn validate_runtime(req: &Runtime) -> Result<(), &'static str> {
+    if req.schema != 1 || !(1..=16).contains(&req.workers) {
+        return Err(INVALID);
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+impl Runtime {
+    /// Validate every configured manager before the operator probe launches.
+    pub(crate) fn deployment_profiles(&self) -> Result<Vec<(&str, Limits)>, &'static str> {
+        validate_runtime(self)?;
+        if self.managers.is_empty() {
+            return Err(INVALID);
+        }
+        self.managers
+            .iter()
+            .map(|(manager, policy)| {
+                if !matches!(manager.as_str(), "npm" | "bundler" | "cargo")
+                    || u64::from(policy.memory_mib) > self.capacity_mib.get()
+                {
+                    return Err(INVALID);
+                }
+                crate::sandbox::validate_policy(&policy.image, policy.limits())
+                    .map_err(|_| INVALID)?;
+                Ok((policy.image.as_str(), policy.limits()))
+            })
+            .collect()
+    }
+}
+
 struct Work<'a> {
     job: Job,
     manifest: &'a str,
@@ -256,7 +287,8 @@ fn run_admitted(
     authorize: impl FnOnce(&Cancellation) -> Result<(), &'static str>,
     execute: impl Fn(&Work<'_>, &Cancellation) -> Result<Artifact, &'static str> + Sync,
 ) -> Result<Files, &'static str> {
-    if req.schema != 1 || !(1..=16).contains(&req.workers) || group.updates.is_empty() {
+    validate_runtime(req)?;
+    if group.updates.is_empty() {
         return Err(INVALID);
     }
     let mut queue = Scheduler::new(req.capacity_mib);

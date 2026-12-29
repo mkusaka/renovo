@@ -665,3 +665,49 @@ catalog extraction and exact edits with the pinned Renovate capture, and
 independently inspect eight fixture payloads. Add `--root` with the prepared
 pinned checkout to repeat the source comparison. XML changes are tested
 against fixture expectations separately from the Renovate catalog comparison.
+
+### Flat npm v3 graphs with unchanged transitive dependencies
+
+The opt-in graph commands also handle non-leaf direct packages. Existing
+`verify-npm` and `branch-npm` keep their original leaf-only contract.
+
+- `verify-npm-graph` accepts `{"schema":1,"manifest":"…","lock":"…"}`
+  with both files as UTF-8 strings. It reports direct dependencies, reachable
+  package records and non-root edges. It checks root agreement, canonical
+  registry URLs, SHA-512 field shape and satisfaction of every edge in a
+  single flat install. It does not fetch packages or authenticate the graph.
+- `verify-npm-update GROUP BASE_SHA` accepts the `request` object in the
+  [synthetic npm fixture](../tests/support/npm_graph.json). The files are
+  exactly `package.json` and `package-lock.json`. Each changed package requires
+  supervisor-authenticated `old` and `new` evidence containing the complete
+  lock `node`, a true `script_free` assertion and `tgz_base64`. The verifier
+  streams both compressed archives against SHA-512. It trusts the supervisor
+  to inspect package identity, lifecycle scripts and metadata independently.
+  Keep this input outside worker control.
+- `branch-npm-update GROUP BASE_SHA` requires the same evidence, checks the
+  committed files and competing root locks and creates a local branch.
+  Grouped edits are all-or-nothing. The previous root declaration may differ
+  from the locked version. A new stable three-part pin must advance both and
+  retain its exact, caret or tilde form. Only direct declarations and each
+  selected node's version, resolved URL and integrity can change. The verifier
+  checks incoming constraints again after all changes, even on shared nodes.
+
+The subset excludes workspaces, nested installs, optional and peer edges,
+links, aliases, overrides, install-script flags and unrecognized node fields.
+Unchanged constraints may also use a wildcard or bare major. Graphs are
+limited to 16,384 package records. Transactions accept up to 256 updates,
+16 MiB of input and 12 MiB of encoded evidence, with an 8 MiB decoded limit
+per archive. No dependency resolution, lifecycle scripts or npm execution
+occurs in these commands.
+
+The fixture was captured using npm 11.21.3 with a disposable loopback
+registry serving synthetic package metadata. Standard public registry URLs
+in those records are placeholders. Do not download them. Both runs used
+`npm install --ignore-scripts --no-audit --no-fund --package-lock-only`.
+The second run retained the original lock and advanced a caret dependency
+and an exact dev dependency, preserving two shared transitive nodes.
+Run `python3 scripts/npm_graph_oracle.py --binary target/debug/renovo` to
+compare the exact outputs and inspect all four synthetic archives. Add
+`--root` with a prepared pinned Renovate checkout to audit its npm 9
+fixture separately (one direct declaration, seven records, six edges).
+This checks the fixture structure without running Renovate or npm.

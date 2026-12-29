@@ -605,6 +605,26 @@ pub fn branch_cargo_update(
     serde_json::to_value(published).map_err(|_| ERROR)
 }
 
+pub fn npm_update(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    write_branch: bool,
+) -> Result<serde_json::Value, &'static str> {
+    const ERROR: &str = "npm graph publication failed";
+    let (originals, files) = crate::lockfile::npm::checked(input, name, base)?;
+    if !write_branch {
+        return serde_json::to_value(files).map_err(|_| ERROR);
+    }
+    crate::git::check_workspace(base, &originals, &BTreeSet::new()).map_err(|_| ERROR)?;
+    let patch = VerifiedPatch {
+        revision: base.into(),
+        files,
+    };
+    let published = crate::git::create_branch(&patch, &originals).map_err(|_| ERROR)?;
+    serde_json::to_value(published).map_err(|_| ERROR)
+}
+
 pub fn gradle(
     input: &[u8],
     name: &str,

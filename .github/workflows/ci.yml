@@ -93,6 +93,7 @@ jobs:
           RENOVO_RAKE_VERSION=$(podman run --rm --pull=never --network=none --read-only --user=65534:65534 --cap-drop=all --entrypoint=ruby "$RENOVO_BUNDLER_IMAGE" -rrake -e 'print Rake::VERSION')
           export RENOVO_RAKE_VERSION
           set -o pipefail
+          export RENOVO_TIGHT_BUDGET=1
           cargo test --locked --test artifact -- --ignored --test-threads=1 --show-output |
             awk '/^Worker cgroup evidence: / || /^Worker memory[.]peak absent/ || /^test result:/ || /[.][.][.] FAILED$/ {print}'
           cargo test --locked --lib pinned_registry_then_offline_workers -- --ignored --test-threads=1

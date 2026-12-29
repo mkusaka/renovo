@@ -210,6 +210,10 @@ fn check_host(bytes: &[u8]) -> Result<(), SandboxError> {
 }
 
 mod artifact;
+#[cfg(target_os = "linux")]
+mod deployment;
+#[cfg(target_os = "linux")]
+pub use deployment::check_deployment;
 #[cfg(unix)]
 pub mod inspection;
 mod supervisor;

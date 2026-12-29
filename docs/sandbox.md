@@ -40,6 +40,59 @@ or fork pressure, and does not establish throttling or OOM behavior under
 load. It applies to the fixed health image. Other commands require their
 own deployment evidence.
 
+## Deployment preflight for a private worker service
+
+On Linux run `renovo sandbox-check --policy` as the intended service
+account before enabling its credential store. Supply an independently
+reviewed numeric service UID and the same runtime object that will be
+used for artifact dispatch. Keep this input under administrator control.
+A repository must never select a probe image. For example, with a trusted
+preloaded image ID and the expected UID in operator-provided variables:
+
+```sh
+renovo sandbox-check --policy <<EOF
+{
+  "schema": 1,
+  "service_uid": $EXPECTED_SERVICE_UID,
+  "runtime": {
+    "schema": 1,
+    "workers": 2,
+    "capacity_mib": 768,
+    "managers": {
+      "npm": {"image": "$RENOVO_NPM_IMAGE", "memory_mib": 512, "timeout_secs": 90}
+    }
+  }
+}
+EOF
+```
+
+The command accepts at most 64 KiB on stdin. Before launching, it checks
+the nonzero service UID, the same Linux descriptor policy used for private
+artifacts, the schema, worker count, manager names, exact image ID syntax,
+memory and timeout ranges, and that each manager fits into the budget.
+It reads no Renovo credential files or manifests and consumes no approval.
+Run with a clean Podman account, no runtime hooks or default mounts and
+no registry login. Podman still needs its own local configuration.
+
+The check starts one disposable container per configured manager,
+sequentially, under the actual offline profile. It uses rootless Podman
+with cgroup v2 and checks the same CPU, PID and memory controls as the
+BusyBox probe. It requires the trusted image to provide POSIX `/bin/sh`
+and `cat`. The shell checks a read-only root, writable private tmpfs,
+loopback-only networking, UID and GID 65534, no effective capabilities
+and no new privileges. It reports the kernel UID map to the supervisor,
+which requires namespace root to map to the operator's service UID and
+65534 to map to a distinct nonzero UID. This assumes the normal direct
+rootless mapping. Nested namespaces and custom mappings need independent
+verification. These checks do not change package job requirements.
+
+Success returns only `{"schema":1,"offline":true,"profiles_checked":1}`
+for this example. Missing tools, unreadable controls or other unsupported
+profiles fail without printing paths, image IDs or UIDs. This diagnostic
+trusts the preloaded tools and establishes a point-in-time configuration
+check. It does not authenticate a later batch, test shared-host contention
+or guarantee that a manager can finish inside its limits.
+
 ## Concurrent job isolation probe
 
 With the same static BusyBox image, rootless Podman and GNU timeout, run
@@ -170,6 +223,33 @@ and npm at 64 MiB. With 192 MiB available, FIFO holds npm behind Cargo.
 The initial total is 384 MiB and the peak is 192 MiB. With a 320 MiB budget
 and two workers, cancelling the first pair leaves npm's 64 MiB unstarted.
 Run `cargo nextest run --lib dispatch::tests` to check the examples.
+
+### Comparing the same fixture under a tighter budget
+
+On the provisioned Linux runner with the three preloaded tool images,
+Rake version and readable cgroup v2 `memory.peak`, opt into a second
+budget profile while running the mixed fixture.
+
+```sh
+RENOVO_TIGHT_BUDGET=1 cargo test --locked --test artifact real_mixed_batch_stays_within_two_worker_reservations -- --ignored --exact --test-threads=1 --show-output
+```
+
+| Expected reservations | Ordinary | Tight |
+| --- | ---: | ---: |
+| Worker limit | 512 MiB | 128 MiB |
+| Queue total | 1536 MiB | 384 MiB |
+| Batch capacity and peak reserved | 1024 MiB | 256 MiB |
+| Peak outstanding / FIFO stalls | 2 / 1 | 2 / 1 |
+| Outstanding at exit | 0 MiB | 0 MiB |
+
+The second run must reproduce all three lockfiles byte for byte. A separate
+instrumented pass under each configuration prints sanitized numeric reports.
+The tight pass requires three positive peak readings and three exact 128 MiB
+limits. Missing counters fail this opt-in. Compare reports by
+`stats.peak_reserved_mib`. The test deliberately leaves three slots available
+in both runs. It verifies admission under memory pressure from reservations
+without inducing an out-of-memory event. These synthetic projects establish
+neither real-world memory savings nor a recommended default.
 
 ### Measuring worker memory
 
