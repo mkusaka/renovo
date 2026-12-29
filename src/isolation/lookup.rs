@@ -239,6 +239,26 @@ pub fn run(input: impl Read) -> Result<BTreeMap<String, Vec<String>>, Denied> {
     execute(input, |transport, url, bearer| transport.fetch(url, bearer))
 }
 
+/// Restrict the automatic plan path to a credential-free read. The private
+/// supervisor lookup API keeps its raw release inspection semantics.
+pub(super) fn public_plan(input: impl Read) -> Result<BTreeMap<String, Vec<String>>, Denied> {
+    execute(input, |transport, url, bearer| {
+        if bearer.is_some() {
+            return Err(Denied::InvalidCredential);
+        }
+        if transport.datasource != "npm" {
+            return transport.fetch(url, None);
+        }
+        let data = transport.download(transport.command(url)?, None)?;
+        npm_plan_response(&transport.package, &data)
+    })
+}
+
+fn npm_plan_response(package: &str, data: &[u8]) -> Result<Vec<String>, Denied> {
+    let body = data.strip_suffix(b"200").ok_or(Denied::InvalidResponse)?;
+    crate::registry::public_npm(package, body).map_err(|_| Denied::InvalidResponse)
+}
+
 fn execute(
     mut input: impl Read,
     fetch: impl FnOnce(&CurlTransport, &Url, Option<&str>) -> Result<Vec<String>, Denied>,
@@ -365,5 +385,52 @@ mod tests {
         input["grant"]["ttl_seconds"] = 0.into();
         denied(input);
         assert!(run(vec![b' '; LIMIT + 1].as_slice()).is_err());
+    }
+
+    #[test]
+    fn automatic_public_plans_drop_deprecated_npm_versions_only() {
+        let raw = include_bytes!("../../fixtures/registry-projections/deprecated.json");
+        let response = [raw.as_slice(), b"200"].concat();
+        assert_eq!(npm_plan_response("example-retired", &response), Ok(vec![]));
+        assert_eq!(
+            npm_plan_response("other", &response),
+            Err(Denied::InvalidResponse)
+        );
+        let live = include_bytes!("../../fixtures/registry-projections/npm.json");
+        let mut data: Value = serde_json::from_slice(live).unwrap();
+        data["versions"]["3.0.1"]["deprecated"] = json!("redacted");
+        data["versions"]["3.0.0"]["deprecated"] = json!("");
+        let body = data.to_string();
+        let checked =
+            |status: &str| npm_plan_response("example-js", format!("{body}{status}").as_bytes());
+        assert_eq!(
+            checked("200"),
+            Ok(vec!["2.0.0".to_owned(), "3.0.0".to_owned()])
+        );
+        assert_eq!(checked("404"), Err(Denied::InvalidResponse));
+        assert_eq!(
+            crate::registry::releases_for("npm", "example-js", body.as_bytes()).unwrap(),
+            ["2.0.0", "3.0.0", "3.0.1"]
+        );
+        for (field, bad) in [
+            ("deprecated", json!(false)),
+            ("deprecated", Value::Null),
+            ("version", json!("3.0.2")),
+            ("name", json!("other")),
+        ] {
+            let mut malformed = data.clone();
+            malformed["versions"]["3.0.1"][field] = bad;
+            assert_eq!(
+                npm_plan_response("example-js", format!("{malformed}200").as_bytes()),
+                Err(Denied::InvalidResponse)
+            );
+        }
+        let mut private = request();
+        private["grant"]["mode"] = json!("bearer");
+        private["bearer"] = json!("fixture");
+        assert_eq!(
+            public_plan(private.to_string().as_bytes()),
+            Err(Denied::InvalidCredential)
+        );
     }
 }

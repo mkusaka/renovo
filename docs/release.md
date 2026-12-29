@@ -10,7 +10,7 @@ Production promotion still requires an independently verified signing identity, 
 
 ## Attestation rehearsal
 
-The candidate workflow runs on manual dispatch from main. Its build job has read-only repository access and packages a Linux x86-64 preview for seven days. The separate attestation job downloads only the archive and checksum, verifies them and signs build provenance using GitHub OIDC. It has no checkout step and runs no project binary. Verify the downloaded archive with `gh attestation verify renovo.tar.gz --repo mkusaka/renovo`, inspect the source commit and workflow, then check the checksum. A configured workflow alone supplies no attestation. It does not publish a GitHub Release or a crate.
+The candidate workflow runs on manual dispatch from main. Its build job has read-only repository access and packages separate Linux x86-64 and AArch64 previews on native runners for seven days. The separate attestation job downloads only the archive and checksum, verifies them and signs build provenance using GitHub OIDC. It has no checkout step and runs no project binary. Verify the downloaded archive with `gh attestation verify renovo.tar.gz --repo mkusaka/renovo`, inspect the source commit and workflow, then check the checksum. A configured workflow alone supplies no attestation. It does not publish a GitHub Release or a crate.
 
 ## Shadow checks
 
@@ -32,9 +32,30 @@ gh attestation verify renovo.tar.gz --repo mkusaka/renovo \
 ```
 
 Both CI and the candidate build run `python3 -B scripts/verify_preview.py`
-before extraction. It checks the digest manifest, a Linux x86-64 ELF header,
+before extraction. It checks the digest manifest, the requested 64-bit little-endian ELF machine type,
 the absence of the build and home prefixes, the exact set of regular members,
 file permissions, sizes, timestamps and contents, including a freshly
 computed lock inventory. This check assumes a trusted local checkout and
 build output. The separate signature check authenticates the downloaded
 candidate against an independently reviewed revision.
+
+
+Download each candidate into a separate clean directory. Both artifacts
+contain the same archive basename. The artifact labels are
+`renovo-linux-x86_64` and `renovo-linux-aarch64`. Each matrix member
+must complete its own native tests, binary comparison, signing and
+verification. A successful x86-64 build cannot establish ARM compatibility.
+The synthetic header tests exercise both architecture checks on a single
+machine. They cannot stand in for an ARM execution result.
+
+## Local promotion rehearsal
+
+After verifying the archive, run `python3 -B scripts/rehearse.py --binary unpack/renovo`
+from the repository root. The check initializes a fresh Git repository with
+only synthetic npm inputs, replays one approved request and checks its tree.
+It requires a wrong-tree inspection and a mismatched rollback to fail.
+It then conditionally removes its own disposable test ref and verifies the
+original HEAD, index bytes and working files. CI runs this with the extracted
+executable. No remote or user repository is configured for this exercise.
+A successful rehearsal does not test network interruption or authorize a
+remote rollback.

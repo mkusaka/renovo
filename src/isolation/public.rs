@@ -44,7 +44,7 @@ pub fn collect(
     deps: &[Dependency],
 ) -> Result<Releases, &'static str> {
     gather(repository, permits, deps, |bytes| {
-        lookup::run(bytes).map_err(|_| "public lookup failed")
+        lookup::public_plan(bytes).map_err(|_| "public lookup failed")
     })
 }
 

@@ -1,6 +1,6 @@
 # Budget proof target
 
-**Single-permit proof verified. Two-permit proof unverified.** The standalone harness imports the production scheduler with a relative module path and stays outside the normal Cargo test targets. Unit test success does not imply proof success.
+**Single-permit and bounded two-live-permit proofs verified. General two-permit proof unverified.** The standalone harnesses use the production scheduler and stay outside the normal Cargo test targets. Unit test success does not imply proof success.
 
 For a manual Linux x86-64 CI run, start with Rustup, curl, GNU coreutils
 and tar on an ephemeral runner. The script verifies the pinned archive
@@ -11,6 +11,13 @@ directory on exit. Do not expose deployment credentials to this job.
 
 ```sh
 bash verification/kani.sh single_permit_restoration
+bash verification/kani.sh held_pair_restoration
+```
+
+The following larger targets require additional resources.
+
+```sh
+bash verification/kani.sh small_pair_restoration
 bash verification/kani.sh accepted_pair_restoration
 bash verification/kani.sh pending_cancellation
 ```
@@ -25,6 +32,41 @@ The smaller `single_permit_restoration` harness selects a nonzero 64-bit
 capacity and one arbitrary 16-bit amount. It checks admission, rejection,
 the queue length, the debit on dispatch and the refund on drop. Its unwind
 bound is two.
+
+The `held_pair_restoration` harness begins after the first reservation.
+Capacity is five units, one actual `Permit` already owns either two or three
+units, and the queue is empty. The probe constructs this initial state
+directly, including the shared counter. The second job requests the exact
+remaining capacity through the production enqueue and dispatch operations.
+The probe verifies pending counts, zero availability with both permits live,
+the exact first refund and final restoration for either drop order. Kani
+selects the initial size and drop order independently, covering four cases
+with unwind 2. This proof assumes a valid initial reservation and excludes
+the first admission, concurrent execution and larger values.
+
+To construct the initial state without expanding the public API, the
+script appends [the proof fragment](held_pair.rs) to an unmodified copy of
+the production module in a temporary crate. To replay all four cases with
+the standard Rust compiler from the repository root, run the following.
+
+```sh
+mkdir -p target/verification
+{
+    echo '#![forbid(unsafe_code)]'
+    cat src/budget.rs
+    echo
+    cat verification/held_pair.rs
+} > target/verification/held_pair.rs
+rustc --edition 2024 --test -C link-arg=-fuse-ld=mold target/verification/held_pair.rs -o target/verification/held_pair
+target/verification/held_pair
+```
+
+The separate `small_pair_restoration` target begins with an empty queue
+and enqueues both amounts before dispatching either one. The default solver
+and the array-refinement experiment reached the local memory limit. The Z3
+experiment reported an overall failure. This full-path target remains
+unverified even though its four concrete input cases and the narrower
+held-permit proof passed.
 
 The two decomposed harnesses remain unverified. Both use unwind 2. Each assumes two nonzero
 16-bit requests with an arbitrary 64-bit capacity. The
@@ -60,6 +102,15 @@ exact inputs of this run.
 | --- | --- |
 | `verification/kani.rs` | `9e88c547b1f65cc0d040a2f22fcc18e8b0f2b7483e053799def32012b41f669d` |
 | `src/budget.rs` | `dc400ca601507c050bdf72317f77828061c76983703f440921b881e5acc4a95f` |
+
+On the same date, `held_pair_restoration` completed with the default
+solver and unwind 2. Kani reported 0 of 785 checks failed, 16 unreachable,
+one successfully verified harness, zero failed harnesses and 39.25 seconds
+of verification time. The proof fragment SHA-256 was
+`2f5525f063a7a1c3c0f3cd793dc15d5c7c52fe10d025aa74ada515f69eb4211f`.
+The composed crate SHA-256 was
+`68dbff11943069e841c7b6b958a7e473eed60b6e409aa8a893cb6b21f13e5af8`.
+The scheduler source was identical to the single-permit run.
 
 An initial two-permit run at unwind 8 reached postprocessing but exceeded a three-minute
 local wall-clock budget. The verifier had generated 7,036 verification
@@ -156,3 +207,23 @@ binary reported 47,599 counters. This run did not enable AddressSanitizer or
 instrument third-party dependencies. libFuzzer reported missing sanitizer
 crash reporting hooks. These statistics describe those two binary executions
 only. They give no source-line coverage or memory-safety guarantee.
+
+### Registry page campaign
+
+On 2026-12-29, two further libFuzzer runs each started from the 88 synthetic
+pages in the registry matrix. Both completed without a reported crash.
+The first build instrumented just the registry module and callback. The
+second instrumented the whole library and callback. Both exercised scoped
+and unscoped normalization with a 4,096-byte input cap, ten seconds per
+input and a 384 MiB RSS cap. The same sanitizer limitations apply. These
+two binaries have different counter layouts, so their coverage numbers
+cannot be combined.
+
+| Build | Seed | Executions | Counters reached | Features | Reported RSS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Registry only | 51203 | 32,768 | 2,579 | 6,750 | 29 MiB |
+| Whole library | 51204 | 32,768 | 2,452 | 6,153 | 37 MiB |
+
+See [registry seed generation and replay](../fuzz/README.md#registry-responses).
+No private data, live endpoints, HTTP transport or executable package code
+participated in these parser runs.

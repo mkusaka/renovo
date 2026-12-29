@@ -109,7 +109,7 @@ The response contains only the captured `revision` and `status`.
 | --- | --- |
 | `current` | No supported transformation changes any JSON value. |
 | `ready` | A validated migration is available for local review. |
-| `review_comments` | A change would discard at least one line or block comment. Edit manually. |
+| `review_comments` | The annotated file requires manual review. No branch is created. |
 
 Any stale revision, invalid document or unsupported result is an error.
 The branch command independently reruns these checks. It proceeds only
@@ -117,6 +117,22 @@ when the status is `ready`. The check detects all JSON5 comments, including
 generated-file markers. URLs and comment-like sequences inside quoted
 strings are data. The in-memory `migrate` command still drops comments.
 Neither repository operation processes executable configuration.
+
+### Preserving JSON5 source
+
+For a single top-level rename of `separateMajorReleases` to
+`separateMajorMinor`, `separatePatchReleases` to `separateMinorPatch`, or
+`packages` to `packageRules`, Renovo tries changing only the literal key.
+The complete reparsed candidate must equal the full migration result,
+including every rule and value. Quoting, comments, whitespace, line endings
+and strings are preserved byte for byte outside that key.
+
+Only the first four literal occurrences of the old spelling are considered,
+including those inside comments or strings. An escaped key, a nested rename,
+a value conversion, multiple required edits or an exhausted search budget
+leaves a commented file for manual review. As a conservative guard, annotated
+files containing `generated`, `do not edit` or `do not modify` anywhere
+(case-insensitive ASCII) also require review when changes are needed.
 
 ### Checked local migration branch
 
@@ -136,9 +152,10 @@ to stdout. The caller chooses the config file and the exact expected HEAD.
   unsupported options, such as `baseBranchPatterns`, require manual review.
   No dependency metadata is resolved. This validation cannot prove that
   the resulting rules select the same updates on actual dependencies.
-- The branch contains normalized JSON with one trailing newline. The input
-  and result must each fit within 1 MiB. Review changes for formatting,
-  intentional legacy selectors, and sensitive values before sharing.
+- A single root key rename can preserve the original bytes outside the key.
+  Other supported edits require a comment-free document and produce normalized
+  JSON with one trailing newline. The input and result must each fit within
+  1 MiB. Review formatting, legacy selectors and sensitive values before sharing.
 - Git checks the committed original and revision, uses a private index,
   and creates `renovo/<base>/<tree>` locally. A matching existing commit with
   that tree and sole parent is reused. A diverged branch is rejected. The
@@ -399,9 +416,22 @@ different registries or version-dependent source identities under one key.
 Use `group:reactMonorepo` at the top level or `extends: ["monorepo:react"]`
 within a package rule. The supported repository IDs are `angular`,
 `angular-cli`, `angular-eslint`, `aws-sdk-go`, `aws-sdk-go-v2`,
-`aws-sdk-js-v3`, `aws-sdk-rust`, `babel`, `eslint`, `jest`, `nextjs`,
+`aws-sdk-js-v3`, `aws-sdk-rust`, `babel`, `eslint`, `gatsby`, `jest`, `nextjs`,
 `playwright`, `react`, `react-router`, `serde`, `storybook`, `tailwindcss`,
 `tokio-tracing`, `typescript-eslint`, `vite-plus`, `vitest`, `vue`,
 `vue-cli` and `vueuse`. The nine organization presets are `hapijs`,
 `lodash`, `ngrx`, `nx`, `octokit`, `php-enqueue`, `semantic-release`,
 `swc` and `twig`.
+
+
+### Additional ecosystem groups
+
+Use `group:allApollographql`, `group:remark`, `group:vitePlus` or
+`group:gatsbyMonorepo` with captured sources. The first checks Apollo's
+GitHub organization. Remark also requires the npm datasource. Vite+
+matches the Vite+ and Vitest repositories. The selector aliases
+`packages:apollographql`, `packages:gatsby` and `packages:vitePlus` are
+available inside package rules. `group:polymer`, `group:primer`,
+`group:socketio`, `group:glimmer` and `group:fusionjs` use package names.
+These groups reproduce planner labels and membership. Upstream branch
+slug preferences are outside the scope of the local Git publisher.

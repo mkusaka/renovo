@@ -1,0 +1,78 @@
+"""Exercise create, replay, inspection and conditional rollback in a disposable clone."""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+
+
+def require(value):
+    if not value:
+        raise ValueError("unexpected branch state")
+
+
+def rehearse(binary):
+    binary = str(Path(binary).resolve(strict=True))
+    manifest = '{"name":"probe","version":"0.1.0","dependencies":{"picocolors":"1.1.0"}}\n'
+    tree = Path("fixtures/npm")
+    original = (tree / "base.json").read_text()
+    expected = (tree / "expected.json").read_bytes()
+    receipt = json.loads((tree / "release.json").read_bytes())
+    with tempfile.TemporaryDirectory() as root:
+        repo = Path(root) / "repo"
+        repo.mkdir()
+        env = {"PATH": "/usr/bin:/bin", "HOME": root, "GIT_CONFIG_NOSYSTEM": "1",
+               "GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_GLOBAL": "/dev/null"}
+
+        def run(*args, data=None, ok=True):
+            proc = subprocess.run(args, cwd=repo, env=env, capture_output=True,
+                                  input=json.dumps(data).encode(), timeout=20)
+            require((proc.returncode == 0) == ok)
+            return proc.stdout
+
+        def git(*args):
+            return run("git", *args).decode().strip()
+
+        git("init", "-q", "-b", "main")
+        files = {"web/package.json": manifest, "web/package-lock.json": original}
+        (repo / "web").mkdir()
+        for name, text in files.items():
+            (repo / name).write_text(text)
+        git("add", "web")
+        git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "commit", "-qm", "Fixture")
+        base = git("rev-parse", "HEAD")
+        index = (repo / ".git/index").read_bytes()
+        snapshot = {"revision": base, "files": files, "releases": {"npm:picocolors": ["1.1.1"]},
+                    "config": "{packageRules:[{matchManagers:['npm'],groupName:'weekly'}]}"}
+        payload = {"snapshot": snapshot, "trusted": [receipt]}
+        command = (binary, "branch-npm", "weekly", base)
+        first = json.loads(run(*command, data=payload))
+        ref = "refs/heads/" + first["branch"]
+        commit = first["commit"]
+        require(first["created"] and git("rev-parse", ref) == commit)
+        # Discard the first response and resubmit the approved request.
+        retry = json.loads(run(*command, data=payload))
+        require(not retry["created"] and retry["commit"] == commit)
+        require(run("git", "show", commit + ":web/package-lock.json") == expected)
+        tree_id = git("rev-parse", commit + "^{tree}")
+        checked = json.loads(run(binary, "stage-check", base, tree_id, commit))
+        require(checked["files"] == 2 and checked["tree"] == tree_id)
+        run(binary, "stage-check", base, base, commit, ok=False)
+        # Refuse rollback when the observed tip does not match the expected tip.
+        run("git", "update-ref", "-d", ref, base, ok=False)
+        require(git("rev-parse", ref) == commit)
+        git("update-ref", "-d", ref, commit)
+        require(not git("branch", "--list", "renovo/*") and git("rev-parse", "HEAD") == base)
+        require(index == (repo / ".git/index").read_bytes())
+        require(all((repo / name).read_text() == text for name, text in files.items()))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", default="target/release/renovo")
+    try:
+        rehearse(parser.parse_args().binary)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        parser.exit(1, "Local publication rehearsal failed\n")
+    print("Local publication rehearsal passed")

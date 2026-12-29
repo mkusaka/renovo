@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 /// Return deterministic raw release names. Callers must merge all pages before planning.
 /// Errors omit response data, which can contain private package metadata.
 pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
-    parse(datasource, None, body)
+    parse(datasource, None, body, false)
 }
 
 /// Reject mismatched identities in supported response fields. The supervisor
@@ -17,10 +17,21 @@ pub fn releases_for(datasource: &str, package: &str, body: &[u8]) -> Result<Vec<
     if package.trim().is_empty() || package.chars().any(char::is_control) {
         return Err("invalid package identity".into());
     }
-    parse(datasource, Some(package), body)
+    parse(datasource, Some(package), body, false)
 }
 
-fn parse(datasource: &str, expected: Option<&str>, body: &[u8]) -> Result<Vec<String>, String> {
+/// plan-public requires a complete package document and excludes deprecated
+/// versions. Manual registry inspection continues to report raw version names.
+pub(crate) fn public_npm(package: &str, body: &[u8]) -> Result<Vec<String>, String> {
+    parse("npm", Some(package), body, true)
+}
+
+fn parse(
+    datasource: &str,
+    expected: Option<&str>,
+    body: &[u8],
+    public_npm: bool,
+) -> Result<Vec<String>, String> {
     if body.len() > 16 * 1024 * 1024 {
         return Err("registry response exceeds 16 MiB".into());
     }
@@ -544,6 +555,9 @@ fn parse(datasource: &str, expected: Option<&str>, body: &[u8]) -> Result<Vec<St
                 .get("versions")
                 .and_then(Value::as_object)
                 .ok_or("missing package versions")?;
+            if public_npm && data.get("name").and_then(Value::as_str) != expected {
+                return Err("missing public package identity".into());
+            }
             for (name, package) in versions {
                 if !package.is_object()
                     || package
@@ -551,6 +565,21 @@ fn parse(datasource: &str, expected: Option<&str>, body: &[u8]) -> Result<Vec<St
                         .is_some_and(|v| v.as_str() != Some(name))
                 {
                     return Err("invalid package version".into());
+                }
+                if public_npm {
+                    if package.get("name").and_then(Value::as_str) != expected
+                        || package.get("version").and_then(Value::as_str) != Some(name)
+                    {
+                        return Err("incomplete public package version".into());
+                    }
+                    if let Some(status) = package.get("deprecated")
+                        && !status
+                            .as_str()
+                            .ok_or("invalid npm deprecation status")?
+                            .is_empty()
+                    {
+                        continue;
+                    }
                 }
                 add(name)?;
             }

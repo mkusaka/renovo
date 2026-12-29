@@ -1,0 +1,90 @@
+{
+  "files": {
+    "package.json": "{\"dependencies\":{\"apollo-helper\":\"1.0.0\",\"remark-helper\":\"1.0.0\",\"apollo-server\":\"1.0.0\",\"@apollo/client\":\"1.0.0\",\"remark\":\"1.0.0\",\"remark-gfm\":\"1.0.0\",\"vite-plus\":\"1.0.0\",\"vitest\":\"1.0.0\",\"gatsby\":\"1.0.0\",\"gatsby-plugin-image\":\"1.0.0\",\"@polymer/polymer\":\"1.0.0\",\"@polymer/iron-icon\":\"1.0.0\",\"@primer/css\":\"1.0.0\",\"@primer/react\":\"1.0.0\",\"socket.io\":\"1.0.0\",\"socket.io-client\":\"1.0.0\",\"@glimmer/component\":\"1.0.0\",\"@glimmer/tracking\":\"1.0.0\",\"fusion-core\":\"1.0.0\",\"fusion-plugin-react\":\"1.0.0\"}}"
+  },
+  "config": "{\"extends\":[\"group:all\",\"group:allApollographql\",\"group:remark\",\"group:vitePlus\",\"group:gatsbyMonorepo\",\"group:polymer\",\"group:primer\",\"group:socketio\",\"group:glimmer\",\"group:fusionjs\"]}",
+  "releases": {
+    "npm:apollo-helper": [
+      "1.1.0"
+    ],
+    "npm:remark-helper": [
+      "1.1.0"
+    ],
+    "npm:apollo-server": [
+      "1.1.0"
+    ],
+    "npm:@apollo/client": [
+      "1.1.0"
+    ],
+    "npm:remark": [
+      "1.1.0"
+    ],
+    "npm:remark-gfm": [
+      "1.1.0"
+    ],
+    "npm:vite-plus": [
+      "1.1.0"
+    ],
+    "npm:vitest": [
+      "1.1.0"
+    ],
+    "npm:gatsby": [
+      "1.1.0"
+    ],
+    "npm:gatsby-plugin-image": [
+      "1.1.0"
+    ],
+    "npm:@polymer/polymer": [
+      "1.1.0"
+    ],
+    "npm:@polymer/iron-icon": [
+      "1.1.0"
+    ],
+    "npm:@primer/css": [
+      "1.1.0"
+    ],
+    "npm:@primer/react": [
+      "1.1.0"
+    ],
+    "npm:socket.io": [
+      "1.1.0"
+    ],
+    "npm:socket.io-client": [
+      "1.1.0"
+    ],
+    "npm:@glimmer/component": [
+      "1.1.0"
+    ],
+    "npm:@glimmer/tracking": [
+      "1.1.0"
+    ],
+    "npm:fusion-core": [
+      "1.1.0"
+    ],
+    "npm:fusion-plugin-react": [
+      "1.1.0"
+    ]
+  },
+  "sources": {
+    "npm:apollo-helper": "https://github.com/apollographql-other/tool",
+    "npm:remark-helper": null,
+    "npm:apollo-server": "https://github.com/apollographql/apollo-server",
+    "npm:@apollo/client": "https://github.com/apollographql/apollo-client",
+    "npm:remark": "https://github.com/remarkjs/remark",
+    "npm:remark-gfm": "https://github.com/remarkjs/remark-gfm",
+    "npm:vite-plus": "https://github.com/voidzero-dev/vite-plus",
+    "npm:vitest": "https://github.com/vitest-dev/vitest",
+    "npm:gatsby": "https://github.com/gatsbyjs/gatsby",
+    "npm:gatsby-plugin-image": "https://github.com/gatsbyjs/gatsby",
+    "npm:@polymer/polymer": null,
+    "npm:@polymer/iron-icon": null,
+    "npm:@primer/css": null,
+    "npm:@primer/react": null,
+    "npm:socket.io": null,
+    "npm:socket.io-client": null,
+    "npm:@glimmer/component": null,
+    "npm:@glimmer/tracking": null,
+    "npm:fusion-core": null,
+    "npm:fusion-plugin-react": null
+  }
+}

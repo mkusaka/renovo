@@ -5,6 +5,7 @@ umask 077
 harness=${1:-single_permit_restoration}
 case "$harness" in
     small_pair_restoration) source_file=small_pair.rs ;;
+    held_pair_restoration) source_file=held_pair.rs ;;
     single_permit_restoration|permit_restoration|accepted_pair_restoration|pending_cancellation)
         source_file=kani.rs ;;
     *) echo 'Unsupported Kani harness' >&2; exit 2 ;;
@@ -20,7 +21,18 @@ trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 mkdir -p project/{src,verification}
 cp "$root/src/budget.rs" project/src/
-cp "$root/verification/$source_file" project/verification/
+if [[ $harness == held_pair_restoration ]]; then
+    # The probe needs the private fields of an already held permit. Append
+    # the harness in a disposable crate without changing production visibility.
+    {
+        echo '#![forbid(unsafe_code)]'
+        cat project/src/budget.rs
+        echo
+        cat "$root/verification/held_pair.rs"
+    } > project/verification/held_pair.rs
+else
+    cp "$root/verification/$source_file" project/verification/
+fi
 
 version=0.69.0
 digest=1e1085ea784c153027bc0160b37fc530efbebad31751158f2a8063684de23e35

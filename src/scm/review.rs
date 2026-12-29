@@ -7,22 +7,56 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-#[derive(Deserialize)]
-#[serde(untagged)]
 pub(super) enum Page {
     Rows(Vec<Value>),
-    Hal {
-        page: usize,
-        #[serde(rename = "pageTotal")]
-        total: usize,
-        #[serde(rename = "_embedded")]
-        embedded: Embedded,
-    },
+    Hal(Hal),
+}
+
+#[derive(Deserialize)]
+pub(super) struct Hal {
+    page: usize,
+    #[serde(rename = "pageTotal")]
+    total: usize,
+    #[serde(rename = "_embedded")]
+    embedded: Embedded,
 }
 #[derive(Deserialize)]
-pub(super) struct Embedded {
+struct Embedded {
     #[serde(rename = "pullRequests")]
     requests: Vec<Value>,
+}
+
+// Dispatch on the leading JSON token. Untagged enum deserialization builds
+// an intermediate tree for the entire page before decoding its rows.
+impl<'de> Deserialize<'de> for Page {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
+        use serde::de::{
+            self,
+            value::{MapAccessDeserializer, SeqAccessDeserializer},
+        };
+        struct PageVisitor;
+        impl<'de> de::Visitor<'de> for PageVisitor {
+            type Value = Page;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a row array or HAL page")
+            }
+            fn visit_seq<A: de::SeqAccess<'de>>(
+                self,
+                seq: A,
+            ) -> std::result::Result<Page, A::Error> {
+                Vec::deserialize(SeqAccessDeserializer::new(seq)).map(Page::Rows)
+            }
+            fn visit_map<A: de::MapAccess<'de>>(
+                self,
+                map: A,
+            ) -> std::result::Result<Page, A::Error> {
+                Hal::deserialize(MapAccessDeserializer::new(map)).map(Page::Hal)
+            }
+        }
+        deserializer.deserialize_any(PageVisitor)
+    }
 }
 
 pub(super) fn pages(
@@ -38,11 +72,11 @@ pub(super) fn pages(
         .map(|(index, page)| match (platform, page) {
             (
                 Platform::ScmManager,
-                Page::Hal {
+                Page::Hal(Hal {
                     page,
                     total,
                     embedded,
-                },
+                }),
             ) => {
                 if page != index
                     || total < count
@@ -53,7 +87,7 @@ pub(super) fn pages(
                 *complete &= total == count;
                 Ok(embedded.requests)
             }
-            (Platform::ScmManager, _) | (_, Page::Hal { .. }) => Err(BAD),
+            (Platform::ScmManager, _) | (_, Page::Hal(_)) => Err(BAD),
             (Platform::Gerrit, Page::Rows(rows)) => {
                 if count > 1 && rows.is_empty() {
                     return Err(BAD);
@@ -282,6 +316,25 @@ mod tests {
             assert!(decisions(v.to_string().as_bytes()).is_err());
         }
     }
+    #[test]
+    fn direct_page_decoder_rejects_wrong_shapes_and_duplicate_headers() {
+        for bad in [
+            r#"null"#,
+            r#""payload""#,
+            r#"42"#,
+            r#"{}"#,
+            r#"{"page":0,"page":0,"pageTotal":1,"_embedded":{"pullRequests":[]}}"#,
+        ] {
+            assert!(serde_json::from_str::<super::Page>(bad).is_err());
+        }
+        let mut v = manager();
+        v["pages"] = json!([[]]);
+        assert!(decisions(v.to_string().as_bytes()).is_err());
+        let mut v = gerrit();
+        v["pages"] = manager()["pages"].clone();
+        assert!(decisions(v.to_string().as_bytes()).is_err());
+    }
+
     #[test]
     fn local_repositories_do_not_offer_pull_requests() {
         let mut v = manager();

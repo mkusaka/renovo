@@ -5,7 +5,15 @@ permissions:
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     env:
       RUSTFLAGS: -C link-arg=-fuse-ld=mold
@@ -27,22 +35,26 @@ jobs:
           export RUSTFLAGS="$RUSTFLAGS --remap-path-prefix=$PWD=. --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo --remap-path-prefix=$HOME=builder"
           cargo build --locked --release
           python3 -B scripts/package.py
-          python3 -B scripts/verify_preview.py
+          python3 -B scripts/verify_preview.py --arch "${{ matrix.arch }}"
           mkdir unpack
           (cd target/dist && sha256sum -c SHA256SUMS)
           tar -xzf target/dist/renovo.tar.gz -C unpack
           cmp target/release/renovo unpack/renovo
+          python3 -B scripts/rehearse.py --binary unpack/renovo
           unpack/renovo plan < fixtures/provider-matrix.json > /dev/null
           if grep -aFq -e "$PWD/" -e "$HOME/" unpack/renovo; then exit 1; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: renovo-linux-x86_64
+          name: renovo-linux-${{ matrix.arch }}
           path: target/dist/
           if-no-files-found: error
           retention-days: 7
   attest:
     needs: build
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [x86_64, aarch64]
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -52,13 +64,16 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: renovo-linux-x86_64
+          name: renovo-linux-${{ matrix.arch }}
       - run: sha256sum -c SHA256SUMS
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: renovo.tar.gz
   verify:
     needs: attest
+    strategy:
+      matrix:
+        arch: [x86_64, aarch64]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -67,7 +82,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: renovo-linux-x86_64
+          name: renovo-linux-${{ matrix.arch }}
       - name: Bind the candidate to this main revision and signer
         env:
           GH_TOKEN: ${{ github.token }}

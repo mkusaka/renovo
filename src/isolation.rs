@@ -438,20 +438,35 @@ fn parse_metadata(
 }
 
 impl CurlTransport {
-    fn fetch(&self, endpoint: &Url, bearer: Option<&str>) -> Result<Vec<String>, Denied> {
+    fn command(&self, endpoint: &Url) -> Result<Command, Denied> {
         let remaining = self.expires.saturating_duration_since(Instant::now());
         if remaining < Duration::from_millis(1) {
             return Err(Denied::Expired);
         }
-        let command = curl_command(endpoint, remaining.min(Duration::from_secs(30)));
-        self.transfer(command, bearer)
+        Ok(curl_command(
+            endpoint,
+            remaining.min(Duration::from_secs(30)),
+        ))
     }
 
-    fn transfer(&self, command: Command, bearer: Option<&str>) -> Result<Vec<String>, Denied> {
+    fn fetch(&self, endpoint: &Url, bearer: Option<&str>) -> Result<Vec<String>, Denied> {
+        self.transfer(self.command(endpoint)?, bearer)
+    }
+
+    fn download(
+        &self,
+        command: Command,
+        bearer: Option<&str>,
+    ) -> Result<Zeroizing<Vec<u8>>, Denied> {
         let data = receive(command, bearer)?;
         if Instant::now() >= self.expires {
             return Err(Denied::Expired);
         }
+        Ok(data)
+    }
+
+    fn transfer(&self, command: Command, bearer: Option<&str>) -> Result<Vec<String>, Denied> {
+        let data = self.download(command, bearer)?;
         parse_metadata(
             &self.datasource,
             &self.package,

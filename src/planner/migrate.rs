@@ -188,6 +188,41 @@ enum Decision {
     Ready(CheckedMigration),
 }
 
+// A successful edit changes exactly one literal key. Reparse every candidate
+// with duplicate-key detection and compare the entire document. A matching
+// occurrence inside a comment or string cannot remove the old root field.
+// Cap attempts even when the input repeats a key throughout its comments.
+fn rename_token(original: &str, before: &Value, after: &Value) -> Option<String> {
+    let mut changes = [
+        ("separateMajorReleases", "separateMajorMinor"),
+        ("separatePatchReleases", "separateMinorPatch"),
+        ("packages", "packageRules"),
+    ]
+    .into_iter()
+    .filter(|&(old, new)| {
+        before.get(old).is_some() && after.get(old).is_none() && before.get(old) == after.get(new)
+    });
+    let (old, new) = changes.next()?;
+    if changes.next().is_some() {
+        return None;
+    }
+    for (start, _) in original.match_indices(old).take(4) {
+        let mut candidate = original.to_owned();
+        candidate.replace_range(start..start + old.len(), new);
+        if super::document::parse(&candidate).as_ref().ok() == Some(after) {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+fn manual_marker(source: &str) -> bool {
+    let folded = source.to_ascii_lowercase();
+    ["generated", "do not edit", "do not modify"]
+        .iter()
+        .any(|marker| folded.contains(marker))
+}
+
 fn inspect(path: &str, original: &str) -> Result<Decision, String> {
     let mut migrated = migrate(original)?;
     if migrate(&migrated)? != migrated {
@@ -202,13 +237,22 @@ fn inspect(path: &str, original: &str) -> Result<Decision, String> {
         Some(&BTreeMap::new()),
     )
     .map_err(|_| "unsupported migrated configuration")?;
-    if super::document::parse(original)? == super::document::parse(&migrated)? {
+    let before = super::document::parse(original)?;
+    let after = super::document::parse(&migrated)?;
+    if before == after {
         return Ok(Decision::Current);
     }
-    if super::config::check_depth(original)? {
+    let comments = super::config::check_depth(original)?;
+    if comments && manual_marker(original) {
         return Ok(Decision::ReviewComments);
     }
-    migrated.push('\n');
+    if let Some(candidate) = rename_token(original, &before, &after) {
+        migrated = candidate;
+    } else if comments {
+        return Ok(Decision::ReviewComments);
+    } else {
+        migrated.push('\n');
+    }
     if migrated.len() > 1024 * 1024 {
         return Err("configuration exceeds budget".into());
     }
@@ -263,8 +307,61 @@ pub fn create_branch(path: &str, expected_revision: &str) -> Result<crate::git::
     } = snapshot(path, expected_revision)?;
     let checked = match decision {
         Decision::Current => return Err("configuration already current".into()),
-        Decision::ReviewComments => return Err("migration would discard comments".into()),
+        Decision::ReviewComments => return Err("migration requires manual comment review".into()),
         Decision::Ready(checked) => checked,
     };
     crate::git::create_migration_branch(&revision, &checked, &originals)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn root_renames_preserve_bytes_outside_the_key() -> Result<(), String> {
+        for (input, expected) in [
+            (
+                "{// why\r\n separateMajorReleases:true,\r\n}",
+                "{// why\r\n separateMajorMinor:true,\r\n}",
+            ),
+            (
+                r#"{'separatePatchReleases' /* preserved */ : false}"#,
+                r#"{'separateMinorPatch' /* preserved */ : false}"#,
+            ),
+            (
+                r#"{/* packages */"packages":[{matchPackageNames:['packages']}]}"#,
+                r#"{/* packages */"packageRules":[{matchPackageNames:['packages']}]}"#,
+            ),
+            (
+                r#"{groupName:'packages',packages:[],/* ü */}"#,
+                r#"{groupName:'packages',packageRules:[],/* ü */}"#,
+            ),
+        ] {
+            let Decision::Ready(checked) = inspect("renovate.json5", input)? else {
+                return Err("expected a single-token edit".into());
+            };
+            assert_eq!(checked.files()["renovate.json5"], expected);
+            assert_eq!(migrate(input)?, migrate(expected)?);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn annotated_rewrites_fail_closed_outside_one_token() -> Result<(), String> {
+        for input in [
+            "{/* @GENERATED */separateMajorReleases:true}",
+            "{/* Do not edit */packages:[]}",
+            "{/* keep */separateMajorReleases:true,separatePatchReleases:false}",
+            "{/* keep */packages:[{packageName:'a'}]}",
+            "{/* keep */separateMajorReleases:true,stabilityDays:1}",
+            "{/* packages packages packages packages */packages:[]}",
+            "{/* keep */packageRules:[{matchPackageNames:['demo'],separatePatchReleases:false}]}",
+        ] {
+            assert!(matches!(
+                inspect("renovate.json5", input)?,
+                Decision::ReviewComments
+            ));
+        }
+        Ok(())
+    }
 }

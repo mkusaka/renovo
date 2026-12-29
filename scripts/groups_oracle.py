@@ -25,10 +25,16 @@ import { normalizeDepNames } from './lib/workers/repository/extract/manager-file
 const snapshot = JSON.parse(readFileSync(0, 'utf8'));
 let options = JSON.parse(snapshot.config);
 if (options.extends) {
-  const allowed = snapshot.sources
-    ? {extends: ['group:all', 'group:reactMonorepo', 'group:jestMonorepo']}
-    : {extends: ['group:linters', 'group:jsTest', 'group:oxlintMonorepo']};
-  if (JSON.stringify(options) !== JSON.stringify(allowed)) throw Error('Unexpected presets');
+  const profiles = [
+    ['group:all', 'group:reactMonorepo', 'group:jestMonorepo'],
+    ['group:linters', 'group:jsTest', 'group:oxlintMonorepo'],
+    ['group:all', 'group:allApollographql', 'group:remark', 'group:vitePlus',
+      'group:gatsbyMonorepo', 'group:polymer', 'group:primer', 'group:socketio',
+      'group:glimmer', 'group:fusionjs']
+  ];
+  const allowed = profiles.map(extendsList => ({extends: extendsList}))
+    .find(profile => JSON.stringify(options) === JSON.stringify(profile));
+  if (!allowed) throw Error('Unexpected presets');
   const {resolveConfigPresets} = await import('./lib/config/presets/index.ts');
   options = (await resolveConfigPresets(allowed)).config;
 }
@@ -102,11 +108,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="Prepared and pinned Renovate source directory")
     cases = parser.add_mutually_exclusive_group()
+    cases.add_argument("--ecosystems", action="store_true", help="Resolve mixed ecosystem grouping presets")
     cases.add_argument("--sources", action="store_true", help="Resolve source URL grouping presets")
     cases.add_argument("--presets", action="store_true", help="Resolve built-in grouping presets")
     cases.add_argument("--templates", action="store_true", help="Use the group template fixture")
     args = parser.parse_args()
     fixture = FIXTURE.with_name("templates.snapshot.json") if args.templates else FIXTURE
+    if args.ecosystems:
+        fixture = FIXTURE.with_name("ecosystems.snapshot.json")
     if args.sources:
         fixture = FIXTURE.with_name("sources.snapshot.json")
     if args.presets:

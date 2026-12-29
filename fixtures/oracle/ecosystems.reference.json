@@ -1,0 +1,258 @@
+{
+  "groups": [
+    {
+      "name": "all dependencies",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "apollo-helper",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "remark-helper",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "Apollo GraphQL packages",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "@apollo/client",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "apollo-server",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "remark",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "remark",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "remark-gfm",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "Vite+ packages",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "vite-plus",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "vitest",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "gatsby monorepo",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "gatsby",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "gatsby-plugin-image",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "polymer packages",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "@polymer/iron-icon",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "@polymer/polymer",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "Primer packages",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "@primer/css",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "@primer/react",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "socket.io packages",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "socket.io",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "socket.io-client",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "Glimmer.js packages",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "@glimmer/component",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "@glimmer/tracking",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    },
+    {
+      "name": "Fusion.js packages",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "fusion-core",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "fusion-plugin-react",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    }
+  ],
+  "warnings": [],
+  "schema": 1,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "snapshot_sha256": "b70bcf1d2b286aa288e365d09f521a5f2e1956685341bdea13c14aa89ec4a913"
+}

@@ -50,6 +50,7 @@ fn source_selector(id: &str) -> Option<&'static [&'static str]> {
         ],
         "babel" => &["https://github.com/babel/babel"],
         "eslint" => &["https://github.com/eslint/eslint"],
+        "gatsby" => &["https://github.com/gatsbyjs/gatsby"],
         "hapijs" => &["https://github.com/hapijs/**"],
         "jest" => &[
             "https://github.com/facebook/jest",
@@ -95,6 +96,9 @@ fn source_selector(id: &str) -> Option<&'static [&'static str]> {
 
 fn package_selector(id: &str) -> Option<Value> {
     Some(match id {
+        "apollographql" => json!({"matchSourceUrls":["https://github.com/apollographql/**"]}),
+        "gatsby" => json!({"extends":["monorepo:gatsby"]}),
+        "vitePlus" => json!({"extends":["monorepo:vite-plus","monorepo:vitest"]}),
         "jsUnitTest" => json!({"matchPackageNames":[
             "@jest/**","@testing-library/**","@vitest/**","@types/testing-library__**",
             "@types/chai","@types/ember-mocha","@types/ember-qunit","@types/enzyme",
@@ -145,6 +149,26 @@ pub(super) fn lookup(name: &str) -> Option<Value> {
         json!({"extends":[format!("monorepo:{key}")],"groupName":format!("{key} monorepo"),"matchUpdateTypes":["digest","major","minor","patch"]})
     } else {
         match id {
+            "allApollographql" => {
+                json!({"extends":["packages:apollographql"],"groupName":"Apollo GraphQL packages"})
+            }
+            "vitePlus" => json!({"extends":["packages:vitePlus"],"groupName":"Vite+ packages"}),
+            "remark" => {
+                json!({"matchDatasources":["npm"],"matchSourceUrls":["https://github.com/remarkjs/**"],"groupName":"remark"})
+            }
+            "glimmer" => {
+                json!({"matchPackageNames":["@glimmer/component","@glimmer/tracking"],"groupName":"Glimmer.js packages"})
+            }
+            "polymer" => {
+                json!({"matchPackageNames":["@polymer/**"],"groupName":"polymer packages"})
+            }
+            "primer" => json!({"matchPackageNames":["@primer/**"],"groupName":"Primer packages"}),
+            "socketio" => {
+                json!({"matchPackageNames":["socket.io**"],"groupName":"socket.io packages"})
+            }
+            "fusionjs" => {
+                json!({"matchPackageNames":["fusion-cli","fusion-core","fusion-test-utils","fusion-tokens","fusion-plugin-**","fusion-react**","fusion-apollo**"],"groupName":"Fusion.js packages"})
+            }
             "definitelyTyped" => {
                 json!({"matchPackageNames":["@types/**"],"groupName":"definitelyTyped"})
             }

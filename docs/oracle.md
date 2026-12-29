@@ -188,3 +188,21 @@ python3 -B scripts/groups_oracle.py "$work" --sources > sources.capture.json
 python3 -B scripts/compare.py fixtures/oracle/sources.snapshot.json \
   sources.capture.json --binary target/debug/renovo
 ```
+
+
+### Combined ecosystem presets
+
+The [ecosystem fixture](../fixtures/oracle/ecosystems.snapshot.json)
+uses 20 synthetic npm dependencies. A `group:all` fallback is followed by
+nine more specific presets. The pinned [reference](../fixtures/oracle/ecosystems.reference.json)
+produced ten groups of two. Cases include the Vite+ selector inheriting
+two repository presets, a lookalike Apollo organization outside its scope
+and absent source metadata. Each dependency has one synthetic minor update.
+The probe uses the existing pinned extraction, preset resolution and
+branchification path. It does not query live package registries.
+
+```sh
+python3 -B scripts/groups_oracle.py "$work" --ecosystems > ecosystems.capture.json
+python3 -B scripts/compare.py fixtures/oracle/ecosystems.snapshot.json \
+  ecosystems.capture.json --binary target/debug/renovo
+```

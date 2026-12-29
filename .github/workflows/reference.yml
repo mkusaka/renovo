@@ -69,6 +69,8 @@ jobs:
               Path(f"fuzz/corpus/manifest/{i}").write_text(value)
           PY
           cargo +nightly fuzz run manifest -- -max_total_time=90 -max_len=65536 -timeout=15 -rss_limit_mb=2048
+          python3 -B fuzz/seed_registry.py fuzz/corpus/registry
+          cargo +nightly fuzz run registry -- -seed=51203 -max_total_time=90 -max_len=65536 -timeout=15 -rss_limit_mb=2048
           git diff --exit-code -- fuzz/Cargo.lock
   verify:
     runs-on: ubuntu-24.04
@@ -78,6 +80,7 @@ jobs:
         with:
           persist-credentials: false
       - run: bash verification/kani.sh single_permit_restoration
+      - run: bash verification/kani.sh held_pair_restoration
   coverage:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -96,3 +99,14 @@ jobs:
         run: |
           cargo llvm-cov --locked --workspace --all-features --json --summary-only --output-path "$RUNNER_TEMP/coverage.json"
           jq -e '.data[0].totals | {lines, functions, regions} | select(.lines.count > 0 and .lines.covered > 0)' "$RUNNER_TEMP/coverage.json" >> "$GITHUB_STEP_SUMMARY"
+  upstream:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -B scripts/drift.py >> "$GITHUB_STEP_SUMMARY"

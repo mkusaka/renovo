@@ -5,23 +5,23 @@ The release decision is **no-go**. Each row records a delivered slice and remain
 | Phase | Present | Remaining release gate |
 |---|---|---|
 | P0 | Rust 2024, unsafe forbidden, locked dependencies, pinned CI | Audit, coverage, target matrix |
-| P1 | Pinned inventory, six SemVer and six Docker comparisons plus three npm captures | Expand real reference corpus and baseline |
+| P1 | Pinned inventory, six SemVer and six Docker comparisons plus four npm captures | Expand real reference corpus and baseline |
 | P2 | Versioned provider messages, deterministic reports, bounded cancellation | Cross-version client matrix and crash recovery |
 | P3 | Scoped one-shot HTTPS metadata reads, normalized responses, loopback TLS test | Deployment of private Unix channels, worker egress policy and registry-specific auth flows |
 | P4 | Partitioning, FIFO budget and rootless Podman CI probe and offline artifact bridge | Broader resolver matrix and production resource tests |
 | P5 | JSON5 subset, ordered rules, preset snapshots, regex and structural JSON managers and migration | Templates, JSONata and matching parity |
-| P6 | Static provider trait, v1 JSON interface and matrix contracts | Stable external SDK, adapter feasibility |
-| P7 | SemVer series, group selection, UTC cron and release age | Workspace graph, branch identity, scheduling parity |
+| P6 | Static provider trait, bounded v1 Rust client and matrix contracts | External runtime adapters and version compatibility |
+| P7 | SemVer series, group selection, UTC cron and release age | Shared lock resolution, branch identity, scheduling parity |
 | P8 | Atomic verified manifest and lockfile branches, GitHub staging, read-only recovery and drafts | Artifact checks and conditional SCM writes |
-| P9 | [Native literal readers and editors](providers.md) | Native lockfiles and remaining priority managers |
-| P10 | Provider matrix fixture and registry parsers | Implement remaining providers and platforms |
-| P11 | Offline dashboard, approval, rebase and automerge decisions | Live SCM enforcement and lifecycle parity |
-| P12 | Upstream tree diff and normalized comparison | Broader automated reference coverage and migration PRs |
-| P13 | Shared fuzz smoke, properties and six detected scheduler mutations | Longer sanitizer runs and broader mutation campaigns |
+| P9 | [Native literal readers and editors](providers.md) | Broader native lock graphs and remaining priority managers |
+| P10 | 123 manager fixtures, 88 registry parsers and scoped SCM snapshots | Implement remaining providers and platforms |
+| P11 | Durable local dashboard approvals and read-only GitHub reconciliation | Live SCM enforcement and lifecycle parity |
+| P12 | Upstream tree diff, normalized comparison and checked migration branches | Broader automated reference coverage and migration PRs |
+| P13 | Bounded libFuzzer campaign, properties and 23 detected scheduler and dispatch mutations | Longer sanitizer runs and broader mutation campaigns |
 | P14 | Bounded scheduler interleavings, cancellation tests and a single-permit Kani proof | Multi-permit proofs, bounded concurrency and runtime checks |
 | P15 | Repeatable offline workloads and configurable RSS and latency gates | Comparative performance and memory budgets |
 | P16 | Operator CLI, shadow mode and rollback guide | Live recovery rehearsal, production shadow runs and operational evidence |
-| P17 | Preview packaging, lockfile SBOM and candidate attestation workflow | Verify signed artifacts, supported targets, promotion and release |
+| P17 | Linux preview matrix, lockfile SBOM and candidate attestation workflow | Verify signed artifacts, supported targets, promotion and release |
 
 ## Decisions and experiments
 
@@ -61,3 +61,16 @@ comparison includes suffix preservation. The current
 [coverage table](provider-inventory.md) counts names and identifies
 metadata-only formats separately. The [implementation log](implementation-log.md)
 records which revisions each experiment covers.
+
+
+## Operator evidence
+
+[CI run 52495100887](https://github.com/mkusaka/renovo/actions/runs/52495100887)
+passed the four grouping replays, scheduler and dispatch mutations,
+resource gate, preview verification, authenticated TLS probe, cancellation
+checks and offline artifact tests. The corresponding local optimized
+planner measured 23,240 KiB peak child RSS and 117.756 ms median across
+three repeated samples for 4,096 npm manifests. The benchmark excludes
+the registry, controller and tool containers. The subsequent 230-test
+snapshot passed all default Nextest cases with eight environment-specific
+cases excluded. Production signing and live changes remain untested.

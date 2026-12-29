@@ -426,3 +426,32 @@ fn migration_check_reads_only_committed_data_and_preserves_annotations() -> Resu
     );
     Ok(())
 }
+
+#[test]
+fn migration_branch_preserves_json5_annotations_in_git() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    git(dir, &["init", "-q", "-b", "main"])?;
+    let path = "renovate.json5";
+    let input = "{/* separateMajorReleases */\n  'separateMajorReleases': false, // rationale\n}";
+    fs::write(dir.join(path), input)?;
+    git(dir, &["add", path])?;
+    git(dir, &["commit", "-qm", "annotated config"])?;
+    let base = git(dir, &["rev-parse", "HEAD"])?;
+    let out = migration(dir, path, &base)?;
+    assert!(out.status.success());
+    let report: Value = serde_json::from_slice(&out.stdout)?;
+    let commit = report["commit"].as_str().ok_or("commit")?;
+    let blob = Command::new("git")
+        .current_dir(dir)
+        .args(["cat-file", "blob", &format!("{commit}:{path}")])
+        .output()?;
+    assert!(blob.status.success());
+    assert_eq!(
+        blob.stdout,
+        input
+            .replace("'separateMajorReleases'", "'separateMajorMinor'")
+            .as_bytes()
+    );
+    Ok(())
+}

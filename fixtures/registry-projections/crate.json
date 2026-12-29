@@ -1,0 +1,23 @@
+{
+  "crate": {
+    "id": "example-rs",
+    "name": "example-rs"
+  },
+  "versions": [
+    {
+      "num": "1.13.0",
+      "yanked": true,
+      "crate": "example-rs"
+    },
+    {
+      "num": "1.12.0",
+      "yanked": false,
+      "crate": "example-rs"
+    },
+    {
+      "num": "1.11.2",
+      "yanked": false,
+      "crate": "example-rs"
+    }
+  ]
+}

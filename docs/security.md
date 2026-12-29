@@ -147,3 +147,13 @@ requests fails the plan. Limits are 32 requests, ten seconds per transfer,
 the ordinary metadata response limit per read. No remote branch can be
 created from this invocation. Use an independent policy check for mutable
 registries, pagination and authorization before publishing changes.
+
+For npm, the automatic public plan requires matching package names on
+the document and each version, plus a version string matching its key.
+A nonempty per-version `deprecated` message excludes that version. An
+empty string or absent field leaves the version eligible. A non-string
+status rejects the entire response. When every release is deprecated,
+the candidate list is empty. This filtering applies only to `plan-public`.
+The manual `lookup` and `releases` commands preserve raw npm version lists.
+An offline plan uses the caller's release list and cannot infer missing
+deprecation metadata. See the [reduced public fixtures](providers.md#public-metadata-provenance).

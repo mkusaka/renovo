@@ -129,3 +129,24 @@ fn operator_commands_use_separate_inputs() -> Result<(), Box<dyn std::error::Err
     }
     Ok(())
 }
+
+#[test]
+fn read_only_scm_envelopes_are_private_and_separate_from_plans() -> std::io::Result<()> {
+    // Intentionally omit all repository identifiers. Neither request can open a transport.
+    let invalid = serde_json::to_vec(&json!({"bearer":CANARY,"repository":"example/project"}))?;
+    for (name, message) in [
+        ("gitlab-status", "GitLab inspection failed"),
+        ("github-scm", "GitHub snapshot failed"),
+    ] {
+        for data in [invalid.as_slice(), MIXED] {
+            let out = invoke(&[name], data)?;
+            assert_eq!(out.status.code(), Some(1));
+            assert!(out.stdout.is_empty());
+            assert_eq!(
+                String::from_utf8_lossy(&out.stderr).trim(),
+                format!("renovo: {message}")
+            );
+        }
+    }
+    Ok(())
+}

@@ -248,6 +248,48 @@ pub(crate) fn custom_managers(
 
 const KINDS: [&str; 3] = ["major", "minor", "patch"];
 
+fn update_index(current: &Version, next: &Version) -> usize {
+    if next.major != current.major {
+        0
+    } else if next.minor != current.minor {
+        1
+    } else {
+        2
+    }
+}
+
+// With stable pins and no candidate filters, only the largest stable SemVer of
+// each kind can win. Classification depends on current major and minor only.
+// The ordinary loop still applies precedence, grouping and per-file policies.
+fn stable_maxima<'a>(versions: &'a [String], current: &Version) -> [Option<&'a String>; 3] {
+    let mut winners: [Option<(Version, &String)>; 3] = [None, None, None];
+    for raw in versions {
+        let Some(v) = Versioning::Semver.candidate(raw, "", 3) else {
+            continue;
+        };
+        if !v.pre.is_empty() {
+            continue;
+        }
+        let slot = &mut winners[update_index(current, &v)];
+        if slot.as_ref().is_none_or(|(winner, _)| v > *winner) {
+            *slot = Some((v, raw));
+        }
+    }
+    winners.map(|slot| slot.map(|(_, raw)| raw))
+}
+
+fn can_reuse_maxima(manager: &str, current: &Version, policies: &[Policy<'_>; 3]) -> bool {
+    current.pre.is_empty()
+        && !matches!(manager, "gomod" | "ocb")
+        && policies.iter().all(|p| {
+            p.age.0 == 0
+                && p.allowed.is_none()
+                && p.ignore_unstable
+                && !p.multi_major
+                && !p.multi_minor
+        })
+}
+
 /// Use the diagnostic variant when deciding whether a scan is complete.
 pub fn plan(
     config: &str,
@@ -316,6 +358,8 @@ pub fn plan_with_sources(
         return Ok((Vec::new(), Vec::new()));
     }
     let mut groups = BTreeMap::<(String, Series), (usize, Vec<Update>)>::new();
+    // Borrow the lookup identity and winning labels only within this snapshot.
+    let mut maxima = BTreeMap::new();
     let mut blocked = BTreeSet::new();
     let mut warnings = BTreeSet::new();
     for dep in deps {
@@ -394,8 +438,8 @@ pub fn plan_with_sources(
         if !policies.iter().any(|p| p.enabled) {
             continue;
         }
-        let versions = releases.get(&lookup);
-        let (Some((current, precision)), Some(versions)) = (&current, versions) else {
+        let versions = releases.get_key_value(&lookup);
+        let (Some((current, precision)), Some((identity, versions))) = (&current, versions) else {
             let reason = if current.is_none() {
                 "unsupported current version"
             } else {
@@ -415,7 +459,22 @@ pub fn plan_with_sources(
             policies[2].key(dep, KINDS[2])?,
         ];
         let mut best = BTreeMap::<(&str, Series), (Version, usize)>::new();
-        for raw in versions {
+        let cache_key = (identity.as_str(), current.major, current.minor);
+        let mut full = versions.as_slice();
+        let mut reduced = &[][..];
+        if versions.len() >= 32
+            && !docker
+            && matches!(mode, Versioning::Semver)
+            && can_reuse_maxima(&dep.manager, current, &policies)
+            && (maxima.len() < 64 || maxima.contains_key(&cache_key))
+        {
+            full = &[];
+            reduced = maxima
+                .entry(cache_key)
+                .or_insert_with(|| stable_maxima(versions, current))
+                .as_slice();
+        }
+        for raw in full.iter().chain(reduced.iter().flatten().copied()) {
             let candidate = if docker {
                 if raw.len() > 128 || raw.starts_with('v') != (prefix == "v") {
                     continue;
@@ -435,13 +494,7 @@ pub fn plan_with_sources(
             {
                 continue;
             }
-            let index = if next.major != current.major {
-                0
-            } else if next.minor != current.minor {
-                1
-            } else {
-                2
-            };
+            let index = update_index(current, &next);
             let policy = &policies[index];
             if !policy.enabled
                 || policy.allowed.is_some_and(|r| !r.matches(&next))

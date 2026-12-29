@@ -1,7 +1,7 @@
 //! Read a bounded, independently approved GitHub.com snapshot for reconciliation.
 //! Every network call is a GET. Neither PR content nor a worker controls the host.
-use super::{Decision, Group, Input, Platform, Record, Result, cloud_sha, normalize, review::Page};
-use serde::{Deserialize, Serialize};
+use super::{Decision, Group, Ledger, Record, Result, cloud_sha, vendor::Observation};
+use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::time::{Duration, Instant};
@@ -29,24 +29,24 @@ struct Approval<'a> {
     complete: bool,
 }
 
-#[derive(Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Deserialize, PartialEq, Eq)]
 struct User {
     id: u64,
 }
-#[derive(Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Deserialize, PartialEq, Eq)]
 struct Repository {
     id: u64,
     full_name: String,
     owner: User,
 }
-#[derive(Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Deserialize, PartialEq, Eq)]
 struct Tip {
     sha: String,
     #[serde(rename = "ref")]
     branch: String,
     repo: Repository,
 }
-#[derive(Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Deserialize, PartialEq, Eq)]
 struct Pull {
     number: u64,
     state: String,
@@ -150,6 +150,9 @@ fn list(
                 || row.closed_at.is_some()
                 || row.merged_at.is_some()
                 || row.number == 0
+                || row.user.id == 0
+                || row.head.branch.trim().is_empty()
+                || row.head.branch.chars().any(char::is_control)
                 || !cloud_sha(&row.head.sha)
                 || row.head.repo.id == 0
                 || row.head.repo.owner.id == 0
@@ -184,24 +187,20 @@ fn inspect(a: Approval<'_>, mut get: impl FnMut(&str) -> Result<Body>) -> Result
         return Err(STALE);
     }
     check_repo(&a, &mut get)?;
-    let rows = rows
-        .into_values()
-        .map(|r| serde_json::to_value(r).map_err(|_| FAILED))
-        .collect::<Result<Vec<_>>>()?;
-    normalize(Input {
-        platform: Platform::Github,
-        repository_id: a.repository_id.into(),
-        bot_id: a.bot_id.into(),
-        base: a.base.into(),
-        base_sha: None,
-        source_refs: None,
-        repository_metadata: None,
-        listed_ids: None,
-        desired: a.desired,
-        records: a.records,
-        pages: vec![Page::Rows(rows)],
-        complete,
-    })
+    let mut ledger = Ledger::new(a.records, true, false, complete)?;
+    for (number, pull) in rows {
+        ledger.observe(
+            Observation {
+                number,
+                source: &pull.head.branch,
+                head: &pull.head.sha,
+                owned: pull.user.id == a.bot_id && pull.head.repo.id == a.repository_id,
+                current: true,
+            },
+            None,
+        )?;
+    }
+    ledger.decisions(&a.desired)
 }
 
 /// Accept only a trusted supervisor envelope over a private pipe.
@@ -328,6 +327,45 @@ mod tests {
         .unwrap();
         assert_eq!(result[0].action, Action::HoldForeign);
     }
+    #[test]
+    fn typed_reads_agree_with_offline_ledger_decisions() {
+        for mutation in ["none", "author", "manual", "branch", "absent"] {
+            let mut observed = row();
+            match mutation {
+                "author" => observed["user"]["id"] = json!(88),
+                "manual" => observed["head"]["sha"] = json!("f".repeat(40)),
+                "branch" => observed["head"]["ref"] = json!("renovo/other"),
+                _ => {}
+            }
+            let rows = if mutation == "absent" {
+                json!([])
+            } else {
+                json!([observed])
+            };
+            let live = scan(|_, path, page| {
+                if path.ends_with("page=1") {
+                    *page = rows.clone()
+                }
+                if mutation == "manual" && path.starts_with("/branches/renovo") {
+                    page["commit"]["sha"] = json!("f".repeat(40));
+                }
+            })
+            .unwrap();
+            let mut offline = approval();
+            let fields = offline.as_object_mut().unwrap();
+            for name in ["base_sha", "bearer", "owner_id", "repository"] {
+                fields.remove(name);
+            }
+            offline["platform"] = json!("github");
+            offline["pages"] = json!([rows]);
+            assert_eq!(
+                live,
+                crate::scm::decisions(offline.to_string().as_bytes()).unwrap(),
+                "{mutation}"
+            );
+        }
+    }
+
     #[test]
     fn pagination_requires_unique_numbers_and_a_terminal_empty_page() {
         let data = approval().to_string();

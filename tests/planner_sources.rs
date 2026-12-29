@@ -29,11 +29,26 @@ fn run(input: &Input, deps: &[Dependency]) -> Result<Vec<Group>, String> {
 
 #[test]
 fn source_groups_match_pinned_renovate_reference() -> Result<(), String> {
-    let input = fixture();
+    compare(
+        fixture(),
+        include_str!("../fixtures/oracle/sources.reference.json"),
+    )
+}
+
+#[test]
+fn mixed_group_presets_match_pinned_renovate_reference() -> Result<(), String> {
+    let input =
+        serde_json::from_str(include_str!("../fixtures/oracle/ecosystems.snapshot.json")).unwrap();
+    compare(
+        input,
+        include_str!("../fixtures/oracle/ecosystems.reference.json"),
+    )
+}
+
+fn compare(input: Input, reference: &str) -> Result<(), String> {
     let deps = providers::extract("package.json", &input.files["package.json"])?;
     let groups = run(&input, &deps)?;
-    let reference: serde_json::Value =
-        serde_json::from_str(include_str!("../fixtures/oracle/sources.reference.json")).unwrap();
+    let reference: serde_json::Value = serde_json::from_str(reference).unwrap();
     let mut expected: Vec<Group> = serde_json::from_value(reference["groups"].clone()).unwrap();
     expected.sort_by(|a, b| a.name.cmp(&b.name));
     for group in &mut expected {

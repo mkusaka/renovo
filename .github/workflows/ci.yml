@@ -36,6 +36,8 @@ jobs:
           ./renovo plan < ../../fixtures/mixed.json > packaged.json
           ../release/renovo plan < ../../fixtures/mixed.json > original.json
           cmp original.json packaged.json
+          cd ../..
+          python3 -B scripts/rehearse.py --binary target/dist/renovo
       - run: python3 -B -m unittest discover -s scripts
       - run: python3 -B scripts/mutate_budget.py
       - run: python3 -B scripts/mutate_dispatch.py
@@ -43,7 +45,7 @@ jobs:
       - run: python3 -B scripts/scale_gate.py
       - run: target/release/renovo plan < fixtures/mixed.json
       - run: target/release/renovo plan < fixtures/provider-matrix.json > /dev/null
-      - run: cargo check --manifest-path fuzz/Cargo.toml --locked --bin manifest
+      - run: cargo check --manifest-path fuzz/Cargo.toml --locked --bins
       - run: cargo test --locked --lib loopback_metadata_auth_and_redirect_denial -- --ignored
       - name: Verify rootless sandbox with an offline image
         run: |

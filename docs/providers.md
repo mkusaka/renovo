@@ -187,3 +187,23 @@ The [boundary tests](../tests/provider_boundaries.rs) distinguish three cases.
 - Git submodules require changing a gitlink. Hermit requires managing package links. Homebrew and the Batect wrapper can require replacement checksums. Copier can regenerate a project. Renovo omits these five built-in routes and rejects direct edits under their manager IDs. A successful parse of metadata such as a Homebrew version does not authorize a mutation.
 
 The last two cases sit outside the built-in matrix. The tests check the closed lookup policy even when a caller supplies a matching public grant. Custom text matching is still possible on files explicitly selected by a custom configuration. It cannot carry out artifact operations.
+
+## Public metadata provenance
+
+The four [registry projections](../fixtures/registry-projections/) were reduced
+from HTTPS GET responses retrieved on 2026-12-29. These are historical
+version windows selected to exercise specific decisions. They do not
+represent complete registry histories or current recommendations.
+
+- [npm is-odd](https://registry.npmjs.org/is-odd) supplies the package and version fields for 2.0.0, 3.0.0 and 3.0.1 in `npm.json`. The expected move is 3.0.0 to 3.0.1.
+- [npm left-pad](https://registry.npmjs.org/left-pad) supplies 1.2.0 and 1.3.0 in `deprecated.json`. Both rows have a deprecation message. The fixture replaces each message with the literal string `redacted`. Raw inspection keeps both versions. The automatic public plan excludes both.
+- [crates.io smallvec](https://crates.io/api/v1/crates/smallvec) supplies the crate identity, version numbers and yank flags in `crate.json`. Version 1.13.0 is yanked. The expected move in this window is 1.11.2 to 1.12.0.
+- [RubyGems rake](https://rubygems.org/api/v1/versions/rake.json) supplies the version number, prerelease flag and platform in `rubygems.json`. The raw reader retains 13.0.0.pre.1. The default planner skips that non-SemVer string and selects 12.3.3 from 12.3.2. This example does not establish native RubyGems version ordering or platform resolution.
+
+Package identities in the fixtures use example names. The RubyGems
+response lacks an explicit gem name, so a trusted endpoint must bind it.
+No source code, author information, release descriptions or distribution
+URLs are needed. The tests in `tests/registry_projections.rs` use these
+local files only and compare the grouped edits and clean second plan
+against fixed expectations. Separate lookup tests exercise the automatic
+npm policy, including a synthetic mixed-status response.

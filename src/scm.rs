@@ -211,34 +211,9 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
     if base.trim().is_empty() || pages.is_empty() {
         return Err(BAD);
     }
-    let mut ledger = BTreeMap::new();
-    let mut branches = BTreeSet::new();
-    for record in records {
-        if record.number == 0
-            || !commit(&record.head)
-            || (exact_sha && !cloud_sha(&record.head))
-            || !(if gerrit {
-                review::change_id(&record.branch)
-            } else {
-                record.branch.starts_with("renovo/")
-            })
-            || !branches.insert(record.branch.clone())
-            || ledger.insert(record.number, record).is_some()
-        {
-            return Err(BAD);
-        }
-    }
-    let mut seen = BTreeSet::new();
-    let mut changes = BTreeSet::new();
-    let mut open = Vec::new();
+    let mut ledger = Ledger::new(records, exact_sha, gerrit, complete)?;
     for row in pages.into_iter().flatten() {
-        let vendor::Observation {
-            number,
-            source: branch,
-            head,
-            owned,
-            current,
-        } = if gerrit {
+        let observation = if gerrit {
             review::gerrit(&row, &repository_id, &bot_id, &base, approved)?
         } else if manager {
             review::manager(&row, &bot_id, &base, &tips)?
@@ -330,31 +305,97 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
                 current,
             }
         };
-        if !seen.insert(number) || (gerrit && !changes.insert(branch.to_owned())) {
+        ledger.observe(observation, azure.then_some(&tips))?;
+    }
+    ledger.complete &= code.as_ref().is_none_or(vendor::CodeCommit::complete);
+    ledger.decisions(&desired)
+}
+
+/// Shared publication state. The live reader can join typed PRs directly
+/// without re-encoding their metadata into an offline snapshot.
+struct Ledger {
+    pending: BTreeMap<u64, Record>,
+    seen: BTreeSet<u64>,
+    changes: BTreeSet<String>,
+    open: Vec<PullRequest>,
+    complete: bool,
+    gerrit: bool,
+}
+impl Ledger {
+    fn new(records: Vec<Record>, exact_sha: bool, gerrit: bool, complete: bool) -> Result<Self> {
+        let mut ledger = BTreeMap::new();
+        let mut branches = BTreeSet::new();
+        for record in records {
+            if record.number == 0
+                || !commit(&record.head)
+                || (exact_sha && !cloud_sha(&record.head))
+                || !(if gerrit {
+                    review::change_id(&record.branch)
+                } else {
+                    record.branch.starts_with("renovo/")
+                })
+                || !branches.insert(record.branch.clone())
+                || ledger.insert(record.number, record).is_some()
+            {
+                return Err(BAD);
+            }
+        }
+
+        Ok(Self {
+            pending: ledger,
+            seen: BTreeSet::new(),
+            changes: BTreeSet::new(),
+            open: Vec::new(),
+            gerrit,
+            complete,
+        })
+    }
+
+    fn observe(
+        &mut self,
+        observation: vendor::Observation<'_>,
+        tips: Option<&BTreeMap<String, String>>,
+    ) -> Result<()> {
+        let vendor::Observation {
+            number,
+            source: branch,
+            head,
+            owned,
+            current,
+        } = observation;
+        if !self.seen.insert(number) || (self.gerrit && !self.changes.insert(branch.to_owned())) {
             return Err(BAD);
         }
-        complete &= current;
-        let Some(record) = ledger.remove(&number) else {
-            if branch.starts_with("renovo/") || (gerrit && owned) {
-                complete = false;
+        self.complete &= current;
+        let Some(record) = self.pending.remove(&number) else {
+            if branch.starts_with("renovo/") || (self.gerrit && owned) {
+                self.complete = false;
             }
-            continue;
+            return Ok(());
         };
         let bot_owned = owned && record.branch == branch;
-        if azure && bot_owned {
+        if bot_owned && let Some(tips) = tips {
             // Last merge evaluation can lag the current ref.
-            complete &= tips.get(branch).map(String::as_str) == Some(head);
+            self.complete &= tips.get(branch).map(String::as_str) == Some(head);
         }
-        open.push(PullRequest {
+        self.open.push(PullRequest {
             number,
             group: record.group,
             head: head.into(),
             bot_owned,
             manually_edited: head != record.head,
-        })
+        });
+        Ok(())
     }
-    complete &= code.as_ref().is_none_or(vendor::CodeCommit::complete);
-    reconcile(&desired, &open, complete && ledger.is_empty()).map_err(|_| BAD)
+
+    fn decisions(self, desired: &[Group]) -> Result<Vec<Decision>> {
+        reconcile(
+            desired,
+            &self.open,
+            self.complete && self.pending.is_empty(),
+        )
+        .map_err(|_| BAD)
+    }
 }
 
 #[cfg(test)]
