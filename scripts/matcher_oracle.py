@@ -16,11 +16,12 @@ import { applyPackageRules } from './lib/util/package-rules/index.ts';
 const { selectors, dependencies, labels } = JSON.parse(readFileSync(0, 'utf8'));
 const matrix = [];
 for (const selector of selectors) {
-  const packageRules = [{ ...selector, enabled: false }];
+  const packageRules = [selector.matchJsonata ? {...selector,groupName:'selected'} :
+                        {...selector,enabled:false}];
   const matched = [];
   for (const dep of dependencies) {
     const result = await applyPackageRules({ ...dep, packageRules, manager:'npm', datasource:'npm' });
-    if (result.enabled === false) matched.push(dep.packageName);
+    if (selector.matchJsonata ? result.groupName==='selected' : result.enabled===false) matched.push(dep.packageName);
   }
   matrix.push(matched.sort());
 }
@@ -46,6 +47,12 @@ CASES = [
     ("bar-ui", "apps/bar-client/src/package.json", "https://github.com/example/bar-ui"),
     ("bar-api", "apps/bar-server/package.json", "https://github.com/example/bar-api"),
 ]
+CASES += [(name, f"hosts/{name}/package.json", f"https://{host}/org/github") for name, host in [
+    ("hosted", "codeberg.org"), ("floe", "codefloe.com"), ("gitea", "gitea.com"),
+    ("self", "github.example.org"), ("none", "example.org"), ("azure", "github.visualstudio.com"),
+    ("nested", "gitlab-forgejo-gitea.example.org"), ("bucket", "bitbucket-github.example.org"),
+    ("enterprise", "gitlab.internal:8080"), ("ipv6", "[::1]"),
+]]
 SELECTORS = [
     {"matchFileNames": ["*.json"]},
     {"matchFileNames": ["*"]},
@@ -84,6 +91,14 @@ SELECTORS = [
 ]
 
 
+SELECTORS.extend({"matchJsonata": [f"$detectPlatform(sourceUrl) = '{platform}'"]}
+                 for platform in ("github", "gitlab", "gitea", "forgejo"))
+SELECTORS.append({"matchJsonata": [
+    "manager = 'npm' and $detectPlatform(sourceUrl) = 'gitlab'",
+    "$detectPlatform(sourceUrl) = 'forgejo' and packageName = 'hosted'"
+]})
+
+
 def reference(root):
     verify(root)
     deps = [dict(packageFile=file, sourceUrl=source, packageName=name, depName=name)
@@ -98,8 +113,9 @@ def reference(root):
 
 
 def native(binary, selector):
+    effect = dict(groupName="selected") if "matchJsonata" in selector else dict(enabled=False)
     snapshot = {
-        "config": json.dumps({"packageRules": [{**selector, "enabled": False}]}),
+        "config": json.dumps({"packageRules": [{**selector, **effect}]}),
         "files": {path: json.dumps({"dependencies": {name: "1.0.0"}}) for name, path, _ in CASES},
         "releases": {"npm:" + name: ["1.1.0"] for name, _, _ in CASES},
         "sources": {"npm:" + name: source for name, _, source in CASES},
@@ -111,6 +127,10 @@ def native(binary, selector):
     kept = [u["dep"]["name"] for g in result["groups"] for j in g["jobs"] for u in j["updates"]]
     names = {name for name, _, _ in CASES}
     require(len(set(kept)) == len(kept) and set(kept) <= names)
+    if "matchJsonata" in selector:
+        require(len(kept) == len(names))
+        return sorted(u["dep"]["name"] for g in result["groups"] if g["name"] == "selected"
+                      for j in g["jobs"] for u in j["updates"])
     return sorted(names - set(kept))
 
 

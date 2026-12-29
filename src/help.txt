@@ -1,0 +1,122 @@
+Renovo — dependency update planner
+
+Usage
+  renovo COMMAND [ARGUMENTS]
+  renovo --help
+  renovo --version
+
+Quick start
+  renovo plan < fixtures/mixed.json
+
+Commands use different input formats. Keep snapshots, patches and grants private.
+Use trusted executables for provider checks. See README.md for operator guides.
+
+Planning, provider and SCM data
+  check-provider [--recover] EXECUTABLE
+  dashboard
+  extract
+  github-lifecycle
+  github-scm
+  github-status
+  gitlab-status
+  lifecycle
+  patch GROUP
+  plan
+  provider
+  receipt
+  reconcile
+  releases DATASOURCE
+  releases-for DATASOURCE PACKAGE
+  scm
+  snapshot PATH...
+
+Configuration and inspection
+  inspect-best-practices
+  inspect-best-practices-ages [--npm-checks]
+  inspect-best-practices-groups
+  inspect-best-practices-ranges [--manifest]
+  inspect-config
+  inspect-go-sums
+  inspect-maintenance UNIX_SECONDS
+  inspect-maintenance-targets UNIX_SECONDS
+  inspect-npm-lock
+  inspect-pip-hashes
+  inspect-recommended-groups
+  migrate [--renovate-age-buffer] [--npm-auto]
+  migrate-check PATH BASE_SHA
+
+Preview and verification
+  preview-npm-dev-pins [--policy|--selected]
+  preview-pnpm-dev-pins [--policy|--selected]
+  preview-yarn-dev-pins [--policy|--selected]
+  review-digest
+  review-docker-digest
+  stage-check BASE TREE COMMIT
+  verify-bun GROUP BASE_SHA
+  verify-bun-graph
+  verify-bundler
+  verify-bundler-graph
+  verify-cargo
+  verify-cargo-graph
+  verify-cargo-update GROUP BASE_SHA
+  verify-gradle GROUP BASE_SHA
+  verify-homebrew GROUP BASE_SHA
+  verify-homebrew-platforms GROUP BASE_SHA
+  verify-npm
+  verify-npm-dev-pins [--head BASE_SHA] [--selected]
+  verify-npm-graph
+  verify-npm-update GROUP BASE_SHA
+  verify-pip-hashes GROUP BASE_SHA
+  verify-pnpm GROUP BASE_SHA
+  verify-pnpm-dev-pins [--head BASE_SHA] [--selected]
+  verify-workspace GROUP BASE_SHA
+  verify-yarn GROUP BASE_SHA
+  verify-yarn-dev-pins [--head BASE_SHA] [--selected]
+  verify-yarn-graph
+
+Isolated workers and resolver control
+  artifact-memory
+  artifact-stats
+  artifacts
+  private-artifacts [--stats]
+  resolve-locked GROUP BASE_SHA
+  sandbox-check --policy
+  sandbox-check IMAGE_ID
+  sandbox-status DIRECTORY
+  tracked-artifacts DIRECTORY
+
+Network and private channels
+  github-lifecycle-live
+  lookup
+  lookup-channel
+  lookup-paired
+  plan-public
+  read-channel
+
+Local Git writes
+  branch GROUP BASE_SHA
+  branch-bun GROUP BASE_SHA
+  branch-cargo-update GROUP BASE_SHA
+  branch-gitlink BASE_SHA
+  branch-gradle GROUP BASE_SHA
+  branch-homebrew GROUP BASE_SHA
+  branch-homebrew-platforms GROUP BASE_SHA
+  branch-locked GROUP BASE_SHA
+  branch-npm GROUP BASE_SHA
+  branch-npm-dev-pins BASE_SHA EXPECTED_SHA256 [--selected]
+  branch-npm-update GROUP BASE_SHA
+  branch-npm-verified GROUP BASE_SHA
+  branch-pip-hashes GROUP BASE_SHA
+  branch-pnpm GROUP BASE_SHA
+  branch-pnpm-dev-pins BASE_SHA EXPECTED_SHA256 [--selected]
+  branch-verified GROUP BASE_SHA
+  branch-workspace GROUP BASE_SHA
+  branch-yarn GROUP BASE_SHA
+  branch-yarn-dev-pins BASE_SHA EXPECTED_SHA256 [--selected]
+  migrate-branch PATH BASE_SHA
+  restore-local BASE TREE COMMIT
+  withdraw-local BASE TREE COMMIT
+
+GitHub writes
+  github-draft
+  github-stage

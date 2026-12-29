@@ -212,6 +212,8 @@ fn check_host(bytes: &[u8]) -> Result<(), SandboxError> {
 mod artifact;
 #[cfg(target_os = "linux")]
 mod deployment;
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) mod rake;
 #[cfg(target_os = "linux")]
 pub use deployment::check_deployment;
 #[cfg(unix)]

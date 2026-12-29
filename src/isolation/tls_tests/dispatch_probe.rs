@@ -339,6 +339,9 @@ fn exercise(npm: &str, bundler: &str, rake: &str, cargo: Option<&str>, outcome: 
     assert!(node["packages"][""]["dependencies"]["demo"] == "1.1.0");
     assert!(node["packages"]["node_modules/demo"]["version"] == "1.1.0");
     let ruby = &artifacts["web/Gemfile.lock"];
+    if cargo.is_some() {
+        crate::sandbox::rake::inspect(bundler, rake, ruby);
+    }
     assert!(ruby.contains(&format!("rake ({rake})")) && !ruby.contains("12.0.0"));
     assert!(!ruby.contains("demo") && !artifacts["web/package-lock.json"].contains("rake"));
     assert!(

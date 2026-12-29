@@ -10,6 +10,7 @@ enum Field {
     PackageFile,
     DepName,
     DepType,
+    Platform,
 }
 
 struct Term {
@@ -26,7 +27,29 @@ pub(super) enum Outcome {
     Miss,
 }
 
+// Only classify canonical HTTPS metadata already checked by validate_source.
+// The pinned platform heuristic has no authority to choose a network target.
+fn platform(source: &str) -> Option<&'static str> {
+    let host = source.strip_prefix("https://")?.split(['/', ':']).next()?;
+    if host.ends_with(".visualstudio.com") || host.contains("bitbucket") {
+        return None;
+    }
+    if matches!(host, "codeberg.org" | "codefloe.com") {
+        return Some("forgejo");
+    }
+    ["forgejo", "gitea", "github", "gitlab"]
+        .into_iter()
+        .find(|family| host.contains(*family))
+}
+
 impl Expressions {
+    pub(super) fn uses_platform(&self) -> bool {
+        self.0
+            .iter()
+            .flatten()
+            .any(|term| term.field == Field::Platform)
+    }
+
     pub(super) fn uses_dep_name(&self) -> bool {
         self.0
             .iter()
@@ -41,6 +64,7 @@ impl Expressions {
         dep: &Dependency,
         dep_name: &str,
         dep_type: Option<&str>,
+        source: Option<&str>,
     ) -> Outcome {
         let mut result = Outcome::Miss;
         'alternatives: for terms in &self.0 {
@@ -52,6 +76,10 @@ impl Expressions {
                     Field::PackageName => &dep.name,
                     Field::PackageFile => &dep.file,
                     Field::DepName => dep_name,
+                    Field::Platform => match source.and_then(platform) {
+                        Some(label) => label,
+                        None => continue 'alternatives,
+                    },
                     Field::DepType => match dep_type {
                         Some(value) => value,
                         None => {
@@ -87,6 +115,7 @@ fn expression(text: &str) -> Option<Vec<Term>> {
             "packageFile" => Field::PackageFile,
             "depName" => Field::DepName,
             "depType" => Field::DepType,
+            "$detectPlatform(sourceUrl)" => Field::Platform,
             _ => return None,
         };
         if terms.iter().any(|term| term.field == field) {
@@ -95,6 +124,10 @@ fn expression(text: &str) -> Option<Vec<Term>> {
         let raw = raw.trim();
         let quote = raw.chars().next().filter(|ch| matches!(ch, '\'' | '"'))?;
         let literal = raw.strip_prefix(quote)?.strip_suffix(quote)?;
+        if field == Field::Platform && !matches!(literal, "github" | "gitlab" | "forgejo" | "gitea")
+        {
+            return None;
+        }
         if literal.is_empty()
             || !literal
                 .bytes()

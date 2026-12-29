@@ -241,3 +241,41 @@ and all subsequent policy decisions.
 Branch tests use only synthetic data in disposable repositories with
 no remotes. The public snapshot replay remains read-only for these
 proposals and does not exercise branch creation.
+
+### Computing the approval on a trusted host
+
+First check the exact base commit and obtain its configuration, manifest
+and lockfile in a trusted review directory. Establish the original graph
+provenance and independently determine the **entire** expected replacement
+pair, including formatting and unchanged sections. The approval tool
+does not perform these steps or read the proposal queue. Never use
+unreviewed files from a worker, repository script or preview command as
+the approved pair.
+
+After review, the operator can run this example for an npm subset in a
+trusted, immutable directory outside all worker mounts. The file names
+are examples and `BASE_SHA` is an independently verified full commit ID.
+
+```sh
+python3 scripts/review_pin_digest.py \
+  --manager npm --mode selected --base "$BASE_SHA" \
+  --config reviewed/renovate.json5 \
+  --original-manifest reviewed/before/package.json \
+  --original-lock reviewed/before/package-lock.json \
+  --approved-manifest reviewed/approved/package.json \
+  --approved-lock reviewed/approved/package-lock.json
+```
+
+Use `--manager pnpm` or `--manager yarn` for those lockfile formats.
+Choose `--mode all` for a command without `--selected`. The helper opens
+explicit, nonempty, regular UTF-8 files and preserves original newlines.
+It requires a system with no-follow file support. Keep parent directories
+under trusted control. Output is a single digest. The helper never
+invokes Git, executes a package manager or requests a branch.
+
+Record the digest, mode, manager, base and independent review decision
+together in the supervisor's trusted approval store. A separate authorized
+operator can pass that stored digest to the branch command when processing
+a proposal. Keep approval data and credentials out of the proposal.
+Neither a successful hash computation nor an untrusted matching digest
+constitutes authorization.

@@ -115,6 +115,20 @@ fn snapshot<T: serde::de::DeserializeOwned>(
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let command = args.first().and_then(|v| v.to_str());
+    if args.len() == 1 {
+        let text = match command {
+            Some("--help" | "-h") => Some(include_str!("help.txt")),
+            Some("--version" | "-V") => Some(concat!("renovo ", env!("CARGO_PKG_VERSION"), "\n")),
+            _ => None,
+        };
+        if let Some(text) = text {
+            use std::io::Write;
+            return io::stdout()
+                .lock()
+                .write_all(text.as_bytes())
+                .map_err(|_| "output failed".into());
+        }
+    }
     #[cfg(target_os = "linux")]
     if command == Some("private-artifacts") {
         let error = "private artifact batch failed";
@@ -673,10 +687,7 @@ fn run() -> Result<(), String> {
                 )
         )
     {
-        return Err(
-            "usage: renovo (plan | plan-public | extract | provider | check-provider [--recover] EXECUTABLE | artifacts | artifact-stats | artifact-memory | private-artifacts [--stats] | tracked-artifacts DIRECTORY | sandbox-status DIRECTORY | stage-check BASE TREE COMMIT | withdraw-local BASE TREE COMMIT | restore-local BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | review-digest | review-docker-digest | verify-yarn-graph | branch-npm-dev-pins BASE_SHA EXPECTED_SHA256 [--selected] | branch-yarn-dev-pins BASE_SHA EXPECTED_SHA256 [--selected] | branch-pnpm-dev-pins BASE_SHA EXPECTED_SHA256 [--selected] | verify-npm-dev-pins [--head BASE_SHA] [--selected] | preview-npm-dev-pins [--policy|--selected] | verify-yarn-dev-pins [--head BASE_SHA] [--selected] | verify-pnpm-dev-pins [--head BASE_SHA] [--selected] | preview-yarn-dev-pins [--policy|--selected] | preview-pnpm-dev-pins [--policy|--selected] | verify-npm-graph | inspect-npm-lock | verify-npm-update GROUP BASE_SHA | branch-npm-update GROUP BASE_SHA | verify-gradle GROUP BASE_SHA | branch-gradle GROUP BASE_SHA | inspect-pip-hashes | verify-pip-hashes GROUP BASE_SHA | branch-pip-hashes GROUP BASE_SHA | verify-cargo-graph | branch-cargo-update GROUP BASE_SHA | verify-cargo-update GROUP BASE_SHA | inspect-go-sums | verify-bundler-graph | verify-bun-graph | inspect-config | inspect-best-practices | inspect-best-practices-ages [--npm-checks] | inspect-best-practices-groups | inspect-best-practices-ranges [--manifest] | inspect-recommended-groups | inspect-maintenance UNIX_SECONDS | inspect-maintenance-targets UNIX_SECONDS | migrate [--renovate-age-buffer] [--npm-auto] | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | sandbox-check --policy | github-scm | github-lifecycle | github-lifecycle-live | lookup | lookup-paired | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | releases-for DATASOURCE PACKAGE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-homebrew-platforms GROUP BASE_SHA | branch-homebrew-platforms GROUP BASE_SHA | verify-bun GROUP BASE_SHA | branch-bun GROUP BASE_SHA | verify-yarn GROUP BASE_SHA | branch-yarn GROUP BASE_SHA | verify-pnpm GROUP BASE_SHA | branch-pnpm GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
-                .into(),
-        );
+        return Err("usage: renovo COMMAND [ARGUMENTS] (see renovo --help)".into());
     }
     let mut data = Vec::new();
     let locked = matches!(

@@ -291,6 +291,15 @@ Unsupported fields, operators, escaping and functions fail configuration
 validation. The parser builds fixed field comparisons without an evaluator.
 The other selectors on the same rule must also match.
 
+The one supported function form is a grouping comparison such as
+`$detectPlatform(sourceUrl) = 'github'`. Labels are `github`, `gitlab`,
+`gitea` or `forgejo`. This requires the complete, canonical HTTPS source
+map used by `matchSourceUrls`. An explicit null source has no label.
+The comparison uses the hostname, including Renovate's self-hosted
+name heuristics. It cannot establish a trusted origin. Matching rules can
+only change group names and slugs. The planner does not fetch URLs,
+consult host rules or alter credential scope.
+
 ## Python TOML declarations
 
 For supported literal PyPI requirements, use `matchDepTypes` or

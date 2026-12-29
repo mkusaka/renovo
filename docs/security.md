@@ -736,6 +736,21 @@ though both workers looked up `demo` at the same target version. This
 check covers only the Cargo evidence. The npm and Bundler fixtures do not
 supply complete publication receipts. No subset of the group is published.
 
+After all three worker containers exit, a separate test-only container
+reads installed Rake and Bundler metadata from the same preloaded Ruby
+image. It has a 256 MiB memory limit, a 60-second timeout, no stdin and
+a 1 KiB stdout limit. Only fixed Ruby code runs. The metadata process
+receives no credentials, Gemfile or lock bytes. It is a separate inspection
+outside the three scheduler reservations and the launch ledger.
+
+The test requires the installed Rake version to equal the approved target,
+the installed gem to be platform-independent with no runtime dependencies,
+and the generated lock to contain just that RubyGems spec and its exact
+direct requirement. The Bundler trailer must identify the installed tool.
+The test accepts an absent checksum section or one Rake entry, with or
+without a SHA-256 value. It never treats this value as an authenticated
+receipt. Stale versions and additional dependencies are rejected.
+
 ### Networkless CI rehearsal
 
 The reference job selects `RENOVO_REHEARSAL=podman` for both synthetic

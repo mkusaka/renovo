@@ -438,7 +438,17 @@ impl Resolver<'_> {
                 }
                 // Timestamp selectors run after resolution. They cannot decide
                 // how to resolve a version or authorize an update.
-                if resolved.contains_key("matchCurrentAge")
+                let needs_source_label = resolved
+                    .get("matchJsonata")
+                    .and_then(Value::as_array)
+                    .is_some_and(|terms| {
+                        terms.iter().any(|entry| {
+                            entry
+                                .as_str()
+                                .is_some_and(|text| text.contains("$detectPlatform"))
+                        })
+                    });
+                if (needs_source_label || resolved.contains_key("matchCurrentAge"))
                     && (!(resolved.contains_key("groupName") || resolved.contains_key("groupSlug"))
                         || resolved.keys().any(|key| {
                             !key.starts_with("match")
@@ -448,7 +458,7 @@ impl Resolver<'_> {
                                 )
                         }))
                 {
-                    return Err("matchCurrentAge supports grouping effects only".into());
+                    return Err("selector supports grouping effects only".into());
                 }
                 *rule = Value::Object(resolved);
             }

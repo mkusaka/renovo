@@ -113,3 +113,58 @@ fn pinned_repository_presets_preserve_aliases_and_boundaries() -> Result<(), Str
         include_str!("../fixtures/oracle/monorepos.reference.json"),
     )
 }
+
+#[test]
+fn platform_grouping_uses_only_canonical_source_hosts() -> Result<(), String> {
+    let mut input = fixture();
+    let deps = providers::extract("package.json", &input.files["package.json"])?;
+    input.config=r#"{groupName:'other',packageRules:[{matchJsonata:["$detectPlatform(sourceUrl) = 'github'"],groupName:'hosted'}]}"#.into();
+    let target = "npm:react-helper".to_string();
+    for (source, label) in [
+        (Some("https://github.com/example/widget"), "hosted"),
+        (
+            Some("https://github.intranet:8443/example/widget"),
+            "hosted",
+        ),
+        (Some("https://example.invalid/github.com/widget"), "other"),
+        (Some("https://bitbucket-github.example.org/widget"), "other"),
+        (Some("https://github.visualstudio.com/widget"), "other"),
+        (None, "other"),
+    ] {
+        input
+            .sources
+            .insert(target.clone(), source.map(str::to_string));
+        let groups = run(&input, &deps)?;
+        let group = groups
+            .iter()
+            .find(|g| g.updates.iter().any(|u| u.dep.name == "react-helper"))
+            .unwrap();
+        assert_eq!(group.name, label);
+    }
+    input.sources.remove(&target);
+    assert!(run(&input, &deps).is_err());
+    input.sources.insert(
+        target,
+        Some("https://user@github.com/example/widget".into()),
+    );
+    assert_eq!(run(&input, &deps).unwrap_err(), "invalid source URL");
+    Ok(())
+}
+
+#[test]
+fn platform_labels_never_select_authority_or_registry_policy() -> Result<(), String> {
+    let mut input = fixture();
+    let deps = providers::extract("package.json", &input.files["package.json"])?;
+    let rule = r#"{packageRules:[{matchJsonata:["$detectPlatform(sourceUrl) = 'github'"],groupName:'hosted'}]}"#;
+    for bad in [
+        rule.replace("github", "unknown"),
+        rule.replace("sourceUrl", "registryUrl"),
+        rule.replace("groupName:", "enabled:true,groupName:"),
+        rule.replace("groupName:", "ignoreDeps:['react'],groupName:"),
+        rule.replace("groupName:", "minimumReleaseAge:'0 days',groupName:"),
+    ] {
+        input.config = bad;
+        assert!(run(&input, &deps).is_err());
+    }
+    Ok(())
+}

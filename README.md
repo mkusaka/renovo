@@ -4,6 +4,8 @@ Renovo is an experimental Rust dependency update planner. It accepts an offline 
 
 ## Try it
 
+Use `renovo --help` to list commands by operation and `renovo --version` for the package version. Record the build digest separately to identify a specific commit.
+
 Use the [ohm-rust](https://github.com/astral-experiments/ohm-rust) toolchain locally with its compiler and Cargo tools first on PATH. Linux builds use mold. CI uses stable upstream Cargo.
 
 ```sh

@@ -206,3 +206,35 @@ fn streamed_snapshots_keep_identical_output_and_enforce_the_full_limit() -> std:
     padded.push(b' ');
     reject(&padded)
 }
+
+#[test]
+fn discovery_flags_are_read_only_and_never_echo_unknown_arguments() {
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_renovo"))
+            .args(args)
+            .env_clear()
+            .output()
+            .unwrap()
+    };
+    for flag in ["--help", "-h"] {
+        let output = run(&[flag]);
+        assert!(output.status.success() && output.stderr.is_empty());
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.contains("snapshot PATH..."));
+        let (_, local) = text.split_once("Local Git writes").unwrap();
+        let (local, remote) = local.split_once("GitHub writes").unwrap();
+        assert!(local.contains("withdraw-local") && local.contains("branch-pnpm-dev-pins"));
+        assert!(remote.contains("github-draft"));
+    }
+    for flag in ["--version", "-V"] {
+        let output = run(&[flag]);
+        assert!(output.status.success() && output.stderr.is_empty());
+        assert_eq!(
+            output.stdout,
+            concat!("renovo ", env!("CARGO_PKG_VERSION"), "\n").as_bytes()
+        );
+    }
+    let output = run(&["--help", CANARY]);
+    assert!(!output.status.success() && output.stdout.is_empty());
+    assert!(!String::from_utf8_lossy(&output.stderr).contains(CANARY));
+}

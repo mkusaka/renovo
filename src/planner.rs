@@ -164,6 +164,14 @@ struct Policy<'a> {
 }
 
 impl Rule {
+    fn uses_source(&self) -> bool {
+        self.match_source_urls.is_some()
+            || self
+                .match_jsonata
+                .as_ref()
+                .is_some_and(jsonata::Expressions::uses_platform)
+    }
+
     fn accepts_type(&self, dep_type: Option<&str>) -> bool {
         self.match_dep_types
             .as_ref()
@@ -182,7 +190,7 @@ impl Rule {
             && self
                 .match_jsonata
                 .as_ref()
-                .is_none_or(|e| e.evaluate(dep, name, kind) == jsonata::Outcome::Match)
+                .is_none_or(|e| e.evaluate(dep, name, kind, source) == jsonata::Outcome::Match)
     }
 
     fn needs_type(&self, dep: &Dependency, source: Option<&str>, name: &str) -> bool {
@@ -194,7 +202,7 @@ impl Rule {
         match self
             .match_jsonata
             .as_ref()
-            .map(|e| e.evaluate(dep, name, None))
+            .map(|e| e.evaluate(dep, name, None, source))
         {
             Some(jsonata::Outcome::Miss) => false,
             Some(jsonata::Outcome::NeedType) => true,
@@ -714,10 +722,7 @@ pub fn plan_prepared(
             }
         }
     }
-    let source_rules = cfg
-        .package_rules
-        .iter()
-        .any(|rule| rule.match_source_urls.is_some());
+    let source_rules = cfg.package_rules.iter().any(Rule::uses_source);
     if source_rules && sources.is_none() {
         return Err("source URL rules require explicit metadata".into());
     }
