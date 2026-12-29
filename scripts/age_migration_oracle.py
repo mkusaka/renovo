@@ -19,6 +19,14 @@ from groups_oracle import verify
 NOW = 1_700_000_000
 CURRENT_RULES = ["> 1 day", ">= 1 day", "<1d", "<= 24 hours"]
 CURRENT_AGES = [86399, 86400, 86401, None, -1]
+AGE_LABEL = dict(matchCurrentAge=">= 1 day", groupName="selected")
+DISABLE = dict(matchDepNames=["local"], enabled=False)
+IGNORE = dict(matchManagers=["npm"], ignoreDeps=["local"])
+ENABLE = dict(matchPackageNames=["library"], enabled=True)
+SKIPPED = [
+    [AGE_LABEL, DISABLE], [DISABLE, AGE_LABEL],
+    [AGE_LABEL, IGNORE, ENABLE], [ENABLE, AGE_LABEL, DISABLE],
+]
 KINDS = ("major", "minor", "patch", "digest", "pinDigest")
 RELEASES = {"major": "2.0.0", "minor": "1.1.0", "patch": "1.0.1"}
 PROFILES = (
@@ -54,7 +62,8 @@ import {mergeChildConfig} from './lib/config/utils.ts';
 import {resolveUpdateTypeConfig} from './lib/workers/repository/process/lookup/filter-checks.ts';
 import {calculateMinimumReleaseAgeMs,checkMinimumReleaseAge} from './lib/util/minimum-release-age.ts';
 import {applyPackageRules} from './lib/util/package-rules/index.ts';
-const {now,profiles,kinds,currentRules,currentAges}=JSON.parse(readFileSync(0,'utf8'));
+import {fetchUpdates} from './lib/workers/repository/process/fetch.ts';
+const {now,profiles,kinds,currentRules,currentAges,skippedRules}=JSON.parse(readFileSync(0,'utf8'));
 mock.timers.enable({apis:['Date'],now:now*1000});
 const results=[];
 for (const profile of profiles) {
@@ -84,7 +93,16 @@ for(const seconds of currentAges) {
     installed.push(resolved.groupName==='selected');
   }
 }
-console.log(JSON.stringify({results,installed}));
+const skipped=[];
+for(const packageRules of skippedRules) {
+  const item={packageFile:'package.json',deps:[{
+    depName:'local',packageName:'library',datasource:'npm',depType:'dependencies',
+    currentValue:'^1.0.0', enabled:true
+  }]};
+  await fetchUpdates({...getConfig(),baseBranch:'main',packageRules},{npm:[item]});
+  skipped.push(item.deps[0].skipReason);
+}
+console.log(JSON.stringify({results,installed,skipped}));
 """
 
 
@@ -155,11 +173,18 @@ def compare(root, binary):
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
         cwd=root, capture_output=True, check=True, timeout=300,
         input=json.dumps(dict(now=NOW, profiles=PROFILES, kinds=KINDS,
-                              currentRules=CURRENT_RULES, currentAges=CURRENT_AGES)).encode(),
+                              currentRules=CURRENT_RULES, currentAges=CURRENT_AGES, skippedRules=SKIPPED)).encode(),
         env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
     )
     data = load(reference.stdout)
     current = current_decisions(binary, data["installed"])
+    require(data["skipped"] == ["disabled", "disabled", "ignored", "disabled"])
+    for rules in SKIPPED:
+        plan = call(binary, ["plan"], {
+            "files": {"package.json": '{"dependencies":{"local":"npm:library@^1.0.0"}}'},
+            "config": json.dumps(dict(packageRules=rules)), "releases": {"npm:library": ["1.1.0"]},
+        })
+        require(plan["dependencies"] == 1 and not plan["warnings"] and not plan["groups"])
     rows = data["results"]
     count = 0
     migrate = ["migrate", "--renovate-age-buffer"]
@@ -177,7 +202,7 @@ def compare(root, binary):
     require(eligible(binary, PROFILES[1], "patch", 86400))
     require(not eligible(binary, call(binary, migrate, PROFILES[1]), "patch", 86400))
     return {"revision": REVISION, "profiles": len(rows), "kinds": len(KINDS),
-            "decisions": count, "current_age_decisions": current, "different": 0, "unflagged_threshold_preserved": True}
+            "decisions": count, "current_age_decisions": current, "skipped": len(SKIPPED), "different": 0, "unflagged_threshold_preserved": True}
 
 
 if __name__ == "__main__":

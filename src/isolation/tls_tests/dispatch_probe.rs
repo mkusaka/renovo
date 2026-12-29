@@ -185,15 +185,23 @@ fn exercise(npm: &str, bundler: &str, rake: &str, cargo: Option<&str>, outcome: 
         ));
     }
     let jobs = sources.len();
+    let scoped = cargo.is_some() && outcome == Outcome::Success;
     for (file, manifest, next, image, endpoint) in sources {
         let dep = providers::extract(file, manifest).unwrap().remove(0);
         let handle = format!("only-{}", dep.manager);
-        write(
-            tokens.join(&handle),
-            format!("synthetic-{endpoint}").as_bytes(),
-        );
-        routes.push(json!({"workspace":"web","manager":dep.manager,"datasource":dep.datasource,
-            "package":dep.name,"endpoint":format!("https://127.0.0.1:{}/scoped/{endpoint}",server.port),"handle":handle}));
+        let route = json!({"workspace":"web","manager":dep.manager,"datasource":dep.datasource,
+            "package":dep.name,"endpoint":format!("https://127.0.0.1:{}/scoped/{endpoint}",server.port),"handle":handle});
+        let mut bytes = Vec::new();
+        if scoped {
+            let mut binding = route.clone();
+            binding["schema"] = json!(1);
+            binding["repository"] = json!("owner/repo");
+            serde_json::to_writer(&mut bytes, &binding).unwrap();
+            bytes.push(b'\n');
+        }
+        bytes.extend_from_slice(format!("synthetic-{endpoint}").as_bytes());
+        write(tokens.join(&handle), &bytes);
+        routes.push(route);
         managers[&dep.manager] = json!({"image":image,"memory_mib":512,"timeout_secs":90});
         files[file] = manifest.into();
         updates.push(Update {
@@ -260,7 +268,8 @@ fn exercise(npm: &str, bundler: &str, rake: &str, cargo: Option<&str>, outcome: 
     let mut request = serde_json::to_vec(&json!({
         "schema":1, "repository":"owner/repo", "revision":rev,
         "policy_sha256":format!("{:x}",Sha256::digest(&policy)),
-        "policy":grant,"state":state,"secrets":tokens,"launches":launches,"output":output
+        "policy":grant,"state":state,"secrets":tokens,"launches":launches,"output":output,
+        "scoped_credentials":scoped
     }))
     .unwrap();
     request.push(b'\n');

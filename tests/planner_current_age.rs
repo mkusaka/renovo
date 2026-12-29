@@ -272,3 +272,34 @@ fn verified_npm_range_uses_only_its_sibling_direct_lock() -> Result<(), String> 
     }
     Ok(())
 }
+
+#[test]
+fn ignored_and_disabled_declarations_need_no_timestamp_or_lock() -> Result<(), String> {
+    let age = "{matchCurrentAge:'>= 1 day',groupName:'old'}";
+    let disable = "{matchDepNames:['local'],enabled:false}";
+    let ignore = "{matchManagers:['npm'],ignoreDeps:['local']}";
+    let enable = "{matchPackageNames:['library'],enabled:true}";
+    let patch = "{matchUpdateTypes:['patch'],enabled:true}";
+    for rules in [
+        format!("{age},{disable}"),
+        format!("{disable},{age}"),
+        format!("{age},{ignore},{enable}"),
+        format!("{enable},{age},{disable}"),
+    ] {
+        let config = format!("{{packageRules:[{rules}]}}");
+        for value in ["npm:library@1.0.0", "npm:library@^1.0.0"] {
+            assert!(run(&config, value, None)?.is_empty());
+        }
+    }
+    for active in [enable, patch] {
+        let config = format!("{{packageRules:[{disable},{age},{active}]}}");
+        assert!(run(&config, "npm:library@1.0.0", None).is_err());
+        assert!(run(&config, "npm:library@^1.0.0", Some(&snapshot(86400))).is_err());
+    }
+    let config = format!("{{packageRules:[{disable},{age},{enable}]}}");
+    assert_eq!(
+        run(&config, "npm:library@1.0.0", Some(&snapshot(86400)))?[0].name,
+        "old"
+    );
+    Ok(())
+}

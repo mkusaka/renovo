@@ -727,6 +727,9 @@ For a supported dependency, a package rule such as
 uses the timestamp for the **current** version under its registry package
 identity. Use `<`, `<=`, `>` or `>=` with a duration in seconds through
 weeks. Age is signed so a future timestamp remains younger than zero.
+A dependency ignored or disabled across all update kinds skips the age
+comparison and its lock inspection. A later rule that re-enables even one
+kind restores the check unless the dependency is ignored.
 The comparison requires a trusted time context. A missing current release
 timestamp leaves the rule unmatched. PyPI support covers stable
 three-component pins in PEP 621, Pipenv and requirements files under

@@ -296,6 +296,16 @@ impl Config {
         self.policy_for_rules(dep, &dep.name, kind, current, rules)
     }
 
+    fn update_policies<'a>(
+        &'a self,
+        dep: &Dependency,
+        dep_name: &str,
+        current: Option<&Version>,
+        rules: &[&'a Rule],
+    ) -> [Policy<'a>; 3] {
+        KINDS.map(|kind| self.policy_for_rules(dep, dep_name, kind, current, rules.iter().copied()))
+    }
+
     fn policy_for_rules<'a>(
         &'a self,
         dep: &Dependency,
@@ -827,17 +837,6 @@ pub fn plan_prepared(
         // The local alias and declaration type are now known. Reuse these
         // matches across version selection and all three update kinds.
         applicable.retain(|r| r.matches(dep, source, dep_name, dep_type));
-        if applicable
-            .iter()
-            .any(|rule| rule.match_current_age.is_some())
-        {
-            let elapsed = current_ages.elapsed(dep, &lookup, time, releases, files)?;
-            applicable.retain(|rule| {
-                rule.match_current_age
-                    .as_ref()
-                    .is_none_or(|age| elapsed.is_some_and(|seconds| age.matches(seconds)))
-            });
-        }
         let mode = applicable
             .iter()
             .rev()
@@ -890,15 +889,28 @@ pub fn plan_prepared(
         } else {
             (mode.current(raw), "")
         };
-        let mut policies = KINDS.map(|kind| {
-            cfg.policy_for_rules(
-                dep,
-                dep_name,
-                kind,
-                current.as_ref().map(|(v, _)| v),
-                applicable.iter().copied(),
-            )
-        });
+        let installed = current.as_ref().map(|(v, _)| v);
+        let mut policies = cfg.update_policies(dep, dep_name, installed, &applicable);
+        if applicable
+            .iter()
+            .any(|rule| rule.match_current_age.is_some())
+        {
+            // Age rules can label a group but cannot enable a dependency.
+            // Skip lock inspection for ignored and fully disabled declarations.
+            if !policies.iter().any(|policy| policy.enabled) {
+                continue;
+            }
+            let elapsed = current_ages.elapsed(dep, &lookup, time, releases, files)?;
+            let count = applicable.len();
+            applicable.retain(|rule| {
+                rule.match_current_age
+                    .as_ref()
+                    .is_none_or(|age| elapsed.is_some_and(|seconds| age.matches(seconds)))
+            });
+            if count != applicable.len() {
+                policies = cfg.update_policies(dep, dep_name, installed, &applicable);
+            }
+        }
         // A typed Go declaration carries the manager's pre-lookup default.
         // A rule that needs the candidate version or update kind cannot opt
         // it in before lookup. Keep untyped plans on their existing path.

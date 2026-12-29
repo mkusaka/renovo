@@ -78,8 +78,17 @@ impl<H> Broker<super::scoped::Approved<'_, H>> {
         self,
         resolve: impl FnOnce(H) -> Result<zeroize::Zeroizing<String>, Denied>,
     ) -> Result<(), Denied> {
+        self.serve_scoped(|handle, _| resolve(handle))
+    }
+
+    /// A bound credential store must see the validated grant in addition to
+    /// the opaque handle. Neither value crosses the worker socket.
+    pub fn serve_scoped(
+        self,
+        resolve: impl FnOnce(H, &super::RegistryGrant<'_>) -> Result<zeroize::Zeroizing<String>, Denied>,
+    ) -> Result<(), Denied> {
         let deadline = self.gateway.expires();
-        self.respond(deadline, |grant| grant.issue(resolve))
+        self.respond(deadline, |grant| grant.issue_scoped(resolve))
     }
 }
 
@@ -342,8 +351,15 @@ mod tests {
                 continue;
             }
             let mut calls = 0;
-            let result = broker.serve_with(|handle| {
+            let result = broker.serve_scoped(|handle, grant| {
                 assert_eq!(handle, 7);
+                let expected = gateway_tests::grant();
+                assert_eq!(grant.repository, expected.repository);
+                assert_eq!(grant.workspace, expected.workspace);
+                assert_eq!(grant.manager, expected.manager);
+                assert_eq!(grant.datasource, expected.datasource);
+                assert_eq!(grant.package, expected.package);
+                assert_eq!(grant.endpoint, expected.endpoint);
                 calls += 1;
                 if mode == "during" {
                     revoke.revoke().unwrap();
@@ -361,6 +377,58 @@ mod tests {
                     Denied::OutsideJob
                 })
             );
+            let mut reply = Vec::new();
+            worker.0.read_to_end(&mut reply).unwrap();
+            assert!(reply.is_empty());
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn scoped_socket_checks_file_binding_and_revocation_before_transport() {
+        use crate::isolation::{
+            gateway_tests,
+            scoped::{
+                self,
+                local::{PrivateFiles, SecretStore},
+            },
+        };
+        use serde_json::json;
+        use std::{fs, os::unix::fs::PermissionsExt};
+        let root = tempfile::tempdir().unwrap();
+        fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        let file = root.path().join("approved");
+        let mut store = PrivateFiles::open_scoped(root.path()).unwrap();
+        let job = gateway_tests::job();
+        for manager in ["dockerfile", "npm"] {
+            let header = json!({
+                "schema":1,"handle":"approved","manager":manager,
+                "repository":"owner/repo","workspace":"web","package":"demo",
+                "datasource":"npm","endpoint":"https://registry.example.invalid/demo"
+            });
+            fs::write(&file, format!("{header}\nsynthetic")).unwrap();
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+            let binding = scoped::Binding {
+                grant: gateway_tests::grant(),
+                handle: "approved",
+            };
+            let route = scoped::preflight("owner/repo", &job, vec![binding])
+                .unwrap()
+                .pop()
+                .unwrap();
+            let (broker, mut worker, lease) = bind_scoped(route).unwrap();
+            worker.0.write_all(REQUEST).unwrap();
+            worker.0.shutdown(Shutdown::Write).unwrap();
+            let mut resolved = None;
+            let result = broker.serve_scoped(|handle, grant| {
+                let token = store.resolve_for(handle, grant);
+                resolved = Some(token.is_ok());
+                // Never contact a registry, even for a valid file.
+                lease.revoke()?;
+                token
+            });
+            assert_eq!(resolved, Some(manager == "npm"));
+            assert_eq!(result, Err(Denied::OutsideJob));
             let mut reply = Vec::new();
             worker.0.read_to_end(&mut reply).unwrap();
             assert!(reply.is_empty());

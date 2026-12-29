@@ -39,6 +39,50 @@ fn hash(v: &str) -> bool {
         && v.bytes().any(|c| c != b'0')
 }
 
+// Serialize compact JSON into a quoted curl config value. Only quote and
+// backslash need a second escape because serde already escaped controls.
+// Finish validation before starting the authenticated process.
+struct ConfigLine(Vec<u8>);
+
+impl Write for ConfigLine {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        // Leave room for the closing quote even on a partial write.
+        let room = 8 * MAX - 1 - self.0.len();
+        if data.len() > room {
+            return Err(std::io::Error::other(FAILED));
+        }
+        let mut start = 0;
+        for (i, &byte) in data.iter().enumerate() {
+            if matches!(byte, b'"' | b'\\') {
+                if i - start + 2 > 8 * MAX - 1 - self.0.len() {
+                    return Err(std::io::Error::other(FAILED));
+                }
+                self.0.extend_from_slice(&data[start..i]);
+                self.0.extend_from_slice(&[b'\\', byte]);
+                start = i + 1;
+            } else if byte < 32 {
+                return Err(std::io::Error::other(FAILED));
+            }
+        }
+        if data.len() - start > 8 * MAX - 1 - self.0.len() {
+            return Err(std::io::Error::other(FAILED));
+        }
+        self.0.extend_from_slice(&data[start..]);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn payload(value: Value) -> Result<String> {
+    let mut line = ConfigLine(vec![b'"']);
+    serde_json::to_writer(&mut line, &value).map_err(|_| FAILED)?;
+    line.0.push(b'"');
+    String::from_utf8(line.0).map_err(|_| FAILED)
+}
+
 fn request(a: &Approval<'_>, path: &str, body: Option<Value>) -> Result<Value> {
     let mut cmd = Command::new("/usr/bin/curl");
     cmd.env_clear()
@@ -67,16 +111,7 @@ fn request(a: &Approval<'_>, path: &str, body: Option<Value>) -> Result<Value> {
             "--write-out",
             "%{http_code}",
         ]);
-    let payload = body
-        .as_ref()
-        .map(|value| serde_json::to_string(&value.to_string()).map_err(|_| FAILED))
-        .transpose()?;
-    if payload
-        .as_ref()
-        .is_some_and(|line| line.len() > 8 * MAX || line.contains(['\n', '\r']))
-    {
-        return Err(FAILED);
-    }
+    let payload = body.map(payload).transpose()?;
     let status = if payload.is_some() { b"201" } else { b"200" };
     let mut child = cmd
         .arg(format!(
@@ -296,7 +331,9 @@ fn stage_entries(
                 .as_str()
                 .filter(|v| v.len() == a.revision.len() && hash(v))
                 .ok_or(STALE)?;
-            let tree = api("/git/trees", Some(json!({"base_tree":root,"tree":entries})))?;
+            let mut proposal = json!({"base_tree":root});
+            proposal["tree"] = Value::Array(entries);
+            let tree = api("/git/trees", Some(proposal))?;
             if tree["sha"] != a.tree {
                 return Err(STALE);
             }
@@ -355,6 +392,27 @@ fn read_approval(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn publication_body_matches_nested_json_with_an_encoded_size_cap() {
+        let controls = (0u8..32).map(char::from).collect::<String>();
+        for body in [
+            json!({"tree":[{"path":"dir/é","content":controls},{"content":"\\\"\n¡日!"}]}),
+            json!({"parents":["a","b"],"draft":true,"n":10,"more":null}),
+        ] {
+            let expected = serde_json::to_string(&body.to_string()).unwrap();
+            assert_eq!(payload(body).unwrap(), expected);
+        }
+        // Two outer quotes plus two escaped inner quotes.
+        assert_eq!(
+            payload(Value::String("x".repeat(8 * MAX - 6)))
+                .unwrap()
+                .len(),
+            8 * MAX
+        );
+        assert!(payload(Value::String("x".repeat(8 * MAX - 5))).is_err());
+        assert!(payload(Value::String("\\".repeat(2 * MAX))).is_err());
+    }
+
     use super::*;
 
     #[test]

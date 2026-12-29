@@ -519,6 +519,35 @@ and its filesystem must be trusted. Each route needs a distinct handle.
 The administrator remains responsible for assigning the correct token
 and endpoint. Handle uniqueness alone cannot verify token privileges.
 
+### Bind a credential file to an approved route
+
+For private artifact dispatch set `scoped_credentials` to `true` in the
+trusted control record. Library callers can open `PrivateFiles::open_scoped`
+instead of `PrivateFiles::open`. Provision every file in that directory with
+a UTF-8 JSON header ending in LF, at most 4096 bytes including LF, followed
+immediately by the 1–4096 raw bearer bytes without a trailing newline.
+The file permissions and rotation rules above apply. This example shows
+only the header, without the private bytes.
+
+```json
+{"schema":1,"handle":"npm-1","repository":"example/repo","workspace":"web","manager":"npm","datasource":"npm","package":"demo","endpoint":"https://registry.example.invalid/demo"}
+```
+
+The broker matches the filename and every header field against the approved
+route before returning the token for that request. It never substitutes
+an unscoped credential. Unknown fields, duplicate keys, escaped string
+values and missing scope fail. The batch policy still binds the revision,
+request bytes and expiry. A credential file can be reused for that same
+route under a new authenticated approval. The operator must independently
+provision each binding and use a least-privilege token for it. This check
+cannot detect incorrect labeling or excessive permissions at the registry.
+Files are checked on demand, so a later mismatch can follow successful
+earlier metadata reads. It prevents worker dispatch for the whole batch.
+
+External providers can override `SecretStore::resolve_for` to check the
+approved grant as well. The default forwards the handle and original
+expiry to `resolve`. A scoped file store rejects handle-only resolution.
+
 Alternatively implement `SecretStore::resolve` using a trusted external
 service. Enforce its deadline, return a zeroizing buffer and avoid logging
 handles, credentials or responses. The supervisor limits groups to 4,096
@@ -648,6 +677,7 @@ The directory containing the policy counts as the first of the five.
 | `policy_sha256` | Independently authenticated 64-character lowercase hex pin |
 | `policy` | Absolute path to the private schema 2 dispatch grant |
 | `secrets` | Private token directory |
+| `scoped_credentials` | Optional boolean. True requires bound files for every lookup. Omission or false uses the original raw bearer format. |
 | `state` | Persistent replay state shared across invocations |
 | `launches` | Empty directory reserved for this batch's launch ledger |
 | `output` | Empty directory reserved for this batch's result |
@@ -714,10 +744,11 @@ neither makes network calls. Each metadata process receives only its
 expected synthetic header over stdin. Each simulated worker launch
 must have the selected image, offline flags and its own edited manifest.
 The CLI must return aggregate statistics and persist both locks only
-in the private output. A byte mismatch consumes its own admission. The
-successful case needs a separate grant. A replay uses fresh output
-and launch directories with the original replay state. Both denials
-must finish before any transport or worker launch.
+in the private output. A byte mismatch and a mismatched credential workspace
+each consume their own admission. The successful case needs a separate
+grant. A replay uses fresh output and launch directories with the original
+replay state. All three denials must finish before any transport or worker
+launch in these cases.
 
 The separate ignored tests selected by `pinned_registry_then_offline_workers`
 use real loopback TLS and provisioned rootless images. The three-manager
@@ -726,6 +757,9 @@ cases place npm, Cargo and Bundler in the same workspace and use two
 override after at least one other job has finished. The entire private
 result must be withheld and reservations returned on failure. The tests
 use a test-only certificate path and synthetic credentials.
+
+The successful three-manager case requires scoped credential files for all
+three lookups. The two-manager fixture retains raw bearer compatibility.
 
 In the successful three-manager case, Cargo receives a prior v4 lock via
 the same private stdin bridge. The supervisor independently verifies the
@@ -809,7 +843,10 @@ broker still enforces its own potentially shorter grant lifetime.
 When handing a socket to a worker, call `channel::bind_scoped` on one
 preflighted package. Keep the controller's revocation handle and invoke
 `broker.serve_with(resolve)` on the broker side. The resolver takes just
-that binding's opaque handle. A closed socket, extra request bytes,
+that binding's opaque handle. For a scoped file store use
+`broker.serve_scoped(|handle, grant| store.resolve_for(handle, grant))`
+with the `SecretStore` trait in scope. The store sees the trusted route
+and its original deadline only after a complete request. A closed socket, extra request bytes,
 revocation before admission or expiration before admission costs no
 credential lookup. The broker checks revocation again after resolution
 and before starting transport. Revocation cannot interrupt a secret store
