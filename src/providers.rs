@@ -9,10 +9,12 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 use std::sync::LazyLock;
 
+pub mod batect;
 mod catalog;
 mod deployment;
 pub mod digest;
 mod dotnet;
+pub mod hermit;
 mod literal;
 mod runtime;
 mod sources;

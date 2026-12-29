@@ -37,6 +37,7 @@ struct LockedInput {
     candidates: Option<BTreeMap<String, String>>,
     runtime: Option<renovo::dispatch::Runtime>,
     trusted: Vec<renovo::lockfile::batch::Release>,
+    payloads: Option<Vec<renovo::lockfile::batch::Payload>>,
     archives: Option<Vec<renovo::lockfile::shared::Archive>>,
 }
 
@@ -51,23 +52,35 @@ struct Reconciliation {
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let command = args.first().and_then(|v| v.to_str());
-    if matches!(command, Some("verify-workspace" | "branch-workspace")) && args.len() == 3 {
+    if matches!(
+        command,
+        Some("verify-workspace" | "branch-workspace" | "verify-homebrew" | "branch-homebrew")
+    ) && args.len() == 3
+    {
         let name = args[1].to_str().ok_or("invalid group")?;
         let base = args[2].to_str().ok_or("invalid revision")?;
-        let mut bytes = Vec::new();
+        let mut bytes = zeroize::Zeroizing::new(Vec::new());
         io::stdin()
             .take(16 * 1024 * 1024 + 1)
             .read_to_end(&mut bytes)
-            .map_err(|_| "workspace input failed")?;
+            .map_err(|_| "transaction input failed")?;
         if bytes.len() > 16 * 1024 * 1024 {
-            return Err("oversized workspace".into());
+            return Err("oversized transaction".into());
         }
-        return output(&renovo::publish::workspace(
-            &bytes,
-            name,
-            base,
-            command == Some("branch-workspace"),
-        )?);
+        return match command {
+            Some("verify-homebrew") => {
+                output(renovo::publish::homebrew_proposal(&bytes, name, base)?.files())
+            }
+            Some("branch-homebrew") => {
+                output(&renovo::publish::branch_homebrew(&bytes, name, base)?)
+            }
+            _ => output(&renovo::publish::workspace(
+                &bytes,
+                name,
+                base,
+                command == Some("branch-workspace"),
+            )?),
+        };
     }
     if command == Some("branch-gitlink") && args.len() == 2 {
         let base = args[1].to_str().ok_or("invalid revision")?;
@@ -166,6 +179,7 @@ fn run() -> Result<(), String> {
                 Some(
                     "branch"
                         | "branch-locked"
+                        | "branch-verified"
                         | "resolve-locked"
                         | "branch-npm"
                         | "branch-npm-verified"
@@ -174,7 +188,7 @@ fn run() -> Result<(), String> {
             )
     ) {
         return Err(
-            "usage: renovo (plan | plan-public | extract | provider | artifacts | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | receipt | verify-npm | verify-cargo | verify-bundler | scm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | plan-public | extract | provider | artifacts | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | receipt | verify-npm | verify-cargo | verify-bundler | scm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }
@@ -252,7 +266,13 @@ fn run() -> Result<(), String> {
         (request.snapshot, None)
     } else if matches!(
         command,
-        Some("branch-locked" | "resolve-locked" | "branch-npm" | "branch-npm-verified")
+        Some(
+            "branch-locked"
+                | "branch-verified"
+                | "resolve-locked"
+                | "branch-npm"
+                | "branch-npm-verified"
+        )
     ) {
         let LockedInput {
             snapshot,
@@ -260,20 +280,31 @@ fn run() -> Result<(), String> {
             runtime,
             trusted,
             archives,
+            payloads,
         } = serde_json::from_slice(&data).map_err(|_| "invalid locked request")?;
         if snapshot.revision.is_none() {
             return Err("missing snapshot revision".into());
         }
-        if !matches!(
-            (command, &candidates, &runtime, &archives),
-            (Some("branch-npm"), None, None, None)
-                | (Some("branch-npm-verified"), None, None, Some(_))
-                | (Some("branch-locked"), Some(_), None, None)
-                | (Some("resolve-locked"), None, Some(_), None)
-        ) {
+        if (command == Some("branch-verified")) != payloads.is_some()
+            || !matches!(
+                (command, &candidates, &runtime, &archives),
+                (Some("branch-npm"), None, None, None)
+                    | (Some("branch-npm-verified"), None, None, Some(_))
+                    | (
+                        Some("branch-locked" | "branch-verified"),
+                        Some(_),
+                        None,
+                        None
+                    )
+                    | (Some("resolve-locked"), None, Some(_), None)
+            )
+        {
             return Err("invalid artifact source".into());
         }
-        (snapshot, Some((candidates, runtime, trusted, archives)))
+        (
+            snapshot,
+            Some((candidates, runtime, trusted, archives, payloads)),
+        )
     } else {
         (
             serde_json::from_slice::<Input>(&data).map_err(|_| "invalid snapshot")?,
@@ -331,7 +362,7 @@ fn run() -> Result<(), String> {
         let expected = input.revision.as_deref().unwrap_or(base);
         let patch =
             renovo::publish::validate_with(group, &input.files, &staged, expected, base, &custom)?;
-        let patch = if let Some((candidates, runtime, trusted, archives)) = artifacts {
+        let patch = if let Some((candidates, runtime, trusted, archives, payloads)) = artifacts {
             if graph.workspaces.iter().any(|workspace| {
                 workspace
                     .shared_lock
@@ -357,14 +388,26 @@ fn run() -> Result<(), String> {
             } else {
                 candidates.ok_or("missing lock candidates")?
             };
-            let locks = renovo::lockfile::batch::validate(
-                group,
-                &input.files,
-                &candidates,
-                &trusted,
-                &patch,
-                base,
-            )
+            let locks = if let Some(payloads) = payloads {
+                renovo::lockfile::batch::validate_archived(
+                    group,
+                    &input.files,
+                    &candidates,
+                    &trusted,
+                    &patch,
+                    base,
+                    &payloads,
+                )
+            } else {
+                renovo::lockfile::batch::validate(
+                    group,
+                    &input.files,
+                    &candidates,
+                    &trusted,
+                    &patch,
+                    base,
+                )
+            }
             .map_err(|_| "artifact verification failed")?;
             if let Some(archives) = archives {
                 renovo::lockfile::shared::verify_archives(group, &trusted, &archives)

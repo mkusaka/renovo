@@ -73,11 +73,20 @@ python3 -B scripts/compare.py fixtures/oracle/groups.snapshot.json \
 ```
 
 To refresh the capture, use a disposable runner without credentials, with
-Node.js 24, pnpm 11.29.1, Python 3.12+, OpenSSL, curl and GNU tar. The dependency
+Node.js 24.22.3 or later in the 24.x line, pnpm 11.29.1, Python 3.12+,
+OpenSSL, curl and GNU tar. The dependency
 installation and upstream generator are separate trusted preparation steps.
 The following commands assume an empty temporary directory and verify the
 pinned archive before extraction. Only the shortcode data file is needed
 from the development dependency.
+
+The CI runner installs pnpm before clearing the environment. Keep its
+executable on `PATH`, use a fresh `HOME`, and set `CI=true` while replaying.
+The production dependency install still needs registry metadata to check
+the pinned package-age policies. An offline content store by itself can
+fail with `ERR_PNPM_NO_OFFLINE_META`. Keep these checks enabled. If a
+network path is unavailable, use an already verified preparation for
+the isolated probes or run the retained comparisons without network access.
 
 ```sh
 work=$(mktemp -d)
@@ -281,3 +290,50 @@ python3 -B scripts/edit_oracle.py --reference mixed.edits.json --binary target/d
 The reference script repeats these steps. These files live separately from
 the plan-only shadow directory because this probe also checks replacement
 bytes.
+
+## Cargo requirements and release lines
+
+The [frozen project snapshot](../fixtures/cargo-ranges/self.snapshot.json)
+captures the root and fuzz Cargo manifests. The first release per crate is
+its locked version from the corresponding snapshot of the project. Extra
+releases for `globset`, `libfuzzer-sys`, `regex` and `serde` are synthetic.
+The [pinned response](../fixtures/cargo-ranges/self.reference.json)
+records 14 direct registry requirements and excludes the local path dependency.
+Run the offline comparison using:
+
+```sh
+python3 -B scripts/cargo_oracle.py --binary target/debug/renovo
+```
+
+It checks extraction, no manifest changes with locked versions alone,
+and exact group membership, update text and warnings when synthetic
+releases are added. This complements `scripts/self_host.py`, which follows
+the current checkout's manifests and lockfiles.
+
+To regenerate from the prepared pinned checkout:
+
+```sh
+python3 -B scripts/cargo_oracle.py --capture "$work" > cargo-ranges.capture.json
+cmp fixtures/cargo-ranges/self.reference.json cargo-ranges.capture.json
+python3 -B scripts/cargo_oracle.py --reference cargo-ranges.capture.json --binary target/debug/renovo
+```
+
+The upstream probe uses the Cargo extractor, automatic range strategy,
+`groupReleasesIntoBuckets`, `generateUpdate` and `branchifyUpgrades`.
+It supplies sorted synthetic releases without contacting a registry.
+The provider checks that each locked version satisfies its requirement.
+Compatible lockfile maintenance is outside the manifest comparison.
+With multiple major lines enabled the resulting branches are:
+
+| Upstream branch | Manifest updates |
+| --- | --- |
+| `renovate/self` | Two requirements advance from `0.4` to `0.5`. |
+| `renovate/major-1-self` | The same two advance to `1.0`. |
+| `renovate/major-2-self` | Two advance to `2.0` and two advance from `1` to `2`. |
+| `renovate/major-3-self` | Two advance from `1` to `3`. |
+
+The probe retains raw upstream refs alongside the equivalent Renovo labels.
+It does not claim to solve transitive dependencies or validate new lockfiles.
+
+The reference replay script regenerates the Cargo capture, checks byte
+equality with the retained file and runs the same offline comparison.

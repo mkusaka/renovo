@@ -113,7 +113,10 @@ fn checked_manifest_and_lock_are_one_transaction() -> Result<()> {
     let dir = temp.path();
     git(dir, &["init", "-q", "-b", "main"])?;
     let manifest = r#"{"dependencies":{"demo":"1.0.0"}}"#;
-    let integrity = format!("sha512-{}==", "A".repeat(86));
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use sha2::{Digest, Sha512};
+    let opaque = [31, 139, 8, 1, 2, 3];
+    let integrity = format!("sha512-{}", STANDARD.encode(Sha512::digest(opaque)));
     let lock = |v: &str| {
         serde_json::json!({"lockfileVersion":3,"packages":{
         "":{"dependencies":{"demo":v}},
@@ -137,7 +140,9 @@ fn checked_manifest_and_lock_are_one_transaction() -> Result<()> {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_renovo"))
             .current_dir(dir)
             .args([
-                if input.get("candidates").is_some() {
+                if input.get("payloads").is_some() {
+                    "branch-verified"
+                } else if input.get("candidates").is_some() {
                     "branch-locked"
                 } else {
                     "branch-npm"
@@ -158,7 +163,12 @@ fn checked_manifest_and_lock_are_one_transaction() -> Result<()> {
     assert!(!run(&request)?.status.success());
     assert!(git(dir, &["branch", "--list", "renovo/*"])?.is_empty());
     request["candidates"]["package-lock.json"] = lock("1.0.1").into();
+    request["payloads"] = serde_json::json!([{"manager":"npm","file":"package.json","package":"demo","version":"1.0.1","data_base64":"AAAA"}]);
+    assert!(!run(&request)?.status.success());
+    assert!(git(dir, &["branch", "--list", "renovo/*"])?.is_empty());
+    request["payloads"][0]["data_base64"] = STANDARD.encode(opaque).into();
     let output = run(&request)?;
+    request.as_object_mut().unwrap().remove("payloads");
     assert!(
         output.status.success(),
         "{}",

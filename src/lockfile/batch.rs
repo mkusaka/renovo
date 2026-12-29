@@ -225,3 +225,132 @@ pub fn validate<'a>(
         files: candidates,
     })
 }
+
+/// Opaque package bytes, independently bound to one file-scoped receipt.
+/// A shared package in two scopes must arrive via two authorized grants.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Payload {
+    pub manager: String,
+    pub file: String,
+    pub package: String,
+    pub version: String,
+    pub data_base64: String,
+}
+
+/// Require byte evidence and the same complete, validated lockfile batch.
+pub fn validate_archived<'a>(
+    group: &Group,
+    snapshot: &Files,
+    candidates: &'a Files,
+    trusted: &[Release],
+    manifests: &'a publish::VerifiedPatch,
+    observed_revision: &str,
+    payloads: &[Payload],
+) -> Result<VerifiedLocks<'a>, String> {
+    let locks = validate(
+        group,
+        snapshot,
+        candidates,
+        trusted,
+        manifests,
+        observed_revision,
+    )?;
+    verify_payloads(trusted, payloads)?;
+    Ok(locks)
+}
+
+fn verify_payloads(trusted: &[Release], payloads: &[Payload]) -> Result<(), String> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use sha2::{Digest, Sha256, Sha512};
+    const ERROR: &str = "invalid package evidence";
+    if trusted.len() != payloads.len() || trusted.is_empty() {
+        return Err(ERROR.into());
+    }
+    let mut pending: BTreeMap<_, _> = trusted.iter().map(|r| (r.key(), r)).collect();
+    let mut remaining = 12usize << 20;
+    for payload in payloads {
+        let key = (
+            payload.manager.as_str(),
+            payload.file.as_str(),
+            payload.package.as_str(),
+            payload.version.as_str(),
+        );
+        let receipt = pending.remove(&key).ok_or(ERROR)?;
+        remaining = remaining
+            .checked_sub(payload.data_base64.len())
+            .ok_or(ERROR)?;
+        let data = STANDARD.decode(&payload.data_base64).map_err(|_| ERROR)?;
+        if data.is_empty() || data.len() > 8 << 20 {
+            return Err(ERROR.into());
+        }
+        let matched = match receipt {
+            Release::Npm { integrity, .. } => {
+                data.starts_with(&[31, 139, 8])
+                    && integrity.strip_prefix("sha512-")
+                        == Some(STANDARD.encode(Sha512::digest(&data)).as_str())
+            }
+            Release::Cargo { checksum, .. } | Release::Bundler { checksum, .. } => {
+                *checksum == format!("{:x}", Sha256::digest(&data))
+            }
+        };
+        if !matched {
+            return Err(ERROR.into());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod evidence_tests {
+    use super::*;
+    #[test]
+    fn identical_names_do_not_share_receipts() {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        use sha2::{Digest, Sha256, Sha512};
+        let mut payloads: Vec<_> = [
+            ("cargo", "Cargo.toml"),
+            ("bundler", "Gemfile"),
+            ("npm", "package.json"),
+        ]
+        .into_iter()
+        .map(|(manager, file)| Payload {
+            manager: manager.into(),
+            file: file.into(),
+            package: "demo".into(),
+            version: "1.0.0".into(),
+            data_base64: STANDARD.encode(manager),
+        })
+        .collect();
+        let npm = [31, 139, 8, 1, 2, 3];
+        payloads[2].data_base64 = STANDARD.encode(npm);
+        let receipts = [
+            Release::Npm {
+                file: "package.json".into(),
+                package: "demo".into(),
+                version: "1.0.0".into(),
+                resolved: "https://example.invalid/demo.tgz".into(),
+                integrity: format!("sha512-{}", STANDARD.encode(Sha512::digest(npm))),
+            },
+            Release::Cargo {
+                file: "Cargo.toml".into(),
+                package: "demo".into(),
+                version: "1.0.0".into(),
+                checksum: format!("{:x}", Sha256::digest(b"cargo")),
+            },
+            Release::Bundler {
+                file: "Gemfile".into(),
+                package: "demo".into(),
+                version: "1.0.0".into(),
+                checksum: format!("{:x}", Sha256::digest(b"bundler")),
+            },
+        ];
+        verify_payloads(&receipts, &payloads).unwrap();
+        assert!(verify_payloads(&receipts, &payloads[..2]).is_err());
+        payloads[1].file = "nested/Gemfile".into();
+        assert!(verify_payloads(&receipts, &payloads).is_err());
+        payloads[1].file = "Gemfile".into();
+        payloads[0].data_base64 = payloads[1].data_base64.clone();
+        assert!(verify_payloads(&receipts, &payloads).is_err());
+    }
+}

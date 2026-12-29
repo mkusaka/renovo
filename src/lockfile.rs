@@ -4,6 +4,7 @@
 pub mod batch;
 pub mod bundler;
 pub mod cargo;
+pub mod homebrew;
 pub mod native;
 pub mod receipt;
 pub mod shared;

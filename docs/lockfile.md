@@ -235,3 +235,90 @@ behavior. The verifier never extracts archives or executes package code.
 Run `cargo nextest run --test shared_archives` to exercise malformed
 encodings, tampering, receipt agreement, block boundaries and branch creation
 in a temporary repository with a synthetic npm tarball.
+
+## Paired Homebrew Formula updates
+
+The opt-in Rust API `lockfile::homebrew::extract(file, source)` returns a
+`homebrew` dependency with the `github-releases` datasource, an
+`owner/repo` name and an unprefixed stable version. The ordinary provider
+and its version-only edit route stay closed.
+
+Use `lockfile::homebrew::edit(source, update, &approval, archive)` in a
+trusted supervisor. Supply the exact reviewed Formula path, current URL
+and checksum, target URL and independently approved target checksum in
+`Approval`. Supply the compressed archive bytes separately. The editor
+checks the source against the plan, requires a strictly higher stable
+version and the same GitHub repository and URL pattern, and compares
+SHA-256 over the original bytes with the approved lowercase hex digest.
+It replaces only the URL and checksum spans, preserving line endings.
+
+The two accepted URL patterns for a sample `Formula/widget.rb` are
+
+- `https://github.com/org/widget/archive/refs/tags/v1.2.3.tar.gz`
+- `https://github.com/org/widget/releases/download/v1.2.3/widget-1.2.3.tar.gz`
+
+The complete source must fit in 16 KiB. It must contain one matching
+Formula class such as `class Widget < Formula`, optional literal description
+and matching GitHub homepage, then adjacent double-quoted `url` and `sha256`
+lines. A literal license and a single matching `bin.install` method are
+optional. Only simple lowercase alphanumeric repository names starting
+with a letter are supported. Blocks for bottles, alternate mirrors,
+resources, explicit versions, interpolation and additional Ruby statements
+are outside the grammar.
+
+The input archive must have a gzip signature and fit in 64 MiB. This
+operation neither evaluates Ruby nor fetches, extracts, installs or
+publishes a release. The caller must verify the digest's provenance,
+archive suitability and base revision separately. The synthetic archive
+and rejection cases run with `cargo nextest run --test homebrew_archive`.
+
+### Private supervisor transaction
+
+`renovo verify-homebrew GROUP BASE_SHA` reads one private JSON request from
+stdin. It returns a proposal map containing only the Formula path and
+reconstructed text. The equivalent Rust API is
+`publish::homebrew_proposal(input, name, base)`. No repository access is
+needed for this step. Keep the proposal private if its source is private.
+
+`renovo branch-homebrew GROUP BASE_SHA` takes the same input, repeats the
+checks and creates one local branch in the trusted Git repository.
+`publish::branch_homebrew` delegates to the create-only publisher, which
+compares the supplied source with the committed regular blob, checks HEAD
+again during the ref transaction and preserves the index and working tree.
+Replaying the same request while HEAD remains at the approved base reuses
+the existing matching branch. No push, checkout or PR creation occurs.
+
+| JSON field | Trusted supervisor input |
+| --- | --- |
+| `revision` | Exact nonzero 40- or 64-character lowercase hexadecimal base commit supplied on the command line |
+| `group` | Matching group name with exactly one update, using the dependency returned by `homebrew::extract` and bare stable `next` |
+| `source` | Complete original Formula text with original line endings |
+| `manifest_sha256` | Independently approved lowercase SHA-256 of the original UTF-8 bytes |
+| `approval` | Exact `file`, `current_url`, `current_sha256`, `next_url` and `next_sha256` |
+| `archive_base64` | Raw gzip archive encoded with standard padded base64 and no whitespace |
+
+Keep the full request within 16 MiB and the decoded archive within 8 MiB.
+The envelope is a trusted input. The CLI checks consistency and byte
+identity but does not authenticate the submitter. Never delegate the
+choice of expected digests or revision to the archive supplier or the
+repository. Pass neither credentials nor local archive paths.
+The [integration test](../tests/homebrew_archive.rs) builds a complete
+synthetic request and exercises stale source and revision rejection.
+
+## Require byte evidence for a mixed group
+
+Use `branch-verified GROUP BASE_SHA` with the `branch-locked` envelope plus
+a required `payloads` array. Each element contains the manager, file,
+package and version from one trusted receipt and a `data_base64` string
+containing the full original package bytes. Use standard padded base64.
+The supervisor must independently authorize the receipts and their scope.
+Do not give this envelope to a resolver.
+
+The normal branch and candidate checks apply first. Every receipt then
+requires its own matching payload, including identical package names under
+different files or managers. npm uses SHA-512 SRI over the gzip bytes,
+Cargo and Bundler use SHA-256 over the downloaded package. The 16 MiB
+message can contain up to 12 MiB of encoded evidence with an 8 MiB decoded
+limit per package. Any mismatch holds the whole group. A digest does not
+establish contents, safety or origin. The command neither unpacks nor
+runs a package. It never falls back to a mode without byte evidence.

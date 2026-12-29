@@ -1,0 +1,236 @@
+{
+  "groups": [
+    {
+      "branch": "renovate/self",
+      "title": "self",
+      "updates": [
+        {
+          "dep": {
+            "manager": "cargo",
+            "datasource": "crate",
+            "name": "globset",
+            "current": "0.4",
+            "file": "Cargo.toml"
+          },
+          "next": "0.5"
+        },
+        {
+          "dep": {
+            "manager": "cargo",
+            "datasource": "crate",
+            "name": "libfuzzer-sys",
+            "current": "0.4",
+            "file": "fuzz/Cargo.toml"
+          },
+          "next": "0.5"
+        }
+      ],
+      "name": "self"
+    },
+    {
+      "branch": "renovate/major-1-self",
+      "title": "self",
+      "updates": [
+        {
+          "dep": {
+            "manager": "cargo",
+            "datasource": "crate",
+            "name": "globset",
+            "current": "0.4",
+            "file": "Cargo.toml"
+          },
+          "next": "1.0"
+        },
+        {
+          "dep": {
+            "manager": "cargo",
+            "datasource": "crate",
+            "name": "libfuzzer-sys",
+            "current": "0.4",
+            "file": "fuzz/Cargo.toml"
+          },
+          "next": "1.0"
+        }
+      ],
+      "name": "self (major) 1.x"
+    },
+    {
+      "branch": "renovate/major-2-self",
+      "title": "self",
+      "updates": [
+        {
+          "dep": {
+            "manager": "cargo",
+            "datasource": "crate",
+            "name": "globset",
+            "current": "0.4",
+            "file": "Cargo.toml"
+          },
+          "next": "2.0"
+        },
+        {
+          "dep": {
+            "manager": "cargo",
+            "datasource": "crate",
+            "name": "libfuzzer-sys",
+            "current": "0.4",
+            "file": "fuzz/Cargo.toml"
+          },
+          "next": "2.0"
+        },
+        {
+          "dep": {
+            "manager": "cargo",
+            "datasource": "crate",
+            "name": "regex",
+            "current": "1",
+            "file": "Cargo.toml"
+          },
+          "next": "2"
+        },
+        {
+          "dep": {
+            "manager": "cargo",
+            "datasource": "crate",
+            "name": "serde",
+            "current": "1",
+            "file": "Cargo.toml"
+          },
+          "next": "2"
+        }
+      ],
+      "name": "self (major) 2.x"
+    },
+    {
+      "branch": "renovate/major-3-self",
+      "title": "self",
+      "updates": [
+        {
+          "dep": {
+            "manager": "cargo",
+            "datasource": "crate",
+            "name": "regex",
+            "current": "1",
+            "file": "Cargo.toml"
+          },
+          "next": "3"
+        },
+        {
+          "dep": {
+            "manager": "cargo",
+            "datasource": "crate",
+            "name": "serde",
+            "current": "1",
+            "file": "Cargo.toml"
+          },
+          "next": "3"
+        }
+      ],
+      "name": "self (major) 3.x"
+    }
+  ],
+  "observed": [
+    {
+      "packageFile": "Cargo.toml",
+      "depName": "globset",
+      "currentValue": "0.4",
+      "locked": "0.4.22",
+      "unchanged": "0.4"
+    },
+    {
+      "packageFile": "Cargo.toml",
+      "depName": "json5",
+      "currentValue": "0.4",
+      "locked": "0.4.1",
+      "unchanged": "0.4"
+    },
+    {
+      "packageFile": "Cargo.toml",
+      "depName": "regex",
+      "currentValue": "1",
+      "locked": "1.13.2",
+      "unchanged": "1"
+    },
+    {
+      "packageFile": "Cargo.toml",
+      "depName": "semver",
+      "currentValue": "1",
+      "locked": "1.0.28",
+      "unchanged": "1"
+    },
+    {
+      "packageFile": "Cargo.toml",
+      "depName": "serde",
+      "currentValue": "1",
+      "locked": "1.0.230",
+      "unchanged": "1"
+    },
+    {
+      "packageFile": "Cargo.toml",
+      "depName": "serde_json",
+      "currentValue": "1",
+      "locked": "1.0.157",
+      "unchanged": "1"
+    },
+    {
+      "packageFile": "Cargo.toml",
+      "depName": "url",
+      "currentValue": "2",
+      "locked": "2.5.9",
+      "unchanged": "2"
+    },
+    {
+      "packageFile": "Cargo.toml",
+      "depName": "zeroize",
+      "currentValue": "1",
+      "locked": "1.9.2",
+      "unchanged": "1"
+    },
+    {
+      "packageFile": "Cargo.toml",
+      "depName": "toml_edit",
+      "currentValue": "0.22",
+      "locked": "0.22.27",
+      "unchanged": "0.22"
+    },
+    {
+      "packageFile": "Cargo.toml",
+      "depName": "roxmltree",
+      "currentValue": "0.21",
+      "locked": "0.21.3",
+      "unchanged": "0.21"
+    },
+    {
+      "packageFile": "Cargo.toml",
+      "depName": "tempfile",
+      "currentValue": "3",
+      "locked": "3.27.0",
+      "unchanged": "3"
+    },
+    {
+      "packageFile": "Cargo.toml",
+      "depName": "sha2",
+      "currentValue": "0.10",
+      "locked": "0.10.9",
+      "unchanged": "0.10"
+    },
+    {
+      "packageFile": "Cargo.toml",
+      "depName": "base64",
+      "currentValue": "0.22",
+      "locked": "0.22.1",
+      "unchanged": "0.22"
+    },
+    {
+      "packageFile": "fuzz/Cargo.toml",
+      "depName": "libfuzzer-sys",
+      "currentValue": "0.4",
+      "locked": "0.4.13",
+      "unchanged": "0.4"
+    }
+  ],
+  "warnings": [],
+  "schema": 1,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "snapshot_sha256": "bbb86a8dd87132864b9ac9e99073f74e8957d238944514435644bad5d6bf1a48"
+}

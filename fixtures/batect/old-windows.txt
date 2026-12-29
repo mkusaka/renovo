@@ -1,0 +1,3 @@
+set "version=0.84.0"
+$Version='0.84.0'^
+$ExpectedChecksum = getValueOrDefault $env:BATECT_DOWNLOAD_CHECKSUM 'bebb6bf41db2b1c719cf46c5061daad566d4b5dfed34e8efcabc0195eb07666f'^

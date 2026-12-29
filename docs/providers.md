@@ -238,3 +238,26 @@ Extra prose, missing labels and conflicting comments stop the edit. The new
 numeric tag must advance with the same component count. Existing quote
 style, spacing and line endings are preserved. The supervisor must verify
 the correspondence of each tag to its approved commit before use.
+
+## Reviewed Batect wrapper pair
+
+`providers::batect::apply` handles one narrow case outside the automatic
+manager matrix. The [pinned upstream artifact handler](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/manager/batect-wrapper/artifacts.ts)
+replaces both wrapper files from a release. Renovo accepts the pair only
+when changing the version and JAR checksum literals reproduces both complete
+reviewed release files. The declaration layout follows the official
+[Batect Java sample](https://github.com/batect/batect-sample-java) at wrapper
+version 0.85.0. The [test fixtures](../tests/batect.rs) contain synthetic
+declarations and synthetic hashes, with no executable downloads.
+
+The supervisor must independently verify the old and new stable versions
+and SHA-256 hashes for each Unix wrapper, Windows wrapper and release JAR.
+It must supply those approvals separately from the repository. The verifier
+checks the approved relative path ending in `batect`, both original files
+and the new JAR bytes. It requires an advancing version and matching new
+hashes for both files, including their line endings. The maximum input sizes
+are 512 KiB per wrapper and 256 MiB for the JAR. Different wrapper logic or
+changed layout requires separate review. This library function returns
+both strings together and performs no fetch, script evaluation, permission
+change or filesystem write. Caller authentication, file modes, path
+resolution and paired publication remain supervisor responsibilities.

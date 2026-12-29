@@ -135,6 +135,100 @@ pub fn with_locks(
     })
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FormulaGroup {
+    name: String,
+    updates: [crate::Update; 1],
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FormulaInput<'a> {
+    revision: &'a str,
+    group: FormulaGroup,
+    source: String,
+    manifest_sha256: &'a str,
+    #[serde(borrow)]
+    approval: crate::lockfile::homebrew::Approval<'a>,
+    archive_base64: &'a str,
+}
+
+fn check_homebrew(
+    input: &[u8],
+    name: &str,
+    base: &str,
+) -> Result<(VerifiedPatch, Files), &'static str> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use sha2::{Digest, Sha256};
+    use zeroize::Zeroizing;
+
+    const INVALID: &str = "invalid Homebrew transaction";
+    const MAX_ARCHIVE: usize = 8 * 1024 * 1024;
+    if input.len() > 16 * 1024 * 1024
+        || !matches!(base.len(), 40 | 64)
+        || !base
+            .bytes()
+            .all(|v| v.is_ascii_digit() || matches!(v, b'a'..=b'f'))
+        || base.bytes().all(|v| v == b'0')
+        || name.trim().is_empty()
+    {
+        return Err(INVALID);
+    }
+    let request: FormulaInput<'_> = serde_json::from_slice(input).map_err(|_| INVALID)?;
+    if request.group.name != name
+        || request.revision != base
+        || request.source.len() > 16 * 1024
+        || request.archive_base64.len() > MAX_ARCHIVE.div_ceil(3) * 4
+        || format!("{:x}", Sha256::digest(request.source.as_bytes())) != request.manifest_sha256
+    {
+        return Err(INVALID);
+    }
+    let archive = Zeroizing::new(
+        STANDARD
+            .decode(request.archive_base64)
+            .map_err(|_| INVALID)?,
+    );
+    if archive.len() > MAX_ARCHIVE {
+        return Err(INVALID);
+    }
+    let replacement = crate::lockfile::homebrew::edit(
+        &request.source,
+        &request.group.updates[0],
+        &request.approval,
+        &archive,
+    )
+    .map_err(|_| INVALID)?;
+    let path = request.approval.file.to_owned();
+    let patch = VerifiedPatch {
+        revision: base.into(),
+        files: Files::from([(path.clone(), replacement)]),
+    };
+    Ok((patch, Files::from([(path, request.source)])))
+}
+
+/// Reconstruct a single reviewed Formula change from a trusted private
+/// envelope. No Git access. The caller must independently approve the
+/// revision, manifest digest, URLs and archive digest.
+pub fn homebrew_proposal(
+    input: &[u8],
+    name: &str,
+    base: &str,
+) -> Result<VerifiedPatch, &'static str> {
+    check_homebrew(input, name, base).map(|(patch, _)| patch)
+}
+
+/// Bind the complete proposal to the actual committed blob and current HEAD.
+/// Creates a local branch only. The working tree and index remain untouched.
+pub fn branch_homebrew(
+    input: &[u8],
+    name: &str,
+    base: &str,
+) -> Result<crate::git::Published, &'static str> {
+    let (patch, originals) = check_homebrew(input, name, base)?;
+    crate::git::create_branch(&patch, &originals).map_err(|_| "Homebrew publication failed")
+}
+
 /// A separate opt-in transaction for a reviewed, complete npm workspace.
 /// The supervisor must bind the requested group and revision to the input.
 #[derive(serde::Deserialize)]

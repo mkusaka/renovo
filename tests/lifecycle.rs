@@ -98,3 +98,35 @@ fn quota_applies_to_new_work_only_and_reserves_slots_in_sorted_order() -> Result
     assert_eq!(run(&state)?.decisions[0].action, Intent::HoldQuota);
     Ok(())
 }
+
+#[test]
+fn github_run_identity_and_completeness_gate_merge() -> Result<(), String> {
+    let mut state = snapshot();
+    let policy = json!({"app_id":9,"name":"test"});
+    state["policy"]["requiredGithubChecks"] = json!([policy]);
+    assert_eq!(run(&state)?.decisions[0].action, Intent::HoldChecks);
+    let row = json!({"id":42,"app":{"id":9},"name":"test","head_sha":"b".repeat(40),
+        "status":"completed","conclusion":"success"});
+    state["checks"][0]["github_runs"] = json!({"total_count":1,"check_runs":[row]});
+    assert_eq!(run(&state)?.decisions[0].action, Intent::Automerge);
+    for (key, bad) in [
+        ("app", json!({"id":8})),
+        ("name", json!("other")),
+        ("head_sha", json!("c".repeat(40))),
+        ("status", json!("in_progress")),
+        ("conclusion", json!("skipped")),
+        ("conclusion", Value::Null),
+        ("conclusion", json!("failure")),
+    ] {
+        let mut copy = state.clone();
+        copy["checks"][0]["github_runs"]["check_runs"][0][key] = bad;
+        assert_eq!(run(&copy)?.decisions[0].action, Intent::HoldChecks);
+    }
+    state["checks"][0]["github_runs"]["total_count"] = json!(2);
+    assert_eq!(run(&state)?.decisions[0].action, Intent::HoldChecks);
+    state["checks"][0]["github_runs"]["check_runs"] = json!([row, row]);
+    assert_eq!(run(&state)?.decisions[0].action, Intent::HoldChecks);
+    state["policy"]["requiredGithubChecks"] = json!([policy, policy]);
+    assert!(run(&state).is_err());
+    Ok(())
+}

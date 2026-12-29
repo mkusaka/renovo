@@ -270,3 +270,20 @@ The ledger refuses malformed state, state larger than 4 MiB and additional
 revisions after 4,096 unique IDs. Before reaching the limit, drain pending
 edits, retire the issue and enroll a new managed issue with a new private
 directory. Preserve the old ledger and reject events for the retired issue.
+
+## Check run evidence
+
+A supervisor may require specific GitHub checks in addition to its
+aggregate branch protection result. Set policy field `requiredGithubChecks`
+to a list such as `[{"app_id":9,"name":"test"}]`. Each PR check then
+needs a `github_runs` object with `total_count` and an aggregated
+`check_runs` array of the latest observations. Bind each row to its
+numeric run ID, app ID, exact name, head SHA, status and conclusion.
+An incomplete list, duplicate ID, ambiguous name within an app, stale
+head or required run without completed success holds the merge.
+The input limits are 100 requirements and 1,000 rows per PR.
+
+Use trusted API observations and separately check branch protection,
+review requirements and repository identity. This additional condition
+cannot make a failing aggregate status pass. It only affects merge
+intentions. Revalidate on the server before executing any operation.

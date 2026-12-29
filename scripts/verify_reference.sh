@@ -40,3 +40,6 @@ done
 python3 -B scripts/edit_oracle.py --capture "$work" > "$work/mixed.edits.json"
 cmp fixtures/edits/mixed.reference.json "$work/mixed.edits.json"
 python3 -B scripts/edit_oracle.py --reference "$work/mixed.edits.json" --binary "$binary"
+python3 -B scripts/cargo_oracle.py --capture "$work" > "$work/cargo-ranges.capture.json"
+cmp fixtures/cargo-ranges/self.reference.json "$work/cargo-ranges.capture.json"
+python3 -B scripts/cargo_oracle.py --reference "$work/cargo-ranges.capture.json" --binary "$binary"

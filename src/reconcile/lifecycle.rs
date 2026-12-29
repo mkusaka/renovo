@@ -14,6 +14,7 @@ struct Policy {
     automerge: bool,
     pr_concurrent_limit: usize,
     pr_hourly_limit: usize,
+    required_github_checks: Vec<RequiredCheck>,
 }
 
 #[derive(Deserialize)]
@@ -49,6 +50,7 @@ struct Check {
     base: String,
     behind: bool,
     required_checks_passed: bool,
+    github_runs: Option<RunList>,
     mergeable: bool,
     reviews_satisfied: bool,
     draft: bool,
@@ -115,7 +117,67 @@ fn remaining(limit: usize, used: usize) -> usize {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RequiredCheck {
+    app_id: u64,
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct RunList {
+    total_count: usize,
+    check_runs: Vec<Run>,
+}
+
+#[derive(Deserialize)]
+struct Run {
+    id: u64,
+    app: CheckApp,
+    name: String,
+    head_sha: String,
+    status: String,
+    conclusion: Option<String>,
+}
+#[derive(Deserialize)]
+struct CheckApp {
+    id: u64,
+}
+
 impl Policy {
+    fn runs_pass(&self, c: &Check) -> bool {
+        if self.required_github_checks.is_empty() {
+            return c.github_runs.is_none();
+        }
+        let Some(list) = &c.github_runs else {
+            return false;
+        };
+        if list.total_count != list.check_runs.len() || list.total_count > 1000 {
+            return false;
+        }
+        let mut by_name = BTreeMap::new();
+        let mut ids = BTreeSet::new();
+        for row in &list.check_runs {
+            if row.head_sha != c.head
+                || row.id == 0
+                || row.app.id == 0
+                || !ids.insert(row.id)
+                || by_name
+                    .insert((row.app.id, row.name.as_str()), row)
+                    .is_some()
+            {
+                return false;
+            }
+        }
+        self.required_github_checks.iter().all(|rule| {
+            by_name
+                .get(&(rule.app_id, rule.name.as_str()))
+                .is_some_and(|row| {
+                    row.status == "completed" && row.conclusion.as_deref() == Some("success")
+                })
+        })
+    }
+
     fn existing(&self, check: Option<&Check>, head: Option<&str>, base: &str) -> Intent {
         if !self.automerge && !self.rebase_when_behind {
             return Intent::Unchanged;
@@ -139,7 +201,7 @@ impl Policy {
         if !self.automerge {
             return Intent::Unchanged;
         }
-        if c.mergeable && c.required_checks_passed && c.reviews_satisfied {
+        if c.mergeable && c.required_checks_passed && c.reviews_satisfied && self.runs_pass(c) {
             Intent::Automerge
         } else {
             Intent::HoldChecks
@@ -152,6 +214,18 @@ impl Policy {
 pub fn evaluate(data: &[u8]) -> Result<Report, String> {
     let input: Snapshot = serde_json::from_slice(data).map_err(|_| "invalid lifecycle state")?;
     let policy = &input.policy;
+    let mut unique = BTreeSet::new();
+    if policy.required_github_checks.len() > 100
+        || policy.required_github_checks.iter().any(|r| {
+            r.app_id == 0
+                || r.name.trim().is_empty()
+                || r.name.len() > 255
+                || r.name.chars().any(char::is_control)
+                || !unique.insert((r.app_id, &r.name))
+        })
+    {
+        return Err("invalid required checks".into());
+    }
     if !revision(&input.base)
         || input.open.iter().any(|pr| !revision(&pr.head))
         || (policy.dependency_dashboard_approval && !policy.dependency_dashboard)
