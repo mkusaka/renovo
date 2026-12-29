@@ -34,6 +34,8 @@ GlobalConfig.set({localDir:process.env.HOME});
 const {raw, manifest, pnpm} = JSON.parse(readFileSync(0,'utf8'));
 const {config} = await resolveConfigPresets(json5.parse(raw));
 const policy = getManagerConfig(mergeChildConfig(getConfig(),config),'npm');
+const {config:direct} = await resolveConfigPresets({extends:[':pinDevDependencies']});
+const standalone = getManagerConfig(mergeChildConfig(getConfig(),direct),'npm');
 async function read(file) {
   if (!pnpm) {
     const graph = await getYarnLock(file);
@@ -62,6 +64,8 @@ for (const dep of extractPackageJson(JSON.parse(manifest),packageFile).deps) {
   normalizeDepNames(dep);
   const selected = await applyPackageRules({...policy,...dep,packageFile});
   const strategy = resolveRangeStrategy(selected);
+  const alsoPinned = await applyPackageRules({...standalone,...dep,packageFile});
+  if (resolveRangeStrategy(alsoPinned) !== 'pin') throw Error('Unexpected standalone policy');
   if (strategy !== 'pin' || dep.skipReason) throw Error('Unexpected dev policy');
   const descriptor = pnpm ? dep.packageName : dep.packageName+'@'+dep.currentValue;
   const locked = old[descriptor];
@@ -149,15 +153,25 @@ def compare(root, binary, corpus, *, pnpm=False, mixed=False):
            if mixed else files["renovate.json5"])
     manifest, lock = files["package.json"], files["pnpm-lock.yaml" if pnpm else "yarn.lock"]
 
-    def preview(body, graph):
-        data = json.dumps(dict(schema=1, manifest=body, lock=graph)).encode()
-        proc = subprocess.run([binary, command], input=data, env={},
+    def preview(body, graph, config=None):
+        envelope = dict(schema=1, manifest=body, lock=graph)
+        args = [binary, command]
+        if config is not None:
+            args.append("--policy")
+            envelope["config"] = config
+        data = json.dumps(envelope).encode()
+        proc = subprocess.run(args, input=data, env={},
                               capture_output=True, timeout=30, check=True)
         require(not proc.stderr)
         return load(proc.stdout)
 
     result = preview(manifest, lock)
     require(result["schema"] == 1 and result["pins"] == pins)
+    source = "package_rule" if mixed else "best_practices"
+    for policy, expected in [(raw, source), ('{"extends":[":pinDevDependencies"]}', "pin_dev_dependencies")]:
+        gated = preview(manifest, lock, policy)
+        require(gated == dict(result, policy_source=expected, full_config_supported=False))
+        require(preview(gated["manifest"], gated["lock"], policy) == dict(gated, pins=0))
     require(preview(result["manifest"], result["lock"]) == dict(result, pins=0))
     if mixed:
         runtime = load(manifest)["dependencies"]
@@ -180,7 +194,7 @@ def compare(root, binary, corpus, *, pnpm=False, mixed=False):
     require(reference["fileContent"] == result["manifest"])
     require(reference["pins"] == result["pins"] and reference["selectors"] == selectors)
     return dict(revision=REVISION, pins=result["pins"], selectors=reference["selectors"],
-                manifest_match=True, repeat_pins=0, synthetic_sharing_cases=0 if pnpm else 3)
+                manifest_match=True, repeat_pins=0, policy_checks=2, synthetic_sharing_cases=0 if pnpm else 3)
 
 
 if __name__ == "__main__":

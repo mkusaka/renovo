@@ -210,3 +210,22 @@ fn stale_sibling_duplicate_identity_and_malformed_peer_context_block_all_edits()
     );
     assert!(run(&manifest, &lock.replacen("fixed@0.9.2", "fixed@0.9.3", 1)).is_err());
 }
+
+#[test]
+fn policy_mode_limits_the_scope_to_dev_ranges_and_still_checks_runtime()
+-> Result<(), Box<dyn std::error::Error>> {
+    use renovo::lockfile::pnpm::pins::preview_with_policy;
+    let (manifest, lock) = mixed();
+    let cfg = "{extends:['config:best-practices'],minimumReleaseAge:'7 days',automerge:true,platformAutomerge:false,packageRules:[{matchManagers:['npm'],matchDepTypes:['devDependencies'],matchUpdateTypes:['minor','patch'],groupName:'tools'}]}";
+    let mut input = json!({"schema":1,"manifest":manifest,"lock":lock,"config":cfg});
+    let report = preview_with_policy(input.to_string().as_bytes())?;
+    assert_eq!(report.preview.pins, 1);
+    assert_eq!(report.preview.manifest, manifest.replace("~0.1.0", "0.1.3"));
+    assert!(!report.full_config_supported);
+    input["lock"] = lock.replace("1.2.3", "2.0.0").into();
+    assert!(preview_with_policy(input.to_string().as_bytes()).is_err());
+    input["lock"] = lock.into();
+    input["execute"] = true.into();
+    assert!(preview_with_policy(input.to_string().as_bytes()).is_err());
+    Ok(())
+}

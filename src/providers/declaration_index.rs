@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, btree_map::Entry};
 pub(crate) fn supports(dep: &Dependency) -> bool {
     matches!(
         dep.manager.as_str(),
-        "cargo" | "github-actions" | "composer" | "deno" | "gomod"
+        "cargo" | "github-actions" | "composer" | "deno" | "gomod" | "dockerfile"
     )
 }
 
@@ -55,6 +55,7 @@ impl<'a> Index<'a> {
         let name = dep.file.rsplit('/').next();
         let supported = match (dep.manager.as_str(), dep.datasource.as_str()) {
             ("gomod", "go" | "golang-version") => name == Some("go.mod"),
+            ("dockerfile", "docker") => name.is_some_and(super::dockerfile::matches),
             ("cargo", "crate") => name == Some("Cargo.toml"),
             ("composer", "packagist") => name == Some("composer.json"),
             ("deno", "npm" | "jsr") => name == Some("deno.json"),
@@ -74,6 +75,7 @@ impl<'a> Index<'a> {
                     .ok_or("dependency type requires the original file")?;
                 slot.insert(match dep.manager.as_str() {
                     "github-actions" => super::actions_types::scan(&dep.file, content)?,
+                    "dockerfile" => super::dockerfile::types::scan(content)?,
                     "cargo" => cargo(content)?,
                     "gomod" => go(content)?,
                     "composer" | "deno" => json(dep, content)?,

@@ -1147,15 +1147,7 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         Some(name) if name.ends_with(".gemspec") => (("gemspec", "rubygems"), &*literal::GEMSPEC),
         Some(name) if name.ends_with(".sbt") => return Ok(literal::sbt(file, content)),
         Some("Gemfile") => (("bundler", "rubygems"), &*GEM),
-        Some(name)
-            if matches!(name, "Dockerfile" | "Containerfile")
-                || name.starts_with("Dockerfile.")
-                || name.starts_with("Containerfile.")
-                || name.ends_with(".Dockerfile")
-                || name.ends_with(".Containerfile") =>
-        {
-            return dockerfile::locate(file, content);
-        }
+        Some(name) if dockerfile::matches(name) => return dockerfile::locate(file, content),
         _ => return Ok(Vec::new()),
     };
     let mut hits = if file.rsplit('/').next() == Some("package.js") {

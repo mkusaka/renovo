@@ -10,14 +10,18 @@ struct Request {
     lock: String,
 }
 
-pub(super) fn read(input: impl Read) -> Option<(String, String)> {
+fn envelope<T: serde::de::DeserializeOwned>(input: impl Read) -> Option<T> {
     const LIMIT: usize = 16 * 1024 * 1024;
     let mut bytes = Vec::new();
     input.take(LIMIT as u64 + 1).read_to_end(&mut bytes).ok()?;
     if bytes.len() > LIMIT {
         return None;
     }
-    let req: Request = serde_json::from_slice(&bytes).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+pub(super) fn read(input: impl Read) -> Option<(String, String)> {
+    let req: Request = envelope(input)?;
     if req.schema != 1 {
         return None;
     }
@@ -82,4 +86,38 @@ pub(super) fn rewrite(source: &str, mut edits: Vec<(&str, &str)>) -> Option<Stri
     }
     output.push_str(source.get(cursor..)?);
     Some(output)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PolicyRequest {
+    schema: u8,
+    manifest: String,
+    lock: String,
+    config: String,
+}
+
+#[derive(serde::Serialize)]
+pub struct PolicyPreview {
+    #[serde(flatten)]
+    pub preview: Preview,
+    pub policy_source: crate::planner::operations::ranges::DevPinSource,
+    pub full_config_supported: bool,
+}
+
+pub(super) fn policy_preview(
+    input: impl Read,
+    project: fn(&str, &str) -> Option<Preview>,
+) -> Option<PolicyPreview> {
+    let req: PolicyRequest = envelope(input)?;
+    if req.schema != 1 {
+        return None;
+    }
+    let policy_source = crate::planner::operations::ranges::dev_pin_source(&req.config)?;
+    let preview = project(&req.manifest, &req.lock)?;
+    Some(PolicyPreview {
+        preview,
+        policy_source,
+        full_config_supported: false,
+    })
 }

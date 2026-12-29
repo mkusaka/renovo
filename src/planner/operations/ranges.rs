@@ -144,3 +144,89 @@ pub fn inspect(source: &str) -> Result<Report, String> {
         decisions,
     })
 }
+
+/// The policy path proves only that every ordinary npm development
+/// declaration has the pin strategy. It confers no right to apply a pin.
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DevPinSource {
+    PinDevDependencies,
+    PackageRule,
+    BestPractices,
+}
+
+fn unrestricted_dev_strategy(root: &Map<String, Value>) -> Option<()> {
+    // Accept only reviewed companion presets and fields that cannot change
+    // which declarations are selected. In particular a repository bump
+    // strategy precedes the dev-specific preset rule in both public cases.
+    if !root.keys().all(|key| {
+        matches!(
+            key.as_str(),
+            "extends"
+                | "$schema"
+                | "packageRules"
+                | "rangeStrategy"
+                | "minimumReleaseAge"
+                | "customManagers"
+                | "automerge"
+                | "platformAutomerge"
+                | "automergeType"
+                | "prConcurrentLimit"
+                | "prHourlyLimit"
+                | "commitBodyTable"
+                | "dependencyDashboard"
+                | "postUpdateOptions"
+        )
+    }) || !root.get("extends")?.as_array()?.iter().all(|v| {
+        matches!(
+            v.as_str(),
+            Some("group:allNonMajor" | "group:definitelyTyped")
+        )
+    }) {
+        return None;
+    }
+    if let Some(items) = root.get("packageRules") {
+        for item in items.as_array()? {
+            if !item.as_object()?.keys().all(|key| {
+                matches!(
+                    key.as_str(),
+                    "description"
+                        | "matchManagers"
+                        | "matchDatasources"
+                        | "matchUpdateTypes"
+                        | "matchDepTypes"
+                        | "matchPackageNames"
+                        | "groupName"
+                        | "automerge"
+                        | "automergeType"
+                        | "platformAutomerge"
+                        | "minimumReleaseAge"
+                )
+            }) {
+                return None;
+            }
+        }
+    }
+    Some(())
+}
+
+pub(crate) fn dev_pin_source(source: &str) -> Option<DevPinSource> {
+    if source.len() > 1024 * 1024 {
+        return None;
+    }
+    if checked_with(source, unrestricted_dev_strategy).is_some() {
+        return Some(DevPinSource::BestPractices);
+    }
+    // Exact standalone selectors only. No inherited or unknown options
+    // are removed to turn an incompatible policy into a preview.
+    let config = super::document::parse(source).ok()?;
+    if config == serde_json::json!({"extends":[":pinDevDependencies"]}) {
+        Some(DevPinSource::PinDevDependencies)
+    } else if config
+        == serde_json::json!({"packageRules":[{"matchDepTypes":["devDependencies"],"rangeStrategy":"pin"}]})
+    {
+        Some(DevPinSource::PackageRule)
+    } else {
+        None
+    }
+}

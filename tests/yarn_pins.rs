@@ -147,3 +147,61 @@ fn preview_failure_never_prints_input_content() {
     assert!(output.stdout.is_empty());
     assert!(!String::from_utf8_lossy(&output.stderr).contains("private-sentinel"));
 }
+
+#[test]
+fn optional_policy_requires_all_dev_declarations_and_never_changes_the_graph_result()
+-> Result<(), Box<dyn std::error::Error>> {
+    use renovo::lockfile::yarn::pins::preview_with_policy;
+    let original = run(MANIFEST, &graph())?;
+    for (config, source) in [
+        ("{extends:[':pinDevDependencies']}", "pin_dev_dependencies"),
+        (
+            "{packageRules:[{matchDepTypes:['devDependencies'],rangeStrategy:'pin'}]}",
+            "package_rule",
+        ),
+        (
+            "{extends:['config:best-practices','group:allNonMajor','group:definitelyTyped'],rangeStrategy:'bump',prHourlyLimit:0}",
+            "best_practices",
+        ),
+    ] {
+        let input =
+            json!({"schema":1,"manifest":MANIFEST,"lock":graph(),"config":config}).to_string();
+        assert!(preview(input.as_bytes()).is_err());
+        let checked = preview_with_policy(input.as_bytes())?;
+        assert_eq!(serde_json::to_value(checked.policy_source)?, source);
+        assert!(!checked.full_config_supported);
+        assert_eq!(checked.preview.manifest, original.manifest);
+        assert_eq!(checked.preview.lock, original.lock);
+        assert_eq!(checked.preview.pins, 2);
+    }
+    Ok(())
+}
+
+#[test]
+fn policy_rejects_missing_fields_conflicting_overrides_and_unrelated_rules() {
+    use renovo::lockfile::yarn::pins::preview_with_policy;
+    let base = json!({"schema":1,"manifest":MANIFEST,"lock":graph()});
+    assert!(preview_with_policy(base.to_string().as_bytes()).is_err());
+    for config in [
+        "{}",
+        "{extends:[':pinDependencies']}",
+        "{extends:[':pinDevDependencies'],enabled:false}",
+        "{extends:['config:best-practices'],ignorePresets:[':pinDevDependencies']}",
+        "{extends:['config:best-practices'],packageRules:[{matchDepTypes:['devDependencies'],rangeStrategy:'bump'}]}",
+        "{extends:['config:best-practices'],packageRules:[{matchPackageNames:['extra'],enabled:false}]}",
+        "{extends:['config:best-practices'],packageRules:[{matchPackageNames:['extra'],ignoreDeps:['extra']}]}",
+        "{extends:['config:best-practices'],ignorePaths:['package.json']}",
+        "{extends:['config:best-practices'],enabledManagers:['cargo']}",
+        "{extends:['config:best-practices'],schedule:'on monday'}",
+        "{extends:['config:best-practices'],unknown:true}",
+        "{extends:[':pinDevDependencies'],extends:[':pinDevDependencies']}",
+        "{packageRules:[{matchDepTypes:['devDependencies'],matchPackageNames:['extra'],rangeStrategy:'pin'}]}",
+    ] {
+        let mut envelope = base.clone();
+        envelope["config"] = config.into();
+        assert!(
+            preview_with_policy(envelope.to_string().as_bytes()).is_err(),
+            "{config}"
+        );
+    }
+}

@@ -1,6 +1,6 @@
 //! Direct importer preview only. The rest of the graph is not authorized
 //! for publication and transitive resolution is intentionally not inferred.
-pub use super::super::graph::Preview;
+pub use super::super::graph::{PolicyPreview, Preview};
 use super::super::{graph, parse, sha512_integrity};
 use super::{RESOLUTION, key, stable};
 use semver::VersionReq;
@@ -239,4 +239,10 @@ fn project(manifest: &str, lock: &str) -> Option<Preview> {
 pub fn preview(input: impl Read) -> Result<Preview, &'static str> {
     let (manifest, lock) = graph::read(input).ok_or(BAD)?;
     project(&manifest, &lock).ok_or(BAD)
+}
+
+/// Require an explicit policy which selects all npm development dependencies
+/// before running the same read-only graph preview.
+pub fn preview_with_policy(input: impl Read) -> Result<PolicyPreview, &'static str> {
+    super::super::graph::policy_preview(input, project).ok_or(BAD)
 }

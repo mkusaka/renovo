@@ -98,7 +98,7 @@ fn local_rules_can_reenable_an_alias_after_preset_inheritance() -> Result<(), St
 fn untyped_targets_and_ambiguous_or_missing_sections_are_rejected() -> Result<(), String> {
     let files = BTreeMap::from([
         (FILE.into(), SOURCE.into()),
-        ("Dockerfile".into(), "FROM image:1.0.0\n".into()),
+        ("requirements.txt".into(), "image==1.0.0\n".into()),
     ]);
     let ambiguous = BTreeMap::from([(
         FILE.into(),

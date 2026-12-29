@@ -1,4 +1,5 @@
 //! Verify a single-platform, flat RubyGems graph without evaluating Ruby.
+pub mod graph;
 use crate::{Group, Update, providers, publish};
 use semver::Version;
 use serde::Deserialize;

@@ -7,6 +7,16 @@ use std::{
     sync::LazyLock,
 };
 
+pub(super) mod types;
+
+pub(super) fn matches(name: &str) -> bool {
+    matches!(name, "Dockerfile" | "Containerfile")
+        || name.starts_with("Dockerfile.")
+        || name.starts_with("Containerfile.")
+        || name.ends_with(".Dockerfile")
+        || name.ends_with(".Containerfile")
+}
+
 static IMAGE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^[ \t]*FROM[ \t]+(?:--platform=(?:[a-z0-9_./-]+|\$[a-z_][a-z0-9_]*|\$\{[a-z_][a-z0-9_]*\})[ \t]+)?([a-z0-9_./-]+(?::[0-9]+/[a-z0-9_./-]+)?):(v?[0-9][a-z0-9._-]*|\$(?:[a-z_][a-z0-9_]*|\{[a-z_][a-z0-9_]*\}))(?:[ \t]+AS[ \t]+([a-z0-9_.-]+))?[ \t]*\r?$")
         .expect("Dockerfile pattern")

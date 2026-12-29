@@ -1,7 +1,7 @@
 //! Read-only projection of direct development ranges onto verified Yarn v1
 //! records. The resolved versions, provenance and record bodies never change.
-pub use super::super::graph::Preview;
 use super::super::graph::rewrite;
+pub use super::super::graph::{PolicyPreview, Preview};
 use super::{descriptor, package, quoted, verify, version};
 use serde::Deserialize;
 use std::{
@@ -125,4 +125,10 @@ fn project(manifest: &str, lock: &str) -> Option<Preview> {
 pub fn preview(input: impl Read) -> Result<Preview, &'static str> {
     let (manifest, lock) = super::super::graph::read(input).ok_or(BAD)?;
     project(&manifest, &lock).ok_or(BAD)
+}
+
+/// Require an explicit policy which selects all npm development dependencies
+/// before running the same read-only graph preview.
+pub fn preview_with_policy(input: impl Read) -> Result<PolicyPreview, &'static str> {
+    super::super::graph::policy_preview(input, project).ok_or(BAD)
 }

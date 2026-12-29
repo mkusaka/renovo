@@ -3,7 +3,8 @@
 
 Only the reviewed snapshot grammar is recognized. Check all direct requirement
 identities, constraints and selected numeric versions independently of Renovo.
-This is neither a Ruby parser nor verification of transitive resolution,
+The native inspector checks every supplied transitive constraint and reachability.
+This is neither a Ruby parser nor an independent solver for dependency resolution,
 artifact checksums, installation or the availability of synthetic releases.
 The controlled patch changes only Gemfile. Never publish it as a lock update.
 """
@@ -178,7 +179,15 @@ def replay(root, binary):
     files = read_files(directory, {name: inventory[name] for name in names})
     counts, literals = evidence(files)
     require(counts == dict(direct=21, platform_without_spec=1, specs=89, edges=122, unversioned=9, literals=9))
-    results = trial(binary.resolve(strict=True), files, literals)
+    binary = binary.resolve(strict=True)
+    with tempfile.TemporaryDirectory() as work:
+        envelope = dict(schema=1, manifest=files["Gemfile"], lock=files["Gemfile.lock"])
+        proc = subprocess.run([binary, "verify-bundler-graph"], cwd=work, env={}, timeout=30,
+                              input=json.dumps(envelope).encode(), capture_output=True, check=True)
+        require(not proc.stderr and json.loads(proc.stdout) == {
+            "schema": 1, **{key: value for key, value in counts.items() if key != "literals"}
+        })
+    results = trial(binary, files, literals)
     require(results["edits"] == 9)
     return {**counts, **results}
 

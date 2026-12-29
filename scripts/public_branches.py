@@ -84,6 +84,20 @@ def trial(binary, files, object_format="sha1"):
                 require(git("rev-parse", ref) == advanced)
                 # The fixture writer restores its own update conditionally.
                 git("update-ref", ref, tip, advanced)
+                recovery = f"refs/renovo/recovery/{base}/{tree}"
+                for restore, action in enumerate(("withdraw-local", "restore-local")):
+                    result = json.loads(run(binary, action, base, tree, tip))
+                    require(result == {"restored": bool(restore), "commit": tip})
+                    present, absent = (ref, recovery) if restore else (recovery, ref)
+                    require(git("rev-parse", present) == tip)
+                    require(not git("for-each-ref", "--format=%(refname)", absent))
+                    if not restore:
+                        require(not run(binary, "branch", name, base,
+                                        data=json.dumps(snapshot).encode(), success=False))
+                        require(git("rev-parse", recovery) == tip)
+                        require(not git("for-each-ref", "--format=%(refname)", ref))
+                reused = command("branch", name, base)
+                require(not reused["created"] and reused["commit"] == tip)
             git("update-ref", "-d", ref, tip)
         require(not git("remote") and git("branch", "--format=%(refname)") == "refs/heads/main")
         require(git("rev-parse", "HEAD") == base and index == (root / ".git/index").read_bytes())

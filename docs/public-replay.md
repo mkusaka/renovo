@@ -305,7 +305,7 @@ private because it includes all unrelated input fields. The command
 performs no registry, network, Git or package-manager operation.
 
 The caller explicitly requests a preview of **all** supported development
-ranges. The command does not evaluate repository policy. It verifies the
+ranges. The default mode takes no repository policy. It verifies the
 whole supported Yarn v1 graph, selects each direct development dependency
 with a stable three-component caret or tilde range, and pins it to the
 version already in its matching lock record. Exact declarations remain
@@ -386,6 +386,37 @@ development pins, including a nested peer context. All five runtime
 ranges and the package and snapshot records retained their original
 bytes. The second preview made zero changes.
 
+### Checking the development pin policy
+
+Use `preview-yarn-dev-pins --policy` or `preview-pnpm-dev-pins --policy`
+to require the development pin strategy before creating the preview. Add
+one field to the schema 1 request, `config`, containing JSON or JSON5
+**text**. The reply adds `policy_source` and `full_config_supported: false`.
+It contains the manifest and lockfile but no configuration text. Keep the
+reply private. A failure never returns a partial preview.
+
+The accepted policy shapes are deliberately narrow.
+
+| Policy source | Supported input |
+| --- | --- |
+| `pin_dev_dependencies` | Only `{extends:[':pinDevDependencies']}` |
+| `package_rule` | Only `{packageRules:[{matchDepTypes:['devDependencies'],rangeStrategy:'pin'}]}` |
+| `best_practices` | A leading `config:best-practices`, optional `group:allNonMajor` and `group:definitelyTyped`, and validated local fields that cannot change the development strategy |
+
+The last case uses the typed best-practices inspection. A root range
+strategy such as `bump` precedes the preset's development rule. Local
+strategy overrides in package rules, enablement changes, ignored presets,
+path filters and unsupported settings block this mode. Commands without
+the flag reject the extra field. The native policy check covers only
+development pin selection. It does not evaluate schedules, age gates,
+artifact generation, approval or publication.
+
+Both comparison commands above check the preview against the pinned
+Renovate npm rule resolver for the staged or synthetic policy and the
+standalone preset. The two policy checks use the same locked candidate
+for each declaration. They require an unchanged manifest and lockfile
+on a second run.
+
 ### Intervening branch writer
 
 On the first update group of each nonempty public case the local replay
@@ -411,3 +442,12 @@ The Linux integration test makes only the initial ref listing stale.
 Git performs the real duplicate creation attempt and reference checks.
 The test covers SHA-1 and SHA-256 repositories and refuses a different
 commit with the same tree and a different parent.
+
+### Withdrawing the first group
+
+For each nonempty repository in both object formats the same trial now
+withdraws its first candidate after the simulated writer restores the
+original tip. It checks the exact recovery ref, requires a retry to fail
+without output and checks both refs again. Restoration must consume the
+recovery ref and allow reuse of the original commit without recreating
+the branch. Only the disposable local repository is modified.

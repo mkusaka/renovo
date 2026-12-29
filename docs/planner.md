@@ -262,6 +262,34 @@ checks fetch a remote preset.
   `groupSlug`, `groupName` and release-age settings, merged field by field. A rule can override defaults for the matching update type.
 - Go major updates to v2 or later require an import path migration and are skipped.
 
+## Dockerfile image roles
+
+The last supported registry `FROM` has type `final`. Preceding registry
+stages have type `stage`. This follows the order of consuming instructions
+even when the image tag is stored in a global `ARG`. The native Dockerfile
+manager applies the same rules to supported Containerfile names.
+
+```json
+{
+  "versioning": "docker",
+  "packageRules": [
+    {"matchManagers":["dockerfile"],"matchDepTypes":["stage","final"],"groupName":"docker {{depType}}"}
+  ]
+}
+```
+
+Local stage references and `scratch` do not create dependencies. Repeated
+uses of one image in build stages share one update. A type lookup rejects a
+tag used in both a build stage and the final registry stage because the
+editor cannot split those occurrences. A rule without type selectors or
+type templates retains its previous behavior.
+
+The supported typed subset accepts numeric and local `COPY --from`
+references. External copies, mount instructions, continuation lines,
+unresolved arguments and unrecognized `FROM` expressions fail the lookup.
+The Dockerfile oracle compares five supported layouts with the pinned
+extractor and rules and verifies three additional cases stay blocked.
+
 ## Go module dependency types
 
 A matching `matchDepTypes` selector or an effective `{{depType}}` group
@@ -1390,8 +1418,10 @@ Renovo accepts a single literal, lowercase npm-style name, including a
 scoped name. Wildcards, template arguments and extra parameters fail
 resolution. With an npm `bump` policy and a declared `^1.0.0`, the exception
 keeps an in-range floor while still allowing `^2.0.0`. A later matching
-rule may override it. Explicit lock graph pin previews do not evaluate
-repository configuration.
+rule may override it. Development pin previews accept a
+[restricted policy mode](public-replay.md#checking-the-development-pin-policy).
+A per-package exclusion blocks that mode, which requires all development
+ranges to use pinning.
 
 The [locked catalog comparison](../scripts/npm_bump_oracle.py) uses
 synthetic npm releases. Four additional cases compare scoped and unscoped

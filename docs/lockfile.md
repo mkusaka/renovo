@@ -37,6 +37,41 @@ transitive edges and alternate registries require separate support. This
 check does not run Cargo, authenticate the registry, inspect crate archives,
 or prove that the updated manifest resolves under a particular toolchain.
 
+## Read-only Bundler graph inspection
+
+`verify-bundler-graph` accepts a JSON object with `schema` set to 1,
+`manifest` containing Gemfile text and `lock` containing Gemfile.lock text.
+It returns schema 1 and only five counts. These cover direct requirements,
+unversioned declarations, platform exclusions without a spec, selected
+specs and transitive edges (including requirements on Bundler itself).
+No gems are installed, no Ruby is evaluated and the result grants no edit
+or publication authority.
+
+The reader accepts one RubyGems.org source, an explicit Ruby release and
+a single GEM section with PLATFORMS, DEPENDENCIES, RUBY VERSION and
+BUNDLED WITH. It checks both direct and transitive constraints against
+three-part numeric selections. Up to two bounds may use `=`, `>`, `>=`,
+`<`, `<=` or `~>` with one to three numeric components. Direct bounds must
+match the lock text in order. All specs must be reachable. This checks
+the supplied selections without solving the graph, authenticating archives
+or proving the lock lists every edge published by the registry.
+
+The supported layouts include the pinned Rails control's literal groups,
+require option, default GitHub shorthand and two explicit platform lists.
+A Windows/JRuby-only declaration can lack a spec on the supported native
+MRI platforms. Only `x86_64-linux`, `x86_64-darwin-19` and portable `ruby`
+single-platform locks are accepted. The portable case excludes those
+platform lists. Dynamic declarations, Git dependencies, path sources,
+multiple platforms and checksum sections are held. Inputs use LF and
+at most 4,096 bytes per line, 1 MiB per manifest, 8 MiB per lock and
+16 MiB per JSON envelope. Limits are 4,096 direct declarations, 16,384
+specs and 65,536 edges.
+
+Run `scripts/public_ruby_lock.py CORPUS --binary BINARY` to compare the
+native counts with the independent Python reader on the hash-pinned
+public control. The subsequent manifest-only patch is a separate planning
+test. The narrower write policy below remains unchanged.
+
 ## Bundler lockfile admission
 
 `lockfile::bundler::validate_request` uses the same envelope, input limits
