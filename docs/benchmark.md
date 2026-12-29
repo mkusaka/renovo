@@ -652,3 +652,32 @@ short peaks and excludes separate memory mappings. Samples are read
 only from the benchmark's own child, with no paths or addresses reported.
 The test alternates executable order after each pair, discards the first
 pair and requires identical preview output hashes.
+
+The candidate indexes the sorted names of nested installations. A name
+absent from this list can only resolve at the root. All other names
+retain the existing ancestor walk, including the peer rule that skips
+the requester's child directory. A separate maximum-depth test keeps
+both a local and a root copy reachable, verifies that the incompatible
+nearer copy blocks resolution, then checks the compatible alternative.
+
+| Nodes | Levels | Median CPU ms before / after | Peak heap KiB before / after | Peak RSS KiB before / after |
+| ---: | ---: | ---: | ---: | ---: |
+| 4,096 | 4 | 1,925 / 1,196 | 13,876 / 13,716 | 28,300 / 28,148 |
+| 4,096 | 16 | 1,007 / 1,589 | 14,784 / 14,624 | 29,764 / 29,656 |
+| 8,192 | 4 | 3,084 / 1,636 | 27,172 / 27,304 | 43,452 / 43,520 |
+| 8,192 | 16 | 2,417 / 2,078 | 28,984 / 29,112 | 46,096 / 46,056 |
+
+These unoptimized builds produced identical bytes in three alternating
+pairs per case. Doubling the number of nodes roughly doubled the named
+heap range. The additional name index has a small memory cost at the
+larger size. At 8,192 nodes and 16 levels, the fixture structure implies
+172,452 package path probes before and 26,618 after, per graph traversal.
+This is a derived count, excluding the new name searches. For a member
+at level L, the hoisted dependency originally took L+1 path probes and
+the peer took L. Each now takes one. Local child edges already took one.
+
+The separate 4,096-node flat control returned the same bytes over five
+alternating pairs, with median CPU 401 versus 317 ms and peak RSS 20,784
+versus 20,208 KiB. Timing varied with concurrent host activity, including
+a slower 4,096-node deep trial. The smaller number of path probes is
+deterministic, but these measurements do not guarantee a speedup.

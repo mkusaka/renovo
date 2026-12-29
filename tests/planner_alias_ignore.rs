@@ -119,3 +119,57 @@ fn ambiguous_alias_context_does_not_bypass_exclusions() -> Result<(), String> {
     );
     Ok(())
 }
+
+#[test]
+fn manager_ignores_accumulate_only_inside_their_own_scope() -> Result<(), String> {
+    let files = BTreeMap::from([
+        ("package.json".into(), NPM.into()),
+        ("app/package.json".into(), NPM.into()),
+        ("app/bun.lock".into(), "{}".into()),
+    ]);
+    let mut deps = providers::extract_in_snapshot("package.json", &files)?;
+    deps.extend(providers::extract_in_snapshot("app/package.json", &files)?);
+    assert_eq!(deps.len(), 2);
+    let releases = BTreeMap::from([("npm:library".into(), vec!["1.1.0".into()])]);
+    let check = |layers: &[&str]| {
+        plan_with_files(
+            layers,
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            None,
+            None,
+            Some(&files),
+        )
+    };
+    for (manager, other, file) in [
+        ("npm", "bun", "app/package.json"),
+        ("bun", "npm", "package.json"),
+    ] {
+        let base =
+            format!("{{{manager}:{{ignoreDeps:['local']}},{other}:{{ignoreDeps:['library']}}}}");
+        for child in ["[]", "['extra']"] {
+            let next = format!(
+                "{{{manager}:{{ignoreDeps:{child}}},packageRules:[{{matchPackageNames:['library'],enabled:true}}]}}"
+            );
+            let (groups, warnings) = check(&[&base, &next])?;
+            assert!(warnings.is_empty());
+            assert_eq!(groups.len(), 1);
+            assert_eq!(groups[0].updates.len(), 1);
+            assert_eq!(groups[0].updates[0].dep.manager, other);
+            assert_eq!(
+                publish::reconstruct(&groups[0], &files)?[file],
+                NPM.replace("1.0.0", "1.1.0")
+            );
+        }
+        assert!(check(&[&base, "{ignoreDeps:['local']}"])?.0.is_empty());
+    }
+    for input in [
+        "{npm:{ignoreDeps:'local'}}",
+        "{bun:{ignoreDeps:[false]}}",
+        "{packageRules:[{matchManagers:['npm'],npm:{ignoreDeps:['local']}}]}",
+    ] {
+        assert!(check(&[input]).is_err());
+    }
+    Ok(())
+}

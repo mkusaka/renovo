@@ -229,18 +229,20 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
                 let Value::Object(options) = value else {
                     return Err("invalid npm options".into());
                 };
-                for (field, entry) in &options {
-                    if field != "rangeStrategy" {
-                        return Err("unsupported npm option".into());
-                    }
-                    validate_replacement(field, entry)?;
-                }
-                // An empty child object inherits the parent strategy. Preserve
-                // the key even if empty to let Rule reject a misplaced block.
+                // Retain even an empty object so Rule rejects misplaced blocks.
                 let Value::Object(previous) = target.entry(key).or_insert_with(|| json!({})) else {
                     return Err("invalid npm options".into());
                 };
-                previous.extend(options);
+                for (field, entry) in options {
+                    match field.as_str() {
+                        "ignoreDeps" => append(previous, field, entry)?,
+                        "rangeStrategy" => {
+                            validate_replacement(&field, &entry)?;
+                            previous.insert(field, entry);
+                        }
+                        _ => return Err("unsupported npm option".into()),
+                    }
+                }
             }
             "nuget" => {
                 let options = value.as_object().ok_or("invalid NuGet options")?;

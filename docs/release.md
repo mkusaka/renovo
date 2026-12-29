@@ -444,3 +444,28 @@ the previous binary remains current. After replacement a stale expected
 digest must fail. Retrying against the observed digest and rolling back
 must succeed. The tests simulate process exit, not a loss of durable
 storage or a real attestation service.
+
+### Recheck main immediately before promotion
+
+For a new Linux deployment add `--promote-main` to the activation
+command with both the approved sandbox policy and the full shadow
+options. Supply the policy on standard input. Use the independently
+reviewed archive digest, current binary digest, policy digest and
+shadow digest and budgets. The GitHub CLI needs read access to Actions
+and refs in addition to the usual provenance verification.
+
+After the candidate passes the sandbox and shadow checks, the installer
+holds the exclusive local directory lock while it rechecks the exact
+revision, both push workflows and all six required jobs, finishing with a
+fresh main ref read. It verifies the installed file and current pointer
+again before replacement. A missing check, an unexpected revision or a
+query failure leaves the previous selection in place. A verified binary
+may remain staged for retry. The JSON result includes the run and job
+IDs under `checks`. Archive authentication is still mandatory. The check
+cannot lock a remote ref and grants no authority by itself.
+
+For a separately authorized rollback use the previous signed pair with
+its own approval and configuration. Omit `--promote-main` when the
+rollback revision no longer heads main. Retain the runtime and shadow
+options to exercise the previous binary against the corresponding
+reviewed policy and corpus.

@@ -82,6 +82,7 @@ struct Config {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 struct NpmOptions {
+    ignore_deps: Vec<String>,
     range_strategy: Option<RangeStrategy>,
 }
 
@@ -713,14 +714,17 @@ pub fn plan_prepared(
     // Only source-aware snapshots can distinguish the local declaration name
     // from the registry package. Scan each manifest at most once here.
     let mut alias_files = BTreeSet::new();
+    let all_names = cfg.uses_dep_name();
     if let Some(files) = files
-        && cfg.uses_dep_name()
+        && (all_names || !cfg.npm.ignore_deps.is_empty() || !cfg.bun.ignore_deps.is_empty())
     {
         for (path, manifest) in files {
-            if (path.ends_with(".tf") || path.ends_with(".tofu"))
+            if all_names
+                && (path.ends_with(".tf") || path.ends_with(".tofu"))
                 && manifest.contains("required_providers")
                 || path.rsplit('/').next() == Some("package.json") && manifest.contains("npm:")
-                || path.rsplit('/').next() == Some("Cargo.toml")
+                || all_names
+                    && path.rsplit('/').next() == Some("Cargo.toml")
                     && (manifest.contains('\\')
                         || manifest.split("package").skip(1).any(|tail| {
                             tail.trim_start_matches(['\'', '"'])
@@ -777,26 +781,37 @@ pub fn plan_prepared(
             (dep.manager.as_str(), dep.datasource.as_str()),
             ("cargo", "crate") | ("terraform", "terraform-provider")
         ) && alias_files.contains(dep.file.as_str());
+        let ignored: &[String] = match dep.manager.as_str() {
+            "npm" => &cfg.npm.ignore_deps,
+            "bun" => &cfg.bun.ignore_deps,
+            _ => &[],
+        };
+        let local_alias =
+            (all_names || !ignored.is_empty()) && alias_files.contains(dep.file.as_str());
         let needs_alias = matches!(dep.manager.as_str(), "npm" | "bun")
             && dep.datasource == "npm"
-            && (alias_files.contains(dep.file.as_str())
-                || files.is_some() && package_manager::registry_name(&dep.name));
+            && (local_alias || files.is_some() && package_manager::registry_name(&dep.name));
         // Resolve the local declaration before the root ignore check. Release
         // and source metadata always remain keyed by the registry identity.
         let alias_type = if named_declaration {
             Some(sections.typed.lookup(dep, files)?)
-        } else if needs_alias && alias_files.contains(dep.file.as_str()) {
+        } else if needs_alias && local_alias {
             Some(sections.declaration(dep, files)?.section)
         } else {
             None
         };
-        if !cfg.ignore_deps.is_empty() {
+        if !cfg.ignore_deps.is_empty() || !ignored.is_empty() {
             let local = if alias_type.is_some() {
                 sections.dep_name(dep)
             } else {
                 &dep.name
             };
-            if cfg.ignore_deps.iter().any(|name| name == local) {
+            if cfg
+                .ignore_deps
+                .iter()
+                .chain(ignored)
+                .any(|name| name == local)
+            {
                 continue;
             }
         }

@@ -13,6 +13,48 @@ from activate import approved_policy, current, run_probe, switch
 
 
 class Activation(unittest.TestCase):
+
+    def test_main_promotion_rechecks_after_both_probes_under_lock(self):
+        from activate import switch_stream
+
+        key = hashlib.sha256(b"new").hexdigest()
+        revision = "b" * 40
+        steps = []
+
+        def attempt(policy=True, shadow=True):
+            return switch_stream(self.root, self.first, io.BytesIO(b"new"), 3, key,
+                                 policy=policy, shadow=shadow, promote=revision)
+
+        def final_check(observed):
+            self.assertEqual(observed, revision)
+            self.assertEqual(current(self.root), self.first)
+            with self.assertRaises(BlockingIOError):
+                switch(self.root, self.first, b"concurrent")
+            steps.append("main")
+            return {"revision": revision, "runs": {"ci.yml": 123}}
+
+        with patch("activate.service_uid", return_value=1000), \
+                patch("activate.validate_deployment", side_effect=lambda *_: steps.append("sandbox")), \
+                patch("rollout_shadow.validate", side_effect=lambda *_: steps.append("shadow")), \
+                patch("release_checks.check", side_effect=ValueError) as check:
+            for policy, shadow in [(None, None), (None, True), (True, None)]:
+                with self.assertRaises(ValueError):
+                    attempt(policy, shadow)
+            self.assertFalse((self.root / key).exists())
+            check.assert_not_called()
+            with self.assertRaises(ValueError):
+                attempt()
+            self.assertEqual(steps, ["sandbox", "shadow"])
+            check.assert_called_once_with(revision)
+            self.assertEqual(current(self.root), self.first)
+            self.assertFalse(list(self.root.glob("pending-*")))
+            steps.clear()
+            check.side_effect = final_check
+            result = attempt()
+            self.assertEqual(steps, ["sandbox", "shadow", "main"])
+            self.assertEqual(result["checks"]["revision"], revision)
+            self.assertEqual(current(self.root), key)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

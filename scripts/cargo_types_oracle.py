@@ -54,9 +54,14 @@ EXCLUSIONS = [
     ], ignoreDeps=["local"])]), False),
 ]
 
+LOCAL_NAMES = ["root", "npm1", "npm2", "bun1", "bun2", "other"]
+MANAGER_POLICY = dict(ignoreDeps=["root"], npm=dict(ignoreDeps=["npm1", "npm2"]),
+                      bun=dict(ignoreDeps=["bun1", "bun2"]))
+
 PROBE = """
 import { readFileSync } from 'node:fs';
 import { getConfig } from './lib/config/defaults.ts';
+import { getManagerConfig, mergeChildConfig } from './lib/config/index.ts';
 import { fetchUpdates } from './lib/workers/repository/process/fetch.ts';
 import { extractPackageJson } from './lib/modules/manager/npm/extract/common/package-file.ts';
 import { GlobalConfig } from './lib/config/global.ts';
@@ -66,7 +71,7 @@ import { resolveConfigPresets } from './lib/config/presets/index.ts';
 import { applyPackageRules } from './lib/util/package-rules/index.ts';
 import { compile } from './lib/util/template/index.ts';
 GlobalConfig.set({localDir:process.env.HOME});
-const {manifest,policy,aliases,exclusions} = JSON.parse(readFileSync(0,'utf8'));
+const {manifest,policy,aliases,exclusions,localNames} = JSON.parse(readFileSync(0,'utf8'));
 const {config} = await resolveConfigPresets(policy);
 const packageFile='Cargo.toml';
 const {deps} = await extractPackageFile(manifest,packageFile);
@@ -94,7 +99,18 @@ for (const [manager,[file,datasource,body]] of Object.entries(aliases)) {
     skipped.push([manager,item.deps[0].skipReason]);
   }
 }
-console.log(JSON.stringify({rows,skipped}));
+const base={ignoreDeps:['root'],npm:{ignoreDeps:['npm1']},bun:{ignoreDeps:['bun1']}};
+const child={npm:{ignoreDeps:['npm2']},bun:{ignoreDeps:['bun2']}};
+const scoped=mergeChildConfig(mergeChildConfig(getConfig(),base),child);
+const scopes={};
+for (const manager of ['npm','bun']) {
+  const item={packageFile:'package.json',deps:localNames.map(depName=>({
+    depName,packageName:'library',datasource:'npm',depType:'dependencies',currentValue:'1.0.0',enabled:false
+  }))};
+  await fetchUpdates({...scoped,baseBranch:'main'},{[manager]:[item]});
+  scopes[manager]=[getManagerConfig(scoped,manager).ignoreDeps,item.deps.map(dep=>dep.skipReason)];
+}
+console.log(JSON.stringify({rows,skipped,scopes}));
 """
 
 
@@ -104,7 +120,7 @@ def reference(root):
         result = subprocess.run(
             ["node", "--permission", "--allow-fs-read=.", f"--allow-fs-read={home}",
              "--input-type=module", "-e", PROBE], cwd=root,
-            input=json.dumps(dict(manifest=MANIFEST, policy=POLICY, aliases=ALIASES,
+            input=json.dumps(dict(manifest=MANIFEST, policy=POLICY, aliases=ALIASES, localNames=LOCAL_NAMES,
                                   exclusions=[policy for policy, _ in EXCLUSIONS])).encode(),
             env={"PATH": os.environ["PATH"], "HOME": home,
                  "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
@@ -113,6 +129,10 @@ def reference(root):
     result = load(result.stdout)
     require(result["skipped"] == [[manager, "ignored" if ignored else "disabled"]
                                   for manager in ALIASES for _, ignored in EXCLUSIONS])
+    for manager in ("npm", "bun"):
+        held = MANAGER_POLICY["ignoreDeps"] + MANAGER_POLICY[manager]["ignoreDeps"]
+        require(result["scopes"][manager] == [held, [
+            "ignored" if name in held else "disabled" for name in LOCAL_NAMES]])
     rows = sorted(result["rows"])
     require(rows == [
         ["checks", "checks", "dev-dependencies", "build"],
@@ -178,6 +198,26 @@ def compare(rows, binary):
                 require(invoke("patch", group["name"]) == {file: text.replace("1.0.0", "1.1.0")})
 
 
+    for manager in ("npm", "bun"):
+        held = MANAGER_POLICY["ignoreDeps"] + MANAGER_POLICY[manager]["ignoreDeps"]
+        for name in LOCAL_NAMES:
+            manifest = json.dumps({"dependencies": {name: "npm:library@1.0.0"}})
+            files = {"package.json": manifest}
+            if manager == "bun":
+                files["bun.lock"] = "{}"
+            inputs.update(files=files, config=json.dumps(MANAGER_POLICY),
+                          releases={} if name in held else {"npm:library": ["1.1.0"]})
+            result = invoke("plan")
+            require(result["dependencies"] == 1 and not result["warnings"])
+            if name in held:
+                require(not result["groups"])
+            else:
+                group, = result["groups"]
+                job, = group["jobs"]
+                require(job["manager"] == manager)
+                require(invoke("patch", group["name"]) == {"package.json": manifest.replace("1.0.0", "1.1.0")})
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
@@ -185,6 +225,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         compare(reference(args.root), args.binary.resolve(strict=True))
-        print(json.dumps(dict(revision=REVISION, typed=7, groups=4, edits=6, disabled=1, exclusions=len(EXCLUSIONS) * len(ALIASES))))
+        print(json.dumps(dict(revision=REVISION, typed=7, groups=4, edits=6, disabled=1, exclusions=len(EXCLUSIONS) * len(ALIASES), manager_exclusions=2 * len(LOCAL_NAMES))))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         sys.exit("Cargo declaration type comparison failed")

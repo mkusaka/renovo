@@ -171,9 +171,11 @@ def finish_staging(directory, target, size, fd):
     raise ValueError("Unexpected link to staged executable")
 
 
-def switch_stream(root, expected, stream, size, key, *, policy=None, shadow=None):
+def switch_stream(root, expected, stream, size, key, *, policy=None, shadow=None, promote=None):
     """Stage the binary only if its verified digest is not already installed."""
     require(0 < size <= 64 << 20 and re.fullmatch("[0-9a-f]{64}", key))
+    if promote is not None:
+        require(policy is not None and shadow is not None)
     fd = os.open(root, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
     try:
         info = os.fstat(fd)
@@ -216,6 +218,12 @@ def switch_stream(root, expected, stream, size, key, *, policy=None, shadow=None
             validate(target, shadow)
             installed(target)
             require(current(directory) == previous)
+        receipt = {}
+        if promote is not None:
+            from release_checks import check
+            receipt["checks"] = check(promote)
+            installed(target)
+            require(current(directory) == previous)
         if key != previous:
             pending = directory / ("pending-" + secrets.token_hex(16))
             pending.symlink_to(key)
@@ -224,12 +232,12 @@ def switch_stream(root, expected, stream, size, key, *, policy=None, shadow=None
                 os.fsync(fd)
             finally:
                 pending.unlink(missing_ok=True)
-        return {"previous": previous, "current": key}
+        return {"previous": previous, "current": key, **receipt}
     finally:
         os.close(fd)
 
 
-def activate(archives, revision, directory, expected, approved, *, policy=None, shadow=None):
+def activate(archives, revision, directory, expected, approved, *, policy=None, shadow=None, promote_main=False):
     require(platform.system() == "Linux")
     arch = platform.machine()
     def git(*args):
@@ -245,7 +253,8 @@ def activate(archives, revision, directory, expected, approved, *, policy=None, 
             require(entry and entry.name == "renovo" and entry.isreg())
             with archive.extractfile(entry) as stream:
                 return switch_stream(directory, expected, stream, entry.size, binaries[arch],
-                                     policy=policy, shadow=shadow)
+                                     policy=policy, shadow=shadow,
+                                     promote=revision if promote_main else None)
 
 
 if __name__ == "__main__":
@@ -261,6 +270,8 @@ if __name__ == "__main__":
     parser.add_argument("--max-rss-kib", type=int)
     parser.add_argument("--max-median-ms", type=int)
     parser.add_argument("--approved-shadow", metavar="SHA256")
+    parser.add_argument("--promote-main", action="store_true",
+                        help="require sandbox and shadow evidence and recheck current main before switching")
     args = parser.parse_args()
     try:
         shadow = (args.shadow_directory, args.max_rss_kib, args.max_median_ms, args.approved_shadow)
@@ -268,10 +279,13 @@ if __name__ == "__main__":
             shadow = None
         else:
             require(all(value is not None for value in shadow))
+        if args.promote_main:
+            require(shadow is not None and args.approved_sandbox_policy is not None)
         policy = None
         if args.approved_sandbox_policy is not None:
             policy = approved_policy(sys.stdin.buffer, args.approved_sandbox_policy)
         print(json.dumps(activate(args.archives, args.revision, args.directory,
-                                  args.expected_binary, args.approved_archive, policy=policy, shadow=shadow)))
+                                  args.expected_binary, args.approved_archive, policy=policy, shadow=shadow,
+                                  promote_main=args.promote_main)))
     except (OSError, zlib.error, EOFError, ValueError, KeyError, TypeError, OverflowError, RecursionError, tarfile.TarError, subprocess.SubprocessError):
         parser.exit(1, "Activation unconfirmed. Inspect current before retrying.\n")

@@ -1779,7 +1779,12 @@ cannot block an otherwise complete group. Source matching still requires
 the trusted metadata snapshot. Combining `ignoreDeps` with
 `matchUpdateTypes` in one rule is rejected.
 
-For aliases in npm, Bun and Cargo manifests, root and rule exclusions
+The manager options `npm.ignoreDeps` and `bun.ignoreDeps` each append
+their own exact names to the root list. A child layer inherits both lists.
+For example, `{"npm":{"ignoreDeps":["local"]}}` leaves Bun declarations
+eligible even when both managers use the same npm registry package.
+
+For aliases in npm, Bun and Cargo manifests, root, manager and rule exclusions
 compare the local declaration name. If `local` depends on the registry
 package `library`, use `ignoreDeps: ["local"]` to exclude that declaration.
 To disable every alias for a registry package, use a rule with
