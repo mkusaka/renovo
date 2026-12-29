@@ -699,7 +699,7 @@ pub fn plan_prepared(
 ) -> Result<PlanReport, String> {
     let PreparedPlan(cfg) = prepared;
     let mut sections = ranges::Sections::default();
-    let mut age_tags = current_age::CheckedTags::default();
+    let mut current_ages = current_age::Index::default();
     // Only source-aware snapshots can distinguish the local declaration name
     // from the registry package. Scan each manifest at most once here.
     let mut alias_files = BTreeSet::new();
@@ -831,7 +831,7 @@ pub fn plan_prepared(
             .iter()
             .any(|rule| rule.match_current_age.is_some())
         {
-            let elapsed = age_tags.elapsed(dep, &lookup, time, releases)?;
+            let elapsed = current_ages.elapsed(dep, &lookup, time, releases, files)?;
             applicable.retain(|rule| {
                 rule.match_current_age
                     .as_ref()

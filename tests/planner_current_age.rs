@@ -190,3 +190,85 @@ fn canonical_python_pins_use_exact_release_metadata_only() -> Result<(), String>
     }
     Ok(())
 }
+
+#[test]
+fn verified_npm_range_uses_only_its_sibling_direct_lock() -> Result<(), String> {
+    let manifest = "web/package.json";
+    let sibling = "web/package-lock.json";
+    let key = "npm:picocolors";
+    let spec = "^1.0.0";
+    let mut lock: serde_json::Value =
+        serde_json::from_str(include_str!("../fixtures/npm/base.json"))
+            .map_err(|e| e.to_string())?;
+    lock["packages"][""]["dependencies"]["picocolors"] = json!(spec);
+    let body = lock["packages"][""].to_string();
+    let files = BTreeMap::from([
+        (manifest.to_string(), body.clone()),
+        (sibling.to_string(), lock.to_string()),
+    ]);
+    let deps = providers::extract(manifest, &body)?;
+    let releases = BTreeMap::from([(
+        key.into(),
+        vec!["1.0.0".into(), "1.1.0".into(), "1.2.0".into()],
+    )]);
+    let config = RULE.replace(
+        "groupName:'recent'",
+        "rangeStrategy:'bump',groupName:'recent'",
+    );
+    let check = |files: &BTreeMap<String, String>, age: u64| -> Result<Vec<Group>, String> {
+        let time = TimeContext {
+            now: NOW,
+            published: BTreeMap::from([(
+                key.into(),
+                BTreeMap::from([
+                    ("1.0.0".into(), NOW - 1),
+                    ("1.1.0".into(), NOW - age),
+                    ("1.2.0".into(), NOW - 2),
+                ]),
+            )]),
+        };
+        let (groups, warnings) = plan_with_files(
+            &[&config],
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            Some(&time),
+            None,
+            Some(files),
+        )?;
+        assert!(warnings.is_empty());
+        Ok(groups)
+    };
+    assert_eq!(check(&files, 86399)?[0].name, "recent");
+    let groups = check(&files, 86400)?;
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].name, "old");
+    assert_eq!(groups[0].updates[0].next, "^1.2.0");
+    let mut wrong_scope = files.clone();
+    wrong_scope.remove(sibling);
+    wrong_scope.insert("package-lock.json".into(), lock.to_string());
+    assert!(check(&wrong_scope, 86400).is_err());
+    for competing in [
+        "web/npm-shrinkwrap.json",
+        "web/yarn.lock",
+        "web/pnpm-lock.yaml",
+        "web/bun.lock",
+    ] {
+        let mut duplicate = files.clone();
+        duplicate.insert(competing.into(), String::new());
+        assert!(check(&duplicate, 86400).is_err());
+    }
+    for broken in [
+        lock.to_string()
+            .replace("registry.npmjs.org", "registry.invalid"),
+        lock.to_string().replace(spec, "~1.0.0"),
+        lock.to_string().replace("1.1.0", "2.0.0"),
+        lock.to_string()
+            .replace("\"lockfileVersion\":3", "\"lockfileVersion\":2"),
+    ] {
+        let mut stale = files.clone();
+        stale.insert(sibling.into(), broken);
+        assert!(check(&stale, 86400).is_err());
+    }
+    Ok(())
+}

@@ -318,6 +318,41 @@ pub(crate) fn direct_lock(manifest: &str, lock: &str, package: &str) -> Option<(
     Some((requirement.to_owned(), stable(node["version"].as_str()?)?))
 }
 
+/// Stable direct ranges for current-release grouping only. Discard the
+/// verified graph before returning so nested nodes never enter the index.
+pub(crate) struct DirectRanges(BTreeMap<String, (String, String)>);
+
+impl DirectRanges {
+    pub(crate) fn checked(manifest: &str, lock: &str) -> Option<Self> {
+        let manifest = parse(manifest).ok()?;
+        let lock = parse(lock).ok()?;
+        graph(&manifest, &lock, true)?;
+        let mut ranges = BTreeMap::new();
+        for section in ["dependencies", "devDependencies"] {
+            let Some(declarations) = manifest.get(section) else {
+                continue;
+            };
+            for (package, value) in declarations.as_object()? {
+                let requirement = value.as_str()?;
+                let Some(floor) = requirement.strip_prefix(['^', '~']).and_then(stable) else {
+                    continue;
+                };
+                let node = lock["packages"].get(format!("node_modules/{package}"))?;
+                let label = node["version"].as_str()?;
+                if stable(label).is_some_and(|locked| locked >= floor) {
+                    ranges.insert(package.clone(), (requirement.to_owned(), label.to_owned()));
+                }
+            }
+        }
+        Some(Self(ranges))
+    }
+
+    pub(crate) fn label(&self, package: &str, requirement: &str) -> Option<&str> {
+        let (declared, label) = self.0.get(package)?;
+        (declared == requirement).then_some(label.as_str())
+    }
+}
+
 pub fn read_report(input: impl Read) -> Result<Value, &'static str> {
     let (manifest, lock) = super::graph::read(input).ok_or(BAD)?;
     graph(

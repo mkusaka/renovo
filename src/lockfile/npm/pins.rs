@@ -17,9 +17,45 @@ struct Manifest<'a> {
     dev: BTreeMap<&'a str, &'a str>,
 }
 
+// Compare unchanged intervals against the original bytes, independently
+// of the native editor. Borrow only the direct root declarations. The
+// strict graph pass has already rejected duplicate keys and ambiguous names.
+fn exact_lock(source: &str, candidate: &str, specs: &BTreeMap<&str, &str>) -> Option<()> {
+    #[derive(Deserialize)]
+    struct Lock<'a> {
+        #[serde(borrow)]
+        packages: Packages<'a>,
+    }
+    #[derive(Deserialize)]
+    struct Packages<'a> {
+        #[serde(borrow, rename = "")]
+        root: Manifest<'a>,
+    }
+    let doc: Lock = serde_json::from_str(source).ok()?;
+    let mut intervals = Vec::with_capacity(specs.len());
+    for (name, resolved) in specs {
+        let old = *doc.packages.root.dev.get(name)?;
+        let offset = (old.as_ptr() as usize).checked_sub(source.as_ptr() as usize)?;
+        intervals.push((offset, old, *resolved));
+    }
+    intervals.sort_unstable_by_key(|item| item.0);
+    let mut remaining = candidate;
+    let mut cursor = 0;
+    for (offset, old, resolved) in intervals {
+        remaining = remaining
+            .strip_prefix(source.get(cursor..offset)?)?
+            .strip_prefix(resolved)?;
+        cursor = offset.checked_add(old.len())?;
+        if source.get(offset..cursor)? != old {
+            return None;
+        }
+    }
+    (remaining == source.get(cursor..)?).then_some(())
+}
+
 fn project(manifest: &str, lock: &str, excluded: &BTreeSet<String>) -> Option<Preview> {
     let mut expected_manifest = parse(manifest).ok()?;
-    let mut expected_lock = parse(lock).ok()?;
+    let expected_lock = parse(lock).ok()?;
     let original = graph(&expected_manifest, &expected_lock, true)?;
     let Manifest { dev } = serde_json::from_str(manifest).ok()?;
     if !(1..=256).contains(&dev.len()) {
@@ -44,15 +80,18 @@ fn project(manifest: &str, lock: &str, excluded: &BTreeSet<String>) -> Option<Pr
     }
     let pins = edits.len();
     let manifest = preview_graph::rewrite(manifest, edits)?;
-    let lock = native::npm_floors(lock, &specs).ok()?;
-    let actual_manifest = parse(&manifest).ok()?;
-    let actual_lock = parse(&lock).ok()?;
+    let candidate = native::npm_floors(lock, &specs).ok()?;
+    exact_lock(lock, &candidate, &specs)?;
     for (name, resolved) in specs {
         expected_manifest["devDependencies"][name] = resolved.into();
     }
-    expected_lock["packages"][""]["devDependencies"] = expected_manifest["devDependencies"].clone();
+    // No candidate bytes outside the selected root literals can differ.
+    // Release the old graph before strict parsing and auditing the new one.
+    drop(expected_lock);
+    let lock = candidate;
+    let actual_manifest = parse(&manifest).ok()?;
+    let actual_lock = parse(&lock).ok()?;
     if expected_manifest != actual_manifest
-        || expected_lock != actual_lock
         || graph(&actual_manifest, &actual_lock, true)? != original
     {
         return None;
@@ -100,4 +139,31 @@ pub fn review_branch(
 ) -> Result<crate::git::Published, &'static str> {
     preview_graph::review_branch(input, project, selected, base, LOCK, expected)
         .ok_or("development pin review branch rejected")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn exact_lock_allows_only_verified_intervals_in_source_order() {
+        let source = r#"{"packages":{"node_modules/tool":{"version":"^1.0.0"},"":{"devDependencies":{"z":"^1.0.0","x":"^1.0.0","a":"~1.1.0"}}}}"#;
+        let specs = BTreeMap::from([("a", "1.1.10"), ("z", "1.2.3")]);
+        let result = source
+            .replace(r#""z":"^1.0.0""#, r#""z":"1.2.3""#)
+            .replace("~1.1.0", "1.1.10");
+        assert_eq!(exact_lock(source, &result, &specs), Some(()));
+        for bad in [
+            result.replace("^1.0.0", "1.2.3"),
+            result.replace("1.1.10", "1.1.11"),
+            format!("{result} "),
+            source.to_owned(),
+        ] {
+            assert_eq!(exact_lock(source, &bad, &specs), None);
+        }
+        assert_eq!(exact_lock(source, source, &BTreeMap::new()), Some(()));
+        assert_eq!(
+            exact_lock(source, source, &BTreeMap::from([("nope", "1.2.3")])),
+            None
+        );
+    }
 }

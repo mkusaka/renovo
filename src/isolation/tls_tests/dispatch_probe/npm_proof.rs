@@ -37,18 +37,7 @@ pub(super) fn prior() -> String {
     lock("1.0.0").to_string()
 }
 
-fn approved(update: &Update, manifest: &str, candidate: &str, bytes: &str) -> bool {
-    let Ok(edited) = providers::edit(manifest, update) else {
-        return false;
-    };
-    let request =
-        serde_json::to_vec(&json!({"schema":1,"manifest":edited,"lock":candidate})).unwrap();
-    if npm::read_report(request.as_slice())
-        != Ok(json!({"schema":1,"records":1,"direct":1,"edges":0}))
-        || serde_json::from_str::<Value>(candidate).ok() != Some(lock("1.1.0"))
-    {
-        return false;
-    }
+fn evidence(update: &Update) -> (Group, [Release; 1]) {
     let group = Group {
         name: "npm-evidence".into(),
         updates: vec![update.clone()],
@@ -61,6 +50,22 @@ fn approved(update: &Update, manifest: &str, candidate: &str, bytes: &str) -> bo
         resolved: URL.into(),
         integrity: data["new"]["integrity"].as_str().unwrap().into(),
     }];
+    (group, trusted)
+}
+
+fn approved(update: &Update, manifest: &str, candidate: &str, bytes: &str) -> bool {
+    let Ok(edited) = providers::edit(manifest, update) else {
+        return false;
+    };
+    let request =
+        serde_json::to_vec(&json!({"schema":1,"manifest":edited,"lock":candidate})).unwrap();
+    if npm::read_report(request.as_slice())
+        != Ok(json!({"schema":1,"records":1,"direct":1,"edges":0}))
+        || serde_json::from_str::<Value>(candidate).ok() != Some(lock("1.1.0"))
+    {
+        return false;
+    }
+    let (group, trusted) = evidence(update);
     let archives = [shared::Archive {
         package: "demo".into(),
         tgz_base64: bytes.into(),
@@ -83,17 +88,7 @@ pub(super) fn inspect(update: &Update, manifest: &str, previous: &str, candidate
         data["old"]["tgz_base64"].as_str().unwrap()
     ));
     assert!(previous == prior());
-    let group = Group {
-        name: "npm-evidence".into(),
-        updates: vec![update.clone()],
-    };
-    let trusted = [Release::Npm {
-        file: FILE.into(),
-        package: "demo".into(),
-        version: "1.1.0".into(),
-        resolved: URL.into(),
-        integrity: data["new"]["integrity"].as_str().unwrap().into(),
-    }];
+    let (group, trusted) = evidence(update);
     // Offline reconciliation pre-seeds the target. That is not the old
     // exact leaf required by a locked publication transaction.
     let mut originals = BTreeMap::from([

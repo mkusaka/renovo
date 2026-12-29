@@ -66,26 +66,70 @@ fn action_tag(raw: &str, prefixed: bool) -> bool {
     })
 }
 
-// Pinned equality folds prefixes, floating tags and build metadata. Require
-// one spelling family per source to preserve both timestamp and edit identity.
+// Each cache is scoped to a single immutable planning snapshot.
 #[derive(Default)]
-pub(super) struct CheckedTags<'a>(BTreeSet<(&'a str, bool)>);
-impl<'a> CheckedTags<'a> {
+pub(super) struct Index<'a> {
+    tags: BTreeSet<(&'a str, bool)>,
+    npm: BTreeMap<&'a str, crate::lockfile::npm::DirectRanges>,
+}
+impl<'a> Index<'a> {
+    fn npm_label(
+        &mut self,
+        dep: &'a Dependency,
+        files: Option<&BTreeMap<String, String>>,
+    ) -> Option<&str> {
+        use std::collections::btree_map::Entry;
+        let index = match self.npm.entry(&dep.file) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => {
+                let dir = dep.file.strip_suffix("package.json")?;
+                let files = files?;
+                if (!dir.is_empty() && !dir.ends_with('/'))
+                    || [
+                        "npm-shrinkwrap.json",
+                        "yarn.lock",
+                        "pnpm-lock.yaml",
+                        "bun.lock",
+                        "bun.lockb",
+                    ]
+                    .iter()
+                    .any(|name| files.contains_key(&format!("{dir}{name}")))
+                {
+                    return None;
+                }
+                let labels = crate::lockfile::npm::DirectRanges::checked(
+                    files.get(&dep.file)?,
+                    files.get(&format!("{dir}package-lock.json"))?,
+                )?;
+                entry.insert(labels)
+            }
+        };
+        index.label(&dep.name, &dep.current)
+    }
+
     pub(super) fn elapsed(
         &mut self,
         dep: &'a Dependency,
         key: &str,
         time: Option<&TimeContext>,
         releases: &BTreeMap<String, Vec<String>>,
+        files: Option<&BTreeMap<String, String>>,
     ) -> Result<Option<i128>, String> {
         let time = time.ok_or("matchCurrentAge requires a trusted time context")?;
+        let mut raw = dep.current.as_str();
         match (dep.manager.as_str(), dep.datasource.as_str()) {
+            ("npm", "npm") if raw.starts_with(['^', '~']) => {
+                raw = self
+                    .npm_label(dep, files)
+                    .ok_or("current age requires a verified direct npm range")?;
+            }
+            // Require one spelling family across release and timestamp catalogs.
             ("github-actions", "github-tags") => {
                 let prefixed = dep.current.starts_with('v');
                 if !action_tag(&dep.current, prefixed) {
                     return Err("unsupported current action tag".into());
                 }
-                if self.0.insert((&dep.name, prefixed)) {
+                if self.tags.insert((&dep.name, prefixed)) {
                     let candidates = releases.get(key).into_iter().flatten();
                     let timestamps = time.published.get(key).into_iter().flat_map(BTreeMap::keys);
                     if !candidates
@@ -111,7 +155,7 @@ impl<'a> CheckedTags<'a> {
         let published = time
             .published
             .get(key)
-            .and_then(|releases| releases.get(&dep.current))
+            .and_then(|releases| releases.get(raw))
             .copied();
         if time.now > MAX_SECONDS || published.is_some_and(|value| value > MAX_SECONDS) {
             return Err("unsupported current release timestamp".into());

@@ -12,6 +12,7 @@ import subprocess
 
 from compare import REVISION, load, require
 from groups_oracle import verify
+from npm_lock_oracle import query
 
 
 # Exact pins and lock-only updates use different policies and are out of scope.
@@ -39,6 +40,8 @@ import { extractPackageJson } from './lib/modules/manager/npm/extract/common/pac
 import { normalizeDepNames } from './lib/workers/repository/extract/manager-files.ts';
 import { lookupUpdates } from './lib/workers/repository/process/lookup/index.ts';
 GlobalConfig.set({localDir:process.cwd()});
+import {mock} from 'node:test';
+mock.timers.enable({apis:['Date'],now:1700000000000});
 const registry = getDatasourceFor('npm');
 const reports = [];
 for (const row of JSON.parse(readFileSync(0,'utf8'))) {
@@ -50,7 +53,8 @@ for (const row of JSON.parse(readFileSync(0,'utf8'))) {
   let queried=false;
   registry.getReleases = async () => {
     queried=true;
-    return {releases:versions.map(version=>({version,releaseTimestamp:'2023-01-01T00:00:00Z'}))};
+    return {releases:versions.map(version=>({version,releaseTimestamp:row.elapsed===undefined?
+        '2023-01-01T00:00:00Z':new Date(Date.now()-1000*(version===locked?row.elapsed:5)).toISOString()}))};
   };
   const policy = row.policy ? (await resolveConfigPresets(row.policy)).config : {};
   const options = await applyPackageRules({...getConfig(),rangeStrategy:'bump',...policy,...dep,
@@ -58,6 +62,12 @@ for (const row of JSON.parse(readFileSync(0,'utf8'))) {
   const {val,err} = (await lookupUpdates(options)).unwrap();
   if (err || !val || !queried || val.updates.some(u=>u.isLockfileUpdate))
     throw Error('unexpected lookup outcome');
+  if (row.elapsed!==undefined) {
+    if (val.currentVersion!==locked ||
+        val.currentVersionTimestamp!==new Date(Date.now()-row.elapsed*1000).toISOString()) throw Error();
+    const p=await applyPackageRules({...options,currentVersionTimestamp:val.currentVersionTimestamp});
+    if (p.groupName!==(row.elapsed>=86400?'old':'recent')) throw Error();
+  }
   reports.push({name,targets:val.updates.map(u=>u.newValue).sort(),warnings:val.warnings.length,
                 skip:val.skipReason??null});
 }
@@ -88,6 +98,17 @@ def cases():
         yield row, dict(name=name, targets=targets, warnings=0, skip=None)
 
 
+    for index, prefix in enumerate(("^", "~")):
+        for elapsed in [86399, 86400]:
+            name = f"age-{index}-{elapsed}"
+            row = dict(name=name, requirement=prefix + "1.0.0", versions=["1.0.0", "1.0.2", "1.0.4"],
+                       locked="1.0.2", elapsed=elapsed, policy={
+                           "groupName": "recent",
+                           "packageRules": [{"matchCurrentAge": ">= 1 day", "groupName": "old"}],
+                       })
+            yield row, dict(name=name, targets=[prefix + "1.0.4"], warnings=0, skip=None)
+
+
 def reference(root, rows):
     verify(root)
     proc = subprocess.run(
@@ -112,6 +133,13 @@ def native(binary, row):
     snapshot = dict(config=json.dumps(policy),
                     files={"package.json": json.dumps(package), "package-lock.json": json.dumps(lock)},
                     releases={"npm:" + name: row["versions"]})
+    if "elapsed" in row:
+        data = query(dict(**row, section="dependencies", releases=row["versions"]))
+        snapshot["files"] = {"package.json": data["manifest"], "package-lock.json": data["lock"]}
+        snapshot["time"] = dict(now=1700000000, published={"npm:" + name: {
+            version: 1700000000 - (row["elapsed"] if version == row["locked"] else 5)
+            for version in row["versions"]
+        }})
     result = subprocess.run([binary, "plan"], input=json.dumps(snapshot).encode(), env={},
                             check=True, capture_output=True, timeout=20)
     planned = load(result.stdout)
@@ -119,6 +147,8 @@ def native(binary, row):
     require(planned["warnings"] == ([] if row["versions"] else [f"npm:{name}: missing releases"]))
     targets = []
     for group in planned["groups"]:
+        if "elapsed" in row:
+            require(group["name"] == ("old" if row["elapsed"] >= 86400 else "recent"))
         job, = group["jobs"]
         update, = job["updates"]
         require(job["manager"] == "npm" and update["dep"] == {

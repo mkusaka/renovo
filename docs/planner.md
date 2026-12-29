@@ -722,7 +722,7 @@ publication dates from repository configuration. An example context is:
 
 The `published` keys match the release map and the raw release label exactly.
 
-For supported exact pins, a package rule such as
+For a supported dependency, a package rule such as
 `{"matchManagers":["npm"],"matchCurrentAge":">= 30 days","groupName":"older pins"}`
 uses the timestamp for the **current** version under its registry package
 identity. Use `<`, `<=`, `>` or `>=` with a duration in seconds through
@@ -741,8 +741,13 @@ components. Renovate can equate floating tags, alternate prefixes and
 build variants. The native planner holds these ambiguous inputs instead
 of choosing one timestamp. Repeated references reuse the catalog check
 within the snapshot. Digest review remains unsupported for this selector.
-Ranges and other managers require additional resolution context and fail
-when targeted by this selector.
+For npm, exact versions use their declared label. A direct caret or tilde
+range with a stable three-component floor uses the version from a verified
+sibling `package-lock.json` v3. The planner checks the full graph once per
+manifest and retains only the direct range labels. Missing, stale and
+competing lockfiles fail this check. This only selects the timestamp for
+grouping and grants no lockfile edit authority. Other ranges and managers
+require additional resolution context and fail when targeted by this selector.
 Only group names and slugs can be changed by these rules. The pinned
 comparison checks 20 combinations including exact cutoffs, missing dates
 and a future timestamp.

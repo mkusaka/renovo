@@ -736,6 +736,14 @@ though both workers looked up `demo` at the same target version. This
 check covers only the Cargo evidence. The npm and Bundler fixtures do not
 supply complete publication receipts. No subset of the group is published.
 
+The npm worker reconciles a stale manifest requirement in a v3 lock whose
+target node is already present. The supervisor checks the entire returned
+graph against the edited manifest, exact npm origin and fixture SHA-512.
+It verifies the synthetic compressed bytes independently and rejects an
+old archive. No archive is passed to npm, fetched or installed. The stale
+starting graph still fails locked publication preflight. A separate control
+with the old exact leaf passes that preflight.
+
 After all three worker containers exit, a separate test-only container
 reads installed Rake and Bundler metadata from the same preloaded Ruby
 image. It has a 256 MiB memory limit, a 60-second timeout, no stdin and
