@@ -152,6 +152,65 @@ impl Projection {
     }
 }
 
+pub(super) enum CatalogBase {
+    Declared,
+    Published(Version),
+    Empty,
+    Unsatisfied,
+}
+
+/// With an npm lock snapshot, the releases are a catalog rather than
+/// just preselected edit targets. The lowest satisfying published version
+/// is the comparison point for bump, even when the declared floor is absent.
+pub(super) fn npm_bump_base(
+    dep: &Dependency,
+    files: Option<&BTreeMap<String, String>>,
+    versions: &[String],
+    floor: &Version,
+) -> CatalogBase {
+    use CatalogBase::{Declared, Empty, Published, Unsatisfied};
+    let Some(files) = files else { return Declared };
+    let Some(prefix) = dep.file.strip_suffix("package.json") else {
+        return Declared;
+    };
+    if !prefix.is_empty() && !prefix.ends_with('/') {
+        return Declared;
+    }
+    let line = match dep.current.as_bytes().first() {
+        Some(b'^') => Projection::Caret,
+        Some(b'~') => Projection::Tilde,
+        _ => return Declared,
+    };
+    if !floor.pre.is_empty()
+        || !floor.build.is_empty()
+        || !files.contains_key(&format!("{prefix}package-lock.json"))
+    {
+        return Declared;
+    }
+    if versions.is_empty() {
+        return Empty;
+    }
+    let lower = line.lower_bound(floor);
+    let mut minimum = None;
+    for release in versions {
+        let Ok(candidate) = Version::parse(release) else {
+            continue;
+        };
+        if candidate == *floor {
+            return Declared;
+        }
+        if candidate > *floor
+            && candidate.pre.is_empty()
+            && candidate.build.is_empty()
+            && line.lower_bound(&candidate) == lower
+            && minimum.as_ref().is_none_or(|other| candidate < *other)
+        {
+            minimum = Some(candidate);
+        }
+    }
+    minimum.map_or(Unsatisfied, Published)
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{planner::plan, providers};

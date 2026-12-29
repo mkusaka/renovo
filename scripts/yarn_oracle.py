@@ -61,6 +61,13 @@ for (const [idx, selected] of cases.entries()) {
   }
   const options = mergeChildConfig({...getConfig(),errors:[],warnings:[],semanticCommits:'disabled'},
     {groupName:'weekly'});
+  const displayNames = [];
+  for (const groupSingleUpdates of [false,true]) {
+    const view = await branchifyUpgrades({...options,groupSingleUpdates},structuredClone({npm:[{...extracted,packageFile}]}));
+    if (view.errors.length || view.warnings.length || view.branches.length !== 1)
+      throw Error('unexpected presentation branches');
+    displayNames.push(view.branches[0].groupName ?? null);
+  }
   const report = await branchifyUpgrades(options,{npm:[{...extracted,packageFile}]});
   if (report.errors.length || report.warnings.length || report.branches.length !== 1)
     throw Error('unexpected branches');
@@ -69,7 +76,7 @@ for (const [idx, selected] of cases.entries()) {
     dep:{manager:u.manager,datasource:u.datasource,name:u.depName,current:u.currentValue,file:u.packageFile},
     next:u.newValue
   }))};
-  results.push({group,manifest:fileContent,lockOnly,after:await getYarnLock(idx+'/yarn.lock')});
+  results.push({displayNames,group,manifest:fileContent,lockOnly,after:await getYarnLock(idx+'/yarn.lock')});
 }
 console.log(JSON.stringify({original,results}));
 """
@@ -152,6 +159,14 @@ def run_case(binary, pairs, selected, *, manager="yarn", render=fixture):
         plan = load(run(binary, "plan", data=snapshot))
         require(plan["dependencies"] == 2 and plan["warnings"] == [])
         group, = plan["groups"]
+        require("display_group_name" not in group)
+        labels = []
+        for single in (False, True):
+            snapshot["config"] = json.dumps({"groupName": "weekly", "groupSingleUpdates": single})
+            alternative = load(run(binary, "plan", data=snapshot))
+            candidate, = alternative["groups"]
+            labels.append(candidate.pop("display_group_name"))
+            require(alternative == plan)
         job, = group["jobs"]
         require(job["manager"] == ("bun" if manager == "bun" else "npm") and job["workspace"] == ".")
         group = {"name": group["name"], "updates": job["updates"]}
@@ -163,7 +178,7 @@ def run_case(binary, pairs, selected, *, manager="yarn", render=fixture):
         require(result["created"] is True and run("git", "rev-parse", commit + "^").decode().strip() == base)
         actual = {name: run("git", "show", commit + ":" + name).decode() for name in original}
         require(actual == proposed and run("git", "status", "--porcelain") == b"")
-        return group, actual
+        return dict(group, display_names=labels), actual
 
 
 def locked(selected):
@@ -182,14 +197,15 @@ def compare(ref, runs):
         require(row["lockOnly"] == {NAMES[i]: "update-failed" for i in selected})
         require(row["after"] == locked(selected))
         require(row["manifest"] == actual["package.json"])
-        # Upstream omits groupName on singleton branches. Keep this observable.
         require(row["group"].get("name") == ("weekly" if len(selected) > 1 else None))
         require(group["name"] == "weekly")
+        require(row["displayNames"] == [row["group"].get("name"), "weekly"])
+        require(group["display_names"] == row["displayNames"])
         require(sorted(updates(row["group"]["updates"])) == sorted(updates(group["updates"])))
         require(sorted(updates(group["updates"])) == sorted(
             ("npm", "npm", NAMES[i], "1.0.0", "package.json", "1.1.0") for i in selected))
     return dict(branches=3, manifest_matches=3, lock_readbacks=4, exact_lock_only_rejections=4,
-                receipt_lock_matches=3, singleton_name_differences=2)
+                receipt_lock_matches=3, display_name_matches=6)
 
 
 def main():

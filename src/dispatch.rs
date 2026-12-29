@@ -162,13 +162,14 @@ pub fn tracked_artifacts(
     input: &[u8],
     ledger: &crate::sandbox::inspection::Ledger,
 ) -> Result<Files, &'static str> {
-    tracked_after(input, ledger, |_, _| Ok(()))
+    tracked_after(input, ledger, &mut DispatchStats::default(), |_, _| Ok(()))
 }
 
 #[cfg(target_os = "linux")]
 pub(crate) fn tracked_after(
     input: &[u8],
     ledger: &crate::sandbox::inspection::Ledger,
+    stats: &mut DispatchStats,
     authorize: impl FnOnce(&Group, &Cancellation) -> Result<(), &'static str>,
 ) -> Result<Files, &'static str> {
     let (runtime, group, files) = parse_request(input)?;
@@ -180,7 +181,7 @@ pub(crate) fn tracked_after(
         &runtime,
         &group,
         &files,
-        &mut DispatchStats::default(),
+        stats,
         |signal| authorize(&group, signal),
         |w, signal| {
             crate::sandbox::inspection::generate_tracked_artifact(

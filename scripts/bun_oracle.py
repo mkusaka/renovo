@@ -52,6 +52,13 @@ for (const selected of cases) {
   }
   const options = mergeChildConfig({...getConfig(),errors:[],warnings:[],semanticCommits:'disabled'},
     {groupName:'weekly'});
+  const displayNames = [];
+  for (const groupSingleUpdates of [false,true]) {
+    const view = await branchifyUpgrades({...options,groupSingleUpdates},structuredClone({bun:[extracted]}));
+    if (view.errors.length || view.warnings.length || view.branches.length !== 1)
+      throw Error('unexpected presentation branches');
+    displayNames.push(view.branches[0].groupName ?? null);
+  }
   const report = await branchifyUpgrades(options,{bun:[extracted]});
   if (report.errors.length || report.warnings.length || report.branches.length !== 1)
     throw Error('unexpected branches');
@@ -60,7 +67,7 @@ for (const selected of cases) {
     dep:{manager:u.manager,datasource:u.datasource,name:u.depName,current:u.currentValue,file:u.packageFile},
     next:u.newValue
   }))};
-  results.push({group,manifest:fileContent,lockFiles:extracted.lockFiles,types});
+  results.push({displayNames,group,manifest:fileContent,lockFiles:extracted.lockFiles,types});
 }
 console.log(JSON.stringify({withoutLock:noLock.length,results}));
 """
@@ -131,11 +138,13 @@ def compare(ref, runs):
         require(row["manifest"] == actual["package.json"])
         require(row["group"].get("name") == ("weekly" if len(selected) > 1 else None))
         require(group["name"] == "weekly")
+        require(row["displayNames"] == [row["group"].get("name"), "weekly"])
+        require(group["display_names"] == row["displayNames"])
         for report in (row["group"], group):
             require(sorted(updates(report["updates"])) == sorted(
                 ("bun", "npm", NAMES[i], "1.0.0", "package.json", "1.1.0") for i in selected))
     return dict(branches=3, manifest_matches=3, receipt_lock_matches=3,
-                manager_identity_matches=4, singleton_name_differences=2)
+                manager_identity_matches=4, display_name_matches=6)
 
 
 def main():

@@ -17,7 +17,72 @@ def require(test):
         raise ValueError("replay mismatch")
 
 
-def check(binary, files, case):
+def trial(binary, request, expected, object_format):
+    """Use only the approved bytes in a disposable repository without remotes."""
+    with tempfile.TemporaryDirectory() as home:
+        root = Path(home) / "trial"
+        root.mkdir()
+        env = {"PATH": "/usr/bin:/bin", "HOME": home, "GIT_CONFIG_NOSYSTEM": "1",
+               "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_TERMINAL_PROMPT": "0"}
+
+        def run(*args, data=None, fail=False):
+            result = subprocess.run(args, env=env, cwd=root, timeout=30, capture_output=True,
+                                    input=json.dumps(data).encode() if data is not None else b"")
+            if fail:
+                require(result.returncode == 1 and not result.stdout)
+            else:
+                require(result.returncode == 0)
+            return result.stdout
+
+        def git(*args):
+            return run("git", *args).decode().strip()
+
+        git("init", "-q", "--template=", "--object-format=" + object_format, "-b", "main")
+        files = request["files"]
+        require(set(files) == set(expected) == {MANIFEST, LOCK})
+        for name, body in files.items():
+            (root / name).write_bytes(body.encode())
+        git("add", "--", MANIFEST, LOCK)
+        git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "commit", "-qm", "Public snapshot")
+        base = git("rev-parse", "HEAD")
+        original = git("show-ref")
+        index = (root / ".git/index").read_bytes()
+        transaction = dict(request, revision=base)
+        stale = dict(transaction, locked_only=dict(before=request["locked_only"]["before"],
+                                                   after=request["locked_only"]["before"]))
+        args = (binary, "branch-npm-update", request["group"]["name"], base)
+        run(*args, data=stale, fail=True)
+        require(git("show-ref") == original)
+        first = json.loads(run(*args, data=transaction))
+        retry = json.loads(run(*args, data=transaction))
+        tip = first["commit"]
+        tree = git("rev-parse", tip + "^{tree}")
+        ref = "refs/heads/" + first["branch"]
+        recovery = f"refs/renovo/recovery/{base}/{tree}"
+        require(first["created"] and not retry["created"] and retry["commit"] == tip)
+        require(git("rev-parse", ref) == tip and git("rev-parse", tip + "^") == base)
+        require(set(git("diff", "--name-only", base, tip).splitlines()) == set(files))
+        for name, body in expected.items():
+            require(run("git", "show", tip + ":" + name) == body.encode())
+        inspection = json.loads(run(binary, "stage-check", base, tree, tip))
+        require(inspection == dict(files=2, tree=tree, revision=base, commit=tip))
+        run(binary, "withdraw-local", base, tree, base, fail=True)
+        require(git("rev-parse", ref) == tip)
+        run(binary, "withdraw-local", base, tree, tip)
+        require(git("rev-parse", recovery) == tip)
+        run(binary, "stage-check", base, tree, tip, fail=True)
+        run(binary, "withdraw-local", base, tree, tip, fail=True)
+        run(binary, "restore-local", base, tree, tip)
+        run(binary, "restore-local", base, tree, tip, fail=True)
+        require(git("rev-parse", ref) == tip and recovery not in git("show-ref"))
+        require(json.loads(run(binary, "stage-check", base, tree, tip)) == inspection)
+        require(not git("remote") and git("rev-parse", "HEAD") == base)
+        require(index == (root / ".git/index").read_bytes())
+        require(all((root / name).read_bytes() == body.encode() for name, body in files.items()))
+
+
+def check(binary, files, case, branches=False):
     def run(command, data, *args, held=False):
         with tempfile.TemporaryDirectory() as work:
             proc = subprocess.run([binary, command, *args], input=json.dumps(data).encode(),
@@ -45,8 +110,12 @@ def check(binary, files, case):
     if report:
         require(report["records"] == len(nodes) - 1)
         require(report["nested"] == sum(path.count("node_modules/") > 1 for path in nodes))
-    releases = {"npm:" + name: [nodes["node_modules/" + name]["version"]] for name in declarations}
-    snapshot = dict(files={MANIFEST: files[MANIFEST]}, config="{}", releases=releases)
+    releases = {}
+    for name, requirement in declarations.items():
+        floor = requirement.removeprefix("^")
+        installed = nodes["node_modules/" + name]["version"]
+        releases["npm:" + name] = [installed] if floor == installed else [floor, installed]
+    snapshot = dict(files=files, config="{}", releases=releases)
     deps = run("extract", snapshot)
     require(len(deps) == len(declarations) and {d["name"]: d["current"] for d in deps} == declarations)
     require(all(d["manager"] == d["datasource"] == "npm" for d in deps))
@@ -72,15 +141,19 @@ def check(binary, files, case):
         manifest[section][name] = target
         expected_lock["packages"][""][section][name] = target
     require(json.loads(output[MANIFEST]) == manifest and json.loads(output[LOCK]) == expected_lock)
-    snapshot["files"] = {MANIFEST: output[MANIFEST]}
+    snapshot["files"] = output
     plan = run("plan", snapshot)
     require(not plan["warnings"] and not plan["groups"])
+    if branches:
+        for fmt in ("sha1", "sha256"):
+            trial(binary, req, output, fmt)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--binary", type=Path, required=True)
+    parser.add_argument("--branches", action="store_true", help="rehearse local SHA-1 and SHA-256 Git branches")
     args = parser.parse_args()
     try:
         binary = args.binary.resolve(strict=True)
@@ -90,8 +163,10 @@ def main():
         for name, case in cases.items():
             require(name.isascii() and name.replace("-", "").isalnum())
             require(set(case["files"]) == {MANIFEST, LOCK})
-            check(binary, read_files(args.root / name, case["files"]), case)
-            status = "audited" if case["graph"] else "held"
+            check(binary, read_files(args.root / name, case["files"]), case, args.branches)
+            status = "verified" if case["graph"] else "held"
+            if args.branches and case["graph"]:
+                status = "verified with SHA-1 and SHA-256 recovery"
             print(name, case["commit"], case["direct"], status)
     except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError):
         print("npm graph replay failed")

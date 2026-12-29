@@ -14,6 +14,7 @@ import platform
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 
 
@@ -58,6 +59,7 @@ def exercise():
     sys.path.insert(0, "/source/scripts")
     from activate import activate, approved_policy, current
     from package import assemble
+    import rollout_shadow
     from verify_preview import MACHINES, require
 
     require(Path("/usr/bin/podman").read_bytes() == SIMULATOR)
@@ -92,7 +94,12 @@ def exercise():
             "schema": 1, "workers": 2, "capacity_mib": 256, "managers": managers}}).encode()
         return approved_policy(io.BytesIO(data), digest(data))
 
-    with TemporaryDirectory() as directory, patch("activate.subprocess.run", side_effect=git), \
+    # Replace only the installer Git command. The staged binary must
+    # actually run every shadow comparison and timed repetition.
+    commands = SimpleNamespace(**vars(subprocess))
+    commands.run = git
+    with TemporaryDirectory() as directory, patch("activate.subprocess", commands), \
+            patch("rollout_shadow.audit", wraps=rollout_shadow.audit) as audit, \
             patch("verify_candidates.authenticate") as authenticate:
         root = Path(directory)
         install = root / "install"
@@ -102,23 +109,42 @@ def exercise():
         require(a[-1] != b[-1])
         previous = "empty"
         records = Path("/tmp/observations")
-        for label, (archives, pin, expected), limit in [
-            ("initial", a, 128), ("resource denial", b, 96), ("upgrade", b, 128),
-            ("rollback", a, 128), ("idempotence", a, 128),
-        ]:
+        corpus = Path("/source/fixtures/oracle")
+        # Generous rehearsal bounds cover local debug builds and shared
+        # runners. The one KiB bound deliberately rejects every native build.
+        limits = (corpus, 524288, 10000)
+        reviewed = rollout_shadow.inspect(*limits)
+        require(reviewed["cases"] == 9)
+        approved = (*limits, reviewed["sha256"])
+        wrong = (*limits, "0" * 64)
+        tight = (corpus, 1, 10000)
+        over_budget = (*tight, rollout_shadow.inspect(*tight)["sha256"])
+        scenarios = [
+            ("initial", a, 128, approved, 9),
+            ("resource denial", b, 96, approved, 0),
+            ("shadow pin denial", b, 128, wrong, 0),
+            ("shadow RSS denial", b, 128, over_budget, 1),
+            ("upgrade", b, 128, approved, 9),
+            ("rollback", a, 128, approved, 9),
+            ("idempotence", a, 128, approved, 9),
+        ]
+        for label, (archives, pin, expected), limit, shadow, audits in scenarios:
             records.write_bytes(b"")
+            audit.reset_mock()
             try:
-                result = activate(archives, revision, install, previous, pin, policy=policy(limit))
+                result = activate(archives, revision, install, previous, pin,
+                                  policy=policy(limit), shadow=shadow)
             except ValueError:
-                require(limit == 96 and current(install) == previous)
-                require(records.read_text().splitlines() == ["1"])
+                require(audits < 9 and current(install) == previous)
+                require(not list(install.glob("pending-*")))
             else:
-                require(limit == 128 and current(install) == expected)
+                require(audits == 9 and current(install) == expected)
                 require(result == {"previous": previous, "current": expected})
-                require(records.read_text().splitlines() == ["1", "2", "3"])
                 previous = expected
+            require(audit.call_count == audits)
+            require(records.read_text().splitlines() == (["1"] if limit == 96 else ["1", "2", "3"]))
             print("PASS simulated " + label)
-        require(authenticate.call_count == 10)
+        require(authenticate.call_count == 2 * len(scenarios))
 
 
 def main():
@@ -146,8 +172,15 @@ def main():
             command.extend(["--ro-bind", path.resolve(), role])
         for name in ("Cargo.lock", "README.md", "LICENSE", "scripts/activate.py",
                      "scripts/verify_candidates.py", "scripts/verify_preview.py",
-                     "scripts/package.py", "scripts/rehearse_activation.py"):
+                     "scripts/package.py", "scripts/rehearse_activation.py",
+                     "scripts/rollout_shadow.py", "scripts/shadow.py", "scripts/compare.py",
+                     "scripts/benchmark.py", "scripts/upstream.py"):
             command.extend(["--ro-bind", ROOT / name, "/source/" + name])
+        for case in ("ecosystems", "groups", "identity", "monorepos", "presets",
+                     "slug-manager", "slug", "sources", "templates"):
+            for role in ("snapshot", "reference"):
+                name = f"fixtures/oracle/{case}.{role}.json"
+                command.extend(["--ro-bind", ROOT / name, "/source/" + name])
         command.extend(["--chdir", "/source", "/usr/bin/python3", "-I", "-B", "-c",
                         "import runpy; runpy.run_path('scripts/rehearse_activation.py')['exercise']()"])
         result = subprocess.run(command, stdin=subprocess.DEVNULL, env={}, timeout=300, check=True,

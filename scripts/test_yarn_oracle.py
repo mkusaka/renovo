@@ -11,13 +11,19 @@ class YarnComparison(unittest.TestCase):
         self.reference = load(CAPTURE.read_bytes())
         pairs = receipts()
         self.runs = [
-            (dict(deepcopy(row["group"]), name="weekly"), fixture(pairs, selected))
+            (dict(deepcopy(row["group"]), name="weekly", display_names=row["displayNames"][:]), fixture(pairs, selected))
             for selected, row in zip(CASES, self.reference["results"], strict=True)
         ]
 
+    def test_singleton_label_drift_fails(self):
+        wrong = deepcopy(self.runs)
+        wrong[0][0]["display_names"][0] = "weekly"
+        with self.assertRaises(ValueError):
+            compare(self.reference, wrong)
+
     def test_singletons_and_lock_only_rejections_are_visible(self):
         result = compare(self.reference, self.runs)
-        self.assertEqual(result["singleton_name_differences"], 2)
+        self.assertEqual(result["display_name_matches"], 6)
         self.assertEqual(result["exact_lock_only_rejections"], 4)
         self.assertEqual(result["manifest_matches"], 3)
 

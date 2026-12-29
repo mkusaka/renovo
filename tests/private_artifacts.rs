@@ -4,6 +4,7 @@
 //! Only synthetic, deliberately unauthorized requests. No network or Podman.
 #[path = "support/clean_exec.rs"]
 mod clean_exec;
+
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -169,5 +170,35 @@ with writer, control, open("/dev/null", "rb") as ambient:
     assert!(
         command.output().unwrap().status.success(),
         "supervisor accepted an ambient descriptor"
+    );
+}
+
+#[test]
+fn rejected_private_metrics_have_no_sensitive_fields_or_partial_success() {
+    let mut command = clean_exec::command();
+    command
+        .env_clear()
+        .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|file| ("LLVM_PROFILE_FILE", file)))
+        .args(["private-artifacts", "--stats"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command.spawn().unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"{\"repository\":\"private-marker\"}\n{}")
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stderr == b"renovo: private artifact batch failed\n");
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(
+        report
+            == json!({"schema":1, "success":false, "artifacts":null,
+        "stats":{"queued_jobs":0,"queued_mib":0,"pending_jobs":0,"pending_mib":0,
+            "peak_reserved_mib":0,"peak_outstanding_jobs":0,"budget_stalls":0,
+            "accepted_jobs":0,"reserved_at_exit_mib":0}})
     );
 }

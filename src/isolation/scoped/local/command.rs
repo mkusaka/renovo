@@ -1,6 +1,6 @@
-//! Local supervisor command. Only a volume summary may leave on stdout.
+//! Local supervisor command. Only aggregate counters may leave on stdout.
 use super::{BAD, Denied, PrivateFiles, Source, length, pin, private_state};
-use crate::sandbox::inspection::Ledger;
+use crate::{dispatch::DispatchStats, sandbox::inspection::Ledger};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -30,6 +30,33 @@ pub struct Summary {
     schema: u8,
     files: usize,
     bytes: usize,
+}
+
+/// An operator-only view of one invocation. Nested errors are never serialized.
+#[derive(Serialize)]
+pub struct PrivateReport {
+    schema: u8,
+    success: bool,
+    stats: DispatchStats,
+    artifacts: Option<Summary>,
+}
+
+impl PrivateReport {
+    #[must_use]
+    pub fn success(&self) -> bool {
+        self.success
+    }
+
+    fn collect(run: impl FnOnce(&mut DispatchStats) -> Result<Summary, Denied>) -> Self {
+        let mut stats = DispatchStats::default();
+        let artifacts = run(&mut stats).ok();
+        Self {
+            schema: 1,
+            success: artifacts.is_some(),
+            stats,
+            artifacts,
+        }
+    }
 }
 
 fn directories(control: &Control<'_>, owner: u32) -> Result<(), Denied> {
@@ -106,16 +133,33 @@ impl Output {
 /// batch from one private input stream. Return counts only. Never print
 /// source data, registry metadata, paths or nested errors.
 pub fn private_artifacts(input: impl BufRead) -> Result<Summary, Denied> {
+    guarded(input, &mut DispatchStats::default())
+}
+
+/// Execute once and return only volume and scheduler counters. On failure
+/// callers must still treat the batch as rejected, regardless of counts.
+pub fn private_artifacts_report(input: impl BufRead) -> PrivateReport {
+    PrivateReport::collect(|stats| guarded(input, stats))
+}
+
+fn guarded(input: impl BufRead, stats: &mut DispatchStats) -> Result<Summary, Denied> {
     crate::isolation::paired::require_private_descriptors()?;
     run(
         input,
+        stats,
         #[cfg(test)]
         None,
     )
 }
 
-pub(crate) fn run(
+#[cfg(test)]
+pub(crate) fn run_with_test_ca(input: impl BufRead, ca: PathBuf) -> PrivateReport {
+    PrivateReport::collect(|stats| run(input, stats, Some(ca)))
+}
+
+fn run(
     mut input: impl BufRead,
+    stats: &mut DispatchStats,
     #[cfg(test)] ca: Option<PathBuf>,
 ) -> Result<Summary, Denied> {
     const HEADER: u64 = 64 * 1024;
@@ -162,12 +206,13 @@ pub(crate) fn run(
         source
     };
     let files = source
-        .tracked_artifacts(
+        .tracked_artifacts_measured(
             control.repository,
             control.revision,
             &body,
             &mut store,
             &ledger,
+            stats,
         )
         .map_err(|_| BAD)?;
     output.store(&files)
@@ -177,6 +222,28 @@ pub(crate) fn run(
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn a_failed_batch_keeps_only_reservation_counts() {
+        let report = PrivateReport::collect(|stats| {
+            stats.queued_jobs = 2;
+            stats.queued_mib = 256;
+            stats.accepted_jobs = 1;
+            stats.peak_outstanding_jobs = 1;
+            stats.peak_reserved_mib = 128;
+            Err(Denied::Transport)
+        });
+        assert!(!report.success());
+        assert!(
+            serde_json::to_value(report).unwrap()
+                == serde_json::json!({
+                    "schema":1,"success":false,"artifacts":null,
+                    "stats":{"queued_jobs":2,"queued_mib":256,"pending_jobs":0,"pending_mib":0,
+                        "peak_reserved_mib":128,"peak_outstanding_jobs":1,"budget_stalls":0,
+                        "accepted_jobs":1,"reserved_at_exit_mib":0}
+                })
+        );
+    }
 
     #[test]
     fn private_output_does_not_disclose_or_overwrite_artifacts() {

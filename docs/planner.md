@@ -600,6 +600,40 @@ Renovo retains these partitions while using its own display labels and
 content-addressed local Git refs. It does not emulate arbitrary slug
 sanitization, branch prefixes or user-defined Git ref templates.
 
+### Optional singleton display labels
+
+Set the root boolean `groupSingleUpdates` to include a nullable
+`display_group_name` in each CLI plan group. Omit the option to keep the
+existing output unchanged. The `name` field always identifies the proposal
+for patch selection, job grouping and approvals. Never use a display label
+to select a proposal.
+
+- With `false`, a single dependency and target has a null display label,
+  even when the same update occurs in several files. Multiple dependency
+  names or target values make the group label visible.
+- With `true`, a named group keeps its rendered title even for one update.
+  Neither the slug nor the version suffix is part of the display label.
+  Ungrouped updates still have a null display label.
+
+When projected rules combine different rendered titles, the first
+dependency by name supplies the display title. Renovo breaks equal-name
+ties by title. For example, `manager-updatetype` remains the proposal ID
+for the mixed npm and Composer projection, while its displayed title is
+`npm minor`. Two proposals can show identical titles and still require
+different selection keys.
+
+Library callers can use `planner::plan_report_with_files`. Its optional
+`display_names` map contains only visible labels keyed by stable proposal
+name. The existing `plan_with_files` API returns the same groups and
+warnings without the presentation map.
+
+The pinned Yarn Classic and Bun comparisons check both modes on two
+exact-pin singleton branches and one paired branch per manager. These
+checks cover display names only. Shared-variable overrides, commit-message
+templates and rule-level `groupSingleUpdates` are outside this scope.
+For ranges, Renovo compares the proposed manifest values, which can
+differ from Renovate's resolved target versions.
+
 ## Package selector presets and templates
 
 Package rules can inherit offline presets with their own `extends`. The same
@@ -1237,8 +1271,8 @@ No rendered label is used as a Git ref or an authorization identifier.
 
 Run `python3 -B scripts/preset_overrides_oracle.py CHECKOUT --binary target/debug/renovo`
 against the pinned checkout. All 12 overrides of the nine-dependency
-snapshot matched the upstream branch partitions, declarations and target
-versions, including the two [captured collisions](../tests/fixtures/preset_collisions.json).
+snapshot matched the upstream branch partitions, declarations, target
+versions and default display labels, including the two [captured collisions](../tests/fixtures/preset_collisions.json).
 
 ## Read-only GitHub Actions digest policy
 

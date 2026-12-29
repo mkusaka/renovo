@@ -16,6 +16,10 @@
           "demo@1.1.0": "1.1.0"
         }
       },
+      "displayNames": [
+        null,
+        "weekly"
+      ],
       "group": {
         "updates": [
           {
@@ -43,6 +47,10 @@
           "demo@1.0.0": "1.0.0"
         }
       },
+      "displayNames": [
+        null,
+        "weekly"
+      ],
       "group": {
         "updates": [
           {
@@ -70,6 +78,10 @@
           "demo@1.1.0": "1.1.0"
         }
       },
+      "displayNames": [
+        "weekly",
+        "weekly"
+      ],
       "group": {
         "name": "weekly",
         "updates": [

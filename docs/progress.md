@@ -469,7 +469,6 @@ presets.
 - Local Nextest passed 588 tests at 2185bfe with 23 environment-specific
   tests skipped. The Linux activation rehearsal uses simulated provenance
   and container responses. It verifies switching and restoration logic only.
-
 ### Private channel fixture isolation
 
 Both the [main job](https://github.com/mkusaka/renovo/actions/runs/52543804257/job/162568144781)
@@ -481,3 +480,33 @@ before replacing itself with the CLI. The production preflight and the
 negative tests with deliberately inherited descriptors are unchanged.
 All eight channel tests passed ten consecutive times with an extra
 descriptor on the test harness. No deadline or assertion was relaxed.
+
+### Shadow and label controls
+
+- Staging can require a digest covering the private shadow inputs and
+  budgets, followed by replay against the exact staged executable.
+  Seven activation rehearsal stages passed. Two rejected switches
+  preserved the active build. The run used 185 real plan invocations
+  with simulated Git, provenance and worker observations.
+- The opt-in singleton presentation comparison now checks six labels
+  each for Yarn and Bun, plus all twelve projected group variants.
+  The executable identity and the display label remain separate.
+- Offline branch creation, stale approval denial, retries, withdrawal
+  and restoration passed on the two npm projects in both Git object
+  formats. No remote refs changed in these rehearsals.
+
+### Locked catalog comparison
+
+The opt-in bump strategy now distinguishes a sibling npm lock snapshot
+from a manifest with preselected target releases. The lock filename is
+a context signal only. It does not authenticate an artifact. For stable
+caret and tilde requirements the minimum satisfying published version
+is the comparison base. No satisfying release skips the declaration.
+An empty catalog holds affected groups with a warning. Exact pins are
+outside this projection. Eighteen pinned lookup cases matched on eight
+edits and two empty-catalog warnings. Both catalog shapes matched the
+four public npm samples in both modes, including output bytes.
+
+The first all-target build of the projected group change found a test
+fixture missing the new resolver flag. Initializing it to the ordinary
+non-projected state preserves the reference digest check.

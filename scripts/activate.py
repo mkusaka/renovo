@@ -144,7 +144,7 @@ def validate_deployment(target, policy):
     require(report == {"schema": 1, "offline": True, "profiles_checked": count})
 
 
-def switch(root, expected, binary, *, policy=None):
+def switch(root, expected, binary, *, policy=None, shadow=None):
     """Call with authenticated bytes and a trusted parent. Only an opt-in checks runtime."""
     require(0 < len(binary) <= 64 << 20)
     key = hashlib.sha256(binary).hexdigest()
@@ -174,6 +174,12 @@ def switch(root, expected, binary, *, policy=None):
             validate_deployment(target, policy)
             installed(target)
             require(current(directory) == previous)
+        if shadow is not None:
+            from rollout_shadow import validate
+            service_uid()
+            validate(target, shadow)
+            installed(target)
+            require(current(directory) == previous)
         if key != previous:
             pending = directory / ("pending-" + secrets.token_hex(16))
             pending.symlink_to(key)
@@ -187,7 +193,7 @@ def switch(root, expected, binary, *, policy=None):
         os.close(fd)
 
 
-def activate(archives, revision, directory, expected, approved, *, policy=None):
+def activate(archives, revision, directory, expected, approved, *, policy=None, shadow=None):
     require(platform.system() == "Linux")
     arch = platform.machine()
     def git(*args):
@@ -205,7 +211,7 @@ def activate(archives, revision, directory, expected, approved, *, policy=None):
         require(entry and entry.name == "renovo" and entry.isreg() and 0 < entry.size <= 64 << 20)
         binary = archive.extractfile(entry).read()
         require(len(binary) == entry.size)
-    return switch(directory, expected, binary, policy=policy)
+    return switch(directory, expected, binary, policy=policy, shadow=shadow)
 
 
 if __name__ == "__main__":
@@ -217,12 +223,21 @@ if __name__ == "__main__":
     parser.add_argument("--approved-archive", required=True)
     parser.add_argument("--approved-sandbox-policy", metavar="SHA256",
                         help="run the authenticated candidate's sandbox check using pinned stdin")
+    parser.add_argument("--shadow-directory", type=Path)
+    parser.add_argument("--max-rss-kib", type=int)
+    parser.add_argument("--max-median-ms", type=int)
+    parser.add_argument("--approved-shadow", metavar="SHA256")
     args = parser.parse_args()
     try:
+        shadow = (args.shadow_directory, args.max_rss_kib, args.max_median_ms, args.approved_shadow)
+        if all(value is None for value in shadow):
+            shadow = None
+        else:
+            require(all(value is not None for value in shadow))
         policy = None
         if args.approved_sandbox_policy is not None:
             policy = approved_policy(sys.stdin.buffer, args.approved_sandbox_policy)
         print(json.dumps(activate(args.archives, args.revision, args.directory,
-                                  args.expected_binary, args.approved_archive, policy=policy)))
-    except (OSError, EOFError, ValueError, KeyError, RecursionError, tarfile.TarError, subprocess.SubprocessError):
+                                  args.expected_binary, args.approved_archive, policy=policy, shadow=shadow)))
+    except (OSError, EOFError, ValueError, KeyError, TypeError, OverflowError, RecursionError, tarfile.TarError, subprocess.SubprocessError):
         parser.exit(1, "Activation unconfirmed. Inspect current before retrying.\n")

@@ -287,9 +287,18 @@ the earlier target. This run checks the installer and CLI interface.
 Physical worker isolation and kernel enforcement require the real OCI
 tests.
 
-To replay those five cases without real signing identities or deployments,
+The combined rehearsal adds two shadow rejection cases. A deliberately
+incorrect corpus digest must stop the candidate before any planning.
+An independently pinned 1 KiB RSS budget must reject the first actual
+plan comparison. Both cases check that the previous executable and
+`current` target are intact and that no pending link remains. The four
+successful stages replay all nine read-only oracle pairs using the staged
+native executable. Their 512 MiB and 10 second planner thresholds are
+generous test bounds for debug builds.
+
+To replay all seven cases without real signing identities or deployments,
 provide two distinct, locally reviewed Linux binaries of the native
-architecture that support `sandbox-check --policy`. An unstripped build
+architecture that support `plan` and `sandbox-check --policy`. An unstripped build
 and a locally stripped copy exercise the same revision at distinct digests.
 
 ```sh
@@ -307,3 +316,30 @@ state. It does not call Git, GitHub or a real Podman. The network namespace
 is shared and no network traffic is requested. Use trusted builds only.
 The test checks the number and order of simulated profile probes and the
 active digest after each phase, without emitting file paths or digests.
+
+### Bind activation to reviewed shadow plans
+
+Use a private read-only directory holding complete snapshot and reference
+pairs. Review the inputs and choose the limits independently of the candidate.
+On the trusted operator machine compute the commitment with
+`python3 -B scripts/rollout_shadow.py "$CORPUS" --max-rss-kib 65536 --max-median-ms 2000`.
+The limits here are examples. Retain the approved digest outside the
+deployment job. Do not take the digest from the candidate or the worker.
+
+To enforce the comparison, pass all four options to `scripts/activate.py`
+along with the reviewed archive, revision, directory and existing binary
+fingerprint. The options are `--shadow-directory "$CORPUS" --max-rss-kib 65536 --max-median-ms 2000 --approved-shadow "$DIGEST"`.
+These can be combined with the separate sandbox policy check. This mode
+executes the authenticated candidate as the non-root service user before
+changing the active pointer. Use a credential-free service and a trusted
+private working directory. At most 1,024 ordered pairs are accepted, each
+file at most 16 MiB. Both budgets and every pair of input bytes are bound.
+The command verifies each pair again before replay. A mismatch, diagnostic,
+non-repeatable output or budget overrun stops the switch. Keep this directory
+stable during the operation. Reserve the deployment lock for the duration
+of the check, including three timed repetitions per plan.
+
+The nine checked-in oracle pairs exercise this path with synthetic plans.
+They cannot supply production evidence. The operator still needs actual
+representative captures and separate measurements for registry access,
+worker isolation and publication.

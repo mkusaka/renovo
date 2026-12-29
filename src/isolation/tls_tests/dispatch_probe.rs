@@ -110,7 +110,19 @@ fn exercise(npm: &str, bundler: &str, rake: &str, available: bool) {
         .unwrap();
         source.test_ca = Some(ca);
         let mut store = PrivateFiles::open(&tokens).unwrap();
-        let result = source.tracked_artifacts("owner/repo", &rev, &input, &mut store, &ledger);
+        let mut stats = crate::dispatch::DispatchStats {
+            queued_jobs: 42,
+            ..Default::default()
+        };
+        let result = source.tracked_artifacts_measured(
+            "owner/repo",
+            &rev,
+            &input,
+            &mut store,
+            &ledger,
+            &mut stats,
+        );
+        assert_eq!(stats, crate::dispatch::DispatchStats::default());
         assert_eq!(fs::read_dir(&state).unwrap().count(), 1);
         assert!(matches!(result, Err("target version unavailable")));
         assert!(ledger.entries().unwrap().is_empty());
@@ -125,7 +137,8 @@ fn exercise(npm: &str, bundler: &str, rake: &str, available: bool) {
     .unwrap();
     request.push(b'\n');
     request.extend(input);
-    let summary = run_with_test_ca(&request[..], Some(ca)).unwrap();
+    let summary = run_with_test_ca(&request[..], ca);
+    assert!(summary.success());
     let ledger = Ledger::open(&launches).unwrap();
     let records = ledger.entries().unwrap();
     assert_eq!(fs::read_dir(&state).unwrap().count(), 1);
@@ -133,7 +146,9 @@ fn exercise(npm: &str, bundler: &str, rake: &str, available: bool) {
         serde_json::from_reader(File::open(output.join("artifacts.json")).unwrap()).unwrap();
     assert!(
         serde_json::to_value(summary).unwrap()
-            == json!({"schema":1,"files":2,"bytes":artifacts.values().map(String::len).sum::<usize>()})
+            == json!({"schema":1,"success":true,"artifacts":{"schema":1,"files":2,"bytes":artifacts.values().map(String::len).sum::<usize>()},
+            "stats":{"queued_jobs":2,"queued_mib":1024,"pending_jobs":0,"pending_mib":0,
+                "peak_reserved_mib":1024,"peak_outstanding_jobs":2,"budget_stalls":0,"accepted_jobs":2,"reserved_at_exit_mib":0}})
     );
     assert_eq!(records.len(), 2);
     for image in [npm, bundler] {

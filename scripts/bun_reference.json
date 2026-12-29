@@ -2,6 +2,10 @@
   "evidence_sha256": "85972f1a8fc3a65158eb83cc36ad5f56f997c64be66a25478f9ee74f5c2a7bc9",
   "results": [
     {
+      "displayNames": [
+        null,
+        "weekly"
+      ],
       "group": {
         "updates": [
           {
@@ -26,6 +30,10 @@
       }
     },
     {
+      "displayNames": [
+        null,
+        "weekly"
+      ],
       "group": {
         "updates": [
           {
@@ -50,6 +58,10 @@
       }
     },
     {
+      "displayNames": [
+        "weekly",
+        "weekly"
+      ],
       "group": {
         "name": "weekly",
         "updates": [

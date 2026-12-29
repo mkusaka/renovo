@@ -663,3 +663,29 @@ redaction, input framing, directory separation and replay. The provisioned
 `pinned_registry_then_offline_workers` test above exercises this command's
 handler with a test-only loopback trust anchor, both worker images and
 the private output file.
+
+### Aggregate private dispatch metrics
+
+Use `renovo private-artifacts --stats` with the identical private stdin
+stream to instrument a real batch. This option runs the batch once.
+It uses the normal approval, private output directory and replay claim.
+Do not retry the command just to obtain statistics.
+
+Stdout is a schema 1 object with `success`, `stats` and `artifacts`.
+The [nine dispatch counters](sandbox.md#measuring-dispatch-reservations)
+cover queued and pending jobs and MiB, peak outstanding jobs and reserved
+MiB, stalls, accepted jobs and reservations at exit. They stay zero
+through preflight and private metadata authorization. A later failure
+retains aggregate counters after joining workers. The artifact field
+contains the original `schema`, `files`, `bytes` summary on success and
+is null on failure. A failed batch still exits nonzero with a fixed
+diagnostic. Even a full accepted count cannot authorize a partial or
+failed private output.
+
+For an operator dashboard, track failures separately from admission
+stalls. A nonzero `reserved_at_exit_mib` warrants investigation. These
+counters measure scheduled reservations. Use separate host telemetry for
+actual memory pressure, OOM events and simultaneous peak usage. Keep
+these aggregate reports on a private monitoring channel. They omit
+manager and package names, job identities, paths, refs and image IDs,
+but workload sizes and counts can still be sensitive.

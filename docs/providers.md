@@ -659,7 +659,8 @@ for the provider comparison after applying the snapshot policy.
 Run `python3 -B scripts/bun_oracle.py --binary target/debug/renovo` for three
 disposable branch comparisons. Add `--root PINNED_SOURCE` to check the
 captured reference against the pinned Renovate checkout. All four updates
-agree on manager, datasource and membership. Renovate omits the group name
-on both singleton branches. Renovo retains the configured group name.
+agree on manager, datasource and membership. The [display label](planner.md#optional-singleton-display-labels)
+matches Renovate in six cases per manager with `groupSingleUpdates` set
+to false or true. The stable proposal name remains unchanged.
 Renovate delegates lock generation to Bun. The [transaction](lockfile.md#bun-text-lock-leaf-transactions)
 checks lock bytes against synthetic archive receipts independently.

@@ -246,10 +246,32 @@ impl Source {
         store: &mut impl SecretStore,
         ledger: &crate::sandbox::inspection::Ledger,
     ) -> Result<std::collections::BTreeMap<String, String>, &'static str> {
+        self.tracked_artifacts_measured(
+            repository,
+            revision,
+            input,
+            store,
+            ledger,
+            &mut crate::dispatch::DispatchStats::default(),
+        )
+    }
+
+    /// Record aggregate scheduling counters only after metadata admission.
+    /// A failed worker may leave counters but never a partial artifact map.
+    pub fn tracked_artifacts_measured(
+        self,
+        repository: &str,
+        revision: &str,
+        input: &[u8],
+        store: &mut impl SecretStore,
+        ledger: &crate::sandbox::inspection::Ledger,
+        stats: &mut crate::dispatch::DispatchStats,
+    ) -> Result<std::collections::BTreeMap<String, String>, &'static str> {
+        *stats = crate::dispatch::DispatchStats::default();
         if input.len() > 16 * 1024 * 1024 {
             return Err("invalid artifact batch");
         }
-        crate::dispatch::tracked_after(input, ledger, |group, signal| {
+        crate::dispatch::tracked_after(input, ledger, stats, |group, signal| {
             let reports = self
                 .collect_bound(repository, revision, group, store, signal, Some(input))
                 .map_err(|_| "metadata admission failed")?;

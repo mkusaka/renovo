@@ -55,6 +55,7 @@ def compare(root, binary):
     source = PROBE.replace("const resolved = (await resolveConfigPresets({extends:['group:recommended']})).config;",
                            "for (const opts of " + json.dumps(options) + ") {" +
                            "const resolved = (await resolveConfigPresets({extends:['group:recommended'], ...opts})).config;")
+    source = source.replace("branch:b.branchName,", "branch:b.branchName,display:b.groupName??null,")
     source = source.replace("console.log(JSON.stringify({rules:resolved.packageRules,selectors,branches}));",
                             "console.log(JSON.stringify({selectors,branches})); }")
     proc = subprocess.run(
@@ -71,18 +72,25 @@ def compare(root, binary):
                            for b in branches}
                 require(selectors == case["selectors"] and members == case["branches"])
         request = load(snapshot)
-        request["config"] = json.dumps({"extends": ["renovo:recommendedGroups"], **config})
+        request["config"] = json.dumps({"extends": ["renovo:recommendedGroups"],
+                                        "groupSingleUpdates": False, **config})
         result = subprocess.run([binary, "plan"], env={}, check=True, timeout=30,
                                 input=json.dumps(request).encode(), capture_output=True)
         planned = load(result.stdout)
         require(not result.stderr and not planned["warnings"] and planned["dependencies"] == 9)
         local = []
+        expected_labels = {tuple(sorted(u["dep"]["name"] for u in b["updates"])): b["display"]
+                           for b in branches}
+        require(len(expected_labels) == len(branches))
         for group in planned["groups"]:
             updates = []
             for job in group["jobs"]:
                 require(all(u["dep"]["manager"] == job["manager"] for u in job["updates"]))
                 updates.extend(job["updates"])
+            key = tuple(sorted(u["dep"]["name"] for u in updates))
+            require(group["display_group_name"] == expected_labels.pop(key))
             local.append(updates)
+        require(not expected_labels)
         require(partition(local) == partition(b["updates"] for b in branches))
     return dict(variants=len(options), updates=9 * len(options), different=0)
 

@@ -118,6 +118,11 @@ fn run() -> Result<(), String> {
     #[cfg(target_os = "linux")]
     if command == Some("private-artifacts") {
         let error = "private artifact batch failed";
+        if args.len() == 2 && args[1] == "--stats" {
+            let report = isolation::scoped::local::private_artifacts_report(io::stdin().lock());
+            output(&report)?;
+            return report.success().then_some(()).ok_or_else(|| error.into());
+        }
         if args.len() != 1 {
             return Err(error.into());
         }
@@ -496,7 +501,7 @@ fn run() -> Result<(), String> {
         )
     {
         return Err(
-            "usage: renovo (plan | plan-public | extract | provider | check-provider EXECUTABLE | artifacts | artifact-stats | artifact-memory | private-artifacts | tracked-artifacts DIRECTORY | sandbox-status DIRECTORY | stage-check BASE TREE COMMIT | withdraw-local BASE TREE COMMIT | restore-local BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | review-digest | review-docker-digest | verify-yarn-graph | verify-npm-graph | verify-npm-update GROUP BASE_SHA | branch-npm-update GROUP BASE_SHA | verify-gradle GROUP BASE_SHA | branch-gradle GROUP BASE_SHA | inspect-pip-hashes | verify-pip-hashes GROUP BASE_SHA | branch-pip-hashes GROUP BASE_SHA | verify-cargo-graph | branch-cargo-update GROUP BASE_SHA | verify-cargo-update GROUP BASE_SHA | verify-bun-graph | inspect-config | inspect-recommended-groups | inspect-maintenance UNIX_SECONDS | inspect-maintenance-targets UNIX_SECONDS | migrate [--renovate-age-buffer] [--npm-auto] | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | sandbox-check --policy | github-scm | github-lifecycle | github-lifecycle-live | lookup | lookup-paired | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | releases-for DATASOURCE PACKAGE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-homebrew-platforms GROUP BASE_SHA | branch-homebrew-platforms GROUP BASE_SHA | verify-bun GROUP BASE_SHA | branch-bun GROUP BASE_SHA | verify-yarn GROUP BASE_SHA | branch-yarn GROUP BASE_SHA | verify-pnpm GROUP BASE_SHA | branch-pnpm GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | plan-public | extract | provider | check-provider EXECUTABLE | artifacts | artifact-stats | artifact-memory | private-artifacts [--stats] | tracked-artifacts DIRECTORY | sandbox-status DIRECTORY | stage-check BASE TREE COMMIT | withdraw-local BASE TREE COMMIT | restore-local BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | review-digest | review-docker-digest | verify-yarn-graph | verify-npm-graph | verify-npm-update GROUP BASE_SHA | branch-npm-update GROUP BASE_SHA | verify-gradle GROUP BASE_SHA | branch-gradle GROUP BASE_SHA | inspect-pip-hashes | verify-pip-hashes GROUP BASE_SHA | branch-pip-hashes GROUP BASE_SHA | verify-cargo-graph | branch-cargo-update GROUP BASE_SHA | verify-cargo-update GROUP BASE_SHA | verify-bun-graph | inspect-config | inspect-recommended-groups | inspect-maintenance UNIX_SECONDS | inspect-maintenance-targets UNIX_SECONDS | migrate [--renovate-age-buffer] [--npm-auto] | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | sandbox-check --policy | github-scm | github-lifecycle | github-lifecycle-live | lookup | lookup-paired | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | releases-for DATASOURCE PACKAGE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-homebrew-platforms GROUP BASE_SHA | branch-homebrew-platforms GROUP BASE_SHA | verify-bun GROUP BASE_SHA | branch-bun GROUP BASE_SHA | verify-yarn GROUP BASE_SHA | branch-yarn GROUP BASE_SHA | verify-pnpm GROUP BASE_SHA | branch-pnpm GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }
@@ -734,7 +739,11 @@ fn run() -> Result<(), String> {
         let collect = isolation::public::collect;
         input.releases = collect(&repository, permits, &deps)?;
     }
-    let (groups, mut warnings) = planner::plan_with_files(
+    let planner::PlanReport {
+        groups,
+        mut warnings,
+        display_names,
+    } = planner::plan_report_with_files(
         &[&input.config],
         &input.presets,
         &deps,
@@ -831,6 +840,9 @@ fn run() -> Result<(), String> {
         let jobs = isolation::job_views(group)?;
         let checked_files = renovo::publish::check_plan(group, &input.files, &custom)?;
         plans.push(Plan {
+            display_group_name: display_names
+                .as_ref()
+                .map(|names| names.get(&group.name).map(String::as_str)),
             checked_files,
             jobs,
             name: &group.name,
@@ -848,6 +860,8 @@ fn run() -> Result<(), String> {
 
 #[derive(serde::Serialize)]
 struct Plan<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    display_group_name: Option<Option<&'a str>>,
     checked_files: Vec<&'a str>,
     jobs: Vec<isolation::JobView<'a>>,
     name: &'a str,

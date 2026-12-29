@@ -19,8 +19,8 @@ use zeroize::Zeroizing;
 mod command;
 mod supervisor;
 #[cfg(test)]
-pub(crate) use command::run as run_with_test_ca;
-pub use command::{Summary, private_artifacts};
+pub(crate) use command::run_with_test_ca;
+pub use command::{PrivateReport, Summary, private_artifacts, private_artifacts_report};
 pub use supervisor::{JobMetadata, PackageMetadata, PrivateFiles, SecretStore};
 
 fn pin(hex: &str) -> Result<[u8; 32], Denied> {

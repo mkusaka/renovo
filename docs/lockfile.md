@@ -735,7 +735,7 @@ under `ROOT/<repository>/`. Run
 `python3 scripts/public_npm_graph.py ROOT --binary target/debug/renovo`.
 This command checks both source hashes before reading each pair and runs only
 Renovo. It extracts all 42 direct declarations from four pre-migration
-manifests. With each installed direct version as its only candidate,
+manifests. Using the declared minimum and installed direct version as the catalog,
 explicit `auto` produces zero groups and `bump` produces 22. This is a
 manifest planning check, separate from lock verification.
 
@@ -782,3 +782,53 @@ lock. Renovo reproduced both files byte for byte without changing any
 of the 1,043 installed records, including 107 nested records. The replay
 also requires an empty second plan. This tests existing installed versions,
 without demonstrating any newly resolved package or archive approval.
+
+For an optional local Git rehearsal, run
+`python3 scripts/public_npm_graph.py ROOT --binary target/debug/renovo --branches`.
+Each accepted input pair is committed into two disposable repositories
+using SHA-1 and SHA-256 object IDs. The rehearsal replaces the source
+revision with the new local base ID and keeps the reviewed content hashes.
+It checks stale-output denial, exact committed bytes, idempotent retries,
+stage identity, rejection of an incorrect tip, withdrawal to a recovery
+ref and restoration to the same commit. The original index, worktree and
+HEAD remain unchanged. There are no remotes or pushes. This verifies a
+local transaction over the two supplied files. It does not exercise the
+complete upstream checkout or any hosted branch protections.
+
+#### Pinned Renovate npm comparison
+
+Run `python3 scripts/public_npm_oracle.py ROOT --root RENOVATE --binary target/debug/renovo`
+with the four hash-bound snapshot pairs above and the prepared pinned
+Renovate checkout. It verifies the reference source and reads the public
+files as data. The probe calls Renovate's npm extractor, package-lock schema,
+range and current-version selection, release filtering, update generation
+and manifest editor. It compares direct declarations, installed versions,
+planned targets and the SHA-256 of the complete manifest after editing.
+It does not resolve packages, execute project scripts or compare generated
+lockfile bytes. The npm CLI rehearsal above independently checks lock bytes.
+
+The default comparison supplies two observed values, the declared minimum
+and the installed version, deduplicated per declaration. These form a
+controlled catalog, without asserting registry availability. Neither tool
+queries a registry. With `--locked-only`, the catalog contains only the
+installed version. This option changes the comparison inputs and is separate
+from the transaction's `locked_only` approval field. The command exits 1
+on a comparison difference and 2 on an invalid input or probe failure.
+
+The initial replay matched all four manifests byte for byte under both
+strategies with the two-value catalog. The installed-only control exposed
+a discrepancy. Renovate planned zero `bump` edits while the earlier Renovo
+planner proposed 22. Renovate selects the minimum satisfying catalog
+release for `bump`. Given `^1.0.0` and only `1.1.0`, that release is the
+current version. Adding `1.2.0` makes `^1.2.0` a candidate. Both tools
+planned zero `auto` edits on these four snapshots with either catalog.
+
+After the planner correction, all 16 comparisons matched the pinned
+Renovate output byte for byte (four snapshots, two strategies and two
+catalogs). Both planners produced 22 `bump` edits with the minimum and
+installed versions, and zero with only the installed versions. The
+correction applies to explicit npm `bump` on stable caret and tilde
+declarations when the snapshot includes a sibling `package-lock.json`.
+The planner uses a satisfying release from the supplied catalog without
+inventing a missing floor release. The comparison checks manifest edits
+only. The two stale project identities still block lock transactions.

@@ -33,6 +33,7 @@ struct Config {
     // Set by the builtin resolver only. Never accept a serialized switch.
     #[serde(skip)]
     projected_groups: bool,
+    group_single_updates: Option<bool>,
     #[serde(rename = "description")]
     _description: Vec<String>,
     #[serde(rename = "$schema")]
@@ -514,6 +515,47 @@ pub fn plan_with_files(
     sources: Option<&BTreeMap<String, Option<String>>>,
     files: Option<&BTreeMap<String, String>>,
 ) -> Result<(Vec<Group>, Vec<String>), String> {
+    let report = plan_report_with_files(layers, presets, deps, releases, time, sources, files)?;
+    Ok((report.groups, report.warnings))
+}
+
+/// Optional UI labels are independent of stable group IDs used by the publisher.
+/// When the map is present, an absent ID means no group label should be shown.
+#[derive(Debug, Default)]
+pub struct PlanReport {
+    pub groups: Vec<Group>,
+    pub warnings: Vec<String>,
+    pub display_names: Option<BTreeMap<String, String>>,
+}
+
+#[derive(Default)]
+struct Bucket<'a> {
+    minimum: usize,
+    updates: Vec<Update>,
+    ungrouped: bool,
+    // Only the opt-in projection combines different rendered titles.
+    // Renovate chooses the first upgrade after sorting by dependency name.
+    first_title: Option<(&'a str, String)>,
+}
+
+impl<'a> Bucket<'a> {
+    fn consider(&mut self, candidate: (&'a str, String)) {
+        if self.first_title.as_ref().is_none_or(|old| candidate < *old) {
+            self.first_title = Some(candidate);
+        }
+    }
+}
+
+/// Return the same executable groups as plan_with_files plus opt-in labels.
+pub fn plan_report_with_files(
+    layers: &[&str],
+    presets: &BTreeMap<String, String>,
+    deps: &[Dependency],
+    releases: &BTreeMap<String, Vec<String>>,
+    time: Option<&TimeContext>,
+    sources: Option<&BTreeMap<String, Option<String>>>,
+    files: Option<&BTreeMap<String, String>>,
+) -> Result<PlanReport, String> {
     let cfg = config::read(layers, presets)?;
     let typed_rules: Vec<_> = cfg
         .package_rules
@@ -531,10 +573,14 @@ pub fn plan_with_files(
     let clock = time
         .map(|t| cfg.timezone.unwrap_or_default().clock(t.now))
         .transpose()?;
+    let mut display_names = cfg.group_single_updates.map(|_| BTreeMap::new());
     if cfg.enabled == Some(false) {
-        return Ok((Vec::new(), Vec::new()));
+        return Ok(PlanReport {
+            display_names,
+            ..Default::default()
+        });
     }
-    let mut groups = BTreeMap::<(GroupKey, Series), (usize, Vec<Update>)>::new();
+    let mut groups = BTreeMap::<(GroupKey, Series), Bucket>::new();
     // Borrow the lookup identity and winning labels only within this snapshot.
     let mut maxima = BTreeMap::new();
     let mut blocked = BTreeSet::new();
@@ -704,6 +750,30 @@ pub fn plan_with_files(
             policies[1].key(dep, KINDS[1])?,
             policies[2].key(dep, KINDS[2])?,
         ];
+        let catalog_base;
+        let current = if dep.manager == "npm"
+            && matches!(policies[0].range_strategy, Some(RangeStrategy::Bump))
+            && matches!(projection, Some(Projection::Exact))
+        {
+            use ranges::CatalogBase;
+            catalog_base = ranges::npm_bump_base(dep, files, versions, current);
+            match &catalog_base {
+                CatalogBase::Published(version) => version,
+                CatalogBase::Declared => current,
+                CatalogBase::Unsatisfied => continue,
+                CatalogBase::Empty => {
+                    warnings.insert(format!("{lookup}: missing releases"));
+                    for (key, policy) in keys.into_iter().zip(&policies) {
+                        if policy.enabled {
+                            blocked.insert(key);
+                        }
+                    }
+                    continue;
+                }
+            }
+        } else {
+            current
+        };
         let mut best = BTreeMap::<(&GroupKey, Series), (Version, usize, u64, &str)>::new();
         let cache_key = (identity.as_str(), current.major, current.minor);
         let mut full = versions.as_slice();
@@ -800,9 +870,19 @@ pub fn plan_with_files(
         }
         for ((base, series), (next, minimum, _, observed)) in best {
             let name = (base.to_owned(), series);
-            let (size, updates) = groups.entry(name).or_default();
-            *size = (*size).max(minimum);
-            updates.push(Update {
+            let bucket = groups.entry(name).or_default();
+            bucket.minimum = bucket.minimum.max(minimum);
+            if display_names.is_some() {
+                let index = update_index(current, &next);
+                let policy = &policies[index];
+                bucket.ungrouped |= policy.group.is_none();
+                if cfg.projected_groups
+                    && let Some(group) = policy.group
+                {
+                    bucket.consider((&dep.name, group.render(dep, KINDS[index])?));
+                }
+            }
+            bucket.updates.push(Update {
                 dep: dep.clone(),
                 next: if let Some(range) = projection {
                     if range.needs_companion(&next) {
@@ -863,18 +943,28 @@ pub fn plan_with_files(
             key
         };
         blocked = blocked.into_iter().map(&normalize).collect();
-        for ((base, series), (minimum, mut updates)) in std::mem::take(&mut groups) {
+        for ((base, series), mut bucket) in std::mem::take(&mut groups) {
             groups
                 .entry((normalize(base), series))
-                .and_modify(|(size, contents)| {
-                    *size = (*size).max(minimum);
-                    contents.append(&mut updates);
+                .and_modify(|other| {
+                    other.minimum = other.minimum.max(bucket.minimum);
+                    other.ungrouped |= bucket.ungrouped;
+                    if let Some(candidate) = bucket.first_title.take() {
+                        other.consider(candidate);
+                    }
+                    other.updates.append(&mut bucket.updates);
                 })
-                .or_insert((minimum, updates));
+                .or_insert(bucket);
         }
     }
     let mut result = Vec::new();
-    for ((base, series), (minimum, mut updates)) in groups {
+    for ((base, series), bucket) in groups {
+        let Bucket {
+            minimum,
+            mut updates,
+            ungrouped,
+            first_title,
+        } = bucket;
         if blocked.contains(&base) {
             continue;
         }
@@ -884,17 +974,34 @@ pub fn plan_with_files(
             return Err("conflicting targets in projected group".into());
         }
         if updates.len() >= minimum {
-            result.push(Group {
-                name: series.label(base.label()),
-                updates,
-            });
+            // For exact manifest pins, repeated declarations of the same
+            // dependency and target are still a single upstream update.
+            let display = cfg
+                .group_single_updates
+                .filter(|&single| {
+                    !ungrouped
+                        && (single
+                            || updates.iter().skip(1).any(|u| {
+                                u.dep.name != updates[0].dep.name || u.next != updates[0].next
+                            }))
+                })
+                .map(|_| first_title.map_or_else(|| base.title.clone(), |(_, title)| title));
+            let name = series.label(base.label());
+            if let (Some(map), Some(label)) = (&mut display_names, display) {
+                map.insert(name.clone(), label);
+            }
+            result.push(Group { name, updates });
         }
     }
     result.sort_by(|a, b| a.name.cmp(&b.name));
     if result.windows(2).any(|pair| pair[0].name == pair[1].name) {
         return Err("ambiguous group labels".into());
     }
-    Ok((result, warnings.into_iter().collect()))
+    Ok(PlanReport {
+        groups: result,
+        warnings: warnings.into_iter().collect(),
+        display_names,
+    })
 }
 
 fn order_key(u: &Update) -> (&str, &str, &str, &str, &str, &str) {
