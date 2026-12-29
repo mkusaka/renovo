@@ -814,3 +814,24 @@ at 1,500,000 KiB ran out of solver memory in propositional reduction.
 The terminal failure takes precedence over partial check counts. The
 [separate trial](https://github.com/mkusaka/renovo/actions/runs/52590960272)
 uses an explicit upper bound on the verifier. See the [proof notes](../verification/README.md).
+
+### Recovery, lock graphs and proof evidence
+
+At 756a964 the hosted ARM64 candidate passed 831 Nextest cases, with
+25 skipped. A later local Ohm and mold integration pass ran all 125 test
+files at 04685d2 separately. All compiled with Clippy warnings denied,
+631 tests passed and 16 were ignored. A subsequent npm comparison
+matched 23 pins and held two incomplete graphs. The mixed npm, Bundler
+and Cargo synthetic test kept all six files atomic through withdrawal,
+restoration and retry with both Git object formats.
+
+A simulated local switch between two builds passed initial activation,
+three denial cases, upgrade, rollback and idempotence with 25 shadow
+pairs. Independent process-exit tests now exercise both real link and
+rename boundaries. The rehearsal supplies test archives and an
+authentication double and cannot serve as actual signature evidence.
+
+The preallocated combined proof reached 929 checks with no failures at
+unwind two and both loop-unwinding assertions passed. See the proof
+record for exact inputs and scope. The reference workflow now runs this
+case in addition to the previous scheduler and stream checks.

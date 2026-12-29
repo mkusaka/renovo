@@ -110,6 +110,15 @@ pub(crate) fn create_migration_branch(
     )
 }
 
+pub(crate) fn create_pin_branch(pins: &crate::lockfile::ReviewedPins) -> Result<Published, String> {
+    create_tree_branch(
+        pins.base(),
+        pins.candidates(),
+        pins.originals(),
+        b"Pin development dependencies to locked versions\n",
+    )
+}
+
 fn create_tree_branch(
     base: &str,
     replacements: &BTreeMap<String, String>,

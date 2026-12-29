@@ -1,4 +1,4 @@
-//! Read-only projection of direct development ranges onto verified Yarn v1
+//! Projection of direct development ranges onto verified Yarn v1
 //! records. The resolved versions, provenance and record bodies never change.
 use super::super::graph::rewrite;
 pub use super::super::graph::{Consistency, PolicyPreview, Preview};
@@ -154,4 +154,16 @@ pub fn verify_committed(
     selected: bool,
 ) -> Result<Consistency, &'static str> {
     super::super::graph::committed(input, project, selected, base, "yarn.lock").ok_or(BAD)
+}
+
+/// Create a local review branch only with a supervisor-approved digest.
+/// Never accept an approval digest from the process proposing the edit.
+pub fn review_branch(
+    input: impl Read,
+    base: &str,
+    expected: &str,
+    selected: bool,
+) -> Result<crate::git::Published, &'static str> {
+    super::super::graph::review_branch(input, project, selected, base, "yarn.lock", expected)
+        .ok_or("development pin review branch rejected")
 }

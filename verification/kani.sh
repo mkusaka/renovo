@@ -97,6 +97,13 @@ cbmc --version
 for harness in "$@"; do
     source_file=${sources[$harness]}
     sha256sum src/budget.rs "verification/$source_file"
+    options=()
+    if "$preallocate" && [[ "$harness" == permit_restoration ]]; then
+        # The only traversal sees at most one queued job. Keep the CBMC
+        # unwinding assertions enabled to check the bound itself.
+        options=(--unwind 2)
+        echo 'Preallocated FIFO, combined case, unwind 2'
+    fi
     timeout --kill-after=5s 600s kani-driver "verification/$source_file" \
-        --harness "$harness" --exact --output-format terse
+        --harness "$harness" --exact --output-format terse "${options[@]}"
 done

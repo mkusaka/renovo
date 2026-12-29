@@ -194,3 +194,50 @@ the recursive checks (8 MiB of names including terminators, 4,096
 bytes per path). Names are compared as bytes with ASCII case folding
 for reserved files. Oversized inventories and incomplete records hold
 the update. The check stops at the first conflict and reaps Git.
+
+## Local review branches for development pins
+
+A trusted supervisor can stage a same-version pin proposal on a
+content-addressed **local** review branch. The three entry points are
+
+- `branch-npm-dev-pins BASE_SHA EXPECTED_SHA256 [--selected]`
+- `branch-pnpm-dev-pins BASE_SHA EXPECTED_SHA256 [--selected]`
+- `branch-yarn-dev-pins BASE_SHA EXPECTED_SHA256 [--selected]`
+
+Use the [committed verification envelope](public-replay.md#binding-a-consistency-check-to-a-local-commit)
+on stdin. Only `schema: 1`, `candidate_manifest` and `candidate_lock`
+are accepted. An explicit base and a lower-case 64-digit SHA-256
+approval must come from the trusted supervisor through the command
+arguments. Never derive approval from unreviewed worker output or
+repository configuration. The digest is a public commitment to exact
+bytes. It cannot authenticate a caller. Keep this CLI, Git directory and
+write permission outside the worker's environment.
+
+Compute SHA-256 over the following **ordered** UTF-8 fields, each
+preceded by its byte length as an unsigned 64-bit big-endian integer.
+Use the original bytes without normalization, including final newlines.
+
+1. The literal `renovo-dev-pins-v1`.
+2. The manager's lock filename, exactly `package-lock.json`,
+   `pnpm-lock.yaml` or `yarn.lock`.
+3. The literal `all` or `selected` matching the command mode.
+4. The full lower-case Git base object ID in ASCII.
+5. The original committed Renovate configuration.
+6. The original committed `package.json`.
+7. The original committed lockfile.
+8. The independently approved candidate `package.json`.
+9. The independently approved candidate lockfile.
+
+The same graph, scope and repeatability checks as `verify-*-dev-pins
+--head` must pass before any write. A matching digest cannot override
+a validation failure. The Git transaction compares the committed
+originals and current HEAD and preserves the checkout and index. It
+creates only the two-file review change, reuses an identical branch
+and respects withdrawal and recovery. No push, merge, installation,
+new registry resolution or remote operation is performed. The
+supervisor remains responsible for original graph provenance, review
+and all subsequent policy decisions.
+
+Branch tests use only synthetic data in disposable repositories with
+no remotes. The public snapshot replay remains read-only for these
+proposals and does not exercise branch creation.

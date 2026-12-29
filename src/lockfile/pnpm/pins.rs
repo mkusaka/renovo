@@ -1,4 +1,4 @@
-//! Direct importer preview only. The rest of the graph is not authorized
+//! Direct importer changes only. The rest of the graph is not authorized
 //! for publication and transitive resolution is intentionally not inferred.
 pub use super::super::graph::{Consistency, PolicyPreview, Preview};
 use super::super::{graph, parse, sha512_integrity};
@@ -266,4 +266,16 @@ pub fn verify_committed(
     selected: bool,
 ) -> Result<Consistency, &'static str> {
     super::super::graph::committed(input, project, selected, base, "pnpm-lock.yaml").ok_or(BAD)
+}
+
+/// Create a local review branch only with a supervisor-approved digest.
+/// Never accept an approval digest from the process proposing the edit.
+pub fn review_branch(
+    input: impl Read,
+    base: &str,
+    expected: &str,
+    selected: bool,
+) -> Result<crate::git::Published, &'static str> {
+    super::super::graph::review_branch(input, project, selected, base, "pnpm-lock.yaml", expected)
+        .ok_or("development pin review branch rejected")
 }

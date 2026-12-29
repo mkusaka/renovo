@@ -1,4 +1,4 @@
-//! Read-only npm v3 root development pins. No resolution, lifecycle script,
+//! Narrow npm v3 root development pins. No resolution, lifecycle script,
 //! transitive package record or published artifact can be changed here.
 pub use super::super::graph::{Consistency, PolicyPreview, Preview};
 use super::super::{graph as preview_graph, native, parse};
@@ -88,4 +88,16 @@ pub fn verify_committed(
     selected: bool,
 ) -> Result<Consistency, &'static str> {
     preview_graph::committed(input, project, selected, base, LOCK).ok_or(BAD)
+}
+
+/// Create a local review branch only with a supervisor-approved digest.
+/// Never accept an approval digest from the process proposing the edit.
+pub fn review_branch(
+    input: impl Read,
+    base: &str,
+    expected: &str,
+    selected: bool,
+) -> Result<crate::git::Published, &'static str> {
+    preview_graph::review_branch(input, project, selected, base, LOCK, expected)
+        .ok_or("development pin review branch rejected")
 }

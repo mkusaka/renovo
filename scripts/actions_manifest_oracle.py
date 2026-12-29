@@ -17,11 +17,28 @@ import {actionsLockFile} from './lib/modules/manager/github-actions/common.ts';
 import * as memory from './lib/util/cache/memory/index.ts';
 import {buildCacheKey} from './lib/util/cache/package/key.ts';
 import {compile} from './lib/util/template/index.ts';
+import {mock} from 'node:test';
+import {api} from './lib/modules/versioning/github-actions/index.ts';
+import {applyPackageRules} from './lib/util/package-rules/index.ts';
+mock.timers.enable({apis:['Date'],now:1700000000000});
 memory.init();
 memory.set(buildCacheKey('github-actions', actionsLockFile), Promise.resolve({type:'missing'}));
 const rows = [];
 for (const [file,source,newValue] of JSON.parse(readFileSync(0,'utf8'))) {
   const {deps} = await extractPackageFile(source,file,{});
+  for(const dep of deps) {
+    if(dep.datasource!=='github-tags' || dep.currentDigest) continue;
+    const currentValue=dep.currentValue;
+    const aliases=['1.2.3','v1.2.3','V1.2.3','v1.2.3+build'];
+    if (!api.isSingleVersion(currentValue) || !api.isStable(currentValue) ||
+        !aliases.every(raw=>api.equals(raw,currentValue)) ||
+        !api.equals('v1','v1.0.0') || api.isSingleVersion('v1') ||
+        api.getNewValue({currentValue,newVersion:newValue,rangeStrategy:'replace'})!==newValue) throw Error();
+    const currentVersionTimestamp=new Date(Date.now()-86400000).toISOString();
+    const p=await applyPackageRules({...dep,manager:'github-actions',packageFile:file,currentVersionTimestamp,
+        packageRules:[{matchCurrentAge:'>= 1 day',groupName:'existing'}]});
+    if(p.groupName!=='existing') throw Error();
+  }
   rows.push(deps.map(dep => {
     if (dep.skipReason) throw Error('Unexpected skipped dependency');
     const {depType,datasource,depName,packageName,currentValue,currentDigest,replaceString} = dep;
@@ -34,6 +51,11 @@ console.log(JSON.stringify({rows}));
 
 PIN = "a1" * 20
 CASES = (
+    (".github/workflows/bare.yml", """jobs:
+  unit:
+    steps:
+      - uses: example/tools/sub@1.2.3
+""", "action", "github-tags", "example/tools", "1.2.3", "1.3.0"),
     ("action.yml", """name: Composite
 runs:
   using: composite
@@ -90,6 +112,12 @@ def compare(rows, binary):
             config = "{versioning:'docker'}" if datasource == "docker" else "{}"
             inputs = dict(config=config, files={file: source}, releases={datasource + ":" + name: [target]})
 
+            if datasource == "github-tags":
+                inputs["config"] = "{packageRules:[{matchCurrentAge:'>= 1 day',groupName:'existing'}]}"
+                inputs["time"] = dict(now=1700000000, published={
+                    datasource + ":" + name: {current: 1700000000 - 86400, target: 1700000000}
+                })
+
             def invoke(*args):
                 proc = subprocess.run([binary, *args], input=json.dumps(inputs).encode(),
                                       cwd=work, env={}, timeout=30, check=True, capture_output=True)
@@ -100,6 +128,8 @@ def compare(rows, binary):
             plan = invoke("plan")
             require(not plan["warnings"] and plan["dependencies"] == 1)
             group, = plan["groups"]
+            if datasource == "github-tags":
+                require(group["name"] == "existing")
             job, = group["jobs"]
             require(job["updates"] == [dict(dep=dep, next=target)])
             inputs["files"] = invoke("patch", group["name"])

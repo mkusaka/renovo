@@ -727,6 +727,15 @@ override after at least one other job has finished. The entire private
 result must be withheld and reservations returned on failure. The tests
 use a test-only certificate path and synthetic credentials.
 
+In the successful three-manager case, Cargo receives a prior v4 lock via
+the same private stdin bridge. The supervisor independently verifies the
+returned Cargo lock against its exact manifest patch and a fixture digest
+from the image's directory source. The verifier must reject both a different
+approved checksum and npm bytes substituted for the Cargo output, even
+though both workers looked up `demo` at the same target version. This
+check covers only the Cargo evidence. The npm and Bundler fixtures do not
+supply complete publication receipts. No subset of the group is published.
+
 ### Networkless CI rehearsal
 
 The reference job selects `RENOVO_REHEARSAL=podman` for both synthetic

@@ -6,6 +6,7 @@ use serde::{
     Deserialize, Deserializer,
     de::{Error, value::StrDeserializer},
 };
+use std::collections::{BTreeMap, BTreeSet};
 
 const MAX_SECONDS: u64 = 8_640_000_000_000;
 
@@ -50,34 +51,71 @@ impl CurrentAge {
     }
 }
 
-pub(super) fn elapsed(
-    dep: &Dependency,
-    key: &str,
-    time: Option<&TimeContext>,
-) -> Result<Option<i128>, String> {
-    let version = semver::Version::parse(&dep.current)
-        .map_err(|_| "matchCurrentAge requires an exact version")?;
-    match (dep.manager.as_str(), dep.datasource.as_str()) {
-        ("npm", "npm") => {}
-        ("pep621" | "pipenv" | "pip_requirements", "pypi")
-            if version.pre.is_empty()
-                && version.build.is_empty()
-                && dep.name.split('-').all(|word| {
-                    !word.is_empty()
-                        && word
-                            .bytes()
-                            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
-                }) => {}
-        _ => return Err("unsupported current release identity".into()),
+fn action_tag(raw: &str, prefixed: bool) -> bool {
+    if raw.starts_with('v') != prefixed {
+        return false;
     }
-    let time = time.ok_or("matchCurrentAge requires a trusted time context")?;
-    let published = time
-        .published
-        .get(key)
-        .and_then(|releases| releases.get(&dep.current))
-        .copied();
-    if time.now > MAX_SECONDS || published.is_some_and(|value| value > MAX_SECONDS) {
-        return Err("unsupported current release timestamp".into());
+    let value = raw.strip_prefix('v').unwrap_or(raw);
+    const JS_MAX: u64 = 9_007_199_254_740_991;
+    semver::Version::parse(value).is_ok_and(|version| {
+        version.pre.is_empty()
+            && version.build.is_empty()
+            && version.major <= JS_MAX
+            && version.minor <= JS_MAX
+            && version.patch <= JS_MAX
+    })
+}
+
+// Pinned equality folds prefixes, floating tags and build metadata. Require
+// one spelling family per source to preserve both timestamp and edit identity.
+#[derive(Default)]
+pub(super) struct CheckedTags<'a>(BTreeSet<(&'a str, bool)>);
+impl<'a> CheckedTags<'a> {
+    pub(super) fn elapsed(
+        &mut self,
+        dep: &'a Dependency,
+        key: &str,
+        time: Option<&TimeContext>,
+        releases: &BTreeMap<String, Vec<String>>,
+    ) -> Result<Option<i128>, String> {
+        let time = time.ok_or("matchCurrentAge requires a trusted time context")?;
+        match (dep.manager.as_str(), dep.datasource.as_str()) {
+            ("github-actions", "github-tags") => {
+                let prefixed = dep.current.starts_with('v');
+                if !action_tag(&dep.current, prefixed) {
+                    return Err("unsupported current action tag".into());
+                }
+                if self.0.insert((&dep.name, prefixed)) {
+                    let candidates = releases.get(key).into_iter().flatten();
+                    let timestamps = time.published.get(key).into_iter().flat_map(BTreeMap::keys);
+                    if !candidates
+                        .chain(timestamps)
+                        .all(|tag| action_tag(tag, prefixed))
+                    {
+                        return Err("ambiguous action tag metadata".into());
+                    }
+                }
+            }
+            ("npm", "npm") if semver::Version::parse(&dep.current).is_ok() => {}
+            ("pep621" | "pipenv" | "pip_requirements", "pypi")
+                if semver::Version::parse(&dep.current)
+                    .is_ok_and(|v| v.pre.is_empty() && v.build.is_empty())
+                    && dep.name.split('-').all(|word| {
+                        !word.is_empty()
+                            && word
+                                .bytes()
+                                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+                    }) => {}
+            _ => return Err("unsupported current release identity".into()),
+        }
+        let published = time
+            .published
+            .get(key)
+            .and_then(|releases| releases.get(&dep.current))
+            .copied();
+        if time.now > MAX_SECONDS || published.is_some_and(|value| value > MAX_SECONDS) {
+            return Err("unsupported current release timestamp".into());
+        }
+        Ok(published.map(|stamp| i128::from(time.now) - i128::from(stamp)))
     }
-    Ok(published.map(|stamp| i128::from(time.now) - i128::from(stamp)))
 }

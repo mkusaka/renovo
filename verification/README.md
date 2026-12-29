@@ -8,7 +8,7 @@ digest, installs its matching Rust toolchain in a private directory,
 copies the selected production and harness sources and prints their
 fingerprints. Pass one or more harness names to share a single toolchain
 installation. Without arguments the script runs `single_permit_restoration`.
-The Reference workflow selects 14 harnesses. They run sequentially with
+The Reference workflow selects 14 standard harnesses and a separate preallocated two-job proof. They run sequentially with
 a ten-minute timeout per harness and stop on the first failure. The script
 cleans its temporary directory on exit. Do not expose deployment credentials
 to this job.
@@ -537,8 +537,8 @@ queue and reserves that many slots. This separates queue growth from the
 already bounded admission operation. The public default constructor still
 starts empty. The standalone Kani driver accepts a separate mode for the
 two-job production allocation. It changes only the constructor in the
-disposable copy. The same numeric types, assumptions, drop orders,
-assertions and unwinding limits apply.
+disposable copy. The same numeric types, assumptions, drop orders and assertions apply.
+The combined preallocated case overrides the source unwind bound as described below.
 
 ```sh
 bash verification/kani.sh --preallocate-pair pending_cancellation accepted_pair_restoration
@@ -563,3 +563,13 @@ The prepared harness SHA-256 was
 These results apply to the two-slot allocation. They do not prove
 the original growth path. All 15 dispatch mutations remained detectable
 after the batch-size check moved ahead of queue creation.
+
+The combined preallocated harness subsequently passed with an explicit
+`--unwind 2` and 2,250,000 KiB virtual memory ceiling in 87.02 seconds.
+Of 929 checks, zero failed and 29 were unreachable. Both retain-loop
+unwinding assertions reported success. This case can have two live
+permits, but at most one queued entry during cancellation. The two-slot
+mode now supplies that bound for the combined harness. The larger
+default bound of eight exhausted memory locally at both 1,500,000
+and 2,250,000 KiB. This result neither removes the checks on unwinding
+nor establishes behavior under arbitrary concurrent dispatch.

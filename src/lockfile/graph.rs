@@ -1,4 +1,4 @@
-//! Shared envelope for read-only lock graph inspections.
+//! Shared lock graph inspections and independently approved local review branches.
 use serde::Deserialize;
 use std::io::Read;
 
@@ -170,10 +170,14 @@ pub(super) fn consistency(
     project: Projection,
     selected: bool,
 ) -> Option<Consistency> {
-    check(envelope(input)?, project, selected)
+    check(envelope(input)?, project, selected).map(|(report, _)| report)
 }
 
-fn check(candidate: Candidate, project: Projection, selected: bool) -> Option<Consistency> {
+fn check(
+    candidate: Candidate,
+    project: Projection,
+    selected: bool,
+) -> Option<(Consistency, Candidate)> {
     let Candidate {
         schema,
         manifest,
@@ -198,7 +202,6 @@ fn check(candidate: Candidate, project: Projection, selected: bool) -> Option<Co
             expected.excluded_declarations.unwrap_or_default(),
         )
     };
-    drop((manifest, lock));
     // Re-evaluate the policy and graph after applying the proposed changes.
     // Exact pins are still checked, including the unmodified sibling records.
     let repeat = project_policy(
@@ -215,13 +218,23 @@ fn check(candidate: Candidate, project: Projection, selected: bool) -> Option<Co
     {
         return None;
     }
-    Some(Consistency {
-        schema,
-        pins,
-        excluded_declarations,
-        repeat_pins: repeat.preview.pins,
-        full_config_supported: false,
-    })
+    Some((
+        Consistency {
+            schema,
+            pins,
+            excluded_declarations,
+            repeat_pins: repeat.preview.pins,
+            full_config_supported: false,
+        },
+        Candidate {
+            schema,
+            manifest,
+            lock,
+            config,
+            candidate_manifest,
+            candidate_lock,
+        },
+    ))
 }
 
 #[derive(Deserialize)]
@@ -239,6 +252,16 @@ pub(super) fn committed(
     base: &str,
     filename: &str,
 ) -> Option<Consistency> {
+    verified_pair(input, project, selected, base, filename).map(|(report, _)| report)
+}
+
+fn verified_pair(
+    input: impl Read,
+    project: Projection,
+    selected: bool,
+    base: &str,
+    filename: &str,
+) -> Option<(Consistency, Candidate)> {
     let HeadCandidate {
         schema,
         candidate_manifest,
@@ -277,4 +300,73 @@ pub(super) fn committed(
     )?;
     crate::git::pin_head(base)?;
     Some(verified)
+}
+
+/// Only this module can construct a review proof. Both filenames are fixed
+/// by the trusted manager, and both outputs were independently reconstructed.
+pub(crate) struct ReviewedPins {
+    base: String,
+    originals: std::collections::BTreeMap<String, String>,
+    candidates: std::collections::BTreeMap<String, String>,
+}
+
+impl ReviewedPins {
+    pub(crate) fn base(&self) -> &str {
+        &self.base
+    }
+    pub(crate) fn originals(&self) -> &std::collections::BTreeMap<String, String> {
+        &self.originals
+    }
+    pub(crate) fn candidates(&self) -> &std::collections::BTreeMap<String, String> {
+        &self.candidates
+    }
+}
+
+pub(super) fn review_branch(
+    input: impl Read,
+    project: Projection,
+    selected: bool,
+    base: &str,
+    filename: &str,
+    expected: &str,
+) -> Option<crate::git::Published> {
+    use sha2::{Digest, Sha256};
+    if expected.len() != 64
+        || !expected
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    {
+        return None;
+    }
+    let (_, pair) = verified_pair(input, project, selected, base, filename)?;
+    let mut digest = Sha256::new();
+    for field in [
+        "renovo-dev-pins-v1",
+        filename,
+        if selected { "selected" } else { "all" },
+        base,
+        &pair.config,
+        &pair.manifest,
+        &pair.lock,
+        &pair.candidate_manifest,
+        &pair.candidate_lock,
+    ] {
+        digest.update((field.len() as u64).to_be_bytes());
+        digest.update(field.as_bytes());
+    }
+    if format!("{:x}", digest.finalize()) != expected {
+        return None;
+    }
+    let files = |manifest, lock| {
+        std::collections::BTreeMap::from([
+            ("package.json".to_owned(), manifest),
+            (filename.to_owned(), lock),
+        ])
+    };
+    let proof = ReviewedPins {
+        base: base.into(),
+        originals: files(pair.manifest, pair.lock),
+        candidates: files(pair.candidate_manifest, pair.candidate_lock),
+    };
+    crate::git::create_pin_branch(&proof).ok()
 }

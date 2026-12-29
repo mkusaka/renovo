@@ -61,7 +61,8 @@ pub fn check(
 ) -> Result<()> {
     let root = tempfile::tempdir()?;
     let dir = root.path();
-    git(dir, &["init", "-q"])?;
+    git(dir, &["init", "-q", "--template="])?;
+    assert!(git(dir, &["remote"])?.is_empty());
     fs::write(dir.join(lock), body)?;
     fs::write(dir.join("package.json"), manifest)?;
     fs::write(
@@ -117,6 +118,94 @@ pub fn check(
     assert_eq!(fs::read(dir.join(lock))?, b"staged");
     assert_eq!(git(dir, &["show-ref"])?, before);
     assert_eq!(git(dir, &["count-objects", "-v"])?, objects);
+    // Synthetic local review only. No remote or publication capability.
+    let branch = command.replacen("verify-", "branch-", 1);
+    let config = fs::read_to_string(dir.join("renovate.json5"))?;
+    let approval = |kind: &str, mode: &str, candidate: &str| {
+        use sha2::{Digest, Sha256};
+        let mut h = Sha256::new();
+        for value in [
+            "renovo-dev-pins-v1",
+            kind,
+            mode,
+            &base,
+            &config,
+            manifest,
+            body,
+            candidate_manifest,
+            candidate,
+        ] {
+            h.update((value.len() as u64).to_be_bytes());
+            h.update(value.as_bytes());
+        }
+        format!("{:x}", h.finalize())
+    };
+    let expected = approval(lock, "selected", candidate_lock);
+    let propose = |revision: &str, digest: &str, data: &serde_json::Value| {
+        cli(
+            dir,
+            &[&branch, revision, digest, "--selected"],
+            data.to_string().as_bytes(),
+        )
+    };
+    for wrong in [
+        "0".repeat(64),
+        approval(lock, "all", candidate_lock),
+        approval("other.lock", "selected", candidate_lock),
+    ] {
+        assert!(!propose(&base, &wrong, &request)?.status.success());
+    }
+    let mut altered = request.clone();
+    let extra = format!("{candidate_lock} ");
+    altered["candidate_lock"] = json!(extra);
+    assert!(
+        !propose(&base, &approval(lock, "selected", &extra), &altered)?
+            .status
+            .success()
+    );
+    altered = request.clone();
+    altered["expected_sha256"] = json!(expected);
+    assert!(!propose(&base, &expected, &altered)?.status.success());
+    assert_eq!(git(dir, &["show-ref"])?, before);
+    assert_eq!(git(dir, &["count-objects", "-v"])?, objects);
+    let first = propose(&base, &expected, &request)?;
+    assert!(first.status.success());
+    let first: serde_json::Value = serde_json::from_slice(&first.stdout)?;
+    assert_eq!(first["created"], true);
+    let id = first["commit"].as_str().unwrap();
+    let tree = git(dir, &["rev-parse", &format!("{id}^{{tree}}")])?;
+    assert_eq!(first["branch"], format!("renovo/{base}/{tree}"));
+    assert_eq!(git(dir, &["rev-parse", &format!("{id}^")])?, base);
+    for (path, candidate) in [
+        ("package.json", candidate_manifest),
+        (lock, candidate_lock),
+        ("renovate.json5", &config),
+    ] {
+        assert_eq!(
+            git(dir, &["rev-parse", &format!("{id}:{path}")])?,
+            hash_object(dir, candidate.as_bytes())?
+        );
+    }
+    let repeated = propose(&base, &expected, &request)?;
+    assert!(repeated.status.success());
+    let again: serde_json::Value = serde_json::from_slice(&repeated.stdout)?;
+    assert_eq!(again["created"], false);
+    assert_eq!(again["commit"], id);
+    assert!(
+        cli(dir, &["withdraw-local", &base, &tree, id], b"")?
+            .status
+            .success()
+    );
+    assert!(!propose(&base, &expected, &request)?.status.success());
+    assert!(
+        cli(dir, &["restore-local", &base, &tree, id], b"")?
+            .status
+            .success()
+    );
+    assert_eq!(git(dir, &["rev-parse", "HEAD"])?, base);
+    assert_eq!(fs::read(dir.join(".git/index"))?, index);
+    assert_eq!(fs::read(dir.join("package.json"))?, b"dirty");
+    assert_eq!(fs::read(dir.join(lock))?, b"staged");
     fs::write(dir.join(lock), body)?;
     fs::write(dir.join("package.json"), manifest)?;
     for conflict in [
@@ -140,6 +229,8 @@ pub fn check(
     }
     let head = commit()?;
     assert!(!call(&base, &request)?.status.success());
+    assert!(!propose(&base, &expected, &request)?.status.success());
+    assert!(!propose(&head, &expected, &request)?.status.success());
     assert!(call(&head, &request)?.status.success());
     fs::write(
         dir.join("package.json"),
@@ -147,4 +238,20 @@ pub fn check(
     )?;
     assert!(!call(&commit()?, &request)?.status.success());
     Ok(())
+}
+
+fn hash_object(dir: &Path, contents: &[u8]) -> Result<String> {
+    let mut file = tempfile::tempfile()?;
+    file.write_all(contents)?;
+    file.rewind()?;
+    let output = Command::new("git")
+        .current_dir(dir)
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").ok_or("missing PATH")?)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .args(["hash-object", "--stdin"])
+        .stdin(file)
+        .output()?;
+    assert!(output.status.success());
+    Ok(String::from_utf8(output.stdout)?.trim().to_string())
 }

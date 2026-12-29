@@ -708,7 +708,7 @@ publication dates from repository configuration. An example context is:
 
 The `published` keys match the release map and the raw release label exactly.
 
-For an exact npm or supported PyPI pin, a package rule such as
+For supported exact pins, a package rule such as
 `{"matchManagers":["npm"],"matchCurrentAge":">= 30 days","groupName":"older pins"}`
 uses the timestamp for the **current** version under its registry package
 identity. Use `<`, `<=`, `>` or `>=` with a duration in seconds through
@@ -718,8 +718,17 @@ timestamp leaves the rule unmatched. PyPI support covers stable
 three-component pins in PEP 621, Pipenv and requirements files under
 already normalized package names such as `demo-name`. Mixed case,
 underscores, dots and repeated separators require a separate mapping
-from local to registry identity and are held. Ranges and other managers
-require additional resolution context and fail when targeted by this selector.
+from local to registry identity and are held.
+
+GitHub Actions can group exact stable `github-tags` releases such as
+`v1.2.3` or `1.2.3`. Publication and release labels for that repository
+must all use the same prefix as the manifest and have three numeric
+components. Renovate can equate floating tags, alternate prefixes and
+build variants. The native planner holds these ambiguous inputs instead
+of choosing one timestamp. Repeated references reuse the catalog check
+within the snapshot. Digest review remains unsupported for this selector.
+Ranges and other managers require additional resolution context and fail
+when targeted by this selector.
 Only group names and slugs can be changed by these rules. The pinned
 comparison checks 20 combinations including exact cutoffs, missing dates
 and a future timestamp.
