@@ -1,4 +1,4 @@
-name: Permit proof trials
+name: Preallocated permit proof trials
 on:
   push:
     branches: [verification/kani-pair-6e926db]
@@ -19,4 +19,6 @@ jobs:
       - name: Check scheduler and record peak RSS
         env:
           HARNESS: ${{ matrix.harness }}
-        run: /usr/bin/time -f 'peak_kib=%M elapsed_s=%e' bash verification/kani.sh "$HARNESS"
+        run: |
+          ulimit -v 3500000
+          /usr/bin/time -f 'peak_kib=%M elapsed_s=%e' bash verification/kani.sh --preallocate-pair "$HARNESS"
