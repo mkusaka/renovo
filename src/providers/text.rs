@@ -266,3 +266,60 @@ pub(super) fn terraform(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     }
     Ok(hits)
 }
+
+static COMPOSE_IMAGE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^([A-Za-z0-9_./-]+(?::[0-9]+/[A-Za-z0-9_./-]+)?):(v?[0-9][A-Za-z0-9.-]*)$")
+        .expect("Compose image pattern")
+});
+
+/// A deliberately narrow block reader. Descendants of script and environment
+/// entries cannot be mistaken for the service's own image property.
+pub(super) fn compose(file: &str, content: &str) -> Vec<Hit> {
+    let mut stack = Vec::new();
+    let mut hits = Vec::new();
+    let mut offset = 0;
+    for line in content.split_inclusive('\n') {
+        let raw = line
+            .split_once('#')
+            .map_or(line, |(code, _)| code)
+            .trim_end();
+        let text = raw.trim_start();
+        let indent = raw.len() - text.len();
+        let end = offset + raw.len();
+        offset += line.len();
+        if text.is_empty() {
+            continue;
+        }
+        while stack.last().is_some_and(|&(depth, _)| depth >= indent) {
+            stack.pop();
+        }
+        if matches!(stack.as_slice(),[(0,"services:"),(_,service)] if service.ends_with(':'))
+            && let Some(image) = text.strip_prefix("image:")
+        {
+            let value = image.trim_start();
+            let quoted = value.starts_with(['\'', '"']);
+            if quoted && (value.len() < 2 || value.as_bytes().first() != value.as_bytes().last()) {
+                continue;
+            }
+            let value = if quoted {
+                &value[1..value.len() - 1]
+            } else {
+                value
+            };
+            if let Some(caps) = COMPOSE_IMAGE.captures(value)
+                && Version::parse(caps[2].strip_prefix('v').unwrap_or(&caps[2])).is_ok()
+            {
+                let end = end - usize::from(quoted);
+                hits.push(hit(
+                    file,
+                    content,
+                    ("docker-compose", "docker"),
+                    &caps[1],
+                    end - caps[2].len()..end,
+                ));
+            }
+        }
+        stack.push((indent, text));
+    }
+    hits
+}

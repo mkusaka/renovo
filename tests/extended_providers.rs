@@ -173,3 +173,113 @@ fn toml_catalogs_preserve_other_fields() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[test]
+fn toolchains_and_container_services() -> Result<(), String> {
+    for (file, content, manager, key) in [
+        (
+            "compose.yml",
+            "services:\n  api:\n    image: 'org/foo:v1.2.3' # stable\n    environment:\n      image: org/bar:v3.0.0\n",
+            "docker-compose",
+            "docker:org/foo",
+        ),
+        (
+            "rust-toolchain.toml",
+            "[toolchain]\nchannel = '1.2.3'\n",
+            "rust-toolchain",
+            "rust:rust",
+        ),
+        (
+            ".tool-versions",
+            "ruby system\nnodejs 1.2.3 # stable\n",
+            "asdf",
+            "node-version:node",
+        ),
+        (
+            ".python-version",
+            "1.2.3\n",
+            "pyenv",
+            "python-version:python",
+        ),
+        (".nvmrc", "v1.2.3\n", "nvm", "node-version:node"),
+        (".node-version", "1.2.3\n", "nodenv", "node-version:node"),
+        (
+            ".ruby-version",
+            "1.2.3\n",
+            "ruby-version",
+            "ruby-version:ruby",
+        ),
+        (".go-version", "1.2.3\n", "go-version", "golang-version:go"),
+    ] {
+        roundtrip(file, content, manager, key)?;
+    }
+    assert_eq!(
+        renovo::registry::releases("golang-version", br#"[{"version":"go1.23.1"}]"#)?,
+        ["1.23.1"]
+    );
+    assert_eq!(
+        renovo::registry::releases("node-version", br#"[{"version":"v22.0.1"}]"#)?,
+        ["v22.0.1"]
+    );
+    Ok(())
+}
+
+#[test]
+fn net_sdk_and_tools_only_edit_version_fields() -> Result<(), String> {
+    roundtrip(
+        "global.json",
+        r#"{"sdk":{"version":"1.2.3","rollForward":"minor"},"version":"0.0.1"}"#,
+        "dotnet-sdk",
+        "dotnet-version:dotnet-sdk",
+    )?;
+    roundtrip(
+        ".config/dotnet-tools.json",
+        r#"{"version":1,"tools":{"dotnet-ef":{"version":"1.2.3","commands":["dotnet-ef"]}}}"#,
+        "dotnet-tools",
+        "nuget:dotnet-ef",
+    )?;
+    assert!(
+        extract(
+            "global.json",
+            r#"{"sdk":{"version":"1.2.3","version":"1.2.4"}}"#
+        )
+        .is_err()
+    );
+    assert!(extract("global.json", r#"{"sdk":[{"version":"1.2.3"}]}"#)?.is_empty());
+    assert_eq!(
+        renovo::registry::releases(
+            "dotnet-version",
+            br#"{"releases":[{"sdks":[{"version":"10.0.100"}]}]}"#
+        )?,
+        ["10.0.100"]
+    );
+    Ok(())
+}
+
+#[test]
+fn wrappers_require_a_consistent_checksum_policy() -> Result<(), String> {
+    let file = "gradle/wrapper/gradle-wrapper.properties";
+    let wrapper =
+        "distributionUrl=https\\://services.gradle.org/distributions/gradle-1.2.3-bin.zip\r\n";
+    roundtrip(file, wrapper, "gradle-wrapper", "gradle-version:gradle")?;
+    assert!(
+        extract(
+            file,
+            &format!("{wrapper}distributionSha256Sum=placeholder\n")
+        )?
+        .is_empty()
+    );
+    assert!(
+        extract(
+            file,
+            &wrapper.replace("services.gradle.org", "example.invalid")
+        )?
+        .is_empty()
+    );
+    assert!(extract(file, &wrapper.repeat(2)).is_err());
+    assert_eq!(
+        renovo::registry::releases("gradle-version", br#"[{"version":"9.0.0"}]"#)?,
+        ["9.0.0"]
+    );
+    Ok(())
+}

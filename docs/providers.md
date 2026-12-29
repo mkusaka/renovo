@@ -20,6 +20,14 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | maven | pom.xml | `maven:org.example:foo` | Explicit groupId, artifactId and version for dependencies, plugins, extensions and parents. |
 | terraform | *.tf, *.tofu | `terraform-provider:hashicorp/aws`, `terraform-module:example/vpc/aws` | Public-style source paths in required_providers and registry modules. Preserves a literal = or ~> operator. |
 | helmv3 | Chart.yaml or Chart.yml | `helm:foo` | Block-form dependency lists with literal chart names and versions. |
+| docker-compose | compose.yml, compose.yaml, docker-compose.yml, docker-compose.yaml | `docker:org/widget` | Literal image tags on direct children of a service. |
+| nvm, nodenv | .nvmrc, .node-version | `node-version:node` | Three-part version with an optional v prefix. |
+| pyenv, ruby-version, go-version | .python-version, .ruby-version, .go-version | `python-version:python`, `ruby-version:ruby`, `golang-version:go` | Literal tool versions. |
+| asdf | .tool-versions | `node-version:node` | A single version per line for Node, Ruby, Python, Rust, or Go. |
+| rust-toolchain | rust-toolchain, rust-toolchain.toml | `rust:rust` | Literal toolchain version in a raw file or toolchain.channel field. |
+| dotnet-sdk | global.json | `dotnet-version:dotnet-sdk` | Exact SDK version, preserving roll-forward policy. |
+| dotnet-tools | dotnet-tools.json | `nuget:dotnet-ef` | Version fields scoped to the tools object. |
+| gradle-wrapper | gradle-wrapper.properties | `gradle-version:gradle` | Official HTTPS distributions with three numeric version components. Checksum-bearing files are skipped. |
 
 All providers require a full three-component SemVer literal after removing supported prefixes. The editor matches the original dependency identity, preserves its operator or tag prefix, and rejects stale or ambiguous locations. A job partition only describes intended work. It does not create an isolated operating system environment.
 
@@ -35,12 +43,12 @@ All providers require a full three-component SemVer literal after removing suppo
 
 - Python readers do not process include directives, hashes, links or compound ranges. Pipfile and Poetry skip explicit source overrides. No PEP 440 ordering is implemented.
 - Go replacements, excludes and import migrations are outside the reader. The planner filters cross-major changes to v2 or later.
-- XML readers do not expand properties or imports. Gradle catalog references to shared versions are not edited.
+- The .NET JSON readers require strict JSON without comments. XML readers do not expand properties or imports. Gradle catalog references to shared versions are not edited.
 - Terraform support uses a limited token reader. Heredocs cause a parse error. Provider and module versions must be explicit literals with a supported operator.
 - Helm does not resolve repository identity. Supply release data only when chart names are unambiguous. Local and OCI dependencies are skipped.
 
 ## Registry response readers
 
-`registry::releases` accepts a single supplied response body. It extracts version names from npm package documents, GitHub tag lists, Docker tag pages, RubyGems version lists, crates.io version lists, NuGet flat-container indexes, PyPI release documents, Terraform registry provider/module version lists, Packagist P2 responses, Go module lists and Maven metadata XML. No network requests or pagination are performed. Merge all pages before planning. Explicitly yanked releases are excluded where supported. PyPI requires at least one file that is not marked yanked. Helm requires a caller-supplied release list.
+`registry::releases` accepts a single supplied response body. It extracts version names from npm package documents, GitHub tag lists, Docker tag pages, RubyGems version lists, crates.io version lists, .NET per-channel SDK release metadata, NuGet flat-container indexes, PyPI release documents, Terraform registry provider/module version lists, Packagist P2 responses, Go module lists, Gradle/Node/Go version arrays and Maven metadata XML. No network requests or pagination are performed. Merge all pages before planning. Explicitly yanked releases are excluded where supported. PyPI requires at least one file that is not marked yanked. Helm and Python/Ruby/Rust runtimes require caller-supplied release lists.
 
-The integration test in `tests/contracts.rs` groups five baseline updates. The fixtures in `tests/extended_providers.rs` cover additional readers and source-preserving edits. It checks job separation, exact edits, rejection of stale updates, re-extraction and a second plan with no changes. This is an offline contract test, not an upstream equivalence result.
+The integration test in `tests/contracts.rs` groups five baseline updates. The fixtures in `tests/extended_providers.rs` cover additional readers and source-preserving edits. The baseline test checks job separation, exact edits, rejection of stale updates, re-extraction and a second plan with no changes. This is an offline contract test, not an upstream equivalence result.

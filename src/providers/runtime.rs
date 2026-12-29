@@ -1,0 +1,86 @@
+//! Match literal, fully qualified runtime pins. Do not resolve channels or aliases.
+use super::{Hit, hit};
+use semver::Version;
+use toml_edit::ImDocument;
+
+fn tool(name: &str) -> Option<(&'static str, &'static str)> {
+    match name {
+        "node" | "nodejs" => Some(("node-version", "node")),
+        "python" => Some(("python-version", "python")),
+        "ruby" => Some(("ruby-version", "ruby")),
+        "rust" => Some(("rust", "rust")),
+        "golang" | "go" => Some(("golang-version", "go")),
+        _ => None,
+    }
+}
+
+pub(super) fn parse(file: &str, content: &str, name: &str) -> Result<Vec<Hit>, String> {
+    let mut hits = Vec::new();
+    let (manager, runtime) = match name {
+        ".nvmrc" => ("nvm", "node"),
+        ".node-version" => ("nodenv", "node"),
+        ".ruby-version" => ("ruby-version", "ruby"),
+        ".python-version" => ("pyenv", "python"),
+        ".go-version" => ("go-version", "go"),
+        "rust-toolchain.toml" | "rust-toolchain"
+            if content.trim_start().starts_with('[') || name.ends_with(".toml") =>
+        {
+            let doc = ImDocument::parse(content).map_err(|_| "invalid toolchain TOML")?;
+            if let Some(item) = doc
+                .as_table()
+                .get("toolchain")
+                .and_then(|t| t.get("channel"))
+                && let (Some(value), Some(span)) = (item.as_str(), item.span())
+                && Version::parse(value).is_ok()
+                && span.len() == value.len() + 2
+                && content.get(span.start + 1..span.end - 1) == Some(value)
+            {
+                hits.push(hit(
+                    file,
+                    content,
+                    ("rust-toolchain", "rust"),
+                    "rust",
+                    span.start + 1..span.end - 1,
+                ));
+            }
+            return Ok(hits);
+        }
+        "rust-toolchain" => ("rust-toolchain", "rust"),
+        ".tool-versions" => ("asdf", ""),
+        _ => return Ok(hits),
+    };
+    let mut offset = 0;
+    for line in content.split_inclusive('\n') {
+        let raw = line
+            .split_once('#')
+            .map_or(line, |(code, _)| code)
+            .trim_end();
+        let end = offset + raw.len();
+        offset += line.len();
+        let mut parts = raw.split_whitespace();
+        let key = if manager == "asdf" {
+            parts.next().unwrap_or_default()
+        } else {
+            runtime
+        };
+        let Some((source, package)) = tool(key) else {
+            continue;
+        };
+        let Some(version) = parts.next() else {
+            continue;
+        };
+        if parts.next().is_some()
+            || Version::parse(version.strip_prefix('v').unwrap_or(version)).is_err()
+        {
+            continue;
+        }
+        hits.push(hit(
+            file,
+            content,
+            (manager, source),
+            package,
+            end - version.len()..end,
+        ));
+    }
+    Ok(hits)
+}

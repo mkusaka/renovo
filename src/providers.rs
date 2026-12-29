@@ -7,7 +7,10 @@ use std::ops::Range;
 use std::sync::LazyLock;
 
 mod catalog;
+mod dotnet;
+mod runtime;
 mod text;
+mod wrapper;
 mod xml;
 
 struct Hit {
@@ -214,6 +217,9 @@ fn strip_prefix(value: &str) -> &str {
 
 fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     let (provider, matcher) = match file.rsplit('/').next() {
+        Some("dotnet-tools.json") => return dotnet::parse(file, content, false),
+        Some("global.json") => return dotnet::parse(file, content, true),
+        Some("gradle-wrapper.properties") => return wrapper::gradle(file, content),
         Some("pom.xml") => return xml::parse(file, content, true),
         Some(name)
             if matches!(
@@ -230,6 +236,19 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         }
         Some("pyproject.toml" | "Pipfile") => return catalog::parse(file, content),
         Some(name) if name.ends_with(".versions.toml") => return catalog::parse(file, content),
+        Some(
+            name @ (".nvmrc"
+            | ".node-version"
+            | ".ruby-version"
+            | ".python-version"
+            | ".go-version"
+            | ".tool-versions"
+            | "rust-toolchain"
+            | "rust-toolchain.toml"),
+        ) => return runtime::parse(file, content, name),
+        Some("compose.yaml" | "compose.yml" | "docker-compose.yaml" | "docker-compose.yml") => {
+            return Ok(text::compose(file, content));
+        }
         Some("Cargo.toml") => return cargo(file, content),
         Some(name)
             if file.starts_with(".github/workflows/")
@@ -303,6 +322,13 @@ pub fn edit(content: &str, update: &Update) -> Result<String, String> {
     let prefix = &dep.current[..dep.current.len() - current.len()];
     let next = update.next.strip_prefix(prefix).unwrap_or(&update.next);
     let parsed = Version::parse(next).map_err(|_| "invalid replacement version")?;
+    if matches!(
+        dep.manager.as_str(),
+        "gradle-wrapper" | "pip_requirements" | "pep621"
+    ) && (!parsed.pre.is_empty() || !parsed.build.is_empty())
+    {
+        return Err("unsupported nonnumeric version".into());
+    }
     if dep.manager == "gomod"
         && parsed.major >= 2
         && Version::parse(current)
@@ -312,7 +338,9 @@ pub fn edit(content: &str, update: &Update) -> Result<String, String> {
     {
         return Err("Go major change requires an import migration".into());
     }
-    if dep.manager == "dockerfile" && (next.contains('+') || next.len() > 128) {
+    if matches!(dep.manager.as_str(), "dockerfile" | "docker-compose")
+        && (next.contains('+') || next.len() + prefix.len() > 128)
+    {
         return Err("invalid image tag".into());
     }
     let mut output = content.to_owned();

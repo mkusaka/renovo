@@ -62,6 +62,20 @@ pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
             .ok_or("missing release list")
     };
     match datasource {
+        "dotnet-version" => {
+            for release in list("releases")? {
+                let sdks = release
+                    .get("sdks")
+                    .and_then(Value::as_array)
+                    .ok_or("missing SDK versions")?;
+                for sdk in sdks {
+                    add(sdk
+                        .get("version")
+                        .and_then(Value::as_str)
+                        .ok_or("missing SDK version")?)?;
+                }
+            }
+        }
         "nuget" => {
             for version in list("versions")? {
                 add(version.as_str().ok_or("invalid NuGet version")?)?;
@@ -144,10 +158,12 @@ pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
                 }
             }
         }
-        "github-tags" | "rubygems" | "crate" => {
+        "github-tags" | "rubygems" | "crate" | "node-version" | "golang-version"
+        | "gradle-version" => {
             let (rows, field) = match datasource {
                 "crate" => (data.get("versions").ok_or("missing crate versions")?, "num"),
                 "rubygems" => (&data, "number"),
+                "node-version" | "golang-version" | "gradle-version" => (&data, "version"),
                 _ => (&data, "name"),
             };
             for row in rows.as_array().ok_or("expected a release list")? {
@@ -161,7 +177,13 @@ pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
                     None => false,
                 };
                 if !yanked {
-                    add(name)?;
+                    if datasource == "golang-version" {
+                        add(name
+                            .strip_prefix("go")
+                            .ok_or("invalid Go runtime version")?)?;
+                    } else {
+                        add(name)?;
+                    }
                 }
             }
         }
