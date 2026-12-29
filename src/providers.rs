@@ -10,8 +10,10 @@ use std::ops::Range;
 use std::sync::LazyLock;
 
 mod actions_docker;
+pub(crate) mod actions_inputs;
 mod actions_manifest;
 mod actions_pnpm;
+pub(crate) mod actions_types;
 pub mod batect;
 mod catalog;
 pub mod copier;
@@ -503,7 +505,7 @@ fn actions(
         record("docker", &image.dep.name, &image.dep.current, image.span)?;
     }
     workflow_literals(content, |literal, version, span| match literal {
-        WorkflowLiteral::Pnpm => record("npm", "pnpm", version, span),
+        WorkflowLiteral::Input(tool) => record(tool.datasource, tool.package, version, span),
         WorkflowLiteral::Docker(name) => record("docker", name, version, span),
         WorkflowLiteral::Runner(family) => record("github-runners", family, version, span),
         WorkflowLiteral::Action { repository, .. } if action_pin(version) => {
@@ -515,7 +517,7 @@ fn actions(
 }
 
 pub(crate) enum WorkflowLiteral<'a> {
-    Pnpm,
+    Input(&'static actions_inputs::Tool),
     Docker(&'a str),
     Runner(&'a str),
     Action {
@@ -553,7 +555,7 @@ pub(crate) fn workflow_literals(
     let mut start = 0;
     let mut step_indent = None;
     let mut step_uses = false;
-    let mut pnpm = actions_pnpm::Step::default();
+    let mut action_step = actions_pnpm::Step::default();
     let mut matrix = Vec::new();
     let mut matrix_selected = false;
     let mut arch_row = None;
@@ -590,7 +592,7 @@ pub(crate) fn workflow_literals(
                         .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c)) =>
             {
                 step_indent = None;
-                pnpm = actions_pnpm::Step::default();
+                action_step = actions_pnpm::Step::default();
                 if text.starts_with("runs-on:") {
                     if !runner_jobs.insert(*job) {
                         return Err("duplicate runs-on for one workflow job".into());
@@ -651,8 +653,10 @@ pub(crate) fn workflow_literals(
             [(0, "jobs"), (_, _), (_, "steps"), (depth, "with")]
                 if step_indent.is_some_and(|n| n + 2 == *depth) && indent == depth + 2 =>
             {
-                if let Some((version, span)) = pnpm.input(text, offset + indent)? {
-                    visit(WorkflowLiteral::Pnpm, version, span)?;
+                if let Some(tool) = action_step.selected()
+                    && let Some((version, span)) = action_step.input(text, offset + indent)?
+                {
+                    visit(WorkflowLiteral::Input(tool), version, span)?;
                 }
             }
             [(0, "jobs"), (_, _), (_, "steps")] => {
@@ -660,11 +664,11 @@ pub(crate) fn workflow_literals(
                     && *step_indent.get_or_insert(indent) == indent
                 {
                     step_uses = false;
-                    pnpm = actions_pnpm::Step::default();
+                    action_step = actions_pnpm::Step::default();
                     let value = rest.trim_start_matches(' ');
                     candidate = Some((value, offset + indent + text.len() - value.len()));
                 } else if step_indent.is_some_and(|n| n + 2 == indent) {
-                    pnpm.field(text)?;
+                    action_step.field(text)?;
                     candidate = Some((text, offset + indent));
                 }
                 if candidate.is_some_and(|(value, _)| value.starts_with("uses:"))
@@ -685,7 +689,7 @@ pub(crate) fn workflow_literals(
             && let Some((literal, version, span)) = action_reference(value, base)
         {
             if matches!(stack.as_slice(), [(0, "jobs"), (_, _), (_, "steps")]) {
-                pnpm.select(&literal, version);
+                action_step.select(&literal, version);
             }
             visit(literal, version, span)?;
         }
@@ -755,7 +759,7 @@ fn edit_workflow(content: &str, update: &Update) -> Result<String, String> {
         output.push_str(&content[offset..]);
         return Ok(output);
     }
-    let (prefix, next) = if dep.datasource == "npm" {
+    let (prefix, next) = if actions_inputs::Tool::dependency(dep).is_some() {
         actions_pnpm::check(&dep.current, &update.next)?;
         ("", update.next.as_str())
     } else if dep.datasource == "github-runners" {
@@ -1161,7 +1165,10 @@ pub(crate) fn edit_scoped(content: &str, update: &Update, bun: bool) -> Result<S
     let dep = &update.dep;
     if dep.datasource == "github-runners"
         || (dep.manager == "github-actions"
-            && matches!(dep.datasource.as_str(), "github-tags" | "docker" | "npm"))
+            && matches!(
+                dep.datasource.as_str(),
+                "github-tags" | "docker" | "npm" | "github-releases"
+            ))
     {
         return edit_workflow(content, update);
     }

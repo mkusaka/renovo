@@ -235,6 +235,35 @@ case instead of selecting one of the constraints.
   `groupSlug`, `groupName` and release-age settings, merged field by field. A rule can override defaults for the matching update type.
 - Go major updates to v2 or later require an import path migration and are skipped.
 
+## GitHub Actions dependency types
+
+`matchDepTypes` distinguishes action tags, reusable workflows, supported
+version inputs and hosted runners. For example, a workflow can update
+tool versions separately from the actions that install them.
+
+```json
+{
+  "packageRules": [
+    {"matchManagers":["github-actions"],"matchDepTypes":["action","workflow"],"groupName":"references"},
+    {"matchManagers":["github-actions"],"matchDepTypes":["uses-with"],"groupName":"tools"},
+    {"matchManagers":["github-actions"],"matchDepTypes":["github-runner"],"enabled":false}
+  ]
+}
+```
+
+The planner indexes original file contents on demand. A tag referring
+to `owner/repo/.github/workflows/name.yml` or its `.yaml` equivalent is a
+`workflow`. Other supported action tags, including subdirectory actions,
+are `action`. The `uses-with` type covers supported pnpm, Node.js, Python
+and Go inputs. Type selectors preserve the existing datasource, lookup
+identity and patch boundaries. A disabled dependency needs no release data.
+
+A missing or stale declaration fails the lookup. A file using one repository
+and tag as both an action and a reusable workflow cannot apply a type rule
+to that combined dependency. Docker images in a workflow have several
+possible roles. Narrow selectors by datasource when such images are present,
+as image types are unsupported in this inspection.
+
 ## npm dependency sections
 
 `matchDepTypes` selects `dependencies`, `devDependencies`,

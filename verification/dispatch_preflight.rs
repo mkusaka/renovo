@@ -115,4 +115,53 @@ mod preflight {
             assert_eq!(result, Err(FAILED));
         }
     }
+
+    #[test]
+    fn cumulative_output_is_atomic_at_the_last_byte() {
+        let (req, group, files) = batch(3);
+        for overflow in [false, true] {
+            let mut stats = DispatchStats::default();
+            let calls = AtomicUsize::new(0);
+            let result = run_measured(&req, &group, &files, &mut stats, |work, _| {
+                let bytes = match calls.fetch_add(1, Ordering::SeqCst) {
+                    0 => BATCH_OUTPUT_BYTES - 1,
+                    1 => 1,
+                    _ => usize::from(overflow),
+                };
+                Ok(Artifact {
+                    path: work.lock.clone(),
+                    content: "x".repeat(bytes),
+                })
+            });
+            assert_eq!(calls.load(Ordering::SeqCst), 3);
+            assert_eq!(stats.reserved_at_exit_mib, 0);
+            if overflow {
+                assert_eq!(stats.accepted_jobs, 2);
+                assert!(matches!(result, Err(FAILED)));
+            } else {
+                assert_eq!(stats.accepted_jobs, 3);
+                assert_eq!(
+                    result.unwrap().values().map(String::len).sum::<usize>(),
+                    BATCH_OUTPUT_BYTES
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn wrong_artifact_path_stops_the_batch() {
+        let (req, group, files) = batch(2);
+        let mut stats = DispatchStats::default();
+        let result = run_measured(&req, &group, &files, &mut stats, |_, _| {
+            Ok(Artifact {
+                path: "other/package-lock.json".into(),
+                content: String::new(),
+            })
+        });
+        assert!(matches!(result, Err(FAILED)));
+        assert_eq!(stats.accepted_jobs, 0);
+        assert_eq!(stats.pending_jobs, 1);
+        assert_eq!(stats.pending_mib, 128);
+        assert_eq!(stats.reserved_at_exit_mib, 0);
+    }
 }

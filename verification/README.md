@@ -468,18 +468,20 @@ checks exercise separate properties.
 
 ### Refund between the admission check and debit
 
-The `refund_before_debit` harness inserts a production permit drop after
+The `refund_before_debit` harness inserts one or two production permit drops after
 the head request passes the availability check, before subtraction.
 It selects arbitrary 64-bit values for capacity, unrelated reservations,
-the refund and a fitting positive request. The balance after dispatch
-must include the refund. Dropping the new permit then leaves only the
+the total refund and a fitting positive request. A symbolic positive
+first refund can consume the entire sum or leave a positive remainder
+for a second worker. The harness checks the running balance after each
+drop and after the new debit. Dropping the new permit then leaves only the
 unrelated reservations. This covers the specified ordering of the
 atomic operations, excluding weak-memory and thread scheduling behavior.
 The production dispatch closure is empty and statically dispatched.
 
-Kani 0.69.0 reported zero failures out of 790 checks (16 unreachable)
-in 12.66 seconds locally. The ten standalone tests in that run passed and all twelve
-budget mutations were detected.
+Kani 0.69.0 reported zero failures out of 852 checks (16 unreachable)
+in 80.45 seconds locally. The separate Rust replay exercises both
+one-worker and two-worker returns at the 64-bit boundary.
 
 ### Worker refund during cancellation of a blocked FIFO head
 
@@ -514,3 +516,16 @@ production scheduler at SHA-256
 Zero of 881 checks failed, 17 were unreachable and verification took
 24.05 seconds. The standalone Ohm Rust replay checked 3,367 combinations
 for capacities 1 through 12 and three cases at `u64::MAX`.
+
+
+### Dispatch output mutations
+
+The dispatch campaign now checks returned lock paths and the cumulative
+32 MiB batch cap in addition to the initial admission checks. A serial
+three-job fixture first consumes all but one byte. The final two results
+either fill the remaining byte exactly or exceed the limit by one.
+A second fixture returns an unexpected path before a pending job.
+Both error cases must withhold the complete output and release all permits.
+The local production baseline passed and all 15 targeted mutations were
+detected, including ignoring the path, refusing the last byte, forgetting
+earlier results and counting accepted jobs twice.

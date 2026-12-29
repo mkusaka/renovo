@@ -335,8 +335,8 @@ establish full support for the repository's best-practices policy.
 ### pnpm v9 direct development pin preview
 
 `preview-pnpm-dev-pins` uses the same schema 1 manifest and lock string
-envelope. It accepts a single root development importer in the supported
-pnpm v9 serialization, optionally preceded by a separate pnpm tool
+envelope. It accepts a single root importer with development and optional runtime
+sections in the supported pnpm v9 serializations, optionally preceded by a separate pnpm tool
 document with the same exact package manager version as the manifest.
 Each declaration must match its importer specifier, stable locked version,
 direct package record with SHA-512 integrity syntax and snapshot key
@@ -347,9 +347,11 @@ document, dependency graph and peer declarations retain their original bytes.
 
 The check covers direct bindings only. It does not validate arbitrary YAML,
 transitive dependency resolution, archive contents or workspace policy.
-A present peer suffix can list stable versions with no nested suffixes.
-Additional dependency sections in the importer, overrides, missing direct
-records and conflicting selectors block the preview. The output has no
+Peer suffixes can contain stable versions with up to eight levels of
+nesting. Runtime ranges must match their original locked versions and
+remain untouched. Names shared by runtime and development sections,
+additional importer sections, overrides, missing direct records and
+conflicting selectors block the preview. The output has no
 write authority and cannot replace a verified pnpm publication transaction.
 
 ```sh
@@ -363,3 +365,11 @@ preview and upstream editor. Renovate's pnpm reader found the same five
 resolved versions after the edit. Independent YAML parsing checked that
 only the three importer specifiers changed across both documents. A
 repeat preview produced no changes.
+
+The same command also checks the mixed mcp-shell-server snapshot. Its
+staged files contain no Renovate policy, so this case explicitly supplies
+a synthetic rule selecting `rangeStrategy: "pin"` for devDependencies.
+The pinned upstream manager and native preview agreed on all seven
+development pins, including a nested peer context. All five runtime
+ranges and the package and snapshot records retained their original
+bytes. The second preview made zero changes.

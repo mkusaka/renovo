@@ -1,4 +1,4 @@
-"""Mutate dispatch preflight in an isolated copy of the locked Cargo package."""
+"""Mutate dispatch preflight and output accounting in an isolated copy of the locked Cargo package."""
 
 import json
 import os
@@ -11,6 +11,10 @@ from mutate_budget import evaluate, variants
 
 ROOT = Path(__file__).resolve().parents[1]
 MUTATIONS = {
+    "ignore_artifact_path": ("artifact.path != lock", "false"),
+    "reject_final_byte": ("artifact.content.len() > remaining", "artifact.content.len() >= remaining"),
+    "forget_prior_outputs": ("remaining -= artifact.content.len()", "remaining = BATCH_OUTPUT_BYTES"),
+    "double_count_accepted": ("stats.accepted_jobs += 1", "stats.accepted_jobs += 2"),
     "accept_unknown_schema": ("req.schema != 1", "false"),
     "allow_zero_workers": ("1..=16", "0..=16"),
     "allow_extra_worker": ("1..=16", "1..=17"),

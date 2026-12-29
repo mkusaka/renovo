@@ -136,3 +136,77 @@ fn cli_rejects_extra_fields_without_disclosing_input() -> Result<(), Box<dyn std
     );
     Ok(())
 }
+
+fn mixed() -> (String, String) {
+    let manifest = MANIFEST.replace(
+        r#""devDependencies":{"@org/dev":"^1.0.0","extra""#,
+        r#""dependencies":{"@org/dev":"^1.0.0"},"devDependencies":{"extra""#,
+    );
+    let lock = graph()
+        .replace("    devDependencies:", "    dependencies:")
+        .replace(
+            "      extra:\n        specifier:",
+            "    devDependencies:\n      extra:\n        specifier:",
+        )
+        .replace("(extra@0.1.3)", "(extra@0.1.3(fixed@0.9.2))");
+    (manifest, lock)
+}
+
+#[test]
+fn mixed_importer_keeps_ranged_runtime_peers_and_nested_contexts() -> Result<(), &'static str> {
+    let (manifest, original) = mixed();
+    let pretty = original
+        .replace('\'', "\"")
+        .replace("importers:\n\n", "importers:\n")
+        .replace("packages:\n\n", "packages:\n")
+        .replace("snapshots:\n\n", "snapshots:\n")
+        .replace(
+            "    resolution: {integrity: ",
+            "    resolution:\n      {\n        integrity: ",
+        )
+        .replace("==}", "==,\n      }");
+    for lock in [original, pretty] {
+        let result = run(&manifest, &lock)?;
+        assert_eq!(result.pins, 1);
+        assert_eq!(result.manifest, manifest.replace("~0.1.0", "0.1.3"));
+        assert_eq!(result.lock, lock.replace("~0.1.0", "0.1.3"));
+        assert_eq!(run(&result.manifest, &result.lock)?.pins, 0);
+    }
+    Ok(())
+}
+
+#[test]
+fn stale_sibling_duplicate_identity_and_malformed_peer_context_block_all_edits() {
+    let (manifest, lock) = mixed();
+    for replacement in [
+        "(extra@0.1.3(fixed@0.9.2)",
+        "(extra@0.1.3)junk",
+        "(extra@0.1.3(no-version))",
+        &format!("{}{}", "(extra@0.1.3".repeat(9), ")".repeat(9)),
+    ] {
+        assert!(
+            run(
+                &manifest,
+                &lock.replace("(extra@0.1.3(fixed@0.9.2))", replacement)
+            )
+            .is_err()
+        );
+    }
+    assert!(run(&manifest, &lock.replace("^1.0.0", "^1.0.1")).is_err());
+    assert!(run(&manifest, &lock.replace("1.2.3", "2.0.0")).is_err());
+    assert!(
+        run(
+            &manifest,
+            &lock.replacen("@org/dev@1.2.3", "@org/dev@1.2.4", 1)
+        )
+        .is_err()
+    );
+    assert!(
+        run(
+            &manifest.replace("@org/dev", "extra"),
+            &lock.replace("@org/dev", "extra")
+        )
+        .is_err()
+    );
+    assert!(run(&manifest, &lock.replacen("fixed@0.9.2", "fixed@0.9.3", 1)).is_err());
+}

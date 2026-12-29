@@ -1,0 +1,86 @@
+//! Static bindings for version inputs on specific GitHub Actions.
+use super::{numeric_pin, package_manager};
+use crate::Dependency;
+use semver::Version;
+
+pub(crate) struct Tool {
+    reference: &'static str,
+    pub(super) key: &'static str,
+    pub(super) datasource: &'static str,
+    pub(super) package: &'static str,
+}
+
+const TOOLS: [Tool; 4] = [
+    Tool {
+        reference: "pnpm/action-setup",
+        key: "version:",
+        datasource: "npm",
+        package: "pnpm",
+    },
+    Tool {
+        reference: "actions/setup-node",
+        key: "node-version:",
+        datasource: "github-releases",
+        package: "actions/node-versions",
+    },
+    Tool {
+        reference: "actions/setup-python",
+        key: "python-version:",
+        datasource: "github-releases",
+        package: "actions/python-versions",
+    },
+    Tool {
+        reference: "actions/setup-go",
+        key: "go-version:",
+        datasource: "github-releases",
+        package: "actions/go-versions",
+    },
+];
+
+impl Tool {
+    pub(super) fn reference(reference: &str) -> Option<&'static Self> {
+        TOOLS.iter().find(|tool| tool.reference == reference)
+    }
+
+    pub(crate) fn dependency(dep: &Dependency) -> Option<&'static Self> {
+        if dep.manager != "github-actions" {
+            return None;
+        }
+        TOOLS
+            .iter()
+            .find(|tool| tool.datasource == dep.datasource && tool.package == dep.name)
+    }
+
+    pub(crate) fn candidate(
+        &self,
+        raw: &str,
+        current: &Version,
+        precision: usize,
+    ) -> Option<Version> {
+        let version = if self.datasource == "npm" {
+            package_manager::candidate(self.package, raw)?
+        } else {
+            // The runtime repositories publish tags such as 20.11.0-1.
+            // Only a decimal build number is eligible for removal.
+            let base = match raw.split_once('-') {
+                None => raw,
+                Some((base, build))
+                    if !build.is_empty() && build.bytes().all(|b| b.is_ascii_digit()) =>
+                {
+                    base
+                }
+                _ => return None,
+            };
+            let (version, 3) = numeric_pin(base)? else {
+                return None;
+            };
+            version
+        };
+        match precision {
+            1 if version.major == current.major => None,
+            2 if (version.major, version.minor) == (current.major, current.minor) => None,
+            1..=3 => Some(version),
+            _ => None,
+        }
+    }
+}

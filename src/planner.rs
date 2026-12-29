@@ -638,6 +638,7 @@ pub fn plan_prepared(
 ) -> Result<PlanReport, String> {
     let PreparedPlan(cfg) = prepared;
     let mut sections = ranges::NpmSections::default();
+    let mut action_types = crate::providers::actions_types::Index::default();
     // Only source-aware snapshots can distinguish the local npm alias
     // from the registry package. Scan each manifest at most once here.
     let mut alias_files = BTreeSet::new();
@@ -712,19 +713,21 @@ pub fn plan_prepared(
             && (alias_files.contains(dep.file.as_str())
                 || files.is_some() && package_manager::registry_name(&dep.name));
         rule_index.select(&dep.name, &mut applicable);
-        let declaration = if needs_alias
-            || applicable
-                .iter()
-                .any(|rule| rule.match_dep_types.is_some() && rule.targets(dep, source))
-        {
+        let typed = applicable
+            .iter()
+            .any(|rule| rule.match_dep_types.is_some() && rule.targets(dep, source));
+        let declaration = if needs_alias || (typed && dep.manager != "github-actions") {
             Some(sections.declaration(dep, files)?)
         } else {
             None
         };
-        let dep_type = declaration.map(|item| item.section);
-        let pnpm_input =
-            dep.manager == "github-actions" && dep.datasource == "npm" && dep.name == "pnpm";
-        let tool_pin = pnpm_input || dep_type.is_some_and(package_manager::section);
+        let dep_type = if typed && dep.manager == "github-actions" {
+            Some(action_types.lookup(dep, files)?)
+        } else {
+            declaration.map(|item| item.section)
+        };
+        let action_tool = crate::providers::actions_inputs::Tool::dependency(dep);
+        let tool_pin = action_tool.is_some() || dep_type.is_some_and(package_manager::section);
         let dep_name = declaration
             .and_then(|item| item.alias.as_deref())
             .unwrap_or(&dep.name);
@@ -758,7 +761,7 @@ pub fn plan_prepared(
             && (prefix.starts_with("~>") || prefix.starts_with(">="));
         let (current, flavor) = if calendar {
             (mode.current(&dep.current), "")
-        } else if cargo_requirement || ruby_range || pnpm_input {
+        } else if cargo_requirement || ruby_range || action_tool.is_some() {
             (numeric_pin(raw), "")
         } else if runner {
             (
@@ -910,15 +913,10 @@ pub fn plan_prepared(
         }
         for raw in full.iter().chain(reduced.iter().flatten().copied()) {
             let mut candidate_revision = 0;
-            let candidate = if tool_pin {
-                package_manager::candidate(&dep.name, raw).filter(|v| {
-                    !pnpm_input
-                        || match *precision {
-                            1 => v.major != current.major,
-                            2 => (v.major, v.minor) != (current.major, current.minor),
-                            _ => true,
-                        }
-                })
+            let candidate = if let Some(tool) = action_tool {
+                tool.candidate(raw, current, *precision)
+            } else if tool_pin {
+                package_manager::candidate(&dep.name, raw)
             } else if ruby_range {
                 numeric_pin(raw).map(|(v, _)| v)
             } else if cargo_requirement {

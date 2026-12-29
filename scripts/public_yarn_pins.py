@@ -92,13 +92,21 @@ console.log(JSON.stringify({pins,fileContent,selectors:Object.keys(expected).len
 """
 
 
-def compare(root, binary, corpus, *, pnpm=False):
+def compare(root, binary, corpus, *, pnpm=False, mixed=False):
     verify(root)
     inventory = load((Path(__file__).resolve().parents[1] / "fixtures/public-corpus.json").read_bytes())
     project = "pi-speed-mode" if pnpm else PROJECT
     command = "preview-pnpm-dev-pins" if pnpm else "preview-yarn-dev-pins"
     pins, selectors = (3, 5) if pnpm else (11, 239)
+    if mixed:
+        require(pnpm)
+        project, pins, selectors = "mcp-shell-server", 7, 7
     files = read_files(corpus / project, inventory[project]["files"])
+    # This reviewed mixed snapshot has no staged Renovate policy. Only
+    # its files are real. Request a dev-only pin rule explicitly.
+    raw = (json.dumps({"packageRules": [{"matchDepTypes": ["devDependencies"],
+                                         "rangeStrategy": "pin"}]})
+           if mixed else files["renovate.json5"])
     manifest, lock = files["package.json"], files["pnpm-lock.yaml" if pnpm else "yarn.lock"]
 
     def preview(body, graph):
@@ -111,10 +119,16 @@ def compare(root, binary, corpus, *, pnpm=False):
     result = preview(manifest, lock)
     require(result["schema"] == 1 and result["pins"] == pins)
     require(preview(result["manifest"], result["lock"]) == dict(result, pins=0))
+    if mixed:
+        runtime = load(manifest)["dependencies"]
+        require(len(runtime) == 5 and load(result["manifest"])["dependencies"] == runtime)
+        marker = "    devDependencies:\n"
+        require(marker in lock and result["lock"].split(marker)[0] == lock.split(marker)[0])
+        require(result["lock"].split("\npackages:")[1:] == lock.split("\npackages:")[1:])
     with tempfile.TemporaryDirectory() as scratch:
         for name, text in (("original.lock", lock), ("preview.lock", result["lock"])):
             (Path(scratch) / name).write_bytes(text.encode())
-        payload = json.dumps(dict(raw=files["renovate.json5"], manifest=manifest, pnpm=pnpm)).encode()
+        payload = json.dumps(dict(raw=raw, manifest=manifest, pnpm=pnpm)).encode()
         proc = subprocess.run(
             ["node", "--permission", "--allow-fs-read=.", f"--allow-fs-read={scratch}",
              "--input-type=module", "-e", PROBE], cwd=root, input=payload,
@@ -132,9 +146,12 @@ if __name__ == "__main__":
     parser.add_argument("corpus", type=Path)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--binary", type=Path, required=True)
-    parser.add_argument("--pnpm", action="store_true", help="check pi-speed-mode pnpm v9 instead")
+    parser.add_argument("--pnpm", action="store_true", help="check both pnpm v9 projects instead")
     args = parser.parse_args()
     try:
-        print(json.dumps(compare(args.root, args.binary, args.corpus, pnpm=args.pnpm), sort_keys=True))
+        report = compare(args.root, args.binary, args.corpus, pnpm=args.pnpm)
+        if args.pnpm:
+            report["synthetic_dev_rule"] = compare(args.root, args.binary, args.corpus, pnpm=True, mixed=True)
+        print(json.dumps(report, sort_keys=True))
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
         sys.exit("Public dev pin comparison failed")

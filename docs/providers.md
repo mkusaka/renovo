@@ -532,6 +532,22 @@ The [tests](../tests/actions_manifest.rs) cover grouped edits, scripts, nested i
 
 Run `python3 -B scripts/actions_manifest_oracle.py REFERENCE --binary BINARY` with the prepared pinned reference. Four synthetic cases compare extracted identities and exact replacement bytes against the upstream extractor and templates. One updates a reusable workflow alongside two annotated SHA references to subpaths of the same repository. The digest pair models the public CodeQL history. Both pins must stay byte-identical during the tag edit. All four cases re-extract and replan without contacting registries.
 
+## Offline runtime inputs in setup actions
+
+The [runtime reader](../src/providers/actions_inputs.rs) connects these exact workflow steps to independent release catalogs. The manager remains `github-actions`.
+
+| Action | Direct input under `with` | Offline release key |
+| --- | --- | --- |
+| `actions/setup-node` | `node-version` | `github-releases:actions/node-versions` |
+| `actions/setup-go` | `go-version` | `github-releases:actions/go-versions` |
+| `actions/setup-python` | `python-version` | `github-releases:actions/python-versions` |
+
+The same block structure and numeric input restrictions as the pnpm reader apply. A setup action may use a numeric tag or a full lowercase commit ID. A runtime release must be a decimal triple, optionally followed by a dash and a decimal build number. An approved `1.24.3-7` release changes `go-version: '1.23'` to `go-version: '1.24'`. Build numbers are omitted from the manifest. Minimum release age uses the exact original tag as its timestamp key. Two releases on the same requested line cannot cause a partial line to expand into a full version.
+
+Supply preapproved release catalogs, including any required Node.js LTS filtering. No date-driven LTS selection, code names, version files, matrices, multiline lists or range expressions are supported. Matching uses the complete catalog package name such as `actions/node-versions`. Live lookup grants for these manager and datasource pairs remain denied. To update only action tags without a runtime catalog, use a disabling rule with `matchManagers: ["github-actions"]`, `matchDatasources: ["github-releases"]` and `enabled: false`.
+
+The [runtime tests](../tests/actions_runtime.rs) use synthetic releases against the repository's pinned reference workflow and confirm that only the numeric input changes. The [pinned comparison](../scripts/actions_runtime_oracle.py) checks extraction, build suffix removal and the upstream Node or npm replace strategy for six synthetic cases, with byte-exact edits and idempotent replans for the four advancing inputs.
+
 ## Offline pnpm action inputs
 
 A direct `pnpm/action-setup` workflow step can have two dependencies. Its action tag uses `github-tags:pnpm/action-setup`. The literal `with.version` that follows uses `npm:pnpm`. Both belong to `github-actions`. Recognized numeric tags and lowercase full commit IDs identify this action. A SHA stays untouched. The scanner requires a block-style step with two additional spaces for the input keys. It accepts decimal majors, quoted major.minor labels and numeric triples. Unquoted two-part values can lose trailing digits in YAML and are excluded. It skips expressions, ranges, other repositories, subpaths and composite manifest inputs.

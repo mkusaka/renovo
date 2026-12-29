@@ -8,11 +8,14 @@ use serde::Deserialize;
 use std::{collections::BTreeSet, io::Read};
 
 const BAD: &str = "invalid or unsupported pnpm development pin preview";
-const HEADER: &str = "lockfileVersion: '9.0'\n\nsettings:\n  autoInstallPeers: true\n  excludeLinksFromLockfile: false\n\nimporters:\n\n  .:\n    devDependencies:\n";
+const HEADER: &str = "lockfileVersion: '9.0'\n\nsettings:\n  autoInstallPeers: true\n  excludeLinksFromLockfile: false\n\nimporters:\n\n  .:\n";
+const FORMATTED: &str = "lockfileVersion: \"9.0\"\n\nsettings:\n  autoInstallPeers: true\n  excludeLinksFromLockfile: false\n\nimporters:\n  .:\n";
 const TOOL: &str = "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    configDependencies: {}\n    packageManagerDependencies:\n      pnpm:\n        specifier: ";
 
 #[derive(Deserialize)]
 struct Manifest<'a> {
+    #[serde(rename = "dependencies", default, borrow)]
+    prod: std::collections::BTreeMap<&'a str, &'a str>,
     #[serde(rename = "devDependencies", borrow)]
     dev: std::collections::BTreeMap<&'a str, &'a str>,
 }
@@ -49,25 +52,38 @@ fn project_document<'a>(lock: &'a str, tool: Option<&str>) -> Option<&'a str> {
 }
 
 fn unquote(raw: &str) -> Option<&str> {
-    if raw.starts_with('\'') {
-        raw.strip_prefix('\'')?.strip_suffix('\'')
-    } else {
-        Some(raw)
+    match raw.chars().next()? {
+        q @ ('\'' | '"') => raw.strip_prefix(q)?.strip_suffix(q),
+        _ => Some(raw),
     }
 }
 
-fn base_version(raw: &str) -> Option<&str> {
-    let mut parts = raw.split('(');
-    let base = parts.next()?;
-    stable(base).ok()?;
-    for peer in parts {
-        let (name, version) = peer.strip_suffix(')')?.rsplit_once('@')?;
-        if !key(name) {
-            return None;
-        }
-        stable(version).ok()?;
+// Parse adjacent and nested peer identities with a fixed depth bound. Keep
+// the full identity for snapshot lookup, even when the base version is equal.
+fn peer(mut input: &str, depth: u8) -> Option<&str> {
+    if depth > 8 {
+        return None;
     }
-    Some(base)
+    let end = input.find(['(', ')'])?;
+    let (name, version) = input.get(..end)?.rsplit_once('@')?;
+    if !key(name) {
+        return None;
+    }
+    stable(version).ok()?;
+    input = input.get(end..)?;
+    while let Some(nested) = input.strip_prefix('(') {
+        input = peer(nested, depth + 1)?;
+    }
+    input.strip_prefix(')')
+}
+
+fn base_version(raw: &str) -> Option<&str> {
+    let (base, mut rest) = raw.split_at(raw.find('(').unwrap_or(raw.len()));
+    stable(base).ok()?;
+    while let Some(input) = rest.strip_prefix('(') {
+        rest = peer(input, 1)?;
+    }
+    rest.is_empty().then_some(base)
 }
 
 // Only index the two-space record identities. Deeper transitive metadata
@@ -76,10 +92,25 @@ fn records(text: &str, mut required: BTreeSet<String>, packages: bool) -> Option
     let mut seen = BTreeSet::new();
     let mut direct = false;
     let mut integrity = false;
-    for row in text.lines().filter(|line| !line.is_empty()) {
+    let mut rows = text.lines().filter(|line| !line.is_empty());
+    while let Some(row) = rows.next() {
         if row.starts_with("    ") {
             if direct && packages && row.starts_with("    resolution:") {
-                let digest = row.strip_prefix(RESOLUTION)?.strip_suffix('}')?;
+                let digest = if row == "    resolution:" {
+                    if rows.next()? != "      {" {
+                        return None;
+                    }
+                    let digest = rows
+                        .next()?
+                        .strip_prefix("        integrity: ")?
+                        .strip_suffix(',')?;
+                    if rows.next()? != "      }" {
+                        return None;
+                    }
+                    digest
+                } else {
+                    row.strip_prefix(RESOLUTION)?.strip_suffix('}')?
+                };
                 if integrity || !sha512_integrity(digest) {
                     return None;
                 }
@@ -117,7 +148,6 @@ fn project(manifest: &str, lock: &str) -> Option<Preview> {
     let raw = parse(manifest).ok()?;
     let fields = raw.as_object()?;
     if [
-        "dependencies",
         "optionalDependencies",
         "overrides",
         "pnpm",
@@ -137,42 +167,64 @@ fn project(manifest: &str, lock: &str) -> Option<Preview> {
     if let Some(tool) = tool {
         stable(tool.strip_prefix("pnpm@")?).ok()?;
     }
-    let Manifest { mut dev } = serde_json::from_str(manifest).ok()?;
-    if dev.is_empty() || dev.len() > 256 {
+    let Manifest { mut dev, mut prod } = serde_json::from_str(manifest).ok()?;
+    if dev.is_empty()
+        || dev.len() + prod.len() > 256
+        || prod.keys().any(|name| dev.contains_key(name))
+    {
         return None;
     }
-    let raw = project_document(lock, tool)?.strip_prefix(HEADER)?;
-    let (importer, graph) = raw.split_once("\n\npackages:\n\n")?;
-    let (packages, snapshots) = graph.split_once("\n\nsnapshots:\n\n")?;
-    let mut entries = importer.lines();
+    let raw = project_document(lock, tool)?;
+    let (raw, sep) = if let Some(body) = raw.strip_prefix(HEADER) {
+        (body, "\n\n")
+    } else {
+        (raw.strip_prefix(FORMATTED)?, "\n")
+    };
+    let (importer, graph) = raw.split_once("\n\npackages:")?;
+    let (packages, snapshots) = graph.strip_prefix(sep)?.split_once("\n\nsnapshots:")?;
+    let snapshots = snapshots.strip_prefix(sep)?;
+    let (runtime, development) = if prod.is_empty() {
+        ("", importer.strip_prefix("    devDependencies:\n")?)
+    } else {
+        importer
+            .strip_prefix("    dependencies:\n")?
+            .split_once("\n    devDependencies:\n")?
+    };
     let mut manifest_edits = Vec::new();
     let mut spec_edits = Vec::new();
     let mut wanted = BTreeSet::new();
     let mut contexts = BTreeSet::new();
-    while let Some(row) = entries.next() {
-        let name = unquote(row.strip_prefix("      ")?.strip_suffix(':')?)?;
-        let old = dev.remove(name)?;
-        let spec = entries.next()?.strip_prefix("        specifier: ")?;
-        let resolved = entries.next()?.strip_prefix("        version: ")?;
-        let base = base_version(resolved)?;
-        if !key(name) || old != spec {
-            return None;
-        }
-        if let Some(floor) = spec.strip_prefix(['^', '~']) {
-            stable(floor).ok()?;
-            if !VersionReq::parse(spec).ok()?.matches(&stable(base).ok()?) {
+    for (section, declarations, edit) in
+        [(runtime, &mut prod, false), (development, &mut dev, true)]
+    {
+        let mut entries = section.lines();
+        while let Some(row) = entries.next() {
+            let name = unquote(row.strip_prefix("      ")?.strip_suffix(':')?)?;
+            let old = declarations.remove(name)?;
+            let spec = entries.next()?.strip_prefix("        specifier: ")?;
+            let resolved = entries.next()?.strip_prefix("        version: ")?;
+            let base = base_version(resolved)?;
+            if !key(name) || old != spec {
                 return None;
             }
-            manifest_edits.push((old, base));
-            spec_edits.push((spec, base));
-        } else if spec != base {
+            if let Some(floor) = spec.strip_prefix(['^', '~']) {
+                stable(floor).ok()?;
+                if !VersionReq::parse(spec).ok()?.matches(&stable(base).ok()?) {
+                    return None;
+                }
+                if edit {
+                    manifest_edits.push((old, base));
+                    spec_edits.push((spec, base));
+                }
+            } else if spec != base {
+                return None;
+            }
+            wanted.insert(format!("{name}@{base}"));
+            contexts.insert(format!("{name}@{resolved}"));
+        }
+        if !declarations.is_empty() {
             return None;
         }
-        wanted.insert(format!("{name}@{base}"));
-        contexts.insert(format!("{name}@{resolved}"));
-    }
-    if !dev.is_empty() {
-        return None;
     }
     records(packages, wanted, true)?;
     records(snapshots, contexts, false)?;
