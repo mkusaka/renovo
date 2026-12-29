@@ -81,3 +81,78 @@ fn ambiguous_stale_and_nonversion_edits_are_rejected() -> Result<(), String> {
     }
     Ok(())
 }
+
+fn workflow_config() -> String {
+    serde_json::json!({
+        "customManagers": [{
+            "customType": "regex",
+            "managerFilePatterns": ["/^\\.github/workflows/.+\\.ya?ml$/"],
+            "matchStrings": [concat!(
+                r"# renovate: datasource=(?<datasource>\S+) depName=(?<depName>\S+)",
+                r"(?: (?:lookupName|packageName)=(?<packageName>\S+))?",
+                r"(?: versioning=(?<versioning>\S*))?",
+                r"(?: extractVersion=(?<extractVersion>\S*))?",
+                r"(?: registryUrl=(?<registryUrl>\S*))?",
+                r"\s+TOOL_VERSION:\s+'(?<currentValue>[^']+)'"
+            )]
+        }]
+    })
+    .to_string()
+}
+
+const FILE: &str = ".github/workflows/build.yml";
+
+fn annotation(options: &str) -> String {
+    format!("# renovate: datasource=npm depName=tool{options}\r\n  TOOL_VERSION: '1.2.3'\r\n")
+}
+
+#[test]
+fn optional_annotation_metadata_round_trips_only_literal_semver() -> Result<(), String> {
+    let config = workflow_config();
+    let manager = CustomManagers::parse(&config)?;
+    let releases = BTreeMap::from([("npm:tool".into(), vec!["1.2.4".into()])]);
+    for options in [
+        "",
+        " lookupName=tool",
+        " packageName=tool versioning=semver",
+    ] {
+        let source = annotation(options);
+        let deps = manager.extract(FILE, &source)?;
+        assert_eq!(deps.len(), 1);
+        assert_eq!(deps[0].name, "tool");
+        let groups = planner::plan(&config, &deps, &releases)?;
+        let output = manager.edit(&source, &groups[0].updates[0])?;
+        assert_eq!(output, source.replace("1.2.3", "1.2.4"));
+        assert!(planner::plan(&config, &manager.extract(FILE, &output)?, &releases)?.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn unsupported_annotation_holds_the_whole_file_without_echoing_metadata() -> Result<(), String> {
+    let manager = CustomManagers::parse(&workflow_config())?;
+    let valid = annotation("");
+    let update = Update {
+        dep: manager.extract(FILE, &valid)?.remove(0),
+        next: "1.2.4".into(),
+    };
+    for options in [
+        " registryUrl=https://example.invalid/path",
+        " registryUrl=",
+        " versioning=semver extractVersion=custom",
+        " extractVersion=",
+        " versioning=loose",
+        " versioning=",
+        " packageName=other",
+    ] {
+        let mixed = format!("{valid}{}", annotation(options));
+        let error = manager.extract(FILE, &mixed).unwrap_err();
+        assert!(matches!(
+            error.as_str(),
+            "unsupported custom match metadata"
+                | "distinct package and dependency names unsupported"
+        ));
+        assert_eq!(manager.edit(&mixed, &update).unwrap_err(), error);
+    }
+    Ok(())
+}

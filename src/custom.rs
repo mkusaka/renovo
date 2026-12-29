@@ -80,8 +80,6 @@ impl<'de> Deserialize<'de> for CustomManagers {
                         && !has("depName")
                         && !has("packageName"))
                     || has("currentDigest")
-                    || has("registryUrl")
-                    || has("versioning")
                 {
                     return Err(D::Error::custom("missing or unsupported custom capture"));
                 }
@@ -240,6 +238,17 @@ impl CustomManagers {
             }
             for re in patterns {
                 for captures in re.captures_iter(content) {
+                    // Generic annotations may declare these groups without
+                    // populating them. Never ignore a matched routing or
+                    // transformation instruction, even an empty capture.
+                    if captures.name("registryUrl").is_some()
+                        || captures.name("extractVersion").is_some()
+                        || captures
+                            .name("versioning")
+                            .is_some_and(|value| value.as_str() != "semver")
+                    {
+                        return Err("unsupported custom match metadata".into());
+                    }
                     let version = captures
                         .name("currentValue")
                         .ok_or("missing version capture")?;

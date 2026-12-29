@@ -85,3 +85,22 @@ jobs:
           export RENOVO_RAKE_VERSION
           cargo test --locked --test artifact -- --ignored --test-threads=1
           cargo test --locked --test git resolve_cargo_into_a_checked_branch -- --ignored
+  scm-observation:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'mkusaka/renovo'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y mold
+      - run: cargo build --locked --bin renovo
+        env:
+          RUSTFLAGS: -C link-arg=-fuse-ld=mold
+      - name: Verify remote snapshot and incomplete-group hold
+        env:
+          SCM_READ_TOKEN: ${{ github.token }}
+        run: python3 -IB scripts/scm_canary.py target/debug/renovo

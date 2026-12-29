@@ -204,7 +204,7 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
                 validate_replacement("ignorePaths", &options["ignorePaths"])?;
                 target.insert(key, value);
             }
-            "major" | "minor" | "patch" => {
+            "major" | "minor" | "patch" | "digest" | "pinDigest" => {
                 let Value::Object(options) = value else {
                     return Err("expected update-type options".into());
                 };

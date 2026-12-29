@@ -1,0 +1,78 @@
+# Native pnpm direct-leaf transactions
+
+`verify-pnpm` reconstructs a root `package.json` and `pnpm-lock.yaml` from
+reviewed bytes in memory. `branch-pnpm` applies the same checks and creates a
+local Git branch. Neither command runs pnpm, evaluates repository code,
+contacts a registry, accepts a worker patch or takes credentials.
+
+## Trusted input
+
+A supervisor must authenticate the update plan, release evidence, revision
+and origin of the original files before invoking either command. Use one
+private JSON input containing exactly these fields.
+
+| Field | Meaning |
+| --- | --- |
+| `revision` | Full lowercase Git commit ID matching the command line |
+| `group` | Reviewed Renovo group with npm manager and datasource, current and target pins and root manifest path |
+| `files` | Map containing only the original `package.json` and `pnpm-lock.yaml` text |
+| `trusted` | One `manager: "npm"` receipt per update with `file`, `package`, `version`, `resolved` and `integrity` |
+| `archives` | One object per update with `package` and `tgz_base64` containing the compressed package bytes |
+
+```sh
+renovo verify-pnpm weekly "$base" < transaction.json
+renovo branch-pnpm weekly "$base" < transaction.json
+```
+
+Verification returns a JSON map of both replacement files and does not
+inspect Git. Keep this output private when the source files are private.
+Branch creation requires the repository root and checks the immutable
+tree for workspace declarations, conflicting lockfiles, local npm settings,
+pnpm hooks and case aliases. It checks the original blobs against the same
+revision. It returns a publication record without updating the working tree
+or pushing a ref. Keep the JSON input outside the repository.
+
+## Admitted grammar
+
+- One root importer, lockfileVersion `'9.0'`, LF endings, default
+  `autoInstallPeers: true`, `excludeLinksFromLockfile: false` and optionally
+  `dedupePeers: true`. The entire original lock must reproduce byte for byte.
+- Up to 256 distinct, unscoped direct leaves. Use lowercase plain keys
+  starting with a letter, exact stable three-part pins in `dependencies` or
+  `devDependencies`, one SHA-512 resolution per leaf and empty snapshots.
+  No ranges, aliases, scripts, workspace links, peers, transitive edges,
+  patches or extra YAML fields. Noncanonical ordering or formatting fails.
+- The manifest may also have string `name`, `version`, `license` and
+  `description`, boolean `private` and an exact `pnpm@X.Y.Z` package manager
+  version from majors 9 through 11. Input limits are 16 MiB per transaction,
+  256 KiB per manifest, 1 MiB per lock and 8 MiB per compressed archive.
+- The supervisor must independently attest that the new release is a
+  script-free leaf. The verifier checks a canonical npm registry tarball
+  URL and hashes the supplied compressed bytes against that receipt. It
+  never unpacks tarballs or authenticates the issuer of a supplied digest.
+  Only strictly increasing versions with changed integrity qualify.
+
+## Evidence
+
+Run `cargo test --locked --test pnpm` for synthetic exact-byte comparisons,
+invalid scope and graph cases, Git preconditions and idempotent replay.
+
+The initial frozen offline trial with an empty store failed because pnpm
+needed cached release metadata for its supply-chain checks. To reproduce
+the full comparison with the CI-pinned pnpm 11.29.1 and Node 24, run
+
+```sh
+python3 -B scripts/pnpm_oracle.py --binary target/release/renovo
+```
+
+The script creates synthetic tarballs containing only package.json and
+serves them from a temporary loopback registry. pnpm generates both reference
+locks while populating a private cache. The registry stops before verification.
+The canonical registry URL in the simulated release receipt is used only
+for local string validation. The script requires exact byte equality with
+pnpm's independently generated update, checks both direct versions using
+`pnpm list --lockfile-only`, then performs two `--frozen-lockfile --offline`
+installs in fresh directories. It verifies the installed manifests and
+unchanged lock bytes. Scripts and pnpm hooks are disabled throughout.
+No external registry or package code is needed. This exercises the pinned
+tool and synthetic leaves only. It does not certify arbitrary package graphs.

@@ -6,6 +6,7 @@ pub mod bundler;
 pub mod cargo;
 pub mod homebrew;
 pub mod native;
+pub mod pnpm;
 pub mod receipt;
 pub mod shared;
 
@@ -28,7 +29,7 @@ pub struct NpmRelease<'a> {
 
 // Reject duplicate (including escaped) object keys rather than silently
 // accepting the last value. Restrict numbers to integers to avoid rounding.
-struct Strict(Value);
+pub(crate) struct Strict(pub(crate) Value);
 struct StrictVisitor;
 
 impl<'de> Deserialize<'de> for Strict {

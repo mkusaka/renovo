@@ -925,3 +925,67 @@ Renovo keeps an explicit slug distinct from an equal slug inferred from
 a different title. It also renders the current dependency's template
 before selecting the group, avoiding collisions when different managers
 override formerly slugged rules with the same template.
+
+## Read-only GitHub Actions digest policy
+
+`renovo review-digest` evaluates one supervisor-reviewed action reference.
+The command reads a strict JSON envelope of at most 16 MiB from standard
+input. It performs no lookups and writes no files, grants, patches or
+branches. Its output is a policy report. A successful check cannot be
+submitted as a publication approval.
+
+The supported action is a block-style `uses:` in a top-level workflow
+file. Supply an exact `vMAJOR.MINOR.PATCH` tag. A bare tag represents a
+hypothetical `pinDigest`. An existing lowercase 40-character SHA must
+have the same tag in a trailing `# vMAJOR.MINOR.PATCH` comment and represents
+a `digest` refresh. Changing a version annotation or evaluating an
+unversioned ref is outside this command. The complete action path and
+occurrence count bind the review. Package rules see the owner and repository
+as the dependency name, `github-actions` as manager, `github-tags` as
+datasource and `action` as dependency type.
+
+This example runs entirely on synthetic inputs.
+
+```sh
+python3 - <<'PY' | renovo review-digest
+import hashlib, json
+action = "example/widget/install"
+tag = "v1.2.3"
+source = f"jobs:\n  test:\n    steps:\n      - uses: {action}@{tag}\n"
+print(json.dumps({
+    "schema": 1, "file": ".github/workflows/test.yml", "workflow": source,
+    "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
+    "action": action, "current": tag, "next": "b" * 40, "occurrences": 1,
+    "tag": tag, "metadata": {"sha": "b" * 40},
+    "config": "{minimumReleaseAge:'7 days',packageRules:[{matchUpdateTypes:['digest','pinDigest'],groupName:'actions'}]}",
+    "now": 1700000000, "published": 1699395200
+}))
+PY
+```
+
+Use the reviewed workflow's exact UTF-8 bytes and lowercase SHA-256.
+The supervisor must independently bind the approved target SHA and the
+metadata response to the same repository and tag. Project the response
+to its `sha` field only. Supply Unix seconds from a trusted clock and
+the publication timestamp of the newest matching release. Commit dates
+cannot substitute for this timestamp. For the library API
+`planner::digest::review`, index the timestamp by `github-digest:owner/repo`
+and target SHA. A missing or null `published` holds an age-gated proposal.
+
+The report includes `update_type`, `group`, `minimum_group_size`,
+`minimum_age_seconds` and `status`. The status is one of `disabled`,
+`outside_schedule`, `missing_timestamp`, `too_recent` and `checks_passed`.
+Consumers must enforce group size separately. Root `digest` and `pinDigest`
+settings use the same bounded update-type options as `patch` and inherit
+independently. Matching package rules apply last. Unsupported options,
+including automatic pinning via `pinDigests: true`, fail validation.
+Neither kind adds automatic SHA updates to the ordinary SemVer plan.
+
+Run `python3 -B scripts/digest_oracle.py RENOVATE_ROOT --binary target/release/renovo`
+against the prepared pinned checkout. It supplies an offline GitHub tag
+catalog and a fixed clock to Renovate. Upstream extraction, `lookupUpdates`,
+and `resolveUpdateTypeConfig` determine the digest kind, age checks and
+group. The eight comparisons cover both kinds with missing timestamps,
+one second before eligibility, exactly on the boundary and one second
+after. Upstream `pinDigests` is enabled only in the reference process to
+produce the hypothetical candidate.

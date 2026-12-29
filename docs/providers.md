@@ -435,3 +435,69 @@ the contained binaries or verify publisher identity. Both the source and
 result must fit within 16 KiB. The [synthetic tests](../tests/homebrew_platforms.rs)
 cover swapped artifacts, stale revisions, source mismatches and local branch
 replay. The separate historical replay compares manifest text only.
+
+## Optional workflow annotations
+
+A [custom regex manager](planner.md#custom-regex-managers) can declare optional
+`packageName`, `versioning`, `extractVersion` and `registryUrl` captures in
+one expression. When a group does not participate in a match, it contributes
+no instruction. A captured package name must agree with the dependency name
+if both exist. This also covers `lookupName` text mapped by the expression to
+the `packageName` capture. The only supported captured versioning is `semver`.
+
+A participating `registryUrl` or `extractVersion` group, even when empty, fails
+the entire file during extraction and again on edit. No such value is used as
+a request destination or evaluated as another regex. Only text matched by the
+configured expression is inspected. Unmatched comments do not create dependencies.
+[Tests](../tests/custom_manager.rs) cover partial matches across multiple
+annotations, exact edits and replanning.
+
+An offline check using just the staged pi-speed-mode custom manager and its
+pinned CI workflow found zero matching annotations. Additional in-memory
+annotations exercised three accepted forms and four rejections. This checks
+the manager independently of the repository's broader policy and presets.
+
+Run `python3 -B scripts/public_custom.py SNAPSHOTS --binary target/release/renovo`
+with the [public replay layout](public-replay.md). The script verifies the
+workflow and JSON5 SHA-256 values before using `migrate` to read the manager
+array. It checks exact patches and empty follow-up plans with supplied
+releases, then checks that each rejected match prevents partial extraction.
+No public checkout, project code execution or registry access is required.
+
+## Cross-manager grouping replay
+
+Run `python3 -B scripts/public_grouping.py SNAPSHOTS --binary target/release/renovo`
+using the same pinned snapshots. This experiment overlays the root manifests
+from pi-speed-mode (npm), lunox (Cargo), gtok (Go) and sentry-ruby-issue-repro
+(Bundler) into one synthetic repository in memory. It checks each file hash
+and supplies synthetic releases. It does not merge live repositories, load
+their policies, update locks or publish a branch.
+
+Of 23 dependencies, 19 receive proposals. With a common group name, default
+major separation keeps five Bundler changes apart from the other fourteen.
+Explicit `separateMajorMinor: false` joins both sets without changing targets.
+The joined group retains four jobs and four changed files. The script removes
+one release page per manager in turn and requires every incomplete plan to
+withhold the patch. With all pages present, re-extraction must match every
+planned version and the second plan must be empty. The
+[synthetic publisher test](../tests/public_grouping.rs) also rejects each
+missing file, stale inputs and an npm edit missing one of two changes.
+
+## Historical npm manifest groups
+
+[PR 4](https://github.com/mkusaka/eslint-plugin-with-tsc-error/pull/4) and
+[PR 5](https://github.com/mkusaka/eslint-plugin-with-tsc-error/pull/5) provide
+two consecutive `package.json` transitions. For each [pinned case](../fixtures/public-history-npm.json)
+place the first parent's manifest at `CASE-before/package.json` and the merge
+commit's manifest at `CASE-after/package.json` beneath the snapshot directory.
+Use the case names `eslint-pr4` and `eslint-pr5`, preserving the original bytes.
+Run `python3 -B scripts/public_history_npm.py SNAPSHOTS --binary target/release/renovo`.
+
+The replay checks four SHA-256 values, including the shared intermediate state.
+It reads the 14 direct and development caret declarations independently of
+Renovo, supplies only the old and new version floors, and applies an explicit
+`bump` strategy with one non-major group. Seven and five edits respectively
+reproduce the two resulting manifests byte for byte. All three wildcard peers
+stay untouched and replanning produces no changes. This experiment does not
+recover the original policy or historical registry data. It excludes the Yarn
+lockfile and the Node version change from PR 4.

@@ -1,0 +1,214 @@
+//! Reconstruct a single-importer, leaf-only pnpm lockfileVersion 9.0 update.
+//! This is a closed serialization grammar. Unknown YAML is never interpreted.
+use super::{batch::Release, shared::Archive};
+use crate::{Group, publish};
+use semver::Version;
+use std::{collections::BTreeMap, fmt::Write};
+
+type Files = BTreeMap<String, String>;
+const MANIFEST: &str = "package.json";
+const LOCK: &str = "pnpm-lock.yaml";
+const BAD: &str = "unsupported pnpm leaf transaction";
+const PREFIX: &str = "lockfileVersion: '9.0'\n\nsettings:\n  autoInstallPeers: true\n";
+const DEDUPE: &str = "  dedupePeers: true\n";
+const RESOLUTION: &str = "    resolution: {integrity: ";
+const SECTIONS: [&str; 2] = ["dependencies", "devDependencies"];
+
+fn stable(value: &str) -> Result<Version, String> {
+    super::exact_version(value)
+        .ok()
+        .filter(|v| v.pre.is_empty() && v.build.is_empty())
+        .ok_or_else(|| BAD.into())
+}
+
+// Only canonical plain ASCII YAML keys, with no possible implicit scalar
+// conversion. Scoped packages and quoted keys require a separate grammar.
+fn key(name: &str) -> bool {
+    super::package_name(name)
+        && name.as_bytes()[0].is_ascii_lowercase()
+        && !matches!(
+            name,
+            "true" | "false" | "null" | "y" | "n" | "yes" | "no" | "on" | "off"
+        )
+}
+
+struct Leaf<'a> {
+    section: &'static str,
+    version: &'a str,
+    integrity: &'a str,
+}
+
+struct Graph<'a> {
+    leaves: BTreeMap<&'a str, Leaf<'a>>,
+    dedupe: bool,
+}
+
+impl<'a> Graph<'a> {
+    fn original(manifest: &'a serde_json::Value, lock: &'a str) -> Result<Self, String> {
+        let fields = manifest.as_object().ok_or(BAD)?;
+        if fields.keys().any(|k| {
+            !matches!(
+                k.as_str(),
+                "name"
+                    | "version"
+                    | "private"
+                    | "license"
+                    | "description"
+                    | "packageManager"
+                    | "dependencies"
+                    | "devDependencies"
+            )
+        }) || ["name", "version", "license", "description"]
+            .iter()
+            .any(|k| fields.get(*k).is_some_and(|v| !v.is_string()))
+            || fields.get("private").is_some_and(|v| !v.is_boolean())
+        {
+            return Err(BAD.into());
+        }
+        if let Some(tool) = fields.get("packageManager") {
+            let version = tool
+                .as_str()
+                .and_then(|s| s.strip_prefix("pnpm@"))
+                .ok_or(BAD)?;
+            if !(9..=11).contains(&stable(version)?.major) {
+                return Err(BAD.into());
+            }
+        }
+        let mut leaves = BTreeMap::new();
+        for section in SECTIONS {
+            let Some(deps) = fields.get(section) else {
+                continue;
+            };
+            let deps = deps.as_object().filter(|d| !d.is_empty()).ok_or(BAD)?;
+            for (name, raw) in deps {
+                let version = raw.as_str().ok_or(BAD)?;
+                stable(version)?;
+                let leaf = Leaf {
+                    section,
+                    version,
+                    integrity: "",
+                };
+                if !key(name) || leaves.len() >= 256 || leaves.insert(name.as_str(), leaf).is_some()
+                {
+                    return Err(BAD.into());
+                }
+            }
+        }
+        // Only digests may vary independently from the original manifest.
+        // The full round trip below checks every key, order, blank line,
+        // importer pin and empty snapshot, including the final newline.
+        let mut digests = lock
+            .lines()
+            .filter_map(|row| row.strip_prefix(RESOLUTION)?.strip_suffix('}'));
+        for (name, leaf) in &mut leaves {
+            let digest = digests.next().ok_or(BAD)?;
+            let resolved = format!(
+                "https://registry.npmjs.org/{name}/-/{name}-{}.tgz",
+                leaf.version
+            );
+            if !super::provenance(&resolved, digest) {
+                return Err(BAD.into());
+            }
+            leaf.integrity = digest;
+        }
+        let graph = Self {
+            leaves,
+            dedupe: lock
+                .strip_prefix(PREFIX)
+                .is_some_and(|s| s.starts_with(DEDUPE)),
+        };
+        if graph.leaves.is_empty() || graph.render() != lock {
+            return Err(BAD.into());
+        }
+        Ok(graph)
+    }
+
+    fn render(&self) -> String {
+        let mut out = PREFIX.to_owned();
+        if self.dedupe {
+            out.push_str(DEDUPE);
+        }
+        out.push_str("  excludeLinksFromLockfile: false\n\nimporters:\n\n  .:\n");
+        for section in SECTIONS {
+            let mut first = true;
+            for (name, leaf) in &self.leaves {
+                if leaf.section != section {
+                    continue;
+                }
+                if first {
+                    writeln!(out, "    {section}:").unwrap();
+                    first = false;
+                }
+                let version = leaf.version;
+                writeln!(
+                    out,
+                    "      {name}:\n        specifier: {version}\n        version: {version}"
+                )
+                .unwrap();
+            }
+        }
+        out.push_str("\npackages:\n");
+        for (name, leaf) in &self.leaves {
+            writeln!(
+                out,
+                "\n  {name}@{}:\n{RESOLUTION}{}}}",
+                leaf.version, leaf.integrity
+            )
+            .unwrap();
+        }
+        out.push_str("\nsnapshots:\n");
+        for (name, leaf) in &self.leaves {
+            writeln!(out, "\n  {name}@{}: {{}}", leaf.version).unwrap();
+        }
+        out
+    }
+}
+
+/// Supply a reviewed root pair at one base revision. Each release must
+/// independently attest that the new package remains a script-free leaf.
+/// Callers publishing a branch must additionally verify repository layout,
+/// revision and original bytes. This function never runs pnpm or unpacks data.
+pub fn propose(
+    group: &Group,
+    snapshot: &Files,
+    trusted: &[Release],
+    archives: &[Archive],
+) -> Result<Files, String> {
+    let manifest = snapshot.get(MANIFEST).ok_or(BAD)?;
+    let lock = snapshot.get(LOCK).ok_or(BAD)?;
+    if snapshot.len() != 2
+        || manifest.len() > 256 * 1024
+        || lock.len() > 1024 * 1024
+        || group.updates.iter().any(|u| u.dep.file != MANIFEST)
+    {
+        return Err(BAD.into());
+    }
+    let original = super::parse(manifest)?;
+    let mut expected = original.clone();
+    let mut graph = Graph::original(&original, lock)?;
+    super::shared::verify_archives(group, trusted, archives).map_err(|_| BAD)?;
+    for release in trusted {
+        let Release::Npm {
+            package,
+            version,
+            integrity,
+            ..
+        } = release
+        else {
+            return Err(BAD.into());
+        };
+        let leaf = graph.leaves.get_mut(package.as_str()).ok_or(BAD)?;
+        if stable(version)? <= stable(leaf.version)? || integrity == leaf.integrity {
+            return Err(BAD.into());
+        }
+        expected[leaf.section][package] = version.as_str().into();
+        leaf.version = version;
+        leaf.integrity = integrity;
+    }
+    let mut patch = publish::reconstruct(group, snapshot).map_err(|_| BAD)?;
+    if super::parse(patch.get(MANIFEST).ok_or(BAD)?)? != expected {
+        return Err(BAD.into());
+    }
+    patch.insert(LOCK.to_owned(), graph.render());
+    Ok(patch)
+}

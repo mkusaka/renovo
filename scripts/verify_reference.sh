@@ -61,3 +61,6 @@ python3 -B scripts/dep_types_oracle.py --reference "$work/dep-types.capture.json
 python3 -B scripts/npm_ranges_oracle.py --capture "$work" > "$work/npm-ranges.capture.json"
 cmp fixtures/npm-ranges/selection.reference.json "$work/npm-ranges.capture.json"
 python3 -B scripts/npm_ranges_oracle.py --reference "$work/npm-ranges.capture.json" --binary "$binary"
+python3 -B scripts/policy_oracle.py "$work" --binary "$binary"
+python3 -B scripts/digest_oracle.py "$work" --binary "$binary"
+python3 -B scripts/pnpm_oracle.py --binary "$binary"

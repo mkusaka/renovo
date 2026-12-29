@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Offline pnpm v9-lock replay with generated tarballs and a disposable store."""
+
+import argparse
+import base64
+import gzip
+import hashlib
+import http.server
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import threading
+
+from compare import require
+
+PIN = "11.29.1"
+PACKAGE = "renovo-fixture-a"
+OTHER = "renovo-fixture-b"
+OLD = "1.0.0"
+NEW = "1.1.0"
+
+
+def archive(package, version):
+    body = json.dumps({"name": package, "version": version}).encode()
+    packed = io.BytesIO()
+    with tarfile.open(fileobj=packed, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+        member = tarfile.TarInfo("package/package.json")
+        member.size = len(body)
+        tar.addfile(member, io.BytesIO(body))
+    return gzip.compress(packed.getvalue(), mtime=0)
+
+
+def integrity(blob):
+    return "sha512-" + base64.b64encode(hashlib.sha512(blob).digest()).decode()
+
+
+def path(package, version):
+    return f"/{package}/-/{package}-{version}.tgz"
+
+
+def metadata(registry, package, releases):
+    versions = {}
+    time = {}
+    for version, blob in releases.items():
+        versions[version] = dict(name=package, version=version,
+                                 dist=dict(integrity=integrity(blob), tarball=registry + path(package, version)))
+        time[version] = "2020-01-01T00:00:00.000Z"
+    return json.dumps({
+        "name": package, "dist-tags": {"latest": max(releases)}, "versions": versions, "time": time,
+    }).encode()
+
+
+class Registry(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        data = self.server.routes.get(self.path)
+        if data is None or self.headers.get("Authorization") is not None:
+            self.server.invalid.set()
+            self.send_error(403)
+            return
+        with self.server.lock:
+            self.server.reads.add(self.path)
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream" if self.path.endswith(".tgz") else "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *args):
+        pass
+
+
+def manifest(version):
+    return json.dumps({"name": "trial", "version": "1.0.0", "private": True,
+                       "dependencies": {PACKAGE: version}, "devDependencies": {OTHER: OLD}}, indent=2) + "\n"
+
+
+def transaction(files, blob):
+    dep = dict(manager="npm", datasource="npm", file="package.json", name=PACKAGE, current=OLD)
+    return {
+        "files": files, "revision": "a" * 40,
+        "group": {"name": "trial", "updates": [{"dep": dep, "next": NEW}]},
+        "trusted": [dict(manager="npm", file="package.json", package=PACKAGE, version=NEW,
+                         resolved="https://registry.npmjs.org" + path(PACKAGE, NEW), integrity=integrity(blob))],
+        "archives": [dict(package=PACKAGE, tgz_base64=base64.b64encode(blob).decode())],
+    }
+
+
+def replay(binary, pnpm, root):
+    home = root / "home"
+    home.mkdir()
+    env = dict(PATH=os.environ["PATH"], HOME=str(home), CI="true", PNPM_DISABLE_SELF_UPDATE_CHECK="true")
+
+    def run(cwd, *args):
+        result = subprocess.run([pnpm, *args], cwd=cwd, env=env, capture_output=True, timeout=45, check=True)
+        return result.stdout.decode()
+
+    require(run(root, "--version").strip() == PIN)
+    blobs = {PACKAGE: {v: archive(PACKAGE, v) for v in [OLD, NEW]}, OTHER: {OLD: archive(OTHER, OLD)}}
+    locks = {}
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Registry) as server:
+        registry = f"http://127.0.0.1:{server.server_port}"
+        server.routes = {}
+        server.lock = threading.Lock()
+        server.reads = set()
+        server.invalid = threading.Event()
+        for package, releases in blobs.items():
+            server.routes["/" + package] = metadata(registry, package, releases)
+            for version, blob in releases.items():
+                server.routes[path(package, version)] = blob
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            for version in [OLD, NEW]:
+                warm = root / ("prime-" + version)
+                warm.mkdir()
+                (warm / "package.json").write_text(manifest(version))
+                run(warm, "install", "--registry=" + registry, "--ignore-scripts", "--ignore-pnpmfile")
+                locks[version] = (warm / "pnpm-lock.yaml").read_bytes().decode()
+                require(not server.invalid.is_set())
+            with server.lock:
+                require(server.reads == server.routes.keys())
+        finally:
+            server.shutdown()
+            thread.join()
+    files = {"package.json": manifest(OLD), "pnpm-lock.yaml": locks[OLD]}
+    data = transaction(files, blobs[PACKAGE][NEW])
+    out = subprocess.run([binary, "verify-pnpm", "trial", data["revision"]], cwd=root, env={},
+                         input=json.dumps(data).encode(), capture_output=True, timeout=20, check=True)
+    require(not out.stderr)
+    proposed = json.loads(out.stdout)
+    require(proposed == {"package.json": manifest(NEW), "pnpm-lock.yaml": locks[NEW]})
+    # The disposable loopback server has shut down. Use two new checkouts
+    # to rule out success from an existing node_modules directory.
+    for version, pair in [(OLD, files), (NEW, proposed)]:
+        work = root / ("verify-" + version)
+        work.mkdir()
+        for name, content in pair.items():
+            (work / name).write_bytes(content.encode())
+        rows = json.loads(run(work, "list", "--lockfile-only", "--depth=0", "--json"))
+        row, = rows
+        require(row["dependencies"][PACKAGE]["version"] == version)
+        require(row["devDependencies"][OTHER]["version"] == OLD)
+        run(work, "install", "--registry=" + registry, "--frozen-lockfile", "--offline",
+            "--ignore-scripts", "--ignore-pnpmfile")
+        for package, expected in [(PACKAGE, version), (OTHER, OLD)]:
+            installed = work / "node_modules" / package / "package.json"
+            require(json.loads(installed.read_bytes()) == dict(name=package, version=expected))
+        for name, content in pair.items():
+            require((work / name).read_bytes() == content.encode())
+    return dict(pnpm=PIN, lists=2, frozen_offline=2, byte_matches=2)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, required=True)
+    parser.add_argument("--pnpm", type=Path, default=shutil.which("pnpm"))
+    args = parser.parse_args()
+    try:
+        require(args.pnpm)
+        with tempfile.TemporaryDirectory() as d:
+            print(json.dumps(replay(args.binary.resolve(strict=True), args.pnpm.resolve(strict=True), Path(d))))
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+        sys.exit("pnpm replay failed")
+
+
+if __name__ == "__main__":
+    main()

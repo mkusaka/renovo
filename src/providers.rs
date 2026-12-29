@@ -413,7 +413,7 @@ fn actions(
     Ok(hits)
 }
 
-enum WorkflowLiteral<'a> {
+pub(crate) enum WorkflowLiteral<'a> {
     Runner(&'a str),
     Action {
         repository: &'a str,
@@ -421,7 +421,7 @@ enum WorkflowLiteral<'a> {
     },
 }
 
-fn workflow_literals(
+pub(crate) fn workflow_literals(
     content: &str,
     mut visit: impl FnMut(WorkflowLiteral<'_>, &str, Range<usize>) -> Result<(), String>,
 ) -> Result<(), String> {

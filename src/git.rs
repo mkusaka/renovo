@@ -425,3 +425,43 @@ pub fn gitlink(base: &str, bytes: &[u8]) -> Result<Published, String> {
         b"Update approved submodule commit\n",
     )
 }
+
+/// Only isolated root projects qualify for the leaf-only pnpm transaction.
+/// Inspect the same immutable tree whose original blobs create_branch checks.
+pub(crate) fn check_pnpm(base: &str) -> Result<(), String> {
+    let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
+    if git(index, &["rev-parse", "--show-prefix"], b"")? != b"\n" {
+        return Err("expected repository root".into());
+    }
+    let entries = git(
+        index,
+        &["ls-tree", "-z", "--name-only", "--full-tree", base],
+        b"",
+    )?;
+    let forbidden = [
+        "pnpm-workspace.yaml",
+        "pnpm-workspace.yml",
+        ".npmrc",
+        ".pnpmfile.cjs",
+        ".pnpmfile.mjs",
+        "pnpmfile.cjs",
+        "pnpmfile.mjs",
+        "npm-shrinkwrap.json",
+        "package-lock.json",
+        "yarn.lock",
+        "bun.lock",
+        "bun.lockb",
+    ];
+    for path in entries.split(|&b| b == 0) {
+        if forbidden
+            .iter()
+            .any(|n| path.eq_ignore_ascii_case(n.as_bytes()))
+            || ["package.json", "pnpm-lock.yaml"]
+                .iter()
+                .any(|n| path != n.as_bytes() && path.eq_ignore_ascii_case(n.as_bytes()))
+        {
+            return Err("unsupported pnpm project layout".into());
+        }
+    }
+    Ok(())
+}

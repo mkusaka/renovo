@@ -1,0 +1,17 @@
+{
+  "repository": "mkusaka/eslint-plugin-with-tsc-error",
+  "cases": {
+    "eslint-pr4": {
+      "merge": "b9fae8199a67fcec1a615ae0baf2f034e1c0c01b",
+      "before": "b911712e3ede29811250d3e06f77d9e6bb3ed3bfb96657e6c092fb60840cb0df",
+      "after": "4e73e485b65972d5ea33291bf545fff0407dcb9e45fca646a4b044db34eb2f1d",
+      "edits": 7
+    },
+    "eslint-pr5": {
+      "merge": "6a9ba9070edf25134dbd0626ea9cb014bcbeff87",
+      "before": "4e73e485b65972d5ea33291bf545fff0407dcb9e45fca646a4b044db34eb2f1d",
+      "after": "0888247225cc8ee5ca5fbe114b8dc3495c75c78fe203109930764b4fb5aa6b1e",
+      "edits": 5
+    }
+  }
+}

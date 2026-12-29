@@ -288,3 +288,20 @@ the individual attestation checks. Tests cover a wrong revision, untracked
 files, modified files and staged changes. Signature responses are simulated
 in unit tests. Only a successful manual main run can supply the public
 attestation evidence for this workflow.
+
+## Policy and transaction checks
+
+The two digest-bound public npm policy probes use only selected direct
+declarations and synthetic next patches. Run `scripts/policy_oracle.py`
+with the prepared reference checkout, `--binary` and `--public` pointing
+to the staged corpus. The pinned reference grouped each pair and proposed
+a separate lock maintenance branch in both cases. Effective npm ages were
+606,600 seconds with a project rule overriding the preset and 261,000
+seconds with the preset rule taking precedence over the global setting.
+Both include a 30-minute buffer. Only the development pair had automerge
+intent. The CI counterpart uses synthetic inputs. Neither probe executes
+custom patterns, selects real releases, or grants publication rights.
+These full configurations remain held in the native planner.
+
+The [SCM canary](github-scm.md#main-push-canary) checks live reads on
+trusted main pushes. Production writes remain a separate gate.

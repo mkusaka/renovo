@@ -3,6 +3,7 @@
 use crate::{Dependency, Group, Update};
 mod categories;
 mod config;
+pub mod digest;
 mod group;
 use group::{GroupKey, GroupName, GroupSlug, Setting, Variant};
 mod document;
@@ -42,6 +43,8 @@ struct Config {
     major: Kind,
     minor: Kind,
     patch: Kind,
+    digest: Kind,
+    pin_digest: Kind,
     enabled_managers: Option<Vec<String>>,
     package_rules: Vec<Rule>,
     enabled: Option<bool>,
@@ -200,6 +203,8 @@ impl Config {
         let options = match kind {
             "major" => &self.major,
             "minor" => &self.minor,
+            "digest" => &self.digest,
+            "pinDigest" => &self.pin_digest,
             _ => &self.patch,
         };
         let mut p = Policy {

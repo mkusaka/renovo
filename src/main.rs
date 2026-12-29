@@ -94,6 +94,9 @@ fn run() -> Result<(), String> {
         }
         return supervised(mode, std::path::Path::new(&args[1]));
     }
+    if command == Some("review-digest") && args.len() == 1 {
+        return output(&planner::digest::read_review(io::stdin().lock())?);
+    }
     let platforms = matches!(
         command,
         Some("verify-homebrew-platforms" | "branch-homebrew-platforms")
@@ -101,7 +104,14 @@ fn run() -> Result<(), String> {
     if (platforms
         || matches!(
             command,
-            Some("verify-workspace" | "branch-workspace" | "verify-homebrew" | "branch-homebrew")
+            Some(
+                "verify-pnpm"
+                    | "branch-pnpm"
+                    | "verify-workspace"
+                    | "branch-workspace"
+                    | "verify-homebrew"
+                    | "branch-homebrew"
+            )
         ))
         && args.len() == 3
     {
@@ -121,6 +131,12 @@ fn run() -> Result<(), String> {
             return Err("oversized transaction".into());
         }
         return match command {
+            Some("verify-pnpm" | "branch-pnpm") => output(&renovo::publish::pnpm(
+                &bytes,
+                name,
+                base,
+                command == Some("branch-pnpm"),
+            )?),
             Some("verify-homebrew-platforms" | "branch-homebrew-platforms") => {
                 output(&renovo::publish::homebrew_platforms(
                     &bytes,
@@ -316,7 +332,7 @@ fn run() -> Result<(), String> {
         )
     {
         return Err(
-            "usage: renovo (plan | plan-public | extract | provider | check-provider EXECUTABLE | artifacts | artifact-stats | tracked-artifacts DIRECTORY | sandbox-status DIRECTORY | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | inspect-config | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | lookup-paired | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | releases-for DATASOURCE PACKAGE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-homebrew-platforms GROUP BASE_SHA | branch-homebrew-platforms GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | plan-public | extract | provider | check-provider EXECUTABLE | artifacts | artifact-stats | tracked-artifacts DIRECTORY | sandbox-status DIRECTORY | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | review-digest | inspect-config | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | lookup-paired | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | releases-for DATASOURCE PACKAGE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-homebrew-platforms GROUP BASE_SHA | branch-homebrew-platforms GROUP BASE_SHA | verify-pnpm GROUP BASE_SHA | branch-pnpm GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }

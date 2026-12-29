@@ -389,6 +389,60 @@ pub fn workspace(
     serde_json::to_value(published).map_err(|_| INVALID)
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PnpmInput {
+    revision: String,
+    group: Group,
+    files: Files,
+    trusted: Vec<crate::lockfile::batch::Release>,
+    archives: Vec<crate::lockfile::shared::Archive>,
+}
+
+/// The supervisor provides the reviewed plan and evidence. No candidate
+/// replacement bytes are accepted from the worker.
+pub fn pnpm(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    write_branch: bool,
+) -> Result<serde_json::Value, &'static str> {
+    const INVALID: &str = "invalid pnpm transaction";
+    if input.len() > 16 * 1024 * 1024
+        || !matches!(base.len(), 40 | 64)
+        || !base
+            .bytes()
+            .all(|c| c.is_ascii_digit() || matches!(c, b'a'..=b'f'))
+        || base.bytes().all(|c| c == b'0')
+        || name.trim().is_empty()
+    {
+        return Err(INVALID);
+    }
+    let crate::lockfile::Strict(data) = serde_json::from_slice(input).map_err(|_| INVALID)?;
+    let request: PnpmInput = serde_json::from_value(data).map_err(|_| INVALID)?;
+    if request.revision != base || request.group.name != name {
+        return Err(INVALID);
+    }
+    let files = crate::lockfile::pnpm::propose(
+        &request.group,
+        &request.files,
+        &request.trusted,
+        &request.archives,
+    )
+    .map_err(|_| INVALID)?;
+    if !write_branch {
+        return serde_json::to_value(files).map_err(|_| INVALID);
+    }
+    crate::git::check_pnpm(base).map_err(|_| INVALID)?;
+    let patch = VerifiedPatch {
+        revision: request.revision,
+        files,
+    };
+    let published =
+        crate::git::create_branch(&patch, &request.files).map_err(|_| "pnpm publication failed")?;
+    serde_json::to_value(published).map_err(|_| INVALID)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

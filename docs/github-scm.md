@@ -85,3 +85,17 @@ Explicit null values cannot select this fallback.
 The supervisor must authenticate the captures and verify freshness,
 pagination and source tips. Offline replay cannot establish when the data
 was read. Never copy the credential into either the snapshot or its output.
+
+## Main push canary
+
+Only a push to the upstream main branch runs the isolated read-only job.
+It builds with checkout persistence disabled. The final supervisor step
+accepts a job token limited to contents and pull request reads and sends
+it over stdin to a child with an empty environment. The event supplies the
+approved owner ID, repository ID and revision. The actor ID is a placeholder
+for an empty ledger and cannot establish ownership of any pull request.
+
+An intentionally incomplete synthetic plan must return exactly one
+`hold_incomplete` decision after both remote observations. A moved tip or
+inconsistent response fails the job. The run cannot exercise draft creation,
+updates or merging. Review the newest main run if an older revision moved.

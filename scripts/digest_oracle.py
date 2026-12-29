@@ -1,0 +1,133 @@
+"""Compare hypothetical action pins and reviewed SHA refreshes offline.
+
+Use the pinned checkout prepared by verify_reference.sh. Only the tag response
+and clock are fixtures. Renovate extracts, classifies and checks the update.
+No lookup authority, patch generation or publication is exercised.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+from compare import REVISION, load, require
+from groups_oracle import verify
+
+NOW = 1_700_000_000
+AGE = 7 * 86400
+PROBE = r"""
+import { readFileSync } from 'node:fs';
+import { mock } from 'node:test';
+import { GlobalConfig } from './lib/config/global.ts';
+import { getConfig } from './lib/config/defaults.ts';
+import { getDatasourceFor } from './lib/modules/datasource/common.ts';
+import { extractPackageFile } from './lib/modules/manager/github-actions/extract.ts';
+import { normalizeDepNames } from './lib/workers/repository/extract/manager-files.ts';
+import { lookupUpdates } from './lib/workers/repository/process/lookup/index.ts';
+import { resolveUpdateTypeConfig } from './lib/workers/repository/process/lookup/filter-checks.ts';
+import { calculateMinimumReleaseAgeMs } from './lib/util/minimum-release-age.ts';
+GlobalConfig.set({localDir:process.cwd()});
+const rows=JSON.parse(readFileSync(0, 'utf8'));
+mock.timers.enable({apis:['Date'],now:rows[0].now*1000});
+const tags=getDatasourceFor('github-tags');
+tags.getDigest=async()=>{ throw Error('Unexpected second lookup'); };
+const reports=[];
+for(const row of rows) {
+  const options={...getConfig(),...JSON.parse(row.config),manager:'github-actions',
+                 pinDigests:true,internalChecksFilter:'strict',packageFile:row.file};
+  const {deps}=await extractPackageFile(row.workflow,row.file,options);
+  if(deps.length!==1 || deps[0].datasource!=='github-tags' || deps[0].currentValue!==row.tag)
+    throw Error('Action extraction mismatch');
+  const [dep]=deps;
+  normalizeDepNames(dep);
+  const release={version:row.tag,newDigest:row.metadata.sha};
+  if(row.published!==null) release.releaseTimestamp=new Date(row.published*1000).toISOString();
+  tags.getReleases=async()=>({releases:[release]});
+  const config={...options,...dep};
+  const {val}= (await lookupUpdates(config)).unwrap();
+  if(!val || val.warnings.length || val.updates.length!==1 || val.updates[0].newDigest!==row.next)
+    throw Error('Unexpected update result');
+  const [update]=val.updates;
+  const resolved=await resolveUpdateTypeConfig(config,update.updateType);
+  reports.push({
+    update_type:update.updateType,group:resolved.groupName,
+    minimum_age_seconds:calculateMinimumReleaseAgeMs(resolved)/1000,
+    minimum_group_size:resolved.minimumGroupSize,
+    status:!resolved.enabled?'disabled':update.pendingChecks?
+      (row.published===null?'missing_timestamp':'too_recent'):'checks_passed'
+  });
+}
+console.log(JSON.stringify({reports}));
+"""
+
+
+def cases():
+    config = {
+        "minimumReleaseAge": "7 days",
+        "minimumReleaseAgeBuffer": None,
+        "minimumReleaseAgeBehaviour": "timestamp-required",
+        "minimumGroupSize": 1,
+        "patch": {"enabled": False},
+        "digest": {"minimumReleaseAge": "1 day"},
+        "pinDigest": {"minimumReleaseAge": "2 days"},
+        "packageRules": [{
+            "matchManagers": ["github-actions"],
+            "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
+            "minimumReleaseAge": "7 days",
+            "groupName": "actions",
+        }],
+    }
+    rows = []
+    tag, sha = "v1.2.3", "b" * 40
+    for current in (tag, "a" * 40):
+        ref = tag if current == tag else f"{current} # {tag}"
+        for age in (None, AGE - 1, AGE, AGE + 1):
+            action = f"example/widget{len(rows)}/install"
+            source = f"jobs:\n  build:\n    steps:\n      - uses: {action}@{ref}\n"
+            rows.append({
+                "schema": 1, "file": ".github/workflows/fixture.yml", "workflow": source,
+                "config": json.dumps(config), "action": action, "tag": tag,
+                "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
+                "current": current, "next": sha, "occurrences": 1, "metadata": {"sha": sha},
+                "now": NOW, "published": None if age is None else NOW - age,
+            })
+    return rows
+
+
+def compare(root, binary):
+    verify(root)
+    rows = cases()
+    probe = subprocess.run(
+        ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
+        cwd=root, input=json.dumps(rows).encode(), capture_output=True, check=True, timeout=300,
+        env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
+    )
+    reference = load(probe.stdout)["reports"]
+    require(len(reference) == len(rows))
+    for row, expected in zip(rows, reference, strict=True):
+        proc = subprocess.run([binary, "review-digest"], input=json.dumps(row).encode(),
+                              capture_output=True, check=True, timeout=30, env={})
+        require(not proc.stderr and load(proc.stdout) == expected)
+    for kind in ("digest", "pinDigest"):
+        require([r["status"] for r in reference if r["update_type"] == kind] ==
+                ["missing_timestamp", "too_recent", "checks_passed", "checks_passed"])
+    return {"revision": REVISION, "cases": len(rows), "different": 0}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--binary", default="target/debug/renovo")
+    args = parser.parse_args()
+    try:
+        print(json.dumps(compare(args.root, args.binary), sort_keys=True))
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
+        print("Action digest reference comparison failed.", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
