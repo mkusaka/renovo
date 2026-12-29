@@ -1,6 +1,14 @@
 name: Reference checks
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/reference.yml'
+      - 'scripts/verify_reference.sh'
+      - 'fixtures/oracle/**'
+      - 'fixtures/public-plan.json'
+      - 'fixtures/npm/release.json'
   schedule:
     - cron: '23 4 * * 2'
 permissions:
@@ -70,3 +78,21 @@ jobs:
         with:
           persist-credentials: false
       - run: bash verification/kani.sh single_permit_restoration
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      RUSTFLAGS: -C link-arg=-fuse-ld=mold
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y mold
+      - run: rustup component add llvm-tools-preview
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+        with:
+          tool: cargo-llvm-cov@0.9.4
+      - name: Record aggregate coverage without source paths
+        run: |
+          cargo llvm-cov --locked --workspace --all-features --json --summary-only --output-path "$RUNNER_TEMP/coverage.json"
+          jq -e '.data[0].totals | {lines, functions, regions} | select(.lines.count > 0 and .lines.covered > 0)' "$RUNNER_TEMP/coverage.json" >> "$GITHUB_STEP_SUMMARY"
