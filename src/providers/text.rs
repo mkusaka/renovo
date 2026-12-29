@@ -729,13 +729,18 @@ pub(super) fn images(file: &str, content: &str, manager: &str) -> Vec<Hit> {
                     )
             }
             "github-actions" => {
-                (key == "container" && matches!(stack.as_slice(), [(0, "jobs"), (_, _)]))
-                    || (key == "image"
-                        && matches!(
-                            stack.as_slice(),
-                            [(0, "jobs"), (_, _), (_, "container")]
-                                | [(0, "jobs"), (_, _), (_, "services"), (_, _)]
-                        ))
+                // Only mapping ancestors can own an image property. In
+                // particular, a block scalar may itself contain "image:".
+                !list
+                    && stack.len() <= 4
+                    && stack.iter().all(|(_, name)| !name.is_empty())
+                    && ((key == "container" && matches!(stack.as_slice(), [(0, "jobs"), (_, _)]))
+                        || (key == "image"
+                            && matches!(
+                                stack.as_slice(),
+                                [(0, "jobs"), (_, _), (_, "container")]
+                                    | [(0, "jobs"), (_, _), (_, "services"), (_, _)]
+                            )))
             }
             "droneci" | "woodpecker" | "crow" => {
                 key == "image"
@@ -795,7 +800,9 @@ pub(super) fn images(file: &str, content: &str, manager: &str) -> Vec<Hit> {
         }
         stack.push((
             indent,
-            if list && manager != "ansible" {
+            if manager == "github-actions" && (list || !value.is_empty() || !field.ends_with(':')) {
+                ""
+            } else if list && manager != "ansible" {
                 "-"
             } else {
                 key

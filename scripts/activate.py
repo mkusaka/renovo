@@ -1,6 +1,7 @@
 """Activate a verified Linux CLI in a private operator-owned directory."""
 import argparse
 import fcntl
+import gzip
 import hashlib
 import io
 import json
@@ -16,8 +17,9 @@ import subprocess
 import sys
 import tarfile
 import time
+import zlib
 
-from verify_candidates import check
+from verify_candidates import check_pair
 from verify_preview import require
 
 
@@ -147,7 +149,13 @@ def validate_deployment(target, policy):
 def switch(root, expected, binary, *, policy=None, shadow=None):
     """Call with authenticated bytes and a trusted parent. Only an opt-in checks runtime."""
     require(0 < len(binary) <= 64 << 20)
-    key = hashlib.sha256(binary).hexdigest()
+    return switch_stream(root, expected, io.BytesIO(binary), len(binary),
+                         hashlib.sha256(binary).hexdigest(), policy=policy, shadow=shadow)
+
+
+def switch_stream(root, expected, stream, size, key, *, policy=None, shadow=None):
+    """Stage the binary only if its verified digest is not already installed."""
+    require(0 < size <= 64 << 20 and re.fullmatch("[0-9a-f]{64}", key))
     fd = os.open(root, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
     try:
         info = os.fstat(fd)
@@ -162,7 +170,15 @@ def switch(root, expected, binary, *, policy=None, shadow=None):
             with temp.open("xb") as output:
                 try:
                     os.fchmod(output.fileno(), 0o500)
-                    output.write(binary)
+                    digest = hashlib.sha256()
+                    remaining = size
+                    while remaining:
+                        chunk = stream.read(min(65536, remaining))
+                        require(0 < len(chunk) <= remaining)
+                        digest.update(chunk)
+                        output.write(chunk)
+                        remaining -= len(chunk)
+                    require(not stream.read(1) and digest.hexdigest() == key)
                     output.flush()
                     os.fsync(output.fileno())
                     os.link(temp, target)
@@ -201,17 +217,21 @@ def activate(archives, revision, directory, expected, approved, *, policy=None, 
                               timeout=15).stdout.strip()
     require(git("rev-parse", "HEAD") == revision.encode())
     require(not git("status", "--porcelain", "--untracked-files=all"))
-    report = check(archives, revision)
+    report, binaries = check_pair(archives, revision)
     require(report["sha256"][arch] == approved)
     with (archives / ("renovo-linux-" + arch) / "renovo.tar.gz").open("rb") as source:
-        data = source.read((64 << 20) + 1)
+        info = os.fstat(source.fileno())
+        require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= 64 << 20)
+        data = source.read(info.st_size + 1)
+        require(len(data) == info.st_size)
     require(len(data) <= 64 << 20 and hashlib.sha256(data).hexdigest() == approved)
-    with tarfile.open(fileobj=io.BytesIO(data), mode="r|gz") as archive:
+    with gzip.GzipFile(fileobj=io.BytesIO(data), mode="rb") as gz, \
+            tarfile.open(fileobj=gz, mode="r|") as archive:
         entry = archive.next()
-        require(entry and entry.name == "renovo" and entry.isreg() and 0 < entry.size <= 64 << 20)
-        binary = archive.extractfile(entry).read()
-        require(len(binary) == entry.size)
-    return switch(directory, expected, binary, policy=policy, shadow=shadow)
+        require(entry and entry.name == "renovo" and entry.isreg())
+        with archive.extractfile(entry) as stream:
+            return switch_stream(directory, expected, stream, entry.size, binaries[arch],
+                                 policy=policy, shadow=shadow)
 
 
 if __name__ == "__main__":
@@ -239,5 +259,5 @@ if __name__ == "__main__":
             policy = approved_policy(sys.stdin.buffer, args.approved_sandbox_policy)
         print(json.dumps(activate(args.archives, args.revision, args.directory,
                                   args.expected_binary, args.approved_archive, policy=policy, shadow=shadow)))
-    except (OSError, EOFError, ValueError, KeyError, TypeError, OverflowError, RecursionError, tarfile.TarError, subprocess.SubprocessError):
+    except (OSError, zlib.error, EOFError, ValueError, KeyError, TypeError, OverflowError, RecursionError, tarfile.TarError, subprocess.SubprocessError):
         parser.exit(1, "Activation unconfirmed. Inspect current before retrying.\n")

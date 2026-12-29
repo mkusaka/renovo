@@ -130,3 +130,25 @@ the leading best-practices preset with optional `group:allNonMajor`
 and `group:definitelyTyped` companions. It rejects unsupported selectors
 that require absent metadata. A positive flag is an observation only.
 The output grants no authority to publish, approve or merge.
+
+`renovo inspect-best-practices-ranges` compares configured and effective
+npm range strategies. Its 16 fixed probes combine runtime, development,
+optional and peer declarations with direct or aliased names and exact
+or caret requirements. The manifest is `package.json`, the registry
+package is `tool`, the alias is `alias`, and the base version is 1.2.3.
+The report contains only fixed categories and strategies. It does not
+read a caller's manifest or resolve releases.
+
+The pinned best-practices bundle applies a development pin rule after
+root and manager settings. A later matching rule can override it.
+For these simple npm requirements, `auto` resolves to `widen` for peers
+and `update-lockfile` for the other sections. The inspection accepts the
+same two optional companion presets as the group probes. It rejects
+nested rule presets and range rules requiring source URL, resolved
+current-version or category metadata.
+
+The public comparison checks all 16 probes per configuration and separately
+checks the upstream strategies of 24 actual npm declarations. All 16 real
+development declarations received `pin`, including 11 in a repository
+whose root strategy is `bump`. These observations do not grant permission
+to pin an existing range, edit a lockfile or execute the original bundle.

@@ -19,6 +19,30 @@ class Activation(unittest.TestCase):
         self.root = Path(temp.name)
         self.first = switch(self.root, "empty", b"first")["current"]
 
+    def test_streaming_activation_verifies_before_linking(self):
+        from activate import switch_stream
+
+        data = b"a" * 131073
+        digest = hashlib.sha256(data).hexdigest()
+        for invalid in (data[:-1], data + b"x", data[:-1] + b"x"):
+            with self.assertRaises(ValueError):
+                switch_stream(self.root, self.first, io.BytesIO(invalid), len(data), digest)
+            self.assertFalse((self.root / digest).exists())
+            self.assertFalse(list(self.root.glob("staging-*")))
+            self.assertEqual(current(self.root), self.first)
+
+        class Bounded(io.BytesIO):
+            def read(self, n=-1):
+                if not 0 < n <= 65536:
+                    raise AssertionError("unbounded read")
+                return super().read(min(8191, n))
+
+        switch_stream(self.root, self.first, Bounded(data), len(data), digest)
+        self.assertEqual(current(self.root), digest)
+        self.assertEqual((self.root / digest).read_bytes(), data)
+        with patch("activate.os.link", side_effect=AssertionError("reinstalled")):
+            switch_stream(self.root, digest, io.BytesIO(), len(data), digest)
+
     def test_reversible(self):
         second = switch(self.root, self.first, b"second")
         self.assertEqual(second["previous"], self.first)
@@ -57,6 +81,46 @@ class Activation(unittest.TestCase):
         self.assertEqual(current(self.root), self.first)
         self.assertFalse(list(self.root.glob("pending-*")))
         self.assertEqual(switch(self.root, self.first, b"second")["previous"], self.first)
+
+    def test_streaming_allocation_budget(self):
+        import tracemalloc
+        from activate import activate
+        from package import assemble
+        from verify_preview import MACHINES
+
+        revision = "c" * 40
+        size = (8 << 20) + 1
+        for arch, machine in MACHINES.items():
+            directory = self.root / ("renovo-linux-" + arch)
+            directory.mkdir()
+            header = b"\x7fELF\x02\x01\x01" + bytes(11) + machine.to_bytes(2, "little")
+            data = assemble(header.ljust(size, b"x"), Path("Cargo.lock").read_text(),
+                            Path("LICENSE").read_bytes(), Path("README.md").read_bytes())
+            (directory / "renovo.tar.gz").write_bytes(data)
+            digest = hashlib.sha256(data).hexdigest()
+            (directory / "SHA256SUMS").write_text(digest + "  renovo.tar.gz\n")
+            if arch == "x86_64":
+                approved = digest
+
+        def git(argv, **kwargs):
+            return subprocess.CompletedProcess(argv, 0, revision.encode() if argv[1] == "rev-parse" else b"")
+
+        with patch("activate.platform.machine", return_value="x86_64"), \
+             patch("activate.subprocess.run", side_effect=git), \
+             patch("verify_candidates.authenticate"):
+            tracing = tracemalloc.is_tracing()
+            if not tracing:
+                tracemalloc.start()
+            try:
+                tracemalloc.reset_peak()
+                baseline = tracemalloc.get_traced_memory()[0]
+                activate(self.root, revision, self.root, self.first, approved)
+                peak = tracemalloc.get_traced_memory()[1] - baseline
+            finally:
+                if not tracing:
+                    tracemalloc.stop()
+        self.assertLess(peak, 6 << 20)
+        self.assertEqual((self.root / "current").stat().st_size, size)
 
     def test_both_attestations_before_activation_and_replay(self):
         from activate import activate

@@ -1,4 +1,4 @@
-//! Narrow Docker image references in block-style Actions steps.
+//! Literal Docker references in action steps, manifests and workflow services.
 use super::{image_pin, text::COMPOSE_IMAGE};
 use regex::Regex;
 use std::{ops::Range, sync::LazyLock};
@@ -7,13 +7,24 @@ static USES: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r##"^ +(['"]?)docker://([^'"#\s]+)(['"]?)(?: +#.*)?$"##).expect("Docker action step")
 });
 
+static SERVICE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r##"^ +(['"]?)([^'"#\s]+)(['"]?)(?: +#.*)?$"##).expect("Workflow service image")
+});
+
+pub(super) fn service(value: &str, base: usize) -> Option<(&str, &str, Range<usize>)> {
+    parse(SERVICE.captures(value)?, base)
+}
+
 pub(super) fn literal<'a>(
     field: &str,
     value: &'a str,
     base: usize,
 ) -> Option<(&'a str, &'a str, Range<usize>)> {
     let uses = USES.captures(value.strip_prefix(field)?)?;
-    let base = base + field.len();
+    parse(uses, base + field.len())
+}
+
+fn parse(uses: regex::Captures<'_>, base: usize) -> Option<(&str, &str, Range<usize>)> {
     if uses[1] != uses[3] {
         return None;
     }

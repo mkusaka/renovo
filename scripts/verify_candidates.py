@@ -26,8 +26,14 @@ def authenticate(file, revision):
 
 
 def check(root, revision):
+    report, _ = check_pair(root, revision)
+    return report
+
+
+def check_pair(root, revision):
     require(re.fullmatch("(?:[0-9a-f]{40}|[0-9a-f]{64})", revision) and revision.strip("0"))
     results = {}
+    binaries = {}
     with TemporaryDirectory() as directory:
         # Verify the same private copy that will be inspected. No artifact code runs.
         private = Path(directory) / "renovo.tar.gz"
@@ -41,9 +47,9 @@ def check(root, revision):
             data = archive.read_bytes()
             private.write_bytes(data)
             authenticate(private, revision)
-            check_contents(data, manifest.read_bytes(), arch, None)
+            binaries[arch] = check_contents(data, manifest.read_bytes(), arch, None)
             results[arch] = hashlib.sha256(data).hexdigest()
-    return {"revision": revision, "sha256": results}
+    return {"revision": revision, "sha256": results}, binaries
 
 
 def main():

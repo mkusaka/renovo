@@ -67,8 +67,8 @@ python3 -B scripts/public_replay.py \
   [npm comparison](lockfile.md#pinned-renovate-npm-comparison).
 
 The driver copies both executables into temporary storage and checks their
-SHA-256 values before and after the run. The 24 stages include two comparisons against the pinned Renovate build
-for best-practices settings and regex manager edits, both npm
+SHA-256 values before and after the run. The 25 stages include comparisons against the pinned Renovate build
+for best-practices settings, regex manager edits and Yarn dev pins, both npm
 catalogs, both Git object formats, offline lifecycle controls and five-run
 performance checks (65,536 KiB peak and 2,000 ms median limits). All Git
 writes stay in disposable repositories. Only stage names and status go to
@@ -286,3 +286,44 @@ python3 -I -B scripts/rehearse_activation.py "$FIRST_BUILD" "$SECOND_BUILD" \
 The [activation rehearsal](release.md#bind-activation-to-reviewed-shadow-plans)
 runs in a disposable namespace. Its trust and runtime adapters are simulated.
 Do not use the rehearsal or a public test digest to approve production inputs.
+
+## Offline Yarn Classic development pin preview
+
+`renovo preview-yarn-dev-pins` accepts the same strict stdin JSON as
+`verify-yarn-graph`. Set `schema` to 1 and provide `manifest` and `lock`
+as the original UTF-8 text of package.json and yarn.lock. The reply
+includes `schema`, `pins` and both full replacement strings. Keep stdout
+private because it includes all unrelated input fields. The command
+performs no registry, network, Git or package-manager operation.
+
+The caller explicitly requests a preview of **all** supported development
+ranges. The command does not evaluate repository policy. It verifies the
+whole supported Yarn v1 graph, selects each direct development dependency
+with a stable three-component caret or tilde range, and pins it to the
+version already in its matching lock record. Exact declarations remain
+unchanged. Every matching lock selector is rekeyed to the same exact
+version, preserving all other bytes, including integrity values, outgoing
+edges and other descriptors on the same record. The result must pass
+the graph checks again with unchanged counts. No archive is fetched or
+authenticated. The result confers no permission to publish.
+
+Unverifiable graphs, unsupported development ranges, escaped development
+literals, collisions with existing exact selectors and incoming edges that
+still require an old descriptor fail the preview. No partial result is
+returned. This path does not change ordinary range handling or support
+pnpm lockfiles.
+
+Run the public differential check from the repository root.
+
+```sh
+python3 -B scripts/public_yarn_pins.py "$SNAPSHOTS" --root "$RENOVATE_ROOT" --binary target/release/renovo
+```
+
+On the hash-checked eslint-plugin-with-tsc-error snapshot the pinned
+Renovate config resolver selected pinning for all 11 development ranges.
+Its npm manager produced identical package.json bytes using the locked
+release as the only supplied candidate. Its Yarn reader confirmed all 239
+selector-to-version mappings in the preview. A second preview returned
+zero pins and identical files. This compares the manifest and parsed
+lock resolutions. It does not compare Yarn-generated lock bytes or
+establish full support for the repository's best-practices policy.

@@ -55,6 +55,7 @@ fn operational_inspection_fails_closed_on_ambiguous_or_untrusted_inputs() {
             "inspect-best-practices",
             "inspect-best-practices-ages",
             "inspect-best-practices-groups",
+            "inspect-best-practices-ranges",
         ] {
             let output = invoke(command, raw);
             assert_eq!(output.status.code(), Some(1));
@@ -140,4 +141,71 @@ fn ages_attribute_repository_preset_and_explicit_rule_overrides() {
 #[test]
 fn groups_distinguish_digest_assignments_and_explicit_false_flags() {
     check_projection("inspect-best-practices-groups", false);
+}
+
+#[test]
+fn npm_range_inspection_keeps_dev_pins_and_distinguishes_ordered_alias_overrides() {
+    let policy = r#"{
+        extends:['config:best-practices','group:allNonMajor','group:definitelyTyped'],
+        rangeStrategy:'replace',npm:{rangeStrategy:'bump'},automerge:true,
+        packageRules:[
+            {matchDepTypes:['devDependencies'],matchDepNames:['alias'],
+             matchPackageNames:['tool'],rangeStrategy:'replace'},
+            {matchDepTypes:['devDependencies'],matchDepNames:['alias'],
+             matchCurrentValue:'^*',rangeStrategy:'auto',groupName:'synthetic-private'},
+            {matchDepTypes:['peerDependencies'],rangeStrategy:'widen'}
+        ]
+    }"#;
+    let output = invoke("inspect-best-practices-ranges", policy.as_bytes());
+    assert!(output.status.success() && output.stderr.is_empty());
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let mut expected = Vec::new();
+    for section in [
+        "dependencies",
+        "devDependencies",
+        "optionalDependencies",
+        "peerDependencies",
+    ] {
+        for aliased in [false, true] {
+            for requirement in ["exact", "caret"] {
+                let (configured, strategy) = match (section, aliased, requirement) {
+                    ("devDependencies", false, _) => ("pin", "pin"),
+                    ("devDependencies", true, "caret") => ("auto", "update-lockfile"),
+                    ("devDependencies", true, _) => ("replace", "replace"),
+                    ("peerDependencies", _, _) => ("widen", "widen"),
+                    _ => ("bump", "bump"),
+                };
+                expected.push(json!({"dep_type":section,"aliased":aliased,
+                    "requirement":requirement,"configured":configured,"strategy":strategy}));
+            }
+        }
+    }
+    assert_eq!(
+        report,
+        json!({"schema":1,"full_config_supported":false,"decisions":expected})
+    );
+    let input = json!({"files":{"package.json":"{}"},"config":policy,"releases":{}});
+    let denied = invoke("plan", &serde_json::to_vec(&input).unwrap());
+    assert!(!denied.status.success() && denied.stdout.is_empty());
+}
+
+#[test]
+fn npm_range_inspection_rejects_unavailable_context_and_unmodeled_presets() {
+    for extra in [
+        "extends:['config:best-practices','group:all']",
+        "extends:['config:best-practices'],packageRules:[{extends:['packages:eslint'],rangeStrategy:'auto'}]",
+        "extends:['config:best-practices'],packageRules:[{matchCurrentVersion:'>1.0.0',rangeStrategy:'auto'}]",
+        "extends:['config:best-practices'],packageRules:[{matchSourceUrls:['synthetic-private'],rangeStrategy:'replace'}]",
+        "extends:['config:best-practices'],packageRules:[{matchCategories:['js'],rangeStrategy:'auto'}]",
+    ] {
+        let result = invoke(
+            "inspect-best-practices-ranges",
+            format!("{{{extra}}}").as_bytes(),
+        );
+        assert!(!result.status.success() && result.stdout.is_empty());
+        assert_eq!(
+            result.stderr,
+            b"renovo: invalid or unsupported best practices configuration\n"
+        );
+    }
 }

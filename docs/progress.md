@@ -708,3 +708,16 @@ completed nine shadow cases across three profiles, with two live readers
 during upgrade and rollback. The dense one-job 4,096-update benchmark
 reported a 22.758 ms median and 33,208 KiB peak RSS. This measurement
 does not include 4,096 simultaneous package rules.
+
+A combined local build with parsed policy reuse and composite action
+support passed 24 of 24 public replay stages, including both Git object
+formats and the performance gate. The next Yarn Classic preview matched
+11 development manifest changes and 239 selector resolutions against
+the pinned upstream reader. The range inspection matched 32 synthetic
+decisions and independently observed 24 real declarations. No repository
+updates were published by those comparisons.
+
+The [unsigned candidate run](https://github.com/mkusaka/renovo/actions/runs/52575239682)
+on 3792464 passed both Linux architectures. The signed promotion jobs
+were skipped. See [release verification](release.md) for the local memory
+comparison and its simulated authentication boundary.

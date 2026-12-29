@@ -545,6 +545,7 @@ pub(crate) fn workflow_literals(
 ) -> Result<(), String> {
     let mut runner_jobs = BTreeSet::new();
     let mut action_jobs = BTreeSet::new();
+    let mut services = BTreeSet::new();
     let mut stack = Vec::<(usize, &str)>::new();
     let mut start = 0;
     let mut step_indent = None;
@@ -567,6 +568,7 @@ pub(crate) fn workflow_literals(
             stack.pop();
         }
         if stack.len() < 2 {
+            services.clear();
             for (family, version, span) in matrix.drain(..) {
                 if matrix_selected {
                     visit(WorkflowLiteral::Runner(family), version, span)?;
@@ -619,6 +621,28 @@ pub(crate) fn workflow_literals(
                     }
                 }
             },
+            [(0, "jobs"), (_, job), (_, "services")]
+                if !job.is_empty()
+                    && job
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b)) =>
+            {
+                if let Some((key, raw)) = text.split_once(':')
+                    && key.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                    && key
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+                {
+                    if !services.insert(key) {
+                        return Err("duplicate workflow service".into());
+                    }
+                    if let Some((name, version, span)) =
+                        actions_docker::service(raw, offset + indent + key.len() + 1)
+                    {
+                        visit(WorkflowLiteral::Docker(name), version, span)?;
+                    }
+                }
+            }
             [(0, "jobs"), (_, _), (_, "steps")] => {
                 if let Some(rest) = text.strip_prefix("- ")
                     && *step_indent.get_or_insert(indent) == indent
@@ -653,7 +677,15 @@ pub(crate) fn workflow_literals(
             .and_then(|s| s.split_once(':'))
             .is_some_and(|(key, _)| key.trim().trim_matches(['\'', '"']) == "run");
         if !text.starts_with("- ") || run_step {
-            stack.push((indent, text.trim_end_matches(':')));
+            let key = if text
+                .strip_prefix("services: ")
+                .is_some_and(|comment| comment.trim_start().starts_with('#'))
+            {
+                "services"
+            } else {
+                text.trim_end_matches(':')
+            };
+            stack.push((indent, key));
         }
     }
     Ok(())

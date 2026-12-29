@@ -1,7 +1,7 @@
 """Reject drift in scalar types, inherited effects and age calculations."""
 import unittest
 
-from best_practices_oracle import ESLINT, PI, check_effects, equal, group_decisions
+from best_practices_oracle import ESLINT, PI, check_effects, check_ranges, equal, group_decisions
 
 
 class BestPractices(unittest.TestCase):
@@ -23,6 +23,27 @@ class BestPractices(unittest.TestCase):
         for actual in (0, 0.0, None, [], "false"):
             with self.subTest(actual=actual), self.assertRaises(ValueError):
                 equal({"supported": actual}, {"supported": False})
+
+    def test_range_probe_identity_and_real_declaration_drift(self):
+        def row(section):
+            strategy = "pin" if section == "devDependencies" else "bump"
+            return dict(dep_type=section, configured=strategy, strategy=strategy)
+
+        matrix = [dict(row(section), requirement=kind, aliased=alias)
+                  for section in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
+                  for alias in (False, True) for kind in ("exact", "caret")]
+        manifest = [row("dependencies") for _ in range(3)] + [row("devDependencies") for _ in range(11)]
+        manifest += [row("peerDependencies") for _ in range(3)]
+        facts = dict(ranges=matrix, manifest_ranges=manifest)
+        check_ranges(ESLINT, facts)
+        for observed, key, value in [(matrix[0], "aliased", 0), (matrix[4], "strategy", "bump"),
+                                     (matrix[5], "requirement", "exact"),
+                                     (manifest[3], "configured", "auto")]:
+            previous = observed[key]
+            observed[key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                check_ranges(ESLINT, facts)
+            observed[key] = previous
 
     def test_detects_changed_inherited_effects(self):
         for column in range(6):

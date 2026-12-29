@@ -21,6 +21,10 @@ import {readFileSync} from 'node:fs';
 import json5 from 'json5';
 import {toMs} from './lib/util/pretty-time.ts';
 import {getConfig} from './lib/config/defaults.ts';
+import {getManagerConfig} from './lib/config/index.ts';
+import {extractPackageJson} from './lib/modules/manager/npm/extract/common/package-file.ts';
+import {normalizeDepNames} from './lib/workers/repository/extract/manager-files.ts';
+import {resolveRangeStrategy} from './lib/workers/repository/process/lookup/range-strategy.ts';
 import {resolveConfigPresets} from './lib/config/presets/index.ts';
 import {mergeChildConfig} from './lib/config/utils.ts';
 import {applyPackageRules} from './lib/util/package-rules/index.ts';
@@ -35,7 +39,7 @@ const effects = new Map([
 ]);
 const output = {};
 const defaults = getConfig();
-for (const {project,raw,workflow} of JSON.parse(readFileSync(0,'utf8'))) {
+for (const {project,raw,workflow,manifest} of JSON.parse(readFileSync(0,'utf8'))) {
   const original = json5.parse(raw);
   const allowed = new Set(['group:allNonMajor','group:definitelyTyped']);
   if (original.extends[0] !== 'config:best-practices' ||
@@ -95,6 +99,35 @@ for (const {project,raw,workflow} of JSON.parse(readFileSync(0,'utf8'))) {
   }
   output[project] = {inspection, decisions, ages, groups:groups.size,
     resolved_rules:config.packageRules.length, resolved_managers:config.customManagers.length};
+  if (manifest) {
+    const npm = getManagerConfig(full,'npm');
+    const ranges = [], actual = [];
+    const apply = async dep => {
+      normalizeDepNames(dep);
+      const policy = await applyPackageRules({...npm,...dep,packageFile:'package.json'});
+      return {configured:policy.rangeStrategy,strategy:resolveRangeStrategy(policy)};
+    };
+    for (const dep_type of ['dependencies','devDependencies','optionalDependencies','peerDependencies']) {
+      for (const aliased of [false,true]) {
+        for (const [requirement,value] of [['exact','1.2.3'],['caret','^1.2.3']]) {
+          const key = aliased ? 'alias' : 'tool';
+          const pin = aliased ? 'npm:tool@'+value : value;
+          const [dep] = extractPackageJson({[dep_type]:{[key]:pin}},'package.json').deps;
+          const observation = await apply(dep);
+          if (dep.packageName !== 'tool' || dep.depName !== key || dep.depType !== dep_type ||
+              dep.currentValue !== value || dep.skipReason) throw Error('Unexpected npm probe');
+          ranges.push({dep_type,aliased,requirement,...observation});
+        }
+      }
+    }
+    for (const dep of extractPackageJson(JSON.parse(manifest),'package.json').deps) {
+      if (dep.datasource !== 'npm' || !dep.currentValue) continue;
+      if (dep.skipReason) throw Error('Unexpected skipped declaration');
+      actual.push({dep_type:dep.depType,...await apply(dep)});
+    }
+    output[project].ranges = ranges;
+    output[project].manifest_ranges = actual;
+  }
 }
 console.log(JSON.stringify(output));
 """
@@ -142,6 +175,26 @@ def group_decisions(facts):
     ]
 
 
+def check_ranges(project, facts):
+    require(project in (PI, ESLINT))
+
+    def observation(section):
+        if section == "devDependencies":
+            return dict(dep_type=section, configured="pin", strategy="pin")
+        if project == ESLINT:
+            return dict(dep_type=section, configured="bump", strategy="bump")
+        effective = "widen" if section == "peerDependencies" else "update-lockfile"
+        return dict(dep_type=section, configured="auto", strategy=effective)
+
+    expected = [dict(observation(section), aliased=alias, requirement=kind)
+                for section in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
+                for alias in (False, True) for kind in ("exact", "caret")]
+    equal(facts["ranges"], expected)
+    counts = ({"devDependencies": 5, "peerDependencies": 1, "packageManager": 1}
+              if project == PI else {"dependencies": 3, "devDependencies": 11, "peerDependencies": 3})
+    equal(facts["manifest_ranges"], [observation(key) for key, n in counts.items() for _ in range(n)])
+
+
 def capture(root, cases):
     verify(root)
     proc = subprocess.run(
@@ -167,6 +220,10 @@ def compare_inspections(binary, case, facts):
     groups = group_decisions(facts)
     equal(inspect("inspect-best-practices-groups"),
           dict(schema=1, full_config_supported=False, decisions=groups))
+    if "manifest" in case:
+        check_ranges(case["project"], facts)
+        equal(inspect("inspect-best-practices-ranges"),
+              dict(schema=1, full_config_supported=False, decisions=facts["ranges"]))
     return groups
 
 
@@ -175,7 +232,7 @@ def run(root, binary, public):
     cases = []
     for project in (ESLINT, PI):
         files = read_files(public / project, inventory[project]["files"])
-        cases.append(dict(project=project, raw=files["renovate.json5"],
+        cases.append(dict(project=project, raw=files["renovate.json5"], manifest=files["package.json"],
                           workflow=files[WORKFLOW] if project == PI else None))
     reference = capture(root, cases)
     result = {}
@@ -186,10 +243,12 @@ def run(root, binary, public):
 
         groups = compare_inspections(binary, case, facts)
         result[project] = dict(inspection=facts["inspection"], age_probes=len(facts["ages"]),
+                               range_probes=len(facts["ranges"]),
                                group_probes=len(groups), grouped=sum(g["grouped"] for g in groups),
                                automerge_intents=sum(g["automerge"] for g in groups),
                                effective_seconds=sorted({row[-1] for row in facts["decisions"]}))
         result[project]["upstream_only"] = {
+            "manifest_ranges": len(facts["manifest_ranges"]),
             "resolved_rules": facts["resolved_rules"], "resolved_managers": facts["resolved_managers"],
             "groups": facts["groups"], "decisions": len(facts["decisions"]),
             "dashboard": True, "actions_pin_digests": True, "maintenance": True,

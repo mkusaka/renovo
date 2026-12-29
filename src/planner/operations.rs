@@ -3,6 +3,7 @@
 //! never effective settings, permissions, or a request to publish anything.
 pub mod age;
 pub mod groups;
+pub mod ranges;
 use super::{Config, config, document};
 use serde::Serialize;
 use serde_json::{Map, Value};

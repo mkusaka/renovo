@@ -57,6 +57,9 @@ class PublicReplay(unittest.TestCase):
                 self.assertEqual(copied.read_bytes(), b"cli")
                 seen.add(copied)
                 self.binary.write_bytes(b"replacement")
+            if Path(argv[4]).name == "public_yarn_pins.py":
+                self.assertEqual(argv[5], (self.root / "corpus").resolve())
+                self.assertEqual(argv[argv.index("--root") + 1], (self.root / "renovate-root").resolve())
             if "--helper" in argv:
                 helper = argv[argv.index("--helper") + 1]
                 self.assertNotEqual(helper, self.helper)
@@ -66,11 +69,11 @@ class PublicReplay(unittest.TestCase):
         status, report, run = self.invoke(success)
         self.assertEqual(status, 0)
         self.assertEqual(report["binary_sha256"], hashlib.sha256(b"cli").hexdigest())
-        self.assertEqual(report["passed"], 24)
+        self.assertEqual(report["passed"], 25)
         self.assertEqual(report["failures"], {})
         self.assertEqual(run.call_count, report["passed"])
         self.assertEqual(len(report["stages"]), report["passed"])
-        self.assertTrue({"npm_both", "npm_installed", "branches_sha1", "branches_sha256",
+        self.assertTrue({"yarn_pins", "npm_both", "npm_installed", "branches_sha1", "branches_sha256",
                          "public_grouping", "performance", "best_practices", "custom_manager"}.issubset(report["stages"]))
         self.assertEqual(len(seen), 1)
         self.assertFalse(seen.pop().exists())
@@ -87,7 +90,7 @@ class PublicReplay(unittest.TestCase):
 
         status, report, _ = self.invoke(failed)
         self.assertEqual(status, 1)
-        self.assertEqual(report["passed"], 21)
+        self.assertEqual(report["passed"], 22)
         self.assertEqual({name for name, state in report["stages"].items() if state == "failed"},
                          {"npm_installed", "public_custom", "shadow"})
         self.assertEqual(report["stages"]["performance"], "passed")
@@ -118,6 +121,9 @@ class PublicReplay(unittest.TestCase):
 
     def test_modified_scratch_executable_invalidates_report(self):
         def changed(argv, **options):
+            if Path(argv[4]).name == "public_yarn_pins.py":
+                self.assertEqual(argv[5], (self.root / "corpus").resolve())
+                self.assertEqual(argv[argv.index("--root") + 1], (self.root / "renovate-root").resolve())
             if "--helper" in argv:
                 path = argv[argv.index("--helper") + 1]
                 path.chmod(0o700)

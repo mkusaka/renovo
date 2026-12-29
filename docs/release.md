@@ -405,3 +405,16 @@ with tarfile's internal gzip handling still used 56,392 and 56,272 KiB.
 Wrapping a gzip reader around the input before streaming the tar brought
 both samples to 22,924 KiB. These are verifier measurements only. They
 provide no evidence of an actual signature or release.
+
+Activation keeps the two authenticated binary digests internal to the
+checker. After rechecking the approved archive hash it copies the selected
+executable into a private staging file with at most 64 KiB per read.
+The byte count and digest must match before linking. A verified installed
+copy can be reused. The externally visible verification report is unchanged.
+
+For the same synthetic archive pair, two disposable Linux activations
+with mocked Git and attestation responses peaked at 67,284 and 67,472 KiB
+with whole-binary extraction versus 23,000 and 22,792 KiB with streaming.
+The comparison includes paired verification and the local atomic switch.
+Tests cover short reads, truncation, trailing data, equal-length changes
+and preservation of the prior installation on failure.

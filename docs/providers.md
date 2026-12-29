@@ -532,6 +532,12 @@ The [tests](../tests/actions_manifest.rs) cover grouped edits, scripts, nested i
 
 Run `python3 -B scripts/actions_manifest_oracle.py REFERENCE --binary BINARY` with the prepared pinned reference. Four synthetic cases compare extracted identities and exact replacement bytes against the upstream extractor and templates. One updates a reusable workflow alongside two annotated SHA references to subpaths of the same repository. The digest pair models the public CodeQL history. Both pins must stay byte-identical during the tag edit. All four cases re-extract and replan without contacting registries.
 
+## Job containers and service images
+
+Both `container: node:16-bullseye` and a nested container `image` are eligible. A service accepts an `image` mapping or a direct scalar such as `db: postgres:10`. The shorthand requires a plain ASCII service ID starting with a letter or underscore. The Docker catalog key comes from the image, independent of the service ID. The [service tests](../tests/actions_services.rs) exercise mixed shorthand and mapping references, repeated images across jobs and steps, rejected partial updates, and denied cross-manager grants. Duplicate plain service IDs within a job and conflicting eligible versions of one image reject the workflow. Block scalars cannot supply nested image properties.
+
+Run `python3 -B scripts/actions_services_oracle.py REFERENCE --binary BINARY` to read the two container jobs from the verified upstream workflow fixture. Compare four Docker occurrences and their rendered replacements against pinned Renovate. Renovo must produce one group with three image updates, retain both `ubuntu-latest` runners and replan to zero updates. The release catalog is synthetic.
+
 ## Docker images in GitHub Actions steps
 
 The block-style step reader accepts a literal such as `- uses: "docker://busybox:1.37.0-glibc"` or a separate `uses` field after a step name. Plain and single-quoted scalars also work. Use `versioning: "docker"` for short tags. A tag edit keeps the image path, precision, flavor, quoting, comments and line endings. Repeated matching tags in steps, job containers and services form one dependency. Mixed supported tags for the same image reject the workflow.

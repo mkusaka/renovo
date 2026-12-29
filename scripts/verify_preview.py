@@ -30,6 +30,7 @@ def check_contents(archive, manifest, arch, binary):
     """Check authenticated content, optionally comparing a local build byte for byte."""
     require(0 < len(archive) <= 64 << 20)
     require(manifest == (hashlib.sha256(archive).hexdigest() + "  renovo.tar.gz\n").encode())
+    digest = hashlib.sha256()
     expected = {
         "renovo": binary,
         "LICENSE": Path("LICENSE").read_bytes(),
@@ -58,6 +59,8 @@ def check_contents(archive, manifest, arch, binary):
                         size = min(65536, member.size - offset)
                         chunk = stream.read(size)
                         require(len(chunk) == size)
+                        if member.name == "renovo":
+                            digest.update(chunk)
                         if member.name == "renovo" and offset == 0:
                             require(chunk[:7] == b"\x7fELF\x02\x01\x01")
                             require(chunk[18:20] == MACHINES[arch].to_bytes(2, "little"))
@@ -66,6 +69,7 @@ def check_contents(archive, manifest, arch, binary):
     except zlib.error as error:
         raise ValueError("invalid compressed archive") from error
     require(not expected)
+    return digest.hexdigest()
 
 
 def build_prefixes():
