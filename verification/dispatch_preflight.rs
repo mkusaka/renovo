@@ -23,7 +23,7 @@ mod preflight {
             })
             .collect();
         let policy = Policy {
-            image: "synthetic".into(),
+            image: format!("sha256:{}", "a".repeat(64)),
             memory_mib: 128,
             timeout_secs: 10,
         };

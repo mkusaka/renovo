@@ -128,11 +128,21 @@ fn run() -> Result<(), String> {
     if command == Some("review-docker-digest") && args.len() == 1 {
         return output(&providers::docker_digest::read_review(io::stdin().lock())?);
     }
-    if command == Some("inspect-maintenance") && args.len() == 2 {
+    if matches!(
+        command,
+        Some("inspect-maintenance" | "inspect-maintenance-targets")
+    ) && args.len() == 2
+    {
         let now = args[1]
             .to_str()
             .and_then(|s| s.parse::<u64>().ok())
             .ok_or("expected a Unix timestamp")?;
+        if command == Some("inspect-maintenance-targets") {
+            return output(&planner::maintenance::inspect_targets(
+                io::stdin().lock(),
+                now,
+            )?);
+        }
         let mut config = String::new();
         io::stdin()
             .lock()
@@ -152,7 +162,9 @@ fn run() -> Result<(), String> {
         || matches!(
             command,
             Some(
-                "verify-pnpm"
+                "verify-yarn"
+                    | "branch-yarn"
+                    | "verify-pnpm"
                     | "branch-pnpm"
                     | "verify-workspace"
                     | "branch-workspace"
@@ -178,6 +190,12 @@ fn run() -> Result<(), String> {
             return Err("oversized transaction".into());
         }
         return match command {
+            Some("verify-yarn" | "branch-yarn") => output(&renovo::publish::yarn(
+                &bytes,
+                name,
+                base,
+                command == Some("branch-yarn"),
+            )?),
             Some("verify-pnpm" | "branch-pnpm") => output(&renovo::publish::pnpm(
                 &bytes,
                 name,
@@ -384,7 +402,7 @@ fn run() -> Result<(), String> {
         )
     {
         return Err(
-            "usage: renovo (plan | plan-public | extract | provider | check-provider EXECUTABLE | artifacts | artifact-stats | tracked-artifacts DIRECTORY | sandbox-status DIRECTORY | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | review-digest | review-docker-digest | verify-yarn-graph | verify-bun-graph | inspect-config | inspect-maintenance UNIX_SECONDS | migrate [--renovate-age-buffer] [--npm-auto] | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | lookup-paired | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | releases-for DATASOURCE PACKAGE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-homebrew-platforms GROUP BASE_SHA | branch-homebrew-platforms GROUP BASE_SHA | verify-pnpm GROUP BASE_SHA | branch-pnpm GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | plan-public | extract | provider | check-provider EXECUTABLE | artifacts | artifact-stats | tracked-artifacts DIRECTORY | sandbox-status DIRECTORY | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | review-digest | review-docker-digest | verify-yarn-graph | verify-bun-graph | inspect-config | inspect-maintenance UNIX_SECONDS | inspect-maintenance-targets UNIX_SECONDS | migrate [--renovate-age-buffer] [--npm-auto] | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | lookup-paired | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | releases-for DATASOURCE PACKAGE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-homebrew-platforms GROUP BASE_SHA | branch-homebrew-platforms GROUP BASE_SHA | verify-yarn GROUP BASE_SHA | branch-yarn GROUP BASE_SHA | verify-pnpm GROUP BASE_SHA | branch-pnpm GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }

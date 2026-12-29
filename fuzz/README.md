@@ -47,17 +47,19 @@ The ordinary test `cargo test --locked --test registry_fuzz_smoke` invokes
 the same callback over the matrix with altered package identities, malformed
 bytes and truncations. The corpus must contain only synthetic data.
 
-## Byte-backed batch and shared npm lock admission
+## npm, pnpm, Yarn Classic and Bun lock checks
 
 The `locks` callback runs the production in-memory manifest reconstruction,
-batch receipt and payload validator, and shared workspace validator. It
+batch receipt and payload validator, shared workspace validator, pnpm
+leaf proposal and Yarn Classic and Bun graph checks. It
 does not start Git, a package manager, a shell, a registry client or any
-other process. It uses only the fixed synthetic npm graph in this workspace.
+other process. All manifests, graph records and receipts are synthetic.
 The byte sample is opaque input with a gzip prefix and a precomputed
 SHA-512 digest. The callback never decompresses it.
 
 One selector byte determines which value to replace. The remaining bytes
-must be UTF-8. A single final newline is optional. The entire input is
+must be UTF-8. A single final newline is optional except for the exact
+pnpm lockfile bytes, whose final newline is significant. The entire input is
 limited to 8,192 bytes.
 
 | Selector | Mutated input |
@@ -66,11 +68,19 @@ limited to 8,192 bytes.
 | `p`, `i`, `u` | Encoded package bytes, integrity, resolved URL |
 | `f`, `m`, `n`, `v` | Payload manifest path, manager, package, version |
 | `s`, `h` | Second member receipt path, observed revision |
+| `G`, `Y`, `B` | Shared synthetic manifest for both graph verifiers, Yarn lock, Bun lock |
+| `P`, `A` | Exact pnpm v9 lock bytes, synthetic pnpm archive data |
 
 The callback checks exact field binding against a fixed valid candidate,
 requires complete lock coverage, compares deterministic workspace replays,
 and checks valid seeds. It intentionally permits equivalent JSON formatting.
-The corpus contains only synthetic data. Copy the seeds into a fresh
+The cyclic Yarn and Bun fixtures cover merged selectors, a scoped nested
+package and an absent optional peer. For accepted graphs the callback
+checks reachability counts and digest field totals. The pnpm path checks
+the exact reconstructed file pair, preservation of the deduplication
+setting and refusal of missing archive evidence. Run
+`cargo test --locked --test locks_fuzz_smoke` for deterministic seed
+mutations and size boundary checks. Copy the seeds into a fresh
 directory so libFuzzer can add cases without modifying the tracked examples.
 
 ```sh
@@ -79,7 +89,7 @@ cp -R fuzz/seeds/locks fuzz/corpus/locks
 cargo +nightly fuzz run locks -- -seed=99127 -runs=8192 -max_len=8192 -timeout=10 -rss_limit_mb=384
 ```
 
-On 2026-12-29 a local run using Ohm Rust, mold, the locked libFuzzer
+For the original 12 seeds, a local run using Ohm Rust, mold, the locked libFuzzer
 dependency and LLVM sanitizer coverage completed 8,192 inputs from the
 12 synthetic seeds in 62 seconds. The driver reported 3,998 coverage
 counters reached, 7,309 features and 40 MiB RSS. The Renovo library and
@@ -87,3 +97,11 @@ callback were instrumented. AddressSanitizer was disabled and external
 dependencies were uninstrumented. No crash was reported in this bounded
 run. This is a parser and validation check, with no archive installation
 or live transport coverage.
+
+A focused local run of the expanded 17-seed corpus completed 32,768
+iterations in 13 seconds with 33 MiB reported RSS, seed 99127 and no crash.
+That run used an Ohm Rust test driver with mold, the locked libFuzzer
+runtime and LLVM coverage on the callback and graph and pnpm modules.
+It reused compiled dependencies and earlier npm validation code without
+coverage instrumentation. AddressSanitizer was disabled. The workflow
+runs the full target separately with nightly Rust.

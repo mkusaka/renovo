@@ -17,6 +17,15 @@ struct Policy {
     timeout_secs: u32,
 }
 
+impl Policy {
+    fn limits(&self) -> Limits {
+        Limits {
+            memory_mib: self.memory_mib,
+            timeout_secs: self.timeout_secs,
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Request {
@@ -89,10 +98,7 @@ pub fn tracked_artifacts(
             &w.job,
             w.manifest,
             w.previous,
-            Limits {
-                memory_mib: w.policy.memory_mib,
-                timeout_secs: w.policy.timeout_secs,
-            },
+            w.policy.limits(),
             signal,
             |entry| ledger.record(entry),
         )
@@ -132,10 +138,7 @@ fn execute(w: &Work<'_>, signal: &Cancellation) -> Result<Artifact, &'static str
         &w.job,
         w.manifest,
         w.previous,
-        Limits {
-            memory_mib: w.policy.memory_mib,
-            timeout_secs: w.policy.timeout_secs,
-        },
+        w.policy.limits(),
         signal,
     )
     .map_err(|_| FAILED)
@@ -190,6 +193,9 @@ fn run_measured(
     for job in jobs(group).map_err(|_| INVALID)? {
         let policy = req.managers.get(&job.manager).ok_or(INVALID)?;
         let memory = NonZeroU64::new(policy.memory_mib.into()).ok_or(INVALID)?;
+        // Check the whole batch before even the first worker can launch.
+        // Keep runtime policy errors opaque, as in the single-job launcher.
+        crate::sandbox::validate_policy(&policy.image, policy.limits()).map_err(|_| FAILED)?;
         let file = &job.updates.first().ok_or(INVALID)?.dep.file;
         let (name, lock_name) = match job.manager.as_str() {
             "npm" => ("package.json", "package-lock.json"),
@@ -312,14 +318,18 @@ fn run_measured(
 mod tests {
     use super::*;
     use serde_json::json;
+    fn image(hex: &str) -> String {
+        format!("sha256:{}", hex.repeat(64))
+    }
+
     fn batch() -> Request {
         let updates=[("npm","web/package.json"),("bundler","api/Gemfile")].map(|(manager,file)|json!({
             "dep":{"name":"widget","manager":manager,"datasource":manager,"file":file,"current":"1.0.0"},
             "next":"1.1.0"
         }));
-        let policy = |image: &str| json!({"memory_mib":128,"timeout_secs":5,"image":image});
+        let policy = |hex: &str| json!({"memory_mib":128,"timeout_secs":5,"image":image(hex)});
         serde_json::from_value(json!({"schema":1,"workers":2,"capacity_mib":128,
-            "managers":{"npm":policy("node"),"bundler":policy("ruby")},
+            "managers":{"npm":policy("a"),"bundler":policy("b")},
             "group":{"name":"weekly","updates":updates},
             "files":{"web/package.json":"web","api/Gemfile":"api","web/package-lock.json":"before"}
         }))
@@ -339,11 +349,11 @@ mod tests {
             assert_eq!(w.manifest, w.job.workspace);
             match w.job.manager.as_str() {
                 "npm" => {
-                    assert_eq!(w.policy.image, "node");
+                    assert_eq!(w.policy.image, image("a"));
                     assert_eq!(w.previous, Some("before"));
                 }
                 "bundler" => {
-                    assert_eq!(w.policy.image, "ruby");
+                    assert_eq!(w.policy.image, image("b"));
                     assert_eq!(w.previous, None);
                 }
                 _ => panic!("unexpected manager"),
@@ -387,7 +397,7 @@ mod tests {
             Policy {
                 memory_mib: 192,
                 timeout_secs: 5,
-                image: "rust".into(),
+                image: image("c"),
             },
         );
         request.managers.get_mut("npm").unwrap().memory_mib = 64;
@@ -401,6 +411,60 @@ mod tests {
             request.group,
             request.files,
         )
+    }
+
+    #[test]
+    fn malformed_final_policy_prevents_all_launches_and_reservations() {
+        let (mut runtime, group, files) = weighted();
+        // Even the largest invalid memory value would fit the scheduler.
+        runtime.capacity_mib = NonZeroU64::new(8192).unwrap();
+        for (id, memory_mib, timeout_secs) in [
+            ("latest".to_owned(), 64, 1),
+            (image("F"), 64, 1),
+            (image("x"), 64, 1),
+            (format!("{}a", image("a")), 64, 1),
+            (image("a"), 63, 1),
+            (image("a"), 4097, 1),
+            (image("a"), 64, 0),
+            (image("a"), 64, 601),
+        ] {
+            runtime.managers.insert(
+                "npm".into(),
+                Policy {
+                    image: id,
+                    memory_mib,
+                    timeout_secs,
+                },
+            );
+            let mut stats = DispatchStats::default();
+            let calls = std::sync::atomic::AtomicUsize::new(0);
+            let result = run_measured(&runtime, &group, &files, &mut stats, |_, _| {
+                calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                Err(FAILED)
+            });
+            assert_eq!(calls.into_inner(), 0);
+            assert_eq!(result, Err(FAILED));
+            assert_eq!(stats, DispatchStats::default());
+        }
+    }
+
+    #[test]
+    fn exact_policy_boundaries_are_admitted() {
+        let (mut runtime, group, files) = weighted();
+        runtime.capacity_mib = NonZeroU64::new(8192).unwrap();
+        for (memory_mib, timeout_secs) in [(64, 1), (4096, 600)] {
+            let policy = runtime.managers.get_mut("npm").unwrap();
+            policy.memory_mib = memory_mib;
+            policy.timeout_secs = timeout_secs;
+            let result = run(&runtime, &group, &files, |work, _| {
+                Ok(Artifact {
+                    path: work.lock.clone(),
+                    content: "proposal".into(),
+                })
+            })
+            .unwrap();
+            assert_eq!(result.len(), 3);
+        }
     }
 
     #[test]

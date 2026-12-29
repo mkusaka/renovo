@@ -1,0 +1,16 @@
+Y# synthetic
+# yarn lockfile v1
+
+demo@1.0.0, demo@1:
+  version "1.0.0"
+  resolved "https://registry.yarnpkg.com/demo/-/demo-1.0.0.tgz#0101010101010101010101010101010101010101"
+  integrity sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==
+  dependencies:
+    "@test/leaf" "^2.0.0"
+
+"@test/leaf@^2.0.0":
+  version "2.1.0"
+  resolved "https://registry.yarnpkg.com/@test/leaf/-/leaf-2.1.0.tgz#0101010101010101010101010101010101010101"
+  integrity sha1-AQEBAQEBAQEBAQEBAQEBAQEBAQE=
+  dependencies:
+    demo "1"

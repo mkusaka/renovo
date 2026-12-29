@@ -69,3 +69,8 @@ pub(super) fn parse(text: &str) -> Result<Value, String> {
         .map(|doc| doc.0)
         .map_err(|_| "invalid or ambiguous JSON5 configuration".into())
 }
+
+/// Parse a strict JSON manifest with the same duplicate-key checks as JSON5.
+pub(super) fn parse_json(text: &str) -> Option<Value> {
+    serde_json::from_str::<Document>(text).ok().map(|d| d.0)
+}

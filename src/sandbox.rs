@@ -26,7 +26,9 @@ pub struct Limits {
 const PID_LIMIT: u64 = 64;
 const PROBE_OUTPUT_LIMIT: usize = 128;
 
-fn spec(image: &str, argv: &[&str], limits: Limits) -> Result<Vec<String>, SandboxError> {
+/// Check local ID syntax and resource bounds without launching Podman.
+/// The operator must separately establish image provenance and availability.
+pub fn validate_policy(image: &str, limits: Limits) -> Result<(), SandboxError> {
     let Some(hash) = image.strip_prefix("sha256:") else {
         return Err(SandboxError::Image);
     };
@@ -40,6 +42,11 @@ fn spec(image: &str, argv: &[&str], limits: Limits) -> Result<Vec<String>, Sandb
     if !(64..=4096).contains(&limits.memory_mib) || !(1..=600).contains(&limits.timeout_secs) {
         return Err(SandboxError::Limits);
     }
+    Ok(())
+}
+
+fn spec(image: &str, argv: &[&str], limits: Limits) -> Result<Vec<String>, SandboxError> {
+    validate_policy(image, limits)?;
     let Some((program, args)) = argv.split_first() else {
         return Err(SandboxError::Command);
     };

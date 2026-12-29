@@ -139,3 +139,87 @@ fn maintenance_cli_never_returns_input_values() -> std::io::Result<()> {
     }
     Ok(())
 }
+
+fn target_snapshot(
+    files: serde_json::Value,
+) -> Result<renovo::planner::maintenance::Targets, &'static str> {
+    let snapshot=serde_json::json!({"schema":1,"config":"{extends:['config:best-practices']}","files":files}).to_string();
+    renovo::planner::maintenance::inspect_targets(snapshot.as_bytes(), MONDAY + 86400)
+}
+
+#[test]
+fn npm_maintenance_intent_does_not_imply_a_concrete_lock() -> Result<(), &'static str> {
+    use renovo::planner::maintenance::Inventory;
+    let manifest = r#"{"dependencies":{"demo":"1.0.0"}}"#;
+    for (files, expected) in [
+        (
+            serde_json::json!({"package.json":"{}"}),
+            Inventory::NoPackage,
+        ),
+        (
+            serde_json::json!({"package.json":manifest}),
+            Inventory::MissingLock,
+        ),
+        (
+            serde_json::json!({"package.json":manifest,"yarn.lock":"data","package-lock.json":"data"}),
+            Inventory::MultipleLocks,
+        ),
+        (
+            serde_json::json!({"package.json":manifest,"pnpm-workspace.yaml":"data","pnpm-lock.yaml":"data"}),
+            Inventory::Workspace,
+        ),
+        (
+            serde_json::json!({"package.json":r#"{"workspaces":["apps/*"]}"#}),
+            Inventory::Workspace,
+        ),
+        (
+            serde_json::json!({"package.json":r#"{"packageManager":"pnpm@10.1.2"}"#,"yarn.lock":"data"}),
+            Inventory::ManagerConflict,
+        ),
+        (
+            serde_json::json!({"package.json":manifest,"pnpm-lock.yaml":"data"}),
+            Inventory::Pnpm,
+        ),
+        (
+            serde_json::json!({"package.json":manifest,"yarn.lock":"data"}),
+            Inventory::Yarn,
+        ),
+        (
+            serde_json::json!({"package.json":manifest,"package-lock.json":"data"}),
+            Inventory::Npm,
+        ),
+    ] {
+        let report = target_snapshot(files)?;
+        assert_eq!(report.maintenance_window, Window::OutsideWindow);
+        assert_eq!(report.inventory, expected);
+        assert_eq!(
+            report.npm_maintenance_intent,
+            expected != Inventory::NoPackage
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn reject_invalid_or_ambiguous_target_snapshots() {
+    for files in [
+        serde_json::json!({"package.json":"{}","../yarn.lock":"data"}),
+        serde_json::json!({"package.json":"{}","yarn.lock":"  "}),
+        serde_json::json!({"package.json":"{}","yarn.lock":null}),
+        serde_json::json!({"package.json":r#"{"name":"a","name":"b"}"#}),
+        serde_json::json!({"package.json":r#"{"dependencies":{"foo":false}}"#}),
+        serde_json::json!({"package.json":r#"{"packageManager":"npm@latest"}"#}),
+        serde_json::json!({"package.json":r#"{"workspaces":null}"#}),
+        serde_json::json!({"package.json":r#"{"renovate":{}}"#}),
+        serde_json::json!({"package.json":r#"{"_id":"x","_from":"y","_args":[]}"#}),
+    ] {
+        assert!(target_snapshot(files).is_err());
+    }
+    for source in [
+        r#"{"schema":2,"config":"{}","files":{"package.json":"{}"}}"#,
+        r#"{"schema":1,"config":"{}","files":{"package.json":"{}","package.json":"{}"}}"#,
+        r#"{"schema":1,"config":"{}","files":{"package.json":"{}"},"token":"private"}"#,
+    ] {
+        assert!(renovo::planner::maintenance::inspect_targets(source.as_bytes(), MONDAY).is_err());
+    }
+}

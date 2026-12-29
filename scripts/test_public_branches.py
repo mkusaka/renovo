@@ -40,7 +40,8 @@ class PublicBranches(unittest.TestCase):
             return result
 
         self.assertEqual(argv[0], CLI)
-        self.assertNotIn("renovate.json5", json.loads(options["input"])["files"])
+        if argv[1] != "stage-check":
+            self.assertNotIn("renovate.json5", json.loads(options["input"])["files"])
         command = argv[1]
         self.calls.append(command)
         if command == "extract":
@@ -49,6 +50,12 @@ class PublicBranches(unittest.TestCase):
             self.assertEqual(json.loads(options["input"])["releases"], {"npm:demo": ["1.2.3", "1.2.4"]})
             response = {"warnings": ["held"] if self.mode == "warning" else [],
                         "groups": [] if self.mode == "idle" else [{"name": "demo"}]}
+        elif command == "stage-check":
+            self.assertEqual(argv[2], self.base)
+            self.assertEqual(argv[4], self.tip)
+            self.assertFalse(options["input"])
+            response = dict(revision=self.base, tree=argv[3], commit=self.tip,
+                            files=2 if self.mode == "extra-file" else 1)
         elif command == "patch":
             if self.mode == "patch-failure":
                 return subprocess.CompletedProcess(argv, 1, b"")
@@ -84,7 +91,7 @@ class PublicBranches(unittest.TestCase):
 
     def test_replay_then_compare_and_delete_rollback(self):
         self.assertEqual(branches.trial(CLI, FILES), 1)
-        self.assertEqual(self.calls, ["extract", "plan", "patch", "branch", "branch"])
+        self.assertEqual(self.calls, ["extract", "plan", "patch", "branch", "branch", "stage-check"])
         stale, actual = self.deletions
         self.assertEqual(stale[:2], ("refs/heads/renovo/demo", self.base))
         self.assertGreater(stale[2], 0)
@@ -99,7 +106,7 @@ class PublicBranches(unittest.TestCase):
 
     def test_failure_discards_the_entire_disposable_repository(self):
         for mode in ("warning", "patch-failure", "second-creation", "replay-drift", "wrong-patch",
-                     "stale-delete-accepted", "checkout-mutated"):
+                     "stale-delete-accepted", "checkout-mutated", "extra-file"):
             with self.subTest(mode=mode):
                 self.mode, self.tip = mode, None
                 self.calls.clear()

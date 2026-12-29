@@ -1,5 +1,6 @@
 //! Read-only structural consistency check for a bounded Yarn Classic v1 graph.
 //! Registry locators and digest fields are claims, never archive verification.
+pub mod leaf;
 use super::{package_name, parse};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use semver::Version;
@@ -12,7 +13,7 @@ use std::{
 const BAD: &str = "invalid or unsupported Yarn Classic graph";
 type Selector<'a> = (&'a str, &'a str);
 
-#[derive(Serialize, Debug)]
+#[derive(Serialize, Debug, PartialEq, Eq)]
 pub struct Report {
     pub schema: u8,
     pub direct: usize,

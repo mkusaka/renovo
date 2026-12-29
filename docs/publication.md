@@ -3,7 +3,7 @@
 An operator can call `renovo github-draft` for a commit already staged by an independent writer. The input is one private JSON object on stdin, capped at 16 KiB. All fields must come from a trusted supervisor. A repository snapshot or worker cannot authorize this operation.
 
 - `repository` identifies a GitHub.com owner and repository with canonical capitalization.
-- `base` is a simple branch name without slashes. `revision` is its approved full lowercase SHA-1.
+- `base` is a simple branch name without slashes. `revision` is its approved full lowercase object ID. Use either 40 or 64 hex digits consistently for all local and remote objects. Each endpoint must support the selected Git object format.
 - `tree` is the approved tree ID from the local branch plan. `commit` is the exact staged single-parent commit ID.
 - `bearer` is an ephemeral repository-scoped credential for reading contents and creating pull requests. Never pass it via arguments, repository files, environment, or logs. This process has no need for registry or Git write credentials.
 

@@ -3,6 +3,11 @@
 mod locks_input;
 
 const SEEDS: &[&[u8]] = &[
+    include_bytes!("../fuzz/seeds/locks/graph_manifest"),
+    include_bytes!("../fuzz/seeds/locks/bun"),
+    include_bytes!("../fuzz/seeds/locks/yarn"),
+    include_bytes!("../fuzz/seeds/locks/pnpm"),
+    include_bytes!("../fuzz/seeds/locks/pnpm_archive"),
     include_bytes!("../fuzz/seeds/locks/batch"),
     include_bytes!("../fuzz/seeds/locks/workspace"),
     include_bytes!("../fuzz/seeds/locks/root"),
@@ -38,7 +43,7 @@ fn all_lock_selectors_and_field_mutations_are_exercised() {
         }
     }
     selectors.sort_unstable();
-    assert_eq!(selectors, b"bfhimnprsuvw");
+    assert_eq!(selectors, b"ABGPYbfhimnprsuvw");
 }
 
 #[test]
@@ -53,7 +58,10 @@ fn malformed_json_and_input_boundaries_remain_bounded() {
     ] {
         locks_input::check(input);
     }
-    for selector in *b"wbrp" {
+    let pnpm = include_str!("../fuzz/seeds/locks/pnpm");
+    let extra = pnpm.replace("  excludeLinks", "  dedupePeers: true\n  excludeLinks");
+    locks_input::check(extra.as_bytes());
+    for selector in *b"wbrpABGPY" {
         let mut data = vec![b'['; 8193];
         data[0] = selector;
         for len in [8191, 8192, 8193] {

@@ -13,7 +13,7 @@ def require(condition):
         raise ValueError("unexpected local Git state")
 
 
-def trial(binary, files):
+def trial(binary, files, object_format="sha1"):
     files = {name: value for name, value in files.items() if name != "renovate.json5"}
     with tempfile.TemporaryDirectory() as home:
         root = Path(home) / "trial"
@@ -30,7 +30,7 @@ def trial(binary, files):
         def git(*args):
             return run("git", *args).decode().strip()
 
-        git("init", "-q", "--template=", "-b", "main")
+        git("init", "-q", "--template=", "--object-format=" + object_format, "-b", "main")
         for name, content in files.items():
             path = (root / name).resolve()
             require(path.is_relative_to(root) and ".git" not in path.relative_to(root).parts)
@@ -61,6 +61,9 @@ def trial(binary, files):
             require(git("rev-parse", ref) == tip and git("rev-parse", tip + "^") == base)
             changed = git("diff", "--name-only", base, tip).splitlines()
             require(sorted(patch) == sorted(changed) and patch)
+            tree = git("rev-parse", tip + "^{tree}")
+            inspected = json.loads(run(binary, "stage-check", base, tree, tip))
+            require(inspected == dict(files=len(changed), tree=tree, revision=base, commit=tip))
             for file, value in patch.items():
                 require(run("git", "show", tip + ":" + file) == value.encode())
             run("git", "update-ref", "-d", ref, base, success=False)
@@ -76,13 +79,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--binary", type=Path, required=True)
+    parser.add_argument("--object-format", choices=("sha1", "sha256"), default="sha1")
     args = parser.parse_args()
     binary = args.binary.resolve(strict=True)
     cases = json.loads(Path("fixtures/public-corpus.json").read_bytes())
     failed = 0
     for name, case in cases.items():
         try:
-            count = trial(binary, read_files(args.root / name, case["files"]))
+            count = trial(binary, read_files(args.root / name, case["files"]), args.object_format)
             require(count == case["expected"]["patched"])
             print(name, count, flush=True)
         except (OSError, KeyError, ValueError, subprocess.SubprocessError):

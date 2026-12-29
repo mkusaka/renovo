@@ -41,9 +41,14 @@ fn branch(dir: &Path, base: &str, snapshot: &Value) -> Result<Output> {
 }
 #[test]
 fn create_only_retry_preserves_worktree_and_index() -> Result<()> {
+    create_and_retry("--object-format=sha1")?;
+    create_and_retry("--object-format=sha256")
+}
+
+fn create_and_retry(format: &str) -> Result<()> {
     let temp = tempfile::tempdir()?;
     let dir = temp.path();
-    git(dir, &["init", "-q", "-b", "main"])?;
+    git(dir, &["init", "-q", "-b", "main", format])?;
     let mut input: Value = serde_json::from_str(include_str!("../fixtures/mixed.json"))?;
     for (path, data) in input["files"].as_object().ok_or("files")? {
         let target = dir.join(path);

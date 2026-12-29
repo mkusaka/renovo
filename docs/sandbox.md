@@ -93,6 +93,13 @@ The deadline does not make process creation, OS-level kill or reaping interrupti
 
 The `artifacts` command consumes a trusted schema 1 JSON object. Supply a planned `group`, original `files`, `capacity_mib`, a `workers` limit from 1 to 16, and a `managers` object mapping each manager to `image`, `memory_mib` and `timeout_secs`. Only the operator selects these settings. Split release metadata acquisition into separate one-shot lookups. Worker images and snapshot inputs must be credential-free.
 
+Before dispatch, every selected policy must supply a local image ID with
+the `sha256:` prefix and exactly 64 lowercase hexadecimal digits, 64–4096 MiB
+of memory and a timeout of 1–600 seconds. If the last job has an invalid
+policy, no worker starts and no reservation or launch record is created.
+The launcher repeats the checks. This validates syntax and bounds only.
+Image availability, provenance and host support remain deployment checks.
+
 FIFO reservations cover active worker memory limits. Each invocation sends just one manifest and optional old lock to each disposable container. A batch has at most 128 jobs. Results are ordered by path and capped at 32 MiB in total. Errors discard the group and signal active peers to cancel. The process still needs memory for the snapshot, pending work, I/O and Podman itself. Use an external service budget for those costs. The returned content is untrusted and must pass independent validation before publication.
 
 ### Streaming output budget

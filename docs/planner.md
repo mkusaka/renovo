@@ -61,6 +61,36 @@ scheduler. Pass `--public DIRECTORY` to substitute the two hash-checked
 public JSON5 configurations for their synthetic preset lists on the Renovo
 side. The reference receives only fixed preset lists for those cases.
 
+### Inspect an npm maintenance target
+
+`renovo inspect-maintenance-targets 1704067200` reads this snapshot from stdin.
+
+```json
+{
+  "schema": 1,
+  "config": "{extends:[':maintainLockFilesWeekly']}",
+  "files": {"package.json": "{\"dependencies\":{\"demo\":\"1.2.3\"}}"}
+}
+```
+
+This example reports `npm_maintenance_intent: true`, `inside_window` and
+`missing_lock`. The pinned npm manager can propose maintenance without
+a lock file. The proposal also exists outside the scheduled window.
+The inventory distinguishes `npm`, `pnpm` and `yarn` from `no_package`,
+`missing_lock`, `multiple_locks`, `workspace` and `manager_conflict`.
+Only root `package.json`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`
+and `pnpm-workspace.yaml` are accepted, within 16 MiB total and 1 MiB each
+for the manifest and configuration. Lock files count by nonempty presence
+only. The report does not validate their contents, generate a lockfile
+or authorize a job. The caller must include all applicable files.
+
+`python3 -B scripts/maintenance_targets_oracle.py RENOVATE_ROOT --binary target/release/renovo`
+checks the npm intent against pinned `extractPackageJson` and `flattenUpdates`
+in eight cases. Local inventory checks are independent of the upstream
+proposal. With `--public DIRECTORY`, the two public configurations, manifests
+and locks are hash-checked. Only selected manifest fields and preset and
+lock names reach the reference.
+
 ## Merge behavior
 
 The shape tests exercise the supported fields of the pinned Renovate

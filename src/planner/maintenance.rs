@@ -1,8 +1,10 @@
 //! Inspect only the repository-level lock file maintenance window.
 //! This has no link to lock creation, publication, approval or scheduling jobs.
+mod targets;
 use super::{Schedule, document, time::Zone};
 use serde::Serialize;
 use serde_json::Value;
+pub use targets::{Inventory, Targets, inspect_targets};
 
 const INVALID: &str = "unsupported maintenance configuration";
 

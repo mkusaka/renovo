@@ -33,7 +33,7 @@ fn label(v: &str) -> bool {
 }
 
 fn hash(v: &str) -> bool {
-    v.len() == 40
+    matches!(v.len(), 40 | 64)
         && v.bytes()
             .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
         && v.bytes().any(|c| c != b'0')
@@ -113,10 +113,16 @@ fn request(a: &Approval<'_>, path: &str, body: Option<Value>) -> Result<Value> {
     serde_json::from_slice(out.strip_suffix(status).ok_or(FAILED)?).map_err(|_| FAILED)
 }
 
+fn consistent_ids(revision: &str, tree: &str, commit: &str) -> bool {
+    [revision, tree, commit]
+        .into_iter()
+        .all(|v| v.len() == revision.len() && hash(v))
+}
+
 fn validate(a: &Approval<'_>) -> Result<()> {
     let (owner, repo) = a.repository.split_once('/').ok_or(FAILED)?;
     if ![owner, repo, a.base].into_iter().all(label)
-        || ![a.revision, a.tree, a.commit].into_iter().all(hash)
+        || !consistent_ids(a.revision, a.tree, a.commit)
         || !(1..=4096).contains(&a.bearer.len())
         || !a
             .bearer
@@ -234,7 +240,7 @@ pub fn status(input: impl Read) -> Result<Value> {
 
 /// Inspect the exact committed objects without credentials or network I/O.
 pub fn check_stage(revision: &str, tree: &str, commit: &str) -> Result<Value> {
-    if ![revision, tree, commit].into_iter().all(hash) {
+    if !consistent_ids(revision, tree, commit) {
         return Err(STALE);
     }
     let entries = crate::git::approved_entries(revision, tree, commit).map_err(|_| STALE)?;
@@ -268,7 +274,7 @@ fn stage_entries(
         [r] if r["ref"] == reference && r["object"]["type"] == "commit" => {
             let id = r["object"]["sha"]
                 .as_str()
-                .filter(|v| hash(v))
+                .filter(|v| v.len() == a.revision.len() && hash(v))
                 .ok_or(STALE)?;
             (id.to_string(), false)
         }
@@ -279,7 +285,7 @@ fn stage_entries(
             }
             let root = parent["tree"]["sha"]
                 .as_str()
-                .filter(|v| hash(v))
+                .filter(|v| v.len() == a.revision.len() && hash(v))
                 .ok_or(STALE)?;
             let tree = api("/git/trees", Some(json!({"base_tree":root,"tree":entries})))?;
             if tree["sha"] != a.tree {
@@ -294,7 +300,7 @@ fn stage_entries(
             (
                 commit["sha"]
                     .as_str()
-                    .filter(|v| hash(v))
+                    .filter(|v| v.len() == a.revision.len() && hash(v))
                     .ok_or(FAILED)?
                     .to_string(),
                 true,
@@ -350,9 +356,14 @@ mod tests {
 
     #[test]
     fn drafts_are_create_only_and_never_reopen_closed_work() {
-        let revision = "a".repeat(40);
-        let tree = "b".repeat(40);
-        let commit = "c".repeat(40);
+        for width in [40, 64] {
+            check_drafts_are_create_only_and_never_reopen_closed_work(width);
+        }
+    }
+    fn check_drafts_are_create_only_and_never_reopen_closed_work(width: usize) {
+        let revision = "a".repeat(width);
+        let tree = "b".repeat(width);
+        let commit = "c".repeat(width);
         let mut a = Approval {
             repository: "example/project",
             base: "main",
@@ -474,10 +485,15 @@ mod stage_tests {
 
     #[test]
     fn remote_ref_is_create_only_and_bound_to_the_approved_tree() {
-        let base = "a".repeat(40);
-        let tree = "b".repeat(40);
-        let commit = "c".repeat(40);
-        let local = "d".repeat(40);
+        for width in [40, 64] {
+            check_remote_ref_is_create_only_and_bound_to_the_approved_tree(width);
+        }
+    }
+    fn check_remote_ref_is_create_only_and_bound_to_the_approved_tree(width: usize) {
+        let base = "a".repeat(width);
+        let tree = "b".repeat(width);
+        let commit = "c".repeat(width);
+        let local = "d".repeat(width);
         let reference = format!("refs/heads/renovo/{base}/{tree}");
         let approval = Approval {
             repository: "example/project",
@@ -487,7 +503,18 @@ mod stage_tests {
             commit: &local,
             bearer: "synthetic",
         };
-        for scenario in ["create", "recover", "drift", "moved", "diverged"] {
+        let other = "e".repeat(104 - width);
+        assert!(!consistent_ids(&base, &tree, &other));
+        assert!(!consistent_ids(&base, &other, &local));
+        assert!(!consistent_ids(&other, &tree, &local));
+        for scenario in [
+            "create",
+            "recover",
+            "drift",
+            "moved",
+            "diverged",
+            "wrong_width",
+        ] {
             let mut posts = Vec::new();
             let mut checks = 0;
             let result = stage_entries(
@@ -521,7 +548,7 @@ mod stage_tests {
                         }
                         _ if path.starts_with("/git/ref/heads/renovo/") => existing,
                         _ if path == format!("/git/commits/{base}") => {
-                            json!({"sha":base,"tree":{"sha":local}})
+                            json!({"sha":base,"tree":{"sha":if scenario=="wrong_width"{&other}else{&local}}})
                         }
                         _ if path == format!("/git/commits/{commit}") => {
                             json!({"sha":commit,"tree":{"sha":if scenario=="diverged"{&local}else{&tree}},"parents":[{"sha":base}]})

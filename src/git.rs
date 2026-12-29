@@ -429,6 +429,14 @@ pub fn gitlink(base: &str, bytes: &[u8]) -> Result<Published, String> {
 /// Only isolated root projects qualify for the leaf-only pnpm transaction.
 /// Inspect the same immutable tree whose original blobs create_branch checks.
 pub(crate) fn check_pnpm(base: &str) -> Result<(), String> {
+    check_leaf_project(base, "pnpm-lock.yaml")
+}
+
+pub(crate) fn check_yarn(base: &str) -> Result<(), String> {
+    check_leaf_project(base, "yarn.lock")
+}
+
+fn check_leaf_project(base: &str, lock: &str) -> Result<(), String> {
     let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
     if git(index, &["rev-parse", "--show-prefix"], b"")? != b"\n" {
         return Err("expected repository root".into());
@@ -451,16 +459,24 @@ pub(crate) fn check_pnpm(base: &str) -> Result<(), String> {
         "yarn.lock",
         "bun.lock",
         "bun.lockb",
+        "pnpm-lock.yaml",
+        ".yarnrc",
+        ".yarnrc.yml",
+        ".yarnrc.yaml",
+        ".yarn",
+        ".pnp.js",
+        ".pnp.cjs",
+        ".pnp.loader.mjs",
     ];
     for path in entries.split(|&b| b == 0) {
         if forbidden
             .iter()
-            .any(|n| path.eq_ignore_ascii_case(n.as_bytes()))
-            || ["package.json", "pnpm-lock.yaml"]
+            .any(|n| *n != lock && path.eq_ignore_ascii_case(n.as_bytes()))
+            || ["package.json", lock]
                 .iter()
                 .any(|n| path != n.as_bytes() && path.eq_ignore_ascii_case(n.as_bytes()))
         {
-            return Err("unsupported pnpm project layout".into());
+            return Err("unsupported leaf project layout".into());
         }
     }
     Ok(())

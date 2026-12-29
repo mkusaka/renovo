@@ -15,7 +15,7 @@ def require(value):
         raise ValueError("unexpected branch state")
 
 
-def rehearse(binary, archive=None):
+def rehearse(binary, archive=None, object_format="sha1"):
     binary = str(Path(binary).resolve(strict=True))
     require(verify_protocol(binary) == 12)
     with tempfile.TemporaryDirectory() as empty:
@@ -55,7 +55,7 @@ def rehearse(binary, archive=None):
             ledger.chmod(0o755)
             require(not run(binary, "sandbox-status", str(ledger), ok=False))
 
-        git("init", "-q", "-b", "main")
+        git("init", "-q", "-b", "main", "--object-format=" + object_format)
         files = {"web/package.json": manifest, "web/package-lock.json": original}
         (repo / "web").mkdir()
         for name, text in files.items():
@@ -106,7 +106,8 @@ if __name__ == "__main__":
     parser.add_argument("--archive", type=Path)
     args = parser.parse_args()
     try:
-        rehearse(args.binary, args.archive)
+        for object_format in ("sha1", "sha256"):
+            rehearse(args.binary, args.archive, object_format)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         parser.exit(1, "Local publication rehearsal failed\n")
     print("Local publication rehearsal passed")

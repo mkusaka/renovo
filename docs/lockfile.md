@@ -444,3 +444,36 @@ The harness checks both source hashes and every reported count.
 
 Peer counts in this table cover the package records. The two Pi projects
 also declare three and one wildcard peers, respectively, in their roots.
+
+## Yarn Classic leaf transactions
+
+`verify-yarn GROUP BASE_SHA` reconstructs the exact replacement package.json
+and yarn.lock texts from a supervisor review on stdin. `branch-yarn GROUP BASE_SHA`
+also checks the original blobs and root layout at that immutable revision
+and creates one local branch. Neither command runs Yarn or installs packages.
+
+The JSON envelope contains `revision`, `group`, `files` and `trusted`. Supply
+the complete npm group for the named revision. The only file keys are
+`package.json` and `yarn.lock`. Each entry of `trusted` contains a package
+name in `package` and two evidence objects in `old` and `new`. Both objects
+require `version`, `resolved`, `integrity`, `script_free_leaf: true` and
+`tgz_base64`. See the [synthetic archive pairs](../tests/support/yarn_archives.json)
+and [transaction tests](../tests/yarn_leaf.rs).
+
+The trusted supervisor independently authenticates both releases and
+attests that they have no dependency edges or installation scripts. Renovo
+checks the Yarn registry locator, compares the complete original record
+with the old receipt and streams both gzip payloads through SHA-512. The
+40-hex URL fragment comes from the supervisor. Renovo does not calculate
+SHA-1, unpack the archives or independently verify their package manifests.
+Never accept receipts assembled by the worker.
+
+Only stable exact root pins with a single selector and no incoming or
+outgoing edges can advance. Root scripts, peers, workspaces, other manager
+modes and CRLF lockfiles are excluded. Both graphs must pass the structural
+check above. All unrelated lock bytes are preserved. Branch creation also
+rejects competing root lockfiles and manager configuration. The envelope
+limit is 16 MiB, including at most 12 MiB of base64 archive text. Each decoded
+archive is limited to 8 MiB. The manifest and lock limits are 256 KiB and
+1 MiB respectively. A group covers 1–256 unique target packages. The public
+Yarn replay above exercises structural verification only.

@@ -408,11 +408,7 @@ pub fn verify_archives(
     trusted: &[Release],
     archives: &[Archive],
 ) -> Result<(), String> {
-    use base64::{Engine, engine::general_purpose::STANDARD};
-    use sha2::{Digest, Sha512};
-
     const ERROR: &str = "invalid npm workspace archive";
-    const MAX: usize = 8 * 1024 * 1024;
     let mut pending = approvals(group, trusted)?.targets;
     if pending.len() != archives.len() {
         return Err(ERROR.into());
@@ -423,34 +419,44 @@ pub fn verify_archives(
         remaining = remaining
             .checked_sub(archive.tgz_base64.len())
             .ok_or(ERROR)?;
-        if archive.tgz_base64.len() > MAX.div_ceil(3) * 4 {
+        verify_archive(&archive.tgz_base64, target.integrity)?;
+    }
+    Ok(())
+}
+
+pub(super) fn verify_archive(encoded: &str, integrity: &str) -> Result<(), String> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use sha2::{Digest, Sha512};
+
+    const ERROR: &str = "invalid npm workspace archive";
+    const MAX: usize = 8 * 1024 * 1024;
+    if encoded.len() > MAX.div_ceil(3) * 4 {
+        return Err(ERROR.into());
+    }
+    // Each full encoded block maps to 3 KiB. Padding is legal only
+    // in the final block. Never allocate a second copy of the tarball.
+    let mut buffer = [0; 3072];
+    let mut chunks = encoded.as_bytes().chunks(4096).peekable();
+    let mut hasher = Sha512::new();
+    let mut size = 0;
+    while let Some(chunk) = chunks.next() {
+        let len = STANDARD
+            .decode_slice(chunk, &mut buffer)
+            .map_err(|_| ERROR)?;
+        if (chunks.peek().is_some() && len != buffer.len())
+            || (size == 0 && !buffer[..len].starts_with(&[0x1f, 0x8b, 0x08]))
+        {
             return Err(ERROR.into());
         }
-        // Each full encoded block maps to 3 KiB. Padding is legal only
-        // in the final block. Never allocate a second copy of the tarball.
-        let mut buffer = [0; 3072];
-        let mut chunks = archive.tgz_base64.as_bytes().chunks(4096).peekable();
-        let mut hasher = Sha512::new();
-        let mut size = 0;
-        while let Some(chunk) = chunks.next() {
-            let len = STANDARD
-                .decode_slice(chunk, &mut buffer)
-                .map_err(|_| ERROR)?;
-            if (chunks.peek().is_some() && len != buffer.len())
-                || (size == 0 && !buffer[..len].starts_with(&[0x1f, 0x8b, 0x08]))
-            {
-                return Err(ERROR.into());
-            }
-            size += len;
-            hasher.update(&buffer[..len]);
-        }
-        if !(1..=MAX).contains(&size) {
-            return Err(ERROR.into());
-        }
-        let digest = hasher.finalize();
-        if target.integrity.strip_prefix("sha512-").ok_or(ERROR)? != STANDARD.encode(digest) {
-            return Err(ERROR.into());
-        }
+        size += len;
+        hasher.update(&buffer[..len]);
+    }
+    if !(1..=MAX).contains(&size) {
+        return Err(ERROR.into());
+    }
+    let digest = hasher.finalize();
+    if integrity.strip_prefix("sha512-").ok_or(ERROR)? != STANDARD.encode(digest) {
+        return Err(ERROR.into());
     }
     Ok(())
 }

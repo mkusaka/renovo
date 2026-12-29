@@ -1,4 +1,4 @@
-//! One selector byte followed by a field value or complete JSON document.
+//! One selector byte followed by a field value, manifest or lockfile.
 //! Only synthetic data and in-memory verification are used here.
 use renovo::{
     Dependency, Group, Update,
@@ -50,6 +50,93 @@ fn patch(group: &Group, files: &Files) -> publish::VerifiedPatch {
     publish::validate(group, files, &changes, REV, REV).expect("fixed synthetic patch")
 }
 
+fn graph(selector: u8, value: &str) {
+    use renovo::lockfile::{bun, yarn};
+    let fixed = document(include_str!("seeds/locks/graph_manifest"));
+    let manifest = if selector == b'G' { value } else { fixed };
+    if selector != b'B' {
+        let seed = document(include_str!("seeds/locks/yarn"));
+        let lock = if selector == b'Y' { value } else { seed };
+        let result = yarn::verify(manifest, lock);
+        if lock == seed && manifest == fixed {
+            let r = result.as_ref().expect("synthetic Yarn cycle");
+            assert_eq!((r.direct, r.records, r.selectors, r.edges), (1, 2, 3, 2));
+        }
+        if let Ok(r) = result {
+            assert_eq!(r.schema, 1);
+            assert_eq!(r.records, r.sha512_fields + r.legacy_sha1_fields);
+            assert!(r.records <= r.selectors && r.selectors <= r.direct + r.edges);
+            assert!(r.wildcard_peers <= r.direct);
+        }
+    }
+    if selector != b'Y' {
+        let seed = document(include_str!("seeds/locks/bun"));
+        let lock = if selector == b'B' { value } else { seed };
+        let result = bun::verify(manifest, lock);
+        if lock == seed && manifest == fixed {
+            let r = result.as_ref().expect("synthetic Bun cycle");
+            assert_eq!(
+                (r.direct, r.records, r.nested, r.absent_optional_peers),
+                (1, 2, 1, 1)
+            );
+        }
+        if let Ok(r) = result {
+            assert_eq!(r.schema, 1);
+            assert_eq!(r.records, r.sha512_fields);
+            assert!(r.direct + r.nested <= r.records);
+            assert!(r.install_script_flags <= r.records);
+            assert!(r.absent_optional_peers <= r.peer_edges);
+            assert!(
+                r.records + r.absent_optional_peers
+                    <= r.direct + r.edges + r.optional_edges + r.peer_edges
+            );
+        }
+    }
+}
+
+fn pnpm(selector: u8, value: &str) {
+    use renovo::lockfile::{pnpm, shared::Archive};
+    const MANIFEST: &str = "package.json";
+    const LOCK: &str = "pnpm-lock.yaml";
+    let manifest = document(include_str!("seeds/locks/graph_manifest"));
+    let original = &include_str!("seeds/locks/pnpm")[1..];
+    let lock = if selector == b'P' { value } else { original };
+    let data = if selector == b'A' {
+        value.strip_suffix('\n').unwrap_or(value)
+    } else {
+        DATA
+    };
+    let archive = Archive {
+        package: "demo".into(),
+        tgz_base64: data.into(),
+    };
+    let group = Group {
+        name: "synthetic".into(),
+        updates: vec![update(MANIFEST)],
+    };
+    let files = Files::from([
+        (MANIFEST.into(), manifest.into()),
+        (LOCK.into(), lock.into()),
+    ]);
+    let result = pnpm::propose(&group, &files, &[grant(MANIFEST)], &[archive]);
+    if lock == original {
+        assert_eq!(result.is_ok(), data == DATA);
+    }
+    if let Ok(patch) = result {
+        let dedupe = "  dedupePeers: true\n";
+        let mut expected = original
+            .replace("1.0.0", "1.1.0")
+            .replace(&format!("sha512-{}==", "A".repeat(86)), HASH);
+        assert_eq!(patch.len(), 2);
+        assert_eq!(patch[MANIFEST], manifest.replace("1.0.0", "1.1.0"));
+        if lock.contains(dedupe) {
+            expected = expected.replace("  excludeLinks", &format!("{dedupe}  excludeLinks"));
+        }
+        assert_eq!(patch[LOCK], expected);
+        assert!(pnpm::propose(&group, &files, &[grant(MANIFEST)], &[]).is_err());
+    }
+}
+
 pub fn check(input: &[u8]) {
     if input.len() > 8192 {
         return;
@@ -60,7 +147,14 @@ pub fn check(input: &[u8]) {
     let Ok(value) = std::str::from_utf8(data) else {
         return;
     };
+    // The pnpm grammar requires the exact original trailing newline.
+    if matches!(selector, b'P' | b'A') {
+        return pnpm(selector, value);
+    }
     let value = value.strip_suffix('\n').unwrap_or(value);
+    if matches!(selector, b'G' | b'Y' | b'B') {
+        return graph(selector, value);
+    }
     let mut group = Group {
         name: "synthetic".into(),
         updates: vec![update(FILE)],
