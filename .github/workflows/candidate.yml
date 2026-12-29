@@ -8,6 +8,7 @@ on:
       - 'scripts/test_release_cli.py'
       - 'scripts/rehearse_publication.py'
       - 'scripts/rehearse_activation.py'
+      - 'scripts/rehearse_worker_switch.py'
       - 'scripts/rollout_shadow.py'
       - '.github/workflows/candidate.yml'
       - 'scripts/package.py'

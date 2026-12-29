@@ -623,3 +623,14 @@ and templates. Fourteen inspection profiles agreed on 280 age and 280
 group and merge observations. The separate private CLI rehearsal matched
 two synthetic lookup grants and worker inputs, plus denial before both
 lookup and dispatch on a changed batch and a consumed approval.
+
+The local bdb743d build passed Clippy and 637 nextest cases with 23
+skipped. Publication rehearsals used both object formats and simulated
+transports. The [hosted switch trial](release.md#hosted-worker-switch-trial)
+keeps the worker check separate from signing and uses the reviewed
+preview and a second build in a disposable installation.
+
+The [bdb743d reference run](https://github.com/mkusaka/renovo/actions/runs/52556250328)
+fetched all 60 pinned inputs, matched all 16 shadow pairs and passed
+24 of 24 public stages. The release review, signing and attestation
+verification jobs remain manual. No production environment was modified.

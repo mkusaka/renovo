@@ -98,6 +98,9 @@ jobs:
             awk '/^Worker cgroup evidence: / || /^Worker memory[.]peak absent/ || /^test result:/ || /[.][.][.] FAILED$/ {print}'
           cargo test --locked --lib pinned_registry_then_offline_workers -- --ignored --test-threads=1
           cargo test --locked --test git resolve_cargo_into_a_checked_branch -- --ignored
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main && "$GITHUB_REPOSITORY" == mkusaka/renovo ]]; then
+            python3 -B scripts/rehearse_worker_switch.py
+          fi
   scm-observation:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'mkusaka/renovo'
     runs-on: ubuntu-24.04

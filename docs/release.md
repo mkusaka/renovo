@@ -350,3 +350,27 @@ synthetic pairs in the rehearsal. A missing or extra file stops setup.
 The export validates the reviewed public commitment. The rehearsal
 computes its own combined test commitment with debug limits for 25 pairs.
 It never signs an artifact or changes the deployed executable.
+
+### Hosted worker switch trial
+
+Main CI runs `scripts/rehearse_worker_switch.py` on the same disposable
+runner that provisioned the rootless worker images. It verifies the
+checkout revision and local preview archive again. It uses a stripped
+copy of the same revision's debug build as a previous executable.
+Both builds stay inside a new private temporary installation. No service
+directory, attestation, deployment token or repository write is involved.
+
+The exercise calls the switch layer directly. Each successful switch
+checks all three real worker profiles sequentially at 128 MiB per
+profile and replays nine pinned plans. An attempted switch with a
+64 MiB total budget must fail with the previous pointer intact. The
+trial then upgrades, repeats the upgrade and rolls back. This tests
+the runtime and filesystem transaction on the hosted runner. The
+separate release path authenticates archives and needs independent
+production approval and a deployment-specific shadow commitment.
+
+The hosted switch uses a separate 131,072 KiB and 2,000 ms shadow
+commitment. Linux child peak RSS can include the launcher while it
+retains both executables. The temporary debug copy has its symbol
+tables stripped. The 65,536 KiB standalone gate remains in force.
+A rehearsal pass cannot be substituted for that gate.

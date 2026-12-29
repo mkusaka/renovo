@@ -11,6 +11,7 @@ on:
       - 'scripts/rehearsal_namespace.py'
       - 'scripts/rehearse_private.py'
       - 'scripts/rehearse_activation.py'
+      - 'scripts/rehearse_worker_switch.py'
       - 'scripts/rollout_shadow.py'
       - '.github/workflows/candidate.yml'
       - 'scripts/verify_candidates.py'

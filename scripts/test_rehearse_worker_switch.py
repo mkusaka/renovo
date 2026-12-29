@@ -1,0 +1,100 @@
+"""Test the local worker rehearsal without invoking a container runtime."""
+import contextlib
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import platform
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import rehearse_worker_switch as rehearsal
+from package import assemble
+from verify_preview import MACHINES
+
+
+class WorkerSwitch(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name)
+        self.env = {f"RENOVO_{manager}_IMAGE": "sha256:" + digit * 64
+                    for manager, digit in zip(("NPM", "CARGO", "BUNDLER"), "123")}
+        self.env.update(GITHUB_ACTIONS="true", GITHUB_EVENT_NAME="push",
+                        GITHUB_REPOSITORY="mkusaka/renovo", GITHUB_SHA="a" * 40,
+                        GITHUB_REF="refs/heads/main")
+
+    def test_requires_main_push_and_matching_checkout(self):
+        head = subprocess.CompletedProcess([], 0, stdout=b"a" * 40 + b"\n")
+        with patch.dict(os.environ, self.env, clear=True), \
+                patch("rehearse_worker_switch.subprocess.run", return_value=head) as git:
+            rehearsal.trusted_checkout()
+            self.assertEqual(git.call_count, 2)
+            for key, value in (("GITHUB_REF", "refs/heads/topic"), ("GITHUB_SHA", "b" * 40),
+                               ("GITHUB_REPOSITORY", "other/example"),
+                               ("GITHUB_EVENT_NAME", "pull_request"), ("GITHUB_ACTIONS", "")):
+                with patch.dict(os.environ, {key: value}), self.assertRaises(ValueError):
+                    rehearsal.trusted_checkout()
+
+    def test_local_package_requires_source_and_binary_agreement(self):
+        lock = '[[package]]\nname="renovo"\nversion="0.1.0"\n'
+        machine = MACHINES[platform.machine()]
+        elf = b"\x7fELF\x02\x01\x01" + bytes(11) + machine.to_bytes(2, "little")
+        data = assemble(elf, lock, b"license", b"readme")
+        with contextlib.chdir(self.root), patch("rehearse_worker_switch.build_prefixes", return_value=()):
+            dist = Path("target/dist")
+            dist.mkdir(parents=True)
+            release = Path("target/release/renovo")
+            release.parent.mkdir()
+            Path("Cargo.lock").write_text(lock)
+            Path("LICENSE").write_bytes(b"license")
+            Path("README.md").write_bytes(b"readme")
+            (dist / "renovo.tar.gz").write_bytes(data)
+            (dist / "SHA256SUMS").write_text(sha256(data).hexdigest() + "  renovo.tar.gz\n")
+            (dist / "renovo").write_bytes(elf)
+            release.write_bytes(elf)
+            self.assertEqual(rehearsal.local_build(), elf)
+            for path in (release, dist / "renovo", dist / "SHA256SUMS",
+                         Path("README.md"), Path("LICENSE"), Path("Cargo.lock")):
+                original = path.read_bytes()
+                path.write_bytes(original + b"changed")
+                with self.assertRaises(ValueError):
+                    rehearsal.local_build()
+                path.write_bytes(original)
+
+    def test_distinct_images_and_switch_order(self):
+        before, after = b"previous", b"candidate"
+        capacities, selected = [], []
+
+        def probe(argv, *, input, **options):
+            self.assertEqual(argv[1:], ["sandbox-check", "--policy"])
+            runtime = json.loads(input)["runtime"]
+            self.assertEqual(len(runtime["managers"]), 3)
+            capacities.append(runtime["capacity_mib"])
+            if capacities[-1] == 64:
+                raise ValueError("fixture policy denial")
+            return b'{"schema":1,"offline":true,"profiles_checked":3}'
+
+        def validate(target, shadow):
+            self.assertEqual(shadow, rehearsal.SHADOW)
+            selected.append(target.read_bytes())
+
+        denied = subprocess.CompletedProcess([], 1, b"", b"renovo: sandbox policy check failed\n")
+        with patch.dict(os.environ, self.env, clear=True), \
+                patch("activate.service_uid", return_value=1001), \
+                patch("activate.run_probe", side_effect=probe), \
+                patch("rehearse_worker_switch.subprocess.run", return_value=denied) as control, \
+                patch("rollout_shadow.validate", side_effect=validate):
+            with patch.dict(os.environ, {"RENOVO_NPM_IMAGE": self.env["RENOVO_CARGO_IMAGE"]}), \
+                    self.assertRaises(ValueError):
+                rehearsal.policy(256)
+            result = rehearsal.exercise(self.root, before, after)
+            control.assert_called_once()
+            self.assertEqual(json.loads(control.call_args.kwargs["input"])["runtime"]["capacity_mib"], 64)
+            self.assertEqual(capacities, [256, 64, 256, 256, 256])
+            self.assertEqual(selected, [before, after, after, before])
+            self.assertEqual((self.root / "current").read_bytes(), before)
+            self.assertEqual(result, dict(profiles=3, shadow_cases=9, initial=True, denied=True,
+                                          upgrade=True, replay=True, rollback=True))
