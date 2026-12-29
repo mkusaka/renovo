@@ -52,9 +52,26 @@ jobs:
           id=$(podman image inspect localhost/renovo-probe --format '{{.Id}}')
           export RENOVO_TEST_IMAGE="sha256:${id#sha256:}"
           cargo test --locked --test oci -- --ignored
-      - name: Generate a lockfile in a fresh offline npm worker
+      - name: Generate lockfiles in separate offline npm, Cargo and Bundler workers
         run: |
           image=docker.io/library/node@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
           id=$(podman pull --quiet "$image")
           export RENOVO_NPM_IMAGE="sha256:${id#sha256:}"
-          cargo test --locked --test artifact -- --ignored
+          context=$(mktemp -d)
+          cat > "$context/Containerfile" <<'EOF'
+          FROM docker.io/library/rust@sha256:d7482085ff5b415f84dba5647ae71606650bdef00db7aeb69f4b3d170c3e4082
+          ENV CARGO_HOME=/tmp/cargo
+          RUN mkdir -p /.cargo /fixture/demo/src && \
+              printf '[source.crates-io]\nreplace-with = "fixture"\n[source.fixture]\ndirectory = "/fixture"\n' > /.cargo/config.toml && \
+              printf '[package]\nname = "demo"\nversion = "1.1.0"\nedition = "2021"\n' > /fixture/demo/Cargo.toml && \
+              touch /fixture/demo/src/lib.rs && \
+              printf '{"files":{},"package":"%064d"}\n' 1 > /fixture/demo/.cargo-checksum.json
+          EOF
+          podman build --network=none --tag localhost/renovo-cargo "$context"
+          id=$(podman image inspect localhost/renovo-cargo --format '{{.Id}}')
+          export RENOVO_CARGO_IMAGE="sha256:${id#sha256:}"
+          id=$(podman pull --quiet docker.io/library/ruby@sha256:1af92319c7301866eddd99a7d43750d64afa1f2b96d9a4cb45167d759e865a85)
+          export RENOVO_BUNDLER_IMAGE="sha256:${id#sha256:}"
+          RENOVO_RAKE_VERSION=$(podman run --rm --pull=never --network=none --read-only --user=65534:65534 --cap-drop=all --entrypoint=ruby "$RENOVO_BUNDLER_IMAGE" -rrake -e 'print Rake::VERSION')
+          export RENOVO_RAKE_VERSION
+          cargo test --locked --test artifact -- --ignored --test-threads=1

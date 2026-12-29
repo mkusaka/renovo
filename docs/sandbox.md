@@ -29,7 +29,7 @@ The trusted image must supply a shell, core utilities, the package manager and a
 For an additional integration test, preload a trusted Node.js image with npm, sh, mkdir and cat. Set `RENOVO_NPM_IMAGE` to its full sha256-prefixed local ID. The fixture uses an existing locked dependency so no downloads are necessary.
 
 ```sh
-cargo test --locked --test artifact -- --ignored
+cargo test --locked --test artifact npm_lockfile_uses_an_offline_private_workspace -- --ignored
 ```
 
 ## Deadlines and cancellation
@@ -45,3 +45,38 @@ The deadline does not make process creation, OS-level kill or reaping interrupti
 The `artifacts` command consumes a trusted schema 1 JSON object. Supply a planned `group`, original `files`, `capacity_mib`, a `workers` limit from 1 to 16, and a `managers` object mapping each manager to `image`, `memory_mib` and `timeout_secs`. Only the operator selects these settings. Split release metadata acquisition into separate one-shot lookups. Worker images and snapshot inputs must be credential-free.
 
 FIFO reservations cover active worker memory limits. Each invocation sends just one manifest and optional old lock to each disposable container. A batch has at most 128 jobs. Results are ordered by path and capped at 32 MiB in total. Errors discard the group and signal active peers to cancel. The process still needs memory for the snapshot, pending work, I/O and Podman itself. Use an external service budget for those costs. The returned content is untrusted and must pass independent validation before publication.
+
+## Offline Cargo and Bundler image probes
+
+The additional tests use the official Rust 1.95.0 and Ruby 3.4.8 slim
+Bookworm images, pinned by index digest. Run the following in a trusted CI
+step after provisioning the npm image. The Rust context contains only a
+synthetic package and a local directory source. Its fake digest is a marker
+for the test and must never be accepted as registry provenance. The Ruby
+fixture pins the version of Rake already bundled with the selected image.
+
+```sh
+context=$(mktemp -d)
+cat > "$context/Containerfile" <<'EOF'
+FROM docker.io/library/rust@sha256:d7482085ff5b415f84dba5647ae71606650bdef00db7aeb69f4b3d170c3e4082
+ENV CARGO_HOME=/tmp/cargo
+RUN mkdir -p /.cargo /fixture/demo/src && \
+    printf '[source.crates-io]\nreplace-with = "fixture"\n[source.fixture]\ndirectory = "/fixture"\n' > /.cargo/config.toml && \
+    printf '[package]\nname = "demo"\nversion = "1.1.0"\nedition = "2021"\n' > /fixture/demo/Cargo.toml && \
+    touch /fixture/demo/src/lib.rs && \
+    printf '{"files":{},"package":"%064d"}\n' 1 > /fixture/demo/.cargo-checksum.json
+EOF
+podman build --network=none --tag localhost/renovo-cargo "$context"
+id=$(podman image inspect localhost/renovo-cargo --format '{{.Id}}')
+export RENOVO_CARGO_IMAGE="sha256:${id#sha256:}"
+id=$(podman pull --quiet docker.io/library/ruby@sha256:1af92319c7301866eddd99a7d43750d64afa1f2b96d9a4cb45167d759e865a85)
+export RENOVO_BUNDLER_IMAGE="sha256:${id#sha256:}"
+RENOVO_RAKE_VERSION=$(podman run --rm --pull=never --network=none --read-only --user=65534:65534 --cap-drop=all --entrypoint=ruby "$RENOVO_BUNDLER_IMAGE" -rrake -e 'print Rake::VERSION')
+export RENOVO_RAKE_VERSION
+cargo test --locked --test artifact -- --ignored --test-threads=1
+```
+
+Run a single provisioned test with the filter `cargo_lockfile_uses_local_source`
+or `bundler_lockfile_uses_installed_gem`. Both generate a new lock with no
+prior file. The checks cover the edited dependency version in the generated
+artifact. They do not establish registry provenance or publication eligibility.

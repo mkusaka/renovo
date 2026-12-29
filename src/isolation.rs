@@ -369,8 +369,10 @@ fn curl_command(endpoint: &Url, timeout: Duration) -> Command {
             "--globoff",
             "--proto",
             "=https",
+            // Redirects are never followed. Keep an explicit nonempty protocol
+            // set for curl versions rejecting an empty redirect protocol list.
             "--proto-redir",
-            "-all",
+            "=https",
             "--max-redirs",
             "0",
             "--tlsv1.2",
@@ -440,6 +442,10 @@ impl CurlTransport {
             let _ = child.kill();
         }
         let status = child.wait().map_err(|_| Denied::Transport)?;
+        #[cfg(test)]
+        if !status.success() {
+            eprintln!("metadata client exit code {:?}", status.code());
+        }
         if transfer.is_err() || !status.success() {
             return Err(Denied::Transport);
         }
