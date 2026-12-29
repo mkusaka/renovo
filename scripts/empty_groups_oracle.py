@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare npm patch partitions after groupName resets with pinned Renovate.
+"""Compare npm patch partitions for groupName resets and source-derived types with pinned Renovate.
 
 Only the synthetic cases below reach Node. The comparison checks assignments,
 not branch names or presentation labels. A literal space is a positive control
@@ -17,6 +17,9 @@ from groups_oracle import verify
 
 NAMES = ("a", "b", "c", "d")
 MANIFEST = {"dependencies": dict.fromkeys(NAMES, "1.0.0")}
+MIXED = {"dependencies": dict.fromkeys(NAMES[:2], "1.0.0"),
+         "devDependencies": dict.fromkeys(NAMES[2:], "1.0.0")}
+
 PROBE = """
 import {readFileSync} from 'node:fs';
 import {getConfig} from './lib/config/defaults.ts';
@@ -26,9 +29,9 @@ import {extractPackageJson} from './lib/modules/manager/npm/extract/common/packa
 import {normalizeDepNames} from './lib/workers/repository/extract/manager-files.ts';
 import {branchifyUpgrades} from './lib/workers/repository/updates/branchify.ts';
 
-const {manifest,configs}=JSON.parse(readFileSync(0,'utf8'));
+const {configs}=JSON.parse(readFileSync(0,'utf8'));
 const partitions=[];
-for (const policy of configs) {
+for (const {policy,manifest} of configs) {
   const options=(await resolveConfigPresets(policy)).config;
   const config=mergeChildConfig({...getConfig(),errors:[],warnings:[],semanticCommits:'disabled'},options);
   const packageFile='package.json';
@@ -66,14 +69,23 @@ def cases():
         yield {**inherited, "packageRules": [rule, restore]}, ["a", "b", "cd"]
 
 
+def type_cases():
+    for slot in ("{{depType}}", "{{{depType}}}", "{{lowercase depType}}", "{{uppercase depType}}"):
+        yield {"groupName": "Type " + slot}, ["ab", "cd"]
+    yield {"groupName": "all", "groupSlug": "type-{{lowercase depType}}"}, ["ab", "cd"]
+    rule = {"matchPackageNames": ["a", "b", "c"], "groupName": "Type {{depType}}"}
+    yield {"groupName": "all", "packageRules": [rule]}, ["ab", "c", "d"]
+    yield {"patch": {"groupName": "Type {{depType}}"}}, ["ab", "cd"]
+
+
 def partition(groups):
     require(all(isinstance(group, list) and group for group in groups))
     require(sorted(name for group in groups for name in group) == list(NAMES))
     return sorted("".join(sorted(group)) for group in groups)
 
 
-def native(binary, config):
-    payload = {"config": json.dumps(config), "files": {"package.json": json.dumps(MANIFEST)},
+def native(binary, config, manifest):
+    payload = {"config": json.dumps(config), "files": {"package.json": json.dumps(manifest)},
                "releases": {"npm:" + name: ["1.0.1"] for name in NAMES}}
     result = subprocess.run([binary, "plan"], input=json.dumps(payload).encode(),
                             env={}, capture_output=True, timeout=30, check=True)
@@ -94,19 +106,22 @@ def native(binary, config):
 
 def compare(root, binary):
     verify(root)
-    matrix = list(cases())
+    matrix = [(policy, expected, MANIFEST) for policy, expected in cases()]
     require(len(matrix) == 21)
-    configs = [{"groupSingleUpdates": True, **policy} for policy, _ in matrix]
+    matrix.extend((policy, expected, MIXED) for policy, expected in type_cases())
+    require(len(matrix) == 28)
+    configs = [dict(policy={"groupSingleUpdates": True, **policy}, manifest=manifest)
+               for policy, _, manifest in matrix]
     result = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
         cwd=root, env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true",
                        "LOG_LEVEL": "fatal"},
-        input=json.dumps(dict(manifest=MANIFEST, configs=configs)).encode(),
+        input=json.dumps(dict(configs=configs)).encode(),
         capture_output=True, timeout=300, check=True,
     )
     observed = load(result.stdout)["partitions"]
-    for config, (_, expected), groups in zip(configs, matrix, observed, strict=True):
-        require(partition(groups) == expected == native(binary, config))
+    for config, (_, expected, manifest), groups in zip(configs, matrix, observed, strict=True):
+        require(partition(groups) == expected == native(binary, config["policy"], manifest))
     return dict(revision=REVISION, cases=len(matrix), updates=len(matrix)*len(NAMES), different=0)
 
 

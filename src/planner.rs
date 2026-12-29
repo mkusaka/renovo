@@ -371,19 +371,25 @@ impl Policy<'_> {
     }
 
     fn key(&self, dep: &Dependency, kind: &str) -> Result<GroupKey, String> {
-        self.named_key(dep, kind, &dep.name)
+        self.named_key(dep, kind, &dep.name, None)
     }
 
-    fn named_key(&self, dep: &Dependency, kind: &str, dep_name: &str) -> Result<GroupKey, String> {
+    fn named_key(
+        &self,
+        dep: &Dependency,
+        kind: &str,
+        dep_name: &str,
+        dep_type: Option<&str>,
+    ) -> Result<GroupKey, String> {
         let title = self
             .group
-            .map(|name| name.render_named(dep, kind, dep_name))
+            .map(|name| name.render_named(dep, kind, dep_name, dep_type))
             .transpose()?
             .unwrap_or_else(|| format!("{}:{}", dep.datasource, dep.name));
         let title = self.projected_title.map(str::to_owned).unwrap_or(title);
         let slug = self
             .slug
-            .map(|s| s.render_named(dep, kind, dep_name))
+            .map(|s| s.render_named(dep, kind, dep_name, dep_type))
             .transpose()?;
         if slug.is_some() && (self.group.is_none() || title.trim().is_empty()) {
             return Err("groupSlug requires a nonempty groupName".into());
@@ -600,11 +606,7 @@ struct Bucket<'a> {
 }
 
 impl<'a> Bucket<'a> {
-    fn consider(
-        &mut self,
-        candidate: (&'a Dependency, String),
-        sections: &ranges::NpmSections<'_>,
-    ) {
+    fn consider(&mut self, candidate: (&'a Dependency, String), sections: &ranges::Sections<'_>) {
         if self.first_title.as_ref().is_none_or(|old| {
             (sections.dep_name(candidate.0), &candidate.1) < (sections.dep_name(old.0), &old.1)
         }) {
@@ -637,16 +639,23 @@ pub fn plan_prepared(
     files: Option<&BTreeMap<String, String>>,
 ) -> Result<PlanReport, String> {
     let PreparedPlan(cfg) = prepared;
-    let mut sections = ranges::NpmSections::default();
-    let mut action_types = crate::providers::actions_types::Index::default();
-    // Only source-aware snapshots can distinguish the local npm alias
+    let mut sections = ranges::Sections::default();
+    // Only source-aware snapshots can distinguish the local npm or Cargo alias
     // from the registry package. Scan each manifest at most once here.
     let mut alias_files = BTreeSet::new();
     if let Some(files) = files
         && cfg.uses_dep_name()
     {
         for (path, manifest) in files {
-            if path.rsplit('/').next() == Some("package.json") && manifest.contains("npm:") {
+            if path.rsplit('/').next() == Some("package.json") && manifest.contains("npm:")
+                || path.rsplit('/').next() == Some("Cargo.toml")
+                    && (manifest.contains('\\')
+                        || manifest.split("package").skip(1).any(|tail| {
+                            tail.trim_start_matches(['\'', '"'])
+                                .trim_start()
+                                .starts_with('=')
+                        }))
+            {
                 alias_files.insert(path.as_str());
             }
         }
@@ -708,6 +717,9 @@ pub fn plan_prepared(
         } else {
             None
         };
+        let cargo_alias = dep.manager == "cargo"
+            && dep.datasource == "crate"
+            && alias_files.contains(dep.file.as_str());
         let needs_alias = matches!(dep.manager.as_str(), "npm" | "bun")
             && dep.datasource == "npm"
             && (alias_files.contains(dep.file.as_str())
@@ -716,21 +728,22 @@ pub fn plan_prepared(
         let typed = applicable
             .iter()
             .any(|rule| rule.match_dep_types.is_some() && rule.targets(dep, source));
-        let declaration = if needs_alias || (typed && dep.manager != "github-actions") {
-            Some(sections.declaration(dep, files)?)
+        let dep_type = if cargo_alias
+            || (typed && matches!(dep.manager.as_str(), "github-actions" | "cargo"))
+        {
+            Some(sections.typed.lookup(dep, files)?)
+        } else if needs_alias || typed {
+            Some(sections.declaration(dep, files)?.section)
         } else {
             None
         };
-        let dep_type = if typed && dep.manager == "github-actions" {
-            Some(action_types.lookup(dep, files)?)
-        } else {
-            declaration.map(|item| item.section)
-        };
         let action_tool = crate::providers::actions_inputs::Tool::dependency(dep);
         let tool_pin = action_tool.is_some() || dep_type.is_some_and(package_manager::section);
-        let dep_name = declaration
-            .and_then(|item| item.alias.as_deref())
-            .unwrap_or(&dep.name);
+        let dep_name = if needs_alias || cargo_alias {
+            sections.dep_name(dep)
+        } else {
+            &dep.name
+        };
         let (prefix, raw) = split_version(dep);
         // The local alias and declaration type are now known. Reuse these
         // matches across version selection and all three update kinds.
@@ -841,8 +854,25 @@ pub fn plan_prepared(
         {
             return Err("peer disjunction requires automatic widening".into());
         }
+        // Resolve only effective template fields. Unmatched or overridden
+        // rules should not require a source manifest for unrelated jobs.
+        let dep_type = if dep_type.is_none()
+            && policies.iter().any(|policy| {
+                policy.group.is_some_and(GroupName::uses_dep_type)
+                    || policy.slug.is_some_and(GroupSlug::uses_dep_type)
+            }) {
+            Some(
+                if matches!(dep.manager.as_str(), "github-actions" | "cargo") {
+                    sections.typed.lookup(dep, files)?
+                } else {
+                    sections.declaration(dep, files)?.section
+                },
+            )
+        } else {
+            dep_type
+        };
         // Auto range policy may have initialized the declaration index.
-        let dep_name = if needs_alias {
+        let dep_name = if needs_alias || cargo_alias {
             sections.dep_name(dep)
         } else {
             &dep.name
@@ -857,15 +887,15 @@ pub fn plan_prepared(
             warnings.insert(format!("{lookup}: {reason}"));
             for (kind, policy) in KINDS.iter().zip(&policies) {
                 if policy.enabled {
-                    blocked.insert(policy.named_key(dep, kind, dep_name)?);
+                    blocked.insert(policy.named_key(dep, kind, dep_name, dep_type)?);
                 }
             }
             continue;
         };
         let keys = [
-            policies[0].named_key(dep, KINDS[0], dep_name)?,
-            policies[1].named_key(dep, KINDS[1], dep_name)?,
-            policies[2].named_key(dep, KINDS[2], dep_name)?,
+            policies[0].named_key(dep, KINDS[0], dep_name, dep_type)?,
+            policies[1].named_key(dep, KINDS[1], dep_name, dep_type)?,
+            policies[2].named_key(dep, KINDS[2], dep_name, dep_type)?,
         ];
         let catalog_base;
         let current = if dep.manager == "npm"
@@ -1020,7 +1050,10 @@ pub fn plan_prepared(
                     && let Some(group) = policy.group
                 {
                     bucket.consider(
-                        (dep, group.render_named(dep, KINDS[index], dep_name)?),
+                        (
+                            dep,
+                            group.render_named(dep, KINDS[index], dep_name, dep_type)?,
+                        ),
                         &sections,
                     );
                 }

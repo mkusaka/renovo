@@ -235,6 +235,33 @@ case instead of selecting one of the constraints.
   `groupSlug`, `groupName` and release-age settings, merged field by field. A rule can override defaults for the matching update type.
 - Go major updates to v2 or later require an import path migration and are skipped.
 
+## Cargo dependency types
+
+`matchDepTypes` recognizes `dependencies`, `dev-dependencies` and
+`build-dependencies` at the root and under a target. The shared table
+`[workspace.dependencies]` has its own `workspace.dependencies` type.
+The planner derives these types from the original Cargo.toml. A renamed
+dependency retains its local key for `matchDepNames` and `depName`.
+`matchPackageNames`, `packageName` and the release lookup use the crate name.
+
+```json
+{
+  "extends": [":disableDevDependencies"],
+  "packageRules": [
+    {"matchManagers":["cargo"],"matchDepTypes":["build-dependencies"],"groupName":"build"},
+    {"matchManagers":["cargo"],"matchDepTypes":["workspace.dependencies"],"groupName":"common"}
+  ]
+}
+```
+
+The development preset applies to both Cargo and npm. Later matching
+rules may reenable a particular dependency. Identical crate and requirement
+pairs in multiple declarations of a file are ambiguous for a type lookup.
+Missing manifests, stale declarations and unsupported workspace sections
+also fail the lookup. Cargo sections do not enable npm range strategies.
+The comparison in `scripts/cargo_types_oracle.py` checks seven declarations,
+including a renamed crate, against the pinned extractor and rule evaluator.
+
 ## GitHub Actions dependency types
 
 `matchDepTypes` distinguishes action tags, reusable workflows, supported
@@ -769,7 +796,7 @@ changes. A category entry does not imply extraction support for that manager.
 ```
 
 Both double and triple braces interpolate raw text once. Supported fields
-are `manager`, `datasource`, `depName`, `depNameSanitized`, `packageName`, `currentValue`,
+are `manager`, `datasource`, `depType`, `depName`, `depNameSanitized`, `packageName`, `currentValue`,
 `updateType`, `packageFile`, `packageFileDir` and `parentDir`. For
 `clients/web/package.json`, the directory is `clients/web` and the parent
 is `web`. Both are empty at the repository root. Expansion is bounded to
@@ -798,6 +825,18 @@ key and `packageName` uses the registry package. For the declaration
 `{{depName}} {{packageName}}` yields `test-alias test-kit`. The job and
 release key still identify `test-kit`. Library calls without manifest
 context have only the registry name for both fields.
+
+`{{depType}}` uses the same section lookup as `matchDepTypes`. For example,
+`groupName: "Updates for {{depType}}"` partitions npm runtime and development
+declarations. An explicit `groupSlug: "section-{{lowercase depType}}"`
+also works with canonical rendered values. Effective templates need an
+unambiguous original declaration, including the source file for npm,
+Cargo or GitHub Actions. A template on an unrelated or overridden rule
+does not trigger a lookup. Standalone library calls without the necessary
+source context fail instead of merging updates under a blank label.
+The [partition comparison](../scripts/empty_groups_oracle.py) checks
+seven mixed npm template cases and 21 reset cases using the pinned
+Renovate extractor and branch builder.
 
 The `depNameSanitized` field starts with the value of `depName`.
 It removes a leading `@types/` or `@`, lowercases ASCII letters and

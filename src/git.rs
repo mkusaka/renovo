@@ -159,33 +159,37 @@ fn finish(index: &Path, base: &str, entries: &[u8], message: &[u8]) -> Result<Pu
         &["for-each-ref", "--format=%(refname)", &reference],
         b"",
     )?;
-    if !existing.is_empty() {
-        let commit = oid(index, &["rev-parse", "--verify", &reference], b"")?;
-        let meta = git(
-            index,
-            &["show", "--no-patch", "--format=%T %P", &commit],
-            b"",
-        )?;
-        if meta.trim_ascii() != format!("{tree} {base}").as_bytes() {
-            return Err("branch diverged".into());
+    if existing.is_empty() {
+        let commit = oid(index, &["commit-tree", &tree, "-p", base], message)?;
+        let transaction =
+            format!("start\nverify HEAD {base}\ncreate {reference} {commit}\nprepare\ncommit\n");
+        if git(index, &["update-ref", "--stdin"], transaction.as_bytes()).is_ok() {
+            return Ok(Published {
+                branch,
+                commit,
+                created: true,
+            });
         }
-        let verify =
-            format!("start\nverify HEAD {base}\nverify {reference} {commit}\nprepare\ncommit\n");
-        git(index, &["update-ref", "--stdin"], verify.as_bytes())?;
-        return Ok(Published {
-            branch,
-            commit,
-            created: false,
-        });
+        // Another dispatcher may have completed the identical plan after
+        // our initial lookup. Do not retry the write. Only acknowledge an
+        // existing result after verifying both refs in one transaction.
     }
-    let commit = oid(index, &["commit-tree", &tree, "-p", base], message)?;
-    let transaction =
-        format!("start\nverify HEAD {base}\ncreate {reference} {commit}\nprepare\ncommit\n");
-    git(index, &["update-ref", "--stdin"], transaction.as_bytes())?;
+    let commit = oid(index, &["rev-parse", "--verify", &reference], b"")?;
+    let meta = git(
+        index,
+        &["show", "--no-patch", "--format=%T %P", &commit],
+        b"",
+    )?;
+    if meta.trim_ascii() != format!("{tree} {base}").as_bytes() {
+        return Err("branch diverged".into());
+    }
+    let verify =
+        format!("start\nverify HEAD {base}\nverify {reference} {commit}\nprepare\ncommit\n");
+    git(index, &["update-ref", "--stdin"], verify.as_bytes())?;
     Ok(Published {
         branch,
         commit,
-        created: true,
+        created: false,
     })
 }
 

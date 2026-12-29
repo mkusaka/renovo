@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
     paths:
+      - 'scripts/activate.py'
+      - 'scripts/test_activate.py'
+      - 'scripts/test_verify_preview.py'
+      - 'scripts/rehearsal_namespace.py'
+      - 'scripts/release_checks.py'
       - 'scripts/test_release_checks.py'
       - 'scripts/test_release_cli.py'
       - 'scripts/rehearse_publication.py'

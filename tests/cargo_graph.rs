@@ -335,3 +335,134 @@ fn workspace_replans_only_the_root_and_leaves_generic_shared_resolution_disabled
     }
     assert_eq!(plan(&files)["groups"], json!([]));
 }
+
+fn inherited_workspace() -> Value {
+    let mut input = workspace();
+    input["files"]["Cargo.toml"] = r#"[workspace]
+resolver = "3"
+members = ["apps/a", "apps/b"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+
+[workspace.dependencies]
+tool = "1.0.0"
+widget = { version = "1.0.0" }
+"#
+    .into();
+    input["files"]["apps/a/Cargo.toml"] = r#"[package]
+name = "alpha"
+version.workspace = true
+edition.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+widget.workspace = true
+"#
+    .into();
+    input["files"]["apps/b/Cargo.toml"] = r#"[package]
+name = "beta"
+version = { workspace = true }
+edition = "2021"
+
+[dependencies]
+widget = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+tool.workspace = true
+"#
+    .into();
+    input
+}
+
+#[test]
+fn inherited_member_identity_and_target_edges_are_bound_to_the_shared_lock() {
+    let input = inherited_workspace();
+    let root = input["files"]["Cargo.toml"].as_str().unwrap();
+    let patch = proposal(&input).unwrap();
+    assert_eq!(patch.as_object().unwrap().len(), 2);
+    let (head, body) = root.split_once("[workspace.dependencies]").unwrap();
+    let expected = format!(
+        "{head}[workspace.dependencies]{}",
+        body.replace("1.0.0", "1.0.1")
+    );
+    assert_eq!(patch["Cargo.toml"], expected);
+    for section in [
+        "cfg(windows)",
+        "x86_64-unknown-linux-gnu",
+        "cfg(target_os = \"linux\")",
+    ] {
+        let mut another = input.clone();
+        let file = "apps/a/Cargo.toml";
+        another["files"][file] = input["files"][file]
+            .as_str()
+            .unwrap()
+            .replace("cfg(unix)", section)
+            .into();
+        assert_eq!(proposal(&another).unwrap(), patch);
+    }
+    transaction::commit(input, patch, "verify-cargo-update", "branch-cargo-update");
+}
+
+#[test]
+fn reject_unbound_workspace_fields_repeated_targets_and_local_overrides() {
+    let input = inherited_workspace();
+    for (file, from, to) in [
+        (
+            "Cargo.toml",
+            "version = \"1.0.0\"\nedition",
+            "version = \"1.0.2\"\nedition",
+        ),
+        ("Cargo.toml", "version = \"1.0.0\"\nedition", "edition"),
+        ("Cargo.toml", "edition = \"2024\"", "edition = \"2027\""),
+        ("Cargo.toml", "edition = \"2024\"", ""),
+        ("Cargo.toml", "edition = \"2024\"", "license = \"MIT\""),
+        (
+            "apps/a/Cargo.toml",
+            "version.workspace = true",
+            "version.workspace = false",
+        ),
+        (
+            "apps/a/Cargo.toml",
+            "edition.workspace = true",
+            "edition.workspace = false",
+        ),
+        ("apps/a/Cargo.toml", "cfg(unix)", "cfg(any(unix, windows))"),
+        (
+            "apps/a/Cargo.toml",
+            "widget.workspace = true",
+            "widget = {workspace=true, path='./local'}",
+        ),
+        (
+            "apps/a/Cargo.toml",
+            "widget.workspace = true",
+            "widget.workspace = true\n[dependencies]\nwidget.workspace = true",
+        ),
+        (
+            "apps/b/Cargo.toml",
+            "version = { workspace = true }",
+            "version = { workspace = true, local = true }",
+        ),
+        (
+            "apps/b/Cargo.toml",
+            "tool.workspace = true",
+            "tool = \"1.0.0\"",
+        ),
+        (
+            "Cargo.lock",
+            "name = \"alpha\"\nversion = \"1.0.0\"",
+            "name = \"alpha\"\nversion = \"1.0.1\"",
+        ),
+        (
+            "Cargo.lock",
+            "dependencies = [\"tool\", \"widget\"]",
+            "dependencies = [\"widget\"]",
+        ),
+    ] {
+        let mut changed = input.clone();
+        let before = input["files"][file].as_str().unwrap();
+        assert!(before.contains(from));
+        changed["files"][file] = before.replace(from, to).into();
+        assert!(proposal(&changed).is_err(), "{file} {from}");
+    }
+}

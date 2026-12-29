@@ -98,6 +98,7 @@ enum Field {
     Manager,
     Datasource,
     DepName,
+    DepType,
     PackageName,
     Sanitized,
     Current,
@@ -130,6 +131,7 @@ impl Part {
             "manager" => Field::Manager,
             "datasource" => Field::Datasource,
             "depName" => Field::DepName,
+            "depType" => Field::DepType,
             "packageName" => Field::PackageName,
             "depNameSanitized" => Field::Sanitized,
             "currentValue" => Field::Current,
@@ -243,6 +245,12 @@ fn sanitized(input: &str, label: &mut String) -> Result<(), String> {
 }
 
 impl GroupName {
+    pub fn uses_dep_type(&self) -> bool {
+        self.0
+            .iter()
+            .any(|part| matches!(part, Part::Variable(Field::DepType, _)))
+    }
+
     pub fn uses_dep_name(&self) -> bool {
         self.0
             .iter()
@@ -254,7 +262,7 @@ impl GroupName {
     }
 
     pub fn render(&self, dep: &Dependency, kind: &str) -> Result<String, String> {
-        self.render_named(dep, kind, &dep.name)
+        self.render_named(dep, kind, &dep.name, None)
     }
 
     // The local manifest name affects only interpolation. Keep the
@@ -264,6 +272,7 @@ impl GroupName {
         dep: &Dependency,
         kind: &str,
         dep_name: &str,
+        dep_type: Option<&str>,
     ) -> Result<String, String> {
         let directory = dep.file.rsplit_once('/').map_or("", |(dir, _)| dir);
         let mut name = String::new();
@@ -282,6 +291,9 @@ impl GroupName {
                         },
                         Field::Datasource => &dep.datasource,
                         Field::DepName => dep_name,
+                        Field::DepType => {
+                            dep_type.ok_or("group template requires dependency type")?
+                        }
                         Field::PackageName => &dep.name,
                         Field::Sanitized if matches!(operation, Operation::Replace(_)) => {
                             scratch.clear();
@@ -372,12 +384,16 @@ impl<'de> Deserialize<'de> for GroupSlug {
 }
 
 impl GroupSlug {
+    pub fn uses_dep_type(&self) -> bool {
+        self.0.uses_dep_type()
+    }
+
     pub fn uses_dep_name(&self) -> bool {
         self.0.uses_dep_name()
     }
 
     pub fn render(&self, dep: &Dependency, kind: &str) -> Result<String, String> {
-        self.render_named(dep, kind, &dep.name)
+        self.render_named(dep, kind, &dep.name, None)
     }
 
     pub fn render_named(
@@ -385,8 +401,9 @@ impl GroupSlug {
         dep: &Dependency,
         kind: &str,
         dep_name: &str,
+        dep_type: Option<&str>,
     ) -> Result<String, String> {
-        let text = self.0.render_named(dep, kind, dep_name)?;
+        let text = self.0.render_named(dep, kind, dep_name, dep_type)?;
         if !canonical(&text) {
             return Err("noncanonical rendered group slug".into());
         }

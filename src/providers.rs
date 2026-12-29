@@ -13,10 +13,11 @@ mod actions_docker;
 pub(crate) mod actions_inputs;
 mod actions_manifest;
 mod actions_pnpm;
-pub(crate) mod actions_types;
+mod actions_types;
 pub mod batect;
 mod catalog;
 pub mod copier;
+pub(crate) mod declaration_index;
 mod deployment;
 pub mod digest;
 pub mod docker_digest;
@@ -329,21 +330,29 @@ static GEM: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 fn cargo(file: &str, content: &str) -> Result<Vec<Hit>, String> {
-    let doc = toml_edit::ImDocument::parse(content).map_err(|_| "invalid Cargo.toml")?;
     let mut hits = Vec::new();
+    walk_cargo(content, |name, _, _, span| {
+        hits.push(hit(file, content, ("cargo", "crate"), name, span));
+    })?;
+    Ok(hits)
+}
+
+fn walk_cargo(
+    content: &str,
+    mut record: impl FnMut(&str, Option<&str>, Option<&'static str>, Range<usize>),
+) -> Result<(), String> {
+    let doc = toml_edit::ImDocument::parse(content).map_err(|_| "invalid Cargo.toml")?;
     let root = doc.as_table();
-    for parent in [
-        Some(root),
-        root.get("workspace").and_then(toml_edit::Item::as_table),
-    ]
-    .into_iter()
-    .flatten()
-    .chain(
-        root.get("target")
-            .and_then(toml_edit::Item::as_table)
-            .into_iter()
-            .flat_map(|targets| targets.iter().filter_map(|(_, target)| target.as_table())),
-    ) {
+    let workspace = root.get("workspace").and_then(toml_edit::Item::as_table);
+    let targets = root
+        .get("target")
+        .and_then(toml_edit::Item::as_table)
+        .into_iter()
+        .flat_map(|targets| targets.iter().filter_map(|(_, target)| target.as_table()));
+    for (parent, is_workspace) in std::iter::once((root, false))
+        .chain(workspace.map(|table| (table, true)))
+        .chain(targets.map(|table| (table, false)))
+    {
         for section in ["dependencies", "dev-dependencies", "build-dependencies"] {
             let Some(table) = parent.get(section).and_then(toml_edit::Item::as_table_like) else {
                 continue;
@@ -379,18 +388,22 @@ fn cargo(file: &str, content: &str) -> Result<Vec<Hit>, String> {
                 if raw.len() == value.len() + 2
                     && content.get(raw.start + 1..raw.end - 1) == Some(value)
                 {
-                    hits.push(hit(
-                        file,
-                        content,
-                        ("cargo", "crate"),
+                    let kind = match (is_workspace, section) {
+                        (false, kind) => Some(kind),
+                        (true, "dependencies") => Some("workspace.dependencies"),
+                        (true, _) => None,
+                    };
+                    record(
                         name,
+                        (alias != name).then_some(alias),
+                        kind,
                         raw.start + 1..raw.end - 1,
-                    ));
+                    );
                 }
             }
         }
     }
-    Ok(hits)
+    Ok(())
 }
 
 /// A runner family defines the literal grammar. Ubuntu labels carry an

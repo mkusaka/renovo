@@ -5,6 +5,14 @@ on:
     branches: [main]
     paths:
       - 'scripts/release_checks.py'
+      - 'scripts/activate.py'
+      - 'scripts/test_activate.py'
+      - 'scripts/test_verify_preview.py'
+      - 'fuzz/*.rs'
+      - 'fuzz/*.py'
+      - 'fuzz/Cargo.toml'
+      - 'fuzz/Cargo.lock'
+      - 'scripts/mutate_*.py'
       - 'scripts/test_release_checks.py'
       - 'scripts/test_release_cli.py'
       - 'scripts/rehearse_publication.py'

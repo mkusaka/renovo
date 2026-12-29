@@ -1,0 +1,150 @@
+"""Exercise Cargo workspace package defaults and inherited platform edges offline."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tarfile
+from tempfile import TemporaryDirectory
+import tomllib
+
+from cargo_graph_oracle import approval, reference
+from compare import REVISION, load, require
+
+ROOT = """[workspace]
+resolver = "3"
+members = ["apps/a", "apps/b"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+
+[workspace.dependencies]
+tool = "1.0.0"
+widget = { version = "1.0.0" }
+"""
+MEMBERS = {
+    "apps/a/Cargo.toml": """[package]
+name = "alpha"
+version.workspace = true
+edition.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+widget.workspace = true
+""",
+    "apps/b/Cargo.toml": """[package]
+name = "beta"
+version = { workspace = true }
+edition = "2021"
+
+[dependencies]
+widget = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+tool.workspace = true
+""",
+}
+LOCK = """version = 4
+
+[[package]]
+name = "alpha"
+version = "1.0.0"
+dependencies = ["widget"]
+
+[[package]]
+name = "beta"
+version = "1.0.0"
+dependencies = ["tool", "widget"]
+"""
+REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
+
+
+def metadata(root_manifest, required):
+    # Only synthetic empty crates are visible to this call. No resolution,
+    # external downloads, project scripts or repository Cargo configuration.
+    with TemporaryDirectory() as work:
+        directory = Path(work)
+        (directory / "Cargo.toml").write_text(root_manifest)
+        for file, body in MEMBERS.items():
+            path = directory / file
+            (path.parent / "src").mkdir(parents=True)
+            (path.parent / "src/lib.rs").write_bytes(b"")
+            path.write_text(body)
+        env = {key: os.environ[key] for key in ("PATH", "HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN",
+                                                 "LD_LIBRARY_PATH") if key in os.environ}
+        env.update(CARGO_HOME=str(directory / "cargo-home"), CARGO_NET_OFFLINE="true")
+        result = subprocess.run(["cargo", "metadata", "--format-version", "1", "--no-deps", "--offline"],
+                                cwd=work, env=env, check=True, timeout=30, capture_output=True)
+        data = load(result.stdout)
+        require(data["resolve"] is None and len(data["workspace_members"]) == 2)
+        packages = {package["name"]: package for package in data["packages"]}
+        require(set(packages) == {"alpha", "beta"})
+        for name, edition, edges in (
+            ("alpha", "2024", [("widget", None, "cfg(unix)")]),
+            ("beta", "2021", [("widget", None, None), ("tool", "dev", 'cfg(target_arch = "wasm32")')]),
+        ):
+            item = packages[name]
+            require(item["version"] == "1.0.0" and item["edition"] == edition)
+            for dep in item["dependencies"]:
+                require(dep["req"] == "^" + required and dep["source"] == REGISTRY)
+                edges.remove((dep["name"], dep["kind"], dep["target"]))
+            require(not edges)
+
+
+def replay(root, binary):
+    metadata(ROOT, "1.0.0")
+    targets = {"tool": "1.0.1", "widget": "1.0.1"}
+    lock = LOCK
+    for i, name in enumerate(targets, 1):
+        lock += f'\n[[package]]\nname = "{name}"\nversion = "1.0.0"\nsource = "{REGISTRY}"\nchecksum = "{str(i)*64}"\n'
+    trusted = [approval(pkg, targets[pkg["name"]]) for pkg in tomllib.loads(lock)["package"] if "source" in pkg]
+    files = {"Cargo.toml": ROOT, "Cargo.lock": lock, **MEMBERS}
+    snapshot = dict(files=files, config="{groupName:'shared'}",
+                    releases={"crate:" + name: [version] for name, version in targets.items()})
+
+    def run(args, payload):
+        with TemporaryDirectory() as work:
+            result = subprocess.run([binary, *args], cwd=work, env={}, check=True, timeout=30,
+                                    input=json.dumps(payload).encode(), capture_output=True)
+            require(not result.stderr)
+            return load(result.stdout)
+
+    plan = run(["plan"], snapshot)
+    require(not plan["warnings"] and plan["dependencies"] == 2)
+    group, = plan["groups"]
+    job, = group["jobs"]
+    require(job["manager"] == "cargo" and group["checked_files"] == ["Cargo.toml"])
+    require(len(job["updates"]) == 2 and {u["dep"]["name"]: u["next"] for u in job["updates"]} == targets)
+    base = "a" * 40
+    request = dict(files=files, revision=base, trusted=trusted, group=dict(name="shared", updates=job["updates"]))
+    patch = run(["verify-cargo-update", "shared", base], request)
+    require(set(patch) == {"Cargo.toml", "Cargo.lock"})
+    manifest = patch["Cargo.toml"]
+    require(reference(root, ROOT, targets) == manifest)
+    metadata(manifest, "1.0.1")
+    expected_lock = lock
+    for item in trusted:
+        name = item["package"]
+        marker = f'name = "{name}"\nversion = "1.0.0"'
+        expected_lock = expected_lock.replace(marker, marker.replace("1.0.0", "1.0.1"))
+        expected_lock = expected_lock.replace(item["previous_checksum"], item["checksum"])
+    require(patch["Cargo.lock"] == expected_lock)
+    again = run(["plan"], dict(snapshot, files={**files, **patch}))
+    require(not again["groups"] and not again["warnings"])
+    return dict(revision=REVISION, members=2, inherited_edges=3, root_updates=2, changed_files=2)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--binary", type=Path, default=Path("target/release/renovo"))
+    args = parser.parse_args()
+    try:
+        print(json.dumps(replay(args.root, args.binary.resolve(strict=True)), sort_keys=True))
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, tarfile.TarError):
+        sys.exit("Workspace inheritance reference verification failed")
+
+
+if __name__ == "__main__":
+    main()

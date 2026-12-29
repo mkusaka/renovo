@@ -568,13 +568,35 @@ the same commit if the branch still matches the approved tree and parent.
 For a virtual workspace, include Cargo.toml, Cargo.lock and every member's
 Cargo.toml in `files`. Only a literal list of 1–64 non-overlapping relative
 member directories is supported. The virtual root contains only
-`[workspace]` with resolver 2 or 3, members and non-optional shared
-dependencies. Each member declares a unique local package name and
-explicit stable version. Dependency sections use `workspace = true`
-without overrides. Local package edges, globs, nested workspaces and
-unreferenced shared dependencies are rejected. The member limit is
-256 KiB per manifest. One approved root declaration can serve several
-members. The shared lock must represent the exact edge set of every member.
+`[workspace]` with resolver 2 or 3, members, non-optional shared dependencies
+and optional `[workspace.package]` defaults for version and edition. Every
+member needs a unique package name and a stable version. A member may set
+its own version or use `version.workspace = true` or
+`version = { workspace = true }`. The same inheritance forms are accepted
+for editions 2015, 2018, 2021 and 2024. The resolved member version must
+match its local lock record. A shared dependency update never rewrites
+the workspace package version.
+
+Normal, development and build dependencies use `workspace = true` without
+overrides. Members may also declare inherited dependencies under up to
+128 target tables. The reader accepts `cfg(unix)`, `cfg(windows)`, literal
+`cfg(target_os = "linux")` or `cfg(target_arch = "wasm32")` forms and
+three- to five-component target names such as `x86_64-unknown-linux-gnu`.
+It checks target syntax only and includes edges from every platform
+without invoking a compiler. Local package edges, globs, nested workspaces,
+duplicate dependency names within a member, unreferenced shared dependencies,
+and arbitrary cfg expressions are rejected. The member limit is 256 KiB
+per manifest, with at most 65,536 inherited declarations across the workspace.
+One approved root declaration can serve several members. The lock must
+represent the exact edge set of every member.
+
+The [inheritance replay](../scripts/cargo_inheritance_oracle.py) uses two
+synthetic members and three inherited edges. It calls
+`cargo metadata --offline --no-deps` before and after an update, compares
+the root edit to pinned Renovate and checks every byte of the proposed lock.
+Cargo metadata verifies declaration inheritance only. No project builds or
+dependency resolution take place. Synthetic archive receipts do not prove
+registry provenance.
 
 The [workspace regression cases](../tests/cargo_graph.rs) use synthetic
 members and check unchanged input drift, staged and unstaged worktree

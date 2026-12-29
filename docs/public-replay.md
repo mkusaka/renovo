@@ -392,3 +392,18 @@ The original rollback must also fail. Only the simulated second writer
 restores its own tip with a conditional update. The normal rollback then
 runs against the original commit. The rehearsal uses temporary repositories
 with no remotes. Both Git object formats passed on a single-package fixture.
+
+### Race during create-only publication
+
+A concurrent local publisher can finish the same plan between the initial
+ref listing and the create-only transaction. If creation fails, Renovo
+makes no second write. It attempts the normal existing-ref check once.
+That check compares the commit tree and sole parent, then verifies the
+planned HEAD and the observed branch tip together in Git. A matching
+result is reported with `created: false`. Missing, divergent or moving
+refs can still cause the operation to fail.
+
+The Linux integration test makes only the initial ref listing stale.
+Git performs the real duplicate creation attempt and reference checks.
+The test covers SHA-1 and SHA-256 repositories and refuses a different
+commit with the same tree and a different parent.

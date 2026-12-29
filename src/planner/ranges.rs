@@ -6,16 +6,22 @@ use std::collections::{BTreeMap, btree_map::Entry};
 
 /// Index original manifests only for section, alias or npm auto policies.
 #[derive(Default)]
-pub(super) struct NpmSections<'a>(BTreeMap<&'a str, crate::providers::NpmDepTypes>);
+pub(super) struct Sections<'a> {
+    npm: BTreeMap<&'a str, crate::providers::NpmDepTypes>,
+    pub(super) typed: crate::providers::declaration_index::Index<'a>,
+}
 
-impl<'a> NpmSections<'a> {
+impl<'a> Sections<'a> {
     /// Read only declarations already indexed during planning. Borrow the
     /// manifest key for labels without cloning it into every update.
     pub(super) fn dep_name<'s>(&'s self, dep: &'s Dependency) -> &'s str {
+        if dep.manager == "cargo" {
+            return self.typed.alias(dep).unwrap_or(&dep.name);
+        }
         if matches!(dep.manager.as_str(), "npm" | "bun")
             && dep.datasource == "npm"
             && let Some(alias) = self
-                .0
+                .npm
                 .get(dep.file.as_str())
                 .and_then(|index| index.get(&dep.name, &dep.current))
                 .and_then(|item| item.alias.as_deref())
@@ -33,7 +39,7 @@ impl<'a> NpmSections<'a> {
         if !matches!(dep.manager.as_str(), "npm" | "bun") || dep.datasource != "npm" {
             return Err("dependency type unavailable for this manager".into());
         }
-        let index = match self.0.entry(dep.file.as_str()) {
+        let index = match self.npm.entry(dep.file.as_str()) {
             Entry::Occupied(entry) => entry.into_mut(),
             Entry::Vacant(entry) => {
                 let manifest = files
