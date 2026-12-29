@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Capture pinned Renovate package rules and branch grouping for a synthetic npm fixture."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tarfile
+
+from compare import REVISION, load, normalize, require
+from semver_oracle import ARCHIVE_SHA256
+
+FIXTURE = Path(__file__).resolve().parents[1] / "fixtures/oracle/groups.snapshot.json"
+
+PROBE = """
+import { readFileSync } from 'node:fs';
+import { getConfig } from './lib/config/defaults.ts';
+import { mergeChildConfig } from './lib/config/utils.ts';
+import { extractPackageJson } from './lib/modules/manager/npm/extract/common/package-file.ts';
+import { branchifyUpgrades } from './lib/workers/repository/updates/branchify.ts';
+import { normalizeDepNames } from './lib/workers/repository/extract/manager-files.ts';
+const snapshot = JSON.parse(readFileSync(0, 'utf8'));
+const config = mergeChildConfig(
+  {...getConfig(), errors: [], warnings: [], semanticCommits: 'disabled'},
+  JSON.parse(snapshot.config)
+);
+const file = 'package.json';
+const manifest = JSON.parse(snapshot.files[file]);
+const extracted = extractPackageJson(manifest, file);
+if (extracted.deps.length !== Object.keys(manifest.dependencies).length) {
+  throw Error('Unexpected extraction result');
+}
+for (const dep of extracted.deps) {
+  normalizeDepNames(dep);
+  const releases = snapshot.releases[dep.datasource + ':' + dep.depName];
+  if (dep.currentValue !== '1.0.0' || releases.length !== 1 || releases[0] !== '1.1.0') {
+    throw Error('Expected a single synthetic minor release');
+  }
+  const next = releases[0];
+  dep.updates = [{newValue: next, newVersion: next, newMajor: 1, updateType: 'minor'}];
+}
+const result = await branchifyUpgrades(config, {npm: [{...extracted, packageFile: file}]});
+if (result.errors.length || result.warnings.length) throw Error('Unexpected diagnostic');
+const groups = result.branches.map(branch => ({
+  name: branch.groupName,
+  updates: branch.upgrades.map(u => ({
+    dep: {manager: u.manager, datasource: u.datasource, name: u.depName,
+          current: u.currentValue, file: u.packageFile},
+    next: u.newValue
+  }))
+}));
+console.log(JSON.stringify({groups, warnings: result.warnings}));
+"""
+
+
+def verify(root):
+    archive = root / "renovate.tgz"
+    with archive.open("rb") as source:
+        require(hashlib.file_digest(source, "sha256").hexdigest() == ARCHIVE_SHA256)
+        source.seek(0)
+        with tarfile.open(fileobj=source, mode="r:gz") as package:
+            for item in package:
+                if not item.isfile():
+                    continue
+                folder, _, name = item.name.partition("/")
+                require(folder == f"renovate-{REVISION}")
+                if name in ("pnpm-lock.yaml", "package.json") or (
+                    name.startswith("lib/") and name.endswith(".ts") and not name.endswith(".spec.ts")
+                ):
+                    require((root / name).read_bytes() == package.extractfile(item).read())
+
+
+def capture(root, snapshot):
+    verify(root)
+    proc = subprocess.run(
+        ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
+        cwd=root, env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true",
+                       "LOG_LEVEL": "fatal"},
+        input=snapshot, capture_output=True, timeout=300, check=True,
+    )
+    result = load(proc.stdout)
+    result.update(schema=1, revision=REVISION, snapshot_sha256=hashlib.sha256(snapshot).hexdigest())
+    normalize(result, reference=True)
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path, help="Prepared and pinned Renovate source directory")
+    args = parser.parse_args()
+    try:
+        print(json.dumps(capture(args.root.resolve(), FIXTURE.read_bytes()), indent=2))
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+        print(f"Grouping capture failed ({type(exc).__name__})", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

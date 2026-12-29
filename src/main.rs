@@ -74,13 +74,15 @@ fn run() -> Result<(), String> {
                     | "verify-npm"
                     | "lifecycle"
                     | "artifacts"
+                    | "provider"
+                    | "verify-cargo"
             ),
             1
         ) | (Some("patch" | "releases"), 2)
             | (Some("branch"), 3)
     ) {
         return Err(
-            "usage: renovo (plan | extract | artifacts | github-draft | migrate | lookup | verify-npm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | extract | provider | artifacts | github-draft | migrate | lookup | verify-npm | verify-cargo | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }
@@ -94,11 +96,20 @@ fn run() -> Result<(), String> {
         return Err("snapshot exceeds 16 MiB".into());
     }
     match command {
+        Some("provider") => {
+            return output(&renovo::protocol::handle(&renovo::protocol::Native, &data)?);
+        }
         Some("artifacts") => return output(&renovo::dispatch::artifacts(&data)?),
         Some("lifecycle") => {
             return output(
                 &renovo::reconcile::lifecycle::evaluate(&data)
                     .map_err(|_| "invalid lifecycle state")?,
+            );
+        }
+        Some("verify-cargo") => {
+            return output(
+                &renovo::lockfile::cargo::validate_request(&data)
+                    .map_err(|_| "lock verification failed")?,
             );
         }
         Some("verify-npm") => {

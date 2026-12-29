@@ -1,0 +1,13 @@
+{
+  "files": {
+    "package.json": "{\"dependencies\":{\"alpha\":\"1.0.0\",\"able\":\"1.0.0\",\"beta\":\"1.0.0\",\"boom\":\"1.0.0\",\"blocked\":\"1.0.0\"}}"
+  },
+  "config": "{\"packageRules\":[{\"matchManagers\":[\"npm\"],\"groupName\":\"all packages\"},{\"matchPackageNames\":[\"b*\",\"!blocked\"],\"matchDatasources\":[\"npm\"],\"groupName\":\"b packages\"},{\"matchDepNames\":[\"/^blocked$/\"],\"enabled\":false}]}",
+  "releases": {
+    "npm:alpha": ["1.1.0"],
+    "npm:able": ["1.1.0"],
+    "npm:beta": ["1.1.0"],
+    "npm:boom": ["1.1.0"],
+    "npm:blocked": ["1.1.0"]
+  }
+}

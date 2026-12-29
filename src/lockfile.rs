@@ -1,6 +1,8 @@
-//! Independent npm v3 lockfile checks for exact direct dependencies.
+//! Independent npm and Cargo lockfile checks for exact direct dependencies.
 //! The caller must validate the edited manifest against the update plan and
 //! supply provenance obtained independently of the worker and its artifacts.
+pub mod cargo;
+
 use semver::Version;
 use serde::de::{Deserialize, Deserializer, Error, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value};

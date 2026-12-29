@@ -7,3 +7,11 @@ Verify the manifest against an independently authenticated copy before extractio
 Keep the previous verified build, configuration, preset versions and tool image IDs together. Start in read-only shadow mode. Require equal plan groups and diagnostics, correct isolation and bounded resource consumption. Stop dispatch on unexpected differences, revoke outstanding grants and verify cleanup. Restore the previous build with the matching policy snapshot. Reconcile existing PRs and staged refs before resuming writes. Never automatically delete a divergent branch.
 
 Production promotion still requires an independently verified signing identity, dependency review, runtime tests on supported machines and observed shadow runs. The preview packaging step does not publish a release.
+
+## Attestation rehearsal
+
+The candidate workflow runs on manual dispatch from main. Its build job has read-only repository access and packages a Linux x86-64 preview for seven days. The separate attestation job downloads only the archive and checksum, verifies them and signs build provenance using GitHub OIDC. It has no checkout step and runs no project binary. Verify the downloaded archive with `gh attestation verify renovo.tar.gz --repo mkusaka/renovo`, inspect the source commit and workflow, then check the checksum. A configured workflow alone supplies no attestation. It does not publish a GitHub Release or a crate.
+
+## Shadow checks
+
+`python3 -B scripts/shadow.py fixtures/oracle --max-rss-kib 65536 --max-median-ms 2000` exercises the retained synthetic grouping capture on Linux. These generous budgets catch gross regressions. Set deployment budgets from production measurements. Each private corpus must pair every NAME.snapshot.json with NAME.reference.json, as described in the oracle guide. Keep the files on a trusted volume outside the checkout. Run with a read-only service identity and no credentials. The script verifies snapshot provenance, reference revision, normalized updates, diagnostics, repeatability, child RSS and median wall time. It reports only numeric case IDs, counts and measurements. Exit 1 blocks promotion on any mismatch, warning or budget breach. Exit 2 signals missing evidence or execution errors.

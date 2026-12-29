@@ -1,0 +1,46 @@
+"""Integrity checks for retained upstream captures, independent of network access."""
+
+import hashlib
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+import compare
+import groups_oracle
+import semver_oracle
+
+
+class Captures(unittest.TestCase):
+    def test_group_capture_bound_to_snapshot_and_inventory(self):
+        snapshot = groups_oracle.FIXTURE
+        report = compare.load((snapshot.parent / "groups.reference.json").read_bytes())
+        self.assertEqual(report["revision"], compare.REVISION)
+        self.assertEqual(report["snapshot_sha256"], hashlib.sha256(snapshot.read_bytes()).hexdigest())
+        groups, warnings = compare.normalize(report, reference=True)
+        self.assertFalse(warnings)
+        self.assertEqual(groups.total(), 2)
+        self.assertEqual(sum(len(rows) for _, rows in groups), 4)
+
+    def test_semver_capture_cases(self):
+        path = groups_oracle.FIXTURE.parent / "semver.json"
+        report = json.loads(path.read_bytes())
+        self.assertEqual(report["revision"], compare.REVISION)
+        self.assertEqual(report["provider"], "semver")
+        cases = [(row["current"], row["releases"]) for row in report["results"]]
+        self.assertEqual(cases, semver_oracle.CASES)
+        for row in report["results"]:
+            self.assertEqual(row["upstream"], row["renovo"])
+
+    def test_reject_untrusted_source_before_execution(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "renovate.tgz").write_bytes(b"wrong archive")
+            with self.assertRaises(ValueError):
+                groups_oracle.verify(root)
+            with self.assertRaises(ValueError):
+                semver_oracle.prepare(root, root)
+
+
+if __name__ == "__main__":
+    unittest.main()

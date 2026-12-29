@@ -16,6 +16,22 @@ pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
         names.insert(name.to_owned());
         Ok(())
     };
+    if datasource == "git-tags" {
+        for row in std::str::from_utf8(body)
+            .map_err(|_| "invalid Git response")?
+            .lines()
+        {
+            let (oid, reference) = row.split_once('\t').ok_or("expected Git ref")?;
+            if !matches!(oid.len(), 40 | 64) || !oid.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err("invalid object identifier".into());
+            }
+            let tag = reference
+                .strip_prefix("refs/tags/")
+                .ok_or("expected Git tag")?;
+            add(tag.strip_suffix("^{}").unwrap_or(tag))?;
+        }
+        return Ok(names.into_iter().collect());
+    }
     if datasource == "go" {
         for line in std::str::from_utf8(body)
             .map_err(|_| "invalid Go module list")?
@@ -62,6 +78,61 @@ pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
             .ok_or("missing release list")
     };
     match datasource {
+        "rust" | "python-version" | "ruby-version" => {
+            for row in data.as_array().ok_or("expected runtime tags")? {
+                let tag = row
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .ok_or("missing runtime tag")?;
+                let pin = match datasource {
+                    "ruby-version" => tag.trim_start_matches('v').replace('_', "."),
+                    "python-version" => tag.strip_prefix('v').unwrap_or(tag).to_owned(),
+                    _ => tag.to_owned(),
+                };
+                if let Ok(version) = semver::Version::parse(&pin)
+                    && version.pre.is_empty()
+                    && version.build.is_empty()
+                {
+                    add(&pin)?;
+                }
+            }
+        }
+        "conan" => {
+            // Single-package Conan v1 recipe search. Do not merge channels.
+            let mut package = None;
+            for row in list("results")? {
+                let recipe = row.as_str().ok_or("expected Conan recipe")?;
+                let plain = recipe.strip_suffix("@_/_").unwrap_or(recipe);
+                let (name, version) = plain.split_once('/').ok_or("invalid Conan recipe")?;
+                if name.is_empty()
+                    || package.replace(name).is_some_and(|p| p != name)
+                    || version.contains(['@', '/', '#'])
+                {
+                    return Err("expected one unqualified Conan package".into());
+                }
+                add(version)?;
+            }
+        }
+        "galaxy-collection" | "galaxy" | "clojure" | "endoflife-date" => {
+            let (rows, field) = match datasource {
+                "galaxy-collection" => (list("data")?, "version"),
+                "galaxy" => (list("results")?, "name"),
+                "clojure" => (list("recent_versions")?, "version"),
+                _ => (data.as_array().ok_or("expected release cycles")?, "latest"),
+            };
+            for item in rows {
+                add(item
+                    .get(field)
+                    .and_then(Value::as_str)
+                    .ok_or("missing release field")?)?;
+            }
+        }
+        "homebrew" => {
+            add(data
+                .pointer("/versions/stable")
+                .and_then(Value::as_str)
+                .ok_or("missing stable formula version")?)?;
+        }
         "bazel" => {
             let yanked = data
                 .get("yanked_versions")

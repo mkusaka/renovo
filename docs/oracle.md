@@ -3,7 +3,7 @@
 Run `python3 scripts/compare.py snapshot.json capture.json --binary target/release/renovo`.
 The harness executes only the selected Renovo binary with `plan` and supplies the
 snapshot on stdin. It needs a separately captured and normalized reference.
-Do not generate the reference from Renovo. No full-plan upstream capture is bundled yet.
+Do not generate the reference from Renovo. See the npm grouping capture below for a scoped example.
 
 Capture Renovate at the [inventory revision](upstream.md) with the same files,
 resolved configuration, registry responses and time. Store the following JSON fields:
@@ -55,3 +55,53 @@ output is independent of the full-plan capture format above. Exit codes are
 When advancing the inventory pin, review the source digest, module imports
 and locked dependencies before refreshing the capture. Investigate mismatches
 before replacing the recorded run.
+
+## npm grouping capture
+
+The [captured reference](../fixtures/oracle/groups.reference.json) matched Renovo with two groups, four updates and no warnings. The [synthetic snapshot](../fixtures/oracle/groups.snapshot.json) exercises ordered package rules, manager and datasource
+matching, a negated glob, and a regex exclusion. The reference uses upstream
+defaults, config merging, npm extraction, and branch generation. The harness
+supplies one minor release per dependency after extraction and disables
+semantic commit detection. It bypasses real registry lookups and does not
+compare branch names, titles, or PR creation.
+
+For offline comparison after building Renovo, run
+
+```sh
+python3 -B scripts/compare.py fixtures/oracle/groups.snapshot.json \
+  fixtures/oracle/groups.reference.json --binary target/debug/renovo
+```
+
+To refresh the capture, use a disposable runner without credentials, with
+Node.js 24, pnpm 11.29.1, Python 3.12+, OpenSSL, curl and GNU tar. The dependency
+installation and upstream generator are separate trusted preparation steps.
+The following commands assume an empty temporary directory and verify the
+pinned archive before extraction. Only the shortcode data file is needed
+from the development dependency.
+
+```sh
+work=$(mktemp -d)
+(
+  set -eu
+  cd "$work"
+  rev=f9ee0f07010bbb1d12c10a3119d24c4d916ff114
+  curl -fsSL "https://codeload.github.com/renovatebot/renovate/tar.gz/$rev" -o renovate.tgz
+  echo 'bef5ec52209c2b47529063225aa64fb77cc768d61cc178d301be64a952a3556f  renovate.tgz' | sha256sum -c -
+  tar -xzf renovate.tgz --strip-components=1
+  pnpm install --prod --no-optional --frozen-lockfile --ignore-scripts
+  curl -fsSL https://registry.npmjs.org/emojibase-data/-/emojibase-data-17.0.0.tgz -o emoji.tgz
+  test "$(openssl dgst -sha512 -binary emoji.tgz | openssl base64 -A)" = 'Yvgb5AWoHViHV/gq1qr5ZAarcBip+B27/ZLRsUJkbgAEaLlZ/fof9g882LTpmEpyhBNEC0m2SEmItljHsTygjA=='
+  mkdir -p node_modules/emojibase-data
+  tar -xzf emoji.tgz --strip-components=1 -C node_modules/emojibase-data package/en/shortcodes/github.json
+  node tools/generate-imports.mjs
+)
+python3 -B scripts/groups_oracle.py "$work" > groups.capture.json
+python3 -B scripts/compare.py fixtures/oracle/groups.snapshot.json \
+  groups.capture.json --binary target/debug/renovo
+```
+
+The probe checks the archive hash and compares the extracted TypeScript
+implementation files, package manifest, and lockfile with the archive. It
+trusts the prepared node_modules and generated files. Run it only against
+a freshly prepared source tree. It never invokes Renovo to derive expected
+groups. Review the diff before updating the checked-in reference.

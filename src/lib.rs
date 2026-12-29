@@ -26,6 +26,7 @@ pub mod github;
 pub mod isolation;
 pub mod lockfile;
 pub mod planner;
+pub mod protocol;
 pub mod providers;
 pub mod publish;
 pub mod reconcile;

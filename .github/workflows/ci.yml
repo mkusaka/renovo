@@ -2,7 +2,7 @@ name: CI
 on: [push, pull_request, workflow_dispatch]
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -37,6 +37,7 @@ jobs:
           cmp original.json packaged.json
       - run: python3 -B -m unittest discover -s scripts
       - run: python3 -B scripts/mutate_budget.py
+      - run: python3 -B scripts/shadow.py fixtures/oracle --max-rss-kib 65536 --max-median-ms 2000
       - run: target/release/renovo plan < fixtures/mixed.json
       - run: target/release/renovo plan < fixtures/provider-matrix.json > /dev/null
       - run: cargo check --manifest-path fuzz/Cargo.toml --locked --bin manifest
