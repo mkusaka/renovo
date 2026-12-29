@@ -566,8 +566,18 @@ without modifying HEAD, the checkout or the user's index. A retry returns
 the same commit if the branch still matches the approved tree and parent.
 
 For a virtual workspace, include Cargo.toml, Cargo.lock and every member's
-Cargo.toml in `files`. Only a literal list of 1–64 non-overlapping relative
-member directories is supported. The virtual root contains only
+Cargo.toml in `files`. Supply 1–64 non-overlapping relative member directories.
+A literal member or a terminal one-level wildcard such as `apps/*` must
+match at least one supplied member. Each member must match exactly once.
+Recursive patterns, other glob syntax, exclusions and nested members are
+unsupported. Expansion uses only the submitted paths. Any wildcard requires
+the full `workspace_sha256` on every approval, even for plain dependencies.
+The local branch command checks each tracked directory under that prefix
+against the approved members. It permits ordinary files directly in the
+containing directory, and rejects matching symlinks and Git submodules.
+Untracked checkout files play no role in the reviewed commit.
+
+The virtual root contains only
 `[workspace]` with resolver 2 or 3, members, non-optional shared dependencies
 and optional `[workspace.package]` defaults for version and edition. Every
 member needs a unique package name and a stable version. A member may set
@@ -583,7 +593,7 @@ Members may also declare inherited dependencies under up to
 `cfg(target_os = "linux")` or `cfg(target_arch = "wasm32")` forms and
 three- to five-component target names such as `x86_64-unknown-linux-gnu`.
 It checks target syntax only and includes edges from every platform
-without invoking a compiler. Local package edges, globs, nested workspaces,
+without invoking a compiler. Local package edges, nested workspaces,
 duplicate dependency names within a member, unreferenced shared dependencies,
 and arbitrary cfg expressions are rejected. The member limit is 256 KiB
 per manifest, with at most 65,536 inherited declarations across the workspace.
@@ -642,7 +652,7 @@ before and after the edit, including disambiguating version strings.
 When any member supplies either option, every independently approved
 release row must contain the same lowercase hex `workspace_sha256`. This
 also applies to explicit `optional = false`. Existing approvals without
-these member options need no new field. If any row supplies the digest,
+these member options or wildcards need no new field. If any row supplies the digest,
 all rows must match it. Use `lockfile::cargo::graph::workspace_sha256`
 on the original `files` map, or compute it as follows.
 

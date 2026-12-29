@@ -545,6 +545,7 @@ version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
  "renovo",
+ "serde_json",
 ]
 
 [[package]]

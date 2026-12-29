@@ -1,0 +1,129 @@
+"""Compare pre-lookup Go module declaration types and ordered opt-ins."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+from compare import REVISION, load, require
+from groups_oracle import verify
+
+TYPED_FILE = "go.mod"
+TYPED_SOURCE = """module example.invalid/test
+
+go 1.23
+toolchain go1.24.1
+
+require example.invalid/runtime v1.0.0
+require (
+    example.invalid/second v1.0.0
+    example.invalid/held v1.0.0 // indirect
+    example.invalid/active v1.0.0 // indirect
+    example.invalid/forced v1.0.0 // indirect
+    example.invalid/ignored v1.0.0 // indirect
+)
+"""
+TYPED_RULES = [
+    dict(matchManagers=["gomod"], matchDepTypes=["require", "indirect", "toolchain"], groupName="{{depType}}"),
+    dict(matchDepTypes=["indirect"], matchPackageNames=["example.invalid/active", "example.invalid/forced",
+                                                        "example.invalid/ignored"], enabled=True),
+    dict(matchDepTypes=["indirect"], matchPackageNames=["example.invalid/forced"], enabled=False),
+    dict(matchDepTypes=["indirect"], ignoreDeps=["example.invalid/ignored"]),
+]
+PROBE = """
+import { readFileSync } from 'node:fs';
+import { extractPackageFile } from './lib/modules/manager/gomod/extract.ts';
+import { applyPackageRules } from './lib/util/package-rules/index.ts';
+import { compile } from './lib/util/template/index.ts';
+import { normalizeDepNames } from './lib/workers/repository/extract/manager-files.ts';
+const {source,packageRules}=JSON.parse(readFileSync(0,'utf8'));
+const typed=[];
+for (const dep of extractPackageFile(source).deps) {
+  if (dep.skipReason) throw Error();
+  if (dep.depType==='golang') continue;
+  normalizeDepNames(dep);
+  const initial = {enabled:true,ignoreDeps:[],...dep,manager:'gomod',packageFile:'go.mod',packageRules};
+  const p=await applyPackageRules(initial,'pre-lookup');
+  typed.push([dep.depName,dep.depType,dep.enabled ?? true,p.enabled,p.ignoreDeps.includes(dep.depName),
+              compile(p.groupName,p)]);
+}
+console.log(JSON.stringify({typed}));
+"""
+
+EXPECTED = [
+    ["go", "toolchain", True, True, False, "toolchain"],
+    ["example.invalid/runtime", "require", True, True, False, "require"],
+    ["example.invalid/second", "require", True, True, False, "require"],
+    ["example.invalid/held", "indirect", False, False, False, "indirect"],
+    ["example.invalid/active", "indirect", False, True, False, "indirect"],
+    ["example.invalid/forced", "indirect", False, False, False, "indirect"],
+    ["example.invalid/ignored", "indirect", False, True, True, "indirect"],
+]
+
+
+def reference(root):
+    verify(root)
+    proc = subprocess.run(
+        ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
+        input=json.dumps(dict(source=TYPED_SOURCE, packageRules=TYPED_RULES)).encode(),
+        cwd=root, timeout=300, check=True, capture_output=True,
+        env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
+    )
+    rows = load(proc.stdout)["typed"]
+    require(json.dumps(rows) == json.dumps(EXPECTED))
+    return rows
+
+
+def compare(rows, binary):
+    groups = {}
+    releases = {}
+    for name, kind, _, enabled, ignored, label in rows:
+        if enabled and not ignored:
+            groups.setdefault(label, []).append(name)
+            if kind == "toolchain":
+                releases["golang-version:go"] = ["1.24.2"]
+            else:
+                releases["go:" + name] = ["v1.0.1"]
+    inputs = dict(files={TYPED_FILE: TYPED_SOURCE}, releases=releases,
+                  config=json.dumps(dict(packageRules=TYPED_RULES, groupSingleUpdates=True)))
+
+    def invoke(*args):
+        proc = subprocess.run([binary, *args], input=json.dumps(inputs).encode(), timeout=30,
+                              check=True, capture_output=True, env={})
+        require(not proc.stderr)
+        return load(proc.stdout)
+
+    initial = invoke("plan")
+    require(initial["dependencies"] == len(rows) and not initial["warnings"])
+    require(len(initial["groups"]) == len(groups))
+    final = TYPED_SOURCE
+    for group in initial["groups"]:
+        label = group["name"]
+        require(group["display_group_name"] == label)
+        job, = group["jobs"]
+        names = sorted(u["dep"]["name"] for u in job["updates"])
+        require(job["manager"] == "gomod" and names == sorted(groups.pop(label)))
+        patch = TYPED_SOURCE
+        for name in names:
+            before, after = (("toolchain go1.24.1", "toolchain go1.24.2") if name == "go" else
+                             (name + " v1.0.0", name + " v1.0.1"))
+            patch = patch.replace(before, after)
+            final = final.replace(before, after)
+        require(invoke("patch", label) == {TYPED_FILE: patch})
+    require(not groups)
+    inputs["files"] = {TYPED_FILE: final}
+    again = invoke("plan")
+    require(again["dependencies"] == len(rows) and not again["warnings"] and not again["groups"])
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--binary", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        compare(reference(args.root), args.binary.resolve(strict=True))
+        print(json.dumps(dict(revision=REVISION, typed=7, groups=3, edits=4, held=3)))
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
+        sys.exit("Go declaration comparison failed")

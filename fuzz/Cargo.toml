@@ -12,6 +12,7 @@ resolver = "3"
 
 [dependencies]
 libfuzzer-sys = "0.4"
+serde_json = "1"
 renovo = { path = ".." }
 
 [[bin]]

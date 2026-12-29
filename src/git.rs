@@ -81,7 +81,7 @@ pub fn create_branch(
     use crate::lockfile::gradle::{CATALOG, XML};
     let changes = patch.files();
     if changes.contains_key(XML) || changes.contains_key(CATALOG) {
-        check_tree(patch.revision(), |path, name| {
+        check_tree(patch.revision(), |path, name, _| {
             if name.eq_ignore_ascii_case("verification-metadata.xml") {
                 return path == XML && changes.contains_key(XML) && changes.contains_key(CATALOG);
             }
@@ -350,7 +350,22 @@ pub(crate) fn check_cargo_graph(
     if observed != base || &originals != files {
         return Err("Cargo graph snapshot mismatch".into());
     }
-    check_tree(base, |path, name| {
+    let prefixes =
+        crate::lockfile::cargo::graph::wildcard_parents(files).ok_or("invalid Cargo workspace")?;
+    let members = files
+        .keys()
+        .filter_map(|p| p.strip_suffix("/Cargo.toml"))
+        .collect::<std::collections::BTreeSet<_>>();
+    check_tree(base, |path, name, mode| {
+        for prefix in &prefixes {
+            if let Some(child) = path.strip_prefix(prefix) {
+                match child.split_once('/') {
+                    Some((dir, _)) if members.contains(&path[..prefix.len() + dir.len()]) => {}
+                    None if matches!(mode, "100644" | "100755") => {}
+                    _ => return false,
+                }
+            }
+        }
         !path
             .split('/')
             .any(|part| part.eq_ignore_ascii_case(".cargo"))
@@ -361,7 +376,7 @@ pub(crate) fn check_cargo_graph(
     })
 }
 
-fn check_tree(base: &str, accept: impl Fn(&str, &str) -> bool) -> Result<(), String> {
+fn check_tree(base: &str, accept: impl Fn(&str, &str, &str) -> bool) -> Result<(), String> {
     let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
     if git(index, &["rev-parse", "--show-prefix"], b"")? != b"\n" {
         return Err("expected repository root".into());
@@ -369,10 +384,7 @@ fn check_tree(base: &str, accept: impl Fn(&str, &str) -> bool) -> Result<(), Str
     // Stream the inventory. Stop at the first conflicting path, 8 MiB
     // of names or an unusually long record, whichever comes first.
     use std::io::{BufRead, BufReader, Read};
-    let mut child = command(
-        index,
-        &["ls-tree", "-r", "-z", "--name-only", "--full-tree", base],
-    )?;
+    let mut child = command(index, &["ls-tree", "-r", "-z", "--full-tree", base])?;
     drop(child.stdin.take());
     let valid = (|| {
         let mut reader = BufReader::new(child.stdout.take()?);
@@ -380,17 +392,25 @@ fn check_tree(base: &str, accept: impl Fn(&str, &str) -> bool) -> Result<(), Str
         let mut path = Vec::new();
         loop {
             path.clear();
-            let n = reader.by_ref().take(4097).read_until(0, &mut path).ok()?;
+            let n = reader
+                .by_ref()
+                .take(4097 + 96)
+                .read_until(0, &mut path)
+                .ok()?;
             if n == 0 {
                 return Some(());
             }
-            remaining = remaining.checked_sub(n)?;
             if path.pop() != Some(0) {
                 return None;
             }
-            let path = std::str::from_utf8(&path).ok()?;
+            let (header, path) = std::str::from_utf8(&path).ok()?.split_once('\t')?;
+            if header.len() > 95 || path.len() > 4096 {
+                return None;
+            }
+            remaining = remaining.checked_sub(path.len() + 1)?;
+            let (mode, _) = header.split_once(' ')?;
             let name = path.rsplit('/').next()?;
-            if !accept(path, name) {
+            if !accept(path, name, mode) {
                 return None;
             }
         }

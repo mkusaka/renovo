@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare npm patch partitions for groupName resets and source-derived types with pinned Renovate.
+"""Compare npm patch partitions for group resets, type templates and preset exclusions with pinned Renovate.
 
 Only the synthetic cases below reach Node. The comparison checks assignments,
 not branch names or presentation labels. A literal space is a positive control
@@ -33,6 +33,10 @@ const {configs}=JSON.parse(readFileSync(0,'utf8'));
 const partitions=[];
 for (const {policy,manifest} of configs) {
   const options=(await resolveConfigPresets(policy)).config;
+  // The omission cases supply no clock. Neither scope can retain a schedule.
+  if (options.schedule?.length || options.packageRules?.some(rule=>rule.schedule?.length)) {
+    throw Error('Unexpected inherited schedule');
+  }
   const config=mergeChildConfig({...getConfig(),errors:[],warnings:[],semanticCommits:'disabled'},options);
   const packageFile='package.json';
   const extracted=extractPackageJson(manifest,packageFile);
@@ -78,6 +82,18 @@ def type_cases():
     yield {"patch": {"groupName": "Type {{depType}}"}}, ["ab", "cd"]
 
 
+def exclusion_cases():
+    separate = ["a", "b", "c", "d"]
+    yield {"extends": ["group:all"], "ignorePresets": ["group:all"]}, separate
+    yield {"extends": ["group:all"], "ignorePresets": ["group:ALL"]}, ["abcd"]
+    yield {"extends": ["group:allNonMajor"], "ignorePresets": ["group:allNonMajor"]}, separate
+    yield {"extends": ["group:allNonMajor", "schedule:weekly"],
+           "ignorePresets": ["schedule:earlyMondays"]}, ["abcd"]
+    rule = {"extends": ["schedule:weekly"], "matchPackageNames": ["a", "b"], "groupName": "tools"}
+    yield {"packageRules": [rule], "ignorePresets": ["schedule:weekly"]}, ["ab", "c", "d"]
+    yield {"packageRules": [{**rule, "ignorePresets": ["schedule:earlyMondays"]}]}, ["ab", "c", "d"]
+
+
 def partition(groups):
     require(all(isinstance(group, list) and group for group in groups))
     require(sorted(name for group in groups for name in group) == list(NAMES))
@@ -110,6 +126,8 @@ def compare(root, binary):
     require(len(matrix) == 21)
     matrix.extend((policy, expected, MIXED) for policy, expected in type_cases())
     require(len(matrix) == 28)
+    matrix.extend((policy, expected, MANIFEST) for policy, expected in exclusion_cases())
+    require(len(matrix) == 34)
     configs = [dict(policy={"groupSingleUpdates": True, **policy}, manifest=manifest)
                for policy, _, manifest in matrix]
     result = subprocess.run(

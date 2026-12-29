@@ -842,6 +842,35 @@ pub fn plan_prepared(
                 applicable.iter().copied(),
             )
         });
+        // A typed Go declaration carries the manager's pre-lookup default.
+        // A rule that needs the candidate version or update kind cannot opt
+        // it in before lookup. Keep untyped plans on their existing path.
+        let dep_type = if dep.manager == "gomod"
+            && dep_type.is_none()
+            && policies.iter().any(|policy| {
+                policy.group.is_some_and(GroupName::uses_dep_type)
+                    || policy.slug.is_some_and(GroupSlug::uses_dep_type)
+            }) {
+            Some(sections.typed.lookup(dep, files)?)
+        } else {
+            dep_type
+        };
+        if dep.manager == "gomod"
+            && dep_type == Some("indirect")
+            && !applicable
+                .iter()
+                .rev()
+                .find_map(|rule| {
+                    if rule.match_update_types.is_none() && rule.match_current_version.is_none() {
+                        rule.enabled
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or(false)
+        {
+            continue;
+        }
         for policy in &mut policies {
             if policy.enabled
                 && let Some(schedule) = policy.schedule

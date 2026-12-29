@@ -15,7 +15,7 @@ from compare import REVISION, load, require
 
 ROOT = """[workspace]
 resolver = "3"
-members = ["apps/a", "apps/b"]
+members = ["apps/*"]
 
 [workspace.package]
 version = "1.0.0"
@@ -73,11 +73,17 @@ def metadata(root_manifest, required):
             (path.parent / "src").mkdir(parents=True)
             (path.parent / "src/lib.rs").write_bytes(b"")
             path.write_text(body)
+        (directory / "apps/README.md").write_text("regular files are ignored")
         env = {key: os.environ[key] for key in ("PATH", "HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN",
                                                  "LD_LIBRARY_PATH") if key in os.environ}
         env.update(CARGO_HOME=str(directory / "cargo-home"), CARGO_NET_OFFLINE="true")
         result = subprocess.run(["cargo", "metadata", "--format-version", "1", "--no-deps", "--offline"],
                                 cwd=work, env=env, check=True, timeout=30, capture_output=True)
+        spare = directory / "apps/spare"
+        spare.mkdir()
+        (spare / "README.md").write_text("tracked directory without a manifest")
+        missing = subprocess.run(result.args, cwd=work, env=env, timeout=30, capture_output=True)
+        require(missing.returncode != 0 and not missing.stdout and b"Cargo.toml" in missing.stderr)
         data = load(result.stdout)
         require(data["resolve"] is None and len(data["workspace_members"]) == 2)
         packages = {package["name"]: package for package in data["packages"]}

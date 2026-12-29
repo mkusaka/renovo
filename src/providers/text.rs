@@ -38,6 +38,16 @@ static MODULE: LazyLock<Regex> = LazyLock::new(|| {
 
 pub(super) fn go(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     let mut hits = Vec::new();
+    walk_go(content, |source, name, _, span| {
+        hits.push(hit(file, content, ("gomod", source), name, span));
+    })?;
+    Ok(hits)
+}
+
+pub(super) fn walk_go(
+    content: &str,
+    mut record: impl FnMut(&'static str, &str, Option<&'static str>, Range<usize>),
+) -> Result<(), String> {
     let mut block = None;
     let mut minimum = None;
     let mut toolchain = None;
@@ -45,7 +55,10 @@ pub(super) fn go(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     for line in content.split_inclusive('\n') {
         let start = pos;
         pos += line.len();
-        let code = line.split_once("//").map_or(line, |(code, _)| code).trim();
+        let (code, comment) = line
+            .split_once("//")
+            .map_or((line, None), |(code, comment)| (code, Some(comment.trim())));
+        let code = code.trim();
         if code.is_empty() {
             continue;
         }
@@ -72,7 +85,10 @@ pub(super) fn go(file: &str, content: &str) -> Result<Vec<Hit>, String> {
                 }
                 Some(("toolchain", tail)) => {
                     let end = start + line.len() - line.trim_start().len() + code.len();
-                    if toolchain.replace((tail.trim_start(), end)).is_some() {
+                    if toolchain
+                        .replace((tail.trim_start(), end, comment.is_none()))
+                        .is_some()
+                    {
                         return Err("duplicate Go toolchain directive".into());
                     }
                     continue;
@@ -85,13 +101,20 @@ pub(super) fn go(file: &str, content: &str) -> Result<Vec<Hit>, String> {
             if Version::parse(&v.as_str()[1..]).is_ok() {
                 let offset =
                     start + line.len() - line.trim_start().len() + code.len() - requirement.len();
-                hits.push(hit(
-                    file,
-                    content,
-                    ("gomod", "go"),
-                    &caps[1],
-                    offset + v.start()..offset + v.end(),
-                ));
+                // The pinned module parser accepts a single comment token.
+                // Unsupported layouts have no type, even when the existing
+                // extraction path can still identify an exact version span.
+                let indented = line.len() != line.trim_start().len();
+                let kind = if indented != block.is_some() {
+                    None
+                } else {
+                    match comment {
+                        Some("indirect") => Some("indirect"),
+                        Some(text) if text.is_empty() || text.contains(char::is_whitespace) => None,
+                        _ => Some("require"),
+                    }
+                };
+                record("go", &caps[1], kind, offset + v.start()..offset + v.end());
             }
         }
     }
@@ -100,7 +123,7 @@ pub(super) fn go(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     }
     // The go directive is a compatibility floor, not a toolchain pin.
     // Resolve it after scanning because the directives can appear in either order.
-    if let Some((tool, end)) = toolchain
+    if let Some((tool, end,typed)) = toolchain
         && let Some(raw) = tool.strip_prefix("go")
         && let Some((version, 3)) = super::numeric_pin(raw)
         && version.major == 1
@@ -108,9 +131,9 @@ pub(super) fn go(file: &str, content: &str) -> Result<Vec<Hit>, String> {
             matches!(super::numeric_pin(floor), Some((v, 2 | 3)) if v.major == 1 && v <= version)
         })
     {
-        hits.push(hit(file, content, ("gomod", "golang-version"), "go", end - raw.len()..end));
+        record("golang-version","go",typed.then_some("toolchain"),end - raw.len()..end);
     }
-    Ok(hits)
+    Ok(())
 }
 
 #[derive(Default)]

@@ -8,6 +8,7 @@ pub use inspection::read_report;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use toml_edit::Table;
+pub(crate) use workspace::wildcard_parents;
 
 type Files = BTreeMap<String, String>;
 const BAD: &str = "invalid or unsupported Cargo graph";
@@ -39,7 +40,7 @@ fn valid(name: &str) -> bool {
 
 struct Graph<'a> {
     report: Report,
-    inherited_options: bool,
+    binding_required: bool,
     entries: BTreeMap<String, &'a Table>,
     direct: BTreeMap<String, String>,
     incoming: BTreeSet<&'a str>,
@@ -134,7 +135,7 @@ fn audit<'a>(manifest: &Table, lock: &'a Table, files: Option<&Files>) -> Option
         return None;
     }
     let mut graph = Graph {
-        inherited_options: false,
+        binding_required: false,
         report: Report {
             schema: 1,
             direct: 0,
@@ -311,7 +312,7 @@ fn same_edges(before: &Graph<'_>, after: &Graph<'_>) -> bool {
             .flat_map(|items| items.iter().filter_map(toml_edit::Value::as_str))
     }
     before.report == after.report
-        && before.inherited_options == after.inherited_options
+        && before.binding_required == after.binding_required
         && before.entries.len() == after.entries.len()
         && before
             .entries
@@ -338,7 +339,7 @@ pub fn propose(group: &Group, files: &Files, trusted: &[Approval]) -> Result<Fil
     let manifest = parse(manifest)?;
     let lock = parse(source)?;
     let graph = audit(manifest.as_table(), lock.as_table(), Some(files)).ok_or(BAD)?;
-    if graph.inherited_options || trusted.iter().any(|row| row.workspace_sha256.is_some()) {
+    if graph.binding_required || trusted.iter().any(|row| row.workspace_sha256.is_some()) {
         if !manifest.contains_key("workspace") {
             return Err(BAD.into());
         }

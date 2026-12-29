@@ -677,3 +677,113 @@ fn invalid_workspace_never_emits_partial_digest_or_private_data() {
         );
     }
 }
+
+fn glob_workspace() -> Value {
+    let mut input = inherited_workspace();
+    input["files"]["Cargo.toml"] = input["files"]["Cargo.toml"]
+        .as_str()
+        .unwrap()
+        .replace(r#""apps/a", "apps/b""#, r#""apps/*""#)
+        .into();
+    input
+}
+
+#[test]
+fn wildcard_members_always_require_a_full_workspace_binding() {
+    let mut input = glob_workspace();
+    assert!(proposal(&input).is_err());
+    bind_workspace(&mut input);
+    let report = inspect_graph(&json!({"schema":1, "files":input["files"]}).to_string());
+    assert!(report.status.success());
+    let report: Value = serde_json::from_slice(&report.stdout).unwrap();
+    assert_eq!(report["workspace_binding_required"], true);
+    assert_eq!(
+        report["workspace_sha256"],
+        input["trusted"][0]["workspace_sha256"]
+    );
+    let mut stale = input.clone();
+    stale["files"]["Cargo.toml"] = inherited_workspace()["files"]["Cargo.toml"].take();
+    assert!(proposal(&stale).is_err());
+    let patch = proposal(&input).unwrap();
+    assert_eq!(patch.as_object().unwrap().len(), 2);
+    transaction::commit(input, patch, "verify-cargo-update", "branch-cargo-update");
+}
+
+#[test]
+fn wildcard_patterns_are_exact_nonoverlapping_and_single_level() {
+    for pattern in [
+        "apps/**",
+        "*/a",
+        "apps/?",
+        "apps/[ab]",
+        "*",
+        "apps/*/src",
+        "apps/*\", \"apps/a",
+        "apps/*\", \"apps/*",
+        "apps/*\", \"other/*",
+    ] {
+        let mut input = glob_workspace();
+        input["files"]["Cargo.toml"] = input["files"]["Cargo.toml"]
+            .as_str()
+            .unwrap()
+            .replace("apps/*", pattern)
+            .into();
+        bind_workspace(&mut input);
+        assert!(proposal(&input).is_err(), "{pattern}");
+    }
+    let mut nested = glob_workspace();
+    nested["files"]["Cargo.toml"] = nested["files"]["Cargo.toml"]
+        .as_str()
+        .unwrap()
+        .replace("apps/*", "apps/*\", \"apps/more/b")
+        .into();
+    nested["files"]["apps/more/b/Cargo.toml"] = nested["files"]
+        .as_object_mut()
+        .unwrap()
+        .remove("apps/b/Cargo.toml")
+        .unwrap();
+    bind_workspace(&mut nested);
+    assert!(proposal(&nested).is_err());
+}
+
+#[test]
+fn wildcard_directories_are_bound_to_the_tracked_tree() {
+    use transaction::{baseline, cli, git};
+    for (file, mode, accepted) in [
+        ("apps/README.md", "100644", true),
+        ("apps/a/src/lib.rs", "100644", true),
+        ("apps/spare/README", "100644", false),
+        ("apps/.hidden/README", "100644", false),
+        ("apps/spare/Cargo.toml", "100644", false),
+        ("apps/link", "120000", false),
+        ("apps/submodule", "160000", false),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        let mut input = baseline(path, glob_workspace());
+        bind_workspace(&mut input);
+        let object = if mode == "160000" {
+            "HEAD"
+        } else {
+            "HEAD:Cargo.toml"
+        };
+        let id = git(path, &["rev-parse", object]);
+        git(
+            path,
+            &[
+                "update-index",
+                "--add",
+                "--cacheinfo",
+                &format!("{mode},{},{file}", id.trim()),
+            ],
+        );
+        git(path, &["commit", "-qm", "inventory"]);
+        input["revision"] = git(path, &["rev-parse", "HEAD"]).trim().into();
+        let before = git(path, &["show-ref"]);
+        let result = cli(path, "branch-cargo-update", "weekly", &input);
+        assert_eq!(result.status.success(), accepted, "{file}");
+        if !accepted {
+            assert_eq!(git(path, &["show-ref"]), before);
+        }
+    }
+}

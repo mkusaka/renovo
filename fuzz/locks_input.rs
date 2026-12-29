@@ -137,6 +137,31 @@ fn pnpm(selector: u8, value: &str) {
     }
 }
 
+fn preview_pins(yarn: bool, input: &[u8]) {
+    use renovo::lockfile::{pnpm, yarn};
+    let project = |request: &[u8]| {
+        if yarn {
+            yarn::pins::preview(request)
+        } else {
+            pnpm::pins::preview(request)
+        }
+    };
+    let Ok(first) = project(input) else {
+        return;
+    };
+    assert_eq!(first.schema, 1);
+    let replay = serde_json::to_vec(&serde_json::json!({
+        "schema": 1,
+        "manifest": first.manifest,
+        "lock": first.lock,
+    }))
+    .unwrap();
+    let second = project(&replay).expect("a successful pin preview must remain valid");
+    assert_eq!(second.pins, 0);
+    assert_eq!(first.manifest, second.manifest);
+    assert_eq!(first.lock, second.lock);
+}
+
 pub fn check(input: &[u8]) {
     if input.len() > 8192 {
         return;
@@ -144,6 +169,9 @@ pub fn check(input: &[u8]) {
     let Some((&selector, data)) = input.split_first() else {
         return;
     };
+    if matches!(selector, b'J' | b'K') {
+        return preview_pins(selector == b'J', data);
+    }
     let Ok(value) = std::str::from_utf8(data) else {
         return;
     };

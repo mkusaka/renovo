@@ -76,6 +76,10 @@ stderr. The JSON report on stdout contains both build hashes and per-stage
 results. The `failures` map is empty on success. Each failed stage records
 its process `exit_code`, a positive `signal` number if terminated directly
 by a signal, or `driver_error: true` when no process status was available.
+The `best_practices` driver maps a nested child timeout to exit code 124
+and a child signal to 128 plus the signal number (137 for SIGKILL).
+Comparison failures and other child errors return 1. These diagnostics
+do not identify why a process was terminated.
 Child output, exception messages and paths are omitted. The driver itself
 exits 1 for any failed stage and 2 for invalid driver inputs or a changed
 executable. Rerun a failed stage individually for details.

@@ -6,7 +6,7 @@ mod monorepos;
 mod recommended;
 use super::Config;
 use serde_json::{Map, Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn preset(name: &str) -> Option<Value> {
     if let Some(zone) = name
@@ -31,7 +31,8 @@ fn preset(name: &str) -> Option<Value> {
     Some(match name {
         "renovo:recommendedGroups" => return recommended::projection(),
         "schedule:daily" => json!({"schedule":["* 0-3 * * *"]}),
-        "schedule:earlyMondays" | "schedule:weekly" => json!({"schedule":["* 0-3 * * 1"]}),
+        "schedule:earlyMondays" => json!({"schedule":["* 0-3 * * 1"]}),
+        "schedule:weekly" => json!({"extends":["schedule:earlyMondays"]}),
         "schedule:monthly" => json!({"schedule":["* 0-3 1 * *"]}),
         "schedule:nonOfficeHours" => json!({"schedule":["* 0-4,22-23 * * 1-5","* * * * 0,6"]}),
         "schedule:officeHours" => json!({"schedule":["* 8-17 * * 1-5"]}),
@@ -285,8 +286,42 @@ struct Resolver<'a> {
 
 impl Resolver<'_> {
     fn resolve(&mut self, data: Value) -> Result<Map<String, Value>, String> {
+        self.scoped(data, &BTreeSet::new(), false)
+    }
+
+    fn scoped(
+        &mut self,
+        data: Value,
+        inherited: &BTreeSet<String>,
+        in_rule: bool,
+    ) -> Result<Map<String, Value>, String> {
         let Value::Object(mut local) = data else {
             return Err("expected configuration object".into());
+        };
+        // Upstream propagates the first nonempty list down the preset
+        // tree, without merging a child's list into an inherited one.
+        let own = match local.remove("ignorePresets") {
+            None => BTreeSet::new(),
+            Some(Value::String(name)) => BTreeSet::from([name]),
+            Some(Value::Array(items)) if items.len() <= 128 => items
+                .into_iter()
+                .map(|v| match v {
+                    Value::String(name) => Ok(name),
+                    _ => Err("invalid ignored preset"),
+                })
+                .collect::<Result<_, _>>()?,
+            _ => return Err("invalid ignored preset list".into()),
+        };
+        if own
+            .iter()
+            .any(|name| name.trim().is_empty() || name.contains("{{"))
+        {
+            return Err("invalid ignored preset".into());
+        }
+        let ignored = if inherited.is_empty() {
+            &own
+        } else {
+            inherited
         };
         let mut output = Map::new();
         if let Some(parents) = local.remove("extends") {
@@ -306,13 +341,30 @@ impl Resolver<'_> {
                     }
                     _ => {}
                 }
-                if self.active.contains(&name) {
-                    return Err("cyclic preset inheritance".into());
-                }
-                if self.active.len() >= 16 || self.remaining == 0 {
+                if self.remaining == 0 {
                     return Err("too many preset expansions".into());
                 }
                 self.remaining -= 1;
+                if ignored.contains(&name) {
+                    if !self.catalog.contains_key(&name) && preset(&name).is_none() {
+                        return Err("unknown offline preset".into());
+                    }
+                    continue;
+                }
+                if !ignored.is_empty()
+                    && matches!(
+                        name.as_str(),
+                        "renovo:recommendedGroups" | "group:monorepos"
+                    )
+                {
+                    return Err("cannot exclude presets inside a flattened projection".into());
+                }
+                if self.active.contains(&name) {
+                    return Err("cyclic preset inheritance".into());
+                }
+                if self.active.len() >= 16 {
+                    return Err("too many preset expansions".into());
+                }
                 self.recommended_groups |= name == "renovo:recommendedGroups";
                 let parent = if let Some(value) = preset(&name) {
                     value
@@ -326,9 +378,47 @@ impl Resolver<'_> {
                     }
                 };
                 self.active.push(name);
-                let resolved = self.resolve(parent)?;
+                let resolved = self.scoped(parent, ignored, in_rule)?;
                 self.active.pop();
                 merge(&mut output, resolved)?;
+            }
+        }
+        if let Some(Value::Array(rules)) = local.get_mut("packageRules") {
+            if in_rule || rules.len() > 4096 {
+                return Err("invalid nested package rules".into());
+            }
+            for rule in rules {
+                // The pinned npm manager resolves auto to widen only for peers.
+                // Keep root/manager strategies unchanged and validate the final
+                // selector after resolving any inherited matchDepTypes entries.
+                let widen = rule.get("rangeStrategy").and_then(Value::as_str) == Some("widen");
+                if widen {
+                    rule["rangeStrategy"] = json!("auto");
+                }
+                let filtered = rule.get("extends").is_some()
+                    && (!ignored.is_empty() || rule.get("ignorePresets").is_some());
+                let mut resolved = self.scoped(rule.take(), ignored, true)?;
+                if filtered
+                    && !resolved.iter().any(|(key, value)| {
+                        key.starts_with("match")
+                            && !value.is_null()
+                            && !value.as_array().is_some_and(Vec::is_empty)
+                    })
+                {
+                    return Err("ignored presets require a remaining rule selector".into());
+                }
+                if let Some(Value::Array(patterns)) = resolved.get_mut("matchFileNames") {
+                    file_patterns::normalize(patterns)?;
+                }
+                if widen
+                    && !matches!(
+                        resolved.get("matchDepTypes").and_then(Value::as_array).map(Vec::as_slice),
+                        Some([section]) if section == "peerDependencies"
+                    )
+                {
+                    return Err("widen requires only peerDependencies".into());
+                }
+                *rule = Value::Object(resolved);
             }
         }
         merge(&mut output, local)?;
@@ -361,30 +451,6 @@ fn normalize(layers: &[&str], catalog: &BTreeMap<String, String>) -> Result<(Val
     for text in layers {
         let data = resolver.parse(text)?;
         merge(&mut output, resolver.resolve(data)?)?;
-    }
-    if let Some(Value::Array(rules)) = output.get_mut("packageRules") {
-        for rule in rules {
-            // The pinned npm manager resolves auto to widen only for peers.
-            // Keep root/manager strategies unchanged and validate the final
-            // selector after resolving any inherited matchDepTypes entries.
-            let widen = rule.get("rangeStrategy").and_then(Value::as_str) == Some("widen");
-            if widen {
-                rule["rangeStrategy"] = json!("auto");
-            }
-            let mut resolved = resolver.resolve(rule.take())?;
-            if let Some(Value::Array(patterns)) = resolved.get_mut("matchFileNames") {
-                file_patterns::normalize(patterns)?;
-            }
-            if widen
-                && !matches!(
-                    resolved.get("matchDepTypes").and_then(Value::as_array).map(Vec::as_slice),
-                    Some([section]) if section == "peerDependencies"
-                )
-            {
-                return Err("widen requires only peerDependencies".into());
-            }
-            *rule = Value::Object(resolved);
-        }
     }
     for key in ["includePaths", "ignorePaths"] {
         if output

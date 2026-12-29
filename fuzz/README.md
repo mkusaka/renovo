@@ -70,6 +70,7 @@ limited to 8,192 bytes.
 | `s`, `h` | Second member receipt path, observed revision |
 | `G`, `Y`, `B` | Shared synthetic manifest for both graph verifiers, Yarn lock, Bun lock |
 | `P`, `A` | Exact pnpm v9 lock bytes, synthetic pnpm archive data |
+| `J`, `K` | Yarn Classic and pnpm v9 development pin preview requests |
 
 The callback checks exact field binding against a fixed valid candidate,
 requires complete lock coverage, compares deterministic workspace replays,
@@ -114,3 +115,16 @@ exercises the fast path even while the fuzzer is learning the structure
 of raw JSON. These cases vary version width, a scoped alias, whitespace
 and CRLF. The deterministic smoke corpus also includes an ARG-based image
 reference. This comparison does not grant permission to publish a patch.
+
+For each accepted development pin preview the harness feeds the emitted
+manifest and lockfile back into the same reader. It requires zero further
+pins and byte-identical files. Two complete synthetic request seeds must
+each reach a one-pin result during the smoke test. This check uses no
+registry credentials and executes no project code.
+
+The 19-seed local callback campaign completed 8,192 runs with seed
+99127, 560 counters, 788 features and 32 MiB reported RSS. Ohm Rust
+and mold linked the locked libFuzzer runtime. Coverage instrumentation
+applied to the callback, with the Renovo library and dependencies reused
+without it. This run had no AddressSanitizer instrumentation. The separate
+nightly workflow exercises the complete target.

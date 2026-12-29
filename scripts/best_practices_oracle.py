@@ -291,7 +291,7 @@ def run(root, binary, public):
     return {"revision": REVISION, "projects": result}
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--binary", type=Path, required=True)
@@ -299,5 +299,17 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         print(json.dumps(run(args.root, args.binary.resolve(strict=True), args.public), sort_keys=True))
-    except Exception:
-        sys.exit("best practices comparison failed or unavailable")
+    except Exception as error:
+        # The replay driver keeps exit codes and discards stderr. Never emit
+        # the child command, arguments, paths, captured output or a traceback.
+        print("best practices comparison failed or unavailable", file=sys.stderr)
+        if isinstance(error, subprocess.TimeoutExpired):
+            return 124
+        if isinstance(error, subprocess.CalledProcessError) and -127 <= error.returncode < 0:
+            return 128 - error.returncode
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

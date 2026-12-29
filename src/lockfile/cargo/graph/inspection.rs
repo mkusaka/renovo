@@ -103,7 +103,7 @@ pub fn read_report(input: impl Read) -> Result<Report, &'static str> {
             let graph = audit(manifest.as_table(), lock.as_table(), Some(&files)).ok_or(BAD)?;
             let mut report = graph.report;
             report.workspace_sha256 = Some(workspace_sha256(&files));
-            report.workspace_binding_required = Some(graph.inherited_options);
+            report.workspace_binding_required = Some(graph.binding_required);
             Ok(report)
         }
     }

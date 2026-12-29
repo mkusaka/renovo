@@ -752,3 +752,14 @@ synthetic inherited workspace. Reference CI now resolves the toolchain
 before clearing the environment so the scratch home needs no rustup
 configuration. The workflow path filters cover changes to activation,
 the release checks and the fuzz harness. Pinact and actionlint passed.
+
+On 6e926db the first local 26-stage replay returned status 1 on the
+best-practices comparison only. Both a direct repeat and the isolated
+driver with the same binary passed. The original cause is unknown.
+The driver now distinguishes a child timeout and signal termination
+from ordinary comparison errors and still fails on any of them.
+The subsequent local replay passed that stage. The updated Python suite
+passed 245 tests. Two concurrent Clippy code-generation attempts were
+killed. A local Ohm build with one frontend job, one backend job and
+128 codegen units completed, with a separate Clippy metadata check.
+See the [lock callback](../fuzz/README.md) for the 19-seed campaign.

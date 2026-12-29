@@ -1,5 +1,11 @@
 """Reject drift in scalar types, inherited effects and age calculations."""
+import contextlib
+import io
+import subprocess
 import unittest
+from unittest.mock import patch
+
+import best_practices_oracle as oracle
 
 from best_practices_oracle import ESLINT, PI, check_effects, check_npm_checks, check_ranges, equal, group_decisions
 
@@ -17,6 +23,26 @@ class BestPractices(unittest.TestCase):
             decisions.append([actions, True, True, i % 5 in (1, 2), False, True, age + 1800])
         self.facts = dict(resolved_rules=793, resolved_managers=4, groups=1,
                           decisions=decisions, ages=ages)
+
+    def test_child_failures_are_nonzero_and_never_expose_diagnostics(self):
+        argv = ["oracle", "private-input", "--binary", __file__, "--public", "private-corpus"]
+        command = ["node", "private-probe"]
+        for error, code in (
+            (subprocess.TimeoutExpired(command, 5, output=b"private-data", stderr=b"private-log"), 124),
+            (subprocess.CalledProcessError(-9, command, output=b"private-data", stderr=b"private-log"), 137),
+            (subprocess.CalledProcessError(-15, command), 143),
+            (subprocess.CalledProcessError(2, command), 1),
+            (subprocess.CalledProcessError(-128, command), 1),
+            (ValueError("private-comparison-text"), 1),
+        ):
+            out, err = io.StringIO(), io.StringIO()
+            with self.subTest(code=code), patch.object(oracle.sys, "argv", argv), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+                    patch.object(oracle, "run", side_effect=error) as run:
+                self.assertEqual(oracle.main(), code)
+            run.assert_called_once()
+            self.assertEqual(out.getvalue(), "")
+            self.assertEqual(err.getvalue(), "best practices comparison failed or unavailable\n")
 
     def test_shape_and_types(self):
         check_effects(ESLINT, self.facts)

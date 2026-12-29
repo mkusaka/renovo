@@ -207,6 +207,33 @@ mergeable in the pinned upstream schema, but combining two string constraints
 there produced a character-indexed object. Renovo rejects that ambiguous
 case instead of selecting one of the constraints.
 
+### Scoped preset exclusions
+
+Use `ignorePresets` at the root or in an individual package rule to
+skip exact names before merging local `extends`. Names are case-sensitive.
+One string or up to 128 strings are accepted. The first nonempty list
+on an inheritance path takes precedence over lists deeper in the tree.
+A sibling rule and a separately supplied configuration layer each get
+their own scope. An exclusion cannot remove a rule already merged by an
+earlier layer.
+
+```json
+{
+  "extends": ["group:allNonMajor", "schedule:weekly"],
+  "ignorePresets": ["schedule:earlyMondays"]
+}
+```
+
+Here the nested Monday window disappears while the non-major group
+remains. Renovo only resolves built-ins and explicitly supplied offline
+catalog entries. Ignoring an unknown parent or a rejected bundle cannot
+enable a configuration. References still count against the resolution
+budget. Rules using exclusions and `extends` must retain a nonempty
+matcher. The planner rejects exclusions inside flattened
+`renovo:recommendedGroups` or `group:monorepos` projections. Fixed
+best-practices inspections also require an intact policy. None of these
+checks fetch a remote preset.
+
 ## Supported configuration
 
 - Built-ins: `group:all`, `group:allNonMajor`, `group:githubArtifactActions`,
@@ -234,6 +261,39 @@ case instead of selecting one of the constraints.
   in each line. Missing lookups block every affected line. Root `major`, `minor`, and `patch` accept `enabled`,
   `groupSlug`, `groupName` and release-age settings, merged field by field. A rule can override defaults for the matching update type.
 - Go major updates to v2 or later require an import path migration and are skipped.
+
+## Go module dependency types
+
+A matching `matchDepTypes` selector or an effective `{{depType}}` group
+template requests the original Go declaration type. A module requirement
+has type `require`, or `indirect` for the exact `// indirect` marker.
+The editable runtime pin has type `toolchain`. The `go` directive remains a
+compatibility floor and does not produce an update.
+
+When a Go declaration needs a type, the pinned pre-lookup default disables
+indirect requirements. Use an ordered rule to opt specific modules in.
+
+```json
+{
+  "packageRules": [
+    {"matchManagers":["gomod"],"matchDepTypes":["*"],"groupName":"go {{depType}}"},
+    {"matchDepTypes":["indirect"],"matchPackageNames":["example.org/tool"],"enabled":true}
+  ]
+}
+```
+
+An update-type or resolved-version condition cannot supply this pre-lookup
+opt-in. A later disable wins, and explicit `ignoreDeps` entries still hold.
+For compatibility, untyped plans continue treating direct and indirect
+requirements alike. A selector scoped to an unrelated manager or package
+does not change those defaults.
+
+The supported forms are standalone `require` lines, indented block entries
+and exact unannotated toolchains. A type lookup rejects unsupported comment
+layouts and files containing Go tool directives because the manager may
+promote a matching indirect dependency. The pinned Go type oracle compares
+the seven extracted update candidates, their initial and final policy
+states, three groups and four edits.
 
 ## Composer and Deno JSON declarations
 
@@ -882,7 +942,7 @@ Cargo or GitHub Actions. A template on an unrelated or overridden rule
 does not trigger a lookup. Standalone library calls without the necessary
 source context fail instead of merging updates under a blank label.
 The [partition comparison](../scripts/empty_groups_oracle.py) checks
-seven mixed npm template cases and 21 reset cases using the pinned
+seven mixed npm template cases, six preset exclusions and 21 reset cases using the pinned
 Renovate extractor and branch builder.
 
 The `depNameSanitized` field starts with the value of `depName`.

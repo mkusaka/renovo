@@ -1,4 +1,4 @@
-//! Virtual root with explicit directories and inherited registry dependencies.
+//! Virtual root with bounded directories and inherited registry dependencies.
 use super::{Files, Graph, MANIFEST, SECTIONS, declarations, field, parse, valid, version};
 use std::collections::{BTreeMap, BTreeSet};
 use toml_edit::{Item, Table};
@@ -79,7 +79,7 @@ fn inherited(
                     }
                     _ => return None,
                 }
-                graph.inherited_options = true;
+                graph.binding_required = true;
             }
             graph.report.target_specific += usize::from(target);
             graph.report.development += usize::from(section == "dev-dependencies");
@@ -87,6 +87,69 @@ fn inherited(
         }
     }
     Some(())
+}
+
+// Expand only supplied manifests. A repository check below independently
+// verifies every tracked directory directly inside a wildcard parent.
+fn expand<'a>(
+    list: &toml_edit::Array,
+    files: &'a Files,
+    graph: &mut Graph<'_>,
+) -> Option<BTreeSet<&'a str>> {
+    if !(1..=64).contains(&list.len()) {
+        return None;
+    }
+    let mut selected = BTreeSet::new();
+    for entry in list {
+        let pattern = entry.as_str()?;
+        if pattern.len() > 256 {
+            return None;
+        }
+        let prefix = pattern.strip_suffix("/*");
+        graph.binding_required |= prefix.is_some();
+        let before = selected.len();
+        for dir in files
+            .keys()
+            .filter_map(|path| path.strip_suffix("/Cargo.toml"))
+        {
+            let matches = match prefix {
+                Some(parent) => match dir
+                    .strip_prefix(parent)
+                    .and_then(|rest| rest.strip_prefix('/'))
+                {
+                    Some(child) if child.contains('/') => return None,
+                    Some(_) => true,
+                    None => false,
+                },
+                None => dir == pattern,
+            };
+            if matches && !selected.insert(dir) {
+                return None;
+            }
+        }
+        if selected.len() == before {
+            return None;
+        }
+    }
+    (selected.len() + 2 == files.len()).then_some(selected)
+}
+
+pub(crate) fn wildcard_parents(files: &Files) -> Option<Vec<String>> {
+    let doc = parse(files.get(MANIFEST)?).ok()?;
+    let Some(ws) = doc.get("workspace") else {
+        return Some(Vec::new());
+    };
+    let list = ws.get("members")?.as_array()?;
+    Some(
+        list.iter()
+            .filter_map(|item| {
+                item.as_str()?
+                    .strip_suffix('*')
+                    .filter(|s| s.ends_with('/'))
+                    .map(str::to_owned)
+            })
+            .collect(),
+    )
 }
 
 pub(super) fn members(manifest: &Table, files: &Files, graph: &mut Graph<'_>) -> Option<Roots> {
@@ -124,15 +187,12 @@ pub(super) fn members(manifest: &Table, files: &Files, graph: &mut Graph<'_>) ->
         return None;
     }
     let list = ws.get("members")?.as_array()?;
-    if list.len() + 2 != files.len() {
-        return None;
-    }
+
     let mut roots = Roots::new();
     let mut paths = BTreeSet::new();
     let mut used = BTreeSet::new();
     let mut remaining = 65536usize;
-    for member in list {
-        let dir = member.as_str()?;
+    for dir in expand(list, files, graph)? {
         if dir.len() > 256
             || !dir
                 .split('/')

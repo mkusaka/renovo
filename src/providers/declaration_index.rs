@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, btree_map::Entry};
 pub(crate) fn supports(dep: &Dependency) -> bool {
     matches!(
         dep.manager.as_str(),
-        "cargo" | "github-actions" | "composer" | "deno"
+        "cargo" | "github-actions" | "composer" | "deno" | "gomod"
     )
 }
 
@@ -45,6 +45,7 @@ impl<'a> Index<'a> {
     ) -> Result<&'static str, String> {
         let name = dep.file.rsplit('/').next();
         let supported = match (dep.manager.as_str(), dep.datasource.as_str()) {
+            ("gomod", "go" | "golang-version") => name == Some("go.mod"),
             ("cargo", "crate") => name == Some("Cargo.toml"),
             ("composer", "packagist") => name == Some("composer.json"),
             ("deno", "npm" | "jsr") => name == Some("deno.json"),
@@ -65,6 +66,7 @@ impl<'a> Index<'a> {
                 slot.insert(match dep.manager.as_str() {
                     "github-actions" => super::actions_types::scan(&dep.file, content)?,
                     "cargo" => cargo(content)?,
+                    "gomod" => go(content)?,
                     "composer" | "deno" => json(dep, content)?,
                     _ => return Err("unsupported declaration scope".into()),
                 })
@@ -142,6 +144,29 @@ fn json<'a>(dep: &Dependency, content: &'a str) -> Result<Vec<Occurrence<'a>>, S
             alias: None,
         });
         Ok(())
+    })?;
+    items.sort_unstable_by(|a, b| a.key().cmp(&b.key()));
+    Ok(items)
+}
+
+fn go(content: &str) -> Result<Vec<Occurrence<'_>>, String> {
+    // A tool directive can promote its longest matching indirect dependency.
+    // Reject that context until the promotion can be derived unambiguously.
+    if content
+        .lines()
+        .any(|line| line.split_ascii_whitespace().next() == Some("tool"))
+    {
+        return Err("unsupported Go tool dependency context".into());
+    }
+    let mut items = Vec::new();
+    super::text::walk_go(content, |source, name, kind, span| {
+        items.push(Occurrence {
+            source,
+            name: name.into(),
+            kind,
+            current: &content[span],
+            alias: None,
+        });
     })?;
     items.sort_unstable_by(|a, b| a.key().cmp(&b.key()));
     Ok(items)

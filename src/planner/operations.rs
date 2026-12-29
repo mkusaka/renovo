@@ -149,6 +149,10 @@ fn checked_with<T>(
     let Value::Object(mut root) = document::parse(source).ok()? else {
         return None;
     };
+    // Fixed probes describe the intact upstream bundle only.
+    if root.contains_key("ignorePresets") {
+        return None;
+    }
     let presets = root.get_mut("extends")?.as_array_mut()?;
     if presets.first()?.as_str()? != "config:best-practices" {
         return None;
@@ -166,6 +170,9 @@ fn checked_with<T>(
         }
         for item in rules {
             let rule = item.as_object_mut()?;
+            if rule.contains_key("ignorePresets") {
+                return None;
+            }
             if !rule.iter().any(|(key, value)| {
                 (key.starts_with("match") || key == "extends")
                     && !value.is_null()

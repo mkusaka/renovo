@@ -3,6 +3,8 @@
 mod locks_input;
 
 const SEEDS: &[&[u8]] = &[
+    include_bytes!("../fuzz/seeds/locks/yarn_pins"),
+    include_bytes!("../fuzz/seeds/locks/pnpm_pins"),
     include_bytes!("../fuzz/seeds/locks/graph_manifest"),
     include_bytes!("../fuzz/seeds/locks/bun"),
     include_bytes!("../fuzz/seeds/locks/yarn"),
@@ -43,7 +45,7 @@ fn all_lock_selectors_and_field_mutations_are_exercised() {
         }
     }
     selectors.sort_unstable();
-    assert_eq!(selectors, b"ABGPYbfhimnprsuvw");
+    assert_eq!(selectors, b"ABGJKPYbfhimnprsuvw");
 }
 
 #[test]
@@ -61,11 +63,22 @@ fn malformed_json_and_input_boundaries_remain_bounded() {
     let pnpm = include_str!("../fuzz/seeds/locks/pnpm");
     let extra = pnpm.replace("  excludeLinks", "  dedupePeers: true\n  excludeLinks");
     locks_input::check(extra.as_bytes());
-    for selector in *b"wbrpABGPY" {
+    for selector in *b"wbrpABGJKPY" {
         let mut data = vec![b'['; 8193];
         data[0] = selector;
         for len in [8191, 8192, 8193] {
             locks_input::check(&data[..len]);
         }
+    }
+}
+
+#[test]
+fn pin_seeds_reach_successful_edits() {
+    use renovo::lockfile::{pnpm, yarn};
+    let yarn = yarn::pins::preview(&include_bytes!("../fuzz/seeds/locks/yarn_pins")[1..]).unwrap();
+    let pnpm = pnpm::pins::preview(&include_bytes!("../fuzz/seeds/locks/pnpm_pins")[1..]).unwrap();
+    for edit in [yarn, pnpm] {
+        assert_eq!(edit.pins, 1);
+        assert_eq!(edit.manifest, r#"{"devDependencies":{"demo":"1.0.0"}}"#);
     }
 }

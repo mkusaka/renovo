@@ -67,7 +67,9 @@ impl Report {
         remaining: &mut usize,
     ) {
         let initial = object.len();
-        object.retain(|k, _| k == "extends" || allowed.contains(&k.as_str()));
+        object.retain(|k, _| {
+            matches!(k.as_str(), "extends" | "ignorePresets") || allowed.contains(&k.as_str())
+        });
         if rule {
             self.unsupported_rule_keys += initial - object.len();
         } else {
