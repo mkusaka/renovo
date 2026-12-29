@@ -1,0 +1,20 @@
+{
+  "circli-pr75": {
+    "merge": "cb5d56a04347b7398cdea7b3c4ee1b0866880f82",
+    "path": ".circleci/config.yml",
+    "before": "37062999cdd53c05e83bbe03a8a3ad4d28b591f284e9c327f3eae0585d70f948",
+    "after": "f5cb92bf0a6731fee653477913d5853bee1acebd8e955b69a1cb5e2e1d5b65d4"
+  },
+  "circli-pr77": {
+    "merge": "30ac2eac82d52d4096e36fcf9cd8e1b3d4c379fe",
+    "path": ".circleci/config.yml",
+    "before": "f5cb92bf0a6731fee653477913d5853bee1acebd8e955b69a1cb5e2e1d5b65d4",
+    "after": "6fc00a967860a291a150fab14c46b5b1f65e59bbddd4aef5eb18d87c4badf461"
+  },
+  "circli-pr212": {
+    "merge": "5dee0daca11038f652dbc08c6218973e38038cd0",
+    "path": ".circleci/config.yml",
+    "before": "5ae0eea89e98d6d171113f3f1261e4b8ac4e09d730c20e2128ce9aa1e036d311",
+    "after": "a5a063d4b4e4673fbb5f13c3afb4f28d4031e1facf5ce8642d24aeae434eeed4"
+  }
+}

@@ -186,3 +186,23 @@ fn offline_gitlab_replay_checks_branch_and_diff_separately()
     }
     Ok(())
 }
+
+#[test]
+fn streamed_snapshots_keep_identical_output_and_enforce_the_full_limit() -> std::io::Result<()> {
+    let baseline = plan(MIXED)?;
+    assert!(baseline.status.success());
+    let mut padded = vec![b' '; 1024 * 1024 - 8];
+    padded.extend_from_slice(MIXED);
+    let result = plan(&padded)?;
+    assert!(result.status.success());
+    assert_eq!(result.stdout, baseline.stdout);
+    padded.push(b'1');
+    reject(&padded)?;
+    padded.pop();
+    padded.resize(16 * 1024 * 1024, b' ');
+    let at_limit = plan(&padded)?;
+    assert!(at_limit.status.success());
+    assert_eq!(at_limit.stdout, baseline.stdout);
+    padded.push(b' ');
+    reject(&padded)
+}

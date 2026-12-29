@@ -1,7 +1,7 @@
 //! Offline providers. Only literal versions can produce edits.
 use crate::{
     Dependency, Update,
-    planner::{docker_pin, numeric_pin},
+    planner::{docker_month, docker_pin, numeric_pin},
 };
 use regex::Regex;
 use semver::Version;
@@ -611,7 +611,9 @@ fn runtime_pin(value: &str) -> bool {
 /// A suffix can select an incompatible operating system or libc. Never
 /// interpret image flavors as SemVer prereleases or drop them implicitly.
 fn image_pin(value: &str) -> bool {
-    value.len() <= 128 && docker_pin(value.strip_prefix('v').unwrap_or(value)).is_some()
+    value.len() <= 128
+        && (docker_pin(value.strip_prefix('v').unwrap_or(value)).is_some()
+            || docker_month(value).is_some())
 }
 
 fn strip_prefix(value: &str) -> &str {
@@ -933,6 +935,15 @@ pub fn edit(content: &str, update: &Update) -> Result<String, String> {
             .filter(|(_, n)| *n == 3)
             .ok_or("expected a three-component Ruby lower bound")?;
         value
+    } else if dep.datasource == "docker"
+        // October through December are also ordinary two-part numeric
+        // tags. Keep existing non-calendar Docker edits available there.
+        && let Some(month) = docker_month(&dep.current)
+        && (docker_pin(current).is_none() || docker_month(&update.next).is_some())
+    {
+        docker_month(&update.next)
+            .filter(|target| *target > month)
+            .ok_or("expected a newer YYYY.MM image tag")?
     } else if dep.datasource == "docker" {
         let (_, precision, flavor) = docker_pin(current).ok_or("invalid image tag")?;
         let (version, count, suffix) = docker_pin(next).ok_or("invalid replacement image tag")?;

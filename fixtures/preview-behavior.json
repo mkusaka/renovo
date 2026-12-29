@@ -1,0 +1,107 @@
+{
+  "azure-replay.json": {
+    "command": "scm",
+    "input": "76126704225d90abf6c632b4373a13e181fc01082f9e9469bf86ccd2b4cd9592",
+    "output": "008834137c274980e93dbe99cbe8e9358685d0ac537aaea17ae932c38ba6a45a"
+  },
+  "bitbucket-replay.json": {
+    "command": "scm",
+    "input": "74493cfc4f28ce88a5bdf96e69b68abce3040555728332ceb9b605b622edef9c",
+    "output": "008834137c274980e93dbe99cbe8e9358685d0ac537aaea17ae932c38ba6a45a"
+  },
+  "bitbucket-server-replay.json": {
+    "command": "scm",
+    "input": "6ac001e9d33b869afb37827e36dbd675505b9bda12e02e2e6db34e0c567b9e58",
+    "output": "008834137c274980e93dbe99cbe8e9358685d0ac537aaea17ae932c38ba6a45a"
+  },
+  "codecommit-replay.json": {
+    "command": "scm",
+    "input": "cc71353030e44d564b445ebc1b6a601245e72fa60d64f26076d08385bd9c0799",
+    "output": "008834137c274980e93dbe99cbe8e9358685d0ac537aaea17ae932c38ba6a45a"
+  },
+  "forgejo-replay.json": {
+    "command": "scm",
+    "input": "b8ebcfac7bade4e3b971ac93430e93d540eca16c3866ea316d8c6e3698f63ace",
+    "output": "008834137c274980e93dbe99cbe8e9358685d0ac537aaea17ae932c38ba6a45a"
+  },
+  "gerrit-replay.json": {
+    "command": "scm",
+    "input": "909825aca9af50dd8cf2101c0cd0191a39563807f0aae063c4fe091cac34727c",
+    "output": "13e3fbb9a5cd4c8976ee006856392904fae178c5a281785b3e02346768e73259"
+  },
+  "gitea-replay.json": {
+    "command": "scm",
+    "input": "cea3f330cc2af49ab54c138d61c626fe4a8556c295a313618440c1007296575b",
+    "output": "008834137c274980e93dbe99cbe8e9358685d0ac537aaea17ae932c38ba6a45a"
+  },
+  "github-replay.json": {
+    "command": "scm",
+    "input": "cdf255d2a2eadaeeab4f793e6de4d2e29c531915cd28ba2aa5f460692f6058fb",
+    "output": "008834137c274980e93dbe99cbe8e9358685d0ac537aaea17ae932c38ba6a45a"
+  },
+  "gitlab-replay.json": {
+    "command": "scm",
+    "input": "a7289dbc79af98e3781a973535a7abfbe68140a59c853e80ee6e2e94ae9b0854",
+    "output": "008834137c274980e93dbe99cbe8e9358685d0ac537aaea17ae932c38ba6a45a"
+  },
+  "mixed.json": {
+    "command": "plan",
+    "input": "425a310b0cc3e5d9c941d63aea719250d6bb373cd6d65d6fe8c7f7a46ebab078",
+    "output": "831cae0c12dd8629ea2fe3c3b9fdea6a9c892c6794aa5d1d0e1c6a88405d0a95"
+  },
+  "oracle/ecosystems.snapshot.json": {
+    "command": "plan",
+    "input": "b70bcf1d2b286aa288e365d09f521a5f2e1956685341bdea13c14aa89ec4a913",
+    "output": "192ea5ddbe881e85eb65acfff54498f0b8840c250fd9c9bed9fd9aa0a591909c"
+  },
+  "oracle/groups.snapshot.json": {
+    "command": "plan",
+    "input": "423288f635640b4ff99387c7b8bd9f78d743fea4a3ff040aff0a7b1c5bf05e5b",
+    "output": "69a425b367f270996b30b5b459bfee71b9dd363fb0be4f0af23c5d36fa422a63"
+  },
+  "oracle/identity.snapshot.json": {
+    "command": "plan",
+    "input": "63eb554a6e8c8a33ccbe0d871234e1f252b141c16375e52c47b936917844de67",
+    "output": "ea634aa112bac979a53f03e2e14ac5150bdf14531c087c3df7b5929f80507a24"
+  },
+  "oracle/monorepos.snapshot.json": {
+    "command": "plan",
+    "input": "b106861ec9a54f1e336624b08321cce1d05ee6b597a4ed17ea77a2981f0419fe",
+    "output": "c187c0b9ee6c0a3fdb8114f2decc491c1f0651361dd799b436a65953b31a7a9e"
+  },
+  "oracle/presets.snapshot.json": {
+    "command": "plan",
+    "input": "6c0ddc6442afadcae8393392763ffe84ca271e8091b271b9b7e6fcfbc5fda4ba",
+    "output": "4075a4a3e9bdd47d8a03c22ec0be880e68c7cb0e2d17b18361b3bfb3e76ffdaa"
+  },
+  "oracle/slug-manager.snapshot.json": {
+    "command": "plan",
+    "input": "031add5f0c72047388ad25529494045ed61b1774a17699d864a6ca0dcd40ba6d",
+    "output": "d8bbd1b09c53680fc245055ee2907d009390173f3539bc4a65dd7bd2b324c642"
+  },
+  "oracle/slug.snapshot.json": {
+    "command": "plan",
+    "input": "add5adfa222abf399b04f05f139a38cd47d505f72a2a621681590e8d95b9852b",
+    "output": "5c0516d98537fe816a55f2db37ba83104ff9756ef9aa0eeca3a7167b24664765"
+  },
+  "oracle/sources.snapshot.json": {
+    "command": "plan",
+    "input": "2b47d24373930c9eecb6d289c26acbce7c22812f9c8b3881838d38f8c4649bcd",
+    "output": "5b6fb4735e7223c46feaa2226a6e081ab1390768a6600af21b371e40d3e17bc6"
+  },
+  "oracle/templates.snapshot.json": {
+    "command": "plan",
+    "input": "bfb157a2ac8677ce2c06c46f325bb79e1bfee8f4a68d9a9ef69945f75ded00f1",
+    "output": "da22a4f4faca40b0158e05156c1d55d63af92d92289ae87baba9926736589c94"
+  },
+  "provider-matrix.json": {
+    "command": "plan",
+    "input": "d231ab990b470f2d7810a2080ffe04c48cf1cc8192ef5ed76b8e2284a254f025",
+    "output": "a0e6c9bed94a12846c58907d2df8627e772254c1ba15ebe3acc9efe19bc471ca"
+  },
+  "scm-manager-replay.json": {
+    "command": "scm",
+    "input": "f112c277a3c5966e837c2e59a2b1fc5f4983b81cb44231f4457c316cfdeaa644",
+    "output": "008834137c274980e93dbe99cbe8e9358685d0ac537aaea17ae932c38ba6a45a"
+  }
+}

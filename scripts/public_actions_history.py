@@ -1,0 +1,108 @@
+"""Offline comparison of numeric action tags and annotated CodeQL pins."""
+import argparse
+import json
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+from public_corpus import read_files
+
+TAG = re.compile(r"^[ \t]*(?:-\s+)?uses:\s+(actions/[\w-]+)@(v\d+)\b", re.MULTILINE)
+PIN = re.compile(r"^[ \t]*(?:-\s+)?uses:\s+github/codeql-action/(init|analyze)@"
+                 r"([a-f0-9]{40}) # (v\d+\.\d+\.\d+)[ \t]*\r?$", re.MULTILINE)
+
+
+def require(condition):
+    if not condition:
+        raise ValueError("unexpected action history")
+
+
+def tags(binary, work, path, before, after):
+    old, new = [TAG.findall(text) for text in (before, after)]
+    require(len(old) == len(new) == len(dict(old)) == 3)
+    require(dict(old).keys() == dict(new).keys())
+    changed, = [name for name, value in old if dict(new)[name] != value]
+    releases = {"github-tags:" + name: sorted({value, dict(new)[name]}) for name, value in old}
+
+    def run(text, *args):
+        snapshot = {"config": "{versioning:'loose'}", "files": {path: text}, "releases": releases}
+        result = subprocess.run([binary, *args], cwd=work, env={}, timeout=30, check=True,
+                                input=json.dumps(snapshot).encode(), capture_output=True)
+        return json.loads(result.stdout)
+
+    for source, pins in ((before, old), (after, new)):
+        expected = [dict(manager="github-actions", datasource="github-tags", file=path,
+                         name=name, current=value) for name, value in pins]
+        require(run(source, "extract") == expected)
+        plan = run(source, "plan")
+        require(not plan["warnings"])
+        if source == after:
+            require(not plan["groups"])
+        else:
+            group, = plan["groups"]
+            job, = group["jobs"]
+            update, = job["updates"]
+            require(update["dep"]["name"] == changed and update["next"] == dict(new)[changed])
+            require(run(before, "patch", group["name"]) == {path: after})
+            report = run(before, "check-provider", binary)
+            require(report == dict(schema=1, manifests=1, dependencies=3, custom_dependencies=0,
+                                   groups=1, edits=1))
+    return 1
+
+
+def pair(source):
+    matches = PIN.findall(source)
+    require([name for name, _, _ in matches] == ["init", "analyze"])
+    require(matches[0][1:] == matches[1][1:])
+    return matches[0][1:]
+
+
+def annotated(helper, work, case, before, after):
+    require(case["path"] == ".github/workflows/workflow-lint.yml")
+    current, old = pair(before)
+    target, new = pair(after)
+    request = dict(workflow=before, source_sha256=list(bytes.fromhex(case["before"])),
+                   current=current, next=target, old_label=old, new_label=new)
+
+    def call(data):
+        return subprocess.run([helper], cwd=work, env={}, timeout=30,
+                              input=json.dumps(data).encode(), capture_output=True)
+
+    result = call(request)
+    require(result.returncode == 0 and result.stdout == (case["after"] + "\n").encode())
+    stale = call(dict(request, workflow=after))
+    require(stale.returncode == 1 and not stale.stdout and not stale.stderr)
+    return 2
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--binary", type=Path, required=True)
+    parser.add_argument("--helper", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        binary, helper = (p.resolve(strict=True) for p in (args.binary, args.helper))
+        inventory = Path(__file__).resolve().parents[1] / "fixtures/public-actions-history.json"
+        cases = json.loads(inventory.read_bytes())
+        require(set(cases) == {"trending-pr374", "trending-pr379", "ghactivity-pr477", "ghactivity-pr487"})
+        with tempfile.TemporaryDirectory() as work:
+            for key, case in sorted(cases.items()):
+                require(re.fullmatch("[0-9a-f]{40}", case["merge"]))
+                path = case["path"]
+                before, after = [read_files(args.root / f"{key}-{side}", {path: case[side]})[path]
+                                 for side in ("before", "after")]
+                if key.startswith("trending-"):
+                    edits = tags(binary, work, path, before, after)
+                else:
+                    edits = annotated(helper, work, case, before, after)
+                print(key, case["merge"], edits, "identical")
+    except (KeyError, IndexError, TypeError, ValueError, OSError, subprocess.SubprocessError):
+        print("action history mismatch")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

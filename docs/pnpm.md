@@ -37,8 +37,11 @@ or pushing a ref. Keep the JSON input outside the repository.
 - One root importer, lockfileVersion `'9.0'`, LF endings, default
   `autoInstallPeers: true`, `excludeLinksFromLockfile: false` and optionally
   `dedupePeers: true`. The entire original lock must reproduce byte for byte.
-- Up to 256 distinct, unscoped direct leaves. Use lowercase plain keys
-  starting with a letter, exact stable three-part pins in `dependencies` or
+- Up to 256 distinct direct leaves. Use lowercase plain keys starting with
+  a letter or scoped names in single quotes, such as `'@scope/leaf'` and
+  `'@scope/leaf@1.2.3'`. The trusted URL must bind the full package scope
+  and use only the leaf name in the tarball filename.
+  Use exact stable three-part pins in `dependencies` or
   `devDependencies`, one SHA-512 resolution per leaf and empty snapshots.
   No ranges, aliases, scripts, workspace links, peers, transitive edges,
   patches or extra YAML fields. Noncanonical ordering or formatting fails.
@@ -70,7 +73,9 @@ serves them from a temporary loopback registry. pnpm generates both reference
 locks while populating a private cache. The registry stops before verification.
 The canonical registry URL in the simulated release receipt is used only
 for local string validation. The script requires exact byte equality with
-pnpm's independently generated update, checks both direct versions using
+pnpm's independently generated update of an unscoped dependency and a
+scoped development dependency in one group. A third leaf stays unchanged.
+The script checks all direct versions using
 `pnpm list --lockfile-only`, then performs two `--frozen-lockfile --offline`
 installs in fresh directories. It verifies the installed manifests and
 unchanged lock bytes. Scripts and pnpm hooks are disabled throughout.

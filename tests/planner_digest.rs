@@ -264,3 +264,20 @@ fn offline_cli_reports_policy_only_and_redacts_rejections() -> Result<(), Box<dy
     assert!(temp.path().read_dir()?.next().is_none());
     Ok(())
 }
+
+#[test]
+fn digest_schedule_uses_the_same_fixed_zone_as_regular_planning() -> Result<(), String> {
+    let body = source(TAG);
+    let approved = proposal(&body, TAG);
+    for (zone, expected) in [
+        ("Etc/GMT-9", Status::ChecksPassed),
+        ("Etc/GMT+9", Status::OutsideSchedule),
+    ] {
+        let cfg = format!("{{timezone:'{zone}',schedule:'* 9 * * *'}}");
+        assert_eq!(
+            review(&cfg, &body, &approved, TAG, META, &clock(0))?.status,
+            expected
+        );
+    }
+    Ok(())
+}

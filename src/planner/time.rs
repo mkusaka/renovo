@@ -1,4 +1,4 @@
-//! Pure release-age and UTC schedule filters. The planner never reads the host clock.
+//! Pure release-age and fixed-offset schedule filters. No host clock or zone database.
 use serde::{Deserialize, Deserializer, de::Error};
 use std::collections::BTreeMap;
 
@@ -40,6 +40,54 @@ impl<'de> Deserialize<'de> for Age {
             .and_then(|n| n.checked_mul(scale))
             .map(Self)
             .ok_or_else(|| D::Error::custom("invalid duration"))
+    }
+}
+
+/// IANA Etc/GMT names follow the POSIX sign convention. For example,
+/// Etc/GMT+5 is five hours west of UTC. Only fixed whole-hour zones apply.
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(try_from = "String")]
+pub(super) struct Zone(i8);
+
+impl TryFrom<String> for Zone {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        Self::parse(&value).ok_or("unsupported timezone")
+    }
+}
+
+impl Zone {
+    pub fn parse(value: &str) -> Option<Self> {
+        if matches!(value, "UTC" | "Etc/UTC" | "Etc/GMT" | "Etc/GMT0") {
+            return Some(Self(0));
+        }
+        let (hours, sign, limit) = if let Some(n) = value.strip_prefix("Etc/GMT+") {
+            (n, -1, 12)
+        } else {
+            (value.strip_prefix("Etc/GMT-")?, 1, 14)
+        };
+        if hours.len() > 2
+            || (hours.len() > 1 && hours.starts_with('0'))
+            || !hours.bytes().all(|b| b.is_ascii_digit())
+        {
+            return None;
+        }
+        let n: i8 = hours.parse().ok()?;
+        (n <= limit).then_some(Self(sign * n))
+    }
+
+    pub fn clock(self, now: u64) -> Clock {
+        if self.0 == 0 {
+            return Clock::utc(now);
+        }
+        // Move into the second Gregorian cycle before shifting. Calendar
+        // and weekday repeat every 400 years, including across the epoch.
+        const CYCLE: u64 = 146097 * 86400;
+        let local = (now % CYCLE + CYCLE)
+            .checked_add_signed(i64::from(self.0) * 3600)
+            .expect("fixed offsets are shorter than a Gregorian cycle");
+        Clock::utc(local)
     }
 }
 
@@ -180,6 +228,37 @@ fn short_hour(word: &str) -> Option<u32> {
     (1..=12).contains(&hour).then_some(offset + hour % 12)
 }
 
+fn weekday(day: &str) -> Option<u32> {
+    let names = [
+        "sunday",
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+    ];
+    let index = names.iter().position(|n| n.eq_ignore_ascii_case(day))?;
+    Some(1 << index)
+}
+
+fn weekday_list(words: &[&str]) -> Option<u32> {
+    // Require one to seven day names joined by literal "and". Never
+    // accept a trailing separator or unparsed suffix as a shorter window.
+    if words.len() > 13 || words.len().is_multiple_of(2) {
+        return None;
+    }
+    let mut mask = 0;
+    for pair in words.chunks(2) {
+        if pair.get(1).is_some_and(|&separator| separator != "and") {
+            return None;
+        }
+        let day = pair[0].strip_suffix(['s', 'S']).unwrap_or(pair[0]);
+        mask |= weekday(day)?;
+    }
+    Some(mask)
+}
+
 impl Window {
     /// Compile a bounded subset of Renovate's migrated Later expressions into
     /// the same masks as cron. Nothing is parsed on the per-release path.
@@ -213,22 +292,22 @@ impl Window {
             ["every", "weekend"] => window.weekday = 0b100_0001,
             ["monthly"] | ["every", "month"] if days.len() == words.len() => window.day = 1 << 1,
             ["on", "the", "first", "day", "of", "the", "month"] => window.day = 1 << 1,
-            ["on" | "every", day] => {
-                let names = [
-                    "sunday",
-                    "monday",
-                    "tuesday",
-                    "wednesday",
-                    "thursday",
-                    "friday",
-                    "saturday",
-                ];
-                let name = if days[0] == "on" {
-                    day.strip_suffix('s').unwrap_or(day)
-                } else {
-                    *day
-                };
-                window.weekday = 1 << names.iter().position(|&n| n == name)?;
+            ["every", step, "months", rest @ ..] => {
+                // Later restarts its month sequence in January of each year.
+                let step = number(step, 0, &[])
+                    .filter(|n| (2..=12).contains(n) && !step.starts_with('0'))?;
+                window.month = (1..=12)
+                    .step_by(step as usize)
+                    .fold(0, |bits, n| bits | (1 << n));
+                match rest {
+                    [] => {}
+                    ["on", "the", "first", "day", "of", "the", "month"] => window.day = 1 << 1,
+                    _ => return None,
+                }
+            }
+            ["on", days @ ..] => window.weekday = weekday_list(days)?,
+            ["every", day] if !day.bytes().any(|b| b.is_ascii_uppercase()) => {
+                window.weekday = weekday(day)?
             }
             _ => return None,
         }
@@ -237,9 +316,9 @@ impl Window {
 
     fn compile(text: &str) -> Option<Self> {
         if !text.trim_start().starts_with('*') {
-            // Twelve words is the longest supported form. Keep an extra word
+            // A two-bound window and seven weekdays use 19 words. Keep one extra
             // so a valid prefix followed by garbage cannot be accepted.
-            return Self::text(&text.split(' ').take(13).collect::<Vec<_>>());
+            return Self::text(&text.split(' ').take(20).collect::<Vec<_>>());
         }
         let parts: Vec<_> = text.split_whitespace().take(6).collect();
         let ["*", hour, day, month, weekday] = parts.as_slice() else {

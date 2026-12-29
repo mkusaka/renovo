@@ -9,6 +9,15 @@ on:
       - 'scripts/abi.py'
       - 'scripts/test_abi.py'
       - 'scripts/self_host.py'
+      - 'scripts/check_behavior.py'
+      - 'scripts/compare.py'
+      - 'fixtures/preview-behavior.json'
+      - 'fixtures/oracle/**'
+      - 'fixtures/*-replay.json'
+      - 'fixtures/mixed.json'
+      - 'fixtures/provider-matrix.json'
+      - 'src/**'
+      - 'tests/**'
       - 'scripts/dependency_review.py'
       - 'fixtures/dependency-licenses.json'
       - 'scripts/verify_preview.py'
@@ -62,7 +71,8 @@ jobs:
           python3 -B scripts/abi.py --binary unpack/renovo
           python3 -B scripts/rehearse.py --binary unpack/renovo
           python3 -B scripts/self_host.py --binary unpack/renovo
-          unpack/renovo plan < fixtures/provider-matrix.json > /dev/null
+          python3 -B scripts/check_behavior.py --binary unpack/renovo
+          python3 -B scripts/scale_gate.py --binary unpack/renovo
           if grep -aFq -e "$PWD/" -e "$HOME/" unpack/renovo; then exit 1; fi
       - if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

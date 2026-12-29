@@ -153,3 +153,23 @@ the source revision and both archive digests on success. This step does
 not run either binary or promote anything. Push validation does not request
 an identity token or create public attestations. A green push is therefore
 insufficient for promotion.
+
+### Cross-architecture behavior
+
+The preview matrix runs the extracted executable on each native runner.
+Both builds must match the same reviewed input and output hashes from
+[the behavior baseline](../fixtures/preview-behavior.json). The baseline
+covers the mixed plan, the provider matrix, nine grouping cases and ten
+offline SCM decisions. JSON object field order and whitespace are ignored.
+Array order remains significant. The test also rejects unexpected warnings,
+missing groups, empty dependency sets and any non-unchanged SCM decision.
+
+Run `python3 -B scripts/check_behavior.py --binary unpack/renovo` to verify
+a preview. When intentionally changing behavior, compare the affected JSON
+reports to the reviewed predecessor and update just the affected hashes.
+Do not regenerate them automatically during the build. A digest match only
+establishes repeatability on those inputs. The separate upstream comparison
+tests establish compatibility within their measured scope.
+
+Each runner also executes the 4,096-job gate with the packaged binary.
+These checks do not sign, promote or upload an archive on push.

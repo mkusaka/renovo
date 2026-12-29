@@ -1,0 +1,86 @@
+use renovo::{Update, planner, providers};
+use std::collections::BTreeMap;
+
+const CONFIG: &str = "{packageRules:[{matchDatasources:['docker'],matchPackageNames:['cimg/base'],versioning:'docker-calendar'}]}";
+
+#[test]
+fn observed_months_preserve_padding_and_round_trip() -> Result<(), String> {
+    for (old, new) in [
+        ("2022.08", "2022.09"),
+        ("2022.09", "2022.10"),
+        ("2022.12", "2023.01"),
+        ("2023.03", "2025.02"),
+    ] {
+        let file = ".circleci/config.yml";
+        let input = format!(
+            "jobs:\r\n  test:\r\n    docker:\r\n      - image: cimg/base:{old}\r\n    steps:\r\n      - run: echo {old}\r\n"
+        );
+        let deps = providers::extract(file, &input)?;
+        assert_eq!(deps.len(), 1);
+        let mut candidates = vec![old.to_owned(), new.to_owned()];
+        for _ in 0..6 {
+            candidates.extend(
+                [
+                    "2026.1",
+                    "2026.00",
+                    "2026.13",
+                    "2026.09.0",
+                    "v2026.01",
+                    "2026.03-beta",
+                    "2026.09@sha256:bad",
+                ]
+                .map(String::from),
+            );
+        }
+        let releases = BTreeMap::from([("docker:cimg/base".into(), candidates)]);
+        let (groups, warnings) = planner::plan_with_diagnostics(CONFIG, &deps, &releases)?;
+        assert!(warnings.is_empty());
+        assert_eq!(groups.len(), 1);
+        let update = &groups[0].updates[0];
+        assert_eq!(update.next, new);
+        let edited = providers::edit(&input, update)?;
+        assert_eq!(edited, input.replacen(old, new, 1));
+        assert!(providers::edit(&edited, update).is_err());
+        assert!(planner::plan(CONFIG, &providers::extract(file, &edited)?, &releases)?.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn no_implicit_padding_or_unrelated_calendar_modes() -> Result<(), String> {
+    let input = "FROM cimg/base:2022.09\n";
+    let deps = providers::extract("Dockerfile", input)?;
+    let releases = BTreeMap::from([("docker:cimg/base".into(), vec!["2023.02".into()])]);
+    for config in ["{}", "{versioning:'docker'}", "{versioning:'loose'}"] {
+        let (groups, warnings) = planner::plan_with_diagnostics(config, &deps, &releases)?;
+        assert!(groups.is_empty() && !warnings.is_empty());
+    }
+    for next in [
+        "2022.08",
+        "2022.09",
+        "2023.2",
+        "2023.00",
+        "2023.13",
+        "2023.01-slim",
+        "v2023.02",
+        "2023.02.0",
+        "0202.12",
+        "2023.03\nextra",
+    ] {
+        assert!(
+            providers::edit(
+                input,
+                &Update {
+                    dep: deps[0].clone(),
+                    next: next.into()
+                }
+            )
+            .is_err()
+        );
+    }
+    let unpadded = BTreeMap::from([("docker:cimg/base".into(), vec!["2023.2".into()])]);
+    assert!(planner::plan(CONFIG, &deps, &unpadded)?.is_empty());
+    let npm = providers::extract("package.json", r#"{"dependencies":{"demo":"1.2.3"}}"#)?;
+    assert!(planner::plan("{versioning:'docker-calendar'}", &npm, &BTreeMap::new()).is_err());
+    Ok(())
+}

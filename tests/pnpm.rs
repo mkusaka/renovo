@@ -102,6 +102,51 @@ fn exact_manifest_and_lock_change_preserves_the_other_leaf() {
 }
 
 #[test]
+fn scoped_keys_bind_exact_owner_and_tarball_leaf() {
+    const SCOPED_ARCHIVE: &str = "H4sIAAAAAAACA+3NsQrCMBCA4TxKyCxtIm0GJ18laJQqTUrSFkF8d1MdBGcRwf9b/uNuuMHtzu7o6+HZ6pRjEB+mC9s0jxbv1bptX/OyN8aurZBafMGUR5fKe/Gfriq43quNVNtDdxmn5Ou976NaSTX7lLsYlpupTKXVTQAAAAAAAAAAAAAAAAAAfsUdEHZMMgAoAAA=";
+    const SCOPED_DIGEST: &str = "sha512-ZI8N1H/SWlAtcZuB+4eqztKlWGA5XQEPy2o56slwEQRjVAqMnCgfu65x8cQ/1KJnal/DvRmIqTSMn37DX/woZw==";
+    let mut input = request();
+    input["group"]["updates"][0]["dep"]["name"] = "@fixture/demo".into();
+    input["trusted"][0]["package"] = "@fixture/demo".into();
+    input["trusted"][0]["resolved"] =
+        "https://registry.npmjs.org/@fixture/demo/-/demo-1.1.0.tgz".into();
+    input["trusted"][0]["integrity"] = SCOPED_DIGEST.into();
+    input["archives"][0] = json!({"package":"@fixture/demo", "tgz_base64": SCOPED_ARCHIVE});
+    let mut wanted = expected();
+    for files in [&mut input["files"], &mut wanted] {
+        files["package.json"] = files["package.json"]
+            .as_str()
+            .unwrap()
+            .replace("\"demo\"", "\"@fixture/demo\"")
+            .into();
+        files["pnpm-lock.yaml"] = files["pnpm-lock.yaml"]
+            .as_str()
+            .unwrap()
+            .replace("demo:", "'@fixture/demo':")
+            .replace("demo@1.0.0:", "'@fixture/demo@1.0.0':")
+            .replace("demo@1.1.0:", "'@fixture/demo@1.1.0':")
+            .replace(INTEGRITY, SCOPED_DIGEST)
+            .into();
+    }
+    assert_eq!(proposal(&input).unwrap(), wanted);
+    for (old, new) in [
+        ("'@fixture/demo':", "@fixture/demo:"),
+        ("'@fixture/demo@1.0.0':", "'@decoy/demo@1.0.0':"),
+        ("'@fixture/demo':", "\"@fixture/demo\":"),
+    ] {
+        let mut bad = input.clone();
+        bad["files"]["pnpm-lock.yaml"] = input["files"]["pnpm-lock.yaml"]
+            .as_str()
+            .unwrap()
+            .replace(old, new)
+            .into();
+        assert!(proposal(&bad).is_err());
+    }
+    input["trusted"][0]["resolved"] = "https://registry.npmjs.org/demo/-/demo-1.1.0.tgz".into();
+    assert!(proposal(&input).is_err());
+}
+
+#[test]
 fn stale_duplicate_ambiguous_or_additional_yaml_is_rejected() {
     let mut input = request();
     for bad in [
@@ -194,6 +239,8 @@ fn cli(dir: &Path, command: &str, group: &str, request: &Value) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
         .current_dir(dir)
         .env_clear()
+        // Keep instrumented child output out of the disposable repository.
+        .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|file| ("LLVM_PROFILE_FILE", file)))
         .env("PATH", "/usr/bin:/bin")
         .args([command, group, request["revision"].as_str().unwrap()])
         .stdin(Stdio::piped())

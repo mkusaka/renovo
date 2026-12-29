@@ -16,12 +16,14 @@ import sys
 import tarfile
 import tempfile
 import threading
+from urllib.parse import unquote
 
 from compare import require
 
 PIN = "11.29.1"
 PACKAGE = "renovo-fixture-a"
 OTHER = "renovo-fixture-b"
+DEV = "@renovo-fixture/dev"
 OLD = "1.0.0"
 NEW = "1.1.0"
 
@@ -41,7 +43,8 @@ def integrity(blob):
 
 
 def path(package, version):
-    return f"/{package}/-/{package}-{version}.tgz"
+    leaf = package.rsplit("/", 1)[-1]
+    return f"/{package}/-/{leaf}-{version}.tgz"
 
 
 def metadata(registry, package, releases):
@@ -58,13 +61,15 @@ def metadata(registry, package, releases):
 
 class Registry(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        data = self.server.routes.get(self.path)
+        # pnpm URL-encodes the slash of a scoped packument.
+        route = unquote(self.path)
+        data = self.server.routes.get(route)
         if data is None or self.headers.get("Authorization") is not None:
             self.server.invalid.set()
             self.send_error(403)
             return
         with self.server.lock:
-            self.server.reads.add(self.path)
+            self.server.reads.add(route)
         self.send_response(200)
         self.send_header("Content-Type", "application/octet-stream" if self.path.endswith(".tgz") else "application/json")
         self.send_header("Content-Length", str(len(data)))
@@ -77,17 +82,22 @@ class Registry(http.server.BaseHTTPRequestHandler):
 
 def manifest(version):
     return json.dumps({"name": "trial", "version": "1.0.0", "private": True,
-                       "dependencies": {PACKAGE: version}, "devDependencies": {OTHER: OLD}}, indent=2) + "\n"
+                       "dependencies": {PACKAGE: version}, "devDependencies": {DEV: version, OTHER: OLD}}, indent=2) + "\n"
 
 
-def transaction(files, blob):
-    dep = dict(manager="npm", datasource="npm", file="package.json", name=PACKAGE, current=OLD)
+def transaction(files, blobs):
+    updates, trusted, archives = [], [], []
+    for package in (PACKAGE, DEV):
+        dep = dict(manager="npm", datasource="npm", file="package.json", name=package, current=OLD)
+        updates.append(dict(dep=dep, next=NEW))
+        blob = blobs[package][NEW]
+        trusted.append(dict(manager="npm", file="package.json", package=package, version=NEW,
+                            resolved="https://registry.npmjs.org" + path(package, NEW), integrity=integrity(blob)))
+        archives.append(dict(package=package, tgz_base64=base64.b64encode(blob).decode()))
     return {
         "files": files, "revision": "a" * 40,
-        "group": {"name": "trial", "updates": [{"dep": dep, "next": NEW}]},
-        "trusted": [dict(manager="npm", file="package.json", package=PACKAGE, version=NEW,
-                         resolved="https://registry.npmjs.org" + path(PACKAGE, NEW), integrity=integrity(blob))],
-        "archives": [dict(package=PACKAGE, tgz_base64=base64.b64encode(blob).decode())],
+        "group": {"name": "trial", "updates": updates},
+        "trusted": trusted, "archives": archives,
     }
 
 
@@ -101,7 +111,8 @@ def replay(binary, pnpm, root):
         return result.stdout.decode()
 
     require(run(root, "--version").strip() == PIN)
-    blobs = {PACKAGE: {v: archive(PACKAGE, v) for v in [OLD, NEW]}, OTHER: {OLD: archive(OTHER, OLD)}}
+    blobs = {p: {v: archive(p, v) for v in (OLD, NEW)} for p in (PACKAGE, DEV)}
+    blobs[OTHER] = {OLD: archive(OTHER, OLD)}
     locks = {}
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Registry) as server:
         registry = f"http://127.0.0.1:{server.server_port}"
@@ -129,7 +140,7 @@ def replay(binary, pnpm, root):
             server.shutdown()
             thread.join()
     files = {"package.json": manifest(OLD), "pnpm-lock.yaml": locks[OLD]}
-    data = transaction(files, blobs[PACKAGE][NEW])
+    data = transaction(files, blobs)
     out = subprocess.run([binary, "verify-pnpm", "trial", data["revision"]], cwd=root, env={},
                          input=json.dumps(data).encode(), capture_output=True, timeout=20, check=True)
     require(not out.stderr)
@@ -145,15 +156,16 @@ def replay(binary, pnpm, root):
         rows = json.loads(run(work, "list", "--lockfile-only", "--depth=0", "--json"))
         row, = rows
         require(row["dependencies"][PACKAGE]["version"] == version)
+        require(row["devDependencies"][DEV]["version"] == version)
         require(row["devDependencies"][OTHER]["version"] == OLD)
         run(work, "install", "--registry=" + registry, "--frozen-lockfile", "--offline",
             "--ignore-scripts", "--ignore-pnpmfile")
-        for package, expected in [(PACKAGE, version), (OTHER, OLD)]:
+        for package, expected in [(PACKAGE, version), (DEV, version), (OTHER, OLD)]:
             installed = work / "node_modules" / package / "package.json"
             require(json.loads(installed.read_bytes()) == dict(name=package, version=expected))
         for name, content in pair.items():
             require((work / name).read_bytes() == content.encode())
-    return dict(pnpm=PIN, lists=2, frozen_offline=2, byte_matches=2)
+    return dict(pnpm=PIN, grouped_updates=2, lists=2, frozen_offline=2, byte_matches=2)
 
 
 def main():

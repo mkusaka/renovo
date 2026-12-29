@@ -138,8 +138,7 @@ pub fn inspect(source: &str) -> Report {
             filtered = Value::Object(root).to_string();
             &filtered
         };
-        let valid = config::read(&[input], &BTreeMap::new())
-            .is_ok_and(|cfg| matches!(cfg.timezone.as_deref(), None | Some("UTC" | "Etc/UTC")));
+        let valid = config::read(&[input], &BTreeMap::new()).is_ok();
         report.malformed_config = usize::from(!valid);
     }
     report

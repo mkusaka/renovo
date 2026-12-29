@@ -21,15 +21,20 @@ fn stable(value: &str) -> Result<Version, String> {
         .ok_or_else(|| BAD.into())
 }
 
-// Only canonical plain ASCII YAML keys, with no possible implicit scalar
-// conversion. Scoped packages and quoted keys require a separate grammar.
+// The package grammar excludes quotes and YAML control characters. Scoped
+// names always use single quotes. Plain keys must remain unambiguous.
 fn key(name: &str) -> bool {
     super::package_name(name)
-        && name.as_bytes()[0].is_ascii_lowercase()
-        && !matches!(
-            name,
-            "true" | "false" | "null" | "y" | "n" | "yes" | "no" | "on" | "off"
-        )
+        && (name.starts_with('@')
+            || (name.as_bytes()[0].is_ascii_lowercase()
+                && !matches!(
+                    name,
+                    "true" | "false" | "null" | "y" | "n" | "yes" | "no" | "on" | "off"
+                )))
+}
+
+fn quote(name: &str) -> &'static str {
+    if name.starts_with('@') { "'" } else { "" }
 }
 
 struct Leaf<'a> {
@@ -102,8 +107,9 @@ impl<'a> Graph<'a> {
             .filter_map(|row| row.strip_prefix(RESOLUTION)?.strip_suffix('}'));
         for (name, leaf) in &mut leaves {
             let digest = digests.next().ok_or(BAD)?;
+            let basename = name.rsplit('/').next().ok_or(BAD)?;
             let resolved = format!(
-                "https://registry.npmjs.org/{name}/-/{name}-{}.tgz",
+                "https://registry.npmjs.org/{name}/-/{basename}-{}.tgz",
                 leaf.version
             );
             if !super::provenance(&resolved, digest) {
@@ -140,25 +146,28 @@ impl<'a> Graph<'a> {
                     first = false;
                 }
                 let version = leaf.version;
+                let q = quote(name);
                 writeln!(
                     out,
-                    "      {name}:\n        specifier: {version}\n        version: {version}"
+                    "      {q}{name}{q}:\n        specifier: {version}\n        version: {version}"
                 )
                 .unwrap();
             }
         }
         out.push_str("\npackages:\n");
         for (name, leaf) in &self.leaves {
+            let q = quote(name);
             writeln!(
                 out,
-                "\n  {name}@{}:\n{RESOLUTION}{}}}",
+                "\n  {q}{name}@{}{q}:\n{RESOLUTION}{}}}",
                 leaf.version, leaf.integrity
             )
             .unwrap();
         }
         out.push_str("\nsnapshots:\n");
         for (name, leaf) in &self.leaves {
-            writeln!(out, "\n  {name}@{}: {{}}", leaf.version).unwrap();
+            let q = quote(name);
+            writeln!(out, "\n  {q}{name}@{}{q}: {{}}", leaf.version).unwrap();
         }
         out
     }

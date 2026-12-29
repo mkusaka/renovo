@@ -7,6 +7,13 @@ use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
 fn preset(name: &str) -> Option<Value> {
+    if let Some(zone) = name
+        .strip_prefix(":timezone(")
+        .and_then(|v| v.strip_suffix(')'))
+    {
+        super::time::Zone::parse(zone)?;
+        return Some(json!({"timezone": zone}));
+    }
     if let Some(args) = name
         .strip_prefix(":group(")
         .and_then(|s| s.strip_suffix(')'))
@@ -30,7 +37,6 @@ fn preset(name: &str) -> Option<Value> {
         "schedule:weekdays" => json!({"schedule":["* * * * 1-5"]}),
         "schedule:weekends" => json!({"schedule":["* * * * 0,6"]}),
         "schedule:yearly" => json!({"schedule":["* * 1 */12 *"]}),
-        ":timezone(UTC)" | ":timezone(Etc/UTC)" => json!({"timezone":"UTC"}),
         "packages:angularJs" => {
             json!({"matchPackageNames":["angular","angular-animate","angular-scroll","angular-sanitize"]})
         }
@@ -157,7 +163,10 @@ fn validate_replacement(key: &str, value: &Value) -> Result<(), String> {
         "minimumReleaseAge" | "minimumReleaseAgeBuffer" => {
             value.is_null() || serde_json::from_value::<super::Age>(value.clone()).is_ok()
         }
-        "groupName" | "groupSlug" | "timezone" | "allowedVersions" | "$schema" => {
+        "timezone" => {
+            value.is_null() || value.as_str().and_then(super::time::Zone::parse).is_some()
+        }
+        "groupName" | "groupSlug" | "allowedVersions" | "$schema" => {
             value.is_null() || value.is_string()
         }
         "minimumGroupSize" => value.is_null() || value.is_u64(),

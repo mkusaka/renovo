@@ -501,3 +501,36 @@ reproduce the two resulting manifests byte for byte. All three wildcard peers
 stay untouched and replanning produces no changes. This experiment does not
 recover the original policy or historical registry data. It excludes the Yarn
 lockfile and the Node version change from PR 4.
+
+## Calendar-tagged container images
+
+Use an explicit package rule for an image whose unprefixed tags are calendar
+months. `docker-calendar` is a Renovo extension. It requires a Docker datasource.
+
+```json
+{
+  "packageRules": [{
+    "matchDatasources": ["docker"],
+    "matchPackageNames": ["cimg/base"],
+    "versioning": "docker-calendar"
+  }]
+}
+```
+
+The planner selects observed `YYYY.MM` strings only, with a four-digit year
+starting at 1000 and month 01 through 12. A year change is major and a month
+change within a year is minor. Internally versions compare as year, month and
+zero patch. Timestamps use the exact tag key. An observed `2025.2` cannot
+supply `2025.02`. Suffixes, prefixes and digest combinations are outside this
+mode. Extraction sees padded pins even without a rule. The default mode
+reports unsupported short versions. October through December can also be
+ordinary numeric two-part tags, so use the explicit rule across year boundaries.
+
+To reproduce [three historical Circli transitions](../fixtures/public-docker-history.json),
+stage `.circleci/config.yml` from each listed revision of `mkusaka/circli`
+under `CASE-after`, and the file from its first parent under `CASE-before`.
+Use `python3 -B scripts/public_docker_history.py SNAPSHOTS --binary target/release/renovo`.
+The script verifies hashes, supplies only the observed pair of tags, compares
+the CLI with its provider subprocess, checks the entire resulting file and
+expects no further updates. PRs 75, 77 and 212 reproduce 2022.08 to 2022.09,
+2022.09 to 2022.10 and 2023.03 to 2025.02. No image is pulled or run.

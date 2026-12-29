@@ -280,8 +280,9 @@ Tests use thresholds captured from the pinned `resolveUpdateTypeConfig` and
 `calculateMinimumReleaseAgeMs` helpers for major, minor and patch updates.
 They check the exact cutoff and the preceding second for each positive age.
 
-`schedule` accepts one UTC schedule string or an array (OR). A schedule
-can use five-field cron or one of the text forms below.
+`schedule` accepts one schedule string or an array (OR). The examples
+below use the default UTC clock. A schedule can use five-field cron
+or one of the text forms below.
 The minute must be `*`. Use lists, inclusive ranges, and steps on ranges or
 wildcards. Day-of-month and day-of-week are both required if constrained.
 Sunday is 0 or 7. Month and weekday fields also accept three-letter names
@@ -293,13 +294,23 @@ and `* 1 * FEB MON#1` both select the first Monday in February during the
 The calendar tests use matching dates from the pinned Renovate
 `cronMatches` function across February 2024.
 
-The text parser accepts these lowercase forms with single spaces.
+The text parser accepts these forms with lowercase keywords and single spaces.
 
 - `monthly` and `every month` mean before 05:00 UTC on the first day.
   The separate `schedule:monthly` preset ends at 04:00 UTC.
 - `every weekday`, `every weekend`, `on monday`, `on mondays`,
   `every monday` and `on the first day of the month` select whole days.
   All seven full weekday names work.
+- `on friday and saturday` selects both days. The `on` form accepts
+  one to seven full weekday names separated by `and`, including
+  `after 9pm on Fridays and Saturdays`. Day names in this form are
+  case-insensitive and may be plural.
+- `every 3 months on the first day of the month` selects January 1,
+  April 1, July 1 and October 1 for the entire day. Omitting
+  `on the first day of the month` selects the entire matching months.
+  Intervals from 2 through 12 restart in January each year, so
+  `every 5 months` selects January, June and November every year.
+  An optional hour window can precede either form.
 - `after 9am and before 5pm every weekday` includes 09:00 and excludes
   17:00. Either bound may be omitted. Hours use 1 through 12 and `am` or
   `pm`, with optional `:00`. A time window may omit its day selector.
@@ -324,12 +335,37 @@ duplicate updates and mismatched releases fail the comparison. To refresh
 the evidence, use `--capture` with a prepared pinned Renovate source tree
 and compare its output with the checked-in JSON before replaying it.
 
+The additional command
+`python3 -B scripts/extra_schedule_oracle.py RENOVATE_ROOT --binary target/release/renovo`
+uses that prepared checkout directly. It compares 30 weekday-list and
+month-interval expressions at 95 UTC instants, including leap day and
+the year boundary. The 2,850 decisions use the pinned migration and
+schedule functions with a fixed clock.
+
 An empty list or a sole `at any time` value removes the schedule constraint.
-Only `UTC` and `Etc/UTC` are accepted. Other natural-language schedules
-and local time zones are unsupported. Later matching rules may override the
-schedule and age threshold.
+Other natural-language schedules are unsupported. Later matching rules
+may override the schedule and age threshold.
 A missing clock when time gates are active returns an error. An empty plan
 outside the window must not be interpreted as permission to close active PRs.
+
+### Fixed-offset time zones
+
+Set the root `timezone` option or use `:timezone(Etc/GMT-9)`. The IANA
+`Etc/GMT` names use **inverted signs**. For example, `Etc/GMT-9` means
+UTC+09:00 and `Etc/GMT+5` means UTC−05:00. The accepted names are
+`UTC`, `Etc/UTC`, `Etc/GMT`, `Etc/GMT0`, `Etc/GMT+0` through
+`Etc/GMT+12` and `Etc/GMT-0` through `Etc/GMT-14`. Use unpadded integers.
+The offsets are constant year-round. Region names, daylight saving
+transitions and fractional-hour offsets are unsupported.
+
+Only calendar evaluation shifts. The planner and digest review apply
+weekday, day of month and time windows after converting the trusted Unix
+timestamp. For example, 15:00 UTC on February 29, 2024 is midnight on
+Friday, March 1 in `Etc/GMT-9`. Release age always measures elapsed seconds.
+
+Run `python3 -B scripts/fixed_zone_oracle.py RENOVATE_ROOT --binary target/release/renovo`
+with a prepared pinned checkout. It compares all 32 names, alternating root
+and preset forms, across six instants and 30 cron and text windows.
 
 ## Group identity and manager boundaries
 
@@ -413,8 +449,8 @@ rendered group. Distinct rendered labels select candidates independently.
 Schedule presets include `schedule:daily`, `schedule:earlyMondays`,
 `schedule:weekly`, `schedule:monthly`, `schedule:quarterly`,
 `schedule:yearly`, `schedule:officeHours`, `schedule:nonOfficeHours`,
-`schedule:weekdays` and `schedule:weekends`. The UTC timezone aliases
-`:timezone(UTC)` and `:timezone(Etc/UTC)` are supported. Active time windows
+`schedule:weekdays` and `schedule:weekends`. The `:timezone(...)` preset
+accepts the [fixed-offset names](#fixed-offset-time-zones). Active time windows
 require a trusted clock. An empty list or a sole `at any time` value
 removes the schedule constraint.
 

@@ -84,6 +84,31 @@ fn supervised(command: &str, path: &std::path::Path) -> Result<(), String> {
     output(&renovo::dispatch::tracked_artifacts(&input, &ledger)?)
 }
 
+const MAX: u64 = 16 * 1024 * 1024;
+
+// Keep serde_json's fast slice parser for typical inputs. Larger offline
+// snapshots are parsed from a bounded reader instead of retaining a second
+// full copy of every manifest. Include the trailing bytes in the input limit.
+fn snapshot(reader: impl Read) -> Result<Input, &'static str> {
+    const PREFIX: u64 = 1024 * 1024;
+    let mut limited = reader.take(MAX + 1);
+    let mut prefix = Vec::new();
+    limited
+        .by_ref()
+        .take(PREFIX)
+        .read_to_end(&mut prefix)
+        .map_err(|_| "snapshot read failed")?;
+    if prefix.len() < PREFIX as usize {
+        return serde_json::from_slice(&prefix).map_err(|_| "invalid snapshot");
+    }
+    let stream = io::Cursor::new(prefix).chain(&mut limited);
+    let parsed = serde_json::from_reader(io::BufReader::with_capacity(64 * 1024, stream));
+    if limited.limit() == 0 {
+        return Err("snapshot exceeds 16 MiB");
+    }
+    parsed.map_err(|_| "invalid snapshot")
+}
+
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let command = args.first().and_then(|v| v.to_str());
@@ -336,15 +361,19 @@ fn run() -> Result<(), String> {
                 .into(),
         );
     }
-    const MAX: u64 = 16 * 1024 * 1024;
     let mut data = Vec::new();
-    io::stdin()
-        .take(MAX + 1)
-        .read_to_end(&mut data)
-        .map_err(|_| "snapshot read failed")?;
-    if data.len() as u64 > MAX {
-        return Err("snapshot exceeds 16 MiB".into());
-    }
+    let snapshot_input = if matches!(command, Some("plan" | "extract" | "patch" | "branch")) {
+        Some(snapshot(io::stdin().lock())?)
+    } else {
+        io::stdin()
+            .take(MAX + 1)
+            .read_to_end(&mut data)
+            .map_err(|_| "snapshot read failed")?;
+        if data.len() as u64 > MAX {
+            return Err("snapshot exceeds 16 MiB".into());
+        }
+        None
+    };
     #[cfg(unix)]
     if command == Some("check-provider") && args.len() == 2 {
         use renovo::protocol::{audit, client::Client, process};
@@ -518,10 +547,7 @@ fn run() -> Result<(), String> {
             Some((candidates, runtime, trusted, archives, payloads)),
         )
     } else {
-        (
-            serde_json::from_slice::<Input>(&data).map_err(|_| "invalid snapshot")?,
-            None,
-        )
+        (snapshot_input.ok_or("invalid snapshot")?, None)
     };
     drop(data);
     let custom = renovo::custom::CustomManagers::parse_layers(&[&input.config], &input.presets)
@@ -643,9 +669,9 @@ fn run() -> Result<(), String> {
     let mut plans = Vec::with_capacity(groups.len());
     for group in &groups {
         let jobs = isolation::job_views(group)?;
-        let staged = renovo::publish::reconstruct_with(group, &input.files, &custom)?;
+        let checked_files = renovo::publish::check_plan(group, &input.files, &custom)?;
         plans.push(Plan {
-            checked_files: staged.into_keys().collect(),
+            checked_files,
             jobs,
             name: &group.name,
         });
@@ -662,7 +688,7 @@ fn run() -> Result<(), String> {
 
 #[derive(serde::Serialize)]
 struct Plan<'a> {
-    checked_files: Vec<String>,
+    checked_files: Vec<&'a str>,
     jobs: Vec<isolation::JobView<'a>>,
     name: &'a str,
 }

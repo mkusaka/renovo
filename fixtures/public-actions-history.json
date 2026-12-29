@@ -1,0 +1,26 @@
+{
+  "trending-pr374": {
+    "merge": "005392b44e5784af1ed2681759e664324708f2df",
+    "path": ".github/workflows/daily.yml",
+    "before": "67b88e7149e06f37b03ac1459417c6d7fb309963aeb1f0d3bf8dea5b7f374291",
+    "after": "54502b1faed853fa1dbc4e33c9e05a5ab2433fecbe683d10236a96aaa9b89545"
+  },
+  "trending-pr379": {
+    "merge": "6f80a4a4a5bc0784f75480af85033c74dadb3c43",
+    "path": ".github/workflows/daily.yml",
+    "before": "500624aadafbdba01ef97d8953d5e2dbf54ebd455bb51b8ee6066e128251d41b",
+    "after": "36e0c6d46c20b6cad4e94a3b07cca9518f9de504047e13824117737c8c197933"
+  },
+  "ghactivity-pr477": {
+    "merge": "485085a8aa53688509e8e5eef9285e5f122a8cc1",
+    "path": ".github/workflows/workflow-lint.yml",
+    "before": "d14f7346b66c9145c638d32c5ed4c497d23a29a901e205794cf8445f8d898401",
+    "after": "b0004097a54db13aa548845416586fe93e6394dd7b219bc79b5c6f2bcde03c2e"
+  },
+  "ghactivity-pr487": {
+    "merge": "4bed94699a0f26c025de833fac4945e16144fd37",
+    "path": ".github/workflows/workflow-lint.yml",
+    "before": "63c0d1d53c3fa18c022ec598e604146e01a560007c36e4f689a1ed0964d6c045",
+    "after": "d8a07ef0671a2f783d0e24f3f76454394726eb73e38800ba34285c45711a266b"
+  }
+}

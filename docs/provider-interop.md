@@ -1,0 +1,107 @@
+# Independent provider interoperability
+
+The Linux [integration test](../tests/protocol_interop.rs) runs a
+[Python standard-library peer](../tests/support/provider.py) against the
+[version 1 Rust client](protocol.md) and the real `check-provider` command.
+It tests the opposite direction from the Python client in `scripts/wire.py`.
+
+Use `cargo nextest run --locked --test protocol_interop` on a disposable
+Linux runner with `/usr/bin/python3` and executable temporary storage. Local
+builds should use the repository's Ohm Rust environment and mold. The test
+copies the fixture into a temporary directory with owner-only execute
+permission. It invokes the interpreter in isolated mode without loading
+site packages. Inputs are synthetic and require no credentials or network.
+
+## What the checks establish
+
+- The peer verifies the request envelope, operation fields and invocation
+  argument. It requires an empty working directory and checks that the
+  supervisor's test variable, home and search path are absent.
+- The client negotiates a reordered operation list, sends a manifest larger
+  than a typical socket buffer and accepts a pretty-printed UTF-8 reply
+  delivered in chunks. Native and Python results must agree on extraction,
+  sorted metadata and an edit preserving CRLF and non-ASCII text. A stale
+  edit yields a correlated domain error. The next call still succeeds.
+- The supervisor compares two sequential edits within one group. It emits
+  counts on success and withholds the report if the peer adds one space.
+- A future response schema, a nonzero exit after a valid response, and a
+  process that closes the socket before sleeping all fail. The deadline
+  covers child exit even after a complete response and EOF.
+
+The Python peer handles only these synthetic npm shapes. It is a test
+fixture and must never process real manifests or select an executable from
+repository configuration. These checks do not demonstrate schema 2 support,
+general npm compatibility, filesystem confinement or descendant cleanup.
+
+## Python requirements example
+
+[provider_requirements.py](../examples/provider_requirements.py) implements
+all four v1 operations without importing Renovo. The second pair of tests
+selects `requirements.txt` and `requirements.in` from the
+[provider matrix](../fixtures/provider-matrix.json) and checks the
+[PyPI page](../fixtures/registry-matrix.json) through the independent peer.
+The supervisor's `check-provider` result must report two manifests, two
+dependencies, one group, two edits and no custom dependencies. The separate
+release page check matters because `check-provider` receives a release map.
+
+For a standalone check on Linux, review the example and run the following
+from a trusted Renovo source tree. The repository file requires no executable
+bit. The temporary copy is private to the current user.
+
+```sh
+(
+  set -eu
+  work=$(mktemp -d)
+  trap 'rm -f "$work/peer"; rmdir "$work"' EXIT
+  install -m 700 examples/provider_requirements.py "$work/peer"
+  target/release/renovo check-provider "$(realpath "$work/peer")" <<'JSON'
+{"config":"{}","files":{"requirements.txt":"sample[cli] == 1.2.3 # keep\n"},"releases":{"pypi:sample":["1.2.4"]}}
+JSON
+)
+```
+
+The peer handles literal `==` pins with canonical three-part versions,
+optional extras, markers and comments. It preserves markers as text without
+evaluating them. It rejects duplicate normalized names, includes, unsupported
+lines and stale or non-increasing edits. A release needs at least one
+non-yanked file. Non-triple releases reject the entire input. This covers
+a constrained subset of requirements syntax and PyPI data. Project identity
+and metadata origin remain the supervisor's responsibility.
+
+The peer limits both frames to 16 MiB and each manifest or metadata body
+to 1,048,576 characters. It limits manifests to 16,384 newline characters
+and 4,096 pins. No interpreter is selected by an incoming request. It
+does not install dependencies, access registries or authorize edits.
+
+## Historical GitHub Actions checks
+
+Use the [hash inventory](../fixtures/public-actions-history.json) to stage
+the workflow at each listed revision under `CASE-after/PATH` and its first
+parent under `CASE-before/PATH`. Each case key includes the public repository
+name under `mkusaka` followed by its pull request number. Preserve raw bytes.
+Only the trusted Renovo CLI and [helper](../examples/provider_action_history.rs)
+are executed. The checks do not run the workflows or contact GitHub.
+
+```sh
+cargo build --locked --bin renovo --example provider_action_history
+python3 -B scripts/public_actions_history.py "$SNAPSHOTS" \
+  --binary target/debug/renovo --helper target/debug/examples/provider_action_history
+```
+
+- Trending PRs [374](https://github.com/mkusaka/trending/pull/374) and
+  [379](https://github.com/mkusaka/trending/pull/379) each contain three
+  short action tags. The script compares a narrow independent text scan with
+  native extraction and runs the CLI against itself through `check-provider`.
+  Supplying the two revisions' observed tags under explicit loose versioning
+  yields one byte-identical workflow patch per case and empty follow-up plans.
+- Ghactivity PRs [477](https://github.com/mkusaka/ghactivity/pull/477) and
+  [487](https://github.com/mkusaka/ghactivity/pull/487) each change two
+  annotated CodeQL subpaths. The helper applies the existing annotated
+  digest editor in memory to `init` and then `analyze`, rebinding the second
+  edit to the intermediate bytes. It outputs only the completed workflow's
+  SHA-256. Both checksums match the recorded results. Applying the original
+  approval to the new source must fail without output.
+
+These are historical target-assisted replays. They do not discover releases,
+authenticate upstream commits, infer a tag's target or grant publication.
+Digest substitutions use the dedicated library API outside protocol v1.

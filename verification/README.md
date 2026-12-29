@@ -309,3 +309,55 @@ instruction interleaving or proves reachability through two complete dispatches.
 Composed crate digests in table order are
 `426a856155841020fdce80a1515d6d7575c6ed55fb58daa8012dcd4951755b0e`
 and `aabfaf28804c90532e40e144ec4f2ef2ed0b3435258f6d0569483db199e95b33`.
+
+## Retrying a blocked job with another permit still held
+
+```sh
+bash verification/kani.sh blocked_retry
+```
+
+The [retry harness](retry.rs) starts from two valid live reservations
+of two and four units with capacity eight. A request for three or six
+units enters the queue but cannot dispatch. An additional request for
+`u64::MAX` must be rejected without disturbing that queue or the balance.
+Dropping the four-unit reservation admits the original request while the
+two-unit permit remains live. Kani checks the partial fit and exact fit,
+then both subsequent release orders and every intermediate balance.
+
+On 2026-12-29 the standalone Kani 0.69.0 / CBMC 6.11.0 run at unwind 2
+completed in 17.59 seconds of verification time. The result was zero of
+808 checks failed, 16 unreachable and one verified harness. The composed
+crate SHA-256 was
+`24e55e58d099f87e81a5cfb68a0e887e5b3ac827bb4ef61d3738c43a1c9e9e89`.
+An earlier arbitrary 64-bit trial exhausted the 1,950,000 KiB virtual
+memory allowance. The verified model assumes valid initial reservations
+and sequential events. It does not prove the arbitrary-size case or a
+thread interleaving.
+
+The same assertions passed in 2,010 concrete cases with Ohm Rust and
+mold. Reuse the Rust replay loop above with `name=retry`. It enumerates all
+eligible amounts for capacities 2 through 12 and four large boundary cases
+at `u64::MAX - 1`, each in both final release orders.
+
+## Cancelling one of two jobs behind a held permit
+
+```sh
+bash verification/kani.sh blocked_cancellation
+```
+
+A [separate harness](blocked_cancel.rs) constructs a valid queue with
+capacity five, three units held, a blocked three-unit head and a two-unit
+successor. It first checks that the scheduler refuses to bypass the head.
+Cancelling either job must leave exactly one queued job and preserve the
+balance. Cancelling the head admits the successor and consumes the two
+available units. Cancelling the successor leaves the original head blocked
+and intact. The model checks all refunds in both cases. It assumes the
+starting state and covers sequential scheduler calls, including the
+production queue compaction. It excludes concurrent drops and admission
+of the initial jobs.
+
+On 2026-12-29 both concrete cases passed with Ohm Rust and mold.
+Standalone Kani 0.69.0 and CBMC 6.11.0 at unwind 3 verified one harness
+with zero of 841 checks failed and 17 unreachable in 37.87 seconds of
+verification time. The composed crate SHA-256 was
+`b69a2b98305a0d967378aeb673f80a44069b8a51ba5b05d06e2c57be695e3d61`.

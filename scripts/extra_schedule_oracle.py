@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Compare documented Later weekday conjunctions and month intervals in UTC."""
+import argparse
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+from compare import REVISION, load, normalize, require
+from groups_oracle import verify
+from schedule_oracle import PROBE
+
+SCHEDULES = (
+    "on friday and saturday",
+    "after 9pm on Fridays and Saturdays",
+    "on monday and wednesday and friday",
+    "before 5am and after 10pm on Friday and Saturday",
+    "after 10pm and before 5am on friday and saturday",
+    "after 10pm and before 5am on sunday and monday and tuesday and wednesday "
+    "and thursday and friday and saturday",
+    "before 4am every 3 months on the first day of the month",
+    "after 10pm and before 5am every 3 months on the first day of the month",
+    *(f"every {step} months{suffix}" for step in range(2, 13)
+      for suffix in ("", " on the first day of the month")),
+)
+
+INSTANTS = [
+    f"2024-01-{day:02}T{hour}Z"
+    for day in range(1, 8)
+    for hour in ("00:00:00", "03:59:59", "04:00:00", "04:59:59", "05:00:00",
+                 "20:59:59", "21:00:00", "21:59:59", "22:00:00", "23:59:59")
+] + [
+    f"2024-{month:02}-{day:02}T01:00:00Z"
+    for month in range(2, 13)
+    for day in (1, 2)
+] + ["2024-02-29T23:59:59Z", "2024-12-31T23:59:59Z", "2025-01-01T00:00:00Z"]
+
+
+def compare(root, binary):
+    verify(root)
+    proc = subprocess.run(
+        ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
+        cwd=root, input=json.dumps(dict(schedules=SCHEDULES, instants=INSTANTS)).encode(),
+        env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true",
+             "LOG_LEVEL": "fatal", "TZ": "UTC"},
+        capture_output=True, check=True, timeout=300,
+    )
+    observed = load(proc.stdout)["results"]
+    require(set(observed) == set(SCHEDULES))
+    for bits in observed.values():
+        require(len(bits) == len(INSTANTS) and set(bits) == {"0", "1"})
+
+    names = {f"window-{i}": text for i, text in enumerate(SCHEDULES)}
+    rules = [{"matchPackageNames": [name], "schedule": [text]} for name, text in names.items()]
+    payload = {
+        "files": {"package.json": json.dumps({"dependencies": dict.fromkeys(names, "1.0.0")})},
+        "config": json.dumps({"timezone": "UTC", "groupName": "batch", "packageRules": rules}),
+        "releases": {f"npm:{name}": ["1.1.0"] for name in names},
+    }
+    for index, when in enumerate(INSTANTS):
+        payload["time"] = {"now": int(datetime.fromisoformat(when).timestamp())}
+        proc = subprocess.run([binary, "plan"], input=json.dumps(payload).encode(),
+                              env={}, capture_output=True, check=True, timeout=30)
+        plan = load(proc.stdout)
+        require(not proc.stderr and plan["dependencies"] == len(SCHEDULES))
+        groups, warnings = normalize(plan, reference=False)
+        expected = sorted(
+            ("npm", "npm", name, "1.0.0", "package.json", "1.1.0")
+            for name, text in names.items() if observed[text][index] == "1"
+        )
+        require(not warnings and groups == ({("batch", tuple(expected)): 1} if expected else {}))
+    return {"revision": REVISION, "schedules": len(SCHEDULES), "instants": len(INSTANTS),
+            "decisions": len(INSTANTS) * len(SCHEDULES), "different": 0}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--binary", default="target/debug/renovo")
+    args = parser.parse_args()
+    try:
+        print(json.dumps(compare(args.root, args.binary), sort_keys=True))
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
+        sys.exit("Additional UTC schedule reference unavailable or mismatched")

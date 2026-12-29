@@ -20,7 +20,8 @@ use semver::Version;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 pub use time::TimeContext;
-use time::{Age, Clock, Schedule};
+use time::{Age, Schedule};
+pub(crate) use versioning::docker_month;
 use versioning::{Versioning, format_pin};
 pub use versioning::{docker_pin, numeric_pin};
 
@@ -32,7 +33,7 @@ struct Config {
     #[serde(rename = "$schema")]
     _schema: Option<String>,
     custom_managers: crate::custom::CustomManagers,
-    timezone: Option<String>,
+    timezone: Option<time::Zone>,
     versioning: Versioning,
     range_strategy: Option<RangeStrategy>,
     ignore_deps: Vec<String>,
@@ -484,10 +485,7 @@ pub fn plan_with_files(
     if source_rules && sources.is_none() {
         return Err("source URL rules require explicit metadata".into());
     }
-    if !matches!(cfg.timezone.as_deref(), None | Some("UTC" | "Etc/UTC")) {
-        return Err("unsupported timezone".into());
-    }
-    let clock = time.map(|t| Clock::utc(t.now));
+    let clock = time.map(|t| cfg.timezone.unwrap_or_default().clock(t.now));
     if cfg.enabled == Some(false) {
         return Ok((Vec::new(), Vec::new()));
     }
@@ -549,7 +547,12 @@ pub fn plan_with_files(
         };
         let (prefix, raw) = split_version(dep);
         let mode = cfg.versioning(dep, source, dep_type);
-        let docker = dep.datasource == "docker" || matches!(mode, Versioning::Docker);
+        let calendar = matches!(mode, Versioning::DockerCalendar);
+        if calendar && dep.datasource != "docker" {
+            return Err("docker-calendar requires a Docker datasource".into());
+        }
+        let docker =
+            !calendar && (dep.datasource == "docker" || matches!(mode, Versioning::Docker));
         // Hosted actions runners use provider-defined calendar labels, including
         // the leading zero in Ubuntu release months. Never pad a registry tag.
         let runner = dep.manager == "github-actions" && dep.datasource == "github-runners";
@@ -561,7 +564,9 @@ pub fn plan_with_files(
         let ruby_range = dep.manager == "bundler"
             && dep.datasource == "rubygems"
             && (prefix.starts_with("~>") || prefix.starts_with(">="));
-        let (current, flavor) = if cargo_requirement || ruby_range {
+        let (current, flavor) = if calendar {
+            (mode.current(&dep.current), "")
+        } else if cargo_requirement || ruby_range {
             (numeric_pin(raw), "")
         } else if runner {
             (
@@ -743,6 +748,8 @@ pub fn plan_with_files(
                     format!("{}.0", next.major)
                 } else if runner {
                     crate::providers::runner_label(&dep.name, &next)
+                } else if calendar {
+                    format!("{}.{:02}", next.major, next.minor)
                 } else {
                     format_pin(prefix, &next, *precision, flavor)
                 },

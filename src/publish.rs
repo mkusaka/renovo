@@ -36,6 +36,77 @@ pub fn reconstruct_with(
     reconstruct_observed(group, files, custom, |_, _, _| Ok(()))
 }
 
+fn check_path(file: &str) -> Result<(), String> {
+    if file.contains(['\\', ':'])
+        || file.chars().any(char::is_control)
+        || file.split('/').any(|part| {
+            matches!(part, "" | "." | "..")
+                || part
+                    .trim_end_matches(['.', ' '])
+                    .eq_ignore_ascii_case(".git")
+        })
+    {
+        return Err("invalid manifest path".into());
+    }
+    Ok(())
+}
+
+fn transform(
+    custom: &crate::custom::CustomManagers,
+    current: &str,
+    update: &crate::Update,
+    mut observe: impl FnMut(&str, &crate::Update, &str) -> Result<(), String>,
+) -> Result<String, String> {
+    let dep = &update.dep;
+    let changed = if matches!(
+        dep.manager.as_str(),
+        crate::custom::MANAGER | crate::custom::JSON_MANAGER
+    ) {
+        custom.edit(current, update)?
+    } else {
+        let native = providers::edit(current, update)?;
+        observe(current, update, &native)?;
+        native
+    };
+    if changed == current {
+        return Err("empty manifest edit".into());
+    }
+    Ok(changed)
+}
+
+/// Dry runs need the paths and evidence that every edit succeeds. The
+/// planner sorts by path first, so only one replacement needs to stay live.
+/// Unsorted caller-supplied groups must use reconstruct_with instead.
+pub fn check_plan<'a>(
+    group: &'a Group,
+    files: &Files,
+    custom: &crate::custom::CustomManagers,
+) -> Result<Vec<&'a str>, String> {
+    if group.updates.is_empty() {
+        return Err("empty update group".into());
+    }
+    let mut paths = Vec::new();
+    for chunk in group.updates.chunk_by(|a, b| a.dep.file == b.dep.file) {
+        let path = chunk[0].dep.file.as_str();
+        check_path(path)?;
+        if paths.last().is_some_and(|previous| *previous >= path) {
+            return Err("unordered planner group".into());
+        }
+        let original = files.get(path).ok_or("missing manifest")?;
+        let mut seen = BTreeSet::new();
+        let mut replacement: Option<String> = None;
+        for update in chunk {
+            if chunk.len() > 1 && !seen.insert((&update.dep.manager, &update.dep.name)) {
+                return Err("duplicate planned dependency".into());
+            }
+            let current = replacement.as_deref().unwrap_or(original);
+            replacement = Some(transform(custom, current, update, |_, _, _| Ok(()))?);
+        }
+        paths.push(path);
+    }
+    Ok(paths)
+}
+
 /// Check each non-custom transformation before it feeds the next one.
 /// An observer can veto a native transformation but cannot substitute its own.
 pub(crate) fn reconstruct_observed(
@@ -52,35 +123,13 @@ pub(crate) fn reconstruct_observed(
     for update in &group.updates {
         let dep = &update.dep;
         let file = &dep.file;
-        if file.contains(['\\', ':'])
-            || file.chars().any(char::is_control)
-            || file.split('/').any(|part| {
-                matches!(part, "" | "." | "..")
-                    || part
-                        .trim_end_matches(['.', ' '])
-                        .eq_ignore_ascii_case(".git")
-            })
-        {
-            return Err("invalid manifest path".into());
-        }
+        check_path(file)?;
         if !seen.insert((file, &dep.manager, &dep.name)) {
             return Err("duplicate planned dependency".into());
         }
         let original = files.get(file).ok_or("missing manifest")?;
         let current = staged.get(file).unwrap_or(original);
-        let changed = if matches!(
-            dep.manager.as_str(),
-            crate::custom::MANAGER | crate::custom::JSON_MANAGER
-        ) {
-            custom.edit(current, update)?
-        } else {
-            let native = providers::edit(current, update)?;
-            observe(current, update, &native)?;
-            native
-        };
-        if changed == *current {
-            return Err("empty manifest edit".into());
-        }
+        let changed = transform(custom, current, update, &mut observe)?;
         staged.insert(file.clone(), changed);
     }
     Ok(staged)

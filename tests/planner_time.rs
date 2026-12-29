@@ -113,3 +113,196 @@ fn unsupported_clock_inputs_fail_closed() {
         assert!(example(config, Some(&clock(0))).is_err());
     }
 }
+
+#[test]
+fn weekday_lists_keep_the_day_selector_on_both_sides_of_midnight() -> Result<(), String> {
+    // Pinned migrateConfig + isScheduledNow, Monday through Sunday.
+    let jan = 1_704_067_200;
+    for (expr, mask, start, end) in [
+        ("on friday and saturday", 96, 0, 24),
+        ("after 9pm on Fridays and Saturdays", 96, 21, 24),
+        ("on monday and wednesday and friday", 42, 0, 24),
+        (
+            "before 5am and after 10pm on Friday and Saturday",
+            96,
+            22,
+            5,
+        ),
+        (
+            "after 10pm and before 5am on friday and saturday",
+            96,
+            22,
+            5,
+        ),
+        (
+            "after 10pm and before 5am on sunday and monday and tuesday and wednesday and thursday and friday and saturday",
+            127,
+            22,
+            5,
+        ),
+    ] {
+        let cfg = format!("{{schedule:'{expr}'}}");
+        for day in 0..7 {
+            for second in [0, 17999, 18000, 75599, 75600, 79199, 79200, 86399] {
+                let hour = second / 3600;
+                let open = if start > end {
+                    hour >= start || hour < end
+                } else {
+                    hour >= start && hour < end
+                };
+                let expected = mask & (1 << ((day + 1) % 7)) != 0 && open;
+                assert_eq!(
+                    !example(&cfg, Some(&clock(jan + day * 86400 + second)))?
+                        .0
+                        .is_empty(),
+                    expected,
+                    "{expr} {day} {second}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn month_intervals_restart_in_january_and_do_not_imply_a_first_day() -> Result<(), String> {
+    let mut now = 1_704_067_200;
+    for (month, days) in [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31, 31]
+        .into_iter()
+        .enumerate()
+    {
+        for step in 2..=12 {
+            let selected = (month % 12) % step == 0;
+            let whole = format!("{{schedule:'every {step} months'}}");
+            let first = format!(
+                "{{schedule:'before 4am every {step} months on the first day of the month'}}"
+            );
+            for offset in [0, 14399, 14400, 86400, days * 86400 - 1] {
+                let time = clock(now + offset);
+                assert_eq!(!example(&whole, Some(&time))?.0.is_empty(), selected);
+                assert_eq!(
+                    !example(&first, Some(&time))?.0.is_empty(),
+                    selected && offset < 14400
+                );
+            }
+        }
+        now += days * 86400;
+    }
+    Ok(())
+}
+
+#[test]
+fn malformed_month_or_day_lists_fail_closed() {
+    for expr in [
+        "on",
+        "on friday and",
+        "on monday tuesday",
+        "on friday or sunday",
+        "every friday and saturday",
+        "on weeknights and sunday",
+        "on friday and saturday extra",
+        "every 0 months",
+        "every +3 months",
+        "every 03 months",
+        "every 13 months",
+        "every 3 months on the first day",
+        "every 3 months on monday",
+        "after 10pm and before 5am on sunday and monday and tuesday and wednesday and thursday and friday and saturday extra",
+    ] {
+        assert!(
+            example(
+                &format!("{{schedule:['every weekday','{expr}']}}"),
+                Some(&clock(0))
+            )
+            .is_err(),
+            "{expr}"
+        );
+    }
+}
+
+#[test]
+fn fixed_zone_time_is_local_but_release_age_is_elapsed() -> Result<(), String> {
+    // 2024-02-29 15:00 UTC is Friday March 1 at midnight in Etc/GMT-9.
+    let midnight = 1_709_218_800;
+    let config =
+        "{extends:[':timezone(Etc/GMT-9)'],schedule:'* 0 1 MAR FRI',minimumReleaseAge:'1 hour'}";
+    let mut ctx = clock(midnight);
+    let releases = ctx
+        .published
+        .get_mut("npm:foo")
+        .expect("fixture timestamps");
+    releases.insert("1.1.0".into(), midnight - 3600);
+    releases.insert("1.2.0".into(), midnight - 3599);
+    assert_eq!(example(config, Some(&ctx))?.0[0].updates[0].next, "1.1.0");
+    ctx.now += 1;
+    assert_eq!(example(config, Some(&ctx))?.0[0].updates[0].next, "1.2.0");
+    ctx.now += 3599;
+    assert!(example(config, Some(&ctx))?.0.is_empty());
+    let override_zone =
+        "{extends:[':timezone(Etc/GMT-9)'],timezone:'Etc/GMT+5',schedule:'* 10 L FEB THU'}";
+    assert_eq!(example(override_zone, Some(&clock(midnight)))?.0.len(), 1);
+    assert!(example(override_zone, None).is_err());
+    Ok(())
+}
+
+#[test]
+fn fixed_zone_wraps_calendar_in_both_directions_without_losing_epoch_hours() -> Result<(), String> {
+    for (epoch, zone, schedule) in [
+        (0, "Etc/GMT+12", "* 12 31 DEC WED"),
+        (0, "Etc/GMT-14", "* 14 1 JAN THU"),
+        (u64::MAX, "Etc/GMT-14", "* 21 9 NOV THU"),
+        (u64::MAX, "Etc/GMT+12", "* 19 8 NOV WED"),
+        (1704067200, "Etc/GMT+1", "after 10pm on sunday"),
+        (1704067200, "Etc/GMT-1", "before 2am on monday"),
+    ] {
+        let config = format!("{{timezone:'{zone}',schedule:'{schedule}'}}");
+        assert_eq!(
+            example(&config, Some(&clock(epoch)))?.0.len(),
+            1,
+            "{zone} {epoch}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn inspectors_and_planners_agree_on_canonical_fixed_zone_names() {
+    use renovo::planner::inspect::{Report, inspect};
+    for name in [
+        "UTC",
+        "Etc/UTC",
+        "Etc/GMT",
+        "Etc/GMT0",
+        "Etc/GMT-0",
+        "Etc/GMT+0",
+        "Etc/GMT-14",
+        "Etc/GMT+12",
+    ] {
+        for cfg in [
+            format!("{{timezone:'{name}'}}"),
+            format!("{{extends:[':timezone({name})']}}"),
+        ] {
+            assert_eq!(inspect(&cfg), Report::default());
+            assert!(example(&cfg, None).is_ok());
+        }
+    }
+    for name in [
+        "Etc/GMT+13",
+        "Etc/GMT-15",
+        "Etc/GMT--1",
+        "Etc/GMT+01",
+        "Etc/GMT+",
+        "Etc/GMT+5:30",
+        "GMT-5",
+        "Asia/Tokyo",
+        "Etc/GMT-0 ",
+    ] {
+        for cfg in [
+            format!("{{timezone:'{name}'}}"),
+            format!("{{extends:[':timezone({name})']}}"),
+        ] {
+            assert_ne!(inspect(&cfg), Report::default());
+            assert!(example(&cfg, Some(&clock(0))).is_err());
+        }
+    }
+}

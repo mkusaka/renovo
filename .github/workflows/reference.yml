@@ -23,6 +23,7 @@ on:
       - 'fixtures/cargo-ranges/**'
       - 'fixtures/edits/**'
       - 'scripts/*oracle.py'
+      - 'scripts/policy_projection.py'
       - 'scripts/group_benchmark.py'
       - 'examples/group_benchmark.rs'
       - 'fixtures/presets/**'
@@ -105,7 +106,7 @@ jobs:
       - name: Verify scheduler and permit accounting
         run: >-
           bash verification/kani.sh single_permit_restoration held_pair_restoration
-          held_triple_restoration held_admission refund_accounting
+          held_triple_restoration held_admission refund_accounting blocked_retry blocked_cancellation
   coverage:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

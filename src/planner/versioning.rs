@@ -30,6 +30,8 @@ pub(super) enum Versioning {
     Semver,
     Loose,
     Docker,
+    #[serde(rename = "docker-calendar")]
+    DockerCalendar,
 }
 
 impl Versioning {
@@ -37,12 +39,14 @@ impl Versioning {
         match self {
             Self::Semver => Version::parse(raw).ok().map(|v| (v, 3)),
             Self::Loose | Self::Docker => numeric_pin(raw),
+            Self::DockerCalendar => docker_month(raw).map(|version| (version, 2)),
         }
     }
 
     pub fn candidate(self, raw: &str, prefix: &str, precision: usize) -> Option<Version> {
         match self {
             Self::Semver => Version::parse(raw.strip_prefix('v').unwrap_or(raw)).ok(),
+            Self::DockerCalendar => docker_month(raw),
             Self::Loose | Self::Docker => {
                 let raw = if prefix == "v" {
                     raw.strip_prefix('v')?
@@ -54,6 +58,26 @@ impl Versioning {
             }
         }
     }
+}
+
+/// Calendar image tags have exactly one spelling for each supported month.
+/// Use the numeric projection for ordering only, never for registry lookup.
+pub(crate) fn docker_month(raw: &str) -> Option<Version> {
+    let (year, month) = raw.split_once('.')?;
+    if year.len() != 4
+        || month.len() != 2
+        || year.starts_with('0')
+        || !year
+            .bytes()
+            .chain(month.bytes())
+            .all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let month = month.parse().ok()?;
+    (1..=12)
+        .contains(&month)
+        .then_some(Version::new(year.parse().ok()?, month, 0))
 }
 
 pub(super) fn format_pin(

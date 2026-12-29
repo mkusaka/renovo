@@ -1,0 +1,193 @@
+//! Independent stdlib Python peer, invoked only against synthetic data on Linux.
+#![cfg(target_os = "linux")]
+use renovo::{
+    Update,
+    protocol::{
+        Native, Provider,
+        client::{Client, Frame},
+        process::exchange,
+    },
+};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::Write,
+    os::unix::fs::PermissionsExt,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    time::{Duration, Instant},
+};
+
+const SOURCE: &str = "{\r\n  \"label\": \"update \u{1f680}\",\r\n  \"dependencies\": {\"alpha\": \"1.0.0\", \"beta\": \"1.0.0\"}\r\n}\r\n";
+const TIMEOUT: Duration = Duration::from_secs(10);
+
+fn peer(mode: &str) -> (tempfile::TempDir, PathBuf) {
+    install(mode, include_bytes!("support/provider.py"))
+}
+
+fn install(mode: &str, bytes: &[u8]) -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join(mode);
+    fs::write(&file, bytes).unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o700)).unwrap();
+    (dir, file)
+}
+
+#[test]
+fn python_round_trip_preserves_framing_and_rejects_a_stale_edit() -> Result<(), String> {
+    let (_dir, file) = peer("normal");
+    let cli = Client::connect(|msg, out| exchange(&file, TIMEOUT, msg, out))?;
+    let input = format!("{}{SOURCE}", " ".repeat(300_000));
+    let deps = cli.extract("lib/package.json", &input)?;
+    assert_eq!(deps, Native.extract("lib/package.json", &input)?);
+    let body = br#"{"versions":{"1.2.0":{},"1.10.0":{}}}"#;
+    let releases = cli.releases("npm", body)?;
+    assert_eq!(releases, Native.releases("npm", body)?);
+    assert_eq!(releases, ["1.10.0", "1.2.0"]);
+    let update = Update {
+        dep: deps[1].clone(),
+        next: releases[0].clone(),
+    };
+    let edited = cli.edit(&input, &update)?;
+    assert_eq!(edited, Native.edit(&input, &update)?);
+    assert_eq!(
+        cli.edit(&edited, &update).unwrap_err(),
+        "provider rejected operation"
+    );
+    assert_eq!(
+        cli.extract("lib/package.json", &edited)?[1].current,
+        "1.10.0"
+    );
+    Ok(())
+}
+
+#[test]
+fn python_audit_keeps_policy_local_and_detects_trailing_space() {
+    let data = json!({"files":{"package.json": SOURCE},
+        "config":"{groupName:'local-only'}","releases":{"npm:alpha":["1.1.0"],"npm:beta":["1.2.0"]}});
+    for mode in ["normal", "drift"] {
+        let (_dir, path) = peer(mode);
+        let result = audit(&path, &data);
+        if mode == "normal" {
+            assert!(result.status.success() && result.stderr.is_empty());
+            assert_eq!(
+                serde_json::from_slice::<Value>(&result.stdout).unwrap(),
+                json!({"schema":1,"manifests":1,"dependencies":2,"custom_dependencies":0,"groups":1,"edits":2})
+            );
+        } else {
+            assert!(!result.status.success() && result.stdout.is_empty());
+            assert_eq!(result.stderr, b"renovo: provider comparison failed\n");
+        }
+    }
+}
+
+#[test]
+fn complete_json_requires_a_supported_schema_and_timely_successful_exit() {
+    for (mode, error) in [
+        ("future", "invalid provider response"),
+        ("exit-error", "provider unavailable"),
+    ] {
+        let (_dir, file) = peer(mode);
+        let reply = Client::connect(|msg, out| exchange(&file, TIMEOUT, msg, out));
+        assert_eq!(reply.err().as_deref(), Some(error));
+    }
+    let (_dir, path) = peer("delay-exit");
+    let start = Instant::now();
+    let request = br#"{"id":1,"min_schema":1,"max_schema":1,"request":{"op":"describe"}}"#;
+    let err = exchange(
+        &path,
+        Duration::from_secs(1),
+        request,
+        &mut Frame::default(),
+    )
+    .unwrap_err();
+    assert_eq!(err.kind(), std::io::ErrorKind::TimedOut);
+    assert!(start.elapsed() < TIMEOUT);
+}
+
+fn audit(path: &Path, data: &Value) -> std::process::Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
+        .arg("check-provider")
+        .arg(path)
+        .env_clear()
+        // Keep instrumented child output out of the disposable repository.
+        .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|file| ("LLVM_PROFILE_FILE", file)))
+        .env("RENOVO_SENTINEL", "local-only")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(data.to_string().as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
+const REQUIREMENTS: &[u8] = include_bytes!("../examples/provider_requirements.py");
+
+#[test]
+fn requirements_peer_replays_two_pinned_matrix_entries() -> Result<(), String> {
+    let (_dir, path) = install("requirements", REQUIREMENTS);
+    let matrix: Value =
+        serde_json::from_str(include_str!("../fixtures/provider-matrix.json")).unwrap();
+    let pages: Value =
+        serde_json::from_str(include_str!("../fixtures/registry-matrix.json")).unwrap();
+    let client = Client::connect(|msg, reply| exchange(&path, TIMEOUT, msg, reply))?;
+    let versions = client.releases("pypi", pages["pypi"].to_string().as_bytes())?;
+    let mut input = json!({"config":matrix["config"],"files":{},"releases":{}});
+    for (file, key) in [
+        ("requirements.in", "pypi:sample"),
+        ("requirements.txt", "pypi:foo"),
+    ] {
+        assert_eq!(json!(versions), matrix["releases"][key]);
+        input["files"][file] = matrix["files"][file].clone();
+        input["releases"][key] = json!(versions);
+    }
+    let result = audit(&path, &input);
+    assert!(result.status.success() && result.stderr.is_empty());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&result.stdout).unwrap(),
+        json!({"schema":1,"manifests":2,"dependencies":2,"custom_dependencies":0,"groups":1,"edits":2})
+    );
+    Ok(())
+}
+
+#[test]
+fn requirements_peer_preserves_source_and_rejects_uncertain_inputs() -> Result<(), String> {
+    let (_dir, path) = install("requirements", REQUIREMENTS);
+    let peer = Client::connect(|msg, reply| exchange(&path, TIMEOUT, msg, reply))?;
+    let file = "app/requirements.txt";
+    let text = "# dependency \u{2603} 1.2.3\r\n  sample[one,two] == 1.2.3 ; python_version >= '3.9' # 1.2.3\r\n";
+    let deps = peer.extract(file, text)?;
+    assert_eq!(deps, Native.extract(file, text)?);
+    let update = Update {
+        dep: deps[0].clone(),
+        next: "1.2.4".into(),
+    };
+    let out = peer.edit(text, &update)?;
+    assert_eq!(out, text.replace("== 1.2.3", "== 1.2.4"));
+    assert_eq!(out, Native.edit(text, &update)?);
+    assert!(peer.edit(&out, &update).is_err());
+    for extra in [
+        "-r other.in",
+        "sample>=2",
+        "Sample==1.2.4",
+        "unparsed",
+        "foo==1.2.3 \\",
+    ] {
+        assert!(peer.extract(file, &format!("{text}{extra}")).is_err());
+    }
+    let body =
+        br#"{"releases":{"1.0.0":[],"1.1.0":[{"yanked":true}],"1.2.0":[{"yanked":true},{}]}}"#;
+    assert_eq!(peer.releases("pypi", body)?, Native.releases("pypi", body)?);
+    assert!(peer.releases("npm", body).is_err());
+    assert!(
+        peer.releases("pypi", br#"{"releases":{"1.0.0":[{},{"yanked":1}]}}"#)
+            .is_err()
+    );
+    Ok(())
+}

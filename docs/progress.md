@@ -305,3 +305,43 @@ These full configurations remain held in the native planner.
 
 The [SCM canary](github-scm.md#main-push-canary) checks live reads on
 trusted main pushes. Production writes remain a separate gate.
+
+## Packaged behavior and memory trials
+
+The matrix now checks 21 paired input and result hashes on both native
+Linux runners. The same plan and SCM outputs were observed on both local
+debug builds before and after changing the dry run to retain borrowed
+paths and discard each completed replacement. A separate integration
+test rejects noncontiguous files, stale later edits and duplicate keys.
+
+The first large-manifest profile returned a 54,656 KiB peak on both builds.
+The Python parent generated the fixture in memory before spawning the
+planner. Its memory footprint contaminated the child measurements.
+The corrected `scripts/manifest_memory.py BEFORE AFTER --runs 3` starts
+a fresh measurement process, reads from a seekable file and alternates
+binary order. Across 192 manifests and 12,601,541 input bytes, the same
+output digest was obtained with peaks of 36,352 and 31,248 KiB, respectively.
+This is a local debug workload. Timing varied under concurrent builds and
+does not establish a release speedup.
+
+The first live SCM canary stopped before network access because the event
+used a 64-digit revision. The observer now compares the entire approved
+object ID and rejects inconsistent widths. The write contracts are unchanged.
+
+Offline plans now keep the slice parser below 1 MiB and use bounded
+streaming above it. In a separate alternating run of the same large
+debug fixture, peak child RSS fell from 31,384 to 24,416 KiB. The
+median went from 12.57 to 14.20 seconds under concurrent compilation.
+The result digest remained identical. The profile favors lower memory
+at the cost of potential parser latency. Release timings remain open.
+
+An instrumented subprocess that cleared its environment left its default
+profile in the synthetic Git checkout and failed the clean-tree assertion.
+The pnpm and external provider test drivers now pass through just the
+coverage destination in addition to their explicit test variables.
+The clean-tree assertion still includes untracked files.
+
+The [read-only main observation](https://github.com/mkusaka/renovo/actions/runs/52528625956/job/162518612770)
+passed after the revision width change. It fetched the real repository,
+branch and open PR list twice and held the incomplete plan. The check
+does not exercise a populated bot ledger, remote writes or rollback.

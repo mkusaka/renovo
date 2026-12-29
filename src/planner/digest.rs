@@ -2,7 +2,7 @@
 //! No patch, lookup, grant, branch or permission is returned. A supervisor
 //! must bind the supplied metadata and timestamp to the same repository,
 //! numeric tag and target commit. The GitHub SHA response alone cannot do so.
-use super::{Clock, Dependency, TimeContext, Versioning, config, numeric_pin};
+use super::{Dependency, TimeContext, Versioning, config, numeric_pin};
 use crate::providers::{WorkflowLiteral, digest::Approval, workflow_literals};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -139,11 +139,10 @@ pub fn review(
     if ids.len() != 1 || ids[0] != approved.next {
         return Err("digest metadata mismatch".into());
     }
-    if !matches!(cfg.timezone.as_deref(), None | Some("UTC" | "Etc/UTC"))
-        || cfg
-            .package_rules
-            .iter()
-            .any(|r| r.match_source_urls.is_some())
+    if cfg
+        .package_rules
+        .iter()
+        .any(|r| r.match_source_urls.is_some())
         || !matches!(
             cfg.versioning(&dep, None, Some("action")),
             Versioning::Semver
@@ -184,7 +183,7 @@ pub fn review(
     {
         Status::Disabled
     } else if let Some(schedule) = policy.schedule
-        && !schedule.permits(Some(Clock::utc(time.now)))?
+        && !schedule.permits(Some(cfg.timezone.unwrap_or_default().clock(time.now)))?
     {
         Status::OutsideSchedule
     } else if age > 0 {
