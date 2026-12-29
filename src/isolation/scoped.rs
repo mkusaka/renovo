@@ -31,8 +31,17 @@ impl<H> Approved<'_, H> {
         self,
         resolve: impl FnOnce(H) -> Result<Zeroizing<String>, Denied>,
     ) -> Result<RegistryGateway, Denied> {
-        RegistryGateway::issue_with(self.repository, self.job, self.binding.grant, |_| {
-            resolve(self.binding.handle)
+        self.issue_scoped(|handle, _| resolve(handle))
+    }
+
+    /// A trusted store may also check the approved route before it releases
+    /// a token. The grant remains in the broker and cannot be renewed.
+    pub fn issue_scoped(
+        self,
+        resolve: impl FnOnce(H, &RegistryGrant<'_>) -> Result<Zeroizing<String>, Denied>,
+    ) -> Result<RegistryGateway, Denied> {
+        RegistryGateway::issue_with(self.repository, self.job, self.binding.grant, |grant| {
+            resolve(self.binding.handle, grant)
         })
     }
 }

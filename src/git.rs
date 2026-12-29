@@ -218,9 +218,18 @@ pub fn capture(paths: &[String]) -> Result<(String, BTreeMap<String, String>), S
     // Do not allocate a temporary directory or open the checkout index.
     let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
     let base = oid(index, &["rev-parse", "--verify", "HEAD"], b"")?;
+    let files = read_blobs(index, &base, paths, 16 * 1024 * 1024)?;
+    Ok((base, files))
+}
+
+fn read_blobs(
+    index: &Path,
+    base: &str,
+    paths: &[String],
+    mut remaining: usize,
+) -> Result<BTreeMap<String, String>, String> {
     use std::io::{BufRead, BufReader, Read};
     let mut files = BTreeMap::new();
-    let mut remaining = 16 * 1024 * 1024usize;
     // Use a single reader with lockstep request/response. The reader sees
     // only object IDs returned by Git, never paths or revision expressions.
     let mut child = command(index, &["cat-file", "--batch"])?;
@@ -230,7 +239,7 @@ pub fn capture(paths: &[String]) -> Result<(String, BTreeMap<String, String>), S
         let mut header = String::new();
         let mut pending = paths;
         while !pending.is_empty() {
-            let mut args = vec!["--literal-pathspecs", "ls-tree", "-z", "-l", &base, "--"];
+            let mut args = vec!["--literal-pathspecs", "ls-tree", "-z", "-l", base, "--"];
             let mut expected = std::collections::BTreeSet::new();
             let mut bytes = 0;
             for path in pending.iter().take(128) {
@@ -315,7 +324,7 @@ pub fn capture(paths: &[String]) -> Result<(String, BTreeMap<String, String>), S
     if !status.success() {
         return Err("git operation rejected".into());
     }
-    Ok((base, files))
+    Ok(files)
 }
 pub fn valid_path(path: &str) -> bool {
     !path.contains(['\\', ':'])
@@ -347,65 +356,76 @@ pub(crate) fn approved_entries(
     {
         return Err("local approval mismatch".into());
     }
-    let names = git(
+    // Bound raw diff metadata before reading any content.
+    use std::io::Read;
+    const MAX_DIFF: u64 = 256 * (4096 + 192);
+    let mut process = command(
         &index,
         &[
             "diff-tree",
             "--no-commit-id",
             "-r",
             "--no-renames",
-            "--name-only",
+            "--raw",
+            "--no-abbrev",
             "-z",
             base,
             commit,
         ],
-        b"",
     )?;
-    let mut entries = Vec::new();
-    let mut budget = 8 * 1024 * 1024;
-    for name in names.split(|c| *c == 0).filter(|s| !s.is_empty()) {
-        let path = std::str::from_utf8(name).map_err(|_| "unsupported path")?;
-        if !valid_path(path) || entries.len() >= 256 {
+    drop(process.stdin.take());
+    let mut diff = Vec::new();
+    let result = process
+        .stdout
+        .take()
+        .ok_or("git output unavailable")?
+        .take(MAX_DIFF + 1)
+        .read_to_end(&mut diff);
+    if result.is_err() || diff.len() as u64 > MAX_DIFF {
+        let _ = process.kill();
+        let _ = process.wait();
+        return Err("unsupported staged diff".into());
+    }
+    if !process.wait().map_err(|_| "git interrupted")?.success() {
+        return Err("git operation rejected".into());
+    }
+    let text = std::str::from_utf8(&diff).map_err(|_| "unsupported path")?;
+    let mut fields = text
+        .strip_suffix('\0')
+        .ok_or("empty staged diff")?
+        .split('\0');
+    let mut paths = Vec::new();
+    let mut modes = Vec::new();
+    while let Some(header) = fields.next() {
+        let mut parts = header.strip_prefix(':').ok_or("invalid diff")?.split(' ');
+        let (Some(old), Some(mode @ ("100644" | "100755")), Some(_), Some(_), Some("M"), None) = (
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+        ) else {
+            return Err("unsupported staged change".into());
+        };
+        let path = fields.next().ok_or("missing staged path")?;
+        if old != mode || paths.len() >= 256 || !valid_path(path) || path.len() > 4096 {
             return Err("unsupported staged change".into());
         }
-        let mode = |rev: &str| -> Result<&'static str, String> {
-            let row = git(
-                &index,
-                &["--literal-pathspecs", "ls-tree", "-z", rev, "--", path],
-                b"",
-            )?;
-            if row.starts_with(b"100644 blob ") {
-                Ok("100644")
-            } else if row.starts_with(b"100755 blob ") {
-                Ok("100755")
-            } else {
-                Err("regular file required".into())
-            }
-        };
-        let prior = mode(base)?;
-        if prior != mode(commit)? {
-            return Err("mode change".into());
-        }
-        let spec = format!("{commit}:{path}");
-        let size = git(&index, &["cat-file", "-s", &spec], b"")?;
-        let n = String::from_utf8_lossy(&size)
-            .trim()
-            .parse::<usize>()
-            .map_err(|_| "unsupported size")?;
-        if n > budget {
-            return Err("staged data too large".into());
-        }
-        budget -= n;
-        let contents = String::from_utf8(git(&index, &["cat-file", "blob", &spec], b"")?)
-            .map_err(|_| "non-text change")?;
-        if contents.len() != n || contents.contains('\0') {
+        paths.push(path.to_owned());
+        modes.push(mode);
+    }
+    let mut files = read_blobs(&index, commit, &paths, 8 * 1024 * 1024)?;
+    let mut entries = Vec::with_capacity(paths.len());
+    for (path, mode) in paths.into_iter().zip(modes) {
+        let contents = files.remove(&path).ok_or("missing staged blob")?;
+        if contents.contains('\0') {
             return Err("invalid staged data".into());
         }
-        entries
-            .push(serde_json::json!({"path":path,"mode":prior,"type":"blob","content":contents}));
-    }
-    if entries.is_empty() {
-        return Err("empty staged diff".into());
+        let mut row = serde_json::json!({"mode":mode,"type":"blob"});
+        row["path"] = serde_json::Value::String(path);
+        row["content"] = serde_json::Value::String(contents);
+        entries.push(row);
     }
     Ok(entries)
 }

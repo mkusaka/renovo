@@ -330,6 +330,10 @@ pub(crate) fn direct_lock(manifest: &str, lock: &str, package: &str) -> Option<(
 pub(crate) struct DirectRanges(BTreeMap<String, (String, String)>);
 
 impl DirectRanges {
+    pub(crate) fn pnpm(manifest: &str, lock: &str) -> Option<Self> {
+        super::pnpm::pins::direct_ranges(manifest, lock).map(Self)
+    }
+
     pub(crate) fn yarn(manifest: &str, lock: &str) -> Option<Self> {
         super::yarn::direct_ranges(manifest, lock).map(Self)
     }

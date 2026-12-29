@@ -1,5 +1,5 @@
 //! One trusted batch, one approved route and credential in flight at a time.
-use super::{BAD, Denied, Source, length, private_state, valid_handle};
+use super::{BAD, Denied, RegistryGrant, Source, length, private_state, valid_handle};
 use crate::{Group, isolation, sandbox::Cancellation};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -17,6 +17,16 @@ use zeroize::Zeroizing;
 /// handle or token. Implementations must respect the supplied deadline.
 pub trait SecretStore {
     fn resolve(&mut self, handle: &str, expires: Instant) -> Result<Zeroizing<String>, Denied>;
+
+    /// Invoked by the scoped collector after grant validation. Existing
+    /// handle-only providers retain their own authorization policy.
+    fn resolve_for(
+        &mut self,
+        handle: &str,
+        grant: &RegistryGrant<'_>,
+    ) -> Result<Zeroizing<String>, Denied> {
+        self.resolve(handle, grant.expires)
+    }
 }
 
 /// A trusted service-owned directory of individual private token files.
@@ -24,6 +34,7 @@ pub trait SecretStore {
 pub struct PrivateFiles {
     directory: File,
     owner: u32,
+    scoped: bool,
 }
 
 impl PrivateFiles {
@@ -35,12 +46,27 @@ impl PrivateFiles {
         if (info.dev(), info.ino()) != identity {
             return Err(BAD);
         }
-        Ok(Self { directory, owner })
+        Ok(Self {
+            directory,
+            owner,
+            scoped: false,
+        })
     }
-}
 
-impl SecretStore for PrivateFiles {
-    fn resolve(&mut self, handle: &str, expires: Instant) -> Result<Zeroizing<String>, Denied> {
+    /// Require a separate scope header in every credential file. A request
+    /// without grant context never opens a file in this mode.
+    pub fn open_scoped(path: &Path) -> Result<Self, Denied> {
+        let mut store = Self::open(path)?;
+        store.scoped = true;
+        Ok(store)
+    }
+
+    fn read<const MAX: usize>(
+        &self,
+        handle: &str,
+        expires: Instant,
+        grant: Option<&RegistryGrant<'_>>,
+    ) -> Result<Zeroizing<String>, Denied> {
         if Instant::now() >= expires {
             return Err(Denied::Expired);
         }
@@ -52,7 +78,7 @@ impl SecretStore for PrivateFiles {
             PathBuf::from(format!("/proc/self/fd/{}", self.directory.as_raw_fd())).join(handle);
         let before = fs::symlink_metadata(&path).map_err(|_| BAD)?;
         let size = length(&before, self.owner)?;
-        let mut bytes = Zeroizing::new([0u8; 4096]);
+        let mut bytes = Zeroizing::new([0u8; MAX]);
         let raw = bytes.get_mut(..size).ok_or(BAD)?;
         let file = File::open(path).map_err(|_| BAD)?;
         let info = file.metadata().map_err(|_| BAD)?;
@@ -69,11 +95,38 @@ impl SecretStore for PrivateFiles {
         if Instant::now() >= expires {
             return Err(Denied::Expired);
         }
+        let raw = match grant {
+            Some(grant) => credential::bound(raw, handle, grant)?,
+            None => raw,
+        };
         let token = std::str::from_utf8(raw).map_err(|_| Denied::InvalidCredential)?;
         if !isolation::valid_bearer(token) {
             return Err(Denied::InvalidCredential);
         }
         Ok(Zeroizing::new(token.to_owned()))
+    }
+}
+
+mod credential;
+
+impl SecretStore for PrivateFiles {
+    fn resolve(&mut self, handle: &str, expires: Instant) -> Result<Zeroizing<String>, Denied> {
+        if self.scoped {
+            return Err(BAD);
+        }
+        self.read::<4096>(handle, expires, None)
+    }
+
+    fn resolve_for(
+        &mut self,
+        handle: &str,
+        grant: &RegistryGrant<'_>,
+    ) -> Result<Zeroizing<String>, Denied> {
+        if self.scoped {
+            self.read::<8192>(handle, grant.expires, Some(grant))
+        } else {
+            self.resolve(handle, grant.expires)
+        }
     }
 }
 
@@ -210,10 +263,9 @@ impl Source {
                 let grant = &route.binding.grant;
                 let package = grant.package;
                 let datasource = grant.datasource;
-                let expires = grant.expires;
-                let gateway = route.issue(|handle| {
+                let gateway = route.issue_scoped(|handle, grant| {
                     running(cancel)?;
-                    let token = store.resolve(handle, expires)?;
+                    let token = store.resolve_for(handle, grant)?;
                     running(cancel)?;
                     Ok(token)
                 })?;

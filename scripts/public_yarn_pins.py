@@ -137,14 +137,16 @@ if (!pnpm) {
   }
 }
 const ages=[];
-if (!pnpm) {
+{
+  const importer=pnpm?(await getPnpmLock('original.lock')).lockedVersionsWithPath['.']:null;
   mock.timers.enable({apis:['Date'],now:1700000000000});
   for (const dep of extractPackageJson(JSON.parse(manifest),packageFile).deps) {
     if (!['dependencies','devDependencies'].includes(dep.depType)) continue;
     normalizeDepNames(dep);
     const name=dep.packageName;
-    const locked=old[name+'@'+dep.currentValue];
-    if (!locked || !npm.matches(locked,dep.currentValue)) throw Error('Unresolved Yarn range');
+    if (npm.isSingleVersion(dep.currentValue)) continue;
+    const locked=pnpm?importer[dep.depType][name]:old[name+'@'+dep.currentValue];
+    if (!locked || !npm.matches(locked,dep.currentValue)) throw Error('Unresolved direct range');
     const age=86400-ages.length%2;
     const currentVersionTimestamp=new Date(Date.now()-age*1000).toISOString();
     const selected=await applyPackageRules({...dep,packageFile,manager:'npm',groupName:'recent',
@@ -233,10 +235,11 @@ def override_policies(manifest):
     return scoped, conflict
 
 
-def verify_yarn_ages(binary, manifest, lock, rows):
+def verify_range_ages(binary, manifest, lock, rows, *, pnpm, mixed):
     # Real selectors and resolutions, synthetic timestamps and next versions.
     # The executable only plans. It never edits or publishes these files.
-    require(len(rows) == 14)
+    require(len(rows) == (12 if mixed else 3 if pnpm else 14))
+    count = 6 if pnpm and not mixed else len(rows)
     now = 1_700_000_000
     releases, published, expected = {}, {}, {}
     for name, current, locked, age, group in rows:
@@ -248,19 +251,25 @@ def verify_yarn_ages(binary, manifest, lock, rows):
         releases[key] = [locked, target]
         published[key] = {locked: now - age, target: now}
         expected[name] = (current, current[0] + target, group)
-    policy = dict(rangeStrategy="bump", groupName="recent",
-                  packageRules=[dict(matchCurrentAge=">= 1 day", groupName="older")])
-    payload = dict(files={"package.json": manifest, "yarn.lock": lock},
+    policy = dict(rangeStrategy="bump", groupName="recent", packageRules=[
+        dict(matchPackageNames=["*"], enabled=False),
+        dict(matchPackageNames=sorted(expected), enabled=True),
+        dict(matchPackageNames=sorted(expected), matchCurrentAge=">= 1 day", groupName="older"),
+    ])
+    lock_name = "pnpm-lock.yaml" if pnpm else "yarn.lock"
+    payload = dict(files={"package.json": manifest, lock_name: lock},
                    config=json.dumps(policy), releases=releases,
                    time=dict(now=now, published=published))
     proc = subprocess.run([binary, "plan"], env={}, input=json.dumps(payload).encode(),
                           capture_output=True, check=True, timeout=30)
     report = load(proc.stdout)
-    require(not proc.stderr and not report["warnings"] and report["dependencies"] == len(rows))
+    require(not proc.stderr and not report["warnings"] and report["dependencies"] == count)
     require(len(report["groups"]) == 2)
+    rows_by_group = list(expected.values())
     for group in report["groups"]:
         job, = group["jobs"]
-        require(job["manager"] == "npm" and len(job["updates"]) == 7)
+        require(job["manager"] == "npm" and len(job["updates"]) ==
+                sum(1 for _, _, label in rows_by_group if label == group["name"]))
         for update in job["updates"]:
             dep = update["dep"]
             require(expected.pop(dep["name"]) == (dep["current"], update["next"], group["name"]))
@@ -336,8 +345,7 @@ def compare(root, binary, corpus, *, pnpm=False, mixed=False):
             env=dict(HOME=scratch, PATH=os.environ["PATH"], LOG_LEVEL="fatal", RENOVATE_X_IGNORE_RE2="true"),
             check=True, timeout=300, capture_output=True)
         reference = load(proc.stdout)
-    if not pnpm:
-        verify_yarn_ages(binary, manifest, lock, reference["ages"])
+    verify_range_ages(binary, manifest, lock, reference["ages"], pnpm=pnpm, mixed=mixed)
     require(reference["fileContent"] == result["manifest"])
     require(reference["subsetContent"] == subset["manifest"])
     require(reference["pins"] == result["pins"] and reference["selectors"] == selectors)

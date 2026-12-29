@@ -66,7 +66,6 @@ def exercise():
         ("bundler", "rubygems", "rake", "12.0.0", "13.2.1", "Gemfile"),
     ):
         handle = "only-" + manager
-        (ROOT / "secrets" / handle).write_text("synthetic-" + manager)
         routes.append(dict(manager=manager, datasource=datasource, package=package, workspace=".",
                            endpoint="https://registry.invalid/" + manager, handle=handle))
         dep = dict(manager=manager, datasource=datasource, name=package, current=current, file=path)
@@ -80,17 +79,25 @@ def exercise():
                          repository=repo, revision=revision, routes=routes))
     grant = ROOT / "grants" / "policy"
     grant.write_bytes(policy)
-    for attempt in ("mismatch", "approved", "replay"):
+    for attempt in ("mismatch", "scope", "approved", "replay"):
+        for route in routes:
+            header = dict(route, schema=1, repository=repo)
+            if attempt == "scope":
+                header["workspace"] = "unapproved"
+            (ROOT / "secrets" / route["handle"]).write_bytes(
+                encode(header) + b"\nsynthetic-" + route["manager"].encode("ascii")
+            )
         output = ROOT / ("output-" + attempt)
         launches = ROOT / ("launches-" + attempt)
         output.mkdir()
         launches.mkdir()
-        control = dict(schema=1, repository=repo, revision=revision, policy_sha256=sha256(policy).hexdigest(),
+        control = dict(schema=1, scoped_credentials=True, repository=repo, revision=revision, policy_sha256=sha256(policy).hexdigest(),
                        policy=str(grant), secrets="/tmp/secrets", state="/tmp/state",
                        launches=str(launches), output=str(output))
-        if attempt == "mismatch":
-            stale = grant.with_name("stale")
-            stale.write_bytes(encode(dict(json.loads(policy), issued_at=now-1, expires_at=now+59)))
+        if attempt in ("mismatch", "scope"):
+            offset = 1 if attempt == "mismatch" else 2
+            stale = grant.with_name(attempt)
+            stale.write_bytes(encode(dict(json.loads(policy), issued_at=now-offset, expires_at=now+60-offset)))
             control.update(policy=str(stale), policy_sha256=sha256(stale.read_bytes()).hexdigest())
         data = body + (b" " if attempt == "mismatch" else b"")
         proc = subprocess.run(["/renovo", "private-artifacts", "--stats"], env={}, capture_output=True,
@@ -114,7 +121,7 @@ def exercise():
         else:
             require(not any(output.iterdir()) and not any(launches.iterdir()))
             require(not any(ROOT.glob("lookup-*")) and not any(ROOT.glob("run-*")))
-    print(json.dumps(dict(simulated=True, workers=2, denied=2, accepted=1)))
+    print(json.dumps(dict(simulated=True, workers=2, denied=3, accepted=1)))
 
 
 if __name__ == "__main__":

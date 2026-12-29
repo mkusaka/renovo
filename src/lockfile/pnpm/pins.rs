@@ -144,7 +144,13 @@ fn records(text: &str, mut required: BTreeSet<String>, packages: bool) -> Option
     (required.is_empty() && (!packages || !direct || integrity)).then_some(())
 }
 
-fn project(manifest: &str, lock: &str, excluded: &BTreeSet<String>) -> Option<Preview> {
+// Validate all direct importer rows, including exact peer contexts. No
+// transitive graph or package-install permission is inferred from this walk.
+fn walk<'a>(
+    manifest: &'a str,
+    lock: &'a str,
+    mut visit: impl FnMut(&str, &'a str, &'a str, &'a str, bool),
+) -> Option<()> {
     let raw = parse(manifest).ok()?;
     let fields = raw.as_object()?;
     if [
@@ -190,8 +196,6 @@ fn project(manifest: &str, lock: &str, excluded: &BTreeSet<String>) -> Option<Pr
             .strip_prefix("    dependencies:\n")?
             .split_once("\n    devDependencies:\n")?
     };
-    let mut manifest_edits = Vec::new();
-    let mut spec_edits = Vec::new();
     let mut wanted = BTreeSet::new();
     let mut contexts = BTreeSet::new();
     for (section, declarations, edit) in
@@ -212,10 +216,7 @@ fn project(manifest: &str, lock: &str, excluded: &BTreeSet<String>) -> Option<Pr
                 if !VersionReq::parse(spec).ok()?.matches(&stable(base).ok()?) {
                     return None;
                 }
-                if edit && !excluded.contains(name) {
-                    manifest_edits.push((old, base));
-                    spec_edits.push((spec, base));
-                }
+                visit(name, old, spec, base, edit);
             } else if spec != base {
                 return None;
             }
@@ -227,7 +228,32 @@ fn project(manifest: &str, lock: &str, excluded: &BTreeSet<String>) -> Option<Pr
         }
     }
     records(packages, wanted, true)?;
-    records(snapshots, contexts, false)?;
+    records(snapshots, contexts, false)
+}
+
+pub(in crate::lockfile) fn direct_ranges(
+    manifest: &str,
+    lock: &str,
+) -> Option<std::collections::BTreeMap<String, (String, String)>> {
+    if manifest.len() > 1024 * 1024 || lock.len() > 8 * 1024 * 1024 {
+        return None;
+    }
+    let mut labels = std::collections::BTreeMap::new();
+    walk(manifest, lock, |name, old, _, base, _| {
+        labels.insert(name.to_owned(), (old.to_owned(), base.to_owned()));
+    })?;
+    Some(labels)
+}
+
+fn project(manifest: &str, lock: &str, excluded: &BTreeSet<String>) -> Option<Preview> {
+    let mut manifest_edits = Vec::new();
+    let mut spec_edits = Vec::new();
+    walk(manifest, lock, |name, old, spec, base, edit| {
+        if edit && !excluded.contains(name) {
+            manifest_edits.push((old, base));
+            spec_edits.push((spec, base));
+        }
+    })?;
     Some(Preview {
         schema: 1,
         pins: manifest_edits.len(),

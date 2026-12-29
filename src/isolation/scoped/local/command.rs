@@ -21,6 +21,8 @@ struct Control<'a> {
     policy: &'a Path,
     state: &'a Path,
     secrets: &'a Path,
+    #[serde(default)]
+    scoped_credentials: bool,
     launches: &'a Path,
     output: &'a Path,
 }
@@ -190,7 +192,11 @@ fn run(
     if !ledger.entries().map_err(|_| BAD)?.is_empty() {
         return Err(BAD);
     }
-    let mut store = PrivateFiles::open(control.secrets)?;
+    let mut store = if control.scoped_credentials {
+        PrivateFiles::open_scoped(control.secrets)?
+    } else {
+        PrivateFiles::open(control.secrets)?
+    };
     let info = fs::symlink_metadata(control.policy).map_err(|_| BAD)?;
     length(&info, owner)?;
     let policy = File::open(control.policy).map_err(|_| BAD)?;

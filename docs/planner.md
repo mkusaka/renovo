@@ -748,7 +748,14 @@ planner checks the full graph once per manifest and retains only direct
 range labels. Yarn keys must match the exact root name and range, even
 when multiple descriptors share a record. The public Yarn replay compares
 14 direct selectors from the pinned manager using synthetic timestamps
-on either side of a one-day cutoff. Missing, stale and
+on either side of a one-day cutoff.
+
+Root pnpm v9 importers can supply the base version of a direct pin after
+the importer matches the manifest, package integrity fields are present
+and each complete peer context has a matching snapshot. Deeper transitive
+metadata stays opaque. The two public pnpm comparisons cover 15 direct
+ranges in total, including mixed runtime and development declarations.
+Missing, stale and
 competing lockfiles fail this check. This only selects the timestamp for
 grouping and grants no lockfile edit authority. Other ranges and managers
 require additional resolution context and fail when targeted by this selector.

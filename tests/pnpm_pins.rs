@@ -327,3 +327,72 @@ fn committed_policy_rejects_ambiguous_or_stale_originals() -> Result<(), Box<dyn
         &result.preview.lock,
     )
 }
+
+#[test]
+fn pnpm_current_age_uses_a_verified_root_and_full_peer_context() -> Result<(), String> {
+    use renovo::planner::{TimeContext, plan_with_files};
+    use std::collections::BTreeMap;
+    let deps = renovo::providers::extract("package.json", MANIFEST)?;
+    let config = r#"{rangeStrategy:'bump',groupName:'recent',ignoreDeps:['pnpm','fixed'],packageRules:[{matchCurrentAge:'>= 1 day',groupName:'older'}]}"#;
+    let key = "npm:@org/dev";
+    let time = TimeContext {
+        now: 100000,
+        published: BTreeMap::from([
+            (key.into(), BTreeMap::from([("1.2.3".into(), 13600)])),
+            (
+                "npm:extra".into(),
+                BTreeMap::from([("0.1.3".into(), 13601)]),
+            ),
+        ]),
+    };
+    let releases = BTreeMap::from([
+        (key.into(), vec!["1.2.3".into(), "1.3.0".into()]),
+        ("npm:extra".into(), vec!["0.1.3".into(), "0.2.0".into()]),
+    ]);
+    let check = |lock: String, extra: Option<&str>| {
+        let mut files = BTreeMap::from([
+            ("package.json".into(), MANIFEST.to_owned()),
+            ("pnpm-lock.yaml".into(), lock),
+        ]);
+        if let Some(path) = extra {
+            files.insert(path.into(), String::new());
+        }
+        plan_with_files(
+            &[config],
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            Some(&time),
+            None,
+            Some(&files),
+        )
+    };
+    for lock in [graph(), format!("{TOOL}{}", graph())] {
+        let (groups, warnings) = check(lock, None)?;
+        assert!(warnings.is_empty());
+        assert_eq!(groups.len(), 2);
+        for group in groups {
+            assert_eq!(group.updates.len(), 1);
+            let dep = &group.updates[0].dep;
+            assert_eq!(
+                group.name,
+                if dep.name == "@org/dev" {
+                    "older"
+                } else {
+                    "recent"
+                }
+            );
+        }
+    }
+    for rival in ["pnpm-workspace.yaml", "yarn.lock", "package-lock.json"] {
+        assert!(check(graph(), Some(rival)).is_err());
+    }
+    for stale in [
+        graph().replacen("extra@0.1.3", "extra@0.1.4", 1),
+        graph().replace("specifier: ^1.0.0", "specifier: ~1.0.0"),
+        graph().replace("sha512-", "sha256-"),
+    ] {
+        assert!(check(stale, None).is_err());
+    }
+    Ok(())
+}

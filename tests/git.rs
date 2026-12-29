@@ -976,3 +976,60 @@ fn batch_snapshot_is_complete_and_preserves_exact_blob_boundaries() -> Result<()
     }
     Ok(())
 }
+
+#[test]
+fn staged_batch_enforces_file_count_modes_and_text() -> Result<()> {
+    for format in ["sha1", "sha256"] {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path();
+        git(path, &["init", "-q", &format!("--object-format={format}")])?;
+        for n in 0..257 {
+            fs::write(path.join(format!("file {n}")), "first")?;
+        }
+        git(path, &["add", "."])?;
+        git(path, &["commit", "-qm", "base"])?;
+        let base = git(path, &["rev-parse", "HEAD"])?;
+        let check = |ok: bool| -> Result<()> {
+            let tree = git(path, &["write-tree"])?;
+            let commit = git(path, &["commit-tree", &tree, "-p", &base, "-m", "fixture"])?;
+            git(
+                path,
+                &[
+                    "update-ref",
+                    &format!("refs/heads/renovo/{base}/{tree}"),
+                    &commit,
+                ],
+            )?;
+            let result = Command::new(env!("CARGO_BIN_EXE_renovo"))
+                .current_dir(path)
+                .args(["stage-check", &base, &tree, &commit])
+                .output()?;
+            assert_eq!(result.status.success(), ok);
+            if ok {
+                assert_eq!(
+                    serde_json::from_slice::<Value>(&result.stdout)?["files"],
+                    256
+                );
+            } else {
+                assert!(result.stdout.is_empty());
+            }
+            Ok(())
+        };
+        for n in 0..256 {
+            fs::write(path.join(format!("file {n}")), "updated\n")?;
+        }
+        git(path, &["add", "."])?;
+        check(true)?;
+        git(path, &["update-index", "--chmod=+x", "file 0"])?;
+        check(false)?;
+        git(path, &["update-index", "--chmod=-x", "file 0"])?;
+        fs::write(path.join("file 0"), b"bad\0data")?;
+        git(path, &["add", "."])?;
+        check(false)?;
+        fs::write(path.join("file 0"), "text")?;
+        fs::write(path.join("file 256"), "too many")?;
+        git(path, &["add", "."])?;
+        check(false)?;
+    }
+    Ok(())
+}
