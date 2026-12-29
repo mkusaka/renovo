@@ -5,12 +5,14 @@ binaries under the current user. It has no network requests but shares the
 host network namespace. Only use locally reviewed executables and sources.
 """
 import argparse
+from contextlib import ExitStack
 import hashlib
 import io
 import json
 import os
 from pathlib import Path
 import platform
+import stat
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -19,6 +21,9 @@ from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
+BASE_CASES = ("ecosystems", "groups", "identity", "monorepos", "presets",
+              "slug-manager", "slug", "sources", "templates")
+PUBLIC_CASES = tuple(f"public-{i:02}" for i in range(16))
 # Mounted only at the diagnostic path inside a disposable mount namespace.
 # Do not run the shell payload. Only its caller and report parser are tested.
 SIMULATOR = b'''#!/usr/bin/python3 -I
@@ -54,8 +59,32 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def exercise():
-    """Private child entry, using only synthetic state under the fixture root."""
+def public_inputs(directory, stack):
+    """Pin exactly the expected files before passing them to Bubblewrap."""
+    expected = {f"{case}.{role}.json" for case in PUBLIC_CASES for role in ("snapshot", "reference")}
+    base = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    stack.callback(os.close, base)
+    remaining = expected.copy()
+    with os.scandir(base) as entries:
+        for entry in entries:
+            if entry.name not in remaining or not entry.is_file(follow_symlinks=False):
+                raise ValueError("unexpected public shadow entry")
+            remaining.remove(entry.name)
+    if remaining:
+        raise ValueError("missing public shadow entry")
+    inputs = {}
+    for name in sorted(expected):
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=base)
+        stack.callback(os.close, fd)
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= 16 << 20:
+            raise ValueError("invalid public shadow file")
+        inputs[name] = fd
+    return inputs
+
+
+def exercise(public=False):
+    """Private child entry with synthetic activation state."""
     sys.path.insert(0, "/source/scripts")
     from activate import activate, approved_policy, current
     from package import assemble
@@ -114,19 +143,20 @@ def exercise():
         # runners. The one KiB bound deliberately rejects every native build.
         limits = (corpus, 524288, 10000)
         reviewed = rollout_shadow.inspect(*limits)
-        require(reviewed["cases"] == 9)
+        count = len(BASE_CASES) + (len(PUBLIC_CASES) if public else 0)
+        require(reviewed["cases"] == count)
         approved = (*limits, reviewed["sha256"])
         wrong = (*limits, "0" * 64)
         tight = (corpus, 1, 10000)
         over_budget = (*tight, rollout_shadow.inspect(*tight)["sha256"])
         scenarios = [
-            ("initial", a, 128, approved, 9),
+            ("initial", a, 128, approved, count),
             ("resource denial", b, 96, approved, 0),
             ("shadow pin denial", b, 128, wrong, 0),
             ("shadow RSS denial", b, 128, over_budget, 1),
-            ("upgrade", b, 128, approved, 9),
-            ("rollback", a, 128, approved, 9),
-            ("idempotence", a, 128, approved, 9),
+            ("upgrade", b, 128, approved, count),
+            ("rollback", a, 128, approved, count),
+            ("idempotence", a, 128, approved, count),
         ]
         for label, (archives, pin, expected), limit, shadow, audits in scenarios:
             records.write_bytes(b"")
@@ -135,10 +165,10 @@ def exercise():
                 result = activate(archives, revision, install, previous, pin,
                                   policy=policy(limit), shadow=shadow)
             except ValueError:
-                require(audits < 9 and current(install) == previous)
+                require(audits < count and current(install) == previous)
                 require(not list(install.glob("pending-*")))
             else:
-                require(audits == 9 and current(install) == expected)
+                require(audits == count and current(install) == expected)
                 require(result == {"previous": previous, "current": expected})
                 previous = expected
             require(audit.call_count == audits)
@@ -151,10 +181,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("first", type=Path)
     parser.add_argument("second", type=Path)
+    parser.add_argument("--public-shadow", type=Path, metavar="DIRECTORY",
+                        help="Add exactly 16 public-00 through public-15 snapshot/reference pairs")
     args = parser.parse_args()
     if os.getuid() == 0 or platform.system() != "Linux" or platform.machine() not in ("x86_64", "aarch64"):
         parser.error("run as an unprivileged Linux x86_64 or aarch64 user")
-    with TemporaryDirectory() as work:
+    with TemporaryDirectory() as work, ExitStack() as stack:
         simulator = Path(work) / "runtime"
         simulator.write_bytes(SIMULATOR)
         simulator.chmod(0o500)
@@ -176,15 +208,18 @@ def main():
                      "scripts/rollout_shadow.py", "scripts/shadow.py", "scripts/compare.py",
                      "scripts/benchmark.py", "scripts/upstream.py"):
             command.extend(["--ro-bind", ROOT / name, "/source/" + name])
-        for case in ("ecosystems", "groups", "identity", "monorepos", "presets",
-                     "slug-manager", "slug", "sources", "templates"):
+        for case in BASE_CASES:
             for role in ("snapshot", "reference"):
                 name = f"fixtures/oracle/{case}.{role}.json"
                 command.extend(["--ro-bind", ROOT / name, "/source/" + name])
+        inputs = {} if args.public_shadow is None else public_inputs(args.public_shadow, stack)
+        for name, fd in inputs.items():
+            command.extend(["--ro-bind-fd", str(fd), "/source/fixtures/oracle/" + name])
         command.extend(["--chdir", "/source", "/usr/bin/python3", "-I", "-B", "-c",
-                        "import runpy; runpy.run_path('scripts/rehearse_activation.py')['exercise']()"])
+                        "import runpy, sys; runpy.run_path('scripts/rehearse_activation.py')"
+                        "['exercise'](sys.argv[1] == 'public')", "public" if inputs else "base"])
         result = subprocess.run(command, stdin=subprocess.DEVNULL, env={}, timeout=300, check=True,
-                                capture_output=True)
+                                capture_output=True, pass_fds=tuple(inputs.values()))
         sys.stdout.buffer.write(result.stdout)
 
 

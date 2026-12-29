@@ -1,7 +1,7 @@
 //! Read-only default-policy probes matching the pinned Renovate oracle.
 //! These are not release eligibility checks. No repository clock, extracted
 //! package-manager age, vulnerability override or target candidate is assumed.
-use super::{INVALID, checked};
+use super::{INVALID, KINDS, PROBES, checked, probe};
 use crate::{Dependency, planner::Config};
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -50,14 +50,6 @@ pub(super) fn supports(rule: &Map<String, Value>) -> bool {
         .any(|key| rule.contains_key(*key))
 }
 
-const PROBES: [(&str, &str, Option<&str>); 4] = [
-    ("npm", "npm", Some("dependencies")),
-    ("npm", "npm", Some("devDependencies")),
-    ("github-actions", "github-tags", Some("action")),
-    ("custom.regex", "npm", None),
-];
-const KINDS: [&str; 5] = ["major", "minor", "patch", "digest", "pinDigest"];
-
 /// Return twenty policy observations for the fixed 'tool' 1.2.3 fixture.
 /// Only direct root and ordered rule overrides of the pinned age policy
 /// participate. Unsupported per-kind age layers fail instead of guessing
@@ -80,13 +72,7 @@ pub fn inspect(source: &str) -> Result<Report, String> {
     }
     let mut decisions = Vec::with_capacity(PROBES.len() * KINDS.len());
     for (manager, datasource, dep_type) in PROBES {
-        let dep = Dependency {
-            manager: manager.into(),
-            datasource: datasource.into(),
-            name: "tool".into(),
-            current: "1.2.3".into(),
-            file: String::new(),
-        };
+        let dep = probe(manager, datasource);
         for update_type in KINDS {
             let mut decision = Decision {
                 manager,

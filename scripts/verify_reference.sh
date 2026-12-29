@@ -90,6 +90,7 @@ python3 -B scripts/renovate_peer.py "$work" --binary "$binary"
 python3 -B scripts/npm_lock_oracle.py "$work" --binary "$binary"
 if [[ -n ${3:-} ]]; then
   python3 -B scripts/stage_public.py "$work/public"
+  python3 -B scripts/public_shadow_export.py "$work" "$work/public/npm" "$work/shadow" --binary "$binary"
   python3 -B scripts/public_replay.py --binary "$binary" --actions-helper "$3" \
     --corpus "$work/public/corpus" --npm-corpus "$work/public/npm" --renovate-root "$work"
 fi

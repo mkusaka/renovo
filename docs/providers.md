@@ -475,6 +475,17 @@ version comments. Each resulting Renovo plan was empty. The probe supplies the
 target release and selects the file explicitly. It does not test registry lookup,
 file discovery, preset resolution or project execution.
 
+The same comparison separately checks four intentional differences. Pinned
+Renovate extracts a registry URL as a normalized `registryUrls` array, keeps
+`extractVersion=custom` and `versioning=pep440` as instructions, and preserves
+a distinct lookup name for `packageName=different`. Renovo cannot represent
+those instructions in its offline dependency identity. It holds the entire
+input to avoid resolving a different package, origin or version. The probe
+tests each field alone, before a valid annotation and after one. All 12
+inputs must fail `extract`, `plan` and `patch` with a fixed diagnostic and
+empty stdout. The reported `different` count covers the seven shared cases
+only. `held_inputs` counts these separate refusal checks.
+
 ## Cross-manager grouping replay
 
 Run `python3 -B scripts/public_grouping.py SNAPSHOTS --binary target/release/renovo`

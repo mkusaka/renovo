@@ -51,7 +51,11 @@ fn operational_inspection_fails_closed_on_ambiguous_or_untrusted_inputs() {
         b"\xff",
         &vec![b' '; 1_048_577],
     ] {
-        for command in ["inspect-best-practices", "inspect-best-practices-ages"] {
+        for command in [
+            "inspect-best-practices",
+            "inspect-best-practices-ages",
+            "inspect-best-practices-groups",
+        ] {
             let output = invoke(command, raw);
             assert_eq!(output.status.code(), Some(1));
             assert!(output.stdout.is_empty());
@@ -61,4 +65,79 @@ fn operational_inspection_fails_closed_on_ambiguous_or_untrusted_inputs() {
             );
         }
     }
+}
+
+const PROBE_POLICY: &str = r#"{
+    extends:['config:best-practices','group:allNonMajor'],
+    minimumReleaseAge:'7 days',
+    automerge:true,
+    platformAutomerge:false,
+    packageRules:[
+        {matchManagers:['npm'], matchDepTypes:['devDependencies'],
+         matchUpdateTypes:['patch'], minimumReleaseAge:'1 day',
+         minimumReleaseAgeBuffer:'10 minutes', groupName:null,
+         automerge:false, platformAutomerge:true},
+        {matchManagers:['github-actions'], matchUpdateTypes:['digest','pinDigest'],
+         groupName:'synthetic-private', automerge:false}
+    ]
+}"#;
+
+fn check_projection(command: &str, ages: bool) {
+    let output = invoke(command, PROBE_POLICY.as_bytes());
+    assert!(output.status.success() && output.stderr.is_empty());
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let mut expected = Vec::new();
+    for (manager, datasource, dep_type) in [
+        ("npm", "npm", Some("dependencies")),
+        ("npm", "npm", Some("devDependencies")),
+        ("github-actions", "github-tags", Some("action")),
+        ("custom.regex", "npm", None),
+    ] {
+        for kind in ["major", "minor", "patch", "digest", "pinDigest"] {
+            let dev_patch = dep_type == Some("devDependencies") && kind == "patch";
+            let actions_digest =
+                manager == "github-actions" && matches!(kind, "digest" | "pinDigest");
+            let mut row = json!({
+                "manager":manager,"datasource":datasource,
+                "dep_type":dep_type,"update_type":kind,
+            });
+            if ages {
+                let (age, origin) = if dev_patch {
+                    (86400, "package_rule")
+                } else if datasource == "npm" {
+                    (259200, "npm_preset")
+                } else {
+                    (604800, "repository")
+                };
+                let buffer = if dev_patch { 600 } else { 1800 };
+                row["age_seconds"] = json!(age);
+                row["age_source"] = json!(origin);
+                row["buffer_seconds"] = json!(buffer);
+                row["buffer_source"] = json!(if dev_patch { "package_rule" } else { "default" });
+                row["effective_seconds"] = json!(age + buffer);
+            } else {
+                row["grouped"] =
+                    json!((matches!(kind, "minor" | "patch") && !dev_patch) || actions_digest);
+                row["automerge"] = json!(!dev_patch && !actions_digest);
+                row["platform_automerge"] = json!(dev_patch);
+            }
+            expected.push(row);
+        }
+    }
+    // Exact output also guards against disclosing group labels, raw
+    // selectors or authority-bearing fields outside these observations.
+    assert_eq!(
+        report,
+        json!({"schema":1,"full_config_supported":false,"decisions":expected})
+    );
+}
+
+#[test]
+fn ages_attribute_repository_preset_and_explicit_rule_overrides() {
+    check_projection("inspect-best-practices-ages", true);
+}
+
+#[test]
+fn groups_distinguish_digest_assignments_and_explicit_false_flags() {
+    check_projection("inspect-best-practices-groups", false);
 }

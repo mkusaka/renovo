@@ -1,0 +1,77 @@
+"""Reject drift in scalar types, inherited effects and age calculations."""
+import unittest
+
+from best_practices_oracle import ESLINT, PI, check_effects, equal, group_decisions
+
+
+class BestPractices(unittest.TestCase):
+    def setUp(self):
+        decisions = []
+        ages = []
+        for i in range(20):
+            actions = 10 <= i < 15
+            age = 604800 if actions else 259200
+            ages.append(dict(age_seconds=age, buffer_seconds=1800, effective_seconds=age + 1800,
+                             age_source="repository" if actions else "npm_preset",
+                             buffer_source="default"))
+            decisions.append([actions, True, True, i % 5 in (1, 2), False, True, age + 1800])
+        self.facts = dict(resolved_rules=793, resolved_managers=4, groups=1,
+                          decisions=decisions, ages=ages)
+
+    def test_shape_and_types(self):
+        check_effects(ESLINT, self.facts)
+        for actual in (0, 0.0, None, [], "false"):
+            with self.subTest(actual=actual), self.assertRaises(ValueError):
+                equal({"supported": actual}, {"supported": False})
+
+    def test_detects_changed_inherited_effects(self):
+        for column in range(6):
+            row = self.facts["decisions"][11]
+            row[column] = not row[column]
+            with self.subTest(column=column), self.assertRaises(ValueError):
+                check_effects(ESLINT, self.facts)
+            row[column] = not row[column]
+
+    def test_explicit_rules_with_unchanged_age(self):
+        self.facts.update(resolved_rules=796, resolved_managers=5, groups=4)
+        for i, (age, decision) in enumerate(zip(self.facts["ages"], self.facts["decisions"], strict=True)):
+            decision[4:6] = [True, False]
+            if 11 <= i < 15 or (not decision[0] and i % 5 < 3):
+                age.update(age_seconds=604800, effective_seconds=606600, age_source="package_rule")
+                decision[-1] = 606600
+            if 11 <= i < 15:
+                decision[3] = True
+        check_effects(PI, self.facts)
+        self.facts["ages"][11]["age_source"] = "repository"
+        with self.assertRaises(ValueError):
+            check_effects(PI, self.facts)
+
+    def test_detects_duration_and_provenance_changes(self):
+        age = self.facts["ages"][0]
+        for key, value in (("age_seconds", 259201), ("effective_seconds", 261001),
+                           ("buffer_source", "repository"), ("age_source", "repository")):
+            original = age[key]
+            age[key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                check_effects(ESLINT, self.facts)
+            age[key] = original
+
+    def test_rejects_equal_total_with_wrong_buffer(self):
+        self.facts["ages"][0].update(age_seconds=261000, buffer_seconds=0)
+        with self.assertRaises(ValueError):
+            check_effects(ESLINT, self.facts)
+
+    def test_group_projection_includes_all_dimensions_without_names(self):
+        identity = dict(manager="custom.regex", datasource="npm", dep_type=None, update_type="minor")
+        facts = dict(ages=[dict(identity, age_seconds=604800)],
+                     decisions=[[False, True, True, True, True, False, 606600]])
+        expected = dict(identity, grouped=True, automerge=True, platform_automerge=False)
+        equal(group_decisions(facts), [expected])
+        facts["decisions"].clear()
+        with self.assertRaises(ValueError):
+            group_decisions(facts)
+
+    def test_rejects_missing_decision(self):
+        self.facts["ages"].pop()
+        with self.assertRaises(ValueError):
+            check_effects(ESLINT, self.facts)

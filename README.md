@@ -57,6 +57,7 @@ Commands such as `plan` and `lookup` read one input from stdin. Commands such as
 - `sandbox-check IMAGE_ID` probes two disposable offline containers with the operator-approved BusyBox image.
 - `inspect-best-practices` reads one JSON5 policy on stdin. It reports operational overrides and [publication holds](docs/compatibility.md#best-practices-inspection) without changing settings.
 - `inspect-best-practices-ages` reports how 20 fixed read-only queries inherit or override release age and buffer values.
+- `inspect-best-practices-groups` reports group membership and merge flags for these same probes without executing them.
 - `inspect-npm-lock` checks whether an approved, in-range release catalog offers a lock-only npm update for a verified direct declaration. It cannot write a lock.
 - `inspect-config` reads a JSON5 document and prints counts of unknown options, unresolved presets and validation failures. It does not print the supplied values or authorize updates.
 - `releases DATASOURCE` parses a single registry response. Merge all pages before planning.

@@ -81,7 +81,7 @@ def capture(root, pairs):
     return json.loads(proc.stdout, object_pairs_hook=unique)
 
 
-def compare(binary, files, result, mode, locked_only):
+def inputs(files, result, mode, locked_only):
     original = files[MANIFEST]
     package = load(original.encode())
     records = load(files[LOCK].encode())["packages"]
@@ -95,6 +95,13 @@ def compare(binary, files, result, mode, locked_only):
     rule = dict(matchManagers=["npm"], groupName="combined")
     data = dict(files=files, releases=releases,
                 config=json.dumps(dict(rangeStrategy=mode, packageRules=[rule])))
+
+    return data, rows
+
+
+def compare(binary, files, result, mode, locked_only):
+    data, rows = inputs(files, result, mode, locked_only)
+    original = files[MANIFEST]
 
     def run(*args):
         proc = subprocess.run([binary, *args], input=json.dumps(data).encode(), timeout=30,

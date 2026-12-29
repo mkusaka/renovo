@@ -577,3 +577,19 @@ real difference for repeated references on separate lines. The editor
 now accepts the unambiguous direct-capture case. Six synthetic edits using
 the public rule matched Renovate byte for byte. The original workflow
 has no matching annotation and serves as a negative control.
+
+### Shadow inputs from public npm histories
+
+The two original best-practices configurations matched 40 upstream
+age observations and 40 group and merge flag observations. Eight of
+twenty probes for eslint-plugin-with-tsc-error and ten of twenty for
+pi-speed-mode had groups. The merge settings differed for all twenty
+probes between projects. No flag is used as publication approval.
+The regex controls reject all 12 inputs carrying unsupported metadata
+at extraction, planning and patch time, including mixed inputs.
+
+The new export obtains declarations from the pinned Renovate npm manager
+without running Renovo to compute expected answers. Four public histories
+produce 16 pairs. All passed the activation comparison with independent
+65,536 KiB and 2,000 ms budgets. These projections exercise the
+activation code. They leave the live deployment and signing gates open.

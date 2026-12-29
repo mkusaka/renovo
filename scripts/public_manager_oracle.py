@@ -8,7 +8,7 @@ import tempfile
 
 from compare import REVISION, load, require, unique
 from groups_oracle import verify
-from public_custom import CONFIG, WORKFLOW, pinned
+from public_custom import CONFIG, DENY, WORKFLOW, pinned
 
 PROBE = """
 import {readFileSync, writeFileSync} from 'node:fs';
@@ -16,7 +16,7 @@ import JSON5 from 'json5';
 import {GlobalConfig} from './lib/config/global.ts';
 import {extractPackageFile} from './lib/modules/manager/custom/regex/index.ts';
 import {doAutoReplace} from './lib/workers/repository/update/branch/auto-replace.ts';
-const {raw, file, sources} = JSON.parse(readFileSync(0, 'utf8'));
+const {raw, file, sources, held} = JSON.parse(readFileSync(0, 'utf8'));
 const [manager] = JSON5.parse(raw).customManagers;
 GlobalConfig.set({localDir:process.env.HOME});
 const cases = [];
@@ -33,12 +33,22 @@ for (const [index, source] of sources.entries()) {
   }
   cases.push({deps:deps.map(d => [d.depName,d.datasource,d.currentValue]),edited});
 }
-console.log(JSON.stringify({manager,cases}));
+const controls = [];
+for (const source of held) {
+  const deps = (await extractPackageFile(source, file, manager))?.deps ?? [];
+  controls.push(deps.map(({depName,datasource,currentValue,packageName,
+                           versioning,extractVersion,registryUrls}) =>
+    ({depName,datasource,currentValue,packageName,versioning,extractVersion,registryUrls})));
+}
+console.log(JSON.stringify({manager,cases,controls}));
 """
 
 
+ANNOTATION = '  # renovate: datasource=npm depName=tool\n  TOOL_VERSION: "1.2.3"\n'
+
+
 def cases():
-    plain = '  # renovate: datasource=npm depName=tool\n  TOOL_VERSION: "1.2.3"\n'
+    plain = ANNOTATION
     yield "env:\n" + plain
     yield "env:\n" + plain.replace("tool", "tool packageName=tool").replace('"', "'")
     yield "env:\r\n" + plain.replace("tool", "tool lookupName=tool versioning=semver").replace(
@@ -49,12 +59,32 @@ def cases():
     yield "env:\n" + plain + plain.replace("TOOL_VERSION", "SECOND_VERSION").replace('"', "'")
 
 
+def held_cases():
+    fields = {
+        " registryUrl=https://example.invalid": {"registryUrls": ["https://example.invalid/"]},
+        " extractVersion=custom": {"extractVersion": "custom"},
+        " versioning=pep440": {"versioning": "pep440"},
+        " packageName=different": {"packageName": "different"},
+    }
+    require(set(DENY) == set(fields))
+    base = dict(depName="tool", datasource="npm", currentValue="1.2.3")
+    for option in DENY:
+        source = ANNOTATION.replace("TOOL_VERSION", "SECOND_VERSION")
+        source = source.replace("depName=tool", "depName=tool" + option)
+        metadata = base | fields[option]
+        yield "env:\n" + source, [metadata]
+        yield "env:\n" + ANNOTATION + source, [base, metadata]
+        yield "env:\n" + source + ANNOTATION, [metadata, base]
+
+
 def compare(root, corpus, binary):
     verify(root)
     inventory = Path(__file__).resolve().parents[1] / "fixtures/public-corpus.json"
     files = pinned(corpus, load(inventory.read_bytes()))
     sources = [files[WORKFLOW], *cases()]
-    payload = dict(raw=files[CONFIG], file=WORKFLOW, sources=sources)
+    held = list(held_cases())
+    payload = dict(raw=files[CONFIG], file=WORKFLOW, sources=sources,
+                   held=[text for text, _ in held])
     with tempfile.TemporaryDirectory() as scratch:
         (Path(scratch) / WORKFLOW).parent.mkdir(parents=True)
         proc = subprocess.run(
@@ -102,8 +132,16 @@ def compare(root, corpus, binary):
             followup = run("plan", data=updated)
             require(followup["dependencies"] == rows and not followup["groups"]
                     and not followup["warnings"])
+        for (source, expected), fields in zip(held, reference["controls"], strict=True):
+            require(fields == expected)
+            for args in (("extract",), ("plan",), ("patch", "npm:tool")):
+                proc = subprocess.run([binary, *args], input=snapshot(source).encode(), cwd=scratch,
+                                      env={}, timeout=30, capture_output=True)
+                require(proc.returncode == 1 and not proc.stdout
+                        and proc.stderr == b"renovo: custom extraction failed\n")
     return dict(revision=REVISION, cases=len(sources), dependencies=count,
-                patches=len(sources) - 1, different=0)
+                patches=len(sources) - 1, different=0, held_controls=len(DENY),
+                held_inputs=len(held))
 
 
 if __name__ == "__main__":

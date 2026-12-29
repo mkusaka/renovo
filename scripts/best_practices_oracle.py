@@ -34,9 +34,13 @@ const effects = new Map([
   ['dependencyDashboard','dashboard'], ['postUpdateOptions','post_update'],
 ]);
 const output = {};
+const defaults = getConfig();
 for (const {project,raw,workflow} of JSON.parse(readFileSync(0,'utf8'))) {
   const original = json5.parse(raw);
-  if (original.extends[0] !== 'config:best-practices') throw Error();
+  const allowed = new Set(['group:allNonMajor','group:definitelyTyped']);
+  if (original.extends[0] !== 'config:best-practices' ||
+      original.extends.slice(1).some(name=>!allowed.has(name)) ||
+      original.packageRules?.some(rule=>'extends' in rule)) throw Error();
   const root = Object.keys(original).filter(k=>effects.has(k));
   const rules = (original.packageRules ?? []).flatMap(r=>Object.keys(r).filter(k=>effects.has(k)));
   const holds = new Set(['best_practices', ...[...root,...rules].map(k=>effects.get(k))]);
@@ -46,7 +50,7 @@ for (const {project,raw,workflow} of JSON.parse(readFileSync(0,'utf8'))) {
     full_config_supported:false, holds:[...holds].sort(),
   };
   const {config} = await resolveConfigPresets(original);
-  const full = mergeChildConfig(getConfig(),config);
+  const full = mergeChildConfig(defaults,config);
   if (inspection.custom_managers) {
     const manager = config.customManagers.at(-1);
     const file = '.github/workflows/ci.yml';
@@ -75,7 +79,7 @@ for (const {project,raw,workflow} of JSON.parse(readFileSync(0,'utf8'))) {
         p.minimumReleaseAge === original.minimumReleaseAge ? 'repository' : 'npm_preset';
       const effective_seconds = calculateMinimumReleaseAgeMs(p)/1000;
       const age_seconds = calculateMinimumReleaseAgeMs({...p,minimumReleaseAgeBuffer:null})/1000;
-      if (p.minimumReleaseAgeBuffer !== getConfig().minimumReleaseAgeBuffer) throw Error();
+      if (p.minimumReleaseAgeBuffer !== defaults.minimumReleaseAgeBuffer) throw Error();
       ages.push({manager,datasource,dep_type:depType ?? null,update_type:updateType,
         age_source,buffer_source:'default',age_seconds,effective_seconds,
         buffer_seconds:effective_seconds-age_seconds});
@@ -98,11 +102,13 @@ def equal(actual, expected):
 
 
 def check_effects(project, facts):
+    require(project in (ESLINT, PI))
     pi = project == PI
     equal(facts["resolved_rules"], 796 if pi else 793)
     equal(facts["resolved_managers"], 5 if pi else 4)
     equal(facts["groups"], 4 if pi else 1)
     expected = []
+    sources = []
     for manager in ("runtime", "development", "actions", "custom"):
         actions = manager == "actions"
         for kind in ("major", "minor", "patch", "digest", "pinDigest"):
@@ -110,7 +116,26 @@ def check_effects(project, facts):
             grouped = kind in ("minor", "patch") or (pi and actions and digest)
             age = 606600 if actions or (pi and not digest) else 261000
             expected.append([actions, True, True, grouped, pi, not pi, age])
+            if actions:
+                sources.append("package_rule" if pi and grouped else "repository")
+            else:
+                sources.append("package_rule" if pi and not digest else "npm_preset")
     equal(facts["decisions"], expected)
+    for row, decision, source in zip(facts["ages"], expected, sources, strict=True):
+        equal(row["age_source"], source)
+        equal(row["buffer_source"], "default")
+        equal(row["effective_seconds"], decision[-1])
+        equal(row["age_seconds"], decision[-1] - 1800)
+        equal(row["buffer_seconds"], 1800)
+
+
+def group_decisions(facts):
+    keys = ("manager", "datasource", "dep_type", "update_type")
+    return [
+        dict({key: age[key] for key in keys}, grouped=row[3], automerge=row[4],
+             platform_automerge=row[5])
+        for age, row in zip(facts["ages"], facts["decisions"], strict=True)
+    ]
 
 
 def run(root, binary, public):
@@ -133,6 +158,7 @@ def run(root, binary, public):
         project = case["project"]
         facts = reference[project]
         check_effects(project, facts)
+
         def inspect(command):
             proc = subprocess.run([binary, command], input=case["raw"].encode(),
                                   capture_output=True, check=True, timeout=15, env={})
@@ -142,7 +168,12 @@ def run(root, binary, public):
         equal(inspect("inspect-best-practices"), facts["inspection"])
         equal(inspect("inspect-best-practices-ages"),
               dict(schema=1, full_config_supported=False, decisions=facts["ages"]))
+        groups = group_decisions(facts)
+        equal(inspect("inspect-best-practices-groups"),
+              dict(schema=1, full_config_supported=False, decisions=groups))
         result[project] = dict(inspection=facts["inspection"], age_probes=len(facts["ages"]),
+                               group_probes=len(groups), grouped=sum(g["grouped"] for g in groups),
+                               automerge_intents=sum(g["automerge"] for g in groups),
                                effective_seconds=sorted({row[-1] for row in facts["decisions"]}))
         result[project]["upstream_only"] = {
             "resolved_rules": facts["resolved_rules"], "resolved_managers": facts["resolved_managers"],

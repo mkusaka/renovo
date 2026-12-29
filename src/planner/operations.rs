@@ -2,12 +2,31 @@
 //! The leading bundle remains unresolved. Counts are local declarations,
 //! never effective settings, permissions, or a request to publish anything.
 pub mod age;
+pub mod groups;
 use super::{Config, config, document};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 const INVALID: &str = "invalid or unsupported best-practices assessment";
+
+const PROBES: [(&str, &str, Option<&str>); 4] = [
+    ("npm", "npm", Some("dependencies")),
+    ("npm", "npm", Some("devDependencies")),
+    ("github-actions", "github-tags", Some("action")),
+    ("custom.regex", "npm", None),
+];
+const KINDS: [&str; 5] = ["major", "minor", "patch", "digest", "pinDigest"];
+
+fn probe(manager: &str, datasource: &str) -> crate::Dependency {
+    crate::Dependency {
+        manager: manager.into(),
+        datasource: datasource.into(),
+        name: "tool".into(),
+        current: "1.2.3".into(),
+        file: String::new(),
+    }
+}
 
 #[derive(Debug, Serialize)]
 pub struct Report {
@@ -114,6 +133,15 @@ struct Review {
 }
 
 fn checked(source: &str) -> Option<Review> {
+    checked_with(source, |_| Some(())).map(|(review, ())| review)
+}
+
+// Capture probe-specific observations before classifying operational fields.
+// Nothing is returned unless both operational and residual validation succeed.
+fn checked_with<T>(
+    source: &str,
+    capture: fn(&Map<String, Value>) -> Option<T>,
+) -> Option<(Review, T)> {
     if source.len() > 1024 * 1024 {
         return None;
     }
@@ -125,6 +153,7 @@ fn checked(source: &str) -> Option<Review> {
         return None;
     }
     presets.remove(0);
+    let observations = capture(&root)?;
     let mut holds = BTreeSet::from(["best_practices"]);
     let root_overrides = operations(&mut root, true, &mut holds)?;
     let mut rule_overrides = 0;
@@ -163,11 +192,14 @@ fn checked(source: &str) -> Option<Review> {
         full_config_supported: false,
         holds,
     };
-    Some(Review {
-        report,
-        settings,
-        age_probes_supported,
-    })
+    Some((
+        Review {
+            report,
+            settings,
+            age_probes_supported,
+        },
+        observations,
+    ))
 }
 
 #[cfg(test)]

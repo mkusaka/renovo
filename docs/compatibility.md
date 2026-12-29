@@ -122,3 +122,11 @@ The synthetic name is `tool` at `1.2.3`. The probes never fetch packages
 or predict eligibility for an actual release. The top-level age alone
 cannot establish the effective wait. The pinned npm preset can override
 it, then a matching local rule can change it again.
+
+`renovo inspect-best-practices-groups` uses the same fixed probes to
+report whether a group name applies and the values of `automerge` and
+`platformAutomerge`. The command never returns group names. It accepts
+the leading best-practices preset with optional `group:allNonMajor`
+and `group:definitelyTyped` companions. It rejects unsupported selectors
+that require absent metadata. A positive flag is an observation only.
+The output grants no authority to publish, approve or merge.

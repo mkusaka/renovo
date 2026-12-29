@@ -1,0 +1,231 @@
+//! Observe groupName presence and merge flags on the fixed policy probes.
+//! No branch membership, approval, check status or executable intent is emitted.
+use super::{INVALID, KINDS, PROBES, checked_with, probe};
+use serde::Serialize;
+use serde_json::{Map, Value};
+
+#[derive(Debug, Serialize)]
+pub struct Decision {
+    pub manager: &'static str,
+    pub datasource: &'static str,
+    pub dep_type: Option<&'static str>,
+    pub update_type: &'static str,
+    pub grouped: bool,
+    pub automerge: bool,
+    pub platform_automerge: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Report {
+    pub schema: u8,
+    pub full_config_supported: bool,
+    pub decisions: Vec<Decision>,
+}
+
+// Preserve omission separately from false. The enclosing review checks
+// field types and refuses invalid booleans before returning observations.
+#[derive(Clone, Copy)]
+struct Flags {
+    auto: Option<bool>,
+    platform: Option<bool>,
+}
+
+impl Flags {
+    fn read(scope: &Map<String, Value>) -> Self {
+        Self {
+            auto: scope.get("automerge").and_then(Value::as_bool),
+            platform: scope.get("platformAutomerge").and_then(Value::as_bool),
+        }
+    }
+}
+
+struct Local {
+    root: Flags,
+    rules: Vec<Flags>,
+}
+
+fn capture(root: &Map<String, Value>) -> Option<Local> {
+    // The pinned best-practices baseline has no group for synthetic 'tool'.
+    // Allow only the two observed companion presets. Neither sets merge
+    // flags. Their groupName selectors go through the native planner.
+    if !root.get("extends")?.as_array()?.iter().all(|v| {
+        matches!(
+            v.as_str(),
+            Some("group:allNonMajor" | "group:definitelyTyped")
+        )
+    }) || KINDS.iter().any(|key| root.contains_key(*key))
+        || root.contains_key("ignoreDeps")
+    {
+        return None;
+    }
+    let mut rules = Vec::new();
+    if let Some(items) = root.get("packageRules") {
+        let items = items.as_array()?;
+        if items.len() > 4096 {
+            return None;
+        }
+        for item in items {
+            let rule = item.as_object()?;
+            // No file, source, currentVersion or category metadata is present
+            // in the pinned probes. Nested rule presets are outside this lane.
+            if [
+                "extends",
+                "matchSourceUrls",
+                "matchCategories",
+                "matchCurrentVersion",
+                "matchFileNames",
+                "ignoreDeps",
+            ]
+            .iter()
+            .any(|key| rule.contains_key(*key))
+            {
+                return None;
+            }
+            rules.push(Flags::read(rule));
+        }
+    }
+    Some(Local {
+        root: Flags::read(root),
+        rules,
+    })
+}
+
+/// Inspect the fixed matrix using the pinned defaults for local merge
+/// overrides. A true flag never grants a permission to merge or publish.
+pub fn inspect(source: &str) -> Result<Report, String> {
+    let (review, local) = checked_with(source, capture).ok_or(INVALID)?;
+    let config = &review.settings;
+    // Native normalization prepends root preset rules without reordering
+    // the local packageRules. Rule-level extends are forbidden by capture.
+    let first = config
+        .package_rules
+        .len()
+        .checked_sub(local.rules.len())
+        .ok_or(INVALID)?;
+    let rules = &config.package_rules[first..];
+    let mut decisions = Vec::with_capacity(PROBES.len() * KINDS.len());
+    for (manager, datasource, dep_type) in PROBES {
+        let dep = probe(manager, datasource);
+        for update_type in KINDS {
+            let policy = config.policy(&dep, update_type, None, None, dep_type);
+            if !policy.enabled {
+                return Err(INVALID.into());
+            }
+            let mut automerge = local.root.auto.unwrap_or(false);
+            let mut platform_automerge = local.root.platform.unwrap_or(true);
+            for (rule, flags) in rules.iter().zip(&local.rules) {
+                if rule.accepts_type(dep_type)
+                    && rule.targets(&dep, None)
+                    && rule
+                        .match_update_types
+                        .as_ref()
+                        .is_none_or(|set| set.matches(update_type))
+                {
+                    automerge = flags.auto.unwrap_or(automerge);
+                    platform_automerge = flags.platform.unwrap_or(platform_automerge);
+                }
+            }
+            decisions.push(Decision {
+                manager,
+                datasource,
+                dep_type,
+                update_type,
+                grouped: policy.group.is_some(),
+                automerge,
+                platform_automerge,
+            });
+        }
+    }
+    Ok(Report {
+        schema: 1,
+        full_config_supported: false,
+        decisions,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::inspect;
+
+    #[test]
+    fn two_pinned_profiles_have_distinct_group_and_merge_flags() -> Result<(), String> {
+        let base = inspect("{extends:['config:best-practices']}")?;
+        assert!(
+            base.decisions
+                .iter()
+                .all(|d| !d.grouped && !d.automerge && d.platform_automerge)
+        );
+        let npm = inspect(
+            "{extends:['config:best-practices','group:allNonMajor','group:definitelyTyped']}",
+        )?;
+        let tools = inspect(
+            r#"{
+            extends:['config:best-practices'],automerge:true,platformAutomerge:false,
+            packageRules:[
+                {matchManagers:['npm','custom.regex'],matchUpdateTypes:['minor','patch'],groupName:'private-marker'},
+                {matchManagers:['github-actions'],matchUpdateTypes:['minor','patch','digest','pinDigest'],groupName:'Actions'}
+            ]
+        }"#,
+        )?;
+        assert_eq!(tools.decisions.len(), 20);
+        assert_eq!(npm.decisions.len(), 20);
+        assert!(!tools.full_config_supported);
+        assert!(
+            !serde_json::to_string(&tools)
+                .map_err(|e| e.to_string())?
+                .contains("private-marker")
+        );
+        for (left, right) in npm.decisions.iter().zip(tools.decisions) {
+            let ordinary = matches!(left.update_type, "minor" | "patch");
+            assert_eq!(left.grouped, ordinary);
+            assert_eq!(
+                right.grouped,
+                ordinary
+                    || (right.manager == "github-actions"
+                        && matches!(right.update_type, "digest" | "pinDigest"))
+            );
+            assert!(!left.automerge && left.platform_automerge);
+            assert!(right.automerge && !right.platform_automerge);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn ordered_flags_resolve_independently_with_prepended_preset_rules() -> Result<(), String> {
+        let report = inspect(
+            r#"{
+            extends:['config:best-practices','group:allNonMajor'],automerge:true,
+            packageRules:[
+                {matchManagers:['npm'],platformAutomerge:false,automerge:false},
+                {matchDepTypes:['devDependencies'],matchUpdateTypes:['patch'],automerge:true,groupName:null}
+            ]
+        }"#,
+        )?;
+        for row in report.decisions {
+            let dev_patch = row.dep_type == Some("devDependencies") && row.update_type == "patch";
+            assert_eq!(row.automerge, row.manager != "npm" || dev_patch);
+            assert_eq!(row.platform_automerge, row.manager != "npm");
+            assert_eq!(
+                row.grouped,
+                matches!(row.update_type, "minor" | "patch") && !dev_patch
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn missing_metadata_and_unmodeled_layers_do_not_default_to_permission() {
+        for extra in [
+            "automerge:1",
+            "minor:{groupName:'unobserved'}",
+            "packageRules:[{matchManagers:['npm'],enabled:false}]",
+            "packageRules:[{matchFileNames:['**'],automerge:true}]",
+            "packageRules:[{matchSourceUrls:['*'],groupName:'unknown'}]",
+            "packageRules:[{extends:['packages:react'],automerge:true}]",
+        ] {
+            let raw = format!("{{extends:['config:best-practices'],{extra}}}");
+            assert!(inspect(&raw).is_err());
+        }
+        assert!(inspect("{extends:['config:best-practices','group:all']}").is_err());
+    }
+}

@@ -343,3 +343,10 @@ The nine checked-in oracle pairs exercise this path with synthetic plans.
 They cannot supply production evidence. The operator still needs actual
 representative captures and separate measurements for registry access,
 worker isolation and publication.
+
+For public npm coverage, follow the [export and replay procedure](public-replay.md#rehearse-a-switch-using-the-public-npm-history).
+The optional `--public-shadow` argument adds exactly 16 pairs to the nine
+synthetic pairs in the rehearsal. A missing or extra file stops setup.
+The export validates the reviewed public commitment. The rehearsal
+computes its own combined test commitment with debug limits for 25 pairs.
+It never signs an artifact or changes the deployed executable.

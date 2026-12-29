@@ -258,3 +258,31 @@ By default the observation uses fixed release lists. Adding `--live`
 requests two public metadata pages using separate grants and no credentials.
 The observation requires both updates, checks job and dependency identities
 and emits counts. It never installs dependencies or creates branches.
+
+## Rehearse a switch using the public npm history
+
+The reference workflow also checks 16 shadow pairs. Four public manifests
+and their npm locks each supply two catalogs (installed alone or with the
+declaration floor) and two explicit strategies (`auto` and `bump`).
+The pinned Renovate npm implementation supplies expected declaration
+changes. One explicit group named `combined` collects them. This comparison
+does not exercise upstream branch naming or authorize lockfile writes.
+The graph trials separately reject stale root identities.
+
+Use an absent destination under a private directory, with one writer.
+The exporter constructs the pairs without consulting the candidate.
+A checked-in digest binds the ordered pairs, the 65,536 KiB RSS ceiling
+and the 2,000 ms median limit. Changing any input requires independent
+review of the differences before replacing the commitment. The optional
+binary check then replays the same pairs through the activation validator.
+
+```sh
+python3 -B scripts/public_shadow_export.py "$RENOVATE_ROOT" "$NPM_SNAPSHOTS" \
+  "$PUBLIC_SHADOW" --binary "$SECOND_BUILD"
+python3 -I -B scripts/rehearse_activation.py "$FIRST_BUILD" "$SECOND_BUILD" \
+  --public-shadow "$PUBLIC_SHADOW"
+```
+
+The [activation rehearsal](release.md#bind-activation-to-reviewed-shadow-plans)
+runs in a disposable namespace. Its trust and runtime adapters are simulated.
+Do not use the rehearsal or a public test digest to approve production inputs.
