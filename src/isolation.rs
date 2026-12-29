@@ -598,11 +598,14 @@ class Registry(http.server.BaseHTTPRequestHandler):
         if self.path == '/redirect':
             self.send_response(302)
             self.send_header('Location', '/metadata')
+            self.send_header('Content-Length', '0')
             self.end_headers()
             return
+        body = b'{"versions":{"1.2.3":{}}}'
         self.send_response(200)
+        self.send_header('Content-Length', str(len(body)))
         self.end_headers()
-        self.wfile.write(b'{"versions":{"1.2.3":{}}}')
+        self.wfile.write(body)
     def log_message(self, *args):
         pass
 with http.server.HTTPServer(('127.0.0.1', 0), Registry) as httpd:

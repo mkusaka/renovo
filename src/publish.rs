@@ -25,6 +25,14 @@ impl VerifiedPatch {
 /// Derive the entire expected diff using the trusted provider code. Do not use
 /// worker output as the input to any subsequent manifest edits.
 pub fn reconstruct(group: &Group, files: &Files) -> Result<Files, String> {
+    reconstruct_with(group, files, &crate::custom::CustomManagers::default())
+}
+
+pub fn reconstruct_with(
+    group: &Group,
+    files: &Files,
+    custom: &crate::custom::CustomManagers,
+) -> Result<Files, String> {
     if group.updates.is_empty() {
         return Err("empty update group".into());
     }
@@ -49,7 +57,11 @@ pub fn reconstruct(group: &Group, files: &Files) -> Result<Files, String> {
         }
         let original = files.get(file).ok_or("missing manifest")?;
         let current = staged.get(file).unwrap_or(original);
-        let changed = providers::edit(current, update)?;
+        let changed = if dep.manager == crate::custom::MANAGER {
+            custom.edit(current, update)?
+        } else {
+            providers::edit(current, update)?
+        };
         if changed == *current {
             return Err("empty manifest edit".into());
         }
@@ -67,6 +79,24 @@ pub fn validate(
     expected_revision: &str,
     observed_revision: &str,
 ) -> Result<VerifiedPatch, String> {
+    validate_with(
+        group,
+        files,
+        proposed,
+        expected_revision,
+        observed_revision,
+        &crate::custom::CustomManagers::default(),
+    )
+}
+
+pub fn validate_with(
+    group: &Group,
+    files: &Files,
+    proposed: &Files,
+    expected_revision: &str,
+    observed_revision: &str,
+    custom: &crate::custom::CustomManagers,
+) -> Result<VerifiedPatch, String> {
     if !matches!(expected_revision.len(), 40 | 64)
         || !expected_revision.bytes().all(|b| b.is_ascii_hexdigit())
         || expected_revision.bytes().all(|b| b == b'0')
@@ -74,7 +104,7 @@ pub fn validate(
     {
         return Err("invalid or stale revision".into());
     }
-    let expected = reconstruct(group, files)?;
+    let expected = reconstruct_with(group, files, custom)?;
     if expected != *proposed {
         return Err("patch does not match the complete group".into());
     }

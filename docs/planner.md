@@ -17,7 +17,8 @@ release lookup, so ignored inputs do not create spurious missing-release warning
 - Built-ins: `group:all`, `group:allNonMajor`, `group:githubArtifactActions`,
   `:disableRenovate`, `:enableRenovate`, `:disableMajorUpdates`,
   `:separateMajorReleases`, `:combinePatchMinorReleases`,
-  `:separatePatchReleases`, and `:ignoreUnstable`.
+  `:separatePatchReleases`, `:separateMultipleMajorReleases`,
+  `:separateMultipleMinorReleases`, and `:ignoreUnstable`.
 - Filters: `enabledManagers`, `ignoreDeps`, `includePaths`, `ignorePaths`.
 - Rule arrays: `matchManagers`, `matchDatasources`, `matchFileNames`,
   `matchPackageNames`, `matchDepNames`, `matchUpdateTypes`.
@@ -31,15 +32,51 @@ release lookup, so ignored inputs do not create spurious missing-release warning
   Version filters accept Rust semver requirements or regular expressions.
 - Root and rule controls include `enabled`, `groupName`, `minimumGroupSize`,
   `separateMajorMinor`, `separateMinorPatch`, `allowedVersions`, and
-  `ignoreUnstable`. Root `major`, `minor`, and `patch` accept `enabled`
-  and `groupName`. A rule can override defaults for the matching update type.
+  `ignoreUnstable`, `separateMultipleMajor` and `separateMultipleMinor`.
+  When splitting release lines the planner picks the highest eligible candidate
+  in each line. Missing lookups block every affected line. Root `major`, `minor`, and `patch` accept `enabled`
+  and `groupName` and merge field by field. A rule can override defaults for the matching update type.
 - Go major updates to v2 or later require an import path migration and are skipped.
 
 ## Limits
 
 Resolution caps input at 1 MiB including repeated preset sources, 16 levels,
-128 expansions and 4,096 package rules. Full Renovate bundles such as
+128 expansions, 32 levels of JSON5 nesting and 4,096 package rules. Full Renovate bundles such as
 `config:recommended` require additional presets and policy features. Do not
 treat this implementation as equivalent to their expanded configurations.
 Grouping uses display names, not a verified upstream branch identity. A plan
 with warnings is incomplete and must never authorize stale-branch cleanup.
+
+## Custom regex managers
+
+This example finds `acme/run=v1.0.0` in `tool-versions.txt`. The release map
+key is `github-tags:acme/run`. The manager ID for rules and `enabledManagers`
+is `custom.regex`.
+
+```json
+{
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["tool-versions.txt"],
+      "matchStrings": ["(?<vendor>[a-z]+)/(?<tool>[a-z]+)=(?<currentValue>v[0-9.]+)"],
+      "depNameTemplate": "{{{vendor}}}/{{{tool}}}",
+      "datasourceTemplate": "github-tags",
+      "versioningTemplate": "semver"
+    }
+  ]
+}
+```
+
+Each expression uses Rust regex syntax and must capture `currentValue`. Supply
+`datasource` and either `depName` or `packageName` as named captures or via
+their corresponding template options. Templates support literal text and named
+capture interpolation only. Both name fields must agree when present. A match
+does not grant network access. The offline planner reads its release snapshot.
+
+Only independent matches (the `any` strategy) and literal semantic versions
+are supported. Edits replace the captured version span and require a unique
+round trip with the original prefix. Overlaps, ambiguous edits, recursive and
+combination strategies, JSONata, registry URL overrides, and digest replacement
+are unsupported. Bounds per configuration are 32 managers and 64 expressions,
+with up to 4,096 matches per file.

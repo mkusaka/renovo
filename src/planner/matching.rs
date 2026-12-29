@@ -87,7 +87,7 @@ impl Set {
 }
 
 #[derive(Default)]
-pub(super) struct Patterns {
+pub(crate) struct Patterns {
     include: Option<Set>,
     exclude: Set,
 }

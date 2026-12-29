@@ -124,3 +124,65 @@ fn major_go_updates_require_import_path_migration() -> Result<(), String> {
     assert_eq!(groups[0].updates[0].next, "^1.1.0");
     Ok(())
 }
+
+#[test]
+fn separate_series_choose_latest_release_per_line() -> Result<(), String> {
+    let (deps, mut releases) = input();
+    let config = "{extends:[':separateMultipleMajorReleases',':separateMultipleMinorReleases']}";
+    releases.insert(
+        "npm:widget".into(),
+        [
+            "1.0.1", "1.1.0", "1.1.9", "1.2.0", "2.0.0", "2.1.0", "3.0.0",
+        ]
+        .map(String::from)
+        .to_vec(),
+    );
+    let groups = plan(config, &deps[..1], &releases)?;
+    let mut versions = groups
+        .iter()
+        .map(|g| g.updates[0].next.as_str())
+        .collect::<Vec<_>>();
+    versions.sort();
+    assert_eq!(versions, ["^1.0.1", "^1.1.9", "^1.2.0", "^2.1.0", "^3.0.0"]);
+    Ok(())
+}
+
+#[test]
+fn missing_lookup_suppresses_every_matching_series() -> Result<(), String> {
+    let (deps, mut releases) = input();
+    releases.remove("npm:widget-old");
+    let config = "{groupName:'tools',extends:[':separateMultipleMajorReleases',':separateMultipleMinorReleases']}";
+    let (groups, warnings) = plan_with_diagnostics(config, &deps, &releases)?;
+    assert!(groups.is_empty());
+    assert_eq!(warnings.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn nested_layer_overrides_preserve_earlier_enabled_flag() -> Result<(), String> {
+    let (deps, releases) = input();
+    let (groups, _) = plan_layers(
+        &[
+            "{extends:[':disableMajorUpdates']}",
+            "{major:{groupName:'overridden'}}",
+        ],
+        &BTreeMap::new(),
+        &deps,
+        &releases,
+    )?;
+    assert!(
+        groups
+            .iter()
+            .all(|g| g.updates.iter().all(|u| u.next == "^1.1.0"))
+    );
+    Ok(())
+}
+
+#[test]
+fn bounds_recursive_parsing_without_counting_delimiters_in_literals() {
+    let braces = "[".repeat(512);
+    let invalid = format!("{{major:{braces}0{}}}", "]".repeat(512));
+    let valid = format!("{{/*{braces}*/groupName:'{braces}' // {braces}\n}}");
+    assert!(plan(&invalid, &[], &BTreeMap::new()).is_err());
+    assert!(plan(&valid, &[], &BTreeMap::new()).is_ok());
+}

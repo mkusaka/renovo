@@ -1,0 +1,254 @@
+//! Restricted custom regex extraction. Edits replace only a validated capture.
+use crate::{
+    Dependency, Update,
+    planner::{self, Patterns},
+};
+use regex::{Captures, Regex, RegexBuilder};
+use semver::Version;
+use serde::{Deserialize, Deserializer, de::Error};
+use std::{collections::BTreeMap, ops::Range};
+
+pub const MANAGER: &str = "custom.regex";
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Spec {
+    custom_type: String,
+    manager_file_patterns: Patterns,
+    match_strings: Vec<String>,
+    datasource_template: Option<String>,
+    dep_name_template: Option<String>,
+    package_name_template: Option<String>,
+    versioning_template: Option<String>,
+    match_strings_strategy: Option<String>,
+    #[serde(rename = "description")]
+    _description: Option<String>,
+}
+
+struct Manager {
+    spec: Spec,
+    patterns: Vec<Regex>,
+}
+
+#[derive(Default)]
+pub struct CustomManagers(Vec<Manager>);
+
+impl<'de> Deserialize<'de> for CustomManagers {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let specs = Vec::<Spec>::deserialize(d)?;
+        if specs.len() > 32 {
+            return Err(D::Error::custom("too many custom managers"));
+        }
+        let mut managers = Vec::new();
+        let mut remaining = 64usize;
+        for spec in specs {
+            if spec.custom_type != "regex"
+                || !matches!(spec.match_strings_strategy.as_deref(), None | Some("any"))
+                || !matches!(spec.versioning_template.as_deref(), None | Some("semver"))
+                || spec.match_strings.is_empty()
+                || spec.match_strings.len() > remaining
+            {
+                return Err(D::Error::custom("unsupported custom manager configuration"));
+            }
+            remaining -= spec.match_strings.len();
+            let mut patterns = Vec::new();
+            for raw in &spec.match_strings {
+                let re = RegexBuilder::new(raw)
+                    .size_limit(512 * 1024)
+                    .build()
+                    .map_err(|_| D::Error::custom("invalid custom regular expression"))?;
+                let has = |key: &str| re.capture_names().flatten().any(|name| name == key);
+                if !has("currentValue")
+                    || (spec.datasource_template.is_none() && !has("datasource"))
+                    || (spec.dep_name_template.is_none()
+                        && spec.package_name_template.is_none()
+                        && !has("depName")
+                        && !has("packageName"))
+                    || has("currentDigest")
+                    || has("registryUrl")
+                    || has("versioning")
+                {
+                    return Err(D::Error::custom("missing or unsupported custom capture"));
+                }
+                for template in [
+                    &spec.datasource_template,
+                    &spec.dep_name_template,
+                    &spec.package_name_template,
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    template_value(template, |key| has(key).then_some("x"))
+                        .map_err(D::Error::custom)?;
+                }
+                patterns.push(re);
+            }
+            managers.push(Manager { spec, patterns });
+        }
+        Ok(Self(managers))
+    }
+}
+
+fn template_value<'a>(
+    mut text: &str,
+    lookup: impl Fn(&str) -> Option<&'a str>,
+) -> Result<String, String> {
+    let mut out = String::new();
+    while let Some((prefix, rest)) = text.split_once("{{") {
+        let (body, end) = if let Some(rest) = rest.strip_prefix('{') {
+            (rest, "}}}")
+        } else {
+            (rest, "}}")
+        };
+        let (key, suffix) = body.split_once(end).ok_or("invalid template")?;
+        let value = lookup(key.trim()).ok_or("unknown capture")?;
+        if prefix.contains(['{', '}']) || out.len() + prefix.len() + value.len() > 512 {
+            return Err("invalid custom template".into());
+        }
+        out.push_str(prefix);
+        out.push_str(value);
+        text = suffix;
+    }
+    if text.contains(['{', '}']) || out.len() + text.len() > 512 {
+        return Err("invalid custom template".into());
+    }
+    out.push_str(text);
+    Ok(out)
+}
+
+fn field(
+    captures: &Captures<'_>,
+    template: &Option<String>,
+    name: &str,
+) -> Result<Option<String>, String> {
+    match template {
+        Some(text) => template_value(text, |key| captures.name(key).map(|m| m.as_str())).map(Some),
+        None => Ok(captures.name(name).map(|m| m.as_str().to_owned())),
+    }
+}
+
+fn parsed(value: &str) -> Result<(&str, Version), String> {
+    let raw = value.strip_prefix(['^', '~', 'v', '=']).unwrap_or(value);
+    Ok((
+        &value[..value.len() - raw.len()],
+        Version::parse(raw).map_err(|_| "expected literal semantic version")?,
+    ))
+}
+
+struct Hit {
+    dep: Dependency,
+    span: Range<usize>,
+}
+
+impl CustomManagers {
+    pub fn parse(config: &str) -> Result<Self, String> {
+        Self::parse_layers(&[config], &BTreeMap::new())
+    }
+
+    pub fn parse_layers(
+        layers: &[&str],
+        presets: &BTreeMap<String, String>,
+    ) -> Result<Self, String> {
+        planner::custom_managers(layers, presets)
+    }
+
+    fn hits(&self, file: &str, content: &str) -> Result<Vec<Hit>, String> {
+        let mut hits = Vec::new();
+        for Manager { spec, patterns } in &self.0 {
+            if !spec.manager_file_patterns.matches(file) {
+                continue;
+            }
+            for re in patterns {
+                for captures in re.captures_iter(content) {
+                    let version = captures
+                        .name("currentValue")
+                        .ok_or("missing version capture")?;
+                    parsed(version.as_str())?;
+                    let name = field(&captures, &spec.dep_name_template, "depName")?;
+                    let package = field(&captures, &spec.package_name_template, "packageName")?;
+                    if matches!((&name,&package),(Some(a),Some(b)) if a!=b) {
+                        return Err("distinct package and dependency names unsupported".into());
+                    }
+                    let name = name.or(package).ok_or("missing package name")?;
+                    let datasource = field(&captures, &spec.datasource_template, "datasource")?
+                        .ok_or("missing datasource")?;
+                    if name.is_empty()
+                        || name.len() > 512
+                        || name.chars().any(char::is_control)
+                        || datasource.is_empty()
+                        || datasource.len() > 128
+                        || !datasource
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+                        || hits.len() >= 4096
+                    {
+                        return Err("invalid or excessive custom matches".into());
+                    }
+                    hits.push(Hit {
+                        dep: Dependency {
+                            manager: MANAGER.into(),
+                            file: file.into(),
+                            name,
+                            datasource,
+                            current: version.as_str().into(),
+                        },
+                        span: version.range(),
+                    });
+                }
+            }
+        }
+        hits.sort_by_key(|h| h.span.start);
+        if hits
+            .windows(2)
+            .any(|pair| pair[0].span.end > pair[1].span.start)
+        {
+            return Err("overlapping custom captures".into());
+        }
+        Ok(hits)
+    }
+
+    pub fn extract(&self, file: &str, content: &str) -> Result<Vec<Dependency>, String> {
+        Ok(self
+            .hits(file, content)?
+            .into_iter()
+            .map(|hit| hit.dep)
+            .collect())
+    }
+
+    pub fn edit(&self, content: &str, update: &Update) -> Result<String, String> {
+        let mut matches = self
+            .hits(&update.dep.file, content)?
+            .into_iter()
+            .filter(|h| h.dep == update.dep);
+        let hit = matches.next().ok_or("stale or unsupported custom update")?;
+        if matches.next().is_some() {
+            return Err("ambiguous custom update".into());
+        }
+        let (old_prefix, old) = parsed(&hit.dep.current)?;
+        let (new_prefix, new) = parsed(&update.next)?;
+        if old_prefix != new_prefix || !new.cmp_precedence(&old).is_gt() {
+            return Err("invalid custom version update".into());
+        }
+        let mut output = content.to_owned();
+        output.replace_range(hit.span, &update.next);
+        let mut target = hit.dep;
+        target.current.clone_from(&update.next);
+        if self
+            .extract(&target.file, &output)?
+            .iter()
+            .filter(|d| **d == target)
+            .count()
+            != 1
+        {
+            return Err("custom edit did not round-trip".into());
+        }
+        Ok(output)
+    }
+}
+
+pub fn extract(file: &str, content: &str, config: &str) -> Result<Vec<Dependency>, String> {
+    CustomManagers::parse(config)?.extract(file, content)
+}
+pub fn edit(content: &str, update: &Update, config: &str) -> Result<String, String> {
+    CustomManagers::parse(config)?.edit(content, update)
+}

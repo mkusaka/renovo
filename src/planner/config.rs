@@ -24,6 +24,10 @@ fn preset(name: &str) -> Option<Value> {
         ":separateMajorReleases" => json!({"separateMajorMinor":true}),
         ":combinePatchMinorReleases" => json!({"separateMinorPatch":false}),
         ":separatePatchReleases" => json!({"separateMinorPatch":true}),
+        ":separateMultipleMajorReleases" => {
+            json!({"separateMajorMinor":true,"separateMultipleMajor":true})
+        }
+        ":separateMultipleMinorReleases" => json!({"separateMultipleMinor":true}),
         ":ignoreUnstable" => json!({"ignoreUnstable":true}),
         _ => return None,
     })
@@ -31,17 +35,25 @@ fn preset(name: &str) -> Option<Value> {
 
 fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<(), String> {
     for (key, value) in source {
-        if key == "packageRules" {
+        if key == "packageRules" || key == "customManagers" {
             let Value::Array(rules) = value else {
-                return Err("expected packageRules array".into());
+                return Err("expected rule or manager array".into());
             };
             let Value::Array(previous) = target.entry(key).or_insert_with(|| json!([])) else {
-                return Err("invalid packageRules".into());
+                return Err("invalid rule or manager list".into());
             };
             if previous.len() + rules.len() > 4096 {
                 return Err("too many package rules".into());
             }
             previous.extend(rules);
+        } else if matches!(key.as_str(), "major" | "minor" | "patch") {
+            let Value::Object(options) = value else {
+                return Err("expected update-type options".into());
+            };
+            let Value::Object(previous) = target.entry(key).or_insert_with(|| json!({})) else {
+                return Err("invalid update-type options".into());
+            };
+            previous.extend(options);
         } else {
             target.insert(key, value);
         }
@@ -94,6 +106,7 @@ impl Resolver<'_> {
             .budget
             .checked_sub(text.len())
             .ok_or("configuration exceeds budget")?;
+        check_depth(text)?;
         json5::from_str(text).map_err(|_| "invalid JSON5 configuration".into())
     }
 }
@@ -111,4 +124,48 @@ pub(super) fn read(layers: &[&str], catalog: &BTreeMap<String, String>) -> Resul
         merge(&mut output, resolver.resolve(data)?)?;
     }
     serde_json::from_value(Value::Object(output)).map_err(|e| format!("invalid config: {e}"))
+}
+
+// Bound recursion before the recursive JSON5 parser runs. Delimiters in literals
+// and comments do not contribute to depth. Syntax validation stays with JSON5.
+fn check_depth(source: &str) -> Result<(), String> {
+    let mut depth = 0_u8;
+    let mut chars = source.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '{' | '[' => {
+                depth += 1;
+                if depth > 32 {
+                    return Err("configuration nesting limit exceeded".into());
+                }
+            }
+            '}' | ']' => depth = depth.saturating_sub(1),
+            '"' | '\'' => {
+                while let Some(c) = chars.next() {
+                    if c == ch {
+                        break;
+                    }
+                    if c == '\\' {
+                        chars.next();
+                    }
+                }
+            }
+            '/' if chars.next_if_eq(&'/').is_some() => {
+                for c in chars.by_ref() {
+                    if matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}') {
+                        break;
+                    }
+                }
+            }
+            '/' if chars.next_if_eq(&'*').is_some() => {
+                while let Some(c) = chars.next() {
+                    if c == '*' && chars.next_if_eq(&'/').is_some() {
+                        break;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }

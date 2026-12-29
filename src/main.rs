@@ -65,11 +65,18 @@ fn run() -> Result<(), String> {
     }
     let input: Input = serde_json::from_slice(&data).map_err(|_| "invalid snapshot")?;
     drop(data);
+    let custom = renovo::custom::CustomManagers::parse_layers(&[&input.config], &input.presets)
+        .map_err(|_| "invalid or unsupported config")?;
     let mut deps = Vec::new();
     for (path, source) in &input.files {
         if !renovo::git::valid_path(path) {
             return Err("invalid path".into());
         }
+        deps.extend(
+            custom
+                .extract(path, source)
+                .map_err(|_| "custom extraction failed")?,
+        );
         deps.extend(providers::extract(path, source).map_err(|_| "manifest parsing failed")?);
     }
     if command == Some("extract") {
@@ -86,19 +93,20 @@ fn run() -> Result<(), String> {
             .iter()
             .find(|g| args[1].to_str() == Some(g.name.as_str()))
             .ok_or("unknown group")?;
-        let staged = renovo::publish::reconstruct(group, &input.files)?;
+        let staged = renovo::publish::reconstruct_with(group, &input.files, &custom)?;
         if command == Some("patch") {
             return output(&staged);
         }
         let base = args[2].to_str().ok_or("invalid revision")?;
         let expected = input.revision.as_deref().unwrap_or(base);
-        let patch = renovo::publish::validate(group, &input.files, &staged, expected, base)?;
+        let patch =
+            renovo::publish::validate_with(group, &input.files, &staged, expected, base, &custom)?;
         return output(&renovo::git::create_branch(&patch, &input.files)?);
     }
     let mut plans = Vec::new();
     for group in &groups {
         let jobs = isolation::jobs(group)?;
-        let staged = renovo::publish::reconstruct(group, &input.files)?;
+        let staged = renovo::publish::reconstruct_with(group, &input.files, &custom)?;
         plans.push(serde_json::json!({"name":group.name,"jobs":jobs,"checked_files":staged.keys().collect::<Vec<_>>()}));
     }
     let report = serde_json::json!({"schema":1,"groups":plans,"warnings":warnings,"dependencies":deps.len()});

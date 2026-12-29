@@ -3,7 +3,8 @@
 use crate::{Dependency, Group, Update};
 mod config;
 mod matching;
-use matching::{Constraint, Current, Patterns};
+pub(crate) use matching::Patterns;
+use matching::{Constraint, Current};
 use semver::Version;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 struct Config {
     #[serde(rename = "$schema")]
     _schema: Option<String>,
+    custom_managers: crate::custom::CustomManagers,
     ignore_deps: Vec<String>,
     ignore_paths: Option<Patterns>,
     include_paths: Option<Patterns>,
@@ -25,6 +27,8 @@ struct Config {
     minimum_group_size: Option<usize>,
     group_name: Option<String>,
     separate_major_minor: Option<bool>,
+    separate_multiple_major: Option<bool>,
+    separate_multiple_minor: Option<bool>,
     separate_minor_patch: Option<bool>,
     allowed_versions: Option<Constraint>,
     ignore_unstable: Option<bool>,
@@ -54,6 +58,8 @@ struct Rule {
     minimum_group_size: Option<usize>,
     group_name: Option<String>,
     separate_major_minor: Option<bool>,
+    separate_multiple_major: Option<bool>,
+    separate_multiple_minor: Option<bool>,
     separate_minor_patch: Option<bool>,
     allowed_versions: Option<Constraint>,
     ignore_unstable: Option<bool>,
@@ -65,6 +71,8 @@ struct Policy<'a> {
     group: Option<&'a str>,
     minimum: usize,
     major: bool,
+    multi_major: bool,
+    multi_minor: bool,
     patch: bool,
     allowed: Option<&'a Constraint>,
 }
@@ -82,6 +90,8 @@ impl Config {
             group: options.group_name.as_deref().or(self.group_name.as_deref()),
             minimum: self.minimum_group_size.unwrap_or(1),
             major: self.separate_major_minor.unwrap_or(true),
+            multi_major: self.separate_multiple_major.unwrap_or(false),
+            multi_minor: self.separate_multiple_minor.unwrap_or(false),
             patch: self.separate_minor_patch.unwrap_or(false),
             allowed: self.allowed_versions.as_ref(),
         };
@@ -106,6 +116,8 @@ impl Config {
                 p.group = rule.group_name.as_deref().or(p.group);
                 p.minimum = rule.minimum_group_size.unwrap_or(p.minimum);
                 p.major = rule.separate_major_minor.unwrap_or(p.major);
+                p.multi_major = rule.separate_multiple_major.unwrap_or(p.multi_major);
+                p.multi_minor = rule.separate_multiple_minor.unwrap_or(p.multi_minor);
                 p.patch = rule.separate_minor_patch.unwrap_or(p.patch);
                 p.allowed = rule.allowed_versions.as_ref().or(p.allowed);
             }
@@ -114,7 +126,32 @@ impl Config {
     }
 }
 
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Series {
+    Combined,
+    Major(u64),
+    Minor(u64, u64),
+}
+
+impl Series {
+    fn label(self, base: String) -> String {
+        match self {
+            Self::Combined => base,
+            Self::Major(major) => format!("{base} {major}.x"),
+            Self::Minor(major, minor) => format!("{base} {major}.{minor}.x"),
+        }
+    }
+}
+
 impl Policy<'_> {
+    fn series(&self, kind: &str, next: &Version) -> Series {
+        match kind {
+            "major" if self.major && self.multi_major => Series::Major(next.major),
+            "minor" if self.multi_minor => Series::Minor(next.major, next.minor),
+            _ => Series::Combined,
+        }
+    }
+
     fn key(&self, dep: &Dependency, kind: &str) -> String {
         let base = self
             .group
@@ -135,6 +172,22 @@ fn split_version(s: &str) -> (&str, &str) {
         }
     }
     ("", s)
+}
+
+pub(crate) fn custom_managers(
+    layers: &[&str],
+    presets: &BTreeMap<String, String>,
+) -> Result<crate::custom::CustomManagers, String> {
+    let cfg = config::read(layers, presets)?;
+    if cfg.enabled == Some(false)
+        || cfg
+            .enabled_managers
+            .as_ref()
+            .is_some_and(|names| !names.iter().any(|s| s == crate::custom::MANAGER))
+    {
+        return Ok(crate::custom::CustomManagers::default());
+    }
+    Ok(cfg.custom_managers)
 }
 
 const KINDS: [&str; 3] = ["major", "minor", "patch"];
@@ -170,7 +223,7 @@ pub fn plan_layers(
     if cfg.enabled == Some(false) {
         return Ok((Vec::new(), Vec::new()));
     }
-    let mut groups = BTreeMap::<String, (usize, Vec<Update>)>::new();
+    let mut groups = BTreeMap::<(String, Series), (usize, Vec<Update>)>::new();
     let mut blocked = BTreeSet::new();
     let mut warnings = BTreeSet::new();
     for dep in deps {
@@ -215,7 +268,8 @@ pub fn plan_layers(
             }
             continue;
         };
-        let mut best = BTreeMap::<String, (Version, usize)>::new();
+        let keys = std::array::from_fn::<_, 3, _>(|i| policies[i].key(dep, KINDS[i]));
+        let mut best = BTreeMap::<(&str, Series), (Version, usize)>::new();
         for raw in versions {
             let Ok(next) = Version::parse(raw.strip_prefix('v').unwrap_or(raw)) else {
                 continue;
@@ -243,12 +297,13 @@ pub fn plan_layers(
             {
                 continue;
             }
-            let key = policy.key(dep, KINDS[index]);
+            let key = (keys[index].as_str(), policy.series(KINDS[index], &next));
             if best.get(&key).is_none_or(|(v, _)| next > *v) {
                 best.insert(key, (next, policy.minimum));
             }
         }
-        for (name, (next, minimum)) in best {
+        for ((base, series), (next, minimum)) in best {
+            let name = (base.to_owned(), series);
             let (size, updates) = groups.entry(name).or_default();
             *size = (*size).max(minimum);
             updates.push(Update {
@@ -259,15 +314,22 @@ pub fn plan_layers(
     }
 
     let mut result = Vec::new();
-    for (name, (minimum, mut updates)) in groups {
-        if blocked.contains(&name) {
+    for ((base, series), (minimum, mut updates)) in groups {
+        if blocked.contains(&base) {
             continue;
         }
         updates.sort_by(|a, b| order_key(a).cmp(&order_key(b)));
         updates.dedup();
         if updates.len() >= minimum {
-            result.push(Group { name, updates });
+            result.push(Group {
+                name: series.label(base),
+                updates,
+            });
         }
+    }
+    result.sort_by(|a, b| a.name.cmp(&b.name));
+    if result.windows(2).any(|pair| pair[0].name == pair[1].name) {
+        return Err("ambiguous group labels".into());
     }
     Ok((result, warnings.into_iter().collect()))
 }
