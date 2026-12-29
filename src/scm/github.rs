@@ -38,6 +38,10 @@ struct Repository {
     id: u64,
     full_name: String,
     owner: User,
+    #[serde(default)]
+    archived: bool,
+    #[serde(default)]
+    disabled: bool,
 }
 #[derive(Deserialize, PartialEq, Eq)]
 struct Tip {
@@ -104,7 +108,11 @@ fn validate(a: &Approval<'_>) -> Result<()> {
     Ok(())
 }
 fn matches(repo: &Repository, a: &Approval<'_>) -> bool {
-    repo.id == a.repository_id && repo.owner.id == a.owner_id && repo.full_name == a.repository
+    !repo.archived
+        && !repo.disabled
+        && repo.id == a.repository_id
+        && repo.owner.id == a.owner_id
+        && repo.full_name == a.repository
 }
 
 fn check_repo(a: &Approval<'_>, get: &mut impl FnMut(&str) -> Result<Body>) -> Result<()> {
@@ -166,28 +174,31 @@ fn list(
     Err(STALE)
 }
 
-fn inspect(a: Approval<'_>, mut get: impl FnMut(&str) -> Result<Body>) -> Result<Vec<Decision>> {
+fn inspect(
+    mut a: Approval<'_>,
+    mut get: impl FnMut(&str) -> Result<Body>,
+) -> Result<Vec<Decision>> {
     validate(&a)?;
+    // Reject duplicate approvals before issuing even a metadata read.
+    let mut ledger = Ledger::new(std::mem::take(&mut a.records), true, false, a.complete)?;
     check_repo(&a, &mut get)?;
     if tip(a.base, &mut get)? != a.base_sha {
         return Err(STALE);
     }
     let rows = list(&a, &mut get)?;
-    let mut complete = a.complete;
-    for record in &a.records {
+    for record in ledger.pending.values() {
         if let Some(row) = rows.get(&record.number)
             && row.user.id == a.bot_id
             && row.head.branch == record.branch
             && matches(&row.head.repo, &a)
         {
-            complete &= tip(&record.branch, &mut get)? == row.head.sha;
+            ledger.complete &= tip(&record.branch, &mut get)? == row.head.sha;
         }
     }
     if rows != list(&a, &mut get)? || tip(a.base, &mut get)? != a.base_sha {
         return Err(STALE);
     }
     check_repo(&a, &mut get)?;
-    let mut ledger = Ledger::new(a.records, true, false, complete)?;
     for (number, pull) in rows {
         ledger.observe(
             Observation {
@@ -316,6 +327,30 @@ mod tests {
         assert_eq!(result[0].action, Action::HoldIncomplete);
     }
     #[test]
+    fn inactive_repositories_and_claimed_merged_rows_are_rejected() {
+        for key in ["disabled", "archived"] {
+            assert_eq!(
+                scan(|_, path, page| if path.is_empty() {
+                    page[key] = json!(true)
+                }),
+                Err(STALE)
+            );
+            assert_eq!(
+                scan(|_, path, page| if path.ends_with("page=1") {
+                    page[0]["base"]["repo"][key] = json!(true)
+                }),
+                Err(STALE)
+            );
+        }
+        assert_eq!(
+            scan(|_, path, page| if path.ends_with("page=1") {
+                page[0]["merged_at"] = json!("present")
+            }),
+            Err(STALE)
+        );
+    }
+
+    #[test]
     fn a_fork_cannot_cause_a_branch_read() {
         let result = scan(|_, path, page| {
             assert!(!path.starts_with("/branches/renovo"));
@@ -405,6 +440,19 @@ mod tests {
         }
         assert_eq!(list(&a, &mut |_| Err(FAILED)).map(|r| r.len()), Err(FAILED));
     }
+    #[test]
+    fn duplicate_approved_branch_or_number_never_issues_a_read() {
+        for (field, replacement) in [("branch", json!("renovo/other")), ("number", json!(33))] {
+            let mut request = approval();
+            let mut duplicate = request["records"][0].clone();
+            duplicate[field] = replacement;
+            request["records"].as_array_mut().unwrap().push(duplicate);
+            let bytes = request.to_string();
+            let a = serde_json::from_str(&bytes).unwrap();
+            assert!(inspect(a, |_| panic!("unexpected read")).is_err());
+        }
+    }
+
     #[test]
     fn rejects_unapproved_scope_before_contact() {
         for (field, bad) in [

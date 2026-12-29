@@ -50,6 +50,24 @@ struct Reconciliation {
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let command = args.first().and_then(|v| v.to_str());
+    if matches!(command, Some("verify-workspace" | "branch-workspace")) && args.len() == 3 {
+        let name = args[1].to_str().ok_or("invalid group")?;
+        let base = args[2].to_str().ok_or("invalid revision")?;
+        let mut bytes = Vec::new();
+        io::stdin()
+            .take(16 * 1024 * 1024 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| "workspace input failed")?;
+        if bytes.len() > 16 * 1024 * 1024 {
+            return Err("oversized workspace".into());
+        }
+        return output(&renovo::publish::workspace(
+            &bytes,
+            name,
+            base,
+            command == Some("branch-workspace"),
+        )?);
+    }
     if command == Some("sandbox-check") && args.len() == 2 {
         renovo::sandbox::probe(args[1].to_str().ok_or("invalid image")?)
             .map_err(|_| "sandbox probe failed")?;
@@ -140,7 +158,7 @@ fn run() -> Result<(), String> {
             )
     ) {
         return Err(
-            "usage: renovo (plan | plan-public | extract | provider | artifacts | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | receipt | verify-npm | verify-cargo | verify-bundler | scm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-npm GROUP BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | plan-public | extract | provider | artifacts | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | receipt | verify-npm | verify-cargo | verify-bundler | scm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-npm GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }

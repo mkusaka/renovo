@@ -144,6 +144,21 @@ The reader rejects merged or closed metadata on ostensibly open PRs.
 The local Git platform has no PR endpoint. Use local branch commands for
 that workflow. An SCM snapshot specifying `local` is rejected.
 
+The readers also check additional metadata when present. Tests use
+synthetic records shaped after the linked vendor APIs.
+
+- GitHub, GitLab, Gitea and Forgejo must have no terminal timestamps on
+  open rows. GitLab project IDs must agree with the target. The GitHub
+  and GitLab live readers also reject archived projects.
+- Azure DevOps rejects disabled repositories or a closing date. Bitbucket
+  Cloud rejects a closing actor. Bitbucket Server rejects an inactive author
+  or archived target repository.
+- [CodeCommit merge metadata](https://docs.aws.amazon.com/codecommit/latest/APIReference/API_MergeMetadata.html)
+  must have no merge commit or merging actor on an open target.
+- A Gerrit patch set's optional `real_uploader` must also identify the bot.
+  An owner and an apparent uploader alone cannot authorize an impersonated
+  revision if the recorded real actor differs.
+
 Only the supervisor can establish trustworthy pagination and provenance.
 The join checks the author, target and source repository IDs, base and head
 branches, and expected commit. A changed commit holds the PR for review.

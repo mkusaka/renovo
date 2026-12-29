@@ -4,11 +4,58 @@ use super::{
     vendor::{Observation, request_number},
 };
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
+/// Presentation fields have no role in ownership. Decode them fully so
+/// malformed JSON still fails, then release each value before the next row.
+const DISPLAY_FIELDS: [&str; 4] = ["title", "subject", "body", "description"];
+
+pub(super) struct Row(pub Value);
+
+impl<'de> Deserialize<'de> for Row {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
+        use serde::de::{self, Error};
+        struct RowVisitor;
+        impl<'de> de::Visitor<'de> for RowVisitor {
+            type Value = Row;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a pull request or change object")
+            }
+
+            fn visit_map<A: de::MapAccess<'de>>(
+                self,
+                mut input: A,
+            ) -> std::result::Result<Row, A::Error> {
+                let mut fields = Map::new();
+                while let Some((key, mut value)) = input.next_entry::<String, Value>()? {
+                    if DISPLAY_FIELDS.contains(&key.as_str()) {
+                        continue;
+                    }
+                    // CodeCommit wraps each detail in a pullRequest object.
+                    if key == "pullRequest"
+                        && let Some(detail) = value.as_object_mut()
+                    {
+                        for field in DISPLAY_FIELDS {
+                            detail.remove(field);
+                        }
+                    }
+                    if fields.insert(key, value).is_some() {
+                        return Err(A::Error::custom("duplicate pull request field"));
+                    }
+                }
+                Ok(Row(Value::Object(fields)))
+            }
+        }
+        deserializer.deserialize_map(RowVisitor)
+    }
+}
+
 pub(super) enum Page {
-    Rows(Vec<Value>),
+    Rows(Vec<Row>),
     Hal(Hal),
 }
 
@@ -23,7 +70,7 @@ pub(super) struct Hal {
 #[derive(Deserialize)]
 struct Embedded {
     #[serde(rename = "pullRequests")]
-    requests: Vec<Value>,
+    requests: Vec<Row>,
 }
 
 // Dispatch on the leading JSON token. Untagged enum deserialization builds
@@ -63,7 +110,7 @@ pub(super) fn pages(
     platform: Platform,
     pages: Vec<Page>,
     complete: &mut bool,
-) -> Result<Vec<Vec<Value>>> {
+) -> Result<Vec<Vec<Row>>> {
     let count = pages.len();
     let mut declared = None;
     pages
@@ -92,7 +139,7 @@ pub(super) fn pages(
                 if count > 1 && rows.is_empty() {
                     return Err(BAD);
                 }
-                for (i, row) in rows.iter().enumerate() {
+                for (i, Row(row)) in rows.iter().enumerate() {
                     let more = row
                         .get("_more_changes")
                         .map(|v| v.as_bool().ok_or(BAD))
@@ -165,8 +212,13 @@ pub(super) fn gerrit<'a>(
         return Err(BAD);
     }
     let actor = id(bot, "")?;
-    let owned =
-        id(row, "/owner/_account_id")? == actor && id(revision, "/uploader/_account_id")? == actor;
+    let actual = revision
+        .get("real_uploader")
+        .map(|account| id(account, "/_account_id"))
+        .transpose()?;
+    let owned = id(row, "/owner/_account_id")? == actor
+        && id(revision, "/uploader/_account_id")? == actor
+        && actual.is_none_or(|id| id == actor);
     Ok(Observation {
         number,
         source,
@@ -275,6 +327,15 @@ mod tests {
         assert_eq!(action(&v), Action::HoldForeign);
     }
     #[test]
+    fn gerrit_real_uploader_must_also_match_the_bot() {
+        let mut v = gerrit();
+        v["pages"][0][0]["revisions"]["a".repeat(40)]["real_uploader"] = json!({"_account_id":99});
+        assert_eq!(action(&v), Action::HoldForeign);
+        v["pages"][0][0]["revisions"]["a".repeat(40)]["real_uploader"] = json!({"_account_id":4});
+        assert_eq!(action(&v), Action::Unchanged);
+    }
+
+    #[test]
     fn gerrit_requires_current_patch_set_and_complete_query() {
         let mut v = gerrit();
         v["pages"][0][0]["_more_changes"] = json!(true);
@@ -316,6 +377,45 @@ mod tests {
             assert!(decisions(v.to_string().as_bytes()).is_err());
         }
     }
+    #[test]
+    fn display_fields_are_discarded_without_changing_observations() {
+        for mut data in [manager(), gerrit()] {
+            let before = decisions(data.to_string().as_bytes()).unwrap();
+            let rows = if data["platform"] == "gerrit" {
+                data["pages"][0].as_array_mut()
+            } else {
+                data["pages"][0]["_embedded"]["pullRequests"].as_array_mut()
+            };
+            let row = &mut rows.unwrap()[0];
+            for key in super::DISPLAY_FIELDS {
+                row[key] = json!("private".repeat(4096));
+            }
+            let super::Row(projected) = serde_json::from_value(row.clone()).unwrap();
+            for key in super::DISPLAY_FIELDS {
+                assert!(projected.get(key).is_none());
+            }
+            assert_eq!(before, decisions(data.to_string().as_bytes()).unwrap());
+        }
+        let super::Row(nested)=serde_json::from_value(json!({"pullRequest":{"title":"ignored","description":"ignored","pullRequestId":"2"},"head":{"title":"nested"}})).unwrap();
+        assert_eq!(
+            nested,
+            json!({"pullRequest":{"pullRequestId":"2"},"head":{"title":"nested"}})
+        );
+    }
+
+    #[test]
+    fn invalid_text_and_duplicate_observation_fields_are_not_ignored() {
+        for text in [
+            r#"{"body":"\uD800"}"#,
+            r#"{"description":[}"#,
+            r#"{"id":1,"id":2}"#,
+            r#"{"state":"open","st\u0061te":"closed"}"#,
+        ] {
+            assert!(serde_json::from_str::<super::Row>(text).is_err());
+        }
+        assert!(serde_json::from_slice::<super::Row>(b"{\"title\":\"\xff\"}").is_err());
+    }
+
     #[test]
     fn direct_page_decoder_rejects_wrong_shapes_and_duplicate_headers() {
         for bad in [

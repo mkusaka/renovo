@@ -135,6 +135,79 @@ pub fn with_locks(
     })
 }
 
+/// A separate opt-in transaction for a reviewed, complete npm workspace.
+/// The supervisor must bind the requested group and revision to the input.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WorkspaceInput {
+    revision: String,
+    group: Group,
+    files: Files,
+    members: Vec<String>,
+    candidates: Files,
+    trusted: Vec<crate::lockfile::batch::Release>,
+}
+
+pub fn workspace(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    write_branch: bool,
+) -> Result<serde_json::Value, &'static str> {
+    const INVALID: &str = "invalid workspace transaction";
+    let request: WorkspaceInput = serde_json::from_slice(input).map_err(|_| INVALID)?;
+    let members: BTreeSet<_> = request.members.iter().cloned().collect();
+    if members.is_empty()
+        || members.len() > 64
+        || members.len() != request.members.len()
+        || request.group.name != name
+        || name.trim().is_empty()
+        || request.revision != base
+        || request.files.len() != members.len() + 2
+        || request.candidates.len() != 1
+        || !request.candidates.contains_key("package-lock.json")
+    {
+        return Err(INVALID);
+    }
+    let manifests = reconstruct(&request.group, &request.files).map_err(|_| INVALID)?;
+    let mut patch = validate(
+        &request.group,
+        &request.files,
+        &manifests,
+        &request.revision,
+        base,
+    )
+    .map_err(|_| INVALID)?;
+    let review = crate::lockfile::shared::Review {
+        root: "package.json",
+        members: &members,
+        snapshot: &request.files,
+        revision: base,
+    };
+    crate::lockfile::shared::validate(
+        &review,
+        &request.group,
+        &request.candidates,
+        &request.trusted,
+        &patch,
+    )
+    .map_err(|_| INVALID)?;
+    if !write_branch {
+        return Ok(
+            serde_json::json!({"verified":true,"members":members.len(),"updates":request.group.updates.len()}),
+        );
+    }
+    crate::git::check_workspace(base, &request.files, &members).map_err(|_| INVALID)?;
+    for (path, body) in request.candidates {
+        if patch.files.insert(path, body).is_some() {
+            return Err(INVALID);
+        }
+    }
+    let published = crate::git::create_branch(&patch, &request.files)
+        .map_err(|_| "workspace publication failed")?;
+    serde_json::to_value(published).map_err(|_| INVALID)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

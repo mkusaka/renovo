@@ -212,7 +212,7 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
         return Err(BAD);
     }
     let mut ledger = Ledger::new(records, exact_sha, gerrit, complete)?;
-    for row in pages.into_iter().flatten() {
+    for review::Row(row) in pages.into_iter().flatten() {
         let observation = if gerrit {
             review::gerrit(&row, &repository_id, &bot_id, &base, approved)?
         } else if manager {
@@ -222,14 +222,29 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
         } else if server {
             vendor::server(&row, &repository_id, &bot_id, &base, approved)?
         } else {
-            if matches!(platform, Platform::Gitea | Platform::Forgejo)
+            let gitlab = matches!(platform, Platform::Gitlab);
+            if (!cloud
                 && (row.get("merged").is_some_and(|v| v != false)
-                    || row.get("closed_at").is_some_and(|v| !v.is_null()))
+                    || ["merged_at", "closed_at"]
+                        .iter()
+                        .any(|field| row.get(field).is_some_and(|v| !v.is_null()))))
+                || (gitlab && row.get("project_id").is_some_and(|id| id != &repository_id))
+                || (azure
+                    && (row
+                        .pointer("/repository/isDisabled")
+                        .is_some_and(|v| v != false)
+                        || row.get("closedDate").is_some_and(|v| !v.is_null())))
+                || (bitbucket && row.get("closed_by").is_some_and(|v| !v.is_null()))
+                || (matches!(
+                    platform,
+                    Platform::Github | Platform::Gitea | Platform::Forgejo
+                ) && ["/base/repo/archived", "/base/repo/disabled"]
+                    .iter()
+                    .any(|path| row.pointer(path).is_some_and(|v| v != false)))
             {
                 return Err(BAD);
             }
             let mut current = true;
-            let gitlab = matches!(platform, Platform::Gitlab);
             if cloud {
                 let observed = label(
                     &row,
@@ -423,12 +438,20 @@ mod tests {
                     .action
             };
             assert_eq!(run(&input), Action::Unchanged);
+            for field in ["merged", "closed_at", "merged_at"] {
+                let mut conflict = input.clone();
+                conflict["pages"][0][0][field] = json!(true);
+                assert!(decisions(conflict.to_string().as_bytes()).is_err());
+            }
+            let mut disabled = input.clone();
+            let pr = &mut disabled["pages"][0][0];
+            if platform == "gitlab" {
+                pr["project_id"] = json!(8)
+            } else {
+                pr["base"]["repo"]["archived"] = json!(true)
+            }
+            assert!(decisions(disabled.to_string().as_bytes()).is_err());
             if matches!(platform, "gitea" | "forgejo") {
-                for field in ["merged", "closed_at"] {
-                    let mut conflict = input.clone();
-                    conflict["pages"][0][0][field] = json!(true);
-                    assert!(decisions(conflict.to_string().as_bytes()).is_err());
-                }
                 let mut fork = input.clone();
                 fork["pages"][0][0]["head"]["repo"]["id"] = json!(9);
                 assert_eq!(run(&fork), Action::HoldForeign);
@@ -596,6 +619,16 @@ mod tests {
         input["pages"][0][0]["forkSource"] = json!({"name":"refs/heads/renovo/test"});
         input["desired"] = json!([]);
         assert_eq!(run(&input), Action::HoldForeign);
+    }
+
+    #[test]
+    fn contradictory_vendor_metadata_rejects_a_nominally_open_request() {
+        let mut azure = azure_input();
+        azure["pages"][0][0]["repository"]["isDisabled"] = json!(true);
+        assert!(decisions(azure.to_string().as_bytes()).is_err());
+        let mut cloud = bitbucket();
+        cloud["pages"][0][0]["closed_by"] = json!({"uuid":cloud["bot_id"]});
+        assert!(decisions(cloud.to_string().as_bytes()).is_err());
     }
 
     #[test]

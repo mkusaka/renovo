@@ -106,7 +106,9 @@ exact inputs of this run.
 On the same date, `held_pair_restoration` completed with the default
 solver and unwind 2. Kani reported 0 of 785 checks failed, 16 unreachable,
 one successfully verified harness, zero failed harnesses and 39.25 seconds
-of verification time. The proof fragment SHA-256 was
+of verification time. A fresh end-to-end run of the pinned shell script
+confirmed the same check counts in 50.75 seconds of verification time.
+The proof fragment SHA-256 was
 `2f5525f063a7a1c3c0f3cd793dc15d5c7c52fe10d025aa74ada515f69eb4211f`.
 The composed crate SHA-256 was
 `68dbff11943069e841c7b6b958a7e473eed60b6e409aa8a893cb6b21f13e5af8`.

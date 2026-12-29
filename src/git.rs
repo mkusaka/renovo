@@ -308,3 +308,50 @@ pub(crate) fn approved_entries(
     }
     Ok(entries)
 }
+
+/// Check every reviewed workspace input, including unchanged members, and
+/// exclude competing lock owners at the approved root and member paths.
+pub(crate) fn check_workspace(
+    base: &str,
+    files: &BTreeMap<String, String>,
+    members: &std::collections::BTreeSet<String>,
+) -> Result<(), String> {
+    let paths = files.keys().cloned().collect::<Vec<_>>();
+    let (observed, originals) = capture(&paths)?;
+    if observed != base || &originals != files {
+        return Err("workspace snapshot mismatch".into());
+    }
+    let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
+    let mut forbidden = Vec::new();
+    for manifest in std::iter::once("package.json").chain(members.iter().map(String::as_str)) {
+        let dir = manifest
+            .strip_suffix("package.json")
+            .ok_or("invalid member path")?;
+        for name in [
+            "npm-shrinkwrap.json",
+            "pnpm-lock.yaml",
+            "yarn.lock",
+            "bun.lock",
+            "bun.lockb",
+            "package-lock.json",
+        ] {
+            if dir.is_empty() && name == "package-lock.json" {
+                continue;
+            }
+            forbidden.push(format!("{dir}{name}"));
+        }
+    }
+    let mut args = vec![
+        "--literal-pathspecs",
+        "ls-tree",
+        "-z",
+        "--name-only",
+        base,
+        "--",
+    ];
+    args.extend(forbidden.iter().map(String::as_str));
+    if !git(index, &args, b"")?.is_empty() {
+        return Err("competing workspace locks".into());
+    }
+    Ok(())
+}

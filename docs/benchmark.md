@@ -77,3 +77,79 @@ three warm runs. These ceilings are regression checks on a synthetic
 workload. They exclude registry, supervisor and package tool costs.
 A debug run of the public-plan snapshot measured 23,268 KiB peak child RSS
 and 762 ms median wall time. Release results depend on host contention.
+
+## Offline SCM page decoding
+
+Run `python3 -B scripts/scm_benchmark.py BEFORE AFTER --runs 5` on Linux
+with two locally built CLI binaries. The script feeds 1,000 synthetic open
+GitHub PRs with 10 KiB bodies to `renovo scm`. Only one row is tracked.
+It alternates binary order after one warmup per binary, checks the exact
+decision and requires byte-identical output. The 50-row layout models
+regular API pages. The single 1,000-row page is a stress case for the
+offline reader.
+
+Local debug builds used ohm-rust 1.100.0-dev (ohm-1.100.0-18) with mold.
+The earlier parser buffered a complete page for untagged enum matching.
+The later parser dispatched directly on the first JSON token. The table
+shows medians over five measured invocations per build and layout.
+
+| Rows per page | Decoder | Child peak RSS (KiB) | CPU (ms) | Wall (ms) |
+| ---: | --- | ---: | ---: | ---: |
+| 50 | Buffered | 31,976 | 367 | 778 |
+| 50 | Direct | 31,928 | 489 | 938 |
+| 1,000 | Buffered | 33,456 | 402 | 987 |
+| 1,000 | Direct | 31,996 | 361 | 780 |
+
+The smaller pages showed little RSS difference. The single large page
+used 1,460 KiB less median peak RSS with direct decoding. Builds and tests
+ran concurrently and timings varied in both directions. These samples
+cannot establish a general speed improvement. Linux child high-water
+marks can include launcher costs. The experiment does not measure the
+separate live GitHub typed reader or registry requests.
+
+For reproducibility, the SHA-256 digests below identify the concatenated
+source bytes of `src/scm.rs`, `src/scm/github.rs`, `src/scm/review.rs` and
+`src/scm/vendor.rs`, in that order, at the time of measurement.
+
+- Buffered source digest `c1d2b05c218ae5396ce5a99ed569d4ad0d70ae56b4298cb1c29e802b342d8db0`
+- Direct source digest `3e466663b38d075e9965faa856c62e3de2087c917fb0f1fac05f1dfdfb3ab8ba`
+- Decision digest `fb1a2e7d01d39e93839fa76061af505b69ffc29f81a7a13bdaa0d589ea1b65a1`
+
+## Repeated SemVer histories
+
+A single plan can reference the same dependency from many directories. For
+stable SemVer pins with at least 32 release labels, the planner retains
+references to at most three winning labels per lookup and current major/minor
+pair. The cache holds up to 64 such pairs and expires at the end of the call.
+Each file still applies its own grouping, enablement, minimum size and
+precedence checks. Docker, Go modules, OCB, loose versions, prerelease pins,
+active release-age checks, version filters, multiple series and policies
+that permit unstable releases retain the ordinary release scan.
+
+The comparison below used local Linux ohm-rust debug binaries with mold
+before and after this change. Each case used a single npm dependency and
+a different package file per directory. Each executable had one initial
+invocation and five repeats. Values show baseline followed by optimized.
+The first two cases ran the baseline first. The final case reversed the
+execution order. All paired reports matched byte for byte.
+
+| Directories | Releases | Median wall (ms) | Median child CPU (ms) | Peak child RSS (KiB) |
+| ---: | ---: | ---: | ---: | ---: |
+| 512 | 1 | 620 → 821 | 417 → 322 | 14,848 → 14,848 |
+| 512 | 512 | 1,894 → 1,163 | 1,106 → 543 | 14,720 → 14,744 |
+| 128 | 2,048 | 734 → 134 | 382 → 96 | 13,824 → 13,824 |
+
+Concurrent builds and contention substantially affected timing. The
+one-release control bypassed the cache and had higher median elapsed time.
+Only the two longer histories showed lower elapsed and CPU time together.
+These are local smoke measurements. They establish neither a production
+speedup nor a reduction in memory usage.
+
+```sh
+python3 -B scripts/scale.py BEFORE AFTER --count 512 --releases 1 --runs 5
+python3 -B scripts/scale.py BEFORE AFTER --count 512 --releases 512 --runs 5
+python3 -B scripts/scale.py AFTER BEFORE --count 128 --releases 2048 --runs 5
+```
+
+The 512-release report SHA-256 was
+`38690aa7a8f88b5f43f373c0543b706d467e155f3ffbc92f471c192473a61f36`.

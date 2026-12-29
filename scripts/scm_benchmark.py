@@ -16,7 +16,8 @@ def write_input(stream, page_size):
                         "file": "package.json", "current": "1.0.0"}, "next": "1.1.0"}]
     group = {"name": "weekly", "updates": updates}
     ledger = [{"number": 1, "group": group, "head": "a" * 40, "branch": "renovo/test"}]
-    rows = [{"number": n, "state": "open", "body": "x" * 2048,
+    body = "x" * 10240
+    rows = [{"number": n, "state": "open", "body": body,
              "base": {"repo": {"id": 7}, "ref": "main"},
              "head": {"repo": {"id": 7}, "sha": "a" * 40,
                       "ref": "renovo/test" if n == 1 else f"feature/{n}"},
@@ -24,7 +25,8 @@ def write_input(stream, page_size):
     pages = [rows[i:i + page_size] for i in range(0, len(rows), page_size)]
     payload = {"platform": "github", "repository_id": 7, "bot_id": 4, "base": "main",
                "desired": [group], "records": ledger, "pages": pages, "complete": True}
-    stream.write(json.dumps(payload, separators=(",", ":")).encode())
+    for chunk in json.JSONEncoder(separators=(",", ":")).iterencode(payload):
+        stream.write(chunk.encode())
     stream.flush()
 
 
@@ -44,7 +46,7 @@ def run(binary, stream):
         if json.loads(data) != [{"action": "unchanged", "group": "weekly", "number": 1,
                                  "expected_head": "a" * 40}]:
             raise ValueError("unexpected SCM decision")
-        return hashlib.sha256(data).hexdigest(), usage.ru_maxrss, elapsed
+        return hashlib.sha256(data).hexdigest(), usage.ru_maxrss, elapsed, usage.ru_utime + usage.ru_stime
 
 
 def compare(binaries, size, runs):
@@ -55,16 +57,17 @@ def compare(binaries, size, runs):
         for lap in range(runs + 1):
             for i in range(len(binaries)):
                 index = (i + lap) % len(binaries)
-                observed, rss, elapsed = run(binaries[index], stream)
+                observed, rss, elapsed, cpu = run(binaries[index], stream)
                 if digest and digest != observed:
                     raise ValueError("inconsistent SCM output")
                 digest = observed
                 if lap:
-                    samples[index].append((rss, elapsed))
+                    samples[index].append((rss, elapsed, cpu))
     return {"page_size": size, "runs": runs, "output_sha256": digest,
-            "results": [{"median_rss_kib": statistics.median(r for r, _ in rows),
-                         "peak_rss_kib": max(r for r, _ in rows),
-                         "median_wall_ns": statistics.median(t for _, t in rows)}
+            "results": [{"median_rss_kib": statistics.median(r for r, _, _ in rows),
+                         "peak_rss_kib": max(r for r, _, _ in rows),
+                         "median_wall_ns": statistics.median(t for _, t, _ in rows),
+                         "median_cpu_seconds": statistics.median(c for _, _, c in rows)}
                         for rows in samples]}
 
 

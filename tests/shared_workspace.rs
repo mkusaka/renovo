@@ -1,0 +1,262 @@
+use renovo::{
+    Group, Update,
+    lockfile::{
+        batch::{self, Release},
+        shared::{self, Review},
+    },
+    providers, publish,
+};
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+
+type Files = BTreeMap<String, String>;
+
+struct Fixture {
+    root: String,
+    members: BTreeSet<String>,
+    snapshot: Files,
+    candidates: Files,
+    trusted: Vec<Release>,
+    group: Group,
+}
+
+fn fixture(prefix: &str) -> Fixture {
+    let root = format!("{prefix}package.json");
+    let lock = format!("{prefix}package-lock.json");
+    let mut snapshot = Files::from([
+        (
+            root.clone(),
+            include_str!("../fixtures/npm-workspace/before/package.json").into(),
+        ),
+        (
+            lock.clone(),
+            include_str!("../fixtures/npm-workspace/before/package-lock.json").into(),
+        ),
+    ]);
+    let candidates = Files::from([(
+        lock,
+        include_str!("../fixtures/npm-workspace/after/package-lock.json").into(),
+    )]);
+    let mut trusted = Vec::new();
+    let mut members = BTreeSet::new();
+    let mut updates = Vec::new();
+    for (dir, original) in [
+        (
+            "web",
+            include_str!("../fixtures/npm-workspace/before/web/package.json"),
+        ),
+        (
+            "api",
+            include_str!("../fixtures/npm-workspace/before/api/package.json"),
+        ),
+    ] {
+        let file = format!("{prefix}{dir}/package.json");
+        snapshot.insert(file.clone(), original.into());
+        members.insert(file.clone());
+        let dep = providers::extract(&file, original).unwrap().remove(0);
+        updates.push(Update {
+            dep,
+            next: "1.1.1".into(),
+        });
+        let mut grant: Value =
+            serde_json::from_str(include_str!("../fixtures/npm/release.json")).unwrap();
+        grant["file"] = file.into();
+        trusted.push(serde_json::from_value(grant).unwrap());
+    }
+    Fixture {
+        root,
+        members,
+        snapshot,
+        candidates,
+        trusted,
+        group: Group {
+            name: "reviewed".into(),
+            updates,
+        },
+    }
+}
+
+impl Fixture {
+    fn check(&self) -> Result<(), String> {
+        let revision = "a".repeat(40);
+        let edits = publish::reconstruct(&self.group, &self.snapshot)?;
+        let manifests =
+            publish::validate(&self.group, &self.snapshot, &edits, &revision, &revision)?;
+        shared::validate(
+            &Review {
+                root: &self.root,
+                members: &self.members,
+                snapshot: &self.snapshot,
+                revision: &revision,
+            },
+            &self.group,
+            &self.candidates,
+            &self.trusted,
+            &manifests,
+        )
+    }
+}
+
+fn change(text: &mut String, edit: impl FnOnce(&mut Value)) {
+    let mut parsed: Value = serde_json::from_str(text).unwrap();
+    edit(&mut parsed);
+    *text = parsed.to_string();
+}
+
+#[test]
+fn admits_real_shared_leaf_only_through_opt_in_validation() {
+    for prefix in ["", "backend/"] {
+        let f = fixture(prefix);
+        f.check().unwrap();
+        let revision = "a".repeat(40);
+        let edits = publish::reconstruct(&f.group, &f.snapshot).unwrap();
+        let manifests =
+            publish::validate(&f.group, &f.snapshot, &edits, &revision, &revision).unwrap();
+        assert_eq!(
+            edits[&format!("{prefix}web/package.json")],
+            include_str!("../fixtures/npm-workspace/after/web/package.json")
+        );
+        assert!(
+            batch::validate(
+                &f.group,
+                &f.snapshot,
+                &f.candidates,
+                &f.trusted,
+                &manifests,
+                &revision
+            )
+            .is_err()
+        );
+        let stale = "b".repeat(40);
+        assert!(
+            shared::validate(
+                &Review {
+                    root: &f.root,
+                    members: &f.members,
+                    snapshot: &f.snapshot,
+                    revision: &stale
+                },
+                &f.group,
+                &f.candidates,
+                &f.trusted,
+                &manifests
+            )
+            .is_err()
+        );
+    }
+}
+
+#[test]
+fn detects_missing_review_members_implicit_paths_and_competing_locks() {
+    let mut f = fixture("");
+    f.members.remove("web/package.json");
+    assert!(f.check().is_err());
+    for path in [
+        "other/package.json",
+        "api/package-lock.json",
+        "yarn.lock",
+        "npm-shrinkwrap.json",
+    ] {
+        let mut f = fixture("");
+        f.snapshot.insert(path.into(), "{}".into());
+        assert!(f.check().is_err());
+    }
+    for declaration in [
+        json!(["*", "api"]),
+        json!(["web", "web"]),
+        json!(["../web", "api"]),
+        json!(["./web", "api"]),
+        json!({"packages":["web","api"]}),
+    ] {
+        let mut f = fixture("");
+        change(f.snapshot.get_mut("package.json").unwrap(), |root| {
+            root["workspaces"] = declaration
+        });
+        assert!(f.check().is_err());
+    }
+    let mut f = fixture("");
+    f.candidates
+        .insert("web/package-lock.json".into(), "{}".into());
+    assert!(f.check().is_err());
+}
+
+#[test]
+fn requires_consensus_across_every_user_and_receipt() {
+    let mut f = fixture("");
+    f.group.updates.pop();
+    f.trusted.pop();
+    assert!(f.check().is_err());
+    let mut f = fixture("");
+    f.trusted[0] = f.trusted[1].clone();
+    assert!(f.check().is_err());
+    for (key, value) in [
+        ("version", "1.1.2"),
+        ("resolved", "https://example.invalid/a.tgz"),
+        ("integrity", &format!("sha512-{}==", "A".repeat(86))),
+    ] {
+        let mut f = fixture("");
+        let mut grant = serde_json::to_value(&f.trusted[1]).unwrap();
+        grant[key] = value.into();
+        f.trusted[1] = serde_json::from_value(grant).unwrap();
+        assert!(f.check().is_err());
+    }
+}
+
+#[test]
+fn rejects_hidden_edges_links_extra_nodes_and_unrelated_changes() {
+    for (key, field, value) in [
+        (
+            "node_modules/picocolors",
+            "dependencies",
+            json!({"other":"1.0.0"}),
+        ),
+        ("node_modules/picocolors", "hasInstallScript", json!(true)),
+        ("node_modules/api", "resolved", json!("web")),
+        ("node_modules/api", "link", json!(false)),
+        ("node_modules/extra", "version", json!("1.0.0")),
+        ("api/node_modules/picocolors", "version", json!("1.1.1")),
+        ("api", "peerDependencies", json!({"picocolors":"1.1.0"})),
+    ] {
+        let mut f = fixture("");
+        for files in [&mut f.snapshot, &mut f.candidates] {
+            change(files.get_mut("package-lock.json").unwrap(), |lock| {
+                lock["packages"][key][field] = value.clone()
+            });
+        }
+        assert!(f.check().is_err());
+    }
+    let mut f = fixture("");
+    change(f.candidates.get_mut("package-lock.json").unwrap(), |lock| {
+        lock["packages"]["node_modules/picocolors"]["license"] = "changed".into()
+    });
+    assert!(f.check().is_err());
+    let mut f = fixture("");
+    let lock = f.candidates.get_mut("package-lock.json").unwrap();
+    *lock = lock.replacen('{', "{\"version\":\"0.1.0\",", 1);
+    assert!(f.check().is_err());
+}
+
+#[test]
+fn root_is_also_a_user_of_a_shared_dev_dependency() {
+    let mut f = fixture("");
+    change(f.snapshot.get_mut("package.json").unwrap(), |root| {
+        root["devDependencies"] = json!({"picocolors":"1.1.0"})
+    });
+    for (files, v) in [(&mut f.snapshot, "1.1.0"), (&mut f.candidates, "1.1.1")] {
+        change(files.get_mut("package-lock.json").unwrap(), |lock| {
+            lock["packages"][""]["devDependencies"] = json!({"picocolors":v})
+        });
+    }
+    assert!(f.check().is_err());
+    let dep = providers::extract("package.json", &f.snapshot["package.json"])
+        .unwrap()
+        .remove(0);
+    f.group.updates.push(Update {
+        dep,
+        next: "1.1.1".into(),
+    });
+    let mut grant = serde_json::to_value(&f.trusted[0]).unwrap();
+    grant["file"] = "package.json".into();
+    f.trusted.push(serde_json::from_value(grant).unwrap());
+    f.check().unwrap();
+}

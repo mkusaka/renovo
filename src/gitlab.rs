@@ -25,12 +25,16 @@ struct Approval<'a> {
 struct Project {
     id: u64,
     path_with_namespace: String,
+    #[serde(default)]
+    archived: bool,
 }
 #[derive(Deserialize)]
 struct MergeRequest {
     iid: u64,
     state: String,
     draft: bool,
+    merged_at: Option<String>,
+    closed_at: Option<String>,
     source_project_id: u64,
     target_project_id: u64,
     project_id: u64,
@@ -93,7 +97,7 @@ fn inspect(
     let project: Project =
         serde_json::from_slice(&get(&a.repository.replace('/', "%2F"))?).map_err(|_| FAILED)?;
     let id = project.id;
-    if id != a.project_id || project.path_with_namespace != a.repository {
+    if project.archived || id != a.project_id || project.path_with_namespace != a.repository {
         return Err(STALE);
     }
     // Bind subsequent requests to the same numeric project, including after a rename.
@@ -110,6 +114,8 @@ fn inspect(
             && mr.source_project_id == id
             && mr.target_project_id == id
             && mr.state == "opened"
+            && mr.closed_at.is_none()
+            && mr.merged_at.is_none()
             && mr.source_branch == head
             && mr.target_branch == a.base
             && mr.sha == a.commit =>
@@ -248,6 +254,18 @@ mod tests {
         let mut pages = pages();
         pages[1] = json!([pages[1][0], pages[1][0]]);
         assert_eq!(simulate(pages), Err(STALE));
+    }
+
+    #[test]
+    fn archived_project_and_terminal_metadata_do_not_look_open() {
+        let mut archived = pages();
+        archived[0]["archived"] = json!(true);
+        assert_eq!(simulate(archived), Err(STALE));
+        for key in ["merged_at", "closed_at"] {
+            let mut data = pages();
+            data[1][0][key] = json!("present");
+            assert_eq!(simulate(data), Err(STALE));
+        }
     }
 
     #[test]

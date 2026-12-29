@@ -25,6 +25,13 @@ pub(super) fn server<'a>(
         || label(row, "/state")? != "OPEN"
         || row["open"] != true
         || row["closed"] != false
+        || row
+            .pointer("/author/user/active")
+            .is_some_and(|v| v != true)
+        || row
+            .pointer("/toRef/repository/archived")
+            .is_some_and(|v| v != false)
+        || row.get("closedDate").is_some_and(|v| !v.is_null())
         || !cloud_sha(target)
         || !cloud_sha(head)
     {
@@ -155,9 +162,12 @@ impl<'a> CodeCommit<'a> {
             || branch(label(target, "/destinationReference")?, true)? != base
             || !cloud_sha(head)
             || !cloud_sha(destination)
-            || target
-                .get("mergeMetadata")
-                .is_some_and(|m| m["isMerged"] != false)
+            || target.get("mergeMetadata").is_some_and(|m| {
+                m["isMerged"] != false
+                    || ["mergedBy", "mergeCommitId"]
+                        .iter()
+                        .any(|field| m.get(field).is_some_and(|v| !v.is_null()))
+            })
         {
             return Err(BAD);
         }
@@ -248,6 +258,16 @@ mod tests {
     }
 
     #[test]
+    fn server_rejects_archived_targets_and_disabled_accounts() {
+        let mut inactive = server();
+        inactive["pages"][0][0]["author"]["user"]["active"] = json!(false);
+        assert!(decisions(inactive.to_string().as_bytes()).is_err());
+        let mut archived = server();
+        archived["pages"][0][0]["toRef"]["repository"]["archived"] = json!(true);
+        assert!(decisions(archived.to_string().as_bytes()).is_err());
+    }
+
+    #[test]
     fn codecommit_binds_each_listed_id_to_one_detail() {
         let mut v = aws();
         v["listed_ids"] = json!(["2", "3"]);
@@ -266,6 +286,14 @@ mod tests {
         v["pages"][0][0]["pullRequest"]["authorArn"] =
             json!(format!("arn:aws:iam::{}:user/other", "0".repeat(12)));
         assert_eq!(action(&v), Action::HoldForeign);
+    }
+
+    #[test]
+    fn codecommit_merge_markers_must_agree() {
+        let mut v = aws();
+        v["pages"][0][0]["pullRequest"]["pullRequestTargets"][0]["mergeMetadata"]["mergeCommitId"] =
+            json!("f".repeat(40));
+        assert!(decisions(v.to_string().as_bytes()).is_err());
     }
 
     #[test]

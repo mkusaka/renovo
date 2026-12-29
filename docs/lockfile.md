@@ -141,3 +141,26 @@ before the create-only Git transaction. A mixed manager batch is rejected.
 No npm process, lifecycle hook, cache, registry or container is used in
 this command. Call it only for approved direct leaf records. A receipt
 alone cannot establish whether the graph is safe for this optimization.
+
+## Shared npm fixture provenance
+
+The [before](../fixtures/npm-workspace/before) and
+[after](../fixtures/npm-workspace/after) snapshots came from npm 11.21.3
+with Node.js 24.24.0. A private synthetic root declares two private members,
+`web` and `api`. Both pin the same public leaf, `picocolors`. The first run
+started without a lock. The second retained that lock and changed both member
+declarations from 1.1.0 to 1.1.1. Both runs used a disposable project and
+home directory with the following command at the project root.
+
+```sh
+npm install --package-lock-only --ignore-scripts --no-audit --no-fund \
+  --registry=https://registry.npmjs.org
+```
+
+Only the two member manifests and five values in the v3 root lock change.
+The two declarations under `packages.web` and `packages.api` advance together.
+The shared `node_modules/picocolors` version, integrity and archive URL agree
+with the [public release record](../fixtures/npm/release.json). A supervisor
+must bind a separate record to each manifest path. The root manifest and
+both workspace links stay unchanged. This capture covers a single hoisted
+leaf with no transitive dependencies.

@@ -455,3 +455,127 @@ fn migration_branch_preserves_json5_annotations_in_git() -> Result<()> {
     );
     Ok(())
 }
+
+fn workspace_fixture() -> [(&'static str, &'static str); 4] {
+    [
+        (
+            "package.json",
+            include_str!("../fixtures/npm-workspace/before/package.json"),
+        ),
+        (
+            "web/package.json",
+            include_str!("../fixtures/npm-workspace/before/web/package.json"),
+        ),
+        (
+            "api/package.json",
+            include_str!("../fixtures/npm-workspace/before/api/package.json"),
+        ),
+        (
+            "package-lock.json",
+            include_str!("../fixtures/npm-workspace/before/package-lock.json"),
+        ),
+    ]
+}
+
+fn workspace_command(dir: &Path, request: &Value, cmd: &str) -> Result<Output> {
+    let mut process = Command::new(env!("CARGO_BIN_EXE_renovo"))
+        .current_dir(dir)
+        .args([cmd, "weekly", request["revision"].as_str().ok_or("base")?])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    process
+        .stdin
+        .take()
+        .ok_or("stdin")?
+        .write_all(&serde_json::to_vec(request)?)?;
+    Ok(process.wait_with_output()?)
+}
+
+#[test]
+fn complete_workspace_publishes_one_local_commit_and_holds_on_conflict() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    git(dir, &["init", "-q", "-b", "main"])?;
+    let mut files = serde_json::json!({});
+    let mut updates = Vec::new();
+    let mut receipts = Vec::new();
+    let members = ["web/package.json", "api/package.json"];
+    for (path, content) in workspace_fixture() {
+        let dest = dir.join(path);
+        fs::create_dir_all(dest.parent().unwrap())?;
+        fs::write(dest, content)?;
+        files[path] = content.into();
+        if members.contains(&path) {
+            let dep = renovo::providers::extract(path, content)?
+                .into_iter()
+                .find(|d| d.name == "picocolors")
+                .ok_or("missing member dependency")?;
+            updates.push(serde_json::json!({"dep":dep,"next":"1.1.1"}));
+            let mut receipt: Value =
+                serde_json::from_str(include_str!("../fixtures/npm/release.json"))?;
+            receipt["file"] = path.into();
+            receipts.push(receipt);
+        }
+    }
+    let candidate = include_str!("../fixtures/npm-workspace/after/package-lock.json");
+    git(dir, &["add", "."])?;
+    git(dir, &["commit", "-qm", "original"])?;
+    let base = git(dir, &["rev-parse", "HEAD"])?;
+    let mut request = serde_json::json!({"revision":base,"group":{"name":"weekly","updates":updates},"files":files,"members":members,"trusted":receipts,"candidates":{"package-lock.json":candidate}});
+    let verified = workspace_command(dir, &request, "verify-workspace")?;
+    assert!(
+        verified.status.success(),
+        "{}",
+        String::from_utf8_lossy(&verified.stderr)
+    );
+    assert!(git(dir, &["branch", "--list", "renovo/*"])?.is_empty());
+    let mut partial = request.clone();
+    partial["trusted"].as_array_mut().unwrap().pop();
+    assert!(
+        !workspace_command(dir, &partial, "branch-workspace")?
+            .status
+            .success()
+    );
+    let first = workspace_command(dir, &request, "branch-workspace")?;
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let result: Value = serde_json::from_slice(&first.stdout)?;
+    let id = result["commit"].as_str().ok_or("missing commit")?;
+    assert_eq!(
+        git(dir, &["show", &format!("{id}:package-lock.json")])?,
+        candidate.trim()
+    );
+    for member in members {
+        assert!(git(dir, &["show", &format!("{id}:{member}")])?.contains("1.1.1"));
+    }
+    assert_eq!(git(dir, &["rev-parse", "HEAD"])?, base);
+    let retry = workspace_command(dir, &request, "branch-workspace")?;
+    assert_eq!(
+        serde_json::from_slice::<Value>(&retry.stdout)?["created"],
+        false
+    );
+    fs::write(dir.join("web/yarn.lock"), "competing manager")?;
+    git(dir, &["add", "web/yarn.lock"])?;
+    git(dir, &["commit", "-qm", "conflict"])?;
+    assert!(
+        !workspace_command(dir, &request, "branch-workspace")?
+            .status
+            .success()
+    );
+    request["revision"] = git(dir, &["rev-parse", "HEAD"])?.into();
+    assert!(
+        !workspace_command(dir, &request, "branch-workspace")?
+            .status
+            .success()
+    );
+    assert_eq!(
+        git(dir, &["branch", "--list", "renovo/*"])?.lines().count(),
+        1
+    );
+    Ok(())
+}

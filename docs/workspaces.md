@@ -90,3 +90,34 @@ refuse known shared manifests and snapshots with unresolved membership.
 Always include ancestor manifests and all member and lock files in the
 snapshot. A missing ancestor can hide a workspace declaration from these
 checks. A single-manifest input alone cannot establish independence.
+
+## Explicit npm workspace review
+
+The ordinary single-manifest commands continue to reject shared ownership.
+The separate `verify-workspace GROUP BASE_SHA` command checks a complete
+transaction supplied by a trusted operator. The operator must bind the
+group to a reviewed plan and authenticate all release records independently
+of any resolver. The command takes one JSON object over stdin with these
+fields.
+
+| Field | Required value |
+| --- | --- |
+| revision | Full approved base commit matching the argument |
+| group | Exact reviewed Group including name and updates |
+| files | Root package.json, every declared member package.json and root package-lock.json as file contents |
+| members | Unique relative paths to all member manifests, excluding the root |
+| candidates | One proposed package-lock.json from the resolver |
+| trusted | One verified npm release record per affected member and package |
+
+The CLI accepts one repository-root workspace and up to 64 explicit
+members. Verification returns counts only. The isolated resolver must
+never supply the complete envelope or choose the members. The operator
+must supply the full reviewed snapshot and corresponding release records.
+No live lookup or package installation runs in either command.
+
+`branch-workspace GROUP BASE_SHA` adds Git checks. It captures every
+reviewed manifest and the original lock from the approved revision,
+including unchanged members. It checks for competing lockfiles at the
+root and each member, then commits the verified manifest changes and
+candidate lock to one create-only local ref. A conflicting lock, stale
+input, unapproved release or changed target rejects the whole transaction.
