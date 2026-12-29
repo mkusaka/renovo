@@ -1,6 +1,6 @@
 # Renovo
 
-Renovo is an experimental Rust dependency update planner. It accepts an offline snapshot, groups updates across package managers, partitions work by manager and manifest directory, and checks proposed edits in memory. The plan command is read-only. The explicit branch command can write a local Git ref. Remote publication is not enabled.
+Renovo is an experimental Rust dependency update planner. It accepts an offline snapshot, groups updates across package managers, partitions work by manager and manifest directory, and checks proposed edits in memory. The plan command is read-only. The explicit branch command can write a local Git ref. A separate supervisor command can create a GitHub draft for an already staged commit.
 
 ## Try it
 
@@ -36,6 +36,9 @@ Only a subset of Renovate rules and simple version literals are implemented. Con
 - [Manifest fuzzing](fuzz/README.md)
 - [Implementation log](docs/implementation-log.md)
 - [Planner semantics](docs/planner.md)
+- [Lifecycle decisions](docs/lifecycle.md)
+- [GitHub draft publication](docs/publication.md)
+- [Packaging and rollback](docs/release.md)
 
 ## Operator commands
 

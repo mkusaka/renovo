@@ -1,8 +1,6 @@
 //! Single-manifest, offline artifact generation with no host bind mounts.
-use super::{Limits, SandboxError, podman, require_rootless, spec};
+use super::{Cancellation, Limits, SandboxError, spec, supervisor};
 use crate::{isolation::Job, providers};
-use std::io::{Read, Write};
-use std::process::Stdio;
 
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 const SEPARATOR: &str = "RENOVO_END_MANIFEST_1";
@@ -153,40 +151,44 @@ pub fn generate_artifact(
     previous_lock: Option<&str>,
     limits: Limits,
 ) -> Result<Artifact, SandboxError> {
-    let (recipe, edited) = prepare(job, manifest, previous_lock)?;
+    generate_artifact_cancellable(
+        image,
+        job,
+        manifest,
+        previous_lock,
+        limits,
+        &Cancellation::default(),
+    )
+}
+
+/// Cancellation also applies during the runtime preflight and all stream I/O.
+pub fn generate_artifact_cancellable(
+    image: &str,
+    job: &Job,
+    manifest: &str,
+    previous_lock: Option<&str>,
+    limits: Limits,
+    cancellation: &Cancellation,
+) -> Result<Artifact, SandboxError> {
+    cancellation.check()?;
+    let (recipe, mut edited) = prepare(job, manifest, previous_lock)?;
     let command = script(&recipe, previous_lock.is_some());
     let mut flags = spec(image, &["/bin/sh", "-c", &command], limits)?;
     flags.insert(1, "--interactive".into());
-    require_rootless()?;
-    let mut child = podman()
-        .args(flags)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|_| SandboxError::Unavailable)?;
-    let mut input = child.stdin.take().ok_or(SandboxError::Unavailable)?;
-    let output = child.stdout.take().ok_or(SandboxError::Unavailable)?;
-    let mut bytes = Vec::new();
-    let ok = std::thread::scope(|scope| {
-        let writer = scope.spawn(move || -> std::io::Result<()> {
-            input.write_all(edited.as_bytes())?;
-            if !edited.ends_with('\n') {
-                input.write_all(b"\n")?;
-            }
-            writeln!(input, "{SEPARATOR}")?;
-            input.write_all(previous_lock.unwrap_or_default().as_bytes())
-        });
-        let read = output.take((MAX_BYTES + 1) as u64).read_to_end(&mut bytes);
-        if read.is_err() || bytes.len() > MAX_BYTES {
-            let _ = child.kill();
-        }
-        let sent = writer.join();
-        let status = child.wait();
-        matches!(sent, Ok(Ok(()))) && read.is_ok() && status.is_ok_and(|s| s.success())
-    });
-    if !ok {
-        return Err(SandboxError::Failed);
+    if !edited.ends_with('\n') {
+        edited.push('\n');
     }
+    edited.push_str(SEPARATOR);
+    edited.push('\n');
+    edited.push_str(previous_lock.unwrap_or_default());
+    let bytes = supervisor::run(
+        flags,
+        limits,
+        cancellation,
+        Some(edited.as_bytes()),
+        MAX_BYTES,
+    )?;
+    cancellation.check()?;
     Ok(Artifact {
         path: path(&job.workspace, recipe.lockfile),
         content: read_result(&job.manager, bytes)?,

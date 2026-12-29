@@ -24,8 +24,19 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo nextest run --locked --workspace --all-features
       - run: cargo test --locked --workspace --doc
-      - run: cargo build --release --locked
+      - name: Build a path-remapped preview
+        run: |
+          export RUSTFLAGS="$RUSTFLAGS --remap-path-prefix=$PWD=. --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo --remap-path-prefix=$HOME=builder"
+          cargo build --release --locked
+          python3 -B scripts/package.py
+          cd target/dist
+          sha256sum -c SHA256SUMS
+          tar -xzf renovo.tar.gz
+          ./renovo plan < ../../fixtures/mixed.json > packaged.json
+          ../release/renovo plan < ../../fixtures/mixed.json > original.json
+          cmp original.json packaged.json
       - run: python3 -B -m unittest discover -s scripts
+      - run: python3 -B scripts/mutate_budget.py
       - run: target/release/renovo plan < fixtures/mixed.json
       - run: target/release/renovo plan < fixtures/provider-matrix.json > /dev/null
       - run: cargo check --manifest-path fuzz/Cargo.toml --locked --bin manifest

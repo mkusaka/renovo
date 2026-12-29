@@ -723,3 +723,68 @@ pub(super) fn kustomize(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     hits.extend(item.finish(file, content));
     Ok(hits)
 }
+
+pub(super) static PACKAGE_NAME: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(?:@[A-Za-z0-9._-]+/)?[A-Za-z0-9._-]+$").expect("npm name"));
+
+/// Read direct named and default catalog mappings. Ignore unrelated maps,
+/// nonliteral registry URLs and workspace, patch or link references.
+pub(super) fn pnpm(file: &str, content: &str) -> Vec<Hit> {
+    let mut active = None;
+    let mut category = None;
+    let mut depth = None;
+    let mut hits = Vec::new();
+    let mut pos = 0;
+    for line in content.split_inclusive('\n') {
+        let raw = line
+            .split_once('#')
+            .map_or(line, |(code, _)| code)
+            .trim_end();
+        let text = raw.trim_start();
+        let indent = raw.len() - text.len();
+        let end = pos + raw.len();
+        pos += line.len();
+        if text.is_empty() {
+            continue;
+        }
+        if indent == 0 {
+            active = match text {
+                "catalog:" => Some(false),
+                "catalogs:" => Some(true),
+                _ => None,
+            };
+            category = None;
+            depth = None;
+            continue;
+        }
+        let Some(named) = active else {
+            continue;
+        };
+        if named && (category.is_none() || category.is_some_and(|d| d >= indent)) {
+            category = text.ends_with(':').then_some(indent);
+            depth = None;
+            continue;
+        }
+        if *depth.get_or_insert(indent) != indent {
+            continue;
+        }
+        let Some((key, value)) = text.split_once(':') else {
+            continue;
+        };
+        if let Some((package, _)) = scalar(key.trim_end())
+            && PACKAGE_NAME.is_match(package)
+            && let Some((pin, quote)) = scalar(value.trim_start())
+            && Version::parse(super::strip_prefix(pin)).is_ok()
+        {
+            let end = end - quote;
+            hits.push(hit(
+                file,
+                content,
+                ("npm", "npm"),
+                package,
+                end - pin.len()..end,
+            ));
+        }
+    }
+    hits
+}

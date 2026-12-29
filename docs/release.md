@@ -1,0 +1,9 @@
+# Preview packaging and rollback
+
+Build on Linux with the release profile, locked dependencies and mold. Remap source and Cargo paths at compile time using the CI settings. Run `python3 scripts/package.py` from the repository root. It writes a deterministic tarball for the supplied binary and a SHA-256 manifest under the target distribution directory. The archive includes a CycloneDX 1.5 inventory of registry entries in the workspace lockfile. This conservative inventory includes build and target dependencies. It does not establish linked-code composition or include operating-system tools.
+
+Verify the manifest against an independently authenticated copy before extraction. Re-run the mixed and provider matrix plans using the extracted binary. Compare the reports with the reviewed baseline. Treat local checksums as corruption detection only. No artifact from this process alone is signed or authorized for release.
+
+Keep the previous verified build, configuration, preset versions and tool image IDs together. Start in read-only shadow mode. Require equal plan groups and diagnostics, correct isolation and bounded resource consumption. Stop dispatch on unexpected differences, revoke outstanding grants and verify cleanup. Restore the previous build with the matching policy snapshot. Reconcile existing PRs and staged refs before resuming writes. Never automatically delete a divergent branch.
+
+Production promotion still requires an independently verified signing identity, dependency review, runtime tests on supported machines and observed shadow runs. The preview packaging step does not publish a release.

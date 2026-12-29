@@ -20,3 +20,8 @@ responses. For a reported input, replay with
 `cargo +nightly fuzz run manifest fuzz/artifacts/manifest/<artifact>` and reduce the
 case to a public regression test before sharing. A clean run is bounded evidence,
 not proof of parser correctness or Renovate parity.
+
+For a deterministic smoke run without nightly or libFuzzer, run
+`cargo test --locked --test fuzz_smoke` from the repository root. The smoke
+test exercises the same input function on synthetic manifests and their
+mutations. It provides no sanitizer or coverage-guided instrumentation.

@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 
 mod catalog;
 mod dotnet;
+mod literal;
 mod runtime;
 mod text;
 mod wrapper;
@@ -106,6 +107,39 @@ fn json_sections(
                     }
                     let span = value.start() + 1..value.end() - 1;
                     let raw = &content[span.clone()];
+                    if provider.0 == "deno" {
+                        if let Some((source, rest)) = raw.split_once(':')
+                            && matches!(source, "npm" | "jsr")
+                            && let Some((name, version)) = rest.rsplit_once('@')
+                            && (source == "npm" || name.starts_with('@'))
+                            && text::PACKAGE_NAME.is_match(name)
+                            && Version::parse(strip_prefix(version)).is_ok()
+                        {
+                            hits.push(hit(
+                                file,
+                                content,
+                                ("deno", source),
+                                name,
+                                span.end - version.len()..span.end,
+                            ));
+                        }
+                        continue;
+                    }
+                    if provider.0 == "npm"
+                        && let Some((name, version)) =
+                            raw.strip_prefix("npm:").and_then(|s| s.rsplit_once('@'))
+                        && text::PACKAGE_NAME.is_match(name)
+                        && Version::parse(strip_prefix(version)).is_ok()
+                    {
+                        hits.push(hit(
+                            file,
+                            content,
+                            provider,
+                            name,
+                            span.end - version.len()..span.end,
+                        ));
+                        continue;
+                    }
                     if Version::parse(strip_prefix(raw)).is_ok()
                         && (provider.0 != "composer" || key.contains('/'))
                     {
@@ -284,7 +318,11 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         Some("pyproject.toml" | "Pipfile") => return catalog::parse(file, content),
         Some(name) if name.ends_with(".versions.toml") => return catalog::parse(file, content),
         Some(
-            name @ (".nvmrc"
+            name @ (".terraform-version"
+            | ".terragrunt-version"
+            | ".opentofu-version"
+            | ".bazelversion"
+            | ".nvmrc"
             | ".node-version"
             | ".ruby-version"
             | ".python-version"
@@ -303,6 +341,8 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         {
             return Ok(actions(file, content));
         }
+        Some("mise.toml" | ".mise.toml") => return runtime::mise(file, content),
+        Some("pnpm-workspace.yaml" | "pnpm-workspace.yml") => return Ok(text::pnpm(file, content)),
         Some("package.json") => {
             return json_sections(
                 file,
@@ -340,6 +380,25 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         Some(name) if name.ends_with(".yaml") || name.ends_with(".yml") => {
             return Ok(text::images(file, content, "kubernetes"));
         }
+        Some("deno.json") => return json_sections(file, content, ("deno", "npm"), &["imports"]),
+        Some("manifest.json")
+            if file == "Packages/manifest.json" || file.ends_with("/Packages/manifest.json") =>
+        {
+            return json_sections(file, content, ("unity3d", "unity3d"), &["dependencies"]);
+        }
+        Some("conanfile.txt") => return Ok(literal::conan(file, content)),
+        Some("build.properties")
+            if file == "project/build.properties"
+                || file.ends_with("/project/build.properties") =>
+        {
+            return Ok(literal::sbt_version(file, content));
+        }
+        Some("MODULE.bazel") => (("bazel-module", "bazel"), &*literal::BAZEL),
+        Some("Package.swift") => (("swift", "github-tags"), &*literal::SWIFT),
+        Some("Podfile") => (("cocoapods", "pod"), &*literal::POD),
+        Some("mix.exs") => (("mix", "hex"), &*literal::MIX),
+        Some(name) if name.ends_with(".gemspec") => (("gemspec", "rubygems"), &*literal::GEMSPEC),
+        Some(name) if name.ends_with(".sbt") => return Ok(literal::sbt(file, content)),
         Some("Gemfile") => (("bundler", "rubygems"), &*GEM),
         Some("Dockerfile" | "Containerfile") => (("dockerfile", "docker"), &*IMAGE),
         _ => return Ok(Vec::new()),

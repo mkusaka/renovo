@@ -32,6 +32,9 @@ struct Reconciliation {
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let command = args.first().and_then(|v| v.to_str());
+    if command == Some("github-draft") && args.len() == 1 {
+        return output(&renovo::github::draft(io::stdin().lock())?);
+    }
     if command == Some("lookup") && args.len() == 1 {
         return output(
             &isolation::lookup::run(io::stdin().lock()).map_err(|_| "metadata lookup failed")?,
@@ -63,13 +66,21 @@ fn run() -> Result<(), String> {
     if !matches!(
         (command, args.len()),
         (
-            Some("plan" | "extract" | "migrate" | "reconcile" | "verify-npm" | "lifecycle"),
+            Some(
+                "plan"
+                    | "extract"
+                    | "migrate"
+                    | "reconcile"
+                    | "verify-npm"
+                    | "lifecycle"
+                    | "artifacts"
+            ),
             1
         ) | (Some("patch" | "releases"), 2)
             | (Some("branch"), 3)
     ) {
         return Err(
-            "usage: renovo (plan | extract | migrate | lookup | verify-npm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | extract | artifacts | github-draft | migrate | lookup | verify-npm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }
@@ -83,6 +94,7 @@ fn run() -> Result<(), String> {
         return Err("snapshot exceeds 16 MiB".into());
     }
     match command {
+        Some("artifacts") => return output(&renovo::dispatch::artifacts(&data)?),
         Some("lifecycle") => {
             return output(
                 &renovo::reconcile::lifecycle::evaluate(&data)

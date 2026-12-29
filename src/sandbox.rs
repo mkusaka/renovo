@@ -12,6 +12,9 @@ pub enum SandboxError {
     Failed,
     InvalidWorkspace,
     InvalidArtifact,
+    Cancelled,
+    TimedOut,
+    CleanupFailed,
 }
 
 #[derive(Clone, Copy)]
@@ -94,32 +97,19 @@ fn podman() -> Command {
     cmd
 }
 
-/// Run a status-only probe against a preloaded local image ID. Never fall back
-/// to native execution. The runtime timer bounds the container, not Podman startup.
+/// Run a status-only probe against a preloaded local image ID.
 pub fn run_offline(image: &str, argv: &[&str], limits: Limits) -> Result<(), SandboxError> {
-    let flags = spec(image, argv, limits)?;
-    require_rootless()?;
-    let status = podman()
-        .args(flags)
-        .status()
-        .map_err(|_| SandboxError::Unavailable)?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(SandboxError::Failed)
-    }
+    run_offline_cancellable(image, argv, limits, &Cancellation::default())
 }
 
-fn require_rootless() -> Result<(), SandboxError> {
-    let info = podman()
-        .args(["info", "--format", "json"])
-        .stdout(Stdio::piped())
-        .output()
-        .map_err(|_| SandboxError::Unavailable)?;
-    if !info.status.success() {
-        return Err(SandboxError::Unavailable);
-    }
-    check_host(&info.stdout)
+pub fn run_offline_cancellable(
+    image: &str,
+    argv: &[&str],
+    limits: Limits,
+    cancellation: &Cancellation,
+) -> Result<(), SandboxError> {
+    let flags = spec(image, argv, limits)?;
+    supervisor::run(flags, limits, cancellation, None, 0).map(|_| ())
 }
 
 fn check_host(bytes: &[u8]) -> Result<(), SandboxError> {
@@ -133,7 +123,9 @@ fn check_host(bytes: &[u8]) -> Result<(), SandboxError> {
 }
 
 mod artifact;
-pub use artifact::{Artifact, generate_artifact};
+mod supervisor;
+pub use artifact::{Artifact, generate_artifact, generate_artifact_cancellable};
+pub use supervisor::Cancellation;
 
 #[cfg(test)]
 mod tests {

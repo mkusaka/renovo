@@ -4,7 +4,7 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 
 | Manager | Manifest | Example lookup key | Coverage |
 | --- | --- | --- | --- |
-| npm | package.json | `npm:@org/widget` | Top-level dependencies, devDependencies, optionalDependencies, peerDependencies. Unhashed npm, pnpm, Yarn and Bun packageManager pins are also recognized. JSON is validated and byte offsets preserve surrounding formatting. |
+| npm | package.json | `npm:@org/widget` | Top-level dependencies, devDependencies, optionalDependencies, peerDependencies. Literal npm aliases and unhashed npm, pnpm, Yarn and Bun packageManager pins are also recognized. JSON is validated and byte offsets preserve surrounding formatting. |
 | bundler | Gemfile | `rubygems:rack` | A single quoted gem name and one quoted version on a line, including a pessimistic operator. No Ruby evaluation. |
 | dockerfile | Dockerfile or Containerfile | `docker:example/app` | Literal FROM image tags, optional registry port and stage alias. |
 | cargo | Cargo.toml | `crate:widget` | Normal, dev and build dependency tables at the top level or under workspace. Renamed packages use the package field. |
@@ -36,14 +36,28 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | kubernetes | *.yaml or *.yml | `docker:org/widget` | Explicit workload kind followed by spec. Recognizes common pod, deployment and cron job container paths. |
 | kustomize | Kustomization, kustomization.yaml or .yml | `docker:org/widget` | Block-form images lists with a newTag. Respects newName and skips digest entries. |
 | droneci, woodpecker | .drone.yml and .woodpecker.yml, or .yaml | `docker:org/widget` | Literal Docker tags in block-form steps, services and pipeline entries. |
+| npm | pnpm-workspace.yaml or .yml | `npm:@org/widget` | Literal named and default catalog entries. |
+| mise | mise.toml or .mise.toml | `node-version:node` | Single-string pins for supported runtime tools under tools. |
+| bazelversion | .bazelversion | `github-releases:bazelbuild/bazel` | Three-component literal version. |
+| terraform-version, terragrunt-version, opentofu-version | .terraform-version, .terragrunt-version, .opentofu-version | `github-releases:hashicorp/terraform` (Terraform) | A literal semantic version. A v prefix is retained when present. |
+| bazel-module | MODULE.bazel | `bazel:widget` | Direct bazel_dep with name then version. |
+| swift | Package.swift | `github-tags:org/widget` | GitHub HTTPS URLs with from or exact. |
+| cocoapods | Podfile | `pod:Widget` | Literal pod or subspec, with optional pessimistic operator. |
+| mix | mix.exs | `hex:widget` | Two-element Hex dependency tuples. |
+| gemspec | sample.gemspec | `rubygems:widget` | Ruby add_dependency and runtime or development variants. |
+| sbt | build.sbt | `maven:org.example:sample` | Literal Maven coordinates. Cross-built Scala artifacts with %% are skipped. |
+| conan | conanfile.txt | `conan:widget` | Plain Conan package references under requires, test_requires, tool_requires or build_requires. No user or channel suffixes. |
+| deno | deno.json | `jsr:@example/foo` | Direct npm or scoped JSR imports. No JSONC, subpath mapping or URL resolution. |
+| sbt-version | project/build.properties | `maven:org.scala-sbt:sbt` | A single sbt.version setting. |
+| unity3d | Packages/manifest.json | `unity3d:com.example.widget` | Package Manager dependencies. Supply releases for the selected registry. No registry scope resolution. |
 
 All providers require a full three-component SemVer literal after removing supported prefixes. The editor matches the original dependency identity, preserves its operator or tag prefix, and rejects stale or ambiguous locations. A job partition only describes intended work. It does not create an isolated operating system environment.
 
 ## Known limitations
 
 - Unsupported paths, expressions and constraints can yield no matches. An empty result does not establish a complete scan. Never prune existing branches based on this output.
-- npm aliases, workspace references, URLs, overrides and compound ranges are unsupported. JSON escape sequences in a version are not decoded for editing.
-- Gemfile, Dockerfile, Gradle and YAML readers are line-oriented and may miss declarations or match text in embedded literals. They are not complete parsers. Review changes before use.
+- Workspace references, URLs, overrides and compound ranges are unsupported. JSON escape sequences in a version are not decoded for editing.
+- Gemfile, Dockerfile, Gradle, Bazel, Swift, Podfile, Mix, gemspec, sbt and YAML readers are line-oriented and may miss declarations or match text in embedded literals. They are not complete parsers. Review changes before use.
 - Docker digests, platform flags, variables and distribution suffixes do not have native version semantics.
 - Cargo target-specific dependencies, alternate registries, Git, local paths and workspace inheritance at the consumer site are skipped.
 - Actions commit SHAs, major-only tags, local actions and expressions are skipped. A release list must use the same tag naming convention as the existing reference.
@@ -57,11 +71,11 @@ All providers require a full three-component SemVer literal after removing suppo
 
 ## Registry response readers
 
-`registry::releases` accepts a single supplied response body. It extracts version names from npm package documents, GitHub tag and non-draft release lists, non-retracted Dart package versions, Docker tag pages, RubyGems version lists, crates.io version lists, .NET per-channel SDK release metadata, NuGet flat-container indexes, PyPI release documents, Terraform registry provider/module version lists, Packagist P2 responses, Go module lists, Gradle/Node/Go version arrays and Maven metadata XML. No network requests or pagination are performed. Merge all pages before planning. Explicitly yanked releases are excluded where supported. PyPI requires at least one file that is not marked yanked. Additional readers cover Artifact Hub chart details, Docker Hub tag pages, GitLab/Gitea/Forgejo tag and non-draft release arrays, and Bitbucket Cloud/Server tag lists. Helm YAML repository indexes and Python/Ruby/Rust runtimes require caller-supplied release lists.
+`registry::releases` accepts a single supplied response body. It extracts version names from npm and Unity package documents, JSR package metadata excluding yanked versions, GitHub tag and non-draft release lists, non-retracted Dart package versions, Docker tag pages, RubyGems version lists, crates.io version lists, .NET per-channel SDK release metadata, NuGet flat-container indexes, PyPI release documents, Terraform registry provider/module version lists, Packagist P2 responses, Go module lists, Gradle/Node/Go version arrays and Maven metadata XML. No network requests or pagination are performed. Merge all pages before planning. Explicitly yanked releases are excluded where supported. PyPI requires at least one file that is not marked yanked. Additional readers cover Bazel Central Registry metadata excluding yanked versions, Hex packages excluding retired releases, CocoaPods trunk pod details, Artifact Hub chart details, Docker Hub tag pages, GitLab/Gitea/Forgejo tag and non-draft release arrays, and Bitbucket Cloud/Server tag lists. Conan, Helm YAML repository indexes and Python/Ruby/Rust runtimes require caller-supplied release lists.
 
 The integration test in `tests/contracts.rs` groups five baseline updates. The fixtures in `tests/extended_providers.rs` cover additional readers and source-preserving edits. The baseline test checks job separation, exact edits, rejection of stale updates, re-extraction and a second plan with no changes. This is an offline contract test, not an upstream equivalence result.
 
 
 ## Local smoke snapshot
 
-Run `renovo plan < fixtures/provider-matrix.json` to inspect the offline partitions for synthetic, single-version inputs. The matrix contract in `tests/provider_matrix.rs` expects 35 distinct Renovo manager IDs from 35 supplied files. Each contributes one update to a shared group. The test checks 35 planned job partitions, reconstructs exact file contents, rejects the now-stale plan and requires a second scan to produce no updates. This counts recognized literal forms, not complete upstream compatibility. These versions are deliberately fictitious. No fixture asserts real registry availability, a resolver result or upstream parity.
+Run `renovo plan < fixtures/provider-matrix.json` to inspect the offline partitions for synthetic, single-version inputs. The matrix contract in `tests/provider_matrix.rs` expects 50 distinct Renovo manager IDs from 50 supplied files. Each contributes one update to a shared group. The test checks 50 planned job partitions, reconstructs exact file contents, rejects the now-stale plan and requires a second scan to produce no updates. This counts recognized literal forms, not complete upstream compatibility. These versions are deliberately fictitious. No fixture asserts real registry availability, a resolver result or upstream parity.

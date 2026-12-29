@@ -20,7 +20,9 @@ pub struct Group {
 }
 pub mod budget;
 pub mod custom;
+pub mod dispatch;
 pub mod git;
+pub mod github;
 pub mod isolation;
 pub mod lockfile;
 pub mod planner;

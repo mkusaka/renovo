@@ -424,3 +424,133 @@ fn deployment_tags_respect_registry_rewrites_and_digests() -> Result<(), String>
     )?;
     Ok(())
 }
+
+#[test]
+fn catalog_and_alias_support() -> Result<(), String> {
+    roundtrip(
+        "package.json",
+        r#"{"dependencies":{"widget-alias":"npm:@org/widget@^1.2.3"}}"#,
+        "npm",
+        "npm:@org/widget",
+    )?;
+    roundtrip(
+        "pnpm-workspace.yaml",
+        "catalog:\n  '@org/widget': '^1.2.3' # pinned\n",
+        "npm",
+        "npm:@org/widget",
+    )?;
+    roundtrip(
+        "pnpm-workspace.yaml",
+        "catalogs:\n  stable:\n    widget: '~1.2.3'\n",
+        "npm",
+        "npm:widget",
+    )?;
+    assert!(
+        extract(
+            "pnpm-workspace.yaml",
+            "catalog:\n  foo: workspace:*\npackages:\n  - foo\n"
+        )?
+        .is_empty()
+    );
+    Ok(())
+}
+
+#[test]
+fn managed_tools_under_mise_and_bazel() -> Result<(), String> {
+    roundtrip(
+        ".mise.toml",
+        "[tools]\nnode='1.2.3'\nrust='stable'\n",
+        "mise",
+        "node-version:node",
+    )?;
+    roundtrip(
+        ".bazelversion",
+        "1.2.3\n",
+        "bazelversion",
+        "github-releases:bazelbuild/bazel",
+    )?;
+    Ok(())
+}
+
+#[test]
+fn script_managers_reject_dynamic_or_alternate_sources() -> Result<(), String> {
+    for (file, source) in [
+        (
+            "build.sbt",
+            r#"libraryDependencies += "org" %% "name" % "1.2.3""#,
+        ),
+        ("sample.gemspec", "spec.add_dependency 'widget', VERSION"),
+        (
+            "Podfile",
+            "pod 'App', :git => 'https://example.org', :tag => '1.2.3'",
+        ),
+        ("mix.exs", r#"{:widget, "1.2.3", git: "local"}"#),
+        (
+            "Package.swift",
+            r#".package(url: "https://example.org/owner/pkg", exact: "1.2.3")"#,
+        ),
+        (
+            "MODULE.bazel",
+            r#"# bazel_dep(name = "x", version = "1.2.3")"#,
+        ),
+    ] {
+        assert!(extract(file, source)?.is_empty(), "{file}");
+    }
+    Ok(())
+}
+
+#[test]
+fn bazel_pod_and_hex_versions_filter_unavailable_releases() -> Result<(), String> {
+    use renovo::registry::releases;
+    for (name, body) in [
+        (
+            "bazel",
+            r#"{"versions":["1.2.3","1.2.4"],"yanked_versions":{"1.2.4":"withdrawn"}}"#,
+        ),
+        (
+            "hex",
+            r#"{"releases":[{"version":"1.2.3","retirement":null},{"version":"1.2.4","retirement":{"reason":"other"}}]}"#,
+        ),
+        ("pod", r#"{"versions":[{"name":"1.2.3"}]}"#),
+    ] {
+        assert_eq!(releases(name, body.as_bytes())?, ["1.2.3"]);
+        assert!(releases(name, br#"{"versions":[{}],"releases":[{}]}"#).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn package_imports_and_strict_conan_sections() -> Result<(), String> {
+    roundtrip(
+        "deno.json",
+        r#"{"imports":{"widget":"npm:@org/widget@^1.2.3","file":"./local.ts","url":"https://example.org","bare":"2.3.4"}}"#,
+        "deno",
+        "npm:@org/widget",
+    )?;
+    roundtrip(
+        "conanfile.txt",
+        "[tool_requires]\r\nwidget/1.2.3\r\nx/1.0.0@org/testing\r\n[options]\r\na/2.3.4\r\n",
+        "conan",
+        "conan:widget",
+    )?;
+    assert!(extract("other/manifest.json", r#"{"dependencies":{"foo":"1.2.3"}}"#)?.is_empty());
+    assert!(
+        extract(
+            "project/build.properties",
+            "sbt.version=1.2.3\nsbt.version=3.2.1"
+        )?
+        .is_empty()
+    );
+    assert_eq!(
+        renovo::registry::releases(
+            "jsr",
+            br#"{"versions":{"1.2.3":{},"2.4.5":{"yanked":true}}}"#
+        )?,
+        ["1.2.3"]
+    );
+    assert_eq!(
+        renovo::registry::releases("unity3d", br#"{"versions":{"1.2.3":{"version":"1.2.3"}}}"#)?,
+        ["1.2.3"]
+    );
+    Ok(())
+}

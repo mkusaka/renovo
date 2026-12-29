@@ -35,7 +35,22 @@
     "deploy.yml": "kind: Pod\nspec:\n  containers:\n  - image: org/app:1.2.3\n",
     ".drone.yml": "steps:\n- name: build\n  image: org/app:1.2.3\n",
     ".woodpecker.yml": "steps:\n  build:\n    image: org/app:1.2.3\n",
-    "kustomization.yaml": "images:\n- name: org/app\n  newTag: '1.2.3'\n"
+    "kustomization.yaml": "images:\n- name: org/app\n  newTag: '1.2.3'\n",
+    ".bazelversion": "1.2.3\n",
+    ".mise.toml": "[tools]\nnode = '1.2.3'\n",
+    ".terraform-version": "1.2.3\n",
+    ".terragrunt-version": "1.2.3\n",
+    ".opentofu-version": "1.2.3\n",
+    "MODULE.bazel": "bazel_dep(name = \"widget\", version = \"1.2.3\")\n",
+    "Package.swift": "    .package(url: \"https://github.com/org/widget.git\", from: \"1.2.3\"),\n",
+    "Podfile": "  pod 'Widget/Core', '~> 1.2.3'\n",
+    "mix.exs": "    {:widget, \"~> 1.2.3\"},\n",
+    "sample.gemspec": "  spec.add_runtime_dependency 'widget', '1.2.3'\n",
+    "build.sbt": "libraryDependencies += \"org.example\" % \"sample\" % \"1.2.3\" % Test\n",
+    "conanfile.txt": "[requires]\nwidget/1.2.3\n",
+    "deno.json": "{\"imports\":{\"foo\":\"jsr:@example/foo@^1.2.3\"}}\n",
+    "project/build.properties": "sbt.version=1.2.3\n",
+    "Packages/manifest.json": "{\"dependencies\":{\"com.example.widget\":\"1.2.3\"}}\n"
   },
   "releases": {
     "npm:pnpm": [
@@ -117,6 +132,48 @@
       "1.4.5"
     ],
     "github-tags:org/hook": [
+      "1.4.5"
+    ],
+    "github-releases:bazelbuild/bazel": [
+      "1.4.5"
+    ],
+    "github-releases:hashicorp/terraform": [
+      "1.4.5"
+    ],
+    "github-releases:gruntwork-io/terragrunt": [
+      "1.4.5"
+    ],
+    "github-releases:opentofu/opentofu": [
+      "1.4.5"
+    ],
+    "bazel:widget": [
+      "1.4.5"
+    ],
+    "github-tags:org/widget": [
+      "1.4.5"
+    ],
+    "pod:Widget": [
+      "1.4.5"
+    ],
+    "hex:widget": [
+      "1.4.5"
+    ],
+    "rubygems:widget": [
+      "1.4.5"
+    ],
+    "maven:org.example:sample": [
+      "1.4.5"
+    ],
+    "conan:widget": [
+      "1.4.5"
+    ],
+    "jsr:@example/foo": [
+      "1.4.5"
+    ],
+    "maven:org.scala-sbt:sbt": [
+      "1.4.5"
+    ],
+    "unity3d:com.example.widget": [
       "1.4.5"
     ]
   }

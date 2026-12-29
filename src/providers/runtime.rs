@@ -8,6 +8,10 @@ fn tool(name: &str) -> Option<(&'static str, &'static str)> {
         "node" | "nodejs" => Some(("node-version", "node")),
         "python" => Some(("python-version", "python")),
         "ruby" => Some(("ruby-version", "ruby")),
+        "terraform" => Some(("github-releases", "hashicorp/terraform")),
+        "terragrunt" => Some(("github-releases", "gruntwork-io/terragrunt")),
+        "opentofu" => Some(("github-releases", "opentofu/opentofu")),
+        "bazel" => Some(("github-releases", "bazelbuild/bazel")),
         "rust" => Some(("rust", "rust")),
         "golang" | "go" => Some(("golang-version", "go")),
         _ => None,
@@ -17,6 +21,10 @@ fn tool(name: &str) -> Option<(&'static str, &'static str)> {
 pub(super) fn parse(file: &str, content: &str, name: &str) -> Result<Vec<Hit>, String> {
     let mut hits = Vec::new();
     let (manager, runtime) = match name {
+        ".terraform-version" => ("terraform-version", "terraform"),
+        ".terragrunt-version" => ("terragrunt-version", "terragrunt"),
+        ".opentofu-version" => ("opentofu-version", "opentofu"),
+        ".bazelversion" => ("bazelversion", "bazel"),
         ".nvmrc" => ("nvm", "node"),
         ".node-version" => ("nodenv", "node"),
         ".ruby-version" => ("ruby-version", "ruby"),
@@ -81,6 +89,34 @@ pub(super) fn parse(file: &str, content: &str, name: &str) -> Result<Vec<Hit>, S
             package,
             end - version.len()..end,
         ));
+    }
+    Ok(hits)
+}
+
+pub(super) fn mise(file: &str, content: &str) -> Result<Vec<Hit>, String> {
+    let doc = ImDocument::parse(content).map_err(|_| "invalid mise TOML")?;
+    let mut hits = Vec::new();
+    if let Some(tools) = doc
+        .as_table()
+        .get("tools")
+        .and_then(toml_edit::Item::as_table_like)
+    {
+        for (key, pin) in tools.iter() {
+            if let Some((source, name)) = tool(key)
+                && let (Some(value), Some(span)) = (pin.as_str(), pin.span())
+                && Version::parse(value).is_ok()
+                && span.len() == value.len() + 2
+                && content.get(span.start + 1..span.end - 1) == Some(value)
+            {
+                hits.push(hit(
+                    file,
+                    content,
+                    ("mise", source),
+                    name,
+                    span.start + 1..span.end - 1,
+                ));
+            }
+        }
     }
     Ok(hits)
 }

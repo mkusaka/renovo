@@ -1,0 +1,210 @@
+//! A trusted supervisor selects the image for each manager. Only a single
+//! manifest and its existing lock are sent to any given container.
+use crate::{
+    Group,
+    budget::Scheduler,
+    isolation::{Job, jobs},
+    sandbox::{Artifact, Cancellation, Limits, generate_artifact_cancellable},
+};
+use serde::Deserialize;
+use std::{collections::BTreeMap, num::NonZeroU64, sync::mpsc};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Policy {
+    image: String,
+    memory_mib: u32,
+    timeout_secs: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Request {
+    schema: u8,
+    capacity_mib: NonZeroU64,
+    workers: usize,
+    managers: BTreeMap<String, Policy>,
+    group: Group,
+    files: BTreeMap<String, String>,
+}
+
+struct Work<'a> {
+    job: Job,
+    manifest: &'a str,
+    previous: Option<&'a str>,
+    policy: &'a Policy,
+    lock: String,
+}
+
+type Files = BTreeMap<String, String>;
+const INVALID: &str = "invalid artifact batch";
+const FAILED: &str = "artifact batch failed";
+
+pub fn artifacts(input: &[u8]) -> Result<Files, &'static str> {
+    let request: Request = serde_json::from_slice(input).map_err(|_| INVALID)?;
+    run(&request, |w, signal| {
+        generate_artifact_cancellable(
+            &w.policy.image,
+            &w.job,
+            w.manifest,
+            w.previous,
+            Limits {
+                memory_mib: w.policy.memory_mib,
+                timeout_secs: w.policy.timeout_secs,
+            },
+            signal,
+        )
+        .map_err(|_| FAILED)
+    })
+}
+
+fn run(
+    req: &Request,
+    execute: impl Fn(&Work<'_>, &Cancellation) -> Result<Artifact, &'static str> + Sync,
+) -> Result<Files, &'static str> {
+    if req.schema != 1 || !(1..=16).contains(&req.workers) || req.group.updates.is_empty() {
+        return Err(INVALID);
+    }
+    let mut queue = Scheduler::new(req.capacity_mib);
+    for job in jobs(&req.group).map_err(|_| INVALID)? {
+        let policy = req.managers.get(&job.manager).ok_or(INVALID)?;
+        let memory = NonZeroU64::new(policy.memory_mib.into()).ok_or(INVALID)?;
+        let file = &job.updates.first().ok_or(INVALID)?.dep.file;
+        let (name, lock_name) = match job.manager.as_str() {
+            "npm" => ("package.json", "package-lock.json"),
+            "bundler" => ("Gemfile", "Gemfile.lock"),
+            "cargo" => ("Cargo.toml", "Cargo.lock"),
+            _ => return Err(INVALID),
+        };
+        if !crate::git::valid_path(file)
+            || file.rsplit('/').next() != Some(name)
+            || job.updates.iter().any(|u| u.dep.file != *file)
+        {
+            return Err(INVALID);
+        }
+        let lock = if job.workspace == "." {
+            lock_name.to_owned()
+        } else {
+            format!("{}/{lock_name}", job.workspace)
+        };
+        let previous = req.files.get(&lock).map(String::as_str);
+        let manifest = req.files.get(file).ok_or(INVALID)?;
+        queue
+            .enqueue(
+                Work {
+                    job,
+                    manifest,
+                    previous,
+                    policy,
+                    lock,
+                },
+                memory,
+            )
+            .map_err(|_| INVALID)?;
+        if queue.pending() > 128 {
+            return Err(INVALID);
+        }
+    }
+    let signal = Cancellation::default();
+    let mut files = Files::new();
+    let mut remaining = 32 * 1024 * 1024;
+    std::thread::scope(|scope| {
+        let (tx, rx) = mpsc::channel();
+        let mut active = 0;
+        while active > 0 || queue.pending() > 0 {
+            while active < req.workers {
+                let Some((work, permit)) = queue.dispatch() else {
+                    break;
+                };
+                let sender = tx.clone();
+                let call = &execute;
+                let stop = &signal;
+                let result = std::thread::Builder::new().spawn_scoped(scope, move || {
+                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        call(&work, stop)
+                    }))
+                    .unwrap_or(Err(FAILED));
+                    drop(permit);
+                    let _ = sender.send((work.lock, result));
+                });
+                if result.is_err() {
+                    signal.cancel();
+                    return Err(FAILED);
+                }
+                active += 1;
+            }
+            if active == 0 {
+                return Err(FAILED);
+            }
+            let (lock, result) = rx.recv().map_err(|_| FAILED)?;
+            active -= 1;
+            let Ok(artifact) = result else {
+                signal.cancel();
+                return Err(FAILED);
+            };
+            if artifact.path != lock
+                || artifact.content.len() > remaining
+                || files.contains_key(&lock)
+            {
+                signal.cancel();
+                return Err(FAILED);
+            }
+            remaining -= artifact.content.len();
+            files.insert(lock, artifact.content);
+        }
+        Ok(files)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    fn batch() -> Request {
+        let updates=[("npm","web/package.json"),("bundler","api/Gemfile")].map(|(manager,file)|json!({
+            "dep":{"name":"widget","manager":manager,"datasource":manager,"file":file,"current":"1.0.0"},
+            "next":"1.1.0"
+        }));
+        let policy = |image: &str| json!({"memory_mib":128,"timeout_secs":5,"image":image});
+        serde_json::from_value(json!({"schema":1,"workers":2,"capacity_mib":128,
+            "managers":{"npm":policy("node"),"bundler":policy("ruby")},
+            "group":{"name":"weekly","updates":updates},
+            "files":{"web/package.json":"web","api/Gemfile":"api","web/package-lock.json":"before"}
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn two_managers_one_budget_and_no_partial_output() {
+        let mut req = batch();
+        let files = run(&req, |w, _| {
+            assert_eq!(w.manifest, w.job.workspace);
+            match w.job.manager.as_str() {
+                "npm" => {
+                    assert_eq!(w.policy.image, "node");
+                    assert_eq!(w.previous, Some("before"));
+                }
+                "bundler" => {
+                    assert_eq!(w.policy.image, "ruby");
+                    assert_eq!(w.previous, None);
+                }
+                _ => panic!("unexpected manager"),
+            }
+            Ok(Artifact {
+                path: w.lock.clone(),
+                content: "proposal".into(),
+            })
+        })
+        .unwrap();
+        assert_eq!(files.len(), 2);
+        assert!(
+            run(&req, |_, _| Ok(Artifact {
+                path: "elsewhere".into(),
+                content: String::new()
+            }))
+            .is_err()
+        );
+        req.capacity_mib = NonZeroU64::new(64).unwrap();
+        assert!(run(&req, |_, _| panic!("over budget")).is_err());
+    }
+}

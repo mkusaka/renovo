@@ -62,6 +62,43 @@ pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
             .ok_or("missing release list")
     };
     match datasource {
+        "bazel" => {
+            let yanked = data
+                .get("yanked_versions")
+                .map(|v| v.as_object().ok_or("invalid Bazel yanked versions"))
+                .transpose()?;
+            for item in list("versions")? {
+                let version = item.as_str().ok_or("invalid Bazel module version")?;
+                if !yanked.is_some_and(|map| map.contains_key(version)) {
+                    add(version)?;
+                }
+            }
+        }
+        "hex" | "pod" => {
+            let versions = list(if datasource == "hex" {
+                "releases"
+            } else {
+                "versions"
+            })?;
+            for item in versions {
+                let version = item
+                    .get(if datasource == "hex" {
+                        "version"
+                    } else {
+                        "name"
+                    })
+                    .and_then(Value::as_str)
+                    .ok_or("invalid package version")?;
+                if datasource == "hex"
+                    && let Some(retirement) = item.get("retirement")
+                    && !retirement.is_null()
+                {
+                    retirement.as_object().ok_or("invalid Hex retirement")?;
+                    continue;
+                }
+                add(version)?;
+            }
+        }
         "helm" => {
             // Artifact Hub package details. Generic index.yaml documents can contain
             // multiple charts and cannot be resolved without the requested identity.
@@ -180,18 +217,33 @@ pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
                     .ok_or("missing release version")?)?;
             }
         }
-        "npm" => {
+        "jsr" => {
             let versions = data
                 .get("versions")
                 .and_then(Value::as_object)
-                .ok_or("missing npm versions")?;
+                .ok_or("missing JSR versions")?;
+            for (name, value) in versions {
+                let info = value.as_object().ok_or("invalid JSR version")?;
+                if let Some(yanked) = info.get("yanked")
+                    && yanked.as_bool().ok_or("invalid JSR yanked flag")?
+                {
+                    continue;
+                }
+                add(name)?;
+            }
+        }
+        "npm" | "unity3d" => {
+            let versions = data
+                .get("versions")
+                .and_then(Value::as_object)
+                .ok_or("missing package versions")?;
             for (name, package) in versions {
                 if !package.is_object()
                     || package
                         .get("version")
                         .is_some_and(|v| v.as_str() != Some(name))
                 {
-                    return Err("invalid npm package version".into());
+                    return Err("invalid package version".into());
                 }
                 add(name)?;
             }

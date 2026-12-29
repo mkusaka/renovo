@@ -2,7 +2,7 @@
 
 The supervisor supplies the complete local image ID and chooses the in-image executable. The launcher requires rootless Podman with cgroup v2. The administrator must provision delegated controllers and a clean service account without default mounts, hooks, environment injection or registry credentials. Never accept runtime settings, image IDs or credentials from repositories. Use trusted images free of embedded secrets.
 
-Podman is invoked without image pulls, networking, HTTP proxy inheritance, image volumes or container logs. Both code paths request a read-only root, a 32 MiB private temporary directory, a nonroot UID, no capabilities, no new privileges, private namespaces, and CPU, memory, process and runtime limits. The host environment is cleared except for a fixed system command search path and the service account's home and runtime directories. There is no native fallback. The runtime timer covers the container. A separate supervisor must still handle stalled startup, teardown and orphan cleanup.
+Podman is invoked without image pulls, networking, HTTP proxy inheritance, image volumes or container logs. Both code paths request a read-only root, a 32 MiB private temporary directory, a nonroot UID, no capabilities, no new privileges, private namespaces, and CPU, memory, process and runtime limits. The host environment is cleared except for a fixed system command search path and the service account's home and runtime directories. There is no native fallback. The runtime timer covers the container. A separate wall-clock supervisor also covers the Podman preflight, startup, attached I/O and exit.
 
 ## Status-only probe
 
@@ -31,3 +31,17 @@ For an additional integration test, preload a trusted Node.js image with npm, sh
 ```sh
 cargo test --locked --test artifact -- --ignored
 ```
+
+## Deadlines and cancellation
+
+`run_offline_cancellable` and `generate_artifact_cancellable` accept a final shared `&Cancellation` parameter. Create a new `Cancellation::default()` for each job, clone it for the controlling thread, and call `cancel()` to signal termination. The original entry points use the same supervisor with a fresh unsignaled token. An expired or cancelled job cannot return an artifact.
+
+On Unix, nonblocking local sockets let the supervisor check the deadline and cancellation during both reads and writes. The deadline begins before Podman preflight, after any in-process manifest preparation. Polling sleeps for at most 10 ms between checks. Every container receives a random supervisor-selected name. On failure the supervisor terminates and reaps any running client, then requests forced removal of only the named container with an independent five-second cleanup deadline. A cleanup failure returns `CleanupFailed` and requires operator attention. Container auto-removal and the runtime timeout remain enabled. Unsupported platforms return an error.
+
+The deadline does not make process creation, OS-level kill or reaping interruptible. A supervisor crash still requires external orphan monitoring. Unit tests exercise blocked input and output, expiration, explicit cancellation and output limits against local Linux processes. Container cleanup must also be tested on a provisioned runtime.
+
+## Batch supervisor
+
+The `artifacts` command consumes a trusted schema 1 JSON object. Supply a planned `group`, original `files`, `capacity_mib`, a `workers` limit from 1 to 16, and a `managers` object mapping each manager to `image`, `memory_mib` and `timeout_secs`. Only the operator selects these settings. Split release metadata acquisition into separate one-shot lookups. Worker images and snapshot inputs must be credential-free.
+
+FIFO reservations cover active worker memory limits. Each invocation sends just one manifest and optional old lock to each disposable container. A batch has at most 128 jobs. Results are ordered by path and capped at 32 MiB in total. Errors discard the group and signal active peers to cancel. The process still needs memory for the snapshot, pending work, I/O and Podman itself. Use an external service budget for those costs. The returned content is untrusted and must pass independent validation before publication.
