@@ -65,7 +65,9 @@ GitLab records use the project-local merge request IID. The basic form for
 these four platforms omits `base_sha` and cannot establish the current
 target commit. Verify it independently. GitHub also has a [pinned replay
 form](github-scm.md#offline-replay) accepting both `base_sha` and
-`github_base`. The live GitHub and GitLab commands have separate
+`github_base`. GitLab has a [strict replay form](gitlab.md#offline-replay)
+requiring both `base_sha` and `gitlab_base` plus detailed MR diff references.
+The live GitHub and GitLab commands have separate
 [approval contracts](compatibility.md#scm-input-contracts).
 
 For [Bitbucket Cloud](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/)

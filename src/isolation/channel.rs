@@ -73,7 +73,7 @@ fn remaining(deadline: Instant) -> Result<Duration, Denied> {
     }
 }
 
-fn serve(
+pub(super) fn serve(
     mut socket: UnixStream,
     deadline: Instant,
     fetch: impl FnOnce() -> Result<Vec<String>, Denied>,

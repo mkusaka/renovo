@@ -225,3 +225,38 @@ The mixed runtime test supplies three distinct images and requests three
 reservations coexist, all three lockfiles match the intended dependencies
 and the final reserved amount is zero. These are scheduler counters. The
 aggregate is not a measurement of physical RSS or host overhead.
+
+## Read-only inspection after supervisor interruption
+
+The Unix library offers `sandbox::inspection::run_tracked_offline` for
+operators that keep a private durable launch log. Its callback receives
+the supervisor-generated random name, the full local image ID and an empty
+container ID before Podman starts the job. Persist this identity alongside
+the intended job and runtime account, then return success. A recording
+error prevents launch. The callback must have its own bounded I/O because
+the supervisor cannot interrupt a synchronous callback. The original
+launch deadline still applies when it returns.
+
+For the same trusted runtime account, pass 1–128 log entries to
+`sandbox::inspection::inspect_registered`. No repository or worker input
+may supply this list. The function checks rootless cgroup v2 and issues
+one [Podman listing](https://docs.podman.io/en/v4.9.3/markdown/podman-ps.1.html)
+with an anchored filter per generated name. Both commands share one
+ten-second deadline. Only container ID, image ID, name and state are
+requested. Output is capped at 256 bytes per requested entry in aggregate.
+
+Results follow the input order. A matching name and image permit recording
+the observed full ID if the previous supervisor stopped before saving it.
+Once known, always supply that ID on subsequent inspections. An unexpected
+name, mismatched image or ID, duplicate identity, invalid row or failed
+command rejects the entire observation. A successful empty listing means
+no recorded names were visible in this snapshot. A renamed container, a
+different runtime account, or a concurrent launch can change that result.
+
+The inspection code never stops, removes or restarts containers. Presence
+does not establish abandonment. Reconcile observations with the external
+job log and supervisor liveness before deciding on recovery. The library
+does not store that log, authenticate an operator or scan for unrecorded
+containers. Existing artifact and untracked launches do not automatically
+enroll. The ordinary tests use synthetic Podman rows. They exercise
+identity matching and cancellation without a live recovery operation.

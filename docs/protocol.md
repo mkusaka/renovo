@@ -55,3 +55,20 @@ larger than 16 MiB, the transport receives a single correlated rejection.
 Malformed requests produce no response frame. The lower-level `handle`
 function returns a typed value for in-process use and does not serialize
 it. These wire limits do not bound memory inside the provider itself.
+
+## Compatibility across builds
+
+`python3 -B scripts/wire.py BINARY [BINARY ...]` exercises the same
+independent client against one or more trusted, operator-provisioned
+executables. Run this on a disposable host without credentials. Each
+request has a clean environment, empty temporary working directory and
+a 15-second timeout. The twelve vectors cover all four operations,
+inclusive version ranges, old-only and future-only offers, reversed
+bounds, large unsigned IDs, invalid paths, malformed content and invalid
+messages. Replies are compared as parsed JSON, so whitespace can change.
+Tests reject a partial response to an invalid envelope.
+
+The local run on 2026-12-29 passed 84 exchanges across seven development
+builds including both pretty and compact responses. These are builds of
+schema 1. No second protocol schema or released-client population has
+been tested. The packaged binary rehearsal repeats all twelve exchanges.

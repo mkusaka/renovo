@@ -127,6 +127,36 @@ fn run() -> Result<(), String> {
     if command == Some("github-draft") && args.len() == 1 {
         return output(&renovo::github::draft(io::stdin().lock())?);
     }
+    #[cfg(unix)]
+    if command == Some("lookup-channel") && args.len() == 1 {
+        use std::os::fd::AsFd;
+        let fd = io::stdout()
+            .as_fd()
+            .try_clone_to_owned()
+            .map_err(|_| "invalid gateway channel")?;
+        return isolation::lookup::serve_channel(io::stdin().lock(), fd.into())
+            .map_err(|_| "metadata gateway failed".into());
+    }
+    #[cfg(unix)]
+    if command == Some("read-channel") && args.len() == 1 {
+        use std::os::fd::AsFd;
+        let fd = io::stdin()
+            .as_fd()
+            .try_clone_to_owned()
+            .map_err(|_| "invalid worker channel")?;
+        let socket = std::os::unix::net::UnixStream::from(fd);
+        if !socket.local_addr().is_ok_and(|a| a.is_unnamed())
+            || !socket.peer_addr().is_ok_and(|a| a.is_unnamed())
+        {
+            return Err("invalid worker channel".into());
+        }
+        let worker = isolation::channel::Worker::from_fd(socket.into());
+        return output(
+            &worker
+                .releases(std::time::Duration::from_secs(30))
+                .map_err(|_| "metadata worker failed")?,
+        );
+    }
     if command == Some("lookup") && args.len() == 1 {
         return output(
             &isolation::lookup::run(io::stdin().lock()).map_err(|_| "metadata lookup failed")?,
@@ -190,7 +220,7 @@ fn run() -> Result<(), String> {
             )
     ) {
         return Err(
-            "usage: renovo (plan | plan-public | extract | provider | artifacts | artifact-stats | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | plan-public | extract | provider | artifacts | artifact-stats | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | lookup-channel | read-channel | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }

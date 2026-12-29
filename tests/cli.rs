@@ -164,3 +164,25 @@ fn offline_github_replay_checks_the_approved_target() -> Result<(), Box<dyn std:
     }
     Ok(())
 }
+
+#[test]
+fn offline_gitlab_replay_checks_branch_and_diff_separately()
+-> Result<(), Box<dyn std::error::Error>> {
+    let snapshot: Value = serde_json::from_str(include_str!("../fixtures/gitlab-replay.json"))?;
+    for (path, expected) in [
+        (None, "unchanged"),
+        (Some("/gitlab_base/branch/commit/id"), "hold_incomplete"),
+        (Some("/pages/0/0/diff_refs/start_sha"), "hold_incomplete"),
+    ] {
+        let mut input = snapshot.clone();
+        if let Some(path) = path {
+            *input.pointer_mut(path).ok_or("missing fixture path")? = json!("f".repeat(40));
+        }
+        let output = invoke(&["scm"], &serde_json::to_vec(&input)?)?;
+        assert!(output.status.success());
+        assert!(output.stderr.is_empty());
+        let rows: Value = serde_json::from_slice(&output.stdout)?;
+        assert_eq!(rows[0]["action"], expected);
+    }
+    Ok(())
+}

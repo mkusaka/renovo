@@ -634,3 +634,23 @@ The pinned `config:recommended` expanded to 778 package rules plus dashboard,
 path exclusions, NuGet settings and custom managers. The matching Cargo
 partitions on these two files do not establish bundle compatibility.
 Planning with the full preset still fails explicitly.
+
+### Recommended path exclusions
+
+Use `{"extends":[":ignoreModulesAndTests"]}` to apply only the path
+exclusions from the recommended bundle. This preset filters paths before
+the planner checks release records. It does not prevent initial file
+discovery or extraction. No exclusions are enabled by default.
+
+The excluded directories are `node_modules`, `bower_components`, `vendor`,
+`examples`, `__fixtures__`, `.mise/locks` and `.config/mise/locks` at any
+depth. The preset also excludes `__tests__`, `test` and `tests` except for
+the NuGet manager. Paket and other managers using the NuGet datasource
+still follow the global rule. The preset matches case-sensitive path
+components, so `TESTS` and `testing` remain eligible.
+
+Later `ignorePaths` replaces the global list. The separate
+`nuget.ignorePaths` override takes precedence for that manager, even
+when set to an empty list. These cases were checked against the pinned
+preset resolver, manager configuration merge and file filter. Other
+NuGet-specific configuration keys remain unsupported.

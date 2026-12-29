@@ -122,3 +122,13 @@ all 14 external dependencies with no spurious updates from their lockfiles.
 The pinned range oracle matched four branches and ten proposed changes.
 The read-only sample covers Renovo itself. It does not measure a multi-tenant
 deployment or prove production behavior on private registries.
+
+## Candidate verification checkpoint
+
+[Native builds](https://github.com/mkusaka/renovo/actions/runs/52502565550)
+and [regular CI](https://github.com/mkusaka/renovo/actions/runs/52502565752)
+passed the two-project Cargo self-check. Subsequent local runs passed
+331 Nextest tests and 51 Python tests. All three fuzz targets compiled.
+The first twelve [wire vectors](protocol.md#compatibility-across-builds)
+passed on seven local development binaries. Release readiness still
+depends on testing the exact signed revision and deployment environment.

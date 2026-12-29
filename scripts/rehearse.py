@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import subprocess
 import tempfile
+from wire import verify as verify_protocol
 
 
 def require(value):
@@ -15,6 +16,7 @@ def require(value):
 
 def rehearse(binary, archive=None):
     binary = str(Path(binary).resolve(strict=True))
+    require(verify_protocol(binary) == 12)
     manifest = '{"name":"probe","version":"0.1.0","dependencies":{"picocolors":"1.1.0"}}\n'
     tree = Path("fixtures/npm")
     original = (tree / "base.json").read_text()

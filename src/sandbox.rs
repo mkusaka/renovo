@@ -203,6 +203,8 @@ fn check_host(bytes: &[u8]) -> Result<(), SandboxError> {
 }
 
 mod artifact;
+#[cfg(unix)]
+pub mod inspection;
 mod supervisor;
 pub use artifact::{Artifact, generate_artifact, generate_artifact_cancellable};
 pub use supervisor::Cancellation;

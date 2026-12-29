@@ -46,7 +46,7 @@ cover the following inputs. Each deployment must authenticate its snapshots.
 | Platform | Required identity and scope | Remote commands |
 | --- | --- | --- |
 | `github` | Numeric repository and bot IDs, base branch, PR number, head ref and SHA. [Pinned replay](github-scm.md#offline-replay) adds a verified target observation. | [Read-only list reconciliation](github-scm.md) also requires owner ID and base SHA. [Staging and draft creation](publication.md) use separate approvals. |
-| `gitlab` | Numeric target and source project IDs, author ID, project-local IID, target and source branches and SHA. | [Status only](gitlab.md) checks one approved branch pair on GitLab.com. It does not establish author ownership. |
+| `gitlab` | Numeric target and source project IDs, author ID, project-local IID, target and source branches and SHA. [Strict replay](gitlab.md#offline-replay) also checks the namespace, target branch tip and detailed diff. | [Status only](gitlab.md) checks one approved branch pair on GitLab.com. It does not establish author ownership. |
 | `bitbucket` | Braced repository and author UUIDs, full source and destination hashes and approved base SHA. | Offline only |
 | `bitbucket-server` | Numeric IDs, full branch refs, both commit hashes and approved base SHA. | Offline only |
 | `gitea`, `forgejo`, `azure`, `codecommit`, `gerrit`, `scm-manager` | [Vendor-specific identifiers and evidence](lifecycle.md#joining-an-scm-response-to-publisher-state) | Offline only |

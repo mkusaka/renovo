@@ -53,7 +53,12 @@ struct Config {
     allowed_versions: Option<Constraint>,
     ignore_unstable: Option<bool>,
     schedule: Option<Schedule>,
+    #[serde(default, deserialize_with = "time::age_override")]
     minimum_release_age: Option<Age>,
+    #[serde(default, deserialize_with = "time::age_override")]
+    minimum_release_age_buffer: Option<Age>,
+    #[serde(rename = "minimumReleaseAgeBehaviour")]
+    _minimum_release_age_behaviour: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -65,6 +70,12 @@ struct NugetPaths {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 struct Kind {
+    #[serde(default, deserialize_with = "time::age_override")]
+    minimum_release_age: Option<Age>,
+    #[serde(default, deserialize_with = "time::age_override")]
+    minimum_release_age_buffer: Option<Age>,
+    #[serde(rename = "minimumReleaseAgeBehaviour")]
+    _minimum_release_age_behaviour: Option<String>,
     enabled: Option<bool>,
     group_name: Option<GroupName>,
     group_slug: Option<GroupSlug>,
@@ -98,7 +109,12 @@ struct Rule {
     allowed_versions: Option<Constraint>,
     ignore_unstable: Option<bool>,
     schedule: Option<Schedule>,
+    #[serde(default, deserialize_with = "time::age_override")]
     minimum_release_age: Option<Age>,
+    #[serde(default, deserialize_with = "time::age_override")]
+    minimum_release_age_buffer: Option<Age>,
+    #[serde(rename = "minimumReleaseAgeBehaviour")]
+    _minimum_release_age_behaviour: Option<String>,
 }
 
 struct Policy<'a> {
@@ -106,6 +122,7 @@ struct Policy<'a> {
     ignore_unstable: bool,
     schedule: Option<&'a Schedule>,
     age: Age,
+    buffer: Age,
     group: Option<&'a GroupName>,
     slug: Option<&'a GroupSlug>,
     minimum: usize,
@@ -164,7 +181,14 @@ impl Config {
             enabled: options.enabled.unwrap_or(true),
             ignore_unstable: self.ignore_unstable.unwrap_or(true),
             schedule: self.schedule.as_ref(),
-            age: self.minimum_release_age.unwrap_or_default(),
+            age: options
+                .minimum_release_age
+                .or(self.minimum_release_age)
+                .unwrap_or_default(),
+            buffer: options
+                .minimum_release_age_buffer
+                .or(self.minimum_release_age_buffer)
+                .unwrap_or_default(),
             group: options.group_name.as_ref().or(self.group_name.as_ref()),
             slug: options.group_slug.as_ref().or_else(|| {
                 self.group_slug
@@ -194,6 +218,7 @@ impl Config {
                 p.range_strategy = rule.range_strategy.or(p.range_strategy);
                 p.schedule = rule.schedule.as_ref().or(p.schedule);
                 p.age = rule.minimum_release_age.unwrap_or(p.age);
+                p.buffer = rule.minimum_release_age_buffer.unwrap_or(p.buffer);
                 p.ignore_unstable = rule.ignore_unstable.unwrap_or(p.ignore_unstable);
                 if rule.group_name.is_some() || rule.group_slug.is_some() {
                     p.slug = rule.group_slug.as_ref();
@@ -484,8 +509,15 @@ pub fn plan_with_sources(
             {
                 policy.enabled = schedule.permits(clock)?;
             }
-            if policy.enabled && policy.age.0 > 0 && time.is_none() {
-                return Err("minimumReleaseAge requires a trusted time context".into());
+            if policy.enabled && policy.age.0 > 0 {
+                policy.age.0 = policy
+                    .age
+                    .0
+                    .checked_add(policy.buffer.0)
+                    .ok_or("minimumReleaseAge plus buffer exceeds supported duration")?;
+                if time.is_none() {
+                    return Err("minimumReleaseAge requires a trusted time context".into());
+                }
             }
         }
         if !policies.iter().any(|p| p.enabled) {

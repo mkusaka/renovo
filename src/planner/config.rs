@@ -153,7 +153,11 @@ fn validate_replacement(key: &str, value: &Value) -> Result<(), String> {
         | "separateMultipleMinor"
         | "separateMinorPatch"
         | "ignoreUnstable" => value.is_null() || value.is_boolean(),
-        "groupName" | "timezone" | "minimumReleaseAge" | "allowedVersions" | "$schema" => {
+        "minimumReleaseAgeBehaviour" => value.as_str() == Some("timestamp-required"),
+        "minimumReleaseAge" | "minimumReleaseAgeBuffer" => {
+            value.is_null() || serde_json::from_value::<super::Age>(value.clone()).is_ok()
+        }
+        "groupName" | "timezone" | "allowedVersions" | "$schema" => {
             value.is_null() || value.is_string()
         }
         "minimumGroupSize" => value.is_null() || value.is_u64(),
@@ -191,7 +195,15 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
                     return Err("invalid update-type options".into());
                 };
                 for (field, entry) in &options {
-                    if !matches!(field.as_str(), "enabled" | "groupName" | "groupSlug") {
+                    if !matches!(
+                        field.as_str(),
+                        "enabled"
+                            | "groupName"
+                            | "groupSlug"
+                            | "minimumReleaseAge"
+                            | "minimumReleaseAgeBehaviour"
+                            | "minimumReleaseAgeBuffer"
+                    ) {
                         return Err("unsupported update-type option".into());
                     }
                     validate_replacement(field, entry)?;
@@ -427,6 +439,75 @@ mod tests {
             Value::Object(rule),
             json!({"description":["parent","child"],"matchFileNames":["last"],"matchPackageNames":["a","b"],"matchManagers":["cargo","npm"]})
         );
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod path_tests {
+    use crate::{Dependency, planner::plan_with_diagnostics};
+    use std::collections::BTreeMap;
+
+    // Pinned resolveConfigPresets + getManagerConfig + getFilteredFileList.
+    // Missing releases make it observable whether the planner reached lookup.
+    fn retained(extra: &str, manager: &str, path: &str) -> Result<bool, String> {
+        let config = format!("{{extends:[':ignoreModulesAndTests'],{extra}}}");
+        let dep = Dependency {
+            manager: manager.into(),
+            datasource: if manager == "cargo" { "crate" } else { "nuget" }.into(),
+            name: "example".into(),
+            current: "1.0.0".into(),
+            file: format!("{path}/manifest"),
+        };
+        let (_, warnings) = plan_with_diagnostics(&config, &[dep], &BTreeMap::new())?;
+        Ok(!warnings.is_empty())
+    }
+
+    #[test]
+    fn recommended_ignore_paths_keep_nuget_tests_only_by_manager() -> Result<(), String> {
+        for manager in ["cargo", "nuget", "paket"] {
+            for path in [
+                "node_modules",
+                "bower_components",
+                "vendor",
+                "examples",
+                "__fixtures__",
+                ".mise/locks",
+                ".config/mise/locks",
+                "nested/vendor",
+                "nested/.config/mise/locks",
+            ] {
+                assert!(!retained("", manager, path)?, "{manager} {path}");
+            }
+            for path in ["__tests__", "test", "tests", ".hidden/tests"] {
+                assert_eq!(
+                    retained("", manager, path)?,
+                    manager == "nuget",
+                    "{manager} {path}"
+                );
+            }
+            for path in ["TESTS", "Test", "testing", "anothervendor", "src", "fuzz"] {
+                assert!(retained("", manager, path)?, "{manager} {path}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn explicit_paths_override_the_corresponding_scope_only() -> Result<(), String> {
+        assert!(retained("ignorePaths:[]", "cargo", "vendor")?);
+        assert!(!retained("ignorePaths:[]", "nuget", "vendor")?);
+        assert!(!retained("nuget:{ignorePaths:[]}", "cargo", "vendor")?);
+        assert!(retained("nuget:{ignorePaths:[]}", "nuget", "vendor")?);
+        assert!(!retained("nuget:{ignorePaths:['src/**']}", "nuget", "src")?);
+        assert!(retained("nuget:{ignorePaths:['src/**']}", "cargo", "src")?);
+        for bad in [
+            "nuget:{ignorePaths:[false]}",
+            "nuget:{enabled:true}",
+            "nuget:[]",
+        ] {
+            assert!(retained(bad, "cargo", "src").is_err());
+        }
         Ok(())
     }
 }

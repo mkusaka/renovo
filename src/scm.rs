@@ -1,6 +1,7 @@
 //! Join vendor list responses to the publisher's durable PR ledger.
 //! Neither a PR title nor a branch prefix is proof of ownership.
 pub mod github;
+mod gitlab;
 mod review;
 mod vendor;
 use crate::{
@@ -45,6 +46,8 @@ struct Input {
     base_sha: Option<String>,
     #[serde(default, deserialize_with = "present")]
     github_base: Option<github::Snapshot>,
+    #[serde(default, deserialize_with = "present")]
+    gitlab_base: Option<gitlab::Snapshot>,
     source_refs: Option<Vec<GitRef>>,
     repository_metadata: Option<Value>,
     listed_ids: Option<Vec<String>>,
@@ -160,6 +163,7 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
         bot_id,
         base_sha,
         github_base,
+        gitlab_base,
         source_refs,
         repository_metadata,
         listed_ids,
@@ -189,10 +193,18 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
         None
     };
     let cloud = azure || bitbucket;
-    if github_base.is_some() && !matches!(platform, Platform::Github) {
+    if (github_base.is_some() && !matches!(platform, Platform::Github))
+        || (gitlab_base.is_some() && !matches!(platform, Platform::Gitlab))
+    {
         return Err(BAD);
     }
-    let exact_sha = cloud || server || code.is_some() || gerrit || manager || github_base.is_some();
+    let exact_sha = cloud
+        || server
+        || code.is_some()
+        || gerrit
+        || manager
+        || github_base.is_some()
+        || gitlab_base.is_some();
     let tips = if azure || manager {
         git_refs(source_refs, azure)?
     } else if source_refs.is_some() {
@@ -219,6 +231,9 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
         _ => return Err(BAD),
     };
     if let Some(snapshot) = &github_base {
+        complete &= snapshot.check(id(&repository_id, "")?, &base, approved)?;
+    }
+    if let Some(snapshot) = &gitlab_base {
         complete &= snapshot.check(id(&repository_id, "")?, &base, approved)?;
     }
     if manager {
@@ -264,6 +279,9 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
                 Some(snapshot) => snapshot.pr_current(&row, approved)?,
                 None => true,
             };
+            if let Some(snapshot) = &gitlab_base {
+                current = snapshot.mr_current(&row, approved)?;
+            }
             if cloud {
                 let observed = label(
                     &row,

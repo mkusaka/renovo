@@ -53,7 +53,7 @@ struct Commit {
     parent_ids: Vec<String>,
 }
 
-fn path_safe(name: &str) -> bool {
+pub(crate) fn path_safe(name: &str) -> bool {
     name.len() <= 512
         && name.split('/').all(|part| {
             (1..=100).contains(&part.len())

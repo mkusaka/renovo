@@ -189,8 +189,9 @@ fn real_mixed_batch_stays_within_two_worker_reservations() {
         .into();
     let request = json!({"schema":1,"workers":3,"capacity_mib":1024,"managers":managers,
         "group":{"name":"weekly","updates":updates},"files":files});
+    let input = serde_json::to_vec(&request).unwrap();
     let mut stats = DispatchStats::default();
-    let result = artifacts_measured(&serde_json::to_vec(&request).unwrap(), &mut stats).unwrap();
+    let result = artifacts_measured(&input, &mut stats).unwrap();
     assert_eq!(result.len(), 3);
     assert!(result["api/Gemfile.lock"].contains(&format!("rake ({rake})")));
     assert!(result["app/Cargo.lock"].contains("1.1.0"));
@@ -199,41 +200,68 @@ fn real_mixed_batch_stays_within_two_worker_reservations() {
             [""]["dependencies"]["demo"],
         "1.1.0"
     );
-    assert_eq!(stats.queued_mib, 1536);
-    assert_eq!(stats.peak_reserved_mib, 1024);
-    assert_eq!(stats.peak_outstanding_jobs, 2);
-    assert_eq!(stats.accepted_jobs, 3);
-    assert_eq!(stats.pending_jobs, 0);
-    assert_eq!(stats.reserved_at_exit_mib, 0);
+    // Reservation accounting only. Three 512 MiB jobs queue 1536 MiB.
+    // Two fit in the 1024 MiB budget. With a third worker slot free, the
+    // FIFO head stalls once until a completed permit returns. This remains
+    // deterministic whichever of the first two workers finishes earlier.
+    let expected = json!({
+        "queued_jobs":3,"queued_mib":1536,
+        "pending_jobs":0,"pending_mib":0,
+        "peak_reserved_mib":1024,"peak_outstanding_jobs":2,
+        "budget_stalls":1,"accepted_jobs":3,"reserved_at_exit_mib":0
+    });
+    assert_eq!(serde_json::to_value(stats).unwrap(), expected);
+
+    // Run a separate CLI batch. Strict schema equality also excludes file
+    // paths, image IDs, group names, generated locks and diagnostic text.
+    let output = measure_cli(&input);
+    assert!(
+        output.status.success(),
+        "measurement CLI rejected the mixed batch"
+    );
+    assert!(
+        output.stderr.is_empty(),
+        "unexpected measurement diagnostics"
+    );
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(
+        report == json!({"schema":1,"success":true,"stats":expected}),
+        "unexpected aggregate measurement report"
+    );
 }
 
-#[test]
-fn rejected_measurement_emits_only_aggregate_counters() {
+fn measure_cli(input: &[u8]) -> std::process::Output {
     use std::{
         io::Write,
         process::{Command, Stdio},
     };
-    let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
-        .arg("artifact-stats")
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_renovo"));
+    cmd.arg("artifact-stats")
         .env_clear()
+        .env("PATH", "/usr/bin:/bin")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(br#"{"private-marker":"private-marker"}"#)
-        .unwrap();
-    let result = child.wait_with_output().unwrap();
+        .stderr(Stdio::piped());
+    for key in ["HOME", "XDG_RUNTIME_DIR"] {
+        if let Some(value) = std::env::var_os(key) {
+            cmd.env(key, value);
+        }
+    }
+    let mut child = cmd.spawn().unwrap();
+    child.stdin.take().unwrap().write_all(input).unwrap();
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn rejected_measurement_emits_only_aggregate_counters() {
+    let result = measure_cli(br#"{"private-marker":"private-marker"}"#);
     assert!(!result.status.success());
     for data in [&result.stdout, &result.stderr] {
         assert!(!String::from_utf8_lossy(data).contains("private-marker"));
     }
     let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
-    assert_eq!(report["success"], false);
-    assert_eq!(report["stats"]["queued_jobs"], 0);
-    assert!(report.get("files").is_none());
+    let expected = serde_json::json!({
+        "schema":1,"success":false,"stats":renovo::dispatch::DispatchStats::default()
+    });
+    assert!(report == expected, "unexpected rejected measurement report");
 }

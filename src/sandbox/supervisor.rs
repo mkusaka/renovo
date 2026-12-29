@@ -37,7 +37,7 @@ pub(super) fn run(
 }
 
 #[cfg(unix)]
-pub(super) use unix::run;
+pub(super) use unix::{run, run_recorded, supervise};
 
 #[cfg(unix)]
 mod unix {
@@ -77,7 +77,7 @@ mod unix {
         Ok(())
     }
 
-    fn supervise(
+    pub(in crate::sandbox) fn supervise(
         mut command: Command,
         deadline: Instant,
         cancellation: &Cancellation,
@@ -174,11 +174,22 @@ mod unix {
     }
 
     pub(in crate::sandbox) fn run(
+        flags: Vec<String>,
+        limits: Limits,
+        cancellation: &Cancellation,
+        input: Option<&[u8]>,
+        limit: usize,
+    ) -> Result<Vec<u8>, SandboxError> {
+        run_recorded(flags, limits, cancellation, input, limit, |_| Ok(()))
+    }
+
+    pub(in crate::sandbox) fn run_recorded(
         mut flags: Vec<String>,
         limits: Limits,
         cancellation: &Cancellation,
         input: Option<&[u8]>,
         limit: usize,
+        record: impl FnOnce(&str) -> Result<(), SandboxError>,
     ) -> Result<Vec<u8>, SandboxError> {
         let deadline = Instant::now() + Duration::from_secs(limits.timeout_secs.into());
         let mut info = podman();
@@ -198,6 +209,11 @@ mod unix {
             .file_name()
             .and_then(|s| s.to_str())
             .ok_or(SandboxError::Unavailable)?;
+        // The trusted supervisor may persist the identity before the first
+        // launch attempt. Failure to record must never start a container.
+        alive(deadline, cancellation)?;
+        record(name)?;
+        alive(deadline, cancellation)?;
         flags.insert(1, format!("--name={name}"));
         let mut command = podman();
         command.args(flags);

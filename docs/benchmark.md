@@ -176,3 +176,40 @@ will leave less memory to recover. Concurrent compilation and tests limit
 timing comparisons. The retained source used the direct decoder above.
 The released source digest under the same convention was
 `29872705a60442655a19024bfef7ffdfd3ef53e4077253723f60479b601ed57b`.
+
+## Deterministic dispatch budget checks
+
+The [mixed artifact test](../tests/artifact.rs) queues one npm, one Cargo
+and one Bundler job. Each requests 512 MiB and has a 90-second timeout.
+Three worker slots are available under a 1,024 MiB reservation budget.
+The first two jobs consume both 512 MiB permits. Admission of the last job
+stalls once, because a worker slot is open but the remaining budget is zero.
+The supervisor releases a permit when it receives the corresponding result.
+Either completion order therefore leads to the same expected counters.
+
+| Counter | Expected for a successful batch |
+| --- | ---: |
+| Initial jobs | 3 |
+| Initial weight (MiB) | 1,536 |
+| Peak outstanding jobs | 2 |
+| Peak reserved (MiB) | 1,024 |
+| Budget stalls | 1 |
+| Accepted outputs | 3 |
+| Pending jobs | 0 |
+| Pending weight (MiB) | 0 |
+| Reserved at exit (MiB) | 0 |
+
+Provision the [offline manager images](sandbox.md#offline-cargo-and-bundler-image-probes)
+and the npm image as in CI. Run the test on the target rootless Podman host.
+
+```sh
+cargo test --locked --test artifact real_mixed_batch_stays_within_two_worker_reservations -- --ignored --test-threads=1
+```
+
+The test runs the batch twice. The library invocation checks each lock and
+all counters. The separate `artifact-stats` invocation must emit exactly the
+versioned aggregate report on stdout and leave stderr empty. The table
+gives expected scheduling invariants. It provides no measurements of RSS,
+CPU time, throughput or peak physical overlap. For a performance comparison
+collect cgroup and supervisor metrics separately on the same provisioned
+host with the same images, workload and toolchain.

@@ -23,3 +23,32 @@ Object IDs must be lowercase, nonzero, 40-digit hexadecimal values. Path compone
 Success returns only `head`, `base` and `merge_request`. The last value is either null or an object with a positive `iid` and a Boolean `draft`. Missing branches, invalid payloads, transport errors and mismatches return an error. Treat every failure as a hold. These reads are sequential, so the result is a point-in-time observation and grants no write authority.
 
 The adapter uses HTTPS GET requests to the GitLab.com projects API only. Redirects are disabled. The [bearer header](https://docs.gitlab.com/api/rest/authentication/) goes through the transport's private stdin. The adapter has no endpoint override and performs no remote mutation. Tests in `src/gitlab.rs` simulate API responses without contacting GitLab. Live project access and private deployment support require separate validation.
+
+## Offline replay
+
+Run `renovo scm < fixtures/gitlab-replay.json` for a synthetic replay. It
+needs no credentials and makes no requests. The basic GitLab list input
+continues to work without target revision evidence. For a strict replay,
+supply both `base_sha` and `gitlab_base`. Supplying only one, null values
+or evidence for a different platform is an error.
+
+- The trusted approval specifies the numeric project ID, namespace ID,
+  full project path, target branch name and expected SHA. The supervisor
+  must authenticate each separately captured response.
+- `gitlab_base.project_metadata` must identify the same active project and
+  parent namespace, including nested groups. `gitlab_base.branch` must be
+  the observed target branch from that project. The branch tip is checked
+  even if there are no open merge requests.
+- Each row in `pages` needs a detailed merge request with `project_id` and
+  populated `diff_refs`. Use the project-local IID for the ledger. A list
+  response alone can omit the diff. Missing evidence is an error.
+  The source SHA must agree with `diff_refs.head_sha`. Both the diff start
+  and common ancestor must equal the approved base. This conservative
+  rule holds diverged or outdated diffs, including otherwise valid merges.
+
+A stale branch tip or a disagreement among valid commit IDs marks the
+observation incomplete. Existing ownership checks still apply. The common
+ancestor does not establish a current target tip. The branch and merge
+requests can change between reads and after capture. Replay cannot prove
+simultaneous observations, page completeness, current remote state or
+authority to write. Obtain fresh evidence before any publication decision.

@@ -15,6 +15,11 @@ pub struct TimeContext {
 #[derive(Clone, Copy, Default)]
 pub(super) struct Age(pub u64);
 
+// Missing fields inherit. An explicitly null rule or kind clears the value.
+pub(super) fn age_override<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Age>, D::Error> {
+    Ok(Some(Option::<Age>::deserialize(d)?.unwrap_or_default()))
+}
+
 impl<'de> Deserialize<'de> for Age {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let s = String::deserialize(d)?;
