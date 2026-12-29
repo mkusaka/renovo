@@ -97,15 +97,17 @@ fn podman() -> Command {
 pub fn run_offline(image: &str, argv: &[&str], limits: Limits) -> Result<(), SandboxError> {
     let flags = spec(image, argv, limits)?;
     let info = podman()
-        .args([
-            "info",
-            "--format",
-            "{{.Host.Security.Rootless}} {{.Host.CgroupVersion}}",
-        ])
+        .args(["info", "--format", "json"])
         .stdout(Stdio::piped())
         .output()
         .map_err(|_| SandboxError::Unavailable)?;
-    if !info.status.success() || info.stdout.trim_ascii() != b"true v2" {
+    if !info.status.success() {
+        return Err(SandboxError::Unavailable);
+    }
+    let info: serde_json::Value =
+        serde_json::from_slice(&info.stdout).map_err(|_| SandboxError::Unavailable)?;
+    let host = &info["host"];
+    if host["security"]["rootless"] != true || host["cgroupVersion"] != "v2" {
         return Err(SandboxError::NotRootless);
     }
     let status = podman()
