@@ -104,3 +104,55 @@ pub(super) fn conan(file: &str, content: &str) -> Vec<Hit> {
     }
     hits
 }
+
+pub(super) static LEIN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?m)^[ \t]*(?::dependencies[ \t]*\[)?\[([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?)[ \t]+"([0-9][0-9A-Za-z.+-]*)"\]\]?\)?[ \t]*(?:;[^\n]*)?\r?$"#).expect("Leiningen coordinate")
+});
+
+pub(super) static EDN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?m)^[ \t]*(?:\{?[ \t]*:deps[ \t]*\{[ \t]*)?([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)[ \t]+\{[ \t]*:mvn/version[ \t]+"([0-9][0-9A-Za-z.+-]*)"[ \t]*\}\}?\}?[ \t]*,?[ \t]*(?:;[^\n]*)?\r?$"#).expect("EDN Maven coordinate")
+});
+
+pub(super) static PAKET: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^[ \t]*nuget[ \t]+([A-Za-z0-9_.-]+)[ \t]+(?:==[ \t]+)?([0-9][0-9A-Za-z.+-]*)[ \t]*(?://[^\n]*)?\r?$").expect("Paket NuGet declaration")
+});
+
+pub(super) static KOTLIN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?m)^[ \t]*@file:DependsOn\([ \t]*"([A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+):([0-9][0-9A-Za-z.+-]*)"[ \t]*\)[ \t]*(?://[^\n]*)?\r?$"#).expect("Kotlin Maven dependency")
+});
+
+static FVM: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^\s*\{\s*"flutter"\s*:\s*"([0-9][0-9A-Za-z.+-]*)"\s*\}\s*$"#).expect("FVM pin")
+});
+static SCALAFMT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?m)^version[ \t]*=[ \t]*"([0-9][0-9A-Za-z.+-]*)"[ \t]*(?:#[^\n]*)?\r?$"#)
+        .expect("Scalafmt version")
+});
+
+pub(super) fn configuration(file: &str, content: &str, fvm: bool) -> Vec<Hit> {
+    let (pattern, source, package) = if fvm {
+        (&*FVM, ("fvm", "flutter-version"), "flutter")
+    } else {
+        (
+            &*SCALAFMT,
+            ("scalafmt", "github-releases"),
+            "scalameta/scalafmt",
+        )
+    };
+    let mut matches = pattern.captures_iter(content);
+    let Some(pin) = matches.next().and_then(|cap| cap.get(1)) else {
+        return vec![];
+    };
+    if matches.next().is_some() || Version::parse(pin.as_str()).is_err() {
+        return vec![];
+    }
+    vec![hit(file, content, source, package, pin.range())]
+}
+
+pub(super) static MINT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^[ \t]*([A-Za-z0-9_-]+/[A-Za-z0-9_.-]+)@(v?[0-9][0-9A-Za-z.+-]*)[ \t]*(?:#[^\n]*)?\r?$").expect("Mint GitHub pin")
+});
+
+pub(super) static PUPPET: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?m)^[ \t]*mod[ \t]+['"]([A-Za-z0-9_]+-[A-Za-z0-9_]+)['"][ \t]*,[ \t]*['"]([0-9][0-9A-Za-z.+-]*)['"][ \t]*(?:#[^\n]*)?\r?$"#).expect("Puppet Forge dependency")
+});

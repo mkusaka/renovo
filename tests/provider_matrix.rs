@@ -5,9 +5,12 @@ use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 const MANAGERS: &[&str] = &[
+    "ansible-galaxy",
     "asdf",
     "bazel-module",
     "bazelversion",
+    "bitbucket-pipelines",
+    "bun-version",
     "bundler",
     "cargo",
     "circleci",
@@ -15,22 +18,32 @@ const MANAGERS: &[&str] = &[
     "composer",
     "conan",
     "deno",
+    "deps-edn",
     "docker-compose",
     "dockerfile",
     "dotnet-sdk",
     "dotnet-tools",
     "droneci",
+    "elm",
+    "fvm",
     "gemspec",
     "github-actions",
     "gitlabci",
+    "gleam",
     "go-version",
     "gomod",
     "gradle",
     "gradle-wrapper",
+    "helm-requirements",
+    "helmfile",
     "helmv3",
+    "julia",
+    "kotlin-script",
     "kubernetes",
     "kustomize",
+    "leiningen",
     "maven",
+    "mint",
     "mise",
     "mix",
     "nodenv",
@@ -38,21 +51,28 @@ const MANAGERS: &[&str] = &[
     "nuget",
     "nvm",
     "opentofu-version",
+    "paket",
     "pep621",
     "pip_requirements",
     "pipenv",
+    "pixi",
     "poetry",
     "pre-commit",
+    "proto",
     "pub",
+    "puppet",
     "pyenv",
+    "quadlet",
     "ruby-version",
     "rust-toolchain",
     "sbt",
     "sbt-version",
+    "scalafmt",
     "swift",
     "terraform",
     "terraform-version",
     "terragrunt-version",
+    "tflint-plugin",
     "unity3d",
     "woodpecker",
 ];
@@ -89,6 +109,27 @@ fn complete_matrix_one_group_isolated_jobs_and_verified_edit() -> Result<(), Str
     let (groups, warnings) =
         planner::plan_with_diagnostics(&matrix.config, &before, &matrix.releases)?;
     assert!(warnings.is_empty(), "{warnings:?}");
+    // Use the synthetic page for each datasource as if fetched separately for
+    // each package. This tests prefix normalization and the planner boundary.
+    let pages: BTreeMap<String, serde_json::Value> =
+        serde_json::from_str(include_str!("../fixtures/registry-matrix.json"))
+            .map_err(|e| e.to_string())?;
+    let mut normalized = BTreeMap::new();
+    for key in matrix.releases.keys() {
+        let (source, _) = key.split_once(':').ok_or("invalid lookup key")?;
+        let page = pages.get(source).ok_or("missing registry fixture")?;
+        let body = page
+            .as_str()
+            .map_or_else(|| page.to_string(), str::to_owned);
+        normalized.insert(
+            key.clone(),
+            renovo::registry::releases(source, body.as_bytes())?,
+        );
+    }
+    let (from_pages, page_warnings) =
+        planner::plan_with_diagnostics(&matrix.config, &before, &normalized)?;
+    assert!(page_warnings.is_empty(), "{page_warnings:?}");
+    assert_eq!(from_pages, groups);
     let [group] = groups.as_slice() else {
         return Err("expected one matrix group".into());
     };

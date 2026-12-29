@@ -9,7 +9,7 @@ fn registry_pages_cover_every_matrix_lookup() -> Result<(), String> {
     let pages: BTreeMap<String, Value> =
         serde_json::from_str(include_str!("../fixtures/registry-matrix.json"))
             .map_err(|e| e.to_string())?;
-    assert_eq!(pages.len(), 42);
+    assert_eq!(pages.len(), 60);
     let matrix: Value = serde_json::from_str(include_str!("../fixtures/provider-matrix.json"))
         .map_err(|e| e.to_string())?;
     for key in matrix["releases"]
@@ -47,5 +47,26 @@ fn mixed_pages_and_invalid_runtime_tags() -> Result<(), String> {
     assert!(releases("conan", br#"{"results":["widget/1.0.0","other/1.2.3"]}"#).is_err());
     assert!(releases("conan", br#"{"results":["widget/1.0.0@org/other"]}"#).is_err());
     assert!(releases("git-tags", b"not-an-object\trefs/tags/v1.0.0\n").is_err());
+    Ok(())
+}
+
+#[test]
+fn preserve_registry_scope_and_availability() -> Result<(), String> {
+    for (source, page) in [
+        ("aws-eks-addon", r#"{"addons":[{},{}]}"#),
+        (
+            "aws-rds",
+            r#"{"DBEngineVersions":[{"Engine":"a","EngineVersion":"1.0.0"},{"Engine":"b","EngineVersion":"2.0.0"}]}"#,
+        ),
+        ("azure-tags", r#"{"value":[{"name":"refs/heads/main"}]}"#),
+        ("julia-general-metadata", r#"["1.2.3"]"#),
+    ] {
+        assert!(releases(source, page.as_bytes()).is_err(), "{source}");
+    }
+    let yanked = br#"["1.2.3"]
+git-tree-sha1="0000000000000000000000000000000000000001"
+yanked=true
+"#;
+    assert!(releases("julia-general-metadata", yanked)?.is_empty());
     Ok(())
 }

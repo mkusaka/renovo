@@ -554,3 +554,129 @@ fn package_imports_and_strict_conan_sections() -> Result<(), String> {
     );
     Ok(())
 }
+
+#[test]
+fn chart_releases_and_galaxy_lists_are_scoped() -> Result<(), String> {
+    roundtrip(
+        "helmfile.yaml",
+        "releases:\n  - name: my-alias\n    chart: repo/chart\n    version: 1.2.3\n    values:\n      - version: 2.0.0\n  - chart: ./local\n    version: 2.0.0\n",
+        "helmfile",
+        "helm:chart",
+    )?;
+    roundtrip(
+        "requirements.yml",
+        "collections:\n  - name: org.sample\n    version: '1.2.3'\n  - name: org.local\n    version: '2.0.0'\n    source: file\n",
+        "ansible-galaxy",
+        "galaxy-collection:org.sample",
+    )?;
+    roundtrip(
+        "roles/requirements.yml",
+        "roles:\n- name: org.sample\n  version: 1.2.3\n",
+        "ansible-galaxy",
+        "galaxy:org.sample",
+    )?;
+    assert!(
+        extract(
+            "requirements.yml",
+            "collections:\n- name: a.b\n  version: 1.2.3\n  version: 1.2.4\n"
+        )
+        .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn ci_image_scope_and_clojure_dynamic_versions() -> Result<(), String> {
+    roundtrip(
+        ".github/workflows/ci.yml",
+        "jobs:\n  test:\n    services:\n      db:\n        image: org/db:1.2.3\n    steps:\n      - run: |\n          image: org/test:2.0.0\n",
+        "github-actions",
+        "docker:org/db",
+    )?;
+    roundtrip(
+        "bitbucket-pipelines.yml",
+        "definitions:\n  services:\n    db:\n      image: org/db:1.2.3\n",
+        "bitbucket-pipelines",
+        "docker:org/db",
+    )?;
+    assert!(extract("deps.edn", r#"widget/tool {:git/tag "1.2.3"}"#)?.is_empty());
+    assert!(extract("project.clj", r#"[widget/tool ~version]"#)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn skip_ambiguous_configuration_or_interpolated_pins() -> Result<(), String> {
+    for (path, text) in [
+        (
+            ".scalafmt.conf",
+            "version = \"1.2.3\"\nversion = \"1.4.0\"\n",
+        ),
+        ("paket.dependencies", "nuget Widget >= 1.2.3"),
+        (".fvmrc", r#"{"flutter":"1.2.3","flavors":{"dev":"1.4.5"}}"#),
+        (".bun-version", "latest"),
+        (
+            "script.main.kts",
+            r#"@file:DependsOn("org.example:widget:$version")"#,
+        ),
+    ] {
+        assert!(extract(path, text)?.is_empty(), "{path}");
+    }
+    Ok(())
+}
+
+#[test]
+fn explicit_package_tables_and_quadlet_images() -> Result<(), String> {
+    roundtrip(
+        "gleam.toml",
+        "[dependencies]\nfoo={path='../foo'}\n[dev-dependencies]\nwidget='1.2.3'\n",
+        "gleam",
+        "hex:widget",
+    )?;
+    roundtrip(
+        "pixi.toml",
+        "[host-dependencies]\nfoo='==1.2.3'\n[pypi-dependencies]\nfoo='==2.0.0'\n",
+        "pixi",
+        "conda:foo",
+    )?;
+    roundtrip(
+        "sample.container",
+        "[Container]\nImage=example.org:5000/org/app:v1.2.3\n[Service]\nImage=org/old:2.0.0\n",
+        "quadlet",
+        "docker:example.org:5000/org/app",
+    )?;
+    assert!(
+        extract(
+            "sample.container",
+            "[Container]\nImage=x:1.0.0\nImage=x:2.0.0\n"
+        )?
+        .is_empty()
+    );
+    assert!(
+        extract(
+            ".tflint.hcl",
+            r#"plugin "app" {source="example.org/org/app" version="1.2.3"}"#
+        )?
+        .is_empty()
+    );
+    Ok(())
+}
+
+#[test]
+fn ignore_derived_or_alternate_sources() -> Result<(), String> {
+    roundtrip(
+        "elm.json",
+        r#"{"type":"application","test-dependencies":{"direct":{"org/widget":"1.2.3"},"indirect":{"other/lib":"2.0.0"}}}"#,
+        "elm",
+        "elm-package:org/widget",
+    )?;
+    roundtrip(
+        "Project.toml",
+        "[deps]\nWidget='00000000-0000-4000-8000-000000000001'\n[sources]\nWidget={path='widget'}\n[compat]\nWidget='2.0.0'\njulia='1.2.3'\n",
+        "julia",
+        "julia:julia",
+    )?;
+    assert!(extract("Puppetfile", "mod 'foo-bar', :git => 'local'")?.is_empty());
+    assert!(extract("Mintfile", "owner/tool@main")?.is_empty());
+    assert!(extract(".prototools", "node='latest'")?.is_empty());
+    Ok(())
+}

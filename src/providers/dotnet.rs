@@ -1,13 +1,19 @@
-//! Match .NET SDK and tool versions in validated, strict JSON.
+//! Match Elm, .NET SDK and tool versions in validated, strict JSON.
 //! Value spans, rather than serialized objects, preserve the surrounding document.
 use super::{Hit, JSON_TOKEN, hit};
 use semver::Version;
 use std::collections::BTreeSet;
 
-pub(super) fn parse(file: &str, source: &str, sdk: bool) -> Result<Vec<Hit>, String> {
-    let value: serde_json::Value = serde_json::from_str(source).map_err(|_| "invalid .NET JSON")?;
+pub(super) fn parse(file: &str, source: &str, manager: &str) -> Result<Vec<Hit>, String> {
+    let value: serde_json::Value =
+        serde_json::from_str(source).map_err(|_| "invalid JSON manifest")?;
     if !value.is_object() {
-        return Err("expected .NET manifest object".into());
+        return Err("expected JSON manifest object".into());
+    }
+    if manager == "elm"
+        && value.get("type").and_then(serde_json::Value::as_str) != Some("application")
+    {
+        return Ok(Vec::new());
     }
     drop(value);
     let mut stack = Vec::<(String, BTreeSet<String>)>::new();
@@ -22,12 +28,12 @@ pub(super) fn parse(file: &str, source: &str, sdk: bool) -> Result<Vec<Hit>, Str
             }
             _ if tokens.peek().is_some_and(|next| next.as_str() == ":") => {
                 tokens.next();
-                key = serde_json::from_str(token.as_str()).map_err(|_| "invalid .NET key")?;
-                let (_, keys) = stack.last_mut().ok_or("unexpected .NET key")?;
+                key = serde_json::from_str(token.as_str()).map_err(|_| "invalid manifest key")?;
+                let (_, keys) = stack.last_mut().ok_or("unexpected manifest key")?;
                 if !keys.insert(key.clone()) {
-                    return Err("duplicate .NET manifest key".into());
+                    return Err("duplicate manifest key".into());
                 }
-                if key != "version" {
+                if manager != "elm" && key != "version" {
                     continue;
                 }
                 let Some(raw) = tokens.peek().filter(|v| v.as_str().starts_with('"')) else {
@@ -38,7 +44,7 @@ pub(super) fn parse(file: &str, source: &str, sdk: bool) -> Result<Vec<Hit>, Str
                     continue;
                 }
                 match stack.as_slice() {
-                    [_, (s, _)] if sdk && s == "sdk" => hits.push(hit(
+                    [_, (s, _)] if manager == "dotnet-sdk" && s == "sdk" => hits.push(hit(
                         file,
                         source,
                         ("dotnet-sdk", "dotnet-version"),
@@ -46,7 +52,7 @@ pub(super) fn parse(file: &str, source: &str, sdk: bool) -> Result<Vec<Hit>, Str
                         span,
                     )),
                     [_, (s, _), (tool, _)]
-                        if !sdk
+                        if manager == "dotnet-tools"
                             && s == "tools"
                             && !tool.is_empty()
                             && tool
@@ -54,6 +60,18 @@ pub(super) fn parse(file: &str, source: &str, sdk: bool) -> Result<Vec<Hit>, Str
                                 .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b)) =>
                     {
                         hits.push(hit(file, source, ("dotnet-tools", "nuget"), tool, span));
+                    }
+                    [_, (section, _), (kind, _)]
+                        if manager == "elm"
+                            && matches!(section.as_str(), "dependencies" | "test-dependencies")
+                            && kind == "direct"
+                            && key.split('/').count() == 2
+                            && key.split('/').all(|part| {
+                                !part.is_empty()
+                                    && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                            }) =>
+                    {
+                        hits.push(hit(file, source, ("elm", "elm-package"), &key, span));
                     }
                     _ => {}
                 }

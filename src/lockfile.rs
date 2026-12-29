@@ -1,6 +1,8 @@
-//! Independent npm and Cargo lockfile checks for exact direct dependencies.
+//! Independent npm, Cargo and Bundler lockfile checks for exact direct dependencies.
 //! The caller must validate the edited manifest against the update plan and
 //! supply provenance obtained independently of the worker and its artifacts.
+pub mod batch;
+pub mod bundler;
 pub mod cargo;
 
 use semver::Version;

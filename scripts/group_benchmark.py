@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Measure startup and repeated in-process grouping for two verified Linux workers."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import select
+import statistics
+import subprocess
+import sys
+import time
+
+from compare import REVISION, load, normalize, require
+from groups_oracle import FIXTURE, PROBE, verify
+
+
+def node_worker(snapshot):
+    imports, marker, body = PROBE.partition("const snapshot = JSON.parse(readFileSync(0, 'utf8'));")
+    require(marker and body)
+    # Both workers embed the same fixture and start work after one byte on stdin.
+    return imports + """
+const text = """ + json.dumps(snapshot.decode()) + """;
+console.log("ready");
+for await (const command of process.stdin) {
+    if (command.toString() !== '+') throw Error('invalid request');
+    const snapshot = JSON.parse(text);
+""" + body + "\n}\n"
+
+
+def memory(pid):
+    fields = {}
+    for line in Path(f"/proc/{pid}/status").read_text().splitlines():
+        if line.startswith(("VmRSS:", "VmHWM:")):
+            name, value, unit = line.split()
+            require(unit == "kB")
+            fields[name] = int(value)
+    return {"rss_kib": fields["VmRSS:"], "peak_rss_kib": fields["VmHWM:"]}
+
+
+def receive(worker, start):
+    require(select.select([worker.stdout], [], [], 300)[0])
+    line = worker.stdout.readline(65536)
+    elapsed = time.perf_counter_ns() - start
+    require(line.endswith(b"\n"))
+    return line.strip(), {"wall_ns": elapsed, **memory(worker.pid)}
+
+
+def measure(command, cwd, count, expected):
+    env = {"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"}
+    start = time.perf_counter_ns()
+    with subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as worker:
+        try:
+            line, startup = receive(worker, start)
+            require(line == b"ready")
+            samples = []
+            for _ in range(count + 1):
+                start = time.perf_counter_ns()
+                worker.stdin.write(b"+")
+                worker.stdin.flush()
+                line, sample = receive(worker, start)
+                result = load(line)
+                require(normalize({**result, "schema": 1}, reference=True) == expected)
+                samples.append(sample)
+            worker.stdin.close()
+            require(worker.wait(timeout=30) == 0)
+        finally:
+            if worker.poll() is None:
+                worker.kill()
+    first, repeated = samples[0], samples[1:]
+    return {"startup": startup, "first": first, "repeated": repeated,
+            "median_repeated_wall_ns": statistics.median(row["wall_ns"] for row in repeated)}
+
+
+def benchmark(root, binary, runs):
+    snapshot = FIXTURE.read_bytes()
+    digest = hashlib.sha256(snapshot).hexdigest()
+    reference = load((FIXTURE.parent / "groups.reference.json").read_bytes())
+    require(reference["revision"] == REVISION and reference["snapshot_sha256"] == digest)
+    expected = normalize(reference, reference=True)
+    verify(root)
+    node = ["node", "--permission", "--allow-fs-read=.", "--input-type=module",
+            "-e", node_worker(snapshot)]
+    return {"revision": REVISION, "snapshot_sha256": digest, "runs": runs,
+            "renovo": measure([str(binary.resolve())], None, runs, expected),
+            "renovate": measure(node, root, runs, expected)}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path, help="Prepared upstream tree, see docs/oracle.md")
+    parser.add_argument("--binary", type=Path, default=Path("target/release/examples/group_benchmark"))
+    parser.add_argument("--runs", type=int, default=20)
+    args = parser.parse_args()
+    if sys.platform != "linux" or not 1 <= args.runs <= 10000:
+        parser.error("Linux and 1 to 10000 repetitions required")
+    try:
+        print(json.dumps(benchmark(args.root, args.binary, args.runs), indent=2))
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+        parser.exit(1, f"Grouping benchmark failed ({type(exc).__name__})\n")
+
+
+if __name__ == "__main__":
+    main()

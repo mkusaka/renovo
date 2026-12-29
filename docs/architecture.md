@@ -21,3 +21,9 @@ Use `renovo snapshot web/package.json api/Gemfile renovate.json5` in a trusted l
 `renovo extract`, `renovo plan`, `renovo patch GROUP` and `renovo branch GROUP BASE_SHA` read a snapshot on stdin. Patch emits full replacement documents. Branch creates a local manifest-only commit on a content-addressed ref. Only invoke it for reviewed, trusted inputs. It neither updates lockfiles nor pushes anything.
 
 Use a temporary private Git index instead of checkout to preserve staged, unstaged and untracked work. Compare every affected regular blob and mode to the selected base, disable hooks and filters for object creation, then atomically verify HEAD and create the new ref. A retry reuses a matching tree and parent. Diverged refs, changed bases, symlinks, stale contents and lookup warnings fail closed. The repository and Git installation must be controlled by the operator. The branch operation does not authenticate the origin of configuration or registry data.
+
+## Atomic manifest and lockfile branches
+
+Use `branch-locked GROUP BASE_SHA` with a trusted supervisor envelope containing `snapshot`, `candidates` and `trusted`. The snapshot includes the Git revision, manifests and their original sibling locks. Candidates map lockfile paths to untrusted worker output. The supervisor supplies trusted release records independently. See the [lockfile checks](lockfile.md). Never let a worker assemble the envelope.
+
+The publisher recomputes the group, validates the expected manifest patch, and admits only a complete set of matching lockfile proposals. The lock evidence borrows that exact patch. Git compares original manifest and lock blobs to the base and installs one new ref only after reconstructing the entire tree. A stale revision, missing grant or unexpected lock aborts the group. This command is limited to the documented direct-leaf subsets. The earlier `branch` command remains a manifest-only preview.

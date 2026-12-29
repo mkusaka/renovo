@@ -228,7 +228,7 @@ static ACTION: LazyLock<Regex> = LazyLock::new(|| {
 
 // Restrict to block-style jobs and steps. Never treat shell script lines as actions.
 fn actions(file: &str, content: &str) -> Vec<Hit> {
-    let mut hits = Vec::new();
+    let mut hits = text::images(file, content, "github-actions");
     let mut stack = Vec::<(usize, &str)>::new();
     let mut start = 0;
     for line in content.split_inclusive('\n') {
@@ -280,14 +280,17 @@ fn strip_prefix(value: &str) -> &str {
 
 fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     let (provider, matcher) = match file.rsplit('/').next() {
-        Some("dotnet-tools.json") => return dotnet::parse(file, content, false),
-        Some("global.json") => return dotnet::parse(file, content, true),
+        Some("dotnet-tools.json") => return dotnet::parse(file, content, "dotnet-tools"),
+        Some("global.json") => return dotnet::parse(file, content, "dotnet-sdk"),
         Some("gradle-wrapper.properties") => return wrapper::gradle(file, content),
         Some("pubspec.yaml") => return Ok(text::pubspec(file, content)),
         Some(".pre-commit-config.yaml" | ".pre-commit-config.yml") => {
             return Ok(text::precommit(file, content));
         }
         Some("build.gradle" | "build.gradle.kts") => return Ok(text::gradle(file, content)),
+        Some("bitbucket-pipelines.yml" | "bitbucket-pipelines.yaml") => {
+            return Ok(text::images(file, content, "bitbucket-pipelines"));
+        }
         Some(".gitlab-ci.yml" | ".gitlab-ci.yaml") => {
             return Ok(text::images(file, content, "gitlabci"));
         }
@@ -318,7 +321,8 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         Some("pyproject.toml" | "Pipfile") => return catalog::parse(file, content),
         Some(name) if name.ends_with(".versions.toml") => return catalog::parse(file, content),
         Some(
-            name @ (".terraform-version"
+            name @ (".bun-version"
+            | ".terraform-version"
             | ".terragrunt-version"
             | ".opentofu-version"
             | ".bazelversion"
@@ -341,7 +345,7 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         {
             return Ok(actions(file, content));
         }
-        Some("mise.toml" | ".mise.toml") => return runtime::mise(file, content),
+        Some("mise.toml" | ".mise.toml") => return runtime::tools(file, content, "mise"),
         Some("pnpm-workspace.yaml" | "pnpm-workspace.yml") => return Ok(text::pnpm(file, content)),
         Some("package.json") => {
             return json_sections(
@@ -364,8 +368,15 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
                 &["require", "require-dev"],
             );
         }
+        Some("gleam.toml") => return catalog::package_table(file, content, false),
+        Some("pixi.toml") => return catalog::package_table(file, content, true),
+        Some(name) if name.ends_with(".container") => return Ok(text::quadlet(file, content)),
+        Some(".tflint.hcl") => return text::terraform(file, content),
         Some("go.mod") => return text::go(file, content),
-        Some("Chart.yaml" | "Chart.yml") => return text::helm(file, content),
+        Some(
+            name @ ("Chart.yaml" | "Chart.yml" | "helmfile.yaml" | "helmfile.yml"
+            | "requirements.yml" | "requirements.yaml"),
+        ) => return text::dependencies(file, content, name),
         Some(name) if name.ends_with(".tf") || name.ends_with(".tofu") => {
             return text::terraform(file, content);
         }
@@ -393,6 +404,19 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         {
             return Ok(literal::sbt_version(file, content));
         }
+        Some("project.clj") => (("leiningen", "clojure"), &*literal::LEIN),
+        Some("deps.edn") => (("deps-edn", "clojure"), &*literal::EDN),
+        Some("paket.dependencies") => (("paket", "nuget"), &*literal::PAKET),
+        Some(name) if name.ends_with(".main.kts") => {
+            (("kotlin-script", "maven"), &*literal::KOTLIN)
+        }
+        Some(".fvmrc") => return Ok(literal::configuration(file, content, true)),
+        Some(".scalafmt.conf") => return Ok(literal::configuration(file, content, false)),
+        Some("elm.json") => return dotnet::parse(file, content, "elm"),
+        Some("Project.toml" | "JuliaProject.toml") => return catalog::julia(file, content),
+        Some(".prototools") => return runtime::tools(file, content, "proto"),
+        Some("Mintfile") => (("mint", "github-tags"), &*literal::MINT),
+        Some("Puppetfile") => (("puppet", "puppet-forge"), &*literal::PUPPET),
         Some("MODULE.bazel") => (("bazel-module", "bazel"), &*literal::BAZEL),
         Some("Package.swift") => (("swift", "github-tags"), &*literal::SWIFT),
         Some("Podfile") => (("cocoapods", "pod"), &*literal::POD),

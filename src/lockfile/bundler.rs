@@ -1,0 +1,195 @@
+//! Verify a single-platform, flat RubyGems graph without evaluating Ruby.
+use crate::{Group, Update, providers, publish};
+use semver::Version;
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use std::fmt::Write;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Release<'a> {
+    package: &'a str,
+    version: &'a str,
+    checksum: &'a str,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Request<'a> {
+    file: String,
+    original_manifest: String,
+    original_lock: String,
+    candidate_lock: String,
+    #[serde(borrow)]
+    trusted: Vec<Release<'a>>,
+}
+
+fn version(s: &str) -> Result<Version, String> {
+    Version::parse(s)
+        .ok()
+        .filter(|v| v.pre.is_empty() && v.build.is_empty())
+        .ok_or_else(|| "expected stable three-part gem version".into())
+}
+
+fn checksum(s: &str) -> bool {
+    s.len() == 64
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+}
+
+fn manifest(file: &str, text: &str) -> Result<Gems, String> {
+    let mut lines = text
+        .lines()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.starts_with('#'));
+    if !matches!(
+        lines.next(),
+        Some("source 'https://rubygems.org'" | "source \"https://rubygems.org\"")
+    ) {
+        return Err("expected a single RubyGems source".into());
+    }
+    let mut gems = BTreeMap::new();
+    let deps = providers::extract(file, text).map_err(|_| "invalid Gemfile")?;
+    for dep in deps {
+        let line = lines.next().ok_or("missing gem declaration")?;
+        version(&dep.current)?;
+        if dep.manager != "bundler"
+            || !dep
+                .name
+                .as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_alphanumeric)
+            || !['\'', '"'].iter().any(|quote| {
+                line == format!(
+                    "gem {quote}{}{quote}, {quote}{}{quote}",
+                    dep.name, dep.current
+                )
+            })
+            || gems.insert(dep.name.clone(), dep).is_some()
+        {
+            return Err("unsupported or duplicate gem declaration".into());
+        }
+    }
+    if lines.next().is_some() {
+        return Err("unsupported Gemfile statement".into());
+    }
+    Ok(gems)
+}
+
+type Gems = BTreeMap<String, crate::Dependency>;
+
+fn require(lines: &mut std::str::SplitTerminator<'_, char>, expected: &str) -> Result<(), String> {
+    if lines.next() != Some(expected) {
+        return Err("unsupported Bundler lockfile or stale dependency".into());
+    }
+    Ok(())
+}
+
+fn check_lock(request: &Request<'_>, base: &Gems, target: &Gems) -> Result<(), String> {
+    let grants: BTreeMap<_, _> = request.trusted.iter().map(|r| (r.package, r)).collect();
+    let mut lines = request.original_lock.split_terminator('\n');
+    let header = "GEM\n  remote: https://rubygems.org/\n  specs:\n";
+    for line in header.lines() {
+        require(&mut lines, line)?;
+    }
+    let mut expected = header.to_owned();
+    for (name, dep) in base {
+        let edited = target.get(name).ok_or("missing target gem")?;
+        let next = grants
+            .get(name.as_str())
+            .map_or(dep.current.as_str(), |r| r.version);
+        if edited.current != next {
+            return Err("unexpected target version".into());
+        }
+        require(&mut lines, &format!("    {name} ({})", dep.current))?;
+        writeln!(expected, "    {name} ({next})").unwrap();
+    }
+    for line in ["", "PLATFORMS", "  ruby", "", "DEPENDENCIES"] {
+        require(&mut lines, line)?;
+        writeln!(expected, "{line}").unwrap();
+    }
+    for (name, dep) in base {
+        require(&mut lines, &format!("  {name} (= {})", dep.current))?;
+        writeln!(expected, "  {name} (= {})", target[name].current).unwrap();
+    }
+    require(&mut lines, "")?;
+    require(&mut lines, "CHECKSUMS")?;
+    expected.push_str("\nCHECKSUMS\n");
+    for (name, dep) in base {
+        let old = lines
+            .next()
+            .and_then(|line| line.strip_prefix(&format!("  {name} ({}) sha256=", dep.current)))
+            .filter(|digest| checksum(digest))
+            .ok_or("missing Bundler checksum")?;
+        let hash = grants.get(name.as_str()).map_or(old, |r| r.checksum);
+        writeln!(
+            expected,
+            "  {name} ({}) sha256={hash}",
+            target[name].current
+        )
+        .unwrap();
+    }
+    require(&mut lines, "")?;
+    require(&mut lines, "BUNDLED WITH")?;
+    let bundler = lines
+        .next()
+        .and_then(|l| l.strip_prefix("   "))
+        .ok_or("missing Bundler version")?;
+    let tool = version(bundler)?;
+    if tool < Version::new(2, 6, 0)
+        || tool.major > 4
+        || lines.next().is_some()
+        || !request.original_lock.ends_with('\n')
+    {
+        return Err("unsupported Bundler trailer".into());
+    }
+    writeln!(expected, "\nBUNDLED WITH\n   {bundler}").unwrap();
+    if expected != request.candidate_lock {
+        return Err("unexpected Bundler lockfile change".into());
+    }
+    Ok(())
+}
+
+/// Trusted supervisor entry. Only candidate_lock may originate from a worker.
+pub fn validate_request(input: &[u8]) -> Result<serde_json::Value, String> {
+    if input.len() > 32 * 1024 * 1024 {
+        return Err("Bundler validation request too large".into());
+    }
+    let request: Request<'_> =
+        serde_json::from_slice(input).map_err(|_| "invalid Bundler validation request")?;
+    let file = &request.file;
+    if file.rsplit('/').next() != Some("Gemfile")
+        || !(1..=256).contains(&request.trusted.len())
+        || [
+            &request.original_manifest,
+            &request.original_lock,
+            &request.candidate_lock,
+        ]
+        .iter()
+        .any(|s| s.len() > 8 * 1024 * 1024)
+    {
+        return Err("invalid Bundler request bounds".into());
+    }
+    let base = manifest(file, &request.original_manifest)?;
+    let mut updates = Vec::new();
+    for release in &request.trusted {
+        let dep = base.get(release.package).ok_or("unmatched gem release")?;
+        if version(release.version)? <= version(&dep.current)? || !checksum(release.checksum) {
+            return Err("invalid gem upgrade".into());
+        }
+        updates.push(Update {
+            dep: dep.clone(),
+            next: release.version.to_owned(),
+        });
+    }
+    let group = Group {
+        name: "approved gem upgrades".into(),
+        updates,
+    };
+    let files = BTreeMap::from([(file.clone(), request.original_manifest.clone())]);
+    let edited =
+        publish::reconstruct(&group, &files).map_err(|_| "unsupported Bundler update plan")?;
+    let target = manifest(file, edited.get(file).ok_or("missing target Gemfile")?)?;
+    check_lock(&request, &base, &target)?;
+    Ok(serde_json::json!({"schema":1, "verified":true, "updates":group.updates.len()}))
+}

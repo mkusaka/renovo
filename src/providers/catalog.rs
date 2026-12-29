@@ -199,3 +199,81 @@ pub(super) fn parse(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     }
     Ok(hits)
 }
+
+pub(super) fn package_table(file: &str, content: &str, is_pixi: bool) -> Result<Vec<Hit>, String> {
+    let doc = ImDocument::parse(content).map_err(|_| "invalid TOML package manifest")?;
+    let provider = if is_pixi {
+        ("pixi", "conda")
+    } else {
+        ("gleam", "hex")
+    };
+    let sections: &[&str] = if is_pixi {
+        &["dependencies", "host-dependencies", "build-dependencies"]
+    } else {
+        &["dependencies", "dev-dependencies"]
+    };
+    let mut hits = Vec::new();
+    for section in sections {
+        let Some(table) = doc.as_table().get(section).and_then(Item::as_table_like) else {
+            continue;
+        };
+        for (name, item) in table.iter() {
+            let (Some(value), Some(span)) = (item.as_str(), item.span()) else {
+                continue;
+            };
+            if span.len() != value.len() + 2
+                || content.get(span.start + 1..span.end - 1) != Some(value)
+            {
+                continue;
+            }
+            let pin = if is_pixi {
+                value.strip_prefix("==").unwrap_or(value)
+            } else {
+                value
+            };
+            if Version::parse(pin).is_ok() {
+                let end = span.end - 1;
+                hits.push(hit(file, content, provider, name, end - pin.len()..end));
+            }
+        }
+    }
+    Ok(hits)
+}
+
+pub(super) fn julia(file: &str, content: &str) -> Result<Vec<Hit>, String> {
+    let doc = ImDocument::parse(content).map_err(|_| "invalid Julia project")?;
+    let root = doc.as_table();
+    let mut hits = Vec::new();
+    if let Some(compat) = root.get("compat").and_then(Item::as_table_like) {
+        for (key, item) in compat.iter() {
+            let (source, package) = if key == "julia" {
+                ("julia", "julia")
+            } else {
+                if root
+                    .get("deps")
+                    .and_then(|d| d.get(key))
+                    .and_then(Item::as_str)
+                    .is_none()
+                    || root.get("sources").and_then(|d| d.get(key)).is_some()
+                {
+                    continue;
+                }
+                ("julia-general-metadata", key)
+            };
+            if let (Some(value), Some(span)) = (item.as_str(), item.span())
+                && Version::parse(value.strip_prefix('=').unwrap_or(value)).is_ok()
+                && span.len() == value.len() + 2
+                && content.get(span.start + 1..span.end - 1) == Some(value)
+            {
+                hits.push(hit(
+                    file,
+                    content,
+                    ("julia", source),
+                    package,
+                    span.start + 1..span.end - 1,
+                ));
+            }
+        }
+    }
+    Ok(hits)
+}

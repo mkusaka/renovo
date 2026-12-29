@@ -50,7 +50,27 @@
     "conanfile.txt": "[requires]\nwidget/1.2.3\n",
     "deno.json": "{\"imports\":{\"foo\":\"jsr:@example/foo@^1.2.3\"}}\n",
     "project/build.properties": "sbt.version=1.2.3\n",
-    "Packages/manifest.json": "{\"dependencies\":{\"com.example.widget\":\"1.2.3\"}}\n"
+    "Packages/manifest.json": "{\"dependencies\":{\"com.example.widget\":\"1.2.3\"}}\n",
+    "helmfile.yaml": "releases:\n  - name: demo\n    chart: example/redis\n    version: \"1.2.3\"\n",
+    "requirements.yml": "collections:\n- name: example.widget\n  version: 1.2.3\n",
+    "bitbucket-pipelines.yml": "image: org/build:1.2.3\n",
+    "deps.edn": "{:deps {example/widget {:mvn/version \"1.2.3\"}}}\n",
+    "project.clj": "(defproject example \"0.1.0\"\n  :dependencies [[example/widget \"1.2.3\"]])\n",
+    ".bun-version": "1.2.3\n",
+    ".fvmrc": "{\"flutter\":\"1.2.3\"}\n",
+    "paket.dependencies": "source https://example.org/v3/index.json\nnuget Widget == 1.2.3\n",
+    "build.main.kts": "@file:DependsOn(\"org.example:scripting:1.2.3\")\n",
+    ".scalafmt.conf": "version = \"1.2.3\"\nrunner.dialect = scala3\n",
+    "gleam.toml": "[dependencies]\nwidget = \"1.2.3\"\n",
+    "pixi.toml": "[dependencies]\nwidget = \"==1.2.3\"\n",
+    "app.container": "[Container]\nImage=org/app:1.2.3\n",
+    ".tflint.hcl": "plugin \"sample\" {\n  source = \"github.com/org/sample\"\n  version = \"1.2.3\"\n}\n",
+    "charts/requirements.yaml": "dependencies:\n- name: chart\n  version: 1.2.3\n",
+    ".prototools": "node = \"1.2.3\"\n",
+    "elm.json": "{\"type\":\"application\",\"dependencies\":{\"direct\":{\"elm/core\":\"1.2.3\"},\"indirect\":{}}}\n",
+    "Project.toml": "[deps]\nWidget=\"00000000-0000-4000-8000-000000000001\"\n[compat]\nWidget=\"=1.2.3\"\n",
+    "Mintfile": "org/tool@v1.2.3\n",
+    "Puppetfile": "mod 'org-widget', '1.2.3'\n"
   },
   "releases": {
     "npm:pnpm": [
@@ -174,6 +194,51 @@
       "1.4.5"
     ],
     "unity3d:com.example.widget": [
+      "1.4.5"
+    ],
+    "helm:redis": [
+      "1.4.5"
+    ],
+    "galaxy-collection:example.widget": [
+      "1.4.5"
+    ],
+    "docker:org/build": [
+      "1.4.5"
+    ],
+    "clojure:example/widget": [
+      "1.4.5"
+    ],
+    "npm:bun": [
+      "1.4.5"
+    ],
+    "flutter-version:flutter": [
+      "1.4.5"
+    ],
+    "nuget:Widget": [
+      "1.4.5"
+    ],
+    "maven:org.example:scripting": [
+      "1.4.5"
+    ],
+    "github-releases:scalameta/scalafmt": [
+      "1.4.5"
+    ],
+    "conda:widget": [
+      "1.4.5"
+    ],
+    "github-releases:org/sample": [
+      "1.4.5"
+    ],
+    "helm:chart": [
+      "1.4.5"
+    ],
+    "elm-package:elm/core": [
+      "1.4.5"
+    ],
+    "julia-general-metadata:Widget": [
+      "1.4.5"
+    ],
+    "puppet-forge:org-widget": [
       "1.4.5"
     ]
   }

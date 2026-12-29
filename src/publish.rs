@@ -114,6 +114,24 @@ pub fn validate_with(
     })
 }
 
+/// Bind validated artifacts to the precise manifest patch used during verification.
+/// The publisher must compare both kinds of original blob with the same base.
+pub fn with_locks(
+    locks: &crate::lockfile::batch::VerifiedLocks<'_>,
+) -> Result<VerifiedPatch, String> {
+    let patch = locks.manifests();
+    let mut files = patch.files.clone();
+    for (path, lock) in locks.files() {
+        if files.insert(path.clone(), lock.clone()).is_some() {
+            return Err("artifact overlaps manifest".into());
+        }
+    }
+    Ok(VerifiedPatch {
+        revision: patch.revision.clone(),
+        files,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

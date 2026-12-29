@@ -35,6 +35,7 @@ Only a subset of Renovate rules and simple version literals are implemented. Con
 - [Budget verification](verification/README.md)
 - [Manifest fuzzing](fuzz/README.md)
 - [Implementation log](docs/implementation-log.md)
+- [Provider protocol](docs/protocol.md)
 - [Planner semantics](docs/planner.md)
 - [Lifecycle decisions](docs/lifecycle.md)
 - [GitHub draft publication](docs/publication.md)
@@ -47,5 +48,5 @@ Each invocation reads one input from stdin. Keep private metadata, configuration
 - `migrate` converts selected legacy JSON5 settings to JSON. Review changes before committing. Comments are discarded.
 - `releases DATASOURCE` parses a single registry response. Merge all pages before planning.
 - `lookup` performs a single scoped metadata read. Only the trusted supervisor may assemble this private input. Never use a checked-in grant.
-- `verify-npm` checks [direct leaf upgrades](docs/lockfile.md) against independently obtained metadata.
+- `verify-npm`, `verify-cargo` and `verify-bundler` check [direct leaf upgrades](docs/lockfile.md) against independently obtained metadata.
 - `reconcile` accepts desired groups, open PR snapshots and a completeness flag as JSON fields `desired`, `open` and `complete`. It emits decisions without changing remote state.

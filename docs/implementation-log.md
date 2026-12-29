@@ -15,3 +15,15 @@ The curl loopback test first failed on a response without explicit framing. Addi
 ## Local validation rules
 
 Run the full locked workspace suite after changes. Record local results separately from the GitHub Actions run and distinguish ignored tests from passed tests. The release gate remains closed until the outstanding work in progress.md has evidence.
+
+## Reproducibility and validation
+
+Running compilation while another task edited provider fixtures produced tests linked against older provider code. The Kustomize and Bazel matrix failures disappeared on a fresh build of matching sources. Validation now uses a frozen source tree. Fifty manager cases and 42 registry pages passed together in a 105-test Nextest run. Separately, TLS loopback checked both public and authenticated requests. The scheduler tests detected six targeted mutations. Acknowledging these finite samples is important when reviewing future provider additions.
+
+Two real upstream probes ran against the pinned Renovate revision. The SemVer probe agreed on six choices. The grouping probe matched two groups, four changes and zero warnings from five npm dependencies. The release data was synthetic. Repeating that grouping snapshot in shadow mode showed no differences. Keep reference capture separate from the planner being evaluated.
+
+## Artifact batches and preview build
+
+The local Git test rejected a lockfile with a different target before creating any branch. It then wrote the reviewed manifest and matching lockfile to a single new commit, leaving HEAD unchanged. A frozen build covering 70 manager identifiers and 60 registry page formats passed 121 ordinary tests and all-target Clippy. Five environment-dependent tests were separate. The TLS case passed locally. Two earlier CI builds failed that test at the transport boundary. A subsequent change made the curl redirect protocol set nonempty while keeping redirects disabled and exposing only the numerical process status on test failure.
+
+The 60-manager optimized smoke build produced a preview archive. Checksum verification, binary comparison after extraction and the mixed plan passed. The CycloneDX inventory contained 84 registry packages. A scan for the known local home, project, build and toolchain prefixes found none in that executable. This does not provide a signature or attest to other builds.

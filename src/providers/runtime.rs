@@ -8,6 +8,7 @@ fn tool(name: &str) -> Option<(&'static str, &'static str)> {
         "node" | "nodejs" => Some(("node-version", "node")),
         "python" => Some(("python-version", "python")),
         "ruby" => Some(("ruby-version", "ruby")),
+        "bun" => Some(("npm", "bun")),
         "terraform" => Some(("github-releases", "hashicorp/terraform")),
         "terragrunt" => Some(("github-releases", "gruntwork-io/terragrunt")),
         "opentofu" => Some(("github-releases", "opentofu/opentofu")),
@@ -21,6 +22,7 @@ fn tool(name: &str) -> Option<(&'static str, &'static str)> {
 pub(super) fn parse(file: &str, content: &str, name: &str) -> Result<Vec<Hit>, String> {
     let mut hits = Vec::new();
     let (manager, runtime) = match name {
+        ".bun-version" => ("bun-version", "bun"),
         ".terraform-version" => ("terraform-version", "terraform"),
         ".terragrunt-version" => ("terragrunt-version", "terragrunt"),
         ".opentofu-version" => ("opentofu-version", "opentofu"),
@@ -93,14 +95,17 @@ pub(super) fn parse(file: &str, content: &str, name: &str) -> Result<Vec<Hit>, S
     Ok(hits)
 }
 
-pub(super) fn mise(file: &str, content: &str) -> Result<Vec<Hit>, String> {
-    let doc = ImDocument::parse(content).map_err(|_| "invalid mise TOML")?;
+pub(super) fn tools(file: &str, content: &str, manager: &str) -> Result<Vec<Hit>, String> {
+    let doc = ImDocument::parse(content).map_err(|_| "invalid tool versions TOML")?;
     let mut hits = Vec::new();
-    if let Some(tools) = doc
-        .as_table()
-        .get("tools")
-        .and_then(toml_edit::Item::as_table_like)
-    {
+    let tools: Option<&dyn toml_edit::TableLike> = if manager == "proto" {
+        Some(doc.as_table())
+    } else {
+        doc.as_table()
+            .get("tools")
+            .and_then(toml_edit::Item::as_table_like)
+    };
+    if let Some(tools) = tools {
         for (key, pin) in tools.iter() {
             if let Some((source, name)) = tool(key)
                 && let (Some(value), Some(span)) = (pin.as_str(), pin.span())
@@ -111,7 +116,7 @@ pub(super) fn mise(file: &str, content: &str) -> Result<Vec<Hit>, String> {
                 hits.push(hit(
                     file,
                     content,
-                    ("mise", source),
+                    (manager, source),
                     name,
                     span.start + 1..span.end - 1,
                 ));

@@ -23,6 +23,14 @@ struct Input {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct LockedInput {
+    snapshot: Input,
+    candidates: BTreeMap<String, String>,
+    trusted: Vec<renovo::lockfile::batch::Release>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Reconciliation {
     desired: Vec<renovo::Group>,
     open: Vec<renovo::reconcile::PullRequest>,
@@ -76,13 +84,14 @@ fn run() -> Result<(), String> {
                     | "artifacts"
                     | "provider"
                     | "verify-cargo"
+                    | "verify-bundler"
             ),
             1
         ) | (Some("patch" | "releases"), 2)
-            | (Some("branch"), 3)
+            | (Some("branch" | "branch-locked"), 3)
     ) {
         return Err(
-            "usage: renovo (plan | extract | provider | artifacts | github-draft | migrate | lookup | verify-npm | verify-cargo | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | extract | provider | artifacts | github-draft | migrate | lookup | verify-npm | verify-cargo | verify-bundler | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }
@@ -104,6 +113,12 @@ fn run() -> Result<(), String> {
             return output(
                 &renovo::reconcile::lifecycle::evaluate(&data)
                     .map_err(|_| "invalid lifecycle state")?,
+            );
+        }
+        Some("verify-bundler") => {
+            return output(
+                &renovo::lockfile::bundler::validate_request(&data)
+                    .map_err(|_| "lock verification failed")?,
             );
         }
         Some("verify-cargo") => {
@@ -141,7 +156,22 @@ fn run() -> Result<(), String> {
         }
         _ => {}
     }
-    let input: Input = serde_json::from_slice(&data).map_err(|_| "invalid snapshot")?;
+    let (input, artifacts) = if command == Some("branch-locked") {
+        let LockedInput {
+            snapshot,
+            candidates,
+            trusted,
+        } = serde_json::from_slice(&data).map_err(|_| "invalid locked request")?;
+        if snapshot.revision.is_none() {
+            return Err("missing snapshot revision".into());
+        }
+        (snapshot, Some((candidates, trusted)))
+    } else {
+        (
+            serde_json::from_slice::<Input>(&data).map_err(|_| "invalid snapshot")?,
+            None,
+        )
+    };
     drop(data);
     let custom = renovo::custom::CustomManagers::parse_layers(&[&input.config], &input.presets)
         .map_err(|_| "invalid or unsupported config")?;
@@ -184,6 +214,20 @@ fn run() -> Result<(), String> {
         let expected = input.revision.as_deref().unwrap_or(base);
         let patch =
             renovo::publish::validate_with(group, &input.files, &staged, expected, base, &custom)?;
+        let patch = if let Some((candidates, trusted)) = artifacts {
+            let locks = renovo::lockfile::batch::validate(
+                group,
+                &input.files,
+                &candidates,
+                &trusted,
+                &patch,
+                base,
+            )
+            .map_err(|_| "artifact verification failed")?;
+            renovo::publish::with_locks(&locks)?
+        } else {
+            patch
+        };
         return output(&renovo::git::create_branch(&patch, &input.files)?);
     }
     let mut plans = Vec::new();

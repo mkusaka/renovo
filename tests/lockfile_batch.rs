@@ -1,0 +1,177 @@
+use renovo::{
+    Group, Update,
+    lockfile::batch::{Release, paths, validate},
+    providers, publish,
+};
+use serde_json::json;
+use std::collections::BTreeMap;
+
+type Files = BTreeMap<String, String>;
+struct Fixture {
+    group: Group,
+    snapshot: Files,
+    candidates: Files,
+    trusted: Vec<Release>,
+    patch: publish::VerifiedPatch,
+    revision: String,
+}
+
+fn fixture() -> Fixture {
+    let digest = format!("sha512-{}==", "A".repeat(86));
+    let npm = |v: &str| {
+        json!({"lockfileVersion":3,"packages":{
+        "":{"dependencies":{"demo":v}},
+        "node_modules/demo":{"version":v,"integrity":digest,"resolved":format!("https://example.invalid/demo-{v}.tgz")}
+    }}).to_string()
+    };
+    let cargo = |v: &str| {
+        format!(
+            "version = 4
+[[package]]
+name = \"app\"
+version = \"0.1.0\"
+dependencies = [\"demo\"]
+[[package]]
+name = \"demo\"
+version = \"{v}\"
+source = \"registry+https://github.com/rust-lang/crates.io-index\"
+checksum = \"{}\"
+",
+            "a".repeat(64)
+        )
+    };
+    let snapshot = Files::from([
+        (
+            "web/package.json".into(),
+            r#"{"dependencies":{"demo":"1.0.0"}}"#.into(),
+        ),
+        ("web/package-lock.json".into(), npm("1.0.0")),
+        (
+            "Cargo.toml".into(),
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\n[dependencies]\ndemo = \"=1.0.0\"\n"
+                .into(),
+        ),
+        ("Cargo.lock".into(), cargo("1.0.0")),
+    ]);
+    let candidates = Files::from([
+        ("web/package-lock.json".into(), npm("1.2.0")),
+        ("Cargo.lock".into(), cargo("1.2.0")),
+    ]);
+    let trusted = serde_json::from_value(json!([
+        {"manager":"cargo","file":"Cargo.toml","package":"demo","version":"1.2.0","checksum":"a".repeat(64)},
+        {"manager":"npm","file":"web/package.json","package":"demo","version":"1.2.0","resolved":"https://example.invalid/demo-1.2.0.tgz","integrity":digest}
+    ])).unwrap();
+    let updates = [("web/package.json", "1.2.0"), ("Cargo.toml", "=1.2.0")]
+        .into_iter()
+        .map(|(file, next)| Update {
+            dep: providers::extract(file, &snapshot[file]).unwrap().remove(0),
+            next: next.into(),
+        })
+        .collect();
+    let group = Group {
+        name: "cross-manager".into(),
+        updates,
+    };
+    let revision = "a".repeat(40);
+    let edits = publish::reconstruct(&group, &snapshot).unwrap();
+    let patch = publish::validate(&group, &snapshot, &edits, &revision, &revision).unwrap();
+    Fixture {
+        group,
+        snapshot,
+        candidates,
+        trusted,
+        patch,
+        revision,
+    }
+}
+
+impl Fixture {
+    fn check(&self) -> Result<renovo::lockfile::batch::VerifiedLocks<'_>, String> {
+        validate(
+            &self.group,
+            &self.snapshot,
+            &self.candidates,
+            &self.trusted,
+            &self.patch,
+            &self.revision,
+        )
+    }
+}
+
+#[test]
+fn binds_both_managers_and_borrows_the_exact_patch() {
+    let f = fixture();
+    assert_eq!(
+        paths(&f.group).unwrap(),
+        ["Cargo.lock", "web/package-lock.json"]
+    );
+    let verified = f.check().unwrap();
+    assert!(std::ptr::eq(verified.manifests(), &f.patch));
+    assert_eq!(verified.files(), &f.candidates);
+    assert_eq!(verified.revision(), f.revision);
+}
+
+#[test]
+fn rejects_stale_snapshots_and_cross_group_patch_substitution() {
+    let mut f = fixture();
+    f.revision = "b".repeat(40);
+    assert!(f.check().is_err());
+    let mut f = fixture();
+    f.snapshot.get_mut("web/package.json").unwrap().push(' ');
+    assert!(f.check().is_err());
+    let mut f = fixture();
+    let mut other = f.group.clone();
+    other.updates[0].next = "1.3.0".into();
+    let edits = publish::reconstruct(&other, &f.snapshot).unwrap();
+    f.patch = publish::validate(&other, &f.snapshot, &edits, &f.revision, &f.revision).unwrap();
+    assert!(f.check().is_err());
+}
+
+#[test]
+fn rejects_missing_extra_or_changed_locks() {
+    let mut f = fixture();
+    f.snapshot.remove("Cargo.lock");
+    assert!(f.check().is_err());
+    let mut f = fixture();
+    f.candidates.remove("web/package-lock.json");
+    assert!(f.check().is_err());
+    let mut f = fixture();
+    f.candidates
+        .insert("extra/Cargo.lock".into(), String::new());
+    assert!(f.check().is_err());
+    let mut f = fixture();
+    f.candidates.get_mut("Cargo.lock").unwrap().push(' ');
+    assert!(f.check().is_err());
+}
+
+#[test]
+fn rejects_misbound_duplicate_or_missing_grants() {
+    let mut f = fixture();
+    f.trusted.pop();
+    assert!(f.check().is_err());
+    let mut f = fixture();
+    f.trusted[1] = f.trusted[0].clone();
+    assert!(f.check().is_err());
+    for (key, value) in [
+        ("file", "other/Cargo.toml"),
+        ("version", "1.3.0"),
+        ("manager", "bundler"),
+        ("package", "other"),
+    ] {
+        let mut f = fixture();
+        let mut grant = serde_json::to_value(&f.trusted[0]).unwrap();
+        grant[key] = value.into();
+        f.trusted[0] = serde_json::from_value(grant).unwrap();
+        assert!(f.check().is_err());
+    }
+}
+
+#[test]
+fn rejects_unsupported_or_untrusted_paths_before_capture() {
+    let mut f = fixture();
+    f.group.updates[0].dep.file = "../package.json".into();
+    assert!(paths(&f.group).is_err());
+    f.group.updates[0].dep.file = "package.json".into();
+    f.group.updates[0].dep.manager = "custom".into();
+    assert!(paths(&f.group).is_err());
+}

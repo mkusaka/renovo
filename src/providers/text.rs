@@ -79,35 +79,57 @@ pub(super) fn go(file: &str, content: &str) -> Result<Vec<Hit>, String> {
 }
 
 #[derive(Default)]
-struct Chart<'a> {
+struct ListEntry<'a> {
     name: Option<&'a str>,
     version: Option<Range<usize>>,
     local: bool,
 }
-impl Chart<'_> {
-    fn finish(self, file: &str, content: &str) -> Option<Hit> {
+impl ListEntry<'_> {
+    fn finish(self, file: &str, content: &str, source: Option<(&str, &str)>) -> Option<Hit> {
         if self.local {
             return None;
         }
         let name = self.name?;
-        if name.is_empty()
-            || !name
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
-        {
+        let source = source?;
+        let valid = |part: &str| {
+            part.as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_alphanumeric)
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
+        };
+        let name = match source.0 {
+            "helmfile" => {
+                let (repo, chart) = name.split_once('/')?;
+                if !valid(repo) {
+                    return None;
+                }
+                chart
+            }
+            "ansible-galaxy" => {
+                let (owner, package) = name.split_once('.')?;
+                if !valid(owner) || !valid(package) || package.contains('.') {
+                    return None;
+                }
+                name
+            }
+            _ => name,
+        };
+        if !valid(name) {
             return None;
         }
         let span = self.version?;
         Version::parse(&content[span.clone()]).ok()?;
-        Some(hit(file, content, ("helmv3", "helm"), name, span))
+        Some(hit(file, content, source, name, span))
     }
 }
 
-pub(super) fn helm(file: &str, content: &str) -> Result<Vec<Hit>, String> {
+pub(super) fn dependencies(file: &str, content: &str, filename: &str) -> Result<Vec<Hit>, String> {
     let mut hits = Vec::new();
-    let mut active = false;
+    let mut source = None;
     let mut depth = None;
-    let mut item = Chart::default();
+    let mut item = ListEntry::default();
     let mut pos = 0;
     for line in content.split_inclusive('\n') {
         let start = pos;
@@ -122,19 +144,32 @@ pub(super) fn helm(file: &str, content: &str) -> Result<Vec<Hit>, String> {
             continue;
         }
         if indent == 0 && !code.starts_with("- ") {
-            hits.extend(std::mem::take(&mut item).finish(file, content));
-            active = code == "dependencies:";
+            hits.extend(std::mem::take(&mut item).finish(file, content, source));
+            source = match (filename, code) {
+                ("Chart.yaml" | "Chart.yml", "dependencies:") => Some(("helmv3", "helm")),
+                ("helmfile.yaml" | "helmfile.yml", "releases:") => Some(("helmfile", "helm")),
+                ("requirements.yml" | "requirements.yaml", "dependencies:") => {
+                    Some(("helm-requirements", "helm"))
+                }
+                ("requirements.yml" | "requirements.yaml", "collections:") => {
+                    Some(("ansible-galaxy", "galaxy-collection"))
+                }
+                ("requirements.yml" | "requirements.yaml", "roles:") => {
+                    Some(("ansible-galaxy", "galaxy"))
+                }
+                _ => None,
+            };
             depth = None;
             continue;
         }
-        if !active {
+        if source.is_none() {
             continue;
         }
         if let Some(field) = code.strip_prefix("- ") {
             if *depth.get_or_insert(indent) != indent {
                 continue;
             }
-            hits.extend(std::mem::take(&mut item).finish(file, content));
+            hits.extend(std::mem::take(&mut item).finish(file, content, source));
             code = field.trim_start();
         } else if !depth.is_some_and(|d| d + 2 == indent) {
             continue;
@@ -151,25 +186,28 @@ pub(super) fn helm(file: &str, content: &str) -> Result<Vec<Hit>, String> {
             value
         };
         match key {
-            "name" => {
+            "name" | "chart" if (key == "chart") == matches!(source, Some(("helmfile", _))) => {
                 if item.name.replace(v).is_some() {
-                    return Err("duplicate chart name".into());
+                    return Err("duplicate dependency name".into());
                 }
             }
             "version" => {
                 let end = start + raw.len() - usize::from(quoted);
                 if quoted && v == value {
-                    return Err("invalid chart version".into());
+                    return Err("invalid dependency version".into());
                 }
                 if item.version.replace(end - v.len()..end).is_some() {
-                    return Err("duplicate chart version".into());
+                    return Err("duplicate dependency version".into());
                 }
+            }
+            "src" | "source" | "type" if matches!(source, Some(("ansible-galaxy", _))) => {
+                item.local = true
             }
             "repository" => item.local |= v.starts_with("file:") || v.starts_with("oci:"),
             _ => {}
         }
     }
-    hits.extend(item.finish(file, content));
+    hits.extend(item.finish(file, content, source));
     Ok(hits)
 }
 
@@ -186,6 +224,7 @@ struct Block<'a> {
 }
 pub(super) fn terraform(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     let mut hits = Vec::new();
+    let lint = file.rsplit('/').next() == Some(".tflint.hcl");
     let mut stack = Vec::<Block>::new();
     let mut prev = "";
     let mut before = "";
@@ -199,6 +238,8 @@ pub(super) fn terraform(file: &str, content: &str) -> Result<Vec<Hit>, String> {
             "<<" => return Err("HCL heredocs require a full parser".into()),
             "{" => {
                 let kind = match stack.as_slice() {
+                    [] if lint && before == "plugin" && prev.starts_with('"') => "tflint-plugin",
+                    [] if lint => "",
                     [] if prev == "terraform" => "terraform",
                     [] if before == "module" && prev.starts_with('"') => "terraform-module",
                     [root] if root.kind == "terraform" && prev == "required_providers" => {
@@ -216,6 +257,28 @@ pub(super) fn terraform(file: &str, content: &str) -> Result<Vec<Hit>, String> {
             }
             "}" => {
                 let b = stack.pop().ok_or("unmatched HCL closing brace")?;
+                if b.kind == "tflint-plugin" {
+                    if let (Some(repo), Some(span)) = (
+                        b.source.and_then(|s| s.strip_prefix("github.com/")),
+                        b.version,
+                    ) && repo.split('/').count() == 2
+                        && repo.split('/').all(|s| {
+                            !s.is_empty()
+                                && s.bytes()
+                                    .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
+                        })
+                        && Version::parse(&content[span.clone()]).is_ok()
+                    {
+                        hits.push(hit(
+                            file,
+                            content,
+                            ("tflint-plugin", "github-releases"),
+                            repo,
+                            span,
+                        ));
+                    }
+                    continue;
+                }
                 if !matches!(b.kind, "terraform-provider" | "terraform-module") {
                     continue;
                 }
@@ -524,6 +587,23 @@ pub(super) fn images(file: &str, content: &str, manager: &str) -> Vec<Hit> {
                     || key == "name"
                         && matches!(stack.as_slice(), [(0, "image")] | [(0, _), (_, "image")])
             }
+            "bitbucket-pipelines" => {
+                key == "image"
+                    && matches!(
+                        stack.as_slice(),
+                        [] | [(0, "definitions"), (_, "services"), (_, _)]
+                            | [(0, "pipelines"), (_, "default"), (_, "-")]
+                    )
+            }
+            "github-actions" => {
+                (key == "container" && matches!(stack.as_slice(), [(0, "jobs"), (_, _)]))
+                    || (key == "image"
+                        && matches!(
+                            stack.as_slice(),
+                            [(0, "jobs"), (_, _), (_, "container")]
+                                | [(0, "jobs"), (_, _), (_, "services"), (_, _)]
+                        ))
+            }
             "droneci" | "woodpecker" => {
                 key == "image"
                     && matches!(
@@ -787,4 +867,47 @@ pub(super) fn pnpm(file: &str, content: &str) -> Vec<Hit> {
         }
     }
     hits
+}
+
+pub(super) fn quadlet(file: &str, content: &str) -> Vec<Hit> {
+    let mut active = false;
+    let mut result = None;
+    let mut offset = 0;
+    for line in content.split_inclusive('\n') {
+        let raw = line.trim();
+        let end = offset + line.trim_end().len();
+        offset += line.len();
+        if raw.starts_with(['#', ';']) {
+            continue;
+        }
+        if raw.ends_with('\\') {
+            return Vec::new();
+        }
+        if raw.starts_with('[') {
+            active = raw == "[Container]";
+            continue;
+        }
+        if active
+            && let Some((key, value)) = raw.split_once('=')
+            && key.trim() == "Image"
+        {
+            if result.is_some() {
+                return Vec::new();
+            }
+            let Some(caps) = COMPOSE_IMAGE.captures(value.trim()) else {
+                return Vec::new();
+            };
+            if Version::parse(super::strip_prefix(&caps[2])).is_err() {
+                return Vec::new();
+            }
+            result = Some(hit(
+                file,
+                content,
+                ("quadlet", "docker"),
+                &caps[1],
+                end - caps[2].len()..end,
+            ));
+        }
+    }
+    result.into_iter().collect()
 }

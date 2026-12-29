@@ -33,3 +33,19 @@ against Renovate. These numbers only check that collection works.
 
 - Snapshot SHA-256: `425a310b0cc3e5d9c941d63aea719250d6bb373cd6d65d6fe8c7f7a46ebab078`
 - Report SHA-256: `f85e704d6d84f584be955d7b724ee41af94a4dda7ecb1f21bb9698b6185a8e18`
+
+## Release profile smoke run
+
+A local Linux ohm-rust release build with mold produced the same plan across
+11 fresh invocations for the 60-manager fixture at snapshot SHA-256
+`45df9a8660174cf19e8f65cdf95a482702d4955fb2e63bbc03c51126b9a17f14`.
+The first invocation took 114.89 ms. Median repeat wall time was 95.19 ms.
+Peak child RSS among repeats was 13,696 KiB. The fixture evolves, so compare
+its digest before using this run as a baseline. Concurrent builds and launcher
+overhead limit interpretation.
+
+The same binary completed the pinned grouping shadow case with zero differences
+and no warnings. The five repeats had a median of 25.65 ms. Maximum observed
+child RSS including startup was 17,536 KiB. The generous smoke limits were
+2,000 ms and 65,536 KiB. For the separate in-process comparison with the real
+upstream modules see [the paired grouping experiment](group-benchmark.md).

@@ -1,0 +1,40 @@
+//! Persistent worker for scripts/group_benchmark.py. The fixture is compiled in
+//! so a benchmark cannot silently measure a different snapshot.
+#![forbid(unsafe_code)]
+
+use renovo::{planner, providers};
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use std::io::{self, Read, Write};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Snapshot {
+    files: BTreeMap<String, String>,
+    config: String,
+    releases: BTreeMap<String, Vec<String>>,
+}
+
+fn main() -> Result<(), String> {
+    let mut output = io::stdout().lock();
+    let mut input = io::stdin().lock();
+    let mut command = [0_u8];
+    writeln!(output, "ready").map_err(|_| "failed to signal readiness")?;
+    output.flush().map_err(|_| "flush failed")?;
+    while input.read(&mut command).map_err(|_| "read failed")? != 0 {
+        if command != *b"+" {
+            return Err("unknown benchmark command".into());
+        }
+        let snapshot: Snapshot = serde_json::from_slice(std::hint::black_box(include_bytes!(
+            "../fixtures/oracle/groups.snapshot.json"
+        )))
+        .map_err(|_| "invalid snapshot")?;
+        let deps = providers::extract("package.json", &snapshot.files["package.json"])?;
+        let (groups, warnings) =
+            planner::plan_with_diagnostics(&snapshot.config, &deps, &snapshot.releases)?;
+        let report = serde_json::json!({"groups":groups,"warnings":warnings});
+        writeln!(output, "{report}").map_err(|_| "write failed")?;
+        output.flush().map_err(|_| "flush failed")?;
+    }
+    Ok(())
+}

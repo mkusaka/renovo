@@ -36,3 +36,68 @@ dependency reordering, fails validation. Workspaces, aliases, path overrides,
 transitive edges and alternate registries require separate support. This
 check does not run Cargo, authenticate the registry, inspect crate archives,
 or prove that the updated manifest resolves under a particular toolchain.
+
+## Bundler lockfile admission
+
+`lockfile::bundler::validate_request` uses the same envelope, input limits
+and trusted fields as Cargo. Supply a relative `Gemfile` path and the
+authenticated SHA-256 of each approved RubyGems archive as 64 lowercase hex
+digits in `checksum`. The supervisor must verify release provenance and
+leaf status independently of the worker.
+
+This validator reads a restricted Gemfile as text. It accepts a single
+`source 'https://rubygems.org'` line followed by exact pins like
+`gem 'demo', '1.0.0'`. Double quotes, blank lines and comment lines are
+allowed. Version strings must be stable three-part numbers. Ruby evaluation,
+gemspecs, alternate sources and dynamic declarations are outside scope.
+
+The original Gemfile.lock must contain a single flat GEM section with sorted
+names, the ruby platform, exact direct dependencies, SHA-256 checksums for
+every gem, and a BUNDLED WITH trailer in the accepted interval from 2.6.0
+through 4.x. The validator requires the canonical LF layout in
+[the synthetic fixture](../tests/bundler_lockfile.rs). It reconstructs the
+entire expected lock and compares bytes. Only approved version changes in
+specs, dependencies and checksums, and their new digests, can differ. The
+Bundler version, platform, registry and every unrelated pin must stay intact.
+No gem is downloaded, executed or installed by this check.
+
+## Atomic group validation
+
+`lockfile::batch::paths(group)` returns the sorted, deduplicated sibling
+locks required for every planned manifest. This API accepts only npm, Cargo
+and Bundler. It requires an existing package-lock.json, Cargo.lock or
+Gemfile.lock in the manifest's directory. It cannot infer workspace roots.
+A group with any unsupported manager or missing lock is rejected in full.
+
+1. Capture all manifests and required locks together from one immutable SCM
+   revision. The supervisor authenticates the plan and obtains release
+   evidence independently of the job. Keep revision and snapshot paired.
+2. Verify the manifest patch using `publish::validate`. Supply the same group
+   and snapshot to `lockfile::batch::validate`, followed by the candidate
+   lock map, trusted release slice, verified patch and observed revision.
+3. Consume the returned `VerifiedLocks` as a unit. Its `manifests()` and
+   `files()` borrow exactly the patch and candidate lock map that passed the
+   checks. Recheck the base revision at publication time.
+
+A batch release adds `manager` and `file` to each ecosystem's trusted
+record. The file identifies the manifest. Use the concrete version without
+a range operator, including for Cargo pins like `=1.2.3`. For example,
+a synthetic approved Cargo upgrade is represented as follows.
+
+```json
+{
+  "manager": "cargo",
+  "file": "backend/Cargo.toml",
+  "package": "example",
+  "version": "1.2.3",
+  "checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+}
+```
+
+The batch checks exact candidate path coverage, reconstructs the planned
+manifest bytes against the snapshot and consumes one authorization per
+manager, manifest, package and target version. It passes each partition
+through the individual validator described above. If any partition fails,
+no evidence is returned. The supervisor alone supplies the release records,
+snapshot, revision and group. The worker supplies only the candidate lock
+bytes for its assigned job. See [the mixed group tests](../tests/lockfile_batch.rs).

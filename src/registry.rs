@@ -16,7 +16,28 @@ pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
         names.insert(name.to_owned());
         Ok(())
     };
-    if datasource == "git-tags" {
+    if datasource == "julia-general-metadata" {
+        let text = std::str::from_utf8(body).map_err(|_| "invalid Julia metadata")?;
+        let doc = toml_edit::ImDocument::parse(text).map_err(|_| "invalid Julia version file")?;
+        for (version, entry) in doc.as_table().iter() {
+            semver::Version::parse(version).map_err(|_| "invalid Julia version")?;
+            let tree = entry
+                .get("git-tree-sha1")
+                .and_then(toml_edit::Item::as_str)
+                .ok_or("missing Julia tree identifier")?;
+            if tree.len() != 40 || !tree.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err("invalid Julia tree identifier".into());
+            }
+            if let Some(yanked) = entry.get("yanked")
+                && yanked.as_bool().ok_or("invalid Julia yanked flag")?
+            {
+                continue;
+            }
+            add(version)?;
+        }
+        return Ok(names.into_iter().collect());
+    }
+    if matches!(datasource, "git-tags" | "git-refs") {
         for row in std::str::from_utf8(body)
             .map_err(|_| "invalid Git response")?
             .lines()
@@ -24,6 +45,12 @@ pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
             let (oid, reference) = row.split_once('\t').ok_or("expected Git ref")?;
             if !matches!(oid.len(), 40 | 64) || !oid.bytes().all(|b| b.is_ascii_hexdigit()) {
                 return Err("invalid object identifier".into());
+            }
+            if datasource == "git-refs"
+                && let Some(branch) = reference.strip_prefix("refs/heads/")
+            {
+                add(branch)?;
+                continue;
             }
             let tag = reference
                 .strip_prefix("refs/tags/")
@@ -78,7 +105,66 @@ pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
             .ok_or("missing release list")
     };
     match datasource {
-        "rust" | "python-version" | "ruby-version" => {
+        "azure-tags" => {
+            for row in list("value")? {
+                let name = row
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .and_then(|s| s.strip_prefix("refs/tags/"))
+                    .ok_or("expected Azure tag")?;
+                add(name)?;
+            }
+        }
+        "aws-eks-addon" => {
+            let [addon] = list("addons")?.as_slice() else {
+                return Err("expected a single EKS addon".into());
+            };
+            for row in addon
+                .get("addonVersions")
+                .and_then(Value::as_array)
+                .ok_or("missing addon versions")?
+            {
+                add(row
+                    .get("addonVersion")
+                    .and_then(Value::as_str)
+                    .ok_or("missing addon version")?)?;
+            }
+        }
+        "aws-rds" => {
+            let mut engine = None;
+            for row in list("DBEngineVersions")? {
+                let name = row
+                    .get("Engine")
+                    .and_then(Value::as_str)
+                    .ok_or("missing database engine")?;
+                if engine.replace(name).is_some_and(|old| old != name) {
+                    return Err("expected one database engine".into());
+                }
+                add(row
+                    .get("EngineVersion")
+                    .and_then(Value::as_str)
+                    .ok_or("missing engine version")?)?;
+            }
+        }
+        "puppet-forge" | "repology" => {
+            let rows = if datasource == "puppet-forge" {
+                list("results")?
+            } else {
+                data.as_array().ok_or("expected Repology package list")?
+            };
+            for row in rows {
+                if datasource == "puppet-forge"
+                    && row.get("deleted_at").is_some_and(|v| !v.is_null())
+                {
+                    continue;
+                }
+                add(row
+                    .get("version")
+                    .and_then(Value::as_str)
+                    .ok_or("missing package version")?)?;
+            }
+        }
+        "rust" | "rust-version" | "python-version" | "ruby-version" => {
             for row in data.as_array().ok_or("expected runtime tags")? {
                 let tag = row
                     .get("name")
@@ -132,6 +218,97 @@ pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
                 .pointer("/versions/stable")
                 .and_then(Value::as_str)
                 .ok_or("missing stable formula version")?)?;
+        }
+        "flutter-version" => {
+            for item in list("releases")? {
+                let channel = item
+                    .get("channel")
+                    .and_then(Value::as_str)
+                    .ok_or("missing Flutter channel")?;
+                let version = item
+                    .get("version")
+                    .and_then(Value::as_str)
+                    .ok_or("invalid Flutter version")?;
+                if channel == "stable" {
+                    add(version)?;
+                }
+            }
+        }
+        "dart-version" => add(data
+            .get("version")
+            .and_then(Value::as_str)
+            .ok_or("missing Dart archive version")?)?,
+        "gitlab-packages" => {
+            let mut package = None;
+            for item in data.as_array().ok_or("expected GitLab package list")? {
+                let name = item
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .ok_or("missing GitLab package name")?;
+                if package.replace(name).is_some_and(|old| old != name) {
+                    return Err("expected a single GitLab package".into());
+                }
+                if let Some(status) = item.get("status")
+                    && status.as_str().ok_or("invalid GitLab package status")? != "default"
+                {
+                    continue;
+                }
+                add(item
+                    .get("version")
+                    .and_then(Value::as_str)
+                    .ok_or("missing GitLab version")?)?;
+            }
+        }
+        "elm-package" | "hackage" | "julia" => {
+            for (version, info) in data.as_object().ok_or("expected a release map")? {
+                if datasource == "hackage" {
+                    if version
+                        .split('.')
+                        .any(|p| p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()))
+                    {
+                        return Err("invalid Hackage version".into());
+                    }
+                } else {
+                    semver::Version::parse(version).map_err(|_| "invalid version key")?;
+                }
+                match datasource {
+                    "elm-package" => {
+                        info.as_u64().ok_or("missing Elm release timestamp")?;
+                    }
+                    "hackage" => match info.as_str() {
+                        Some("normal") => {}
+                        Some("deprecated" | "unpreferred") => continue,
+                        _ => return Err("invalid Hackage release status".into()),
+                    },
+                    _ => {
+                        if !info
+                            .get("stable")
+                            .and_then(Value::as_bool)
+                            .ok_or("missing Julia stability")?
+                        {
+                            continue;
+                        }
+                    }
+                }
+                add(version)?;
+            }
+        }
+        "swift-package-registry" => {
+            let releases = data
+                .get("releases")
+                .and_then(Value::as_object)
+                .ok_or("missing Swift releases")?;
+            for (version, info) in releases {
+                let fields = info.as_object().ok_or("invalid Swift release")?;
+                if fields.contains_key("problem") {
+                    continue;
+                }
+                fields
+                    .get("url")
+                    .and_then(Value::as_str)
+                    .ok_or("missing Swift release URL")?;
+                add(version)?;
+            }
         }
         "bazel" => {
             let yanked = data
@@ -230,9 +407,9 @@ pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
                 }
             }
         }
-        "nuget" => {
+        "nuget" | "cdnjs" | "conda" | "deno" => {
             for version in list("versions")? {
-                add(version.as_str().ok_or("invalid NuGet version")?)?;
+                add(version.as_str().ok_or("invalid package version")?)?;
             }
         }
         "pypi" => {
