@@ -755,9 +755,14 @@ The test requires the installed Rake version to equal the approved target,
 the installed gem to be platform-independent with no runtime dependencies,
 and the generated lock to contain just that RubyGems spec and its exact
 direct requirement. The Bundler trailer must identify the installed tool.
-The test accepts an absent checksum section or one Rake entry, with or
-without a SHA-256 value. It never treats this value as an authenticated
-receipt. Stale versions and additional dependencies are rejected.
+The platforms must be unique and name generic Ruby or the local Linux
+platform reported by the image, allowing an omitted libc suffix. When a
+readable cached Rake archive exists, the probe reads at most 1 MiB plus
+one byte, rejects oversize or empty archives and reports their SHA-256.
+The test accepts an absent checksum section or one Rake entry. A checksum
+must match the cache digest when both are present. Without a local archive
+only the checksum syntax is checked. Neither case supplies an independent
+publisher receipt. Stale versions and additional dependencies are rejected.
 
 ### Networkless CI rehearsal
 

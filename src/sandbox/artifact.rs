@@ -235,7 +235,8 @@ fn invocation(
     measure: bool,
 ) -> Result<Invocation, SandboxError> {
     let (recipe, edited) = prepare(job, manifest, previous_lock)?;
-    let mut command = script(&recipe, previous_lock.is_some());
+    let mut command = super::worker::preflight(limits);
+    command.push_str(&script(&recipe, previous_lock.is_some()));
     if measure {
         command.push_str(memory::TRAILER);
     }
@@ -274,6 +275,25 @@ mod tests {
         assert!(cmd.contains("--offline"));
         assert!(cmd.contains("--ignore-scripts"));
         assert!(prepare(&job, source, Some("bad\0lock")).is_err());
+        for measure in [false, true] {
+            let launch = invocation(
+                &format!("sha256:{}", "a".repeat(64)),
+                &job,
+                source,
+                None,
+                Limits {
+                    memory_mib: 256,
+                    timeout_secs: 30,
+                },
+                measure,
+            )
+            .unwrap();
+            let command = launch.flags.last().unwrap();
+            let (guard, _) = command.split_once("IFS= read -r frame").unwrap();
+            assert!(guard.contains(super::super::worker::CHECK));
+            assert!(guard.contains(r#"bounded "$memory" 268435456"#));
+            assert!(!command.contains("never-interpolate"));
+        }
         job.workspace = "other".into();
         assert!(prepare(&job, source, None).is_err());
     }

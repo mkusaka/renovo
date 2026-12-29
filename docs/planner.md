@@ -743,8 +743,12 @@ of choosing one timestamp. Repeated references reuse the catalog check
 within the snapshot. Digest review remains unsupported for this selector.
 For npm, exact versions use their declared label. A direct caret or tilde
 range with a stable three-component floor uses the version from a verified
-sibling `package-lock.json` v3. The planner checks the full graph once per
-manifest and retains only the direct range labels. Missing, stale and
+sibling `package-lock.json` v3 or a root Yarn Classic v1 lock. The
+planner checks the full graph once per manifest and retains only direct
+range labels. Yarn keys must match the exact root name and range, even
+when multiple descriptors share a record. The public Yarn replay compares
+14 direct selectors from the pinned manager using synthetic timestamps
+on either side of a one-day cutoff. Missing, stale and
 competing lockfiles fail this check. This only selects the timestamp for
 grouping and grants no lockfile edit authority. Other ranges and managers
 require additional resolution context and fail when targeted by this selector.

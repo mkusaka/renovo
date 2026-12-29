@@ -214,6 +214,7 @@ mod artifact;
 mod deployment;
 #[cfg(all(test, target_os = "linux"))]
 pub(crate) mod rake;
+mod worker;
 #[cfg(target_os = "linux")]
 pub use deployment::check_deployment;
 #[cfg(unix)]

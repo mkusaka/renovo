@@ -581,3 +581,51 @@ To reproduce on Linux, run
 `python3 -B scripts/candidate_memory.py BEFORE AFTER --runs 9` with
 two trusted executable paths. Each row lists baseline then candidate.
 The command checks emitted counts and stable hashes in both cases.
+
+### npm development pin preview
+
+The npm v3 preview now releases the first parsed lockfile before parsing
+the candidate. A separate check locates only the approved direct root
+version literals in the original JSON and compares the unchanged byte
+intervals and exact replacements against the native editor's result.
+Both graph audits and strict duplicate-key checks still run.
+
+The Linux benchmark uses one development range with a locked package
+that depends on every remaining leaf. All edges are synthetic. It measures
+`preview-npm-dev-pins` only, with no network access or registry resolution.
+One warm-up per executable precedes five alternating pairs. Both
+unoptimized builds returned identical report bytes on every run for
+each input. Peak RSS is the largest child high-water mark among the
+repeated runs. Elapsed and CPU values are medians.
+
+| Package records | Input bytes | Peak KiB before / after | CPU ms before / after | Wall ms before / after |
+| ---: | ---: | ---: | ---: | ---: |
+| 4,096 | 1,183,714 | 27,096 / 21,116 | 599.4 / 550.1 | 600.8 / 556.6 |
+| 8,192 | 2,371,554 | 40,288 / 29,220 | 1,254.2 / 1,116.5 | 1,261.4 / 1,128.6 |
+
+Reproduce with `python3 -B scripts/npm_pin_scale.py --baseline BEFORE --binary AFTER --nodes 4096 --runs 5`
+and repeat with 8,192 nodes. The parent process may set a floor on
+measured child RSS. Concurrent builds affected timing, and the first
+three-pair trial showed higher elapsed times after the change. These
+results support reduced memory use. They do not establish a speedup.
+
+### Compact npm graph index
+
+The second comparison starts from the single-lockfile-tree implementation
+above. Package lookup and visitation now share a sorted array of borrowed
+paths and parsed versions with one visitation flag per entry. Resolution
+reuses a path buffer. To reject duplicate names across declaration sections,
+the validator checks the previous sections directly instead of allocating
+another set. This comparison used the same command and five alternating
+pairs, with matching output hashes on both workload sizes.
+
+| Package records | Peak KiB before / after | CPU ms before / after | Wall ms before / after |
+| ---: | ---: | ---: | ---: |
+| 4,096 | 21,224 / 20,272 | 672.7 / 628.3 | 680.6 / 637.3 |
+| 8,192 | 29,484 / 27,740 | 726.0 / 1,257.9 | 727.1 / 1,281.4 |
+
+The larger case showed higher median CPU in the first run. Seven more
+alternating pairs restricted to one CPU with `taskset` measured 1,313.3
+versus 1,206.6 ms and 29,348 versus 27,744 KiB. CPU varied from 782 to
+1,811 ms across individual executions. Both trials support a modest
+memory reduction. The timing measurements are inconclusive.

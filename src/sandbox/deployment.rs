@@ -12,39 +12,7 @@ struct Request {
     runtime: crate::dispatch::Runtime,
 }
 
-// No arguments, environment or policy text are interpolated into this script.
-// Read the status of the shell itself, including its effective and saved IDs.
-const CHECK: &str = r#"
-set -eu
-test "$HOME" = /tmp
-test "$(pwd)" = /tmp
-uid=0 gid=0 caps=0 restricted=0
-while read -r key a b c d tail; do
-    case "$key" in
-        Uid:) test "$a $b $c $d" = "65534 65534 65534 65534"; uid=1 ;;
-        Gid:) test "$a $b $c $d" = "65534 65534 65534 65534"; gid=1 ;;
-        CapEff:) test "$a" = 0000000000000000; caps=1 ;;
-        NoNewPrivs:) test "$a" = 1; restricted=1 ;;
-    esac
-done < /proc/self/status
-test "$uid$gid$caps$restricted" = 1111
-lo=0
-while read -r iface tail; do
-    case "$iface" in
-        lo:) lo=1 ;;
-        *:) exit 1 ;;
-    esac
-done < /proc/net/dev
-test "$lo" = 1
-root=0 scratch=0 unified=0
-while read -r device point kind options tail; do
-    case "$point,$kind,$options," in
-        /,*,ro,*) root=1 ;;
-        /tmp,tmpfs,rw,*) scratch=1 ;;
-        /sys/fs/cgroup,cgroup2,*) unified=1 ;;
-    esac
-done < /proc/mounts
-test "$root$scratch$unified" = 111
+const OBSERVE: &str = r#"
 test ! -e renovo-deployment-marker
 printf '%s' ok > renovo-deployment-marker
 cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/pids.max /sys/fs/cgroup/cpu.max
@@ -121,7 +89,8 @@ pub fn check_deployment(input: impl Read) -> Result<usize, SandboxError> {
         return Err(INVALID);
     }
     check(&bytes, owner, |image, limits| {
-        let flags = spec(image, &["/bin/sh", "-c", CHECK], limits)?;
+        let command = format!("{}{OBSERVE}", super::worker::CHECK);
+        let flags = spec(image, &["/bin/sh", "-c", &command], limits)?;
         supervisor::run(flags, limits, &Cancellation::default(), None, 4096)
     })
 }

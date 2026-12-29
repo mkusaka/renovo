@@ -5,10 +5,7 @@ use crate::{Group, publish};
 use semver::Version;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    io::Read,
-};
+use std::{collections::BTreeMap, io::Read};
 const BAD: &str = "invalid or unsupported npm graph";
 const MANIFEST: &str = "package.json";
 const LOCK: &str = "package-lock.json";
@@ -87,14 +84,14 @@ fn parent(path: &str) -> &str {
 
 // A local incompatible child shadows a compatible ancestor. A peer must
 // resolve beside the requesting package or above it, never from its child.
-fn resolve<'a>(
-    records: &'a BTreeMap<&'a str, Version>,
+fn resolve(
+    records: &[(&str, Version)],
     path: &str,
     name: &str,
     peer: bool,
-) -> Option<(&'a str, &'a Version)> {
+    key: &mut String,
+) -> Option<usize> {
     let mut dir = if peer { parent(path) } else { path };
-    let mut key = String::with_capacity(path.len() + MODULE.len() + name.len());
     loop {
         key.clear();
         key.push_str(dir);
@@ -104,8 +101,8 @@ fn resolve<'a>(
             MODULE
         });
         key.push_str(name);
-        if let Some((&found, version)) = records.get_key_value(key.as_str()) {
-            return Some((found, version));
+        if let Ok(index) = records.binary_search_by(|(entry, _)| (*entry).cmp(key.as_str())) {
+            return Some(index);
         }
         if dir.is_empty() {
             return None;
@@ -167,7 +164,7 @@ fn graph(manifest: &Value, lock: &Value, audit: bool) -> Option<Value> {
     {
         return None;
     }
-    let mut versions = BTreeMap::new();
+    let mut versions = Vec::with_capacity(packages.len() - 1);
     let mut nested = 0;
     let mut scripts = 0;
     for (path, node) in packages {
@@ -212,9 +209,13 @@ fn graph(manifest: &Value, lock: &Value, audit: bool) -> Option<Value> {
         if !v.build.is_empty() || (!audit && !v.pre.is_empty()) {
             return None;
         }
-        versions.insert(path.as_str(), v);
+        versions.push((path.as_str(), v));
     }
-    let mut visited = BTreeSet::new();
+    // One index serves lookup and visitation. Sort even with an insertion-
+    // ordered JSON backend. Strict parsing has already rejected duplicate keys.
+    versions.sort_unstable_by_key(|entry| entry.0);
+    let mut visited = vec![false; versions.len()];
+    let mut scratch = String::new();
     let mut queue = vec![""];
     let mut edges = 0;
     let mut direct = 0;
@@ -222,7 +223,6 @@ fn graph(manifest: &Value, lock: &Value, audit: bool) -> Option<Value> {
     let mut absent = 0;
     while let Some(path) = queue.pop() {
         let node = packages.get(path)?;
-        let mut seen = BTreeSet::new();
         if let Some(meta) = node.get("peerDependenciesMeta") {
             for (name, fields) in meta.as_object()? {
                 if !package_name(name)
@@ -233,23 +233,28 @@ fn graph(manifest: &Value, lock: &Value, audit: bool) -> Option<Value> {
                 }
             }
         }
-        for section in [
+        let sections = [
             "dependencies",
             "devDependencies",
             "optionalDependencies",
             "peerDependencies",
-        ] {
-            let Some(decls) = node.get(section) else {
+        ]
+        .map(|key| (key, node.get(key)));
+        for (position, &(section, declarations)) in sections.iter().enumerate() {
+            let Some(decls) = declarations else {
                 continue;
             };
             let peer = section == "peerDependencies";
             for (name, spec) in decls.as_object()? {
-                if !package_name(name) || !seen.insert(name) {
+                if !package_name(name)
+                    || sections[..position]
+                        .iter()
+                        .any(|(_, prior)| prior.is_some_and(|map| map.get(name).is_some()))
+                {
                     return None;
                 }
                 let spec = spec.as_str()?;
-                let found = resolve(&versions, path, name, peer);
-                let Some((key, version)) = found else {
+                let Some(index) = resolve(&versions, path, name, peer, &mut scratch) else {
                     if !audit
                         || !(section == "optionalDependencies"
                             || peer && node["peerDependenciesMeta"][name]["optional"] == true)
@@ -260,6 +265,7 @@ fn graph(manifest: &Value, lock: &Value, audit: bool) -> Option<Value> {
                     absent += 1;
                     continue;
                 };
+                let (key, version) = &versions[index];
                 if !(if audit {
                     range(spec, Some(version))?
                 } else {
@@ -275,13 +281,14 @@ fn graph(manifest: &Value, lock: &Value, audit: bool) -> Option<Value> {
                 if peer {
                     peers += 1;
                 }
-                if visited.insert(key) {
-                    queue.push(key);
+                if !visited[index] {
+                    visited[index] = true;
+                    queue.push(*key);
                 }
             }
         }
     }
-    if visited.len() != versions.len() {
+    if visited.contains(&false) {
         return None;
     }
     let mut report = json!({"schema":1,"records":versions.len(),"direct":direct,"edges":edges});
@@ -323,6 +330,10 @@ pub(crate) fn direct_lock(manifest: &str, lock: &str, package: &str) -> Option<(
 pub(crate) struct DirectRanges(BTreeMap<String, (String, String)>);
 
 impl DirectRanges {
+    pub(crate) fn yarn(manifest: &str, lock: &str) -> Option<Self> {
+        super::yarn::direct_ranges(manifest, lock).map(Self)
+    }
+
     pub(crate) fn checked(manifest: &str, lock: &str) -> Option<Self> {
         let manifest = parse(manifest).ok()?;
         let lock = parse(lock).ok()?;

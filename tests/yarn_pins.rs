@@ -310,3 +310,75 @@ fn committed_policy_rejects_ambiguous_or_stale_originals() -> Result<(), Box<dyn
         &result.preview.lock,
     )
 }
+
+#[test]
+fn age_groups_follow_verified_yarn_roots_and_ignore_shared_transitive_selectors()
+-> Result<(), String> {
+    use renovo::planner::{TimeContext, plan_with_files};
+    use std::collections::BTreeMap;
+    let config = r#"{rangeStrategy:'bump',groupName:'recent',packageRules:[{matchCurrentAge:'>= 1 day',groupName:'old'}]}"#;
+    let time = TimeContext {
+        now: 100000,
+        published: BTreeMap::from([
+            ("npm:prod".into(), BTreeMap::from([("1.2.3".into(), 13600)])),
+            (
+                "npm:@org/dev".into(),
+                BTreeMap::from([("1.2.3".into(), 13601)]),
+            ),
+            (
+                "npm:extra".into(),
+                BTreeMap::from([("0.1.3".into(), 13600)]),
+            ),
+        ]),
+    };
+    let releases = BTreeMap::from([
+        ("npm:prod".into(), vec!["1.2.3".into(), "1.3.0".into()]),
+        ("npm:@org/dev".into(), vec!["1.2.3".into(), "1.3.0".into()]),
+        ("npm:extra".into(), vec!["0.1.3".into(), "0.2.0".into()]),
+    ]);
+    let deps = renovo::providers::extract("package.json", MANIFEST)?;
+    let check = |files: &BTreeMap<String, String>| {
+        plan_with_files(
+            &[config],
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            Some(&time),
+            None,
+            Some(files),
+        )
+    };
+    let files = BTreeMap::from([
+        ("package.json".to_string(), MANIFEST.to_owned()),
+        ("yarn.lock".into(), graph()),
+    ]);
+    let (groups, warnings) = check(&files)?;
+    assert!(warnings.is_empty());
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups.iter().map(|g| g.updates.len()).sum::<usize>(), 3);
+    for group in groups {
+        for update in group.updates {
+            assert_eq!(
+                group.name,
+                if update.dep.name == "@org/dev" {
+                    "recent"
+                } else {
+                    "old"
+                }
+            );
+        }
+    }
+    let mut competing = files.clone();
+    competing.insert("package-lock.json".into(), "{}".into());
+    assert!(check(&competing).is_err());
+    for invalid in [
+        graph().replace("prod@^1.0.0", "prod@^1.1.0"),
+        graph().replace("registry.yarnpkg.com", "registry.invalid"),
+        graph().replace("    \"@org/dev\" \"*\"", "    \"@org/dev\" \"^9.0.0\""),
+    ] {
+        let mut broken = files.clone();
+        broken.insert("yarn.lock".into(), invalid);
+        assert!(check(&broken).is_err());
+    }
+    Ok(())
+}

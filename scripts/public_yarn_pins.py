@@ -15,6 +15,7 @@ from public_yarn_graph import PROJECT
 
 PROBE = r"""
 import {readFileSync} from 'node:fs';
+import {mock} from 'node:test';
 import json5 from 'json5';
 import {GlobalConfig} from './lib/config/global.ts';
 import {getConfig} from './lib/config/defaults.ts';
@@ -135,7 +136,23 @@ if (!pnpm) {
     }
   }
 }
-console.log(JSON.stringify({pins,fileContent,subsetContent,selectors:Object.keys(expected).length}));
+const ages=[];
+if (!pnpm) {
+  mock.timers.enable({apis:['Date'],now:1700000000000});
+  for (const dep of extractPackageJson(JSON.parse(manifest),packageFile).deps) {
+    if (!['dependencies','devDependencies'].includes(dep.depType)) continue;
+    normalizeDepNames(dep);
+    const name=dep.packageName;
+    const locked=old[name+'@'+dep.currentValue];
+    if (!locked || !npm.matches(locked,dep.currentValue)) throw Error('Unresolved Yarn range');
+    const age=86400-ages.length%2;
+    const currentVersionTimestamp=new Date(Date.now()-age*1000).toISOString();
+    const selected=await applyPackageRules({...dep,packageFile,manager:'npm',groupName:'recent',
+      currentVersionTimestamp,packageRules:[{matchCurrentAge:'>= 1 day',groupName:'older'}]});
+    ages.push([name,dep.currentValue,locked,age,selected.groupName]);
+  }
+}
+console.log(JSON.stringify({pins,fileContent,subsetContent,ages,selectors:Object.keys(expected).length}));
 """
 
 
@@ -216,6 +233,40 @@ def override_policies(manifest):
     return scoped, conflict
 
 
+def verify_yarn_ages(binary, manifest, lock, rows):
+    # Real selectors and resolutions, synthetic timestamps and next versions.
+    # The executable only plans. It never edits or publishes these files.
+    require(len(rows) == 14)
+    now = 1_700_000_000
+    releases, published, expected = {}, {}, {}
+    for name, current, locked, age, group in rows:
+        require(current.startswith(("^", "~")) and name not in expected)
+        require(group == ("older" if age == 86400 else "recent"))
+        major, minor, _ = map(int, locked.split("."))
+        target = f"{major}.{minor + 1}.0"
+        key = "npm:" + name
+        releases[key] = [locked, target]
+        published[key] = {locked: now - age, target: now}
+        expected[name] = (current, current[0] + target, group)
+    policy = dict(rangeStrategy="bump", groupName="recent",
+                  packageRules=[dict(matchCurrentAge=">= 1 day", groupName="older")])
+    payload = dict(files={"package.json": manifest, "yarn.lock": lock},
+                   config=json.dumps(policy), releases=releases,
+                   time=dict(now=now, published=published))
+    proc = subprocess.run([binary, "plan"], env={}, input=json.dumps(payload).encode(),
+                          capture_output=True, check=True, timeout=30)
+    report = load(proc.stdout)
+    require(not proc.stderr and not report["warnings"] and report["dependencies"] == len(rows))
+    require(len(report["groups"]) == 2)
+    for group in report["groups"]:
+        job, = group["jobs"]
+        require(job["manager"] == "npm" and len(job["updates"]) == 7)
+        for update in job["updates"]:
+            dep = update["dep"]
+            require(expected.pop(dep["name"]) == (dep["current"], update["next"], group["name"]))
+    require(not expected)
+
+
 def compare(root, binary, corpus, *, pnpm=False, mixed=False):
     verify(root)
     inventory = load((Path(__file__).resolve().parents[1] / "fixtures/public-corpus.json").read_bytes())
@@ -285,6 +336,8 @@ def compare(root, binary, corpus, *, pnpm=False, mixed=False):
             env=dict(HOME=scratch, PATH=os.environ["PATH"], LOG_LEVEL="fatal", RENOVATE_X_IGNORE_RE2="true"),
             check=True, timeout=300, capture_output=True)
         reference = load(proc.stdout)
+    if not pnpm:
+        verify_yarn_ages(binary, manifest, lock, reference["ages"])
     require(reference["fileContent"] == result["manifest"])
     require(reference["subsetContent"] == subset["manifest"])
     require(reference["pins"] == result["pins"] and reference["selectors"] == selectors)

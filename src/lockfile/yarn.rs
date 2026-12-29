@@ -104,6 +104,36 @@ fn provenance(name: &str, number: &str, resolved: &str, integrity: &str) -> Opti
 }
 
 fn audit(manifest: &serde_json::Value, lock: &str) -> Option<Report> {
+    walk(manifest, lock, |_, _, _| {})
+}
+
+// The visitor only builds a temporary index. Nothing escapes before the
+// complete descriptor graph passes reachability and provenance checks.
+pub(super) fn direct_ranges(
+    manifest: &str,
+    lock: &str,
+) -> Option<BTreeMap<String, (String, String)>> {
+    if manifest.len() > 1024 * 1024 || lock.len() > 8 * 1024 * 1024 {
+        return None;
+    }
+    let mut labels = BTreeMap::new();
+    walk(
+        &parse(manifest).ok()?,
+        lock,
+        |roots, (name, spec), number| {
+            if spec.starts_with(['^', '~']) && roots.get(name) == Some(&spec) {
+                labels.insert(name.to_owned(), (spec.to_owned(), number.to_owned()));
+            }
+        },
+    )?;
+    Some(labels)
+}
+
+fn walk(
+    manifest: &serde_json::Value,
+    lock: &str,
+    mut visit: impl FnMut(&BTreeMap<&str, &str>, Selector<'_>, &str),
+) -> Option<Report> {
     let fields = manifest.as_object()?;
     if fields.keys().any(|name| {
         !matches!(
@@ -191,6 +221,7 @@ fn audit(manifest: &serde_json::Value, lock: &str) -> Option<Report> {
             {
                 return None;
             }
+            visit(&roots, key, number);
         }
         let mut deps = BTreeMap::new();
         if lines.next_if_eq(&"  dependencies:").is_some() {

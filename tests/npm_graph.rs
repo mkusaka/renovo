@@ -325,3 +325,40 @@ fn even_rebound_output_hashes_cannot_change_the_range_kind_or_reselect_a_version
         assert!(check(&bad).is_err());
     }
 }
+
+#[test]
+fn repeated_edges_do_not_hide_duplicate_declarations_or_optional_overlaps() {
+    let mut files = request()["files"].take();
+    let mut graph = lock(&files);
+    let parent = &mut graph["packages"]["node_modules/foundation"];
+    parent["optionalDependencies"] = json!({"missing":"1.0.0"});
+    parent["peerDependencies"] = json!({"alpha":"1.0.1"});
+    files[LOCK] = graph.to_string().into();
+    let observed = inspect(&files).unwrap();
+    assert_eq!(observed["edges"], 4);
+    assert_eq!(observed["absent_optional"], 1);
+    assert_eq!(observed["peer_edges"], 1);
+    assert_eq!(observed["records"], 4);
+
+    for section in ["dependencies", "optionalDependencies"] {
+        let mut clash = graph.clone();
+        clash["packages"]["node_modules/foundation"][section]["alpha"] = "1.0.1".into();
+        files[LOCK] = clash.to_string().into();
+        assert!(inspect(&files).is_err());
+    }
+    let parent = &mut graph["packages"]["node_modules/foundation"];
+    parent["peerDependencies"]["missing"] = "1.0.0".into();
+    parent["peerDependenciesMeta"] = json!({"missing":{"optional":true}});
+    files[LOCK] = graph.to_string().into();
+    assert!(inspect(&files).is_err());
+
+    let original = request();
+    let mut graph = lock(&original["files"]);
+    let mut manifest: Value =
+        serde_json::from_str(original["files"][MANIFEST].as_str().unwrap()).unwrap();
+    manifest["devDependencies"]["alpha"] = "^1.0.0".into();
+    graph["packages"][""]["devDependencies"] = manifest["devDependencies"].clone();
+    files[MANIFEST] = manifest.to_string().into();
+    files[LOCK] = graph.to_string().into();
+    assert!(inspect(&files).is_err());
+}

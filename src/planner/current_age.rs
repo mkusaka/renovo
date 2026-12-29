@@ -87,7 +87,6 @@ impl<'a> Index<'a> {
                 if (!dir.is_empty() && !dir.ends_with('/'))
                     || [
                         "npm-shrinkwrap.json",
-                        "yarn.lock",
                         "pnpm-lock.yaml",
                         "bun.lock",
                         "bun.lockb",
@@ -97,10 +96,19 @@ impl<'a> Index<'a> {
                 {
                     return None;
                 }
-                let labels = crate::lockfile::npm::DirectRanges::checked(
-                    files.get(&dep.file)?,
-                    files.get(&format!("{dir}package-lock.json"))?,
-                )?;
+                let manifest = files.get(&dep.file)?;
+                let labels = match (
+                    files.get(&format!("{dir}package-lock.json")),
+                    files.get(&format!("{dir}yarn.lock")),
+                ) {
+                    (Some(lock), None) => {
+                        crate::lockfile::npm::DirectRanges::checked(manifest, lock)?
+                    }
+                    (None, Some(lock)) if dir.is_empty() => {
+                        crate::lockfile::npm::DirectRanges::yarn(manifest, lock)?
+                    }
+                    _ => return None,
+                };
                 entry.insert(labels)
             }
         };

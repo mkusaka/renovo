@@ -84,7 +84,7 @@ and no new privileges. It reports the kernel UID map to the supervisor,
 which requires namespace root to map to the operator's service UID and
 65534 to map to a distinct nonzero UID. This assumes the normal direct
 rootless mapping. Nested namespaces and custom mappings need independent
-verification. These checks do not change package job requirements.
+verification.
 
 Success returns only `{"schema":1,"offline":true,"profiles_checked":1}`
 for this example. Missing tools, unreadable controls or other unsupported
@@ -92,6 +92,23 @@ profiles fail without printing paths, image IDs or UIDs. This diagnostic
 trusts the preloaded tools and establishes a point-in-time configuration
 check. It does not authenticate a later batch, test shared-host contention
 or guarantee that a manager can finish inside its limits.
+
+## Checks on each artifact job
+
+Before reading the input frame or starting a resolver, the trusted shell
+in each npm, Bundler and Cargo container checks its UID and GID, effective
+capabilities, no-new-privileges flag, loopback-only network, read-only
+root, writable scratch tmpfs and cgroup v2 mount. It requires a positive
+memory limit within the job reservation, at most 64 tasks and at most one
+CPU of quota. These checks also apply to measured and recorded jobs. They
+use shell builtins and read kernel files with the input frame disconnected
+from the checks. No extra container or credential is required.
+
+An unreadable or excessive limit fails the job without an artifact.
+The supervisor can already have buffered input for that container. This
+guard trusts the preloaded image and observes the startup state only.
+Keep the separate deployment check for the host service UID mapping and
+the scratch write test.
 
 ## Concurrent job isolation probe
 
