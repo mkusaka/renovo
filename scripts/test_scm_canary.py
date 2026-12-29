@@ -15,6 +15,8 @@ class RemoteRead(unittest.TestCase):
     def test_scoped(self, run):
         run.return_value.stdout = json.dumps([dict(group="read-only", number=None,
                                                    expected_head=None, action="hold_incomplete")])
+        check("renovo", {**self.env, "GITHUB_SHA": "b"*64})
+        self.assertEqual(json.loads(run.call_args.kwargs["input"])["base_sha"], "b"*64)
         check("renovo", self.env)
         self.assertEqual(run.call_args.args, (["renovo", "github-scm"],))
         self.assertEqual(run.call_args.kwargs["env"], {})
@@ -32,4 +34,5 @@ class RemoteRead(unittest.TestCase):
         run.assert_not_called()
         run.return_value.stdout = b'[]'
         with self.assertRaises(ValueError):
-            check("renovo", self.env)
+            check("renovo", {**self.env, "GITHUB_SHA": "b"*64})
+        self.assertEqual(json.loads(run.call_args.kwargs["input"])["base_sha"], "b"*64)

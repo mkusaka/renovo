@@ -138,12 +138,18 @@ fn component(s: &str) -> bool {
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"-._".contains(&b))
 }
+// Bind every live observation to the approved repository object format.
+// Offline vendor fixtures and write approvals keep their own contracts.
+fn live_id(value: &str, width: usize) -> bool {
+    value.len() == width && super::commit(value) && !value.bytes().any(|b| b.is_ascii_uppercase())
+}
+
 fn validate(a: &Approval<'_>) -> Result<()> {
     let (owner, repo) = a.repository.split_once('/').ok_or(FAILED)?;
     if !component(owner)
         || !component(repo)
         || !component(a.base)
-        || !cloud_sha(a.base_sha)
+        || !live_id(a.base_sha, a.base_sha.len())
         || [a.repository_id, a.owner_id, a.bot_id].contains(&0)
         || !(1..=4096).contains(&a.bearer.len())
         || !a
@@ -155,7 +161,7 @@ fn validate(a: &Approval<'_>) -> Result<()> {
             !r.branch.starts_with("renovo/")
                 || r.branch.len() > 256
                 || !r.branch.split('/').all(component)
-                || !cloud_sha(&r.head)
+                || !live_id(&r.head, a.base_sha.len())
                 || r.number == 0
         })
     {
@@ -174,11 +180,11 @@ fn check_repo(a: &Approval<'_>, get: &mut impl FnMut(&str) -> Result<Body>) -> R
     }
     Ok(())
 }
-fn tip(name: &str, get: &mut impl FnMut(&str) -> Result<Body>) -> Result<String> {
+fn tip(name: &str, width: usize, get: &mut impl FnMut(&str) -> Result<Body>) -> Result<String> {
     let branch: Branch =
         serde_json::from_slice(&get(&format!("/branches/{}", name.replace('/', "%2F")))?)
             .map_err(|_| FAILED)?;
-    if branch.name != name || !cloud_sha(&branch.commit.sha) {
+    if branch.name != name || !live_id(&branch.commit.sha, width) {
         return Err(STALE);
     }
     Ok(branch.commit.sha)
@@ -213,7 +219,7 @@ fn list(
                 || row.user.id == 0
                 || row.head.branch.trim().is_empty()
                 || row.head.branch.chars().any(char::is_control)
-                || !cloud_sha(&row.head.sha)
+                || !live_id(&row.head.sha, a.base_sha.len())
                 || row.head.repo.id == 0
                 || row.head.repo.owner.id == 0
                 || (row.head.repo.id == a.repository_id && !matches(&row.head.repo, a))
@@ -232,9 +238,14 @@ fn inspect(
 ) -> Result<Vec<Decision>> {
     validate(&a)?;
     // Reject duplicate approvals before issuing even a metadata read.
-    let mut ledger = Ledger::new(std::mem::take(&mut a.records), true, false, a.complete)?;
+    let mut ledger = Ledger::new(
+        std::mem::take(&mut a.records),
+        a.base_sha.len() == 40,
+        false,
+        a.complete,
+    )?;
     check_repo(&a, &mut get)?;
-    if tip(a.base, &mut get)? != a.base_sha {
+    if tip(a.base, a.base_sha.len(), &mut get)? != a.base_sha {
         return Err(STALE);
     }
     let rows = list(&a, &mut get)?;
@@ -244,10 +255,10 @@ fn inspect(
             && row.head.branch == record.branch
             && matches(&row.head.repo, &a)
         {
-            ledger.complete &= tip(&record.branch, &mut get)? == row.head.sha;
+            ledger.complete &= tip(&record.branch, a.base_sha.len(), &mut get)? == row.head.sha;
         }
     }
-    if rows != list(&a, &mut get)? || tip(a.base, &mut get)? != a.base_sha {
+    if rows != list(&a, &mut get)? || tip(a.base, a.base_sha.len(), &mut get)? != a.base_sha {
         return Err(STALE);
     }
     check_repo(&a, &mut get)?;
@@ -336,6 +347,41 @@ mod tests {
             Ok(Zeroizing::new(page.to_string().into_bytes()))
         })
     }
+    #[test]
+    fn live_snapshot_preserves_the_full_approved_revision() {
+        for width in [40, 64] {
+            let mut input = approval();
+            input["base_sha"] = json!("b".repeat(width));
+            input["complete"] = json!(false);
+            input["records"] = json!([]);
+            let data = input.to_string();
+            let scan_tip = |observed: usize| {
+                inspect(serde_json::from_str(&data).unwrap(), |path| {
+                    let body = match path {
+                        "" => repo(),
+                        "/branches/main" => {
+                            json!({"name":"main","commit":{"sha":"b".repeat(observed)}})
+                        }
+                        p if p.starts_with("/pulls?") => json!([]),
+                        _ => panic!("unexpected request"),
+                    };
+                    Ok(Zeroizing::new(body.to_string().into_bytes()))
+                })
+            };
+            assert_eq!(scan_tip(width).unwrap()[0].action, Action::HoldIncomplete);
+            assert!(scan_tip(104 - width).is_err());
+            input["records"] = approval()["records"].clone();
+            input["records"][0]["head"] = json!("a".repeat(104 - width));
+            let data = input.to_string();
+            assert!(
+                inspect(serde_json::from_str(&data).unwrap(), |_| panic!(
+                    "unexpected request"
+                ))
+                .is_err()
+            );
+        }
+    }
+
     #[test]
     fn stable_snapshot_joins_the_existing_ledger() {
         let mut calls = 0;

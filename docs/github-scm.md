@@ -19,7 +19,7 @@ these fields only.
 | owner_id | Approved positive numeric owner ID |
 | bot_id | Positive numeric user ID of the PR author in the publisher ledger |
 | base | Target branch, a single conservative ASCII path component |
-| base_sha | Approved current target commit, 40 lowercase hexadecimal digits |
+| base_sha | Approved current target commit, 40 or 64 lowercase hexadecimal digits, with a single width throughout the live snapshot |
 | desired | Array of planned groups |
 | records | Trusted ledger entries containing number, group, branch and head |
 | complete | Set to false for any incomplete planning input or failed job |

@@ -9,7 +9,7 @@ import sys
 def check(binary, env):
     if (env["GITHUB_EVENT_NAME"] != "push" or env["GITHUB_REF"] != "refs/heads/main"
             or env["GITHUB_REPOSITORY"] != "mkusaka/renovo"
-            or not re.fullmatch("[a-f0-9]{40}", env["GITHUB_SHA"])):
+            or not re.fullmatch("(?:[a-f0-9]{40}|[a-f0-9]{64})", env["GITHUB_SHA"])):
         raise ValueError()
     group = {"name": "read-only", "updates": [{"dep": {
         "manager": "npm", "datasource": "npm", "name": "sample",
@@ -30,6 +30,10 @@ def check(binary, env):
 if __name__ == "__main__":
     try:
         check(sys.argv[1], os.environ)
+    except KeyError:
+        sys.exit("Missing GitHub event metadata")
+    except subprocess.CalledProcessError:
+        sys.exit("Remote snapshot did not match or could not be read")
     except Exception:
         sys.exit("GitHub observation failed or main moved")
     print("Verified the remote main snapshot and incomplete-group hold")
