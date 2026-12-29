@@ -1,6 +1,6 @@
 //! Pairs in a single, exact YAML block path. Do not associate a version
 //! with another entry across documents, duplicate blocks or alternate sources.
-use super::{Hit, hit, runtime_pin};
+use super::{Hit, hit, image_pin};
 use regex::Regex;
 use semver::Version;
 use std::sync::LazyLock;
@@ -124,7 +124,7 @@ pub(super) fn extract(file: &str, source: &str) -> Option<Hit> {
     let pin = source.get(span.clone())?;
     let datasource = if spec.manager == "helm-values" {
         if !REPOSITORY.is_match(name)
-            || !runtime_pin(pin)
+            || !image_pin(pin)
             || name.contains(':') && !name.contains('/')
         {
             return None;
@@ -148,4 +148,86 @@ pub(super) fn extract(file: &str, source: &str) -> Option<Hit> {
         "helm"
     };
     Some(hit(file, source, (spec.manager, datasource), name, span))
+}
+
+/// Helm desired state files list named applications. Keep each chart and
+/// version paired even when fields are in reverse order. Skip disabled entries.
+#[derive(Default)]
+struct Application<'a> {
+    chart: Option<&'a str>,
+    version: Option<std::ops::Range<usize>>,
+    ignored: bool,
+}
+
+impl Application<'_> {
+    fn finish(self, file: &str, source: &str) -> Option<Hit> {
+        let (repo, chart) = self.chart?.split_once('/')?;
+        let span = self.version?;
+        if self.ignored
+            || !CHART.is_match(repo)
+            || !CHART.is_match(chart)
+            || Version::parse(&source[span.clone()]).is_err()
+        {
+            return None;
+        }
+        Some(hit(file, source, ("helmsman", "helm"), chart, span))
+    }
+}
+
+pub(super) fn helmsman(file: &str, source: &str) -> Vec<Hit> {
+    let mut hits = Vec::new();
+    let mut active = false;
+    let mut entry_depth = None;
+    let mut field_depth = None;
+    let mut app = Application::default();
+    let mut offset = 0;
+    for line in source.split_inclusive('\n') {
+        let raw = line
+            .split_once('#')
+            .map_or(line, |(code, _)| code)
+            .trim_end();
+        let code = raw.trim_start();
+        let indent = raw.len() - code.len();
+        let end = offset + raw.len();
+        offset += line.len();
+        if code.is_empty() {
+            continue;
+        }
+        if indent == 0 {
+            hits.extend(std::mem::take(&mut app).finish(file, source));
+            active = code == "apps:";
+            entry_depth = None;
+            continue;
+        }
+        if !active {
+            continue;
+        }
+        if *entry_depth.get_or_insert(indent) >= indent {
+            hits.extend(std::mem::take(&mut app).finish(file, source));
+            field_depth = None;
+            app.ignored = !code.ends_with(':');
+            continue;
+        }
+        if *field_depth.get_or_insert(indent) != indent {
+            continue;
+        }
+        let Some((key, raw_value)) = code.split_once(':') else {
+            continue;
+        };
+        let Some((value, quote)) = super::text::scalar(raw_value.trim_start()) else {
+            app.ignored = true;
+            continue;
+        };
+        app.ignored |= match key {
+            "chart" => app.chart.replace(value).is_some(),
+            "version" => {
+                let end = end - quote;
+                app.version.replace(end - value.len()..end).is_some()
+            }
+            "enabled" => value != "true",
+            _ => false,
+        };
+    }
+    hits.extend(app.finish(file, source));
+    hits
 }

@@ -59,6 +59,7 @@ const MANAGERS: &[&str] = &[
     "helm-requirements",
     "helm-values",
     "helmfile",
+    "helmsman",
     "helmv3",
     "homeassistant-manifest",
     "html",
@@ -74,6 +75,7 @@ const MANAGERS: &[&str] = &[
     "mint",
     "mise",
     "mix",
+    "nix",
     "nodenv",
     "npm",
     "nuget",
@@ -114,6 +116,7 @@ const MANAGERS: &[&str] = &[
     "travis",
     "typst",
     "unity3d",
+    "vendir",
     "woodpecker",
     "xcodegen",
 ];

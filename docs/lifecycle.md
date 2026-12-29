@@ -71,3 +71,48 @@ records suspend all actions until the operator reconciles the ledger with
 the platform. A duplicate number across pages rejects the response. These
 readers target a subset of each platform's REST response fields and have
 synthetic tests. They neither fetch data nor execute decisions.
+
+## Rendering and accepting dashboard edits
+
+The library API in `reconcile::dashboard` converts a complete set of
+`lifecycle::Entry` rows into a managed Markdown issue body. No issue is
+published by this API. A trusted adapter should use the following workflow.
+
+1. Derive the repository, installation, base revision, desired updates,
+   approval policy and issue identity from trusted state. For incomplete
+   snapshots keep the previous dashboard and accept no approvals.
+2. Call `dashboard::render(base, entries)` with the current full entry set.
+   Use `Dashboard::body()` as the exact managed issue body. Re-render whenever
+   the base changes, even if `dashboard_update` is null because the rows did
+   not change. Persist the posted issue revision and body in trusted storage.
+3. Authenticate the edit event with the SCM adapter. Pin the platform and
+   installation, confirm the issue is still managed by this bot, and re-read
+   the current issue and target branch. Determine the editor by numeric
+   account ID, independently of the issue author. Verify that the event
+   covers one edit, its before and after bodies match the authoritative
+   revisions, and the latest revision is unique. If the platform cannot
+   provide this evidence, leave the request pending.
+4. Construct `TrustedIssue` with the current base, pinned repository and issue
+   IDs, stored previous revision, current revision and an independently
+   managed allowlist of actor IDs. Construct `VerifiedEdit` from the verified
+   event. These types carry assertions from the caller and do not authenticate
+   a webhook themselves. Never deserialize authorization from repository files.
+5. Call `Dashboard::approvals(&issue, &edit)`. Only spaces changed to `x` or
+   `X` in previously unchecked approval boxes are accepted. Every other
+   byte must remain identical to the canonical rendering. The returned
+   approvals contain the exact group, file, manager, datasource, package,
+   current version, target version and base revision supplied by the planner.
+   They do not parse any of those values from the edited text.
+6. Atomically advance the stored issue revision and record the approvals for
+   this installation, repository and base branch only. Reject a replay or a
+   concurrent update. Supply these approvals to the lifecycle snapshot and
+   regenerate the canonical issue before accepting more edits. Recheck access,
+   both refs and branch protection before attempting any write. Approval
+   records do not authorize a merge or override required checks.
+
+Rendering caps the issue at 60,000 UTF-8 bytes, 256 groups, 1,024 version rows
+and 4,096 bytes per text field. Duplicate names, repeated rows, ambiguous PR
+numbers, control characters and bidirectional override characters are rejected.
+Fields use code spans with backslashes and reserved characters escaped.
+Issue revisions are opaque printable identifiers of at most 256 bytes.
+The parser cannot detect replay without the adapter's durable revision store.

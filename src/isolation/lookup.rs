@@ -141,6 +141,7 @@ allow_pairs! {
     ("helm-requirements", "helm"),
     ("helm-values", "docker"),
     ("helmfile", "helm"),
+    ("helmsman", "helm"),
     ("helmv3", "helm"),
     ("homeassistant-manifest", "pypi"),
     ("html", "npm"),
@@ -163,6 +164,7 @@ allow_pairs! {
     ("mise", "ruby-version"),
     ("mise", "rust"),
     ("mix", "hex"),
+    ("nix", "github-tags"),
     ("nodenv", "node-version"),
     ("npm", "npm"),
     ("nuget", "nuget"),
@@ -210,6 +212,7 @@ allow_pairs! {
     ("travis", "node-version"),
     ("typst", "typst"),
     ("unity3d", "unity3d"),
+    ("vendir", "docker"),
     ("woodpecker", "docker"),
     ("xcodegen", "github-tags"),
 }

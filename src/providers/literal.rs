@@ -183,7 +183,7 @@ pub(super) static CABAL: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 pub(super) static BICEP: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?m)^[ \t]*module[ \t]+[a-zA-Z_][a-zA-Z0-9_]*[ \t]+'br:([a-z0-9.-]+/[a-z0-9_./-]+):(v?[0-9][0-9a-zA-Z.-]*)'[ \t]*=[ \t]*\{[ \t]*(?://[^\n]*)?\r?$").expect("Bicep registry module")
+    Regex::new(r"(?m)^[ \t]*module[ \t]+[a-zA-Z_][a-zA-Z0-9_]*[ \t]+'br:([a-z0-9.-]+/[a-z0-9_./-]+):(v?[0-9][0-9a-zA-Z._-]*)'[ \t]*=[ \t]*\{[ \t]*(?://[^\n]*)?\r?$").expect("Bicep registry module")
 });
 
 pub(super) static SCRIPT_SRC: LazyLock<Regex> = LazyLock::new(|| {
@@ -200,4 +200,8 @@ pub(super) static BAZEL_GIT: LazyLock<Regex> = LazyLock::new(|| {
 
 pub(super) static CDN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?m)^[ \t]*import[ \t]+(?:[A-Za-z0-9_$*{}, ]+[ \t]+from[ \t]+)?["']https://(?:cdn\.jsdelivr\.net/npm/|unpkg\.com/)((?:@[A-Za-z0-9_.-]+/)?[A-Za-z0-9_.-]+)@([0-9][0-9a-zA-Z.+-]*)/[a-zA-Z0-9_./-]+["'];?[ \t]*\r?$"#).expect("CDN import")
+});
+
+pub(super) static FLAKE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?m)^[ \t]*inputs\.[A-Za-z0-9_-]+\.url[ \t]*=[ \t]*"github:([A-Za-z0-9_-]+/[A-Za-z0-9_.-]+)/(v?[0-9][0-9A-Za-z.+-]*)"[ \t]*;[ \t]*(?:#[^\n]*)?\r?$"#).expect("tagged GitHub flake input")
 });

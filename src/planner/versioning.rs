@@ -29,20 +29,21 @@ pub(super) enum Versioning {
     #[default]
     Semver,
     Loose,
+    Docker,
 }
 
 impl Versioning {
     pub fn current(self, raw: &str) -> Option<(Version, usize)> {
         match self {
             Self::Semver => Version::parse(raw).ok().map(|v| (v, 3)),
-            Self::Loose => numeric_pin(raw),
+            Self::Loose | Self::Docker => numeric_pin(raw),
         }
     }
 
     pub fn candidate(self, raw: &str, prefix: &str, precision: usize) -> Option<Version> {
         match self {
             Self::Semver => Version::parse(raw.strip_prefix('v').unwrap_or(raw)).ok(),
-            Self::Loose => {
+            Self::Loose | Self::Docker => {
                 let raw = if prefix == "v" {
                     raw.strip_prefix('v')?
                 } else {
@@ -55,10 +56,33 @@ impl Versioning {
     }
 }
 
-pub(super) fn format_pin(prefix: &str, version: &Version, precision: usize) -> String {
+pub(super) fn format_pin(
+    prefix: &str,
+    version: &Version,
+    precision: usize,
+    flavor: &str,
+) -> String {
     match precision {
-        1 => format!("{prefix}{}", version.major),
-        2 => format!("{prefix}{}.{}", version.major, version.minor),
-        _ => format!("{prefix}{version}"),
+        1 => format!("{prefix}{}{flavor}", version.major),
+        2 => format!("{prefix}{}.{}{flavor}", version.major, version.minor),
+        _ => format!("{prefix}{version}{flavor}"),
     }
+}
+
+/// Parse the unprefixed numeric Docker tag and its exact compatibility suffix.
+/// The returned suffix includes the initial dash, or is empty for plain tags.
+pub fn docker_pin(raw: &str) -> Option<(Version, usize, &str)> {
+    if raw.len() > 128 {
+        return None;
+    }
+    let (pin, suffix) = raw.split_at(raw.find('-').unwrap_or(raw.len()));
+    if suffix == "-"
+        || !suffix
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+    {
+        return None;
+    }
+    let (version, count) = numeric_pin(pin)?;
+    Some((version, count, suffix))
 }

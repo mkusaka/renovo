@@ -1,5 +1,6 @@
 //! Parse a single supplied registry response. Pagination and transport belong to callers.
 mod identity;
+mod metadata;
 mod packages;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -33,6 +34,14 @@ fn parse(datasource: &str, expected: Option<&str>, body: &[u8]) -> Result<Vec<St
     };
     if matches!(datasource, "deb" | "apk" | "rpm") {
         packages::index(datasource, body, expected, add)?;
+        return Ok(names.into_iter().collect());
+    }
+    if datasource == "hexpm-bob" {
+        metadata::builds(body, expected, add)?;
+        return Ok(names.into_iter().collect());
+    }
+    if datasource == "glasskube-packages" {
+        metadata::glasskube(body, add)?;
         return Ok(names.into_iter().collect());
     }
     if datasource == "julia-general-metadata" {
@@ -146,6 +155,14 @@ fn parse(datasource: &str, expected: Option<&str>, body: &[u8]) -> Result<Vec<St
             .ok_or("missing release list")
     };
     match datasource {
+        "aws-machine-image"
+        | "azure-bicep-resource"
+        | "github-digest"
+        | "github-release-attachments"
+        | "kubernetes-api" => metadata::decode(datasource, &data, expected, add)?,
+        "devbox" | "hermit" | "github-runners" => {
+            metadata::decode(datasource, &data, expected, add)?
+        }
         "azure-tags" => {
             for row in list("value")? {
                 let name = row

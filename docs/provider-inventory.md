@@ -7,20 +7,22 @@ Reference [upstream inventory](upstream.md) at `f9ee0f07010bbb1d12c10a3119d24c4d
 This compares identifiers only. A shared name does not establish behavioral parity,
 a live registry connection, support for the full grammar or lockfile generation.
 Different names can cover the same use case. Aliases are counted separately.
+Metadata-only fixtures include aws-machine-image, azure-bicep-resource, github-digest
+github-runners and kubernetes-api. No built-in update route consumes these identifiers.
 Only the offline manifest matrix and single-page response fixtures count here.
 Separate custom-manager tests, platforms and versioning implementations are outside this report.
 See [provider contracts](providers.md) for the accepted formats and exclusions.
 
 | Kind | Upstream | Fixture IDs | Shared names | Upstream only | Fixture only |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Manager | 124 | 111 | 105 | 19 | 6 |
-| Datasource | 86 | 78 | 76 | 10 | 2 |
+| Manager | 124 | 114 | 108 | 16 | 6 |
+| Datasource | 86 | 88 | 86 | 0 | 2 |
 
 ## Manager names
 
 ### Upstream only
 
-`apm`, `batect-wrapper`, `bun`, `copier`, `custom.jsonata`, `custom.regex`, `devbox`, `git-submodules`, `glasskube`, `helmsman`, `hermit`, `homebrew`, `meteor`, `nix`, `ocb`, `osgi`, `sveltos`, `velaci`, `vendir`
+`apm`, `batect-wrapper`, `bun`, `copier`, `custom.jsonata`, `custom.regex`, `devbox`, `git-submodules`, `glasskube`, `hermit`, `homebrew`, `meteor`, `ocb`, `osgi`, `sveltos`, `velaci`
 
 ### Fixture only
 
@@ -28,13 +30,13 @@ See [provider contracts](providers.md) for the accepted formats and exclusions.
 
 ### In both inventories
 
-`ansible`, `ansible-galaxy`, `ant`, `argocd`, `asdf`, `azure-pipelines`, `batect`, `bazel`, `bazel-module`, `bazelisk`, `bicep`, `bitbucket-pipelines`, `bitrise`, `buildkite`, `buildpacks`, `bun-version`, `bundler`, `cake`, `cargo`, `cdnurl`, `circleci`, `cloudbuild`, `cocoapods`, `composer`, `conan`, `cpanfile`, `crossplane`, `crow`, `deno`, `deps-edn`, `devcontainer`, `docker-compose`, `dockerfile`, `droneci`, `elm`, `fleet`, `flux`, `fvm`, `gemspec`, `github-actions`, `gitlabci`, `gitlabci-include`, `gleam`, `gomod`, `gradle`, `gradle-wrapper`, `haskell-cabal`, `helm-requirements`, `helm-values`, `helmfile`, `helmv3`, `homeassistant-manifest`, `html`, `jenkins`, `jsonnet-bundler`, `julia`, `kotlin-script`, `kubernetes`, `kustomize`, `leiningen`, `maven`, `maven-wrapper`, `mint`, `mise`, `mix`, `nodenv`, `npm`, `nuget`, `nvm`, `paket`, `pep621`, `pep723`, `pip-compile`, `pip_requirements`, `pip_setup`, `pipenv`, `pixi`, `poetry`, `pre-commit`, `proto`, `pub`, `puppet`, `pyenv`, `quadlet`, `rebar`, `renovate-config`, `ruby-version`, `runtime-version`, `rust-toolchain`, `sbt`, `scalafmt`, `setup-cfg`, `smithy`, `swift`, `tekton`, `terraform`, `terraform-version`, `terragrunt`, `terragrunt-version`, `tflint-plugin`, `travis`, `typst`, `unity3d`, `woodpecker`, `xcodegen`
+`ansible`, `ansible-galaxy`, `ant`, `argocd`, `asdf`, `azure-pipelines`, `batect`, `bazel`, `bazel-module`, `bazelisk`, `bicep`, `bitbucket-pipelines`, `bitrise`, `buildkite`, `buildpacks`, `bun-version`, `bundler`, `cake`, `cargo`, `cdnurl`, `circleci`, `cloudbuild`, `cocoapods`, `composer`, `conan`, `cpanfile`, `crossplane`, `crow`, `deno`, `deps-edn`, `devcontainer`, `docker-compose`, `dockerfile`, `droneci`, `elm`, `fleet`, `flux`, `fvm`, `gemspec`, `github-actions`, `gitlabci`, `gitlabci-include`, `gleam`, `gomod`, `gradle`, `gradle-wrapper`, `haskell-cabal`, `helm-requirements`, `helm-values`, `helmfile`, `helmsman`, `helmv3`, `homeassistant-manifest`, `html`, `jenkins`, `jsonnet-bundler`, `julia`, `kotlin-script`, `kubernetes`, `kustomize`, `leiningen`, `maven`, `maven-wrapper`, `mint`, `mise`, `mix`, `nix`, `nodenv`, `npm`, `nuget`, `nvm`, `paket`, `pep621`, `pep723`, `pip-compile`, `pip_requirements`, `pip_setup`, `pipenv`, `pixi`, `poetry`, `pre-commit`, `proto`, `pub`, `puppet`, `pyenv`, `quadlet`, `rebar`, `renovate-config`, `ruby-version`, `runtime-version`, `rust-toolchain`, `sbt`, `scalafmt`, `setup-cfg`, `smithy`, `swift`, `tekton`, `terraform`, `terraform-version`, `terragrunt`, `terragrunt-version`, `tflint-plugin`, `travis`, `typst`, `unity3d`, `vendir`, `woodpecker`, `xcodegen`
 
 ## Datasource names
 
 ### Upstream only
 
-`aws-machine-image`, `azure-bicep-resource`, `devbox`, `github-digest`, `github-release-attachments`, `github-runners`, `glasskube-packages`, `hermit`, `hexpm-bob`, `kubernetes-api`
+None
 
 ### Fixture only
 
@@ -42,4 +44,4 @@ See [provider contracts](providers.md) for the accepted formats and exclusions.
 
 ### In both inventories
 
-`apk`, `artifactory`, `aws-eks-addon`, `aws-rds`, `azure-pipelines-tasks`, `azure-tags`, `bazel`, `bitbucket-server-tags`, `bitbucket-tags`, `bitrise`, `buildpacks-registry`, `cdnjs`, `clojure`, `conan`, `conda`, `cpan`, `crate`, `custom`, `dart`, `dart-version`, `deb`, `deno`, `docker`, `dotnet-version`, `elm-package`, `endoflife-date`, `flutter-version`, `forgejo-releases`, `forgejo-tags`, `galaxy`, `galaxy-collection`, `git-refs`, `git-tags`, `gitea-releases`, `gitea-tags`, `github-releases`, `github-tags`, `gitlab-packages`, `gitlab-releases`, `gitlab-tags`, `go`, `golang-version`, `gradle-version`, `hackage`, `helm`, `hex`, `java-version`, `jenkins-plugins`, `jsr`, `julia`, `julia-general-metadata`, `maven`, `nextcloud`, `node-version`, `npm`, `nuget`, `orb`, `packagist`, `pod`, `puppet-forge`, `pypi`, `python-version`, `repology`, `rpm`, `ruby-version`, `rubygems`, `rust-version`, `sbt-package`, `sbt-plugin`, `swift-package-registry`, `terraform-module`, `terraform-provider`, `typst`, `unity3d`, `unity3d-packages`, `unpkg`
+`apk`, `artifactory`, `aws-eks-addon`, `aws-machine-image`, `aws-rds`, `azure-bicep-resource`, `azure-pipelines-tasks`, `azure-tags`, `bazel`, `bitbucket-server-tags`, `bitbucket-tags`, `bitrise`, `buildpacks-registry`, `cdnjs`, `clojure`, `conan`, `conda`, `cpan`, `crate`, `custom`, `dart`, `dart-version`, `deb`, `deno`, `devbox`, `docker`, `dotnet-version`, `elm-package`, `endoflife-date`, `flutter-version`, `forgejo-releases`, `forgejo-tags`, `galaxy`, `galaxy-collection`, `git-refs`, `git-tags`, `gitea-releases`, `gitea-tags`, `github-digest`, `github-release-attachments`, `github-releases`, `github-runners`, `github-tags`, `gitlab-packages`, `gitlab-releases`, `gitlab-tags`, `glasskube-packages`, `go`, `golang-version`, `gradle-version`, `hackage`, `helm`, `hermit`, `hex`, `hexpm-bob`, `java-version`, `jenkins-plugins`, `jsr`, `julia`, `julia-general-metadata`, `kubernetes-api`, `maven`, `nextcloud`, `node-version`, `npm`, `nuget`, `orb`, `packagist`, `pod`, `puppet-forge`, `pypi`, `python-version`, `repology`, `rpm`, `ruby-version`, `rubygems`, `rust-version`, `sbt-package`, `sbt-plugin`, `swift-package-registry`, `terraform-module`, `terraform-provider`, `typst`, `unity3d`, `unity3d-packages`, `unpkg`

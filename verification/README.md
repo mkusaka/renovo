@@ -52,13 +52,13 @@ operation, failed check or timeout prevents a successful proof.
 On 2026-12-29, the standalone driver verified
 `single_permit_restoration` at unwind 2. Kani reported 0 of 765 checks
 failed, 16 unreachable, one successfully verified harness and zero failed
-harnesses. The reported verification time was 36.16 seconds. The result
+harnesses. The reported verification time was 50.86 seconds in the rerun with all four harnesses present. The result
 covers the sequential model only. The source fingerprints identify the
 exact inputs of this run.
 
 | Input | SHA-256 |
 | --- | --- |
-| `verification/kani.rs` | `0a47222b384bc0cdfa86e66ecc1162bce97b01e707df7be7f73419e8d95d3ffc` |
+| `verification/kani.rs` | `9e88c547b1f65cc0d040a2f22fcc18e8b0f2b7483e053799def32012b41f669d` |
 | `src/budget.rs` | `dc400ca601507c050bdf72317f77828061c76983703f440921b881e5acc4a95f` |
 
 An initial two-permit run at unwind 8 reached postprocessing but exceeded a three-minute
@@ -113,3 +113,24 @@ The manifest smoke test shares the libFuzzer callback in
 `fuzz/manifest_input.rs`. It checks five synthetic seeds and all single-byte
 deletions, prefix truncations and six byte substitutions per offset. See
 [the fuzzing instructions](../fuzz/README.md) for coverage-guided runs.
+
+## Local coverage-guided campaign
+
+On 2026-12-29, the manifest target completed two bounded libFuzzer runs with
+no reported crashes. The first used five synthetic documents for npm, Cargo,
+Bundler, Docker and GitHub Actions. The second retained the first run's
+generated corpus. Both used a 4,096-byte input limit, ten seconds per input
+and a 384 MiB RSS limit. The final corpus contained 123 inputs.
+
+| Seed | Executions | Coverage counters reached | Features | Reported RSS |
+| --- | ---: | ---: | ---: | ---: |
+| 41073 | 2,048 | 1,165 | 2,543 | 36 MiB |
+| 41074 | 16,384 | 1,215 | 3,451 | 36 MiB |
+
+The local build used the locked `libfuzzer-sys` 0.4.13 dependency, Ohm Rust
+and mold. LLVM sanitizer coverage instrumented the Renovo library and manifest
+target with inline 8-bit counters, PC tables and comparison tracing. The
+binary reported 47,599 counters. This run did not enable AddressSanitizer or
+instrument third-party dependencies. libFuzzer reported missing sanitizer
+crash reporting hooks. These statistics describe those two binary executions
+only. They give no source-line coverage or memory-safety guarantee.

@@ -1,0 +1,110 @@
+//! Produce a direct npm leaf candidate from trusted records without a worker.
+//! The ordinary independent batch validator must still approve this candidate.
+use super::batch::Release;
+use serde::Deserialize;
+use std::collections::BTreeMap;
+
+#[derive(Deserialize)]
+struct Lock<'a> {
+    #[serde(borrow)]
+    packages: BTreeMap<String, Node<'a>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Node<'a> {
+    #[serde(borrow, default)]
+    dependencies: BTreeMap<String, &'a str>,
+    #[serde(borrow, default)]
+    dev_dependencies: BTreeMap<String, &'a str>,
+    version: Option<&'a str>,
+    integrity: Option<&'a str>,
+    resolved: Option<&'a str>,
+}
+
+const INVALID: &str = "unsupported npm leaf edit";
+type Files = BTreeMap<String, String>;
+
+pub fn npm(snapshot: &Files, trusted: &[Release]) -> Result<Files, &'static str> {
+    if trusted.is_empty() || trusted.len() > 256 {
+        return Err(INVALID);
+    }
+    let mut partitions = BTreeMap::<String, Vec<_>>::new();
+    for record in trusted {
+        let Release::Npm {
+            file,
+            package,
+            version,
+            resolved,
+            integrity,
+        } = record
+        else {
+            return Err(INVALID);
+        };
+        if !crate::git::valid_path(file)
+            || file.rsplit('/').next() != Some("package.json")
+            || !super::package_name(package)
+            || !super::provenance(resolved, integrity)
+            || super::exact_version(version).is_err()
+        {
+            return Err(INVALID);
+        }
+        let lock = format!(
+            "{}package-lock.json",
+            file.strip_suffix("package.json").ok_or(INVALID)?
+        );
+        partitions
+            .entry(lock)
+            .or_default()
+            .push((package, version, resolved, integrity));
+    }
+    let mut out = Files::new();
+    for (file, records) in partitions {
+        let original = snapshot.get(&file).ok_or(INVALID)?;
+        // The strict parser rejects duplicate keys before spans are collected.
+        super::parse(original).map_err(|_| INVALID)?;
+        let lock: Lock = serde_json::from_str(original).map_err(|_| INVALID)?;
+        let root = lock.packages.get("").ok_or(INVALID)?;
+        let mut edits = Vec::with_capacity(4 * records.len());
+        for (name, version, resolved, integrity) in records {
+            let node = lock
+                .packages
+                .get(&format!("node_modules/{name}"))
+                .ok_or(INVALID)?;
+            let current = match (root.dependencies.get(name), root.dev_dependencies.get(name)) {
+                (Some(c), None) | (None, Some(c)) => *c,
+                _ => return Err(INVALID),
+            };
+            if node.version != Some(current) {
+                return Err(INVALID);
+            }
+            for (old, new) in [
+                (current, version),
+                (node.version.ok_or(INVALID)?, version),
+                (node.resolved.ok_or(INVALID)?, resolved),
+                (node.integrity.ok_or(INVALID)?, integrity),
+            ] {
+                let offset = (old.as_ptr() as usize)
+                    .checked_sub(original.as_ptr() as usize)
+                    .ok_or(INVALID)?;
+                let start = offset.checked_sub(1).ok_or(INVALID)?;
+                let end = offset.checked_add(old.len() + 1).ok_or(INVALID)?;
+                if original.get(offset..end - 1) != Some(old) {
+                    return Err(INVALID);
+                }
+                edits.push((start, end, serde_json::to_string(new).map_err(|_| INVALID)?));
+            }
+        }
+        edits.sort_unstable_by_key(|e| e.0);
+        let mut next = String::with_capacity(original.len());
+        let mut cursor = 0;
+        for (start, end, value) in edits {
+            next.push_str(original.get(cursor..start).ok_or(INVALID)?);
+            next.push_str(&value);
+            cursor = end;
+        }
+        next.push_str(original.get(cursor..).ok_or(INVALID)?);
+        out.insert(file, next);
+    }
+    Ok(out)
+}

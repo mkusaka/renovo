@@ -43,3 +43,18 @@ private configuration pipe. Input approval is limited to 16 KiB. Staged
 changes are limited to 256 files, 8 MiB of content and 8 MiB of encoded
 request data. The tests simulate REST responses and do not exercise live
 GitHub writes.
+
+## Recovery after a lost response
+
+Before staging, run `renovo stage-check BASE TREE COMMIT` in the trusted
+local repository. It reads the approved objects without credentials. If a
+staging response is lost, replay the same approval against the same local
+commit. Confirm the returned remote ID before authorizing the draft.
+
+After a draft timeout, invoke `renovo github-status` with the same approval
+fields and a separate read-only credential for repository contents and PRs.
+It issues GET requests only. A matching open PR returns its number and draft
+state. A null pull_request means no matching PR was observed while both
+refs pointed to the approved commits. Revalidate before retrying. A closed
+PR, ambiguous history, moved ref, unavailable API or changed tree stops
+recovery. Never turn this observation into merge authorization.

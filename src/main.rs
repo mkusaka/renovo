@@ -45,6 +45,9 @@ fn run() -> Result<(), String> {
         let arg = |i: usize| args[i].to_str().ok_or("invalid revision");
         return output(&renovo::github::check_stage(arg(1)?, arg(2)?, arg(3)?)?);
     }
+    if command == Some("github-status") && args.len() == 1 {
+        return output(&renovo::github::status(io::stdin().lock())?);
+    }
     if command == Some("github-stage") && args.len() == 1 {
         return output(&renovo::github::stage(io::stdin().lock())?);
     }
@@ -87,6 +90,7 @@ fn run() -> Result<(), String> {
                     | "extract"
                     | "migrate"
                     | "reconcile"
+                    | "receipt"
                     | "verify-npm"
                     | "lifecycle"
                     | "artifacts"
@@ -97,10 +101,13 @@ fn run() -> Result<(), String> {
             ),
             1
         ) | (Some("patch" | "releases"), 2)
-            | (Some("branch" | "branch-locked" | "resolve-locked"), 3)
+            | (
+                Some("branch" | "branch-locked" | "resolve-locked" | "branch-npm"),
+                3
+            )
     ) {
         return Err(
-            "usage: renovo (plan | extract | provider | artifacts | stage-check BASE TREE COMMIT | github-stage | github-draft | migrate | lookup | verify-npm | verify-cargo | verify-bundler | scm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | extract | provider | artifacts | stage-check BASE TREE COMMIT | github-stage | github-status | github-draft | migrate | lookup | receipt | verify-npm | verify-cargo | verify-bundler | scm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-npm GROUP BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }
@@ -137,6 +144,7 @@ fn run() -> Result<(), String> {
                     .map_err(|_| "lock verification failed")?,
             );
         }
+        Some("receipt") => return output(&renovo::lockfile::receipt::fetch(&data)?),
         Some("verify-npm") => {
             return output(
                 &renovo::lockfile::validate_request(&data)
@@ -166,7 +174,10 @@ fn run() -> Result<(), String> {
         }
         _ => {}
     }
-    let (input, artifacts) = if matches!(command, Some("branch-locked" | "resolve-locked")) {
+    let (input, artifacts) = if matches!(
+        command,
+        Some("branch-locked" | "resolve-locked" | "branch-npm")
+    ) {
         let LockedInput {
             snapshot,
             candidates,
@@ -178,7 +189,9 @@ fn run() -> Result<(), String> {
         }
         if !matches!(
             (command, &candidates, &runtime),
-            (Some("branch-locked"), Some(_), None) | (Some("resolve-locked"), None, Some(_))
+            (Some("branch-npm"), None, None)
+                | (Some("branch-locked"), Some(_), None)
+                | (Some("resolve-locked"), None, Some(_))
         ) {
             return Err("invalid artifact source".into());
         }
@@ -244,7 +257,9 @@ fn run() -> Result<(), String> {
             }) {
                 return Err("shared workspace locks are unsupported".into());
             }
-            let candidates = if let Some(runtime) = runtime {
+            let candidates = if command == Some("branch-npm") {
+                renovo::lockfile::native::npm(&input.files, &trusted)?
+            } else if let Some(runtime) = runtime {
                 let required = renovo::lockfile::batch::paths(group)?;
                 if required.iter().any(|p| !input.files.contains_key(p)) {
                     return Err("missing base lock".into());

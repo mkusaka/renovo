@@ -33,11 +33,12 @@ struct Snapshot {
     dashboard: Option<Vec<Entry>>,
 }
 
-#[derive(Deserialize)]
+/// Scope the exact group and base to one trusted repository in the SCM adapter.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Approval {
-    base: String,
-    group: Group,
+pub struct Approval {
+    pub base: String,
+    pub group: Group,
 }
 
 #[derive(Deserialize)]
@@ -100,7 +101,7 @@ pub struct Report {
     pub dashboard_update: Option<Vec<Entry>>,
 }
 
-fn revision(value: &str) -> bool {
+pub(super) fn revision(value: &str) -> bool {
     matches!(value.len(), 40 | 64)
         && value.bytes().all(|b| b.is_ascii_hexdigit())
         && value.bytes().any(|b| b != b'0')

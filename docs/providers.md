@@ -6,8 +6,8 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | --- | --- | --- | --- |
 | npm | package.json | `npm:@org/widget` | Top-level dependencies, devDependencies, optionalDependencies, peerDependencies. Literal npm aliases and unhashed npm, pnpm, Yarn and Bun packageManager pins are also recognized. JSON is validated and byte offsets preserve surrounding formatting. |
 | bundler | Gemfile | `rubygems:rack` | A single quoted gem name and one quoted version on a line, including a pessimistic operator. No Ruby evaluation. |
-| dockerfile | Dockerfile or Containerfile | `docker:example/app` | Literal FROM image tags, optional registry port and stage alias. |
-| cargo | Cargo.toml | `crate:widget` | Normal, dev and build dependency tables at the top level or under workspace. Renamed packages use the package field. |
+| dockerfile | Dockerfile or Containerfile and dotted variants | `docker:example/app` | Literal FROM image tags, optional registry port, platform selector and stage alias. |
+| cargo | Cargo.toml | `crate:widget` | Normal, dev and build dependency tables at the top level, under workspace or under target selectors. Renamed packages use the package field. |
 | github-actions | .github/workflows/*.yml or *.yaml | `github-tags:org/tool` | Block-style job or step uses entries pointing to a remote repository. The repository key excludes the action subdirectory. Literal job container and service images use Docker lookups. |
 | composer | composer.json | `packagist:org/widget` | Top-level require and require-dev entries for vendor/package names. |
 | gomod | go.mod | `go:example.org/widget` | Direct and block require entries including indirect modules. Retains the v prefix. |
@@ -111,16 +111,19 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | smithy | smithy-build.json | `maven:org.example:widget` | Literal Maven coordinates in the maven.dependencies array of a JSON manifest. |
 | cdnurl | lib.mjs | `npm:widget` | Static JavaScript or TypeScript import lines with explicit jsDelivr npm or UNPKG URLs. |
 | bitrise | bitrise.yml | `bitrise:widget` | Literal step references inside workflows. Requires a single-step library snapshot. |
+| nix | flake.nix | `github-tags:org/widget` | Direct inputs.name.url assignments using an exact GitHub tag. No Nix evaluation or flake.lock updates. |
+| helmsman | desired-state.yaml | `helm:widget` | Direct app chart and version pairs in YAML desired state. Disabled apps are skipped. |
+| vendir | vendir.yml | `docker:org/app` | One Config document with path-first directories and contents and a literal image URL. No vendoring or lockfile updates. |
 
-Most readers require a full three-component SemVer literal after removing supported prefixes. Docker images, GitHub Actions uses, Travis Node versions, standalone runtime pins, asdf, mise and proto also recognize one- and two-component numeric tags. Short pins need `versioning: "loose"` in the planner. It selects only a supplied tag with the same precision and v prefix. A tag such as v5.1.2 cannot create v5. The editor matches the original dependency identity, preserves its operator or tag prefix, and rejects stale or ambiguous locations. A job partition only describes intended work. It does not create an isolated operating system environment.
+Most readers require a full three-component SemVer literal after removing supported prefixes. Docker images, GitHub Actions uses, Travis Node versions, standalone runtime pins, asdf, mise and proto also recognize one- and two-component numeric tags. Short pins need `versioning: "loose"` or Docker-specific `versioning: "docker"` in the planner. It selects only a supplied tag with the same precision and v prefix. A tag such as v5.1.2 cannot create v5. The editor matches the original dependency identity, preserves its operator or tag prefix, and rejects stale or ambiguous locations. A job partition only describes intended work. It does not create an isolated operating system environment.
 
 ## Known limitations
 
 - Unsupported paths, expressions and constraints can yield no matches. An empty result does not establish a complete scan. Never prune existing branches based on this output.
 - Workspace references, URLs, overrides and compound ranges are unsupported. JSON escape sequences in a version are not decoded for editing.
 - Gemfile, Dockerfile, Gradle, Bazel, Swift, Podfile, Mix, gemspec, sbt, EDN, Leiningen and YAML readers are line-oriented and may miss declarations or match text in embedded literals. They are not complete parsers. Review changes before use.
-- Docker digests, platform flags, variables and distribution suffixes do not have native version semantics.
-- Cargo target-specific dependencies, alternate registries, Git, local paths and workspace inheritance at the consumer site are skipped.
+- Docker tags allow an optional v prefix and an exact hyphenated suffix such as -alpine3.20. The numeric precision and suffix must match the current image. Tags with other distributions, digest references and image-name variables are skipped.
+- Cargo alternate registries, Git, local paths and workspace inheritance at the consumer site are skipped.
 - Actions commit SHAs, local actions and expressions are skipped. A release list must use the same tag naming convention as the existing reference.
 - Multiple identical references within one file cannot be edited independently. Manifest edits do not guarantee a resolver can install the new version.
 
@@ -137,7 +140,7 @@ Most readers require a full three-component SemVer literal after removing suppor
 
 When the expected identity is known, use `registry::releases_for`. It rejects conflicting package names in supported response fields, including npm package and version names, crate metadata, PyPI project names, Maven coordinates, Docker repositories, Conan recipes, Packagist package keys, CPAN distributions, Galaxy collection identities, Puppet module slugs and Linux package indexes. This is a consistency check. Pages without an identity, such as tag arrays, still require a trustworthy binding between the requested package and metadata endpoint. The raw `registry::releases` decoder has no expected identity.
 
-The response contract in `tests/registry_matrix.rs` checks 78 datasource IDs against synthetic pages in `fixtures/registry-matrix.json`. Every datasource used by the manifest matrix has at least one response example. The manifest test assigns a synthetic response to each lookup and requires the parsed releases to produce exactly the same grouped plan as the literal release map. Some additional sources are available for custom managers. Coverage is limited to the documented page shapes.
+The response contract in `tests/registry_matrix.rs` checks 88 datasource IDs against synthetic pages in `fixtures/registry-matrix.json`. Every datasource used by the manifest matrix has at least one response example. The manifest test assigns a synthetic response to each lookup and requires the parsed releases to produce exactly the same grouped plan as the literal release map. Some additional sources are available for custom managers. Coverage is limited to the documented page shapes.
 
 - For Rust, CPython and Ruby supply a GitHub tags array for the corresponding runtime. Only stable numeric three-component tags are retained. Ruby underscores become dots.
 - The rust-version alias accepts the same array as rust. Flutter platform release lists retain stable releases. A Dart archive VERSION response represents one release.
@@ -152,6 +155,9 @@ The response contract in `tests/registry_matrix.rs` checks 78 datasource IDs aga
 - sbt-package and sbt-plugin accept Maven metadata for a caller-selected cross-build variant. A plugin may also be represented by one Ivy module revision. No Scala or sbt variant resolution is performed.
 - Custom datasource inputs accept the normalized releases array only. No network fetch, template or transformation is performed. Deprecated entries are excluded. For a single Nextcloud app or Artifactory version search the reader skips nightly or integration releases respectively.
 - CircleCI orb inputs are scoped GraphQL responses with data.orb.versions.edges. Buildpack registry pages require an ID and version objects. Bitrise inputs must be a step library fragment scoped to one step.
+- GitHub release attachment pages return non-draft tags with at least one uploaded asset. Platform selection, file retrieval and checksum verification are outside this reader.
+- **Metadata only** covers five inputs. A caller-supplied GitHub runner family catalog uses a name and a releases array with optional isDeprecated or isStable flags. No live runner discovery is performed. AMI pages yield available IDs from a single owner and architecture. Azure resource records yield date-shaped API strings. GitHub commit metadata yields one object ID. Kubernetes APIGroup records yield qualified versions. There is no ordering, upgrade planning, manifest editing or lookup policy for these opaque IDs.
+- Devbox pages carry the package name and releases. Hermit search arrays require an exact package selection or a single row. Channels are excluded. Hex Bob build lists yield stable three-component Elixir or Erlang releases only. Glasskube accepts a simple latestVersion header followed by a block list of versions with a matching latest entry.
 - Git tags accept the text format of `git ls-remote --tags`. Peeled annotated tags collapse into a single name. The reader never invokes Git.
 - Conan accepts a single-package recipe search list, without a channel or with the default `@_/_` suffix.
 - Other inputs include Ansible Galaxy role versions and collection versions, Clojars recent versions, the Homebrew formula stable version and endoflife.date latest versions per cycle. These snapshots can be incomplete and do not imply lifecycle filtering.
@@ -161,4 +167,4 @@ The integration test in `tests/contracts.rs` groups five baseline updates. The f
 
 ## Local smoke snapshot
 
-Run `renovo plan < fixtures/provider-matrix.json` to inspect the offline partitions for synthetic, single-version inputs. The matrix contract in `tests/provider_matrix.rs` expects 111 distinct Renovo manager IDs from 111 supplied files. Each contributes one update to a shared group. The test checks 111 planned job partitions, reconstructs exact file contents, rejects the now-stale plan and requires a second scan to produce no updates. A second test exercises CRLF preservation, replacement length changes, invalid replacements, identity mismatches, truncated inputs and Unicode insertions for every fixture. This counts recognized literal forms, not complete upstream compatibility. These versions are deliberately fictitious. No fixture asserts real registry availability, a resolver result or upstream parity.
+Run `renovo plan < fixtures/provider-matrix.json` to inspect the offline partitions for synthetic, single-version inputs. The matrix contract in `tests/provider_matrix.rs` expects 114 distinct Renovo manager IDs from 114 supplied files. Each contributes one update to a shared group. The test checks 114 planned job partitions, reconstructs exact file contents, rejects the now-stale plan and requires a second scan to produce no updates. A second test exercises CRLF preservation, replacement length changes, invalid replacements, identity mismatches, truncated inputs and Unicode insertions for every fixture. This counts recognized literal forms, not complete upstream compatibility. These versions are deliberately fictitious. No fixture asserts real registry availability, a resolver result or upstream parity.

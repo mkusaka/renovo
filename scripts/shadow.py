@@ -15,7 +15,7 @@ def audit(data, reference, binary, runs, max_rss, max_wall_ms):
     require(reference["revision"] == REVISION)
     require(reference["snapshot_sha256"] == hashlib.sha256(data).hexdigest())
     expected = normalize(reference, reference=True)
-    proc = subprocess.run([binary, "plan"], input=data, capture_output=True, timeout=60, check=True)
+    proc = subprocess.run([binary, "plan"], input=data, capture_output=True, timeout=60, check=True, env={})
     actual = normalize(load(proc.stdout), reference=False)
     measurement = benchmark(binary, data, runs)
     require(hashlib.sha256(proc.stdout).hexdigest() == measurement["report_sha256"])

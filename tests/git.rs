@@ -136,7 +136,15 @@ fn checked_manifest_and_lock_are_one_transaction() -> Result<()> {
     let run = |input: &Value| -> Result<Output> {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_renovo"))
             .current_dir(dir)
-            .args(["branch-locked", "weekly", &base])
+            .args([
+                if input.get("candidates").is_some() {
+                    "branch-locked"
+                } else {
+                    "branch-npm"
+                },
+                "weekly",
+                &base,
+            ])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -167,6 +175,18 @@ fn checked_manifest_and_lock_are_one_transaction() -> Result<()> {
         manifest.replace("1.0.0", "1.0.1")
     );
     assert_eq!(git(dir, &["rev-parse", "HEAD"])?, base);
+    request.as_object_mut().unwrap().remove("candidates");
+    let generated = run(&request)?;
+    assert!(
+        generated.status.success(),
+        "{}",
+        String::from_utf8_lossy(&generated.stderr)
+    );
+    let replay: Value = serde_json::from_slice(&generated.stdout)?;
+    assert_eq!(replay["commit"], id);
+    assert_eq!(replay["created"], false);
+    request["trusted"][0]["version"] = "1.0.2".into();
+    assert!(!run(&request)?.status.success());
     Ok(())
 }
 

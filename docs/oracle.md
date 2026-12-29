@@ -151,3 +151,23 @@ python3 -B scripts/compare.py fixtures/oracle/presets.snapshot.json \
 ```
 
 The Rust preset tests also compare the stored reference offline.
+
+### Docker tag compatibility
+
+The [Docker capture](../fixtures/oracle/docker.json) contains six sequences
+from the pinned upstream Docker provider, including a no-update case.
+The probe filters available tags with `isCompatible` and `isGreaterThan`,
+orders candidates with `sortVersions` and calls `getNewValue`. Renovo plans a
+single synthetic Dockerfile with `versioning` set to `docker` and major/minor
+separation disabled. These cases check suffix and component-count compatibility,
+numeric ordering and no-op behavior. They do not verify registry access,
+digest replacement, image resolution, or arbitrary Docker tag syntax.
+
+```sh
+python3 -B scripts/semver_oracle.py --docker --binary target/debug/renovo > docker.capture.json
+diff -u fixtures/oracle/docker.json docker.capture.json
+```
+
+The command supports the same offline tarball directory as the SemVer probe.
+On a match only the reference values are recorded. On a mismatch both sets
+of values are emitted and the script exits with status 1.

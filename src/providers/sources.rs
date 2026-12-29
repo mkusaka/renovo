@@ -142,7 +142,7 @@ pub(super) fn buildpacks(file: &str, content: &str) -> Result<Vec<Hit>, String> 
                 && content.get(span.start + 1..span.end - 1) == Some(text)
                 && let Some(image) = text.strip_prefix("docker://")
                 && let Some(caps) = super::text::COMPOSE_IMAGE.captures(image)
-                && super::runtime_pin(&caps[2])
+                && super::image_pin(&caps[2])
             {
                 let end = span.end - 1;
                 hits.push(hit(

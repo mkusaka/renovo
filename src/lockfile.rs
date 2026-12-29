@@ -4,6 +4,8 @@
 pub mod batch;
 pub mod bundler;
 pub mod cargo;
+pub mod native;
+pub mod receipt;
 
 use semver::Version;
 use serde::de::{Deserialize, Deserializer, Error, MapAccess, SeqAccess, Visitor};

@@ -827,7 +827,7 @@ fn short_tags_require_matching_precision_and_an_actual_release() -> Result<(), S
             );
         }
     }
-    for tag in ["01", "01.2", "2.01", "1.2.3.4", "latest", "v2-slim", "1e3"] {
+    for tag in ["01", "01.2", "2.01", "1.2.3.4", "latest", "v2-", "1e3"] {
         assert!(
             extract("Dockerfile", &format!("FROM node:{tag}\n"))?.is_empty(),
             "{tag}"
@@ -1035,5 +1035,144 @@ fn step_and_pack_registry_contracts() -> Result<(), String> {
         );
         assert!(renovo::registry::releases_for(source, "other", page.as_bytes()).is_err());
     }
+    Ok(())
+}
+
+#[test]
+fn preserve_target_selectors_and_reject_docker_flavor_switches() -> Result<(), String> {
+    roundtrip(
+        "Dockerfile.build",
+        "FROM --platform=$BUILDPLATFORM registry.example:5000/org/app:1.2.3 AS build\n",
+        "dockerfile",
+        "docker:registry.example:5000/org/app",
+    )?;
+    roundtrip(
+        "test.Containerfile",
+        "FROM --platform=linux/arm64 org/tool:1.2.3\n",
+        "dockerfile",
+        "docker:org/tool",
+    )?;
+    roundtrip(
+        "Cargo.toml",
+        "[target.'cfg(windows)'.dependencies]\nalias={package='widget',version='^1.2.3'}\nlocal={version='2.0.0',path='../foo'}\n",
+        "cargo",
+        "crate:widget",
+    )?;
+    for path in ["Dockerfile", "Dockerfile.dev"] {
+        for tag in [
+            "1.2.3-",
+            "v1.2.3-slim/other",
+            "1.2.3+meta",
+            "1.2.3@sha256:abc",
+        ] {
+            assert!(
+                extract(path, &format!("FROM org/example:{tag}\n"))?.is_empty(),
+                "{path}: {tag}"
+            );
+        }
+    }
+    let source = "services:\n  app:\n    image: org/app:1.2.3\n";
+    let dep = extract("compose.yaml", source)?
+        .pop()
+        .ok_or("missing image")?;
+    assert!(
+        edit(
+            source,
+            &Update {
+                dep,
+                next: "1.3.0-alpine".into()
+            }
+        )
+        .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn preserve_exact_docker_suffix_in_all_edits() -> Result<(), String> {
+    use renovo::planner;
+    for (file, source, current, next) in [
+        (
+            "Dockerfile",
+            "FROM org/widget:1.2.3-alpine3.20\n",
+            "1.2.3-alpine3.20",
+            "1.3.0-alpine3.20",
+        ),
+        (
+            "compose.yaml",
+            "services:\n  app:\n    image: org/widget:v2.1-slim\n",
+            "v2.1-slim",
+            "v2.2-slim",
+        ),
+        (
+            "values.yaml",
+            "image:\n  repository: org/widget\n  tag: '18-bookworm_slim'\n",
+            "18-bookworm_slim",
+            "19-bookworm_slim",
+        ),
+    ] {
+        let deps = extract(file, source)?;
+        assert_eq!(deps.len(), 1, "{file}");
+        let releases = std::collections::BTreeMap::from([(
+            "docker:org/widget".to_string(),
+            vec![
+                next.to_owned(),
+                "99.0.0".into(),
+                "v99.0-stretch".into(),
+                "99-bookworm".into(),
+            ],
+        )]);
+        let groups = planner::plan("{versioning:'docker'}", &deps, &releases)?;
+        assert_eq!(groups.len(), 1, "{file}");
+        let update = &groups[0].updates[0];
+        assert_eq!(update.next, next);
+        assert_eq!(edit(source, update)?, source.replace(current, next));
+        for bad in [
+            "99.0.0",
+            "v99.0-stretch",
+            "99-bookworm",
+            "1.3.0-alpine3.21",
+            "v2.3-slim@sha256:abc",
+            "99-slim",
+        ] {
+            assert!(
+                edit(
+                    source,
+                    &Update {
+                        dep: deps[0].clone(),
+                        next: bad.into()
+                    }
+                )
+                .is_err(),
+                "{file} {bad}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn deployment_entries_preserve_boundaries_and_lock_metadata() -> Result<(), String> {
+    roundtrip(
+        "desired-state.yaml",
+        "apps:\n  one:\n    version: 1.2.3\n    chart: org/widget\n  two:\n    chart: org/other\n    version: 2.0.0\n    enabled: false\n",
+        "helmsman",
+        "helm:widget",
+    )?;
+    assert!(
+        extract(
+            "desired-state.yml",
+            "apps:\n  one:\n    chart: org/widget\n  two:\n    version: 1.2.3\n"
+        )?
+        .is_empty()
+    );
+    assert!(
+        extract(
+            "flake.nix",
+            r#"inputs.widget.url = "github:org/widget/main";"#
+        )?
+        .is_empty()
+    );
+    assert!(extract("vendir.yml","kind: Config\ndirectories:\n- path: lib\n  contents:\n  - path: app\n    image:\n      url: org/app:1.2.3\n")?.is_empty());
     Ok(())
 }

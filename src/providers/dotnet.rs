@@ -40,7 +40,7 @@ pub(super) fn parse(file: &str, source: &str, manager: &str) -> Result<Vec<Hit>,
                     {
                         let value = &source[raw.start() + 1..raw.end() - 1];
                         if let Some(caps) = super::text::COMPOSE_IMAGE.captures(value)
-                            && super::runtime_pin(&caps[2])
+                            && super::image_pin(&caps[2])
                         {
                             let end = raw.end() - 1;
                             hits.push(hit(

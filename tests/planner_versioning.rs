@@ -128,3 +128,64 @@ fn config_rejects_ambiguous_versioning_order() {
         assert!(plan(config, &[], &BTreeMap::new()).is_err());
     }
 }
+
+#[test]
+fn docker_selection_matches_pinned_compatibility_and_ordering() -> Result<(), String> {
+    let capture: serde_json::Value =
+        serde_json::from_str(include_str!("../fixtures/oracle/docker.json")).unwrap();
+    for row in capture["results"].as_array().unwrap() {
+        let current = row["current"].as_str().unwrap();
+        let (mut deps, _) = input(current, &[]);
+        deps[0].datasource = "docker".into();
+        deps[0].manager = "dockerfile".into();
+        deps[0].file = "Dockerfile".into();
+        deps[0].name = "widget".into();
+        let releases = BTreeMap::from([(
+            "docker:widget".into(),
+            serde_json::from_value(row["releases"].clone()).unwrap(),
+        )]);
+        let (groups, warnings) = plan_with_diagnostics(
+            "{versioning:'docker',separateMajorMinor:false}",
+            &deps,
+            &releases,
+        )?;
+        assert!(warnings.is_empty());
+        let updates = groups
+            .iter()
+            .flat_map(|g| &g.updates)
+            .map(|u| u.next.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            updates,
+            row["upstream"].as_str().into_iter().collect::<Vec<_>>()
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn default_docker_keeps_flavor_and_prefix_even_when_unstable_updates_enabled() -> Result<(), String>
+{
+    for (current, next) in [("v1.2.3-slim", "v1.3.0-slim"), ("1.2.3", "1.3.0")] {
+        let (mut deps, _) = input(current, &[]);
+        deps[0].datasource = "docker".into();
+        deps[0].manager = "dockerfile".into();
+        deps[0].name = "widget".into();
+        let releases = BTreeMap::from([(
+            "docker:widget".into(),
+            [
+                next,
+                "v2.0.0",
+                "2.0.0-slim",
+                "1.4.0+build",
+                "3.0.0-bookworm",
+            ]
+            .map(String::from)
+            .to_vec(),
+        )]);
+        let groups = plan("{ignoreUnstable:false}", &deps, &releases)?;
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].updates[0].next, next);
+    }
+    Ok(())
+}

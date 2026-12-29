@@ -1,5 +1,8 @@
 //! Offline providers. Only literal versions can produce edits.
-use crate::{Dependency, Update, planner::numeric_pin};
+use crate::{
+    Dependency, Update,
+    planner::{docker_pin, numeric_pin},
+};
 use regex::Regex;
 use semver::Version;
 use std::collections::BTreeSet;
@@ -161,7 +164,7 @@ static GEM: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 static IMAGE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?im)^[ \t]*FROM[ \t]+([a-z0-9_./-]+(?::[0-9]+/[a-z0-9_./-]+)?):(v?[0-9][a-z0-9.+-]*)(?:[ \t]+AS[ \t]+[a-z0-9_.-]+)?[ \t]*\r?$")
+    Regex::new(r"(?im)^[ \t]*FROM[ \t]+(?:--platform=(?:[a-z0-9_./-]+|\$[a-z_][a-z0-9_]*|\$\{[a-z_][a-z0-9_]*\})[ \t]+)?([a-z0-9_./-]+(?::[0-9]+/[a-z0-9_./-]+)?):(v?[0-9][a-z0-9._-]*)(?:[ \t]+AS[ \t]+[a-z0-9_.-]+)?[ \t]*\r?$")
         .expect("Dockerfile pattern")
 });
 
@@ -175,7 +178,12 @@ fn cargo(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     ]
     .into_iter()
     .flatten()
-    {
+    .chain(
+        root.get("target")
+            .and_then(toml_edit::Item::as_table)
+            .into_iter()
+            .flat_map(|targets| targets.iter().filter_map(|(_, target)| target.as_table())),
+    ) {
         for section in ["dependencies", "dev-dependencies", "build-dependencies"] {
             let Some(table) = parent.get(section).and_then(toml_edit::Item::as_table_like) else {
                 continue;
@@ -279,6 +287,12 @@ fn runtime_pin(value: &str) -> bool {
     Version::parse(raw).is_ok() || numeric_pin(raw).is_some()
 }
 
+/// A suffix can select an incompatible operating system or libc. Never
+/// interpret image flavors as SemVer prereleases or drop them implicitly.
+fn image_pin(value: &str) -> bool {
+    value.len() <= 128 && docker_pin(value.strip_prefix('v').unwrap_or(value)).is_some()
+}
+
 fn strip_prefix(value: &str) -> &str {
     value
         .strip_prefix("~>")
@@ -309,6 +323,21 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
             return Ok(sources::buildkite(file, content));
         }
         Some("bitrise.yml" | "bitrise.yaml") => return Ok(sources::workflow(file, content, false)),
+        Some("flake.nix") => (("nix", "github-tags"), &*literal::FLAKE),
+        Some("desired-state.yml" | "desired-state.yaml") => {
+            return Ok(deployment::helmsman(file, content));
+        }
+        Some("vendir.yml" | "vendir.yaml")
+            if content
+                .lines()
+                .any(|line| line.starts_with("apiVersion: vendir.k14s.io/"))
+                && content
+                    .lines()
+                    .any(|line| line.trim_end() == "kind: Config")
+                && !content.lines().any(|line| line.trim_end() == "---") =>
+        {
+            return Ok(text::images(file, content, "vendir"));
+        }
         Some("batect.yml" | "batect.yaml") => return Ok(text::images(file, content, "batect")),
         Some("runtime.txt") => return Ok(runtime::runtime_txt(file, content)),
         Some("smithy-build.json") => return sources::smithy(file, content),
@@ -511,15 +540,26 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
         Some(name) if name.ends_with(".gemspec") => (("gemspec", "rubygems"), &*literal::GEMSPEC),
         Some(name) if name.ends_with(".sbt") => return Ok(literal::sbt(file, content)),
         Some("Gemfile") => (("bundler", "rubygems"), &*GEM),
-        Some("Dockerfile" | "Containerfile") => (("dockerfile", "docker"), &*IMAGE),
+        Some(name)
+            if matches!(name, "Dockerfile" | "Containerfile")
+                || name.starts_with("Dockerfile.")
+                || name.starts_with("Containerfile.")
+                || name.ends_with(".Dockerfile")
+                || name.ends_with(".Containerfile") =>
+        {
+            (("dockerfile", "docker"), &*IMAGE)
+        }
         _ => return Ok(Vec::new()),
     };
     let mut hits = Vec::new();
     for caps in matcher.captures_iter(content) {
         let version = caps.get(2).ok_or("missing version")?;
-        if Version::parse(strip_prefix(version.as_str())).is_ok()
-            || provider.1 == "docker" && runtime_pin(version.as_str())
-        {
+        let recognized = if provider.1 == "docker" {
+            image_pin(version.as_str())
+        } else {
+            Version::parse(strip_prefix(version.as_str())).is_ok()
+        };
+        if recognized {
             hits.push(hit(file, content, provider, &caps[1], version.range()));
         }
     }
@@ -543,7 +583,18 @@ pub fn edit(content: &str, update: &Update) -> Result<String, String> {
     let current = strip_prefix(&dep.current);
     let prefix = &dep.current[..dep.current.len() - current.len()];
     let next = update.next.strip_prefix(prefix).unwrap_or(&update.next);
-    let parsed = if let Some((_, precision @ (1 | 2))) = numeric_pin(current) {
+    let parsed = if dep.datasource == "docker" {
+        let (_, precision, flavor) = docker_pin(current).ok_or("invalid image tag")?;
+        let (version, count, suffix) = docker_pin(next).ok_or("invalid replacement image tag")?;
+        if precision != count
+            || flavor != suffix
+            || next.len() + prefix.len() > 128
+            || precision < 3 && !update.next.starts_with(prefix)
+        {
+            return Err("image tag prefix, precision or flavor changed".into());
+        }
+        version
+    } else if let Some((_, precision @ (1 | 2))) = numeric_pin(current) {
         let (version, count) = numeric_pin(next).ok_or("expected a numeric tag")?;
         if count != precision || !update.next.starts_with(prefix) {
             return Err("tag prefix or precision changed".into());
@@ -576,9 +627,6 @@ pub fn edit(content: &str, update: &Update) -> Result<String, String> {
             != parsed.major
     {
         return Err("Go major change requires an import migration".into());
-    }
-    if dep.datasource == "docker" && (next.contains('+') || next.len() + prefix.len() > 128) {
-        return Err("invalid image tag".into());
     }
     let mut output = content.to_owned();
     if dep.manager == "maven-wrapper" {

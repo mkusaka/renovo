@@ -44,6 +44,17 @@ class Captures(unittest.TestCase):
                          {"linters", "JS test packages", "oxlint monorepo"})
         self.assertEqual(sum(len(rows) for _, rows in groups), 6)
 
+    def test_docker_capture_cases(self):
+        path = groups_oracle.FIXTURE.parent / "docker.json"
+        report = json.loads(path.read_bytes())
+        self.assertEqual(report["revision"], compare.REVISION)
+        self.assertEqual(report["provider"], "docker")
+        self.assertEqual([(row["current"], row["releases"]) for row in report["results"]],
+                         semver_oracle.DOCKER_CASES)
+        for row in report["results"]:
+            if row["upstream"] is not None:
+                self.assertIn(row["upstream"], row["releases"])
+
     def test_semver_capture_cases(self):
         path = groups_oracle.FIXTURE.parent / "semver.json"
         report = json.loads(path.read_bytes())

@@ -52,3 +52,6 @@ Each invocation reads one input from stdin. Keep private metadata, configuration
 - `lookup` performs a single scoped metadata read. Only the trusted supervisor may assemble this private input. Never use a checked-in grant.
 - `verify-npm`, `verify-cargo` and `verify-bundler` check [direct leaf upgrades](docs/lockfile.md) against independently obtained metadata.
 - `reconcile` accepts desired groups, open PR snapshots and a completeness flag as JSON fields `desired`, `open` and `complete`. It emits decisions without changing remote state.
+- `receipt` requests one reviewed public release from a fixed npm, crates.io or RubyGems endpoint. It must never receive a private package name.
+- `branch-npm GROUP BASE_SHA` edits verified direct npm leaf locks in memory. `branch-locked` accepts candidate locks and `resolve-locked` runs isolated tools. See [lock validation](docs/lockfile.md).
+- `stage-check BASE TREE COMMIT` inspects approved local Git objects. Separate supervisor invocations of `github-stage`, `github-status` and `github-draft` handle staging, recovery and draft creation. See [publication](docs/publication.md).

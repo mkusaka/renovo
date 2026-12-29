@@ -17,8 +17,8 @@ use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 pub use time::TimeContext;
 use time::{Age, Clock, Schedule};
-pub use versioning::numeric_pin;
 use versioning::{Versioning, format_pin};
+pub use versioning::{docker_pin, numeric_pin};
 
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
@@ -309,7 +309,20 @@ pub fn plan_at(
         }
         let (prefix, raw) = split_version(&dep.current);
         let mode = cfg.versioning(dep);
-        let current = mode.current(raw);
+        let docker = dep.datasource == "docker" || matches!(mode, Versioning::Docker);
+        let (current, flavor) = if docker {
+            match docker_pin(raw) {
+                Some((version, n, suffix))
+                    if dep.current.len() <= 128
+                        && (n == 3 || !matches!(mode, Versioning::Semver)) =>
+                {
+                    (Some((version, n)), suffix)
+                }
+                _ => (None, ""),
+            }
+        } else {
+            (mode.current(raw), "")
+        };
         let mut policies =
             KINDS.map(|kind| cfg.policy(dep, kind, current.as_ref().map(|(v, _)| v)));
         for policy in &mut policies {
@@ -348,7 +361,16 @@ pub fn plan_at(
         ];
         let mut best = BTreeMap::<(&str, Series), (Version, usize)>::new();
         for raw in versions {
-            let Some(next) = mode.candidate(raw, prefix, *precision) else {
+            let candidate = if docker {
+                if raw.len() > 128 || raw.starts_with('v') != (prefix == "v") {
+                    continue;
+                }
+                docker_pin(raw.strip_prefix('v').unwrap_or(raw))
+                    .and_then(|(v, n, s)| (s == flavor && n == *precision).then_some(v))
+            } else {
+                mode.candidate(raw, prefix, *precision)
+            };
+            let Some(next) = candidate else {
                 continue;
             };
             if !next.cmp_precedence(current).is_gt()
@@ -397,7 +419,7 @@ pub fn plan_at(
             *size = (*size).max(minimum);
             updates.push(Update {
                 dep: dep.clone(),
-                next: format_pin(prefix, &next, *precision),
+                next: format_pin(prefix, &next, *precision, flavor),
             });
         }
     }

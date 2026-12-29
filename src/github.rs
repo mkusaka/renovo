@@ -128,7 +128,14 @@ fn validate(a: &Approval<'_>) -> Result<()> {
     Ok(())
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Inspect,
+    Draft,
+}
+
 fn execute(
+    mode: Mode,
     a: &Approval<'_>,
     mut api: impl FnMut(&str, Option<Value>) -> Result<Value>,
 ) -> Result<Value> {
@@ -164,6 +171,20 @@ fn execute(
         ),
         None,
     )?;
+    if mode == Mode::Inspect {
+        let found = match list.as_array().ok_or(FAILED)?.as_slice() {
+            [] => Value::Null,
+            [pr] => json!({"number":check(pr)?,"draft":pr["draft"].as_bool().ok_or(STALE)?}),
+            _ => return Err(STALE),
+        };
+        for (name, sha) in [(&head[..], a.commit), (a.base, a.revision)] {
+            let current = api(&format!("/git/ref/heads/{name}"), None)?;
+            if current["object"]["sha"] != sha || current["object"]["type"] != "commit" {
+                return Err(STALE);
+            }
+        }
+        return Ok(json!({"pull_request":found,"head":a.commit,"base":a.revision}));
+    }
     let (pr, created) = match list.as_array().ok_or(FAILED)?.as_slice() {
         [pr] => (pr.clone(), false),
         [] => {
@@ -188,7 +209,21 @@ fn execute(
 
 /// Accept exactly one trusted approval over a private pipe. Never read repository JSON here.
 pub fn draft(input: impl Read) -> Result<Value> {
-    read_approval(input, |a| execute(a, |path, body| request(a, path, body)))
+    read_approval(input, |a| {
+        execute(Mode::Draft, a, |path, body| request(a, path, body))
+    })
+}
+
+/// Reconcile an interrupted draft request with a read-only credential.
+pub fn status(input: impl Read) -> Result<Value> {
+    read_approval(input, |a| {
+        execute(Mode::Inspect, a, |path, body| {
+            if body.is_some() {
+                return Err(FAILED);
+            }
+            request(a, path, None)
+        })
+    })
 }
 
 /// Inspect the exact committed objects without credentials or network I/O.
@@ -334,7 +369,7 @@ mod tests {
             "stale_after_write",
         ] {
             let mut writes = 0;
-            let result = execute(&a, |path, body| {
+            let result = execute(Mode::Draft, &a, |path, body| {
                 if path.starts_with("/git/commits/") {
                     return Ok(
                         json!({"sha":commit,"tree":{"sha":if scenario=="wrong_tree" {"wrong"}else{&tree}},"parents":[{"sha":revision}]}),
@@ -379,9 +414,42 @@ mod tests {
                 assert_eq!(result, Err(STALE));
             }
         }
+        for scenario in ["missing", "existing", "moved", "ambiguous", "closed"] {
+            let result = execute(Mode::Inspect, &a, |path, body| {
+                assert!(body.is_none());
+                if path.starts_with("/git/commits/") {
+                    return Ok(
+                        json!({"sha":commit,"tree":{"sha":tree},"parents":[{"sha":revision}]}),
+                    );
+                }
+                if path.starts_with("/pulls?") {
+                    return Ok(match scenario {
+                        "missing" => json!([]),
+                        "ambiguous" => json!([pr, pr]),
+                        "closed" => json!([{"state":"closed"}]),
+                        _ => json!([pr]),
+                    });
+                }
+                assert!(path.starts_with("/git/ref/heads/"));
+                let id = if path.ends_with("main") && scenario != "moved" {
+                    &revision
+                } else {
+                    &commit
+                };
+                Ok(json!({"object":{"sha":id,"type":"commit"}}))
+            });
+            match scenario {
+                "missing" => assert!(result.unwrap()["pull_request"].is_null()),
+                "existing" => assert_eq!(
+                    result.unwrap()["pull_request"],
+                    json!({"number":7,"draft":true})
+                ),
+                _ => assert_eq!(result, Err(STALE)),
+            }
+        }
         a.repository = "example/../project";
         assert_eq!(
-            execute(&a, |_, _| panic!("unexpected network request")),
+            execute(Mode::Draft, &a, |_, _| panic!("unexpected network request")),
             Err(FAILED)
         );
     }

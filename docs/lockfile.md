@@ -101,3 +101,43 @@ through the individual validator described above. If any partition fails,
 no evidence is returned. The supervisor alone supplies the release records,
 snapshot, revision and group. The worker supplies only the candidate lock
 bytes for its assigned job. See [the mixed group tests](../tests/lockfile_batch.rs).
+
+## Public release records
+
+The trusted supervisor can run `renovo receipt` once per reviewed update.
+Supply only a public package identity. The command discloses the package
+and version to the public registry. Never run it on a private dependency.
+A minimal input follows.
+
+```json
+{"manager":"npm","file":"web/package.json","package":"picocolors","version":"1.1.1"}
+```
+
+The command accepts a stable three-part version and a matching manifest
+name. It constructs the version endpoint for npm, crates.io or RubyGems
+itself. No proxy environment, bearer, URL or redirect is accepted. It
+checks the response identity and returns one record for the supervisor's
+trusted list. npm requires the canonical HTTPS archive and SHA-512
+integrity, excludes declared installation hooks and nonempty dependency
+lists. Cargo requires the registry checksum and an explicit non-yanked
+version. RubyGems requires a SHA-256 digest, the ruby platform and an
+empty runtime dependency list.
+
+The record authenticates the registry's assertion over TLS. It cannot
+establish publisher identity, archive contents, Cargo dependency closure,
+absence of implicit lifecycle behavior or authorization to make an edit.
+The supervisor must check those conditions independently and discard
+records on plan or revision changes. The resolver cannot supply records.
+
+## Native npm path
+
+`renovo branch-npm GROUP BASE_SHA` consumes the same snapshot and trusted
+records as `branch-locked`. Omit candidates and runtime. The native editor
+locates borrowed JSON strings in the committed v3 lock, replaces only the
+root declaration, node version, resolved URL and integrity, and preserves
+the remaining bytes. Escaped values that cannot be borrowed are rejected.
+The normal batch check reconstructs the expected object independently
+before the create-only Git transaction. A mixed manager batch is rejected.
+No npm process, lifecycle hook, cache, registry or container is used in
+this command. Call it only for approved direct leaf records. A receipt
+alone cannot establish whether the graph is safe for this optimization.

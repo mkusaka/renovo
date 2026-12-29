@@ -6,10 +6,34 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import select
+import signal
 import statistics
 import sys
 import tempfile
 import time
+
+
+def wait_for_plan(pid, timeout=60):
+    # pidfd becomes readable on exit without polling or losing wait4 usage.
+    try:
+        fd = os.pidfd_open(pid)
+        try:
+            if not select.select([fd], [], [], timeout)[0]:
+                raise ValueError("planner deadline exceeded")
+        finally:
+            os.close(fd)
+        return os.wait4(pid, 0)
+    except BaseException:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        try:
+            os.waitpid(pid, 0)
+        except ChildProcessError:
+            pass
+        raise
 
 
 def invoke(binary, snapshot):
@@ -18,13 +42,8 @@ def invoke(binary, snapshot):
         redirects = [(os.POSIX_SPAWN_DUP2, file.fileno(), fd)
                      for fd, file in enumerate((snapshot, output, sink))]
         start = time.perf_counter_ns()
-        pid = os.posix_spawnp(binary, [binary, "plan"], os.environ, file_actions=redirects)
-        try:
-            _, status, usage = os.wait4(pid, 0)
-        except KeyboardInterrupt:
-            os.kill(pid, 9)
-            os.waitpid(pid, 0)
-            raise
+        pid = os.posix_spawnp(binary, [binary, "plan"], {}, file_actions=redirects)
+        _, status, usage = wait_for_plan(pid)
         elapsed = time.perf_counter_ns() - start
         if status:
             raise ValueError("planner failed")

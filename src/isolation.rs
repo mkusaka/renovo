@@ -446,39 +446,8 @@ impl CurlTransport {
         self.transfer(command, bearer)
     }
 
-    fn transfer(&self, mut command: Command, bearer: Option<&str>) -> Result<Vec<String>, Denied> {
-        let mut child = command.spawn().map_err(|_| Denied::Transport)?;
-        let mut data = Zeroizing::new(Vec::new());
-        let transfer = (|| -> std::io::Result<()> {
-            let mut input = child
-                .stdin
-                .take()
-                .ok_or_else(|| std::io::Error::other("stdin"))?;
-            if let Some(value) = bearer {
-                input.write_all(b"Authorization: Bearer ")?;
-                input.write_all(value.as_bytes())?;
-                input.write_all(b"\n")?;
-            }
-            drop(input);
-            child
-                .stdout
-                .take()
-                .ok_or_else(|| std::io::Error::other("stdout"))?
-                .take((RESPONSE_LIMIT + 4) as u64)
-                .read_to_end(&mut data)?;
-            Ok(())
-        })();
-        if transfer.is_err() || data.len() > RESPONSE_LIMIT + 3 {
-            let _ = child.kill();
-        }
-        let status = child.wait().map_err(|_| Denied::Transport)?;
-        #[cfg(test)]
-        if !status.success() {
-            eprintln!("metadata client exit code {:?}", status.code());
-        }
-        if transfer.is_err() || !status.success() {
-            return Err(Denied::Transport);
-        }
+    fn transfer(&self, command: Command, bearer: Option<&str>) -> Result<Vec<String>, Denied> {
+        let data = receive(command, bearer)?;
         if Instant::now() >= self.expires {
             return Err(Denied::Expired);
         }
@@ -489,6 +458,54 @@ impl CurlTransport {
             bearer.unwrap_or_default(),
         )
     }
+}
+
+fn receive(mut command: Command, bearer: Option<&str>) -> Result<Zeroizing<Vec<u8>>, Denied> {
+    let mut child = command.spawn().map_err(|_| Denied::Transport)?;
+    let mut data = Zeroizing::new(Vec::new());
+    let transfer = (|| -> std::io::Result<()> {
+        let mut input = child
+            .stdin
+            .take()
+            .ok_or_else(|| std::io::Error::other("stdin"))?;
+        if let Some(value) = bearer {
+            input.write_all(b"Authorization: Bearer ")?;
+            input.write_all(value.as_bytes())?;
+            input.write_all(b"\n")?;
+        }
+        drop(input);
+        child
+            .stdout
+            .take()
+            .ok_or_else(|| std::io::Error::other("stdout"))?
+            .take((RESPONSE_LIMIT + 4) as u64)
+            .read_to_end(&mut data)?;
+        Ok(())
+    })();
+    if transfer.is_err() || data.len() > RESPONSE_LIMIT + 3 {
+        let _ = child.kill();
+    }
+    let status = child.wait().map_err(|_| Denied::Transport)?;
+    #[cfg(test)]
+    if !status.success() {
+        eprintln!("metadata client exit code {:?}", status.code());
+    }
+    if transfer.is_err() || !status.success() {
+        return Err(Denied::Transport);
+    }
+    Ok(data)
+}
+
+pub(crate) fn public_release(url: &Url) -> Result<Zeroizing<Vec<u8>>, Denied> {
+    let mut command = curl_command(url, Duration::from_secs(20));
+    command.args(["--user-agent", "renovo (https://github.com/mkusaka/renovo)"]);
+    let mut body = receive(command, None)?;
+    if !body.ends_with(b"200") {
+        return Err(Denied::InvalidResponse);
+    }
+    let n = body.len() - 3;
+    body.truncate(n);
+    Ok(body)
 }
 
 impl RegistryTransport for CurlTransport {

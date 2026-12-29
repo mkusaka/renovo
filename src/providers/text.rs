@@ -359,7 +359,7 @@ pub(super) fn terraform(file: &str, content: &str) -> Result<Vec<Hit>, String> {
 }
 
 pub(super) static COMPOSE_IMAGE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^([A-Za-z0-9_./-]+(?::[0-9]+/[A-Za-z0-9_./-]+)?):(v?[0-9][A-Za-z0-9.-]*)$")
+    Regex::new(r"^([A-Za-z0-9_./-]+(?::[0-9]+/[A-Za-z0-9_./-]+)?):(v?[0-9][A-Za-z0-9._-]*)$")
         .expect("Compose image pattern")
 });
 
@@ -398,7 +398,7 @@ pub(super) fn compose(file: &str, content: &str) -> Vec<Hit> {
                 value
             };
             if let Some(caps) = COMPOSE_IMAGE.captures(value)
-                && super::runtime_pin(&caps[2])
+                && super::image_pin(&caps[2])
             {
                 let end = end - usize::from(quoted);
                 hits.push(hit(
@@ -602,6 +602,8 @@ pub(super) fn images(file: &str, content: &str, manager: &str) -> Vec<Hit> {
                                 | "docker"
                                 | "steps"
                                 | "jobs"
+                                | "directories"
+                                | "contents"
                                 | "sidecars"
                                 | "services"
                         ))
@@ -626,6 +628,19 @@ pub(super) fn images(file: &str, content: &str, manager: &str) -> Vec<Hit> {
                     )
             }
             "batect" => key == "image" && matches!(stack.as_slice(), [(0, "containers"), (_, _)]),
+            "vendir" => {
+                key == "url"
+                    && matches!(
+                        stack.as_slice(),
+                        [
+                            (0, "directories"),
+                            (_, "-"),
+                            (_, "contents"),
+                            (_, "-"),
+                            (_, "image")
+                        ]
+                    )
+            }
             "crossplane" => key == "package" && matches!(stack.as_slice(), [(0, "spec")]),
             "cloudbuild" => {
                 key == "name"
@@ -729,7 +744,7 @@ pub(super) fn images(file: &str, content: &str, manager: &str) -> Vec<Hit> {
         if allowed
             && let Some((image, trim)) = scalar(value.trim_start())
             && let Some(caps) = COMPOSE_IMAGE.captures(image)
-            && super::runtime_pin(&caps[2])
+            && super::image_pin(&caps[2])
         {
             let end = end - trim;
             hits.push(hit(
@@ -825,7 +840,7 @@ impl ImagePin<'_> {
             return None;
         }
         let tag = &content[span.clone()];
-        if !super::runtime_pin(tag) {
+        if !super::image_pin(tag) {
             return None;
         }
         Some(hit(file, content, ("kustomize", "docker"), name, span))
@@ -986,7 +1001,7 @@ pub(super) fn quadlet(file: &str, content: &str) -> Vec<Hit> {
             let Some(caps) = COMPOSE_IMAGE.captures(value.trim()) else {
                 return Vec::new();
             };
-            if !super::runtime_pin(&caps[2]) {
+            if !super::image_pin(&caps[2]) {
                 return Vec::new();
             }
             result = Some(hit(

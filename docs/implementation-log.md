@@ -39,3 +39,21 @@ The subsequent 90-manager snapshot passed 159 default local tests, with
 eight environment-dependent cases handled separately, plus 26 Python checks.
 The Unix channel tests used a new socket pair per request and a synthetic
 child without inherited environment credentials.
+
+## Checked publication and preset replay
+
+[CI run 52489505072](https://github.com/mkusaka/renovo/actions/runs/52489505072)
+passed the additional cancellation and timeout probes. They observe the
+specific running container before signalling and confirm its absence after
+the supervisor returns. The observed runtime supports the image ID format.
+The later 111-manager and 78-datasource snapshot passed 175 default Nextest
+cases, 27 Python tests and Clippy. Three offline shadow comparisons reported
+zero differing entries and zero warnings. The preset case expands six
+updates into three groups. The Git staging tests use real local objects
+and a simulated remote. No live repository was used for publication tests.
+
+The shadow benchmark now passes an empty environment to the planner and
+uses a Linux pidfd to bound each sample to 60 seconds. The timeout test
+checks that the terminated child is reaped. A deadline failure invalidates
+the run. The release workflow checks the candidate signature in a separate
+read-only job. The signing workflow still needs a manual rehearsal.

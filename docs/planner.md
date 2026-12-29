@@ -293,3 +293,29 @@ attempts to supply an empty catalog entry under those names. Their
 expansions include unimplemented policy, security, replacement or grouping
 rules. An explicit list of supported presets allows staged adoption and
 does not provide the full behavior of those bundles.
+
+## Docker image flavors
+
+The Docker datasource treats the dash suffix as an exact, case-sensitive
+compatibility constraint. An image pinned to `1.2.3-slim-bookworm` can
+advance to `1.3.0-slim-bookworm`. Versions ending in `-slim`, `-alpine`,
+a different distro version, or no suffix are incompatible. The planner
+also requires the same leading `v` convention and component count. The
+numeric part controls release ordering and version constraints. A dash
+suffix is retained even when `ignoreUnstable` is enabled.
+
+The default planner accepts three-component Docker tags. Use this rule
+to opt into one- and two-component tags such as `20-alpine3.20` and
+`3.12-slim` as well:
+
+```json
+{"packageRules":[{"matchDatasources":["docker"],"versioning":"docker"}]}
+```
+
+The `loose` option for the Docker datasource follows the same precision
+and flavor constraints. Numeric components must be canonical unsigned
+decimal values. The optional dash must be followed by one or more ASCII
+letters, digits, periods, underscores or hyphens. The full tag is bounded
+to 128 bytes. Digest references, prerelease letters attached directly to
+a number, aliases such as `latest`, and four-component tags remain outside
+this parser.

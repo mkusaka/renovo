@@ -5,22 +5,22 @@ The release decision is **no-go**. Each row records a delivered slice and remain
 | Phase | Present | Remaining release gate |
 |---|---|---|
 | P0 | Rust 2024, unsafe forbidden, locked dependencies, pinned CI | Audit, coverage, target matrix |
-| P1 | Pinned inventory, six SemVer comparisons and a grouping capture | Expand real reference corpus and baseline |
+| P1 | Pinned inventory, six SemVer and six Docker comparisons plus three npm captures | Expand real reference corpus and baseline |
 | P2 | Versioned provider messages, deterministic reports, bounded cancellation | Cross-version client matrix and crash recovery |
-| P3 | Scoped one-shot HTTPS metadata reads, normalized responses, loopback TLS test | Authenticated supervisor channels, worker egress, registry-specific auth flows |
-| P4 | Partitioning, FIFO budget and rootless Podman CI probe and offline artifact bridge | Resolver matrix, resource and cancellation tests |
-| P5 | JSON5 subset, ordered rules, preset snapshots, regex managers and migration | Templates, JSONata and matching parity |
+| P3 | Scoped one-shot HTTPS metadata reads, normalized responses, loopback TLS test | Deployment of private Unix channels, worker egress policy and registry-specific auth flows |
+| P4 | Partitioning, FIFO budget and rootless Podman CI probe and offline artifact bridge | Broader resolver matrix and production resource tests |
+| P5 | JSON5 subset, ordered rules, preset snapshots, regex and structural JSON managers and migration | Templates, JSONata and matching parity |
 | P6 | Static provider trait, v1 JSON interface and matrix contracts | Stable external SDK, adapter feasibility |
 | P7 | SemVer series, group selection, UTC cron and release age | Workspace graph, branch identity, scheduling parity |
-| P8 | Atomic verified manifest and lockfile branches, GitHub draft checks | Artifact checks and conditional SCM writes |
+| P8 | Atomic verified manifest and lockfile branches, GitHub staging, read-only recovery and drafts | Artifact checks and conditional SCM writes |
 | P9 | [Native literal readers and editors](providers.md) | Native lockfiles and remaining priority managers |
 | P10 | Provider matrix fixture and registry parsers | Implement remaining providers and platforms |
 | P11 | Offline dashboard, approval, rebase and automerge decisions | Live SCM enforcement and lifecycle parity |
-| P12 | Upstream tree diff and normalized comparison | Automatic reference capture and migration PRs |
-| P13 | Shared fuzz smoke, properties and six detected scheduler mutations | Fuzzing, property and mutation campaigns |
-| P14 | Bounded scheduler interleavings and cancellation tests | Machine proofs, bounded concurrency and runtime checks |
+| P12 | Upstream tree diff and normalized comparison | Broader automated reference coverage and migration PRs |
+| P13 | Shared fuzz smoke, properties and six detected scheduler mutations | Longer sanitizer runs and broader mutation campaigns |
+| P14 | Bounded scheduler interleavings, cancellation tests and a single-permit Kani proof | Multi-permit proofs, bounded concurrency and runtime checks |
 | P15 | Repeatable offline workloads and configurable RSS and latency gates | Comparative performance and memory budgets |
-| P16 | Operator CLI, shadow mode and rollback guide | Failure recovery, live shadow runs and operational evidence |
+| P16 | Operator CLI, shadow mode and rollback guide | Live recovery rehearsal, production shadow runs and operational evidence |
 | P17 | Preview packaging, lockfile SBOM and candidate attestation workflow | Verify signed artifacts, supported targets, promotion and release |
 
 ## Decisions and experiments
@@ -38,7 +38,7 @@ Use one immutable snapshot per plan. Returning file names and checked updates li
 - [Security evidence](security.md), [Kani harness](../verification/README.md) and [fuzz target](../fuzz/README.md) record outstanding verification. The presence of a harness is not a successful campaign.
 
 The outstanding controls include a trusted production scheduler, resolver caches, supervised egress, independent registry provenance and verified remote publication. Keep production writes disabled while these gates remain open.
-The local fuzz smoke build reached the 100-second timeout while compiling dependencies. CI checks the separate locked workspace. No fuzz campaign has completed.
+The initial fuzz smoke build timed out. A later instrumented local libFuzzer run completed 2,048 iterations with five synthetic seeds and no crash. It did not use AddressSanitizer. CI separately checks the locked fuzz workspace.
 
 ## Expanded verification
 
@@ -50,3 +50,14 @@ The two pinned npm group captures include template interpolation and
 explicit release inputs. Production registry, authorization and runtime
 claims require independent evidence. The runner image and registry network
 can affect these checks even when the offline cases pass.
+
+
+## Continued verification
+
+[CI run 52489505072](https://github.com/mkusaka/renovo/actions/runs/52489505072)
+passed cancellation, timeout and offline lockfile probes. A later local
+snapshot passed 179 default Nextest tests and 30 Python checks. The Docker
+comparison includes suffix preservation. The current
+[coverage table](provider-inventory.md) counts names and identifies
+metadata-only formats separately. The [implementation log](implementation-log.md)
+records which revisions each experiment covers.

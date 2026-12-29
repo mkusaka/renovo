@@ -1,5 +1,5 @@
 //! One hand-authored page per supported offline datasource. Each page should
-//! yield one stable candidate suitable for the manifest matrix.
+//! yield one expected identifier, including opaque metadata outside the planner.
 use renovo::registry::releases;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -9,7 +9,7 @@ fn registry_pages_cover_every_matrix_lookup() -> Result<(), String> {
     let pages: BTreeMap<String, Value> =
         serde_json::from_str(include_str!("../fixtures/registry-matrix.json"))
             .map_err(|e| e.to_string())?;
-    assert_eq!(pages.len(), 78);
+    assert_eq!(pages.len(), 88);
     let matrix: Value = serde_json::from_str(include_str!("../fixtures/provider-matrix.json"))
         .map_err(|e| e.to_string())?;
     for key in matrix["releases"]
@@ -26,9 +26,17 @@ fn registry_pages_cover_every_matrix_lookup() -> Result<(), String> {
             .map_or_else(|| page.to_string(), str::to_owned);
         let pins = releases(&source, raw.as_bytes()).map_err(|e| format!("{source}: {e}"))?;
         assert_eq!(pins.len(), 1, "{source}");
+        let expected = match source.as_str() {
+            "aws-machine-image" => "ami-00000000000000001",
+            "azure-bicep-resource" => "2024-01-01",
+            "github-digest" => "abcdef0123456789abcdef0123456789abcdef01",
+            "kubernetes-api" => "apps/v1",
+            "github-runners" => "24.04",
+            _ => "1.4.5",
+        };
         assert_eq!(
             pins[0].strip_prefix('v').unwrap_or(&pins[0]),
-            "1.4.5",
+            expected,
             "{source}"
         );
         let error =
@@ -245,5 +253,77 @@ fn identity_checks_extend_to_package_indexes_and_search_pages() -> Result<(), St
         );
     }
     assert!(releases_for("maven","org:widget",b"<metadata><groupId>org</groupId><artifactId>widget</artifactId><artifactId>other</artifactId><versioning><versions/></versioning></metadata>").is_err());
+    Ok(())
+}
+
+#[test]
+fn opaque_metadata_cannot_be_confused_with_numeric_releases() -> Result<(), String> {
+    let pages: BTreeMap<String, Value> =
+        serde_json::from_str(include_str!("../fixtures/registry-matrix.json"))
+            .map_err(|e| e.to_string())?;
+    for (source, key) in [
+        ("aws-machine-image", "example"),
+        ("azure-bicep-resource", "widgets"),
+        ("kubernetes-api", "apps"),
+    ] {
+        let raw = pages[source].to_string();
+        let names = renovo::registry::releases_for(source, key, raw.as_bytes())?;
+        assert!(renovo::planner::numeric_pin(&names[0]).is_none());
+        assert!(renovo::registry::releases_for(source, "other", raw.as_bytes()).is_err());
+    }
+    for (source, page) in [
+        ("github-digest", r#"{"sha":"1.2.3"}"#),
+        (
+            "github-release-attachments",
+            r#"[{"draft":false,"tag_name":"v1.2.3","assets":[{"name":"file"}]}]"#,
+        ),
+        (
+            "kubernetes-api",
+            r#"{"kind":"APIGroup","name":"apps","versions":[{"version":"v1","groupVersion":"other/v1"}]}"#,
+        ),
+        (
+            "azure-bicep-resource",
+            r#"{"resourceType":"widgets","apiVersions":["1.2.3"]}"#,
+        ),
+        (
+            "aws-machine-image",
+            r#"{"Images":[{"Name":"example","OwnerId":"x","Architecture":"arm","State":"available","ImageId":"invalid"}]}"#,
+        ),
+    ] {
+        assert!(releases(source, page.as_bytes()).is_err(), "{source}");
+    }
+    Ok(())
+}
+
+#[test]
+fn catalog_identity_and_build_records() -> Result<(), String> {
+    use renovo::registry::releases_for;
+    let packages =
+        br#"[{"Name":"first","Versions":["1.0.0"]},{"Name":"second","Versions":["2.0.0"]}]"#;
+    assert!(releases("hermit", packages).is_err());
+    assert_eq!(releases_for("hermit", "second", packages)?, ["2.0.0"]);
+    assert!(releases_for("hermit", "unknown", packages).is_err());
+    let builds = b"OTP-25.1.2 0000000000000000000000000000000000000000 2024-01-01T00:00:00Z\n";
+    assert_eq!(releases_for("hexpm-bob", "erlang", builds)?, ["25.1.2"]);
+    assert!(releases_for("hexpm-bob", "elixir", builds).is_err());
+    assert!(
+        releases(
+            "glasskube-packages",
+            b"latestVersion: v1.4.5\nversions:\n  - version: v1.2.3\n"
+        )
+        .is_err()
+    );
+    for (source, input) in [
+        (
+            "devbox",
+            r#"{"name":"widget","releases":[{"version":"1.2.3"}]}"#,
+        ),
+        (
+            "github-runners",
+            r#"{"name":"ubuntu","releases":[{"version":"24.04"}]}"#,
+        ),
+    ] {
+        assert!(releases_for(source, "other", input.as_bytes()).is_err());
+    }
     Ok(())
 }

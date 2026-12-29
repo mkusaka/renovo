@@ -20,9 +20,11 @@ trap 'rm -rf -- "$work"' EXIT
 )
 python3 -B scripts/semver_oracle.py --binary "$binary" > "$work/semver.json"
 cmp fixtures/oracle/semver.json "$work/semver.json"
-for fixture in groups templates; do
+python3 -B scripts/semver_oracle.py --docker --binary "$binary" > "$work/docker.json"
+cmp fixtures/oracle/docker.json "$work/docker.json"
+for fixture in groups templates presets; do
   args=()
-  if [[ "$fixture" == templates ]]; then args+=(--templates); fi
+  if [[ "$fixture" != groups ]]; then args+=("--$fixture"); fi
   python3 -B scripts/groups_oracle.py "$work" "${args[@]}" > "$work/$fixture.capture.json"
   python3 -B scripts/compare.py "fixtures/oracle/$fixture.snapshot.json" "$work/$fixture.capture.json" --binary "$binary"
 done
