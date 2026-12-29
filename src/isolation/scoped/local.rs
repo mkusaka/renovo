@@ -201,10 +201,7 @@ impl Source {
             (1, None, Purpose::Metadata) => (),
             (2, Some(expected), Purpose::Dispatch(input))
             | (3, Some(expected), Purpose::CheckScopes(input))
-                if Sha256::digest(input)[..] == expected =>
-            {
-                ()
-            }
+                if Sha256::digest(input)[..] == expected => {}
             _ => return Err(BAD),
         }
         if policy.repository != repository
