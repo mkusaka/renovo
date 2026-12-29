@@ -25,6 +25,7 @@ Only a subset of Renovate rules and simple version literals are implemented. Con
 ## Engineering notes
 
 - [Architecture and decisions](docs/architecture.md)
+- [Compatibility and release boundaries](docs/compatibility.md)
 - [Supported formats and omissions](docs/providers.md)
 - [Sandbox limits](docs/sandbox.md)
 - [Upstream inventory](docs/upstream.md)
@@ -60,4 +61,8 @@ Each invocation reads one input from stdin. Keep private metadata, configuration
 - `receipt` requests one reviewed public release from a fixed npm, crates.io or RubyGems endpoint. It must never receive a private package name.
 - `verify-workspace GROUP BASE_SHA` checks explicit npm members, release receipts and archive digests. `branch-workspace GROUP BASE_SHA` publishes the validated transaction to a local ref. See [workspace review](docs/workspaces.md#explicit-npm-workspace-review).
 - `branch-npm GROUP BASE_SHA` edits verified direct npm leaf locks in memory. `branch-locked` accepts candidate locks and `resolve-locked` runs isolated tools. See [lock validation](docs/lockfile.md).
+- `branch-npm-verified GROUP BASE_SHA` also checks npm archive bytes. `branch-verified GROUP BASE_SHA` requires byte evidence for every supplied npm, Cargo and Bundler lock update.
+- `branch-gitlink BASE_SHA` updates a reviewed submodule pointer in a local Git tree. It never initializes or fetches the submodule.
+- `verify-homebrew GROUP BASE_SHA` checks an approved URL, checksum and local archive. `branch-homebrew GROUP BASE_SHA` stages them together on a local branch.
+- `lifecycle` proposes actions from a trusted snapshot. `dashboard` proposes an escaped Markdown body for the same input. Neither command writes an issue or merges a PR.
 - `stage-check BASE TREE COMMIT` inspects approved local Git objects. Separate supervisor invocations of `github-stage`, `github-status` and `github-draft` handle staging, recovery and draft creation. See [publication](docs/publication.md).

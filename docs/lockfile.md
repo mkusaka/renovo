@@ -322,3 +322,14 @@ message can contain up to 12 MiB of encoded evidence with an 8 MiB decoded
 limit per package. Any mismatch holds the whole group. A digest does not
 establish contents, safety or origin. The command neither unpacks nor
 runs a package. It never falls back to a mode without byte evidence.
+
+Run `cargo nextest run --test verified_group` to exercise the
+[mixed transaction](../tests/verified_group.rs) in a disposable Git
+repository. All three managers use the package name `demo` and the same
+target version. The fixture deliberately orders receipts and payloads
+differently. It checks every byte of the six published files, retries the
+same transaction and verifies that invalid evidence leaves all ref names
+and object IDs unchanged. The npm and Cargo samples are small synthetic
+compressed archives. The Bundler sample is opaque synthetic data. These
+tests exercise digest binding without claiming the packages are installable
+or the receipts were retrieved from live registries.

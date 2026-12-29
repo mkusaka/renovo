@@ -9,6 +9,11 @@ on:
       - 'fixtures/oracle/**'
       - 'fixtures/public-plan.json'
       - 'fixtures/npm/release.json'
+      - 'fixtures/cargo-ranges/**'
+      - 'fixtures/edits/**'
+      - 'scripts/*oracle.py'
+      - 'fuzz/fuzz_targets/**'
+      - 'fuzz/seeds/**'
   schedule:
     - cron: '23 4 * * 2'
 permissions:
@@ -71,6 +76,9 @@ jobs:
           cargo +nightly fuzz run manifest -- -max_total_time=90 -max_len=65536 -timeout=15 -rss_limit_mb=2048
           python3 -B fuzz/seed_registry.py fuzz/corpus/registry
           cargo +nightly fuzz run registry -- -seed=51203 -max_total_time=90 -max_len=65536 -timeout=15 -rss_limit_mb=2048
+          mkdir -p fuzz/corpus/locks
+          cp -R fuzz/seeds/locks/. fuzz/corpus/locks/
+          cargo +nightly fuzz run locks -- -seed=99127 -max_total_time=90 -max_len=8192 -timeout=15 -rss_limit_mb=2048
           git diff --exit-code -- fuzz/Cargo.lock
   verify:
     runs-on: ubuntu-24.04

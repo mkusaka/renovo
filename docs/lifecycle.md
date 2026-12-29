@@ -287,3 +287,17 @@ Use trusted API observations and separately check branch protection,
 review requirements and repository identity. This additional condition
 cannot make a failing aggregate status pass. It only affects merge
 intentions. Revalidate on the server before executing any operation.
+
+## Render a dashboard proposal
+
+`renovo dashboard` reads the same snapshot as `lifecycle`. It returns the
+expected base and a nullable proposal. Null means leave the issue untouched,
+including when the scan is incomplete or the structured entries already
+match. Otherwise the proposal contains an escaped Markdown body and the
+lowercase SHA-256 of the exact UTF-8 bytes. The body can contain private
+dependency names. Never log it in a public build.
+
+This command cannot post an issue or authenticate a checkbox edit.
+Keep the trusted issue ID, actor policy and revision in the supervisor.
+Compare the observed body and revision before attempting an update and
+use the approval store for authenticated edit processing.

@@ -59,6 +59,17 @@ def names(ids):
     return ", ".join(f"`{key}`" for key in sorted(ids)) or "None"
 
 
+SEPARATE = {
+    "batect-wrapper": ("batect.rs", "Paired wrapper and JAR verification"),
+    "copier": ("copier.rs", "Complete reviewed text snapshots"),
+    "custom.jsonata": ("custom_json.rs", "Static JSON projection subset"),
+    "custom.regex": ("custom_manager.rs", "Configured literal captures"),
+    "git-submodules": ("git.rs", "One approved existing Gitlink"),
+    "hermit": ("hermit.rs", "Link inventory and proposed marker transition"),
+    "homebrew": ("homebrew_archive.rs", "Coupled archive URL and SHA-256 verification"),
+}
+
+
 def render(root=ROOT):
     report = (root / "docs" / "upstream.md").read_text(encoding="utf-8")
     pin = re.search(r"Reference commit \[([a-f0-9]{40})\]", report)
@@ -78,10 +89,9 @@ def render(root=ROOT):
         "and kubernetes-api. No built-in update route consumes these identifiers.",
         "Only the offline manifest matrix and single-page response fixtures count here.",
         "Platforms and versioning implementations are outside this report.",
-        "The two custom managers have separate snapshot-only projection and edit tests.",
-        "Five upstream managers require artifacts or external operations beyond pure manifest edits.",
-        "See [boundary tests](../tests/provider_boundaries.rs) for these seven cases.",
-        "See [provider contracts](providers.md) for the accepted formats and exclusions.",
+        "The upstream-only column means absent from the literal fixture matrix.",
+        "The [separate adapters](compatibility.md#separately-scoped-adapters) below have narrower contracts.",
+        "They do not increase the fixture counts or create automatic lookup grants.",
         "",
         "| Kind | Upstream | Fixture IDs | Shared names | Upstream only | Fixture only |",
         "| --- | ---: | ---: | ---: | ---: | ---: |",
@@ -96,7 +106,14 @@ def render(root=ROOT):
             "### Fixture only", "", names(local - upstream), "",
             "### In both inventories", "", names(local & upstream),
         ])
-    return "\n".join(rows + details) + "\n"
+    separate = ["", "## Separate adapter evidence", ""]
+    for manager, (test, contract) in SEPARATE.items():
+        separate.append(f"- `{manager}` — [{contract}](../tests/{test})")
+    separate += [
+        "",
+        "See the [boundary tests](../tests/provider_boundaries.rs) and [provider contracts](providers.md).",
+    ]
+    return "\n".join(rows + separate + details) + "\n"
 
 
 def main():

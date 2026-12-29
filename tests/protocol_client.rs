@@ -74,3 +74,29 @@ fn rejects_stale_reply_unexpected_operation_and_overflow() {
         assert!(!error.contains("private"));
     }
 }
+
+#[test]
+fn expanded_frame_is_rejected_before_any_output() {
+    struct Large;
+    impl Provider for Large {
+        fn extract(&self, _: &str, _: &str) -> Result<Vec<renovo::Dependency>, String> {
+            unreachable!()
+        }
+        fn edit(&self, _: &str, _: &Update) -> Result<String, String> {
+            unreachable!()
+        }
+        fn releases(&self, _: &str, _: &[u8]) -> Result<Vec<String>, String> {
+            Ok(vec!["x".repeat(1 << 20); 16])
+        }
+    }
+    let mut bytes = Vec::new();
+    let request = json!({"id":91,"min_schema":1,"max_schema":2,"request":{"op":"releases","datasource":"npm","body":"{}"}});
+    renovo::protocol::respond(&Large, &serde_json::to_vec(&request).unwrap(), &mut bytes).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&bytes).unwrap(),
+        json!({"id":91,"schema":1,"result":{"Err":"rejected"}})
+    );
+    let mut bytes = Vec::new();
+    assert!(renovo::protocol::respond(&Large, b"bad", &mut bytes).is_err());
+    assert!(bytes.is_empty());
+}

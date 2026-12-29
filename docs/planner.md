@@ -203,12 +203,22 @@ affected group and produce a warning. Younger releases are filtered before
 selecting the highest remaining version. Neither the host clock nor the network
 is consulted.
 
-`schedule` accepts one numeric five-field UTC cron string or an array (OR).
+`schedule` accepts one five-field UTC cron string or an array (OR).
 The minute must be `*`. Use lists, inclusive ranges, and steps on ranges or
 wildcards. Day-of-month and day-of-week are both required if constrained.
-Sunday is 0 or 7. An empty list removes the schedule constraint. Only `UTC`
-and `Etc/UTC` are accepted. Natural-language schedules and local time zones are
-not supported. Later matching rules may override the schedule and age threshold.
+Sunday is 0 or 7. Month and weekday fields also accept three-letter names
+without case sensitivity. An isolated `L` in the day-of-month field means
+the last day of the month. A single weekday accepts `#1` through `#5` or
+`#L` for its occurrence within the month. For example, `* 1 1-7 FEB MON`
+and `* 1 * FEB MON#1` both select the first Monday in February during the
+01:00 UTC hour. `* 1 * * FRI#L` selects the last Friday of each month.
+The calendar tests use matching dates from the pinned Renovate
+`cronMatches` function across February 2024.
+
+An empty list or a sole `at any time` value removes the schedule constraint.
+Only `UTC` and `Etc/UTC` are accepted. Other natural-language schedules
+and local time zones are unsupported. Later matching rules may override the
+schedule and age threshold.
 A missing clock when time gates are active returns an error. An empty plan
 outside the window must not be interpreted as permission to close active PRs.
 
@@ -557,3 +567,33 @@ excluded. The comparison covers requirement text only. A compatible
 release may still need lockfile maintenance, and no such update is
 inferred from this manifest-only plan. Full three-component requirements
 retain the existing planner behavior.
+
+## Explicit manifest range strategies
+
+Use `rangeStrategy` in the root config or in an ordered package rule. The
+`:preserveSemverRanges` preset adds a wildcard rule with `replace`. Scope
+rules by manager in mixed repositories. An active unsupported manager,
+non-SemVer mode or incompatible requirement fails planning. Combining
+`matchUpdateTypes` and `rangeStrategy` in one rule is invalid because
+the strategy precedes update classification.
+
+| Current requirement | Release | `replace` | `bump` |
+| --- | --- | --- | --- |
+| npm `1.2.3` | 2.3.7 | 2.3.7 | 2.3.7 |
+| npm `^1.2.3` | 1.3.5 | No change | ^1.3.5 |
+| npm `~1.2.3` | 1.3.5 | ~1.3.0 | ~1.3.5 |
+| Cargo `1.2.3` | 2.3.7 | 2.0.0 | 2.3.7 |
+| Cargo `0.4.1` | 0.5.5 | 0.5.0 | 0.5.5 |
+| Cargo `=1.2.3` | 2.3.7 | =2.3.7 | =2.3.7 |
+
+The table and editor round trips in the planner tests use values obtained from
+the pinned Renovate npm and Cargo versioning modules' `getNewValue` calls.
+These are scoped manifest checks. Renovo suppresses compatible range rewrites,
+including any lowering of a tilde minimum. It does not schedule a lock-only
+update. Bun dependencies using npm follow the npm rules. Both modes support
+stable numeric three-part requirements with an optional `^`, `~` or `=`.
+Bare one- and two-part Cargo requirements also support `replace`. A short
+Cargo `bump` would require the editor to expand precision and is rejected.
+Only canonical, stable release labels participate. Age and version filters
+use the selected release, even when the written lower bound differs.
+Omitting the option keeps the existing planner behavior.

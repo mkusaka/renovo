@@ -317,3 +317,48 @@ mod persistent {
         Ok(())
     }
 }
+
+#[test]
+fn cli_proposes_only_complete_dashboard_changes() {
+    use sha2::{Digest, Sha256};
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let invoke = |state: &serde_json::Value| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
+            .arg("dashboard")
+            .env_clear()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(&serde_json::to_vec(state).unwrap())
+            .unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success());
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
+    };
+    let mut state = json!({"base":"a".repeat(40),"complete":false,"open":[],"desired":[
+        {"name":"@team","updates":[{"dep":{"file":"package.json","manager":"npm","datasource":"npm",
+        "name":"@scope/demo","current":"1.0.0"},"next":"1.1.0"}]}],
+        "policy":{"dependencyDashboard":true,"dependencyDashboardApproval":true}});
+    assert!(invoke(&state)["proposal"].is_null());
+    state["complete"] = true.into();
+    let response = invoke(&state);
+    assert_eq!(response["expected_base"], state["base"]);
+    let body = response["proposal"]["body"].as_str().unwrap();
+    assert!(body.contains("- [ ]") && !body.contains('@'));
+    assert_eq!(
+        response["proposal"]["sha256"],
+        format!("{:x}", Sha256::digest(body.as_bytes()))
+    );
+    state["dashboard"] = serde_json::json!(
+        evaluate(&serde_json::to_vec(&state).unwrap())
+            .unwrap()
+            .dashboard_update
+    );
+    assert!(invoke(&state)["proposal"].is_null());
+}

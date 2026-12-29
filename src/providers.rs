@@ -11,6 +11,7 @@ use std::sync::LazyLock;
 
 pub mod batect;
 mod catalog;
+pub mod copier;
 mod deployment;
 pub mod digest;
 mod dotnet;
@@ -247,7 +248,7 @@ fn cargo(file: &str, content: &str) -> Result<Vec<Hit>, String> {
 /// explicit two-digit release month, while Windows and macOS use integers.
 pub(crate) fn runner_version(family: &str, raw: &str) -> Option<(Version, usize)> {
     match family {
-        "ubuntu" => {
+        "ubuntu" | "ubuntu-arm" => {
             let (year, month) = raw.split_once('.')?;
             if year.len() != 2
                 || !year.bytes().all(|b| b.is_ascii_digit())
@@ -258,7 +259,11 @@ pub(crate) fn runner_version(family: &str, raw: &str) -> Option<(Version, usize)
             }
             Some((Version::new(year.parse().ok()?, month.parse().ok()?, 0), 2))
         }
-        "macos" if raw.len() == 2 => numeric_pin(raw).filter(|(_, n)| *n == 1),
+        "macos" | "macos-intel" | "macos-large" | "macos-xlarge" | "windows-arm"
+            if raw.len() == 2 =>
+        {
+            numeric_pin(raw).filter(|(_, n)| *n == 1)
+        }
         "windows" if raw.len() == 4 && raw.starts_with("20") => {
             numeric_pin(raw).filter(|(_, n)| *n == 1)
         }
@@ -267,7 +272,7 @@ pub(crate) fn runner_version(family: &str, raw: &str) -> Option<(Version, usize)
 }
 
 pub(crate) fn runner_label(family: &str, version: &Version) -> String {
-    if family == "ubuntu" {
+    if matches!(family, "ubuntu" | "ubuntu-arm") {
         format!("{}.{:02}", version.major, version.minor)
     } else {
         version.major.to_string()
@@ -275,16 +280,28 @@ pub(crate) fn runner_label(family: &str, version: &Version) -> String {
 }
 
 fn runner(text: &str, base: usize) -> Option<(&str, &str, Range<usize>)> {
-    let raw = text.strip_prefix("runs-on: ")?;
+    let raw = text
+        .strip_prefix("runs-on: ")
+        .or_else(|| text.strip_prefix("runner: "))?;
     let value = raw.split_once(" #").map_or(raw, |(s, _)| s).trim();
     let label = if let Some(quote) = value.chars().next().filter(|q| matches!(q, '\'' | '"')) {
         value.strip_prefix(quote)?.strip_suffix(quote)?
     } else {
         value
     };
-    let (family, version) = label.split_once('-')?;
+    let (platform, pin) = label.split_once('-')?;
+    let (version, suffix) = pin.split_once('-').unwrap_or((pin, ""));
+    let family = match (platform, suffix) {
+        ("ubuntu" | "windows" | "macos", "") if pin == version => platform,
+        ("ubuntu", "arm") => "ubuntu-arm",
+        ("windows", "arm") => "windows-arm",
+        ("macos", "intel") => "macos-intel",
+        ("macos", "large") => "macos-large",
+        ("macos", "xlarge") => "macos-xlarge",
+        _ => return None,
+    };
     runner_version(family, version)?;
-    let start = base + text.find(label)? + family.len() + 1;
+    let start = base + text.find(label)? + platform.len() + 1;
     Some((family, version, start..start + version.len()))
 }
 
@@ -358,17 +375,31 @@ fn workflow_literals(
     let mut start = 0;
     let mut step_indent = None;
     let mut step_uses = false;
-    for line in content.split_inclusive('\n') {
+    let mut matrix = Vec::new();
+    let mut matrix_selected = false;
+    let mut arch_row = None;
+    // A sentinel flushes the final job after both its matrix and selector
+    // have been inspected. Either field can precede the other.
+    for line in content.split_inclusive('\n').chain([""]) {
         let offset = start;
         start += line.len();
         let trimmed = line.trim_start_matches(' ');
         let indent = line.len() - trimmed.len();
         let text = trimmed.trim_end();
-        if text.is_empty() || text.starts_with('#') {
+        if !line.is_empty() && (text.is_empty() || text.starts_with('#')) {
             continue;
         }
         while stack.last().is_some_and(|(n, _)| *n >= indent) {
             stack.pop();
+        }
+        if stack.len() < 2 {
+            for (family, version, span) in matrix.drain(..) {
+                if matrix_selected {
+                    visit(WorkflowLiteral::Runner(family), version, span)?;
+                }
+            }
+            matrix_selected = false;
+            arch_row = None;
         }
         let mut candidate = None;
         match stack.as_slice() {
@@ -383,6 +414,7 @@ fn workflow_literals(
                     if !runner_jobs.insert(*job) {
                         return Err("duplicate runs-on for one workflow job".into());
                     }
+                    matrix_selected = text == "runs-on: ${{ matrix.runner }}";
                     if let Some((family, version, span)) = runner(text, offset + indent) {
                         visit(WorkflowLiteral::Runner(family), version, span)?;
                     }
@@ -393,6 +425,26 @@ fn workflow_literals(
                     candidate = Some((text, offset + indent));
                 }
             }
+            [
+                (0, "jobs"),
+                (_, _),
+                (_, "strategy"),
+                (_, "matrix"),
+                (_, "include"),
+            ] => match text {
+                "- arch: x86_64" => arch_row = Some((indent + 2, "ubuntu")),
+                "- arch: aarch64" => arch_row = Some((indent + 2, "ubuntu-arm")),
+                _ => {
+                    if let Some((column, expected)) = arch_row.take()
+                        && column == indent
+                        && text.starts_with("runner:")
+                        && let Some((family, version, span)) = runner(text, offset + indent)
+                        && family == expected
+                    {
+                        matrix.push((family, version, span));
+                    }
+                }
+            },
             [(0, "jobs"), (_, _), (_, "steps")] => {
                 if let Some(rest) = text.strip_prefix("- ")
                     && *step_indent.get_or_insert(indent) == indent

@@ -48,3 +48,10 @@ inherited non-CLOEXEC descriptors or manage descendants. Run it within a
 provisioned sandbox when isolation is required. Never use repository
 configuration to select the executable. The integration test exercises
 negotiation and frames larger than a typical socket buffer.
+
+The CLI and `protocol::respond` encode replies into a bounded compact
+frame. When escaping or repeated metadata would make the wire response
+larger than 16 MiB, the transport receives a single correlated rejection.
+Malformed requests produce no response frame. The lower-level `handle`
+function returns a typed value for in-process use and does not serialize
+it. These wire limits do not bound memory inside the provider itself.

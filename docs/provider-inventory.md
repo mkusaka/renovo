@@ -11,15 +11,26 @@ Metadata-only fixtures include aws-machine-image, azure-bicep-resource, github-d
 and kubernetes-api. No built-in update route consumes these identifiers.
 Only the offline manifest matrix and single-page response fixtures count here.
 Platforms and versioning implementations are outside this report.
-The two custom managers have separate snapshot-only projection and edit tests.
-Five upstream managers require artifacts or external operations beyond pure manifest edits.
-See [boundary tests](../tests/provider_boundaries.rs) for these seven cases.
-See [provider contracts](providers.md) for the accepted formats and exclusions.
+The upstream-only column means absent from the literal fixture matrix.
+The [separate adapters](compatibility.md#separately-scoped-adapters) below have narrower contracts.
+They do not increase the fixture counts or create automatic lookup grants.
 
 | Kind | Upstream | Fixture IDs | Shared names | Upstream only | Fixture only |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Manager | 124 | 123 | 117 | 7 | 6 |
 | Datasource | 86 | 88 | 86 | 0 | 2 |
+
+## Separate adapter evidence
+
+- `batect-wrapper` — [Paired wrapper and JAR verification](../tests/batect.rs)
+- `copier` — [Complete reviewed text snapshots](../tests/copier.rs)
+- `custom.jsonata` — [Static JSON projection subset](../tests/custom_json.rs)
+- `custom.regex` — [Configured literal captures](../tests/custom_manager.rs)
+- `git-submodules` — [One approved existing Gitlink](../tests/git.rs)
+- `hermit` — [Link inventory and proposed marker transition](../tests/hermit.rs)
+- `homebrew` — [Coupled archive URL and SHA-256 verification](../tests/homebrew_archive.rs)
+
+See the [boundary tests](../tests/provider_boundaries.rs) and [provider contracts](providers.md).
 
 ## Manager names
 

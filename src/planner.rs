@@ -7,6 +7,8 @@ mod group;
 use group::{GroupKey, GroupName, GroupSlug, Variant};
 mod document;
 mod matching;
+mod ranges;
+use ranges::{Projection, RangeStrategy};
 pub mod migrate;
 mod time;
 mod versioning;
@@ -30,6 +32,7 @@ struct Config {
     custom_managers: crate::custom::CustomManagers,
     timezone: Option<String>,
     versioning: Versioning,
+    range_strategy: Option<RangeStrategy>,
     ignore_deps: Vec<String>,
     ignore_paths: Option<Patterns>,
     include_paths: Option<Patterns>,
@@ -76,6 +79,7 @@ struct Rule {
     match_file_names: Patterns,
     match_update_types: Option<Patterns>,
     versioning: Option<Versioning>,
+    range_strategy: Option<RangeStrategy>,
     enabled: Option<bool>,
     minimum_group_size: Option<usize>,
     group_name: Option<GroupName>,
@@ -103,6 +107,7 @@ struct Policy<'a> {
     multi_minor: bool,
     patch: bool,
     allowed: Option<&'a Constraint>,
+    range_strategy: Option<RangeStrategy>,
 }
 
 impl Rule {
@@ -165,6 +170,7 @@ impl Config {
             multi_minor: self.separate_multiple_minor.unwrap_or(false),
             patch: self.separate_minor_patch.unwrap_or(false),
             allowed: self.allowed_versions.as_ref(),
+            range_strategy: self.range_strategy,
         };
         for rule in &self.package_rules {
             if rule.targets(dep, source)
@@ -178,6 +184,7 @@ impl Config {
                     .is_none_or(|set| set.matches(kind))
             {
                 p.enabled = rule.enabled.unwrap_or(p.enabled);
+                p.range_strategy = rule.range_strategy.or(p.range_strategy);
                 p.schedule = rule.schedule.as_ref().or(p.schedule);
                 p.age = rule.minimum_release_age.unwrap_or(p.age);
                 p.ignore_unstable = rule.ignore_unstable.unwrap_or(p.ignore_unstable);
@@ -476,6 +483,12 @@ pub fn plan_with_sources(
         if !policies.iter().any(|p| p.enabled) {
             continue;
         }
+        // Config validation forbids update-type selectors on rangeStrategy.
+        // The effective strategy is therefore identical across all kinds.
+        let projection = policies[0]
+            .range_strategy
+            .map(|strategy| Projection::resolve(strategy, dep, mode, prefix, raw))
+            .transpose()?;
         let versions = releases.get_key_value(&lookup);
         let (Some((current, precision)), Some((identity, versions))) = (&current, versions) else {
             let reason = if current.is_none() {
@@ -501,6 +514,7 @@ pub fn plan_with_sources(
         let mut full = versions.as_slice();
         let mut reduced = &[][..];
         if versions.len() >= 32
+            && projection.is_none()
             && !cargo_requirement
             && !runner
             && !docker
@@ -537,6 +551,9 @@ pub fn plan_with_sources(
             let Some(next) = candidate else {
                 continue;
             };
+            if projection.is_some_and(|range| !range.changes(raw, current, &next)) {
+                continue;
+            }
             if !next.cmp_precedence(current).is_gt()
                 || (matches!(dep.manager.as_str(), "gomod" | "ocb")
                     && next.major != current.major
@@ -579,7 +596,9 @@ pub fn plan_with_sources(
             *size = (*size).max(minimum);
             updates.push(Update {
                 dep: dep.clone(),
-                next: if cargo_requirement && *precision == 2 && next.major != current.major {
+                next: if let Some(range) = projection {
+                    format_pin(prefix, &range.lower_bound(&next), *precision, "")
+                } else if cargo_requirement && *precision == 2 && next.major != current.major {
                     // A new non-zero major starts its caret line at M.0.
                     format!("{}.0", next.major)
                 } else if runner {

@@ -187,7 +187,7 @@ The [boundary tests](../tests/provider_boundaries.rs) distinguish three cases.
 
 - A Bun default catalog and npm dependencies can share a package.json and update group. They produce separate manager jobs. A catalog reference stays intact. A proposal that adds bun.lock or bun.lockb fails validation. A repository requiring a regenerated lockfile needs a separate artifact workflow.
 - The regex and JSONata custom managers can update literal versions together using supplied release snapshots. Their settings cannot grant access to a registry. See the [planner](planner.md) for the supported expression subset.
-- Git submodules require changing a gitlink. Hermit requires managing package links. Homebrew and the Batect wrapper can require replacement checksums. Copier can regenerate a project. Renovo omits these five built-in routes and rejects direct edits under their manager IDs. A successful parse of metadata such as a Homebrew version does not authorize a mutation.
+- Git submodules require changing a gitlink. Hermit requires managing package links. Homebrew and the Batect wrapper can require replacement checksums. Copier can regenerate a project. Renovo rejects direct manifest edits under these five manager IDs. [Separate adapters](compatibility.md#separately-scoped-adapters) handle reviewed inputs. A successful parse of metadata such as a Homebrew version does not authorize a mutation.
 
 The last two cases sit outside the built-in matrix. The tests check the closed lookup policy even when a caller supplies a matching public grant. Custom text matching is still possible on files explicitly selected by a custom configuration. It cannot carry out artifact operations.
 
@@ -261,3 +261,66 @@ changed layout requires separate review. This library function returns
 both strings together and performs no fetch, script evaluation, permission
 change or filesystem write. Caller authentication, file modes, path
 resolution and paired publication remain supervisor responsibilities.
+
+## Hermit link inventory and approved transitions
+
+The [upstream Hermit manager](https://github.com/renovatebot/renovate/tree/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/manager/hermit)
+discovers hidden package markers beside each `bin/hermit` launcher. Upstream
+invokes Hermit to install a release and collects the resulting directory
+changes. The launcher itself is excluded from the generated commit.
+[Hermit's environment implementation](https://github.com/cashapp/hermit/blob/master/env.go)
+uses a command symlink targeting a hidden package marker, which in turn
+links to `hermit`. Hermit may fetch and unpack a missing package on use.
+
+Renovo's `providers::hermit::inventory` consumes a complete directory
+snapshot from the trusted supervisor. It groups literal symlink targets
+without opening them. Supply the launcher as a regular file and pass each
+nested environment separately. Regular files have no target. The supported
+snapshot contains at most 4,096 entries with ASCII basenames up to 255
+bytes. Version and channel names are reported, including `@stable`.
+Unresolved links, duplicate package names and conflicting case variants
+are held.
+
+The [transition tests](../tests/hermit.rs) cover exact old and new targets.
+`providers::hermit::plan` accepts only an independently approved, advancing
+stable SemVer pin for a single package with an unchanged sorted set of
+command names. It proposes a new marker pointing to `hermit`, retargets
+each command and removes the prior marker. It never runs a command, fetches
+a release, reads credentials or changes the filesystem. This plan cannot
+establish package availability or the safety of the launcher. The supervisor
+must verify the release, launcher, package sources and exported commands,
+check every precondition against a complete immutable tree and publish the
+whole transition atomically as symbolic links. Channels, renames and
+changes in the command set require separate handling.
+
+## Independently reviewed Copier snapshots
+
+The [pinned Copier manager](https://github.com/renovatebot/renovate/tree/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/manager/copier)
+uses one answers file to select the template and revision. Upstream can
+run Copier and collect additions, removals, renames and modifications.
+Renovo provides a [bounded verifier](../tests/copier.rs) for previously
+generated and independently reviewed outputs. It never invokes Copier,
+loads templates, evaluates YAML or supplies credentials.
+
+1. A trusted supervisor captures two complete file lists rooted at the
+   directory containing a single `.copier-answers[.label].yml` or `.yaml`.
+   Use repository-relative paths in strictly increasing byte order.
+2. Independently review both snapshots and the exact template source,
+   old tag and target tag. Compute `providers::copier::fingerprint` for
+   each reviewed list and keep these approvals separate from the generator.
+   SHA-256 covers a format identifier, the answers path and every file's
+   path, mode and content. Strings use 64-bit big-endian byte lengths and
+   modes use 32-bit big-endian Git values.
+3. Pass the actual inputs and trusted approval to `providers::copier::verify`.
+   Both digests must match. Only a forward stable SemVer tag change is
+   permitted in the answers file. The `v` prefix must stay consistent.
+   The exact GitHub HTTPS source, including an optional `git+` prefix,
+   and every other answer byte must stay unchanged.
+
+Each input is limited to 2,048 UTF-8 regular files with Git mode `100644`
+and 16 MiB total content. The answers file is limited to 64 KiB, with
+simple unquoted top-level fields. Nested YAML, links, executable files,
+conflict markers, reject files and ambiguous path sets are held. This
+checks supplied bytes only. The supervisor remains responsible for source
+authenticity, snapshot completeness, isolation of any generator, conflict
+review and atomic publication. No automatic lookup or edit route is added.

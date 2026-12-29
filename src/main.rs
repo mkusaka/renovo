@@ -167,6 +167,7 @@ fn run() -> Result<(), String> {
                     | "receipt"
                     | "verify-npm"
                     | "lifecycle"
+                    | "dashboard"
                     | "artifacts"
                     | "provider"
                     | "verify-cargo"
@@ -188,7 +189,7 @@ fn run() -> Result<(), String> {
             )
     ) {
         return Err(
-            "usage: renovo (plan | plan-public | extract | provider | artifacts | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | receipt | verify-npm | verify-cargo | verify-bundler | scm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | plan-public | extract | provider | artifacts | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | receipt | verify-npm | verify-cargo | verify-bundler | scm | dashboard | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-verified GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-homebrew GROUP BASE_SHA | branch-homebrew GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }
@@ -203,9 +204,29 @@ fn run() -> Result<(), String> {
     }
     match command {
         Some("provider") => {
-            return output(&renovo::protocol::handle(&renovo::protocol::Native, &data)?);
+            return renovo::protocol::respond(
+                &renovo::protocol::Native,
+                &data,
+                io::stdout().lock(),
+            )
+            .map_err(String::from);
         }
         Some("artifacts") => return output(&renovo::dispatch::artifacts(&data)?),
+        Some("dashboard") => {
+            use renovo::reconcile::{dashboard, lifecycle};
+            use sha2::{Digest, Sha256};
+            let report = lifecycle::evaluate(&data).map_err(|_| "invalid lifecycle state")?;
+            let Some(entries) = report.dashboard_update else {
+                return output(
+                    &serde_json::json!({"expected_base":report.expected_base,"proposal":null}),
+                );
+            };
+            let rendered = dashboard::render(&report.expected_base, &entries)
+                .map_err(|_| "invalid dashboard")?;
+            let digest = format!("{:x}", Sha256::digest(rendered.body().as_bytes()));
+            return output(&serde_json::json!({"expected_base":report.expected_base,
+                "proposal":{"body":rendered.body(),"sha256":digest}}));
+        }
         Some("lifecycle") => {
             return output(
                 &renovo::reconcile::lifecycle::evaluate(&data)

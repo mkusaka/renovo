@@ -4,24 +4,24 @@ The release decision is **no-go**. Each row records a delivered slice and remain
 
 | Phase | Present | Remaining release gate |
 |---|---|---|
-| P0 | Rust 2024, unsafe forbidden, locked dependencies, pinned CI | Audit, coverage, target matrix |
-| P1 | Pinned inventory, six SemVer and six Docker comparisons plus five grouping captures | Expand real reference corpus and baseline |
+| P0 | Rust 2024, unsafe forbidden, locked dependencies, pinned CI | Dependency review and sustained coverage thresholds |
+| P1 | Pinned inventory, six SemVer and six Docker comparisons plus eight grouping captures and byte comparisons | Expand real reference corpus and baseline |
 | P2 | Versioned provider messages, deterministic reports, bounded cancellation | Cross-version client matrix and crash recovery |
-| P3 | Scoped one-shot HTTPS metadata reads, normalized responses, loopback TLS test | Deployment of private Unix channels, worker egress policy and registry-specific auth flows |
+| P3 | One-shot Unix capabilities, HTTPS metadata proxy and child TLS cancellation tests | Deployment of private Unix channels, worker egress policy and registry-specific auth flows |
 | P4 | Partitioning, FIFO budget and rootless Podman CI probe and offline artifact bridge | Broader resolver matrix and production resource tests |
 | P5 | JSON5 subset, ordered rules, preset snapshots, regex and structural JSON managers and migration | Templates, JSONata and matching parity |
 | P6 | Static provider trait, bounded v1 Rust client and Unix process transport | External runtime adapters and version compatibility |
-| P7 | SemVer series, group selection, UTC cron and release age | General workspace resolution, branch identity, scheduling parity |
+| P7 | SemVer series, group selection, UTC cron and release age | General workspace resolution, scheduling parity |
 | P8 | Verified local branches including shared npm leaf updates, GitHub staging, read-only recovery and drafts | Artifact checks and conditional SCM writes |
 | P9 | [Native literal readers and editors](providers.md) | Broader native lock graphs and remaining priority managers |
-| P10 | 123 manager fixtures, 88 registry parsers and scoped SCM snapshots | Implement remaining providers and platforms |
-| P11 | Durable local dashboard approvals and read-only GitHub reconciliation | Live SCM enforcement and lifecycle parity |
+| P10 | 117 matching manager names plus seven specialized adapters, 88 registry parsers and scoped SCM snapshots | Broader real grammars, authentication, platform operations and behavioral parity |
+| P11 | Local dashboard approvals, scoped check observations and read-only GitHub reconciliation | Live SCM enforcement and lifecycle parity |
 | P12 | Upstream tree diff, normalized comparison and checked migration branches | Broader automated reference coverage and migration PRs |
 | P13 | Bounded libFuzzer campaign, properties and 23 detected scheduler and dispatch mutations | Longer sanitizer runs and broader mutation campaigns |
 | P14 | Bounded scheduler interleavings, cancellation tests and Kani checks for single and already-held permits | Unrestricted multi-permit proofs, bounded concurrency and runtime checks |
 | P15 | Repeatable offline workloads and configurable RSS and latency gates | Comparative performance and memory budgets |
 | P16 | Operator CLI, shadow comparison and local rollback rehearsal | Live recovery rehearsal, production shadow runs and operational evidence |
-| P17 | Linux preview matrix, lockfile SBOM and candidate attestation workflow | Verify signed artifacts, supported targets, promotion and release |
+| P17 | Linux preview matrix, lockfile SBOM and candidate attestation workflow | Verify real signed artifacts, promotion and release |
 
 ## Decisions and experiments
 
@@ -110,3 +110,15 @@ Later local probes compared eight grouping cases, with no differences or
 warnings. A pinned reference run matched all four npm and Cargo manifest
 changes byte for byte. The verified npm publication rehearsal also passed
 with the public archive and a disposable local repository.
+
+## Additional checks on the public repository
+
+The [concurrent worker probes](https://github.com/mkusaka/renovo/actions/runs/52501558468)
+passed with two distinct running container IDs, isolated directories and
+loopback-only interfaces. The corresponding [native builds](https://github.com/mkusaka/renovo/actions/runs/52501558530)
+passed on both architectures. The next local aggregate passed 304 tests
+with 11 environment-specific tests excluded. Both Cargo manifests matched
+all 14 external dependencies with no spurious updates from their lockfiles.
+The pinned range oracle matched four branches and ten proposed changes.
+The read-only sample covers Renovo itself. It does not measure a multi-tenant
+deployment or prove production behavior on private registries.

@@ -43,6 +43,7 @@ impl<'de> Deserialize<'de> for Age {
 pub(super) struct Clock {
     hour: u32,
     day: u32,
+    month_days: u32,
     month: u32,
     weekday: u32,
 }
@@ -64,7 +65,7 @@ impl Clock {
             year += 1;
         }
         let mut month = 1;
-        for span in [
+        let spans = [
             31,
             if leap(year) { 29 } else { 28 },
             31,
@@ -77,7 +78,8 @@ impl Clock {
             31,
             30,
             31,
-        ] {
+        ];
+        for span in spans {
             if remaining < span {
                 break;
             }
@@ -87,17 +89,33 @@ impl Clock {
         Self {
             hour: ((now / 3600) % 24) as u32,
             day: remaining + 1,
+            month_days: spans[month as usize - 1],
             month,
             weekday: ((days + 4) % 7) as u32,
         }
     }
 }
 
-fn field(text: &str, min: u32, max: u32) -> Option<u32> {
+const MONTHS: [&str; 12] = [
+    "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
+];
+const WEEKDAYS: [&str; 7] = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+
+fn number(text: &str, min: u32, names: &[&str]) -> Option<u32> {
+    if text.bytes().all(|b| b.is_ascii_digit()) {
+        return text.parse().ok();
+    }
+    names
+        .iter()
+        .position(|name| name.eq_ignore_ascii_case(text))
+        .map(|i| min + i as u32)
+}
+
+fn field(text: &str, min: u32, max: u32, names: &[&str]) -> Option<u32> {
     let mut bits = 0;
     for entry in text.split(',') {
         let (range, step) = if let Some((base, n)) = entry.split_once('/') {
-            let increment = n.parse::<u32>().ok()?;
+            let increment = number(n, 0, &[])?;
             if increment == 0 || increment > max + 1 || !(base == "*" || base.contains('-')) {
                 return None;
             }
@@ -108,9 +126,15 @@ fn field(text: &str, min: u32, max: u32) -> Option<u32> {
         let (first, last) = if range == "*" {
             (min, max)
         } else if let Some((start, end)) = range.split_once('-') {
-            (start.parse().ok()?, end.parse().ok()?)
+            let first = number(start, min, names)?;
+            let last = if max == 7 && first > 0 && end.eq_ignore_ascii_case("SUN") {
+                7
+            } else {
+                number(end, min, names)?
+            };
+            (first, last)
         } else {
-            let n = range.parse().ok()?;
+            let n = number(range, min, names)?;
             (n, n)
         };
         if first < min || last > max || first > last {
@@ -123,7 +147,15 @@ fn field(text: &str, min: u32, max: u32) -> Option<u32> {
     Some(bits)
 }
 
+#[derive(Clone, Copy)]
+enum Occurrence {
+    Any,
+    Nth(u32),
+    Last,
+}
+
 struct Window {
+    occurrence: Occurrence,
     hour: u32,
     day: u32,
     month: u32,
@@ -136,23 +168,46 @@ impl Window {
         let ["*", hour, day, month, weekday] = parts.as_slice() else {
             return None;
         };
-        let mut days = field(weekday, 0, 7)?;
+        let (weekday, occurrence) = if let Some((name, n)) = weekday.split_once('#') {
+            // Qualify a single weekday only. Lists have per-entry ordinals.
+            number(name, 0, &WEEKDAYS)?;
+            let ordinal = match n {
+                "L" => Occurrence::Last,
+                "1" | "2" | "3" | "4" | "5" => Occurrence::Nth(n.parse().ok()?),
+                _ => return None,
+            };
+            (name, ordinal)
+        } else {
+            (*weekday, Occurrence::Any)
+        };
+        let mut days = field(weekday, 0, 7, &WEEKDAYS)?;
         if days & (1 << 7) != 0 {
             days |= 1;
         }
         Some(Self {
-            hour: field(hour, 0, 23)?,
-            day: field(day, 1, 31)?,
-            month: field(month, 1, 12)?,
+            occurrence,
+            hour: field(hour, 0, 23, &[])?,
+            // Bit zero is unused by numeric days and denotes the final day.
+            day: if *day == "L" {
+                1
+            } else {
+                field(day, 1, 31, &[])?
+            },
+            month: field(month, 1, 12, &MONTHS)?,
             weekday: days,
         })
     }
 
     fn covers(&self, clock: Clock) -> bool {
         self.hour & (1 << clock.hour) != 0
-            && self.day & (1 << clock.day) != 0
+            && (self.day & (1 << clock.day) != 0 || self.day == 1 && clock.day == clock.month_days)
             && self.month & (1 << clock.month) != 0
             && self.weekday & (1 << clock.weekday) != 0
+            && match self.occurrence {
+                Occurrence::Any => true,
+                Occurrence::Nth(n) => clock.day.div_ceil(7) == n,
+                Occurrence::Last => clock.day + 7 > clock.month_days,
+            }
     }
 }
 
@@ -179,6 +234,9 @@ impl<'de> Deserialize<'de> for Schedule {
             Input::Single(s) => vec![s],
             Input::List(items) => items,
         };
+        if matches!(windows.as_slice(), [only] if only == "at any time") {
+            return Ok(Self(Vec::new()));
+        }
         let mut compiled = Vec::new();
         for text in windows {
             compiled.push(
@@ -187,5 +245,83 @@ impl<'de> Deserialize<'de> for Schedule {
             );
         }
         Ok(Self(compiled))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Clock, Schedule, Window};
+
+    #[test]
+    fn pinned_cron_matches_february_2024() {
+        // Renovate cronMatches at 01:59:59 UTC on each date of leap February.
+        let start = 1_706_745_600 + 7199;
+        for (expr, expected) in [
+            ("* 1 1-7 FEB MON", vec![5]),
+            ("* 1 1-7 feb mon", vec![5]),
+            (
+                "* 1 * JAN-MAR MON-FRI",
+                vec![
+                    1, 2, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 26, 27, 28, 29,
+                ],
+            ),
+            ("* 1 * JAN,MAR MON,WED", vec![]),
+            ("* 1 L * *", vec![29]),
+            ("* 1 * * MON#1", vec![5]),
+            ("* 1 * * 1#5", vec![]),
+            ("* 1 * * FRI#L", vec![23]),
+            ("* 1 * * SUN", vec![4, 11, 18, 25]),
+            ("* 1 * * MON-SUN", (1..=29).collect()),
+            (
+                "* 1 * * SUN-SAT/2",
+                vec![
+                    1, 3, 4, 6, 8, 10, 11, 13, 15, 17, 18, 20, 22, 24, 25, 27, 29,
+                ],
+            ),
+            ("* 1 L JAN-FEB MON-FRI", vec![29]),
+        ] {
+            let window = Window::compile(expr).expect("valid captured cron");
+            let actual: Vec<_> = (1..=29)
+                .filter(|day| window.covers(Clock::utc(start + (day - 1) * 86400)))
+                .collect();
+            assert_eq!(actual, expected, "{expr}");
+            assert!(!window.covers(Clock::utc(start + 1)));
+        }
+    }
+
+    #[test]
+    fn final_day_and_weekday_use_calendar_month_length() {
+        let last = Window::compile("* * L * *").expect("last day");
+        for midnight in [
+            1_677_628_800, // March 2023
+            1_709_251_200, // March 2024
+            1_714_521_600, // May 2024
+            1_735_689_600, // January 2025
+        ] {
+            assert!(last.covers(Clock::utc(midnight - 1)));
+            assert!(!last.covers(Clock::utc(midnight)));
+            assert!(!last.covers(Clock::utc(midnight - 86401)));
+        }
+    }
+
+    #[test]
+    fn invalid_ordinals_and_unknown_aliases_fail_closed() {
+        for expr in [
+            "* 1 * * MON#0",
+            "* 1 * * THU#6",
+            "* 1 * * SUN,TUE#1",
+            "* 1 * * *#L",
+            "* 1 * 13 MON",
+            "* 1 * XXX MON",
+            "* 1 * FEB BAD",
+            "* 1 L,2 * *",
+            "* 1 * * 8#L",
+        ] {
+            assert!(Window::compile(expr).is_none(), "{expr}");
+        }
+        let unrestricted: Schedule =
+            serde_json::from_str(r#""at any time""#).expect("unrestricted");
+        assert!(unrestricted.permits(None).expect("no time needed"));
+        assert!(serde_json::from_str::<Schedule>(r#"["at any time","bad"]"#).is_err());
     }
 }

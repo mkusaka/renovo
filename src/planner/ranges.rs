@@ -1,0 +1,157 @@
+//! Manifest requirements are distinct from the release selected by policy.
+use super::{Dependency, Versioning, numeric_pin};
+use semver::Version;
+use serde::Deserialize;
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum RangeStrategy {
+    Replace,
+    Bump,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Projection {
+    Exact,
+    Tilde,
+    Caret,
+}
+
+impl Projection {
+    pub(super) fn resolve(
+        strategy: RangeStrategy,
+        dep: &Dependency,
+        mode: Versioning,
+        prefix: &str,
+        raw: &str,
+    ) -> Result<Self, String> {
+        let cargo = match (dep.manager.as_str(), dep.datasource.as_str()) {
+            ("cargo", "crate") => true,
+            ("npm" | "bun", "npm") => false,
+            _ => return Err("rangeStrategy requires npm, Bun or Cargo requirements".into()),
+        };
+        let short = cargo && prefix.is_empty() && matches!(strategy, RangeStrategy::Replace);
+        if !matches!(mode, Versioning::Semver)
+            || !matches!(prefix, "" | "=" | "~" | "^")
+            || numeric_pin(raw).is_none_or(|(_, n)| n != 3 && !short)
+        {
+            return Err("unsupported requirement for rangeStrategy".into());
+        }
+        Ok(match (strategy, prefix) {
+            (RangeStrategy::Replace, "~") => Self::Tilde,
+            (RangeStrategy::Replace, "^") => Self::Caret,
+            (RangeStrategy::Replace, "") if cargo => Self::Caret,
+            _ => Self::Exact,
+        })
+    }
+
+    pub(super) fn changes(self, raw: &str, current: &Version, next: &Version) -> bool {
+        // Compatible releases do not warrant lowering an existing range.
+        !raw.starts_with('v')
+            && next.pre.is_empty()
+            && next.build.is_empty()
+            && self.lower_bound(next) > *current
+    }
+
+    pub(super) fn lower_bound(self, next: &Version) -> Version {
+        match self {
+            Self::Caret if next.major > 0 => Version::new(next.major, 0, 0),
+            Self::Caret if next.minor > 0 => Version::new(0, next.minor, 0),
+            Self::Tilde => Version::new(next.major, next.minor, 0),
+            _ => Version::new(next.major, next.minor, next.patch),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{planner::plan, providers};
+    use std::collections::BTreeMap;
+
+    // Stable manifest examples from the pinned npm and Cargo getNewValue
+    // APIs. A compatible range is represented by no manifest edit.
+    #[test]
+    fn captured_requirements_round_trip_through_the_editor() -> Result<(), String> {
+        for (cargo, current, release, replace, bump) in [
+            (false, "1.2.3", "2.3.7", "2.3.7", "2.3.7"),
+            (false, "^1.2.3", "1.3.5", "^1.2.3", "^1.3.5"),
+            (false, "^1.2.3", "2.3.7", "^2.0.0", "^2.3.7"),
+            (false, "~1.2.3", "1.3.5", "~1.3.0", "~1.3.5"),
+            (false, "^0.4.1", "0.5.5", "^0.5.0", "^0.5.5"),
+            (false, "^0.0.0", "0.0.1", "^0.0.1", "^0.0.1"),
+            (true, "1.2.3", "1.3.5", "1.2.3", "1.3.5"),
+            (true, "1.2.3", "2.3.7", "2.0.0", "2.3.7"),
+            (true, "=1.2.3", "2.3.7", "=2.3.7", "=2.3.7"),
+            (true, "~1.2.3", "2.3.7", "~2.3.0", "~2.3.7"),
+            (true, "0.0.1", "0.1.5", "0.1.0", "0.1.5"),
+            (true, "0.4.1", "0.5.5", "0.5.0", "0.5.5"),
+        ] {
+            let (file, key, source) = if cargo {
+                (
+                    "Cargo.toml",
+                    "crate:a",
+                    format!("[dependencies]\na = '{current}'\n"),
+                )
+            } else {
+                (
+                    "package.json",
+                    "npm:a",
+                    format!(r#"{{"dependencies":{{"a":"{current}"}}}}"#),
+                )
+            };
+            let deps = providers::extract(file, &source)?;
+            assert_eq!(deps.len(), 1);
+            let catalog = BTreeMap::from([(key.to_owned(), vec![release.to_owned()])]);
+            for (config, expected) in [
+                ("{extends:[':preserveSemverRanges']}", replace),
+                ("{rangeStrategy:'replace'}", replace),
+                (
+                    "{rangeStrategy:'replace',packageRules:[{matchPackageNames:['a'],rangeStrategy:'bump'}]}",
+                    bump,
+                ),
+            ] {
+                let groups = plan(config, &deps, &catalog)?;
+                if expected == current {
+                    assert!(groups.is_empty());
+                    continue;
+                }
+                assert_eq!(groups.len(), 1);
+                let edited = providers::edit(&source, &groups[0].updates[0])?;
+                assert_eq!(edited, source.replace(current, expected));
+                assert!(plan(config, &providers::extract(file, &edited)?, &catalog)?.is_empty());
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn reject_ambiguous_scopes_and_unsupported_strategies() -> Result<(), String> {
+        let deps = providers::extract("Cargo.toml", "[dependencies]\na = '0.4'\n")?;
+        let catalog = BTreeMap::from([("crate:a".to_owned(), vec!["1.3.7".to_owned()])]);
+        for config in [
+            "{rangeStrategy:'bump'}",
+            "{rangeStrategy:'pin'}",
+            "{packageRules:[{matchUpdateTypes:['major'],rangeStrategy:'replace'}]}",
+            "{rangeStrategy:'replace',versioning:'loose'}",
+        ] {
+            assert!(plan(config, &deps, &catalog).is_err());
+        }
+        assert_eq!(
+            plan("{rangeStrategy:'replace'}", &deps, &catalog)?[0].updates[0].next,
+            "1.0"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn compatible_targets_and_noncanonical_tags_do_not_shadow_eligible_lines() -> Result<(), String>
+    {
+        let deps = providers::extract("package.json", r#"{"dependencies":{"a":"~1.2.3"}}"#)?;
+        let mut releases = vec!["1.2.4".to_owned(); 40];
+        releases.extend(["1.3.5", "1.4.7+build", "v1.5.0", "1.6.0-beta"].map(String::from));
+        let catalog = BTreeMap::from([("npm:a".to_owned(), releases)]);
+        let groups = plan("{rangeStrategy:'replace'}", &deps, &catalog)?;
+        assert_eq!(groups[0].updates[0].next, "~1.3.0");
+        Ok(())
+    }
+}

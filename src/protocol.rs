@@ -120,6 +120,31 @@ fn serve(provider: &impl Provider, envelope: Envelope) -> Result<Reply, Failure>
     }
 }
 
+/// Encode the complete reply before writing anything to a transport.
+/// An extraction can expand a small file into many repeated file paths.
+pub fn respond(
+    provider: &impl Provider,
+    bytes: &[u8],
+    mut out: impl std::io::Write,
+) -> Result<(), &'static str> {
+    let response = handle(provider, bytes)?;
+    let mut frame = client::Frame::default();
+    if serde_json::to_writer(&mut frame, &response).is_err() {
+        let rejected = Response {
+            schema: response.schema,
+            id: response.id,
+            result: Err(Failure::Rejected),
+        };
+        drop(response);
+        drop(frame);
+        serde_json::to_writer(&mut out, &rejected).map_err(|_| "provider output failed")?;
+    } else {
+        out.write_all(frame.bytes())
+            .map_err(|_| "provider output failed")?;
+    }
+    out.flush().map_err(|_| "provider output failed")
+}
+
 /// Decode once. Domain errors retain the correlation ID and omit provider diagnostics.
 pub fn handle(provider: &impl Provider, bytes: &[u8]) -> Result<Response, &'static str> {
     if bytes.len() > MAX {

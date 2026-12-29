@@ -66,7 +66,7 @@ fn dynamic_ambiguous_and_non_runner_literals_cannot_be_rewritten() -> Result<(),
         "ubuntu-latest",
         "ubuntu-22.4",
         "ubuntu-22.05",
-        "macos-15-intel",
+        "macos-15-arm",
         "windows-2022-large",
         "self-hosted-2022",
         "macos-04",
@@ -155,6 +155,70 @@ fn one_update_covers_all_identical_job_pins_and_no_shell_text() -> Result<(), St
     ] {
         assert!(providers::extract(FILE, &bad).is_err());
         assert!(providers::edit(&bad, update).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn runner_variants_are_distinct_catalog_identities() -> Result<(), String> {
+    for (label, name, next, after) in [
+        (
+            "ubuntu-22.04-arm",
+            "ubuntu-arm",
+            "24.04",
+            "ubuntu-24.04-arm",
+        ),
+        ("windows-11-arm", "windows-arm", "12", "windows-12-arm"),
+        ("macos-14-large", "macos-large", "15", "macos-15-large"),
+        ("macos-14-xlarge", "macos-xlarge", "15", "macos-15-xlarge"),
+        ("macos-15-intel", "macos-intel", "26", "macos-26-intel"),
+    ] {
+        let body = format!("jobs:\n  test:\n    runs-on: '{label}' # keep\n");
+        let deps = providers::extract(FILE, &body)?;
+        assert_eq!(deps.len(), 1);
+        assert_eq!(deps[0].name, name);
+        let os = name.split_once('-').unwrap().0;
+        let page = json!({"name":name,"releases":[{"version":next}]}).to_string();
+        assert!(registry::releases_for("github-runners", os, page.as_bytes()).is_err());
+        let candidates = registry::releases_for("github-runners", name, page.as_bytes())?;
+        let mut releases = BTreeMap::from([(format!("github-runners:{os}"), candidates.clone())]);
+        assert!(planner::plan("{}", &deps, &releases)?.is_empty());
+        releases.insert(format!("github-runners:{name}"), candidates);
+        let groups = planner::plan("{}", &deps, &releases)?;
+        let mut update = groups[0].updates[0].clone();
+        assert_eq!(providers::edit(&body, &update)?, body.replace(label, after));
+        update.next = after.into();
+        assert!(providers::edit(&body, &update).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn project_candidate_matrix_edits_only_reviewed_architecture() -> Result<(), String> {
+    let file = ".github/workflows/candidate.yml";
+    let body = include_str!("../.github/workflows/candidate.yml");
+    let deps = providers::extract(file, body)?;
+    let arm = deps
+        .iter()
+        .find(|d| d.name == "ubuntu-arm")
+        .ok_or("missing ARM entry")?;
+    assert!(deps.iter().any(|d| d.name == "ubuntu"));
+    let update = Update {
+        dep: arm.clone(),
+        next: "98.04".into(),
+    };
+    let changed = providers::edit(body, &update)?;
+    assert_eq!(
+        changed,
+        body.replace(&format!("ubuntu-{}-arm", arm.current), "ubuntu-98.04-arm")
+    );
+    assert!(providers::edit(&changed, &update).is_err());
+    for held in [
+        body.replace("matrix.runner", "matrix.other"),
+        body.replace("arch: aarch64", "arch: x86_64"),
+        body.replace("ubuntu-24.04-arm", "ubuntu-24.04-arm64"),
+    ] {
+        assert!(providers::edit(&held, &update).is_err());
     }
     Ok(())
 }

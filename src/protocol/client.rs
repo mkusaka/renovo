@@ -17,6 +17,12 @@ pub struct Frame {
     rejected: bool,
 }
 
+impl Frame {
+    pub(super) fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+}
+
 impl Write for Frame {
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {
         if self.rejected || data.len() > MAX - self.bytes.len() {

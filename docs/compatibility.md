@@ -14,6 +14,29 @@ A successful parse does not establish safe publication.
 | Lookup and execution | [149 approved manager and datasource pairs](../tests/lookup_matrix.rs) bind reads to repository, workspace, manager, datasource and package. | Automatic public planning permits only reviewed npm, Cargo and Bundler inputs. The supervisor must control credentials, destinations, pagination, worker isolation and egress. |
 | Artifacts | [Lock checks](lockfile.md) validate narrow npm, Cargo and Bundler leaf upgrades. [Job tests](../tests/provider_boundaries.rs) separate Bun and npm changes within one group. | Graph changes need independent verification. Bun catalog edits do not regenerate Bun locks. No general shared-lock resolver. |
 
+## Separately scoped adapters
+
+Seven upstream names are absent from the literal manifest matrix. Each
+has a separate contract. The [boundary tests](../tests/provider_boundaries.rs)
+keep these paths outside the automatic lookup policy. The 117 overlapping
+fixture names plus these seven account for the 124 pinned identifiers.
+That count measures names only. It says nothing about release readiness
+or equivalence to the full upstream implementation.
+
+| Upstream name | Entry point and evidence | Constraints |
+| --- | --- | --- |
+| `custom.regex` | [Configured captures](../tests/custom_manager.rs) | Supported expressions and supplied releases only. |
+| `custom.jsonata` | [JSON projection](../tests/custom_json.rs) | Static projection and exact source spans. No general JSONata evaluation. |
+| `git-submodules` | [`branch-gitlink`](../tests/git.rs) | One existing Gitlink at an approved base, path and object ID. No submodule fetch or checkout. |
+| `homebrew` | [`verify-homebrew` and `branch-homebrew`](../tests/homebrew_archive.rs) | Restricted [Formula grammar](lockfile.md#paired-homebrew-formula-updates) and separately approved archive digest. No Ruby execution. |
+| `batect-wrapper` | [`providers::batect::apply`](providers.md#reviewed-batect-wrapper-pair) | Both reconstructed wrappers must match reviewed release digests. No script invocation. |
+| `hermit` | [`providers::hermit::inventory` and `plan`](providers.md#hermit-link-inventory-and-approved-transitions) | Proposed symlink changes for an unchanged command set. No binary installation. |
+| `copier` | [`providers::copier::verify`](providers.md#independently-reviewed-copier-snapshots) | Two independently approved text snapshots with one changed revision. No generator invocation. |
+
+Artifact approvals belong to a trusted supervisor. A repository cannot
+authorize its own release, checksum, generated files or path changes.
+Library-only verification does not publish changes.
+
 ## SCM input contracts
 
 The [offline reader](lifecycle.md#joining-an-scm-response-to-publisher-state)
@@ -33,9 +56,6 @@ plans and conflicting ownership cannot authorize cleanup or mutation.
 
 ## Remaining P10 work
 
-Keep [custom managers and artifact-sensitive inputs](../tests/provider_boundaries.rs)
-separate. Custom projections operate on supplied releases. Git submodules,
-Hermit, Homebrew, Copier and Batect wrappers need dedicated artifact handling.
 Expand real-world grammar and versioning comparisons, validate pagination and
 authentication against deployed services, and rehearse recovery before
 enabling any unattended publication. See [release gates](progress.md).

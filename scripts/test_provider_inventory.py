@@ -18,6 +18,14 @@ class InventoryTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             inventory.unique_object([("npm", 1), ("npm", 2)])
 
+    def test_separate_adapters_cover_the_delta_without_double_counting(self):
+        upstream = (inventory.ROOT / "docs" / "upstream.md").read_text(encoding="utf-8")
+        names = inventory.upstream_ids(upstream, "Manager")
+        fixtures = inventory.fixture_ids(inventory.ROOT)["Manager"]
+        self.assertEqual(names - fixtures, set(inventory.SEPARATE))
+        for test, _ in inventory.SEPARATE.values():
+            self.assertTrue((inventory.ROOT / "tests" / test).is_file(), test)
+
     def test_provider_table_documents_each_manager(self):
         path = inventory.ROOT / "docs" / "providers.md"
         documented = set()

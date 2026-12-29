@@ -74,6 +74,9 @@ fn preset(name: &str) -> Option<Value> {
             "matchPackageNames":["actions/download-artifact","actions/upload-artifact"],
             "matchUpdateTypes":["major"],"groupName":"GitHub Artifact Actions"
         }]}),
+        ":preserveSemverRanges" => {
+            json!({"packageRules":[{"matchPackageNames":["*"],"rangeStrategy":"replace"}]})
+        }
         ":disableRenovate" => json!({"enabled":false}),
         ":enableRenovate" => json!({"enabled":true}),
         ":disableMajorUpdates" => json!({"major":{"enabled":false}}),
@@ -133,6 +136,7 @@ fn validate_replacement(key: &str, value: &Value) -> Result<(), String> {
                     .as_array()
                     .is_some_and(|v| v.iter().all(Value::is_string))
         }
+        "rangeStrategy" => matches!(value.as_str(), Some("replace" | "bump")),
         "matchCurrentVersion" | "matchCurrentValue" | "versioning" | "groupSlug" => {
             value.is_string()
         }
@@ -289,6 +293,13 @@ pub(super) fn read(layers: &[&str], catalog: &BTreeMap<String, String>) -> Resul
             && (rule.match_current_version.is_some() || rule.match_update_types.is_some())
     }) {
         return Err("versioning must be selected before classifying versions".into());
+    }
+    if config
+        .package_rules
+        .iter()
+        .any(|rule| rule.range_strategy.is_some() && rule.match_update_types.is_some())
+    {
+        return Err("rangeStrategy cannot be combined with matchUpdateTypes".into());
     }
     Ok(config)
 }
