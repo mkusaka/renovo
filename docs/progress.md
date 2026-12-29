@@ -96,3 +96,17 @@ The next local snapshot passed 275 default tests including archive SRI
 checks. Isolated channel tests subsequently verified child delivery and
 pre-admission cancellation against a local TLS endpoint. These tests use
 synthetic credentials and do not provision a production worker network.
+
+## Native builds and self-hosting
+
+The [read-only candidate jobs](https://github.com/mkusaka/renovo/actions/runs/52500775870)
+passed on native Linux x86-64 and AArch64. Neither job signed nor uploaded
+a candidate. [The regular pipeline](https://github.com/mkusaka/renovo/actions/runs/52500775877)
+also passed. The [expanded checks](https://github.com/mkusaka/renovo/actions/runs/52498263528)
+completed both sanitizer targets, both bounded proof harnesses, coverage
+and the live reference comparison. The scheduled drift job was skipped on push.
+
+Later local probes compared eight grouping cases, with no differences or
+warnings. A pinned reference run matched all four npm and Cargo manifest
+changes byte for byte. The verified npm publication rehearsal also passed
+with the public archive and a disposable local repository.

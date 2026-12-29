@@ -215,3 +215,59 @@ fn concurrent_snapshots_keep_independent_sources_versions_and_group_membership()
         }
     });
 }
+
+#[test]
+fn cargo_short_requirements_match_pinned_auto_range_strategy() -> Result<(), String> {
+    // Synthetic stable release labels supplied to the pinned Cargo manager
+    // and versioning provider after extracting the two project manifests.
+    for (current, release, expected) in [
+        ("0", "0.1.4", None),
+        ("0", "1.3.7", Some("1")),
+        ("0.0", "0.0.8", None),
+        ("0.0", "0.1.4", Some("0.1")),
+        ("0.4", "0.4.8", None),
+        ("0.4", "0.5.4", Some("0.5")),
+        ("0.4", "1.3.7", Some("1.0")),
+        ("0.22", "0.23.4", Some("0.23")),
+        ("0.10", "0.11.4", Some("0.11")),
+        ("0.21", "0.22.4", Some("0.22")),
+        ("1", "1.1.4", None),
+        ("1", "2.3.7", Some("2")),
+        ("1.2", "1.3.4", None),
+        ("1.2", "2.3.7", Some("2.0")),
+        ("2", "3.3.7", Some("3")),
+        ("3", "4.3.7", Some("4")),
+    ] {
+        let mut dependency = dep(current, "Cargo.toml");
+        dependency.manager = "cargo".into();
+        dependency.datasource = "crate".into();
+        let releases = BTreeMap::from([("crate:widget".into(), vec![release.to_owned(); 40])]);
+        let run = |d: &Dependency| plan_with_diagnostics("{}", std::slice::from_ref(d), &releases);
+        let (groups, warnings) = run(&dependency)?;
+        assert!(warnings.is_empty());
+        assert_eq!(groups.len(), usize::from(expected.is_some()));
+        if let Some(next) = expected {
+            assert_eq!(groups[0].updates[0].next, next, "{current} -> {release}");
+            dependency.current = next.into();
+            assert!(run(&dependency)?.0.is_empty());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn cargo_short_range_ignores_partial_or_unstable_catalog_entries() -> Result<(), String> {
+    let mut dependency = dep("0.4", "Cargo.toml");
+    dependency.manager = "cargo".into();
+    dependency.datasource = "crate".into();
+    let releases = BTreeMap::from([(
+        "crate:widget".into(),
+        ["0.5", "1", "v1.2.3", "1.2.3-beta.1", "0.4.9"]
+            .map(String::from)
+            .to_vec(),
+    )]);
+    let (groups, warnings) =
+        plan_with_diagnostics("{ignoreUnstable:false}", &[dependency], &releases)?;
+    assert!(groups.is_empty() && warnings.is_empty());
+    Ok(())
+}

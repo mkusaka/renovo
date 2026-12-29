@@ -218,7 +218,9 @@ fn cargo(file: &str, content: &str) -> Result<Vec<Hit>, String> {
                 let Some(value) = version.as_str() else {
                     continue;
                 };
-                if Version::parse(strip_prefix(value)).is_err() {
+                // Bare Cargo requirements like "1" or "0.4" describe a
+                // release line. Keep the component count in the source.
+                if Version::parse(strip_prefix(value)).is_err() && numeric_pin(value).is_none() {
                     continue;
                 }
                 let raw = version.span().ok_or("missing version span")?;

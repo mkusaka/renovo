@@ -113,3 +113,18 @@ reduces repeated sorting within one plan. Dropping unused PR text during
 deserialization reduced measured peak memory on synthetic long-body pages.
 See [paired measurements](benchmark.md) for workload sizes and timing
 tradeoffs. Neither result establishes a production memory budget.
+
+## Testing the packaged binary on its own project
+
+A read-only check on Renovo's manifests found zero Cargo dependencies
+because the parser only accepted three-component versions. The pinned
+upstream extractor found thirteen registry requirements in the workspace
+root and one in the fuzz project. The local path dependency is intentionally
+excluded. This escaped the synthetic corpus because the earlier Cargo
+fixtures used full versions. Keep both forms under test.
+
+Run `python3 -B scripts/self_host.py --binary target/release/renovo` from
+the checkout. The script independently joins both manifests to direct
+Cargo.lock entries. It requires exact extraction, matching scope and
+an empty update plan when presented with only the locked versions.
+This offline check cannot establish whether newer releases exist.

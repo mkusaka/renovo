@@ -38,6 +38,7 @@ jobs:
           cmp original.json packaged.json
           cd ../..
           python3 -B scripts/rehearse.py --binary target/dist/renovo
+          python3 -B scripts/self_host.py --binary target/dist/renovo
       - run: python3 -B -m unittest discover -s scripts
       - run: python3 -B scripts/mutate_budget.py
       - run: python3 -B scripts/mutate_dispatch.py

@@ -60,23 +60,64 @@ pub fn artifacts(input: &[u8]) -> Result<Files, &'static str> {
     generate(&runtime, &request.group, &request.files)
 }
 
-pub fn generate(runtime: &Runtime, group: &Group, files: &Files) -> Result<Files, &'static str> {
+/// Aggregate measurements for one dispatch. Reservation weights are the
+/// configured worker limits, not measured resident memory. No job identifiers,
+/// file contents, image names or environment values are collected.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct DispatchStats {
+    /// The full queue is admitted before any workers start.
+    pub queued_jobs: usize,
+    pub queued_mib: u64,
+    /// Work left in the FIFO when the supervisor stopped dispatching.
+    pub pending_jobs: usize,
+    pub pending_mib: u64,
+    pub peak_reserved_mib: u64,
+    pub peak_outstanding_jobs: usize,
+    /// Times the FIFO head did not fit while a worker slot was free.
+    pub budget_stalls: usize,
+    /// Number of validated outputs before completion or batch failure.
+    pub accepted_jobs: usize,
+    /// All permits must be returned after the scoped workers join.
+    pub reserved_at_exit_mib: u64,
+}
+
+fn ensure_independent(group: &Group, files: &Files) -> Result<(), &'static str> {
     crate::workspace::ensure_independent(files, group.updates.iter().map(|u| u.dep.file.as_str()))
-        .map_err(|_| INVALID)?;
-    run(runtime, group, files, |w, signal| {
-        generate_artifact_cancellable(
-            &w.policy.image,
-            &w.job,
-            w.manifest,
-            w.previous,
-            Limits {
-                memory_mib: w.policy.memory_mib,
-                timeout_secs: w.policy.timeout_secs,
-            },
-            signal,
-        )
-        .map_err(|_| FAILED)
-    })
+        .map_err(|_| INVALID)
+}
+
+fn execute(w: &Work<'_>, signal: &Cancellation) -> Result<Artifact, &'static str> {
+    generate_artifact_cancellable(
+        &w.policy.image,
+        &w.job,
+        w.manifest,
+        w.previous,
+        Limits {
+            memory_mib: w.policy.memory_mib,
+            timeout_secs: w.policy.timeout_secs,
+        },
+        signal,
+    )
+    .map_err(|_| FAILED)
+}
+
+pub fn generate(runtime: &Runtime, group: &Group, files: &Files) -> Result<Files, &'static str> {
+    ensure_independent(group, files)?;
+    run(runtime, group, files, execute)
+}
+
+/// Reset the counters, execute the same checks as [generate], then retain
+/// aggregate measurements even if an admitted batch fails. Invalid preflight
+/// leaves all counters at zero.
+pub fn generate_with_stats(
+    runtime: &Runtime,
+    group: &Group,
+    files: &Files,
+    stats: &mut DispatchStats,
+) -> Result<Files, &'static str> {
+    *stats = DispatchStats::default();
+    ensure_independent(group, files)?;
+    run_measured(runtime, group, files, stats, execute)
 }
 
 fn run(
@@ -85,10 +126,27 @@ fn run(
     originals: &Files,
     execute: impl Fn(&Work<'_>, &Cancellation) -> Result<Artifact, &'static str> + Sync,
 ) -> Result<Files, &'static str> {
+    run_measured(
+        req,
+        group,
+        originals,
+        &mut DispatchStats::default(),
+        execute,
+    )
+}
+
+fn run_measured(
+    req: &Runtime,
+    group: &Group,
+    originals: &Files,
+    stats: &mut DispatchStats,
+    execute: impl Fn(&Work<'_>, &Cancellation) -> Result<Artifact, &'static str> + Sync,
+) -> Result<Files, &'static str> {
     if req.schema != 1 || !(1..=16).contains(&req.workers) || group.updates.is_empty() {
         return Err(INVALID);
     }
     let mut queue = Scheduler::new(req.capacity_mib);
+    let mut queued_mib = 0;
     for job in jobs(group).map_err(|_| INVALID)? {
         let policy = req.managers.get(&job.manager).ok_or(INVALID)?;
         let memory = NonZeroU64::new(policy.memory_mib.into()).ok_or(INVALID)?;
@@ -124,45 +182,68 @@ fn run(
                 memory,
             )
             .map_err(|_| INVALID)?;
+        queued_mib += memory.get();
         if queue.pending() > 128 {
             return Err(INVALID);
         }
     }
+    *stats = DispatchStats {
+        queued_jobs: queue.pending(),
+        pending_jobs: queue.pending(),
+        queued_mib,
+        pending_mib: queued_mib,
+        ..DispatchStats::default()
+    };
     let signal = Cancellation::default();
     let mut files = Files::new();
     let mut remaining = 32 * 1024 * 1024;
-    std::thread::scope(|scope| {
+    let outcome = std::thread::scope(|scope| {
         let (tx, rx) = mpsc::channel();
         let mut active = 0;
         while active > 0 || queue.pending() > 0 {
             while active < req.workers && !signal.is_cancelled() {
                 let Some((work, permit)) = queue.dispatch() else {
+                    if queue.pending() > 0 {
+                        stats.budget_stalls += 1;
+                    }
                     break;
                 };
+                // Only this supervisor releases completed permits. Sampling
+                // after dispatch therefore sees the exact charged weight.
+                stats.peak_reserved_mib = stats
+                    .peak_reserved_mib
+                    .max(req.capacity_mib.get() - queue.available());
+                let weight = u64::from(work.policy.memory_mib);
                 let sender = tx.clone();
                 let call = &execute;
                 let stop = &signal;
                 let result = std::thread::Builder::new().spawn_scoped(scope, move || {
                     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        if stop.is_cancelled() {
+                            return Err(FAILED);
+                        }
                         call(&work, stop)
                     }))
                     .unwrap_or(Err(FAILED));
                     if result.is_err() {
                         stop.cancel();
                     }
-                    drop(permit);
-                    let _ = sender.send((work.lock, result));
+                    let _ = sender.send((work.lock, result, permit));
                 });
                 if result.is_err() {
                     signal.cancel();
                     return Err(FAILED);
                 }
                 active += 1;
+                stats.pending_jobs -= 1;
+                stats.pending_mib -= weight;
+                stats.peak_outstanding_jobs = stats.peak_outstanding_jobs.max(active);
             }
             if active == 0 {
                 return Err(FAILED);
             }
-            let (lock, result) = rx.recv().map_err(|_| FAILED)?;
+            let (lock, result, permit) = rx.recv().map_err(|_| FAILED)?;
+            drop(permit);
             active -= 1;
             let Ok(artifact) = result else {
                 signal.cancel();
@@ -177,9 +258,12 @@ fn run(
             }
             remaining -= artifact.content.len();
             files.insert(lock, artifact.content);
+            stats.accepted_jobs += 1;
         }
         Ok(files)
-    })
+    });
+    stats.reserved_at_exit_mib = req.capacity_mib.get() - queue.available();
+    outcome
 }
 
 #[cfg(test)]
@@ -245,31 +329,149 @@ mod tests {
         );
     }
 
+    fn weighted() -> (Runtime, Group, Files) {
+        // Sorted partitions are Bundler (128), Cargo (192), npm (64).
+        let mut request = batch();
+        let mut cargo = request.group.updates[0].clone();
+        cargo.dep.file = "tool/Cargo.toml".to_owned();
+        cargo.dep.manager = "cargo".to_owned();
+        cargo.dep.datasource = "crate".to_owned();
+        request.group.updates.push(cargo);
+        request
+            .files
+            .insert("tool/Cargo.toml".to_owned(), "tool".to_owned());
+        request.managers.insert(
+            "cargo".into(),
+            Policy {
+                memory_mib: 192,
+                timeout_secs: 5,
+                image: "rust".into(),
+            },
+        );
+        request.managers.get_mut("npm").unwrap().memory_mib = 64;
+        (
+            Runtime {
+                schema: 1,
+                capacity_mib: NonZeroU64::new(192).unwrap(),
+                workers: 3,
+                managers: request.managers,
+            },
+            request.group,
+            request.files,
+        )
+    }
+
+    #[test]
+    fn heavier_fifo_head_is_not_bypassed_by_a_smaller_job() {
+        use std::sync::Mutex;
+        let (runtime, group, files) = weighted();
+        let order = Mutex::new(Vec::new());
+        let mut stats = DispatchStats::default();
+        let output = run_measured(&runtime, &group, &files, &mut stats, |work, _| {
+            order.lock().unwrap().push(work.job.manager.clone());
+            Ok(Artifact {
+                path: work.lock.clone(),
+                content: "proposal".into(),
+            })
+        })
+        .unwrap();
+        assert_eq!(output.len(), 3);
+        assert_eq!(*order.lock().unwrap(), ["bundler", "cargo", "npm"]);
+        assert_eq!(
+            stats,
+            DispatchStats {
+                queued_jobs: 3,
+                queued_mib: 384,
+                peak_reserved_mib: 192,
+                peak_outstanding_jobs: 1,
+                budget_stalls: 2,
+                accepted_jobs: 3,
+                ..DispatchStats::default()
+            }
+        );
+    }
+
+    #[test]
+    fn full_parallel_weight_is_reserved_even_for_immediate_results() {
+        let (mut runtime, group, files) = weighted();
+        runtime.capacity_mib = NonZeroU64::new(384).unwrap();
+        let mut stats = DispatchStats::default();
+        run_measured(&runtime, &group, &files, &mut stats, |work, _| {
+            Ok(Artifact {
+                path: work.lock.clone(),
+                content: String::new(),
+            })
+        })
+        .unwrap();
+        assert_eq!(stats.peak_reserved_mib, 384);
+        assert_eq!(stats.peak_outstanding_jobs, 3);
+        assert_eq!(stats.budget_stalls, 0);
+        assert_eq!(stats.reserved_at_exit_mib, 0);
+        runtime.schema = 0;
+        assert_eq!(
+            generate_with_stats(&runtime, &group, &files, &mut stats),
+            Err(INVALID)
+        );
+        assert_eq!(stats, DispatchStats::default());
+    }
+
+    #[test]
+    fn failed_validation_discards_success_and_leaves_tail_unstarted() {
+        let (mut runtime, group, files) = weighted();
+        runtime.workers = 1;
+        let mut stats = DispatchStats::default();
+        let output = run_measured(&runtime, &group, &files, &mut stats, |work, _| {
+            let path = if work.job.manager == "cargo" {
+                "unexpected".to_owned()
+            } else {
+                work.lock.clone()
+            };
+            Ok(Artifact {
+                path,
+                content: String::new(),
+            })
+        });
+        assert_eq!(output, Err(FAILED));
+        assert_eq!(stats.accepted_jobs, 1);
+        assert_eq!((stats.pending_jobs, stats.pending_mib), (1, 64));
+        assert_eq!(stats.reserved_at_exit_mib, 0);
+        assert_eq!(stats.budget_stalls, 0);
+    }
+
     #[test]
     fn failed_resolution_cancels_an_active_peer_before_return() {
         use std::sync::atomic::{AtomicBool, Ordering};
         use std::time::{Duration, Instant};
-        let request = batch();
-        let runtime = Runtime {
-            schema: 1,
-            capacity_mib: NonZeroU64::new(256).unwrap(),
-            workers: 2,
-            managers: request.managers,
-        };
+        let (mut runtime, group, files) = weighted();
+        runtime.capacity_mib = NonZeroU64::new(320).unwrap();
+        runtime.workers = 2;
+        let mut stats = DispatchStats::default();
         let observed = AtomicBool::new(false);
-        let barrier = std::sync::Barrier::new(2);
-        let result = run(&runtime, &request.group, &request.files, |work, signal| {
-            barrier.wait();
-            if work.job.manager == "npm" {
+        let (started, ready) = mpsc::sync_channel(1);
+        let ready = std::sync::Mutex::new(ready);
+        let result = run_measured(&runtime, &group, &files, &mut stats, |work, signal| {
+            if work.job.manager == "cargo" {
+                started.send(()).map_err(|_| FAILED)?;
                 let deadline = Instant::now() + Duration::from_secs(10);
                 while !signal.is_cancelled() && Instant::now() < deadline {
                     std::thread::sleep(Duration::from_millis(5));
                 }
                 observed.store(signal.is_cancelled(), Ordering::Release);
+            } else {
+                ready
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(10))
+                    .map_err(|_| FAILED)?;
             }
             Err(FAILED)
         });
         assert!(result.is_err());
         assert!(observed.load(Ordering::Acquire));
+        assert_eq!((stats.pending_jobs, stats.pending_mib), (1, 64));
+        assert_eq!(stats.peak_outstanding_jobs, 2);
+        assert_eq!(stats.peak_reserved_mib, 320);
+        assert_eq!(stats.accepted_jobs, 0);
+        assert_eq!(stats.reserved_at_exit_mib, 0);
     }
 }

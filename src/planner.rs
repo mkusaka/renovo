@@ -436,7 +436,14 @@ pub fn plan_with_sources(
         // Hosted actions runners use provider-defined calendar labels, including
         // the leading zero in Ubuntu release months. Never pad a registry tag.
         let runner = dep.manager == "github-actions" && dep.datasource == "github-runners";
-        let (current, flavor) = if runner {
+        let cargo_requirement = dep.manager == "cargo"
+            && dep.datasource == "crate"
+            && prefix.is_empty()
+            && matches!(mode, Versioning::Semver)
+            && raw.matches('.').count() < 2;
+        let (current, flavor) = if cargo_requirement {
+            (numeric_pin(raw), "")
+        } else if runner {
             (
                 crate::providers::runner_version(&dep.name, &dep.current),
                 "",
@@ -494,6 +501,7 @@ pub fn plan_with_sources(
         let mut full = versions.as_slice();
         let mut reduced = &[][..];
         if versions.len() >= 32
+            && !cargo_requirement
             && !runner
             && !docker
             && matches!(mode, Versioning::Semver)
@@ -507,7 +515,15 @@ pub fn plan_with_sources(
                 .as_slice();
         }
         for raw in full.iter().chain(reduced.iter().flatten().copied()) {
-            let candidate = if runner {
+            let candidate = if cargo_requirement {
+                Version::parse(raw).ok().filter(|v| {
+                    // A bare Cargo requirement is a caret range. Compatible
+                    // releases can change a lock, but never this manifest.
+                    v.pre.is_empty()
+                        && (v.major != current.major
+                            || (*precision == 2 && current.major == 0 && v.minor != current.minor))
+                })
+            } else if runner {
                 crate::providers::runner_version(&dep.name, raw).map(|(version, _)| version)
             } else if docker {
                 if raw.len() > 128 || raw.starts_with('v') != (prefix == "v") {
@@ -563,7 +579,10 @@ pub fn plan_with_sources(
             *size = (*size).max(minimum);
             updates.push(Update {
                 dep: dep.clone(),
-                next: if runner {
+                next: if cargo_requirement && *precision == 2 && next.major != current.major {
+                    // A new non-zero major starts its caret line at M.0.
+                    format!("{}.0", next.major)
+                } else if runner {
                     crate::providers::runner_label(&dep.name, &next)
                 } else {
                     format_pin(prefix, &next, *precision, flavor)

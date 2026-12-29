@@ -69,6 +69,37 @@ The `artifacts` command consumes a trusted schema 1 JSON object. Supply a planne
 
 FIFO reservations cover active worker memory limits. Each invocation sends just one manifest and optional old lock to each disposable container. A batch has at most 128 jobs. Results are ordered by path and capped at 32 MiB in total. Errors discard the group and signal active peers to cancel. The process still needs memory for the snapshot, pending work, I/O and Podman itself. Use an external service budget for those costs. The returned content is untrusted and must pass independent validation before publication.
 
+### Measuring dispatch reservations
+
+Use `dispatch::generate_with_stats(runtime, group, files, &mut stats)`
+with a reusable `DispatchStats::default()`. It returns the same result as
+`generate` and resets counters on entry. The CLI and artifact format stay
+unchanged. No metric contains a path, dependency name, image or input.
+Invalid preflight leaves the counters zero. Once a batch enters dispatch,
+counters remain available on failure even though all proposals are discarded.
+
+| Fields | Meaning |
+| --- | --- |
+| `queued_jobs`, `queued_mib` | Initial queue size and sum of all worker memory limits |
+| `pending_jobs`, `pending_mib` | Unstarted jobs and their combined limits at return |
+| `peak_reserved_mib` | Largest simultaneous sum of charged permits |
+| `peak_outstanding_jobs` | Largest number of spawned jobs whose results were still outstanding |
+| `budget_stalls` | Admission attempts blocked by an unaffordable FIFO head with a free slot |
+| `accepted_jobs` | Outputs passing path and size checks before the batch finished or failed |
+| `reserved_at_exit_mib` | Outstanding weight after joining workers, expected to be zero |
+
+The supervisor receives the permit alongside each worker result. This keeps
+the reservation charged until the supervisor handles that result. Sampling
+after each admission captures the peak even for immediately completed
+workers. A failed batch joins active workers and releases their permits.
+These are reservation counters. Measure host RSS and cgroup usage separately.
+
+For example, the weighted test queues Bundler at 128 MiB, Cargo at 192 MiB
+and npm at 64 MiB. With 192 MiB available, FIFO holds npm behind Cargo.
+The initial total is 384 MiB and the peak is 192 MiB. With a 320 MiB budget
+and two workers, cancelling the first pair leaves npm's 64 MiB unstarted.
+Run `cargo nextest run --lib dispatch::tests` to check the examples.
+
 ## Offline Cargo and Bundler image probes
 
 The additional tests use the official Rust 1.95.0 and Ruby 3.4.8 slim

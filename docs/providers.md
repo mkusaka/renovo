@@ -132,7 +132,8 @@ Most readers require a full three-component SemVer literal after removing suppor
 - Workspace references, URLs, overrides and compound ranges are unsupported. JSON escape sequences in a version are not decoded for editing.
 - Gemfile, Dockerfile, Gradle, Bazel, Swift, Podfile, Mix, gemspec, sbt, EDN, Leiningen and YAML readers are line-oriented and may miss declarations or match text in embedded literals. They are not complete parsers. Review changes before use.
 - Docker tags allow an optional v prefix and an exact hyphenated suffix such as -alpine3.20. The numeric precision and suffix must match the current image. Tags with other distributions, digest references and image-name variables are skipped.
-- Cargo alternate registries, Git, local paths and workspace inheritance at the consumer site are skipped.
+- Cargo handles bare one- and two-component requirements in ordinary strings, inline tables and expanded dependency tables. The [Cargo contract](../tests/cargo_requirements.rs) exercises the project and fuzz manifests directly. A stable release outside the current compatible range can advance the requirement while preserving its component count. For example, 0.4.9 satisfies 0.4 and 0.5.7 can move it to 0.5. This does not regenerate Cargo.lock or extend lockfile verification to range requirements.
+- Cargo alternate registries, Git, local paths, workspace inheritance at the consumer site, short operator-prefixed expressions and wildcard requirements are skipped.
 - Actions commit SHAs, local actions and expressions are skipped. A release list must use the same tag naming convention as the existing reference.
 - Multiple identical references within one file cannot be edited independently. Manifest edits do not guarantee a resolver can install the new version.
 

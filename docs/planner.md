@@ -529,3 +529,31 @@ The planner test uses 37 synthetic minor candidates checked against
 It checks labels and exclusions, including absent source metadata. This
 comparison does not establish full branch behavior, Maven range support,
 or the presence of a registry adapter for every datasource.
+
+### Short Cargo requirements
+
+The default Cargo manager and crate datasource treat unprefixed, canonical
+one- and two-component requirements as caret ranges. Only full stable
+SemVer releases are candidates. A compatible release leaves the manifest
+unchanged. A release outside the range preserves the number of components.
+When crossing into a new nonzero major, a two-component requirement starts
+at that major's `.0` line. Versions prefixed with an operator, wildcards and
+compound short constraints are outside this subset.
+
+| Requirement | Synthetic release | New manifest value |
+| --- | --- | --- |
+| `0.4` | `0.4.8` | unchanged |
+| `0.4` | `0.5.4` | `0.5` |
+| `0.4` | `1.3.7` | `1.0` |
+| `1` | `1.1.4` | unchanged |
+| `1` | `2.3.7` | `2` |
+| `1.2` | `2.3.7` | `2.0` |
+
+These cases use the pinned Renovate Cargo extractor, manager
+`getRangeStrategy` with `auto`, and versioning `matches` and `getNewValue`
+with synthetic releases. The project and fuzz manifests supplied the
+sample requirements. The path-only dependency in the fuzz target is
+excluded. The comparison covers requirement text only. A compatible
+release may still need lockfile maintenance, and no such update is
+inferred from this manifest-only plan. Full three-component requirements
+retain the existing planner behavior.
