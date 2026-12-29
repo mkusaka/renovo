@@ -743,7 +743,7 @@ fn run() -> Result<(), String> {
         (snapshot(io::stdin().lock(), "invalid snapshot")?, None)
     };
     drop(data);
-    let custom = renovo::custom::CustomManagers::parse_layers(&[&input.config], &input.presets)
+    let (policy, custom) = planner::prepare(&[&input.config], &input.presets)
         .map_err(|_| "invalid or unsupported config")?;
     let mut deps = Vec::new();
     for (path, source) in &input.files {
@@ -774,9 +774,8 @@ fn run() -> Result<(), String> {
         groups,
         mut warnings,
         display_names,
-    } = planner::plan_report_with_files(
-        &[&input.config],
-        &input.presets,
+    } = planner::plan_prepared(
+        policy,
         &deps,
         &input.releases,
         input.time.as_ref(),

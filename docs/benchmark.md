@@ -510,3 +510,31 @@ applying the same 64 MiB and two-second median limits as inspection.
 A concurrent unoptimized local trial yielded correct groups at 30,180 KiB
 but took 3,648 ms at the median. The optimized hosted run determines
 whether the release profile meets the budget.
+
+### Shared configuration in the grouped scale check
+
+`python3 -B scripts/policy_scale.py --binary target/release/renovo` also
+runs 4,096 exact updates selected by 4,096 rules and verifies the two
+expected groups by package identity. Its original 2,000 ms median and
+65,536 KiB child RSS limits apply separately to inspection and grouping.
+The CLI now resolves the same config layers and custom managers once
+per snapshot. The validated policy is consumed by planning. Four-part
+Docker tag validation reuses the selected rules instead of rescanning
+the entire list. That Docker guard was inactive in this npm workload.
+
+A local unoptimized Ohm/mold run recorded 379.754 ms and 26,008 KiB for
+inspection and 1,064.196 ms and 30,128 KiB for grouped planning. A
+separate three-call comparison interleaved the adjacent builds using
+the grouped input (SHA-256
+`b5fff30a0fe29dc0b95552109fdbeb68e4359c3bd350b9088a5c45723421a5e3`).
+All six serialized reports matched byte for byte.
+
+| Configuration handling | Median wall (ms) | Median child CPU (ms) | Peak child RSS (KiB) |
+| --- | ---: | ---: | ---: |
+| Resolve separately for extraction and planning | 2,034.53 | 1,678.36 | 30,544 |
+| Share one resolution | 936.22 | 756.37 | 29,884 |
+
+The measurements include CLI startup, config parsing, extraction, selection,
+dry checks and report serialization under variable concurrent load. The
+sample cannot isolate the cost of any single function or establish a
+production latency target.

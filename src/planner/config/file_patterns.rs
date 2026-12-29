@@ -1,4 +1,4 @@
-//! Lower one literal whole-segment minimatch alternative to a globset union.
+//! Lower one literal minimatch alternative within a segment to a globset union.
 //! No expansion into separate rules or per-dependency allocations.
 use serde_json::Value;
 
@@ -38,8 +38,11 @@ pub(super) fn normalize(patterns: &mut [Value]) -> Result<(), String> {
         let (before, tail) = glob.split_once("@(").ok_or(UNSUPPORTED)?;
         let (arms, after) = tail.split_once(')').ok_or(UNSUPPORTED)?;
         let literal = |b: u8| b.is_ascii_alphanumeric() || b"._-@+".contains(&b);
-        if (!before.is_empty() && !before.ends_with('/'))
-            || (!after.is_empty() && !after.starts_with('/'))
+        // Literal affixes stay outside the union: foo-@(a|b)-client
+        // becomes foo-{a,b}-client. Other segments can still use globs.
+        let prefix = before.rsplit_once('/').map_or(before, |(_, part)| part);
+        let suffix = after.split_once('/').map_or(after, |(part, _)| part);
+        if !prefix.bytes().chain(suffix.bytes()).all(literal)
             || !before
                 .bytes()
                 .chain(after.bytes())

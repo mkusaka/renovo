@@ -1,4 +1,5 @@
 """Check the Linux preview against the reviewed build without extraction."""
+import gzip
 import argparse
 import hashlib
 import io
@@ -8,6 +9,7 @@ import subprocess
 from pathlib import Path
 import sys
 import tarfile
+import zlib
 from package import inventory
 
 
@@ -20,10 +22,14 @@ MACHINES = {"x86_64": 62, "aarch64": 183}
 
 
 def verify(archive, manifest, binary, forbidden, arch="x86_64"):
+    require(binary is not None and all(prefix not in binary for prefix in forbidden))
+    check_contents(archive, manifest, arch, binary)
+
+
+def check_contents(archive, manifest, arch, binary):
+    """Check authenticated content, optionally comparing a local build byte for byte."""
     require(0 < len(archive) <= 64 << 20)
     require(manifest == (hashlib.sha256(archive).hexdigest() + "  renovo.tar.gz\n").encode())
-    require(binary[:7] == b"\x7fELF\x02\x01\x01" and binary[18:20] == MACHINES[arch].to_bytes(2, "little"))
-    require(all(prefix not in binary for prefix in forbidden))
     expected = {
         "renovo": binary,
         "LICENSE": Path("LICENSE").read_bytes(),
@@ -31,15 +37,34 @@ def verify(archive, manifest, binary, forbidden, arch="x86_64"):
         "bom.cdx.json": (json.dumps(inventory(Path("Cargo.lock").read_text()),
                                     indent=2, sort_keys=True) + "\n").encode(),
     }
-    with tarfile.open(fileobj=io.BytesIO(archive), mode="r|gz") as tar:
-        for member in tar:
-            require(member.name in expected)
-            data = expected.pop(member.name)
-            require(member.type == tarfile.REGTYPE and not member.linkname and not member.pax_headers)
-            require(not member.uname and not member.gname)
-            require(member.size == len(data) and member.uid == member.gid == member.mtime == 0)
-            require(member.mode == (0o755 if member.name == "renovo" else 0o644))
-            require(tar.extractfile(member).read() == data)
+    try:
+        with gzip.GzipFile(fileobj=io.BytesIO(archive), mode="rb") as gz, \
+                tarfile.open(fileobj=gz, mode="r|") as tar:
+            for index, member in enumerate(tar):
+                if index == 0 and binary is None:
+                    require(member.name == "renovo")
+                require(member.name in expected)
+                data = expected.pop(member.name)
+                require(member.type == tarfile.REGTYPE and not member.linkname and not member.pax_headers)
+                require(not member.uname and not member.gname)
+                require(member.uid == member.gid == member.mtime == 0)
+                if data is not None:
+                    require(member.size == len(data))
+                if member.name == "renovo":
+                    require(20 <= member.size <= 64 << 20)
+                require(member.mode == (0o755 if member.name == "renovo" else 0o644))
+                with tar.extractfile(member) as stream:
+                    for offset in range(0, member.size, 65536):
+                        size = min(65536, member.size - offset)
+                        chunk = stream.read(size)
+                        require(len(chunk) == size)
+                        if member.name == "renovo" and offset == 0:
+                            require(chunk[:7] == b"\x7fELF\x02\x01\x01")
+                            require(chunk[18:20] == MACHINES[arch].to_bytes(2, "little"))
+                        if data is not None:
+                            require(chunk == memoryview(data)[offset:offset + size])
+    except zlib.error as error:
+        raise ValueError("invalid compressed archive") from error
     require(not expected)
 
 

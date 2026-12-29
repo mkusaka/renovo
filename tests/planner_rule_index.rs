@@ -124,3 +124,80 @@ fn interleaved_exact_and_general_selectors_match_for_every_rotation() -> Result<
     }
     Ok(())
 }
+
+#[test]
+fn prepared_policy_reuses_validated_layers_and_preserves_custom_manager_scope() -> Result<(), String>
+{
+    let preset = r#"{
+        customManagers:[{customType:'regex',managerFilePatterns:['*.env'],
+            matchStrings:['(?<datasource>[a-z]+):(?<packageName>[a-z]+)=(?<currentValue>[0-9.]+)']}],
+        packageRules:[{matchManagers:['custom.regex'],groupName:'environment'}]
+    }"#;
+    let presets = BTreeMap::from([("org:shared".to_owned(), preset.to_owned())]);
+    let files = BTreeMap::from([("tools.env".to_owned(), "npm:widget=1.0.0".to_owned())]);
+    let releases = BTreeMap::from([("npm:widget".into(), vec!["1.0.1".into()])]);
+    for (local, enabled) in [
+        ("{}", true),
+        ("{enabled:false}", false),
+        ("{enabledManagers:['npm']}", false),
+        ("{enabledManagers:['custom.regex']}", true),
+    ] {
+        let layers = ["{extends:['org:shared']}", local];
+        let (prepared, custom) = planner::prepare(&layers, &presets)?;
+        let deps = custom.extract("tools.env", &files["tools.env"])?;
+        assert_eq!(deps.len(), usize::from(enabled));
+        let actual = planner::plan_prepared(prepared, &deps, &releases, None, None, Some(&files))?;
+        let legacy = planner::plan_report_with_files(
+            &layers,
+            &presets,
+            &deps,
+            &releases,
+            None,
+            None,
+            Some(&files),
+        )?;
+        assert_eq!(actual.groups, legacy.groups);
+        assert_eq!(actual.display_names, legacy.display_names);
+        assert_eq!(actual.warnings, legacy.warnings);
+        assert_eq!(actual.groups.len(), usize::from(enabled));
+        if enabled {
+            assert_eq!(actual.groups[0].name, "environment");
+            let patched = renovo::publish::reconstruct_with(&actual.groups[0], &files, &custom)?;
+            assert_eq!(patched["tools.env"], "npm:widget=1.0.1");
+        }
+    }
+    assert!(planner::prepare(&["{enabled:false,customManagers:[{}]}"], &presets).is_err());
+    Ok(())
+}
+
+#[test]
+fn four_part_docker_constraints_only_reject_otherwise_applicable_rules() -> Result<(), String> {
+    let deps = (0..32)
+        .map(|i| Dependency {
+            manager: "dockerfile".into(),
+            datasource: "docker".into(),
+            name: format!("image-{i}"),
+            current: "1.2.3.9".into(),
+            file: format!("projects/{i}/Dockerfile"),
+        })
+        .collect::<Vec<_>>();
+    let releases = deps
+        .iter()
+        .map(|dep| (format!("docker:{}", dep.name), vec!["1.2.3.10".into()]))
+        .collect();
+    let mut rules = (0..64).map(|i| json!({"matchPackageNames":[format!("absent-{i}")],"matchCurrentVersion":"<2","enabled":false})).collect::<Vec<_>>();
+    rules.push(json!({"matchPackageNames":["image-0"],"matchManagers":["npm"],"matchCurrentVersion":"<2","enabled":false}));
+    let run = |rules: &[serde_json::Value]| {
+        planner::plan(
+            &json!({"versioning":"docker","packageRules":rules,"groupName":"images"}).to_string(),
+            &deps,
+            &releases,
+        )
+    };
+    assert_eq!(run(&rules)?[0].updates.len(), 32);
+    // Guard on selector applicability before interpreting a four-component
+    // tag as a SemVer. The constraint itself need not match three components.
+    rules.push(json!({"matchPackageNames":["IMAGE-0"],"matchCurrentVersion":"<1","enabled":false}));
+    assert!(run(&rules).is_err());
+    Ok(())
+}

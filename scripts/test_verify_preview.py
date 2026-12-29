@@ -65,3 +65,14 @@ class Candidate(unittest.TestCase):
             manifest = (hashlib.sha256(changed).hexdigest() + "  renovo.tar.gz\n").encode()
             with self.subTest(field=field), self.assertRaises(ValueError):
                 verify(changed, manifest, self.binary, ())
+
+    def test_partial_final_chunk_must_match_local_build(self):
+        binary = self.binary.ljust(131073, b"x")
+        data = assemble(binary, Path("Cargo.lock").read_text(),
+                        Path("LICENSE").read_bytes(), Path("README.md").read_bytes())
+        manifest = (hashlib.sha256(data).hexdigest() + "  renovo.tar.gz\n").encode()
+        verify(data, manifest, binary, ())
+        with self.assertRaises(ValueError):
+            verify(data, manifest, binary[:-1] + b"y", ())
+        with self.assertRaises(ValueError):
+            verify(data, manifest, None, ())

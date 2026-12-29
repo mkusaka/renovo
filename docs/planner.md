@@ -23,8 +23,8 @@ pattern `*` matches every present value, including scoped packages.
 The negative pattern `!*` excludes single-segment values only. Regular
 expressions, including inverted expressions, keep their existing behavior.
 
-`matchFileNames` also supports one complete path segment containing
-literal alternatives. For example, this rule selects `package.json`
+`matchFileNames` also supports one set of literal alternatives within
+a path segment. For example, this rule selects `package.json`
 outside two directory trees.
 
 ```json
@@ -40,8 +40,11 @@ The leading `!` excludes both alternatives. A list of only exclusions
 starts with all files eligible. The glob is limited to 4,096 bytes and
 each of the 2–32 alternatives to 128 bytes. Use ASCII letters, digits,
 periods, underscores, hyphens, `@` and `+` inside the alternatives.
-The surrounding path can also use `/`, `*` and `?`. Nested alternatives,
-partial segments and wildcard alternatives fail configuration validation.
+Literal prefixes and suffixes are allowed. For example,
+`apps/@(foo|bar)-client/**` selects both client trees while excluding
+`apps/bar-server`. A filename such as `package.@(json|toml)` matches either
+extension. Other path segments can use `*` and `?`. Nested alternatives
+and wildcards in the segment containing the alternatives fail validation.
 An escaped operator such as `\@` retains its literal meaning.
 
 When upgrading, review rules that relied on a single wildcard crossing a
@@ -49,7 +52,7 @@ slash. This change does not affect custom manager file discovery or path
 filters. Matching uses the package file supplied by the manager. It does
 not consult additional lock file paths or implement all minimatch syntax.
 Run `python3 -B scripts/matcher_oracle.py CHECKOUT --binary target/debug/renovo`
-to compare 26 selectors on five npm dependencies with the pinned reference.
+to compare 34 selectors on eight npm dependencies with the pinned reference.
 The same command compares five rendered dependency labels and their four
 resulting branch partitions with Renovate's `applyUpdateConfig`.
 

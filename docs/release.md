@@ -389,3 +389,19 @@ one group and independent npm and Bundler jobs. The same check runs on
 rollback. Two distinct local builds passed in both directions. This
 covers concurrent readers of a disposable installation, without
 simulating the lifetime of production workers or outstanding SCM writes.
+
+### Archive verification memory
+
+The paired candidate checker authenticates the private copy of each
+compressed archive before inspecting its members. It now checks the ELF
+header and streams each member once, in chunks up to 64 KiB. The local
+build verifier also compares every byte against the supplied build.
+The compressed archive still resides in memory.
+
+Two local Linux process pairs with synthetic, highly compressible 16 MiB
+ELF-shaped inputs for each architecture and a mocked attestation command
+peaked at 102,188 and 102,408 KiB before the change. A chunked comparison
+with tarfile's internal gzip handling still used 56,392 and 56,272 KiB.
+Wrapping a gzip reader around the input before streaming the tar brought
+both samples to 22,924 KiB. These are verifier measurements only. They
+provide no evidence of an actual signature or release.

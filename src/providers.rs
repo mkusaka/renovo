@@ -10,6 +10,7 @@ use std::ops::Range;
 use std::sync::LazyLock;
 
 mod actions_docker;
+mod actions_manifest;
 pub mod batect;
 mod catalog;
 pub mod copier;
@@ -492,6 +493,10 @@ fn actions(
         visit(source, name, version, span);
         Ok(())
     };
+    if actions_manifest::matches(file) {
+        actions_manifest::scan(content, &mut record)?;
+        return Ok(hits);
+    }
     // Validate one version per image across services, job containers and steps.
     for image in text::images(file, content, "github-actions") {
         record("docker", &image.dep.name, &image.dep.current, image.span)?;
@@ -514,6 +519,24 @@ pub(crate) enum WorkflowLiteral<'a> {
         repository: &'a str,
         reference: &'a str,
     },
+}
+
+fn action_reference(value: &str, base: usize) -> Option<(WorkflowLiteral<'_>, &str, Range<usize>)> {
+    let caps = ACTION.captures(value)?;
+    if caps[1] != caps[4] {
+        return None;
+    }
+    let repository = caps.get(2)?;
+    let version = caps.get(3)?;
+    let reference = &value[repository.start()..version.start() - 1];
+    Some((
+        WorkflowLiteral::Action {
+            repository: repository.as_str(),
+            reference,
+        },
+        version.as_str(),
+        base + version.start()..base + version.end(),
+    ))
 }
 
 pub(crate) fn workflow_literals(
@@ -617,24 +640,13 @@ pub(crate) fn workflow_literals(
         if let Some((value, base)) = candidate
             && matches!(stack.as_slice(), [(0, "jobs"), (_, _), (_, "steps")])
             && value.contains("docker://")
-            && let Some((name, version, span)) = actions_docker::literal(value, base)
+            && let Some((name, version, span)) = actions_docker::literal("uses:", value, base)
         {
             visit(WorkflowLiteral::Docker(name), version, span)?;
         } else if let Some((value, base)) = candidate
-            && let Some(caps) = ACTION.captures(value)
-            && caps[1] == caps[4]
-            && let Some(repository) = caps.get(2)
-            && let Some(version) = caps.get(3)
+            && let Some((literal, version, span)) = action_reference(value, base)
         {
-            let reference = &value[repository.start()..version.start() - 1];
-            visit(
-                WorkflowLiteral::Action {
-                    repository: repository.as_str(),
-                    reference,
-                },
-                version.as_str(),
-                base + version.start()..base + version.end(),
-            )?;
+            visit(literal, version, span)?;
         }
         let run_step = text
             .strip_prefix("- ")
@@ -661,7 +673,9 @@ fn image_replacement(current: &str, next: &str) -> Result<Version, String> {
 
 fn edit_workflow(content: &str, update: &Update) -> Result<String, String> {
     let dep = &update.dep;
-    if dep.manager != "github-actions" || !workflow(&dep.file) {
+    if dep.manager != "github-actions"
+        || !(workflow(&dep.file) || actions_manifest::matches(&dep.file))
+    {
         return Err("invalid workflow scope".into());
     }
     if dep.datasource == "docker" {
@@ -889,7 +903,9 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
             return Ok(text::compose(file, content));
         }
         Some("Cargo.toml") => return cargo(file, content),
-        Some(_) if workflow(file) => return actions(file, content, |_, _, _, _| {}),
+        Some(_) if workflow(file) || actions_manifest::matches(file) => {
+            return actions(file, content, |_, _, _, _| {});
+        }
         Some("mise.toml" | ".mise.toml") => return runtime::tools(file, content, "mise"),
         Some("pnpm-workspace.yaml" | "pnpm-workspace.yml") => return Ok(text::pnpm(file, content)),
         Some("package.json") => return json_sections(file, content, ("npm", "npm"), NPM_SECTIONS),

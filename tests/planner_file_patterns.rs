@@ -15,8 +15,8 @@ const FILES: [&str; 6] = [
     "@(web|.ci)/package.json",
 ];
 
-fn input() -> (Vec<Dependency>, BTreeMap<String, Vec<String>>) {
-    let deps = FILES
+fn input(files: &[&str]) -> (Vec<Dependency>, BTreeMap<String, Vec<String>>) {
+    let deps = files
         .iter()
         .enumerate()
         .map(|(index, file)| Dependency {
@@ -35,7 +35,11 @@ fn input() -> (Vec<Dependency>, BTreeMap<String, Vec<String>>) {
 }
 
 fn selected(patterns: &[&str]) -> Result<Vec<String>, String> {
-    let (deps, releases) = input();
+    selected_files(patterns, &FILES)
+}
+
+fn selected_files(patterns: &[&str], files: &[&str]) -> Result<Vec<String>, String> {
+    let (deps, releases) = input(files);
     let config = json!({"packageRules":[{"matchFileNames":patterns,"groupName":"selected"}]});
     let groups = plan(&config.to_string(), &deps, &releases)?;
     let mut names = groups
@@ -45,6 +49,32 @@ fn selected(patterns: &[&str]) -> Result<Vec<String>, String> {
         .collect::<Vec<_>>();
     names.sort_unstable();
     Ok(names)
+}
+
+#[test]
+fn literal_affixes_bind_to_every_alternative_in_a_single_segment() -> Result<(), String> {
+    let files = [
+        "apps/foo-client/package.json",
+        "apps/bar-client/src/package.json",
+        "apps/bar-server/package.json",
+        "apps/foo/package.json",
+        "apps/bar-client-old/package.json",
+        "apps/abar-client/package.json",
+    ];
+    let selected = |pattern| selected_files(&[pattern], &files);
+    assert_eq!(selected("apps/@(FOO|bar)-client/**")?, [files[1], files[0]]);
+    assert_eq!(
+        selected("apps/bar-@(client|server)/**")?,
+        [files[1], files[2]]
+    );
+    assert_eq!(selected("apps/b@(ar|az)-client/**")?, [files[1]]);
+    assert_eq!(selected("apps/*/p@(ack|ost)age.json")?.len(), 5);
+    assert_eq!(selected("apps/**/package.@(json|toml)")?.len(), 6);
+    assert_eq!(
+        selected_files(&["apps/**", "!apps/@(foo|bar)-client/**"], &files)?,
+        [files[5], files[4], files[2], files[3]]
+    );
+    Ok(())
 }
 
 #[test]
@@ -88,7 +118,7 @@ fn escapes_and_regexes_keep_their_original_meaning() -> Result<(), String> {
 
 #[test]
 fn excluded_files_cannot_block_an_inherited_group_on_missing_releases() -> Result<(), String> {
-    let (deps, mut releases) = input();
+    let (deps, mut releases) = input(&FILES);
     releases.remove("npm:tool-2");
     let parent = "{matchFileNames:['web/**','!**/@(tools|.private)/**'],groupName:'site'}";
     let presets = BTreeMap::from([("local:site".into(), parent.into())]);
@@ -116,7 +146,8 @@ fn malformed_or_unbounded_extglobs_do_not_become_literal_paths() {
         "web/@(one|two",
         "web/@(one|)/package.json",
         "web/@(one)/package.json",
-        "web/@(one|two).json",
+        "web/*@(one|two).json",
+        "web/@(one|two)?.json",
         "@(web|api)/@(one|two)",
         "@(a|@(b|c))",
         "**/@(one|../two)/**",

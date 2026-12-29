@@ -410,11 +410,14 @@ cargo test --locked --lib concurrent_streams_share_a_single_cumulative_output_li
 ```
 
 [stream_claims.rs](stream_claims.rs) imports the production atomic claim
-function directly. For an arbitrary 64-bit starting capacity and two
-arbitrary 64-bit request sizes, it checks each success decision, the
-intermediate balance and final conservation against a wider integer sum.
+function directly. The initial balance may follow any valid prefix of
+charges from two streams. Their sum is widened before checking it against
+the original 64-bit capacity. For two arbitrary subsequent requests it
+checks both decisions, the intermediate balance and conservation of the
+original capacity including prior charges. A zero-sized second request
+also covers a single transition from an arbitrary valid state.
 This includes a second in-flight read after rejection of the first.
-Local Kani 0.69.0 and CBMC 6.11.0 reported zero failures across 144 checks
+Local Kani 0.69.0 and CBMC 6.11.0 reported zero failures across 148 checks
 (one unreachable) with unwind three. Kani models atomics sequentially.
 The requests can represent either order of successful atomic updates.
 This establishes accounting in that model and does not verify memory

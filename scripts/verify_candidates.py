@@ -1,7 +1,6 @@
 """Verify both signed previews from a reviewed, clean source checkout."""
 import argparse
 import hashlib
-import io
 import json
 from pathlib import Path
 import re
@@ -10,7 +9,7 @@ import sys
 import tarfile
 from tempfile import TemporaryDirectory
 
-from verify_preview import MACHINES, require, verify
+from verify_preview import MACHINES, check_contents, require
 
 
 REPOSITORY = "mkusaka/renovo"
@@ -42,11 +41,7 @@ def check(root, revision):
             data = archive.read_bytes()
             private.write_bytes(data)
             authenticate(private, revision)
-            with tarfile.open(fileobj=io.BytesIO(data), mode="r|gz") as tar:
-                first = tar.next()
-                require(first and first.name == "renovo" and first.isreg() and 0 < first.size <= 64 << 20)
-                binary = tar.extractfile(first).read()
-            verify(data, manifest.read_bytes(), binary, (), arch)
+            check_contents(data, manifest.read_bytes(), arch, None)
             results[arch] = hashlib.sha256(data).hexdigest()
     return {"revision": revision, "sha256": results}
 

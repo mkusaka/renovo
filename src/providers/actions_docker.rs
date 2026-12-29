@@ -4,12 +4,16 @@ use regex::Regex;
 use std::{ops::Range, sync::LazyLock};
 
 static USES: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r##"^uses: +(['"]?)docker://([^'"#\s]+)(['"]?)(?: +#.*)?$"##)
-        .expect("Docker action step")
+    Regex::new(r##"^ +(['"]?)docker://([^'"#\s]+)(['"]?)(?: +#.*)?$"##).expect("Docker action step")
 });
 
-pub(super) fn literal(value: &str, base: usize) -> Option<(&str, &str, Range<usize>)> {
-    let uses = USES.captures(value)?;
+pub(super) fn literal<'a>(
+    field: &str,
+    value: &'a str,
+    base: usize,
+) -> Option<(&'a str, &'a str, Range<usize>)> {
+    let uses = USES.captures(value.strip_prefix(field)?)?;
+    let base = base + field.len();
     if uses[1] != uses[3] {
         return None;
     }

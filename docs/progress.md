@@ -698,3 +698,13 @@ on 100fd7d passed public comparison, coverage, fuzzing and all 14 Kani
 harnesses. The [unsigned candidate](https://github.com/mkusaka/renovo/actions/runs/52572515578)
 passed offline rebuild checks on both Linux architectures. These runs
 supply no signed release evidence.
+
+### Policy, isolation and release verification
+
+[CI on 3792464](https://github.com/mkusaka/renovo/actions/runs/52575239821/job/162677592764)
+passed 703 Nextest cases with 25 skipped by that invocation. Separate TLS
+tests covered early metadata rejection before dispatch. Hosted workers
+completed nine shadow cases across three profiles, with two live readers
+during upgrade and rollback. The dense one-job 4,096-update benchmark
+reported a 22.758 ms median and 33,208 KiB peak RSS. This measurement
+does not include 4,096 simultaneous package rules.

@@ -8,7 +8,7 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | bundler | Gemfile | `rubygems:rack` | A single quoted gem name and one quoted version or [supported range](#bundler-requirements) on a line. No Ruby evaluation. |
 | dockerfile | Dockerfile or Containerfile and dotted variants | `docker:example/app` | Literal FROM tags and [global tag defaults](#dockerfile-tag-arguments), optional registry port, platform selector and stage alias. |
 | cargo | Cargo.toml | `crate:widget` | Normal, dev and build dependency tables at the top level, under workspace or under target selectors. Renamed packages use the package field. |
-| github-actions | .github/workflows/*.yml or *.yaml | `github-tags:org/tool`, `github-runners:ubuntu` | Block-style job or step uses entries pointing to a remote repository. The repository key excludes the action subdirectory. Literal job container, service and `uses: docker://…` step images use Docker lookups. Numeric hosted runner labels use an approved family catalog. |
+| github-actions | .github/workflows/*.yml or *.yaml, root or .github/actions/ action.yml or action.yaml | `github-tags:org/tool`, `github-runners:ubuntu` | Block-style job or step uses entries pointing to a remote repository. The repository key excludes the action subdirectory. Literal job container, service and `uses: docker://…` step images use Docker lookups. Numeric hosted runner labels use an approved family catalog. |
 | composer | composer.json | `packagist:org/widget` | Top-level require and require-dev entries for vendor/package names. |
 | gomod | go.mod | `go:example.org/widget` | Direct and block require entries including indirect modules and SemVer-shaped pseudo-versions. Retains the v prefix. A separate `golang-version:go` lookup updates numeric `toolchain go1.x.y` pins. |
 | pip_requirements | requirements*.txt, constraints*.txt, requirements/*.txt | `pypi:foo` | Literal three-part equality pins. Preserves extras and inline environment markers. |
@@ -523,6 +523,14 @@ reproduce the two resulting manifests byte for byte. All three wildcard peers
 stay untouched and replanning produces no changes. This experiment does not
 recover the original policy or historical registry data. It excludes the Yarn
 lockfile and the Node version change from PR 4.
+
+## GitHub action manifests
+
+Root `action.yml` and `action.yaml` files and those under `.github/actions/` accept a narrow block layout with two-space indentation. The [manifest reader](../src/providers/actions_manifest.rs) handles literal `runs.using: composite` with `runs.steps[].uses` and `runs.using: docker` with a literal `runs.image: docker://…`. A step may name a repository subpath or a Docker image. Repeated references at the same tag are edited together. The existing `github-actions` manager uses `github-tags` and `docker` catalogs. Repository subpaths stay in the output. No new lookup grant is created.
+
+The [tests](../tests/actions_manifest.rs) cover grouped edits, scripts, nested inputs, local actions, stale versions and conflicting runtimes. Unknown top-level fields, multiple documents and unsupported layouts can reject the file. This reader does not interpret JavaScript actions, shell commands, local Dockerfiles, expressions or parallel substeps. SHA approvals remain limited to workflow files.
+
+Run `python3 -B scripts/actions_manifest_oracle.py REFERENCE --binary BINARY` with the prepared pinned reference. Four synthetic cases compare extracted identities and exact replacement bytes against the upstream extractor and templates. One updates a reusable workflow alongside two annotated SHA references to subpaths of the same repository. The digest pair models the public CodeQL history. Both pins must stay byte-identical during the tag edit. All four cases re-extract and replan without contacting registries.
 
 ## Docker images in GitHub Actions steps
 

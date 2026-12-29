@@ -439,18 +439,30 @@ fn split_version(dep: &Dependency) -> (&str, &str) {
     ("", s)
 }
 
+/// Validated, snapshot-local policy. No global cache or reusable authorization.
+pub struct PreparedPlan(Config);
+
+/// Resolve the same layers once for manager extraction and policy evaluation.
+/// The caller keeps the filtered managers for byte-exact patch reconstruction.
+pub fn prepare(
+    layers: &[&str],
+    presets: &BTreeMap<String, String>,
+) -> Result<(PreparedPlan, crate::custom::CustomManagers), String> {
+    let mut cfg = config::read(layers, presets)?;
+    let mut custom = std::mem::take(&mut cfg.custom_managers);
+    if cfg.enabled == Some(false) {
+        custom = crate::custom::CustomManagers::default();
+    } else if let Some(names) = &cfg.enabled_managers {
+        custom.retain_enabled(names);
+    }
+    Ok((PreparedPlan(cfg), custom))
+}
+
 pub(crate) fn custom_managers(
     layers: &[&str],
     presets: &BTreeMap<String, String>,
 ) -> Result<crate::custom::CustomManagers, String> {
-    let mut cfg = config::read(layers, presets)?;
-    if cfg.enabled == Some(false) {
-        return Ok(crate::custom::CustomManagers::default());
-    }
-    if let Some(names) = cfg.enabled_managers {
-        cfg.custom_managers.retain_enabled(&names);
-    }
-    Ok(cfg.custom_managers)
+    prepare(layers, presets).map(|(_, custom)| custom)
 }
 
 const KINDS: [&str; 3] = ["major", "minor", "patch"];
@@ -612,6 +624,19 @@ pub fn plan_report_with_files(
     files: Option<&BTreeMap<String, String>>,
 ) -> Result<PlanReport, String> {
     let cfg = config::read(layers, presets)?;
+    plan_prepared(PreparedPlan(cfg), deps, releases, time, sources, files)
+}
+
+/// Consume one validated policy after extracting dependencies from its snapshot.
+pub fn plan_prepared(
+    prepared: PreparedPlan,
+    deps: &[Dependency],
+    releases: &BTreeMap<String, Vec<String>>,
+    time: Option<&TimeContext>,
+    sources: Option<&BTreeMap<String, Option<String>>>,
+    files: Option<&BTreeMap<String, String>>,
+) -> Result<PlanReport, String> {
+    let PreparedPlan(cfg) = prepared;
     let mut sections = ranges::NpmSections::default();
     // Only source-aware snapshots can distinguish the local npm alias
     // from the registry package. Scan each manifest at most once here.
@@ -787,11 +812,7 @@ pub fn plan_report_with_files(
         }
         if matches!(current, Some((_, 4)))
             && (policies.iter().any(|p| p.allowed.is_some())
-                || cfg.package_rules.iter().any(|r| {
-                    r.match_current_version.is_some()
-                        && r.accepts_type(dep_type)
-                        && r.named_targets(dep, source, dep_name)
-                }))
+                || applicable.iter().any(|r| r.match_current_version.is_some()))
         {
             return Err("four-part Docker tags cannot use SemVer constraints".into());
         }
