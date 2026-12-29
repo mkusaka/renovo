@@ -4,23 +4,23 @@ The release decision is **no-go**. Each row records a delivered slice and remain
 
 | Phase | Present | Remaining release gate |
 |---|---|---|
-| P0 | Rust 2024, unsafe forbidden, locked dependencies, pinned CI | Dependency review and sustained coverage thresholds |
-| P1 | Pinned inventory, six SemVer and six Docker comparisons, eight grouping captures plus separate recommended-group, Cargo range and manifest edit checks | Expand real reference corpus and baseline |
-| P2 | Versioned provider messages, deterministic reports, bounded cancellation | Cross-version client matrix and crash recovery |
+| P0 | Rust 2024, unsafe forbidden, locked dependency inventory, pinned CI and LLVM coverage floors | Sustain coverage over successive releases and review dependency changes |
+| P1 | Pinned inventory, six SemVer and six Docker comparisons, nine grouping captures, pinned schedule and package replays and nine public controls | Expand real reference corpus and baseline |
+| P2 | Versioned provider messages, offline edit comparison and bounded cancellation | Wider cross-version client matrix and crash recovery |
 | P3 | One-shot Unix capabilities, HTTPS metadata proxy and child TLS cancellation tests | Deployment of private Unix channels, worker egress policy and registry-specific auth flows |
 | P4 | Partitioning, FIFO budget and rootless Podman CI probe and offline artifact bridge | Broader resolver matrix and production resource tests |
 | P5 | JSON5 subset, ordered rules, preset snapshots, regex and structural JSON managers and migration | Templates, JSONata and matching parity |
 | P6 | Static provider trait, bounded v1 Rust client and Unix process transport | External runtime adapters and version compatibility |
-| P7 | SemVer series, group selection, UTC cron and release age | General workspace resolution, scheduling parity |
+| P7 | SemVer series, group selection, UTC cron, selected text schedules and release age | General workspace resolution, scheduling parity |
 | P8 | Verified local branches including shared npm leaf updates, GitHub staging, read-only recovery and drafts | Artifact checks and conditional SCM writes |
 | P9 | [Native literal readers and editors](providers.md) | Broader native lock graphs and remaining priority managers |
-| P10 | 117 matching manager names plus seven specialized adapters, 88 registry parsers and scoped SCM snapshots | Broader real grammars, authentication, platform operations and behavioral parity |
+| P10 | 117 matching manager names plus seven specialized adapters, 88 registry fixtures and scoped SCM snapshots | Broader real grammars, authentication, platform operations and behavioral parity |
 | P11 | Local dashboard approvals, scoped check observations and read-only GitHub reconciliation | Live SCM enforcement and lifecycle parity |
 | P12 | Upstream tree diff, normalized comparison and checked migration branches | Broader automated reference coverage and migration PRs |
 | P13 | Bounded libFuzzer campaign, properties and 23 detected scheduler and dispatch mutations | Longer sanitizer runs and broader mutation campaigns |
-| P14 | Bounded scheduler interleavings, cancellation tests and Kani checks for single and already-held permits | Unrestricted multi-permit proofs, bounded concurrency and runtime checks |
+| P14 | Bounded scheduler interleavings, cancellation tests and Kani checks for admission under load and arbitrary two-permit refunds | Unrestricted multi-permit proofs, bounded concurrency and runtime checks |
 | P15 | Repeatable offline workloads and configurable RSS and latency gates | Comparative performance and memory budgets |
-| P16 | Operator CLI, shadow comparison and local rollback rehearsal | Live recovery rehearsal, production shadow runs and operational evidence |
+| P16 | Operator CLI, redacted config inspection, shadow comparison and 80 local rollback trials | Live recovery rehearsal, production shadow runs and operational evidence |
 | P17 | Linux preview matrix, lockfile SBOM and candidate attestation workflow | Verify real signed artifacts, promotion and release |
 
 ## Decisions and experiments
@@ -268,3 +268,23 @@ and conditional local rollback. Two real Go commits matched byte for byte.
 No live registry writes, dependency PRs, releases or repository script
 execution were required. Pinned Ruby comparisons include 21 edits, 14
 unchanged requirements and three explicit refusals of compound updates.
+
+## Isolation and accounting
+
+The npm, Bundler and Dockerfile metadata tests exercise all six directed
+cross-manager denials. The registry receives no HTTP request for a rejected
+scope. The worker receives no raw credential. The test uses synthetic
+markers and loopback TLS. The offline image probe checks an actual concurrent
+npm and Bundler pair separately. No installed package can obtain a grant
+through this probe.
+
+Two [additional scheduler proofs](../verification/README.md#symbolic-admission-and-refund-accounting)
+cover arbitrary 64-bit reservations, including admission with no free
+capacity. The verification workflow installs the pinned bundle once and
+runs the harnesses sequentially to limit peak memory.
+
+Signed candidates have a separate clean-checkout verification step after
+the individual attestation checks. Tests cover a wrong revision, untracked
+files, modified files and staged changes. Signature responses are simulated
+in unit tests. Only a successful manual main run can supply the public
+attestation evidence for this workflow.

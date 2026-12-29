@@ -76,7 +76,27 @@ fn in_flight_curl_disconnects_on_revocation_and_supervisor_death() {
         time::Instant,
     };
 
-    for interrupt in [false, true] {
+    enum Stop {
+        Revoke,
+        InvalidTrailingData,
+        SupervisorDeath,
+    }
+
+    struct Reap(std::process::Child);
+    impl Drop for Reap {
+        fn drop(&mut self) {
+            if !matches!(self.0.try_wait(), Ok(Some(_))) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+    }
+
+    for stop in [
+        Stop::Revoke,
+        Stop::InvalidTrailingData,
+        Stop::SupervisorDeath,
+    ] {
         let server = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         server.set_nonblocking(true).unwrap();
         let scope = json!({"repository":"org/project","workspace":"web","manager":"npm","datasource":"npm","package":"demo"});
@@ -90,7 +110,7 @@ fn in_flight_curl_disconnects_on_revocation_and_supervisor_death() {
         cmd.env_clear().stderr(Stdio::piped());
         let mut lease = None;
         let mut peer = None;
-        if interrupt {
+        if matches!(stop, Stop::SupervisorDeath) {
             cmd.arg("lookup-paired")
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped());
@@ -99,13 +119,18 @@ fn in_flight_curl_disconnects_on_revocation_and_supervisor_death() {
             let (channel, mut worker) = UnixStream::pair().unwrap();
             worker.write_all(b"RENOVO/1 RELEASES\n").unwrap();
             worker.shutdown(Shutdown::Write).unwrap();
-            cmd.arg("lookup-channel")
+            let broker = match stop {
+                Stop::InvalidTrailingData => "public-channel",
+                _ => "lookup-channel",
+            };
+            cmd.arg(broker)
                 .stdin(Stdio::from(OwnedFd::from(grant)))
                 .stdout(Stdio::from(OwnedFd::from(channel)));
             lease = Some(controller);
             peer = Some(worker);
         }
-        let mut child = cmd.spawn().unwrap();
+        let mut guard = Reap(cmd.spawn().unwrap());
+        let child = &mut guard.0;
         drop(cmd);
         if let Some(control) = lease.as_mut() {
             control.write_all(&[0]).unwrap();
@@ -131,12 +156,7 @@ fn in_flight_curl_disconnects_on_revocation_and_supervisor_death() {
                     );
                     thread::sleep(Duration::from_millis(10));
                 }
-                _ => {
-                    drop(lease);
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    panic!("no loopback connection");
-                }
+                _ => panic!("no loopback connection"),
             }
         };
         // Curl's connect timeout also covers TLS setup and is five seconds.
@@ -148,10 +168,12 @@ fn in_flight_curl_disconnects_on_revocation_and_supervisor_death() {
         connection.read_exact(&mut handshake).unwrap();
         assert_eq!(handshake, [22]);
         let started = Instant::now();
-        if let Some(control) = lease {
-            control.shutdown(Shutdown::Both).unwrap();
-        } else {
-            child.kill().unwrap();
+        match stop {
+            Stop::Revoke => lease.as_ref().unwrap().shutdown(Shutdown::Write).unwrap(),
+            // Keep the grant socket open. A byte after a complete frame
+            // must itself revoke the transfer, even without a disconnect.
+            Stop::InvalidTrailingData => lease.as_mut().unwrap().write_all(b"x").unwrap(),
+            Stop::SupervisorDeath => child.kill().unwrap(),
         }
         let mut buf = [0; 4096];
         let disconnected = loop {
@@ -163,14 +185,41 @@ fn in_flight_curl_disconnects_on_revocation_and_supervisor_death() {
         };
         let elapsed = started.elapsed();
         drop(connection);
-        let output = child.wait_with_output().unwrap();
-        assert!(!output.status.success() && output.stdout.is_empty());
+        let status = loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                break status;
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(3),
+                "broker did not exit"
+            );
+            thread::sleep(Duration::from_millis(10));
+        };
+        assert!(!status.success());
         assert!(
             disconnected && elapsed < Duration::from_secs(3),
             "curl outlived its lease"
         );
         if let Some(mut worker) = peer {
+            worker
+                .set_read_timeout(Some(Duration::from_secs(1)))
+                .unwrap();
             assert_eq!(worker.read(&mut buf).unwrap(), 0);
+        } else {
+            assert_eq!(child.stdout.as_mut().unwrap().read(&mut buf).unwrap(), 0);
         }
+        let mut stderr = Vec::new();
+        child
+            .stderr
+            .as_mut()
+            .unwrap()
+            .read_to_end(&mut stderr)
+            .unwrap();
+        let expected: &[u8] = match stop {
+            Stop::SupervisorDeath => b"",
+            Stop::Revoke => b"renovo: metadata gateway failed\n",
+            Stop::InvalidTrailingData => b"renovo: public metadata gateway failed\n",
+        };
+        assert!(stderr == expected, "unexpected cancellation diagnostic");
     }
 }

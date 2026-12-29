@@ -253,10 +253,12 @@ its transfer timeout. Deployments requiring stronger guarantees need a
 separately enforced process lifetime boundary.
 
 On Linux, run `cargo test --locked --test paired -- --ignored` with system
-curl and loopback networking. The test holds a synthetic TLS handshake,
-revokes the private grant in one run and terminates a disposable supervisor
-in another. Both require a prompt disconnect before curl's own five-second
-connection timeout. It neither sends a credential nor alters TLS trust.
+curl and loopback networking. During a held TLS handshake the test closes
+the grant writer, sends an invalid trailing byte to the public broker while
+keeping its grant open, or terminates a disposable supervisor. Each case
+requires a disconnect before curl's five-second connection timeout and no
+output to the worker or caller. The test checks socket closure and direct
+child exit. It neither enumerates descendants nor alters TLS trust.
 
 On Unix the `plan-public` CLI validates every permit before spawning the
 first pair. Each approved file and dependency gets its own reader and a

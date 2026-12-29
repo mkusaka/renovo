@@ -36,6 +36,7 @@ struct Config {
     range_strategy: Option<RangeStrategy>,
     ignore_deps: Vec<String>,
     ignore_paths: Option<Patterns>,
+    npm: NpmOptions,
     nuget: Option<NugetPaths>,
     include_paths: Option<Patterns>,
     major: Kind,
@@ -60,6 +61,12 @@ struct Config {
     minimum_release_age_buffer: Option<Age>,
     #[serde(rename = "minimumReleaseAgeBehaviour")]
     _minimum_release_age_behaviour: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+struct NpmOptions {
+    range_strategy: Option<RangeStrategy>,
 }
 
 #[derive(Default, Deserialize)]
@@ -219,7 +226,11 @@ impl Config {
             multi_minor: self.separate_multiple_minor.unwrap_or(false),
             patch: self.separate_minor_patch.unwrap_or(false),
             allowed: self.allowed_versions.as_ref(),
-            range_strategy: self.range_strategy,
+            range_strategy: if dep.manager == "npm" {
+                self.npm.range_strategy.or(self.range_strategy)
+            } else {
+                self.range_strategy
+            },
         };
         for rule in &self.package_rules {
             if rule.accepts_type(dep_type)

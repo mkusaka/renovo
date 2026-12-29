@@ -176,6 +176,23 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
             | "matchManagers" | "matchPackageNames" | "matchSourceUrls" | "matchUpdateTypes" => {
                 append(target, key, value)?
             }
+            "npm" => {
+                let Value::Object(options) = value else {
+                    return Err("invalid npm options".into());
+                };
+                for (field, entry) in &options {
+                    if field != "rangeStrategy" {
+                        return Err("unsupported npm option".into());
+                    }
+                    validate_replacement(field, entry)?;
+                }
+                // An empty child object inherits the parent strategy. Preserve
+                // the key even if empty to let Rule reject a misplaced block.
+                let Value::Object(previous) = target.entry(key).or_insert_with(|| json!({})) else {
+                    return Err("invalid npm options".into());
+                };
+                previous.extend(options);
+            }
             "nuget" => {
                 let options = value.as_object().ok_or("invalid NuGet options")?;
                 if options.is_empty() {

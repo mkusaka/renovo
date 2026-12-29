@@ -279,8 +279,9 @@ fn rejected_measurement_emits_only_aggregate_counters() {
 #[cfg(target_os = "linux")]
 fn private_dir() -> tempfile::TempDir {
     use std::{fs, os::unix::fs::PermissionsExt};
-    let dir = tempfile::tempdir().unwrap();
-    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let dir = tempfile::tempdir().unwrap_or_else(|_| panic!("unable to create private ledger"));
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700))
+        .unwrap_or_else(|_| panic!("unable to restrict ledger access"));
     dir
 }
 
@@ -418,7 +419,7 @@ fn empty_ledger_and_preflight_rejections_require_no_runtime() {
 #[ignore = "requires rootless Podman, RENOVO_NPM_IMAGE and RENOVO_BUNDLER_IMAGE"]
 fn scoped_npm_and_bundler_workers_overlap_then_disappear() {
     use renovo::sandbox::{
-        Cancellation,
+        Cancellation, SandboxError,
         inspection::{Ledger, Observation, State, run_tracked_offline},
     };
     use std::{
@@ -433,28 +434,44 @@ fn scoped_npm_and_bundler_workers_overlap_then_disappear() {
 set -eu
 umask 077
 test "$(id -u)" = 65534
+test "$(id -g)" = 65534
 test "$HOME" = /tmp
 test "$(pwd)" = /tmp
 test -z "${NPM_TOKEN+x}${NODE_AUTH_TOKEN+x}${BUNDLE_RUBYGEMS__ORG+x}${DOCKER_AUTH_CONFIG+x}"
-awk '$2 == "/tmp" && $3 == "tmpfs" && $4 ~ /(^|,)rw(,|$)/ { found=1 } END { exit !found }' /proc/mounts
-awk 'NR > 2 { if ($1 != "lo:") exit 1; seen++ } END { if (seen != 1) exit 1 }' /proc/net/dev
+root=0
+scratch=0
+while read -r device point fs options tail; do
+    case "$point,$fs,$options," in
+        /,*,ro,*) root=1 ;;
+        /tmp,tmpfs,rw,*) scratch=1 ;;
+    esac
+done < /proc/mounts
+test "$root$scratch" = 11
+loopback=0
+while read -r iface tail; do
+    case "$iface" in
+        lo:) loopback=1 ;;
+        *:) exit 1 ;;
+    esac
+done < /proc/net/dev
+test "$loopback" = 1
 mkdir workspace
 cd workspace
 printf '%s' "$1" > owner
 "#;
     const NPM: &str = r#"
 printf '%s\n' '{"name":"npm-only","version":"1.0.0","scripts":{"postinstall":"touch unexpected"}}' > package.json
-npm install --offline --package-lock-only --ignore-scripts --no-audit --no-fund --no-update-notifier
+npm_config_cache=/tmp/npm-cache npm install --offline --package-lock-only --ignore-scripts --no-audit --no-fund --no-update-notifier
 node -e 'if (require("./package-lock.json").packages[""].name !== "npm-only") process.exit(1)'
 "#;
     const BUNDLER: &str = r#"
 printf '%s\n' "source 'https://rubygems.org'" "gem 'rake', '>= 13'" > Gemfile
-bundle lock --local
-grep -Eq '^    rake \(1[3-9]\.' Gemfile.lock
+BUNDLE_APP_CONFIG=/tmp/bundle-config BUNDLE_USER_HOME=/tmp/bundle-home bundle lock --local
+ruby -rrake -e 'abort unless File.readlines("Gemfile.lock", chomp: true).include?("    rake (#{Rake::VERSION})")'
 "#;
     const VERIFY: &str = r#"
 i=0
-while test "$i" -lt 15; do
+while test "$i" -lt 6; do
     test "$(cat owner)" = "$1"
     test -f "$2"
     test ! -e "$3"
@@ -465,8 +482,10 @@ while test "$i" -lt 15; do
 done
 "#;
 
-    let npm = std::env::var("RENOVO_NPM_IMAGE").unwrap();
-    let ruby = std::env::var("RENOVO_BUNDLER_IMAGE").unwrap();
+    let npm =
+        std::env::var("RENOVO_NPM_IMAGE").unwrap_or_else(|_| panic!("invalid npm image setting"));
+    let ruby = std::env::var("RENOVO_BUNDLER_IMAGE")
+        .unwrap_or_else(|_| panic!("invalid Bundler image setting"));
     assert!(npm != ruby, "expected two distinct pinned images");
     let dir = private_dir();
     let ledger = Ledger::open(dir.path()).unwrap();
@@ -482,7 +501,19 @@ done
                 timeout_secs: 90,
             },
             &Cancellation::default(),
-            |record| ledger.record(record),
+            |record| {
+                ledger.record(record)?;
+                // Wait for both Podman preflights before either launch. Never
+                // block forever on a barrier if the other image is unavailable.
+                let until = Instant::now() + Duration::from_secs(15);
+                while ledger.entries()?.len() != 2 {
+                    if Instant::now() >= until {
+                        return Err(SandboxError::TimedOut);
+                    }
+                    thread::sleep(Duration::from_millis(50));
+                }
+                Ok(())
+            },
         )
     };
     thread::scope(|scope| {
@@ -542,8 +573,9 @@ done
     }
     let until = Instant::now() + Duration::from_secs(10);
     loop {
-        let states = ledger.inspect().unwrap();
-        if states.len() == 2 && states.values().all(|s| matches!(s, Observation::Absent)) {
+        if ledger.inspect().is_ok_and(|states| {
+            states.len() == 2 && states.values().all(|s| matches!(s, Observation::Absent))
+        }) {
             break;
         }
         assert!(Instant::now() < until, "workers remained after exit");

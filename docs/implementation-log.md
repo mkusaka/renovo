@@ -143,3 +143,26 @@ A separate local lock validation fuzz campaign completed 8,192 executions
 against twelve synthetic seeds, reporting 40 MiB RSS. This local campaign
 did not use AddressSanitizer. The reference workflow runs the manifest,
 registry and lock targets separately on nightly.
+
+## Evidence from public projects
+
+- Public Git snapshots exposed unsupported JSON5 policies and Ruby range
+  syntax. Preserve rejection of unimplemented options. Use `inspect-config`
+  for an aggregate preflight before running any worker. It returns no field
+  names or user-provided values.
+- Keep native planning and a versioned executable comparison separate.
+  A matching mixed fixture cannot prove provider-wide equivalence. Verify
+  actual edit bytes and repeat the plan after each historical change.
+- An initial Go replay omitted pseudo-versions and correctly blocked
+  publication. Seeding those versions from the reviewed files and using
+  explicit loose action tags made the controls reproducible.
+- Preserve default manifest behavior until lock-only scheduling is supported.
+  Explicit npm auto removes three unnecessary proposals in one project.
+  The pinned comparison separates manifest edits from upstream lock-only
+  work. Unsupported peer widening is a refusal.
+- A separate four-platform Homebrew transaction binds all nine edited spans
+  to one proposal. Historical formula text alone supplies no verified
+  distribution bytes.
+- Use the latest [public replay](public-replay.md) and [compatibility
+  matrix](compatibility.md) for measured counts. The release gate remains
+  open for unsupported policies, live lifecycle recovery and signed artifacts.

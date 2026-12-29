@@ -11,7 +11,7 @@ A successful parse does not establish safe publication.
 | Manifest editing | [123 built-in fixtures](../tests/provider_matrix.rs) exercise extraction, grouping, exact replacements and a clean second plan. | [117 names overlap](provider-inventory.md) the 124 upstream manager names. Each fixture covers a literal form. Dynamic expressions and other forms can go undetected. |
 | Configuration | [Planner tests and reference captures](oracle.md) exercise selected presets, ordered rules, grouping and version selection. | [JSON5, regex and JSONata subsets](planner.md) only. No executable config, arbitrary queries or complete Renovate preset expansion. Group names do not establish branch ownership. |
 | Release data | [88 fixture identifiers](../tests/registry_matrix.rs) include all 86 pinned datasource names and two additional names. [Public samples](providers.md#public-metadata-provenance) exercise npm, crates.io and RubyGems. | Single-page parsing. Four identifiers are metadata only. Version ordering covers selected SemVer, numeric, hosted runner and Docker cases. The 58 upstream versioning modules have no general equivalence guarantee. |
-| Lookup and execution | [149 approved manager and datasource pairs](../tests/lookup_matrix.rs) bind reads to repository, workspace, manager, datasource and package. | Automatic public planning permits only reviewed npm, Cargo and Bundler inputs. The supervisor must control credentials, destinations, pagination, worker isolation and egress. |
+| Lookup and execution | [150 approved manager and datasource pairs](../tests/lookup_matrix.rs) bind reads to repository, workspace, manager, datasource and package. | Automatic public planning permits only reviewed npm, Cargo and Bundler inputs. The supervisor must control credentials, destinations, pagination, worker isolation and egress. |
 | Artifacts | [Lock checks](lockfile.md) validate narrow npm, Cargo and Bundler leaf upgrades. [Job tests](../tests/provider_boundaries.rs) separate Bun and npm changes within one group. | Graph changes need independent verification. Bun catalog edits do not regenerate Bun locks. No general shared-lock resolver. |
 
 ## Configuration and planning evidence
@@ -26,6 +26,13 @@ revision and frozen synthetic releases.
 | npm sections | [Two rule orders](../fixtures/dep-types/npm.reference.json) exercise ten declarations in two manifests. `matchDepTypes` distinguishes runtime, development, optional, peer and package manager declarations, including npm aliases. | Requires original npm manifests. Ambiguous identities fail. An npm datasource on a different manager does not imply npm section support. |
 | npm ranges | The [range capture](../fixtures/npm-ranges/selection.reference.json) records 13 cases in four modes. Explicit `rangeStrategy: "auto"` checks stable three-part pins, caret and tilde declarations against the original npm section. | Omitted strategy can raise compatible floors. Explicit auto rejects peer widening. Two upstream auto decisions were lockfile-only and produce no manifest change here. General lockfile-only scheduling remains unavailable. |
 | Scheduling | [24 schedules at 24 instants](../fixtures/schedules/utc.reference.json) cover UTC cron, selected text forms, calendar boundaries and overnight windows. Release-age tests include compact durations such as `7days`. | A trusted clock is required. IANA local zones and DST transitions are unsupported. The default release-age buffer is zero, versus 30 minutes upstream. |
+
+On the 13 synthetic npm range cases, explicit `auto` matched 12 manifest
+decisions and refused the peer case. Explicit `replace` matched all 13.
+The omitted strategy differed in 11 cases and `bump` differed in one case
+with only a locked release in the catalog. In the three hash-checked public
+projects, `auto` and `replace` both produced zero changes using only the
+locked releases. The omitted strategy raised three compatible floors.
 
 Both original JSON5 files in the [public replay](public-replay.md) use
 `config:best-practices` and fail configuration validation. The planner does

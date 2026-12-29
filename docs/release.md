@@ -143,3 +143,13 @@ cargo build --release --locked
 python3 -B scripts/package.py
 python3 -B scripts/verify_preview.py
 ```
+
+### Signed pair in the candidate workflow
+
+After both per-architecture attestation checks finish, the manual main
+workflow downloads both artifacts outside a fresh checkout and runs the
+same pair verifier with read-only permissions. Its summary includes only
+the source revision and both archive digests on success. This step does
+not run either binary or promote anything. Push validation does not request
+an identity token or create public attestations. A green push is therefore
+insufficient for promotion.

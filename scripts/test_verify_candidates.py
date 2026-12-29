@@ -52,3 +52,58 @@ class Pair(unittest.TestCase):
         authenticate.side_effect = [None, subprocess.CalledProcessError(1, "gh")]
         with self.assertRaises(subprocess.CalledProcessError):
             candidate.check(self.root, self.revision)
+
+    @patch("verify_candidates.authenticate")
+    def test_clean_checkout_required_before_authentication(self, authenticate):
+        import contextlib
+        import io
+        import json
+        import os
+        import sys
+
+        checkout = self.root / "source"
+        checkout.mkdir()
+        for name in ["Cargo.lock", "LICENSE", "README.md"]:
+            (checkout / name).write_bytes(Path(name).read_bytes())
+        env = {"PATH": os.environ["PATH"], "HOME": str(self.root), "GIT_CONFIG_NOSYSTEM": "1",
+               "GIT_CONFIG_GLOBAL": os.devnull, "GIT_TERMINAL_PROMPT": "0"}
+        with contextlib.chdir(checkout), patch.dict(os.environ, env, clear=True):
+            def git(*args):
+                return subprocess.run(["git", *args], capture_output=True, timeout=15,
+                                      check=True).stdout.decode().strip()
+
+            git("init", "--template=", "-q", "-b", "main")
+            git("add", ".")
+            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                "commit", "-qm", "Stage reviewed release metadata")
+            head = git("rev-parse", "HEAD")
+
+            def verify(revision, ok):
+                authenticate.reset_mock()
+                out, err = io.StringIO(), io.StringIO()
+                with patch.object(sys, "argv", ["verify", str(self.root), revision]), \
+                        contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    if ok:
+                        candidate.main()
+                    else:
+                        with self.assertRaises(SystemExit) as stopped:
+                            candidate.main()
+                        self.assertEqual(stopped.exception.code, 1)
+                if ok:
+                    self.assertEqual(authenticate.call_count, 2)
+                    self.assertEqual(json.loads(out.getvalue())["revision"], head)
+                    self.assertEqual(err.getvalue(), "")
+                else:
+                    authenticate.assert_not_called()
+                    self.assertEqual(out.getvalue(), "")
+                    self.assertEqual(err.getvalue(), "Signed candidate verification failed\n")
+
+            verify(head, True)
+            verify("0" * 40, False)
+            Path("private-marker").write_text("sensitive fixture")
+            verify(head, False)
+            Path("private-marker").unlink()
+            Path("LICENSE").write_text("modified")
+            verify(head, False)
+            git("add", "LICENSE")
+            verify(head, False)

@@ -57,11 +57,11 @@ in membership or replacement bytes.
 
 ## First expansion
 
-The same nine snapshots now yield 89 dependencies and 82 changed groups.
-The three additional Go updates target explicit toolchain directives and
-leave minimum language versions alone. Ruby extraction rose to seven of
-21 declarations with short pessimistic requirements. The original policies
-remain unsupported.
+The first expansion yielded 89 dependencies and 82 changed groups on the
+same nine snapshots. The three additional Go updates targeted explicit
+toolchain directives and left minimum language versions alone. Ruby
+extraction rose to seven of 21 declarations with short pessimistic
+requirements. The original policies remain unsupported.
 
 Run `python3 -B scripts/public_go_sums.py "$SNAPSHOTS"` for separate checksum
 row inspection. The snapshots contain 622 rows, with 41 requirements covered
@@ -97,9 +97,10 @@ replacement or dependency resolution.
 ## Lock evidence and policy differences
 
 The second expansion recognizes two more explicit Ruby lower bounds. Default
-Ruby planning now preserves satisfied constraints instead of moving their
-floors. The same control inputs yield 91 dependencies and 80 independently
-checked group patches across nine projects. Of 21 Ruby declarations, 12
+Ruby planning now preserves satisfied constraints. A repeat with local build
+55 yielded 91 dependencies, 80 independently checked group patches and no
+planner warnings across the nine control projects. Both original JSON5
+configurations were still rejected. Of 21 Ruby declarations, 12
 are still outside the editor. Unversioned, complex and option-bearing lines
 must not be inferred from the lockfile.
 
@@ -121,13 +122,21 @@ python3 -B scripts/homebrew_replay.py "$SNAPSHOTS" --binary target/release/renov
 python3 -B scripts/public_performance.py "$SNAPSHOTS" --binary target/release/renovo --runs 5 --max-rss-kib 65536 --max-median-ms 2000
 ```
 
+- The two Rust projects produced no updates with only locked releases.
+  In lunox, both direct requirements are under `cfg(unix)`. The optional
+  `signal-hook` dependency and the development dependency `rustix` matched
+  exact root edges. Nine additional registry packages were reachable.
+  The check validates the crates.io source and checksum format for all
+  eleven entries. It does not assert host activation or authenticate
+  downloaded artifacts. The remelt lockfile contains only the root package.
 - The three JavaScript projects supply 31 direct npm selectors and one
   package manager. Four wildcard peers have a matching development declaration.
   With only locked versions available, the default strategy raised three
   compatible caret floors on pi-speed-mode. Explicit `replace` proposed no edits.
   The replay also checks that explicit npm `auto` agrees with `replace`
   for these already-satisfied exact and caret declarations. A proposed
-  update, missing declaration or planner warning fails this check. Wildcard
+  update under either explicit strategy, a missing declaration or a
+  planner warning fails this check. Wildcard
   peers remain outside the update set. Active peer widening is unsupported.
   The controller does not resolve a new lockfile during this test. Lock-only
   changes and publishing remain on hold.
@@ -138,6 +147,8 @@ python3 -B scripts/public_performance.py "$SNAPSHOTS" --binary target/release/re
   changed four URLs, four digests and a version. The historical check
   compares text only. It provides no evidence for the archive contents.
 - The Linux timing probe runs an untimed extraction and measures the
-  complete planner child using the same control inputs as the replay.
-  It checks output stability. Process high-water marks can include startup
-  overhead and do not measure the sandbox, broker or resolver.
+  complete planner child using the same control policy as the replay.
+  It checks output stability and records a separate no-op child peak.
+  The [matched benchmark](benchmark.md#matched-public-controls-across-two-builds)
+  shows how startup overhead can mask planner memory use. The sandbox,
+  broker and resolver are outside this measurement.

@@ -213,3 +213,59 @@ gives expected scheduling invariants. It provides no measurements of RSS,
 CPU time, throughput or peak physical overlap. For a performance comparison
 collect cgroup and supervisor metrics separately on the same provisioned
 host with the same images, workload and toolchain.
+
+## Matched public controls across two builds
+
+The [public benchmark](../scripts/public_performance.py) checks the staged
+input hashes against [the reviewed inventory](../fixtures/public-corpus.json).
+It runs extraction once outside the timer and derives synthetic releases
+from that executable's extracted dependencies. It excludes the project's
+Renovate config and applies the same control config for all projects.
+The timed invocations use exactly the serialized snapshot whose SHA-256 and
+byte length are reported. The binary and complete plan output also have
+independent SHA-256 fields. A changed plan between samples rejects the run.
+
+For this observation the local Linux x86_64 host used an AMD EPYC 9V74 and
+ohm-rust 1.100.0-dev (0b3807717, ohm-1.100.0-18) with mold. The builds
+differ in source revision **and** optimization profile. Their identifiers
+are local build numbers and exact executable digests.
+
+| Build | Executable SHA-256 |
+| --- | --- |
+| Debug 54 | `06811a2e1d4890891ac77d2e2df39511e7601458e3a36c40881bbed717043ad0` |
+| Release 47, remapped preview | `2a9ff07cb870bc7f28827a5b7a12a75974ed329ba61633b8a773598c518fb851` |
+
+Only five of nine inputs had identical prepared bytes and identical output
+bytes. The three Go inputs and the Ruby input had different release catalogs
+after extraction changed. They are excluded from this table. Each entry used
+one first process and ten additional fresh processes, alternating which
+build ran first between projects. Wall time is the median of the ten repeated
+runs. RSS is the largest kernel-reported child peak across all eleven runs.
+The digest columns show the first twelve hexadecimal characters.
+
+| Project | Bytes | Input SHA-256 | Plan SHA-256 | Debug ms | Release ms | Debug / release peak KiB |
+| --- | ---: | --- | --- | ---: | ---: | ---: |
+| eslint-plugin-with-tsc-error | 67,983 | `b1591319485a` | `f8d1305ac756` | 68.388 | 15.394 | 15,104 / 15,104 |
+| lunox | 3,827 | `9c998395a2b0` | `e92373f40d36` | 142.459 | 21.817 | 15,104 / 15,104 |
+| mcp-shell-server | 148,781 | `b00de2f80437` | `13615d3f597e` | 124.697 | 59.850 | 15,360 / 15,360 |
+| pi-speed-mode | 70,968 | `6dedc8bbbd80` | `0e7c5e31f265` | 52.677 | 12.281 | 15,360 / 15,360 |
+| remelt | 673 | `4023db6b998d` | `e47cee05f354` | 18.165 | 8.869 | 15,360 / 15,360 |
+
+The separate no-op child control (`/bin/true`) measured 14,976 KiB for
+the first debug row. For all other observations it equaled the corresponding
+reported planner peak. In a separate check, holding another 12 MiB in the
+Python parent changed the no-op child peak from 14,464 to 26,880 KiB and the
+remelt release child peak from 14,592 to 26,880 KiB. This host's launch
+footprint masks small planner RSS differences. Subtracting two peak values
+would give a misleading memory estimate. The raw peak remains the budget
+gate. A process-specific [accounting test](../scripts/test_public_performance.py)
+checks each child PID and its actual `wait4` peak against the report.
+
+These observations do not establish a speedup or a memory improvement.
+The machine was shared with other work, and timing includes process startup.
+To reproduce the controls with separately retained local builds, repeat the
+following for each trusted binary and match both full digests before comparing.
+
+```sh
+python3 -B scripts/public_performance.py "$SNAPSHOTS" --binary "$BINARY" --runs 10 --max-rss-kib 65536 --max-median-ms 2000
+```

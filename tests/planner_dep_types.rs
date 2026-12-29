@@ -179,3 +179,89 @@ fn npm_auto_refuses_peer_widening_and_ambiguous_or_unrelated_inputs() -> Result<
     assert_eq!(groups[0].updates[0].next, "^1.1.0");
     Ok(())
 }
+
+#[test]
+fn npm_options_override_root_before_package_rules_and_leave_bun_alone() -> Result<(), String> {
+    // Pinned getManagerConfig followed by applyPackageRules and resolveRangeStrategy.
+    let base = r#"{
+        rangeStrategy:'bump', npm:{rangeStrategy:'auto'},
+        packageRules:[
+            {matchManagers:['npm'],matchPackageNames:['tool'],rangeStrategy:'replace'},
+            {matchManagers:['npm'],matchPackageNames:['override'],rangeStrategy:'bump'}
+        ]
+    }"#;
+    let body = r#"{
+        "dependencies":{"regular":"^1.0.0","override":"^1.0.0"},
+        "peerDependencies":{"tool":"^1.0.0"},
+        "catalog":{"bun-only":"^1.0.0"}
+    }"#;
+    let deps = providers::extract("package.json", body)?;
+    assert_eq!(deps.len(), 4);
+    let files = BTreeMap::from([("package.json".into(), body.into())]);
+    let releases = deps
+        .iter()
+        .map(|d| (format!("npm:{}", d.name), vec!["1.1.0".into()]))
+        .collect();
+    for (child, expected) in [
+        ("{npm:{}}", vec!["bun-only", "override"]),
+        ("{rangeStrategy:'replace'}", vec!["override"]),
+        (
+            "{npm:{rangeStrategy:'bump'}}",
+            vec!["bun-only", "override", "regular"],
+        ),
+    ] {
+        let (groups, warnings) = plan_with_files(
+            &[base, child],
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            None,
+            None,
+            Some(&files),
+        )?;
+        assert!(warnings.is_empty());
+        let mut names = Vec::new();
+        for update in groups.iter().flat_map(|g| &g.updates) {
+            assert_eq!(update.next, "^1.1.0");
+            names.push(update.dep.name.as_str());
+        }
+        names.sort_unstable();
+        assert_eq!(names, expected, "{child}");
+    }
+    assert!(plan(base, &deps, &releases).is_err());
+    Ok(())
+}
+
+#[test]
+fn npm_options_reject_misplaced_or_invalid_fields_even_if_shadowed() {
+    let valid = "{npm:{rangeStrategy:'auto'}}";
+    assert_eq!(
+        renovo::planner::inspect::inspect(valid),
+        renovo::planner::inspect::Report::default()
+    );
+    for bad in [
+        "{npm:null}",
+        "{npm:[]}",
+        "{npm:true}",
+        "{npm:{rangeStrategy:'pin'}}",
+        "{npm:{rangeStrategy:null}}",
+        "{npm:{rangeStrategy:'auto',enabled:false}}",
+        "{npm:{packageRules:[]}}",
+        "{packageRules:[{matchManagers:['npm'],npm:{rangeStrategy:'auto'}}]}",
+        "{packageRules:[{matchManagers:['npm'],npm:{}}]}",
+    ] {
+        assert!(
+            plan_with_files(
+                &[bad, valid],
+                &BTreeMap::new(),
+                &[],
+                &BTreeMap::new(),
+                None,
+                None,
+                None
+            )
+            .is_err(),
+            "{bad}"
+        );
+    }
+}

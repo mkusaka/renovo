@@ -710,6 +710,20 @@ auto covers the manifest change only. It does not produce separate lockfile-only
 proposals or infer the locked version. Omitting the option retains Renovo's
 previous behavior, which can raise compatible range floors.
 
+To opt in for the npm manager alone, use this configuration.
+
+```json
+{"npm":{"rangeStrategy":"auto"}}
+```
+
+The only accepted field in the npm block is `rangeStrategy` with `auto`,
+`replace` or `bump`. An empty npm block inherits an earlier setting. The
+manager strategy takes precedence over the root strategy even if a later
+configuration layer changes the root. Matching package rules apply last.
+The npm block leaves Bun catalogs on their own strategy, even when the
+datasource is npm. These precedence checks use the pinned Renovate
+`getManagerConfig`, `applyPackageRules` and `resolveRangeStrategy` behavior.
+
 Use `rangeStrategy` in the root config or in an ordered package rule. The
 `:preserveSemverRanges` preset adds a wildcard rule with `replace`. Scope
 rules by manager in mixed repositories. An active unsupported manager,

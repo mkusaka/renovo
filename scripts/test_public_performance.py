@@ -1,0 +1,110 @@
+import contextlib
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+import benchmark
+import public_performance as perf
+
+FILES = {"package.json": '{"dependencies":{"demo":"1.0.0"}}', "renovate.json5": "excluded"}
+DEPS = [{"name": "demo", "manager": "npm", "datasource": "npm", "current": "1.0.0"}]
+
+
+class PublicPerformance(unittest.TestCase):
+    def test_control_input_and_peak_across_first_and_repeat_runs(self):
+        for peaks in ((40, 30, 20, 10), (10, 20, 40, 30)):
+            packets = []
+
+            def invoke(binary, snapshot):
+                snapshot.seek(0)
+                packets.append(snapshot.read())
+                i = len(packets) - 1
+                return {"wall_ns": (80, 30, 10, 20)[i], "child_max_rss_kib": peaks[i]}, "stable"
+
+            extraction = SimpleNamespace(stdout=json.dumps(DEPS).encode())
+            with patch.object(perf.subprocess, "run", return_value=extraction) as run, \
+                    patch.object(benchmark, "invoke", side_effect=invoke), \
+                    patch.object(perf, "launch_control", return_value=50):
+                row = perf.measure("local", FILES, 3)
+            self.assertEqual(run.call_args.args[0], ["local", "extract"])
+            self.assertEqual(run.call_args.kwargs["env"], {})
+            self.assertNotIn("renovate.json5", json.loads(run.call_args.kwargs["input"])["files"])
+            self.assertEqual(len(packets), 4)
+            self.assertEqual(len(set(packets)), 1)
+            body = json.loads(packets[0])
+            self.assertEqual(body["files"], {"package.json": FILES["package.json"]})
+            self.assertEqual(body["releases"], {"npm:demo": ["1.0.0", "1.0.1"]})
+            self.assertEqual(row["input_bytes"], len(packets[0]))
+            self.assertEqual(row["snapshot_sha256"], hashlib.sha256(packets[0]).hexdigest())
+            self.assertEqual(row["report_sha256"], "stable")
+            self.assertEqual(row["repeated_runs"], 3)
+            self.assertEqual(row["median_ns"], 20)
+            self.assertEqual(row["peak_rss_kib"], 40)
+            self.assertEqual(row["noop_child_peak_rss_kib"], 50)
+
+    def test_unstable_output_is_rejected(self):
+        with patch.object(perf, "prepare", return_value=b"body"), \
+                patch.object(perf, "launch_control", return_value=10), \
+                patch.object(benchmark, "invoke", side_effect=[({}, "one"), ({}, "two")]), \
+                self.assertRaisesRegex(ValueError, "output changed"):
+            perf.measure("local", FILES, 1)
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux child accounting")
+    def test_actual_wait4_for_each_plan_pid_and_rewound_stdin(self):
+        # Redirect plan to an isolated interpreter reading the identical stdin.
+        # Assert against the kernel values observed, never a host-specific RSS.
+        real_spawn, real_wait = os.posix_spawnp, os.wait4
+        samples = []
+        pids = []
+        code = ("import sys,json,hashlib; data=sys.stdin.buffer.read(); "
+                "print(json.dumps(dict(schema=1,digest=hashlib.sha256(data).hexdigest())))")
+
+        def spawn(binary, argv, env, **options):
+            self.assertEqual((binary, argv, env), ("local", ["local", "plan"], {}))
+            pid = real_spawn(sys.executable, [sys.executable, "-I", "-S", "-c", code], env, **options)
+            pids.append(pid)
+            return pid
+
+        def wait(pid, flags):
+            result = real_wait(pid, flags)
+            samples.append((result[0], result[2].ru_maxrss))
+            return result
+
+        data = b'{"used":"byte-for-byte"}'
+        with patch.object(os, "posix_spawnp", side_effect=spawn), \
+                patch.object(os, "wait4", side_effect=wait), \
+                patch.object(perf, "prepare", return_value=data), \
+                patch.object(perf, "launch_control", return_value=0):
+            row = perf.measure("local", FILES, 2)
+        expected = json.dumps(dict(schema=1, digest=hashlib.sha256(data).hexdigest())) + "\n"
+        self.assertEqual(row["report_sha256"], hashlib.sha256(expected.encode()).hexdigest())
+        self.assertEqual(len(samples), 3)
+        self.assertEqual([pid for pid, _ in samples], pids)
+        self.assertEqual(row["peak_rss_kib"], max(rss for _, rss in samples))
+
+    def test_budgets_use_raw_values_and_failures_are_redacted(self):
+        args = ["public_performance.py", "snapshot", "--binary", __file__,
+                "--max-rss-kib", "100", "--max-median-ms", "1"]
+        for sample, status in [
+            (dict(peak_rss_kib=100, median_ns=1_000_000), 0),
+            (dict(peak_rss_kib=101, median_ns=1), 1),
+            (dict(peak_rss_kib=99, median_ms=1.0, median_ns=1_000_001), 1),
+            (subprocess.TimeoutExpired("private-marker", 10), 1),
+        ]:
+            output = io.StringIO()
+            with patch.object(sys, "platform", "linux"), patch.object(sys, "argv", args), \
+                    patch.object(Path, "read_bytes", return_value=b'{"project":{"files":{}}}'), \
+                    patch.object(perf, "read_files", return_value=FILES), \
+                    patch.object(perf, "measure", side_effect=[sample]), contextlib.redirect_stdout(output):
+                self.assertEqual(perf.main(), status)
+            self.assertNotIn("private-marker", output.getvalue())
+            self.assertNotIn(__file__, output.getvalue())
+            if not status:
+                self.assertIn(hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), output.getvalue())

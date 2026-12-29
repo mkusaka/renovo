@@ -167,12 +167,14 @@ For a concurrent pair using just the preloaded npm and Bundler images, run
 cargo test --locked --test artifact scoped_npm_and_bundler_workers_overlap_then_disappear -- --ignored --exact --test-threads=1
 ```
 
-Both workers create the same exclusive directory on their own writable
-tmpfs. Each runs its actual package manager offline on a fixed synthetic
-manifest, verifies the resulting lock and checks for the other worker's
-files for 15 seconds. The supervisor requires two distinct running container
-IDs in one ledger observation and confirms both entries are absent after
-exit. This status-only probe embeds the synthetic inputs in trusted shell
+The first job waits up to 15 seconds for both preflight records before
+launch. Both workers verify a read-only root filesystem, non-root UID and
+GID, a writable tmpfs and loopback-only networking. They create the same
+exclusive directory on separate tmpfs mounts. Each runs its package manager
+offline on a fixed synthetic manifest, verifies the resulting lock and
+checks for the other worker's files once per second for six seconds.
+The supervisor requires two distinct running container IDs in one ledger
+observation and confirms both entries are absent after exit. This status-only probe embeds the synthetic inputs in trusted shell
 commands. The separate artifact tests exercise the stdin bridge. No
 repository data or registry credentials belong in these commands.
 
