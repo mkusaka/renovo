@@ -1,0 +1,131 @@
+use serde_json::Value;
+use std::{
+    fs,
+    io::Write,
+    path::Path,
+    process::{Command, Output, Stdio},
+};
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .current_dir(dir)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .args([
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "local Git fixture failed");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+fn cli(dir: &Path, command: &str, group: &str, request: &Value) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
+        .current_dir(dir)
+        .env_clear()
+        // Keep instrumented child output out of the disposable repository.
+        .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|file| ("LLVM_PROFILE_FILE", file)))
+        .env("PATH", "/usr/bin:/bin")
+        .args([command, group, request["revision"].as_str().unwrap()])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(&serde_json::to_vec(request).unwrap())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    for bytes in [&output.stderr, &output.stdout] {
+        assert!(!String::from_utf8_lossy(bytes).contains("H4sIA"));
+    }
+    if !output.status.success() {
+        assert!(output.stdout.is_empty());
+        assert!(!String::from_utf8_lossy(&output.stderr).contains(dir.to_str().unwrap()));
+    }
+    output
+}
+
+fn baseline(dir: &Path, mut input: Value) -> Value {
+    git(dir, &["init", "-q", "-b", "main"]);
+    for (path, text) in input["files"].as_object().unwrap() {
+        fs::write(dir.join(path), text.as_str().unwrap()).unwrap();
+    }
+    git(dir, &["add", "."]);
+    git(dir, &["commit", "-qm", "initial"]);
+    input["revision"] = git(dir, &["rev-parse", "HEAD"]).trim().into();
+    input
+}
+
+pub fn commit(request: Value, expected: Value, verify: &str, branch: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let input = baseline(path, request);
+    let before = git(path, &["show-ref"]);
+    let verified = cli(path, verify, "weekly", &input);
+    assert!(verified.status.success() && verified.stderr.is_empty());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&verified.stdout).unwrap(),
+        expected
+    );
+    assert_eq!(git(path, &["show-ref"]), before);
+    let published = cli(path, branch, "weekly", &input);
+    assert!(published.status.success() && published.stderr.is_empty());
+    let report: Value = serde_json::from_slice(&published.stdout).unwrap();
+    let commit = report["commit"].as_str().unwrap();
+    assert_eq!(report["created"], true);
+    assert_eq!(
+        git(path, &["rev-parse", &format!("{commit}^")]).trim(),
+        input["revision"]
+    );
+    for (file, text) in expected.as_object().unwrap() {
+        assert_eq!(git(path, &["show", &format!("{commit}:{file}")]), *text);
+    }
+    assert_eq!(git(path, &["rev-parse", "HEAD"]).trim(), input["revision"]);
+    assert!(git(path, &["status", "--porcelain"]).is_empty());
+    let again = cli(path, branch, "weekly", &input);
+    assert!(again.status.success());
+    let retry: Value = serde_json::from_slice(&again.stdout).unwrap();
+    assert_eq!(retry["created"], false);
+    assert_eq!(retry["commit"], commit);
+}
+
+pub fn reject(request: Value, branch: &str, config: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let mut input = baseline(path, request);
+    let before = git(path, &["show-ref"]);
+    for (pointer, value) in [
+        ("/trusted/0/old/tgz_base64", "H4sIAAAA"),
+        ("/trusted/1/new/tgz_base64", "H4sIAAAA"),
+        ("/group/name", "unreviewed"),
+        ("/revision", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+    ] {
+        let mut bad = input.clone();
+        *bad.pointer_mut(pointer).unwrap() = value.into();
+        assert!(!cli(path, branch, "weekly", &bad).status.success());
+        assert_eq!(git(path, &["show-ref"]), before);
+    }
+    let mut stale = input.clone();
+    stale["files"]["package.json"] =
+        format!(" {}", input["files"]["package.json"].as_str().unwrap()).into();
+    assert!(!cli(path, branch, "weekly", &stale).status.success());
+    assert_eq!(git(path, &["show-ref"]), before);
+    fs::write(path.join(config), "# project configuration\n").unwrap();
+    git(path, &["add", "."]);
+    git(path, &["commit", "-qm", "new workspace"]);
+    input["revision"] = git(path, &["rev-parse", "HEAD"]).trim().into();
+    let before = git(path, &["show-ref"]);
+    assert!(!cli(path, branch, "weekly", &input).status.success());
+    assert_eq!(git(path, &["show-ref"]), before);
+}

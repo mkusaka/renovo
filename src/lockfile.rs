@@ -7,6 +7,7 @@ pub mod bundler;
 pub mod cargo;
 mod graph;
 pub mod homebrew;
+mod leaf;
 pub mod native;
 pub mod pnpm;
 pub mod receipt;

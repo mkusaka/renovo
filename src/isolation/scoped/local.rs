@@ -1,0 +1,490 @@
+//! Linux supervisor policy snapshot. The expected digest must arrive over
+//! a separate authenticated administrator channel. The file holds opaque
+//! lookup handles only. The broker resolves them after complete preflight.
+use super::{Approved, Binding, Denied, Job, RegistryGrant, preflight_jobs};
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeSet,
+    fs::{self, File, Metadata, OpenOptions},
+    os::{
+        fd::AsRawFd,
+        unix::fs::{FileExt, MetadataExt, OpenOptionsExt},
+    },
+    path::Path,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+use zeroize::Zeroizing;
+
+const BAD: Denied = Denied::OutsideJob;
+const MAX_BYTES: u64 = 256 * 1024;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Policy<'a> {
+    schema: u8,
+    repository: &'a str,
+    revision: &'a str,
+    issued_at: u64,
+    expires_at: u64,
+    #[serde(borrow)]
+    routes: Vec<Route<'a>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Route<'a> {
+    workspace: &'a str,
+    manager: &'a str,
+    datasource: &'a str,
+    package: &'a str,
+    endpoint: &'a str,
+    handle: &'a str,
+}
+
+fn length(info: &Metadata, owner: u32) -> Result<usize, Denied> {
+    if !info.is_file()
+        || info.uid() != owner
+        || info.nlink() != 1
+        || !matches!(info.mode() & 0o7777, 0o400 | 0o600)
+        || !(1..=MAX_BYTES).contains(&info.len())
+    {
+        return Err(BAD);
+    }
+    Ok(info.len() as usize)
+}
+
+fn private_state(path: &Path, owner: u32) -> Result<(u64, u64), Denied> {
+    let info = fs::symlink_metadata(path).map_err(|_| BAD)?;
+    if !info.is_dir() || info.uid() != owner || info.mode() & 0o7777 != 0o700 {
+        return Err(BAD);
+    }
+    Ok((info.dev(), info.ino()))
+}
+
+// The service controls the parent path and retains this directory across
+// restarts. Never replace an existing marker, including one left by a crash.
+fn claim(path: &Path, owner: u32, digest: &sha2::digest::Output<Sha256>) -> Result<(), Denied> {
+    let identity = private_state(path, owner)?;
+    let directory = File::open(path).map_err(|_| BAD)?;
+    let info = directory.metadata().map_err(|_| BAD)?;
+    if (info.dev(), info.ino()) != identity {
+        return Err(BAD);
+    }
+    let marker = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(format!(
+            "/proc/self/fd/{}/used-{digest:x}",
+            directory.as_raw_fd()
+        ))
+        .map_err(|_| BAD)?;
+    let info = marker.metadata().map_err(|_| BAD)?;
+    if !info.is_file() || info.nlink() != 1 || info.uid() != owner || info.mode() & 0o7777 != 0o600
+    {
+        return Err(BAD);
+    }
+    marker.sync_all().map_err(|_| BAD)?;
+    directory.sync_all().map_err(|_| BAD)?;
+    if private_state(path, owner)? != identity {
+        return Err(BAD);
+    }
+    Ok(())
+}
+
+/// One broker-side admission attempt per pinned snapshot. This type never
+/// implements Debug or Serialize and no worker needs a reference to it.
+pub struct Source {
+    body: Zeroizing<Vec<u8>>,
+    clock: Option<(Instant, SystemTime)>,
+}
+
+impl Source {
+    /// Pass an already-open regular file from a trusted private directory.
+    /// Verify the complete file from offset zero regardless of caller cursor.
+    /// All supervisors must share a persistent, service-owned 0700 state
+    /// directory. Loading consumes the pin before any admission or lookup.
+    pub fn load(file: File, expected_sha256: [u8; 32], state: &Path) -> Result<Self, Denied> {
+        let clock = Some((Instant::now(), SystemTime::now()));
+        let owner = fs::metadata("/proc/self").map_err(|_| BAD)?.uid();
+        let size = || length(&file.metadata().map_err(|_| BAD)?, owner);
+        let mut body = Zeroizing::new(vec![0; size()?]);
+        file.read_exact_at(&mut body, 0).map_err(|_| BAD)?;
+        let digest = Sha256::digest(&*body);
+        if size()? != body.len() || digest[..] != expected_sha256 {
+            return Err(BAD);
+        }
+        claim(state, owner, &digest)?;
+        Ok(Self { body, clock })
+    }
+
+    /// Bind the snapshot to the verified repository revision and complete
+    /// job list before resolving any handle. Errors also consume admission.
+    pub fn preflight<'a>(
+        &'a mut self,
+        repository: &'a str,
+        revision: &str,
+        jobs: &'a [Job],
+    ) -> Result<Vec<Vec<Approved<'a, &'a str>>>, Denied> {
+        let (start, wall) = self.clock.take().ok_or(BAD)?;
+        let policy: Policy<'_> = serde_json::from_slice(&self.body).map_err(|_| BAD)?;
+        if policy.schema != 1
+            || policy.repository != repository
+            || policy.revision != revision
+            || !matches!(revision.len(), 40 | 64)
+            || !revision
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+            || !(1..=4096).contains(&policy.routes.len())
+        {
+            return Err(BAD);
+        }
+        let elapsed = wall
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| Denied::Expired)?;
+        if policy.issued_at > elapsed.as_secs()
+            || policy.expires_at.saturating_sub(policy.issued_at) > 60
+        {
+            return Err(Denied::Expired);
+        }
+        let remaining = Duration::from_secs(policy.expires_at)
+            .checked_sub(elapsed)
+            .ok_or(Denied::Expired)?;
+        let expires = start.checked_add(remaining).ok_or(Denied::Expired)?;
+        let mut handles = BTreeSet::new();
+        let mut bindings = Vec::with_capacity(policy.routes.len());
+        for route in policy.routes {
+            if !(1..=64).contains(&route.handle.len())
+                || !route
+                    .handle
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+                || !handles.insert(route.handle)
+            {
+                return Err(BAD);
+            }
+            bindings.push(Binding {
+                handle: route.handle,
+                grant: RegistryGrant {
+                    repository,
+                    workspace: route.workspace,
+                    manager: route.manager,
+                    datasource: route.datasource,
+                    package: route.package,
+                    endpoint: route.endpoint,
+                    expires,
+                },
+            });
+        }
+        preflight_jobs(repository, jobs, bindings)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::isolation::gateway_tests::job;
+    use serde_json::{Value, json};
+    use std::{io::Write, os::unix::fs::PermissionsExt};
+
+    const REPO: &str = "owner/repo";
+    const REV: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    fn policy() -> Value {
+        json!({
+            "schema":1,"repository":REPO,"revision":REV,"issued_at":1000,"expires_at":1060,
+            "routes":[
+                {"workspace":"web","manager":"bundler","datasource":"rubygems","package":"demo",
+                 "endpoint":"https://ruby.example.invalid/demo","handle":"ruby-1"},
+                {"workspace":"web","manager":"npm","datasource":"npm","package":"demo",
+                 "endpoint":"https://npm.example.invalid/demo","handle":"npm-1"}
+            ]
+        })
+    }
+
+    fn jobs() -> [Job; 2] {
+        let mut ruby = job();
+        ruby.manager = "bundler".into();
+        let dep = &mut ruby.updates[0].dep;
+        dep.manager = ruby.manager.clone();
+        dep.datasource = "rubygems".into();
+        dep.file = "web/Gemfile".into();
+        [job(), ruby]
+    }
+
+    fn fixture(bytes: &[u8]) -> tempfile::NamedTempFile {
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        file.as_file()
+            .set_permissions(fs::Permissions::from_mode(0o600))
+            .unwrap();
+        file.write_all(bytes).unwrap();
+        file
+    }
+
+    fn private_dir() -> tempfile::TempDir {
+        let state = tempfile::tempdir().unwrap();
+        fs::set_permissions(state.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        state
+    }
+
+    fn source(value: &Value) -> Source {
+        let bytes = serde_json::to_vec(value).unwrap();
+        let file = fixture(&bytes);
+        // The shared offset is at EOF. Reading must still check every byte.
+        let mut source = Source::load(
+            file.as_file().try_clone().unwrap(),
+            Sha256::digest(&bytes).into(),
+            private_dir().path(),
+        )
+        .unwrap();
+        source.clock = Some((Instant::now(), UNIX_EPOCH + Duration::from_secs(1000)));
+        source
+    }
+
+    #[test]
+    fn consumes_pinned_group_once_and_resolves_only_the_issued_job() {
+        let jobs = jobs();
+        let mut src = source(&policy());
+        let mut plans = src.preflight(REPO, REV, &jobs).unwrap();
+        assert_eq!(plans.len(), 2);
+        let mut seen = Vec::new();
+        let gateway = plans[0]
+            .pop()
+            .unwrap()
+            .issue(|key| {
+                seen.push(key.to_owned());
+                Ok(Zeroizing::new("synthetic".into()))
+            })
+            .unwrap();
+        assert_eq!(seen, ["npm-1"]);
+        assert_eq!(
+            gateway.proxy.endpoint.host_str(),
+            Some("npm.example.invalid")
+        );
+        drop(plans);
+        assert!(src.preflight(REPO, REV, &jobs).is_err());
+    }
+
+    #[test]
+    fn rejects_bad_scope_missing_or_reused_handles_and_unknown_fields() {
+        for (path, value) in [
+            ("/repository", json!("other/repo")),
+            ("/revision", json!("b".repeat(40))),
+            ("/routes/0/workspace", json!("elsewhere")),
+            ("/routes/0/manager", json!("npm")),
+            ("/routes/0/datasource", json!("npm")),
+            ("/routes/0/package", json!("extra")),
+            (
+                "/routes/0/endpoint",
+                json!("http://ruby.example.invalid/demo"),
+            ),
+            ("/routes/0/handle", json!("npm-1")),
+            ("/routes/0/handle", json!("../other")),
+            ("/routes/1/handle", json!("")),
+            ("/routes", json!([])),
+        ] {
+            let mut data = policy();
+            *data.pointer_mut(path).unwrap() = value;
+            assert!(source(&data).preflight(REPO, REV, &jobs()).is_err());
+        }
+        let mut data = policy();
+        data["routes"][0]["bearer"] = json!("synthetic");
+        assert!(source(&data).preflight(REPO, REV, &jobs()).is_err());
+        let mut src = source(&policy());
+        assert!(src.preflight(REPO, REV, &[job()]).is_err());
+        assert!(src.preflight(REPO, REV, &jobs()).is_err());
+    }
+
+    #[test]
+    fn rejects_future_stale_extended_and_delayed_policies() {
+        for (from, until) in [
+            (1001, 1010),
+            (940, 1000),
+            (1000, 1061),
+            (1000, 999),
+            (0, u64::MAX),
+        ] {
+            let mut data = policy();
+            data["issued_at"] = json!(from);
+            data["expires_at"] = json!(until);
+            assert!(matches!(
+                source(&data).preflight(REPO, REV, &jobs()),
+                Err(Denied::Expired)
+            ));
+        }
+        let mut src = source(&policy());
+        src.clock.as_mut().unwrap().0 -= Duration::from_secs(61);
+        assert!(matches!(
+            src.preflight(REPO, REV, &jobs()),
+            Err(Denied::Expired)
+        ));
+    }
+
+    #[test]
+    fn refuses_unpinned_shared_linked_nonregular_and_oversized_inputs() {
+        let bytes = serde_json::to_vec(&policy()).unwrap();
+        let digest = Sha256::digest(&bytes).into();
+        let file = fixture(&bytes);
+        let open = || File::open(file.path()).expect("open test policy for reading");
+        assert!(Source::load(open(), [0; 32], private_dir().path()).is_err());
+        let info = open().metadata().unwrap();
+        assert!(length(&info, info.uid().wrapping_add(1)).is_err());
+        let permissions = |mode| {
+            open()
+                .set_permissions(fs::Permissions::from_mode(mode))
+                .unwrap()
+        };
+        permissions(0o640);
+        assert!(Source::load(open(), digest, private_dir().path()).is_err());
+        permissions(0o400);
+        assert!(Source::load(open(), digest, private_dir().path()).is_ok());
+        let directory = tempfile::tempdir().unwrap();
+        fs::hard_link(file.path(), directory.path().join("second")).unwrap();
+        assert!(Source::load(open(), digest, private_dir().path()).is_err());
+        assert!(
+            Source::load(
+                File::open(directory.path()).unwrap(),
+                digest,
+                private_dir().path()
+            )
+            .is_err()
+        );
+        let big = fixture(b"");
+        big.as_file().set_len(MAX_BYTES + 1).unwrap();
+        assert!(Source::load(big.reopen().unwrap(), digest, private_dir().path()).is_err());
+    }
+
+    #[test]
+    fn invalid_state_or_reused_pin_never_opens_a_grant() {
+        let bytes = serde_json::to_vec(&policy()).unwrap();
+        let digest = Sha256::digest(&bytes).into();
+        let file = fixture(&bytes);
+        let open = |dir: &Path| Source::load(file.reopen().unwrap(), digest, dir);
+        let parent = private_dir();
+        let state = private_dir();
+        assert!(open(&parent.path().join("missing")).is_err());
+        assert!(open(file.path()).is_err());
+        let alias = parent.path().join("alias");
+        std::os::unix::fs::symlink(state.path(), &alias).unwrap();
+        assert!(open(&alias).is_err());
+        let uid = fs::metadata(state.path()).unwrap().uid();
+        assert!(private_state(state.path(), uid.wrapping_add(1)).is_err());
+        fs::set_permissions(state.path(), fs::Permissions::from_mode(0o750)).unwrap();
+        assert!(open(state.path()).is_err());
+        fs::set_permissions(state.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(Source::load(file.reopen().unwrap(), [0; 32], state.path()).is_err());
+        assert_eq!(fs::read_dir(state.path()).unwrap().count(), 0);
+        let mut first = open(state.path()).unwrap();
+        assert!(first.preflight(REPO, REV, &[]).is_err());
+        drop(first);
+        assert!(open(state.path()).is_err());
+        let marker = fs::read_dir(state.path())
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .metadata()
+            .unwrap();
+        assert_eq!(marker.len(), 0);
+        assert_eq!(marker.mode() & 0o7777, 0o600);
+    }
+
+    #[test]
+    fn independent_supervisors_cannot_replay_one_approval() {
+        use std::{
+            io::Read,
+            os::{
+                fd::{AsFd, OwnedFd},
+                unix::net::UnixStream,
+            },
+            process::{Command, Stdio},
+        };
+        const CHILD: &str = "RENOVO_TEST_GRANT_STATE";
+        const TEST: &str =
+            "isolation::scoped::local::tests::independent_supervisors_cannot_replay_one_approval";
+        const WAIT: Duration = Duration::from_secs(15);
+        if let Some(path) = std::env::var_os(CHILD) {
+            let mut gate = UnixStream::from(std::io::stdin().as_fd().try_clone_to_owned().unwrap());
+            gate.set_read_timeout(Some(WAIT)).unwrap();
+            let root = Path::new(&path);
+            let file = File::open(root.join("grant")).unwrap();
+            gate.write_all(b"R").unwrap();
+            let mut pin = [0; 32];
+            gate.read_exact(&mut pin).unwrap();
+            let admitted = match Source::load(file, pin, &root.join("state")) {
+                Ok(mut src) => {
+                    src.preflight(REPO, REV, &jobs()).unwrap();
+                    true
+                }
+                Err(Denied::OutsideJob) => false,
+                Err(_) => panic!("unexpected policy failure"),
+            };
+            gate.write_all(&[u8::from(admitted)]).unwrap();
+            return;
+        }
+
+        let root = private_dir();
+        fs::DirBuilder::new()
+            .create(root.path().join("state"))
+            .unwrap();
+        fs::set_permissions(root.path().join("state"), fs::Permissions::from_mode(0o700)).unwrap();
+        let mut data = policy();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        data["issued_at"] = json!(now);
+        data["expires_at"] = json!(now + 60);
+        let bytes = serde_json::to_vec(&data).unwrap();
+        let pin = Sha256::digest(&bytes);
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(root.path().join("grant"))
+            .unwrap()
+            .write_all(&bytes)
+            .unwrap();
+        let start = || {
+            let (gate, remote) = UnixStream::pair().unwrap();
+            gate.set_read_timeout(Some(WAIT)).unwrap();
+            let child = Command::new(std::env::current_exe().unwrap())
+                .env_clear()
+                .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|file| ("LLVM_PROFILE_FILE", file)))
+                .env(CHILD, root.path())
+                .args(["--exact", TEST, "--test-threads=1"])
+                .stdin(Stdio::from(OwnedFd::from(remote)))
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap();
+            (child, gate)
+        };
+        let finish = |mut pair: (std::process::Child, UnixStream)| {
+            let mut result = [0];
+            let delivered = pair.1.read_exact(&mut result);
+            assert!(pair.0.wait().unwrap().success());
+            delivered.unwrap();
+            result[0]
+        };
+        let mut pair = [start(), start()];
+        for (_, gate) in &mut pair {
+            let mut ready = [0];
+            gate.read_exact(&mut ready).unwrap();
+            assert_eq!(&ready, b"R");
+        }
+        for (_, gate) in &mut pair {
+            gate.write_all(&pin).unwrap();
+        }
+        let mut results = pair.map(finish);
+        results.sort_unstable();
+        assert_eq!(results, [0, 1]);
+        let mut restart = start();
+        let mut ready = [0];
+        restart.1.read_exact(&mut ready).unwrap();
+        restart.1.write_all(&pin).unwrap();
+        assert_eq!(finish(restart), 0);
+        assert_eq!(fs::read_dir(root.path().join("state")).unwrap().count(), 1);
+    }
+}

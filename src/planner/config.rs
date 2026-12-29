@@ -1,6 +1,7 @@
 //! Offline configuration resolution. Preset names never grant network or file access.
 mod ecosystems;
 mod groups;
+mod monorepos;
 mod recommended;
 use super::Config;
 use serde_json::{Map, Value, json};
@@ -278,9 +279,6 @@ impl Resolver<'_> {
                                 .into(),
                         );
                     }
-                    "group:monorepos" => {
-                        return Err("full monorepo catalog is unsupported".into());
-                    }
                     _ => {}
                 }
                 if self.active.contains(&name) {
@@ -294,7 +292,12 @@ impl Resolver<'_> {
                     value
                 } else {
                     let source = self.catalog.get(&name).ok_or("unknown offline preset")?;
-                    self.parse(source)?
+                    if name == "group:monorepos" {
+                        self.charge(source)?;
+                        monorepos::expand(source)?
+                    } else {
+                        self.parse(source)?
+                    }
                 };
                 self.active.push(name);
                 let resolved = self.resolve(parent)?;
@@ -306,11 +309,16 @@ impl Resolver<'_> {
         Ok(output)
     }
 
-    fn parse(&mut self, text: &str) -> Result<Value, String> {
+    fn charge(&mut self, text: &str) -> Result<(), String> {
         self.budget = self
             .budget
             .checked_sub(text.len())
             .ok_or("configuration exceeds budget")?;
+        Ok(())
+    }
+
+    fn parse(&mut self, text: &str) -> Result<Value, String> {
+        self.charge(text)?;
         super::document::parse(text)
     }
 }

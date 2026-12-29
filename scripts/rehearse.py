@@ -92,6 +92,12 @@ def rehearse(binary, archive=None, object_format="sha1"):
         require(checked["files"] == 2 and checked["tree"] == tree_id)
         run(binary, "stage-check", base, base, commit, ok=False)
         # Refuse rollback when the observed tip does not match the expected tip.
+        run(binary, "withdraw-local", base, tree_id, base, ok=False)
+        require(git("rev-parse", ref) == commit)
+        run(binary, "withdraw-local", base, tree_id, commit)
+        require(not git("branch", "--list", "renovo/*"))
+        require(git("rev-parse", "refs/renovo/recovery/" + base + "/" + tree_id) == commit)
+        run(binary, "restore-local", base, tree_id, commit)
         run("git", "update-ref", "-d", ref, base, ok=False)
         require(git("rev-parse", ref) == commit)
         git("update-ref", "-d", ref, commit)

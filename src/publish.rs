@@ -494,7 +494,7 @@ pub fn pnpm(
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-struct YarnInput {
+struct LeafInput {
     revision: String,
     group: Group,
     files: Files,
@@ -509,7 +509,31 @@ pub fn yarn(
     base: &str,
     write_branch: bool,
 ) -> Result<serde_json::Value, &'static str> {
-    const INVALID: &str = "invalid yarn transaction";
+    paired_leaf(input, name, base, write_branch, LeafKind::Yarn)
+}
+
+pub fn bun(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    write_branch: bool,
+) -> Result<serde_json::Value, &'static str> {
+    paired_leaf(input, name, base, write_branch, LeafKind::Bun)
+}
+
+enum LeafKind {
+    Yarn,
+    Bun,
+}
+
+fn paired_leaf(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    write_branch: bool,
+    kind: LeafKind,
+) -> Result<serde_json::Value, &'static str> {
+    const INVALID: &str = "invalid leaf transaction";
     if input.len() > 16 * 1024 * 1024
         || !matches!(base.len(), 40 | 64)
         || !base
@@ -521,23 +545,33 @@ pub fn yarn(
         return Err(INVALID);
     }
     let crate::lockfile::Strict(data) = serde_json::from_slice(input).map_err(|_| INVALID)?;
-    let request: YarnInput = serde_json::from_value(data).map_err(|_| INVALID)?;
+    let request: LeafInput = serde_json::from_value(data).map_err(|_| INVALID)?;
     if request.revision != base || request.group.name != name {
         return Err(INVALID);
     }
-    let files =
-        crate::lockfile::yarn::leaf::propose(&request.group, &request.files, &request.trusted)
-            .map_err(|_| INVALID)?;
+    let files = match kind {
+        LeafKind::Yarn => {
+            crate::lockfile::yarn::leaf::propose(&request.group, &request.files, &request.trusted)
+        }
+        LeafKind::Bun => {
+            crate::lockfile::bun::leaf::propose(&request.group, &request.files, &request.trusted)
+        }
+    }
+    .map_err(|_| INVALID)?;
     if !write_branch {
         return serde_json::to_value(files).map_err(|_| INVALID);
     }
-    crate::git::check_yarn(base).map_err(|_| INVALID)?;
+    match kind {
+        LeafKind::Yarn => crate::git::check_yarn(base),
+        LeafKind::Bun => crate::git::check_bun(base),
+    }
+    .map_err(|_| INVALID)?;
     let patch = VerifiedPatch {
         revision: request.revision,
         files,
     };
     let published =
-        crate::git::create_branch(&patch, &request.files).map_err(|_| "yarn publication failed")?;
+        crate::git::create_branch(&patch, &request.files).map_err(|_| "leaf publication failed")?;
     serde_json::to_value(published).map_err(|_| INVALID)
 }
 

@@ -477,3 +477,26 @@ limit is 16 MiB, including at most 12 MiB of base64 archive text. Each decoded
 archive is limited to 8 MiB. The manifest and lock limits are 256 KiB and
 1 MiB respectively. A group covers 1–256 unique target packages. The public
 Yarn replay above exercises structural verification only.
+
+## Bun text lock leaf transactions
+
+`verify-bun GROUP BASE_SHA` and `branch-bun GROUP BASE_SHA` accept the
+[same paired review](#yarn-classic-leaf-transactions) and size limits with
+`bun.lock` in place of yarn.lock. Both archives require the canonical npm
+public registry URL without a fragment. The supervisor must attest that
+each package needs an empty metadata object, including no dependencies,
+install scripts, platform restrictions or binaries. The verifier checks
+both archive digests. It never unpacks packages or runs Bun.
+
+Only single-root text v2 locks with config version 1 and canonical LF
+rows qualify. Exact stable pins may advance together across dependencies
+and devDependencies. Renovo compares both the workspace declaration and
+the package tuple against the reviewed old version, anonymous default
+origin, empty metadata and integrity. It preserves unrelated bytes,
+reparses the result, checks the complete expected object and repeats the
+graph audit. Any incoming normal, optional or peer edge, nested duplicate
+of a target, root scripts or peers, or install script flags blocks the
+transaction. The local branch command also checks the base revision,
+original blobs and competing root configuration including bunfig.toml and
+bun.lockb. See the [synthetic transactions](../tests/bun_leaf.rs).
+Public graph checks do not establish release provenance or eligibility.

@@ -374,3 +374,22 @@ The next local build passed 476 cases with 19 environment-specific exclusions,
 This sample includes gaps and folds. It does not establish that all future
 time zone data releases agree. The pinned release-age migration comparison
 matched 69 decisions over eight profiles with no change to unflagged plans.
+
+## Workload boundaries and publication
+
+The [main CI run](https://github.com/mkusaka/renovo/actions/runs/52530782046)
+verified the GitHub snapshot and held the incomplete group. Its credential
+was read-only. The next local integration run passed 491 Nextest cases,
+with 20 environment exclusions. The additional schedule probe agreed on
+5,100 decisions across 51 schedules. The pinned npm peer probe matched
+20 cases and 13 replays. For 13 npm range cases, both auto and replace
+matched manifest results. Two auto decisions requested a lock-only update
+upstream, which still needs a separate resolver.
+
+The public Yarn Classic graph had 14 direct dependencies, 239 selectors,
+206 records and 272 edges. The synthetic Yarn branch comparison agreed
+on membership and manifest contents in three cases. Two singleton branches
+retained a group name that the reference omitted. A lock-only update did
+not satisfy the previous exact selector in four upstream probes. The
+independent lock receipts test byte preservation and integrity separately
+from the pinned upstream reader.

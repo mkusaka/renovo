@@ -54,6 +54,7 @@ After verifying the archive, run `python3 -B scripts/rehearse.py --binary unpack
 from the repository root. The check initializes a fresh Git repository with
 only synthetic npm inputs, replays one approved request and checks its tree.
 It requires a wrong-tree inspection and a mismatched rollback to fail.
+It withdraws and restores the exact commit in both Git object formats.
 It then conditionally removes its own disposable test ref and verifies the
 original HEAD, index bytes and working files. CI runs this with the extracted
 executable. No remote or user repository is configured for this exercise.

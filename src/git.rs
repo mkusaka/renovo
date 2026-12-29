@@ -436,6 +436,10 @@ pub(crate) fn check_yarn(base: &str) -> Result<(), String> {
     check_leaf_project(base, "yarn.lock")
 }
 
+pub(crate) fn check_bun(base: &str) -> Result<(), String> {
+    check_leaf_project(base, "bun.lock")
+}
+
 fn check_leaf_project(base: &str, lock: &str) -> Result<(), String> {
     let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
     if git(index, &["rev-parse", "--show-prefix"], b"")? != b"\n" {
@@ -459,6 +463,8 @@ fn check_leaf_project(base: &str, lock: &str) -> Result<(), String> {
         "yarn.lock",
         "bun.lock",
         "bun.lockb",
+        "bunfig.toml",
+        ".bunfig.toml",
         "pnpm-lock.yaml",
         ".yarnrc",
         ".yarnrc.yml",
@@ -479,5 +485,62 @@ fn check_leaf_project(base: &str, lock: &str) -> Result<(), String> {
             return Err("unsupported leaf project layout".into());
         }
     }
+    Ok(())
+}
+
+/// Move one exact local branch into recovery storage, or undo the move.
+/// The operator serializes worktree administration with this operation.
+pub fn move_candidate(base: &str, tree: &str, commit: &str, restore: bool) -> Result<(), String> {
+    if !matches!(base.len(), 40 | 64)
+        || ![base, tree, commit].iter().all(|id| {
+            id.len() == base.len()
+                && id.bytes().any(|b| b != b'0')
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        })
+    {
+        return Err("invalid candidate identity".into());
+    }
+    let dir = tempfile::tempdir().map_err(|_| "private index unavailable")?;
+    let index = dir.path().join("index");
+    let branch = format!("refs/heads/renovo/{base}/{tree}");
+    let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+    let (from, to) = if restore {
+        (&recovery, &branch)
+    } else {
+        (&branch, &recovery)
+    };
+    let checked_out = format!("branch {branch}");
+    if git(&index, &["worktree", "list", "--porcelain", "-z"], b"")?
+        .split(|&byte| byte == 0)
+        .any(|line| line == checked_out.as_bytes())
+        || git(
+            &index,
+            &[
+                "for-each-ref",
+                "--format=%(refname) %(objectname) %(symref)",
+                from,
+            ],
+            b"",
+        )? != format!("{from} {commit} \n").as_bytes()
+        || git(
+            &index,
+            &["show", "--no-patch", "--format=%T %P", commit],
+            b"",
+        )?
+        .trim_ascii()
+            != format!("{tree} {base}").as_bytes()
+    {
+        return Err("candidate unavailable or changed".into());
+    }
+    let transaction = format!(
+        "start\nverify HEAD {base}\ncreate {to} {commit}\ndelete {from} {commit}\nprepare\ncommit\n"
+    );
+    git(
+        &index,
+        &["update-ref", "--no-deref", "--stdin"],
+        transaction.as_bytes(),
+    )?;
     Ok(())
 }

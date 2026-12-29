@@ -1,4 +1,7 @@
 //! Preflight one isolated job before the broker opens any credential handle.
+#[cfg(target_os = "linux")]
+pub mod local;
+
 use super::{Denied, Job, RegistryGateway, RegistryGrant};
 use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;

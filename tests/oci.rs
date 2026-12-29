@@ -383,6 +383,7 @@ fn recovery_status(directory: &std::path::Path, counts: Option<(usize, usize)>) 
     command
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
+        .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|file| ("LLVM_PROFILE_FILE", file)))
         .arg("sandbox-status")
         .arg(directory)
         .stdin(Stdio::null());

@@ -1,0 +1,106 @@
+{
+  "evidence_sha256": "85972f1a8fc3a65158eb83cc36ad5f56f997c64be66a25478f9ee74f5c2a7bc9",
+  "original": {
+    "isYarn1": true,
+    "lockedVersions": {
+      "@org/two@1.0.0": "1.0.0",
+      "demo@1.0.0": "1.0.0"
+    }
+  },
+  "results": [
+    {
+      "after": {
+        "isYarn1": true,
+        "lockedVersions": {
+          "@org/two@1.0.0": "1.0.0",
+          "demo@1.1.0": "1.1.0"
+        }
+      },
+      "group": {
+        "updates": [
+          {
+            "dep": {
+              "current": "1.0.0",
+              "datasource": "npm",
+              "file": "package.json",
+              "manager": "npm",
+              "name": "demo"
+            },
+            "next": "1.1.0"
+          }
+        ]
+      },
+      "lockOnly": {
+        "demo": "update-failed"
+      },
+      "manifest": "{\n  \"name\": \"fixture\",\n  \"private\": true,\n  \"dependencies\": {\n    \"demo\": \"1.1.0\"\n  },\n  \"devDependencies\": {\n    \"@org/two\": \"1.0.0\"\n  }\n}\n"
+    },
+    {
+      "after": {
+        "isYarn1": true,
+        "lockedVersions": {
+          "@org/two@1.1.0": "1.1.0",
+          "demo@1.0.0": "1.0.0"
+        }
+      },
+      "group": {
+        "updates": [
+          {
+            "dep": {
+              "current": "1.0.0",
+              "datasource": "npm",
+              "file": "package.json",
+              "manager": "npm",
+              "name": "@org/two"
+            },
+            "next": "1.1.0"
+          }
+        ]
+      },
+      "lockOnly": {
+        "@org/two": "update-failed"
+      },
+      "manifest": "{\n  \"name\": \"fixture\",\n  \"private\": true,\n  \"dependencies\": {\n    \"demo\": \"1.0.0\"\n  },\n  \"devDependencies\": {\n    \"@org/two\": \"1.1.0\"\n  }\n}\n"
+    },
+    {
+      "after": {
+        "isYarn1": true,
+        "lockedVersions": {
+          "@org/two@1.1.0": "1.1.0",
+          "demo@1.1.0": "1.1.0"
+        }
+      },
+      "group": {
+        "name": "weekly",
+        "updates": [
+          {
+            "dep": {
+              "current": "1.0.0",
+              "datasource": "npm",
+              "file": "package.json",
+              "manager": "npm",
+              "name": "@org/two"
+            },
+            "next": "1.1.0"
+          },
+          {
+            "dep": {
+              "current": "1.0.0",
+              "datasource": "npm",
+              "file": "package.json",
+              "manager": "npm",
+              "name": "demo"
+            },
+            "next": "1.1.0"
+          }
+        ]
+      },
+      "lockOnly": {
+        "@org/two": "update-failed",
+        "demo": "update-failed"
+      },
+      "manifest": "{\n  \"name\": \"fixture\",\n  \"private\": true,\n  \"dependencies\": {\n    \"demo\": \"1.1.0\"\n  },\n  \"devDependencies\": {\n    \"@org/two\": \"1.1.0\"\n  }\n}\n"
+    }
+  ],
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114"
+}

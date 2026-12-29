@@ -105,3 +105,19 @@ python3 -B scripts/public_actions_history.py "$SNAPSHOTS" \
 These are historical target-assisted replays. They do not discover releases,
 authenticate upstream commits, infer a tag's target or grant publication.
 Digest substitutions use the dedicated library API outside protocol v1.
+
+## Upgrade and rollback checks
+
+Run `python3 -B scripts/peer_matrix.py "$OLD" "$NEW"` on two independently
+trusted executables. The script uses the current mixed and provider fixtures
+to compare extraction and intermediate edits in each direction. It also sends
+all registry fixtures to each provider with a schema range of 1 through 2,
+requires schema 1 and the original request ID, and compares exact version
+strings. It records both executable digests. Any error stops the check.
+
+Local builds at revisions `54d380b` and `20fca13` agreed on 125 edits and
+88 registry responses per direction. CI checks debug against the extracted
+release executable at one revision. This detects build-mode differences.
+Keep the previous verified executable for cross-revision testing. The
+public fixtures do not establish equivalence for private policies or
+arbitrary manifests.

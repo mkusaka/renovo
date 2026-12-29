@@ -84,3 +84,24 @@ initialized. The parent may lack the target object, so this operation
 cannot verify its existence, origin or ancestry. It never edits a
 `.gitmodules` branch field. The blob-only GitHub staging path rejects
 this tree change. Use this command for reviewed local output only.
+
+## Withdraw and restore a local proposal
+
+Keep worktree administration exclusive during recovery. Read the base,
+tree and commit from the trusted staging record. With HEAD still at
+the approved base, use these commands for a local rehearsal.
+
+```sh
+renovo withdraw-local "$base" "$tree" "$commit"
+renovo restore-local "$base" "$tree" "$commit"
+renovo stage-check "$base" "$tree" "$commit"
+```
+
+Withdrawal atomically moves the proposal from the local branch namespace
+to `refs/renovo/recovery/BASE/TREE`. Restoration reverses that transaction.
+Both directions verify HEAD, require the recorded tip, tree and single
+parent, reject checked-out candidates and require an absent destination.
+If the operation is interrupted, inspect both refs before deciding which
+direction to retry. A collision leaves the existing destination intact.
+Do not mirror recovery refs. Neither operation contacts a remote,
+withdraws a PR or revokes a publication approval.

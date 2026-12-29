@@ -170,3 +170,11 @@ This measures reconstruction separately from release discovery.
 The Actions replay uses a separately built `provider_action_history`
 example for reviewed annotations. No replay creates a branch or pull
 request in a source project.
+
+### Dual Git object formats
+
+At `20fca13`, `scripts/public_branches.py` exercised all nine public
+snapshots with both `--object-format sha1` and `--object-format sha256`.
+Each run checked 80 proposed branches, including idempotent replay,
+exact staging metadata and conditional deletion in a disposable local
+repository. The targets are synthetic. No remote ref was changed.

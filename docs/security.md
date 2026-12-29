@@ -349,3 +349,92 @@ outer result follows job order. Every inner list belongs to one manager
 and one workspace. The same package name in two workspaces requires two
 bindings. Missing authorization for the last job prevents the controller
 from obtaining any approved read, including for the first job.
+
+## Pinned local grant source on Linux
+
+Use `isolation::scoped::local::Source` in a trusted supervisor when a local
+administrator distributes per-job grants. The trust anchor is the expected
+32-byte SHA-256 digest delivered independently through an authenticated
+control plane. Never compute the expected pin from the file being admitted,
+accept it from a repository, or let a worker choose either input. A digest
+by itself establishes no administrator identity.
+
+1. Open the approved regular file for reading in a private operator-managed
+   directory outside the repository and all worker mounts. Call
+   `Source::load(file, expected_sha256, state_directory)`. The service
+   account must own the grant file,
+   mode 0400 or 0600, with one hard link and a size of 1–262144 bytes.
+   The loader reads from offset zero, checks metadata on the descriptor and
+   authenticates the exact bytes including whitespace. It requires procfs.
+2. Obtain the repository identity and full lower-case Git object ID from
+   the trusted snapshot and build the complete job list with
+   `isolation::jobs`. Call `source.preflight(repository, revision, &jobs)`.
+   Each source permits a single attempt. No lookup runs during preflight.
+3. Consume each approved route through `Approved::issue` with a broker-only
+   resolver. Opaque handles must identify independently authorized secrets.
+   Bind the gateway to the corresponding job's private channel. Discard
+   the whole group if any step fails.
+
+Example schema with synthetic, expired timestamps and no credentials
+
+```json
+{
+  "schema": 1,
+  "repository": "owner/repo",
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "issued_at": 1000,
+  "expires_at": 1060,
+  "routes": [
+    {
+      "workspace": "web",
+      "manager": "npm",
+      "datasource": "npm",
+      "package": "demo",
+      "endpoint": "https://registry.example.invalid/demo",
+      "handle": "npm-1"
+    }
+  ]
+}
+```
+
+The input uses literal JSON strings with no escape sequences. Handles
+are unique per route and contain 1–64 ASCII letters, digits, underscores
+or hyphens. Unknown fields are rejected. Times are UTC Unix seconds,
+with a maximum validity interval of 60 seconds. The supervisor converts
+the remaining interval at load time to a monotonic deadline. Loading
+and validation consume lease time. Protect the host clock and rotate
+the trusted pin for each batch. The source does not install a secret store,
+authenticate a worker process or enforce network destination rules.
+
+### Cross-process replay prevention
+
+Provision one persistent service-owned mode 0700 state directory for all
+supervisors accepting the same approvals. Keep it separate from launch
+ledgers, repository files, worker mounts and caches. Its parent directories
+must be trusted. Use a local filesystem with atomic exclusive creation and
+durable file and directory synchronization. No supervisor may substitute a
+fresh directory on restart. Missing directories, final symlinks, unexpected
+owners, permissions or changed directory identities reject the load.
+
+After verifying the pin, the loader opens the state directory by descriptor.
+It exclusively creates an empty mode 0600 marker named `used-` followed by
+the lowercase hexadecimal SHA-256 digest. It synchronizes the marker and
+directory before returning. A concurrent or later attempt using the same
+bytes fails. The marker is retained even if parsing, preflight, resolution
+or delivery fails. A retry requires a fresh administrator approval with a
+different pin. A crash can consume an approval without completing the job.
+The loader never overwrites or deletes state.
+
+The guarantee covers identical pinned bytes in one shared state directory.
+Separate hosts with independent disks need a shared authority enforcing
+single use. Restoring old state, replacing the directory or allowing another
+writer under the service account can invalidate the guarantee. The operator
+must manage retention and storage capacity. Retain markers until the control
+plane has irrevocably retired their pins.
+
+Run `cargo test --locked --lib isolation::scoped::local::` on Linux for
+synthetic pin, ownership, file mode, single-use, expiry and mixed-job checks.
+Two child processes open the same grant before the test releases their
+start gates. Exactly one can preflight the group. Both exit before a third
+process tries the same pin and must be denied. Only temporary test state
+is used. No network access or actual credentials are required.

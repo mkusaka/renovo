@@ -107,6 +107,52 @@ fn create_and_retry(format: &str) -> Result<()> {
     assert_eq!(second["created"], false);
     assert_eq!(second["commit"], commit);
     assert!(!branch(dir, commit, &input)?.status.success());
+    let change = |command: &str, tip: &str| {
+        Command::new(env!("CARGO_BIN_EXE_renovo"))
+            .current_dir(dir)
+            .args([command, &base, &tree, tip])
+            .output()
+    };
+    assert!(!change("withdraw-local", &base)?.status.success());
+    let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+    git(dir, &["update-ref", &recovery, &base])?;
+    assert!(!change("withdraw-local", commit)?.status.success());
+    assert!(check(&tree)?.status.success());
+    assert_eq!(git(dir, &["rev-parse", &recovery])?, base);
+    git(dir, &["update-ref", "-d", &recovery, &base])?;
+    let linked = tempfile::tempdir()?;
+    let linked_path = linked.path().join("linked");
+    let path = linked_path.to_str().ok_or("path")?;
+    git(
+        dir,
+        &[
+            "worktree",
+            "add",
+            "--no-checkout",
+            path,
+            &format!("renovo/{base}/{tree}"),
+        ],
+    )?;
+    assert!(!change("withdraw-local", commit)?.status.success());
+    git(dir, &["worktree", "remove", "--force", path])?;
+    assert!(change("withdraw-local", commit)?.status.success());
+    assert!(!check(&tree)?.status.success());
+    assert!(!change("withdraw-local", commit)?.status.success());
+    assert_eq!(
+        git(
+            dir,
+            &["rev-parse", &format!("refs/renovo/recovery/{base}/{tree}")]
+        )?,
+        commit
+    );
+    assert!(change("restore-local", commit)?.status.success());
+    assert!(check(&tree)?.status.success());
+    assert!(!change("restore-local", commit)?.status.success());
+    assert_eq!(git(dir, &["show", ":web/package.json"])?, "staged");
+    assert_eq!(
+        fs::read_to_string(dir.join("web/package.json"))?,
+        "unstaged"
+    );
     input["files"]["api/Gemfile"] = Value::String("gem 'sample', '2.0.1'".into());
     assert!(!branch(dir, &base, &input)?.status.success());
     Ok(())

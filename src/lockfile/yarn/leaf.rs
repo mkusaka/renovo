@@ -1,8 +1,8 @@
 //! Rebuild only exact standalone root pins, preserving unrelated lock records.
 //! The supervisor attests to script and dependency metadata for both archives.
-use super::{audit, descriptor, package, parse, provenance, version};
-use crate::{Group, lockfile::shared::verify_archive, publish};
-use serde::Deserialize;
+use super::{audit, descriptor, package, parse, provenance};
+pub use crate::lockfile::leaf::{Evidence, Pair};
+use crate::{Group, publish};
 use std::collections::{BTreeMap, BTreeSet};
 
 type Files = BTreeMap<String, String>;
@@ -10,36 +10,7 @@ const BAD: &str = "unsupported Yarn Classic leaf transaction";
 const MANIFEST: &str = "package.json";
 const LOCK: &str = "yarn.lock";
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Pair {
-    pub package: String,
-    pub old: Evidence,
-    pub new: Evidence,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Evidence {
-    pub version: String,
-    pub resolved: String,
-    pub integrity: String,
-    pub script_free_leaf: bool,
-    pub tgz_base64: String,
-}
-
 impl Evidence {
-    fn validate(&self, package: &str, expected: &str, remaining: &mut usize) -> Result<(), String> {
-        *remaining = remaining.checked_sub(self.tgz_base64.len()).ok_or(BAD)?;
-        if !self.script_free_leaf
-            || self.version != expected
-            || provenance(package, expected, &self.resolved, &self.integrity) != Some(true)
-        {
-            return Err(BAD.into());
-        }
-        verify_archive(&self.tgz_base64, &self.integrity).map_err(|_| BAD.into())
-    }
-
     fn block(&self, name: &str) -> String {
         let Self {
             version,
@@ -93,8 +64,6 @@ pub fn propose(group: &Group, snapshot: &Files, trusted: &[Pair]) -> Result<File
         || manifest.len() > 256 * 1024
         || lock.len() > 1024 * 1024
         || lock.contains('\r')
-        || !(1..=256).contains(&trusted.len())
-        || trusted.len() != group.updates.len()
     {
         return Err(BAD.into());
     }
@@ -103,35 +72,9 @@ pub fn propose(group: &Group, snapshot: &Files, trusted: &[Pair]) -> Result<File
         return Err(BAD.into());
     }
     let before = audit(&expected, lock).ok_or(BAD)?;
-    let mut targets = BTreeMap::new();
-    for pair in trusted {
-        if targets.insert(pair.package.as_str(), pair).is_some() {
-            return Err(BAD.into());
-        }
-    }
-    let mut remaining = 12 * 1024 * 1024;
-    let mut planned = BTreeSet::new();
-    for update in &group.updates {
-        let dep = &update.dep;
-        let name = dep.name.as_str();
-        let pair = targets.get(name).ok_or(BAD)?;
-        if dep.file != MANIFEST
-            || dep.manager != "npm"
-            || dep.datasource != "npm"
-            || !planned.insert(name)
-            || version(&dep.current).ok_or(BAD)? >= version(&update.next).ok_or(BAD)?
-            || pair.old.integrity == pair.new.integrity
-        {
-            return Err(BAD.into());
-        }
-        let section = ["dependencies", "devDependencies"]
-            .into_iter()
-            .find(|s| expected[*s][name] == dep.current)
-            .ok_or(BAD)?;
-        pair.old.validate(name, &dep.current, &mut remaining)?;
-        pair.new.validate(name, &update.next, &mut remaining)?;
-        expected[section][name] = update.next.as_str().into();
-    }
+    let targets = crate::lockfile::leaf::approvals(group, trusted, &mut expected, |n, v, r, i| {
+        provenance(n, v, r, i) == Some(true)
+    })?;
     let edited = replace(lock, &targets).ok_or(BAD)?;
     let mut patch = publish::reconstruct(group, snapshot).map_err(|_| BAD)?;
     let changed = patch.get(MANIFEST).ok_or(BAD)?;

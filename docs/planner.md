@@ -691,10 +691,9 @@ group for a dependency.
   `solid`, `spfx`, `spock`, `syncfusion-dotnet`, `testing-library` and
   `wordpress`.
 
-`group:monorepos` is rejected. The complete upstream bundle requires
-450 repository and nine organization mappings in addition to the 21
-name-based selectors. Only the explicit subset below is available.
-A package name alone cannot establish repository identity.
+`group:monorepos` requires a [pinned offline catalog](#pinned-monorepo-catalog).
+Without it, the individual selectors below remain available. A package
+name alone cannot establish repository identity.
 `config:recommended`, `config:best-practices`, `config:js-app`,
 `config:js-lib` and `group:recommended` are also rejected, including
 attempts to supply an empty catalog entry under those names. Their
@@ -781,8 +780,36 @@ Renovate groups the 48 matches into 20 branches and keeps the 24 near misses
 in the fallback group. To refresh, run
 `python3 -B scripts/groups_oracle.py PREPARED_ROOT --monorepos`. Replay the
 retained reference with `scripts/compare.py` or the planner source tests.
-This check covers individual presets only. The entire `group:monorepos`
-bundle remains unsupported.
+This check covers individual presets only.
+
+### Pinned monorepo catalog
+
+Use `{"extends":["group:monorepos"]}` with `plan` or `plan_with_sources`.
+Supply the original text of `lib/data/monorepo.json` from the [pinned
+revision](upstream.md) as the string value of `presets["group:monorepos"]`.
+Do not reserialize the JSON. Renovo checks the exact bytes against SHA-256
+`aa7239faca42a3d2a33a9c955f5a71e8f3258d50c7e6501563cac05412a97282`.
+The text counts against the preset budget. Renovo never opens a path,
+downloads the catalog, or accepts executable configuration under this key.
+Missing or altered data fails planning. Standalone `inspect-config` has no
+catalog input and reports the preset as unresolved.
+
+Pass an explicit `sources` entry for every active dependency, including
+`null` for a known absence. Entries obey the existing HTTPS restrictions.
+Two aliases containing queries cannot be supplied. The pinned data contains
+450 repository IDs, nine organization IDs and 21 package-pattern IDs. The
+`clarity` package selector replaces its repository selector in place, so
+there are 479 distinct rules. They apply to digest, patch, minor and major
+updates. Later user rules can override the result. This expansion does not
+enable other policies in `config:recommended` or `config:best-practices`.
+
+Run `python3 -B scripts/monorepo_catalog_oracle.py RENOVATE_ROOT --binary target/release/renovo`
+to compare synthetic minor-update assignments with the pinned
+`resolveConfigPresets` and `applyPackageRules`. It covers 699 permitted
+repository URLs, all organizations and package selectors, overlap order,
+local overrides, missing metadata and a near miss. It also checks rejection
+of a single appended space in the catalog. This comparison concerns rule
+assignment, not PR creation or branch naming.
 
 
 ### Additional ecosystem groups

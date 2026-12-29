@@ -1,5 +1,6 @@
 //! Offline structural audit of the single-root Bun text lock v2 subset.
 //! Optional package records remain in the graph regardless of host platform.
+pub mod leaf;
 use super::{package_name, parse};
 use semver::{Version, VersionReq};
 use serde::Serialize;
@@ -12,7 +13,7 @@ use std::{
 type Object = Map<String, Value>;
 const BAD: &str = "invalid or unsupported Bun graph";
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct Report {
     pub schema: u8,
     pub direct: usize,
