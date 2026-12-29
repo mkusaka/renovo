@@ -106,27 +106,64 @@ pub(super) fn npm_specs(
                 (node.resolved.ok_or(INVALID)?, resolved),
                 (node.integrity.ok_or(INVALID)?, integrity),
             ] {
-                let offset = (old.as_ptr() as usize)
-                    .checked_sub(original.as_ptr() as usize)
-                    .ok_or(INVALID)?;
-                let start = offset.checked_sub(1).ok_or(INVALID)?;
-                let end = offset.checked_add(old.len() + 1).ok_or(INVALID)?;
-                if original.get(offset..end - 1) != Some(old) {
-                    return Err(INVALID);
-                }
-                edits.push((start, end, serde_json::to_string(new).map_err(|_| INVALID)?));
+                edits.push(literal(original, old, new)?);
             }
         }
-        edits.sort_unstable_by_key(|e| e.0);
-        let mut next = String::with_capacity(original.len());
-        let mut cursor = 0;
-        for (start, end, value) in edits {
-            next.push_str(original.get(cursor..start).ok_or(INVALID)?);
-            next.push_str(&value);
-            cursor = end;
-        }
-        next.push_str(original.get(cursor..).ok_or(INVALID)?);
+        let next = apply(original, edits)?;
         out.insert(file, next);
     }
     Ok(out)
+}
+
+fn literal(original: &str, old: &str, new: &str) -> Result<(usize, usize, String), &'static str> {
+    let offset = (old.as_ptr() as usize)
+        .checked_sub(original.as_ptr() as usize)
+        .ok_or(INVALID)?;
+    let start = offset.checked_sub(1).ok_or(INVALID)?;
+    let end = offset.checked_add(old.len() + 1).ok_or(INVALID)?;
+    if original.get(offset..end - 1) != Some(old) {
+        return Err(INVALID);
+    }
+    Ok((start, end, serde_json::to_string(new).map_err(|_| INVALID)?))
+}
+fn apply(original: &str, mut edits: Vec<(usize, usize, String)>) -> Result<String, &'static str> {
+    edits.sort_unstable_by_key(|e| e.0);
+    let mut next = String::with_capacity(original.len());
+    let mut cursor = 0;
+    for (start, end, value) in edits {
+        next.push_str(original.get(cursor..start).ok_or(INVALID)?);
+        next.push_str(&value);
+        cursor = end;
+    }
+    next.push_str(original.get(cursor..).ok_or(INVALID)?);
+    Ok(next)
+}
+
+/// The caller checks strict JSON and the complete graph on both sides.
+/// Borrow only root specifications so package records cannot be rewritten.
+pub(super) fn npm_floors(
+    original: &str,
+    specs: &BTreeMap<&str, &str>,
+) -> Result<String, &'static str> {
+    #[derive(Deserialize)]
+    struct Catalog<'a> {
+        #[serde(borrow)]
+        packages: Roots<'a>,
+    }
+    #[derive(Deserialize)]
+    struct Roots<'a> {
+        #[serde(borrow, rename = "")]
+        root: Node<'a>,
+    }
+    let doc: Catalog = serde_json::from_str(original).map_err(|_| INVALID)?;
+    let root = doc.packages.root;
+    let mut edits = Vec::with_capacity(specs.len());
+    for (&name, &spec) in specs {
+        let old = match (root.dependencies.get(name), root.dev_dependencies.get(name)) {
+            (Some(v), None) | (None, Some(v)) => *v,
+            _ => return Err(INVALID),
+        };
+        edits.push(literal(original, old, spec)?);
+    }
+    apply(original, edits)
 }

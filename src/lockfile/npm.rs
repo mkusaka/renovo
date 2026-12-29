@@ -1,4 +1,4 @@
-//! Single-root, flat npm v3 graphs with unchanged dependency edges.
+//! Nested npm v3 inspection, locked range floors and flat artifact changes.
 use super::{batch::Release, package_name, parse, provenance, yarn::permits};
 use crate::{Group, publish};
 use semver::Version;
@@ -17,7 +17,103 @@ fn stable(value: &str) -> Option<Version> {
     (version.pre.is_empty() && version.build.is_empty()).then_some(version)
 }
 
-fn graph(manifest: &Value, lock: &Value) -> Option<Value> {
+// npm's exact and partial bare ranges differ from Cargo's implicit caret.
+// Convert only an explicit grammar. Check even unmatched alternatives.
+fn range(spec: &str, version: Option<&Version>) -> Option<bool> {
+    if spec.is_empty() || spec.len() > 512 {
+        return None;
+    }
+    let mut matched = false;
+    for arm in spec.split(" || ") {
+        if arm == "*" {
+            matched |= version.is_some_and(|v| v.pre.is_empty());
+            continue;
+        }
+        let numeric = |v: &str| !v.is_empty() && v.bytes().all(|c| c.is_ascii_digit() || c == b'.');
+        let req = if let Some(from) = arm.strip_prefix(">=") {
+            let (lower, upper) = from
+                .split_once(" <")
+                .map_or((from, None), |(a, b)| (a, Some(b)));
+            let lower = lower.strip_prefix(' ').unwrap_or(lower);
+            let lower = if let Some(v) = lower.strip_suffix(".x") {
+                if !numeric(v) || v.split('.').count() > 2 {
+                    return None;
+                }
+                v
+            } else {
+                lower
+            };
+            if !numeric(lower) && Version::parse(lower).is_err() {
+                return None;
+            }
+            if let Some(upper) = upper {
+                let upper = upper.strip_prefix(' ').unwrap_or(upper);
+                if !numeric(upper) {
+                    return None;
+                }
+                format!(">={lower}, <{upper}")
+            } else {
+                format!(">={lower}")
+            }
+        } else if let Some(value) = arm.strip_prefix(['^', '~']) {
+            if !numeric(value) && Version::parse(value).is_err() {
+                return None;
+            }
+            arm.to_owned()
+        } else if Version::parse(arm).is_ok() {
+            format!("={arm}")
+        } else if numeric(arm) && arm.split('.').count() < 3 {
+            format!("{arm}.*")
+        } else {
+            let value = arm.strip_suffix(".x")?;
+            if !numeric(value) || value.split('.').count() > 2 {
+                return None;
+            }
+            format!("{value}.*")
+        };
+        if req.contains('+') {
+            return None;
+        }
+        let test = semver::VersionReq::parse(&req).ok()?;
+        matched |= version.is_some_and(|v| test.matches(v));
+    }
+    Some(matched)
+}
+const MODULE: &str = "/node_modules/";
+fn parent(path: &str) -> &str {
+    path.rsplit_once(MODULE).map_or("", |(dir, _)| dir)
+}
+
+// A local incompatible child shadows a compatible ancestor. A peer must
+// resolve beside the requesting package or above it, never from its child.
+fn resolve<'a>(
+    records: &'a BTreeMap<&'a str, Version>,
+    path: &str,
+    name: &str,
+    peer: bool,
+) -> Option<(&'a str, &'a Version)> {
+    let mut dir = if peer { parent(path) } else { path };
+    let mut key = String::with_capacity(path.len() + MODULE.len() + name.len());
+    loop {
+        key.clear();
+        key.push_str(dir);
+        key.push_str(if dir.is_empty() {
+            "node_modules/"
+        } else {
+            MODULE
+        });
+        key.push_str(name);
+        if let Some((&found, version)) = records.get_key_value(key.as_str()) {
+            return Some((found, version));
+        }
+        if dir.is_empty() {
+            return None;
+        }
+        dir = parent(dir);
+    }
+}
+
+fn graph(manifest: &Value, lock: &Value, audit: bool) -> Option<Value> {
     if !manifest.is_object()
         || lock["lockfileVersion"] != 3
         || lock["requires"] != true
@@ -71,60 +167,115 @@ fn graph(manifest: &Value, lock: &Value) -> Option<Value> {
         return None;
     }
     let mut versions = BTreeMap::new();
+    let mut nested = 0;
+    let mut scripts = 0;
     for (path, node) in packages {
         if path.is_empty() {
             continue;
         }
-        let name = path.strip_prefix("node_modules/")?;
+        let key = path.strip_prefix("node_modules/")?;
+        let name = key.rsplit(MODULE).next()?;
+        if key != name {
+            if !audit
+                || path.len() > 2048
+                || key.matches(MODULE).count() > 15
+                || !packages.contains_key(parent(path))
+            {
+                return None;
+            }
+            nested += 1;
+        }
         let version = node["version"].as_str()?;
         let resolved = node["resolved"].as_str()?;
         let basename = name.rsplit('/').next()?;
         if !package_name(name)
             || resolved != format!("https://registry.npmjs.org/{name}/-/{basename}-{version}.tgz")
             || !provenance(resolved, node["integrity"].as_str()?)
-            || node.as_object()?.keys().any(|k| {
-                !matches!(
-                    k.as_str(),
-                    "version"
-                        | "resolved"
-                        | "integrity"
-                        | "license"
-                        | "engines"
-                        | "dependencies"
-                        | "dev"
-                        | "funding"
-                        | "bin"
-                )
-            })
-            || node.get("dev").is_some_and(|v| v != true)
         {
             return None;
         }
-        versions.insert(name, stable(version)?);
+        for (field, value) in node.as_object()? {
+            match field.as_str() {
+                "version" | "resolved" | "integrity" | "license" | "engines" | "dependencies"
+                | "funding" | "bin" => (),
+                "dev" if value == true => (),
+                "optionalDependencies" | "peerDependencies" | "peerDependenciesMeta" if audit => (),
+                "optional" | "peer" if audit && value == true => (),
+                "os" | "cpu" if audit && value.as_array()?.iter().all(Value::is_string) => (),
+                "deprecated" if audit && value.is_string() => (),
+                "hasInstallScript" if audit && value == true => scripts += 1,
+                _ => return None,
+            }
+        }
+        let v = Version::parse(version).ok()?;
+        if !v.build.is_empty() || (!audit && !v.pre.is_empty()) {
+            return None;
+        }
+        versions.insert(path.as_str(), v);
     }
-    let mut roots = BTreeSet::new();
     let mut visited = BTreeSet::new();
-    let mut queue = vec![root];
+    let mut queue = vec![""];
     let mut edges = 0;
-    while let Some(node) = queue.pop() {
-        let is_root = std::ptr::eq(root, node);
-        for section in ["dependencies", "devDependencies"] {
+    let mut direct = 0;
+    let mut peers = 0;
+    let mut absent = 0;
+    while let Some(path) = queue.pop() {
+        let node = packages.get(path)?;
+        let mut seen = BTreeSet::new();
+        if let Some(meta) = node.get("peerDependenciesMeta") {
+            for (name, fields) in meta.as_object()? {
+                if !package_name(name)
+                    || fields.as_object()?.len() != 1
+                    || fields["optional"] != true
+                {
+                    return None;
+                }
+            }
+        }
+        for section in [
+            "dependencies",
+            "devDependencies",
+            "optionalDependencies",
+            "peerDependencies",
+        ] {
             let Some(decls) = node.get(section) else {
                 continue;
             };
+            let peer = section == "peerDependencies";
             for (name, spec) in decls.as_object()? {
-                if !permits(spec.as_str()?, versions.get(name.as_str())?) {
+                if !package_name(name) || !seen.insert(name) {
                     return None;
                 }
-                if is_root {
-                    if !roots.insert(name) {
+                let spec = spec.as_str()?;
+                let found = resolve(&versions, path, name, peer);
+                let Some((key, version)) = found else {
+                    if !audit
+                        || !(section == "optionalDependencies"
+                            || peer && node["peerDependenciesMeta"][name]["optional"] == true)
+                    {
                         return None;
                     }
+                    range(spec, None)?;
+                    absent += 1;
+                    continue;
+                };
+                if !(if audit {
+                    range(spec, Some(version))?
+                } else {
+                    permits(spec, version)
+                }) {
+                    return None;
+                }
+                if path.is_empty() {
+                    direct += 1;
                 } else {
                     edges += 1;
                 }
-                if visited.insert(name) {
-                    queue.push(packages.get(&format!("node_modules/{name}"))?);
+                if peer {
+                    peers += 1;
+                }
+                if visited.insert(key) {
+                    queue.push(key);
                 }
             }
         }
@@ -132,13 +283,25 @@ fn graph(manifest: &Value, lock: &Value) -> Option<Value> {
     if visited.len() != versions.len() {
         return None;
     }
-    Some(json!({"schema":1,"records":versions.len(),"direct":roots.len(),"edges":edges}))
+    let mut report = json!({"schema":1,"records":versions.len(),"direct":direct,"edges":edges});
+    for (field, n) in [
+        ("nested", nested),
+        ("install_script_flags", scripts),
+        ("peer_edges", peers),
+        ("absent_optional", absent),
+    ] {
+        if n != 0 {
+            report[field] = n.into();
+        }
+    }
+    Some(report)
 }
 pub fn read_report(input: impl Read) -> Result<Value, &'static str> {
     let (manifest, lock) = super::graph::read(input).ok_or(BAD)?;
     graph(
         &parse(&manifest).map_err(|_| BAD)?,
         &parse(&lock).map_err(|_| BAD)?,
+        true,
     )
     .ok_or(BAD)
 }
@@ -164,11 +327,85 @@ struct Request {
     files: Files,
     group: Group,
     trusted: Vec<Approval>,
+    locked_only: Option<Binding>,
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Binding {
+    before: Files,
+    after: Files,
+}
+
+fn bound(files: &Files, digests: &Files) -> bool {
+    use sha2::{Digest, Sha256};
+    files.len() == 2
+        && digests.len() == 2
+        && files.iter().all(|(path, body)| {
+            digests
+                .get(path)
+                .is_some_and(|digest| digest == &format!("{:x}", Sha256::digest(body.as_bytes())))
+        })
+}
+
+// The supervisor authorizes exact input and output bytes. No package node,
+// locator, archive digest or resolved edge may change in this mode.
+fn raise_locked_floors(req: &Request, binding: &Binding) -> Option<Files> {
+    if !req.trusted.is_empty()
+        || !(1..=256).contains(&req.group.updates.len())
+        || !bound(&req.files, &binding.before)
+    {
+        return None;
+    }
+    let mut manifest = parse(req.files.get(MANIFEST)?).ok()?;
+    let mut lock = parse(req.files.get(LOCK)?).ok()?;
+    let observed = graph(&manifest, &lock, true)?;
+    let mut specs = BTreeMap::new();
+    for update in &req.group.updates {
+        let dep = &update.dep;
+        let name = dep.name.as_str();
+        let prefix = dep.current.chars().next()?;
+        if dep.manager != "npm"
+            || dep.datasource != "npm"
+            || dep.file != MANIFEST
+            || !matches!(prefix, '^' | '~')
+            || specs.insert(name, update.next.as_str()).is_some()
+        {
+            return None;
+        }
+        let section = ["dependencies", "devDependencies"]
+            .into_iter()
+            .find(|key| manifest[*key][name] == dep.current)?;
+        let target = update.next.strip_prefix(prefix)?;
+        if stable(dep.current.strip_prefix(prefix)?)? >= stable(target)?
+            || lock["packages"][format!("node_modules/{name}")]["version"] != target
+        {
+            return None;
+        }
+        manifest[section][name] = update.next.as_str().into();
+        lock["packages"][""][section][name] = update.next.as_str().into();
+    }
+    let mut patch = publish::reconstruct(&req.group, &req.files).ok()?;
+    patch.insert(
+        LOCK.into(),
+        super::native::npm_floors(req.files.get(LOCK)?, &specs).ok()?,
+    );
+    if !bound(&patch, &binding.after)
+        || parse(patch.get(MANIFEST)?).ok()? != manifest
+        || parse(patch.get(LOCK)?).ok()? != lock
+        || graph(&manifest, &lock, true)? != observed
+    {
+        return None;
+    }
+    Some(patch)
+}
+
 fn propose(req: &Request) -> Option<Files> {
+    if let Some(binding) = &req.locked_only {
+        return raise_locked_floors(req, binding);
+    }
     let mut old = parse(req.files.get(MANIFEST)?).ok()?;
     let mut lock = parse(req.files.get(LOCK)?).ok()?;
-    graph(&old, &lock)?;
+    graph(&old, &lock, false)?;
     let mut approvals: BTreeMap<_, _> = req
         .trusted
         .iter()
@@ -234,7 +471,7 @@ fn propose(req: &Request) -> Option<Files> {
         old[section][name] = update.next.as_str().into();
         lock["packages"][""][section][name] = update.next.as_str().into();
     }
-    graph(&old, &lock)?;
+    graph(&old, &lock, false)?;
     let mut patch = publish::reconstruct(&req.group, &req.files).ok()?;
     patch.extend(super::native::npm_specs(&req.files, &releases, Some(&specs)).ok()?);
     if parse(patch.get(MANIFEST)?).ok()? != old || parse(patch.get(LOCK)?).ok()? != lock {

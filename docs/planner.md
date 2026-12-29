@@ -581,7 +581,8 @@ The npm and Bun managers now produce distinct labels such as
 separate major lines add a version suffix such as ` 2.x`. Pass the full
 reported label to the patch or branch command. Without an explicit slug,
 existing labels are unchanged. A later rule with a fresh title and no
-slug clears an inherited slug.
+slug clears an inherited slug. The opt-in [recommended grouping projection](#recommended-group-override-identity)
+has additional identity rules.
 
 Slugs use the same bounded template fields as group names. The rendered
 value must contain 1 to 128 lowercase ASCII letters, digits and single
@@ -1210,15 +1211,34 @@ one. A rule matching `ts-jest` with `groupName: null`, for example, moves
 that package out of the recommended Jest group while leaving `@types/jest`
 in place.
 
-Forward comparisons used the nine-dependency recommended snapshot with
-root defaults, package-level overrides, templates and explicit slugs.
-Ten of twelve variants matched the upstream partitions and exact target
-versions after handling explicit nulls, up from eight before the fix.
-Two upstream branch-name collisions remain outside the supported behavior.
-Renovo keeps an explicit slug distinct from an equal slug inferred from
-a different title. It also renders the current dependency's template
-before selecting the group, avoiding collisions when different managers
-override formerly slugged rules with the same template.
+### Recommended group override identity
+
+Only the opt-in `renovo:recommendedGroups` projection applies two extra
+branch identity rules. The public planner result still uses one label per
+proposal. The ordinary planner retains separate identities and renders
+templates before determining group membership.
+
+- An explicit slug also claims the matching inferred title in the same
+  update variant. For example, `Clipped [jest-monorepo] (major)` includes
+  both an explicitly grouped update and an update named `jest monorepo`.
+  A missing lookup holds the combined proposal. Minimum group size is
+  evaluated after combining members. Conflicting explicit titles for one
+  slug and multiple targets for one declaration remain errors.
+- When replacing a slugged group with a template and no new slug,
+  Renovate can derive a slug from the raw template before expansion.
+  For example, `{{manager}} {{updateType}}` becomes `manager-updatetype`
+  for those previously slugged members. Other members still render
+  independently. The shared proposal keeps npm and Composer jobs separate.
+
+Slug inference is limited to simple ASCII letters, digits, spaces and
+hyphens after removing template braces. The resulting slug must meet the
+normal slug grammar. Other names keep the original local grouping policy.
+No rendered label is used as a Git ref or an authorization identifier.
+
+Run `python3 -B scripts/preset_overrides_oracle.py CHECKOUT --binary target/debug/renovo`
+against the pinned checkout. All 12 overrides of the nine-dependency
+snapshot matched the upstream branch partitions, declarations and target
+versions, including the two [captured collisions](../tests/fixtures/preset_collisions.json).
 
 ## Read-only GitHub Actions digest policy
 

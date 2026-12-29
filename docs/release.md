@@ -223,10 +223,87 @@ For rollback, use the previous clean source checkout, both previous signed
 archives, and the previous approved archive digest. Expect the currently
 active binary digest. On interruption inspect `current` and the referenced
 file digest before retrying. An interrupted staging attempt can leave
-unused files. The tool never purges stored executables. A runtime-specific
-health check and operational approval are external to this local switch.
+unused files. The tool never purges stored executables. The default switch
+does not execute the candidate. Operational approval remains external.
+
+### Require a sandbox check during activation
+
+For a service that runs offline package jobs, use the explicit policy gate
+on every activation, including rollback to a version supporting this check.
+Keep an independently approved SHA-256 of the exact
+[deployment preflight JSON](sandbox.md#deployment-preflight-for-a-private-worker-service)
+for each revision. Include its trailing newline in the digest if present.
+Do not compute the expected digest from unreviewed deployment input.
+
+```sh
+python3 -B scripts/activate.py "$ARCHIVES" "$REVISION" "$DIRECTORY" \
+  --expected-binary "$CURRENT_BINARY_SHA256" --approved-archive "$ARCHIVE_SHA256" \
+  --approved-sandbox-policy "$POLICY_SHA256" < "$PRIVATE_POLICY"
+```
+
+The flag authorizes execution of the selected, authenticated binary and
+the preloaded manager images. Use a clean non-root account with the
+reviewed service UID, stable trusted installation directory, delegated
+cgroups and no available registry or publication credentials. Do not use
+a privileged installer. The policy contains service and runtime settings
+only. Stdin is limited to 64 KiB. Both archive attestations, the archive
+digest and expected current binary must pass before execution.
+
+While holding the activation lock, the installer starts the staged binary
+with `sandbox-check --policy` in the filesystem root, closes ambient
+descriptors and forwards only a fixed system PATH and, when set, absolute
+HOME and XDG_RUNTIME_DIR. Clearing environment variables does not isolate
+files accessible to that account. Use an ephemeral authentication method
+for attestation verification. The check runs under the same identity as
+the installer. Only the exact success report for all selected profiles
+and empty stderr allow switching. The installer bounds stdout to 256
+bytes and rejects diagnostics without forwarding them. The 1,900-second
+outer timeout covers up to three 600-second profiles and cleanup margin.
+On timeout the installer signals the dedicated probe process group and
+allows five seconds to reap its direct child. Detached runtime processes
+and containers are outside that group. The normal Podman job timeout
+remains necessary. Probe failure leaves the previous link in place.
+Inspect interrupted launches through the runtime before retrying. A
+staged executable may remain in the directory.
+
+The installer rechecks the executable digest, permissions and current
+link after the probe. Keep the same policy in effect when restarting
+the service. This point-in-time test cannot enforce a later launch or
+replace independent approval of a private batch.
 
 The local switch rehearsal used two unsigned development builds in a
 temporary directory and ran a mixed plan after installation, replacement
 and rollback. All three succeeded. Authentication in integration tests
 uses synthetic responses. Neither exercise demonstrates a live attestation.
+
+A separate Linux rehearsal exercised the optional gate with two local
+development binaries in a temporary directory. It used synthetic Git and
+attestation responses and a Podman substitute visible only inside the
+test mount namespace. The substitute checked the offline arguments and
+returned fixed UID mappings and controller values. Initial installation,
+upgrade, rollback and repeated activation succeeded. An observed 128 MiB
+limit against a requested 96 MiB profile blocked the switch and preserved
+the earlier target. This run checks the installer and CLI interface.
+Physical worker isolation and kernel enforcement require the real OCI
+tests.
+
+To replay those five cases without real signing identities or deployments,
+provide two distinct, locally reviewed Linux binaries of the native
+architecture that support `sandbox-check --policy`. An unstripped build
+and a locally stripped copy exercise the same revision at distinct digests.
+
+```sh
+python3 -I -B scripts/rehearse_activation.py "$FIRST_BUILD" "$SECOND_BUILD"
+```
+
+Run as a non-root user on Linux x86_64 or aarch64 with Python 3.11 or
+newer, bubblewrap, user namespaces, a merged system library layout and
+executable temporary storage. Both binaries must fit the 64 MiB archive
+entry limit. Only the native candidate executes. The other architecture
+uses a synthetic ELF header. The test binds only the selected builds,
+required source files, Python and system libraries read-only, and uses
+private temporary storage for the staging directory and all simulated
+state. It does not call Git, GitHub or a real Podman. The network namespace
+is shared and no network traffic is requested. Use trusted builds only.
+The test checks the number and order of simulated profile probes and the
+active digest after each phase, without emitting file paths or digests.

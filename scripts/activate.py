@@ -9,9 +9,13 @@ from pathlib import Path
 import platform
 import re
 import secrets
+import selectors
+import signal
 import stat
 import subprocess
+import sys
 import tarfile
+import time
 
 from verify_candidates import check
 from verify_preview import require
@@ -40,8 +44,108 @@ def current(root):
     return name
 
 
-def switch(root, expected, binary):
-    """Call with authenticated bytes and a trusted parent. No artifact executes."""
+def unique_record(items):
+    record = dict(items)
+    require(len(record) == len(items))
+    return record
+
+
+def service_uid():
+    uid = os.getuid()
+    require(uid == os.geteuid() != 0 and os.getgid() == os.getegid())
+    return uid
+
+
+def approved_policy(stream, digest):
+    data = stream.read(65537)
+    require(0 < len(data) <= 65536 and hashlib.sha256(data).hexdigest() == digest)
+    request = json.loads(data, object_pairs_hook=unique_record)
+    require(isinstance(request, dict) and set(request) == {"schema", "service_uid", "runtime"})
+    uid = request["service_uid"]
+    require(type(uid) is int and uid == service_uid())
+    runtime = request["runtime"]
+    require(isinstance(runtime, dict))
+    profiles = runtime["managers"]
+    require(isinstance(profiles, dict) and profiles and set(profiles) <= {"npm", "cargo", "bundler"})
+    return data, len(profiles), uid
+
+
+def run_probe(argv, *, input, env, timeout):
+    """Bound streams and lifetime of this probe and its attached helpers."""
+    deadline = time.monotonic() + timeout
+    child = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, cwd="/", env=env,
+                             close_fds=True, start_new_session=True, bufsize=0)
+    try:
+        output = bytearray()
+        pending = memoryview(input)
+        with selectors.DefaultSelector() as events:
+            events.register(child.stdin, selectors.EVENT_WRITE)
+            events.register(child.stdout, selectors.EVENT_READ)
+            events.register(child.stderr, selectors.EVENT_READ)
+            while events.get_map():
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(argv, timeout)
+                for key, _ in events.select(remaining):
+                    stream = key.fileobj
+                    if stream is child.stdin:
+                        # Writes no larger than Linux PIPE_BUF after readiness.
+                        pending = pending[os.write(key.fd, pending[:4096]):]
+                        if pending:
+                            continue
+                    else:
+                        chunk = os.read(key.fd, 257 - len(output))
+                        if chunk:
+                            require(stream is child.stdout and len(output) + len(chunk) <= 256)
+                            output.extend(chunk)
+                            continue
+                    events.unregister(stream)
+                    stream.close()
+        status = child.wait(timeout=max(0, deadline - time.monotonic()))
+        if status:
+            raise subprocess.CalledProcessError(status, argv)
+        return bytes(output)
+    except BaseException:
+        # No poll or wait has reaped the group leader while helpers hold
+        # either pipe. Only target this new session's original process group.
+        if child.returncode is None:
+            try:
+                os.killpg(child.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            child.wait(timeout=5)
+        raise
+    finally:
+        for stream in (child.stdin, child.stdout, child.stderr):
+            stream.close()
+
+
+def validate_deployment(target, policy):
+    """Run only the selected, verified executable under the service identity."""
+    data, count, uid = policy
+    require(uid == service_uid())
+    environment = {"PATH": "/usr/bin:/bin"}
+    for name in ("HOME", "XDG_RUNTIME_DIR"):
+        if name in os.environ:
+            require(os.path.isabs(os.environ[name]))
+            environment[name] = os.environ[name]
+    # Resolve the controller's pinned directory before exec. The lock fd
+    # must not be inherited. The service owns the private, stable parent.
+    executable = target.resolve(strict=True)
+    require(executable.samefile(target))
+    installed(executable)
+    output = run_probe([str(executable), "sandbox-check", "--policy"],
+                       input=data, env=environment, timeout=1900)
+    require(0 < len(output) <= 256)
+    report = json.loads(output, object_pairs_hook=unique_record)
+    require(isinstance(report, dict) and type(report.get("schema")) is int
+            and report.get("offline") is True and type(report.get("profiles_checked")) is int)
+    require(report == {"schema": 1, "offline": True, "profiles_checked": count})
+
+
+def switch(root, expected, binary, *, policy=None):
+    """Call with authenticated bytes and a trusted parent. Only an opt-in checks runtime."""
     require(0 < len(binary) <= 64 << 20)
     key = hashlib.sha256(binary).hexdigest()
     fd = os.open(root, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
@@ -66,6 +170,10 @@ def switch(root, expected, binary):
                     temp.unlink()
             os.fsync(fd)
         installed(target)
+        if policy is not None:
+            validate_deployment(target, policy)
+            installed(target)
+            require(current(directory) == previous)
         if key != previous:
             pending = directory / ("pending-" + secrets.token_hex(16))
             pending.symlink_to(key)
@@ -79,7 +187,7 @@ def switch(root, expected, binary):
         os.close(fd)
 
 
-def activate(archives, revision, directory, expected, approved):
+def activate(archives, revision, directory, expected, approved, *, policy=None):
     require(platform.system() == "Linux")
     arch = platform.machine()
     def git(*args):
@@ -97,7 +205,7 @@ def activate(archives, revision, directory, expected, approved):
         require(entry and entry.name == "renovo" and entry.isreg() and 0 < entry.size <= 64 << 20)
         binary = archive.extractfile(entry).read()
         require(len(binary) == entry.size)
-    return switch(directory, expected, binary)
+    return switch(directory, expected, binary, policy=policy)
 
 
 if __name__ == "__main__":
@@ -107,9 +215,14 @@ if __name__ == "__main__":
     parser.add_argument("directory", type=Path)
     parser.add_argument("--expected-binary", required=True)
     parser.add_argument("--approved-archive", required=True)
+    parser.add_argument("--approved-sandbox-policy", metavar="SHA256",
+                        help="run the authenticated candidate's sandbox check using pinned stdin")
     args = parser.parse_args()
     try:
+        policy = None
+        if args.approved_sandbox_policy is not None:
+            policy = approved_policy(sys.stdin.buffer, args.approved_sandbox_policy)
         print(json.dumps(activate(args.archives, args.revision, args.directory,
-                                  args.expected_binary, args.approved_archive)))
-    except (OSError, EOFError, ValueError, KeyError, tarfile.TarError, subprocess.SubprocessError):
+                                  args.expected_binary, args.approved_archive, policy=policy)))
+    except (OSError, EOFError, ValueError, KeyError, RecursionError, tarfile.TarError, subprocess.SubprocessError):
         parser.exit(1, "Activation unconfirmed. Inspect current before retrying.\n")

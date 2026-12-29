@@ -89,7 +89,10 @@ const MAX: u64 = 16 * 1024 * 1024;
 // Keep serde_json's fast slice parser for typical inputs. Larger offline
 // snapshots are parsed from a bounded reader instead of retaining a second
 // full copy of every manifest. Include the trailing bytes in the input limit.
-fn snapshot(reader: impl Read) -> Result<Input, &'static str> {
+fn snapshot<T: serde::de::DeserializeOwned>(
+    reader: impl Read,
+    invalid: &'static str,
+) -> Result<T, &'static str> {
     const PREFIX: u64 = 1024 * 1024;
     let mut limited = reader.take(MAX + 1);
     let mut prefix = Vec::new();
@@ -99,14 +102,14 @@ fn snapshot(reader: impl Read) -> Result<Input, &'static str> {
         .read_to_end(&mut prefix)
         .map_err(|_| "snapshot read failed")?;
     if prefix.len() < PREFIX as usize {
-        return serde_json::from_slice(&prefix).map_err(|_| "invalid snapshot");
+        return serde_json::from_slice(&prefix).map_err(|_| invalid);
     }
     let stream = io::Cursor::new(prefix).chain(&mut limited);
     let parsed = serde_json::from_reader(io::BufReader::with_capacity(64 * 1024, stream));
     if limited.limit() == 0 {
         return Err("snapshot exceeds 16 MiB");
     }
-    parsed.map_err(|_| "invalid snapshot")
+    parsed.map_err(|_| invalid)
 }
 
 fn run() -> Result<(), String> {
@@ -498,9 +501,24 @@ fn run() -> Result<(), String> {
         );
     }
     let mut data = Vec::new();
-    let snapshot_input = if matches!(command, Some("plan" | "extract" | "patch" | "branch")) {
-        Some(snapshot(io::stdin().lock())?)
-    } else {
+    let locked = matches!(
+        command,
+        Some(
+            "branch-locked"
+                | "branch-verified"
+                | "resolve-locked"
+                | "branch-npm"
+                | "branch-npm-verified"
+        )
+    );
+    // Large typed requests go straight to their deserializer. Only raw commands
+    // need to retain the envelope for downstream handlers.
+    if !locked
+        && !matches!(
+            command,
+            Some("plan" | "extract" | "patch" | "branch" | "plan-public" | "check-provider")
+        )
+    {
         io::stdin()
             .take(MAX + 1)
             .read_to_end(&mut data)
@@ -508,14 +526,13 @@ fn run() -> Result<(), String> {
         if data.len() as u64 > MAX {
             return Err("snapshot exceeds 16 MiB".into());
         }
-        None
-    };
+    }
     #[cfg(unix)]
     if command == Some("check-provider") && args.len() == 2 {
         use renovo::protocol::{audit, client::Client, process};
         use std::time::{Duration, Instant};
         let executable = std::path::Path::new(&args[1]);
-        let input: Input = serde_json::from_slice(&data).map_err(|_| "invalid snapshot")?;
+        let input: Input = snapshot(io::stdin().lock(), "invalid snapshot")?;
         drop(data);
         let deadline = Instant::now() + Duration::from_secs(60);
         let peer = Client::connect(|request, reply| {
@@ -648,23 +665,13 @@ fn run() -> Result<(), String> {
     }
     let mut approval = None;
     let (mut input, artifacts) = if command == Some("plan-public") {
-        let request: PublicInput =
-            serde_json::from_slice(&data).map_err(|_| "invalid public plan")?;
+        let request: PublicInput = snapshot(io::stdin().lock(), "invalid public plan")?;
         if !request.snapshot.releases.is_empty() {
             return Err("public plan requires empty releases".into());
         }
         approval = Some((request.repository, request.permits));
         (request.snapshot, None)
-    } else if matches!(
-        command,
-        Some(
-            "branch-locked"
-                | "branch-verified"
-                | "resolve-locked"
-                | "branch-npm"
-                | "branch-npm-verified"
-        )
-    ) {
+    } else if locked {
         let LockedInput {
             snapshot,
             candidates,
@@ -672,7 +679,7 @@ fn run() -> Result<(), String> {
             trusted,
             archives,
             payloads,
-        } = serde_json::from_slice(&data).map_err(|_| "invalid locked request")?;
+        } = snapshot(io::stdin().lock(), "invalid locked request")?;
         if snapshot.revision.is_none() {
             return Err("missing snapshot revision".into());
         }
@@ -697,7 +704,7 @@ fn run() -> Result<(), String> {
             Some((candidates, runtime, trusted, archives, payloads)),
         )
     } else {
-        (snapshot_input.ok_or("invalid snapshot")?, None)
+        (snapshot(io::stdin().lock(), "invalid snapshot")?, None)
     };
     drop(data);
     let custom = renovo::custom::CustomManagers::parse_layers(&[&input.config], &input.presets)

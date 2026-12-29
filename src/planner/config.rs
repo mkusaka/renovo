@@ -252,6 +252,7 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
 }
 
 struct Resolver<'a> {
+    recommended_groups: bool,
     catalog: &'a BTreeMap<String, String>,
     active: Vec<String>,
     remaining: usize,
@@ -288,6 +289,7 @@ impl Resolver<'_> {
                     return Err("too many preset expansions".into());
                 }
                 self.remaining -= 1;
+                self.recommended_groups |= name == "renovo:recommendedGroups";
                 let parent = if let Some(value) = preset(&name) {
                     value
                 } else {
@@ -323,8 +325,9 @@ impl Resolver<'_> {
     }
 }
 
-fn normalize(layers: &[&str], catalog: &BTreeMap<String, String>) -> Result<Value, String> {
+fn normalize(layers: &[&str], catalog: &BTreeMap<String, String>) -> Result<(Value, bool), String> {
     let mut resolver = Resolver {
+        recommended_groups: false,
         catalog,
         active: Vec::new(),
         remaining: 128,
@@ -359,7 +362,7 @@ fn normalize(layers: &[&str], catalog: &BTreeMap<String, String>) -> Result<Valu
     {
         options.remove("ignorePaths");
     }
-    Ok(Value::Object(output))
+    Ok((Value::Object(output), resolver.recommended_groups))
 }
 
 // This projection is only used by the read-only inspection endpoint.
@@ -374,7 +377,7 @@ pub(super) fn recommended_groups(catalog: String) -> Result<Config, String> {
         ]
     }"#;
     let presets = BTreeMap::from([("group:monorepos".into(), catalog)]);
-    let value = normalize(&[PROJECTION], &presets)?;
+    let (value, _) = normalize(&[PROJECTION], &presets)?;
     let raw = serde_json::to_vec(&value).map_err(|_| "invalid group projection")?;
     // Pinned resolveConfigPresets output, keeping groupName rules only,
     // removing descriptions and sorting object keys. Array order is policy.
@@ -387,8 +390,10 @@ pub(super) fn recommended_groups(catalog: String) -> Result<Config, String> {
 }
 
 pub(super) fn read(layers: &[&str], catalog: &BTreeMap<String, String>) -> Result<Config, String> {
-    let config: Config = serde_json::from_value(normalize(layers, catalog)?)
-        .map_err(|e| format!("invalid config: {e}"))?;
+    let (value, projected) = normalize(layers, catalog)?;
+    let mut config: Config =
+        serde_json::from_value(value).map_err(|e| format!("invalid config: {e}"))?;
+    config.projected_groups = projected;
     if config.package_rules.iter().any(|rule| {
         rule.versioning.is_some()
             && (rule.match_current_version.is_some() || rule.match_update_types.is_some())
@@ -469,6 +474,7 @@ mod tests {
     #[test]
     fn merged_shapes_match_pinned_renovate() -> Result<(), String> {
         let mut resolver = Resolver {
+            recommended_groups: false,
             catalog: &BTreeMap::new(),
             active: vec![],
             remaining: 128,

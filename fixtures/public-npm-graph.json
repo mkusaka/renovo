@@ -1,0 +1,68 @@
+{
+  "currdir-mcp-server": {
+    "commit": "9fa6c0b2ddc93f532ec23d7d1bb6292e5bd44e01",
+    "files": {
+      "package.json": "30d5038fe41f7813419e9e36f1b6c3830bd840e9c4f380da49980e87d1d4d32a",
+      "package-lock.json": "77ab665057c819e5cde266873d08bfd2fb21639c8d9280e204d2b8c2ccfa59e1"
+    },
+    "direct": 6,
+    "bump_groups": 4,
+    "graph": null
+  },
+  "linear-mcp": {
+    "commit": "58a95c9e4095c62be882f3a0ed2ced0c0b4861da",
+    "files": {
+      "package.json": "8201ea70146bc8ef38fd52eaec895906b2152ccc794974d6a97e09dbca2ae282",
+      "package-lock.json": "4fb35c7cd30cb785c127dabef88ab544511db3682989d30a7303359734cd20d3"
+    },
+    "direct": 17,
+    "bump_groups": 7,
+    "graph": {
+      "schema": 1,
+      "records": 452,
+      "direct": 17,
+      "edges": 932,
+      "nested": 52,
+      "peer_edges": 37,
+      "install_script_flags": 1,
+      "absent_optional": 8
+    },
+    "locked_only": {
+      "package.json": "e6ef53f8b2e7925fe5aabff61237cd6401265ef74d687126408f92413eea69bf",
+      "package-lock.json": "f42cc6e5e3fc1f27adc371768ed483388e8e13b4b130cbf81ec574e63c592d98"
+    }
+  },
+  "mcp-notify-server": {
+    "commit": "b381f418bb40535892ec4a8205aedde88009df95",
+    "files": {
+      "package.json": "1c753e3bf1a08c13714aa5147a8906a8f1760ea4bc16fccd083d4bb4c7231d75",
+      "package-lock.json": "1f37427d78f7870a64d0783358db2361b1ba2ebe134f717742d8ea37248eb48c"
+    },
+    "direct": 6,
+    "bump_groups": 3,
+    "graph": null
+  },
+  "node-fetch-retry-ts": {
+    "commit": "01628c503b170052df100a4291b5f2d74b8c6eed",
+    "files": {
+      "package.json": "72a9a751a7c1225e29941d661980c9ed03f8bc03e96d411e0e00d6a6eecbdb0d",
+      "package-lock.json": "7974d5601943946bd74714767b089e64cc444c4ee097e67d73aff2bb573ffe29"
+    },
+    "direct": 13,
+    "bump_groups": 8,
+    "graph": {
+      "schema": 1,
+      "records": 591,
+      "direct": 13,
+      "edges": 1319,
+      "nested": 55,
+      "peer_edges": 67,
+      "install_script_flags": 2,
+      "absent_optional": 10
+    },
+    "locked_only": {
+      "package.json": "8f3ce788e59abfc082d55042ff26704ee195d3f6129fa2e774501402f62facf7",
+      "package-lock.json": "9c26a5b77daa076e2ecb12482483eeb0aa46e4f3c469ae013ac7503a5b92e564"
+    }
+  }
+}

@@ -77,11 +77,11 @@ fn malformed_origins_unreachable_nodes_and_unsupported_edges_block_the_graph() {
         ("/lockfileVersion", json!(2)),
         (
             "/packages/node_modules~1alpha/hasInstallScript",
-            json!(true),
+            json!("yes"),
         ),
         (
             "/packages/node_modules~1middle/peerDependencies",
-            json!({"alpha":"*"}),
+            json!({"alpha":"^2"}),
         ),
         ("/packages/node_modules~1middle/dependencies", json!({})),
         (
@@ -135,5 +135,193 @@ fn archive_binding_rejects_new_edges_partial_or_repeated_receipts() {
         let mut bad = req.clone();
         *bad.pointer_mut(pointer).unwrap() = value;
         assert!(check(&bad).is_err(), "{pointer}");
+    }
+}
+
+#[test]
+fn closest_nested_install_shadows_ancestors_and_siblings_remain_independent() {
+    let mut req = request();
+    let mut graph = lock(&req["files"]);
+    let records = &mut graph["packages"];
+    let child = "node_modules/alpha/node_modules/middle";
+    records[child] = records["node_modules/middle"].clone();
+    records[child]["version"] = "2.0.0".into();
+    records[child]["resolved"] = "https://registry.npmjs.org/middle/-/middle-2.0.0.tgz".into();
+    req["files"][LOCK] = graph.to_string().into();
+    assert!(inspect(&req["files"]).is_err());
+    graph["packages"]["node_modules/alpha"]["dependencies"]["middle"] = "^2".into();
+    req["files"][LOCK] = graph.to_string().into();
+    let report = inspect(&req["files"]).unwrap();
+    assert_eq!(report["nested"], 1);
+    assert_eq!(report["records"], 5);
+    assert_eq!(report["edges"], 4);
+    assert!(check(&req).is_err());
+
+    // A peer resolves beside the requester. Its own nested copy cannot satisfy it.
+    let parent = &mut graph["packages"]["node_modules/alpha"];
+    parent.as_object_mut().unwrap().remove("dependencies");
+    parent["peerDependencies"] = json!({"middle":"^2"});
+    req["files"][LOCK] = graph.to_string().into();
+    assert!(inspect(&req["files"]).is_err());
+}
+#[test]
+fn scoped_grandchildren_resolve_the_nearest_ancestor_sibling() {
+    let mut req = request();
+    let mut graph = lock(&req["files"]);
+    let child = "node_modules/alpha/node_modules/@scope/child";
+    let sibling = "node_modules/alpha/node_modules/foundation";
+    let records = &mut graph["packages"];
+    records[child] = records["node_modules/middle"].clone();
+    records[child]["resolved"] = "https://registry.npmjs.org/@scope/child/-/child-1.0.0.tgz".into();
+    records[child]["dependencies"]["foundation"] = "2.x".into();
+    records[sibling] = records["node_modules/foundation"].clone();
+    records[sibling]["version"] = "2.0.0".into();
+    records[sibling]["resolved"] =
+        "https://registry.npmjs.org/foundation/-/foundation-2.0.0.tgz".into();
+    records["node_modules/alpha"]["dependencies"] = json!({"@scope/child":"1.0.0"});
+    req["files"][LOCK] = graph.to_string().into();
+    let report = inspect(&req["files"]).unwrap();
+    assert_eq!(report["nested"], 2);
+    assert_eq!(report["edges"], 4);
+    graph["packages"].as_object_mut().unwrap().remove(sibling);
+    req["files"][LOCK] = graph.to_string().into();
+    assert!(inspect(&req["files"]).is_err());
+}
+#[test]
+fn optional_peers_are_checked_if_present_and_flags_never_authorize_edits() {
+    let mut req = request();
+    let mut graph = lock(&req["files"]);
+    let node = &mut graph["packages"]["node_modules/foundation"];
+    node["peerDependencies"] = json!({"alpha":"^1.0.0-beta.0 || >= 2.1.2 < 3","absent":"^4.1"});
+    node["peerDependenciesMeta"] = json!({"absent":{"optional":true},"alpha":{"optional":true}});
+    node["optionalDependencies"] = json!({"other":"~1.0"});
+    node["hasInstallScript"] = true.into();
+    req["files"][LOCK] = graph.to_string().into();
+    let report = inspect(&req["files"]).unwrap();
+    assert_eq!(report["peer_edges"], 1);
+    assert_eq!(report["absent_optional"], 2);
+    assert_eq!(report["install_script_flags"], 1);
+    assert!(check(&req).is_err());
+    for (name, range) in [
+        ("alpha", "^2"),
+        ("alpha", "^1 || bogus"),
+        ("absent", "workspace:*"),
+    ] {
+        let mut altered = graph.clone();
+        altered["packages"]["node_modules/foundation"]["peerDependencies"][name] = range.into();
+        req["files"][LOCK] = altered.to_string().into();
+        assert!(inspect(&req["files"]).is_err());
+    }
+    graph["packages"]["node_modules/foundation"]["peerDependenciesMeta"] = json!({});
+    req["files"][LOCK] = graph.to_string().into();
+    assert!(inspect(&req["files"]).is_err());
+}
+#[test]
+fn audit_rejects_malformed_or_unreachable_nested_paths() {
+    for bad in [
+        "node_modules/alpha/node_modules/../nested",
+        "node_modules/ghost/node_modules/middle",
+        "node_modules/alpha/node_modules/missing",
+    ] {
+        let mut req = request();
+        let mut graph = lock(&req["files"]);
+        graph["packages"][bad] = graph["packages"]["node_modules/middle"].clone();
+        req["files"][LOCK] = graph.to_string().into();
+        assert!(inspect(&req["files"]).is_err());
+    }
+}
+
+fn digests(files: &Value) -> Value {
+    use sha2::{Digest, Sha256};
+    let mut hashes = json!({});
+    for key in [MANIFEST, LOCK] {
+        hashes[key] = format!(
+            "{:x}",
+            Sha256::digest(files[key].as_str().unwrap().as_bytes())
+        )
+        .into();
+    }
+    hashes
+}
+
+fn nested_floor() -> (Value, Value) {
+    let mut req = request();
+    let mut graph = lock(&req["files"]);
+    graph["packages"]["node_modules/alpha/node_modules/middle"] =
+        graph["packages"]["node_modules/middle"].clone();
+    graph["packages"]["node_modules/foundation"]["peerDependencies"] = json!({"widget":"^1.0.0"});
+    req["files"][LOCK] = serde_json::to_string_pretty(&graph).unwrap().into();
+    let mut expected = req["files"].clone();
+    for field in [MANIFEST, LOCK] {
+        expected[field] = expected[field]
+            .as_str()
+            .unwrap()
+            .replacen("^1.0.0", "^1.0.1", 1)
+            .into();
+    }
+    req["group"]["updates"].as_array_mut().unwrap().truncate(1);
+    req["group"]["updates"][0]["next"] = "^1.0.1".into();
+    req["trusted"] = json!([]);
+    req["locked_only"] = json!({"before":digests(&req["files"]),"after":digests(&expected)});
+    (req, expected)
+}
+
+#[test]
+fn locked_only_preserves_nested_nodes_and_creates_one_clean_branch() {
+    let (req, expected) = nested_floor();
+    assert_eq!(check(&req).unwrap(), expected);
+    let mut before = lock(&req["files"]);
+    before["packages"][""]["dependencies"]["alpha"] = "^1.0.1".into();
+    assert_eq!(lock(&expected), before);
+    transaction::commit(req, expected, "verify-npm-update", "branch-npm-update");
+}
+#[test]
+fn approvals_bind_both_documents_and_forbid_mixed_modes() {
+    let (req, _) = nested_floor();
+    for field in ["before", "after"] {
+        for key in [MANIFEST, LOCK] {
+            let mut bad = req.clone();
+            bad["locked_only"][field][key] = "0".repeat(64).into();
+            assert!(check(&bad).is_err());
+        }
+    }
+    for pointer in [
+        "/revision",
+        "/group/name",
+        "/group/updates/0/dep/file",
+        "/group/updates/0/dep/manager",
+        "/group/updates/0/dep/current",
+    ] {
+        let mut bad = req.clone();
+        *bad.pointer_mut(pointer).unwrap() = "stale".into();
+        assert!(check(&bad).is_err());
+    }
+    let mut mixed = req.clone();
+    mixed["trusted"] = request()["trusted"].take();
+    assert!(check(&mixed).is_err());
+    let mut unapproved = req.clone();
+    unapproved.as_object_mut().unwrap().remove("locked_only");
+    assert!(check(&unapproved).is_err());
+    let mut stale = req.clone();
+    stale["files"][LOCK] = format!("{}\n", stale["files"][LOCK].as_str().unwrap()).into();
+    assert!(check(&stale).is_err());
+}
+
+#[test]
+fn even_rebound_output_hashes_cannot_change_the_range_kind_or_reselect_a_version() {
+    let (req, expected) = nested_floor();
+    for target in ["^1.0.0", "~1.0.1", "1.0.1", "^1.0.2"] {
+        let mut bad = req.clone();
+        let mut output = expected.clone();
+        for field in [MANIFEST, LOCK] {
+            output[field] = output[field]
+                .as_str()
+                .unwrap()
+                .replacen("^1.0.1", target, 1)
+                .into();
+        }
+        bad["locked_only"]["after"] = digests(&output);
+        bad["group"]["updates"][0]["next"] = target.into();
+        assert!(check(&bad).is_err());
     }
 }

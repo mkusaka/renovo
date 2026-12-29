@@ -52,3 +52,34 @@ fn public_plan_preflights_every_permit_and_never_prints_rejected_names() {
         ));
     }
 }
+
+#[test]
+fn streamed_requests_keep_the_original_size_limit_before_any_lookup() {
+    let mut request =
+        serde_json::from_str::<Value>(include_str!("../fixtures/public-plan.json")).unwrap();
+    request["snapshot"]["releases"] = json!({"npm:picocolors":["1.1.1"]});
+    let mut bytes = serde_json::to_vec(&request).unwrap();
+    for (length, expected) in [
+        (1 << 20, "public plan requires empty releases"),
+        (16 << 20, "public plan requires empty releases"),
+        ((16 << 20) + 1, "snapshot exceeds 16 MiB"),
+    ] {
+        bytes.resize(length, b' ');
+        let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
+            .env_clear()
+            .arg("plan-public")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(&bytes).unwrap();
+        let result = child.wait_with_output().unwrap();
+        assert!(!result.status.success());
+        assert!(result.stdout.is_empty());
+        assert_eq!(
+            String::from_utf8(result.stderr).unwrap().trim(),
+            format!("renovo: {expected}")
+        );
+    }
+}

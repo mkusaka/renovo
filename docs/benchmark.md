@@ -324,3 +324,27 @@ in visitor mode. Each invocation measures its own Linux high-water mark
 and reports the median of seven validation times. The local run used a
 regular file for stdin. The large description is deliberately synthetic.
 A normal project with small manifests may see little change.
+
+### Decoding the outer request
+
+Run `python3 -B scripts/envelope_memory.py --before OLD --after NEW --runs 3`
+on Linux. The benchmark constructs a synthetic 192-manifest snapshot in a
+separate process. Each public request includes an incompatible release
+table and each locked request lacks a base revision. Both must exit with
+their exact rejection, empty stdout and no network access or Git write.
+This isolates request decoding and validation. It cannot measure registry
+or publication latency.
+
+For a 12.6 MB request the local unoptimized builds linked against the same
+library used 33,976 and 21,696 KiB peak RSS for public planning, and 34,104
+and 21,800 KiB for locked branches, before and after switching to the
+bounded reader. Median time rose from 430 to 3,172 ms and 392 to 2,130 ms
+respectively under concurrent compilation. Requests below 1 MiB retain
+the slice parser. Candidate builds compare the packaged binary with an
+independent rebuild of the same revision and enforce a 32 MiB and 2 s
+per-case budget on optimized binaries.
+
+In a separate ordinary plan with 192 independent manifests the peak
+across two different debug builds was 26,596 and 27,252 KiB with the
+same output hash. There was no measurable end-to-end RSS improvement
+from avoiding a temporary JSON tree for these small individual files.

@@ -437,3 +437,35 @@ presets.
 - The deployment switch and reversal were exercised with local builds.
   A real signed pair, an approved deployment target, observed production
   shadow results and a real rollback are still missing.
+
+### Worker limits and public graph replay
+
+- [Main CI on 93f0cf9](https://github.com/mkusaka/renovo/actions/runs/52540786328)
+  passed, including the previously failing migration path. The three
+  isolated worker peaks were 10,981,376, 21,487,616 and 36,962,304 bytes
+  under 512 MiB limits. Admission reserved at most 1,024 MiB for two
+  active workers and returned all reservations. Peak readings are
+  per worker and cannot establish total simultaneous host memory.
+- [Native preview builds](https://github.com/mkusaka/renovo/actions/runs/52540786466)
+  passed on both Linux architectures. Push runs do not sign artifacts.
+  The public shadow comparison also passed in the [prior reference run](https://github.com/mkusaka/renovo/actions/runs/52539072010).
+- A transient socket deadline exposed an OS-dependent error class.
+  Normalizing exhausted reads and writes to the protocol timeout passed
+  ten consecutive focused runs. Deadline enforcement remains enabled.
+- The pinned Gradle comparison checked two catalog edits against eight
+  artifact payloads with no wrapper execution. Extended calendar probes
+  matched all 8,127 decisions. A local replay of nine public projects
+  preserved every report digest after changing JSON validation.
+- The npm checks now include an npm 9 graph, synthetic npm 11 updates,
+  and four hash-bound public snapshots. Two stale root identities remain
+  held. The two aligned projects cover 1,043 package records with 107
+  nested entries and 2,251 resolved edges. Reading those graphs does not
+  authorize changing transitive versions.
+- Fifteen direct range floor changes in the two aligned projects matched
+  offline npm 11.21.3 lock output byte for byte, with no installed record
+  changes. Replanning yielded no further groups. The two opt-in preset
+  slug collisions also matched the reference across twelve variants and
+  108 projected updates. Generic conflicting slugs remain unsupported.
+- Local Nextest passed 588 tests at 2185bfe with 23 environment-specific
+  tests skipped. The Linux activation rehearsal uses simulated provenance
+  and container responses. It verifies switching and restoration logic only.

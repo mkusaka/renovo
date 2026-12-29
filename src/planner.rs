@@ -30,6 +30,9 @@ pub use versioning::{docker_pin, numeric_pin};
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 struct Config {
+    // Set by the builtin resolver only. Never accept a serialized switch.
+    #[serde(skip)]
+    projected_groups: bool,
     #[serde(rename = "description")]
     _description: Vec<String>,
     #[serde(rename = "$schema")]
@@ -142,6 +145,7 @@ struct Policy<'a> {
     buffer: Age,
     group: Option<&'a GroupName>,
     slug: Option<&'a GroupSlug>,
+    projected_title: Option<&'a str>,
     minimum: usize,
     major: bool,
     multi_major: bool,
@@ -224,6 +228,7 @@ impl Config {
                 .or(self.minimum_release_age_buffer)
                 .unwrap_or_default(),
             group: options.group_name.resolve(self.group_name.as_ref()),
+            projected_title: None,
             slug: options.group_slug.resolve(
                 self.group_slug
                     .as_ref()
@@ -269,8 +274,18 @@ impl Config {
                 p.age = rule.minimum_release_age.unwrap_or(p.age);
                 p.buffer = rule.minimum_release_age_buffer.unwrap_or(p.buffer);
                 p.ignore_unstable = rule.ignore_unstable.unwrap_or(p.ignore_unstable);
-                if matches!(rule.group_name, Setting::Explicit(_)) {
+                if let Setting::Explicit(name) = &rule.group_name {
+                    p.projected_title = if self.projected_groups
+                        && (p.slug.is_some() || p.projected_title.is_some())
+                        && !matches!(rule.group_slug, Setting::Explicit(Some(_)))
+                    {
+                        name.as_ref().and_then(GroupName::raw_slug)
+                    } else {
+                        None
+                    };
                     p.slug = None;
+                } else if matches!(rule.group_slug, Setting::Explicit(_)) {
+                    p.projected_title = None;
                 }
                 p.slug = rule.group_slug.resolve(p.slug);
                 p.group = rule.group_name.resolve(p.group);
@@ -318,6 +333,7 @@ impl Policy<'_> {
             .map(|name| name.render(dep, kind))
             .transpose()?
             .unwrap_or_else(|| format!("{}:{}", dep.datasource, dep.name));
+        let title = self.projected_title.map(str::to_owned).unwrap_or(title);
         let slug = self.slug.map(|s| s.render(dep, kind)).transpose()?;
         if slug.is_some() && (self.group.is_none() || title.trim().is_empty()) {
             return Err("groupSlug requires a nonempty groupName".into());
@@ -826,6 +842,37 @@ pub fn plan_with_files(
             return Err("conflicting titles for group slug".into());
         }
     }
+    if cfg.projected_groups && !titles.is_empty() {
+        // Join an inferred title only to an explicitly claimed slug in the
+        // same update variant. Preserve the explicit display label. Merge
+        // blocked identities and minimums before any filtering.
+        let explicit: BTreeMap<_, _> = groups
+            .keys()
+            .map(|(k, _)| k)
+            .chain(&blocked)
+            .filter_map(|k| Some(((k.variant, k.slug.clone()?), k.title.clone())))
+            .collect();
+        let normalize = |mut key: GroupKey| {
+            if key.slug.is_none()
+                && let Some(slug) = group::simple_slug(&key.title)
+                && let Some(title) = explicit.get(&(key.variant, slug.clone()))
+            {
+                key.title.clone_from(title);
+                key.slug = Some(slug);
+            }
+            key
+        };
+        blocked = blocked.into_iter().map(&normalize).collect();
+        for ((base, series), (minimum, mut updates)) in std::mem::take(&mut groups) {
+            groups
+                .entry((normalize(base), series))
+                .and_modify(|(size, contents)| {
+                    *size = (*size).max(minimum);
+                    contents.append(&mut updates);
+                })
+                .or_insert((minimum, updates));
+        }
+    }
     let mut result = Vec::new();
     for ((base, series), (minimum, mut updates)) in groups {
         if blocked.contains(&base) {
@@ -833,6 +880,9 @@ pub fn plan_with_files(
         }
         updates.sort_by(|a, b| order_key(a).cmp(&order_key(b)));
         updates.dedup();
+        if cfg.projected_groups && updates.windows(2).any(|rows| rows[0].dep == rows[1].dep) {
+            return Err("conflicting targets in projected group".into());
+        }
         if updates.len() >= minimum {
             result.push(Group {
                 name: series.label(base.label()),

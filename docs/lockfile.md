@@ -666,7 +666,7 @@ independently inspect eight fixture payloads. Add `--root` with the prepared
 pinned checkout to repeat the source comparison. XML changes are tested
 against fixture expectations separately from the Renovate catalog comparison.
 
-### Flat npm v3 graphs with unchanged transitive dependencies
+### npm v3 graph inspection and updates
 
 The opt-in graph commands also handle non-leaf direct packages. Existing
 `verify-npm` and `branch-npm` keep their original leaf-only contract.
@@ -675,7 +675,14 @@ The opt-in graph commands also handle non-leaf direct packages. Existing
   with both files as UTF-8 strings. It reports direct dependencies, reachable
   package records and non-root edges. It checks root agreement, canonical
   registry URLs, SHA-512 field shape and satisfaction of every edge in a
-  single flat install. It does not fetch packages or authenticate the graph.
+  single-root install. Nested package records are read-only. Each dependency
+  resolves from its closest installed location, including scoped names. A
+  nearer incompatible version shadows a compatible ancestor. Peers must
+  resolve beside the requesting package or above. Optional dependencies
+  and peers marked optional may be absent. Every present record must be
+  reachable. The report counts resolved non-root edges and includes nonzero
+  nested, peer, missing optional and install-script counts. It does not fetch
+  packages, evaluate operating system filters or authenticate the graph.
 - `verify-npm-update GROUP BASE_SHA` accepts the `request` object in the
   [synthetic npm fixture](../tests/support/npm_graph.json). The files are
   exactly `package.json` and `package-lock.json`. Each changed package requires
@@ -692,7 +699,7 @@ The opt-in graph commands also handle non-leaf direct packages. Existing
   selected node's version, resolved URL and integrity can change. The verifier
   checks incoming constraints again after all changes, even on shared nodes.
 
-The subset excludes workspaces, nested installs, optional and peer edges,
+The artifact replacement subset excludes workspaces, nested installs, optional and peer edges,
 links, aliases, overrides, install-script flags and unrecognized node fields.
 Unchanged constraints may also use a wildcard or bare major. Graphs are
 limited to 16,384 package records. Transactions accept up to 256 updates,
@@ -711,3 +718,67 @@ compare the exact outputs and inspect all four synthetic archives. Add
 `--root` with a prepared pinned Renovate checkout to audit its npm 9
 fixture separately (one direct declaration, seven records, six edges).
 This checks the fixture structure without running Renovate or npm.
+
+Read-only graph inspection supports a bounded subset of npm range syntax,
+including three-part exact pins, partial numeric versions, caret, tilde,
+trailing `.x`, `*`, selected `>=` and upper-bound comparisons and
+space-delimited `||` alternatives. Invalid alternatives invalidate the
+entire range. Paths stop at 16 installed packages or 2,048 bytes. Install
+flags are counted without executing scripts. Root workspaces, overrides,
+optional and peer declarations at the root, package links and unsupported
+source types remain outside this audit. A successful inspection confers no
+authority to mutate an install.
+
+For a public historical replay, stage `package.json` and `package-lock.json`
+from each `mkusaka/<repository>` commit in the [pinned inventory](../fixtures/public-npm-graph.json)
+under `ROOT/<repository>/`. Run
+`python3 scripts/public_npm_graph.py ROOT --binary target/debug/renovo`.
+This command checks both source hashes before reading each pair and runs only
+Renovo. It extracts all 42 direct declarations from four pre-migration
+manifests. With each installed direct version as its only candidate,
+explicit `auto` produces zero groups and `bump` produces 22. This is a
+manifest planning check, separate from lock verification.
+
+| Repository | Direct | Lock records | Nested | Result |
+| --- | ---: | ---: | ---: | --- |
+| currdir-mcp-server | 6 | 164 | 6 | Held for stale project name |
+| linear-mcp | 17 | 452 | 52 | 932 resolved non-root edges |
+| mcp-notify-server | 6 | 267 | 43 | Held for stale project name |
+| node-fetch-retry-ts | 13 | 591 | 55 | 1,319 resolved non-root edges |
+
+An independent npm 11.21.3 check with
+`npm ls --all --package-lock-only --ignore-scripts --offline --json`
+reported no graph problems on all four. Renovo additionally requires the
+root identity in both lock locations to match the manifest. The historical replay also checks the range-only transaction below for
+the two matching projects. No public project files were updated.
+
+#### Raising a range floor to the existing lock
+
+`verify-npm-update` and `branch-npm-update` accept an explicit
+`locked_only` object with `before` and `after` maps of complete file
+SHA-256 values, each keyed by `package.json` and `package-lock.json`.
+Set `trusted` to an empty array in this mode. The supervisor must provide
+the reviewed group, base revision, both trusted source files and both
+approved output hashes independently of worker proposals. A request cannot
+authenticate its own contents. Keep this interface outside the worker.
+
+Each direct declaration must retain its caret or tilde and raise its
+three-part stable minimum to the **already installed** top-level version.
+Only that literal in the manifest and the corresponding lock root may
+change. Renovo checks every resolved edge again and compares the complete
+reconstructed documents. Nested and peer records, archive digests and
+locators cannot change. This is why the transaction needs no new release
+receipt. The unchanged artifacts remain subject to the supervisor's
+existing trust policy. Any change to an installed version requires a
+different transaction. The archive-bearing mode still rejects nested
+installs. Both modes reject replay against stale source bytes.
+
+The two accepted historical graphs provide 7 and 8 independently planned
+floor changes. For each project, a separate npm 11.21.3 run in a disposable
+directory used the edited manifest and original lock with
+`npm install --package-lock-only --offline --ignore-scripts --no-audit --no-fund`.
+The pinned inventory records SHA-256 of the edited manifest and resulting
+lock. Renovo reproduced both files byte for byte without changing any
+of the 1,043 installed records, including 107 nested records. The replay
+also requires an empty second plan. This tests existing installed versions,
+without demonstrating any newly resolved package or archive approval.

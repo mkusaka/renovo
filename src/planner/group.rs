@@ -25,7 +25,7 @@ impl<T> Setting<T> {
     }
 }
 
-pub(super) struct GroupName(Vec<Part>);
+pub(super) struct GroupName(Vec<Part>, Option<String>);
 
 enum Part {
     Literal(String),
@@ -79,7 +79,14 @@ impl<'de> Deserialize<'de> for GroupName {
         if !text.is_empty() {
             parts.push(Part::Literal(text.into()));
         }
-        Ok(Self(parts))
+        // applyPackageRules may derive a slug before template expansion
+        // when replacing a slugged group. Only model unambiguous ASCII.
+        let raw_slug = if source.contains("{{") {
+            simple_slug(&source.replace(['{', '}'], ""))
+        } else {
+            None
+        };
+        Ok(Self(parts, raw_slug))
     }
 }
 
@@ -114,6 +121,10 @@ fn sanitized(input: &str, label: &mut String) -> Result<(), String> {
 }
 
 impl GroupName {
+    pub fn raw_slug(&self) -> Option<&str> {
+        self.1.as_deref()
+    }
+
     pub fn render(&self, dep: &Dependency, kind: &str) -> Result<String, String> {
         let directory = dep.file.rsplit_once('/').map_or("", |(dir, _)| dir);
         let mut name = String::new();
@@ -151,6 +162,22 @@ impl GroupName {
 /// Explicit slugs are canonical already. Do not silently fold or escape input
 /// into an identity that may collide with a different repository rule.
 pub(super) struct GroupSlug(GroupName);
+
+pub(super) fn simple_slug(text: &str) -> Option<String> {
+    if text.len() > 128
+        || !text
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b" -".contains(&b))
+    {
+        return None;
+    }
+    let slug = text
+        .split_ascii_whitespace()
+        .collect::<Vec<_>>()
+        .join("-")
+        .to_ascii_lowercase();
+    canonical(&slug).then_some(slug)
+}
 
 fn canonical(text: &str) -> bool {
     (1..=128).contains(&text.len())
