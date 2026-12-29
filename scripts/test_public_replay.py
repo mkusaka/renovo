@@ -66,12 +66,12 @@ class PublicReplay(unittest.TestCase):
         status, report, run = self.invoke(success)
         self.assertEqual(status, 0)
         self.assertEqual(report["binary_sha256"], hashlib.sha256(b"cli").hexdigest())
-        self.assertEqual(report["passed"], 22)
+        self.assertEqual(report["passed"], 24)
         self.assertEqual(report["failures"], {})
         self.assertEqual(run.call_count, report["passed"])
         self.assertEqual(len(report["stages"]), report["passed"])
         self.assertTrue({"npm_both", "npm_installed", "branches_sha1", "branches_sha256",
-                         "public_grouping", "performance"}.issubset(report["stages"]))
+                         "public_grouping", "performance", "best_practices", "custom_manager"}.issubset(report["stages"]))
         self.assertEqual(len(seen), 1)
         self.assertFalse(seen.pop().exists())
 
@@ -87,7 +87,7 @@ class PublicReplay(unittest.TestCase):
 
         status, report, _ = self.invoke(failed)
         self.assertEqual(status, 1)
-        self.assertEqual(report["passed"], 19)
+        self.assertEqual(report["passed"], 21)
         self.assertEqual({name for name, state in report["stages"].items() if state == "failed"},
                          {"npm_installed", "public_custom", "shadow"})
         self.assertEqual(report["stages"]["performance"], "passed")

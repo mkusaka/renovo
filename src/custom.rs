@@ -268,6 +268,7 @@ fn parsed(value: &str) -> Result<(&str, Version), String> {
     ))
 }
 
+#[derive(PartialEq, Eq)]
 struct Hit {
     dep: Dependency,
     span: Range<usize>,
@@ -387,34 +388,74 @@ impl CustomManagers {
             .collect())
     }
 
+    fn repeated_pin(&self, file: &str) -> bool {
+        let mut active = self
+            .0
+            .iter()
+            .filter(|m| m.spec.manager_file_patterns.matches(file));
+        let Some(manager) = active.next() else {
+            return false;
+        };
+        let [pattern] = manager.patterns.as_slice() else {
+            return false;
+        };
+        let spec = &manager.spec;
+        active.next().is_none()
+            && spec.datasource_template.is_none()
+            && spec.dep_name_template.is_none()
+            && spec.package_name_template.is_none()
+            && pattern.capture_names().flatten().any(|k| k == "depName")
+    }
+
     pub fn edit(&self, content: &str, update: &Update) -> Result<String, String> {
         if crate::lockfile::pip::protected(&update.dep.file, content) {
             return Err("hashed requirements need complete archive evidence".into());
         }
-        let mut matches = self
-            .hits(&update.dep.file, content)?
-            .into_iter()
-            .filter(|h| h.dep == update.dep);
-        let hit = matches.next().ok_or("stale or unsupported custom update")?;
-        if matches.next().is_some() {
-            return Err("ambiguous custom update".into());
-        }
-        let (old_prefix, old) = parsed(&hit.dep.current)?;
+        let mut hits = self.hits(&update.dep.file, content)?;
+        let mut matching = hits.iter().filter(|h| h.dep == update.dep);
+        let first = matching
+            .next()
+            .ok_or("stale or unsupported custom update")?;
+        let (old_prefix, old) = parsed(&first.dep.current)?;
         let (new_prefix, new) = parsed(&update.next)?;
         if old_prefix != new_prefix || !new.cmp_precedence(&old).is_gt() {
             return Err("invalid custom version update".into());
         }
-        let mut output = content.to_owned();
-        output.replace_range(hit.span, &update.next);
-        let mut target = hit.dep;
+        let mut previous = first.span.end;
+        let can_repeat = std::cell::LazyCell::new(|| self.repeated_pin(&update.dep.file));
+        for hit in matching {
+            if update.next.len() > 512
+                || !content[previous..hit.span.start].contains('\n')
+                || !*can_repeat
+            {
+                return Err("ambiguous custom update".into());
+            }
+            previous = hit.span.end;
+        }
+        let mut target = update.dep.clone();
         target.current.clone_from(&update.next);
-        if self
-            .extract(&target.file, &output)?
-            .iter()
-            .filter(|d| **d == target)
-            .count()
-            != 1
-        {
+        if hits.iter().any(|hit| hit.dep == target) {
+            return Err("ambiguous custom target".into());
+        }
+
+        // Reconstruct once, including the expected byte offsets of every
+        // unchanged dependency. A replacement must not reshape other matches.
+        let mut output = String::with_capacity(content.len());
+        let mut cursor = 0;
+        for hit in &mut hits {
+            output.push_str(&content[cursor..hit.span.start]);
+            let start = output.len();
+            if hit.dep == update.dep {
+                output.push_str(&update.next);
+                hit.dep.current.clone_from(&update.next);
+            } else {
+                output.push_str(&content[hit.span.clone()]);
+            }
+            cursor = hit.span.end;
+            hit.span = start..output.len();
+        }
+        output.push_str(&content[cursor..]);
+        if self.hits(&update.dep.file, &output)? != hits {
             return Err("custom edit did not round-trip".into());
         }
         Ok(output)

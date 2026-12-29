@@ -280,12 +280,16 @@ their corresponding template options. Templates support literal text and named
 capture interpolation only. Both name fields must agree when present. A match
 does not grant network access. The offline planner reads its release snapshot.
 
-Only independent matches (the `any` strategy) and literal semantic versions
-are supported. Edits replace the captured version span and require a unique
-round trip with the original prefix. Overlaps, ambiguous edits, recursive and
-combination strategies, registry URL overrides, and digest replacement
-are unsupported. Bounds per configuration are 32 managers and 64 expressions,
-with up to 4,096 matches per file.
+Independent matches (the `any` strategy) and [bounded recursion](#recursive-custom-regex)
+support literal semantic versions. Edits preserve the prefix and recheck every
+dependency and its expected byte span. A single active regex manager with one
+expression declaring `depName` and no name or datasource templates can update
+repeated identical pins on separate lines in one edit. The replacement for
+repeated pins is limited to 512 bytes. An existing identical target, overlapping
+captures, same-line duplicates and other ambiguous edits are held. Combination
+strategies, registry URL overrides and digest replacement are unsupported.
+Bounds per configuration are 32 managers and 64 expressions, with up to 4,096
+matches per file.
 
 ## Explicit migration
 

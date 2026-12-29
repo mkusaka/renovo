@@ -92,3 +92,33 @@ plans and conflicting ownership cannot authorize cleanup or mutation.
 Expand real-world grammar and versioning comparisons, validate pagination and
 authentication against deployed services, and rehearse recovery before
 enabling any unattended publication. See [release gates](progress.md).
+
+## Best practices inspection
+
+`renovo inspect-best-practices` reads at most 1 MiB of JSON5 on stdin.
+The report contains explicit operational option counts at the root and in
+package rules, the number of custom managers, and fixed reasons why execution
+is held. Counts measure occurrences rather than the final effect after
+precedence and inheritance. No repository name, package, patterns, arbitrary
+commands or supplied value appears in the report. A present boolean override
+can be false. Its presence still matters when comparing policies.
+
+Use the inspection to distinguish valid operational intent from malformed
+input. It cannot grant authority to update, enable automatic merging or start
+a post-update process. A successful inspection always reports
+`full_config_supported: false`. The normal planner still rejects the original
+two policies. Any migration must preserve rule ordering and separately
+resolve dashboard, merge, lock maintenance and publication settings.
+
+The group, age and custom manager controls cover distinct parts of
+the workflow. They do not imply general compatibility for the best practices
+bundle or permission to run repository-supplied commands.
+
+Use `renovo inspect-best-practices-ages` with the same input to inspect
+the minimum age, buffer, total seconds and sources for 20 fixed policy
+queries. They combine npm production and development dependencies,
+GitHub Actions and a custom regex npm dependency with five update types.
+The synthetic name is `tool` at `1.2.3`. The probes never fetch packages
+or predict eligibility for an actual release. The top-level age alone
+cannot establish the effective wait. The pinned npm preset can override
+it, then a matching local rule can change it again.

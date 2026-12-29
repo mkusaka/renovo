@@ -11,6 +11,7 @@ pub mod inspect;
 pub mod maintenance;
 mod matching;
 pub mod npm_lock;
+pub mod operations;
 mod ranges;
 pub mod recommended;
 use ranges::{Projection, RangeStrategy};

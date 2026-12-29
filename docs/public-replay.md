@@ -38,6 +38,10 @@ public projects run. Staging is separate from the offline tests.
 
 ## Full offline replay
 
+The reference workflow passes the action history helper as the third
+argument to `scripts/verify_reference.sh`. This stages the reviewed inputs
+in its disposable directory and requires every replay stage to pass.
+
 Run the complete set from the Renovo root on Linux with Python 3.11+,
 Git with SHA-256 repository support, Node.js 24 and executable temporary
 storage. Supply the trusted CLI and Actions example from the same build.
@@ -63,7 +67,8 @@ python3 -B scripts/public_replay.py \
   [npm comparison](lockfile.md#pinned-renovate-npm-comparison).
 
 The driver copies both executables into temporary storage and checks their
-SHA-256 values before and after the run. The 22 stages include both npm
+SHA-256 values before and after the run. The 24 stages include two comparisons against the pinned Renovate build
+for best-practices settings and regex manager edits, both npm
 catalogs, both Git object formats, offline lifecycle controls and five-run
 performance checks (65,536 KiB peak and 2,000 ms median limits). All Git
 writes stay in disposable repositories. Only stage names and status go to

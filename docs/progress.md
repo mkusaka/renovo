@@ -560,3 +560,20 @@ skips. The fresh 60-file corpus passed 22 of 22 stages. The old and new
 clients agreed on 125 edits and 88 registry responses per direction.
 Explicit npm bump controls now supply a validated lock graph and match
 all 13 cases. The omitted strategy remains a known difference.
+
+### Public policy and custom manager checks
+
+At bae1ea9, [CI](https://github.com/mkusaka/renovo/actions/runs/52550519165),
+[native package checks](https://github.com/mkusaka/renovo/actions/runs/52550519017)
+and [reference checks](https://github.com/mkusaka/renovo/actions/runs/52550519162)
+passed. The tight worker run peaked at 36,958,208 bytes for a single job.
+The reference run recorded 90.20% line coverage and completed 14 bounded
+proof harnesses. Neither architecture produced a signed candidate.
+
+Two pinned public policies exercise operational overrides without executing
+them. The native assessment keeps publication blocked. A separate reference
+probe resolves 793 and 796 rules upstream. The regex comparison found a
+real difference for repeated references on separate lines. The editor
+now accepts the unambiguous direct-capture case. Six synthetic edits using
+the public rule matched Renovate byte for byte. The original workflow
+has no matching annotation and serves as a negative control.

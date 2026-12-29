@@ -195,3 +195,80 @@ fn recursive_filters_reject_shadowing_early_versions_and_empty_matches() {
     let many = NESTED.replace("BEGIN (?<scope>[a-z]+) [^;]+;", "(?<scope>a)");
     assert!(custom::extract("x.env", &"a".repeat(8193), &many).is_err());
 }
+
+#[test]
+fn repeated_workflow_literals_keep_all_other_capture_positions() -> Result<(), String> {
+    let config = workflow_config().replace("TOOL_VERSION", "[A-Z]+_VERSION");
+    let manager = CustomManagers::parse(&config)?;
+    let one = annotation("");
+    let two = annotation(" packageName=tool").replace("TOOL_VERSION", "SECOND_VERSION");
+    let unrelated = one.replace("depName=tool", "depName=other");
+    let text = format!("{one}{unrelated}{two}# unchanged 1.2.3\n");
+    let deps = manager.extract(FILE, &text)?;
+    assert_eq!(deps.len(), 3);
+    let releases = BTreeMap::from([
+        ("npm:tool".into(), vec!["10.20.30".into()]),
+        ("npm:other".into(), vec!["1.2.3".into()]),
+    ]);
+    let groups = planner::plan(&config, &deps, &releases)?;
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].updates.len(), 1);
+    let update = &groups[0].updates[0];
+    let edited = manager.edit(&text, update)?;
+    assert_eq!(
+        edited,
+        format!(
+            "{}{unrelated}{}# unchanged 1.2.3\n",
+            one.replace("1.2.3", "10.20.30"),
+            two.replace("1.2.3", "10.20.30")
+        )
+    );
+    assert!(manager.edit(&edited, update).is_err());
+    assert!(
+        manager
+            .edit(&text.replacen("1.2.3", "10.20.30", 1), update)
+            .is_err()
+    );
+    assert!(planner::plan(&config, &manager.extract(FILE, &edited)?, &releases)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn repeated_pins_require_one_direct_expression_and_distinct_lines() -> Result<(), String> {
+    let direct = r#"{customManagers:[{customType:'regex',managerFilePatterns:['*.env'],
+        matchStrings:['(?<datasource>[a-z]+):(?<depName>[a-z]+)=(?<currentValue>[0-9.]+)']}]}"#;
+    let line = "npm:tool=1.2.3";
+    let update = Update {
+        dep: custom::extract("x.env", line, direct)?.remove(0),
+        next: "1.3.0".into(),
+    };
+    let text = format!("{line}\n{line}");
+    assert!(custom::edit(&text, &update, direct).is_ok());
+    assert!(custom::edit(&format!("{line} {line}"), &update, direct).is_err());
+    let more = direct.replace(
+        "matchStrings:[",
+        "matchStrings:['ignored (?<datasource>npm):(?<depName>other)=(?<currentValue>[0-9.]+)',",
+    );
+    assert!(custom::edit(&text, &update, &more).is_err());
+    let template = direct.replace("matchStrings:", "depNameTemplate:'tool',matchStrings:");
+    assert!(custom::edit(&text, &update, &template).is_err());
+    Ok(())
+}
+
+#[test]
+fn substitution_cannot_hide_an_unrelated_custom_match() -> Result<(), String> {
+    let config = r#"{customManagers:[{customType:'regex',managerFilePatterns:['*.env'],
+      matchStrings:[
+        '(?<datasource>npm):(?<depName>one)=(?<currentValue>[0-9.]+)',
+        '1[.]2[.]3 (?<datasource>npm):(?<depName>two)=(?<currentValue>[0-9.]+)'
+      ]}]}"#;
+    let text = "npm:one=1.2.3 npm:two=1.0.0";
+    let deps = custom::extract("x.env", text, config)?;
+    assert_eq!(deps.len(), 2);
+    let update = Update {
+        dep: deps[0].clone(),
+        next: "1.2.4".into(),
+    };
+    assert!(custom::edit(text, &update, config).is_err());
+    Ok(())
+}

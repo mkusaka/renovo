@@ -464,6 +464,17 @@ array. It checks exact patches and empty follow-up plans with supplied
 releases, then checks that each rejected match prevents partial extraction.
 No public checkout, project code execution or registry access is required.
 
+Run `python3 -B scripts/public_manager_oracle.py RENOVATE_ROOT SNAPSHOTS --binary target/release/renovo`
+with the [pinned reference](planner.md) prepared locally to compare extraction
+and edits. The probe parses the original JSON5 separately in each implementation.
+It checks the unmodified workflow for matches, then applies Renovate's regex
+extractor and `doAutoReplace` to six synthetic workflows in a disposable directory.
+The comparison found eight dependency occurrences and six byte-identical patches,
+including repeated references in separate jobs, quote variants, CRLF and unrelated
+version comments. Each resulting Renovo plan was empty. The probe supplies the
+target release and selects the file explicitly. It does not test registry lookup,
+file discovery, preset resolution or project execution.
+
 ## Cross-manager grouping replay
 
 Run `python3 -B scripts/public_grouping.py SNAPSHOTS --binary target/release/renovo`

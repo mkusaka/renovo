@@ -22,6 +22,8 @@ def stages(binary, helper, corpus, npm_corpus, reference):
     yield "go_sums", "public_go_sums", (corpus,)
     yield "actions", "public_actions_history", (corpus, *cli, "--helper", helper)
     yield "shadow", "public_shadow", (*cli, "--public", corpus)
+    yield "best_practices", "best_practices_oracle", (reference, "--public", corpus, *cli)
+    yield "custom_manager", "public_manager_oracle", (reference, corpus, *cli)
     yield "lifecycle", "public_lifecycle", cli
     yield "npm_graph", "public_npm_graph", (npm_corpus, *cli, "--branches")
     oracle = (npm_corpus, *cli, "--root", reference)

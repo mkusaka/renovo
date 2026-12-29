@@ -13,6 +13,10 @@ on:
       - "fixtures/npm-ranges/**"
       - "scripts/coverage_gate.py"
       - 'fixtures/public-plan.json'
+      - 'fixtures/public-*.json'
+      - 'scripts/public_*.py'
+      - 'scripts/stage_public.py'
+      - 'examples/provider_action_history.rs'
       - 'tests/**'
       - 'src/**'
       - 'scripts/compare.py'
@@ -53,7 +57,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - run: sudo apt-get update && sudo apt-get install -y mold
-      - run: cargo build --release --locked --bin renovo --example group_benchmark
+      - run: cargo build --release --locked --bin renovo --example group_benchmark --example provider_action_history
       - run: cargo test --locked --test lookup_matrix live_public_picocolors_metadata -- --ignored
       - name: Plan a public dependency from a reviewed permit
         run: |
@@ -67,10 +71,10 @@ jobs:
             target/release/renovo receipt > "$RUNNER_TEMP/release.json"
           jq -S . "$RUNNER_TEMP/release.json" | diff -u <(jq -S . fixtures/npm/release.json) -
       - run: npm install --global --ignore-scripts --no-audit --no-fund pnpm@11.29.1
-      - name: Replay pinned Renovate with synthetic registry inputs
+      - name: Compare pinned Renovate and replay public snapshots
         run: |
           scratch_home=$(mktemp -d)
-          env -i HOME="$scratch_home" PATH="$PATH" CI=true bash scripts/verify_reference.sh target/release/renovo target/release/examples/group_benchmark
+          env -i HOME="$scratch_home" PATH="$PATH" CI=true bash scripts/verify_reference.sh target/release/renovo target/release/examples/group_benchmark target/release/examples/provider_action_history
   fuzz:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
