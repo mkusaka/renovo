@@ -835,3 +835,20 @@ The preallocated combined proof reached 929 checks with no failures at
 unwind two and both loop-unwinding assertions passed. See the proof
 record for exact inputs and scope. The reference workflow now runs this
 case in addition to the previous scheduler and stream checks.
+
+### Batched Git reads and output accounting
+
+A synthetic repository with 256 distinct small text files produced
+byte-identical snapshots before and after batching. With one warm-up
+per executable and three alternating timed trials on a shared host,
+median elapsed time fell from 3.532 s to 0.376 s. Both local builds
+used Ohm and mold without release optimization. The result measures
+process overhead on a small fixture. Git tests cover both object
+formats, repeated and empty blobs, literal paths and chunk boundaries.
+
+The hosted preallocated dispatcher passed all three harnesses in
+[run 52590960272](https://github.com/mkusaka/renovo/actions/runs/52590960272).
+The main test job at 756a964 stopped on a stale mutation anchor after
+stream allocation changed. The campaign now includes reservation and
+finalization and targets saturating subtraction. The baseline passed
+and all 14 output mutations were detected locally.

@@ -293,7 +293,12 @@ The other selectors on the same rule must also match.
 
 The one supported function form is a grouping comparison such as
 `$detectPlatform(sourceUrl) = 'github'`. Labels are `github`, `gitlab`,
-`gitea` or `forgejo`. This requires the complete, canonical HTTPS source
+`gitea`, `forgejo`, `azure`, `bitbucket` or `bitbucket-server`.
+Azure DevOps includes `dev.azure.com` and subdomains of
+`visualstudio.com`. Bitbucket Cloud uses the exact hosts `bitbucket.org`
+and `bitbucket.com`. Other hostnames containing `bitbucket` receive
+the self-hosted label unless Azure's suffix matched first.
+This requires the complete, canonical HTTPS source
 map used by `matchSourceUrls`. An explicit null source has no label.
 The comparison uses the hostname, including Renovate's self-hosted
 name heuristics. It cannot establish a trusted origin. Matching rules can

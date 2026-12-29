@@ -52,6 +52,9 @@ CASES += [(name, f"hosts/{name}/package.json", f"https://{host}/org/github") for
     ("self", "github.example.org"), ("none", "example.org"), ("azure", "github.visualstudio.com"),
     ("nested", "gitlab-forgejo-gitea.example.org"), ("bucket", "bitbucket-github.example.org"),
     ("enterprise", "gitlab.internal:8080"), ("ipv6", "[::1]"),
+    ("ado", "dev.azure.com"), ("legacy", "bitbucket.visualstudio.com"),
+    ("cloud", "bitbucket.org"), ("cloud-port", "bitbucket.com:8443"),
+    ("server", "gitlab.bitbucket.org"), ("unrelated", "dev.azure.com.example.org"),
 ]]
 SELECTORS = [
     {"matchFileNames": ["*.json"]},
@@ -92,7 +95,7 @@ SELECTORS = [
 
 
 SELECTORS.extend({"matchJsonata": [f"$detectPlatform(sourceUrl) = '{platform}'"]}
-                 for platform in ("github", "gitlab", "gitea", "forgejo"))
+                 for platform in ("github", "gitlab", "gitea", "forgejo", "azure", "bitbucket", "bitbucket-server"))
 SELECTORS.append({"matchJsonata": [
     "manager = 'npm' and $detectPlatform(sourceUrl) = 'gitlab'",
     "$detectPlatform(sourceUrl) = 'forgejo' and packageName = 'hosted'"

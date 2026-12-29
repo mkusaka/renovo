@@ -1,4 +1,5 @@
 //! Synthetic grants and HTTPS upstream. Only the positive path needs Podman.
+mod npm_proof;
 use super::local_registry;
 use crate::{
     Update,
@@ -207,6 +208,9 @@ fn exercise(npm: &str, bundler: &str, rake: &str, cargo: Option<&str>, outcome: 
     })
     .to_string()
     .into();
+    if cargo.is_some() && outcome == Outcome::Success {
+        files[npm_proof::LOCK] = npm_proof::prior().into();
+    }
     let input = serde_json::to_vec(&json!({
         "schema":1,"workers":jobs,"capacity_mib":1024,"managers":managers,
         "group":{"name":"weekly","updates":updates},"files":files
@@ -315,6 +319,12 @@ fn exercise(npm: &str, bundler: &str, rake: &str, cargo: Option<&str>, outcome: 
             .iter()
             .find(|update| update.dep.manager == "cargo")
             .unwrap();
+        npm_proof::inspect(
+            updates.iter().find(|u| u.dep.manager == "npm").unwrap(),
+            files[npm_proof::FILE].as_str().unwrap(),
+            files[npm_proof::LOCK].as_str().unwrap(),
+            &artifacts[npm_proof::LOCK],
+        );
         inspect_cargo_result(
             update,
             &rev,

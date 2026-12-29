@@ -86,3 +86,45 @@ fn unresolved_roles_only_block_when_they_can_affect_the_result() -> Result<(), S
     );
     Ok(())
 }
+
+#[test]
+fn azure_suffix_and_bitbucket_cloud_hosts_precede_self_hosted_patterns() -> Result<(), String> {
+    let body = r#"{"dependencies":{"library":"1.0.0"}}"#;
+    let deps = providers::extract("package.json", body)?;
+    let files = BTreeMap::from([("package.json".into(), body.into())]);
+    let releases = BTreeMap::from([("npm:library".into(), vec!["1.1.0".into()])]);
+    let config = r#"{groupName:'other',packageRules:[
+        {matchJsonata:["$detectPlatform(sourceUrl) = 'azure'"],groupName:'azure'},
+        {matchJsonata:["$detectPlatform(sourceUrl) = 'bitbucket'"],groupName:'cloud'},
+        {matchJsonata:["$detectPlatform(sourceUrl) = 'bitbucket-server'"],groupName:'server'},
+    ]}"#;
+    for (host, expected) in [
+        ("dev.azure.com", "azure"),
+        ("bitbucket.visualstudio.com", "azure"),
+        ("visualstudio.com", "other"),
+        ("dev.azure.com.example.org", "other"),
+        ("bitbucket.org", "cloud"),
+        ("bitbucket.com:8443", "cloud"),
+        ("gitlab.bitbucket.org", "server"),
+        ("bitbucket.example.org", "server"),
+        ("example.org", "other"),
+    ] {
+        let sources = BTreeMap::from([(
+            "npm:library".into(),
+            Some(format!("https://{host}/bitbucket/repo")),
+        )]);
+        let (groups, warnings) = plan_with_files(
+            &[config],
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            None,
+            Some(&sources),
+            Some(&files),
+        )?;
+        assert!(warnings.is_empty());
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].name, expected);
+    }
+    Ok(())
+}

@@ -31,8 +31,14 @@ pub(super) enum Outcome {
 // The pinned platform heuristic has no authority to choose a network target.
 fn platform(source: &str) -> Option<&'static str> {
     let host = source.strip_prefix("https://")?.split(['/', ':']).next()?;
-    if host.ends_with(".visualstudio.com") || host.contains("bitbucket") {
-        return None;
+    if host == "dev.azure.com" || host.ends_with(".visualstudio.com") {
+        return Some("azure");
+    }
+    if matches!(host, "bitbucket.com" | "bitbucket.org") {
+        return Some("bitbucket");
+    }
+    if host.contains("bitbucket") {
+        return Some("bitbucket-server");
     }
     if matches!(host, "codeberg.org" | "codefloe.com") {
         return Some("forgejo");
@@ -124,7 +130,17 @@ fn expression(text: &str) -> Option<Vec<Term>> {
         let raw = raw.trim();
         let quote = raw.chars().next().filter(|ch| matches!(ch, '\'' | '"'))?;
         let literal = raw.strip_prefix(quote)?.strip_suffix(quote)?;
-        if field == Field::Platform && !matches!(literal, "github" | "gitlab" | "forgejo" | "gitea")
+        if field == Field::Platform
+            && !matches!(
+                literal,
+                "github"
+                    | "gitlab"
+                    | "forgejo"
+                    | "gitea"
+                    | "azure"
+                    | "bitbucket"
+                    | "bitbucket-server"
+            )
         {
             return None;
         }

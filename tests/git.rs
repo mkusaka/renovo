@@ -929,3 +929,50 @@ fn resolver_preflight_precedes_even_runtime_policy_errors() -> Result<()> {
     assert_eq!(git(dir, &["show-ref"])?, refs);
     Ok(())
 }
+
+#[test]
+fn batch_snapshot_is_complete_and_preserves_exact_blob_boundaries() -> Result<()> {
+    for format in ["sha1", "sha256"] {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path();
+        git(path, &["init", "-q", &format!("--object-format={format}")])?;
+        let mut names = (0..257)
+            .map(|i| format!("nested/item {i}"))
+            .collect::<Vec<_>>();
+        names.extend(["-option".into(), "literal*".into(), "empty".into()]);
+        fs::create_dir(path.join("nested"))?;
+        let mut expected = serde_json::Map::new();
+        for (i, name) in names.iter().enumerate() {
+            let body = match name.as_str() {
+                "empty" => String::new(),
+                "literal*" => "é\n".repeat(32769),
+                _ => format!("value {i}\r\nlast"),
+            };
+            fs::write(path.join(name), &body)?;
+            expected.insert(name.clone(), body.into());
+        }
+        fs::write(path.join("literal-other"), "not selected")?;
+        git(path, &["add", "."])?;
+        git(path, &["commit", "-qm", "Snapshot inputs"])?;
+        fs::write(path.join("-option"), "dirty")?;
+        names.reverse();
+        let snapshot = |args: &[String]| {
+            Command::new(env!("CARGO_BIN_EXE_renovo"))
+                .current_dir(path)
+                .arg("snapshot")
+                .args(args)
+                .output()
+        };
+        let report = snapshot(&names)?;
+        assert!(report.status.success());
+        let data: Value = serde_json::from_slice(&report.stdout)?;
+        assert_eq!(data["files"], Value::Object(expected));
+        for extra in ["missing", "empty", "nested"] {
+            names.push(extra.to_owned());
+            let denied = snapshot(&names)?;
+            assert!(!denied.status.success() && denied.stdout.is_empty());
+            names.pop();
+        }
+    }
+    Ok(())
+}

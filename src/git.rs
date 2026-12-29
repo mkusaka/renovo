@@ -218,42 +218,102 @@ pub fn capture(paths: &[String]) -> Result<(String, BTreeMap<String, String>), S
     // Do not allocate a temporary directory or open the checkout index.
     let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
     let base = oid(index, &["rev-parse", "--verify", "HEAD"], b"")?;
+    use std::io::{BufRead, BufReader, Read};
     let mut files = BTreeMap::new();
-    let mut remaining = 16 * 1024 * 1024;
-    for p in paths {
-        if !valid_path(p) || files.contains_key(p) {
-            return Err("invalid or duplicate path".into());
+    let mut remaining = 16 * 1024 * 1024usize;
+    // Use a single reader with lockstep request/response. The reader sees
+    // only object IDs returned by Git, never paths or revision expressions.
+    let mut child = command(index, &["cat-file", "--batch"])?;
+    let result = (|| -> Result<(), String> {
+        let mut input = child.stdin.take().ok_or("git input unavailable")?;
+        let mut reader = BufReader::new(child.stdout.take().ok_or("git output unavailable")?);
+        let mut header = String::new();
+        let mut pending = paths;
+        while !pending.is_empty() {
+            let mut args = vec!["--literal-pathspecs", "ls-tree", "-z", "-l", &base, "--"];
+            let mut expected = std::collections::BTreeSet::new();
+            let mut bytes = 0;
+            for path in pending.iter().take(128) {
+                if !valid_path(path) || path.len() > 4096 || files.contains_key(path) {
+                    return Err("invalid or duplicate path".into());
+                }
+                bytes += path.len() + 1;
+                if bytes > 65536 {
+                    break;
+                }
+                if !expected.insert(path.as_str()) {
+                    return Err("invalid or duplicate path".into());
+                }
+                args.push(path);
+            }
+            pending = &pending[expected.len()..];
+            let records = git(index, &args, b"")?;
+            let text = std::str::from_utf8(&records).map_err(|_| "invalid inventory")?;
+            for record in text
+                .strip_suffix('\0')
+                .ok_or("manifest not found")?
+                .split('\0')
+            {
+                let (meta, path) = record.split_once('\t').ok_or("invalid inventory")?;
+                let mut fields = meta.split_whitespace();
+                let (Some("100644" | "100755"), Some("blob"), Some(hash), Some(size), None) = (
+                    fields.next(),
+                    fields.next(),
+                    fields.next(),
+                    fields.next(),
+                    fields.next(),
+                ) else {
+                    return Err("expected a regular blob".into());
+                };
+                if !expected.remove(path)
+                    || hash.len() != base.len()
+                    || !hash.bytes().all(|b| b.is_ascii_hexdigit())
+                {
+                    return Err("unexpected manifest".into());
+                }
+                let size: usize = size.parse().map_err(|_| "invalid object size")?;
+                remaining = remaining.checked_sub(size).ok_or("snapshot too large")?;
+                writeln!(input, "{hash}").map_err(|_| "git input unavailable")?;
+                header.clear();
+                reader
+                    .by_ref()
+                    .take(128)
+                    .read_line(&mut header)
+                    .map_err(|_| "invalid blob header")?;
+                if header != format!("{hash} blob {size}\n") {
+                    return Err("inconsistent blob header".into());
+                }
+                let mut body = vec![0; size];
+                let mut end = [0];
+                reader
+                    .read_exact(&mut body)
+                    .and_then(|()| reader.read_exact(&mut end))
+                    .map_err(|_| "inconsistent file length")?;
+                if end != *b"\n" {
+                    return Err("inconsistent file length".into());
+                }
+                files.insert(
+                    path.to_owned(),
+                    String::from_utf8(body).map_err(|_| "expected UTF-8 manifest")?,
+                );
+            }
+            if !expected.is_empty() {
+                return Err("manifest not found".into());
+            }
         }
-        let record = git(
-            index,
-            &["--literal-pathspecs", "ls-tree", "-z", "-l", &base, "--", p],
-            b"",
-        )?;
-        let (meta, path) = std::str::from_utf8(&record)
-            .ok()
-            .and_then(|s| s.strip_suffix('\0'))
-            .and_then(|s| s.split_once('\t'))
-            .ok_or("manifest not found")?;
-        let fields: Vec<_> = meta.split_whitespace().collect();
-        let [mode, "blob", hash, size] = fields[..] else {
-            return Err("expected a regular blob".into());
-        };
-        if path != p || !matches!(mode, "100644" | "100755") {
-            return Err("refusing non-regular manifest".into());
+        drop(input);
+        if !reader.fill_buf().map_err(|_| "git interrupted")?.is_empty() {
+            return Err("unexpected blob data".into());
         }
-        let size: usize = size.parse().map_err(|_| "invalid object size")?;
-        if size > remaining {
-            return Err("snapshot too large".into());
-        }
-        remaining -= size;
-        let body = git(index, &["cat-file", "blob", hash], b"")?;
-        if body.len() != size {
-            return Err("inconsistent file length".into());
-        }
-        files.insert(
-            p.clone(),
-            String::from_utf8(body).map_err(|_| "expected UTF-8 manifest")?,
-        );
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = child.kill();
+    }
+    let status = child.wait().map_err(|_| "git interrupted")?;
+    result?;
+    if !status.success() {
+        return Err("git operation rejected".into());
     }
     Ok((base, files))
 }

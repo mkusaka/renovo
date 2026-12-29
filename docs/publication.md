@@ -279,3 +279,11 @@ operator can pass that stored digest to the branch command when processing
 a proposal. Keep approval data and credentials out of the proposal.
 Neither a successful hash computation nor an untrusted matching digest
 constitutes authorization.
+
+The repeatable interoperability check is
+`cargo nextest run --locked --test manager_pins`. It requires Git with
+SHA-256 repository support and Python 3. The test supplies independently
+specified synthetic file pairs to the Python helper and the Rust CLI.
+Each manager runs in a fresh local repository with no remotes, in full
+mode on SHA-1 and selected mode on SHA-256. A byte mismatch, stale HEAD
+or reused approval after an empty commit must fail without changing refs.

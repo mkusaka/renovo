@@ -18,8 +18,8 @@ MUTATIONS = {
         "!claim(remaining, chunk.len()) && { remaining.store(0, Ordering::Relaxed); true }",
     ),
     "reject_exact_stream": ("chunk.len() > limit", "chunk.len() >= limit"),
-    "allow_extra_byte": ("chunk.len() > limit", "chunk.len() > limit + 1"),
-    "forget_prior_bytes": ("limit - incoming.len()", "limit"),
+    "allow_extra_byte": ("chunk.len() > limit", "chunk.len() > limit.saturating_add(1)"),
+    "forget_prior_bytes": ("limit.saturating_sub(incoming.len())", "limit"),
     "retain_failed_chunk": (
         "return Err(SandboxError::InvalidArtifact);",
         "incoming.extend_from_slice(chunk); return Err(SandboxError::InvalidArtifact);",
@@ -41,7 +41,7 @@ def section(source, start, end):
 def production():
     supervisor = (SANDBOX / "supervisor.rs").read_text(encoding="utf-8")
     signal = section(supervisor, "use std::sync::Arc;", "#[cfg(not(unix))]")
-    append = section(supervisor, "    fn append_chunk(", "    #[cfg(test)]\n    mod output_replay;")
+    append = section(supervisor, "    fn reserve_chunk(", "    #[cfg(test)]\n    mod output_replay;")
     counter = (SANDBOX / "supervisor/unix/output.rs").read_text(encoding="utf-8")
     return (
         "use super::SandboxError;\n" + signal

@@ -115,3 +115,180 @@ fn manager_boundaries_preserve_the_same_selected_manifest() {
         }
     }
 }
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+fn isolated(dir: &std::path::Path, program: &str) -> Command {
+    let mut cmd = Command::new(program);
+    cmd.current_dir(dir)
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_TERMINAL_PROMPT", "0");
+    if program == env!("CARGO_BIN_EXE_renovo")
+        && let Some(profile) = std::env::var_os("LLVM_PROFILE_FILE")
+    {
+        cmd.env("LLVM_PROFILE_FILE", profile);
+    }
+    cmd
+}
+
+fn git(dir: &std::path::Path, args: &[&str]) -> Result<String> {
+    let out = isolated(dir, "git")
+        .args([
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgSign=false",
+        ])
+        .args(args)
+        .output()?;
+    assert!(out.status.success());
+    Ok(String::from_utf8(out.stdout)?.trim().to_owned())
+}
+
+fn approval_trial(manager: &str, original: &str, selected: bool) -> Result<()> {
+    use std::fs;
+    let temp = tempfile::tempdir()?;
+    let repo = temp.path().join("repo");
+    let review = temp.path().join("review");
+    fs::create_dir(&repo)?;
+    fs::create_dir(&review)?;
+    let lock = match manager {
+        "yarn" => "yarn.lock",
+        "npm" => "package-lock.json",
+        "pnpm" => "pnpm-lock.yaml",
+        _ => unreachable!(),
+    };
+    let (mode, format, config) = if selected {
+        (
+            "selected",
+            "sha256",
+            "// π\r\n{extends:['config:best-practices'],packageRules:[{matchDepNames:['extra'],rangeStrategy:'bump'}]}\r\n",
+        )
+    } else {
+        ("all", "sha1", "{extends:[':pinDevDependencies']}\n")
+    };
+    // These literals are independent of every preview, worker and CLI output.
+    let expected = |text: &str| {
+        let first = text.replace("^1.0.0", "1.2.3");
+        if selected {
+            first
+        } else {
+            first.replace("~1.2.0", "1.2.3")
+        }
+    };
+    let manifest_after = expected(MANIFEST);
+    let lock_after = expected(original);
+    git(
+        &repo,
+        &[
+            "init",
+            "-q",
+            "--template=",
+            &format!("--object-format={format}"),
+        ],
+    )?;
+    assert!(git(&repo, &["remote"])?.is_empty());
+    for (name, contents) in [
+        ("package.json", MANIFEST),
+        (lock, original),
+        ("renovate.json5", config),
+    ] {
+        fs::write(repo.join(name), contents)?;
+        fs::write(review.join(name), contents)?;
+    }
+    fs::write(review.join("approved-manifest"), &manifest_after)?;
+    fs::write(review.join("approved-lock"), &lock_after)?;
+    git(&repo, &["add", "--", "."])?;
+    git(&repo, &["commit", "-qm", "Base"])?;
+    let base = git(&repo, &["rev-parse", "HEAD"])?;
+    let script = fs::canonicalize("scripts/review_pin_digest.py")?;
+    let computed = isolated(&review, "python3")
+        .args(["-I", "-B"])
+        .arg(script)
+        .args([
+            "--manager",
+            manager,
+            "--mode",
+            mode,
+            "--base",
+            &base,
+            "--original-manifest",
+            "package.json",
+            "--original-lock",
+            lock,
+            "--config",
+            "renovate.json5",
+            "--approved-manifest",
+            "approved-manifest",
+            "--approved-lock",
+            "approved-lock",
+        ])
+        .output()?;
+    assert!(computed.status.success() && computed.stderr.is_empty());
+    let approval = String::from_utf8(computed.stdout)?;
+    assert_eq!(approval.trim().len(), 64);
+    let propose = |revision: &str, candidate: &str| -> Result<std::process::Output> {
+        let mut input = tempfile::tempfile()?;
+        let request =
+            json!({"schema":1,"candidate_manifest":manifest_after,"candidate_lock":candidate});
+        input.write_all(request.to_string().as_bytes())?;
+        input.rewind()?;
+        let mut cmd = isolated(&repo, env!("CARGO_BIN_EXE_renovo"));
+        cmd.args([
+            &format!("branch-{manager}-dev-pins"),
+            revision,
+            approval.trim(),
+        ])
+        .stdin(input);
+        if selected {
+            cmd.arg("--selected");
+        }
+        Ok(cmd.output()?)
+    };
+    let before = git(&repo, &["show-ref"])?;
+    let altered = propose(&base, &format!("{lock_after} "))?;
+    assert_eq!(altered.status.code(), Some(1));
+    assert!(altered.stdout.is_empty());
+    assert_eq!(git(&repo, &["show-ref"])?, before);
+    let mut commit = Value::Null;
+    for created in [true, false] {
+        let result = propose(&base, &lock_after)?;
+        assert!(result.status.success() && result.stderr.is_empty());
+        let report: Value = serde_json::from_slice(&result.stdout)?;
+        assert_eq!(report["created"], created);
+        if created {
+            commit = report["commit"].clone();
+        } else {
+            assert_eq!(report["commit"], commit);
+        }
+    }
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"])?, base);
+    git(
+        &repo,
+        &["commit", "--allow-empty", "-qm", "Same files on a new base"],
+    )?;
+    let next = git(&repo, &["rev-parse", "HEAD"])?;
+    let refs = git(&repo, &["show-ref"])?;
+    for revision in [&base, &next] {
+        let rejected = propose(revision, &lock_after)?;
+        assert_eq!(rejected.status.code(), Some(1));
+        assert!(rejected.stdout.is_empty());
+    }
+    assert_eq!(git(&repo, &["show-ref"])?, refs);
+    Ok(())
+}
+
+#[test]
+fn operator_hashes_bind_all_three_local_review_commands_to_the_exact_commit() -> Result<()> {
+    for (manager, lock) in locks() {
+        for selected in [false, true] {
+            approval_trial(manager, &lock, selected)?;
+        }
+    }
+    Ok(())
+}
