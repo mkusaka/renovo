@@ -6,7 +6,6 @@ mod memory;
 pub use memory::{WorkerMemory, generate_artifact_memory};
 
 const MAX_BYTES: usize = 8 * 1024 * 1024;
-const SEPARATOR: &str = "RENOVO_END_MANIFEST_1";
 
 /// Untrusted output. An SCM publisher must independently validate lockfile
 /// semantics and provenance before accepting this as a proposed file change.
@@ -60,7 +59,6 @@ fn prepare(
         || manifest.len() > MAX_BYTES
         || previous.is_some_and(|s| s.len() > MAX_BYTES || s.contains('\0'))
         || manifest.contains(['\0'])
-        || manifest.contains(SEPARATOR)
         || job.workspace.contains([':', '\\'])
         || job.workspace.chars().any(char::is_control)
         || (job.workspace != "."
@@ -79,32 +77,49 @@ fn prepare(
         }
         edited = providers::edit(&edited, update).map_err(|_| SandboxError::InvalidWorkspace)?;
     }
-    if edited.len() > MAX_BYTES || edited.contains(SEPARATOR) {
+    if edited.is_empty() || edited.len() > MAX_BYTES || edited.contains('\0') {
         return Err(SandboxError::InvalidWorkspace);
     }
     Ok((recipe, edited))
 }
 
-// All interpolated text is fixed by the trusted recipe. Repository data only
-// travels on stdin. The shell reads lines literally, then streams the old lock.
+// The supervisor writes decimal UTF-8 byte lengths followed by two exact
+// payloads. Only fixed recipe literals and static limits reach the command.
+fn frame(mut edited: String, previous: Option<&str>) -> String {
+    let previous = previous.unwrap_or_default();
+    let header = format!("{}:{}\n", edited.len(), previous.len());
+    edited.reserve_exact(header.len() + previous.len());
+    edited.insert_str(0, &header);
+    edited.push_str(previous);
+    edited
+}
+
 fn script(recipe: &Recipe, has_previous: bool) -> String {
     let prior = if has_previous {
-        format!("cat > {}", recipe.lockfile)
+        format!(r#"receive "$prior_size" {}"#, recipe.lockfile)
     } else {
-        String::new()
+        r#"test "$prior_size" = 0"#.to_owned()
     };
     format!(
         r#"set -eu
 umask 077
 mkdir workspace
 cd workspace
-found=0
-while IFS= read -r line; do
-    if [ "$line" = "{SEPARATOR}" ]; then found=1; break; fi
-    printf '%s\n' "$line"
-done > {manifest}
-test "$found" = 1
+receive() {{
+    case "$1" in ''|*[!0-9]*|0?*) exit 1 ;; esac
+    test "${{#1}}" -le 7
+    test "$1" -le {MAX_BYTES}
+    head -c "$1" > "$2"
+    test "$(wc -c < "$2")" -eq "$1"
+}}
+IFS= read -r frame
+case "$frame" in *:*) ;; *) exit 1 ;; esac
+manifest_size=${{frame%%:*}}
+prior_size=${{frame#*:}}
+test "$manifest_size" != 0
+receive "$manifest_size" {manifest}
 {prior}
+test "$(wc -c)" -eq 0
 ( {generate} ) </dev/null >/dev/null 2>&1
 test -f {lock}
 test ! -L {lock}
@@ -217,22 +232,16 @@ fn invocation(
     limits: Limits,
     measure: bool,
 ) -> Result<Invocation, SandboxError> {
-    let (recipe, mut edited) = prepare(job, manifest, previous_lock)?;
+    let (recipe, edited) = prepare(job, manifest, previous_lock)?;
     let mut command = script(&recipe, previous_lock.is_some());
     if measure {
         command.push_str(memory::TRAILER);
     }
     let mut flags = spec(image, &["/bin/sh", "-c", &command], limits)?;
     flags.insert(1, "--interactive".into());
-    if !edited.ends_with('\n') {
-        edited.push('\n');
-    }
-    edited.push_str(SEPARATOR);
-    edited.push('\n');
-    edited.push_str(previous_lock.unwrap_or_default());
     Ok(Invocation {
         flags,
-        input: edited,
+        input: frame(edited, previous_lock),
         path: path(&job.workspace, recipe.lockfile),
     })
 }
@@ -262,7 +271,7 @@ mod tests {
         assert!(!cmd.contains("never-interpolate"));
         assert!(cmd.contains("--offline"));
         assert!(cmd.contains("--ignore-scripts"));
-        assert!(prepare(&job, SEPARATOR, None).is_err());
+        assert!(prepare(&job, source, Some("bad\0lock")).is_err());
         job.workspace = "other".into();
         assert!(prepare(&job, source, None).is_err());
     }
@@ -277,5 +286,84 @@ mod tests {
         assert!(read_result("npm", Vec::new()).is_err());
         assert!(read_result("npm", vec![0; MAX_BYTES + 1]).is_err());
         assert!(recipe("unsupported").is_err());
+    }
+
+    #[cfg(target_os = "linux")]
+    fn bridge(data: &str, previous: bool) -> (tempfile::TempDir, std::process::Output) {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let root = tempfile::tempdir().unwrap();
+        let fake = Recipe {
+            manifest: "manifest",
+            lockfile: "lock",
+            generate: "touch launched && if ! test -f lock; then printf generated > lock; fi",
+        };
+        let mut child = Command::new("/bin/sh")
+            .env_clear()
+            .current_dir(root.path())
+            .args(["-c", &script(&fake, previous)])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(data.as_bytes())
+            .unwrap();
+        (root, child.wait_with_output().unwrap())
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn stdin_preserves_exact_payloads_across_pipe_boundaries() {
+        for n in [1, 4095, 131073] {
+            let manifest = format!(
+                "{}\r\nRENOVO_END_MANIFEST_1\n\\$HOME\n\u{03bb}",
+                "a".repeat(n)
+            );
+            for prior in [
+                None,
+                Some("first line\r\nsecond\n"),
+                Some("\u{03bb} without newline"),
+                Some(""),
+            ] {
+                let data = frame(manifest.clone(), prior);
+                let (root, result) = bridge(&data, prior.is_some());
+                assert!(result.status.success() && result.stderr.is_empty());
+                assert_eq!(result.stdout, prior.unwrap_or("generated").as_bytes());
+                assert_eq!(
+                    std::fs::read(root.path().join("workspace/manifest")).unwrap(),
+                    manifest.as_bytes()
+                );
+            }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn malformed_or_truncated_input_never_launches_the_resolver() {
+        for (data, previous) in [
+            ("", false),
+            ("0:0\n", false),
+            ("1\na", false),
+            ("1:0", false),
+            ("3:0\nab", false),
+            ("1:1\nab", false),
+            ("1:2\nab", true),
+            ("1:1\nabc", true),
+            ("1:0\nab", false),
+            ("1:1:0\nab", true),
+            ("+1:0\na", false),
+            ("1:01\nab", true),
+            ("8388609:0\na", false),
+            ("1:999999999999999\na", true),
+        ] {
+            let (root, result) = bridge(data, previous);
+            assert!(!result.status.success() && result.stdout.is_empty());
+            assert!(!root.path().join("workspace/launched").exists());
+        }
     }
 }

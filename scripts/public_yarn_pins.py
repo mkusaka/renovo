@@ -31,11 +31,18 @@ import {resolveRangeStrategy} from './lib/workers/repository/process/lookup/rang
 import {resolveCurrentVersion} from './lib/workers/repository/process/lookup/current.ts';
 import npm from './lib/modules/versioning/npm/index.ts';
 GlobalConfig.set({localDir:process.env.HOME});
-const {raw, manifest, pnpm} = JSON.parse(readFileSync(0,'utf8'));
+const {raw, manifest, pnpm, scoped, conflict} = JSON.parse(readFileSync(0,'utf8'));
 const {config} = await resolveConfigPresets(json5.parse(raw));
 const policy = getManagerConfig(mergeChildConfig(getConfig(),config),'npm');
 const {config:direct} = await resolveConfigPresets({extends:[':pinDevDependencies']});
 const standalone = getManagerConfig(mergeChildConfig(getConfig(),direct),'npm');
+const withOverride = async policy => {
+  const {config} = await resolveConfigPresets(policy);
+  return getManagerConfig(mergeChildConfig(getConfig(),config),'npm');
+};
+const runtimeOnly = await withOverride(scoped);
+const exception = await withOverride(conflict);
+let exceptions = 0;
 async function read(file) {
   if (!pnpm) {
     const graph = await getYarnLock(file);
@@ -67,6 +74,11 @@ for (const dep of extractPackageJson(JSON.parse(manifest),packageFile).deps) {
   const alsoPinned = await applyPackageRules({...standalone,...dep,packageFile});
   if (resolveRangeStrategy(alsoPinned) !== 'pin') throw Error('Unexpected standalone policy');
   if (strategy !== 'pin' || dep.skipReason) throw Error('Unexpected dev policy');
+  const scopedRule = await applyPackageRules({...runtimeOnly,...dep,packageFile});
+  if (resolveRangeStrategy(scopedRule) !== 'pin') throw Error('Unexpected scoped policy');
+  const exceptionRule = await applyPackageRules({...exception,...dep,packageFile});
+  if (resolveRangeStrategy(exceptionRule) === 'bump') exceptions++;
+  else if (resolveRangeStrategy(exceptionRule) !== 'pin') throw Error('Unexpected exception');
   const descriptor = pnpm ? dep.packageName : dep.packageName+'@'+dep.currentValue;
   const locked = old[descriptor];
   if (!locked || !npm.matches(locked,dep.currentValue)) throw Error('Unresolved selector');
@@ -88,6 +100,7 @@ for (const dep of extractPackageJson(JSON.parse(manifest),packageFile).deps) {
   if (!fileContent) throw Error('Unapplied pin');
   pins++;
 }
+if (exceptions !== 1) throw Error('Expected one conflict');
 const entries = x => JSON.stringify(Object.entries(x).sort());
 if (entries(expected) !== entries(next)) throw Error('Graph mismatch');
 if (pnpm && JSON.stringify(before) !== JSON.stringify(documents('preview.lock'))) {
@@ -168,7 +181,20 @@ def compare(root, binary, corpus, *, pnpm=False, mixed=False):
     result = preview(manifest, lock)
     require(result["schema"] == 1 and result["pins"] == pins)
     source = "package_rule" if mixed else "best_practices"
-    for policy, expected in [(raw, source), ('{"extends":[":pinDevDependencies"]}', "pin_dev_dependencies")]:
+    # Synthetic override probes use the actual declaration names and versions.
+    scoped = {"extends": ["config:best-practices"], "npm": {"rangeStrategy": "replace"},
+              "packageRules": [{"matchDepTypes": ["dependencies"], "rangeStrategy": "bump"}]}
+    dev_name = sorted(load(manifest)["devDependencies"])[0]
+    conflict = dict(scoped, packageRules=[{"matchDepTypes": ["devDependencies"],
+                                           "matchDepNames": [dev_name], "rangeStrategy": "bump"}])
+    try:
+        preview(manifest, lock, json.dumps(conflict))
+    except subprocess.CalledProcessError as error:
+        require(error.returncode > 0 and not error.stdout)
+    else:
+        raise ValueError("expected a policy conflict")
+    for policy, expected in [(raw, source), ('{"extends":[":pinDevDependencies"]}', "pin_dev_dependencies"),
+                             (json.dumps(scoped), "best_practices")]:
         gated = preview(manifest, lock, policy)
         require(gated == dict(result, policy_source=expected, full_config_supported=False))
         require(preview(gated["manifest"], gated["lock"], policy) == dict(gated, pins=0))
@@ -184,7 +210,7 @@ def compare(root, binary, corpus, *, pnpm=False, mixed=False):
             shared_cases(preview, scratch)
         for name, text in (("original.lock", lock), ("preview.lock", result["lock"])):
             (Path(scratch) / name).write_bytes(text.encode())
-        payload = json.dumps(dict(raw=raw, manifest=manifest, pnpm=pnpm)).encode()
+        payload = json.dumps(dict(raw=raw, manifest=manifest, pnpm=pnpm, scoped=scoped, conflict=conflict)).encode()
         proc = subprocess.run(
             ["node", "--permission", "--allow-fs-read=.", f"--allow-fs-read={scratch}",
              "--input-type=module", "-e", PROBE], cwd=root, input=payload,
@@ -194,7 +220,7 @@ def compare(root, binary, corpus, *, pnpm=False, mixed=False):
     require(reference["fileContent"] == result["manifest"])
     require(reference["pins"] == result["pins"] and reference["selectors"] == selectors)
     return dict(revision=REVISION, pins=result["pins"], selectors=reference["selectors"],
-                manifest_match=True, repeat_pins=0, policy_checks=2, synthetic_sharing_cases=0 if pnpm else 3)
+                manifest_match=True, repeat_pins=0, policy_checks=3, rejected_policies=1, synthetic_sharing_cases=0 if pnpm else 3)
 
 
 if __name__ == "__main__":

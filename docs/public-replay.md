@@ -401,21 +401,27 @@ The accepted policy shapes are deliberately narrow.
 | --- | --- |
 | `pin_dev_dependencies` | Only `{extends:[':pinDevDependencies']}` |
 | `package_rule` | Only `{packageRules:[{matchDepTypes:['devDependencies'],rangeStrategy:'pin'}]}` |
-| `best_practices` | A leading `config:best-practices`, optional `group:allNonMajor` and `group:definitelyTyped`, and validated local fields that cannot change the development strategy |
+| `best_practices` | A leading `config:best-practices`, optional `group:allNonMajor` and `group:definitelyTyped`, and validated local fields that preserve the pin strategy on all development declarations |
 
-The last case uses the typed best-practices inspection. A root range
-strategy such as `bump` precedes the preset's development rule. Local
-strategy overrides in package rules, enablement changes, ignored presets,
-path filters and unsupported settings block this mode. Commands without
+The last case uses the typed best-practices inspection. Root and npm
+manager strategies precede the preset's development rule. Local rules
+can override them. If a local rule sets a range strategy, the manifest
+must pass the [direct declaration inspection](compatibility.md), and all
+development declarations must still resolve to pin, including exact pins.
+A runtime-only rule can pass. A single matching exception holds the entire
+preview. Value-sensitive range rules, enablement changes, ignored presets,
+ignored paths and unsupported settings block this mode. Commands without
 the flag reject the extra field. The native policy check covers only
 development pin selection. It does not evaluate schedules, age gates,
 artifact generation, approval or publication.
 
 Both comparison commands above check the preview against the pinned
 Renovate npm rule resolver for the staged or synthetic policy and the
-standalone preset. The two policy checks use the same locked candidate
-for each declaration. They require an unchanged manifest and lockfile
-on a second run.
+standalone preset. Two additional synthetic policies exercise the real
+manifests with an npm manager setting, a runtime-only rule and a single
+development exception. Three accepted policies use the same locked
+candidate per declaration and require unchanged files on a second run.
+The fourth must fail without returning a partial preview.
 
 ### Intervening branch writer
 

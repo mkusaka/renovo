@@ -156,6 +156,10 @@ fn optional_policy_requires_all_dev_declarations_and_never_changes_the_graph_res
     for (config, source) in [
         ("{extends:[':pinDevDependencies']}", "pin_dev_dependencies"),
         (
+            "{extends:['config:best-practices'],npm:{rangeStrategy:'replace'},packageRules:[{matchDepTypes:['dependencies'],rangeStrategy:'bump'},{matchDepNames:['prod'],rangeStrategy:'replace'}]}",
+            "best_practices",
+        ),
+        (
             "{packageRules:[{matchDepTypes:['devDependencies'],rangeStrategy:'pin'}]}",
             "package_rule",
         ),
@@ -189,6 +193,9 @@ fn policy_rejects_missing_fields_conflicting_overrides_and_unrelated_rules() {
         "{extends:['config:best-practices'],ignorePresets:[':pinDevDependencies']}",
         "{extends:['config:best-practices'],packageRules:[{matchDepTypes:['devDependencies'],rangeStrategy:'bump'}]}",
         "{extends:['config:best-practices'],packageRules:[{matchPackageNames:['extra'],enabled:false}]}",
+        "{extends:['config:best-practices'],packageRules:[{matchPackageNames:['extra'],rangeStrategy:'replace'}]}",
+        "{extends:['config:best-practices'],packageRules:[{matchFileNames:['package.json'],matchDepNames:['@org/dev'],rangeStrategy:'auto'}]}",
+        "{extends:['config:best-practices'],packageRules:[{matchCurrentValue:'^*',rangeStrategy:'replace'}]}",
         "{extends:['config:best-practices'],packageRules:[{matchPackageNames:['extra'],ignoreDeps:['extra']}]}",
         "{extends:['config:best-practices'],ignorePaths:['package.json']}",
         "{extends:['config:best-practices'],enabledManagers:['cargo']}",

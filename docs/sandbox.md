@@ -118,7 +118,7 @@ and CPU controllers enforce their configured limits.
 
 ## Single-manifest artifact jobs
 
-`generate_artifact` accepts a job, original manifest and optional previous lockfile. It reconstructs edits with the provider, passes content through stdin and collects a bounded UTF-8 lockfile from stdout. No repository directory or host cache is mounted. Manifest and lockfile sizes are limited to 8 MiB each. The edited manifest is newline-terminated in temporary storage. The runner rejects inputs containing the protocol delimiter. Repository content never becomes shell source.
+`generate_artifact` accepts a job, original manifest and optional previous lockfile. It reconstructs edits with the provider, passes content through stdin and collects a bounded UTF-8 lockfile from stdout. No repository directory or host cache is mounted. Manifest and lockfile sizes are limited to 8 MiB each. The supervisor writes a decimal `manifest_bytes:lock_bytes` header followed by LF and the exact UTF-8 payloads. Empty manifests and NUL bytes are rejected before launch. The fixed shell script uses `head -c` and `wc -c` to check each byte count, then checks EOF before starting the package manager. This preserves CRLF, missing final newlines and literal delimiter text. Malformed counts, truncated payloads and trailing bytes stop resolution. Only the supervisor constructs frames. Byte counts do not authenticate their contents. Repository content never becomes shell source.
 
 | Manager | Offline operation | Result |
 | --- | --- | --- |

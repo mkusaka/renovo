@@ -133,27 +133,57 @@ impl Worker {
         Self(UnixStream::from(fd))
     }
 
-    pub fn releases(mut self, timeout: Duration) -> Result<Vec<String>, Denied> {
-        let timeout = timeout.min(Duration::from_secs(30));
-        self.0
-            .set_write_timeout(Some(timeout))
-            .map_err(|_| Denied::Transport)?;
-        self.0
-            .set_read_timeout(Some(timeout))
-            .map_err(|_| Denied::Transport)?;
-        self.0.write_all(REQUEST).map_err(|_| Denied::Transport)?;
+    pub fn releases(self, timeout: Duration) -> Result<Vec<String>, Denied> {
+        let deadline = Instant::now() + timeout.min(Duration::from_secs(30));
+        self.exchange(|| remaining(deadline))
+    }
+
+    fn exchange(
+        mut self,
+        mut budget: impl FnMut() -> Result<Duration, Denied>,
+    ) -> Result<Vec<String>, Denied> {
+        // A successful partial read must not renew the worker lease.
+        let mut request = REQUEST;
+        while !request.is_empty() {
+            self.0
+                .set_write_timeout(Some(budget()?))
+                .map_err(|_| Denied::Transport)?;
+            let written = self.0.write(request).map_err(socket_error)?;
+            if written == 0 {
+                return Err(Denied::Transport);
+            }
+            request = &request[written..];
+        }
         self.0
             .shutdown(Shutdown::Write)
             .map_err(|_| Denied::Transport)?;
         let mut data = Vec::new();
-        self.0
-            .take((RESPONSE_LIMIT + 1) as u64)
-            .read_to_end(&mut data)
-            .map_err(|_| Denied::Transport)?;
-        if data.len() > RESPONSE_LIMIT {
-            return Err(Denied::InvalidResponse);
+        let mut chunk = [0; 8192];
+        loop {
+            self.0
+                .set_read_timeout(Some(budget()?))
+                .map_err(|_| Denied::Transport)?;
+            let size = self.0.read(&mut chunk).map_err(socket_error)?;
+            if size == 0 {
+                break;
+            }
+            if size > RESPONSE_LIMIT - data.len() {
+                return Err(Denied::InvalidResponse);
+            }
+            data.extend_from_slice(&chunk[..size]);
         }
-        serde_json::from_slice(&data).map_err(|_| Denied::InvalidResponse)
+        budget()?;
+        let versions = serde_json::from_slice(&data).map_err(|_| Denied::InvalidResponse)?;
+        budget()?;
+        Ok(versions)
+    }
+}
+
+fn socket_error(error: std::io::Error) -> Denied {
+    use std::io::ErrorKind;
+    match error.kind() {
+        ErrorKind::TimedOut | ErrorKind::WouldBlock => Denied::Expired,
+        _ => Denied::Transport,
     }
 }
 
@@ -214,6 +244,32 @@ mod tests {
     use super::*;
     use std::thread;
     const WAIT: Duration = Duration::from_secs(5);
+    #[test]
+    fn worker_does_not_renew_deadline_after_progress() {
+        let (mut server, client) = UnixStream::pair().unwrap();
+        server.write_all(br#"["1.2.3"]"#).unwrap();
+        server.shutdown(Shutdown::Write).unwrap();
+        // Permit the request and first read, then expire before EOF.
+        let mut budget = [WAIT, WAIT].into_iter();
+        let result = Worker(client).exchange(|| budget.next().ok_or(Denied::Expired));
+        assert_eq!(result, Err(Denied::Expired));
+        let mut request = Vec::new();
+        server.read_to_end(&mut request).unwrap();
+        assert_eq!(request, REQUEST);
+    }
+
+    #[test]
+    fn worker_with_no_time_never_sends_a_request() {
+        let (mut server, client) = UnixStream::pair().unwrap();
+        assert_eq!(
+            Worker(client).releases(Duration::ZERO),
+            Err(Denied::Expired)
+        );
+        let mut request = Vec::new();
+        server.read_to_end(&mut request).unwrap();
+        assert!(request.is_empty());
+    }
+
     #[test]
     fn capability_has_no_address_or_header_fields() {
         let (s, c) = UnixStream::pair().unwrap();

@@ -995,19 +995,7 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
             return Ok(text::images(file, content, "woodpecker"));
         }
         Some("pom.xml") => return xml::parse(file, content, true),
-        Some(name)
-            if matches!(
-                name,
-                "packages.config"
-                    | "Directory.Packages.props"
-                    | "Directory.Build.props"
-                    | "Directory.Build.targets"
-            ) || [".csproj", ".fsproj", ".vbproj"]
-                .iter()
-                .any(|ext| name.ends_with(ext)) =>
-        {
-            return xml::parse(file, content, false);
-        }
+        Some(name) if xml::nuget_file(name) => return xml::parse(file, content, false),
         Some("pyproject.toml" | "Pipfile") => return catalog::parse(file, content),
         Some(name) if name.ends_with(".versions.toml") => return catalog::parse(file, content),
         Some(

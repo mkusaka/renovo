@@ -33,6 +33,18 @@ fn safe_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
 
+pub(super) fn nuget_file(name: &str) -> bool {
+    matches!(
+        name,
+        "packages.config"
+            | "Directory.Packages.props"
+            | "Directory.Build.props"
+            | "Directory.Build.targets"
+    ) || [".csproj", ".fsproj", ".vbproj"]
+        .iter()
+        .any(|ext| name.ends_with(ext))
+}
+
 fn nuget(file: &str, content: &str, root: Node<'_, '_>) -> Result<Vec<Hit>, String> {
     let mut hits = Vec::new();
     let is_packages = root.tag_name().name() == "packages" && file.ends_with("packages.config");
@@ -86,10 +98,13 @@ fn nuget(file: &str, content: &str, root: Node<'_, '_>) -> Result<Vec<Hit>, Stri
     Ok(hits)
 }
 
-fn maven(file: &str, content: &str, root: Node<'_, '_>) -> Vec<Hit> {
-    let mut hits = Vec::new();
+fn walk_maven(
+    content: &str,
+    root: Node<'_, '_>,
+    mut visit: impl FnMut(Node<'_, '_>, String, Range<usize>),
+) {
     if root.tag_name().name() != "project" {
-        return hits;
+        return;
     }
     for node in root.descendants().filter(Node::is_element) {
         let Some(parent) = node.parent_element() else {
@@ -120,32 +135,96 @@ fn maven(file: &str, content: &str, root: Node<'_, '_>) -> Vec<Hit> {
         let artifact = &content[artifact];
         if safe_id(group) && safe_id(artifact) && Version::parse(&content[version.clone()]).is_ok()
         {
-            hits.push(hit(
-                file,
-                content,
-                ("maven", "maven"),
-                &format!("{group}:{artifact}"),
-                version,
-            ));
+            visit(node, format!("{group}:{artifact}"), version);
         }
     }
-    hits
 }
 
-pub(super) fn parse(file: &str, content: &str, is_maven: bool) -> Result<Vec<Hit>, String> {
-    let doc = Document::parse_with_options(
+fn maven_role(content: &str, node: Node<'_, '_>) -> Option<&'static str> {
+    match node.tag_name().name() {
+        "plugin" | "extension" => return Some("build"),
+        "dependency" => {}
+        _ => return None,
+    }
+    if node
+        .ancestors()
+        .any(|n| n.is_element() && matches!(n.tag_name().name(), "build" | "reporting"))
+    {
+        return Some("build");
+    }
+    let field = |tag: &str, default| {
+        if node
+            .children()
+            .any(|n| n.is_element() && n.tag_name().name() == tag)
+        {
+            Some(&content[literal(child(node, tag)?, content)?])
+        } else {
+            Some(default)
+        }
+    };
+    match field("optional", "false")? {
+        "true" => return Some("optional"),
+        "false" => {}
+        _ => return None,
+    }
+    let scope = field("scope", "compile")?;
+    ["compile", "runtime", "test", "provided", "system", "import"]
+        .into_iter()
+        .find(|role| *role == scope)
+}
+
+fn document(content: &str) -> Result<Document<'_>, String> {
+    Document::parse_with_options(
         content,
         roxmltree::ParsingOptions {
             nodes_limit: 250_000,
             ..Default::default()
         },
     )
-    .map_err(|_| "invalid XML manifest")?;
+    .map_err(|_| "invalid XML manifest".into())
+}
+
+pub(super) fn declarations<'a>(
+    file: &str,
+    content: &'a str,
+) -> Result<Vec<super::declaration_index::Occurrence<'a>>, String> {
+    let doc = document(content)?;
+    let root = doc.root_element();
+    let mut items = Vec::new();
+    let mut push = |source, name, span: Range<usize>, kind| {
+        items.push(super::declaration_index::Occurrence {
+            source,
+            name,
+            current: &content[span],
+            kind,
+            alias: None,
+            promoted: false,
+        });
+    };
+    if file.rsplit('/').next() == Some("pom.xml") {
+        walk_maven(content, root, |node, name, span| {
+            push("maven", name, span, maven_role(content, node))
+        });
+    } else {
+        for found in nuget(file, content, root)? {
+            push("nuget", found.dep.name, found.span, Some("nuget"));
+        }
+    }
+    items.sort_unstable_by(|a, b| a.key().cmp(&b.key()));
+    Ok(items)
+}
+
+pub(super) fn parse(file: &str, content: &str, is_maven: bool) -> Result<Vec<Hit>, String> {
+    let doc = document(content)?;
     let root = doc.root_element();
     if file.rsplit('/').next() == Some("ivy.xml") {
         Ok(ivy(file, content, root))
     } else if is_maven {
-        Ok(maven(file, content, root))
+        let mut hits = Vec::new();
+        walk_maven(content, root, |_, name, span| {
+            hits.push(hit(file, content, ("maven", "maven"), &name, span))
+        });
+        Ok(hits)
     } else {
         nuget(file, content, root)
     }

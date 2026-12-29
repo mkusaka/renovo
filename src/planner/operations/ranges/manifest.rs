@@ -38,7 +38,18 @@ pub fn inspect_manifest(request: ManifestRequest) -> Result<ManifestReport, Stri
         return Err(INVALID.into());
     }
     let (review, explicit) = checked_with(&request.config, capture).ok_or(INVALID)?;
-    let Strict(value) = serde_json::from_str(&request.manifest).map_err(|_| INVALID)?;
+    evaluate(&review, &explicit, &request.manifest)
+}
+
+pub(super) fn evaluate(
+    review: &super::super::Review,
+    explicit: &[bool],
+    manifest: &str,
+) -> Result<ManifestReport, String> {
+    if manifest.len() > 1_048_576 {
+        return Err(INVALID.into());
+    }
+    let Strict(value) = serde_json::from_str(manifest).map_err(|_| INVALID)?;
     let root = value.as_object().ok_or(INVALID)?;
     if [
         "workspaces",
@@ -74,7 +85,7 @@ pub fn inspect_manifest(request: ManifestRequest) -> Result<ManifestReport, Stri
             dep.name.push_str(package);
             dep.current.clear();
             dep.current.push_str(current);
-            let (configured, strategy) = decision(&review, &explicit, &dep, name, section)?;
+            let (configured, strategy) = decision(review, explicit, &dep, name, section)?;
             *counts
                 .entry((section, configured, strategy))
                 .or_insert(0usize) += 1;

@@ -290,11 +290,11 @@ def run(root, binary, public):
         groups = compare_inspections(binary, case, facts)
         result[project] = dict(inspection=facts["inspection"], age_probes=len(facts["ages"]),
                                range_probes=len(facts["ranges"]), check_probes=len(facts["checks"]),
+                               manifest_ranges=len(facts["manifest_ranges"]),
                                group_probes=len(groups), grouped=sum(g["grouped"] for g in groups),
                                automerge_intents=sum(g["automerge"] for g in groups),
                                effective_seconds=sorted({row[-1] for row in facts["decisions"]}))
         result[project]["upstream_only"] = {
-            "manifest_ranges": len(facts["manifest_ranges"]),
             "resolved_rules": facts["resolved_rules"], "resolved_managers": facts["resolved_managers"],
             "groups": facts["groups"], "decisions": len(facts["decisions"]),
             "dashboard": True, "actions_pin_digests": True, "maintenance": True,

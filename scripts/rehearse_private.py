@@ -43,7 +43,8 @@ def tool(command):
         require(all((ROOT / ("lookup-" + key)).exists() for key in IMAGES))
         name, = [k for k, v in IMAGES.items() if args[-3] == v]
         manifest = MANIFEST.replace("1.0.0", "1.1.0") if name == "npm" else GEMFILE.replace("12.0.0", "13.2.1")
-        require(sys.stdin.read() == manifest.rstrip("\n") + "\nRENOVO_END_MANIFEST_1\n")
+        data = manifest.encode("utf-8")
+        require(sys.stdin.buffer.read() == f"{len(data)}:0\n".encode("ascii") + data)
         require(("npm install --offline" if name == "npm" else "bundle lock --local") in args[-1])
         (ROOT / ("run-" + name)).write_text(str(os.getpid()))
         print(LOCKS["package-lock.json" if name == "npm" else "Gemfile.lock"], end="")

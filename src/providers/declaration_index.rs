@@ -5,7 +5,15 @@ use std::collections::{BTreeMap, btree_map::Entry};
 pub(crate) fn supports(dep: &Dependency) -> bool {
     matches!(
         dep.manager.as_str(),
-        "cargo" | "github-actions" | "composer" | "deno" | "gomod" | "dockerfile" | "terraform"
+        "cargo"
+            | "github-actions"
+            | "composer"
+            | "deno"
+            | "gomod"
+            | "dockerfile"
+            | "terraform"
+            | "nuget"
+            | "maven"
     )
 }
 
@@ -54,6 +62,10 @@ impl<'a> Index<'a> {
     ) -> Result<&'static str, String> {
         let name = dep.file.rsplit('/').next();
         let supported = match (dep.manager.as_str(), dep.datasource.as_str()) {
+            ("maven", "maven") => name == Some("pom.xml"),
+            ("nuget", "nuget") => {
+                name.is_some_and(|n| n != "packages.config" && super::xml::nuget_file(n))
+            }
             ("gomod", "go" | "golang-version") => name == Some("go.mod"),
             ("terraform", "terraform-module" | "terraform-provider") => {
                 name.is_some_and(|n| n.ends_with(".tf") || n.ends_with(".tofu"))
@@ -78,6 +90,7 @@ impl<'a> Index<'a> {
                     .ok_or("dependency type requires the original file")?;
                 slot.insert(match dep.manager.as_str() {
                     "github-actions" => super::actions_types::scan(&dep.file, content)?,
+                    "nuget" | "maven" => super::xml::declarations(&dep.file, content)?,
                     "terraform" => terraform(&dep.file, content)?,
                     "dockerfile" => super::dockerfile::types::scan(content)?,
                     "cargo" => cargo(content)?,

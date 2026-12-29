@@ -168,7 +168,7 @@ pub enum DevPinSource {
     BestPractices,
 }
 
-fn unrestricted_dev_strategy(root: &Map<String, Value>) -> Option<()> {
+fn preview_strategy(root: &Map<String, Value>) -> Option<Vec<bool>> {
     // Accept only reviewed companion presets and fields that cannot change
     // which declarations are selected. In particular a repository bump
     // strategy precedes the dev-specific preset rule in both public cases.
@@ -179,6 +179,7 @@ fn unrestricted_dev_strategy(root: &Map<String, Value>) -> Option<()> {
                 | "$schema"
                 | "packageRules"
                 | "rangeStrategy"
+                | "npm"
                 | "minimumReleaseAge"
                 | "customManagers"
                 | "automerge"
@@ -209,6 +210,9 @@ fn unrestricted_dev_strategy(root: &Map<String, Value>) -> Option<()> {
                         | "matchUpdateTypes"
                         | "matchDepTypes"
                         | "matchPackageNames"
+                        | "matchDepNames"
+                        | "matchFileNames"
+                        | "rangeStrategy"
                         | "groupName"
                         | "automerge"
                         | "automergeType"
@@ -220,14 +224,36 @@ fn unrestricted_dev_strategy(root: &Map<String, Value>) -> Option<()> {
             }
         }
     }
-    Some(())
+    capture(root)
 }
 
-pub(crate) fn dev_pin_source(source: &str) -> Option<DevPinSource> {
+pub(crate) fn dev_pin_source(source: &str, manifest: &str) -> Option<DevPinSource> {
     if source.len() > 1024 * 1024 {
         return None;
     }
-    if checked_with(source, unrestricted_dev_strategy).is_some() {
+    if let Some((review, explicit)) = checked_with(source, preview_strategy) {
+        // The dev pin preset follows all manager settings. Only subsequent
+        // rules can override it. Hold the entire preview if even an already
+        // exact dev declaration is outside the approved pin policy.
+        if review
+            .settings
+            .package_rules
+            .iter()
+            .any(|rule| rule.range_strategy.is_some())
+        {
+            let report = manifest::evaluate(&review, &explicit, manifest).ok()?;
+            if !report
+                .counts
+                .iter()
+                .any(|row| row.dep_type == "devDependencies")
+                || report
+                    .counts
+                    .iter()
+                    .any(|row| row.dep_type == "devDependencies" && row.strategy != Strategy::Pin)
+            {
+                return None;
+            }
+        }
         return Some(DevPinSource::BestPractices);
     }
     // Exact standalone selectors only. No inherited or unknown options

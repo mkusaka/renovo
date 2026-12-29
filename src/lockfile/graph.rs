@@ -113,7 +113,8 @@ pub(super) fn policy_preview(
     if req.schema != 1 {
         return None;
     }
-    let policy_source = crate::planner::operations::ranges::dev_pin_source(&req.config)?;
+    let policy_source =
+        crate::planner::operations::ranges::dev_pin_source(&req.config, &req.manifest)?;
     let preview = project(&req.manifest, &req.lock)?;
     Some(PolicyPreview {
         preview,

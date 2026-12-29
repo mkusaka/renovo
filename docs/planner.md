@@ -262,6 +262,24 @@ checks fetch a remote preset.
   `groupSlug`, `groupName` and release-age settings, merged field by field. A rule can override defaults for the matching update type.
 - Go major updates to v2 or later require an import path migration and are skipped.
 
+## Maven and NuGet XML declarations
+
+For literal versions in `pom.xml`, the planner derives `matchDepTypes` and
+`{{depType}}` from the original element. A dependency with no scope is
+`compile`. Other supported scopes are `provided`, `runtime`, `test`,
+`system` and `import`. Explicit `optional=true` takes precedence over
+scope. Plugins, extensions and dependencies under build or reporting
+settings use `build`, including dependencies with an explicit scope.
+Parent POM classification requires multi-module resolution. Typed rules
+hold those references, ambiguous versions and unsupported scope values.
+
+NuGet `PackageReference` and `PackageVersion` declarations with literal
+versions in supported project, props and targets files use `nuget`.
+Legacy `packages.config` remains outside typed planning. This does not
+enable MSBuild evaluation or custom registry access. The pinned comparison
+checks eleven declarations across three manifests, including a plugin
+dependency and a shared NuGet group, then verifies exact edits and replay.
+
 ## Terraform registry declarations
 
 For literal registry sources in `.tf` and `.tofu`, `matchDepTypes` and

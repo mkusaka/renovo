@@ -757,3 +757,12 @@ second 65,537-byte staging buffer and a throwaway response map on this
 path. The supervisor still owns cancellation and the outer deadline.
 Operators sending standalone JSON through a pipe must bound that pipe's
 lifetime separately.
+
+### Worker response deadline
+
+The worker uses a single monotonic deadline for its fixed request,
+response chunks, EOF and decoding. A successful partial transfer never
+renews the timeout. A worker with no budget sends no bytes. The existing
+30-second ceiling and 16 MiB response cap still apply. The clock is
+checked before and after parsing. It cannot preempt the parser. The
+broker still enforces its own potentially shorter grant lifetime.

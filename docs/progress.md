@@ -787,3 +787,13 @@ The local withdrawal trial passed on all nine SHA-1 snapshots. One SHA-256
 trial failed for modi during concurrent compilation. Its isolated rerun
 completed 19 groups. The cause was not recorded. The driver now labels
 timeouts separately and requires the expected rejection on retries.
+
+At `6e926db`, [CI](https://github.com/mkusaka/renovo/actions/runs/52583892296)
+passed with 773 Nextest successes and 25 skips in the main suite.
+[Reference checks](https://github.com/mkusaka/renovo/actions/runs/52583892318)
+and [both native preview builds](https://github.com/mkusaka/renovo/actions/runs/52583892173)
+passed. No signing job ran. The next local candidate passed the npm, Cargo
+and Go peer audits together on a repeat after an earlier undiagnosed
+failure. The Cargo exchange took 54 seconds under load, close to the
+60-second session deadline. The separate private namespace rehearsal
+observed two workers, one approval and two denials after the framing change.
