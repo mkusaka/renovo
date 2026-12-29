@@ -768,6 +768,11 @@ class Registry(http.server.BaseHTTPRequestHandler):
             self.send_header('Content-Length', '0')
             self.end_headers()
             return
+        if self.path == '/held':
+            import pathlib, time
+            pathlib.Path('admitted').touch()
+            while not pathlib.Path('resume').exists():
+                time.sleep(0.01)
         if self.path == '/cancelled':
             self.server.unexpected = True
         if getattr(self.server, 'unexpected', False):
@@ -802,6 +807,59 @@ with http.server.HTTPServer(('127.0.0.1', 0), Registry) as httpd:
             .unwrap();
         let port: u16 = port.trim().parse().unwrap();
         Server { dir, port, process }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "requires loopback networking, system curl, openssl and python3"]
+    fn loopback_metadata_auth_and_redirect_denial_in_flight_revocation_and_ttl() {
+        use std::{net::Shutdown, os::unix::net::UnixStream, thread};
+
+        for revoke in [true, false] {
+            let server = local_registry();
+            let endpoint = format!("https://127.0.0.1:{}/held", server.port);
+            let expires = Instant::now() + Duration::from_secs(if revoke { 10 } else { 5 });
+            let grant = RegistryGrant {
+                endpoint: &endpoint,
+                expires,
+                ..gateway_tests::grant()
+            };
+            let mut gateway = RegistryGateway::issue(
+                "owner/repo",
+                &gateway_tests::job(),
+                grant,
+                Zeroizing::new("fixture".into()),
+            )
+            .unwrap();
+            gateway.proxy.transport.test_ca = Some(server.dir.path().join("cert.pem"));
+            let (broker, worker, lease) = channel::bind(gateway).unwrap();
+            // Inspect raw bytes so a truncated JSON response also fails.
+            let mut reader = UnixStream::from(worker.into_fd());
+            reader
+                .set_read_timeout(Some(Duration::from_secs(10)))
+                .unwrap();
+            reader.write_all(b"RENOVO/1 RELEASES\n").unwrap();
+            reader.shutdown(Shutdown::Write).unwrap();
+            let task = thread::spawn(move || broker.serve());
+            let admitted = server.dir.path().join("admitted");
+            while !admitted.exists() {
+                assert!(
+                    !task.is_finished() && Instant::now() < expires,
+                    "registry did not accept the request"
+                );
+                thread::sleep(Duration::from_millis(10));
+            }
+            assert!(!task.is_finished(), "expected an in-flight request");
+            if revoke {
+                lease.revoke().unwrap();
+            } else {
+                thread::sleep(expires.saturating_duration_since(Instant::now()));
+            }
+            std::fs::write(server.dir.path().join("resume"), b"").unwrap();
+            assert!(task.join().unwrap().is_err());
+            let mut byte = [0];
+            assert_eq!(reader.read(&mut byte).unwrap(), 0);
+        }
     }
 
     #[cfg(target_os = "linux")]

@@ -11,6 +11,7 @@ use std::sync::LazyLock;
 
 mod catalog;
 mod deployment;
+pub mod digest;
 mod dotnet;
 mod literal;
 mod runtime;
@@ -284,7 +285,7 @@ fn runner(text: &str, base: usize) -> Option<(&str, &str, Range<usize>)> {
 }
 
 static ACTION: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"^uses: +(['"]?)([A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*)(?:/[A-Za-z0-9_./-]+)?@(v?[0-9][A-Za-z0-9.+-]*)(['"]?)(?: +#.*)?$"#)
+    Regex::new(r##"^uses: +(['"]?)([A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*)(?:/[A-Za-z0-9_./-]+)?@([^'"#\s]+)(['"]?)(?: +#.*)?$"##)
         .expect("GitHub Actions pattern")
 });
 
@@ -300,8 +301,6 @@ fn actions(
     mut visit: impl FnMut(&str, &str, &str, Range<usize>),
 ) -> Result<Vec<Hit>, String> {
     let mut hits = text::images(file, content, "github-actions");
-    let mut runner_jobs = BTreeSet::new();
-    let mut action_jobs = BTreeSet::new();
     let mut seen = std::collections::BTreeMap::new();
     let mut record = |source: &'static str,
                       name: &str,
@@ -327,6 +326,30 @@ fn actions(
         visit(source, name, version, span);
         Ok(())
     };
+    workflow_literals(content, |literal, version, span| match literal {
+        WorkflowLiteral::Runner(family) => record("github-runners", family, version, span),
+        WorkflowLiteral::Action { repository, .. } if action_pin(version) => {
+            record("github-tags", repository, version, span)
+        }
+        _ => Ok(()),
+    })?;
+    Ok(hits)
+}
+
+enum WorkflowLiteral<'a> {
+    Runner(&'a str),
+    Action {
+        repository: &'a str,
+        reference: &'a str,
+    },
+}
+
+fn workflow_literals(
+    content: &str,
+    mut visit: impl FnMut(WorkflowLiteral<'_>, &str, Range<usize>) -> Result<(), String>,
+) -> Result<(), String> {
+    let mut runner_jobs = BTreeSet::new();
+    let mut action_jobs = BTreeSet::new();
     let mut stack = Vec::<(usize, &str)>::new();
     let mut start = 0;
     let mut step_indent = None;
@@ -357,7 +380,7 @@ fn actions(
                         return Err("duplicate runs-on for one workflow job".into());
                     }
                     if let Some((family, version, span)) = runner(text, offset + indent) {
-                        record("github-runners", family, version, span)?;
+                        visit(WorkflowLiteral::Runner(family), version, span)?;
                     }
                 } else if text.starts_with("uses:") {
                     if !action_jobs.insert(*job) {
@@ -387,12 +410,15 @@ fn actions(
         if let Some((value, base)) = candidate
             && let Some(caps) = ACTION.captures(value)
             && caps[1] == caps[4]
+            && let Some(repository) = caps.get(2)
             && let Some(version) = caps.get(3)
-            && action_pin(version.as_str())
         {
-            record(
-                "github-tags",
-                &caps[2],
+            let reference = &value[repository.start()..version.start() - 1];
+            visit(
+                WorkflowLiteral::Action {
+                    repository: repository.as_str(),
+                    reference,
+                },
                 version.as_str(),
                 base + version.start()..base + version.end(),
             )?;
@@ -405,7 +431,7 @@ fn actions(
             stack.push((indent, text.trim_end_matches(':')));
         }
     }
-    Ok(hits)
+    Ok(())
 }
 
 fn edit_workflow(content: &str, update: &Update) -> Result<String, String> {

@@ -66,3 +66,21 @@ again. A move after the POST returns an error even when the POST response
 matched the approval. An open PR can already exist in this case. Use the
 read-only recovery flow and obtain a fresh approval for any changed tree.
 GitHub can still move a ref after the last observation.
+
+## Local submodule updates
+
+`renovo branch-gitlink BASE_SHA` reads a private JSON approval containing
+`revision`, `path`, `current` and `next` on stdin. The supervisor must
+independently bind the path to the intended submodule repository and
+verify the target commit. Supply full lowercase object IDs of the same
+width as the parent repository. The command accepts one existing mode
+160000 entry at a conservative relative path. It compares the original
+entry and HEAD, builds the replacement tree using a private index and
+uses the same create-only ref transaction as manifest updates. A retry
+checks both refs together before returning the existing commit.
+
+No submodule URL is read, no objects are fetched and no submodule is
+initialized. The parent may lack the target object, so this operation
+cannot verify its existence, origin or ancestry. It never edits a
+`.gitmodules` branch field. The blob-only GitHub staging path rejects
+this tree change. Use this command for reviewed local output only.

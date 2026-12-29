@@ -126,19 +126,82 @@ fn running_busybox_is_removed_after_cancellation_and_deadline() {
             ));
             assert!(start.elapsed() >= Duration::from_secs(u64::from(limits.timeout_secs) - 1));
         }
-        let until = Instant::now() + Duration::from_secs(5);
-        loop {
-            // Exit 1 means absent. Any other failure is inconclusive.
-            if observe(&["container", "exists", &id]).status.code() == Some(1) {
+        confirm_absent(&id);
+    }
+    // Start the batch after the single-worker checks to limit concurrent
+    // Podman startups when the ignored tests run on small CI hosts.
+    cancel_running_batch(&image);
+}
+
+fn confirm_absent(id: &str) {
+    use std::{
+        thread,
+        time::{Duration, Instant},
+    };
+    let until = Instant::now() + Duration::from_secs(5);
+    loop {
+        // Exit 1 means absent. Any other failure is inconclusive.
+        if observe(&["container", "exists", id]).status.code() == Some(1) {
+            break;
+        }
+        assert!(
+            Instant::now() < until,
+            "could not confirm container removal"
+        );
+        thread::sleep(Duration::from_millis(150));
+    }
+}
+
+fn cancel_running_batch(image: &str) {
+    use renovo::sandbox::{Cancellation, SandboxError, run_offline_cancellable};
+    use std::{
+        thread,
+        time::{Duration, Instant},
+    };
+    let stop = Cancellation::default();
+    let npm = format!("renovo-stop-{}-npm", std::process::id());
+    let bundler = format!("renovo-stop-{}-bundler", std::process::id());
+    let run = |marker: &str, lease: Cancellation| {
+        run_offline_cancellable(
+            image,
+            &[
+                "/bin/busybox",
+                "sh",
+                "-c",
+                "exec /bin/busybox sleep 90",
+                marker,
+            ],
+            Limits {
+                memory_mib: 128,
+                timeout_secs: 45,
+            },
+            &lease,
+        )
+    };
+    let (ids, first, second) = thread::scope(|scope| {
+        let a = stop.clone();
+        let b = stop.clone();
+        let one = scope.spawn(|| run(&npm, a));
+        let two = scope.spawn(|| run(&bundler, b));
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let mut ids = None;
+        while !one.is_finished() && !two.is_finished() && Instant::now() < deadline {
+            ids = running_probes().and_then(|rows| pair_ids(&rows, image, &npm, &bundler));
+            if ids.is_some() {
                 break;
             }
-            assert!(
-                Instant::now() < until,
-                "could not confirm container removal"
-            );
             thread::sleep(Duration::from_millis(150));
         }
-    }
+        // Cancel even after an inconclusive observation, then join both
+        // supervisors before checking either result.
+        stop.cancel();
+        (ids, one.join(), two.join())
+    });
+    let (a, b) = ids.expect("batch did not enter running state");
+    confirm_absent(&a);
+    confirm_absent(&b);
+    assert_eq!(first.unwrap(), Err(SandboxError::Cancelled));
+    assert_eq!(second.unwrap(), Err(SandboxError::Cancelled));
 }
 
 #[test]
@@ -177,13 +240,34 @@ fi;
 printf '%s' "$1" > /tmp/workspace/owner;
 printf '%s' "$1" > "/tmp/$1";
 i=0;
-while test "$i" -lt 12; do
+while test "$i" -lt 20; do
     test ! -e "/tmp/$2";
     test "$(/bin/busybox cat /tmp/workspace/owner)" = "$1";
     /bin/busybox sleep 1;
     i=$((i+1));
 done
 "#;
+
+fn pair_ids(rows: &str, image: &str, first: &str, second: &str) -> Option<(String, String)> {
+    let a = probe_id(rows, image, first)?;
+    let b = probe_id(rows, image, second)?;
+    (a != b).then_some((a, b))
+}
+
+#[test]
+fn overlap_requires_distinct_unique_ids_in_one_snapshot() {
+    let a = "a".repeat(64);
+    let b = "b".repeat(64);
+    let digest = "c".repeat(64);
+    let image = format!("sha256:{digest}");
+    let first = format!("{a} {digest} busybox sh pair-npm");
+    let second = format!("{b} {digest} busybox sh pair-bundler");
+    let observed = |rows: &str| pair_ids(rows, &image, "pair-npm", "pair-bundler").is_some();
+    assert!(observed(&format!("{first}\n{second}")));
+    assert!(!observed(&first));
+    assert!(!observed(&format!("{first} pair-bundler")));
+    assert!(!observed(&format!("{first}\n{second}\n{second}")));
+}
 
 fn concurrent_pair(image: &str) {
     use std::{
@@ -201,7 +285,7 @@ fn concurrent_pair(image: &str) {
             &["/bin/busybox", "sh", "-c", &script, marker, own, other],
             Limits {
                 memory_mib: 128,
-                timeout_secs: 40,
+                timeout_secs: 55,
             },
         )
     };
@@ -214,10 +298,7 @@ fn concurrent_pair(image: &str) {
             && !second.is_finished()
             && start.elapsed() < Duration::from_secs(30)
         {
-            if let Some(rows) = running_probes()
-                && let Some(a) = probe_id(&rows, image, &npm)
-                && let Some(b) = probe_id(&rows, image, &bundler)
-                && a != b
+            if running_probes().is_some_and(|rows| pair_ids(&rows, image, &npm, &bundler).is_some())
             {
                 overlap = true;
                 break;
@@ -287,8 +368,7 @@ fn concurrent_offline_jobs_have_private_writes_and_no_ambient_credentials() {
         .expect("could not launch isolated probe harness");
     assert!(
         output.status.success(),
-        "concurrent offline isolation test failed: {}",
-        String::from_utf8_lossy(&output.stdout)
+        "concurrent offline isolation test failed"
     );
     assert!(
         String::from_utf8_lossy(&output.stdout).contains("1 passed"),

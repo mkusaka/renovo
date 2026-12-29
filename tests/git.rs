@@ -602,3 +602,80 @@ fn complete_workspace_publishes_one_local_commit_and_holds_on_conflict() -> Resu
     );
     Ok(())
 }
+
+#[test]
+fn approved_gitlink_updates_only_an_existing_entry() -> Result<()> {
+    use serde_json::json;
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    git(dir, &["init", "-q", "-b", "main"])?;
+    let old = "a".repeat(40);
+    let new = "b".repeat(40);
+    fs::write(
+        dir.join(".gitmodules"),
+        "[submodule \"widget\"]\n  path = lib/widget\n  url = https://example.invalid/widget.git\n",
+    )?;
+    git(dir, &["add", ".gitmodules"])?;
+    git(
+        dir,
+        &[
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            "160000",
+            &old,
+            "lib/widget",
+        ],
+    )?;
+    git(dir, &["commit", "-qm", "base"])?;
+    let base = git(dir, &["rev-parse", "HEAD"])?;
+    let untouched = fs::read(dir.join(".git/index"))?;
+    let invoke = |data: &Value| -> Result<Output> {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_renovo"))
+            .current_dir(dir)
+            .args(["branch-gitlink", &base])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        cmd.stdin
+            .take()
+            .unwrap()
+            .write_all(&serde_json::to_vec(data)?)?;
+        Ok(cmd.wait_with_output()?)
+    };
+    let request = json!({"revision":base,"path":"lib/widget","current":old,"next":new});
+    for (field, value) in [
+        ("revision", &old[..]),
+        ("path", ".gitmodules"),
+        ("path", "lib/../widget"),
+        ("current", &base),
+        ("next", &old),
+        ("next", "main"),
+        ("url", "remote"),
+    ] {
+        let mut bad = request.clone();
+        bad[field] = json!(value);
+        assert!(!invoke(&bad)?.status.success());
+    }
+    assert!(git(dir, &["branch", "--list", "renovo/*"])?.is_empty());
+    let response = invoke(&request)?;
+    assert!(response.status.success());
+    let report: Value = serde_json::from_slice(&response.stdout)?;
+    let commit = report["commit"].as_str().unwrap();
+    assert_eq!(
+        git(dir, &["ls-tree", commit, "--", "lib/widget"])?,
+        format!("160000 commit {new}\tlib/widget")
+    );
+    assert_eq!(
+        git(dir, &["diff", "--name-only", &base, commit])?,
+        "lib/widget"
+    );
+    let retry: Value = serde_json::from_slice(&invoke(&request)?.stdout)?;
+    assert_eq!(retry["created"], false);
+    assert_eq!(retry["commit"], commit);
+    assert_eq!(fs::read(dir.join(".git/index"))?, untouched);
+    assert_eq!(git(dir, &["rev-parse", "HEAD"])?, base);
+    assert!(!dir.join("lib/widget").exists());
+    Ok(())
+}

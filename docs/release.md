@@ -70,3 +70,23 @@ archive to the rehearsal with `--archive`. Python checks its SHA-512
 against the recorded receipt before the supervisor rechecks the same
 bytes in `branch-npm-verified`. Neither step extracts the package. A
 missing archive must fail before the rehearsal observes any local ref.
+
+## Review a signed pair
+
+Download both artifacts into a private directory outside the trusted,
+clean checkout. Use the directory names shown above. Set REVISION to the
+independently reviewed full 40-character Git commit. Run this from the
+root of that checkout with a trusted GitHub CLI on PATH.
+
+```sh
+python3 -B scripts/verify_candidates.py "${CANDIDATES:?}" "${REVISION:?}"
+```
+
+The verifier refuses a dirty checkout or a different HEAD. For each target
+it verifies a private copy with GitHub CLI, then checks the checksum, ELF
+architecture, archive membership, README, license and lock inventory.
+It never runs either candidate. Only a complete pair produces a digest
+report. Compare these exact SHA-256 values to the bytes selected for
+deployment. Signature checks bind the archive to the builder and revision.
+Reproducing the binary from source remains a separate check. The local
+unit tests simulate GitHub CLI responses and cannot prove a real signature.

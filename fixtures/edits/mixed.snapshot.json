@@ -1,0 +1,21 @@
+{
+  "files": {
+    "package.json": "{\n  \"name\": \"sample\",\n  \"version\": \"1.0.0\",\n  \"dependencies\": {\"widget\":\"1.0.0\"},\n  \"devDependencies\": { \"@scope/tool\": \"^1.0.0\" }\n}\n",
+    "Cargo.toml": "[package]\nname = \"sample\"\nversion = \"1.0.0\"\n\n[dependencies]\n# 1.0.0 stays in this comment\nwidget = \"=1.0.0\"\ntool = { version = \"1.0.0\", features = [\"derive\"] } # preserve\n"
+  },
+  "config": "{\"groupName\":\"edits\"}",
+  "releases": {
+    "npm:widget": [
+      "1.1.0"
+    ],
+    "npm:@scope/tool": [
+      "1.1.0"
+    ],
+    "crate:widget": [
+      "1.1.0"
+    ],
+    "crate:tool": [
+      "1.1.0"
+    ]
+  }
+}

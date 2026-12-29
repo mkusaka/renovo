@@ -45,6 +45,14 @@ no bytes. A subsequent authorized request to the same fixture fails if the
 cancelled path was reached. This checks pre-admission revocation. An
 in-flight upstream request can still complete after revocation.
 
+The third test holds the synthetic TLS response after the server has
+accepted its bearer header. It releases that response only after explicit
+revocation or expiration of the grant. Both broker attempts must fail and
+the worker socket must reach EOF without delivering even a partial JSON
+response. This exercises cancellation before any result bytes have been
+written. Revocation cannot recall bytes already delivered or queued for
+delivery, or revoke the upstream credential itself.
+
 ## One-shot supervisor lookup
 
 `isolation::lookup::run` consumes one request from a private reader. Send a fresh request for each package. The trusted supervisor supplies the independently authorized scope, endpoint and authentication mode. Never accept a complete request from a repository, package script or worker. Matching fields check consistency, not the identity of the submitting process. Bind the invocation to one job and enforce external destination policy at the supervisor boundary.

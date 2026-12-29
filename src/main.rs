@@ -69,6 +69,15 @@ fn run() -> Result<(), String> {
             command == Some("branch-workspace"),
         )?);
     }
+    if command == Some("branch-gitlink") && args.len() == 2 {
+        let base = args[1].to_str().ok_or("invalid revision")?;
+        let mut bytes = Vec::new();
+        io::stdin()
+            .take(8193)
+            .read_to_end(&mut bytes)
+            .map_err(|_| "invalid approval")?;
+        return output(&renovo::git::gitlink(base, &bytes)?);
+    }
     if command == Some("sandbox-check") && args.len() == 2 {
         renovo::sandbox::probe(args[1].to_str().ok_or("invalid image")?)
             .map_err(|_| "sandbox probe failed")?;
@@ -165,7 +174,7 @@ fn run() -> Result<(), String> {
             )
     ) {
         return Err(
-            "usage: renovo (plan | plan-public | extract | provider | artifacts | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | receipt | verify-npm | verify-cargo | verify-bundler | scm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
+            "usage: renovo (plan | plan-public | extract | provider | artifacts | stage-check BASE TREE COMMIT | github-stage | github-status | gitlab-status | github-draft | migrate | migrate-branch PATH BASE_SHA | migrate-check PATH BASE_SHA | sandbox-check IMAGE_ID | github-scm | lookup | receipt | verify-npm | verify-cargo | verify-bundler | scm | lifecycle | reconcile | releases DATASOURCE | patch GROUP | branch GROUP BASE_SHA | branch-locked GROUP BASE_SHA | branch-npm GROUP BASE_SHA | branch-npm-verified GROUP BASE_SHA | verify-workspace GROUP BASE_SHA | branch-workspace GROUP BASE_SHA | branch-gitlink BASE_SHA | resolve-locked GROUP BASE_SHA) < snapshot.json"
                 .into(),
         );
     }

@@ -14,6 +14,29 @@ cargo test --locked --test oci offline_jobs_are_unprivileged_and_disposable -- -
 
 The probe checks the effective user and group, loopback-only networking, read-only root and separate writable temporary storage across two invocations. It does not verify resource controller enforcement or concurrent workspace access.
 
+## Concurrent job isolation probe
+
+With the same static BusyBox image, rootless Podman and GNU timeout, run
+
+```sh
+cargo test --locked --test oci concurrent_offline_jobs -- --ignored
+```
+
+The test re-executes a private test harness with synthetic npm, Bundler
+and proxy environment markers. Both jobs use the production offline
+launcher with distinct containers. A single Podman listing must show both
+running with unique IDs on the selected image. The observer retries for
+up to 30 seconds. Each job claims the same directory with an exclusive
+mkdir and checks its owner file and the absence of the other manifest
+for 20 seconds. The 55-second supervisor deadline includes cold startup.
+
+Each job rejects the ambient markers and checks the kernel network
+interface and route tables for any non-loopback interface. No packets
+are sent to external destinations. The test uses synthetic manifest
+filenames and BusyBox processes. The separate artifact tests exercise
+the package managers themselves. Neither probe establishes that memory
+and CPU controllers enforce their configured limits.
+
 ## Single-manifest artifact jobs
 
 `generate_artifact` accepts a job, original manifest and optional previous lockfile. It reconstructs edits with the provider, passes content through stdin and collects a bounded UTF-8 lockfile from stdout. No repository directory or host cache is mounted. Manifest and lockfile sizes are limited to 8 MiB each. The edited manifest is newline-terminated in temporary storage. The runner rejects inputs containing the protocol delimiter. Repository content never becomes shell source.
@@ -84,7 +107,7 @@ artifact. They do not establish registry provenance or publication eligibility.
 ## Runtime cleanup probe and limits
 
 On a dedicated Linux CI account with GNU timeout, rootless Podman and the
-preloaded BusyBox probe image, run both ignored tests together.
+preloaded BusyBox probe image, run the ignored tests together.
 
 ```sh
 cargo test --locked --test oci -- --ignored
@@ -98,6 +121,15 @@ ID absent, including stopped containers. It never removes containers itself.
 The timeout case accepts a runtime failure near the deadline because Podman's
 own timer and the supervisor can race. Individual observation commands have
 a separate timeout.
+
+After these checks the same test starts a batch with two separate
+`run_offline_cancellable` calls. Each gets a clone of the same cancellation
+handle, as in the dispatch supervisor. The controller waits for Podman
+to report two distinct running IDs in one snapshot before signalling once.
+Both calls must return `Cancelled` and both IDs must disappear. A missed
+observation triggers cancellation for cleanup and fails the test.
+Run the ignored tests on the target runtime to obtain this evidence.
+The ordinary tests only exercise the ID matching logic.
 
 This test covers cooperative cancellation and deadline cleanup on a functioning
 host. It does not cover host signals, supervisor crashes, loss of the runtime,

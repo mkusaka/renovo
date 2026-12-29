@@ -242,3 +242,42 @@ done
 The reference script runs the same checks including exact capture equality.
 The offline shadow corpus compares group membership, display labels and
 warnings without requiring Node.js or a network connection.
+
+### Exact manifest edits
+
+The [mixed fixture](../fixtures/edits/mixed.snapshot.json) and
+[pinned response](../fixtures/edits/mixed.reference.json) exercise four
+updates in one group across npm JSON and Cargo TOML. The fixture includes
+a scoped dev dependency, a caret, a Cargo equality constraint, an inline
+table with features and repeated versions in comments and package metadata.
+
+The probe invokes upstream npm and Cargo extraction. It supplies synthetic
+minor candidates with the original constraint prefixes, calls
+`branchifyUpgrades`, and records the exact text returned by npm
+`updateDependency` and Cargo's generic `doAutoReplace`. The latter writes
+and re-extracts the candidate in a disposable synthetic directory. The Node
+permission model allows writes only inside that directory. No original source,
+Git index, checkout, registry credential or package manager is needed for
+the offline comparison.
+
+```sh
+python3 -B scripts/edit_oracle.py --binary target/debug/renovo
+```
+
+The comparator runs `plan` and `patch edits`. It checks group labels, exact
+updates and warnings, then compares every file path and the complete UTF-8
+text after decoding the JSON envelope. An extra file, a changed comment or
+a missing final newline fails the comparison. This test does not resolve
+version ranges, run installation tools or compare lockfiles.
+
+To regenerate with the prepared pinned Renovate checkout:
+
+```sh
+python3 -B scripts/edit_oracle.py --capture "$work" > mixed.edits.json
+cmp fixtures/edits/mixed.reference.json mixed.edits.json
+python3 -B scripts/edit_oracle.py --reference mixed.edits.json --binary target/debug/renovo
+```
+
+The reference script repeats these steps. These files live separately from
+the plan-only shadow directory because this probe also checks replacement
+bytes.

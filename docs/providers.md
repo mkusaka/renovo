@@ -209,3 +209,31 @@ URLs are needed. The tests in `tests/registry_projections.rs` use these
 local files only and compare the grouped edits and clean second plan
 against fixed expectations. Separate lookup tests exercise the automatic
 npm policy, including a synthetic mixed-status response.
+
+## Reviewed action commit substitution
+
+`providers::digest::apply` is a library-only operation for an independently
+approved commit change. Its [tests](../tests/github_digest.rs) cover repeated
+references, exact subdirectories, nested shell literals and stale input.
+The supervisor binds one direct workflow file and its SHA-256 source digest,
+a full action reference without the revision, the old and new lowercase
+40-digit Git object IDs and the expected count of matching references.
+The input is bounded to 16 MiB and 1 to 1,024 occurrences. Every recognized
+reference to that exact action must agree on the old commit.
+
+The function returns a private candidate string only. It performs no
+lookup, checkout, execution or publication. Pinned commits remain outside
+ordinary extraction, automatic planning and lookup grants. The source
+digest only checks byte identity. The supervisor must verify both Git
+objects against the intended repository, approve the target revision,
+check the complete diff and review any version annotations. Comments are
+preserved exactly and may become stale. The reader covers the block forms
+documented above, so independently review unsupported YAML forms as well.
+
+When the reviewed change includes a tag, use
+`providers::digest::apply_annotated` with both exact labels. Every targeted
+reference must end with a standalone comment such as `# v4` or `# v4.2.1`.
+Extra prose, missing labels and conflicting comments stop the edit. The new
+numeric tag must advance with the same component count. Existing quote
+style, spacing and line endings are preserved. The supervisor must verify
+the correspondence of each tag to its approved commit before use.

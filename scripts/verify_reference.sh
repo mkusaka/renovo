@@ -37,3 +37,6 @@ for fixture in identity slug slug-manager; do
   cmp "fixtures/oracle/$fixture.reference.json" "$work/$fixture.capture.json"
   python3 -B scripts/compare.py "fixtures/oracle/$fixture.snapshot.json" "$work/$fixture.capture.json" --binary "$binary"
 done
+python3 -B scripts/edit_oracle.py --capture "$work" > "$work/mixed.edits.json"
+cmp fixtures/edits/mixed.reference.json "$work/mixed.edits.json"
+python3 -B scripts/edit_oracle.py --reference "$work/mixed.edits.json" --binary "$binary"

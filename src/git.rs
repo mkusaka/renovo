@@ -131,7 +131,11 @@ fn create_tree_branch(
         )?;
         entries.extend_from_slice(format!("{mode} {new}\t{path}\0").as_bytes());
     }
-    git(index, &["update-index", "-z", "--index-info"], &entries)?;
+    finish(index, base, &entries, message)
+}
+
+fn finish(index: &Path, base: &str, entries: &[u8], message: &[u8]) -> Result<Published, String> {
+    git(index, &["update-index", "-z", "--index-info"], entries)?;
     let tree = oid(index, &["write-tree"], b"")?;
     let branch = format!("renovo/{base}/{tree}");
     let reference = format!("refs/heads/{branch}");
@@ -150,6 +154,9 @@ fn create_tree_branch(
         if meta.trim_ascii() != format!("{tree} {base}").as_bytes() {
             return Err("branch diverged".into());
         }
+        let verify =
+            format!("start\nverify HEAD {base}\nverify {reference} {commit}\nprepare\ncommit\n");
+        git(index, &["update-ref", "--stdin"], verify.as_bytes())?;
         return Ok(Published {
             branch,
             commit,
@@ -354,4 +361,67 @@ pub(crate) fn check_workspace(
         return Err("competing workspace locks".into());
     }
     Ok(())
+}
+
+/// One previously reviewed submodule change. A Gitlink is a tree entry,
+/// never the branch field in .gitmodules. No submodule is fetched or run.
+pub fn gitlink(base: &str, bytes: &[u8]) -> Result<Published, String> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Approval<'a> {
+        revision: &'a str,
+        path: &'a str,
+        current: &'a str,
+        next: &'a str,
+    }
+    const ERROR: &str = "invalid submodule approval";
+    if bytes.len() > 8192 {
+        return Err(ERROR.into());
+    }
+    let Approval {
+        revision,
+        path,
+        current,
+        next,
+    } = serde_json::from_slice(bytes).map_err(|_| ERROR)?;
+    if revision != base
+        || !matches!(base.len(), 40 | 64)
+        || current == next
+        || [base, current, next].iter().any(|id| {
+            id.len() != base.len()
+                || id.bytes().all(|c| c == b'0')
+                || !id
+                    .bytes()
+                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+        })
+        || !valid_path(path)
+        || path.len() > 1024
+        || path.starts_with('-')
+        || !path
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"-_./".contains(&c))
+    {
+        return Err(ERROR.into());
+    }
+    let dir = tempfile::tempdir().map_err(|_| ERROR)?;
+    let index = dir.path().join("index");
+    if oid(&index, &["rev-parse", "--verify", "HEAD"], b"")? != base {
+        return Err(ERROR.into());
+    }
+    let record = git(
+        &index,
+        &["--literal-pathspecs", "ls-tree", "-z", base, "--", path],
+        b"",
+    )?;
+    if record != format!("160000 commit {current}\t{path}\0").as_bytes() {
+        return Err(ERROR.into());
+    }
+    git(&index, &["read-tree", base], b"")?;
+    let entries = format!("160000 {next}\t{path}\0");
+    finish(
+        &index,
+        base,
+        entries.as_bytes(),
+        b"Update approved submodule commit\n",
+    )
 }

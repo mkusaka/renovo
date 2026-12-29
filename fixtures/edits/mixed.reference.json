@@ -1,0 +1,57 @@
+{
+  "edits": {
+    "package.json": "{\n  \"name\": \"sample\",\n  \"version\": \"1.0.0\",\n  \"dependencies\": {\"widget\":\"1.1.0\"},\n  \"devDependencies\": { \"@scope/tool\": \"^1.1.0\" }\n}\n",
+    "Cargo.toml": "[package]\nname = \"sample\"\nversion = \"1.0.0\"\n\n[dependencies]\n# 1.0.0 stays in this comment\nwidget = \"=1.1.0\"\ntool = { version = \"1.1.0\", features = [\"derive\"] } # preserve\n"
+  },
+  "groups": [
+    {
+      "name": "edits",
+      "updates": [
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "@scope/tool",
+            "current": "^1.0.0",
+            "file": "package.json"
+          },
+          "next": "^1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "cargo",
+            "datasource": "crate",
+            "name": "tool",
+            "current": "1.0.0",
+            "file": "Cargo.toml"
+          },
+          "next": "1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "cargo",
+            "datasource": "crate",
+            "name": "widget",
+            "current": "=1.0.0",
+            "file": "Cargo.toml"
+          },
+          "next": "=1.1.0"
+        },
+        {
+          "dep": {
+            "manager": "npm",
+            "datasource": "npm",
+            "name": "widget",
+            "current": "1.0.0",
+            "file": "package.json"
+          },
+          "next": "1.1.0"
+        }
+      ]
+    }
+  ],
+  "warnings": [],
+  "schema": 1,
+  "revision": "f9ee0f07010bbb1d12c10a3119d24c4d916ff114",
+  "snapshot_sha256": "94bb759f075bc551bee52004f752bf2f7861525b74d54dac8ebbce3dea6f537d"
+}
