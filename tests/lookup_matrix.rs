@@ -176,3 +176,45 @@ fn live_public_picocolors_metadata() {
     assert!(releases.iter().any(|version| version == "1.1.1"));
     assert!(releases.windows(2).all(|pair| pair[0] < pair[1]));
 }
+
+#[cfg(unix)]
+#[test]
+#[ignore = "public npm read through a one-shot supervisor channel"]
+fn live_public_picocolors_metadata_separate_worker() {
+    use std::{
+        io::Write,
+        os::{fd::OwnedFd, unix::net::UnixStream},
+        process::{Command, Stdio},
+    };
+    let scope = json!({"repository":"example/sample","workspace":".","manager":"npm","datasource":"npm","package":"picocolors"});
+    let grant = json!({"job":scope,"grant":{"scope":scope,"mode":"public","ttl_seconds":30,
+        "endpoint":"https://registry.npmjs.org/picocolors"}});
+    let (broker, reader) = UnixStream::pair().unwrap();
+    let mut gateway = Command::new(env!("CARGO_BIN_EXE_renovo"))
+        .env_clear()
+        .arg("lookup-channel")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::from(OwnedFd::from(broker)))
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let worker = Command::new(env!("CARGO_BIN_EXE_renovo"))
+        .env_clear()
+        .arg("read-channel")
+        .stdin(Stdio::from(OwnedFd::from(reader)))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    gateway
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(&serde_json::to_vec(&grant).unwrap())
+        .unwrap();
+    let status = gateway.wait().unwrap();
+    let output = worker.wait_with_output().unwrap();
+    assert!(status.success() && output.status.success());
+    let versions: Vec<String> = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(versions.iter().any(|version| version == "1.1.1"));
+}

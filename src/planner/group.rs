@@ -65,7 +65,13 @@ impl GroupName {
         for part in &self.0 {
             let value: &str = match part {
                 Part::Literal(s) => s,
-                Part::Manager => &dep.manager,
+                // Renovate qualifies custom manager selectors but renders
+                // the unqualified manager name in branch templates.
+                Part::Manager => match dep.manager.as_str() {
+                    crate::custom::MANAGER => "regex",
+                    crate::custom::JSON_MANAGER => "jsonata",
+                    manager => manager,
+                },
                 Part::Datasource => &dep.datasource,
                 Part::Name => &dep.name,
                 Part::Current => &dep.current,
@@ -152,5 +158,101 @@ impl GroupKey {
             Variant::Patch => " (patch)",
         });
         name
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{custom, planner::plan, providers};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn custom_and_builtin_branch_partitions_keep_provider_identity() -> Result<(), String> {
+        let mut deps =
+            providers::extract("app/package.json", r#"{"dependencies":{"widget":"1.0.0"}}"#)?;
+        deps.extend(custom::extract(
+            "pins/libs.txt",
+            "widget=1.0.0",
+            r#"{
+            customManagers:[{
+                customType:'regex',managerFilePatterns:['**/*.txt'],
+                matchStrings:['(?<depName>widget)=(?<currentValue>[0-9.]+)'],
+                datasourceTemplate:'npm'
+            }]
+        }"#,
+        )?);
+        deps.extend(providers::extract(
+            "docker/Dockerfile",
+            "FROM widget:1.0.0\n",
+        )?);
+        assert_eq!(deps.len(), 3);
+        let releases = BTreeMap::from([
+            ("npm:widget".to_owned(), vec!["1.1.0".to_owned()]),
+            ("docker:widget".to_owned(), vec!["1.1.0".to_owned()]),
+        ]);
+        // Pinned branchifyUpgrades partitions, using local group labels.
+        // The no-rule case deliberately keeps datasource boundaries.
+        for (rule, expected) in [
+            (
+                "",
+                vec![
+                    ("docker:widget", "dockerfile"),
+                    ("npm:widget", "custom.regex,npm"),
+                ],
+            ),
+            (
+                "groupName:'{{depName}} {{manager}}'",
+                vec![
+                    ("widget dockerfile", "dockerfile"),
+                    ("widget npm", "npm"),
+                    ("widget regex", "custom.regex"),
+                ],
+            ),
+            (
+                "groupName:'{{datasource}} {{packageName}}'",
+                vec![
+                    ("docker widget", "dockerfile"),
+                    ("npm widget", "custom.regex,npm"),
+                ],
+            ),
+            (
+                "groupName:'{{depName}}'",
+                vec![("widget", "custom.regex,dockerfile,npm")],
+            ),
+            (
+                "groupName:'Services',groupSlug:'{{manager}}'",
+                vec![
+                    ("Services [dockerfile]", "dockerfile"),
+                    ("Services [npm]", "npm"),
+                    ("Services [regex]", "custom.regex"),
+                ],
+            ),
+            (
+                "groupName:'{{updateType}} {{depName}}',matchManagers:['custom.regex','npm']",
+                vec![
+                    ("docker:widget", "dockerfile"),
+                    ("minor widget", "custom.regex,npm"),
+                ],
+            ),
+        ] {
+            let config = if rule.is_empty() {
+                "{}".to_owned()
+            } else {
+                format!("{{packageRules:[{{matchPackageNames:['widget'],{rule}}}]}}")
+            };
+            let groups = plan(&config, &deps, &releases)?;
+            assert_eq!(groups.len(), expected.len(), "{rule}");
+            for (group, (label, members)) in groups.iter().zip(expected) {
+                assert_eq!(group.name, label);
+                let mut managers = group
+                    .updates
+                    .iter()
+                    .map(|u| u.dep.manager.as_str())
+                    .collect::<Vec<_>>();
+                managers.sort_unstable();
+                assert_eq!(managers.join(","), members);
+            }
+        }
+        Ok(())
     }
 }

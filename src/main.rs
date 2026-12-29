@@ -49,9 +49,51 @@ struct Reconciliation {
     complete: bool,
 }
 
+#[cfg(target_os = "linux")]
+fn supervised(command: &str, path: &std::path::Path) -> Result<(), String> {
+    use renovo::sandbox::inspection::{Ledger, Observation, State};
+    let ledger = Ledger::open(path).map_err(|_| "launch ledger unavailable")?;
+    if command == "sandbox-status" {
+        let mut counts = [0_usize; 5];
+        for observation in ledger.inspect().map_err(|_| "inspection failed")?.values() {
+            let bucket = match observation {
+                Observation::Absent => 0,
+                Observation::Present { state, .. } => match state {
+                    State::Running => 1,
+                    State::Paused => 2,
+                    State::Exited => 3,
+                    State::OtherPresent => 4,
+                },
+            };
+            counts[bucket] += 1;
+        }
+        let [absent, running, paused, exited, other] = counts;
+        return output(&serde_json::json!({
+            "schema": 1, "absent": absent, "running": running, "paused": paused,
+            "exited": exited, "other": other,
+        }));
+    }
+    let mut input = zeroize::Zeroizing::new(Vec::new());
+    io::stdin()
+        .take(16 * 1024 * 1024 + 1)
+        .read_to_end(&mut input)
+        .map_err(|_| "artifact input failed")?;
+    if input.len() > 16 * 1024 * 1024 {
+        return Err("oversized artifact batch".into());
+    }
+    output(&renovo::dispatch::tracked_artifacts(&input, &ledger)?)
+}
+
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let command = args.first().and_then(|v| v.to_str());
+    #[cfg(target_os = "linux")]
+    if let Some(mode @ ("tracked-artifacts" | "sandbox-status")) = command {
+        if args.len() != 2 {
+            return Err("expected a launch directory".into());
+        }
+        return supervised(mode, std::path::Path::new(&args[1]));
+    }
     if matches!(
         command,
         Some("verify-workspace" | "branch-workspace" | "verify-homebrew" | "branch-homebrew")

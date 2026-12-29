@@ -25,7 +25,7 @@ the npm datasource and appends package name patterns in order.
 | `ignoreDeps`, `packageRules`, `customManagers`, `description` | Append in order, including duplicates. An empty child list keeps the inherited entries. |
 | `matchCategories`, `matchDatasources`, `matchDepNames`, `matchManagers`, `matchPackageNames`, `matchSourceUrls`, `matchUpdateTypes` | Append selectors. A single string is normalized to a list first. |
 | `matchFileNames`, `enabledManagers`, `ignorePaths`, `includePaths`, `schedule` | Replace. Empty path filter lists clear inherited path filters. |
-| `major`, `minor`, `patch` | Merge the supported `enabled`, `groupSlug` and `groupName` fields individually. |
+| `major`, `minor`, `patch` | Merge `enabled`, `groupSlug`, `groupName` and the supported release age fields individually. |
 | `matchCurrentVersion`, `matchCurrentValue` | Declare each once in a rule and its inheritance chain. Conflicting inherited strings are rejected. |
 
 A repository or rule description accepts a string or list of strings.
@@ -197,11 +197,33 @@ publication dates from repository configuration. An example context is:
 ```
 
 The `published` keys match the release map and the raw release label exactly.
-`minimumReleaseAge` accepts an integer and a unit from seconds through weeks.
+`minimumReleaseAge` and `minimumReleaseAgeBuffer` accept nonnegative integers
+and units from seconds through weeks. The effective threshold is their sum
+when the age is positive. A buffer alone never activates the gate.
 The threshold is inclusive. Eligible releases without timestamps withhold the
 affected group and produce a warning. Younger releases are filtered before
 selecting the highest remaining version. Neither the host clock nor the network
 is consulted.
+
+**Default difference.** Renovo keeps its existing zero buffer when omitted.
+The pinned Renovate defaults to 30 minutes. To reproduce the latter threshold
+for a one-day minimum, set both fields explicitly. Eligibility starts at
+88,200 seconds after publication.
+
+```json
+{"minimumReleaseAge":"1 day","minimumReleaseAgeBuffer":"30 minutes","minimumReleaseAgeBehaviour":"timestamp-required"}
+```
+
+Root settings are overridden per field by `major`, `minor` or `patch`, then
+by matching package rules in order. Explicit `null` clears the corresponding
+age or buffer. Only `timestamp-required` is supported. Invalid durations,
+overflow and `timestamp-optional` are rejected. These checks apply to planned
+manifest releases. Renovo does not infer age rules from package manager
+settings or propagate them to external lockfile commands.
+
+Tests use thresholds captured from the pinned `resolveUpdateTypeConfig` and
+`calculateMinimumReleaseAgeMs` helpers for major, minor and patch updates.
+They check the exact cutoff and the preceding second for each positive age.
 
 `schedule` accepts one five-field UTC cron string or an array (OR).
 The minute must be `*`. Use lists, inclusive ranges, and steps on ranges or
@@ -654,3 +676,18 @@ Later `ignorePaths` replaces the global list. The separate
 when set to an empty list. These cases were checked against the pinned
 preset resolver, manager configuration merge and file filter. Other
 NuGet-specific configuration keys remain unsupported.
+
+### Cross-manager group templates
+
+The pinned `branchifyUpgrades` check used an npm manifest, a custom regex
+pin from the npm datasource and a Docker update with the same name and
+version. Without a grouping rule, upstream placed all three on
+`renovate/widget-1.x`. Renovo keeps `npm:widget` and `docker:widget` separate
+by default. Set `groupName: "{{depName}}"` to combine them explicitly.
+This only changes the plan partition. Manager and datasource identities
+remain attached to each update.
+
+The same probe confirmed that `matchManagers` uses `custom.regex` and
+`{{manager}}` renders `regex` in a group name or slug. The structured JSON
+manager follows the corresponding `custom.jsonata` and `jsonata` convention.
+For a group per registry and package, use `{{datasource}} {{packageName}}`.

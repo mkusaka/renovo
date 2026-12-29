@@ -72,3 +72,17 @@ The local run on 2026-12-29 passed 84 exchanges across seven development
 builds including both pretty and compact responses. These are builds of
 schema 1. No second protocol schema or released-client population has
 been tested. The packaged binary rehearsal repeats all twelve exchanges.
+
+## Process interoperability
+
+The [Unix process contracts](../tests/provider_interop.rs) compare the
+installed test executable's schema v1 replies with native calls for an
+Actions workflow. A grouped edit updates repeated action references and an
+ARM runner, preserves script text and pinned commits, rejects stale edits
+and produces an empty second plan. Catalog identity, policy and planning
+remain supervisor responsibilities.
+
+The same test runs the [GitLab replay fixture](../fixtures/gitlab-replay.json)
+through a separate `scm` subprocess and compares its output with the
+in-process reconciler. Sending the replay object to the provider process
+must fail. Schema v1 carries no SCM operation or publication approval.

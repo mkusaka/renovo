@@ -56,6 +56,11 @@ pub fn artifacts(input: &[u8]) -> Result<Files, &'static str> {
 /// Supervisor-only batch operation with redacted aggregate counters.
 pub fn artifacts_measured(input: &[u8], stats: &mut DispatchStats) -> Result<Files, &'static str> {
     *stats = DispatchStats::default();
+    let (runtime, group, files) = parse_request(input)?;
+    generate_with_stats(&runtime, &group, &files, stats)
+}
+
+fn parse_request(input: &[u8]) -> Result<(Runtime, Group, Files), &'static str> {
     let request: Request = serde_json::from_slice(input).map_err(|_| INVALID)?;
     let runtime = Runtime {
         schema: request.schema,
@@ -63,7 +68,35 @@ pub fn artifacts_measured(input: &[u8], stats: &mut DispatchStats) -> Result<Fil
         workers: request.workers,
         managers: request.managers,
     };
-    generate_with_stats(&runtime, &request.group, &request.files, stats)
+    Ok((runtime, request.group, request.files))
+}
+
+/// Dispatch one batch with a fresh supervisor-owned launch ledger.
+#[cfg(target_os = "linux")]
+pub fn tracked_artifacts(
+    input: &[u8],
+    ledger: &crate::sandbox::inspection::Ledger,
+) -> Result<Files, &'static str> {
+    let (runtime, group, files) = parse_request(input)?;
+    ensure_independent(&group, &files)?;
+    if !ledger.entries().map_err(|_| FAILED)?.is_empty() {
+        return Err("launch ledger already used");
+    }
+    run(&runtime, &group, &files, |w, signal| {
+        crate::sandbox::inspection::generate_tracked_artifact(
+            &w.policy.image,
+            &w.job,
+            w.manifest,
+            w.previous,
+            Limits {
+                memory_mib: w.policy.memory_mib,
+                timeout_secs: w.policy.timeout_secs,
+            },
+            signal,
+            |entry| ledger.record(entry),
+        )
+        .map_err(|_| FAILED)
+    })
 }
 
 /// Aggregate measurements for one dispatch. Reservation weights are the

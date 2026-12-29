@@ -170,6 +170,26 @@ pub fn generate_artifact_cancellable(
     limits: Limits,
     cancellation: &Cancellation,
 ) -> Result<Artifact, SandboxError> {
+    generate_with(
+        image,
+        job,
+        manifest,
+        previous_lock,
+        limits,
+        cancellation,
+        |flags, input, limit| supervisor::run(flags, limits, cancellation, Some(input), limit),
+    )
+}
+
+pub(super) fn generate_with(
+    image: &str,
+    job: &Job,
+    manifest: &str,
+    previous_lock: Option<&str>,
+    limits: Limits,
+    cancellation: &Cancellation,
+    launch: impl FnOnce(Vec<String>, &[u8], usize) -> Result<Vec<u8>, SandboxError>,
+) -> Result<Artifact, SandboxError> {
     cancellation.check()?;
     let (recipe, mut edited) = prepare(job, manifest, previous_lock)?;
     let command = script(&recipe, previous_lock.is_some());
@@ -181,13 +201,7 @@ pub fn generate_artifact_cancellable(
     edited.push_str(SEPARATOR);
     edited.push('\n');
     edited.push_str(previous_lock.unwrap_or_default());
-    let bytes = supervisor::run(
-        flags,
-        limits,
-        cancellation,
-        Some(edited.as_bytes()),
-        MAX_BYTES,
-    )?;
+    let bytes = launch(flags, edited.as_bytes(), MAX_BYTES)?;
     cancellation.check()?;
     Ok(Artifact {
         path: path(&job.workspace, recipe.lockfile),

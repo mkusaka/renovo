@@ -148,6 +148,20 @@ names paired with `objectId`. Require `base_sha` to match the target tip.
 
 Gitea and Forgejo require explicit head and base repository IDs and ref names.
 The reader rejects merged or closed metadata on ostensibly open PRs.
+For [strict Gitea and Forgejo projections](../tests/scm_projection.rs),
+include both the approved `base_sha` and an independent `observed_base`
+object. The latter contains a positive numeric `repository_id`, the exact
+`branch` name and its observed `sha`. The supervisor must also project
+the target commit into each row's `base.sha`. All supplied object IDs in
+this mode must be nonzero, lowercase 40-digit hexadecimal values. A moved
+tip or stale row makes the plan incomplete, even when the ledger is empty.
+
+These are Renovo input fields. No assumption is made that any deployed
+version returns this shape. Authenticate the instance, repository, branch,
+pages and observations separately. If target evidence is unavailable,
+do not invent it from the expected revision. A replay cannot establish
+that the observations were simultaneous or remain current.
+
 The local Git platform has no PR endpoint. Use local branch commands for
 that workflow. An SCM snapshot specifying `local` is rejected.
 

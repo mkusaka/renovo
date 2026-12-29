@@ -1,19 +1,19 @@
 # Security boundaries and evidence
 
-The planner works on snapshots. Treat the repository, release data and future worker output as untrusted. Only the supervisor may choose an image, bind a job to a proxy, resolve administrator policy or supply a credential. A serialized job is a plan and cannot authenticate a caller. Keep real secrets out of snapshots, CLI input, arguments, manifests and test fixtures. Reports can include repository-controlled strings.
+The planner works on snapshots. Treat the repository, release data and future worker output as untrusted. Only the supervisor may choose an image, bind a job to a proxy, resolve administrator policy or supply a credential. A serialized job is a plan and cannot authenticate a caller. Keep real secrets out of snapshots, worker input, arguments, manifests and test fixtures. Only trusted supervisor processes may receive credentials over their dedicated private input pipes. Reports can include repository-controlled strings.
 
 The HTTPS metadata gateway and offline container runner are separate library components. No live broker, registry transport, sandboxed package installation or SCM write path is approved for production use.
 
 | ID | Required property | Evidence in this revision | Open verification or implementation |
 | --- | --- | --- | --- |
-| SEC-01 | Workers never receive real credentials | Jobs have no credential fields. The HTTPS transport writes the bearer header to a private curl input pipe. | Verify real worker environment, files, responses, errors and logs with synthetic credentials. |
+| SEC-01 | Workers never receive real credentials | Jobs have no credential fields. The HTTPS transport writes the bearer header to a private curl input pipe. | Repeat the synthetic environment, response and log checks on deployment hosts. |
 | SEC-02 | Workers cannot write to SCM | Manifest validation and PR reconciliation return data only. | Isolate publisher credentials, enforce branch policy and compare the current head on write. |
-| SEC-03 | Each job can use only its grants | RegistryGateway checks repository, workspace, manager, data source and package membership before issuing a one-shot read. | Authenticate each job channel and verify the administrator-supplied package to endpoint mapping. |
+| SEC-03 | Each job can use only its grants | RegistryGateway checks repository, workspace, manager, data source and package membership. Two-process delivery uses an unnamed one-shot socket. | Authenticate each job channel and verify the administrator-supplied package to endpoint mapping. |
 | SEC-04 | Credentials reach only approved destinations | Exact canonical HTTPS URL and GET only. Curl disables redirects and ambient proxy settings and uses system TLS trust. | Enforce network-level destination restrictions and verify real registry deployments. |
-| SEC-05 | Writable workspaces are private | Jobs partition by manager and manifest parent. The probe requests a private temporary directory and no host bind mounts. | Resolve shared lockfile roots and verify filesystem isolation between concurrent jobs on a runner. |
+| SEC-05 | Writable workspaces are private | Jobs partition by manager and manifest parent. The probe requests a private temporary directory and no host bind mounts. | Hosted overlap probes check two running IDs and private writes. Repeat on each target runner and keep shared resolution opt-in. |
 | SEC-06 | Worker egress must traverse the proxy | Offline launch arguments disable networking and inherited HTTP proxy variables. | Exercise runtime network denial, then verify a dedicated proxy-only channel for connected jobs. |
 | SEC-07 | Repository rules cannot expand authority | Registry grants are caller inputs separate from package rules. | Enforce policy intersection in the trusted supervisor before issuing grants. |
-| SEC-08 | Authorization ends with the job | Each read checks a monotonic deadline. Revocation consumes the lease and drops its zeroizing buffer. | Tie cleanup to completion, cancellation and crashes. Verify remote token invalidation separately. |
+| SEC-08 | Authorization ends with the job | Each read checks a monotonic deadline. TLS tests with delayed responses cover revocation and expiry during a request. | Tie cleanup to completion, cancellation and crashes. Verify remote token invalidation separately. |
 | SEC-09 | Grouping never unions permissions | Unit tests split one group across npm and Bundler jobs, including a shared directory. | Verify independent grants throughout execution and patch collection. |
 | SEC-10 | Private caches respect authorization boundaries | The probe attaches no shared package cache. | Partition any future private cache by effective access scope and verify isolation after policy changes. |
 
@@ -177,3 +177,26 @@ the candidate list is empty. This filtering applies only to `plan-public`.
 The manual `lookup` and `releases` commands preserve raw npm version lists.
 An offline plan uses the caller's release list and cannot infer missing
 deprecation metadata. See the [reduced public fixtures](providers.md#public-metadata-provenance).
+
+## Separate broker and worker processes on Unix
+
+The trusted supervisor creates a fresh unnamed Unix stream socket pair
+for every package. Start the broker as `renovo lookup-channel` with one
+endpoint as its bidirectional stdout and a dedicated private pipe on
+stdin. Only the broker receives the single lookup JSON envelope over
+that pipe. Close the pipe after writing. Start `renovo read-channel`
+with the opposite endpoint on stdin and a private result pipe on stdout.
+Clear both environments, close all unintended inherited descriptors
+and discard the supervisor's copies of both socket endpoints. The
+[process test](../tests/lookup_matrix.rs) demonstrates the wiring with
+a public grant. The authenticated loopback tests use synthetic secrets.
+
+The worker sends a fixed request and half-closes the socket. It receives
+only a version list. It never submits a token name, URL or header.
+The worker CLI does not run a package manager. A failed authorization,
+expired grant, malformed request or delivery failure must discard the
+entire result. Require both child statuses to succeed. Terminate both
+children on cancellation, enforce a supervisor deadline and never
+reuse either endpoint. The supervisor must authenticate both the grant
+and process identity. A socket pair cannot supply filesystem, network,
+kernel or account isolation on its own.

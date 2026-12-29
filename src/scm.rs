@@ -48,6 +48,8 @@ struct Input {
     github_base: Option<github::Snapshot>,
     #[serde(default, deserialize_with = "present")]
     gitlab_base: Option<gitlab::Snapshot>,
+    #[serde(default, deserialize_with = "present")]
+    observed_base: Option<ObservedBase>,
     source_refs: Option<Vec<GitRef>>,
     repository_metadata: Option<Value>,
     listed_ids: Option<Vec<String>>,
@@ -57,6 +59,16 @@ struct Input {
     pages: Vec<review::Page>,
     complete: bool,
 }
+/// Independent supervisor projection for Gitea and Forgejo. This is not
+/// a raw branch endpoint response.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ObservedBase {
+    repository_id: u64,
+    branch: String,
+    sha: String,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct GitRef {
@@ -164,6 +176,7 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
         base_sha,
         github_base,
         gitlab_base,
+        observed_base,
         source_refs,
         repository_metadata,
         listed_ids,
@@ -195,6 +208,7 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
     let cloud = azure || bitbucket;
     if (github_base.is_some() && !matches!(platform, Platform::Github))
         || (gitlab_base.is_some() && !matches!(platform, Platform::Gitlab))
+        || (observed_base.is_some() && !matches!(platform, Platform::Gitea | Platform::Forgejo))
     {
         return Err(BAD);
     }
@@ -204,7 +218,8 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
         || gerrit
         || manager
         || github_base.is_some()
-        || gitlab_base.is_some();
+        || gitlab_base.is_some()
+        || observed_base.is_some();
     let tips = if azure || manager {
         git_refs(source_refs, azure)?
     } else if source_refs.is_some() {
@@ -235,6 +250,16 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
     }
     if let Some(snapshot) = &gitlab_base {
         complete &= snapshot.check(id(&repository_id, "")?, &base, approved)?;
+    }
+    if let Some(observation) = &observed_base {
+        if observation.repository_id != id(&repository_id, "")?
+            || observation.branch != base
+            || !crate::gitlab::path_safe(&base)
+            || !cloud_sha(&observation.sha)
+        {
+            return Err(BAD);
+        }
+        complete &= observation.sha == approved;
     }
     if manager {
         complete &= tips.get(&base).map(String::as_str) == Some(approved);
@@ -282,13 +307,15 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
             if let Some(snapshot) = &gitlab_base {
                 current = snapshot.mr_current(&row, approved)?;
             }
-            if cloud {
+            if cloud || observed_base.is_some() {
                 let observed = label(
                     &row,
                     if azure {
                         "/lastMergeTargetCommit/commitId"
-                    } else {
+                    } else if bitbucket {
                         "/destination/commit/hash"
+                    } else {
+                        "/base/sha"
                     },
                 )?;
                 if !cloud_sha(observed) {
@@ -343,7 +370,7 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
             };
             let branch = branch(label(&row, branch_path)?, azure)?;
             let head = label(&row, head)?;
-            if !commit(head) || (cloud && !cloud_sha(head)) {
+            if !commit(head) || (exact_sha && !cloud_sha(head)) {
                 return Err(BAD);
             }
             let owned = matches_id(&row, author, &bot_id)?

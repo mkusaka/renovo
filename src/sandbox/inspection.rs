@@ -6,6 +6,11 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(target_os = "linux")]
+mod ledger;
+#[cfg(target_os = "linux")]
+pub use ledger::Ledger;
+
 const ROW_LIMIT: usize = 256;
 const DEADLINE: Duration = Duration::from_secs(10);
 const FORMAT: &str = "{{.ID}} {{.ImageID}} {{.Names}} {{.State}}";
@@ -50,6 +55,36 @@ pub fn run_tracked_offline(
         })
     })
     .map(drop)
+}
+
+/// Use the normal offline artifact recipe, recording only the ephemeral
+/// container name and pinned image on the trusted side before launch.
+pub fn generate_tracked_artifact(
+    image: &str,
+    job: &crate::isolation::Job,
+    manifest: &str,
+    previous_lock: Option<&str>,
+    limits: Limits,
+    cancellation: &Cancellation,
+    record: impl FnOnce(Tracked<'_>) -> Result<(), SandboxError>,
+) -> Result<super::Artifact, SandboxError> {
+    super::artifact::generate_with(
+        image,
+        job,
+        manifest,
+        previous_lock,
+        limits,
+        cancellation,
+        |flags, input, limit| {
+            supervisor::run_recorded(flags, limits, cancellation, Some(input), limit, |name| {
+                record(Tracked {
+                    name,
+                    image,
+                    id: None,
+                })
+            })
+        },
+    )
 }
 
 fn full_digest(text: &str) -> bool {

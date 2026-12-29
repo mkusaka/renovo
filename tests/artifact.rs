@@ -214,7 +214,7 @@ fn real_mixed_batch_stays_within_two_worker_reservations() {
 
     // Run a separate CLI batch. Strict schema equality also excludes file
     // paths, image IDs, group names, generated locks and diagnostic text.
-    let output = measure_cli(&input);
+    let output = cli("artifact-stats", None, &input);
     assert!(
         output.status.success(),
         "measurement CLI rejected the mixed batch"
@@ -228,16 +228,22 @@ fn real_mixed_batch_stays_within_two_worker_reservations() {
         report == json!({"schema":1,"success":true,"stats":expected}),
         "unexpected aggregate measurement report"
     );
+
+    #[cfg(target_os = "linux")]
+    check_tracked_batch(&input, &request, &result);
 }
 
-fn measure_cli(input: &[u8]) -> std::process::Output {
+fn cli(command: &str, directory: Option<&std::path::Path>, input: &[u8]) -> std::process::Output {
     use std::{
         io::Write,
         process::{Command, Stdio},
     };
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_renovo"));
-    cmd.arg("artifact-stats")
-        .env_clear()
+    cmd.arg(command);
+    if let Some(dir) = directory {
+        cmd.arg(dir);
+    }
+    cmd.env_clear()
         .env("PATH", "/usr/bin:/bin")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -254,7 +260,11 @@ fn measure_cli(input: &[u8]) -> std::process::Output {
 
 #[test]
 fn rejected_measurement_emits_only_aggregate_counters() {
-    let result = measure_cli(br#"{"private-marker":"private-marker"}"#);
+    let result = cli(
+        "artifact-stats",
+        None,
+        br#"{"private-marker":"private-marker"}"#,
+    );
     assert!(!result.status.success());
     for data in [&result.stdout, &result.stderr] {
         assert!(!String::from_utf8_lossy(data).contains("private-marker"));
@@ -264,4 +274,135 @@ fn rejected_measurement_emits_only_aggregate_counters() {
         "schema":1,"success":false,"stats":renovo::dispatch::DispatchStats::default()
     });
     assert!(report == expected, "unexpected rejected measurement report");
+}
+
+#[cfg(target_os = "linux")]
+fn private_dir() -> tempfile::TempDir {
+    use std::{fs, os::unix::fs::PermissionsExt};
+    let dir = tempfile::tempdir().unwrap();
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    dir
+}
+
+#[cfg(target_os = "linux")]
+fn status(dir: &std::path::Path) -> serde_json::Value {
+    let out = cli("sandbox-status", Some(dir), b"");
+    assert!(out.status.success(), "sandbox status failed");
+    assert!(
+        out.stderr.is_empty(),
+        "unexpected sandbox status diagnostics"
+    );
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let fields = report.as_object().unwrap();
+    assert_eq!(fields.len(), 6);
+    for name in ["schema", "absent", "running", "paused", "exited", "other"] {
+        assert!(report[name].is_u64(), "missing aggregate counter");
+    }
+    assert_eq!(report["schema"], 1);
+    report
+}
+
+#[cfg(target_os = "linux")]
+fn check_tracked_batch(
+    input: &[u8],
+    request: &serde_json::Value,
+    expected: &std::collections::BTreeMap<String, String>,
+) {
+    use renovo::sandbox::inspection::Ledger;
+    use std::{
+        fs,
+        os::unix::fs::MetadataExt,
+        time::{Duration, Instant},
+    };
+    let dir = private_dir();
+    let output = cli("tracked-artifacts", Some(dir.path()), input);
+    assert!(output.status.success(), "tracked batch rejected");
+    assert!(
+        output.stderr.is_empty(),
+        "unexpected tracked batch diagnostics"
+    );
+    let files: std::collections::BTreeMap<String, String> =
+        serde_json::from_slice(&output.stdout).unwrap();
+    assert!(
+        files == *expected,
+        "tracked and untracked batch outputs differed"
+    );
+    // Reopen from a separate process boundary after the writer exits.
+    // The strict reader checks all owner, link, permission and name rules.
+    let ledger = Ledger::open(dir.path()).unwrap();
+    let records = ledger.entries().unwrap();
+    assert_eq!(records.len(), 3);
+    let mut actual: Vec<_> = records.values().map(String::as_str).collect();
+    let mut images: Vec<_> = request["managers"]
+        .as_object()
+        .unwrap()
+        .values()
+        .map(|policy| policy["image"].as_str().unwrap())
+        .collect();
+    actual.sort_unstable();
+    images.sort_unstable();
+    assert!(
+        actual == images,
+        "ledger did not cover exactly the approved images"
+    );
+    for (name, image) in &records {
+        let file = dir.path().join(name);
+        assert_eq!(fs::metadata(&file).unwrap().mode() & 0o7777, 0o600);
+        assert!(
+            fs::read_to_string(&file).unwrap() == format!("RENOVO/1 {name} {image}\n"),
+            "unexpected private record fields"
+        );
+    }
+    drop(ledger);
+
+    // Podman can finish its --rm cleanup just after the attached client exits.
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        let report = status(dir.path());
+        if report
+            == serde_json::json!({"schema":1,"absent":3,"running":0,"paused":0,"exited":0,"other":0})
+        {
+            break;
+        }
+        assert!(Instant::now() < until, "tracked containers still present");
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    let recovered = Ledger::open(dir.path()).unwrap().entries().unwrap();
+    assert!(recovered == records, "inspection altered the launch ledger");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn empty_ledger_and_preflight_rejections_require_no_runtime() {
+    use std::{fs, os::unix::fs::PermissionsExt};
+    let dir = private_dir();
+    let path = dir.path();
+    assert!(
+        status(path)
+            == serde_json::json!({"schema":1,"absent":0,"running":0,"paused":0,"exited":0,"other":0})
+    );
+    let failure = cli(
+        "tracked-artifacts",
+        Some(path),
+        br#"{"private-marker":"private-marker"}"#,
+    );
+    assert!(!failure.status.success());
+    assert!(failure.stdout.is_empty());
+    assert!(!String::from_utf8_lossy(&failure.stderr).contains("private-marker"));
+    assert!(fs::read_dir(path).unwrap().next().is_none());
+
+    fs::set_permissions(path, fs::Permissions::from_mode(0o750)).unwrap();
+    let denied = cli("sandbox-status", Some(path), b"");
+    assert!(!denied.status.success());
+    assert!(denied.stdout.is_empty());
+    assert!(!String::from_utf8_lossy(&denied.stderr).contains(path.to_str().unwrap()));
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+    let marker = path.join("renovo-BBccddeeff00112233445566");
+    fs::write(&marker, "private-marker").unwrap();
+    fs::set_permissions(&marker, fs::Permissions::from_mode(0o600)).unwrap();
+    let denied = cli("sandbox-status", Some(path), b"");
+    assert!(!denied.status.success());
+    assert!(denied.stdout.is_empty());
+    assert!(!String::from_utf8_lossy(&denied.stderr).contains("private-marker"));
+    assert_eq!(fs::read_to_string(marker).unwrap(), "private-marker");
 }

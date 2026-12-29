@@ -330,3 +330,89 @@ mod tests {
         assert!(serde_json::from_str::<Schedule>(r#"["at any time","bad"]"#).is_err());
     }
 }
+
+#[cfg(test)]
+mod age_tests {
+    use super::TimeContext;
+    use crate::{Dependency, planner::plan_at};
+    use std::collections::BTreeMap;
+
+    fn eligible(layers: &[&str], release: &str, elapsed: u64) -> Result<bool, String> {
+        let dep = Dependency {
+            manager: "cargo".into(),
+            datasource: "crate".into(),
+            file: "Cargo.toml".into(),
+            name: "example".into(),
+            current: "=1.0.0".into(),
+        };
+        let catalog = BTreeMap::from([("crate:example".into(), vec![release.into()])]);
+        let time = TimeContext {
+            now: elapsed + 10,
+            published: BTreeMap::from([(
+                "crate:example".into(),
+                BTreeMap::from([(release.into(), 10)]),
+            )]),
+        };
+        let (groups, warnings) = plan_at(layers, &BTreeMap::new(), &[dep], &catalog, Some(&time))?;
+        assert!(warnings.is_empty());
+        Ok(!groups.is_empty())
+    }
+
+    #[test]
+    fn pinned_update_type_and_rule_thresholds() -> Result<(), String> {
+        // Captured via resolveUpdateTypeConfig and calculateMinimumReleaseAgeMs.
+        let base = "{minimumReleaseAge:'1 day',minimumReleaseAgeBuffer:'2 hours',minimumReleaseAgeBehaviour:'timestamp-required'}";
+        for (overrides, thresholds) in [
+            ("{}", [93600, 93600, 93600]),
+            ("{minimumReleaseAgeBuffer:null}", [86400, 86400, 86400]),
+            ("{minimumReleaseAge:'0 seconds'}", [0, 0, 0]),
+            ("{minimumReleaseAge:null}", [0, 0, 0]),
+            (
+                r#"{
+                major:{minimumReleaseAge:'2 days'},
+                minor:{minimumReleaseAgeBuffer:null},
+                patch:{minimumReleaseAge:null},
+                packageRules:[{matchDatasources:['crate'],matchUpdateTypes:['major'],minimumReleaseAgeBuffer:'5 minutes'}]
+            }"#,
+                [173100, 86400, 0],
+            ),
+            (
+                r#"{packageRules:[
+                {matchPackageNames:['example'],minimumReleaseAge:'3 days'},
+                {matchUpdateTypes:['minor'],minimumReleaseAge:null},
+                {matchUpdateTypes:['patch'],minimumReleaseAgeBuffer:null}
+            ]}"#,
+                [266400, 0, 259200],
+            ),
+        ] {
+            for (release, threshold) in ["2.0.0", "1.1.0", "1.0.1"].into_iter().zip(thresholds) {
+                let layers = [base, overrides];
+                if threshold > 0 {
+                    assert!(!eligible(&layers, release, threshold - 1)?);
+                }
+                assert!(eligible(&layers, release, threshold)?);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn buffer_is_explicit_and_never_weakens_timestamp_policy() -> Result<(), String> {
+        let base = "{minimumReleaseAge:'1 day'}";
+        let buffer = "{minimumReleaseAgeBuffer:'30 minutes'}";
+        assert!(eligible(&[base], "1.1.0", 86400)?);
+        assert!(eligible(&[buffer], "1.1.0", 0)?);
+        assert!(!eligible(&[base, buffer], "1.1.0", 88199)?);
+        assert!(eligible(&[base, buffer], "1.1.0", 88200)?);
+        for invalid in [
+            "{minimumReleaseAgeBehaviour:'timestamp-optional'}",
+            "{minor:{minimumReleaseAgeBehaviour:'invalid'}}",
+            "{minimumReleaseAgeBuffer:'-1 second'}",
+            "{minimumReleaseAgeBuffer:'18446744073709551615 seconds'}",
+            "{packageRules:[{matchManagers:['cargo'], minimumReleaseAgeBuffer:true}]}",
+        ] {
+            assert!(eligible(&[base, invalid], "1.1.0", 86400).is_err());
+        }
+        Ok(())
+    }
+}

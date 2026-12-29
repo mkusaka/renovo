@@ -255,8 +255,49 @@ different runtime account, or a concurrent launch can change that result.
 
 The inspection code never stops, removes or restarts containers. Presence
 does not establish abandonment. Reconcile observations with the external
-job log and supervisor liveness before deciding on recovery. The library
-does not store that log, authenticate an operator or scan for unrecorded
-containers. Existing artifact and untracked launches do not automatically
-enroll. The ordinary tests use synthetic Podman rows. They exercise
+job log and supervisor liveness before deciding on recovery. The inspection API
+does not authenticate an operator or scan for unrecorded containers.
+Existing artifact and untracked launches do not automatically enroll. The ordinary tests use synthetic Podman rows. They exercise
 identity matching and cancellation without a live recovery operation.
+
+### Private Linux launch records
+
+A supervisor can open one `sandbox::inspection::Ledger` per batch. Provision
+a dedicated directory owned by the service account with mode 0700, below
+trusted parent directories and outside repositories, shared caches and
+worker mounts. Use a local filesystem supporting advisory directory locks
+and file and directory synchronization. Linux procfs must be available.
+Open the ledger once and share its reference across the batch. The
+exclusive advisory lock lasts for the lifetime of that handle.
+
+Use the tracked artifact entry point with the same arguments as
+`generate_artifact_cancellable` plus a final synchronous callback.
+
+```rust
+let ledger = renovo::sandbox::inspection::Ledger::open(directory)?;
+let proposal = renovo::sandbox::inspection::generate_tracked_artifact(
+    image, job, manifest, previous_lock, limits, cancellation,
+    |entry| ledger.record(entry),
+)?;
+```
+
+The callback receives only the random container name and pinned image ID.
+It cannot see the manifest, job paths, arguments, workspace, credentials or
+lockfile through this interface. Each successful callback creates one 0600
+record containing the format version, name and image ID. It synchronizes
+both the record and its directory before allowing launch. The directory is
+pinned by descriptor. Replacing its original path does not redirect writes.
+A duplicate name, malformed or partial record, link, unexpected owner or
+permissions, or a 129th launch blocks admission. Storage errors hold the
+job and leave any partial record untouched.
+
+After an interruption, reopen the same private directory and call
+`ledger.inspect()` to check the recorded names and images. An empty ledger
+returns an empty result without contacting Podman. If the supervisor also
+saved full IDs, pair `ledger.entries()` with those IDs and call
+`inspect_registered` directly. The ledger is append-only through this API.
+It records launch intent, including jobs that failed to start or already
+finished. It never deletes records or removes containers. Retention,
+directory rotation and reconciliation with job ownership remain operator
+responsibilities. File permissions and advisory locking cannot protect
+against another writer running as the service account.
