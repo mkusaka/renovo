@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import sys
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from upstream import REVISION
 OUTPUT_LIMIT = 16 << 20
 
 
-def audit(data, reference, binary, runs, max_rss, max_wall_ms):
+def audit(data, reference, binary, runs, max_rss, max_wall_ms, *, max_total_kib=None):
     require(reference["revision"] == REVISION)
     require(reference["snapshot_sha256"] == hashlib.sha256(data).hexdigest())
     expected = normalize(reference, reference=True)
@@ -30,13 +31,23 @@ def audit(data, reference, binary, runs, max_rss, max_wall_ms):
     rss = max(validation["child_max_rss_kib"], measurement["first"]["child_max_rss_kib"],
               measurement["repeated_peak_child_rss_kib"])
     wall = measurement["repeated_median_wall_ns"] / 1_000_000
-    return {
+    result = {
         "differences": sum((a-b).total() + (b-a).total() for a, b in zip(expected, actual)),
         "warnings": actual[1].total(),
         "peak_rss_kib": rss,
         "median_ms": round(wall, 3),
         "over_budget": rss > max_rss or wall > max_wall_ms,
     }
+
+    if max_total_kib is not None:
+        # The activation-only bundle never requests the optional scale driver.
+        from scale_gate import concurrent_plans
+        require(type(max_total_kib) is int and max_total_kib > 0)
+        require(result["differences"] == result["warnings"] == 0 and not result["over_budget"])
+        result["concurrent"] = concurrent_plans(
+            binary, [(data, digest)] * 2, max_rss, max_total_kib=max_total_kib,
+            output_limit=OUTPUT_LIMIT)
+    return result
 
 
 def main():
@@ -46,7 +57,11 @@ def main():
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--max-rss-kib", type=int, required=True)
     parser.add_argument("--max-median-ms", type=int, required=True)
+    parser.add_argument("--max-total-kib", type=int,
+                        help="also repeat each accepted case across four simultaneous planners")
     args = parser.parse_args()
+    if args.max_total_kib is not None and args.max_total_kib < 1:
+        parser.error("Combined budget must be positive")
     if sys.platform != "linux" or min(args.runs, args.max_rss_kib, args.max_median_ms) < 1:
         parser.error("Linux and positive budgets required")
     try:
@@ -60,11 +75,12 @@ def main():
             require(snapshot.is_file() and ref.is_file())
             require(max(snapshot.stat().st_size, ref.stat().st_size) <= 16*1024*1024)
             result = audit(snapshot.read_bytes(), load(ref.read_bytes()), args.binary,
-                           args.runs, args.max_rss_kib, args.max_median_ms)
+                           args.runs, args.max_rss_kib, args.max_median_ms,
+                           max_total_kib=args.max_total_kib)
             failed += int(bool(result["differences"] or result["warnings"] or result["over_budget"]))
             print(json.dumps({"case": i, **result}, sort_keys=True))
         return int(failed > 0)
-    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+    except (OSError, ValueError, KeyError, TypeError, RecursionError, subprocess.SubprocessError):
         print("Invalid shadow corpus or planner execution failed.", file=sys.stderr)
         return 2
 

@@ -913,15 +913,15 @@ Dockerfile comparison checks `syntax`, `stage` and `final` rules in
 instruction order. Nine inputs come from the pinned Renovate Dockerfile
 extractor tests and cover frontend placement, a Skaffold registry copy,
 a named stage, a numeric stage, a UTF-8 byte order mark, a quoted argument
-and a continued stage declaration. The full matrix has 16 supported
+and a continued stage declaration. The full matrix has 19 supported
 layouts and one ambiguous identity.
 
-A backslash after `FROM` may place the complete image operand on the
+A backslash after `FROM` or the platform selector may place the complete image operand on the
 next line. The reader borrows both physical lines and preserves the
 backslash, trailing spaces, indentation, line endings and optional alias.
 A leading escape directive disables this special case. The reader does
 not unfold shell commands or arbitrary instructions. An argument binding
-still requires a file without continuations.
+allows the same single continuation in a complete `FROM` instruction.
 
 ## Dockerfile tag arguments
 
@@ -939,9 +939,11 @@ changes only the `ARG` value. Renovo preserves the references and leaves
 any build-time overrides to the caller. It never evaluates the Dockerfile.
 
 The [reader](../src/providers/dockerfile.rs) considers up to 64 bare,
-single-quoted or double-quoted numeric defaults with uppercase ASCII identifier names of
-at most 128 bytes. Names must be `TAG`, `VERSION`, `VARIANT`, or end in
-`_TAG` or `_VERSION`. The names `IMAGE` and `*_IMAGE` may instead bind
+single-quoted or double-quoted defaults with ASCII identifier names of
+at most 128 bytes. Recognized names are case-insensitive, but each use
+must preserve the exact case of its declaration. Tag-only names are
+`TAG`, `VERSION`, `VARIANT`, `*_TAG` and `*_VERSION`. The names `BASE`,
+`IMAGE`, `*_IMAGE`, `VERSION` and `*_VERSION` may instead bind
 a complete tagged image such as `ARG BASE_IMAGE=registry.example:5000/team/app:1.2`
 followed by `FROM ${BASE_IMAGE}`. The repository and port stay fixed.
 Only the tag can change. An untagged image, a partial tag like `${TAG}-slim`, and a
@@ -956,10 +958,11 @@ duplicate declarations, bounds and exact reconstruction.
 Run `python3 -B scripts/dockerfile_oracle.py REFERENCE --binary target/release/renovo`
 against the pinned reference tree. The script compares the reference
 Dockerfile extractor and rendered replacement templates with native
-extraction, patching and replanning for eleven files with twelve image
-references. It also replays the hash-checked first upstream Dockerfile
-fixture. The Node digest stays fixed while the Puppeteer tag advances
-and every local stage name remains intact. It checks two deliberate holds where the reference extractor
+extraction, patching and replanning for eighteen files with nineteen image
+references. The four hash-checked upstream Dockerfile fixtures exercise
+two edits, one Puppeteer tag and one frontend syntax tag. Five digest
+references and two Alpine pins in multiline argument declarations stay
+unchanged. Untagged images and local stages are never edit targets. It checks two deliberate holds where the reference extractor
 returns dependencies for a shared argument or an additional script use.
 This comparison does not run a builder or test upstream publication.
 

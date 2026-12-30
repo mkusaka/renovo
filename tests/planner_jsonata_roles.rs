@@ -430,3 +430,71 @@ fn pattern_helper_preserves_alias_and_list_exclusion_semantics() -> Result<(), S
     }
     Ok(())
 }
+
+#[test]
+fn substring_offsets_count_characters_and_do_not_expand_missing_values() -> Result<(), String> {
+    let body = r#"{"devDependencies":{"local":"npm:library@1.0.0"}}"#;
+    for (clause, label) in [
+        (
+            "$substring(depName,0,3)='loc' and $substring(packageName,0,3)='lib'",
+            "selected",
+        ),
+        ("$substring(depName,-3)='cal'", "selected"),
+        ("$substring(depName,-3,2)='ca'", "selected"),
+        ("$substring(depName,-99,3)='loc'", "selected"),
+        ("$substring(depName,5)='local'", "default"),
+        ("$substring(depName,0,0)='local'", "default"),
+        ("$substring(depType,3)='Dependencies'", "selected"),
+        ("$substring(packageFile,2,7)='package'", "selected"),
+    ] {
+        assert_eq!(
+            run("例/package.json", body, &[clause])?[0].name,
+            label,
+            "{clause}"
+        );
+    }
+    for clause in [
+        "$substring(depName)='local'",
+        "$substring(depName,00)='local'",
+        "$substring(depName,-0)='local'",
+        "$substring(depName,- 1)='l'",
+        "$substring(depName,0,-1)='local'",
+        "$substring(depName,0,65536)='local'",
+        "$substring(depName,0,1,2)='l'",
+        "$substring(depName,depType)='local'",
+        "$substring($uppercase(depName),0,1)='L'",
+        "$substring(depName,0,2)='lo' and depName='local'",
+    ] {
+        assert!(run("package.json", body, &[clause]).is_err(), "{clause}");
+    }
+    Ok(())
+}
+
+#[test]
+fn category_membership_is_exact_and_pattern_negation_wraps_the_array() -> Result<(), String> {
+    let body = r#"{"dependencies":{"local":"1.0.0"}}"#;
+    for (clause, label) in [
+        ("'js' in categories and manager='npm'", "selected"),
+        ("'JS' in categories", "default"),
+        ("$not('js' in categories)", "default"),
+        ("$matchRegexOrGlob(categories,['JS','!rust'])", "selected"),
+        ("$not($matchRegexOrGlob(categories,'js'))", "default"),
+    ] {
+        assert_eq!(
+            run("package.json", body, &[clause])?[0].name,
+            label,
+            "{clause}"
+        );
+    }
+    for clause in [
+        "categories = 'js'",
+        "categories in ['js']",
+        "depName in categories",
+        "$contains(categories,'js')",
+        "$substring(categories,0)='js'",
+        "'js' in categories and $matchRegexOrGlob(categories,'js')",
+    ] {
+        assert!(run("package.json", body, &[clause]).is_err(), "{clause}");
+    }
+    Ok(())
+}

@@ -171,6 +171,47 @@ fn root_manifest_limit_includes_pin_growth() {
 }
 
 #[test]
+fn root_wildcard_peers_must_have_a_required_direct_binding() {
+    let with_peers = |source: &str, peers: &str| {
+        source.replace(
+            "\"private\": true",
+            &format!("\"private\": true, \"peerDependencies\": {peers}"),
+        )
+    };
+    let mut input = request();
+    for peers in [
+        r#"{"demo":"*"}"#,
+        r#"{"other":"*"}"#,
+        r#"{"demo":"*","other":"*"}"#,
+    ] {
+        input["files"]["package.json"] = with_peers(MANIFEST, peers).into();
+        let mut wanted = expected();
+        wanted["package.json"] = with_peers(wanted["package.json"].as_str().unwrap(), peers).into();
+        assert_eq!(proposal(&input).unwrap(), wanted);
+    }
+    for bad in [
+        "null",
+        "[]",
+        "{}",
+        r#"{"other":false}"#,
+        r#"{"missing":"*"}"#,
+        r#"{"demo":"^1.0.0"}"#,
+        r#"{"demo":"1.0.0"}"#,
+    ] {
+        input["files"]["package.json"] = with_peers(MANIFEST, bad).into();
+        assert!(proposal(&input).is_err());
+    }
+    input["files"]["package.json"] = with_peers(MANIFEST, r#"{"other":"*"}"#)
+        .replace("devDependencies", "optionalDependencies")
+        .into();
+    input["files"]["pnpm-lock.yaml"] = LOCK
+        .replace("devDependencies", "optionalDependencies")
+        .replace("other@1.0.0: {}", "other@1.0.0:\n    optional: true")
+        .into();
+    assert!(proposal(&input).is_err());
+}
+
+#[test]
 fn scoped_keys_bind_exact_owner_and_tarball_leaf() {
     const SCOPED_ARCHIVE: &str = "H4sIAAAAAAACA+3NsQrCMBCA4TxKyCxtIm0GJ18laJQqTUrSFkF8d1MdBGcRwf9b/uNuuMHtzu7o6+HZ6pRjEB+mC9s0jxbv1bptX/OyN8aurZBafMGUR5fKe/Gfriq43quNVNtDdxmn5Ou976NaSTX7lLsYlpupTKXVTQAAAAAAAAAAAAAAAAAAfsUdEHZMMgAoAAA=";
     const SCOPED_DIGEST: &str = "sha512-ZI8N1H/SWlAtcZuB+4eqztKlWGA5XQEPy2o56slwEQRjVAqMnCgfu65x8cQ/1KJnal/DvRmIqTSMn37DX/woZw==";

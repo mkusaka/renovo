@@ -77,7 +77,7 @@ slash. This change does not affect custom manager file discovery or path
 filters. Matching uses the package file supplied by the manager. It does
 not consult additional lock file paths or implement all minimatch syntax.
 Run `python3 -B scripts/matcher_oracle.py CHECKOUT --binary target/debug/renovo`
-to compare 116 selectors on 24 npm dependencies with the pinned reference.
+to compare 129 selectors on 24 npm dependencies with the pinned reference.
 The same command compares five rendered dependency labels and their four
 resulting branch partitions with Renovate's `applyUpdateConfig`.
 
@@ -303,6 +303,14 @@ excludes both a role and a registry name. Inequality requires the
 same field evidence as equality. It cannot turn missing role evidence
 into a match. It is unavailable on the platform function.
 
+Use `$substring(packageFile, -12) = 'package.json'` to test the last
+12 Unicode code points, or `$substring(depName, 0, 3) = 'lib'` to test a
+prefix. The signed start counts from zero or, for negative values, back
+from the end. A start before the beginning is clamped to zero. The optional
+length is nonnegative. Each numeric argument is limited to a magnitude of
+65535. A zero length or a start beyond the string cannot match a nonempty
+literal.
+
 Use `$substringBefore(packageFile, '/') = 'web'` to test a leading
 directory or `$substringAfter(packageName, '/') = 'core'` to test the
 remainder of a scoped name. Both functions split at the first literal
@@ -365,9 +373,16 @@ are alternatives and exclusions win. Glob matching ignores case. A single
 `*` matches all values, while a wildcard within a name stays inside a path
 segment. Patterns accept the literal alphabet plus `*`, `?` and an optional
 leading `!`. Delimited regular expressions can also include anchors, as in
-`$matchRegexOrGlob(depType, '/^dev/i')`. Escapes, dynamic patterns, array
-inputs and platform functions are unsupported. The planner compiles the
-patterns once per configuration.
+`$matchRegexOrGlob(depType, '/^dev/i')`. Escapes, dynamic patterns and
+platform functions are unsupported. The planner compiles the patterns
+once per configuration.
+
+The one supported array field is `categories`, derived from the pinned
+manager inventory. Use `'js' in categories` for exact membership or
+`$matchRegexOrGlob(categories, ['JS','rust'])` for patterns. At least one
+category must pass the whole pattern list. An outer `$not` reverses that
+result once for the entire array. As with string fields, only one test of
+`categories` is allowed per conjunction.
 
 To select a path component, use `$split(packageFile, '/')[0] = 'web'`.
 The delimiter and comparison value use the same nonempty literal syntax.
@@ -495,9 +510,10 @@ cannot split those occurrences. A rule without type selectors or type
 templates retains its previous behavior.
 
 See [Dockerfile external image options](providers.md#dockerfile-external-image-options)
-for supported copy and mount syntax. Continuation lines, unresolved
+for supported copy and mount syntax. A single continuation after `FROM`
+or its platform selector is supported. Other continuations, unresolved
 arguments and unrecognized `FROM` expressions fail the lookup. The
-Dockerfile oracle compares thirteen supported layouts with the pinned
+Dockerfile oracle compares nineteen supported layouts with the pinned
 extractor and rules and holds one duplicate identity.
 
 ## Go module dependency types

@@ -23,6 +23,7 @@ class Case(NamedTuple):
     references: int = 1
     newline: str = "\n"
     quote: str = ""
+    whole: bool = False
 
 
 VARIANT = Case("rust", "VARIANT", "1.60.0-bullseye", "1.61.0-bullseye",
@@ -30,9 +31,17 @@ VARIANT = Case("rust", "VARIANT", "1.60.0-bullseye", "1.61.0-bullseye",
 
 CASES = (
     VARIANT,
-    Case("node", "IMAGE", "20", "22", "FROM $IMAGE"),
+    Case("node", "IMAGE", "20", "22", "FROM $IMAGE", whole=True),
+    Case("nginx", "base", "1.19", "1.20", "FROM $base as stage1", whole=True),
+    Case("nginx", "BASE", "1.19", "1.20", "FROM ${BASE} AS stage1", whole=True),
+    Case("alpine", "IMAGE_VERSION", "3.15.4", "3.15.5", "FROM $IMAGE_VERSION AS stage1", whole=True),
+    Case("nginx", "nginx_version", "1.18.0-alpine", "1.18.1-alpine",
+         "FROM --platform=linux/amd64 ${nginx_version} as final", quote='"', whole=True),
+    Case("node", "image", "20", "22", "FROM ${image} AS runtime", whole=True),
+    Case("node", "base_image", "20", "22", "FROM ${base_image} AS runtime", whole=True),
+    Case("node", "node_version", "20", "22", "FROM node:${node_version} AS runtime"),
     Case("registry.example:5000/org/app", "BASE_IMAGE", "2.04", "2.05",
-         "FROM --platform=$BUILDPLATFORM ${BASE_IMAGE} AS tools", quote="'"),
+         "FROM --platform=$BUILDPLATFORM ${BASE_IMAGE} AS tools", quote="'", whole=True),
     Case("node", "TAG", "20", "22", "FROM node:$TAG", quote="'"),
     Case("node", "TAG", "20", "22", "FROM \\\n  node:$TAG", newline="\r\n"),
     Case("node", "TAG", "20", "22", "FROM --platform=$BUILDPLATFORM \\\n  node:${TAG} AS build", quote="'"),
@@ -101,7 +110,7 @@ import { readFileSync } from 'node:fs';
 import { extractPackageFile } from './lib/modules/manager/dockerfile/extract.ts';
 import { compile } from './lib/util/template/index.ts';
 import { applyPackageRules } from './lib/util/package-rules/index.ts';
-const {cases,stages,packageRules,fixture} = JSON.parse(readFileSync(0, 'utf8'));
+const {cases,stages,packageRules,fixture,extra} = JSON.parse(readFileSync(0, 'utf8'));
 const rows = cases.map(([content, newValue]) => {
   const file = extractPackageFile(content, 'Dockerfile', {});
   return file.deps.map(dep => ({
@@ -123,12 +132,14 @@ for (const body of stages) {
 const pinned = extractPackageFile(fixture, '1.Dockerfile', {}).deps
   .filter(dep => dep.datasource === 'docker')
   .map(d => [d.depName, d.currentValue, d.depType, d.currentDigest]);
-console.log(JSON.stringify({rows,roles,pinned}));
+const additional=extra.map((source,i)=>extractPackageFile(source,(i+2)+'.Dockerfile',{}).deps
+  .map(d=>[d.depName,d.currentValue,d.depType,Boolean(d.currentDigest)]));
+console.log(JSON.stringify({rows,roles,pinned,additional}));
 """
 
 
 def snapshot(case):
-    value = case.image + ":" + case.current if case.declaration.endswith("IMAGE") else case.current
+    value = case.image + ":" + case.current if case.whole else case.current
     if case.quote == "'":
         declaration = f"ARG {case.declaration}='{value}'{case.newline}"
     elif case.quote:
@@ -231,6 +242,59 @@ def check_fixture(binary, work, source, rows):
     require(again["dependencies"] == 1 and not again["warnings"] and not again["groups"])
 
 
+# The other pinned Dockerfiles mix unversioned references, digest pins
+# and multiline ARG declarations. Check every upstream observation and
+# require all unsupported references to stay byte-identical.
+EXTRA = (
+    "7f5559f890d389f141940825adb715341855660afea106f873dc903745216b3c",
+    "37b4ce57d9eada32ba7f9a985c66967ff73ed4984ce34042fb5093bffca8ff19",
+    "ec3d369ddfeb6deee69a626bf06f939b6f1a408a7f8ee623ab9bb05c64278990",
+)
+
+
+def additional_inputs(folder):
+    bodies = []
+    for index, digest in enumerate(EXTRA, 2):
+        data = (folder / "__fixtures__" / f"{index}.Dockerfile").read_bytes()
+        require(hashlib.sha256(data).hexdigest() == digest)
+        bodies.append(data.decode())
+    return bodies
+
+
+def check_additional(binary, work, bodies, rows):
+    require(rows == [
+        [[f"image{i}", "1.0.0" if i in (2, 7) else None, "final" if i == 13 else "stage",
+          i in (2, 7)] for i in (1, 2, 4, 5, 6, 7, 11, 12, 13)],
+        [["alpine", "3.15.4", "stage", False], ["nginx", "1.18.0-alpine", "final", True]],
+        [[FRONTEND, "1", "syntax", False], ["alpine", "3.15.4", "stage", False],
+         ["nginx", "18.04", "stage", True], ["image5", None, "stage", False],
+         ["image12", None, "final", False]],
+    ])
+    for index, (source, upstream) in enumerate(zip(bodies, rows, strict=True), 2):
+        path = f"{index}.Dockerfile"
+        files = {path: source}
+        releases = {"docker:" + name: ["2", "4.0.0", "1.19.0-alpine", "20.04"]
+                    for name, *_ in upstream}
+
+        def invoke(*args):
+            result = run(binary, work, files, releases, *args)
+            result.check_returncode()
+            return json.loads(result.stdout, object_pairs_hook=unique)
+
+        expected = [] if index != 4 else [dict(manager="dockerfile", name=FRONTEND,
+                                                datasource="docker", file=path, current="1")]
+        require(invoke("extract") == expected)
+        plan = invoke("plan")
+        require(plan["dependencies"] == len(expected) and not plan["warnings"])
+        if not expected:
+            require(not plan["groups"])
+            continue
+        group, = plan["groups"]
+        files = invoke("patch", group["name"])
+        require(files == {path: source.replace(FRONTEND + ":1", FRONTEND + ":2", 1)})
+        require(not invoke("plan")["groups"])
+
+
 def pinned_inputs(folder):
     # groups_oracle.verify covers production TypeScript. Bind its excluded
     # test sources too before treating an inline example as an upstream case.
@@ -249,13 +313,15 @@ def pinned_inputs(folder):
 
 def replay(root, binary):
     verify(root)
-    fixture = pinned_inputs(root / "lib/modules/manager/dockerfile")
+    folder = root / "lib/modules/manager/dockerfile"
+    fixture = pinned_inputs(folder)
+    extra = additional_inputs(folder)
     require(snapshot(VARIANT)[0] == STAGES[-1])
     inputs = [(snapshot(case)[0], case.target) for case in CASES]
     inputs.extend((source, "1.3") for source, _ in HELD)
     proc = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
-        cwd=root, input=json.dumps(dict(cases=inputs, stages=STAGES, packageRules=RULES, fixture=fixture)).encode(),
+        cwd=root, input=json.dumps(dict(cases=inputs, stages=STAGES, packageRules=RULES, fixture=fixture, extra=extra)).encode(),
         capture_output=True, check=True, timeout=300,
         env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
     )
@@ -266,6 +332,7 @@ def replay(root, binary):
     with tempfile.TemporaryDirectory() as work:
         check_roles(binary, work, report["roles"])
         check_fixture(binary, work, fixture, report["pinned"])
+        check_additional(binary, work, extra, report["additional"])
         for case, refs in zip(CASES, rows[:len(CASES)], strict=True):
             source, before = snapshot(case)
             after = before.replace(case.current, case.target)
@@ -299,7 +366,8 @@ def replay(root, binary):
             require(result.stderr == b"renovo: manifest parsing failed\n")
     return dict(revision=REVISION, matched_files=len(CASES), references=sum(c.references for c in CASES),
                 held_files=len(HELD), typed_cases=len(STAGES) - 1, typed_held=1,
-                fixture_edits=1, fixture_digest_holds=1, pinned_examples=len(STAGES[11:]))
+                fixture_edits=2, fixture_digest_holds=5, pinned_examples=len(STAGES[11:]),
+                fixture_files=1 + len(extra), fixture_multiline_arg_holds=2)
 
 
 def main():

@@ -375,6 +375,23 @@ fn optional_importer_and_descendants_keep_ranges_and_require_correct_flags()
 }
 
 #[test]
+fn dedupe_peer_setting_is_preserved_only_in_the_settings_block() -> Result<(), &'static str> {
+    let (manifest, original) = mixed();
+    let flag = "  dedupePeers: true\n";
+    let selected = original.replace("  excludeLinks", &format!("{flag}  excludeLinks"));
+    let expected = selected.replace("~0.1.0", "0.1.3");
+    assert_eq!(run(&manifest, &selected)?.lock, expected);
+    for bad in [
+        selected.replace(flag, &flag.repeat(2)),
+        selected.replace(flag, "  dedupePeers: false\n"),
+        original.replace("importers:\n", &format!("importers:\n{flag}")),
+    ] {
+        assert!(run(&manifest, &bad).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn stale_sibling_duplicate_identity_and_malformed_peer_context_block_all_edits() {
     let (manifest, lock) = mixed();
     for replacement in [

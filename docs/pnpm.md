@@ -47,8 +47,12 @@ or pushing a ref. Keep the JSON input outside the repository.
   empty snapshots. Optional leaves must have just the `optional: true`
   snapshot field and an exact resolved version. A skipped optional
   package with no resolution cannot authorize a change.
-  No ranges, aliases, scripts, workspace links, peers, transitive edges,
-  patches or extra YAML fields. Noncanonical ordering or formatting fails.
+  Root `peerDependencies` may repeat a production or development
+  dependency with the literal wildcard `*`. These peers reuse an existing
+  importer row and their manifest declarations stay unchanged. Unbound
+  peers, optional-only bindings and other peer constraints are held.
+  No ranges on direct pins, aliases, scripts, workspace links, transitive
+  edges, patches or extra YAML fields. Noncanonical ordering or formatting fails.
 - The manifest may also have string `name`, `version`, `license` and
   `description`, boolean `private` and an exact `pnpm@X.Y.Z` package manager
   version from majors 9 through 11. Input limits are 16 MiB per transaction,
@@ -144,6 +148,8 @@ snapshots and 65,536 edge and peer-list entries are accepted.
 Names in `transitivePeerDependencies` describe peer metadata and do not
 require installed records.
 
+Like the leaf transaction, the pin path accepts and preserves a single
+`dedupePeers: true` between the auto-install and exclude-links settings.
 Root optional dependency ranges are checked against the exact importer
 and left unchanged when pinning development dependencies. Dependency
 sections must have disjoint names. The walk follows required paths first,
@@ -161,6 +167,13 @@ duplicate ordinary and alias destinations, a disconnected self-cycle and
 peer identity controls.
 
 ### Root peer freshness
+
+For exact leaf transactions, six fresh pnpm 11.25.0 installations with
+synthetic metadata compared two releases, each with no peer, a production
+wildcard peer or a scoped development wildcard peer. The locks matched
+byte for byte within each release. The pinned replay checks both wildcard
+peers together using the original and proposed locks under frozen offline
+conditions and compares both resulting files with the reviewed request.
 
 The pinned replay uses the same warm metadata and a stopped loopback
 registry to compare six root-peer declarations. Each case exercises
@@ -227,7 +240,8 @@ packages:
 - The root and members must have unique package names, stable versions
   and `private: true`. Only the root may declare a package manager.
   Member packages cannot double as external dependencies. This profile
-  excludes links, catalogs, scripts, peer suffixes and transitive edges.
+  excludes links, catalogs, scripts, peer declarations, peer suffixes and
+  transitive edges.
   Each importer retains its declaration section. A shared snapshot must
   contain `optional: true` exactly when all its importers use
   `optionalDependencies`. Any production or development user requires an

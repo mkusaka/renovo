@@ -64,6 +64,7 @@ fn collect<'a>(docs: &'a Documents<'_>) -> Result<(Importers<'a>, Leaves<'a>), S
         let name = manifest["name"].as_str().ok_or(BAD)?;
         if !key(name)
             || !names.insert(name)
+            || manifest.get("peerDependencies").is_some()
             || manifest["private"] != true
             || (dir != "." && manifest.get("packageManager").is_some())
         {

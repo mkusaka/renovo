@@ -12,8 +12,8 @@ use std::{
 };
 
 const BAD: &str = "invalid or unsupported pnpm development pin preview";
-const HEADER: &str = "lockfileVersion: '9.0'\n\nsettings:\n  autoInstallPeers: true\n  excludeLinksFromLockfile: false\n\nimporters:\n\n  .:\n";
-const FORMATTED: &str = "lockfileVersion: \"9.0\"\n\nsettings:\n  autoInstallPeers: true\n  excludeLinksFromLockfile: false\n\nimporters:\n  .:\n";
+const FORMATTED: &str = "lockfileVersion: \"9.0\"\n\nsettings:\n  autoInstallPeers: true\n";
+const IMPORTERS: &str = "  excludeLinksFromLockfile: false\n\nimporters:";
 const TOOL: &str = "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    configDependencies: {}\n    packageManagerDependencies:\n      pnpm:\n        specifier: ";
 
 #[derive(Deserialize)]
@@ -328,11 +328,19 @@ fn walk<'a>(
         }
     }
     let raw = project_document(lock, || tool)?;
-    let (raw, sep) = if let Some(body) = raw.strip_prefix(HEADER) {
+    let (raw, sep) = if let Some(body) = raw.strip_prefix(super::PREFIX) {
         (body, "\n\n")
     } else {
         (raw.strip_prefix(FORMATTED)?, "\n")
     };
+    // The exact setting also occurs in native leaf transactions. Do not
+    // remove it elsewhere or normalize any original YAML bytes.
+    let raw = raw
+        .strip_prefix(super::DEDUPE)
+        .unwrap_or(raw)
+        .strip_prefix(IMPORTERS)?
+        .strip_prefix(sep)?
+        .strip_prefix("  .:\n")?;
     let (importer, graph) = raw.split_once("\n\npackages:")?;
     let (packages, snapshots) = graph.strip_prefix(sep)?.split_once("\n\nsnapshots:")?;
     let snapshots = snapshots.strip_prefix(sep)?;

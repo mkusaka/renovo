@@ -111,6 +111,39 @@ fn category_selector_matches_any_manager_category() -> Result<(), String> {
 }
 
 #[test]
+fn category_predicates_evaluate_each_category_before_negating() -> Result<(), String> {
+    let (mut deps, releases) = input(&["one", "two", "three"]);
+    deps[1].manager = "terraform".into();
+    deps[2].manager = "uncategorized".into();
+    for (expression, expected) in [
+        ("'iac' in categories", vec!["two"]),
+        (
+            "$matchRegexOrGlob(categories,['*','!iac'])",
+            vec!["one", "two"],
+        ),
+        (
+            "$not($matchRegexOrGlob(categories,['*','!iac']))",
+            vec!["three"],
+        ),
+        ("$not('terraform' in categories)", vec!["one", "three"]),
+    ] {
+        let cfg = serde_json::json!({"packageRules":[{"matchJsonata":[expression],"groupName":"selected"}]});
+        let groups = plan(&cfg.to_string(), &deps, &releases)?;
+        let selected = groups
+            .iter()
+            .find(|group| group.name == "selected")
+            .ok_or("missing selected group")?;
+        let actual = selected
+            .updates
+            .iter()
+            .map(|update| update.dep.name.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(actual, expected, "{expression}");
+    }
+    Ok(())
+}
+
+#[test]
 fn weekly_utc_preset_requires_trusted_clock() -> Result<(), String> {
     let (deps, releases) = input(&["vite"]);
     let config = "{extends:['schedule:weekly',':timezone(UTC)']}";

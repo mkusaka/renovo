@@ -84,7 +84,8 @@ def dense_patch(binary, count):
                       "sha256": hashlib.sha256(files["package.json"].encode()).hexdigest()}))
 
 
-def concurrent_plans(binary, cases, max_rss_kib, *, command="plan", max_total_kib=None):
+def concurrent_plans(binary, cases, max_rss_kib, *, command="plan", max_total_kib=None,
+                     output_limit=OUTPUT_LIMIT):
     """Measure two copies of each workload from a fresh Linux launcher."""
     if len(cases) != 2 or max_rss_kib <= 0:
         raise ValueError("invalid concurrent plan budget")
@@ -97,7 +98,7 @@ def concurrent_plans(binary, cases, max_rss_kib, *, command="plan", max_total_ki
             descriptors.append(source.fileno())
         child = subprocess.run(
             [sys.executable, "-I", "-S", "-B", str(Path(__file__).with_name("benchmark.py")),
-             "--four-usage", str(Path(binary).resolve(strict=True)), command, str(OUTPUT_LIMIT),
+             "--four-usage", str(Path(binary).resolve(strict=True)), command, str(output_limit),
              *map(str, descriptors)], pass_fds=descriptors, env={}, stdin=subprocess.DEVNULL,
             capture_output=True, check=True, timeout=90)
     if child.stderr:

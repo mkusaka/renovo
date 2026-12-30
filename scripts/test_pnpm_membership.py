@@ -52,6 +52,59 @@ class RegistryFixtures(unittest.TestCase):
         self.assertEqual(after["devDependencies"], {updated[0]: "1.1.0", extra: "1.0.0"})
 
 
+class OptionalReplay(unittest.TestCase):
+    def check_cases(self, fault=None):
+        pairs = {}
+        for version in (oracle.OLD, oracle.NEW):
+            package = json.loads(oracle.manifest(version))
+            package["optionalDependencies"] = package.pop("dependencies")
+            lock = (f"      {oracle.OTHER}:\n        specifier: {oracle.OLD}\n"
+                    f"      {oracle.PACKAGE}:\n        specifier: {version}\n")
+            pairs[version] = {"package.json": json.dumps(package), "pnpm-lock.yaml": lock}
+
+        def run(directory, *args):
+            self.assertEqual(args, ("install", "--registry=local", "--offline", "--frozen-lockfile",
+                                    "--ignore-scripts", "--ignore-pnpmfile"))
+            for package in (oracle.OTHER, oracle.PACKAGE, oracle.DEV):
+                file = directory / "node_modules" / package / "package.json"
+                file.parent.mkdir(parents=True)
+                version = oracle.OLD if package == oracle.OTHER else oracle.NEW
+                if fault == "stale" and package == oracle.PACKAGE:
+                    version = oracle.OLD
+                file.write_text(json.dumps(dict(name=package, version=version)))
+
+        def cli(args, **options):
+            self.assertEqual(options["env"], {})
+            request = json.loads(options["input"])
+            if args[1] == "verify-pnpm":
+                self.assertEqual(request["files"], pairs[oracle.OLD])
+                result = pairs[oracle.NEW]
+            else:
+                self.assertEqual(args[1], "preview-pnpm-dev-pins")
+                package = json.loads(request["manifest"])
+                self.assertEqual(package["optionalDependencies"][oracle.PACKAGE], "^" + oracle.NEW)
+                self.assertEqual(package["devDependencies"][oracle.OTHER], "~" + oracle.OLD)
+                package["devDependencies"][oracle.OTHER] = oracle.OLD
+                if fault == "pin_optional":
+                    package["optionalDependencies"][oracle.PACKAGE] = oracle.NEW
+                lock = request["lock"].replace("specifier: ~", "specifier: ")
+                if fault == "edit_lock":
+                    lock = lock.replace("specifier: ^", "specifier: ")
+                result = dict(schema=1, manifest=json.dumps(package), lock=lock, pins=1)
+            return subprocess.CompletedProcess(args, 0, json.dumps(result).encode(), b"")
+
+        blobs = {name: {oracle.NEW: b"fixture"} for name in (oracle.PACKAGE, oracle.DEV)}
+        with tempfile.TemporaryDirectory() as scratch, patch.object(oracle.subprocess, "run", side_effect=cli):
+            result = oracle.optional_leaves(run, "cli", Path(scratch), "local", blobs, pairs)
+        self.assertEqual(result, dict(updated=2, optional=1, frozen_offline=1, development_pins=1))
+
+    def test_optional_install_and_development_projection(self):
+        self.check_cases()
+        for fault in ("stale", "pin_optional", "edit_lock"):
+            with self.subTest(fault=fault), self.assertRaises(ValueError):
+                self.check_cases(fault)
+
+
 class Membership(unittest.TestCase):
     def check_cases(self, omit_catalog):
         catalogs = []

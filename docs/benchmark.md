@@ -1159,3 +1159,21 @@ the historical ARM64 sample of 128,464 KiB and catches uniform growth
 below the per-child ceiling. Both bounds are inclusive and independent.
 Shared mappings can be counted more than once and peak times may differ.
 Use overlapping PSS samples and cgroup observations to size a deployment.
+
+### Read-only contention rehearsal
+
+To replay a reviewed snapshot with four copies of the same input,
+run the standalone shadow driver from the repository root on Linux.
+
+```sh
+python3 -B scripts/shadow.py fixtures/oracle --binary target/release/renovo \
+  --max-rss-kib 65536 --max-median-ms 2000 --max-total-kib 196608
+```
+
+Each serial audit verifies the pinned revision, reference decisions,
+diagnostics, repeatability and budgets before running the four planners.
+Each concurrent report must reproduce the audited bytes within 16 MiB.
+The output contains case numbers and measurements only. The combined
+limit checks summed process peaks. Choose actual budgets from operator
+measurements. This optional rehearsal does not change the approval
+fingerprint or the activation path.

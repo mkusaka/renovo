@@ -22,7 +22,7 @@ pub(in crate::providers) fn scan(content: &str) -> Result<Vec<Occurrence<'_>>, S
         let declaration = content[line..].split('\n').next().ok_or(INVALID)?;
         if let Some(caps) = ARG.captures(declaration.trim_start_matches('\u{feff}')) {
             let key = caps.get(1).ok_or(INVALID)?.as_str();
-            arguments.insert(key, (name, tag, key == "IMAGE" || key.ends_with("_IMAGE")));
+            arguments.insert(key, (name, tag, declaration.contains(':')));
         }
         Ok(())
     })?;

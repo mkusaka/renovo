@@ -152,6 +152,19 @@ SELECTORS = [
 
 
 SELECTORS.extend({"matchJsonata": [expr]} for expr in (
+    "'js' in categories and manager = 'npm'",
+    "'JS' in categories",
+    "$not('js' in categories)",
+    "$matchRegexOrGlob(categories,['JS','!rust'])",
+    "$matchRegexOrGlob(categories,['*','!js'])",
+    "$not($matchRegexOrGlob(categories,'js'))",
+    "$substring(packageFile, 0, 4) = 'web/'",
+    "$substring(packageFile, -12) = 'package.json'",
+    "$substring(packageFile, -12, 7) = 'package'",
+    "$substring(depName, -99, 2) = 'ba'",
+    "$substring(depName, 0, 0) = 'bar'",
+    "$substring(packageName, 7) = 'core'",
+    "$substring(depType, 0, 3) = 'dep' and $substring(currentValue, -1) = '0'",
     "$substringBefore(packageFile, '/') = 'web'",
     "$substringAfter(packageFile, '/') = 'package.json'",
     "$substringBefore(depName, '/') = '@scope'",

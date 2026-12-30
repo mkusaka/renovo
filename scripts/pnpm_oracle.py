@@ -259,6 +259,30 @@ def peer_importers(run, binary, root, registry, original):
     return count
 
 
+def wildcard_peers(run, binary, root, registry, blobs, locks):
+    """A common wildcard peer shares the selected direct pin's lock entry."""
+    pairs = {}
+    for version in (OLD, NEW):
+        directory = root / ("bound-" + version)
+        directory.mkdir()
+        package = json.loads(manifest(version))
+        package["peerDependencies"] = {PACKAGE: "*", DEV: "*"}
+        source = json.dumps(package, indent=2) + "\n"
+        pairs[version] = {"package.json": source, "pnpm-lock.yaml": locks[version]}
+        for name, text in pairs[version].items():
+            (directory / name).write_bytes(text.encode())
+        run(directory, "install", "--registry=" + registry, "--offline", "--lockfile-only",
+            "--frozen-lockfile", "--ignore-scripts", "--ignore-pnpmfile")
+        require(not (directory / "node_modules").exists())
+        for name, text in pairs[version].items():
+            require((directory / name).read_bytes() == text.encode())
+    request = transaction(pairs[OLD], blobs)
+    result = subprocess.run([binary, "verify-pnpm", "trial", request["revision"]], cwd=root, env={},
+                            input=json.dumps(request).encode(), capture_output=True, timeout=20, check=True)
+    require(not result.stderr and json.loads(result.stdout) == pairs[NEW])
+    return dict(peers=2, frozen=2, updates=2)
+
+
 def optional_leaves(run, binary, root, registry, blobs, pairs):
     """Compare fresh optional resolutions, then verify installation after shutdown."""
     data = transaction(pairs[OLD], blobs)
@@ -465,6 +489,7 @@ def replay(binary, pnpm, root):
                 membership_cases=workspace_members(run, binary, root),
                 importer_cases=workspace_importers(run, binary, root),
                 peer_cases=peer_importers(run, binary, root, registry, locks[OLD]),
+                bound=wildcard_peers(run, binary, root, registry, blobs, locks),
                 optional=optional_leaves(run, binary, root, registry, blobs, optional),
                 shared=shared_update(run, binary, root, registry, blobs),
                 mixed=shared_update(run, binary, root, registry, blobs, mixed=True))

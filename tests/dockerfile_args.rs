@@ -315,3 +315,47 @@ fn whole_image_arguments_keep_the_repository_and_role() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[test]
+fn image_and_version_aliases_require_exact_variable_spelling() -> Result<(), String> {
+    let releases = BTreeMap::from([("docker:nginx".into(), vec!["1.20".into()])]);
+    for (key, value, prefix) in [
+        ("base", "nginx:1.19", ""),
+        ("BASE", "nginx:1.19", ""),
+        ("base_image", "nginx:1.19", ""),
+        ("IMAGE_VERSION", "nginx:1.19", ""),
+        ("nginx_version", "nginx:1.19", ""),
+        ("nginx_version", "1.19", "nginx:"),
+    ] {
+        let body = format!("ARG {key}=\"{value}\"\nFROM {prefix}${{{key}}} AS stage1\n");
+        let deps = providers::extract(FILE, &body)?;
+        assert_eq!(deps.len(), 1, "{body}");
+        let files = BTreeMap::from([(FILE.into(), body.clone())]);
+        let config = "{versioning:'docker',groupName:'docker {{depType}}'}";
+        let (groups, warnings) = planner::plan_with_files(
+            &[config],
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            None,
+            None,
+            Some(&files),
+        )?;
+        assert!(warnings.is_empty());
+        assert_eq!(groups[0].name, "docker final");
+        let update = &groups[0].updates[0];
+        let edited = providers::edit(&body, update)?;
+        assert_eq!(edited, body.replace("1.19", "1.20"));
+        let alternate = if key.starts_with(|c: char| c.is_ascii_uppercase()) {
+            key.to_lowercase()
+        } else {
+            key.to_uppercase()
+        };
+        let wrong = body.replace(&format!("${{{key}}}"), &format!("${{{alternate}}}"));
+        assert!(providers::extract(FILE, &wrong)?.is_empty());
+        assert!(providers::edit(&wrong, update).is_err());
+        let stale = body.replace("1.19", "1.18");
+        assert!(providers::edit(&stale, update).is_err());
+    }
+    Ok(())
+}

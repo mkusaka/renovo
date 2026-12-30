@@ -81,6 +81,7 @@ impl<'a> Graph<'a> {
                     | "dependencies"
                     | "devDependencies"
                     | OPTIONAL
+                    | "peerDependencies"
             )
         }) || ["name", "version", "license", "description"]
             .iter()
@@ -116,6 +117,21 @@ impl<'a> Graph<'a> {
                 {
                     return Err(BAD.into());
                 }
+            }
+        }
+        // A peer backed by a required direct pin has no separate importer
+        // row. The wildcard remains valid across every admitted upgrade.
+        if let Some(peers) = fields.get("peerDependencies") {
+            let peers = peers.as_object().filter(|m| !m.is_empty()).ok_or(BAD)?;
+            if peers.len() > leaves.len()
+                || peers.iter().any(|(name, range)| {
+                    range != "*"
+                        || leaves
+                            .get(name.as_str())
+                            .is_none_or(|leaf| leaf.section == OPTIONAL)
+                })
+            {
+                return Err(BAD.into());
             }
         }
         Ok(leaves)

@@ -68,3 +68,24 @@ class Shadow(unittest.TestCase):
         bench.return_value["report_sha256"] = "wrong"
         with self.assertRaises(ValueError):
             audit(data, ref, "renovo", 3, 200, 1)
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux child accounting")
+    def test_four_replicas_match_the_reviewed_report_without_exposing_private_bytes(self):
+        data = b"private fixture"
+        report = dict(schema=1, groups=[], warnings=[])
+        ref = dict(report, revision=REVISION, snapshot_sha256=hashlib.sha256(data).hexdigest())
+        with TemporaryDirectory() as work:
+            binary = Path(work) / "planner"
+            binary.write_text("#!/bin/sh\ncat >/dev/null\nprintf '%s' '" + json.dumps(report) + "'\n")
+            binary.chmod(0o700)
+            result = audit(data, ref, str(binary), 1, 999999, 999999, max_total_kib=3999996)
+            self.assertEqual(result["concurrent"]["concurrent_plans"], 4)
+            self.assertNotIn("private", str(result))
+            self.assertNotIn("sha256", str(result))
+            self.assertNotIn(work, str(result))
+            with self.assertRaisesRegex(ValueError, "combined peak"):
+                audit(data, ref, str(binary), 1, 999999, 999999, max_total_kib=1)
+            with patch("scale_gate.concurrent_plans") as launch, self.assertRaises(ValueError):
+                audit(data, {**ref, "warnings": ["different"]}, str(binary), 1,
+                      999999, 999999, max_total_kib=3999996)
+            launch.assert_not_called()

@@ -4,6 +4,7 @@ use serde::{Deserialize, Deserializer, de::Error};
 
 #[derive(PartialEq, Eq)]
 enum Field {
+    Categories,
     Manager,
     Datasource,
     PackageName,
@@ -26,6 +27,11 @@ enum Expected {
     Lower(Box<str>),
     Upper(Box<str>),
     Length(u16),
+    Substring {
+        start: i32,
+        length: Option<u16>,
+        expected: Box<str>,
+    },
     Count(Box<str>, u16),
     Contains(Box<str>),
     Any(Box<[Box<str>]>),
@@ -86,6 +92,27 @@ impl Expected {
                 .flat_map(char::to_uppercase)
                 .eq(value.chars()),
             Self::Length(size) => actual.chars().count() == usize::from(*size),
+            Self::Substring {
+                start,
+                length,
+                expected,
+            } => {
+                // Count Unicode code points. A start before the beginning
+                // is clamped to zero, as in the pinned JSONata runtime.
+                let offset = if *start < 0 {
+                    actual
+                        .chars()
+                        .count()
+                        .saturating_sub(start.unsigned_abs() as usize)
+                } else {
+                    *start as usize
+                };
+                actual
+                    .chars()
+                    .skip(offset)
+                    .take(length.map_or(usize::MAX, usize::from))
+                    .eq(expected.chars())
+            }
             Self::Count(delimiter, size) => {
                 actual.split(delimiter.as_ref()).count() == usize::from(*size)
             }
@@ -156,6 +183,17 @@ impl Expressions {
             let mut pending = false;
             for term in terms {
                 let actual: &str = match term.field {
+                    Field::Categories => {
+                        // The helper matches any one category against the
+                        // entire list before applying an outer negation.
+                        let found = super::categories::categories(&dep.manager)
+                            .iter()
+                            .any(|category| term.expected.accepts(category));
+                        if found == term.negated {
+                            continue 'alternatives;
+                        }
+                        continue;
+                    }
                     Field::Manager => &dep.manager,
                     Field::Datasource => &dep.datasource,
                     Field::PackageName => &dep.name,
@@ -237,6 +275,38 @@ fn string_test<'a>(key: &'a str, raw: &str) -> Option<(&'a str, Expected)> {
     if let Some(field) = call.strip_prefix("$length(") {
         return Some((field.trim(), Expected::Length(size_literal(raw)?)));
     }
+    if let Some(args) = call.strip_prefix("$substring(") {
+        let mut parts = args.split(',').map(str::trim);
+        let field = parts.next()?;
+        let index = parts.next()?;
+        let start = if let Some(distance) = index.strip_prefix('-') {
+            if distance.starts_with(char::is_whitespace) {
+                return None;
+            }
+            let offset = size_literal(distance)?;
+            if offset == 0 {
+                return None;
+            }
+            -i32::from(offset)
+        } else {
+            i32::from(size_literal(index)?)
+        };
+        let length = match parts.next() {
+            Some(requested) => Some(size_literal(requested)?),
+            None => None,
+        };
+        if parts.next().is_some() {
+            return None;
+        }
+        return Some((
+            field,
+            Expected::Substring {
+                start,
+                length,
+                expected: string_literal(raw)?.into(),
+            },
+        ));
+    }
     let (field, delimiter) = call
         .strip_prefix("$count($split(")?
         .strip_suffix(')')?
@@ -293,6 +363,17 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
             Some(inner) => inner.strip_suffix(')')?.trim(),
             None => token,
         };
+        if let Some(raw) = token.strip_suffix(" in categories") {
+            if terms.iter().any(|term| term.field == Field::Categories) {
+                return None;
+            }
+            terms.push(Term {
+                field: Field::Categories,
+                expected: Expected::Exact(string_literal(raw)?.into()),
+                negated: not.is_some(),
+            });
+            continue;
+        }
         let patterns = token.strip_prefix("$matchRegexOrGlob(");
         let contains = token.strip_prefix("$contains(");
         let predicate = contains.or(patterns);
@@ -363,6 +444,7 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
             (key, None)
         };
         let field = match key {
+            "categories" if patterns.is_some() => Field::Categories,
             "manager" => Field::Manager,
             "datasource" => Field::Datasource,
             "packageName" => Field::PackageName,

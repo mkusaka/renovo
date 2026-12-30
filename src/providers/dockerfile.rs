@@ -40,7 +40,7 @@ static WHOLE: LazyLock<Regex> =
     LazyLock::new(|| from_pattern(r"\$([a-z_][a-z0-9_]*|\{[a-z_][a-z0-9_]*\})"));
 
 static ARG: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"^[ \t]*(?i:ARG)[ \t]+([A-Z_][A-Z0-9_]{0,127})=(?:([A-Za-z0-9._:/-]+)|"([A-Za-z0-9._:/-]+)"|'([A-Za-z0-9._:/-]+)')[ \t]*\r?$"#)
+    Regex::new(r#"^[ \t]*(?i:ARG)[ \t]+([A-Za-z_][A-Za-z0-9_]{0,127})=(?:([A-Za-z0-9._:/-]+)|"([A-Za-z0-9._:/-]+)"|'([A-Za-z0-9._:/-]+)')[ \t]*\r?$"#)
         .expect("Dockerfile ARG pattern")
 });
 
@@ -97,7 +97,13 @@ fn arguments<'a>(
                 .or_else(|| captures.get(4))
                 .ok_or("missing argument value")?;
             // Never infer an image version from proxy or platform build args.
-            let (image, start) = if key == "IMAGE" || key.ends_with("_IMAGE") {
+            // Classify the declaration without changing its identity.
+            // Docker substitutes argument references case-sensitively.
+            let suffix = key.rsplit('_').next().unwrap_or(key);
+            let version = suffix.eq_ignore_ascii_case("version");
+            let whole =
+                key.eq_ignore_ascii_case("base") || suffix.eq_ignore_ascii_case("image") || version;
+            let (image, start) = if whole && tag.as_str().contains(':') {
                 let Some((name, version)) = external::pin(tag.as_str()) else {
                     continue;
                 };
@@ -105,9 +111,9 @@ fn arguments<'a>(
                     continue;
                 }
                 (Some(name), tag.end() - version.len())
-            } else if (matches!(key, "VERSION" | "TAG" | "VARIANT")
-                || key.ends_with("_VERSION")
-                || key.ends_with("_TAG"))
+            } else if (version
+                || suffix.eq_ignore_ascii_case("tag")
+                || key.eq_ignore_ascii_case("variant"))
                 && image_pin(tag.as_str())
             {
                 (None, tag.start())
