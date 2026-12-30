@@ -1,6 +1,7 @@
 """Test the local worker rehearsal without invoking a container runtime."""
 import contextlib
 from hashlib import sha256
+import io
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import rehearse_private as driver
 import rehearse_worker_switch as rehearsal
 from package import assemble
 from verify_preview import MACHINES
@@ -100,6 +102,68 @@ class WorkerSwitch(unittest.TestCase):
             with self.assertRaises(ValueError):
                 rehearsal.private_switch(self.root, previous)
             child.assert_not_called()
+
+    def test_candidate_and_rollback_driver_agree_on_the_hosted_report(self):
+        previous, candidate = b"previous", b"candidate"
+        for data in (previous, candidate):
+            path = self.root / sha256(data).hexdigest()
+            path.write_bytes(data)
+            path.chmod(0o500)
+        (self.root / "current").symlink_to(sha256(previous).hexdigest())
+        workspace = self.root / "scratch"
+        workspace.mkdir()
+
+        def run(args, **options):
+            if args[0] == rehearsal.sys.executable:
+                stream = io.StringIO()
+                with contextlib.redirect_stdout(stream):
+                    driver.exercise(switch="--previous" in args)
+                return subprocess.CompletedProcess(args, 0, stream.getvalue().encode(), b"")
+            header, raw = options["input"].split(b"\n", 1)
+            control = json.loads(header)
+            old = args[0] != "/renovo" and os.readlink(args[0]) == "/previous"
+            self.assertEqual(control["schema"], 1 if old else 2)
+            self.assertIs(control.get("scoped_credentials"), True if old else None)
+            grant = Path(control["policy"]).read_bytes()
+            pin = sha256(grant).hexdigest()
+            self.assertEqual(pin, control["policy_sha256"])
+            policy = json.loads(grant)
+            used = workspace / "state" / ("used-" + pin)
+            ok = not used.exists() and policy["batch_sha256"] == sha256(raw).hexdigest()
+            used.touch()
+            inspection = args[-1] == "--check-scopes"
+            ok &= policy["schema"] == (3 if inspection else 2)
+            files = json.loads(raw)["files"]
+            ok &= files == {"package.json": driver.MANIFEST, "Gemfile": driver.GEMFILE}
+            for route in policy["routes"]:
+                binding = (Path(control["secrets"]) / route["handle"]).read_bytes()
+                expected = dict(route, schema=1, repository=control["repository"])
+                ok &= binding.startswith(driver.encode(expected) + b"\n")
+            out = b""
+            if inspection and ok:
+                out = driver.encode(dict(schema=1, offline=True, scopes_checked=2))
+            elif args[-1] == "--stats":
+                count = 2 if ok else 0
+                stats = dict(queued_jobs=count, queued_mib=count*128, pending_jobs=0, pending_mib=0,
+                             peak_reserved_mib=count*128, peak_outstanding_jobs=count, budget_stalls=0,
+                             accepted_jobs=count, reserved_at_exit_mib=0)
+                summary = None
+                if ok:
+                    self.assertFalse((workspace / "inspecting").exists())
+                    saved = Path(control["output"]) / "artifacts.json"
+                    saved.write_bytes(driver.encode(driver.LOCKS))
+                    saved.chmod(0o600)
+                    summary = dict(schema=1, files=2, bytes=sum(map(len, driver.LOCKS.values())))
+                    for index, key in enumerate(driver.IMAGES):
+                        (workspace / ("run-" + key)).write_text(str(index))
+                out = driver.encode(dict(schema=1, success=ok, stats=stats, artifacts=summary))
+            error = b"" if ok else b"renovo: private artifact batch failed\n"
+            return subprocess.CompletedProcess(args, int(not ok), out, error)
+
+        with patch.object(driver, "ROOT", workspace), patch.object(driver.os, "umask"), \
+                patch.object(rehearsal.subprocess, "run", side_effect=run):
+            self.assertEqual(rehearsal.private_switch(self.root, candidate), dict(selections=3, replay_denials=3))
+        self.assertEqual(len(list((workspace / "state").iterdir())), 14)
 
     def test_distinct_images_and_switch_order(self):
         before, after = b"previous", b"candidate"
