@@ -224,6 +224,17 @@ A root `npm-shrinkwrap.json` is the diagnostic npm lock even alongside
 reviewed package-lock inputs. A shrinkwrap cannot authorize a new resolver
 job or a shared commit.
 
+An independent package can also have a shrinkwrap. Manifest approval,
+native package-lock generation, worker admission and verified lock batches
+hold changes to a package.json or package-lock.json beside a supplied
+shrinkwrap. The Git resolver preflight, local publisher and staged diff
+reader also inspect the tracked base even if the request omitted that
+file. Restoration repeats the check. An old conflicting branch can still
+be withdrawn, leaving its recovery ref intact. The comparison folds ASCII
+case on the companion filename only. A sibling directory or an unrelated
+ancestor package remains independent. The Git inventory uses the existing
+8 MiB path budget and 4,096-byte per-path limit.
+
 The npm replay checks the chosen filename and virtual membership with
 npm's bundled Arborist. In separate npm 11.21.3 offline probes,
 `npm install --package-lock-only --ignore-scripts` wrote workspace records

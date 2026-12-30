@@ -228,6 +228,10 @@ fn checked_manifest_and_lock_are_one_transaction() -> Result<()> {
     assert!(!run(&request)?.status.success());
     assert!(git(dir, &["branch", "--list", "renovo/*"])?.is_empty());
     request["payloads"][0]["data_base64"] = STANDARD.encode(opaque).into();
+    let mut conflict = request.clone();
+    conflict["snapshot"]["files"]["npm-shrinkwrap.json"] = "{}".into();
+    assert!(!run(&conflict)?.status.success());
+    assert!(git(dir, &["branch", "--list", "renovo/*"])?.is_empty());
     let output = run(&request)?;
     request.as_object_mut().unwrap().remove("payloads");
     assert!(
@@ -258,6 +262,20 @@ fn checked_manifest_and_lock_are_one_transaction() -> Result<()> {
     assert_eq!(replay["created"], false);
     request["trusted"][0]["version"] = "1.0.2".into();
     assert!(!run(&request)?.status.success());
+
+    fs::write(dir.join("npm-shrinkwrap.json"), "{}")?;
+    git(dir, &["add", "npm-shrinkwrap.json"])?;
+    git(dir, &["commit", "-qm", "competing lock"])?;
+    let now = git(dir, &["rev-parse", "HEAD"])?;
+    request["snapshot"]["revision"] = now.clone().into();
+    request["trusted"][0]["version"] = "1.0.1".into();
+    assert!(!locked(dir, "branch-npm", &request)?.status.success());
+    request["candidates"]["package-lock.json"] = lock("1.0.1").into();
+    assert!(!locked(dir, "branch-locked", &request)?.status.success());
+    request["payloads"] = conflict["payloads"].clone();
+    assert!(!locked(dir, "branch-verified", &request)?.status.success());
+    let refs = format!("renovo/{now}/*");
+    assert!(git(dir, &["branch", "--list", &refs])?.is_empty());
     Ok(())
 }
 
@@ -1031,5 +1049,55 @@ fn staged_batch_enforces_file_count_modes_and_text() -> Result<()> {
         git(path, &["add", "."])?;
         check(false)?;
     }
+    Ok(())
+}
+
+#[test]
+fn a_hidden_shrinkwrap_prevents_staging_and_restoration_but_allows_withdrawal() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    git(dir, &["init", "-q", "-b", "main"])?;
+    let mut snapshot: Value = serde_json::from_str(include_str!("../fixtures/mixed.json"))?;
+    for (path, data) in snapshot["files"].as_object().ok_or("files")? {
+        let target = dir.join(path);
+        fs::create_dir_all(target.parent().ok_or("directory")?)?;
+        fs::write(target, data.as_str().ok_or("text")?)?;
+    }
+    fs::write(dir.join("npm-shrinkwrap.json"), "{}")?;
+    fs::create_dir_all(dir.join("web-tools"))?;
+    fs::write(dir.join("web-tools/npm-shrinkwrap.json"), "{}")?;
+    git(dir, &["add", "."])?;
+    git(dir, &["commit", "-qm", "independent"])?;
+    let original = git(dir, &["rev-parse", "HEAD"])?;
+    assert!(branch(dir, &original, &snapshot)?.status.success());
+
+    fs::write(dir.join("web/NPM-SHRINKWRAP.JSON"), "{}")?;
+    git(dir, &["add", "."])?;
+    git(dir, &["commit", "-qm", "overlapping"])?;
+    let base = git(dir, &["rev-parse", "HEAD"])?;
+    let denied = branch(dir, &base, &snapshot)?;
+    assert!(!denied.status.success() && denied.stdout.is_empty());
+    snapshot["files"]["web/NPM-SHRINKWRAP.JSON"] = "{}".into();
+    assert!(!branch(dir, &base, &snapshot)?.status.success());
+
+    // Model a proposal created before companion checks were enabled.
+    fs::write(dir.join("web/package.json"), "{}")?;
+    git(dir, &["add", "web/package.json"])?;
+    let tree = git(dir, &["write-tree"])?;
+    let commit = git(dir, &["commit-tree", &tree, "-p", &base, "-m", "old"])?;
+    let proposal = format!("refs/heads/renovo/{base}/{tree}");
+    let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+    git(dir, &["update-ref", &proposal, &commit])?;
+    let run = |action: &str| {
+        Command::new(env!("CARGO_BIN_EXE_renovo"))
+            .current_dir(dir)
+            .args([action, &base, &tree, &commit])
+            .output()
+    };
+    assert!(!run("stage-check")?.status.success());
+    assert!(run("withdraw-local")?.status.success());
+    assert!(!run("restore-local")?.status.success());
+    assert_eq!(git(dir, &["rev-parse", &recovery])?, commit);
+    assert_eq!(git(dir, &["rev-parse", "HEAD"])?, base);
     Ok(())
 }

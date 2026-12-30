@@ -79,6 +79,7 @@ pub fn create_branch(
     files: &BTreeMap<String, String>,
 ) -> Result<Published, String> {
     use crate::lockfile::gradle::{CATALOG, XML};
+    check_npm_companions(patch)?;
     let changes = patch.files();
     if changes.contains_key(XML) || changes.contains_key(CATALOG) {
         check_tree(patch.revision(), |path, name, _| {
@@ -335,32 +336,29 @@ pub fn valid_path(path: &str) -> bool {
         })
 }
 
-/// Collect only a locally staged, approved single-parent commit. No checkout
-/// or index reads, mode changes, symlinks, additions or deletions.
-pub(crate) fn approved_entries(
-    base: &str,
-    tree: &str,
-    commit: &str,
-) -> Result<Vec<serde_json::Value>, String> {
-    let dir = tempfile::tempdir().map_err(|_| "private index unavailable")?;
-    let index = dir.path().join("index");
-    let reference = format!("refs/heads/renovo/{base}/{tree}");
-    if oid(&index, &["rev-parse", "--verify", &reference], b"")? != commit
-        || git(
-            &index,
-            &["show", "--no-patch", "--format=%T %P", commit],
-            b"",
-        )?
-        .trim_ascii()
-            != format!("{tree} {base}").as_bytes()
-    {
-        return Err("local approval mismatch".into());
+/// Check the tracked base even when a submitted snapshot omits companion
+/// locks. The locked resolver also calls this before it starts a worker.
+pub fn check_npm_companions(patch: &VerifiedPatch) -> Result<(), String> {
+    check_shrinkwrap(patch.revision(), patch.files().keys().map(String::as_str))
+}
+
+fn check_shrinkwrap<'a>(base: &str, paths: impl Iterator<Item = &'a str>) -> Result<(), String> {
+    let targets = crate::workspace::NpmTargets::new(paths);
+    if targets.is_empty() {
+        return Ok(());
     }
+    visit_tree(
+        &["ls-tree", "-r", "-z", "--full-tree", base],
+        |path, _| !std::str::from_utf8(path).is_ok_and(|name| targets.conflicts(name)),
+    )
+}
+
+fn staged_diff(index: &Path, base: &str, commit: &str) -> Result<Vec<u8>, String> {
     // Bound raw diff metadata before reading any content.
     use std::io::Read;
     const MAX_DIFF: u64 = 256 * (4096 + 192);
     let mut process = command(
-        &index,
+        index,
         &[
             "diff-tree",
             "--no-commit-id",
@@ -389,6 +387,31 @@ pub(crate) fn approved_entries(
     if !process.wait().map_err(|_| "git interrupted")?.success() {
         return Err("git operation rejected".into());
     }
+    Ok(diff)
+}
+
+/// Collect only a locally staged, approved single-parent commit. No checkout
+/// or index reads, mode changes, symlinks, additions or deletions.
+pub(crate) fn approved_entries(
+    base: &str,
+    tree: &str,
+    commit: &str,
+) -> Result<Vec<serde_json::Value>, String> {
+    let dir = tempfile::tempdir().map_err(|_| "private index unavailable")?;
+    let index = dir.path().join("index");
+    let reference = format!("refs/heads/renovo/{base}/{tree}");
+    if oid(&index, &["rev-parse", "--verify", &reference], b"")? != commit
+        || git(
+            &index,
+            &["show", "--no-patch", "--format=%T %P", commit],
+            b"",
+        )?
+        .trim_ascii()
+            != format!("{tree} {base}").as_bytes()
+    {
+        return Err("local approval mismatch".into());
+    }
+    let diff = staged_diff(&index, base, commit)?;
     let text = std::str::from_utf8(&diff).map_err(|_| "unsupported path")?;
     let mut fields = text
         .strip_suffix('\0')
@@ -415,6 +438,7 @@ pub(crate) fn approved_entries(
         paths.push(path.to_owned());
         modes.push(mode);
     }
+    check_shrinkwrap(base, paths.iter().map(String::as_str))?;
     let mut files = read_blobs(&index, commit, &paths, 8 * 1024 * 1024)?;
     let mut entries = Vec::with_capacity(paths.len());
     for (path, mode) in paths.into_iter().zip(modes) {
@@ -560,6 +584,9 @@ pub(crate) fn check_workspace(
         return Err("workspace snapshot mismatch".into());
     }
     let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
+    if !members.is_empty() {
+        check_shrinkwrap(base, members.iter().map(String::as_str))?;
+    }
     let mut forbidden = Vec::new();
     for manifest in std::iter::once("package.json").chain(members.iter().map(String::as_str)) {
         let dir = manifest
@@ -755,6 +782,13 @@ pub fn move_candidate(base: &str, tree: &str, commit: &str, restore: bool) -> Re
             != format!("{tree} {base}").as_bytes()
     {
         return Err("candidate unavailable or changed".into());
+    }
+    if restore {
+        // --no-renames emits one header and one pathname per raw record.
+        // Withdrawal remains available for previously staged stale pairs.
+        let diff = staged_diff(&index, base, commit)?;
+        let text = std::str::from_utf8(&diff).map_err(|_| "unsupported path")?;
+        check_shrinkwrap(base, text.split('\0').skip(1).step_by(2))?;
     }
     let transaction = format!(
         "start\nverify HEAD {base}\ncreate {to} {commit}\ndelete {from} {commit}\nprepare\ncommit\n"

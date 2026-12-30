@@ -251,7 +251,7 @@ pub fn discover_for_plan(files: &Files, groups: &[Group]) -> Result<Graph, Strin
 /// ancestor manifest. An omitted root cannot be detected from a child alone.
 pub fn ensure_independent<'a>(
     files: &Files,
-    mut paths: impl Iterator<Item = &'a str>,
+    paths: impl Iterator<Item = &'a str>,
 ) -> Result<(), String> {
     let graph = discover(files)?;
     let owners = owners(&graph);
@@ -268,8 +268,15 @@ pub fn ensure_independent<'a>(
         }
         key.1 == "npm" && !roots.is_empty() && ancestors(path).any(|dir| roots.contains(dir))
     };
-    if !graph.warnings.is_empty() || paths.any(shared) {
+    let mut targets = super::NpmTargets::default();
+    for path in paths {
+        if shared(path) {
+            return Err("shared or incomplete workspace locks are unsupported".into());
+        }
+        targets.add(path);
+    }
+    if !graph.warnings.is_empty() {
         return Err("shared or incomplete workspace locks are unsupported".into());
     }
-    Ok(())
+    targets.check(files)
 }

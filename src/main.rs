@@ -983,6 +983,7 @@ fn run() -> Result<(), String> {
             let candidates = if matches!(command, Some("branch-npm" | "branch-npm-verified")) {
                 renovo::lockfile::native::npm(&input.files, &trusted)?
             } else if let Some(runtime) = runtime {
+                renovo::git::check_npm_companions(&patch)?;
                 let required = renovo::lockfile::batch::paths(group)?;
                 if required.iter().any(|p| !input.files.contains_key(p)) {
                     return Err("missing base lock".into());

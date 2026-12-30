@@ -1111,3 +1111,26 @@ fn npm_shrinkwrap_precedence_keeps_shared_jobs_blocked() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[test]
+fn independent_npm_inputs_reject_shrinkwrap_in_their_own_directory() -> Result<(), String> {
+    use renovo::workspace::ensure_independent;
+    let files = BTreeMap::from([
+        ("npm-shrinkwrap.json".into(), "{}".into()),
+        ("web/NPM-SHRINKWRAP.JSON".into(), "{}".into()),
+    ]);
+    for path in [
+        "package.json",
+        "package-lock.json",
+        "web/package.json",
+        "web/package-lock.json",
+    ] {
+        assert!(ensure_independent(&files, [path].into_iter()).is_err());
+    }
+    let unrelated = [
+        "web/Cargo.toml",
+        "web/child/package.json",
+        "web-other/package.json",
+    ];
+    ensure_independent(&files, unrelated.into_iter())
+}

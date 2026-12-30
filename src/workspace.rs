@@ -94,6 +94,45 @@ fn directory(path: &str) -> &str {
     path.rsplit_once('/').map_or(".", |(dir, _)| dir)
 }
 
+// Match exact Git directories. Only the companion basename is folded
+// to catch conflicting lockfiles on case-insensitive checkouts.
+#[derive(Default)]
+pub(crate) struct NpmTargets<'a>(BTreeSet<&'a str>);
+
+impl<'a> NpmTargets<'a> {
+    pub(crate) fn new(paths: impl Iterator<Item = &'a str>) -> Self {
+        let mut targets = Self::default();
+        for path in paths {
+            targets.add(path);
+        }
+        targets
+    }
+
+    pub(crate) fn add(&mut self, path: &'a str) {
+        let name = path.rsplit('/').next().unwrap_or_default();
+        let manifest = name.eq_ignore_ascii_case("package.json");
+        if manifest || name.eq_ignore_ascii_case("package-lock.json") {
+            self.0.insert(directory(path));
+        }
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub(crate) fn conflicts(&self, path: &str) -> bool {
+        let name = path.rsplit('/').next().unwrap_or_default();
+        name.eq_ignore_ascii_case("npm-shrinkwrap.json") && self.0.contains(directory(path))
+    }
+
+    pub(crate) fn check(&self, files: &BTreeMap<String, String>) -> Result<(), String> {
+        if !self.is_empty() && files.keys().any(|path| self.conflicts(path)) {
+            return Err("competing npm shrinkwrap".into());
+        }
+        Ok(())
+    }
+}
+
 fn at(root: &str, name: &str) -> String {
     if root == "." {
         name.into()

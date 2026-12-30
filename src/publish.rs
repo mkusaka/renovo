@@ -212,6 +212,7 @@ pub fn validate_with(
     if expected != *proposed {
         return Err("patch does not match the complete group".into());
     }
+    crate::workspace::NpmTargets::new(expected.keys().map(String::as_str)).check(files)?;
     Ok(VerifiedPatch {
         revision: expected_revision.to_owned(),
         files: expected,
