@@ -12,24 +12,61 @@ import sys
 import tarfile
 from tempfile import TemporaryDirectory
 
+from release_checks import REPO as REPOSITORY, REPO_ID, invalid_constant, unique_object
 from verify_preview import MACHINES, check_contents, require
 
 
-REPOSITORY = "mkusaka/renovo"
+WORKFLOW = REPOSITORY + "/.github/workflows/candidate.yml"
+INVOCATION = re.compile(re.escape(f"https://github.com/{REPOSITORY}/actions/runs/")
+                        + r"([1-9][0-9]{0,19})/attempts/([1-9][0-9]{0,19})")
+
+
+def invocations(data):
+    """Read certified invocation identities from successful gh verification only."""
+    require(0 < len(data) <= 8 << 20)
+    rows = json.loads(data.decode("utf-8"), object_pairs_hook=unique_object, parse_constant=invalid_constant)
+    require(isinstance(rows, list) and 0 < len(rows) <= 100)
+    results = set()
+    for row in rows:
+        # Workflow-provided predicate fields are not identity evidence.
+        cert = row
+        for key in ("verificationResult", "signature", "certificate"):
+            require(isinstance(cert, dict))
+            cert = cert.get(key)
+        require(isinstance(cert, dict) and cert.get("sourceRepositoryIdentifier") == str(REPO_ID)
+                and cert.get("buildTrigger") == "workflow_dispatch")
+        uri = cert.get("runInvocationURI")
+        require(isinstance(uri, str))
+        match = INVOCATION.fullmatch(uri)
+        require(match)
+        results.add((int(match[1]), int(match[2])))
+    return results
+
+
+def candidate_run():
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return None
+    require(os.environ.get("GITHUB_WORKFLOW_REF") == WORKFLOW + "@refs/heads/main"
+            and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch")
+    run = os.environ.get("GITHUB_RUN_ID", "")
+    attempt = os.environ.get("GITHUB_RUN_ATTEMPT", "")
+    require(all(re.fullmatch("[1-9][0-9]{0,19}", item) for item in (run, attempt)))
+    return int(run), int(attempt)
 
 
 def authenticate(file, revision):
-    subprocess.run([
+    proc = subprocess.run([
         "gh", "attestation", "verify", str(file), "--repo", REPOSITORY,
-        "--signer-workflow", REPOSITORY + "/.github/workflows/candidate.yml",
+        "--signer-workflow", WORKFLOW,
         "--source-digest", revision, "--source-ref", "refs/heads/main",
         "--predicate-type", "https://slsa.dev/provenance/v1",
-        "--deny-self-hosted-runners",
+        "--deny-self-hosted-runners", "--format", "json",
     ], stdin=subprocess.DEVNULL, capture_output=True, timeout=90, check=True)
+    return invocations(proc.stdout)
 
 
-def check(root, revision):
-    with check_pair(root, revision) as (report, _, _):
+def check(root, revision, *, run=None):
+    with check_pair(root, revision, run=run) as (report, _, _):
         return report
 
 
@@ -77,7 +114,7 @@ def copy_archive(stream, size, target):
 
 
 @contextmanager
-def check_pair(root, revision):
+def check_pair(root, revision, *, run=None):
     require(re.fullmatch("(?:[0-9a-f]{40}|[0-9a-f]{64})", revision) and revision.strip("0"))
     results = {}
     binaries = {}
@@ -100,8 +137,14 @@ def check_pair(root, revision):
                 finally:
                     os.close(directory)
         # No supplied path is reopened during either attestation check.
-        for private in copies.values():
-            authenticate(private, revision)
+        verified = [authenticate(private, revision) for private in copies.values()]
+        shared = set.intersection(*verified)
+        if run is not None:
+            # A verifier-only rerun can reuse a complete earlier signing
+            # attempt from this run, never two different signing attempts.
+            shared = {pair for pair in shared if pair[0] == run[0] and pair[1] <= run[1]}
+        require(shared)
+        run_id, attempt = max(shared)
         # Finish both external commands before reading either archive.
         # Reject substitutions during the other architecture's check too.
         for arch, private in copies.items():
@@ -110,7 +153,8 @@ def check_pair(root, revision):
                     require(hashlib.file_digest(stream, "sha256").hexdigest() == results[arch])
                     stream.seek(0)
                     binaries[arch] = check_contents(stream, results[arch], manifests[arch], arch, None)
-        yield {"revision": revision, "sha256": results}, binaries, copies
+        yield {"revision": revision, "sha256": results,
+               "signing_run": {"id": run_id, "attempt": attempt}}, binaries, copies
 
 
 def reviewed_checkout(revision):
@@ -145,10 +189,10 @@ def main():
     args = parser.parse_args()
     try:
         reviewed_checkout(args.revision)
-        report = check(args.root, args.revision)
+        report = check(args.root, args.revision, run=candidate_run())
         reviewed_checkout(args.revision)
         print(json.dumps(report, sort_keys=True))
-    except (OSError, EOFError, ValueError, KeyError, tarfile.TarError, subprocess.SubprocessError):
+    except (OSError, EOFError, ValueError, KeyError, RecursionError, tarfile.TarError, subprocess.SubprocessError):
         parser.exit(1, "Signed candidate verification failed\n")
 
 

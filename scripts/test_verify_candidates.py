@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -8,6 +9,13 @@ from unittest.mock import patch
 
 from package import assemble
 import verify_candidates as candidate
+
+
+def verified(run=101, attempt=2, **fields):
+    cert = dict(sourceRepositoryIdentifier="1516288288", buildTrigger="workflow_dispatch",
+                runInvocationURI=f"https://github.com/mkusaka/renovo/actions/runs/{run}/attempts/{attempt}")
+    cert.update(fields)
+    return dict(verificationResult=dict(signature=dict(certificate=cert)))
 
 
 class Pair(unittest.TestCase):
@@ -31,8 +39,10 @@ class Pair(unittest.TestCase):
 
     @patch("verify_candidates.subprocess.run")
     def test_pair_checks_each_claim_and_machine(self, run):
+        run.return_value.stdout = json.dumps([verified()]).encode()
         report = candidate.check(self.root, self.revision)
         self.assertEqual(set(report["sha256"]), set(candidate.MACHINES))
+        self.assertEqual(report["signing_run"], dict(id=101, attempt=2))
         self.assertEqual(run.call_count, 2)
         for call in run.call_args_list:
             args = call.args[0]
@@ -45,7 +55,7 @@ class Pair(unittest.TestCase):
         with self.assertRaises(ValueError):
             candidate.check(self.root, self.revision)
 
-    @patch("verify_candidates.authenticate")
+    @patch("verify_candidates.authenticate", return_value={(101, 2)})
     def test_trailing_data_rejected_after_both_attestations(self, authenticate):
         directory = self.root / "renovo-linux-aarch64"
         path = directory / "renovo.tar.gz"
@@ -62,6 +72,7 @@ class Pair(unittest.TestCase):
             with self.assertRaises(ValueError):
                 candidate.check(self.root, revision)
         run.assert_not_called()
+        run.return_value.stdout = json.dumps([verified()]).encode()
         revision = "bc"*32
         report = candidate.check(self.root, revision)
         self.assertEqual(report["revision"], revision)
@@ -70,8 +81,53 @@ class Pair(unittest.TestCase):
             args = call.args[0]
             self.assertEqual(args[args.index("--source-digest") + 1], revision)
 
+    def test_only_certificate_claims_can_bind_a_signing_attempt(self):
+        original = verified()["verificationResult"]["signature"]["certificate"]["runInvocationURI"]
+        forged = dict(verificationResult=dict(statement=dict(predicate=dict(
+            runDetails=dict(metadata=dict(invocationId=original))))))
+        for row in [None, {}, [], forged, verified(sourceRepositoryIdentifier=1516288288),
+                    verified(sourceRepositoryIdentifier="123"), verified(buildTrigger="push"),
+                    verified(0), verified("01"), verified(101, 0), verified(runInvocationURI=None),
+                    verified(runInvocationURI=original.replace("mkusaka", "another")),
+                    verified(runInvocationURI=original + "/"), verified(runInvocationURI=original + "?q"),
+                    verified(runInvocationURI=original.replace("https:", "http:"))]:
+            with self.assertRaises(ValueError):
+                candidate.invocations(json.dumps([verified(), row]).encode())
+        for raw in (b"", b"[]", b"{}", b"[NaN]", b'{"x":1,"x":2}', b"[" * 8388609,
+                    json.dumps([verified()] * 101).encode(),
+                    json.dumps([verified()]).replace('"signature":', '"signature": {}, "signature":').encode()):
+            with self.assertRaises(ValueError):
+                candidate.invocations(raw)
+        self.assertEqual(candidate.invocations(json.dumps([verified(), verified()]).encode()), {(101, 2)})
+
+    @patch("verify_candidates.subprocess.run")
+    def test_common_attempt_is_required_before_archive_processing(self, run):
+        def replies(*rows):
+            return subprocess.CompletedProcess([], 0, json.dumps(list(rows)).encode(), b"")
+
+        for other, run_scope in [(verified(102), None), (verified(101, 1), None),
+                                 (verified(), (101, 1)), (verified(), (102, 3))]:
+            run.side_effect = [replies(verified()), replies(other)]
+            with patch("verify_candidates.check_contents") as inspect, self.assertRaises(ValueError):
+                candidate.check(self.root, self.revision, run=run_scope)
+            inspect.assert_not_called()
+        for scope, shared in [(None, 104), ((101, 3), 101)]:
+            run.side_effect = [replies(verified(104), verified(), verified(110)),
+                               replies(verified(), verified(104), verified(111))]
+            report = candidate.check(self.root, self.revision, run=scope)
+            self.assertEqual(report["signing_run"], dict(id=shared, attempt=2))
+
+    def test_hosted_pair_check_requires_dispatch_context(self):
+        env = dict(GITHUB_ACTIONS="true", GITHUB_WORKFLOW_REF=candidate.WORKFLOW + "@refs/heads/main",
+                   GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_RUN_ID="101", GITHUB_RUN_ATTEMPT="3")
+        with patch.dict(os.environ, env, clear=True):
+            self.assertEqual(candidate.candidate_run(), (101, 3))
+        for key in env.keys() - {"GITHUB_ACTIONS"}:
+            with patch.dict(os.environ, {**env, key: ""}, clear=True), self.assertRaises(ValueError):
+                candidate.candidate_run()
+
     def test_private_copies_are_scoped_to_verified_pair(self):
-        with patch("verify_candidates.authenticate"):
+        with patch("verify_candidates.authenticate", return_value={(101, 2)}):
             with candidate.check_pair(self.root, self.revision) as (report, binaries, copies):
                 self.assertEqual(set(binaries), set(candidate.MACHINES))
                 self.assertEqual(len(set(copies.values())), 2)
@@ -82,7 +138,7 @@ class Pair(unittest.TestCase):
                                      report["sha256"][arch])
             self.assertFalse(any(path.exists() for path in copies.values()))
 
-    @patch("verify_candidates.authenticate")
+    @patch("verify_candidates.authenticate", return_value={(101, 2)})
     def test_both_inputs_are_frozen_before_first_authentication(self, authenticate):
         other = self.root / "renovo-linux-aarch64"
 
@@ -90,13 +146,14 @@ class Pair(unittest.TestCase):
             if authenticate.call_count == 1:
                 (other / "SHA256SUMS").unlink()
                 (other / "renovo.tar.gz").unlink()
+            return {(101, 2)}
 
         authenticate.side_effect = replace
         report = candidate.check(self.root, self.revision)
         self.assertEqual(set(report["sha256"]), set(candidate.MACHINES))
         self.assertEqual(authenticate.call_count, 2)
 
-    @patch("verify_candidates.authenticate")
+    @patch("verify_candidates.authenticate", return_value={(101, 2)})
     def test_invalid_second_input_never_starts_authentication(self, authenticate):
         link = self.root / "indirect"
         link.symlink_to(self.root, target_is_directory=True)
@@ -128,7 +185,7 @@ class Pair(unittest.TestCase):
             with self.assertRaises(OSError):
                 os.fstat(fd)
 
-    @patch("verify_candidates.authenticate")
+    @patch("verify_candidates.authenticate", return_value={(101, 2)})
     def test_no_partial_verification(self, authenticate):
         with self.assertRaises(ValueError):
             candidate.check(self.root, "main")
@@ -139,7 +196,7 @@ class Pair(unittest.TestCase):
                 candidate.check(self.root, self.revision)
             inspect.assert_not_called()
 
-    @patch("verify_candidates.authenticate")
+    @patch("verify_candidates.authenticate", return_value={(101, 2)})
     def test_first_private_archive_must_survive_second_verification(self, authenticate):
         copies = []
 
@@ -147,6 +204,7 @@ class Pair(unittest.TestCase):
             copies.append(archive)
             if len(copies) == 2:
                 copies[0].write_bytes(b"changed")
+            return {(101, 2)}
 
         authenticate.side_effect = change
         with self.assertRaises(ValueError):
@@ -206,7 +264,7 @@ class Pair(unittest.TestCase):
                 with self.assertRaises((OSError, ValueError)):
                     candidate.reviewed_checkout(git("rev-parse", "HEAD").decode())
 
-    @patch("verify_candidates.authenticate")
+    @patch("verify_candidates.authenticate", return_value={(101, 2)})
     def test_clean_checkout_required_before_authentication(self, authenticate):
         import contextlib
         import io
@@ -255,6 +313,7 @@ class Pair(unittest.TestCase):
             # Both signatures can succeed while the checkout drifts.
             def drift(*args):
                 Path("private-marker").write_text("sensitive fixture")
+                return {(101, 2)}
 
             authenticate.side_effect = drift
             verify(head, False, calls=2)

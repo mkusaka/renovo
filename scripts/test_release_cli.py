@@ -142,10 +142,22 @@ class ReleaseClients(unittest.TestCase):
                           "--signer-workflow", REPO + "/.github/workflows/candidate.yml",
                           "--source-digest", sha, "--source-ref", "refs/heads/main",
                           "--predicate-type", "https://slsa.dev/provenance/v1",
-                          "--deny-self-hosted-runners"])
+                          "--deny-self-hosted-runners", "--format", "json"])
         args = ["-B", SCRIPTS / "verify_candidates.py", archives, sha]
-        responses = ["fixture result", "fixture result"]
-        self.assertEqual(self.invoke(args, responses, calls), dict(revision=sha, sha256=digests))
+        def verified(run):
+            uri = f"https://github.com/{REPO}/actions/runs/{run}/attempts/2"
+            cert = dict(buildTrigger="workflow_dispatch", sourceRepositoryIdentifier="1516288288",
+                        runInvocationURI=uri)
+            return [dict(verificationResult=dict(signature=dict(certificate=cert)))]
+
+        responses = [verified(101), verified(101)]
+        expected = dict(revision=sha, sha256=digests, signing_run=dict(id=101, attempt=2))
+        self.assertEqual(self.invoke(args, responses, calls), expected)
+        self.invoke(args, [verified(101), verified(102)], calls, error="Signed candidate verification failed")
+        actions = dict(GITHUB_ACTIONS="true", GITHUB_WORKFLOW_REF=REPO + "/.github/workflows/candidate.yml@refs/heads/main",
+                       GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_RUN_ID="101", GITHUB_RUN_ATTEMPT="3")
+        self.assertEqual(self.invoke(args, responses, calls, **actions), expected)
+        self.invoke(args, [verified(102)] * 2, calls, error="Signed candidate verification failed", **actions)
         for index in range(2):
             self.invoke(args, responses, calls[:index+1], FAIL_AT=str(index),
                         error="Signed candidate verification failed")

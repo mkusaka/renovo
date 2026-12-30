@@ -149,7 +149,7 @@ def exercise(public=False):
             side_effect=lambda value: require(value == revision)) as checkout, \
             patch("rollout_shadow.audit", wraps=rollout_shadow.audit) as audit, \
             patch("release_checks.check", side_effect=lambda rev: gate(rev, remote)) as review, \
-            patch("verify_candidates.authenticate") as authenticate:
+            patch("verify_candidates.authenticate", return_value={(101, 2)}) as authenticate:
         root = Path(directory)
         install = root / "install"
         install.mkdir(mode=0o700)
@@ -203,7 +203,8 @@ def exercise(public=False):
                         require(set(checks["job_attempts"]["reference.yml"].values()) == {1, 2})
                     hashes = {arch: digest((archives / ("renovo-linux-" + arch) / "renovo.tar.gz").read_bytes())
                               for arch in MACHINES}
-                    require(result.pop("signed_pair") == {"revision": revision, "sha256": hashes})
+                    require(result.pop("signed_pair") == {"revision": revision, "sha256": hashes,
+                                                          "signing_run": {"id": 101, "attempt": 2}})
                     require(result.pop("evidence") == {
                         "schema": 1, "arch": platform.machine(), "archive_sha256": pin,
                         "policy_sha256": digest(policy(limit)[0]), "shadow_sha256": shadow[3],

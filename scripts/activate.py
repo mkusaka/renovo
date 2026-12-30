@@ -254,7 +254,9 @@ def switch_stream(root, expected, stream, size, key, *, policy=None, shadow=None
         # A previous invocation may have exited after rename but before
         # syncing the directory. A matching link is not a durable receipt.
         os.fsync(fd)
-        require(os.readlink(directory / "current") == key)
+        # A stable link name can still point to a missing, altered or
+        # multiply linked binary. Check the installed bytes on retries too.
+        require(current(directory) == key)
         return {"previous": previous, "current": key, **receipt}
     finally:
         os.close(fd)

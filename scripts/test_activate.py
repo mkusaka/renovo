@@ -206,6 +206,38 @@ class Activation(unittest.TestCase):
             switch(self.root, second, b"second")
         self.assertEqual(current(self.root), self.first)
 
+    def test_stable_link_does_not_acknowledge_an_invalid_target_after_sync(self):
+        sync = os.fsync
+        for retry in (False, True):
+            for change in ("replace", "missing", "extra-link"):
+                with self.subTest(retry=retry, change=change), tempfile.TemporaryDirectory() as work:
+                    root = Path(work)
+                    selected = switch(root, "empty", b"first")["current"]
+                    previous = selected if retry else switch(root, selected, b"second")["current"]
+
+                    def alter(fd):
+                        sync(fd)
+                        self.assertTrue(os.path.samestat(os.fstat(fd), root.stat()))
+                        self.assertEqual(os.readlink(root / "current"), selected)
+                        target = root / selected
+                        if change == "missing":
+                            target.unlink()
+                        elif change == "extra-link":
+                            os.link(target, root / "alias")
+                        else:
+                            replacement = root / "replacement"
+                            replacement.write_bytes(b"other")
+                            replacement.chmod(0o500)
+                            os.replace(replacement, target)
+
+                    with patch("activate.os.fsync", side_effect=alter) as observed:
+                        with self.assertRaises((OSError, ValueError)):
+                            switch(root, previous, b"first")
+                        observed.assert_called_once()
+                    self.assertEqual(os.readlink(root / "current"), selected)
+                    with self.assertRaises((OSError, ValueError)):
+                        current(root)
+
     def test_process_loss_at_link_and_rename_boundaries(self):
         import sys
 
@@ -278,7 +310,7 @@ with patch("activate.os." + sys.argv[3], side_effect=stop_after):
 
         with patch("activate.platform.machine", return_value="x86_64"), \
              patch("activate.reviewed_checkout"), \
-             patch("verify_candidates.authenticate"):
+             patch("verify_candidates.authenticate", return_value={(101, 2)}):
             tracing = tracemalloc.is_tracing()
             if not tracing:
                 tracemalloc.start()
@@ -305,7 +337,7 @@ with patch("activate.os." + sys.argv[3], side_effect=stop_after):
 
         with patch("activate.platform.machine", return_value="x86_64"), \
              patch("activate.reviewed_checkout"), \
-             patch("verify_candidates.authenticate") as authenticate:
+             patch("verify_candidates.authenticate", return_value={(101, 2)}) as authenticate:
             args = (pair.root, pair.revision, self.root, self.first, approved)
             with patch("activate.validate_deployment") as probe:
                 policy = (b"synthetic-policy", 1, 1001)
@@ -344,7 +376,7 @@ with patch("activate.os." + sys.argv[3], side_effect=stop_after):
         shadow = (self.root / "private-corpus", 1234, 567, "d" * 64)
 
         with patch("activate.platform.machine", return_value="x86_64"), \
-             patch("activate.reviewed_checkout"), patch("verify_candidates.authenticate"), \
+             patch("activate.reviewed_checkout"), patch("verify_candidates.authenticate", return_value={(101, 2)}), \
              patch("activate.service_uid", return_value=1001), patch("activate.validate_deployment"), \
              patch("rollout_shadow.validate", return_value={"cases": 3, "peak_rss_kib": 101}), \
              patch("release_checks.check", return_value={"revision": pair.revision}):
@@ -353,7 +385,8 @@ with patch("activate.os." + sys.argv[3], side_effect=stop_after):
         expected_pair = {arch: hashlib.sha256(
             (pair.root / ("renovo-linux-" + arch) / "renovo.tar.gz").read_bytes()).hexdigest()
             for arch in ("x86_64", "aarch64")}
-        self.assertEqual(result["signed_pair"], {"revision": pair.revision, "sha256": expected_pair})
+        self.assertEqual(result["signed_pair"], {"revision": pair.revision, "sha256": expected_pair,
+                                                 "signing_run": {"id": 101, "attempt": 2}})
         self.assertEqual(result["signed_pair"]["revision"], result["checks"]["revision"])
         self.assertEqual(result["shadow"], {"cases": 3, "peak_rss_kib": 101})
         self.assertEqual(result["evidence"], {

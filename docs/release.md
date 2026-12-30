@@ -172,11 +172,44 @@ python3 -B scripts/verify_preview.py
 
 After both per-architecture attestation checks finish, the manual main
 workflow downloads both artifacts outside a fresh checkout and runs the
-same pair verifier with read-only permissions. Its summary includes only
-the source revision and both archive digests on success. This step does
+same pair verifier with read-only permissions. Its summary includes
+the source revision, both archive digests and the shared signing run
+ID and attempt on success. This step does
 not run either binary or promote anything. Push validation does not request
 an identity token or create public attestations. A green push is therefore
 insufficient for promotion.
+
+### Matching signing invocations
+
+Each verification uses [GitHub CLI JSON output](https://cli.github.com/manual/gh_attestation_verify)
+with the repository, signer workflow, revision, main ref, SLSA predicate
+type and GitHub-hosted runner restrictions. The
+[CLI result type](https://github.com/cli/cli/blob/960767c64680acbbe65c36e9c5bc742ef035048f/pkg/cmd/attestation/verification/sigstore.go)
+exposes `verificationResult.signature.certificate`. Sigstore embeds the
+[extensions](https://github.com/sigstore/sigstore-go/blob/v1.4.2/pkg/fulcio/certificate/extensions.go)
+directly in the [certificate summary](https://github.com/sigstore/sigstore-go/blob/v1.4.2/pkg/fulcio/certificate/summarize.go).
+[Fulcio's GitHub identity mapping](https://github.com/sigstore/fulcio/blob/e594bbfaf3a271bff3dbad17f5b877c7f5bf1bb0/pkg/identity/github/principal.go)
+derives `runInvocationURI` from repository, run ID and attempt claims.
+The verifier checks this certificate field, `sourceRepositoryIdentifier`
+and `buildTrigger`. It ignores invocation IDs in workflow-supplied predicates.
+
+Both architectures must have a verified certificate for the same manual
+dispatch run and signing attempt. The standalone CLI inside GitHub Actions
+requires the main candidate workflow and restricts the result to that run.
+A rerun of verification can reuse a complete signing attempt at or before
+the current attempt. If only one architecture was signed successfully in
+each of two attempts, start a fresh dispatch for a complete pair. Missing
+claims or an incomplete set of returned attestations can block verification.
+Do not bypass the check with an individual archive result.
+
+For repeated identical artifacts, the verifier intersects the returned
+run and attempt pairs and selects the greatest numeric pair as a deterministic
+tie-breaker. Outside Actions, including local activation, a matching dispatch
+may differ from the originally reviewed dispatch. Inspect any discrepancy
+before proceeding. Selection does not establish freshness or approval.
+The workflow signs downloaded artifacts in separate jobs. The certified
+attempt identifies the signing jobs. Determining the original build job
+attempt still requires checking the artifact and build history for that run.
 
 ### Cross-architecture behavior
 
@@ -664,8 +697,9 @@ shape of the candidate workflow's `verify-pair` JSON. Compare its
 The native entry must equal `evidence.archive_sha256` and the revision
 must equal `checks.revision`. The installer records both authenticated
 archive hashes from its private copies. It pins only the native archive
-against the operator's approval. The receipt does not prove that both
-attestations came from the same workflow attempt. A push build alone
+against the operator's approval. Compare the signed pair's
+`signing_run.id` and `signing_run.attempt` with the reviewed dispatch.
+A push build alone
 supplies neither a signed pair nor promotion evidence. Rollback without
 `--promote-main` keeps the existing response and still verifies both
 archives.
