@@ -810,10 +810,13 @@ target declarations and one lock edge. Both must specify only
 `workspace = true` and each approval must bind the entire workspace.
 Unconditional declarations for the same key may share one edge
 across any two or all three roles (normal, development and build).
-Each must be plain and each receipt must bind all member manifests.
+Each receipt must bind all member manifests. Each declaration must
+be plain with one exception. When the key appears only in normal and
+development dependencies for that member, the development declaration
+may also specify additive `features` under the validation rules below.
 The development count includes each development declaration. The audit
-rejects other repeated names, including mixed
-conditional and unconditional roles and per-declaration options. It also
+rejects other repeated names, mixed conditional and unconditional roles
+and any other per-declaration option on a shared edge. It also
 rejects local package edges, nested workspaces, unreferenced shared
 dependencies and arbitrary cfg expressions. The member limit is 256 KiB
 per manifest, with at most 65,536 inherited declarations across the workspace.
@@ -968,10 +971,14 @@ pairs of roles and in all three roles together. Each comparison checks
 that Cargo reports exactly the declared kinds on one resolved edge.
 The lock bytes are identical to those with only a normal declaration.
 The verifier requires a fresh workspace binding despite the identical
-lock. It rejects an added feature or conditional declaration even after
-rebinding. The full replay generates 23 locks.
+lock. Another comparison moves the only request for `fast` from
+`alpha` to the development declaration in `beta`. Cargo metadata must
+report `fast` on that declaration and the resolved package, while the
+normal role and the optional declaration in `alpha` inherit only
+`shared`. Duplicate features or an extra conditional declaration are
+held even after rebinding. The full replay generates 25 locks.
 
-The eleven successful Cargo comparisons also run through the local
+The twelve successful Cargo comparisons also run through the local
 `branch-cargo-update` command in disposable repositories. Each first
 tracks a different `beta` manifest outside the default selection.
 Publication must fail without changing any refs. After restoring the

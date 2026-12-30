@@ -111,6 +111,7 @@ def check_target_pair(metadata):
 
 ROLE_SETS = {
     "dev": (None, "dev"),
+    "dev-features": (None, "dev"),
     "build": (None, "build"),
     "dev-build": ("dev", "build"),
     "all-roles": (None, "dev", "build"),
@@ -123,8 +124,13 @@ def check_shared_roles(metadata, role):
     beta, = [pkg for pkg in metadata["packages"] if pkg["name"] == "beta"]
     declarations = [dep for dep in beta["dependencies"] if dep["name"] == "widget"]
     require(len(declarations) == len(expected) and {dep["kind"] for dep in declarations} == expected)
-    require(all(dep["target"] is None and not dep["optional"]
-                and dep["features"] == ["shared"] for dep in declarations))
+    for dep in declarations:
+        features = ["shared", "fast"] if role == "dev-features" and dep["kind"] == "dev" else ["shared"]
+        require(dep["target"] is None and not dep["optional"] and sorted(dep["features"]) == sorted(features))
+    if role == "dev-features":
+        alpha, = [pkg for pkg in metadata["packages"] if pkg["name"] == "alpha"]
+        optional, = [dep for dep in alpha["dependencies"] if dep["name"] == "widget"]
+        require(optional["optional"] and optional["features"] == ["shared"])
     node, = [item for item in metadata["resolve"]["nodes"] if item["id"] == beta["id"]]
     edge, = [edge for edge in node["deps"] if edge["name"] == "widget"]
     kinds = edge["dep_kinds"]

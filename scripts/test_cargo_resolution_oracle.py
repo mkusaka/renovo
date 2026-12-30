@@ -85,6 +85,26 @@ class CargoResolution(unittest.TestCase):
             with self.assertRaises(ValueError):
                 oracle.check_shared_roles(metadata, role)
 
+    def test_shared_dev_feature_is_bound_to_its_declaration(self):
+        kinds = [dict(kind=kind, target=None) for kind in ("dev", None)]
+        beta = dict(id="beta", name="beta", dependencies=[
+            dict(kind, name="widget", optional=False, features=["shared"]) for kind in kinds])
+        dev, normal = beta["dependencies"]
+        dev["features"].append("fast")
+        optional = dict(name="widget", features=["shared"], optional=True)
+        alpha = dict(name="alpha", dependencies=[optional])
+        node = dict(id="beta", deps=[dict(name="widget", dep_kinds=kinds)])
+        metadata = dict(packages=[alpha, beta], resolve=dict(nodes=[node]))
+        oracle.check_shared_roles(metadata, "dev-features")
+        for declaration in [optional, normal, dev]:
+            declaration["features"].append("fast")
+            with self.assertRaises(ValueError):
+                oracle.check_shared_roles(metadata, "dev-features")
+            declaration["features"].pop()
+        dev["features"].pop()
+        with self.assertRaises(ValueError):
+            oracle.check_shared_roles(metadata, "dev-features")
+
     def test_paired_target_kinds_are_bound_to_one_normal_edge(self):
         kinds = [dict(kind=None, target=target) for target in ("cfg(windows)", "cfg(unix)")]
         beta = dict(id="beta", name="beta", dependencies=[

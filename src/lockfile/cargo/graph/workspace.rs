@@ -94,13 +94,25 @@ fn inherited(
                 return None;
             }
             graph.report.target_specific += usize::from(target.is_some());
-            if fields.len() == 1 && shares_plain_edge(parent, section, target, dep) {
-                graph.report.development += usize::from(section == "dev-dependencies");
+            // Only a dev declaration paired with a plain normal owner
+            // may add features. Validate the list below, just like any
+            // other inherited dependency, even when sharing an edge.
+            let dev_features = section == "dev-dependencies"
+                && fields.len() == 2
+                && fields.get("features").is_some()
+                && parent
+                    .get("build-dependencies")
+                    .and_then(|deps| deps.get(dep))
+                    .is_none();
+            if (fields.len() == 1 || dev_features)
+                && shares_plain_edge(parent, section, target, dep)
+            {
                 graph.binding_required = true;
-                continue;
-            }
-            if !edges.insert(package.to_owned()) {
-                return None;
+            } else {
+                if !edges.insert(package.to_owned()) {
+                    return None;
+                }
+                used.insert(package.to_owned());
             }
             for (key, value) in fields.iter() {
                 match key {
@@ -133,7 +145,6 @@ fn inherited(
                 graph.binding_required = true;
             }
             graph.report.development += usize::from(section == "dev-dependencies");
-            used.insert(package.to_owned());
         }
     }
     Some(())

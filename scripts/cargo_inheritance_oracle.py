@@ -339,6 +339,11 @@ def shared_roles(binary, request, updated, expected_lock, role):
     members[path] = members[path].replace(sections[None], sections[first])
     for kind in remaining:
         members[path] += f"\n{sections[kind]}\nwidget.workspace = true\n"
+    if role == "dev-features":
+        # Move the only request for fast from alpha to the dev role in beta.
+        alpha = "apps/a/Cargo.toml"
+        members[alpha] = members[alpha].replace('features = ["fast"], ', "")
+        members[path] += 'widget.features = ["fast"]\n'
     lock, before = resolve(ROOT, members, "1.0.0", REGISTRY, case=role)
     next_lock, after = resolve(updated, members, "1.0.1", REGISTRY, case=role)
     require(lock == request["files"]["Cargo.lock"] and next_lock == expected_lock)
@@ -353,8 +358,9 @@ def shared_roles(binary, request, updated, expected_lock, role):
     trusted = approvals(before, after, "1.0.1", binding)
     publish_workspace(binary, dict(request, files=files, trusted=trusted),
                       {"Cargo.toml": updated, "Cargo.lock": next_lock}, "sha1" if role == "build" else "sha256")
+    invalid = 'widget.features = ["fast", "fast"]\n'
     for changed in [
-        members[path] + 'widget.features = ["fast"]\n',
+        members[path].replace('widget.features = ["fast"]\n', "") + invalid,
         members[path] + "[target.'cfg(unix)'.dependencies]\nwidget.workspace = true\n",
     ]:
         altered = {**files, path: changed}
@@ -542,9 +548,10 @@ def replay(root, binary):
     again = run(["plan"], dict(snapshot, files={**files, **patch}))
     require(not again["groups"] and not again["warnings"])
     return dict(revision=REVISION, members=2, inherited_edges=3, root_updates=2, changed_files=2,
-                resolved_edges=5, generated_locks=23, rename_holds=3, disabled_default_holds=3,
-                local_commits=11, idempotent_retries=11, stale_member_holds=11, owner_holds=4,
+                resolved_edges=5, generated_locks=25, rename_holds=3, disabled_default_holds=3,
+                local_commits=12, idempotent_retries=12, stale_member_holds=12, owner_holds=4,
                 package_only_holds=2, normal_build_holds=3, normal_dev_holds=3, dev_build_holds=3, all_role_holds=3,
+                dev_feature_holds=3,
                 split_direct_graphs=2, paired_targets=2, missing_edge_holds=2, mixed_registry_holds=3,
                 **path_members(binary))
 
