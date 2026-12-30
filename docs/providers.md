@@ -149,6 +149,16 @@ Most readers require a full three-component SemVer literal after removing suppor
 
 `registry::releases` accepts a single supplied response body. It extracts version names from npm and Unity package documents, JSR package metadata excluding yanked versions, GitHub tag and non-draft release lists, non-retracted Dart package versions, Docker tag pages, RubyGems version lists, crates.io version lists, .NET per-channel SDK release metadata, NuGet flat-container indexes, PyPI release documents, Terraform registry provider/module version lists, Packagist P2 responses, Go module lists, Gradle/Node/Go version arrays and Maven metadata XML. No network requests or pagination are performed. Merge all pages before planning. Explicitly yanked releases are excluded where supported. PyPI requires at least one file that is not marked yanked. Additional readers cover Bazel Central Registry metadata excluding yanked versions, Hex packages excluding retired releases, CocoaPods trunk pod details, Artifact Hub chart details, Docker Hub tag pages, GitLab/Gitea/Forgejo tag and non-draft release arrays, and Bitbucket Cloud/Server tag lists. For Helm repository indexes, use the package-bound reader below.
 
+### Scoped registry identity
+
+A package-scoped PyPI lookup requires ASCII alphanumeric endpoints with
+only letters, digits, dots, underscores and hyphens inside. Name comparison
+ignores ASCII case and folds internal separator runs. Boundary separators
+must never disappear during comparison. A scoped Dart lookup also checks
+each supplied pubspec name and version against the package and version
+row, including retracted rows. Reduced responses without pubspecs still
+depend on the supervisor binding the correct endpoint.
+
 ### Go toolchains and module pins
 
 The Go reader keeps the `go` language compatibility floor unchanged. A literal

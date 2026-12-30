@@ -4,22 +4,37 @@ use serde_json::Value;
 
 const MISMATCH: &str = "inconsistent registry package identity";
 
-fn python_name(name: &str) -> String {
-    name.split(['.', '_', '-'])
-        .filter(|s| !s.is_empty())
-        .map(str::to_ascii_lowercase)
-        .collect::<Vec<_>>()
-        .join("-")
+fn valid_python_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    bytes.first().is_some_and(u8::is_ascii_alphanumeric)
+        && bytes.last().is_some_and(u8::is_ascii_alphanumeric)
+        && bytes
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(byte))
+}
+
+// Compare normalized components directly. Neither name needs a lowercase copy.
+fn same_python_name(left: &str, right: &str) -> bool {
+    let mut parts = right.split(['.', '_', '-']).filter(|s| !s.is_empty());
+    for part in left.split(['.', '_', '-']).filter(|s| !s.is_empty()) {
+        if !parts.next().is_some_and(|s| part.eq_ignore_ascii_case(s)) {
+            return false;
+        }
+    }
+    parts.next().is_none()
 }
 
 pub(super) fn json(source: &str, expected: &str, data: &Value) -> Result<(), String> {
+    if source == "pypi" && !valid_python_name(expected) {
+        return Err(MISMATCH.into());
+    }
     let check = |value: Option<&Value>| -> Result<(), String> {
         let Some(value) = value else {
             return Ok(());
         };
         let name = value.as_str().ok_or(MISMATCH)?;
         if name == expected
-            || source == "pypi" && python_name(name) == python_name(expected)
+            || source == "pypi" && valid_python_name(name) && same_python_name(name, expected)
             || source == "docker"
                 && !expected.contains('/')
                 && name.strip_prefix("library/") == Some(expected)
@@ -126,7 +141,23 @@ pub(super) fn json(source: &str, expected: &str, data: &Value) -> Result<(), Str
                 }
             }
         }
-        "docker" | "hex" | "dart" | "conda" | "pod" | "jsr" | "helm" => check(data.get("name"))?,
+        "dart" => {
+            check(data.get("name"))?;
+            if let Some(versions) = data.get("versions").and_then(Value::as_array) {
+                for row in versions {
+                    if let Some(manifest) = row.get("pubspec") {
+                        let fields = manifest.as_object().ok_or(MISMATCH)?;
+                        check(fields.get("name"))?;
+                        if let Some(version) = fields.get("version")
+                            && Some(version) != row.get("version")
+                        {
+                            return Err(MISMATCH.into());
+                        }
+                    }
+                }
+            }
+        }
+        "docker" | "hex" | "conda" | "pod" | "jsr" | "helm" => check(data.get("name"))?,
         _ => {}
     }
     Ok(())

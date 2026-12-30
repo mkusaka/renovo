@@ -327,3 +327,31 @@ fn catalog_identity_and_build_records() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[test]
+fn scoped_registry_checks_validate_names_before_normalizing_or_filtering() -> Result<(), String> {
+    use renovo::registry::releases_for;
+    let page = br#"{"info":{"name":"a.._-B"},"releases":{"1.0.0":[{}]}}"#;
+    assert_eq!(releases_for("pypi", "A_b", page)?, ["1.0.0"]);
+    for name in ["-a-b", "a-b.", "a-b_c", "a", "a/b"] {
+        assert!(releases_for("pypi", name, page).is_err());
+    }
+    let bad = br#"{"info":{"name":"a-b."},"releases":{"1.0.0":[{}]}}"#;
+    assert!(releases_for("pypi", "a-b", bad).is_err());
+
+    let mut data = serde_json::json!({"name":"widget","versions":[
+        {"version":"1.0.0","pubspec":{"name":"widget","version":"1.0.0"}},
+        {"version":"2.0.0","retracted":true}
+    ]});
+    let read = |page: &Value| releases_for("dart", "widget", page.to_string().as_bytes());
+    assert_eq!(read(&data)?, ["1.0.0"]);
+    for manifest in [
+        serde_json::json!({"name":"other"}),
+        serde_json::json!({"version":"1.0.0"}),
+        Value::Null,
+    ] {
+        data["versions"][1]["pubspec"] = manifest;
+        assert!(read(&data).is_err());
+    }
+    Ok(())
+}
