@@ -652,15 +652,16 @@ mod tests {
         let mut approval = policy();
         approval["schema"] = json!(2);
         approval["batch_sha256"] = json!(format!("{:x}", Sha256::digest(&reviewed)));
-        let test = |grant: &Value, bytes: &[u8]| {
+        let reject = |grant: &Value, bytes: &[u8], expected: &str| {
             let dir = private_dir();
             let ledger = Ledger::open(dir.path()).unwrap();
             let mut store = NoNetwork(0);
             let result = source(grant).tracked_artifacts(REPO, REV, bytes, &mut store, &ledger);
-            assert!(matches!(result, Err("metadata admission failed")));
+            assert!(matches!(result, Err(reason) if reason == expected));
             assert!(ledger.entries().unwrap().is_empty());
             store.0
         };
+        let test = |grant: &Value, bytes: &[u8]| reject(grant, bytes, "metadata admission failed");
         // The exact administrator-approved request reaches the resolver.
         // It always returns a synthetic refusal before opening a transport.
         assert_eq!(test(&approval, &reviewed), 1);
@@ -683,6 +684,21 @@ mod tests {
             let mut modified = batch.clone();
             *modified.pointer_mut(path).unwrap() = change;
             assert_eq!(test(&approval, &serde_json::to_vec(&modified).unwrap()), 0);
+        }
+        // A last-wins decoder would see the original reviewed inputs.
+        // Repin the ambiguous bytes so the hash check cannot mask that bug.
+        let raw = std::str::from_utf8(&reviewed).unwrap();
+        for (field, extra) in [
+            ("files", r#""web/pack\u0061ge.json":"stale""#.to_owned()),
+            ("managers", format!(r#""n\u0070m":{}"#, images("c"))),
+        ] {
+            let start = format!(r#""{field}":{{"#);
+            let ambiguous = raw.replace(&start, &format!("{start}{extra},"));
+            assert!(ambiguous != raw);
+            let input = ambiguous.as_bytes();
+            let mut pinned = approval.clone();
+            pinned["batch_sha256"] = json!(format!("{:x}", Sha256::digest(input)));
+            assert_eq!(reject(&pinned, input, "invalid artifact batch"), 0);
         }
         // The administrator pinned these exact bytes. The last job has a
         // stale declaration or invalid frame, so even the first job must

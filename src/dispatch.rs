@@ -9,6 +9,41 @@ use crate::{
 use serde::Deserialize;
 use std::{collections::BTreeMap, num::NonZeroU64, sync::mpsc};
 
+// A digest pins bytes, but JSON readers can disagree about repeated keys.
+// Decode directly into the final map and reject a second name before reading
+// its value. Escaped spellings compare by the same decoded string.
+fn unique_map<'de, D, V>(reader: D) -> Result<BTreeMap<String, V>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    V: Deserialize<'de>,
+{
+    use serde::de::{Error, MapAccess, Visitor};
+    use std::{collections::btree_map::Entry, fmt, marker::PhantomData};
+
+    struct Unique<T>(PhantomData<T>);
+
+    impl<'de, T: Deserialize<'de>> Visitor<'de> for Unique<T> {
+        type Value = BTreeMap<String, T>;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("an object with unique keys")
+        }
+
+        fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<Self::Value, M::Error> {
+            let mut entries = BTreeMap::new();
+            while let Some(key) = map.next_key::<String>()? {
+                let Entry::Vacant(slot) = entries.entry(key) else {
+                    return Err(M::Error::custom("duplicate artifact input key"));
+                };
+                slot.insert(map.next_value()?);
+            }
+            Ok(entries)
+        }
+    }
+
+    reader.deserialize_map(Unique::<V>(PhantomData))
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Policy {
@@ -32,8 +67,10 @@ struct Request {
     schema: u8,
     capacity_mib: NonZeroU64,
     workers: usize,
+    #[serde(deserialize_with = "unique_map")]
     managers: BTreeMap<String, Policy>,
     group: Group,
+    #[serde(deserialize_with = "unique_map")]
     files: BTreeMap<String, String>,
 }
 
@@ -43,6 +80,7 @@ pub struct Runtime {
     schema: u8,
     capacity_mib: NonZeroU64,
     workers: usize,
+    #[serde(deserialize_with = "unique_map")]
     managers: BTreeMap<String, Policy>,
 }
 
@@ -501,6 +539,21 @@ mod tests {
             "files":{"web/package.json":"web","api/Gemfile":"api","web/package-lock.json":"before"}
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn worker_policy_names_must_be_unique_after_json_decoding() {
+        let policy = |id: &str| json!({"image":image(id),"memory_mib":128,"timeout_secs":30});
+        let valid = json!({
+            "schema":1,"workers":1,"capacity_mib":128,"managers":{"npm":policy("a")}
+        })
+        .to_string();
+        assert!(serde_json::from_str::<Runtime>(&valid).is_ok());
+        for alias in ["npm", r"n\u0070m"] {
+            let extra = format!(r#""{alias}":{},"npm":"#, policy("b"));
+            let ambiguous = valid.replace(r#""npm":"#, &extra);
+            assert!(serde_json::from_str::<Runtime>(&ambiguous).is_err());
+        }
     }
 
     #[test]

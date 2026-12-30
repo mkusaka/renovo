@@ -283,6 +283,13 @@ The deadline does not make process creation, OS-level kill or reaping interrupti
 
 ## Batch supervisor
 
+The supervisor requires unique keys in the `managers` and `files` maps.
+It compares decoded JSON names, so an escaped character cannot hide a
+second image policy or manifest at the same path. This also applies to
+the manager map in a deployment profile. The reader inserts directly
+into the destination map and rejects duplicates before reading their
+values.
+
 The `artifacts` command consumes a trusted schema 1 JSON object. Supply a planned `group`, original `files`, `capacity_mib`, a `workers` limit from 1 to 16, and a `managers` object mapping each manager to `image`, `memory_mib` and `timeout_secs`. Only the operator selects these settings. Split release metadata acquisition into separate one-shot lookups. Worker images and snapshot inputs must be credential-free.
 
 Before dispatch, every selected policy must supply a local image ID with
