@@ -66,6 +66,7 @@ STAGES = [
     "FROM scratch\nCOPY --from=gcr.io/k8s-skaffold/skaffold:v0.11.0 /usr/bin/skaffold /usr/bin/skaffold\n",
     "FROM node:6.12.3 as frontend\n\n# comment\nENV foo=bar\nCOPY --from=frontend /usr/bin/node /usr/bin/node\n",
     "FROM node:6.12.3 as frontend\n\n# comment\nENV foo=bar\nCOPY --from=0 /usr/bin/node /usr/bin/node\n",
+    "FROM \\ \nnginx:1.20\n",
     "\ufeffFROM node:6.12.3 as frontend\n\n",
     'ARG\tVARIANT="1.60.0-bullseye" \nFROM\trust:${VARIANT}\n',
 ]
@@ -74,9 +75,10 @@ ROLES = [
     ("node", "alpine"), ("node",), ("node",), ("alpine", "node"),
     ("node", "node", "alpine"), ("node", "node"), ("node", "alpine"), ("node", "alpine"),
     (FRONTEND, "alpine"), ("alpine",), (FRONTEND,), (SKAFFOLD,), ("node",), ("node",),
-    ("node",), ("rust",),
+    ("nginx",), ("node",), ("rust",),
 ]
 PINS = {
+    "nginx": {"1.20": "1.21"},
     "rust": {"1.60.0-bullseye": "1.61.0-bullseye"},
     "node": {"20.1.0": "20.2.0", "6.12.3": "6.12.4"},
     "alpine": {"3.18": "3.19", "3.13.5": "3.13.6"},

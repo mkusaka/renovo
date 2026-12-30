@@ -735,11 +735,18 @@ digest combinations and variable substitution are outside this subset.
 The [external image tests](../tests/dockerfile_external.rs) cover exact
 reconstruction, isolated edits and an empty second plan. The pinned
 Dockerfile comparison checks `syntax`, `stage` and `final` rules in
-instruction order. Eight inputs come from the pinned Renovate Dockerfile
+instruction order. Nine inputs come from the pinned Renovate Dockerfile
 extractor tests and cover frontend placement, a Skaffold registry copy,
-a named stage, a numeric stage, a UTF-8 byte order mark and a quoted
-argument. The full matrix has 15 supported
+a named stage, a numeric stage, a UTF-8 byte order mark, a quoted argument
+and a continued stage declaration. The full matrix has 16 supported
 layouts and one ambiguous identity.
+
+A backslash after `FROM` may place the complete image operand on the
+next line. The reader borrows both physical lines and preserves the
+backslash, trailing spaces, indentation, line endings and optional alias.
+A leading escape directive disables this special case. The reader does
+not unfold shell commands or arbitrary instructions. An argument binding
+still requires a file without continuations.
 
 ## Dockerfile tag arguments
 

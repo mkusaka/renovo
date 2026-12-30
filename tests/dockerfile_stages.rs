@@ -122,3 +122,42 @@ fn bicep_registry_module_pins_still_use_docker_precision_and_flavor() -> Result<
     }
     Ok(())
 }
+
+#[test]
+fn continued_stage_preserves_physical_lines_and_offsets() -> Result<(), String> {
+    for source in [
+        "FROM \\ \nnginx:1.20\n",
+        "FROM \\\r\n   nginx:1.20 AS web\r\nFROM web\r\n",
+        "\u{feff}FROM \\ \n --platform=linux/amd64 nginx:1.20\n",
+        "FROM nginx:1.20 AS first\nFROM \\\n\tnginx:1.20 AS second\n",
+    ] {
+        let deps = providers::extract(FILE, source)?;
+        assert_eq!(deps.len(), 1);
+        let releases = BTreeMap::from([("docker:nginx".into(), vec!["1.21".into()])]);
+        let config = "{versioning:'docker'}";
+        let groups = planner::plan(config, &deps, &releases)?;
+        let update = &groups[0].updates[0];
+        let edited = providers::edit(source, update)?;
+        assert_eq!(edited, source.replace("nginx:1.20", "nginx:1.21"));
+        let after = providers::extract(FILE, &edited)?;
+        assert_eq!(after.len(), 1);
+        assert!(planner::plan(config, &after, &releases)?.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn continued_stage_does_not_unfold_command_text_or_escape_directives() -> Result<(), String> {
+    for source in [
+        "FROM scratch\nRUN echo \\\nFROM \\\n nginx:1.20\n",
+        "# escape=`\nFROM \\\n nginx:1.20\n",
+        "FROM \\\n nginx:1.20@sha256:abcd\n",
+        "FROM \\\n nginx:1.20 extra\n",
+        "FROM \\\n nginx:1.20 \\\n as build\n",
+    ] {
+        assert!(providers::extract(FILE, source)?.is_empty());
+    }
+    let conflicting = "FROM \\\n nginx:1.20\nFROM \\\n nginx:1.21\n";
+    assert!(providers::extract(FILE, conflicting).is_err());
+    Ok(())
+}

@@ -19,7 +19,7 @@ pub(super) fn matches(name: &str) -> bool {
 }
 
 static IMAGE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^[ \t]*FROM[ \t]+(?:--platform=(?:[a-z0-9_./-]+|\$[a-z_][a-z0-9_]*|\$\{[a-z_][a-z0-9_]*\})[ \t]+)?([a-z0-9_./-]+(?::[0-9]+/[a-z0-9_./-]+)?):(v?[0-9][a-z0-9._-]*|\$(?:[a-z_][a-z0-9_]*|\{[a-z_][a-z0-9_]*\}))(?:[ \t]+AS[ \t]+([a-z0-9_.-]+))?[ \t]*\r?$")
+    Regex::new(r"(?i)^[ \t]*FROM[ \t]+(?:\\[ \t]*\r?\n[ \t]*)?(?:--platform=(?:[a-z0-9_./-]+|\$[a-z_][a-z0-9_]*|\$\{[a-z_][a-z0-9_]*\})[ \t]+)?([a-z0-9_./-]+(?::[0-9]+/[a-z0-9_./-]+)?):(v?[0-9][a-z0-9._-]*|\$(?:[a-z_][a-z0-9_]*|\{[a-z_][a-z0-9_]*\}))(?:[ \t]+AS[ \t]+([a-z0-9_.-]+))?[ \t]*\r?$")
         .expect("Dockerfile pattern")
 });
 
@@ -142,6 +142,38 @@ fn arguments<'a>(
     Ok(())
 }
 
+/// Join only an isolated FROM continuation and its complete operand.
+/// Keep a slice of the original text so regex offsets include CRLF, the
+/// backslash and all whitespace. No command or comment is unfolded.
+fn stage_lines(content: &str) -> impl Iterator<Item = &str> {
+    let custom_escape = content
+        .lines()
+        .map_while(|line| line.trim_start().strip_prefix('#'))
+        .filter_map(|line| line.split_once('='))
+        .any(|(key, _)| key.trim().eq_ignore_ascii_case("escape"));
+    let mut lines = content.split_inclusive('\n').peekable();
+    let mut offset = 0;
+    std::iter::from_fn(move || {
+        let line = lines.next()?;
+        let start = offset;
+        offset += line.len();
+        if !custom_escape
+            && line
+                .trim_end()
+                .strip_suffix('\\')
+                .is_some_and(|op| op.trim().eq_ignore_ascii_case("from"))
+            && let Some(next) = lines.peek()
+        {
+            let pair = &content[start..offset + next.len()];
+            if IMAGE.is_match(pair.trim_end_matches('\n')) {
+                offset += lines.next()?.len();
+                return Some(pair);
+            }
+        }
+        Some(line)
+    })
+}
+
 fn stages<'a>(
     content: &'a str,
     mut visit: impl FnMut(&'a str, Range<usize>) -> Result<(), String>,
@@ -171,7 +203,7 @@ fn stages<'a>(
     let mut continued = false;
     let mut aliases = BTreeSet::new();
     let mut in_stage = false;
-    for line in content.split_inclusive('\n') {
+    for line in stage_lines(content) {
         let base = offset;
         offset += line.len();
         let instruction = line.trim();

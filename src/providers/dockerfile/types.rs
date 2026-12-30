@@ -1,6 +1,6 @@
 //! Resolve Dockerfile roles in instruction order. ARG edits use declaration
 //! offsets, which need not be in the same order as the consuming FROM lines.
-use super::{IMAGE, external, stages, syntax};
+use super::{IMAGE, external, stage_lines, stages, syntax};
 use crate::providers::declaration_index::Occurrence;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,7 +27,8 @@ pub(in crate::providers) fn scan(content: &str) -> Result<Vec<Occurrence<'_>>, S
     let mut aliases = BTreeSet::new();
     let mut order = Vec::new();
     let mut count = 0;
-    for line in content.lines() {
+    for line in stage_lines(content) {
+        let line = line.trim_end_matches('\n');
         let text = line.trim();
         if text.is_empty() || text.starts_with('#') {
             continue;
