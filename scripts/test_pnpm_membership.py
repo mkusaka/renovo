@@ -101,7 +101,7 @@ class Importers(unittest.TestCase):
 
 
 class PeerImporters(unittest.TestCase):
-    def check_cases(self, error_code=b"ERR_PNPM_OUTDATED_LOCKFILE", leak=False):
+    def check_cases(self, error_code=b"ERR_PNPM_OUTDATED_LOCKFILE", leak=False, crlf=False):
         name = oracle.OTHER
         original = f"      {name}:\n        specifier: {oracle.OLD}\n"
         specs = []
@@ -112,6 +112,9 @@ class PeerImporters(unittest.TestCase):
             package = json.loads((directory / "package.json").read_text())
             key, = package["peerDependencies"]
             specs.append(package["peerDependencies"][key])
+            if crlf:
+                lock = directory / "pnpm-lock.yaml"
+                lock.write_bytes(lock.read_bytes().replace(b"\n", b"\r\n"))
             if key != name:
                 raise subprocess.CalledProcessError(1, args, stderr=error_code)
 
@@ -134,6 +137,10 @@ class PeerImporters(unittest.TestCase):
 
     def test_bound_and_unbound_peer_importers(self):
         self.check_cases()
+
+    def test_frozen_check_must_not_change_line_endings(self):
+        with self.assertRaises(ValueError):
+            self.check_cases(crlf=True)
 
     def test_cache_miss_or_partial_preview_is_not_a_successful_hold(self):
         with self.assertRaises(ValueError):

@@ -230,8 +230,8 @@ def peer_importers(run, binary, root, registry, original):
             package["devDependencies"][OTHER] = "^" + OLD
             package["peerDependencies"] = {name: spec}
             source = json.dumps(package)
-            (directory / "package.json").write_text(source)
-            (directory / "pnpm-lock.yaml").write_text(lock)
+            (directory / "package.json").write_bytes(source.encode())
+            (directory / "pnpm-lock.yaml").write_bytes(lock.encode())
             try:
                 run(directory, "install", "--registry=" + registry, "--offline", "--lockfile-only",
                     "--frozen-lockfile", "--ignore-scripts", "--ignore-pnpmfile")
@@ -241,8 +241,8 @@ def peer_importers(run, binary, root, registry, original):
             else:
                 require(bound)
             require(not (directory / "node_modules").exists())
-            require((directory / "pnpm-lock.yaml").read_text() == lock)
-            require((directory / "package.json").read_text() == source)
+            require((directory / "pnpm-lock.yaml").read_bytes() == lock.encode())
+            require((directory / "package.json").read_bytes() == source.encode())
             payload = json.dumps(dict(schema=1, manifest=source, lock=lock)).encode()
             proc = subprocess.run([binary, "preview-pnpm-dev-pins"], env={}, cwd=directory,
                                   input=payload, capture_output=True, timeout=30)
