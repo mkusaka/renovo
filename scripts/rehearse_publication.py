@@ -94,7 +94,7 @@ def exercise(object_format):
     require(remote != commit)
     clients, transports, posts = set(), set(), Counter()
 
-    identity = dict(full_name=REPO, id=7, owner=dict(id=3))
+    identity = dict(full_name=REPO, id=7, owner=dict(id=3), archived=False, disabled=False)
     observed = ("", None, identity)
 
     def exchange(role, steps, expected=None, *, stale=False, mismatch=None):
@@ -194,6 +194,11 @@ def exercise(object_format):
     exchange("draft", [*empty, ("/pulls", draft, pr)], mismatch=(
         1 + len(empty), dict(identity, owner=dict(id=8))))
     exchange("status", found, status, mismatch=(1 + len(found), dict(identity, id=8)))
+    require(not posts)
+
+    for flag in ("archived", "disabled"):
+        exchange("draft", [*empty, ("/pulls", draft, pr)], mismatch=(
+            1 + len(empty), dict(identity, **{flag: True})))
     require(not posts)
 
     # Independent controls. Identical SHAs on other refs and non-commit objects

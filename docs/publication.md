@@ -313,3 +313,12 @@ The tree creation reply contributes its SHA without retaining the full
 tree. A response for an unknown route fails closed. Duplicate
 decision fields cause an error. The raw response still counts toward
 the one MiB transport cap, including ignored PR bodies and profiles.
+
+### Repository availability at publication
+
+The GitHub publisher requires explicit false values for both `archived`
+and `disabled` on the repository metadata and both PR repositories.
+Missing or malformed status fields stop validation. An unavailable
+repository cannot be accepted by matching its name and numeric IDs alone.
+The networkless publication rehearsal changes each flag immediately
+before a draft POST and verifies that no write follows.

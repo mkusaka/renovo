@@ -89,6 +89,8 @@ fn matches_repository(a: &Approval<'_>, repo: &Value) -> bool {
     repo["id"].as_u64() == Some(a.repository_id)
         && repo["owner"]["id"].as_u64() == Some(a.owner_id)
         && repo["full_name"] == a.repository
+        && repo["archived"] == false
+        && repo["disabled"] == false
 }
 
 fn confirm_repository(a: &Approval<'_>) -> Result<()> {
@@ -182,6 +184,8 @@ struct Repository {
     id: u64,
     full_name: String,
     owner: Owner,
+    archived: bool,
+    disabled: bool,
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -489,7 +493,9 @@ fn read_approval(
 mod tests {
     #[test]
     fn remote_decisions_drop_display_data_and_reject_duplicate_identity() {
-        let repo = json!({"id":7,"full_name":"a/b","owner":{"id":3}});
+        let repo = json!({
+            "id":7,"full_name":"a/b","owner":{"id":3},"archived":false,"disabled":false
+        });
         let tip = json!({"ref":"main","sha":"abc","repo":repo});
         let pr = json!({"number":1,"state":"open","draft":true,"head":tip,"base":tip});
         let mut input = pr.clone();
@@ -569,8 +575,8 @@ mod tests {
         };
         let head = format!("renovo/{revision}/{tree}");
         let pr = json!({"number":7,"draft":true,"state":"open",
-            "head":{"ref":head,"sha":commit,"repo":{"full_name":a.repository,"id":7,"owner":{"id":3}}},
-            "base":{"ref":"main","sha":revision,"repo":{"full_name":a.repository,"id":7,"owner":{"id":3}}}});
+            "head":{"ref":head,"sha":commit,"repo":{"full_name":a.repository,"id":7,"owner":{"id":3},"archived":false,"disabled":false}},
+            "base":{"ref":"main","sha":revision,"repo":{"full_name":a.repository,"id":7,"owner":{"id":3},"archived":false,"disabled":false}}});
         for scenario in [
             "new",
             "existing",
@@ -581,6 +587,8 @@ mod tests {
             "foreign",
             "transferred",
             "retargeted",
+            "archived",
+            "disabled",
             "recreated",
             "wrong_tree",
             "stale_after_write",
@@ -601,6 +609,8 @@ mod tests {
                     match scenario {
                         "existing" | "moved_existing" => {}
                         "ready" => saved["draft"] = json!(false),
+                        "archived" => saved["base"]["repo"]["archived"] = json!(true),
+                        "disabled" => saved["head"]["repo"]["disabled"] = json!(true),
                         "retargeted" => saved["base"]["ref"] = json!("other"),
                         "unknown_draft" => saved["draft"] = Value::Null,
                         "closed" => saved["state"] = json!("closed"),
