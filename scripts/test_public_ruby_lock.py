@@ -46,6 +46,32 @@ UPDATED = MANIFEST.replace("'~> 1.2'", "'~> 2.0'").replace("1.3.4", "1.4.0").rep
 
 
 class RubyLockCoverage(unittest.TestCase):
+    def test_shadow_uses_pinned_literal_answers_and_preserves_full_input(self):
+        from compare import normalize
+
+        files = dict(FILES, Gemfile=MANIFEST.replace(" # inline", ""))
+        _, literals = ruby.evidence(files)
+        replacements = {"alpha": "~> 2.0", "beta": "~> 1.4.0", "gamma": ">= 2.2.3"}
+        answers = {key: dict(depName=key, datasource="rubygems", currentValue=f"'{literals[key][0]}'",
+                             next=f"'{target}'") for key, target in replacements.items()}
+        with patch("ruby_oracle.reference", return_value=answers) as capture:
+            data, report = ruby.shadow_pair(None, files, literals)
+            self.assertEqual(report["snapshot_sha256"], hashlib.sha256(data).hexdigest())
+            self.assertEqual(json.loads(data)["files"], files)
+            self.assertEqual(len(normalize(report, reference=True)[0]), 1)
+            samples = capture.call_args.args[1]
+            self.assertEqual(samples["gamma"]["currentVersion"], "2.2.2")
+            self.assertEqual(samples["gamma"]["newVersion"], "2.2.3")
+            self.assertEqual(samples["alpha"]["currentVersion"], "1.9.0")
+            self.assertEqual(samples["beta"]["newVersion"], "1.4.0")
+            self.assertEqual(samples["beta"]["rangeStrategy"], "replace")
+            answers["alpha"]["next"] = "'~> 3.0'"
+            with self.assertRaises(ValueError):
+                ruby.shadow_pair(None, files, literals)
+            del answers["alpha"]
+            with self.assertRaises(ValueError):
+                ruby.shadow_pair(None, files, literals)
+
     def test_independent_bounds_and_controlled_precision(self):
         counts, literals = ruby.evidence(FILES)
         self.assertEqual(counts, dict(direct=5, specs=4, edges=2, platform_without_spec=1,

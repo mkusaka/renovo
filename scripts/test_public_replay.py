@@ -60,12 +60,15 @@ class PublicReplay(unittest.TestCase):
             if Path(argv[4]).name == "public_go_sums.py":
                 self.assertEqual(argv[5], (self.root / "corpus").resolve())
                 self.assertEqual(argv[6], "--binary")
+            if Path(argv[4]).name == "public_ruby_lock.py":
+                self.assertEqual(argv[argv.index("--reference") + 1], (self.root / "renovate-root").resolve())
             if Path(argv[4]).name == "public_npm_graph.py":
                 self.assertIn("--peer-history", argv)
                 self.assertEqual(argv[argv.index("--reference") + 1], (self.root / "renovate-root").resolve())
             if Path(argv[4]).name in ("public_yarn_pins.py", "cargo_graph_oracle.py"):
                 self.assertEqual(argv[5], (self.root / "corpus").resolve())
                 self.assertEqual(argv[argv.index("--root") + 1], (self.root / "renovate-root").resolve())
+            self.assertEqual("--check-versioning" in argv, Path(argv[4]).name == "cargo_graph_oracle.py")
             self.assertEqual("--helper" in argv, Path(argv[4]).name == "public_actions_history.py")
             if Path(argv[4]).name == "public_lifecycle.py":
                 self.assertEqual(argv[5:], ["--binary", copied])

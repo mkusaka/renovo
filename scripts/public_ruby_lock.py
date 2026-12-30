@@ -229,7 +229,40 @@ def reject_stale_edges(binary, work, envelope):
     return rejected
 
 
-def replay(root, binary):
+def shadow_pair(root, files, literals):
+    """Capture declaration values, with a fixed catalog and a single explicit group."""
+    from compare import REVISION
+    from ruby_oracle import reference
+    import hashlib
+
+    config, releases, expected, _ = control(files["Gemfile"], literals)
+    samples = {}
+    for name, (value, start, locked) in literals.items():
+        text = files["Gemfile"]
+        line = text[text.rfind("\n", 0, start) + 1:].splitlines()[0]
+        require(line.strip() == f"gem '{name}', '{value}'")
+        bump = value.startswith(">=")
+        samples[name] = dict(source=line + "\n", currentVersion=value[3:] if bump else locked,
+                             newVersion=releases["rubygems:" + name][-1],
+                             rangeStrategy="bump" if bump else "replace")
+    answers = reference(root, samples)
+    require(answers.keys() == literals.keys())
+    updates = []
+    for name, row in answers.items():
+        value = literals[name][0]
+        require(row["depName"] == name and row["datasource"] == "rubygems"
+                and row["currentValue"] == f"'{value}'")
+        target = row["next"]
+        require(isinstance(target, str) and target == f"'{expected[name]}'")
+        dep = dict(file="Gemfile", manager="bundler", datasource="rubygems", name=name, current=value)
+        updates.append(dict(dep=dep, next=target[1:-1]))
+    data = json.dumps(dict(files=files, config=json.dumps(config), releases=releases),
+                      sort_keys=True, separators=(",", ":")).encode()
+    return data, dict(schema=1, revision=REVISION, snapshot_sha256=hashlib.sha256(data).hexdigest(),
+                      warnings=[], groups=[dict(name=config["groupName"], updates=updates)])
+
+
+def replay(root, binary, reference_root=None):
     directory = root / PROJECT
     names = ("Gemfile", "Gemfile.lock")
     require(not directory.is_symlink() and all((directory / name).is_file()
@@ -249,6 +282,12 @@ def replay(root, binary):
         require(reject_stale_edges(binary, work, envelope) == counts["edges"])
     results = trial(binary, files, literals)
     require(results["edits"] == 9)
+    if reference_root is not None:
+        from shadow import audit
+        data, expected = shadow_pair(reference_root, files, literals)
+        observation = audit(data, expected, binary, 3, 65536, 2000)
+        require(not observation["differences"] and not observation["warnings"] and not observation["over_budget"])
+        results["shadow"] = observation
     return {**counts, **results}
 
 
@@ -256,9 +295,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--binary", required=True, type=Path)
+    parser.add_argument("--reference", type=Path, help="Prepared pinned Renovate source directory")
     args = parser.parse_args()
     try:
-        print(json.dumps(replay(args.root, args.binary), sort_keys=True))
+        print(json.dumps(replay(args.root, args.binary, args.reference), sort_keys=True))
     except (KeyError, OSError, TypeError, ValueError, RuntimeError, subprocess.SubprocessError):
         sys.exit("Ruby lock evidence verification failed")
 

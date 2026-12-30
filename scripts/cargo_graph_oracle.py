@@ -280,10 +280,20 @@ def main():
     parser.add_argument("snapshots", type=Path)
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--root", type=Path, help="pinned Renovate checkout")
+    parser.add_argument("--check-versioning", action="store_true",
+                        help="also compare frozen literal bumps using the pinned Cargo versioning API")
     args = parser.parse_args()
+    if args.check_versioning and args.root is None:
+        parser.error("--check-versioning requires --root")
     try:
-        print(json.dumps(replay(args.binary.resolve(strict=True), args.snapshots, args.root)))
-    except (ValueError, KeyError, OSError, TypeError, subprocess.SubprocessError, tarfile.TarError):
+        binary = args.binary.resolve(strict=True)
+        report = replay(binary, args.snapshots, args.root)
+        if args.check_versioning:
+            from cargo_versioning_oracle import run as compare_versioning
+
+            report["versioning"] = compare_versioning(args.root, args.snapshots, binary)
+        print(json.dumps(report))
+    except (ValueError, KeyError, OSError, TypeError, RuntimeError, subprocess.SubprocessError, tarfile.TarError):
         sys.exit("Cargo graph replay failed")
 
 

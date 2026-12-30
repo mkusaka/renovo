@@ -10,6 +10,27 @@ from unittest.mock import patch
 import cargo_graph_oracle as oracle
 
 RUN = subprocess.run
+
+
+class VersioningOptIn(unittest.TestCase):
+    def test_explicit_flag_runs_versioning_after_graph_replay(self):
+        binary = Path(__file__).resolve()
+        root = Path("reviewed")
+        snapshots = Path("corpus")
+        argv = ["cargo_graph_oracle.py", str(snapshots), "--binary", str(binary), "--root", str(root)]
+        with patch("cargo_graph_oracle.replay", return_value={"graphs": 2}) as replay, \
+                patch("cargo_versioning_oracle.run", return_value={"comparisons": 4}) as versioning, \
+                patch("builtins.print") as report, patch("sys.argv", argv):
+            oracle.main()
+            replay.assert_called_once_with(binary, snapshots, root)
+            versioning.assert_not_called()
+            self.assertEqual(json.loads(report.call_args.args[0]), {"graphs": 2})
+
+            argv.append("--check-versioning")
+            oracle.main()
+            versioning.assert_called_once_with(root, snapshots, binary)
+            self.assertEqual(json.loads(report.call_args.args[0]),
+                             {"graphs": 2, "versioning": {"comparisons": 4}})
 BEFORE = {"Cargo.toml": '[dependencies]\nlib = "1.0.0"\n', "Cargo.lock": 'version = "1.0.0"\n'}
 AFTER = {path: body.replace("1.0.0", "1.0.1") for path, body in BEFORE.items()}
 

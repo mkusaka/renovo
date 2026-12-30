@@ -18,7 +18,8 @@ def stages(binary, helper, corpus, npm_corpus, reference):
                  "public_history_npm", "public_docker_history", "public_cargo_locks",
                  "public_ruby_lock", "public_npm_locks", "public_bun_graph",
                  "public_yarn_graph", "homebrew_replay"):
-        yield name, name, (corpus, *cli)
+        extra = ("--reference", reference) if name == "public_ruby_lock" else ()
+        yield name, name, (corpus, *cli, *extra)
     yield "go_sums", "public_go_sums", (corpus, *cli)
     yield "actions", "public_actions_history", (corpus, *cli, "--helper", helper)
     yield "shadow", "public_shadow", (*cli, "--public", corpus)
@@ -27,7 +28,7 @@ def stages(binary, helper, corpus, npm_corpus, reference):
     yield "yarn_pins", "public_yarn_pins", (corpus, "--root", reference, *cli)
     yield "pnpm_pins", "public_yarn_pins", (corpus, "--root", reference, *cli, "--pnpm")
     yield "lifecycle", "public_lifecycle", cli
-    yield "cargo_graph", "cargo_graph_oracle", (corpus, *cli, "--root", reference)
+    yield "cargo_graph", "cargo_graph_oracle", (corpus, *cli, "--root", reference, "--check-versioning")
     yield "npm_graph", "public_npm_graph", (npm_corpus, *cli, "--branches", "--peer-history", "--reference", reference)
     oracle = (npm_corpus, *cli, "--root", reference)
     yield "npm_both", "public_npm_oracle", oracle
