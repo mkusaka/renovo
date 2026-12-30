@@ -1,4 +1,4 @@
-"""Exercise dense and sparse npm plans and both Git object formats."""
+"""Exercise dense, sparse and shared-lock plans and both Git object formats."""
 import argparse
 import hashlib
 import json
@@ -9,6 +9,7 @@ from pathlib import Path
 from benchmark import benchmark
 from scale import fixture
 from git_scale import trial
+from workspace_scale import measure as measure_workspaces
 
 
 def verify(data, count):
@@ -102,6 +103,9 @@ def main():
             print(json.dumps({"jobs": jobs, "updates": count, "peak_rss_kib": rss,
                               "median_ms": round(wall, 3)}), flush=True)
             failed |= rss > args.max_rss_kib or wall > args.max_median_ms
+        shared = measure_workspaces(args.binary)
+        print(json.dumps(shared), flush=True)
+        failed |= shared["peak_rss_kib"] > args.max_rss_kib or shared["median_ms"] > args.max_median_ms
         dense_patch(args.binary, count)
         binaries = {"candidate": Path(args.binary).resolve(strict=True)}
         for algorithm in ("sha1", "sha256"):

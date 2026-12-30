@@ -69,7 +69,7 @@ repository checkout or the total service footprint.
 ## Scale gate
 
 Run `python3 -B scripts/scale_gate.py` against the release binary on Linux.
-Each fixture produces one group of 4,096 exact npm updates. The first
+The first two fixtures each produce one group of 4,096 exact npm updates. The first
 fixture places the same dependency in 4,096 directories. The second puts
 4,096 distinct dependencies in one package.json. The gate verifies job
 partitioning, dependency membership, targets, no diagnostics and identical
@@ -85,6 +85,27 @@ diagnostic measurements with the same gate.
 | --- | ---: | ---: | ---: |
 | Separate directories | 4,096 | 23,192 | 651.164 |
 | Single manifest | 1 | 24,704 | 672.908 |
+
+### Workspace ownership and memory
+
+The same gate runs the release planner on a third snapshot with 3,072
+updates in a single cross-ecosystem group. Each of three owners contributes
+1,024 member manifests. The npm root uses distinct literal selectors, pnpm
+uses a single glob at a virtual root and Cargo reaches a chain of path
+dependencies from one explicit member. All Cargo packages inherit a default
+version. The input contains 3,075 files and 3,153,924 potential selector
+and manifest pairs. The snapshot SHA-256 is
+`4cfbaed0486668a1e44ded5c3a87742cad35f0d3e5c4ea9562e5411111247da3`.
+
+The audit checks each owner's ordered membership, affected paths and lock
+blockers, plus every checked file and isolated job's dependency and target.
+All five outputs must have identical hashes. Each stdout pipe is capped at
+8 MiB and each invocation has a 60-second deadline. The default limits
+are 65,536 KiB maximum child RSS across all five invocations and 5,000 ms
+median wall time for the three repeats between first run and audit. These
+are acceptance thresholds. A passing fixture validator alone provides no
+production memory or latency measurement. CI records both digests and
+the measured values in the workspace row of the scale gate.
 
 ### Single-manifest validation
 
