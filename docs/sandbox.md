@@ -437,6 +437,21 @@ or `bundler_lockfile_uses_installed_gem`. Both generate a new lock with no
 prior file. The checks cover the edited dependency version in the generated
 artifact. They do not establish registry provenance or publication eligibility.
 
+The Bundler test first starts Ruby via `/usr/bin/env` in a separate
+control container. It requires at least one harmless variable from the
+image or runtime (`RUBY_VERSION`, `container` or `HOSTNAME`). A synthetic
+Gemfile then checks that none of these names reach the resolver and that
+`HOME` is `/tmp`. The test checks presence without printing values. A
+custom test image with no control marker fails this check.
+
+The Linux test `malformed_lock_after_resolver_success_is_reaped_before_retry`
+uses a synthetic Gemfile whose Ruby exit hook replaces the disposable
+lock with ten invalid bytes. The supervisor must account for exactly
+those bytes, reject the artifact and observe the recorded container as
+absent. A fresh job using the same image must find no prior scratch
+marker, generate a valid Rake lock and leave both ledger entries absent.
+This covers output rejection after a successful process exit.
+
 For a concurrent pair using just the preloaded npm and Bundler images, run
 
 ```sh

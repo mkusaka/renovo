@@ -225,10 +225,26 @@ demo = "=1.0.0"
 fn bundler_lockfile_uses_installed_gem() {
     let version = std::env::var("RENOVO_RAKE_VERSION").expect("missing image Rake version");
     assert!(semver::Version::parse(&version).unwrap().major >= 13);
+    // Require a harmless image or runtime marker in the control container.
+    // The same Ruby predicate must be false inside the real resolver.
+    const PRESENT: &str = "%w[RUBY_VERSION container HOSTNAME].any? { |key| ENV.key?(key) }";
+    let image = std::env::var("RENOVO_BUNDLER_IMAGE").expect("missing Ruby image");
+    renovo::sandbox::run_offline(
+        &image,
+        &["/usr/bin/env", "ruby", "-e", &format!("exit({PRESENT})")],
+        Limits {
+            memory_mib: 512,
+            timeout_secs: 60,
+        },
+    )
+    .expect("expected a non-secret environment marker in the Ruby control");
+    let manifest = format!(
+        "raise if {PRESENT}\nraise unless ENV['HOME'] == '/tmp'\nsource 'https://rubygems.org'\ngem 'rake', '12.0.0'\n"
+    );
     let content = generate_new(
         "RENOVO_BUNDLER_IMAGE",
         "app/Gemfile",
-        "source 'https://rubygems.org'\ngem 'rake', '12.0.0'\n",
+        &manifest,
         &version,
         "app/Gemfile.lock",
     );
@@ -237,6 +253,86 @@ fn bundler_lockfile_uses_installed_gem() {
     assert!(content.lines().any(|line| line == spec));
     assert!(content.lines().any(|line| line == edge));
     assert!(!content.contains("12.0.0"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires rootless Podman, RENOVO_BUNDLER_IMAGE and RENOVO_RAKE_VERSION"]
+fn malformed_lock_after_resolver_success_is_reaped_before_retry() {
+    use renovo::sandbox::{
+        Cancellation, SandboxError,
+        inspection::{Ledger, Observation, generate_tracked_artifact},
+    };
+    use std::time::{Duration, Instant};
+
+    let image = std::env::var("RENOVO_BUNDLER_IMAGE").expect("missing Ruby image");
+    let version = std::env::var("RENOVO_RAKE_VERSION").expect("missing image Rake version");
+    let directory = private_dir();
+    let ledger = Ledger::open(directory.path()).unwrap();
+    let generate = |probe: &str, signal: &Cancellation| {
+        let manifest = format!("source 'https://rubygems.org'\n{probe}\ngem 'rake', '12.0.0'\n");
+        let dep = providers::extract("app/Gemfile", &manifest)
+            .unwrap()
+            .remove(0);
+        let job = Job {
+            manager: "bundler".into(),
+            workspace: "app".into(),
+            updates: vec![Update {
+                dep,
+                next: version.clone(),
+            }],
+        };
+        generate_tracked_artifact(
+            &image,
+            &job,
+            &manifest,
+            None,
+            Limits {
+                memory_mib: 512,
+                timeout_secs: 60,
+            },
+            signal,
+            |entry| ledger.record(entry),
+        )
+    };
+    let await_absent = |count| {
+        let records = ledger.entries().unwrap();
+        assert_eq!(records.len(), count);
+        assert!(records.values().all(|value| value == &image));
+        let until = Instant::now() + Duration::from_secs(10);
+        while !ledger.inspect().is_ok_and(|states| {
+            states.len() == count && states.values().all(|s| matches!(s, Observation::Absent))
+        }) {
+            assert!(Instant::now() < until, "Bundler container still present");
+            std::thread::sleep(Duration::from_millis(150));
+        }
+    };
+
+    // Replace only the disposable lock as Ruby exits successfully. Charging
+    // the exact byte count distinguishes semantic rejection from a failed
+    // command or an output limit cancellation.
+    let signal = Cancellation::with_output_limit(1024);
+    let probe = concat!(
+        "File.write('probe.marker', 'fixture')\n",
+        "at_exit { File.write('Gemfile.lock', 'incomplete') }"
+    );
+    assert!(matches!(
+        generate(probe, &signal),
+        Err(SandboxError::InvalidArtifact)
+    ));
+    let remaining = 1024 - "incomplete".len();
+    assert_eq!(signal.remaining_output_bytes(), Some(remaining));
+    assert!(!signal.is_cancelled());
+    await_absent(1);
+
+    let retry = generate(
+        "raise if File.exist?('probe.marker')",
+        &Cancellation::default(),
+    )
+    .unwrap();
+    assert_eq!(retry.path, "app/Gemfile.lock");
+    assert!(retry.content.contains(&format!("    rake ({version})")));
+    await_absent(2);
 }
 
 #[test]
