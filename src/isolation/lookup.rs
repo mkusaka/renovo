@@ -582,6 +582,18 @@ mod tests {
                 "demo",
             ),
             (
+                "registry.terraform.io",
+                "/v1/providers/hashicorp/random/versions",
+                "terraform-provider",
+                "hashicorp/random",
+            ),
+            (
+                "registry.terraform.io",
+                "/v1/modules/example/network/aws/versions",
+                "terraform-module",
+                "example/network/aws",
+            ),
+            (
                 "proxy.golang.org",
                 "/example.org/!demo/@v/list",
                 "go",
@@ -673,6 +685,18 @@ mod tests {
                 "crate",
                 "demo",
                 "https://crates.io/api/v1/crates/demo",
+            ),
+            (
+                "terraform",
+                "terraform-provider",
+                "example/demo",
+                "https://registry.terraform.io/v1/providers/example/demo/versions",
+            ),
+            (
+                "terraform",
+                "terraform-module",
+                "example/demo/aws",
+                "https://registry.terraform.io/v1/modules/example/demo/aws/versions",
             ),
             (
                 "gomod",

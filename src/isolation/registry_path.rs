@@ -24,6 +24,7 @@ pub(super) fn matches(
                     .and_then(|file| file.strip_suffix(".json"))
                     == Some(package)
         }
+        "registry.terraform.io" => terraform(source, package, path),
         "proxy.golang.org" => source == "go" && go_list(package, path),
         "repo.packagist.org" => source == "packagist" && packagist(package, path),
         "api.nuget.org" => {
@@ -69,6 +70,29 @@ fn component(name: &str) -> bool {
         && name
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
+// Each protocol identifies a different object on the same registry.
+// The unqualified address is the normal Terraform extraction key.
+fn terraform(source: &str, package: &str, path: &str) -> bool {
+    let (prefix, fields) = match source {
+        "terraform-provider" => ("/v1/providers/", 2),
+        "terraform-module" => ("/v1/modules/", 3),
+        _ => return false,
+    };
+    let address = package
+        .strip_prefix("registry.terraform.io/")
+        .unwrap_or(package);
+    path.strip_prefix(prefix)
+        .and_then(|route| route.strip_suffix("/versions"))
+        == Some(address)
+        && address.split('/').count() == fields
+        && address.split('/').all(|part| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+        })
 }
 
 // Check the identity and wire spelling, not the selected major version.
@@ -193,6 +217,90 @@ mod tests {
             "/@scope/demo//",
         ] {
             assert!(!matches("npm", "@scope/demo", NPM, None, path));
+        }
+    }
+
+    #[test]
+    fn terraform_registry_keeps_provider_and_module_authority_separate() {
+        const HOST: &str = "registry.terraform.io";
+        for (source, other, prefix, package) in [
+            (
+                "terraform-provider",
+                "terraform-module",
+                "providers",
+                "hashicorp/random",
+            ),
+            (
+                "terraform-module",
+                "terraform-provider",
+                "modules",
+                "example/network/aws",
+            ),
+        ] {
+            let path = format!("/v1/{prefix}/{package}/versions");
+            let full = format!("{HOST}/{package}");
+            assert!(matches(source, package, HOST, None, &path));
+            assert!(matches(source, &full, HOST, None, &path));
+            assert!(!matches(other, package, HOST, None, &path));
+            assert!(!matches(source, package, HOST, Some(8443), &path));
+            assert!(!matches(
+                source,
+                package,
+                "registry.terraform.io.",
+                None,
+                &path
+            ));
+            assert!(!matches(
+                source,
+                &format!("mirror.invalid/{package}"),
+                HOST,
+                None,
+                &path
+            ));
+            for part in package.split('/') {
+                assert!(!matches(
+                    source,
+                    package,
+                    HOST,
+                    None,
+                    &path.replace(part, "other")
+                ));
+            }
+            for suffix in [
+                "download",
+                "1.2.3/download/linux/amd64",
+                "versions/",
+                "versions/1.0.0",
+            ] {
+                assert!(!matches(
+                    source,
+                    package,
+                    HOST,
+                    None,
+                    &path.replace("versions", suffix)
+                ));
+            }
+            assert!(matches(source, package, "registry.invalid", None, "/feed"));
+        }
+        for (source, prefix, id) in [
+            ("terraform-provider", "providers", "hashicorp"),
+            (
+                "terraform-provider",
+                "providers",
+                "mirror.invalid/hashicorp",
+            ),
+            ("terraform-provider", "providers", "example/network/aws"),
+            ("terraform-module", "modules", "hashicorp/random"),
+            ("terraform-module", "modules", "example//aws"),
+            ("terraform-module", "modules", "example/network/aws/vpc"),
+        ] {
+            assert!(!matches(
+                source,
+                id,
+                HOST,
+                None,
+                &format!("/v1/{prefix}/{id}/versions")
+            ));
         }
     }
 

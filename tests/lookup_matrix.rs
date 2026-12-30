@@ -125,6 +125,61 @@ fn every_lookup_checks_all_five_scope_fields_even_for_public_reads() {
 }
 
 #[test]
+fn terraform_job_cannot_resolve_a_credential_for_its_sibling_route() {
+    use renovo::{
+        Group, Update,
+        isolation::{RegistryGateway, RegistryGrant, jobs},
+    };
+    use std::time::{Duration, Instant};
+
+    let updates = dependencies()
+        .into_iter()
+        .filter(|dep| dep.manager == "terraform")
+        .map(|dep| Update {
+            dep,
+            next: "1.3.0".into(),
+        })
+        .collect();
+    let planned = jobs(&Group {
+        name: "infra".into(),
+        updates,
+    })
+    .unwrap();
+    let job = planned.iter().find(|job| job.workspace == ".").unwrap();
+    let provider = "https://registry.terraform.io/v1/providers/hashicorp/aws/versions";
+    let module = "https://registry.terraform.io/v1/modules/example/vpc/aws/versions";
+    for (datasource, package, correct, sibling) in [
+        ("terraform-provider", "hashicorp/aws", provider, module),
+        ("terraform-module", "example/vpc/aws", module, provider),
+    ] {
+        for endpoint in [correct, sibling] {
+            let grant = RegistryGrant {
+                repository: "example/sample",
+                workspace: ".",
+                manager: "terraform",
+                datasource,
+                package,
+                endpoint,
+                expires: Instant::now() + Duration::from_secs(30),
+            };
+            let mut calls = 0;
+            let result = RegistryGateway::issue_with("example/sample", job, grant, |_| {
+                calls += 1;
+                // Stop at the store boundary without issuing any credential.
+                Err(Denied::InvalidCredential)
+            });
+            if endpoint == correct {
+                assert_eq!(calls, 1);
+                assert!(matches!(result, Err(Denied::InvalidCredential)));
+            } else {
+                assert_eq!(calls, 0);
+                assert!(matches!(result, Err(Denied::InvalidEndpoint)));
+            }
+        }
+    }
+}
+
+#[test]
 fn matching_unapproved_combinations_remain_denied() {
     let mut message = request(&dependencies()[0]);
     for (manager, source) in [

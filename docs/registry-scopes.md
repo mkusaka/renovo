@@ -19,8 +19,10 @@ independent review of their complete URLs and response formats.
 | packagist | `repo.packagist.org` | One tagged or development P2 document |
 | docker | `hub.docker.com`, `registry-1.docker.io`, `quay.io` | [Image-specific tag routes](security.md#qualified-docker-image-grants) |
 | go | `proxy.golang.org` | Case-encoded module version list |
+| terraform-provider | `registry.terraform.io` | Provider namespace and type |
+| terraform-module | `registry.terraform.io` | Module namespace, name and system |
 
-This list describes origin-specific checks for eight of 48 datasources
+This list describes origin-specific checks for ten of 48 datasources
 in the [lookup policy](../src/isolation/lookup.rs). It does not measure
 end-to-end provider parity. The Docker gateway also validates qualified
 Distribution paths. The special Quay query remains public-only.
@@ -44,17 +46,36 @@ toolchain metadata are outside this grant. The check enforces identity,
 component boundaries and spelling. It does not implement every Go module
 naming rule or decide which release matches the requested major.
 
+## Terraform provider and module metadata
+
+A single Terraform job can refer to both kinds of registry object. The
+proxy checks the approved datasource, address and version-list path before
+resolving the credential, even when the same job is allowed to read both.
+
+- The [provider protocol](https://developer.hashicorp.com/terraform/internals/provider-registry-protocol)
+  uses `/v1/providers/hashicorp/aws/versions` for `hashicorp/aws`.
+- The [module protocol](https://developer.hashicorp.com/terraform/internals/module-registry-protocol)
+  uses `/v1/modules/example/vpc/aws/versions` for `example/vpc/aws`.
+
+The route comparison permits a literal `registry.terraform.io/` prefix
+on either address. It preserves the plan key and exact URL. An address
+qualified with another host cannot be shortened for this origin. A module
+response that includes a source field still needs to match the supplied
+package key exactly. Service discovery, redirects and package downloads
+are outside these approvals.
+
 ## Offline evidence
 
 Use the local toolchain from the [build instructions](../README.md).
 
 ```sh
 cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::)'
+cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route)'
 ```
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-11 origins in both modes. Of 3,300 decisions, 206 must return the exact
-approved URL and 3,094 must return an invalid endpoint. Unit tests cover
+13 paths on 12 origins in both modes. Of 3,900 decisions, 210 must return
+the exact approved URL and 3,690 must return an invalid endpoint. Unit tests cover
 additional path forms. A local standalone run with Ohm and mold passed
 the matrix and matched an independent case-encoding calculation on 20,480
 Go URL cases. The check varied four characters in a module component over

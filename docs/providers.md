@@ -311,12 +311,10 @@ still requires the single matching package entry and checks supplied names.
 ### Offline registry routing coverage
 
 The offline `every_metadata_pair_respects_known_registry_ownership` test
-checks ten known origins against all 150 manager and datasource pairs
-in both public and bearer modes. Its 3,000 decisions include 202 matching
-routes that must preserve the original URL and 2,798 substitutions that
-must report an invalid endpoint. The ten origins cover the public npm,
-RubyGems, crates.io, PyPI, NuGet, Packagist and Docker paths in the matcher.
-These seven checks are part of the [registry coverage](registry-scopes.md). Other origins,
+checks [reviewed registry routes](registry-scopes.md) against all 150
+manager and datasource pairs in public and bearer modes. Valid grants
+must preserve the original URL. Unsupported substitutions must report
+an invalid endpoint. Other origins,
 including private mirrors, still rely on separately reviewing the exact
 grant. The test does not check server behavior or contact the registries.
 
