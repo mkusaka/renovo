@@ -45,6 +45,27 @@ class GoSumCoverage(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sums.coverage(MANIFEST, invalid)
 
+    def test_controls_preserve_history_and_separate_invalid_checksums(self):
+        cases = list(sums.controls(MANIFEST, CHECKSUMS))
+        self.assertEqual(len(cases), 5)
+        for (text, report), (zips, mods, missing, rows) in zip(
+                cases[:3], [(2, 0, 2, 4), (0, 2, 2, 4), (0, 0, 4, 2)], strict=True):
+            self.assertIn("example.invalid/missing v1.0.1 ", text)
+            self.assertIn("example.invalid/decoy v1.0.0/go.mod ", text)
+            self.assertEqual(report, dict(schema=1, complete=False, requirements=4, both=0,
+                                          zip_only=zips, go_mod_only=mods, missing=missing, checksum_rows=rows))
+        for text, report in cases[3:]:
+            self.assertIsNone(report)
+            with self.assertRaises(ValueError):
+                sums.coverage(MANIFEST, text)
+
+    def test_rejection_requires_no_partial_output_and_a_fixed_diagnostic(self):
+        diagnostic = b"renovo: invalid or unsupported Go checksum evidence\n"
+        for status, stdout, stderr in [(1, b"{}", diagnostic), (1, b"", b"private"), (0, b"", diagnostic)]:
+            answer = subprocess.CompletedProcess([], status, stdout, stderr)
+            with patch.object(subprocess, "run", return_value=answer), self.assertRaises(ValueError):
+                sums.check_native("cli", ".", MANIFEST, CHECKSUMS, None)
+
     def test_staged_files_must_match_the_inventory_and_coverage(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -63,16 +84,24 @@ class GoSumCoverage(unittest.TestCase):
                 self.assertEqual(observed["both"], 1)
                 report = dict(schema=1, complete=True, **observed)
                 answer = subprocess.CompletedProcess([], 0, json.dumps(report).encode(), b"")
-                with patch.object(subprocess, "run", return_value=answer) as cli:
+                denied = subprocess.CompletedProcess([], 1, b"", b"renovo: invalid or unsupported Go checksum evidence\n")
+                replies = [answer]
+                for _, report in sums.controls(files["go.mod"].decode(), CHECKSUMS):
+                    replies.append(denied if report is None else
+                                   subprocess.CompletedProcess([], 0, json.dumps(report).encode(), b""))
+                with patch.object(subprocess, "run", side_effect=replies) as cli:
                     self.assertEqual(sums.replay(root, inventory)["synthetic"], observed)
-                    self.assertEqual(cli.call_args.args[0][1], "inspect-go-sums")
-                    self.assertEqual(cli.call_args.kwargs["env"], {})
-                    self.assertEqual(json.loads(cli.call_args.kwargs["input"]), {
+                    self.assertEqual(cli.call_count, 6)
+                    for call in cli.call_args_list:
+                        self.assertEqual(call.args[0][1], "inspect-go-sums")
+                        self.assertEqual(call.kwargs["env"], {})
+                    self.assertEqual(json.loads(cli.call_args_list[0].kwargs["input"]), {
                         "schema": 1, "manifest": files["go.mod"].decode(), "lock": CHECKSUMS,
                     })
-                    answer.stdout = json.dumps(dict(report, complete=False)).encode()
-                    with self.assertRaises(ValueError):
-                        sums.replay(root, inventory)
+                answer.stdout = json.dumps(dict(schema=1, complete=False, **observed)).encode()
+                with patch.object(subprocess, "run", return_value=answer) as cli, self.assertRaises(ValueError):
+                    sums.replay(root, inventory)
+                cli.assert_called_once()
                 with patch.dict(sums.EXPECTED, synthetic=(1, 0, 1, 6)), self.assertRaises(ValueError):
                     sums.replay(root)
                 path = project / "go.sum"

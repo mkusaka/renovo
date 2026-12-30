@@ -76,6 +76,36 @@ def coverage(manifest, checksums):
     return result
 
 
+def controls(manifest, checksums):
+    """Remove only exact required rows. Historical versions must not fill gaps."""
+    pins = requirements(manifest)
+    lines = checksums.splitlines(keepends=True)
+    for keep in ("zip", "go.mod", None):
+        retained = []
+        for line in lines:
+            module, version, _ = line.split()
+            kind = "go.mod" if version.endswith("/go.mod") else "zip"
+            if kind == keep or pins.get(module) != version.removesuffix("/go.mod"):
+                retained.append(line)
+        changed = "".join(retained)
+        yield changed, dict(schema=1, complete=False, **coverage(manifest, changed))
+    # Separate malformed digest encoding from a duplicate identity.
+    yield checksums.rstrip("\n") + "\n" + lines[0], None
+    yield checksums.replace("h1:", "h1:!", 1), None
+
+
+def check_native(binary, work, manifest, checksums, expected):
+    payload = dict(schema=1, manifest=manifest, lock=checksums)
+    proc = subprocess.run([binary, "inspect-go-sums"], input=json.dumps(payload).encode(),
+                          cwd=work, env={}, capture_output=True, timeout=30)
+    if expected is None:
+        if (proc.returncode != 1 or proc.stdout
+                or proc.stderr != b"renovo: invalid or unsupported Go checksum evidence\n"):
+            raise ValueError("invalid Go checksum evidence was not rejected cleanly")
+    elif proc.returncode or proc.stderr or json.loads(proc.stdout) != expected:
+        raise ValueError("native Go checksum coverage drift")
+
+
 def replay(root, binary=None):
     inventory = json.loads(INVENTORY.read_bytes())
     results = {}
@@ -92,14 +122,12 @@ def replay(root, binary=None):
                             missing=0, zip_only=0, checksum_rows=rows):
             raise ValueError("coverage drift")
         if binary is not None:
-            payload = dict(schema=1, manifest=files["go.mod"], lock=files["go.sum"])
+            cli = binary.resolve(strict=True)
             with tempfile.TemporaryDirectory() as work:
-                proc = subprocess.run([binary.resolve(strict=True), "inspect-go-sums"],
-                                      input=json.dumps(payload).encode(), cwd=work, env={},
-                                      check=True, capture_output=True, timeout=30)
-            expected = dict(schema=1, complete=both == total, **observed)
-            if proc.stderr or json.loads(proc.stdout) != expected:
-                raise ValueError("native Go checksum coverage drift")
+                expected = dict(schema=1, complete=both == total, **observed)
+                check_native(cli, work, files["go.mod"], files["go.sum"], expected)
+                for changed, report in controls(files["go.mod"], files["go.sum"]):
+                    check_native(cli, work, files["go.mod"], changed, report)
         results[project] = observed
     return results
 
@@ -117,3 +145,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
