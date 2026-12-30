@@ -1127,3 +1127,25 @@ This reduces measurement contamination. It does not demonstrate a planner
 allocation improvement. The new launcher retains its own nonzero baseline.
 The sum of separate peaks does not measure simultaneous memory. For
 overlapping PSS samples use `scripts/parallel_memory.py`.
+
+### Linux release archive memory
+
+A local paired run used 12 MiB of deterministic pseudo-random bytes
+for packaging. Verification used a synthetic ELF header followed by
+pseudo-random bytes for the same total size. These fixtures measure
+buffering and are never executed. Each path ran once in a fresh Python
+process on the same host. Values are Linux process high-water marks.
+
+| Path | Whole-buffer KiB | Streamed KiB | Equality check |
+| --- | ---: | ---: | --- |
+| Build preview | 38,280 | 13,964 | Archive and checksum files compared byte for byte |
+| Check preview | 39,040 | 14,592 | Equal digest of the complete JSON result |
+
+Both CLIs now stream the executable and archive. The verifier keeps
+enough overlap to check forbidden build prefixes at a 64 KiB boundary.
+A reported success still requires the complete compressed digest, one
+gzip member, canonical tar headers and padding, and exact comparison
+with the local build. The packager stages both outputs before replacing
+either file. The two renames are separate operations. Always verify the
+checksum before consuming the pair. The numbers do not predict production
+compression ratios or runtime planner memory.

@@ -21,6 +21,42 @@ class Package(unittest.TestCase):
             self.assertEqual(bom["metadata"]["component"]["name"], "renovo")
             self.assertGreater(len(bom["components"]), 0)
 
+    def test_file_packaging_omits_temp_name_and_leaves_previous_pair_after_input_error(self):
+        import hashlib
+        from tempfile import TemporaryDirectory
+        from package import package
+
+        with TemporaryDirectory() as temp:
+            base = Path(temp)
+            binary = base / "unpublished-build"
+            payload = b"synthetic" * 32768
+            binary.write_bytes(payload)
+            directory = base / "out"
+            package(binary, directory)
+            archive = assemble(payload, self.lock, Path("LICENSE").read_bytes(), Path("README.md").read_bytes())
+            expected = {"renovo.tar.gz": archive, "SHA256SUMS":
+                        (hashlib.sha256(archive).hexdigest() + "  renovo.tar.gz\n").encode()}
+            self.assertEqual({p.name: p.read_bytes() for p in directory.iterdir()}, expected)
+            binary.write_bytes(b"")
+            with self.assertRaises(ValueError):
+                package(binary, directory)
+            self.assertEqual({p.name: p.read_bytes() for p in directory.iterdir()}, expected)
+
+    def test_executable_length_is_exact_and_reads_are_bounded(self):
+        from package import write_archive
+
+        class Bounded(io.BytesIO):
+            def read(self, size=-1):
+                if not 0 < size <= 65536:
+                    raise AssertionError("unbounded package input")
+                return super().read(size)
+
+        payload = b"x" * 131073
+        for size in (len(payload) - 1, len(payload) + 1, (64 << 20) + 1):
+            with self.assertRaises((ValueError, OSError)):
+                write_archive(io.BytesIO(), Bounded(payload), size, self.lock, b"license", b"readme")
+        write_archive(io.BytesIO(), Bounded(payload), len(payload), self.lock, b"license", b"readme")
+
     def test_refuse_unexpected_origins_and_checksums(self):
         for changed in (self.lock.replace("registry+", "local+", 1),
                         self.lock.replace('checksum = "', 'checksum = "bad', 1)):

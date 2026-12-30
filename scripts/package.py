@@ -4,6 +4,8 @@ import gzip
 import hashlib
 import io
 import json
+import os
+from tempfile import TemporaryDirectory
 from pathlib import Path
 import re
 import tarfile
@@ -57,19 +59,48 @@ def inventory(lock):
             "components": components}
 
 
-def assemble(binary, lock, license_text, readme):
+def write_archive(output, binary, size, lock, license_text, readme):
+    if not 0 < size <= 64 << 20:
+        raise ValueError("invalid executable size")
     bom = json.dumps(inventory(lock), sort_keys=True, indent=2).encode() + b"\n"
-    entries = {"renovo": binary, "LICENSE": license_text, "README.md": readme,
-               "bom.cdx.json": bom}
-    out = io.BytesIO()
-    with gzip.GzipFile(fileobj=out, mode="wb", mtime=0) as stream:
+    # Explicitly omit the name even if output is backed by a named file.
+    with gzip.GzipFile(filename="", fileobj=output, mode="wb", mtime=0) as stream:
         with tarfile.open(fileobj=stream, mode="w") as tar:
-            for name, data in entries.items():
+            executable = tarfile.TarInfo("renovo")
+            executable.size = size
+            executable.mode = 0o755
+            tar.addfile(executable, binary)
+            if binary.read(1):
+                raise ValueError("executable grew while packaging")
+            for name, data in (("LICENSE", license_text), ("README.md", readme), ("bom.cdx.json", bom)):
                 info = tarfile.TarInfo(name)
                 info.size = len(data)
-                info.mode = 0o755 if name == "renovo" else 0o644
+                info.mode = 0o644
                 tar.addfile(info, io.BytesIO(data))
+
+
+def assemble(binary, lock, license_text, readme):
+    out = io.BytesIO()
+    write_archive(out, io.BytesIO(binary), len(binary), lock, license_text, readme)
     return out.getvalue()
+
+
+def package(binary, directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=directory) as work:
+        archive = Path(work) / "renovo.tar.gz"
+        sums = Path(work) / "SHA256SUMS"
+        with binary.open("rb") as source, archive.open("w+b") as output:
+            write_archive(output, source, os.fstat(source.fileno()).st_size,
+                          Path("Cargo.lock").read_text(), Path("LICENSE").read_bytes(),
+                          Path("README.md").read_bytes())
+            if output.tell() > 64 << 20:
+                raise ValueError("archive exceeds preview limit")
+            output.seek(0)
+            checksum = hashlib.file_digest(output, "sha256").hexdigest()
+        sums.write_text(f"{checksum}  renovo.tar.gz\n")
+        archive.replace(directory / archive.name)
+        sums.replace(directory / sums.name)
 
 
 def main():
@@ -77,12 +108,7 @@ def main():
     parser.add_argument("--binary", type=Path, default=Path("target/release/renovo"))
     parser.add_argument("--out", type=Path, default=Path("target/dist"))
     args = parser.parse_args()
-    archive = assemble(args.binary.read_bytes(), Path("Cargo.lock").read_text(),
-                       Path("LICENSE").read_bytes(), Path("README.md").read_bytes())
-    args.out.mkdir(parents=True, exist_ok=True)
-    dest = args.out / "renovo.tar.gz"
-    dest.write_bytes(archive)
-    (args.out / "SHA256SUMS").write_text(f"{hashlib.sha256(archive).hexdigest()}  {dest.name}\n")
+    package(args.binary, args.out)
 
 
 if __name__ == "__main__":
