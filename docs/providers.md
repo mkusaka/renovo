@@ -647,6 +647,9 @@ the Node and PostgreSQL declarations, supplies two target tags, reconstructs
 the whole file and requires an empty second plan. The other six reference
 rows per file contain variables, opaque labels or untagged images. They
 remain byte-identical. Two synthetic controls exercise local build order.
+A variant of the versionless fixture repeats the Node tag in two registry
+services and one local build. A single Node update edits both registry
+services and leaves the build output name unchanged.
 This replay never starts Compose or connects to a registry.
 
 ## Dockerfile external image options

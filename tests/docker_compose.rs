@@ -101,3 +101,31 @@ fn compose_override_names_respect_workflow_ownership() -> Result<(), String> {
     assert_eq!(deps[0].manager, "github-actions");
     Ok(())
 }
+
+#[test]
+fn repeated_service_images_share_one_patch_but_skip_other_text() -> Result<(), String> {
+    let source = concat!(
+        "services:\n",
+        "  api:\n    image: org/app:1.2\n",
+        "    environment:\n      image: org/app:1.2\n",
+        "  dev:\n    image: org/app:1.2\n    build: .\n",
+        "  worker:\n    image: \"org/app:1.2\" # org/app:1.2\n",
+    );
+    let deps = providers::extract(FILE, source)?;
+    assert_eq!(deps.len(), 2);
+    let releases = BTreeMap::from([("docker:org/app".into(), vec!["v1.10".into()])]);
+    let config = "{versioning:'docker'}";
+    let groups = planner::plan(config, &deps, &releases)?;
+    let group = &groups[0];
+    assert_eq!(group.updates.len(), 1);
+    let files = BTreeMap::from([(FILE.into(), source.into())]);
+    let patched = publish::reconstruct(group, &files)?;
+    let expected = source
+        .replacen("org/app:1.2", "org/app:v1.10", 1)
+        .replace("\"org/app:1.2\"", "\"org/app:v1.10\"");
+    assert_eq!(patched[FILE], expected);
+    let after = providers::extract(FILE, &expected)?;
+    assert!(planner::plan(config, &after, &releases)?.is_empty());
+    assert!(providers::edit(&expected, &group.updates[0]).is_err());
+    Ok(())
+}

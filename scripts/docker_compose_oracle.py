@@ -45,8 +45,14 @@ def replay(root, binary):
         data = (folder / f"docker-compose.{key}.yml").read_bytes()
         require(hashlib.sha256(data).hexdigest() == digest)
         sources.append(data.decode())
-    sources.extend(CONTROLS)
-    paths = PATHS + [FILE] * len(CONTROLS)
+    # Add a second worker using the same tag and give the local build
+    # that tag too. Only the first two declarations should change.
+    duplicate = sources[-1].replace(
+        "  worker:\n", "  secondary:\n    image: node:10.0.0\n  worker:\n")
+    duplicate = duplicate.replace("image: app-local-debug", "image: node:10.0.0")
+    require(duplicate.count("node:10.0.0") == 3)
+    sources.extend([duplicate, *CONTROLS])
+    paths = PATHS + [FILE] * (1 + len(CONTROLS))
     inputs = list(zip(paths, sources, strict=True))
     reference = probe(root, inputs, PROBE)
     releases = {"docker:" + name: [target] for name, (_, target) in PINS.items()}
@@ -63,29 +69,32 @@ def replay(root, binary):
             extracted = run("extract")
             report = run("plan")
             require(not report["warnings"])
-            if index >= len(FIXTURES):
+            if index > len(FIXTURES):
                 require(rows == extracted == [] and not report["groups"])
                 continue
             # Six additional upstream records describe variables, untagged
             # references or labels. Keep all their original bytes.
-            require(len(rows) == 8)
+            repeated = index == len(FIXTURES)
+            require(len(rows) == 8 + int(repeated))
+            names = ["node", "node", "postgres"] if repeated else list(PINS)
             literal = [row for row in rows if row[0] in PINS]
-            require(literal == [[name, "docker", old, f"{name}:{old}"]
-                                for name, (old, _) in PINS.items()])
+            require(literal == [[name, "docker", PINS[name][0], f"{name}:{PINS[name][0]}"]
+                                for name in names])
             require(extracted == [dict(manager="docker-compose", datasource=kind,
                                        file=path, name=name, current=old)
                                   for name, kind, old, _ in literal])
             group, = report["groups"]
+            require(sum(len(job["updates"]) for job in group["jobs"]) == len(PINS))
             expected = source
             for name, _, _, before in literal:
-                require(source.count(before) == 1)
-                expected = expected.replace(before, f"{name}:{PINS[name][1]}")
+                expected = expected.replace(before, f"{name}:{PINS[name][1]}", 1)
             snapshot["files"] = run("patch", group["name"])
             require(snapshot["files"] == {path: expected})
             again = run("plan")
-            require(again["dependencies"] == 2 and not again["warnings"] and not again["groups"])
+            require(again["dependencies"] == len(names) and not again["warnings"] and not again["groups"])
     return dict(revision=REVISION, files=len(FIXTURES), numeric_edits=6,
-                additional_reference_rows=18, local_build_controls=len(CONTROLS))
+                additional_reference_rows=18, repeated_service_edits=3,
+                local_build_controls=len(CONTROLS))
 
 
 if __name__ == "__main__":

@@ -1226,6 +1226,20 @@ pub(crate) fn edit_scoped(content: &str, update: &Update, bun: bool) -> Result<S
     }
     let mut matches = hits.into_iter().filter(|h| h.dep == *dep);
     let found = matches.next().ok_or("stale or unsupported dependency")?;
+    if dep.manager == "docker-compose" && dep.datasource == "docker" {
+        image_replacement(&dep.current, &update.next)?;
+        // A single grouped target can occur in several services. Only
+        // validated service declarations are eligible, in source order.
+        let mut output = String::with_capacity(content.len());
+        let mut offset = 0;
+        for hit in std::iter::once(found).chain(matches) {
+            output.push_str(&content[offset..hit.span.start]);
+            output.push_str(&update.next);
+            offset = hit.span.end;
+        }
+        output.push_str(&content[offset..]);
+        return Ok(output);
+    }
     if matches.next().is_some() {
         return Err("ambiguous dependency location".into());
     }
