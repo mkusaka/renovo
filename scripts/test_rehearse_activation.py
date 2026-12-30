@@ -70,12 +70,26 @@ class PublicShadowInputs(unittest.TestCase):
         for name in self.expected:
             (self.root / name).write_bytes(b"{}")
 
+    def test_public_commitment_precedes_mixed_rehearsal(self):
+        from rollout_shadow import PUBLIC_SHADOW_LIMITS, inspect
+
+        expected = inspect(self.root, *PUBLIC_SHADOW_LIMITS)
+        staged = self.root.parent / "staged"
+        with patch("rollout_shadow.PUBLIC_SHADOW_PIN", expected["sha256"]):
+            rehearse_activation.stage_public_corpus(self.root, staged)
+            self.assertEqual(inspect(staged, *PUBLIC_SHADOW_LIMITS), expected)
+            name = "public-00.reference.json"
+            (self.root / name).write_bytes(b"[]")
+            self.assertEqual((staged / name).read_bytes(), b"{}")
+            with self.assertRaisesRegex(ValueError, "unexpected public shadow commitment"):
+                rehearse_activation.stage_public_corpus(self.root, self.root.parent / "changed")
+
     def test_activation_requires_private_network_without_host_fallback(self):
         first = self.root.parent / "first"
         second = self.root.parent / "second"
         first.write_bytes(b"first")
         second.write_bytes(b"second")
-        with patch.object(sys, "argv", ["driver", str(first), str(second)]), \
+        with patch.object(sys, "argv", ["driver", str(first), str(second), "--public-shadow", str(self.root)]), \
                 patch.object(os, "getuid", return_value=1000), \
                 patch.object(rehearse_activation.platform, "machine", return_value="x86_64"), \
                 patch.object(rehearse_activation.platform, "system", return_value="Linux"), \
@@ -86,6 +100,8 @@ class PublicShadowInputs(unittest.TestCase):
         command = launch.call_args.args[0]
         self.assertEqual(command[0], "/usr/bin/bwrap")
         self.assertIn("--unshare-net", command)
+        self.assertIn("/public-shadow/public-00.reference.json", command)
+        self.assertNotIn("/source/fixtures/oracle/public-00.reference.json", command)
         self.assertNotIn("--share-net", command)
         self.assertEqual(launch.call_args.kwargs["env"], {})
         # The rehearsal imports only the modules mounted under /source.

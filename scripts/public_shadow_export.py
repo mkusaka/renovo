@@ -13,10 +13,8 @@ from public_npm_oracle import INVENTORY, LOCK, MANIFEST, capture, inputs
 import rollout_shadow
 
 
-# Ordered commitment to the four reviewed npm histories, both range
-# strategies, both catalog choices and the two planner budgets.
-LIMITS = (65536, 2000)
-PIN = "1b80b2d85632c1862825cdbf5f3a10d4e1021efa1d0f0973d061d7b38bdc80be"
+LIMITS = rollout_shadow.PUBLIC_SHADOW_LIMITS
+PIN = rollout_shadow.PUBLIC_SHADOW_PIN
 
 
 def encode(value):

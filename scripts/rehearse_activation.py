@@ -83,6 +83,19 @@ def public_inputs(directory, stack):
     return inputs
 
 
+def stage_public_corpus(mounted, destination):
+    from rollout_shadow import PUBLIC_SHADOW_LIMITS, PUBLIC_SHADOW_PIN, corpus, inspect
+
+    # Freeze and verify the same bytes that will enter the mixed rehearsal.
+    destination.mkdir(mode=0o700)
+    for name, (snapshot, reference) in zip(PUBLIC_CASES, corpus(mounted), strict=True):
+        (destination / f"{name}.snapshot.json").write_bytes(snapshot)
+        (destination / f"{name}.reference.json").write_bytes(reference)
+    expected = {"cases": len(PUBLIC_CASES), "sha256": PUBLIC_SHADOW_PIN}
+    if inspect(destination, *PUBLIC_SHADOW_LIMITS) != expected:
+        raise ValueError("unexpected public shadow commitment")
+
+
 def rehearsal_steps(required, *, skip_public_replay=False):
     if skip_public_replay and PUBLIC_REPLAY_STEP not in required:
         raise AssertionError("public replay step missing from required checks")
@@ -189,7 +202,15 @@ def exercise(public=False):
         require(a[-1] != b[-1])
         previous = "empty"
         records = Path("/tmp/observations")
-        corpus = Path("/source/fixtures/oracle")
+        base_corpus = Path("/source/fixtures/oracle")
+        corpus = base_corpus
+        if public:
+            corpus = root / "corpus"
+            stage_public_corpus(Path("/public-shadow"), corpus)
+            for case in BASE_CASES:
+                for role in ("snapshot", "reference"):
+                    filename = f"{case}.{role}.json"
+                    (corpus / filename).write_bytes((base_corpus / filename).read_bytes())
         # Generous rehearsal bounds cover local debug builds and shared
         # runners. The one KiB bound deliberately rejects every native build.
         limits = (corpus, 524288, 10000)
@@ -304,8 +325,10 @@ def main():
                 name = f"fixtures/oracle/{case}.{role}.json"
                 command.extend(["--ro-bind", ROOT / name, "/source/" + name])
         inputs = {} if args.public_shadow is None else public_inputs(args.public_shadow, stack)
+        if inputs:
+            command.extend(["--dir", "/public-shadow"])
         for name, fd in inputs.items():
-            command.extend(["--ro-bind-fd", str(fd), "/source/fixtures/oracle/" + name])
+            command.extend(["--ro-bind-fd", str(fd), "/public-shadow/" + name])
         command.extend(["--chdir", "/source", "/usr/bin/python3", "-I", "-B", "-c",
                         "import runpy, sys; runpy.run_path('scripts/rehearse_activation.py')"
                         "['exercise'](sys.argv[1] == 'public')", "public" if inputs else "base"])

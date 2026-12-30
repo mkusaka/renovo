@@ -343,7 +343,9 @@ python3 -I -B scripts/rehearse_activation.py "$FIRST_BUILD" "$SECOND_BUILD" \
 ```
 
 The [activation rehearsal](release.md#bind-activation-to-reviewed-shadow-plans)
-runs in a disposable namespace. Its trust and runtime adapters are simulated.
+runs in a disposable namespace. It verifies a private copy of the 16
+public pairs against the published commitment before adding the nine
+synthetic pairs. Its trust and runtime adapters are simulated.
 Do not use the rehearsal or a public test digest to approve production inputs.
 
 ## Offline Yarn Classic development pin preview
