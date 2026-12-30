@@ -3,6 +3,9 @@
 An operator can call `renovo github-draft` for a commit already staged by an independent writer. The input is one private JSON object on stdin, capped at 16 KiB. All fields must come from a trusted supervisor. A repository snapshot or worker cannot authorize this operation.
 
 - `repository` identifies a GitHub.com owner and repository with canonical capitalization.
+- `repository_id` and `owner_id` are positive JSON integers from the
+  independently approved destination. All three GitHub publication commands
+  now require them. Existing callers must add both before upgrading.
 - `base` is a simple branch name without slashes. `revision` is its approved full lowercase object ID. Use either 40 or 64 hex digits consistently for all local and remote objects. Each endpoint must support the selected Git object format.
 - `tree` is the approved tree ID from the local branch plan. `commit` is the exact staged single-parent commit ID.
 - `bearer` is an ephemeral repository-scoped credential for reading contents and creating pull requests. Never pass it via arguments, repository files, environment, or logs. This process has no need for registry or Git write credentials.
@@ -66,6 +69,17 @@ These two samples include process startup and planning under variable
 host load. They do not estimate release performance or Git and network
 costs. The scale gate also checks a 4,096-pin patch and replans the
 result to ensure no updates remain.
+
+### Destination identity
+
+The supervisor must grant metadata reads on the approved repository.
+The client confirms the numeric repository ID, numeric owner ID and
+canonical full name on entry, immediately before every POST, and before
+returning success. The base and head repository objects in a PR must
+also match. This detects a transferred project or a name reused after
+deletion. A read cannot lock a subsequent write. Restrict the token to
+the reviewed repository ID and reconcile an uncertain POST with the
+read-only command before retrying.
 
 ## Staging an approved commit
 

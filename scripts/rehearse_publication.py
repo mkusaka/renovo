@@ -94,8 +94,25 @@ def exercise(object_format):
     require(remote != commit)
     clients, transports, posts = set(), set(), Counter()
 
-    def exchange(role, steps, expected=None, *, stale=False):
-        approval = dict(repository=REPO, base="main", revision=base, tree=tree,
+    identity = dict(full_name=REPO, id=7, owner=dict(id=3))
+    observed = ("", None, identity)
+
+    def exchange(role, steps, expected=None, *, stale=False, mismatch=None):
+        guarded = [observed]
+        for entry in steps:
+            if entry[1] is not None:
+                guarded.append(observed)
+            guarded.append(entry)
+        if expected is not None:
+            guarded.append(observed)
+        if mismatch is not None:
+            index, wrong = mismatch
+            require(guarded[index] == observed)
+            guarded = guarded[:index] + [("", None, wrong)]
+            expected = None
+            stale = True
+        steps = guarded
+        approval = dict(repository=REPO, repository_id=7, owner_id=3, base="main", revision=base, tree=tree,
                         commit=commit if role == "stage" else remote, bearer="synthetic-" + role)
         STATE.write_text(json.dumps(dict(role=role, pending=steps, posts=[], calls=[])))
         with subprocess.Popen(["/renovo", "github-" + role], cwd=repo, env=env,
@@ -148,8 +165,8 @@ def exercise(object_format):
     draft = dict(title=title, head=head, base="main", draft=True, maintainer_can_modify=False)
     exchange("draft", [*empty, ("/pulls", draft, None)], None)
     pr = dict(number=7, state="open", draft=True,
-              base=dict(ref="main", sha=base, repo=dict(full_name=REPO)),
-              head=dict(ref=head, sha=remote, repo=dict(full_name=REPO)))
+              base=dict(ref="main", sha=base, repo=identity),
+              head=dict(ref=head, sha=remote, repo=identity))
     found = [meta, (listing, None, [pr]), head_get, base_get]
     status["pull_request"] = dict(number=7, draft=True)
     exchange("status", found, status)
@@ -158,6 +175,14 @@ def exercise(object_format):
     require(posts == Counter(["/git/trees", "/git/commits", "/git/refs", "/pulls"]))
     recovery = dict(clients=len(clients), requests=len(transports), posts=dict(posts))
     posts.clear()
+
+    # Refuse a recycled repository name, ownership changes before the
+    # draft POST, and a final identity mismatch after otherwise valid reads.
+    exchange("status", found, status, mismatch=(0, dict(identity, id=8)))
+    exchange("draft", [*empty, ("/pulls", draft, pr)], mismatch=(
+        1 + len(empty), dict(identity, owner=dict(id=8))))
+    exchange("status", found, status, mismatch=(1 + len(found), dict(identity, id=8)))
+    require(not posts)
 
     # Independent controls. Identical SHAs on other refs and non-commit objects
     # must be rejected before writing, even with otherwise valid PR metadata.

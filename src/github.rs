@@ -10,6 +10,8 @@ use zeroize::Zeroizing;
 #[serde(deny_unknown_fields)]
 struct Approval<'a> {
     repository: &'a str,
+    repository_id: u64,
+    owner_id: u64,
     base: &'a str,
     revision: &'a str,
     tree: &'a str,
@@ -83,7 +85,27 @@ fn payload(value: Value) -> Result<String> {
     String::from_utf8(line.0).map_err(|_| FAILED)
 }
 
+fn matches_repository(a: &Approval<'_>, repo: &Value) -> bool {
+    repo["id"].as_u64() == Some(a.repository_id)
+        && repo["owner"]["id"].as_u64() == Some(a.owner_id)
+        && repo["full_name"] == a.repository
+}
+
+fn confirm_repository(a: &Approval<'_>) -> Result<()> {
+    if !matches_repository(a, &send(a, "", None)?) {
+        return Err(STALE);
+    }
+    Ok(())
+}
+
 fn request(a: &Approval<'_>, path: &str, body: Option<Value>) -> Result<Value> {
+    if body.is_some() {
+        confirm_repository(a)?;
+    }
+    send(a, path, body)
+}
+
+fn send(a: &Approval<'_>, path: &str, body: Option<Value>) -> Result<Value> {
     let mut cmd = Command::new("/usr/bin/curl");
     cmd.env_clear()
         .current_dir("/")
@@ -157,6 +179,8 @@ fn consistent_ids(revision: &str, tree: &str, commit: &str) -> bool {
 fn validate(a: &Approval<'_>) -> Result<()> {
     let (owner, repo) = a.repository.split_once('/').ok_or(FAILED)?;
     if ![owner, repo, a.base].into_iter().all(label)
+        || a.repository_id == 0
+        || a.owner_id == 0
         || !consistent_ids(a.revision, a.tree, a.commit)
         || !(1..=4096).contains(&a.bearer.len())
         || !a
@@ -216,7 +240,7 @@ fn execute(
             || pr["base"]["ref"] != a.base
             || ["head", "base"]
                 .iter()
-                .any(|side| pr[side]["repo"]["full_name"] != a.repository)
+                .any(|side| !matches_repository(a, &pr[side]["repo"]))
         {
             return Err(STALE);
         }
@@ -387,7 +411,10 @@ fn read_approval(
     }
     let a: Approval<'_> = serde_json::from_slice(&data).map_err(|_| FAILED)?;
     validate(&a)?;
-    operation(&a)
+    confirm_repository(&a)?;
+    let result = operation(&a)?;
+    confirm_repository(&a)?;
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -427,6 +454,8 @@ mod tests {
         let commit = "c".repeat(width);
         let mut a = Approval {
             repository: "example/project",
+            repository_id: 7,
+            owner_id: 3,
             base: "main",
             revision: &revision,
             tree: &tree,
@@ -435,14 +464,16 @@ mod tests {
         };
         let head = format!("renovo/{revision}/{tree}");
         let pr = json!({"number":7,"draft":true,"state":"open",
-            "head":{"ref":head,"sha":commit,"repo":{"full_name":a.repository}},
-            "base":{"ref":"main","sha":revision,"repo":{"full_name":a.repository}}});
+            "head":{"ref":head,"sha":commit,"repo":{"full_name":a.repository,"id":7,"owner":{"id":3}}},
+            "base":{"ref":"main","sha":revision,"repo":{"full_name":a.repository,"id":7,"owner":{"id":3}}}});
         for scenario in [
             "new",
             "existing",
             "closed",
             "changed",
             "foreign",
+            "transferred",
+            "recreated",
             "wrong_tree",
             "stale_after_write",
             "moved_after_write",
@@ -461,6 +492,8 @@ mod tests {
                     match scenario {
                         "existing" | "moved_existing" => {}
                         "closed" => saved["state"] = json!("closed"),
+                        "transferred" => saved["base"]["repo"]["owner"]["id"] = json!(9),
+                        "recreated" => saved["head"]["repo"]["id"] = json!(9),
                         "foreign" => saved["head"]["repo"]["full_name"] = json!("other/project"),
                         _ => return Ok(json!([])),
                     }
@@ -568,6 +601,8 @@ mod stage_tests {
         let reference = format!("refs/heads/renovo/{base}/{tree}");
         let approval = Approval {
             repository: "example/project",
+            repository_id: 7,
+            owner_id: 3,
             base: "main",
             revision: &base,
             tree: &tree,
