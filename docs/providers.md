@@ -599,7 +599,25 @@ Root `action.yml` and `action.yaml` files and those under `.github/actions/` acc
 
 The [tests](../tests/actions_manifest.rs) cover grouped edits, scripts, nested inputs, local actions, stale versions and conflicting runtimes. Unknown top-level fields, multiple documents and unsupported layouts can reject the file. This reader does not interpret JavaScript actions, shell commands, local Dockerfiles, expressions or parallel substeps. SHA approvals remain limited to workflow files.
 
-Run `python3 -B scripts/actions_manifest_oracle.py REFERENCE --binary BINARY` with the prepared pinned reference. Four synthetic cases compare extracted identities and exact replacement bytes against the upstream extractor and templates. One updates a reusable workflow alongside two annotated SHA references to subpaths of the same repository. The digest pair models the public CodeQL history. Both pins must stay byte-identical during the tag edit. All four cases re-extract and replan without contacting registries.
+Run `python3 -B scripts/actions_manifest_oracle.py REFERENCE --binary BINARY` with the prepared pinned reference. Five synthetic cases compare extracted identities and exact replacement bytes against the upstream extractor and templates. One updates a reusable workflow alongside two annotated SHA references to subpaths of the same repository. The digest pair models the public CodeQL history. Both pins must stay byte-identical during the tag edit. All five cases re-extract and replan without contacting registries.
+
+The same command compares [four complete upstream workflows](../scripts/actions_fixture_matrix.py).
+It checks each fixture hash before probing. The reviewed inventory tracks
+role, datasource, name, version, digest length and skip reason for each
+occurrence. An upstream change to a skip reason or duplicate count requires
+review even if the file still yields the same editable tags.
+
+| Fixture | Upstream rows | Required Renovo result |
+| --- | ---: | --- |
+| workflow_1 | 14 | Three distinct image pins, including one repeated container |
+| workflow_2 | 11 | Three numeric action tags alongside branches and commits |
+| workflow_3 | 7 | Hold conflicting checkout tags. Removing either one must restore the three remaining dependencies |
+| workflow_4 | 21 | No editable tags from annotated commits, short SHAs or malformed references |
+
+The two supported full files use catalogs containing only the current
+tags. The comparison requires an empty plan for them and the all-held
+fourth file. The mixed third file must reject both extraction and planning
+without emitting a partial result.
 
 ## Offline runtime inputs in setup actions
 

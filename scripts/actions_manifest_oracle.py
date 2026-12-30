@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 
+import actions_fixture_matrix as matrix
 from compare import REVISION, load, require
 from groups_oracle import verify
 
@@ -24,7 +25,8 @@ mock.timers.enable({apis:['Date'],now:1700000000000});
 memory.init();
 memory.set(buildCacheKey('github-actions', actionsLockFile), Promise.resolve({type:'missing'}));
 const rows = [];
-for (const [file,source,newValue] of JSON.parse(readFileSync(0,'utf8'))) {
+const {cases,fixtures} = JSON.parse(readFileSync(0,'utf8'));
+for (const [file,source,newValue] of cases) {
   const {deps} = await extractPackageFile(source,file,{});
   for(const dep of deps) {
     if(dep.datasource!=='github-tags' || dep.currentDigest) continue;
@@ -46,7 +48,13 @@ for (const [file,source,newValue] of JSON.parse(readFileSync(0,'utf8'))) {
     return [depType,datasource,packageName ?? depName,currentValue,currentDigest ?? null,replaceString,after];
   }));
 }
-console.log(JSON.stringify({rows}));
+const inventory=[];
+for (const [file,source] of fixtures) {
+  const {deps}=await extractPackageFile(source,file,{});
+  inventory.push(deps.map(d=>[d.depType,d.datasource,d.depName,d.currentValue ?? null,
+    (d.currentDigest ?? d.currentDigestShort ?? '').length,d.skipReason ?? null]));
+}
+console.log(JSON.stringify({rows,inventory}));
 """
 
 PIN = "a1" * 20
@@ -85,13 +93,14 @@ runs:
 
 def reference(root):
     verify(root)
-    data = [(file, source, target) for file, source, *_, target in CASES]
+    fixtures = matrix.sources(root)
+    data = dict(cases=[(file, source, target) for file, source, *_, target in CASES], fixtures=fixtures)
     result = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
         cwd=root, env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
         input=json.dumps(data).encode(), check=True, timeout=150, capture_output=True,
     )
-    return load(result.stdout)["rows"]
+    return fixtures, load(result.stdout)
 
 
 def compare(rows, binary):
@@ -145,8 +154,12 @@ def main():
     parser.add_argument("--binary", type=Path, default=Path("target/release/renovo"))
     args = parser.parse_args()
     try:
-        compare(reference(args.root), args.binary.resolve(strict=True))
-        print(json.dumps(dict(revision=REVISION, exact_edits=len(CASES), unchanged_pins=2), sort_keys=True))
+        binary = args.binary.resolve(strict=True)
+        fixtures, report = reference(args.root)
+        compare(report["rows"], binary)
+        summary = matrix.compare(binary, fixtures, report["inventory"])
+        print(json.dumps(dict(revision=REVISION, exact_edits=len(CASES), unchanged_pins=2, **summary),
+                         sort_keys=True))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         sys.exit("Action manifest reference verification failed")
 
