@@ -233,7 +233,7 @@ or equivalent package-manager behavior.
 ### pnpm membership and lock guards
 
 A `package.json` without npm workspace declarations can use a sibling
-`pnpm-workspace.yaml` containing only a literal `packages` list. The
+`pnpm-workspace.yaml` containing a literal `packages` list. The
 diagnostic owner is `pnpm`, its root manifest is `package.json`, and the
 shared lock path is `pnpm-lock.yaml`. A directory without a root
 `package.json` uses the marker itself as the declaring manifest. No
@@ -246,9 +246,16 @@ packages:
 ```
 
 The reader accepts this block form, an unindented list or a single inline list.
-Use positive literal or wildcard patterns before quoted exclusions. YAML
-aliases, complex scalars, extra settings, a `.yml` spelling and unsupported
-forms remain conservative lock guards. Explicit npm declarations retain
+Use positive literal or wildcard patterns before quoted exclusions.
+Whitespace-separated comments and one trailing comma in inline lists are
+accepted. One flat `catalog` mapping can precede or follow the list. Each
+entry uses two spaces of indentation, a unique plain or quoted package
+name (quote scoped names), and a SemVer value optionally prefixed by
+`^`, `~` or `=`. The reader borrows at most 4,096 names of at most 214
+bytes each. A pin may contain at most 96 bytes. An invalid entry drops
+the entire membership declaration. YAML aliases, named catalogs, complex
+scalars, other settings, a `.yml` spelling and unsupported forms remain
+conservative lock guards. Explicit npm declarations retain
 their own owner and report a competing pnpm marker.
 
 Always supply both `pnpm-workspace.yaml` and `pnpm-workspace.yml` when present
@@ -264,7 +271,8 @@ plus one per distinct association against a four-million-unit budget.
 
 Local `pnpm 11.25.0` recursive list probes covered block and inline selectors,
 an excluded directory, hidden directories, recursive parent membership
-and a virtual root.
+and a virtual root. Six cases include both positions of a default
+catalog and a scoped package.
 The pinned `scripts/pnpm_oracle.py` replay compares the same synthetic inputs
 with the Rust planner in the reference lane.
 

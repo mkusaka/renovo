@@ -102,7 +102,10 @@ def transaction(files, blobs):
 
 
 def workspace_members(run, binary, root):
+    catalog = "catalog:\n  react: '^18.0.0'\n  '@scope/name': 1.0.0 # pin\n"
     cases = [
+        ("packages: # members\n  - 'apps/*' # all\n  - '!apps/docs'\n" + catalog, True, ["apps/a"]),
+        (catalog + "packages: ['apps/*', '!apps/docs',] # selected\n", False, ["apps/a"]),
         ("packages:\n  - 'apps/*'\n  - '!apps/docs'\n", True, ["apps/a"]),
         ("packages: ['apps/*', '!apps/docs']\n", True, ["apps/a"]),
         ("packages: ['apps/**']\n", True, ["apps", "apps/a", "apps/a/sub", "apps/docs"]),
@@ -127,7 +130,10 @@ def workspace_members(run, binary, root):
         require(paths == ([".", *expected] if with_root else expected))
         if binary is None:
             continue
-        snapshot = dict(files=files, config="{groupName:'tools'}", releases={"npm:" + PACKAGE: [NEW]})
+        releases = {"npm:" + PACKAGE: [NEW]}
+        if catalog in yaml:
+            releases.update({"npm:react": ["18.0.0"], "npm:@scope/name": [NEW]})
+        snapshot = dict(files=files, config="{groupName:'tools'}", releases=releases)
         proc = subprocess.run([binary, "plan"], cwd=directory, env={}, check=True, timeout=30,
                               input=json.dumps(snapshot).encode(), capture_output=True)
         report = json.loads(proc.stdout)
@@ -139,6 +145,8 @@ def workspace_members(run, binary, root):
         lock = owner["shared_lock"]
         require(owner["manifest"] == ("package.json" if with_root else "pnpm-workspace.yaml"))
         affected = sorted((Path(path) / "package.json").as_posix() for path in paths)
+        if catalog in yaml:
+            affected.append("pnpm-workspace.yaml")
         require(lock["affected_groups"] == {"tools": affected})
         require(lock["blockers"] == ["shared_resolution_disabled", "missing_base_lock"])
     return len(cases)

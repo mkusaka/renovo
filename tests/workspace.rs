@@ -836,6 +836,9 @@ fn pnpm_package_lists_route_members_and_root_to_one_lock() -> Result<(), String>
     for yaml in [
         "packages:\n  - 'apps/*'\n  - '!apps/docs'\n",
         "packages: ['apps/*', '!apps/docs']",
+        "packages: # all\n  - 'apps/*' # include\n  - '!apps/docs' # ignore\n",
+        "catalog:\n  react: 18.0.0\npackages: ['apps/*', '!apps/docs',] # selected\n",
+        "packages: ['apps/*', '!apps/docs']\ncatalog:\n  react: '^18.0.0'\n  '@s/n': 1.0.0",
     ] {
         let files = BTreeMap::from([
             (marker.into(), yaml.into()),
@@ -863,6 +866,13 @@ fn pnpm_package_lists_route_members_and_root_to_one_lock() -> Result<(), String>
 fn unsupported_pnpm_yaml_remains_a_lock_guard() -> Result<(), String> {
     for source in [
         "packages: *external",
+        "packages: ['apps/* # not a comment']",
+        "packages: ['apps/*']#not-a-comment",
+        "packages: ['apps/*']\ncatalog:\n  react: *anchor",
+        "packages: ['apps/*']\ncatalog:\n  react: 1.0.0\n  'react': 2.0.0",
+        "packages: ['apps/*']\ncatalog:\n  react: 1.0.0\nsharedWorkspaceLockfile: false",
+        "catalog:\n  a: 1.0.0\npackages: ['apps/*']\ncatalog:\n  b: 2.0.0",
+        "packages: ['apps/*']\ncatalog:\n  react: 1.0.0\n    nested: 2.0.0",
         "packages: ['apps/*']\nsharedWorkspaceLockfile: false",
         "packages: ['apps/*', '!apps/*', 'apps/web']",
         "packages:\n  - !unquoted\n",
