@@ -62,6 +62,41 @@ class Promotion(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.read(self.doc)
 
+    def test_activation_output_round_trips_without_executing_the_fixture(self):
+        from activate import activate
+        from test_verify_candidates import Pair
+        from verify_preview import MACHINES, verify
+
+        pair = Pair("test_pair_checks_each_claim_and_machine")
+        pair.setUp()
+        self.addCleanup(pair.doCleanups)
+        archives = {}
+        for arch, path in zip(("x86_64", "aarch64"), self.kwargs["receipts"], strict=True):
+            binary = pair.create(arch, MACHINES[arch])
+            root = pair.root / ("renovo-linux-" + arch)
+            receipt = verify((root / "renovo.tar.gz").read_bytes(),
+                             (root / "SHA256SUMS").read_bytes(), binary, (), arch)
+            path.write_text(json.dumps(receipt))
+            archives[arch] = receipt["archive_sha256"]
+        summary = dict(revision=pair.revision, sha256=archives, signing_run=dict(id=101, attempt=2))
+        policy = b"synthetic policy"
+        self.kwargs.update(revision=pair.revision, pair=pair_digest(summary),
+                           policy=hashlib.sha256(policy).hexdigest(), previous=self.target.name)
+        self.review.return_value["revision"] = pair.revision
+        shadow = (self.kwargs["corpus"], 65536, 2000, self.kwargs["shadow"])
+        with patch("activate.reviewed_checkout"), patch("activate.service_uid", return_value=1001), \
+             patch("activate.validate_deployment"), patch("rollout_shadow.validate", return_value=self.doc["shadow"]), \
+             patch("verify_candidates.authenticate", return_value={(101, 2)}), \
+             patch("release_checks.check", return_value=self.review.return_value):
+            record = activate(pair.root, pair.revision, self.target.parent, self.target.name,
+                              archives[platform.machine()], approved_pair=self.kwargs["pair"],
+                              policy=(policy, 1, 1001), shadow=shadow, promote_main=True)
+        self.assertNotEqual(record["current"], self.target.name)
+        self.assertEqual(self.read(record)["binary_sha256"], record["current"])
+        self.review.return_value = {"revision": pair.revision, "jobs": {}}
+        with self.assertRaises(ValueError):
+            self.read(record)
+
     def test_mismatches(self):
         for keys, value in (
             ("previous", "a"*64), ("current", "9"*64), ("signed_pair.signing_run.id", 2),
