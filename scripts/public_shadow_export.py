@@ -72,6 +72,14 @@ def export(root, corpus, destination):
         return report
 
 
+def validate_export(binary, destination, report):
+    observed = rollout_shadow.validate(binary, (destination, *LIMITS, PIN))
+    require(report == {"cases": observed["cases"], "sha256": observed["sha256"]})
+    peak, median = observed["peak_rss_kib"], observed["slowest_median_ms"]
+    require(type(peak) is int and 0 < peak <= LIMITS[0])
+    require(type(median) in (float, int) and 0 <= median <= LIMITS[1])
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
@@ -82,7 +90,8 @@ if __name__ == "__main__":
     try:
         report = export(args.root.resolve(strict=True), args.corpus, args.destination)
         if args.binary:
-            require(rollout_shadow.validate(args.binary, (args.destination, *LIMITS, PIN)) == report)
+            validate_export(args.binary, args.destination, report)
         print(json.dumps(report))
     except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError):
         parser.exit(1, "Public shadow capture failed\n")
+

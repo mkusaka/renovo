@@ -5,7 +5,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from public_shadow_export import pair, export
+from unittest.mock import patch
+from public_shadow_export import pair, export, validate_export, PIN, LIMITS
 from compare import REVISION, load
 
 
@@ -44,3 +45,16 @@ class Export(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             with self.assertRaises(ValueError):
                 export(None, None, Path(work))
+
+    @patch("public_shadow_export.rollout_shadow.validate")
+    def test_validation_preserves_export_identity_and_checks_metrics(self, validate):
+        report = dict(cases=16, sha256=PIN)
+        receipt = dict(report, peak_rss_kib=LIMITS[0], slowest_median_ms=LIMITS[1])
+        validate.return_value = receipt
+        validate_export("build", "corpus", report)
+        validate.assert_called_once_with("build", ("corpus", *LIMITS, PIN))
+        for change in [dict(cases=15), dict(sha256="0" * 64), dict(peak_rss_kib=True),
+                       dict(peak_rss_kib=LIMITS[0]+1), dict(slowest_median_ms=LIMITS[1]+0.001)]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                validate.return_value = {**receipt, **change}
+                validate_export("build", "corpus", report)

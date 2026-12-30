@@ -5,8 +5,6 @@ use renovo::protocol::{
     process::exchange,
 };
 use std::{
-    fs,
-    os::unix::fs::PermissionsExt,
     path::Path,
     time::{Duration, Instant},
 };
@@ -49,16 +47,20 @@ fn rejects_untrusted_path_timeout_and_nonzero_exit() {
     let run = |path: &Path, timeout| exchange(path, timeout, b"{}", &mut Frame::default());
     let short = Duration::from_millis(100);
     assert!(run(Path::new("renovo"), short).is_err());
-    let dir = tempfile::tempdir().unwrap();
-    let script = dir.path().join("fixture");
-    fs::write(&script, "#!/bin/sh\nexec /bin/sleep 30\n").unwrap();
-    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    // Concurrent child creation can briefly inherit a writable handle
+    // to a newly created script. Use an immutable fixture for this test.
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/stall_provider.sh");
     let start = Instant::now();
     let err = run(&script, short).unwrap_err();
-    assert!(matches!(
+    assert!(
+        matches!(
+            err.kind(),
+            std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+        ),
+        "unexpected provider error kind {:?}, OS code {:?}",
         err.kind(),
-        std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
-    ));
+        err.raw_os_error()
+    );
     assert!(start.elapsed() < Duration::from_secs(10));
     assert!(run(Path::new("/bin/false"), short).is_err());
 }
