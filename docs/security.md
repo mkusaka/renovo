@@ -537,6 +537,13 @@ read. Replacing the entire directory requires opening a fresh store. Each
 handle names one regular file owned by the service account with mode 0400
 or 0600, one hard link and 1–4096 bytes of raw bearer text without a
 trailing newline. Use immutable files and atomic replacement for rotation.
+Bearer text needs at least one alphanumeric character or one of
+`-._~+/`, followed by more of those characters and optional trailing
+`=` padding. Embedded padding and padding alone are invalid.
+The broker rejects a bearer appearing literally in its route, including
+the approved URL passed to curl. The file store also checks the opaque
+handle. Offline scope inspection applies these checks without opening a
+network connection. Never encode a token in a route or handle.
 The broker compares the file identity, access mode, owner, link count,
 size and change and modification timestamps on the open descriptor
 and directory entry. A change observed while reading denies that request.

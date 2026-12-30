@@ -105,11 +105,18 @@ fn approved_url(approved_endpoint: &str) -> Result<Url, Denied> {
 }
 
 fn valid_bearer(token: &str) -> bool {
-    !token.is_empty()
-        && token.len() <= 4096
-        && token
+    if token.len() > 4096 {
+        return false;
+    }
+    let payload = token.trim_end_matches('=');
+    !payload.is_empty()
+        && payload
             .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || b"-._~+/=".contains(&c))
+            .all(|c| c.is_ascii_alphanumeric() || b"-._~+/".contains(&c))
+}
+
+fn scoped_bearer(token: &str, fields: &[&str]) -> bool {
+    valid_bearer(token) && !fields.iter().any(|value| value.contains(token))
 }
 
 /// Trusted transport only. Its implementation must verify TLS and never follow
@@ -149,7 +156,7 @@ impl<T: RegistryTransport> ReadProxy<T> {
             return Err(Denied::OutsideJob);
         }
         let endpoint = approved_url(approved_endpoint)?;
-        if token.is_empty() || !token.bytes().all(|b| b.is_ascii_graphic()) {
+        if !scoped_bearer(&token, &[manager, package, approved_endpoint, &job.workspace]) {
             return Err(Denied::InvalidCredential);
         }
         Ok(Self {
@@ -306,6 +313,22 @@ pub struct RegistryGrant<'a> {
     pub expires: Instant,
 }
 
+impl RegistryGrant<'_> {
+    fn permits_bearer(&self, token: &str) -> bool {
+        scoped_bearer(
+            token,
+            &[
+                self.repository,
+                self.workspace,
+                self.manager,
+                self.datasource,
+                self.package,
+                self.endpoint,
+            ],
+        )
+    }
+}
+
 /// One gateway per trusted job channel and per package. The caller supplies
 /// neither destination nor headers at read time. Raw bodies stay in the broker.
 pub struct RegistryGateway {
@@ -360,7 +383,7 @@ impl RegistryGateway {
         if grant.expires <= Instant::now() {
             return Err(Denied::Expired);
         }
-        if !valid_bearer(&token) {
+        if !grant.permits_bearer(&token) {
             return Err(Denied::InvalidCredential);
         }
         let transport = CurlTransport {
@@ -666,6 +689,23 @@ mod gateway_tests {
             RegistryGateway::issue("owner/repo", &job(), grant(), bad),
             Err(Denied::InvalidCredential)
         ));
+    }
+
+    #[test]
+    fn bearer_padding_and_visible_route_fields_are_checked_before_transport() {
+        for token in ["abc", "abc=", "a._~+/9-=="] {
+            assert!(valid_bearer(token));
+        }
+        for token in ["", "=", "==", "=abc", "a=b", "a b", "a\nb", "a:b"] {
+            assert!(!valid_bearer(token));
+        }
+        for token in ["owner", "web", "npm", "demo", "registry", "a=b"] {
+            let value = Zeroizing::new(token.to_owned());
+            assert!(matches!(
+                RegistryGateway::issue("owner/repo", &job(), grant(), value),
+                Err(Denied::InvalidCredential)
+            ));
+        }
     }
 
     #[test]

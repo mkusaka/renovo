@@ -342,9 +342,20 @@ fn scoped_preflight_consumes_a_distinct_approval_and_leaves_no_jobs_or_results()
     invoke(4, 3, current, &invalid, false);
     assert_eq!(fs::read_dir(&state).unwrap().count(), 5);
     invoke(5, 3, current, &batch, true);
+    let original = fs::read_to_string(tokens.join("server")).unwrap();
     fs::write(tokens.join("server"), "synthetic-server").unwrap();
     invoke(6, 3, current, &batch, false);
     fs::copy(tokens.join("client"), tokens.join("server")).unwrap();
     invoke(7, 3, current, &batch, false);
     assert_eq!(fs::read_dir(&state).unwrap().count(), 8);
+    // Keep every binding field correct. Only the bearer changes between
+    // attempts. Reject literal reflection in the approved URL and scope.
+    for (attempt, token) in [(8, "registry"), (9, "server"), (10, "a=b")] {
+        let modified = original.replace("synthetic-server", token);
+        fs::write(tokens.join("server"), modified).unwrap();
+        invoke(attempt, 3, current, &batch, false);
+    }
+    fs::write(tokens.join("server"), original).unwrap();
+    invoke(11, 3, current, &batch, true);
+    assert_eq!(fs::read_dir(&state).unwrap().count(), 12);
 }

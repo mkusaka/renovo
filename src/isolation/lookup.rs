@@ -1,6 +1,6 @@
 //! One metadata request per supervisor invocation. No worker controls the grant.
 //! Accept a private pipe only. Never log, serialize or persist its input.
-use super::{CurlTransport, Denied, approved_url, valid_bearer};
+use super::{CurlTransport, Denied, approved_url, scoped_bearer};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -462,15 +462,22 @@ fn with_grant<T>(
         return Err(Denied::OutsideJob);
     }
     match (&grant.mode, bearer) {
-        (Mode::Public, None) => {}
-        (Mode::Bearer, Some(value)) if valid_bearer(value) => {}
+        (Mode::Public, None) | (Mode::Bearer, Some(_)) => {}
         _ => return Err(Denied::InvalidCredential),
     }
     let url = approved_url(grant.endpoint)?;
     if bearer.is_some_and(|token| {
-        job.datasource.contains(token)
-            || job.package.contains(token)
-            || url.as_str().contains(token)
+        !scoped_bearer(
+            token,
+            &[
+                job.repository,
+                job.workspace,
+                job.manager,
+                job.datasource,
+                job.package,
+                url.as_str(),
+            ],
+        )
     }) {
         return Err(Denied::InvalidCredential);
     }
@@ -594,6 +601,16 @@ mod tests {
         input["grant"]["ttl_seconds"] = 0.into();
         denied(input);
         assert!(run(vec![b' '; LIMIT + 1].as_slice()).is_err());
+    }
+
+    #[test]
+    fn bearer_cannot_appear_in_a_visible_route() {
+        for token in ["owner", "app", "demo", "registry", "npm", "a=b"] {
+            let mut input = request();
+            input["grant"]["mode"] = "bearer".into();
+            input["bearer"] = token.into();
+            denied(input);
+        }
     }
 
     #[test]

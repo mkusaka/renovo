@@ -94,6 +94,10 @@ mod tests {
         }
         for invalid in [
             format!("{binding}\n"),
+            format!("{binding}\na=b"),
+            format!("{binding}\nonly-npm"),
+            format!("{binding}\nregistry"),
+            format!("{binding}\nweb"),
             format!("{binding}\nsynthetic\n"),
             format!("{binding}\n{}", "a".repeat(4097)),
             format!("{binding:<4096}\nsynthetic", binding = binding.to_string()),

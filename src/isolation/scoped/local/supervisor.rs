@@ -148,11 +148,15 @@ impl SecretStore for PrivateFiles {
         handle: &str,
         grant: &RegistryGrant<'_>,
     ) -> Result<Zeroizing<String>, Denied> {
-        if self.scoped {
-            self.read::<8192>(handle, grant.expires, Some(grant))
+        let token = if self.scoped {
+            self.read::<8192>(handle, grant.expires, Some(grant))?
         } else {
-            self.resolve(handle, grant.expires)
+            self.resolve(handle, grant.expires)?
+        };
+        if !grant.permits_bearer(&token) || handle.contains(token.as_str()) {
+            return Err(Denied::InvalidCredential);
         }
+        Ok(token)
     }
 }
 
