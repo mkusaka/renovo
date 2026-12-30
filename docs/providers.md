@@ -1009,6 +1009,39 @@ expects no further updates in both `docker` and `docker-calendar` modes. PRs 75,
 
 ### Docker differential replay
 
+For an offline migration review, `renovo inspect-docker-order` reads
+a JSON list of pairs. Each pair contains a current tag and an ordered
+array of registry tags. The result gives the zero-based position of
+each winning candidate or `null` when there is no greater compatible
+tag. For example, these requests exercise a rounded tie and a flavor
+constraint.
+
+```json
+[
+  ["9007199254740992", ["9007199254740993"]],
+  ["1.0-alpine", ["1.1", "1.2-alpine", "1.3-ALPINE"]]
+]
+```
+
+The result is `[null, 1]`. The inspector models the upstream numeric
+comparator, including positive binary64 rounding, last equal candidate
+and numeric month ordering. It returns indices only. Do not use it
+to approve an image, grant a request or construct a patch. Normal
+planning keeps exact numeric comparison, tag length and calendar checks.
+
+Send literal ASCII tags using letters, digits, periods, underscores and
+hyphens. Each must fit in 512 bytes for this comparison. A current tag
+must have a numeric release, optionally prefixed with v or V. Unranked
+candidates such as commit IDs do not participate. The bounded input
+accepts 1 to 4,096 pages, up to 16,384 candidates each and 1 MiB total.
+Malformed pages or escaped JSON strings reject the batch. This model
+does not evaluate package rules, release age or registry authentication.
+
+The order-only gate in the replay below checks 691 historical and
+boundary decisions and 9,000 seeded marker pages against the pinned
+comparator. These use the same input pairs on both sides. The separate
+native planning assertions still check every intentional difference.
+
 Run `python3 -B scripts/docker_calendar_oracle.py REFERENCE --binary target/release/renovo`
 against a provisioned, pinned Renovate reference tree containing
 `renovate.tgz`. The script verifies the source archive and selected files,

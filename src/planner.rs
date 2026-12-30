@@ -5,6 +5,7 @@ mod categories;
 mod config;
 mod current_age;
 pub mod digest;
+pub mod docker_order;
 mod group;
 use group::{GroupKey, GroupName, GroupSlug, Setting, Variant};
 mod document;

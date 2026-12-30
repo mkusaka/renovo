@@ -227,6 +227,9 @@ fn run() -> Result<(), String> {
     if command == Some("verify-npm-graph") && args.len() == 1 {
         return output(&renovo::lockfile::npm::read_report(io::stdin().lock())?);
     }
+    if command == Some("inspect-docker-order") && args.len() == 1 {
+        return output(&planner::docker_order::inspect(io::stdin().lock())?);
+    }
     if command == Some("inspect-go-sums") && args.len() == 1 {
         return output(&renovo::lockfile::go_sums::read_report(io::stdin().lock())?);
     }

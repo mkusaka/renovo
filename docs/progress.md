@@ -1576,3 +1576,24 @@ covers changes through `35ca82cf` only.
   and six concurrent races. Four mutation controls were detected.
   Z3 4.13.3 returned six unsatisfiable budget queries and six satisfiable
   controls. The bit-vector model covers arithmetic only.
+
+### Registry identity and Docker migration checks
+
+- The local Python suite passed 466 tests. A subsequent Ohm formatting
+  check passed across the workspace. Full integration is pending.
+- P3 and P10. Public PyPI, NuGet and Packagist routes now check package
+  identity. Prior offline CLI probes admitted 9, 12 and 13 mismatched
+  synthetic routes respectively. The isolated checks rejected them all.
+  Ten origins across 150 manager and source pairs and two credential
+  modes produced 202 matches and 2,798 denials. This covers seven of
+  48 registry sources with origin-specific validation.
+- P9. The npm graph reader now accepts consistent root optional edges.
+  Seven isolated tests passed. Arborist 9.9.4 and the reader agreed on
+  six of eight synthetic graphs. Two overlaps remain rejected locally.
+- P10 and P12. The read-only Docker ordering inspector passed two unit
+  tests with Ohm, mold and warnings denied under Clippy. A local
+  comparator replay used the pinned TypeScript Docker module with
+  support helpers substituted. All 691 existing pages and 9,000 seeded
+  marker pages selected the same tag or absence. This separate audit
+  leaves 38 native planner differences on the existing 691 pages.
+  The full upstream driver and integrated CLI still require hosted replay.

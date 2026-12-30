@@ -2,6 +2,7 @@
 import argparse
 import json
 from pathlib import Path
+import random
 import subprocess
 import tarfile
 import tempfile
@@ -372,6 +373,35 @@ def check_calendar_policy(binary, work, strict):
         check(binary, held, work, allowedVersions=MONTH, packageRules=rules)
 
 
+def check_order(binary, corpus, expected):
+    pairs = [(c.current, c.releases) for c in corpus]
+    proc = subprocess.run([binary, "inspect-docker-order"], env={}, timeout=30,
+                          input=json.dumps(pairs).encode(), capture_output=True, check=True)
+    positions = json.loads(proc.stdout)
+    require(isinstance(positions, list) and not proc.stderr)
+    for case, index, upstream in zip(corpus, positions, expected, strict=True):
+        if index is None:
+            require(upstream is None)
+        else:
+            require(type(index) is int and 0 <= index < len(case.releases))
+            require(case.releases[index] == upstream)
+    return len(positions)
+
+
+def marker_pages():
+    """Exercise the order-only inspector with a fixed ASCII marker corpus."""
+    rng = random.Random(343)
+
+    def marker():
+        return "".join(rng.choices("rRaB_27x", k=rng.randrange(1, 5)))
+
+    for i in range(9000):
+        prefix = rng.choice(("", "v", "V")) + rng.choice(("1.2.", "0.", ""))
+        current = prefix + "1" + marker()
+        tags = tuple(prefix + str(rng.randrange(1, 4)) + marker() for _ in range(5))
+        yield Case(f"marker-order-{i}", current, tags, None, None, "docker")
+
+
 def replay(root, binary):
     verify(root)
     require(len(CASES) == len({case.name for case in CASES}) == 631)
@@ -382,6 +412,12 @@ def replay(root, binary):
     corpus = CASES + precision + bounds
     actual = probe(root, [(c.current, c.releases) for c in corpus], DOCKER_PROBE)
     require(actual == [case.upstream for case in corpus])
+    inspected = check_order(binary, corpus, actual)
+    markers = tuple(marker_pages())
+    ranked = probe(root, [(c.current, c.releases) for c in markers], DOCKER_PROBE)
+    for start in range(0, len(markers), 3000):
+        batch = slice(start, start + 3000)
+        inspected += check_order(binary, markers[batch], ranked[batch])
     strict = [c for c in CASES if c.strategy == "docker-calendar"]
     require(tuple(c.upstream for c in strict if c.upstream != c.renovo) == INVALID_MONTHS)
     month_pages = [(c.current, c.releases, MONTH) for c in strict]
@@ -443,6 +479,7 @@ def replay(root, binary):
         equivalent = paired[case.current, case.releases]
         require(case.upstream == equivalent.upstream == equivalent.renovo)
     return dict(revision=REVISION, cases=len(CASES), expected_differences=differences,
+                reference_order_matches=inspected,
                 matches=sum(c.renovo == c.upstream for c in CASES),
                 ordinary_cases=len(ordinary), ordinary_matches=sum(c.renovo == c.upstream for c in ordinary),
                 calendar_inputs_with_numeric_parity=len(strict),

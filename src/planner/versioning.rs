@@ -208,11 +208,17 @@ pub(crate) fn observed_image_tag(raw: &str) -> Option<ImageTag<'_>> {
 // word and digit string before case. Lowercase comes first on a case tie.
 // Borrow the original bytes so ordering never allocates a normalized tag.
 #[derive(PartialEq, Eq)]
-struct DockerMarker<'a>(&'a str);
+pub(super) struct DockerMarker<'a>(pub(super) &'a str);
 
 impl Ord for DockerMarker<'_> {
     fn cmp(&self, other: &Self) -> Ordering {
-        let folded = |byte: u8| byte.to_ascii_lowercase();
+        let folded = |byte: u8| {
+            if byte == b'_' {
+                b'-'
+            } else {
+                byte.to_ascii_lowercase()
+            }
+        };
         self.0
             .is_empty()
             .cmp(&other.0.is_empty())
