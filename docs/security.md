@@ -139,6 +139,26 @@ The broker never rewrites an endpoint, follows a redirect or requests a
 token from a challenge URL. Supply a short-lived bearer scoped to the
 approved repository. A 401 ends the attempt and consumes the lease.
 
+### Docker response headers and authentication challenges
+
+The broker asks curl to include Docker response headers in its private
+buffer. The headers share the 16 MiB response limit and have a separate
+64 KiB ceiling. Only a single 200 response may supply tags. A link,
+partial range, trailer announcement, authentication challenge, conflicting
+framing or inconsistent declared size rejects the entire result. Curl
+handles chunk decoding. Only the parsed release names leave the broker.
+The [offline transport tests](../src/isolation/docker.rs) exercise this
+boundary without opening a socket.
+
+A challenge identifies a potential second service. Its realm, service
+and scope are registry input. They cannot authorize another request or
+justify forwarding the registry credential. Supporting a token exchange
+would require a separate operator-approved HTTPS issuer, audience and
+repository pull scope, an independent issuer credential, and an explicit
+bound on attempts and lifetime within the existing lease. The current
+one-request policy grants none of these. Provision a repository-scoped
+bearer in the broker before starting the job.
+
 ### Optional public metadata check
 
 On an isolated CI runner with direct HTTPS egress to registry.npmjs.org,

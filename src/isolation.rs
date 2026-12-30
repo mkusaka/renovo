@@ -3,6 +3,7 @@
 
 #[cfg(unix)]
 pub mod channel;
+mod docker;
 pub mod lookup;
 #[cfg(unix)]
 pub mod paired;
@@ -579,12 +580,13 @@ impl CurlTransport {
         if remaining < Duration::from_millis(1) {
             return Err(Denied::Expired);
         }
-        let command = curl_command(endpoint, remaining.min(Duration::from_secs(30)));
+        let mut command = curl_command(endpoint, remaining.min(Duration::from_secs(30)));
+        if self.datasource == "docker" {
+            command.arg("--include");
+        }
         #[cfg(test)]
         if let Some(ca) = &self.test_ca {
-            let mut local = command;
-            local.arg("--cacert").arg(ca);
-            return Ok(local);
+            command.arg("--cacert").arg(ca);
         }
         Ok(command)
     }
@@ -612,11 +614,25 @@ impl CurlTransport {
         bearer: Option<&str>,
     ) -> Result<Vec<String>, Denied> {
         let data = self.download(command, bearer)?;
+        self.response(endpoint, &data, bearer)
+    }
+
+    fn response(
+        &self,
+        endpoint: &Url,
+        data: &[u8],
+        bearer: Option<&str>,
+    ) -> Result<Vec<String>, Denied> {
+        let page = if self.datasource == "docker" {
+            docker::single_page(data)?
+        } else {
+            data
+        };
         parse_metadata(
             endpoint,
             &self.datasource,
             &self.package,
-            &data,
+            page,
             bearer.unwrap_or_default(),
         )
     }

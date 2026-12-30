@@ -352,13 +352,7 @@ pub fn serve_cli_channel(
             let versions = if public && transport.datasource == "npm" {
                 npm_plan_response(&transport.package, &body)?
             } else {
-                super::parse_metadata(
-                    url,
-                    &transport.datasource,
-                    &transport.package,
-                    &body,
-                    bearer.unwrap_or_default(),
-                )?
+                transport.response(url, &body, bearer)?
             };
             super::paired::connected(&owner, transport.expires)?;
             Ok(versions)
@@ -589,13 +583,17 @@ mod tests {
             "mode":"bearer", "ttl_seconds":10}, "bearer":"fixture"});
         let result = execute(input.to_string().as_bytes(), |transport, url, token| {
             assert_eq!(token, Some("fixture"));
-            super::super::parse_metadata(
-                url,
-                &transport.datasource,
-                &transport.package,
-                br#"{"name":"team/base","tags":["1.0"]}200"#,
-                token.unwrap(),
-            )
+            let command = transport.command(url)?;
+            assert!(command.get_args().any(|arg| arg == "--include"));
+            let page = br#"{"name":"team/base","tags":["1.0"]}200"#;
+            let linked = b"HTTP/2 200\r\nLink: </tags?last=x>\r\n\r\n";
+            let partial = [linked.as_slice(), page].concat();
+            assert_eq!(
+                transport.response(url, &partial, token),
+                Err(Denied::InvalidResponse)
+            );
+            let complete = [b"HTTP/2 200\r\n\r\n".as_slice(), page].concat();
+            transport.response(url, &complete, token)
         })
         .unwrap();
         assert_eq!(result[&format!("docker:{package}")], ["1.0"]);
@@ -614,13 +612,8 @@ mod tests {
         let lookup = |body: &[u8]| {
             execute(message.as_bytes(), |transport, url, token| {
                 assert_eq!(token, Some("fixture"));
-                super::super::parse_metadata(
-                    url,
-                    &transport.datasource,
-                    &transport.package,
-                    body,
-                    token.unwrap(),
-                )
+                let reply = [b"HTTP/2 200\r\n\r\n".as_slice(), body].concat();
+                transport.response(url, &reply, token)
             })
         };
         let names = lookup(br#"{"results":[{"name":"1.2"}]}200"#).unwrap();
