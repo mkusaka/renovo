@@ -233,6 +233,54 @@ fn failure_codes_are_json_strings() {
 }
 
 #[test]
+fn exact_request_shapes_precede_negotiation_even_with_a_late_tag() {
+    let dep = json!({"file":"package.json","manager":"npm","datasource":"npm","name":"demo","current":"1.0.0"});
+    let fields = [
+        ("file", json!("package.json")),
+        ("contents", json!("{}")),
+        ("update", json!({"dep":dep,"next":"1.1.0"})),
+        ("datasource", json!("npm")),
+        ("body", json!("{}")),
+    ];
+    for (op, required) in [
+        ("describe", &[][..]),
+        ("extract", &["file", "contents"]),
+        ("edit", &["contents", "update"]),
+        ("releases", &["datasource", "body"]),
+    ] {
+        for mask in 0..1 << fields.len() {
+            let mut prefix = String::new();
+            let mut valid = true;
+            for (index, (key, value)) in fields.iter().enumerate() {
+                let present = mask & (1 << index) != 0;
+                valid &= required.contains(key) == present;
+                if present {
+                    prefix.push_str(&format!(r#""{key}":{value},"#));
+                }
+            }
+            let frame = |extra: &str| {
+                format!(
+                    r#"{{"id":1,"min_schema":2,"max_schema":2,"request":{{{prefix}{extra}"op":"{op}"}}}}"#
+                )
+            };
+            let bytes = frame("");
+            let result = handle(&Native, bytes.as_bytes());
+            assert_eq!(result.is_ok(), valid, "{op} {mask}");
+            if let Ok(response) = result {
+                assert_eq!(
+                    serde_json::to_value(response).unwrap()["result"],
+                    json!({"Err":"unsupported_schema"})
+                );
+                for (key, _) in &fields {
+                    let extra = format!(r#""{key}":null,"#);
+                    assert!(handle(&Native, frame(&extra).as_bytes()).is_err());
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn positional_records_do_not_enter_v1() {
     use renovo::protocol::respond_reader;
     let dep =

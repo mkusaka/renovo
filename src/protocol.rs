@@ -42,23 +42,69 @@ struct Envelope {
     request: Request,
 }
 
+#[derive(Deserialize, PartialEq)]
+#[serde(variant_identifier, rename_all = "snake_case")]
+enum Operation {
+    Describe,
+    Extract,
+    Edit,
+    Releases,
+}
+
+// Internally tagged enums retain untyped values until the entire map is
+// read. Decode each field directly, including when "op" appears last.
+// Explicit null never stands in for a missing field.
 #[derive(Deserialize)]
-#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(deny_unknown_fields)]
+struct RequestFields {
+    op: Operation,
+    #[serde(default, deserialize_with = "present_string")]
+    file: Option<String>,
+    #[serde(default, deserialize_with = "present_string")]
+    contents: Option<String>,
+    #[serde(default, deserialize_with = "present_update")]
+    update: Option<WireEdit>,
+    #[serde(default, deserialize_with = "present_string")]
+    datasource: Option<String>,
+    #[serde(default, deserialize_with = "present_string")]
+    body: Option<String>,
+}
+
+fn present_string<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(d).map(Some)
+}
+
+fn present_update<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<WireEdit>, D::Error> {
+    crate::unique_json::object(d).map(Some)
+}
+
+#[derive(Deserialize)]
+#[serde(try_from = "RequestFields")]
 enum Request {
     Describe {},
-    Extract {
-        file: String,
-        contents: String,
-    },
-    Edit {
-        contents: String,
-        #[serde(deserialize_with = "crate::unique_json::object")]
-        update: WireEdit,
-    },
-    Releases {
-        datasource: String,
-        body: String,
-    },
+    Extract { file: String, contents: String },
+    Edit { contents: String, update: WireEdit },
+    Releases { datasource: String, body: String },
+}
+
+impl TryFrom<RequestFields> for Request {
+    type Error = &'static str;
+
+    fn try_from(r: RequestFields) -> Result<Self, Self::Error> {
+        match (r.op, r.file, r.contents, r.update, r.datasource, r.body) {
+            (Operation::Describe, None, None, None, None, None) => Ok(Self::Describe {}),
+            (Operation::Extract, Some(file), Some(contents), None, None, None) => {
+                Ok(Self::Extract { file, contents })
+            }
+            (Operation::Edit, None, Some(contents), Some(update), None, None) => {
+                Ok(Self::Edit { contents, update })
+            }
+            (Operation::Releases, None, None, None, Some(datasource), Some(body)) => {
+                Ok(Self::Releases { datasource, body })
+            }
+            _ => Err("invalid provider request"),
+        }
+    }
 }
 
 // Keep the wire grammar closed without changing repository snapshot
@@ -282,6 +328,19 @@ fn dispatch(provider: &impl Provider, envelope: Envelope) -> Response {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn request_decoder_rejects_arrays_before_reading_their_elements() {
+        for field in ["op", "contents", "file", "update", "body", "datasource"] {
+            let tail = "0,".repeat(10_000);
+            let raw = format!(
+                r#"{{"id":1,"min_schema":1,"max_schema":1,"request":{{"{field}":[{tail}0]}}}}"#
+            );
+            let mut unread = raw.as_bytes();
+            assert!(serde_json::from_reader::<_, Input>(&mut unread).is_err());
+            assert!(unread.len() >= tail.len());
+        }
+    }
 
     #[test]
     fn stable_failure_names_round_trip() {

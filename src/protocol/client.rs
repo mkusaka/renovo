@@ -1,5 +1,5 @@
 //! Typed v1 client. Transport selection and deadlines belong to the supervisor.
-use super::{Failure, MAX, Provider};
+use super::{Failure, MAX, Operation, Provider};
 use crate::{Dependency, Update};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -97,15 +97,6 @@ struct Response<R> {
 #[derive(Deserialize)]
 #[serde(transparent, bound(deserialize = "R: Deserialize<'de>"))]
 struct ReplyObject<R>(#[serde(deserialize_with = "crate::unique_json::object")] R);
-
-#[derive(Deserialize, PartialEq)]
-#[serde(variant_identifier, rename_all = "snake_case")]
-enum Operation {
-    Describe,
-    Extract,
-    Edit,
-    Releases,
-}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
