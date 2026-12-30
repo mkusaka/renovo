@@ -30,6 +30,27 @@ fn same_python_name(left: &str, right: &str) -> bool {
     parts.next().is_none()
 }
 
+// Clojars assigns the same group and artifact for a single-part path.
+// Dependency coordinates belong to other artifacts and are never selected.
+pub(super) fn clojars(name: &str, data: &Value) -> Result<(), String> {
+    let (group, artifact) = name.split_once('/').unwrap_or((name, name));
+    if data.get("group_name").and_then(Value::as_str) != Some(group)
+        || data.get("jar_name").and_then(Value::as_str) != Some(artifact)
+    {
+        return Err(MISMATCH.into());
+    }
+    if let Some(rows) = data.get("recent_versions").and_then(Value::as_array) {
+        for row in rows {
+            if row.get("group_name").is_some_and(|value| value != group)
+                || row.get("jar_name").is_some_and(|value| value != artifact)
+            {
+                return Err(MISMATCH.into());
+            }
+        }
+    }
+    Ok(())
+}
+
 // A private repository can publish a package with the same bare name.
 // The public catalog and its embedded release references must agree.
 pub(super) fn hexpm(name: &str, data: &Value) -> Result<(), String> {

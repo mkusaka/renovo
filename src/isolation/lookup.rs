@@ -562,6 +562,7 @@ mod tests {
         for (host, path, source, package) in [
             ("registry.npmjs.org", "/demo", "npm", "demo"),
             ("packages.typst.org", "/preview/index.json", "typst", "demo"),
+            ("go.dev", "/dl/?mode=json", "golang-version", "go"),
             ("charts.helm.sh", "/incubator/index.yaml", "helm", "jaeger"),
             (
                 "package.elm-lang.org",
@@ -752,7 +753,7 @@ mod tests {
                     };
                     let approved = approved_route(&grant.scope, &grant);
                     if datasource == source
-                        && (!matches!(source, "typst" | "helm")
+                        && (!matches!(source, "typst" | "helm" | "golang-version")
                             || matches!(grant.mode, Mode::Public))
                     {
                         assert_eq!(approved.as_ref(), Ok(&url));
@@ -1007,6 +1008,47 @@ mod tests {
                 result,
                 BTreeMap::from([("npm:demo".into(), vec!["1.0.0".into()])])
             );
+        }
+    }
+
+    #[test]
+    fn clojars_artifact_responses_keep_the_exact_group_and_jar() {
+        for (manager, key, group) in [
+            ("deps-edn", "org.sample/widget", "org.sample"),
+            ("leiningen", "widget", "widget"),
+        ] {
+            let scope = json!({"repository":"owner/repo","workspace":".","manager":manager,
+                "datasource":"clojure","package":key});
+            let endpoint = format!("https://clojars.org/api/artifacts/{key}");
+            let page = json!({"group_name":group,"jar_name":"widget",
+                "dependencies":[{"group_name":"other","jar_name":"child","version":"7.0.0"}],
+                "recent_versions":[{"downloads":1,"version":"1.2.3"}]});
+            for mode in ["public", "bearer"] {
+                let mut input = json!({"job":scope,"grant":{"scope":scope,"endpoint":endpoint,
+                    "mode":mode,"ttl_seconds":10}});
+                if mode == "bearer" {
+                    input["bearer"] = "fixture".into();
+                }
+                let message = input.to_string();
+                let read = |value: &Value| {
+                    let body = format!("{value}200");
+                    execute(message.as_bytes(), |transport, url, token| {
+                        assert_eq!(token.is_some(), mode == "bearer");
+                        transport.response(url, body.as_bytes(), token)
+                    })
+                };
+                assert_eq!(read(&page).unwrap()[&format!("clojure:{key}")], ["1.2.3"]);
+                for field in ["group_name", "jar_name"] {
+                    let mut wrong = page.clone();
+                    wrong[field] = json!("other");
+                    assert_eq!(read(&wrong), Err(Denied::InvalidResponse));
+                    wrong.as_object_mut().unwrap().remove(field);
+                    assert_eq!(read(&wrong), Err(Denied::InvalidResponse));
+                    let mut wrong = page.clone();
+                    wrong["recent_versions"][0][field] = json!("other");
+                    assert_eq!(read(&wrong), Err(Denied::InvalidResponse));
+                }
+            }
         }
     }
 

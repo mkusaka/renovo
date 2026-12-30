@@ -38,15 +38,16 @@ independent review of their complete URLs and response formats.
 | nuget | `api.nuget.org` | Lowercase flat-container version index |
 | packagist | `repo.packagist.org` | One tagged or development P2 document |
 | docker | `hub.docker.com`, `registry-1.docker.io`, `quay.io` | [Image-specific tag routes](security.md#qualified-docker-image-grants) |
+| golang-version | `go.dev` | Anonymous current download list for package `go` |
 | go | `proxy.golang.org` | Case-encoded module version list |
 | maven | `repo.maven.apache.org`, `repo1.maven.org` | Artifact-level Maven version metadata |
 | terraform-provider | `registry.terraform.io` | Provider namespace and type |
 | terraform-module | `registry.terraform.io` | Module namespace, name and system |
 
-This list describes origin-specific checks for 29 of 48 datasources
+This list describes origin-specific checks for 30 of 48 datasources
 in the [lookup policy](../src/isolation/lookup.rs). It does not measure
 end-to-end provider parity. The Docker gateway also validates qualified
-Distribution paths. The special Quay query remains public-only.
+Distribution paths. The Quay and Go download queries remain public-only.
 
 ## Runtime and build tool indexes
 
@@ -184,6 +185,15 @@ coordinate. At the [Clojars API](https://github.com/clojars/clojars-web/wiki/Dat
 `demo` selects `/api/artifacts/demo` and `org.sample/lib` selects
 `/api/artifacts/org.sample/lib`. The proxy never adds or drops a group.
 The recent version list does not establish artifact identity on its own.
+The [Clojars handler](https://github.com/clojars/clojars-web/blob/main/src/clojars/routes/api.clj)
+uses the same group and artifact ID for a bare name. A qualifying
+response must supply both `group_name` and `jar_name` at the top level.
+For `demo`, both must be `demo`. For `org.sample/lib` they must be
+`org.sample` and `lib`, respectively. Contradictory identities inside
+`recent_versions` invalidate the response. Coordinates of child
+dependencies may differ and never supply release candidates. These
+checks apply to the Clojars artifact API, without enabling the separate
+Maven repository search used by Renovate's Clojure datasource.
 
 The separate Maven repository at `repo.clojars.org` uses
 `/org/sample/lib/maven-metadata.xml` for `org.sample:lib`. It has no
@@ -330,9 +340,16 @@ exception cannot authorize them.
 Use the local toolchain from the [build instructions](../README.md).
 
 ```sh
-cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::) | test(hex_metadata_binds) | test(helm_archive_grants_only) | test(dependency_tags_are_only) | test(anaconda_metadata_requires) | test(typst_public_index) | test(isolation::typst::tests::)'
+cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::) | test(clojars_artifact_responses) | test(hex_metadata_binds) | test(helm_archive_grants_only) | test(dependency_tags_are_only) | test(anaconda_metadata_requires) | test(typst_public_index) | test(isolation::typst::tests::)'
 cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized) | test(helm_archive_uses_each) | test(typst_preview_index_keeps)'
 ```
+
+The [pinned Hex fixtures](https://github.com/renovatebot/renovate/tree/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/hex/__fixtures__)
+gave 20 raw versions of `certifi`. The official route returned 19 after
+omitting `0.1.1` from the retirement map. A document naming a private
+repository was rejected on the public route even with the matching
+bare package name. The Clojars controls use synthetic fields based on
+the [server tests](https://github.com/clojars/clojars-web/blob/main/test/clojars/integration/api_test.clj).
 
 The archived [incubator index](https://github.com/helm/charts/blob/gh-pages/incubator/index.yaml)
 at Git blob `064b0ef2840e557d6f1b6e09d6b9d2d3cdf9bd56` has 1,026,770
@@ -358,8 +375,8 @@ excludes network transport, the supervisor and workers. It gives no
 live index size or production memory guarantee.
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-38 paths on 29 origins in both modes. Of 11,400 decisions, 435 must return
-the exact approved URL and 10,965 must return an invalid endpoint. The
+39 paths on 30 origins in both modes. Of 11,700 decisions, 440 must return
+the exact approved URL and 11,260 must return an invalid endpoint. The
 Maven integration test checks the extracted coordinates for every
 Maven-backed manager on all three hosts and in both modes. It compares
 artifact-level admission with version-level denial. The GitHub test
@@ -369,6 +386,9 @@ and pull-request paths. The runtime and package tests check
 31 extracted manager and datasource pairs covering Node.js, JSR, Dart,
 Python, Ruby, Rust, Gradle, Bazel, Hex, Clojars, Elm, Hackage and Conda. A
 separate Typst case checks the extracted preview key and public mode.
+The fixed Go runtime list is eligible in public mode for all five
+`golang-version` manager pairs. Eligibility at the lookup layer does
+not enable automatic planning for every manager.
 All eight Helm managers exercise grant admission and bearer denial
 using their extracted keys. Admission alone does not imply that a chart
 is present in this repository.

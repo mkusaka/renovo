@@ -39,6 +39,7 @@ enum Mode {
     PublicNpm,
     Anaconda,
     HexPm,
+    Clojars,
 }
 
 fn validate_name(name: &str) -> Result<(), String> {
@@ -157,6 +158,11 @@ fn docker_rows<'a>(
 /// versions. Manual registry inspection continues to report raw version names.
 pub(crate) fn public_npm(package: &str, body: &[u8]) -> Result<Vec<String>, String> {
     parse("npm", Some(package), body, Mode::PublicNpm)
+}
+
+/// Select the Clojars artifact API only after verifying its origin and path.
+pub(crate) fn clojars(package: &str, body: &[u8]) -> Result<Vec<String>, String> {
+    parse("clojure", Some(package), body, Mode::Clojars)
 }
 
 /// The public Hex endpoint binds both the repository and package identity.
@@ -317,6 +323,7 @@ fn parse(
         match mode {
             Mode::Anaconda => identity::anaconda(name, &data)?,
             Mode::HexPm => identity::hexpm(name, &data)?,
+            Mode::Clojars => identity::clojars(name, &data)?,
             _ => identity::json(datasource, name, &data)?,
         }
     }

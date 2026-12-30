@@ -136,6 +136,7 @@ enum MetadataRoute<'a> {
     GoDownloads,
     TypstPreview,
     HexPackage,
+    ClojarsArtifact,
     HelmIndex,
     Anaconda(&'a str),
 }
@@ -233,6 +234,9 @@ fn metadata_route<'a>(
             .strip_prefix("/package/")
             .ok_or(Denied::InvalidEndpoint)?;
         return Ok(MetadataRoute::Anaconda(full_name));
+    }
+    if host == registry_path::CLOJARS {
+        return Ok(MetadataRoute::ClojarsArtifact);
     }
     if host == registry_path::HEX_PM {
         return Ok(MetadataRoute::HexPackage);
@@ -821,6 +825,7 @@ fn parse_metadata(
         return Err(Denied::InvalidResponse);
     }
     let names = match metadata_route(datasource, package, endpoint)? {
+        MetadataRoute::ClojarsArtifact => crate::registry::clojars(package, body),
         MetadataRoute::HexPackage => crate::registry::hexpm(package, body),
         MetadataRoute::Anaconda(full_name) => crate::registry::anaconda(full_name, body),
         MetadataRoute::Distribution(name) => crate::registry::docker_v2_tags(name, body),

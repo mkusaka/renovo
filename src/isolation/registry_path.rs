@@ -1,6 +1,7 @@
 //! Match package identities at known metadata origins without rewriting
 //! URLs or guessing the layout of an operator's private mirror.
 
+pub(super) const CLOJARS: &str = "clojars.org";
 pub(super) const HEX_PM: &str = "hex.pm";
 pub(super) const HELM_ARCHIVE: &str = "charts.helm.sh";
 pub(super) const ANACONDA: &str = "api.anaconda.org";
@@ -92,7 +93,7 @@ pub(super) fn matches(
                 && component(package)
                 && path.strip_prefix("/api/packages/") == Some(package)
         }
-        "clojars.org" => {
+        CLOJARS => {
             source == "clojure"
                 && (component(package)
                     || package
