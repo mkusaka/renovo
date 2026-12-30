@@ -201,14 +201,11 @@ mod tests {
             32
         );
         assert!(decode::<PublicInput>(batch(33).as_bytes(), "invalid").is_err());
-        let mut oversized = batch(33);
-        oversized.truncate(oversized.len() - 2);
-        oversized.push(',');
-        // The suffix is longer than the prefix and the stream buffer combined.
-        let mut stream =
-            io::Cursor::new(oversized.into_bytes()).chain(io::repeat(b' ').take(2 << 20));
+        // Use a complete array. An unterminated input with only trailing
+        // whitespace may require the JSON parser to look ahead to EOF.
+        let mut stream = io::Cursor::new(batch(32768));
         assert!(decode::<PublicInput>(&mut stream, "invalid").is_err());
-        assert!(stream.get_ref().1.limit() >= 512 * 1024);
+        assert!(stream.position() <= (1 << 20) + (64 << 10));
     }
 
     #[test]

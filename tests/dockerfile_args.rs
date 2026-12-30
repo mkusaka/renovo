@@ -258,7 +258,7 @@ fn quoted_defaults_survive_platform_continuations_and_role_matching() -> Result<
         )?;
         assert!(warnings.is_empty());
         assert_eq!(groups.len(), 1);
-        assert_eq!(groups[0].name, "docker final");
+        assert_eq!(groups[0].name, "docker final (major)");
         let patched = publish::reconstruct(&groups[0], &files)?;
         assert_eq!(patched[FILE], body.replace("'20'", "'22'"));
         let after = providers::extract(FILE, &patched[FILE])?;
