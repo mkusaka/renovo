@@ -60,3 +60,37 @@ had a fixture entry. Fixture membership cannot establish equivalent
 behavior. Review the affected adapters, test shared configuration changes
 and rerun the [reference comparisons](oracle.md) before advancing the pin.
 This observation did not update the pin or authorize a migration.
+
+## Public policy migration checks
+
+The [best-practices comparison](../scripts/best_practices_oracle.py)
+reads the digest-bound [public corpus](../fixtures/public-corpus.json)
+at the [recorded revisions](../fixtures/public-refs.json).
+It compares every active field in Renovo's normalized JSON with the
+upstream JSON5 reader's unexpanded object. Arrays retain their order and
+booleans remain distinct from integers. Neither policy needs a key rename.
+A repeated migration must return identical bytes. The same upstream
+inspection, release-age, grouping, npm check and range expectations apply
+before and after normalization.
+
+| Snapshot | Root keys | Unsupported root keys | Unsupported rule keys | Unresolved presets |
+| --- | ---: | ---: | ---: | ---: |
+| [pi-speed-mode](https://github.com/mkusaka/pi-speed-mode/blob/c6ba46011a6d80355627daa47206300d048e334ebb89e4d0475d2fffb0033879/renovate.json5) | 7 | 2 | 8 | 1 |
+| [eslint-plugin-with-tsc-error](https://github.com/mkusaka/eslint-plugin-with-tsc-error/blob/8b38fd0dee9bfccf23cf63b02d4911f1bf218955/renovate.json5) | 8 | 5 | 0 | 1 |
+
+The native dry run preserved these counts on both inputs. Normalization
+drops JSON5 comments. In particular the commented automerge option in the
+ESLint configuration stayed inactive. The planner rejected both complete
+policies in both representations. The npm and release-age migration flags
+failed individually and together without returning partial configuration.
+In disposable Git repositories, both `migrate-check` and `migrate-branch`
+held the original and normalized policies, leaving references and checkout
+files intact. None of these checks authorizes replacing a repository file
+with normalized output.
+
+A separate synthetic control rewrites the Pi snapshot to use legacy
+`packages`, `regexManagers`, `fileMatch`, `stabilityDays` and the old
+`regex` selector. It preserves the manager expressions and rule order.
+The native migration restored the exact canonical bytes of the current
+policy, including the seven-day rule overrides. These legacy spellings
+are test inputs and were absent from the observed repository.

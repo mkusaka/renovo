@@ -149,7 +149,7 @@ class BestPractices(unittest.TestCase):
 
 class PublicMigration(unittest.TestCase):
     def setUp(self):
-        self.case = dict(project=PI, raw="{automerge:false}", manifest="{}")
+        self.case = dict(project=ESLINT, raw="{automerge:false}", manifest="{}")
         self.original = {"automerge": False}
         self.canonical = json.dumps(self.original).encode()
         self.inspection = b'{"unsupported_root_keys":1}'
@@ -182,3 +182,26 @@ class PublicMigration(unittest.TestCase):
             run.side_effect = results
             with self.subTest(index=index), self.assertRaises(ValueError):
                 oracle.check_migration("cli", self.case, self.original)
+
+    @patch.object(oracle.subprocess, "run")
+    def test_legacy_pi_preserves_rule_order_regex_scope_and_age(self, run):
+        self.original = dict(minimumReleaseAge="7 days", customManagers=[
+            dict(customType="regex", managerFilePatterns=["/^a\\.txt$/", "/b/"], matchStrings=["original"])],
+            packageRules=[dict(matchManagers=[name], minimumReleaseAge="7 days") for name in ("npm", "custom.regex")])
+        self.canonical = json.dumps(self.original).encode()
+        case = dict(self.case, project=PI, raw=self.canonical.decode())
+        for result in [self.canonical, b"{}"]:
+            replies = self.results()
+            replies.insert(2, subprocess.CompletedProcess([], 0, result, b""))
+            run.reset_mock()
+            run.side_effect = replies
+            if result == self.canonical:
+                oracle.check_migration("cli", case, self.original)
+            else:
+                with self.assertRaises(ValueError):
+                    oracle.check_migration("cli", case, self.original)
+            legacy = json.loads(run.call_args_list[2].kwargs["input"])
+            self.assertEqual(legacy, dict(stabilityDays=7, regexManagers=[
+                dict(fileMatch=["^a\\.txt$", "b"], matchStrings=["original"])],
+                packages=[dict(matchManagers=[name], stabilityDays=7) for name in ("npm", "regex")]))
+            self.assertEqual(self.original, json.loads(self.canonical))

@@ -276,6 +276,24 @@ def compare_inspections(binary, case, facts):
     return groups
 
 
+def legacy_pi(original):
+    """Construct the equivalent legacy spelling for this single public policy."""
+    legacy = json.loads(json.dumps(original))
+    legacy["packages"] = legacy.pop("packageRules")
+    legacy["regexManagers"] = legacy.pop("customManagers")
+    manager, = legacy["regexManagers"]
+    require(manager.pop("customType") == "regex")
+    patterns = manager.pop("managerFilePatterns")
+    require(patterns and all(p.startswith("/") and p.endswith("/") for p in patterns))
+    manager["fileMatch"] = [p[1:-1] for p in patterns]
+    for scope in [legacy, *legacy["packages"]]:
+        require(scope.pop("minimumReleaseAge") == "7 days")
+        scope["stabilityDays"] = 7
+        if scope.get("matchManagers") == ["custom.regex"]:
+            scope["matchManagers"] = ["regex"]
+    return legacy
+
+
 def check_migration(binary, case, original):
     """These policies already use current keys. No active value may change."""
     require(case["project"] in (ESLINT, PI))
@@ -292,6 +310,9 @@ def check_migration(binary, case, original):
     canonical = run(raw, "migrate")
     equal(load(canonical), original)
     require(run(canonical, "migrate") == canonical)
+    if case["project"] == PI:
+        legacy = json.dumps(legacy_pi(original)).encode()
+        require(run(legacy, "migrate") == canonical)
     inspection = load(run(raw, "inspect-config"))
     equal(load(run(canonical, "inspect-config")), inspection)
     for source in (raw, canonical):
