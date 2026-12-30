@@ -3,7 +3,7 @@
 from copy import deepcopy
 import unittest
 
-from yarn_oracle import (CAPTURE, CASES, INTERNAL_FLAGS, check_decisions, compare,
+from yarn_oracle import (CAPTURE, CASES, INTERNAL_FLAGS, TOOL_FLAGS, check_decisions, compare,
                          fixture, internal_patch, load, receipts)
 
 
@@ -17,16 +17,17 @@ class YarnComparison(unittest.TestCase):
         ]
 
     def test_internal_flags_and_skip_order_are_independent(self):
-        skipped = [[*row[:3], "internal-package" if row[3] else "ignored"] for row in INTERNAL_FLAGS]
-        ignored = [[*row[:3], "ignored"] for row in INTERNAL_FLAGS]
+        flags = INTERNAL_FLAGS + TOOL_FLAGS
+        skipped = [[*row[:3], "internal-package" if row[3] else "ignored"] for row in flags]
+        ignored = [[*row[:3], "ignored"] for row in flags]
         decisions = [skipped, skipped, ignored, skipped, ignored]
-        check_decisions(INTERNAL_FLAGS, decisions)
+        check_decisions(flags, decisions)
         bad = deepcopy(skipped)
         bad[0][1], bad[0][2] = bad[0][2], bad[0][1]
         for wrong in (decisions[:-1], [bad, *decisions[1:]], [*decisions[:3], ignored, ignored]):
             with self.assertRaises(ValueError):
-                check_decisions(INTERNAL_FLAGS, wrong)
-        flags = deepcopy(INTERNAL_FLAGS)
+                check_decisions(flags, wrong)
+        flags = deepcopy(flags)
         flags[0][-1] = 1
         with self.assertRaises(ValueError):
             check_decisions(flags, decisions)

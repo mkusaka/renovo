@@ -211,3 +211,91 @@ fn external_targets_can_still_use_a_local_alias() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[test]
+fn tool_pins_follow_the_local_name_across_workspace_paths() -> Result<(), String> {
+    for (declaration, member, registry, internal) in [
+        (r#""packageManager":"npm@10.0.0""#, "npm", "npm", true),
+        (r#""packageManager":"yarn@1.0.0""#, "yarn", "yarn", true),
+        (
+            r#""packageManager":"yarn@4.0.0""#,
+            "yarn",
+            "@yarnpkg/cli-dist",
+            true,
+        ),
+        (
+            r#""packageManager":"yarn@4.0.0""#,
+            "@yarnpkg/cli-dist",
+            "@yarnpkg/cli-dist",
+            false,
+        ),
+        (
+            r#""devEngines":{"packageManager":{"name":"pnpm","version":"8.0.0"}}"#,
+            "pnpm",
+            "pnpm",
+            true,
+        ),
+        (
+            r#""dependencies":{"@yarnpkg/cli-dist":"4.0.0"}"#,
+            "yarn",
+            "@yarnpkg/cli-dist",
+            false,
+        ),
+    ] {
+        let mut files = Files::from([
+            (
+                "package.json".into(),
+                format!(r#"{{"workspaces":["apps/*"],{declaration}}}"#),
+            ),
+            (
+                "apps/child/package.json".into(),
+                serde_json::json!({"name":member}).to_string(),
+            ),
+        ]);
+        for count in [1, 4] {
+            for i in 1..count {
+                files.insert(
+                    format!("apps/{i}/package.json"),
+                    format!(r#"{{"name":"sibling-{i}"}}"#),
+                );
+            }
+            let deps = extracted(&files)?;
+            assert_eq!(deps.len(), 1);
+            assert_eq!(deps[0].name, registry);
+            for (config, enabled) in [("{}", false), ("{npm:{updateInternalDeps:true}}", true)] {
+                let (policy, _) = planner::prepare(&[config], &BTreeMap::new())?;
+                let scoped = policy.workspace(deps.clone(), &files)?;
+                assert_eq!(
+                    scoped.dependencies().is_empty(),
+                    internal && !enabled,
+                    "{declaration}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn yarn_ignore_uses_the_tool_key_with_or_without_an_unrelated_alias() -> Result<(), String> {
+    for alias in ["", r#","dependencies":{"paint":"npm:remote@1.0.0"}"#] {
+        let files = Files::from([(
+            "package.json".into(),
+            format!(r#"{{"packageManager":"yarn@4.0.0"{alias}}}"#),
+        )]);
+        let releases = BTreeMap::from([("npm:@yarnpkg/cli-dist".into(), vec!["4.1.0".into()])]);
+        for (ignored, count) in [("yarn", 0), ("@yarnpkg/cli-dist", 1)] {
+            for config in [
+                format!("{{ignoreDeps:['paint','{ignored}']}}"),
+                format!("{{npm:{{ignoreDeps:['paint','{ignored}']}}}}"),
+            ] {
+                let (policy, _) = planner::prepare(&[&config], &BTreeMap::new())?;
+                let scoped = policy.workspace(extracted(&files)?, &files)?;
+                let (report, _) = scoped.plan(&releases, None, None)?;
+                assert!(report.warnings.is_empty());
+                assert_eq!(report.groups.len(), count);
+            }
+        }
+    }
+    Ok(())
+}

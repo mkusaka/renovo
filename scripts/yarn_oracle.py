@@ -43,6 +43,31 @@ INTERNAL_FLAGS = [
     ["web/pkg/app/package.json", "local", "local", True],
     ["other/package.json", "local", "local", False],
 ]
+# Root, local tool, registry target, major version, member identity, internal.
+TOOLS = (
+    ("classic", "yarn", "yarn", 1, "yarn", True),
+    ("modern", "yarn", "@yarnpkg/cli-dist", 4, "yarn", True),
+    ("registry", "yarn", "@yarnpkg/cli-dist", 4, "@yarnpkg/cli-dist", False),
+    ("ordinary", "npm", "npm", 10, "npm", True),
+    ("nested", "pnpm", "pnpm", 8, "pnpm", True),
+)
+TOOL_FLAGS = [[f"{root}/package.json", local, target, internal]
+              for root, local, target, _, _, internal in TOOLS]
+
+
+def tool_manifests():
+    files = {}
+    for root, local, _, major, member, _ in TOOLS:
+        manifest = {"private": True, "workspaces": ["pkg/*"]}
+        if root == "nested":
+            manifest["devEngines"] = {"packageManager": {"name": local, "version": f"{major}.0.0"}}
+        else:
+            manifest["packageManager"] = f"{local}@{major}.0.0"
+        files[f"{root}/package.json"] = manifest
+        files[f"{root}/pkg/child/package.json"] = {"name": member, "version": "1.0.0"}
+    return files
+
+
 POLICIES = [
     ({}, False),
     ({"updateInternalDeps": False}, False),
@@ -171,7 +196,8 @@ def capture(root, original, branches):
             directory = Path(home, str(label))
             directory.mkdir()
             (directory / "yarn.lock").write_bytes(files["yarn.lock"].encode())
-        data = {"files": original, "internal": INTERNAL, "policies": [policy for policy, _ in POLICIES],
+        data = {"files": original, "internal": {**INTERNAL, **tool_manifests()},
+                "policies": [policy for policy, _ in POLICIES],
                 "cases": [[NAMES[i] for i in items] for items in CASES]}
         proc = subprocess.run(
             ["node", "--permission", "--allow-fs-read=.", "--allow-fs-read=" + home,
@@ -187,10 +213,10 @@ def capture(root, original, branches):
 
 def check_decisions(flags, decisions):
     require(all(isinstance(row, list) and len(row) == 4 and type(row[3]) is bool for row in flags))
-    require(sorted(flags) == sorted(INTERNAL_FLAGS))
+    require(sorted(flags) == sorted(INTERNAL_FLAGS + TOOL_FLAGS))
     for (_, enabled), actual in zip(POLICIES, decisions, strict=True):
         expected = [[path, name, target, "internal-package" if internal and not enabled else "ignored"]
-                    for path, name, target, internal in INTERNAL_FLAGS]
+                    for path, name, target, internal in INTERNAL_FLAGS + TOOL_FLAGS]
         require(sorted(actual) == sorted(expected))
 
 
@@ -211,24 +237,32 @@ def internal_patch(enabled):
 
 def internal_probe(binary):
     files = {path: json.dumps(body) for path, body in INTERNAL.items()}
+    files.update({path: json.dumps(body) for path, body in tool_manifests().items()})
     files.update({"web/yarn.lock": HEADER, "other/package-lock.json": "{}"})
     with TemporaryDirectory() as scratch:
         for options, enabled in POLICIES:
             releases = {"npm:local": ["1.1.0"]}
             if enabled:
                 releases["npm:remote"] = ["1.1.0"]
+            releases.update({f"npm:{target}": [f"{major}.1.0"]
+                             for _, _, target, major, _, internal in TOOLS if enabled or not internal})
             config = json.dumps(dict(options, groupName="weekly"))
             payload = dict(files=files, config=config, releases=releases)
             proc = subprocess.run([binary, "plan"], input=json.dumps(payload).encode(), env={}, cwd=scratch,
                                   check=True, capture_output=True, timeout=30)
             plan = load(proc.stdout)
-            require(not proc.stderr and not plan["warnings"] and plan["dependencies"] == len(INTERNAL_FLAGS))
+            require(not proc.stderr and not plan["warnings"] and plan["dependencies"] == len(INTERNAL_FLAGS + TOOL_FLAGS))
             group, = plan["groups"]
             actual = [row for job in group["jobs"] for row in updates(job["updates"])]
             expected = [("npm", "npm", package, "1.0.0", path, "1.1.0")
                         for path, _, package, internal in INTERNAL_FLAGS if enabled or not internal]
-            require(sorted(actual) == sorted(expected))
             patch = internal_patch(enabled)
+            for root, _, target, major, _, internal in TOOLS:
+                if enabled or not internal:
+                    path = f"{root}/package.json"
+                    expected.append(("npm", "npm", target, f"{major}.0.0", path, f"{major}.1.0"))
+                    patch[path] = files[path].replace(f"{major}.0.0", f"{major}.1.0")
+            require(sorted(actual) == sorted(expected))
             require(group["checked_files"] == sorted(patch))
             edited = subprocess.run([binary, "patch", "weekly"], input=json.dumps(payload).encode(),
                                     env={}, cwd=scratch, check=True, capture_output=True, timeout=30)
@@ -365,7 +399,7 @@ def main():
         if args.root:
             current = capture(args.root.resolve(strict=True), fixture(pairs, ()), [files for _, files in runs])
             require(current == ref)
-            report["internal_skip_decisions"] = len(INTERNAL_FLAGS) * len(POLICIES)
+            report["internal_skip_decisions"] = len(INTERNAL_FLAGS + TOOL_FLAGS) * len(POLICIES)
         print(json.dumps(dict(report, pinned_source_checked=bool(args.root))))
     except (OSError, ValueError, TypeError, KeyError, tarfile.TarError, subprocess.SubprocessError):
         sys.exit("Yarn Classic reference comparison failed")

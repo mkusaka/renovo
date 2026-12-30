@@ -3,6 +3,8 @@ use super::{Hit, hit};
 use semver::Version;
 use serde::Deserialize;
 
+pub(crate) const MODERN_YARN: &str = "@yarnpkg/cli-dist";
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Tool<'a> {
@@ -12,7 +14,7 @@ struct Tool<'a> {
 }
 
 pub(crate) fn registry_name(name: &str) -> bool {
-    matches!(name, "npm" | "pnpm" | "bun" | "yarn" | "@yarnpkg/cli-dist")
+    matches!(name, "npm" | "pnpm" | "bun" | "yarn" | MODERN_YARN)
 }
 
 pub(crate) fn section(name: &str) -> bool {
@@ -24,7 +26,7 @@ pub(crate) fn candidate(package: &str, raw: &str) -> Option<Version> {
     if !version.build.is_empty()
         || !version.pre.is_empty()
         || (package == "yarn" && version.major > 1)
-        || (package == "@yarnpkg/cli-dist" && version.major < 2)
+        || (package == MODERN_YARN && version.major < 2)
     {
         return None;
     }
@@ -66,7 +68,7 @@ pub(super) fn declaration(
         return None;
     }
     let registry = if name == "yarn" && current.major > 1 {
-        "@yarnpkg/cli-dist"
+        MODERN_YARN
     } else {
         name
     };

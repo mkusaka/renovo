@@ -48,10 +48,11 @@ pub(super) fn discover(files: &Files, deps: &[Dependency]) -> Result<(Graph, Vec
             // A shared dependency repeated in many packages may never be
             // local. Local aliases can still refer to external targets.
             if graph.workspaces.len() == 1
-                && !deps
-                    .iter()
-                    .filter(|d| npm(d))
-                    .any(|dep| identities.get(dep.name.as_str()) == Some(&true))
+                && !deps.iter().filter(|d| npm(d)).any(|dep| {
+                    identities.get(dep.name.as_str()) == Some(&true)
+                        || dep.name == package_manager::MODERN_YARN
+                            && identities.get("yarn") == Some(&true)
+                })
                 && !paths.clone().any(|path| files[path].contains("npm:"))
             {
                 return Ok((graph, Vec::new()));
@@ -70,10 +71,10 @@ pub(super) fn discover(files: &Files, deps: &[Dependency]) -> Result<(Graph, Vec
         let Some(&(identities, aliases)) = owners.get(dep.file.as_str()) else {
             continue;
         };
-        if (aliases || package_manager::registry_name(&dep.name))
-            && package_manager::section(sections.declaration(dep, Some(files))?.section)
-        {
-            continue;
+        // Renovate compares the local name for tool pins too. Modern Yarn
+        // uses a different registry name without an explicit npm: prefix.
+        if aliases || package_manager::registry_name(&dep.name) {
+            sections.declaration(dep, Some(files))?;
         }
         if identities.get(sections.dep_name(dep)) == Some(&true) {
             if skipped.is_empty() {

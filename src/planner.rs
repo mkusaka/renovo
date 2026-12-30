@@ -872,7 +872,7 @@ fn plan_eligible(
         // and source metadata always remain keyed by the registry identity.
         let alias_type = if named_declaration {
             Some(sections.typed.lookup(dep, files)?)
-        } else if needs_alias && local_alias {
+        } else if needs_alias && (local_alias || dep.name == package_manager::MODERN_YARN) {
             Some(sections.declaration(dep, files)?.section)
         } else {
             None
