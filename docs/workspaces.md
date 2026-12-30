@@ -88,6 +88,19 @@ interact with later inclusions by cancelling a whole npm exclusion, so
 these combinations are rejected. Brace discovery does not enable implicit
 membership in `verify-workspace`, which still requires explicit paths.
 
+### Replaying the npm membership cases
+
+With Node 24 and npm 11.21.3 installed, run
+`python3 -B scripts/npm_workspace_oracle.py --capture` to verify the
+eight synthetic reference outcomes using npm's bundled
+`@npmcli/map-workspaces` 5.0.3. Three inputs are expected to produce
+duplicate-name errors. The command reports `compared_with_renovo: 0`
+in this mode. Run the comparison with the built planner using
+`python3 -B scripts/npm_workspace_oracle.py --binary target/release/renovo`.
+The accepted cases compare member paths, the shared lock's affected
+group and the number of isolated jobs. The probe reads disposable
+synthetic files and does not install packages or execute project code.
+
 ## Execution boundary
 
 Membership is diagnostic. Job partitioning still uses manager and manifest
