@@ -39,7 +39,6 @@ pub struct Prepared<'a> {
     spans: Vec<std::ops::Range<usize>>,
     rebound: Vec<usize>,
     groups: Vec<crate::Group>,
-    custom: crate::custom::CustomManagers,
     report: Report,
 }
 
@@ -85,14 +84,14 @@ pub fn prepare(snapshot: Snapshot<'_>) -> Result<Prepared<'_>, &'static str> {
     if !report.warnings.is_empty() || !graph.warnings.is_empty() {
         return Err("incomplete provider comparison");
     }
-    let groups = report.groups;
+    let mut groups = report.groups;
     drop(graph);
     // Do not disclose a valid prefix if a later local edit is impossible.
     // Replay once here, discarding replacements per group, rather than
     // retaining every version of a potentially large manifest.
     let mut edits = 0;
-    for group in &groups {
-        publish::reconstruct_observed(group, files, &custom, |_, _, _| {
+    for group in &mut groups {
+        let canonical = publish::reconstruct_observed(group, files, &custom, |_, _, _| {
             if edits >= 1024 {
                 return Err(DIFFERENT.into());
             }
@@ -100,6 +99,21 @@ pub fn prepare(snapshot: Snapshot<'_>) -> Result<Prepared<'_>, &'static str> {
             Ok(())
         })
         .map_err(|_| DIFFERENT)?;
+        if local > 0 && group.updates.iter().any(is_custom) {
+            // Native edit requests carry an intermediate manifest. Never
+            // expose a custom replacement as part of that input. Replaying
+            // native edits first must yield exactly the same final bytes.
+            if group.updates.iter().any(|row| !is_custom(row)) {
+                group.updates.sort_by_key(is_custom);
+                let reordered =
+                    publish::reconstruct_observed(group, files, &custom, |_, _, _| Ok(()))
+                        .map_err(|_| DIFFERENT)?;
+                if canonical != reordered {
+                    return Err(DIFFERENT);
+                }
+            }
+            group.updates.retain(|row| !is_custom(row));
+        }
     }
     let report = Report {
         schema: 1,
@@ -114,15 +128,22 @@ pub fn prepare(snapshot: Snapshot<'_>) -> Result<Prepared<'_>, &'static str> {
     for &index in &rebound {
         deps[index].manager.replace_range(.., "npm");
     }
+    groups.retain(|group| !group.updates.is_empty());
     Ok(Prepared {
         files,
         deps,
         spans,
         rebound,
         groups,
-        custom,
         report,
     })
+}
+
+fn is_custom(update: &crate::Update) -> bool {
+    matches!(
+        update.dep.manager.as_str(),
+        crate::custom::MANAGER | crate::custom::JSON_MANAGER
+    )
 }
 
 impl Prepared<'_> {
@@ -133,7 +154,6 @@ impl Prepared<'_> {
             spans,
             rebound,
             groups,
-            custom,
             report,
         } = self;
         for ((path, source), span) in files.iter().zip(spans) {
@@ -149,6 +169,7 @@ impl Prepared<'_> {
                 (dep.file.as_str(), dep.name.as_str(), dep.current.as_str())
             })
             .collect::<std::collections::BTreeSet<_>>();
+        let custom = crate::custom::CustomManagers::default();
         let mut edits = 0;
         for group in &groups {
             publish::reconstruct_observed(group, files, &custom, |current, update, native| {

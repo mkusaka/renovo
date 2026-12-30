@@ -478,3 +478,83 @@ fn native_preflight_precedes_negotiation_and_limits_policy_disclosure() {
         assert_eq!(operations, ["describe", "extract", "edit"][..2 + edits]);
     }
 }
+
+#[test]
+fn requirements_peer_never_receives_local_custom_replacements() {
+    let _fixtures = FIXTURES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    // Record only operation names. Reuse the independent peer's strict
+    // schema and pin logic after checking what the controller disclosed.
+    let observer = concat!(
+        r##"#!/usr/bin/python3 -IS
+import io, json, sys
+frame = sys.stdin.buffer.read((16 << 20) + 1)
+assert len(frame) <= 16 << 20
+request = json.loads(frame)["request"]
+op = request["op"]
+with open(__file__ + ".ops", "a", encoding="ascii") as stream:
+    print(op, file=stream)
+assert op in ("describe", "extract", "edit")
+assert b"7.0.1" not in frame and b"custom.regex" not in frame
+if op != "describe":
+    assert request["contents"].startswith("# local-tool=7.0.0\n")
+sys.stdin = io.TextIOWrapper(io.BytesIO(frame))
+"##,
+        include_str!("../examples/provider_requirements.py")
+    );
+    let (dir, path) = install("requirements", observer.as_bytes());
+    let trace = dir.path().join("requirements.ops");
+    let source = "# local-tool=7.0.0\nalpha==1.2.3\nwidget==2.0.0\n";
+    let pattern = "# (?<depName>local-tool)=(?<currentValue>[0-9.]+)";
+    let config = json!({"groupName":"python","customManagers":[{"customType":"regex",
+        "managerFilePatterns":["requirements.txt"],"matchStrings":[pattern],"datasourceTemplate":"pypi"}]});
+    let snapshot = json!({"files":{"requirements.txt":source},"config":config.to_string(),
+          "releases":{"pypi:alpha":["1.2.4"],"pypi:widget":["2.0.1"],"pypi:local-tool":["7.0.1"]}});
+    for custom_only in [false, true] {
+        let mut data = snapshot.clone();
+        if custom_only {
+            let mut local = config.clone();
+            local["enabledManagers"] = json!(["custom.regex"]);
+            data["config"] = json!(local.to_string());
+            data["releases"] = json!({"pypi:local-tool":["7.0.1"]});
+        }
+        let result = audit(&path, &data);
+        assert!(result.status.success() && result.stderr.is_empty());
+        let edits = if custom_only { 0 } else { 2 };
+        let report: Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(
+            report,
+            json!({"schema":1,"manifests":1,"dependencies":2,"groups":1,"edits":edits,"custom_dependencies":1})
+        );
+        let expected = if custom_only {
+            "describe\nextract\n"
+        } else {
+            "describe\nextract\nedit\nedit\n"
+        };
+        assert_eq!(fs::read_to_string(&trace).unwrap(), expected);
+        fs::remove_file(&trace).unwrap();
+    }
+    for overlap in [
+        "(?<depName>alpha)==(?<currentValue>[0-9.]+)".to_owned(),
+        format!("{pattern}\nalpha==1.2.3"),
+    ] {
+        let mut invalid = snapshot.clone();
+        let mut local = config.clone();
+        local["customManagers"][0]["matchStrings"] = json!([overlap]);
+        invalid["config"] = json!(local.to_string());
+        let result = audit_options(&path, &invalid, true);
+        assert!(!result.status.success() && result.stdout.is_empty());
+        assert_eq!(result.stderr, b"renovo: provider comparison failed\n");
+        assert!(!trace.exists());
+    }
+    let mut missing = snapshot;
+    missing["releases"]
+        .as_object_mut()
+        .unwrap()
+        .remove("pypi:local-tool");
+    let result = audit(&path, &missing);
+    assert!(!result.status.success() && result.stdout.is_empty());
+    assert_eq!(result.stderr, b"renovo: incomplete provider comparison\n");
+    assert!(!trace.exists());
+}

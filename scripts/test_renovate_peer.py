@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 
-from renovate_peer import go_mixed_snapshot, launcher, nuget_snapshot
+from renovate_peer import go_mixed_snapshot, launcher, mixed_pip_snapshot, nuget_snapshot
 from wire import verify
 
 
@@ -207,7 +207,7 @@ class PipPeer(unittest.TestCase):
             module("config/global.ts", "export const GlobalConfig={set(){}};")
             module("modules/manager/pip_requirements/extract.ts", r"""
                 export function extractPackageFile(input) {
-                  return {deps: input.trim().split('\n').map(line=>{
+                  return {deps: input.trim().split('\n').filter(line=>!line.startsWith('#')).map(line=>{
                     const [depName,currentVersion] = line.split('==');
                     return {depName, packageName:depName, datasource:'pypi',
                       currentVersion, currentValue:'=='+currentVersion};
@@ -247,6 +247,22 @@ class PipPeer(unittest.TestCase):
             self.assertEqual(exchange(**dict(change, contents="zulu==2.0.2\n")), {"Err": "rejected"})
             self.assertEqual(exchange(op="extract", file=filename, contents=text+text), {"Err": "rejected"})
             self.assertEqual(list(scratch.iterdir()), [scratch / filename])
+            with self.assertRaises(ValueError):
+                launcher(work, peer, writable="Cargo.toml", pip_policy=True)
+            peer = root / "pip-policy"
+            launcher(work, peer, writable=filename, pip_policy=True)
+            source = mixed_pip_snapshot()["files"][filename]
+            extracted = exchange(op="extract", file=filename, contents=source)
+            alpha, widget = extracted["Ok"]["dependencies"]
+            for pin, new in [(alpha, "1.2.4"), (widget, "2.0.1")]:
+                update = dict(dep=pin, next=new)
+                leaked = source.replace("7.0.0", "7.0.1")
+                self.assertEqual(exchange(op="edit", contents=leaked, update=update), {"Err": "rejected"})
+                expected = source.replace(pin["current"], new)
+                self.assertEqual(exchange(op="edit", contents=source, update=update),
+                                 {"Ok": dict(op="edit", contents=expected)})
+                source = expected
+            self.assertEqual((scratch / filename).read_text(), source)
             readonly = root / "readonly"
             launcher(work, readonly)
             peer = readonly
