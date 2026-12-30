@@ -225,3 +225,19 @@ exit nonzero at the end. Suppress raw comparison diagnostics to avoid
 echoing local command arguments. Capture and checksum failures still stop
 dependent comparisons. The driver tests simulate early and late failures
 and fail if a mismatch is lost or a dependent replay starts prematurely.
+
+## Keep the provider deadline fixture immutable
+
+The coverage job at 4c476d0b reported an unexpected error before the
+100 ms timeout in the Unix process test. The assertion did not retain
+the OS code. A controlled Linux overlap with an inherited writable
+descriptor produced ETXTBSY on 20 of 20 attempts before the sibling
+exec, then 20 of 20 successful executions after it. A different-file
+control succeeded in both phases. This is a reproducible mechanism,
+not proof of the errno in that run.
+
+Run the timeout case from an executable fixture in the checkout. Keep
+the timer assertion and report the error class and raw OS code on
+failure. The independent Python peer suite already serializes all nine
+tests that install private executables, and the Git race integration
+binary has one test. Neither needs a workspace-wide serialization rule.

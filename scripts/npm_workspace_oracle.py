@@ -56,7 +56,7 @@ def compare_plan(binary, files, expected, cwd):
                           capture_output=True, timeout=30, env={})
     if expected is None:
         require(proc.returncode == 1 and not proc.stdout
-                and proc.stderr == b"renovo: duplicate npm workspace identity\n")
+                and proc.stderr == b"renovo: invalid workspace graph\n")
         return
     require(not proc.returncode and not proc.stderr)
     result = load(proc.stdout)

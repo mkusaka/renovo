@@ -1007,3 +1007,19 @@ Docker versioning, bounded JSONata field selection, a grouped 1,024-pin
 worker and calendar schedule controls. These require their own evidence.
 The release decision remains open pending full acceptance, independently
 verified signed artifacts and production rollout evidence.
+
+### Main push and grouped memory measurement
+
+[Main CI at 4c476d0b](https://github.com/mkusaka/renovo/actions/runs/52705870951)
+passed the live read-only SCM check, upgrade and rollback with two open
+readers and nine shadow cases. The [reference run](https://github.com/mkusaka/renovo/actions/runs/52705870942)
+passed all 15 bounded Kani targets. Coverage stopped in the subprocess
+timeout fixture before it could report metrics. Its replacement requires
+a fresh hosted measurement.
+
+[Branch verification at 26fe43d5](https://github.com/mkusaka/renovo/actions/runs/52705893608)
+passed 953 nextest cases with 31 skipped, 303 Python tests and ten
+provisioned artifact cases. The single grouped npm worker generated
+96,465 lock bytes for 1,024 direct edits with a measured peak of
+45,064,192 bytes under a 268,435,456-byte cgroup limit. This controlled
+offline case does not estimate general npm graph memory or fleet RSS.
