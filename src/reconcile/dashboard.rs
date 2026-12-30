@@ -19,7 +19,18 @@ pub struct TrustedIssue<'a> {
     pub issue_number: u64,
     pub previous_revision: &'a str,
     pub latest_revision: &'a str,
+    /// Publisher identity from trusted installation configuration.
+    pub bot_id: u64,
     pub authorized_actors: &'a BTreeSet<u64>,
+}
+
+impl TrustedIssue<'_> {
+    fn allows(&self, actor_id: u64) -> bool {
+        self.bot_id != 0
+            && actor_id != 0
+            && actor_id != self.bot_id
+            && self.authorized_actors.contains(&actor_id)
+    }
 }
 
 /// Data obtained by authenticating an edit event and re-reading the issue.
@@ -194,10 +205,9 @@ impl Dashboard {
         if issue.base != self.base
             || issue.repository_id == 0
             || issue.issue_number == 0
-            || event.actor_id == 0
             || event.repository_id != issue.repository_id
             || event.issue_number != issue.issue_number
-            || !issue.authorized_actors.contains(&event.actor_id)
+            || !issue.allows(event.actor_id)
             || !issue_revision(issue.previous_revision)
             || !issue_revision(issue.latest_revision)
             || issue.previous_revision == issue.latest_revision

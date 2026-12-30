@@ -32,6 +32,7 @@ fn issue<'a>(base: &'a str, approvers: &'a BTreeSet<u64>) -> TrustedIssue<'a> {
         issue_number: 7,
         previous_revision: "rev-55",
         latest_revision: "rev-56",
+        bot_id: 99,
         authorized_actors: approvers,
     }
 }
@@ -105,6 +106,13 @@ fn rejects_changed_body_stale_revisions_or_wrong_identity() -> Result<(), String
     let body = dashboard.body();
     let checked = body.replace("- [ ]", "- [x]");
     let e = edit(body, &checked);
+    for bot_id in [0, 42] {
+        assert!(
+            dashboard
+                .approvals(&TrustedIssue { bot_id, ..scope }, &e)
+                .is_err()
+        );
+    }
     for event in [
         VerifiedEdit { actor_id: 999, ..e },
         VerifiedEdit {
@@ -231,8 +239,7 @@ mod persistent {
                 revision: event.revision,
                 approval: &approved[0],
             };
-            request["approvals"] =
-                json!(reopened.retain_for_plan(scope.latest_revision, &base, groups, &[claim])?);
+            request["approvals"] = json!(reopened.retain_for_plan(&scope, groups, &[claim])?);
             request["complete"] = json!(groups.is_some());
             request["desired"] = json!(groups.unwrap_or_default());
             Ok(invoke("lifecycle", request))
@@ -294,44 +301,63 @@ mod persistent {
             .collect();
         let mut groups = [approved[0].group.clone(), approved[1].group.clone()];
         groups[0].updates.reverse();
+        for bad in [
+            TrustedIssue {
+                repository_id: 11,
+                ..scope
+            },
+            TrustedIssue {
+                issue_number: 8,
+                ..scope
+            },
+            TrustedIssue {
+                latest_revision: "rev-55",
+                ..scope
+            },
+        ] {
+            assert_eq!(
+                store.retain_for_plan(&bad, Some(&[]), &verified),
+                Err(Error::Conflict)
+            );
+        }
         assert_eq!(
-            store.retain_for_plan("rev-55", &base, Some(&[]), &verified),
-            Err(Error::Conflict)
+            store.retain_for_plan(&TrustedIssue { bot_id: 0, ..scope }, Some(&[]), &verified),
+            Err(Error::Rejected)
         );
-        assert!(
-            store
-                .retain_for_plan("rev-56", &base, None, &[])?
-                .is_empty()
-        );
+        assert!(store.retain_for_plan(&scope, None, &[])?.is_empty());
         assert_eq!(
-            store.retain_for_plan("rev-56", &base, Some(&groups), &verified)?,
+            store.retain_for_plan(&scope, Some(&groups), &verified)?,
             approved
         );
         assert_eq!(
-            store.retain_for_plan("rev-56", &base, Some(&groups[..1]), &verified)?,
+            store.retain_for_plan(&scope, Some(&groups[..1]), &verified)?,
             approved[..1]
         );
         let reopened = Store::open(dir.path(), 10, 7)?;
         assert_eq!(reopened.recover(&dashboard, &scope, &after)?, approved[..1]);
         assert_eq!(
-            reopened.retain_for_plan("rev-56", &base, Some(&groups), &verified)?,
+            reopened.retain_for_plan(&scope, Some(&groups), &verified)?,
             approved[..1]
         );
         tools.approval_required = false;
         let refreshed = render(&base, &[tools]).unwrap();
         reopened.advance("rev-56", "rev-57", &refreshed)?;
+        let refreshed_scope = TrustedIssue {
+            latest_revision: "rev-57",
+            ..scope
+        };
         assert_eq!(
-            store.retain_for_plan("rev-57", &base, Some(&groups), &verified)?,
+            store.retain_for_plan(&refreshed_scope, Some(&groups), &verified)?,
             approved[..1]
         );
         assert!(
             store
-                .retain_for_plan("rev-57", &base, Some(&[]), &verified)?
+                .retain_for_plan(&refreshed_scope, Some(&[]), &verified)?
                 .is_empty()
         );
         assert!(
             reopened
-                .retain_for_plan("rev-57", &base, Some(&groups), &verified)?
+                .retain_for_plan(&refreshed_scope, Some(&groups), &verified)?
                 .is_empty()
         );
         Ok(())
@@ -344,7 +370,16 @@ mod persistent {
         let scope = issue(&base, &actors);
         let dashboard = render(&base, &[entry("tools")]).unwrap();
         let after = dashboard.body().replace("- [ ]", "- [x]");
-        for mismatch in ["revision", "actor", "base", "target", "omitted", "refresh"] {
+        for mismatch in [
+            "revision",
+            "actor",
+            "base",
+            "target",
+            "omitted",
+            "refresh",
+            "revoked",
+            "publisher",
+        ] {
             let dir = private();
             let store = Store::open(dir.path(), 10, 7)?;
             store.initialize("rev-55", &dashboard)?;
@@ -355,12 +390,16 @@ mod persistent {
                 approval: &approved[0],
             };
             let mut group = approved[0].group.clone();
-            let mut observed = base.clone();
+            let replacement = "b".repeat(40);
+            let revoked = BTreeSet::new();
+            let mut current = issue(&base, &actors);
             let mut expected = "rev-56";
             match mismatch {
                 "revision" => claim.revision = "rev-55",
                 "actor" => claim.actor_id = 45,
-                "base" => observed = "b".repeat(40),
+                "base" => current.base = &replacement,
+                "revoked" => current.authorized_actors = &revoked,
+                "publisher" => current.bot_id = 42,
                 "target" => group.updates[0].next = "1.3.0".into(),
                 "refresh" => {
                     store.advance("rev-56", "rev-57", &render(&base, &[]).unwrap())?;
@@ -368,6 +407,7 @@ mod persistent {
                 }
                 _ => (),
             }
+            current.latest_revision = expected;
             let verified = if mismatch == "omitted" {
                 &[][..]
             } else {
@@ -375,7 +415,7 @@ mod persistent {
             };
             assert!(
                 store
-                    .retain_for_plan(expected, &observed, Some(&[group]), verified)?
+                    .retain_for_plan(&current, Some(&[group]), verified)?
                     .is_empty(),
                 "{mismatch}"
             );
@@ -387,8 +427,10 @@ mod persistent {
             assert!(
                 store
                     .retain_for_plan(
-                        expected,
-                        &base,
+                        &TrustedIssue {
+                            latest_revision: expected,
+                            ..scope
+                        },
                         Some(std::slice::from_ref(&approved[0].group)),
                         &[original]
                     )?
@@ -409,7 +451,14 @@ mod persistent {
         let mut event = edit(dashboard.body(), &after);
         let store = Store::open(dir.path(), 10, 7)?;
         store.initialize("rev-55", &dashboard)?;
-        store.retain_for_plan("rev-55", &base, Some(&[]), &[])?;
+        store.retain_for_plan(
+            &TrustedIssue {
+                latest_revision: "rev-55",
+                ..scope
+            },
+            Some(&[]),
+            &[],
+        )?;
         assert_eq!(
             store.consume(&dashboard, &scope, &event),
             Err(Error::Conflict)
@@ -430,7 +479,7 @@ mod persistent {
             Err(Error::Conflict)
         );
         assert_eq!(
-            store.retain_for_plan("rev-58", &base, Some(&[]), &[]),
+            store.retain_for_plan(&scope, Some(&[]), &[]),
             Err(Error::Conflict)
         );
         store.advance("rev-58", "rev-59", &dashboard)?;

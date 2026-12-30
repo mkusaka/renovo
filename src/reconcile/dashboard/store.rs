@@ -375,20 +375,23 @@ impl Store {
     /// issue revision. A later plan cannot restore a retired claim.
     pub fn retain_for_plan(
         &self,
-        expected: &str,
-        base: &str,
+        issue: &TrustedIssue<'_>,
         desired: Option<&[Group]>,
         verified: &[VerifiedApproval<'_>],
     ) -> Result<Vec<Approval>, Error> {
         let lock = self.lock()?;
         let mut state = self.read()?;
-        if state.current != expected {
+        if self.repository_id != issue.repository_id
+            || self.issue_number != issue.issue_number
+            || state.current != issue.latest_revision
+        {
             return Err(Error::Conflict);
         }
         let Some(desired) = desired else {
             return Ok(Vec::new());
         };
-        if !revision(base) || desired.len() > 256 || verified.len() > 256 {
+        let base = issue.base;
+        if issue.bot_id == 0 || !revision(base) || desired.len() > 256 || verified.len() > 256 {
             return Err(Error::Rejected);
         }
         let mut names = BTreeSet::new();
@@ -414,7 +417,10 @@ impl Store {
         let mut valid = BTreeSet::new();
         for item in verified {
             let approval = item.approval;
-            if approval.base != base || approval.group.updates.len() > 1024 {
+            if !issue.allows(item.actor_id)
+                || approval.base != base
+                || approval.group.updates.len() > 1024
+            {
                 continue;
             }
             let group = identity(&approval.group);

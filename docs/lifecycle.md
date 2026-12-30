@@ -503,8 +503,10 @@ published by this API. A trusted adapter should use the following workflow.
    revisions, and the latest revision is unique. If the platform cannot
    provide this evidence, leave the request pending.
 4. Construct `TrustedIssue` with the current base, pinned repository and issue
-   IDs, stored previous revision, current revision and an independently
-   managed allowlist of actor IDs. Construct `VerifiedEdit` from the verified
+   IDs, stored previous revision, current revision, the installation's numeric
+   publisher `bot_id` and an independently managed allowlist of actor IDs.
+   The publisher cannot approve a group even if included in that allowlist.
+   Construct `VerifiedEdit` from the verified
    event. These types carry assertions from the caller and do not authenticate
    a webhook themselves. Never deserialize authorization from repository files.
 5. Call `Dashboard::approvals(&issue, &edit)`. Only spaces changed to `x` or
@@ -618,7 +620,12 @@ directory. Preserve the old ledger and reject events for the retired issue.
 ### Filtering active approvals
 
 Call the Linux library method
-`store.retain_for_plan(expected_revision, base, desired, verified)`.
+`store.retain_for_plan(&issue, desired, verified)`. Supervisors upgrading
+from the revision and base arguments must pass a fresh `TrustedIssue` with
+both values, the current actor allowlist and the configured publisher ID.
+The inbox schema and CLI input stay unchanged. A missing publisher ID
+cannot authorize approvals. A complete observation retires grants for a
+revoked editor or an editor who is now the publisher.
 The supervisor must authenticate the installation, repository, issue,
 branch, current revision, event and editor on its own. For each still
 authorized edit supply a `VerifiedApproval` containing its numeric
