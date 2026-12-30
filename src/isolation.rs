@@ -39,16 +39,26 @@ pub struct JobView<'a> {
     workspace: &'a str,
 }
 
-// A singleton does not need heap storage. The array preserves the same
-// serialized sequence shape as the vector, including its field order.
-#[derive(Serialize)]
-#[serde(untagged)]
+// A singleton does not need heap storage.
 enum JobUpdates<'a> {
     One([&'a Update; 1]),
     Many(Vec<&'a Update>),
 }
 
 const _: () = assert!(size_of::<JobUpdates<'_>>() <= size_of::<Vec<&Update>>());
+
+impl Serialize for JobUpdates<'_> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        let updates: &[&Update] = match self {
+            Self::One(updates) => updates,
+            Self::Many(updates) => updates,
+        };
+        updates.serialize(serializer)
+    }
+}
 
 impl<'a> JobUpdates<'a> {
     fn push(&mut self, update: &'a Update) {
@@ -661,6 +671,15 @@ mod tests {
     }
 
     #[test]
+    fn invalid_paths_abort_the_group() {
+        for path in ["/etc", "a/../b", "a//b", "a/./b", "a\\b", "a\0b", "C:/file"] {
+            let mut g = group();
+            g.updates.push(update("npm", path));
+            assert!(jobs(&g).is_err());
+        }
+    }
+
+    #[test]
     fn job_views_preserve_singleton_arrays_and_interleaved_update_order() {
         #[derive(Serialize)]
         struct ReferenceView<'a> {
@@ -670,8 +689,11 @@ mod tests {
         }
 
         let mut group = group();
-        group.updates.push(update("npm", "web/package.json"));
-        group.updates[3].next = "1.2.0".into();
+        group.updates[1].dep.datasource = "rubygems".into();
+        let mut second = update("npm", "web/package.json");
+        second.dep.name = "other-library".into();
+        second.next = "1.2.0".into();
+        group.updates.push(second);
         let expected = [
             ReferenceView {
                 manager: "bundler",
@@ -703,12 +725,21 @@ mod tests {
     }
 
     #[test]
-    fn invalid_paths_abort_the_group() {
-        for path in ["/etc", "a/../b", "a//b", "a/./b", "a\\b", "a\0b", "C:/file"] {
-            let mut g = group();
-            g.updates.push(update("npm", path));
-            assert!(jobs(&g).is_err());
-        }
+    fn sparse_job_views_keep_every_partition_inline() {
+        const JOB_COUNT: usize = 4096;
+        let group = Group {
+            name: "all".into(),
+            updates: (0..JOB_COUNT)
+                .map(|index| update("npm", &format!("projects/{index}/package.json")))
+                .collect(),
+        };
+        let views = job_views(&group).unwrap();
+        assert_eq!(views.len(), JOB_COUNT);
+        assert!(
+            views
+                .iter()
+                .all(|view| matches!(view.updates, JobUpdates::One(_)))
+        );
     }
 
     #[derive(Default)]
