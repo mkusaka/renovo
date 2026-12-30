@@ -1275,3 +1275,25 @@ is a fresh child's wait4 peak RSS in KiB.
 
 The 980 KiB difference in medians applies only to this isolated decoder
 workload. No planner, resolver or worker ran in these processes.
+
+## Public versioning and declaration controls
+
+The offline replay uses the existing Ruby, Cargo and Go stages with a
+prepared Renovate checkout. Keep the project files at their pinned hashes.
+No stage installs the public projects or queries a package registry.
+
+* Ruby checks nine literal requirements from the reviewed Gemfile and
+  confirms the chosen versions against its lock. Pinned Renovate extracts
+  the individual source lines and computes replacement values for a fixed
+  catalog. The shadow runner compares one explicitly configured group
+  against the complete input and repeats the plan three times. The
+  reference covers declaration values, not independent group selection.
+* Cargo compares two three-part versions in the target-specific sections
+  of `lunox` against unchanged and synthetic patch targets. The empty
+  dependency set in `remelt` serves as a negative control.
+* Go selects one direct requirement from each of `gtok`, `modi` and
+  `trending`. It compares the unchanged and next-patch choices in isolated
+  module declarations, preserving the version prefix and module path.
+
+The candidate versions are test inputs. These checks provide no evidence
+of registry availability, transitive resolution or production capacity.

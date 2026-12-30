@@ -3,6 +3,7 @@ import hashlib
 import json
 import subprocess
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -30,6 +31,25 @@ example.invalid/decoy v1.0.0/go.mod {H1}
 
 
 class GoSumCoverage(unittest.TestCase):
+    def test_reference_opt_in_adds_versioning_to_existing_report(self):
+        binary = Path(__file__).resolve()
+        reference = binary.parent
+        corpus = Path("checksums")
+        argv = ["public_go_sums.py", str(corpus), "--binary", str(binary)]
+        with patch.object(sums, "replay", return_value={"gtok": {"both": 5}}) as replay, \
+                patch("go_versioning_oracle.run", return_value={"cases": 6}) as versioning, \
+                patch("builtins.print") as output, patch.object(sys, "argv", argv):
+            sums.main()
+            replay.assert_called_once_with(corpus, binary)
+            versioning.assert_not_called()
+            self.assertEqual(json.loads(output.call_args.args[0]), {"gtok": {"both": 5}})
+
+            argv.extend(["--reference", str(reference)])
+            sums.main()
+            versioning.assert_called_once_with(reference, corpus, binary)
+            self.assertEqual(json.loads(output.call_args.args[0]),
+                             {"gtok": {"both": 5}, "versioning": {"cases": 6}})
+
     def test_exact_module_and_version_with_independent_evidence(self):
         self.assertEqual(sums.coverage(MANIFEST, CHECKSUMS),
                          dict(requirements=4, both=1, go_mod_only=1, zip_only=1, missing=1,

@@ -60,6 +60,7 @@ class PublicReplay(unittest.TestCase):
             if Path(argv[4]).name == "public_go_sums.py":
                 self.assertEqual(argv[5], (self.root / "corpus").resolve())
                 self.assertEqual(argv[6], "--binary")
+                self.assertEqual(argv[8:], ["--reference", (self.root / "renovate-root").resolve()])
             if Path(argv[4]).name == "public_ruby_lock.py":
                 self.assertEqual(argv[argv.index("--reference") + 1], (self.root / "renovate-root").resolve())
             if Path(argv[4]).name == "public_npm_graph.py":

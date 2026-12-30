@@ -136,9 +136,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--binary", type=Path)
+    parser.add_argument("--reference", type=Path, help="also compare Go version pins with pinned Renovate")
     args = parser.parse_args()
+    if args.reference is not None and args.binary is None:
+        parser.error("--reference requires --binary")
     try:
-        print(json.dumps(replay(args.root, args.binary), sort_keys=True))
+        report = replay(args.root, args.binary)
+        if args.reference is not None:
+            from go_versioning_oracle import run as compare_versioning
+
+            report["versioning"] = compare_versioning(args.reference.resolve(strict=True), args.root,
+                                                      args.binary.resolve(strict=True))
+        print(json.dumps(report, sort_keys=True))
     except (OSError, ValueError, TypeError, KeyError, RuntimeError, subprocess.SubprocessError):
         sys.exit("Go checksum coverage verification failed")
 
