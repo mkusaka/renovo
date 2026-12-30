@@ -1413,27 +1413,69 @@ fn nuget_publication_reads_lock_owners_from_the_approved_tree() -> Result<()> {
 
 #[test]
 fn hidden_mise_monorepo_lock_prevents_staging_and_restore() -> Result<()> {
+    hidden_manifest_lock(
+        "service/app/.mise.toml",
+        "[tools]\nnode='22.1.0'\n",
+        "mise",
+        "node-version:node",
+        "mise.lock",
+        "service/.config/mise.lock",
+    )
+}
+
+#[test]
+fn hidden_terraform_lock_only_holds_provider_edits() -> Result<()> {
+    hidden_manifest_lock(
+        "service/app/main.tf",
+        r#"terraform {
+  required_version = "1.8.1"
+  required_providers {
+    aws = {
+      source = "hashicorp/aws"
+      version = "22.1.0"
+    }
+  }
+}
+"#,
+        "terraform",
+        "terraform-provider:hashicorp/aws",
+        ".terraform.lock.hcl",
+        "service/.terraform.lock.hcl",
+    )
+}
+
+fn hidden_manifest_lock(
+    path: &str,
+    source: &str,
+    manager: &str,
+    release: &str,
+    lock: &str,
+    owned: &str,
+) -> Result<()> {
     let temp = tempfile::tempdir()?;
     let dir = temp.path();
     git(dir, &["init", "-q", "-b", "main"])?;
-    let path = "service/app/.mise.toml";
-    let source = "[tools]\nnode='22.1.0'\n";
-    let snapshot = serde_json::json!({
+    let mut snapshot = serde_json::json!({
         "files":{(path):source},
-        "config":"{packageRules:[{matchManagers:['mise'],groupName:'weekly'}]}",
-        "releases":{"node-version:node":["22.1.1"]}
+        "config":format!("{{packageRules:[{{matchManagers:['{manager}'],groupName:'weekly'}}]}}"),
+        "releases":{(release):["22.1.1"]}
     });
+    if manager == "terraform" {
+        // Keep the other declaration current. A missing lookup holds the
+        // entire weekly group before the publisher can inspect the tree.
+        snapshot["releases"]["github-releases:hashicorp/terraform"] = serde_json::json!(["1.8.1"]);
+    }
     fs::create_dir_all(dir.join("service/app"))?;
     fs::write(dir.join(path), source)?;
     fs::create_dir_all(dir.join("service/ap"))?;
-    fs::write(dir.join("service/ap/mise.lock"), "")?;
+    fs::write(dir.join("service/ap").join(lock), "")?;
     git(dir, &["add", "."])?;
     git(dir, &["commit", "-qm", "separate tree"])?;
     let original = git(dir, &["rev-parse", "HEAD"])?;
     assert!(branch(dir, &original, &snapshot)?.status.success());
 
-    let hidden = dir.join("service/.config/mise.lock");
-    fs::create_dir_all(dir.join("service/.config"))?;
+    let hidden = dir.join(owned);
+    fs::create_dir_all(hidden.parent().ok_or("lock parent")?)?;
     fs::write(&hidden, "")?;
     git(dir, &["add", "."])?;
     git(dir, &["commit", "-qm", "shared lock"])?;
@@ -1442,6 +1484,12 @@ fn hidden_mise_monorepo_lock_prevents_staging_and_restore() -> Result<()> {
     let denied = branch(dir, &base, &snapshot)?;
     assert!(!denied.status.success() && denied.stdout.is_empty());
 
+    if manager == "terraform" {
+        let mut cli = snapshot.clone();
+        cli["releases"][release] = serde_json::json!(["22.1.0"]);
+        cli["releases"]["github-releases:hashicorp/terraform"] = serde_json::json!(["1.8.2"]);
+        assert!(branch(dir, &base, &cli)?.status.success());
+    }
     fs::write(dir.join(path), source.replace("22.1.0", "22.1.1"))?;
     git(dir, &["add", path])?;
     let tree = git(dir, &["write-tree"])?;

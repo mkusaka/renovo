@@ -6,6 +6,19 @@ use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 use zeroize::Zeroizing;
 
+#[derive(Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExpectedPull {
+    id: std::num::NonZeroU64,
+    number: std::num::NonZeroU64,
+}
+
+fn expected_pull<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<ExpectedPull>, D::Error> {
+    crate::unique_json::object(d).map(Some)
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Approval<'a> {
@@ -14,6 +27,8 @@ struct Approval<'a> {
     owner_id: u64,
     #[serde(default)]
     bot_id: u64,
+    #[serde(default, deserialize_with = "expected_pull")]
+    expected_pull: Option<ExpectedPull>,
     base: &'a str,
     revision: &'a str,
     tree: &'a str,
@@ -401,6 +416,12 @@ fn execute(
     // would hide it on a lost-response retry.
     let query = format!("/pulls?state=all&head={owner}:{head}&per_page=2");
     let first = find_pull(a, &head, &query, &mut api)?;
+    if let Some(expected) = a.expected_pull {
+        let observed = first.ok_or(STALE)?;
+        if observed.id != expected.id.get() || observed.number != expected.number.get() {
+            return Err(STALE);
+        }
+    }
     if mode == Mode::Draft && first.is_some_and(|pr| !pr.draft) {
         return Err(STALE);
     }
@@ -552,7 +573,7 @@ fn read_approval(
     }
     let a: Approval<'_> = crate::unique_json::from_object(&data).map_err(|_| FAILED)?;
     validate(&a)?;
-    if require_author && a.bot_id == 0 {
+    if (require_author && a.bot_id == 0) || (!require_author && a.expected_pull.is_some()) {
         return Err(FAILED);
     }
     confirm_repository(&a)?;
@@ -565,6 +586,23 @@ fn read_approval(
 mod tests {
     #[test]
     fn publication_decisions_require_named_records_at_every_level() {
+        for (pin, valid) in [
+            (json!({"id":101,"number":7}), true),
+            (json!(null), false),
+            (json!([101, 7]), false),
+            (json!({"id":101}), false),
+            (json!({"number":7}), false),
+            (json!({"id":101,"number":0}), false),
+            (json!({"id":0,"number":7}), false),
+            (json!({"id":101,"number":7,"extra":1}), false),
+        ] {
+            let raw = json!({"repository":"org/app","repository_id":7,"owner_id":3,"bot_id":9,
+                "base":"main","revision":"base","tree":"tree","commit":"commit","bearer":"unused","expected_pull":pin}).to_string();
+            assert_eq!(
+                crate::unique_json::from_object::<Approval<'_>>(raw.as_bytes()).is_ok(),
+                valid
+            );
+        }
         for (path, value) in [
             ("", json!([7,"a/b",{"id":3},false,false])),
             (
@@ -729,6 +767,7 @@ mod tests {
             repository_id: 7,
             owner_id: 3,
             bot_id: 4,
+            expected_pull: None,
             base: "main",
             revision: &revision,
             tree: &tree,
@@ -933,6 +972,48 @@ mod tests {
                 _ => assert_eq!(result, Err(STALE)),
             }
         }
+        for (id, number, present, matched) in [
+            (101u64, 7u64, true, true),
+            (102, 7, true, false),
+            (101, 8, true, false),
+            (101, 7, false, false),
+        ] {
+            a.expected_pull = Some(ExpectedPull {
+                id: id.try_into().unwrap(),
+                number: number.try_into().unwrap(),
+            });
+            for mode in [Mode::Draft, Mode::Inspect] {
+                let result = execute(mode, &a, |path, body| {
+                    assert!(body.is_none(), "a bound retry cannot create a replacement");
+                    if path.starts_with("/git/commits/") {
+                        return Ok(
+                            json!({"sha":commit,"tree":{"sha":tree},"parents":[{"sha":revision}]}),
+                        );
+                    }
+                    if path.starts_with("/pulls?") {
+                        return Ok(if present && !path.ends_with("&page=2") {
+                            json!([pr])
+                        } else {
+                            json!([])
+                        });
+                    }
+                    let sha = if path.ends_with("main") {
+                        &revision
+                    } else {
+                        &commit
+                    };
+                    Ok(
+                        json!({"ref":format!("refs/{}", path.strip_prefix("/git/ref/").unwrap()), "object":{"sha":sha,"type":"commit"}}),
+                    )
+                });
+                if matched {
+                    assert!(result.is_ok());
+                } else {
+                    assert_eq!(result, Err(STALE));
+                }
+            }
+        }
+        a.expected_pull = None;
         a.bot_id = 0;
         assert_eq!(
             execute(Mode::Draft, &a, |_, _| panic!("unexpected network request")),
@@ -963,6 +1044,7 @@ mod stage_tests {
                 repository_id: 7,
                 owner_id: 3,
                 bot_id: 4,
+                expected_pull: None,
                 base: "main",
                 revision: &base,
                 tree: &tree,
@@ -1058,6 +1140,7 @@ mod stage_tests {
             repository_id: 7,
             owner_id: 3,
             bot_id: 4,
+            expected_pull: None,
             base: "main",
             revision: &base,
             tree: &tree,

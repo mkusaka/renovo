@@ -307,6 +307,19 @@ def precision_controls():
             yield Case(f"integer-{part}-{i}", current, tags, reference, exact, "docker")
 
 
+def crossover_controls():
+    # Binary64 erases a decrease in the earlier field. Renovate compares
+    # the next number, making the exact downgrade the apparent winner.
+    for part, prefix in enumerate(PREFIXES, 1):
+        low, high = (prefix + str(2**53 + i) for i in (0, 1))
+        current = high + ".1"
+        fallback = high + ".2"
+        downgrade = low + ".3"
+        for i, tags in enumerate(((downgrade,), (downgrade, fallback), (fallback, downgrade))):
+            yield Case(f"crossover-{part}-{i}", current, tags, downgrade,
+                       fallback if fallback in tags else None, "docker", "exact-downgrade")
+
+
 def parser_controls():
     for part, prefix in enumerate(PREFIXES, 1):
         current = prefix + "1-prod"
@@ -556,7 +569,10 @@ def replay(root, binary):
     precision, bounds = tuple(precision_controls()), tuple(parser_controls())
     require(len(precision) == 35 and sum(c.upstream != c.renovo for c in precision) == 15)
     require(len(bounds) == 25 and sum(c.upstream != c.renovo for c in bounds) == 10)
-    corpus = CASES + precision + bounds
+    crossing = tuple(crossover_controls())
+    require(len(crossing) == 15 and sum(c.renovo is None for c in crossing) == 5)
+    require(len({(c.current, c.releases) for c in crossing}) == 15)
+    corpus = CASES + precision + bounds + crossing
     actual = probe(root, [(c.current, c.releases) for c in corpus], DOCKER_PROBE)
     require(actual == [case.upstream for case in corpus])
     inspected = check_order(binary, corpus, actual)
@@ -565,6 +581,7 @@ def replay(root, binary):
     for start in range(0, len(markers), 3000):
         batch = slice(start, start + 3000)
         inspected += check_order(binary, markers[batch], ranked[batch])
+    require(inspected == 9706)
     strict = [c for c in CASES if c.strategy == "docker-calendar"]
     require(tuple(c.upstream for c in strict if c.upstream != c.renovo) == INVALID_MONTHS)
     month_pages = [(c.current, c.releases, MONTH) for c in strict]
@@ -601,9 +618,12 @@ def replay(root, binary):
         require(len(rounded) == 58)
         for case in rounded:
             check(binary, case._replace(strategy="docker-rounded", renovo=case.upstream), work)
+        for case in crossing:
+            check(binary, case, work)
+            check(binary, case._replace(strategy="docker-rounded"), work)
         # Preserve the original page for the CLI. Ask the pinned versioning
         # API separately for the best registry-valid tag on that same page.
-        migration = [case for case in corpus if case.strategy == "docker"]
+        migration = [case for case in CASES + precision + bounds if case.strategy == "docker"]
         pages = [(c.current, [tag for tag in c.releases if len(tag) <= 128]) for c in migration]
         winners = probe(root, pages, DOCKER_PROBE)
         omitted = [c for c, tag in zip(migration, winners, strict=True) if c.upstream != tag]
@@ -658,7 +678,11 @@ def replay(root, binary):
         equivalent = paired[case.current, case.releases]
         require(case.upstream == equivalent.upstream == equivalent.renovo)
     return dict(revision=REVISION, cases=len(CASES), expected_differences=differences,
-                reference_order_matches=inspected, rounded_order_matches=len(rounded), yaml_edits=yaml_edits,
+                reference_order_matches=inspected, rounded_order_matches=len(rounded),
+                crossover_cases=len(crossing), crossover_modes=2,
+                crossover_holds=sum(c.renovo is None for c in crossing),
+                crossover_fallbacks=sum(c.renovo is not None for c in crossing),
+                yaml_edits=yaml_edits,
                 image_name_checks=name_edits, migration_edits=migration_edits,
                 migration_cases=len(migration), migration_raw_matches=len(migration) - len(omitted),
                 migration_overlong_winners=len(omitted),

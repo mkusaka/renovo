@@ -1,5 +1,6 @@
 //! Local publisher for a trusted Git repository. Never check out proposed content.
 mod nuget;
+mod terraform;
 use crate::publish::VerifiedPatch;
 use serde::Serialize;
 use std::{
@@ -104,6 +105,7 @@ fn create_checked_branch(
     use crate::lockfile::gradle::{CATALOG, XML};
     let changes = patch.files();
     nuget::check(patch.revision(), changes)?;
+    terraform::check(patch.revision(), changes)?;
     if changes.contains_key(XML) || changes.contains_key(CATALOG) {
         check_tree(patch.revision(), |path, name, _| {
             if name.eq_ignore_ascii_case("verification-metadata.xml") {
@@ -548,6 +550,7 @@ pub(crate) fn approved_entries(
     check_staged_locks(base, paths.iter().map(String::as_str))?;
     let mut files = read_blobs(&index, commit, &paths, 8 * 1024 * 1024)?;
     nuget::check(base, &files)?;
+    terraform::check(base, &files)?;
     crate::planner::migrate::verify_staged(base, &files)?;
     let mut entries = Vec::with_capacity(paths.len());
     for (path, mode) in paths.into_iter().zip(modes) {
@@ -912,7 +915,9 @@ pub fn move_candidate(base: &str, tree: &str, commit: &str, restore: bool) -> Re
         // Withdrawal remains available for previously staged stale pairs.
         let diff = staged_diff(&index, base, commit)?;
         let text = std::str::from_utf8(&diff).map_err(|_| "unsupported path")?;
-        check_staged_locks(base, text.split('\0').skip(1).step_by(2))?;
+        let paths = text.split('\0').skip(1).step_by(2);
+        check_staged_locks(base, paths.clone())?;
+        terraform::restore(&index, base, commit, paths)?;
     }
     let transaction = format!(
         "start\nverify HEAD {base}\ncreate {to} {commit}\ndelete {from} {commit}\nprepare\ncommit\n"

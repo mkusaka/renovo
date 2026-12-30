@@ -514,16 +514,21 @@ fn terraform_address<'a>(kind: &str, raw: &'a str) -> Option<&'a str> {
         }
         "terraform-provider" => {
             let name = if let Some(address) = raw.strip_prefix("registry.terraform.io/") {
-                // Renovate routes this legacy namespace elsewhere.
-                if address.starts_with("terraform-providers/")
-                    || address.bytes().any(|c| c.is_ascii_uppercase())
-                {
+                if address.bytes().any(|c| c.is_ascii_uppercase()) {
                     return None;
                 }
                 address
             } else {
                 raw
             };
+            // This namespace uses a different upstream release endpoint,
+            // including when no public registry hostname was written.
+            if name
+                .split_once('/')
+                .is_some_and(|(namespace, _)| namespace.eq_ignore_ascii_case("terraform-providers"))
+            {
+                return None;
+            }
             (name, 2)
         }
         _ => return None,
