@@ -997,8 +997,10 @@ It also receives four fresh approvals for invalid worker
 inputs, counted under `inspection.invalid_input_denials`. Both inspection
 and dispatch must refuse a syntactically valid but stale npm declaration
 and a prior lock containing a NUL byte. Each policy pins exactly the bytes
-under test. The driver checks that the replay marker was created, dispatch
-statistics remained zero, and no launch, tool call or output appeared.
+under test. Structural frame validation rejects the NUL before a replay
+marker can be created. The stale declaration fails after the one-shot
+claim and must leave its marker in place. The driver requires zero dispatch
+statistics and no launch, tool call or output in both cases.
 
 #### Rehearse an upgrade and rollback
 
