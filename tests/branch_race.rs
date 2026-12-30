@@ -55,7 +55,12 @@ fn competing_publication_is_only_acknowledged_for_an_identical_tree_and_parent()
             &shim,
             r#"#!/bin/sh
 case " $* " in
-  *" for-each-ref "*) exit 0 ;;
+  *" for-each-ref "*)
+    if [ ! -s "$0.seen" ]; then
+      echo seen > "$0.seen"
+      exit 0
+    fi
+    ;;
 esac
 exec /usr/bin/git "$@"
 "#,
@@ -63,6 +68,7 @@ exec /usr/bin/git "$@"
         .unwrap();
         fs::set_permissions(&shim, fs::Permissions::from_mode(0o700)).unwrap();
         let publish = || {
+            fs::write(bin.path().join("git.seen"), b"").unwrap();
             let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
                 .args(["branch", "weekly", &base])
                 .current_dir(work)

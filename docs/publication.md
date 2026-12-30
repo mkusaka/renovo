@@ -200,7 +200,8 @@ this tree change. Use this command for reviewed local output only.
 
 ## Withdraw and restore a local proposal
 
-Keep worktree administration exclusive during recovery. Read the base,
+Serialize administrative ref and worktree changes with branch creation,
+staging and recovery in the trusted local repository. Read the base,
 tree and commit from the trusted staging record. With HEAD still at
 the approved base, use these commands for a local rehearsal.
 
@@ -215,6 +216,13 @@ to `refs/renovo/recovery/BASE/TREE`. Restoration reverses that transaction.
 Local branch creation and idempotent retries require an absent recovery
 ref for that base and tree in the same transaction. A withdrawn proposal
 therefore stays on hold until an explicit restore.
+Branch creation, retry, staging and recovery reject symbolic refs in either
+slot, including dangling links. Both `stage-check` and `github-stage`
+require the direct candidate tip and an absent recovery ref before and
+after assembling the local changes. A collision holds staging even if
+the candidate still points to the approved commit. These local checks
+do not lock the refs during a subsequent remote request.
+
 Both directions verify HEAD, require the recorded tip, tree and single
 parent, reject checked-out candidates and require an absent destination.
 If the operation is interrupted, inspect both refs before deciding which

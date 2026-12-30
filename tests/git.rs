@@ -120,14 +120,40 @@ fn create_and_retry(format: &str) -> Result<()> {
             .output()
     };
     assert!(!change("withdraw-local", &base)?.status.success());
+    let reference = format!("refs/heads/renovo/{base}/{tree}");
     let recovery = format!("refs/renovo/recovery/{base}/{tree}");
     git(dir, &["update-ref", &recovery, &base])?;
     assert!(!change("withdraw-local", commit)?.status.success());
-    assert!(check(&tree)?.status.success());
-    // An existing branch with a conflicting recovery marker is also held.
+    // The failed move leaves both tips intact. Neither staging nor retry
+    // may interpret the surviving branch as approval while the hold exists.
+    assert_eq!(git(dir, &["rev-parse", &reference])?, commit);
+    assert!(!check(&tree)?.status.success());
     assert!(!branch(dir, &base, &input)?.status.success());
     assert_eq!(git(dir, &["rev-parse", &recovery])?, base);
     git(dir, &["update-ref", "-d", &recovery, &base])?;
+    assert!(check(&tree)?.status.success());
+
+    let backup = "refs/heads/backup";
+    let missing = "refs/heads/missing";
+    git(dir, &["update-ref", backup, commit])?;
+    git(dir, &["update-ref", "-d", &reference, commit])?;
+    for target in [backup, missing] {
+        git(dir, &["symbolic-ref", &reference, target])?;
+        assert!(!branch(dir, &base, &input)?.status.success());
+        assert!(!check(&tree)?.status.success());
+        assert!(!change("withdraw-local", commit)?.status.success());
+        assert_eq!(git(dir, &["symbolic-ref", &reference])?, target);
+        git(dir, &["symbolic-ref", "--delete", &reference])?;
+    }
+    assert!(git(dir, &["for-each-ref", missing])?.is_empty());
+    assert_eq!(git(dir, &["rev-parse", backup])?, commit);
+    git(dir, &["update-ref", &reference, commit])?;
+    git(dir, &["symbolic-ref", &recovery, missing])?;
+    assert!(!check(&tree)?.status.success());
+    assert!(!branch(dir, &base, &input)?.status.success());
+    assert!(!change("withdraw-local", commit)?.status.success());
+    assert_eq!(git(dir, &["symbolic-ref", &recovery])?, missing);
+    git(dir, &["symbolic-ref", "--delete", &recovery])?;
     let linked = tempfile::tempdir()?;
     let linked_path = linked.path().join("linked");
     let path = linked_path.to_str().ok_or("path")?;
@@ -155,6 +181,11 @@ fn create_and_retry(format: &str) -> Result<()> {
         )?,
         commit
     );
+    git(dir, &["symbolic-ref", &reference, missing])?;
+    assert!(!change("restore-local", commit)?.status.success());
+    assert_eq!(git(dir, &["symbolic-ref", &reference])?, missing);
+    assert_eq!(git(dir, &["rev-parse", &recovery])?, commit);
+    git(dir, &["symbolic-ref", "--delete", &reference])?;
     assert!(change("restore-local", commit)?.status.success());
     let restored: Value = serde_json::from_slice(&branch(dir, &base, &input)?.stdout)?;
     assert_eq!(restored["created"], false);

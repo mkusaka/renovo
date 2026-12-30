@@ -180,6 +180,42 @@ fn create_tree_branch(
     finish(index, base, &entries, message)
 }
 
+// A candidate is either absent or a single direct ref with no opposite
+// ref. Git omits dangling symbolic refs from for-each-ref and can overwrite
+// them even on a create-only update with --no-deref.
+fn candidate_tip(index: &Path, reference: &str, opposite: &str) -> Result<Option<String>, String> {
+    for name in [reference, opposite] {
+        let result = command(index, &["symbolic-ref", "--quiet", "--no-recurse", name])?
+            .wait_with_output()
+            .map_err(|_| "git interrupted")?;
+        if result.status.code() != Some(1) || !result.stdout.is_empty() {
+            return Err("symbolic or unreadable candidate ref".into());
+        }
+    }
+    let rows = git(
+        index,
+        &[
+            "for-each-ref",
+            "--count=2",
+            "--format=%(refname) %(objectname) %(symref)",
+            reference,
+            opposite,
+        ],
+        b"",
+    )?;
+    if rows.is_empty() {
+        return Ok(None);
+    }
+    let tip = std::str::from_utf8(&rows)
+        .ok()
+        .and_then(|row| row.strip_prefix(reference))
+        .and_then(|rest| rest.strip_prefix(' '))
+        .and_then(|rest| rest.strip_suffix(" \n"))
+        .filter(|id| matches!(id.len(), 40 | 64) && id.bytes().all(|b| b.is_ascii_hexdigit()))
+        .ok_or("conflicting candidate or recovery ref")?;
+    Ok(Some(tip.to_owned()))
+}
+
 fn finish(index: &Path, base: &str, entries: &[u8], message: &[u8]) -> Result<Published, String> {
     git(index, &["update-index", "-z", "--index-info"], entries)?;
     let tree = oid(index, &["write-tree"], b"")?;
@@ -189,17 +225,19 @@ fn finish(index: &Path, base: &str, entries: &[u8], message: &[u8]) -> Result<Pu
     // in both transactions so a stale publisher cannot undo recovery.
     let recovery = format!("refs/renovo/recovery/{base}/{tree}");
     let absent = "0".repeat(base.len());
-    let existing = git(
-        index,
-        &["for-each-ref", "--format=%(refname)", &reference],
-        b"",
-    )?;
-    if existing.is_empty() {
+    let mut existing = candidate_tip(index, &reference, &recovery)?;
+    if existing.is_none() {
         let commit = oid(index, &["commit-tree", &tree, "-p", base], message)?;
         let transaction = format!(
             "start\nverify HEAD {base}\nverify {recovery} {absent}\ncreate {reference} {commit}\nprepare\ncommit\n"
         );
-        if git(index, &["update-ref", "--stdin"], transaction.as_bytes()).is_ok() {
+        if git(
+            index,
+            &["update-ref", "--no-deref", "--stdin"],
+            transaction.as_bytes(),
+        )
+        .is_ok()
+        {
             return Ok(Published {
                 branch,
                 commit,
@@ -209,8 +247,9 @@ fn finish(index: &Path, base: &str, entries: &[u8], message: &[u8]) -> Result<Pu
         // Another dispatcher may have completed the identical plan after
         // our initial lookup. Do not retry the write. Only acknowledge an
         // existing result after verifying both refs in one transaction.
+        existing = candidate_tip(index, &reference, &recovery)?;
     }
-    let commit = oid(index, &["rev-parse", "--verify", &reference], b"")?;
+    let commit = existing.ok_or("candidate branch unavailable")?;
     let meta = git(
         index,
         &["show", "--no-patch", "--format=%T %P", &commit],
@@ -222,7 +261,11 @@ fn finish(index: &Path, base: &str, entries: &[u8], message: &[u8]) -> Result<Pu
     let verify = format!(
         "start\nverify HEAD {base}\nverify {recovery} {absent}\nverify {reference} {commit}\nprepare\ncommit\n"
     );
-    git(index, &["update-ref", "--stdin"], verify.as_bytes())?;
+    git(
+        index,
+        &["update-ref", "--no-deref", "--stdin"],
+        verify.as_bytes(),
+    )?;
     Ok(Published {
         branch,
         commit,
@@ -459,7 +502,8 @@ pub(crate) fn approved_entries(
     let dir = tempfile::tempdir().map_err(|_| "private index unavailable")?;
     let index = dir.path().join("index");
     let reference = format!("refs/heads/renovo/{base}/{tree}");
-    if oid(&index, &["rev-parse", "--verify", &reference], b"")? != commit
+    let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+    if candidate_tip(&index, &reference, &recovery)?.as_deref() != Some(commit)
         || git(
             &index,
             &["show", "--no-patch", "--format=%T %P", commit],
@@ -510,6 +554,9 @@ pub(crate) fn approved_entries(
         row["path"] = serde_json::Value::String(path);
         row["content"] = serde_json::Value::String(contents);
         entries.push(row);
+    }
+    if candidate_tip(&index, &reference, &recovery)?.as_deref() != Some(commit) {
+        return Err("local candidate changed during inspection".into());
     }
     Ok(entries)
 }
@@ -821,15 +868,7 @@ pub fn move_candidate(base: &str, tree: &str, commit: &str, restore: bool) -> Re
     if git(&index, &["worktree", "list", "--porcelain", "-z"], b"")?
         .split(|&byte| byte == 0)
         .any(|line| line == checked_out.as_bytes())
-        || git(
-            &index,
-            &[
-                "for-each-ref",
-                "--format=%(refname) %(objectname) %(symref)",
-                from,
-            ],
-            b"",
-        )? != format!("{from} {commit} \n").as_bytes()
+        || candidate_tip(&index, from, to)?.as_deref() != Some(commit)
         || git(
             &index,
             &["show", "--no-patch", "--format=%T %P", commit],
