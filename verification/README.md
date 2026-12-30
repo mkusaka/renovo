@@ -99,7 +99,7 @@ case requires that each request fits on its own while the sum exceeds
 capacity. The second request must wait, then be removable without releasing
 bytes held by the first.
 
-The larger `permit_restoration` harness selects a nonzero 64-bit capacity and up to two arbitrary 16-bit reservation sizes. Zero sizes cannot form a reservation. Assertions cover rejection of oversized jobs, deferred dispatch when capacity is occupied, cancellation of pending work, both sequential permit drop orders, and final restoration of the full budget. The unwind bound is eight. Any unwinding failure, unsupported library operation or incomplete run leaves this target unverified.
+The larger `permit_restoration` harness selects a nonzero 64-bit capacity and up to two arbitrary 64-bit reservation sizes. Zero sizes cannot form a reservation. Assertions cover rejection of oversized jobs, deferred dispatch when capacity is occupied, cancellation of pending work, both sequential permit drop orders, and final restoration of the full budget. The unwind bound is eight. Any unwinding failure, unsupported library operation or incomplete run leaves this target unverified.
 
 The restoration models above have one dispatcher and no concurrent interleavings. Among these models only the fixed triple case reaches three live permits. Separate harnesses below inject a worker refund during admission or cancellation. None cover process crashes, leaked permits, OS resource enforcement, or whether estimated bytes match a worker's actual memory use. Record the verifier version, source revision and complete result before marking a target verified.
 
@@ -167,9 +167,11 @@ failure is authoritative. Retrying both decomposed harnesses with MiniSat and
 
 The two-permit symbolic harness and this deterministic replay call the same assertion
 function with production scheduler and permit types. The replay covers
-21,168 inputs across 24 nonzero capacities, 21 choices for each 16-bit
-amount and both release orders. Inputs include zero, the maximum 16-bit
-value and the maximum 64-bit capacity. This finite sample cannot establish
+50,460 inputs across 30 nonzero capacities, 29 choices for each 64-bit
+amount and both release orders. Values straddle the 16-, 32- and 63-bit
+boundaries. The largest pairs overflow a 64-bit sum. The expected
+admission condition subtracts the first accepted request before comparing
+the second. The assertions check both job identities and final refunds. This finite sample cannot establish
 the symbolic result. It also runs the scheduler's existing unit tests.
 
 ```sh
@@ -177,6 +179,11 @@ mkdir -p target/verification
 rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/kani.rs -o target/verification/restoration
 target/verification/restoration
 ```
+
+The regular retry script runs this concrete check with the default queue.
+The preallocated Kani run checks the same assertions with a two-slot queue.
+The earlier symbolic result for 16-bit inputs does not cover the enlarged
+domain. Keep this proof open until the new target passes.
 
 ## Bounded concurrency and mutation checks
 
@@ -570,7 +577,7 @@ These results apply to the two-slot allocation. They do not prove
 the original growth path. All 15 dispatch mutations remained detectable
 after the batch-size check moved ahead of queue creation.
 
-The combined preallocated harness subsequently passed with an explicit
+The earlier combined preallocated harness with 16-bit amounts passed with an explicit
 `--unwind 2` and 2,250,000 KiB virtual memory ceiling in 87.02 seconds.
 Of 929 checks, zero failed and 29 were unreachable. Both retain-loop
 unwinding assertions reported success. This case can have two live

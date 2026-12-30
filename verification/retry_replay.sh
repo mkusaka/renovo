@@ -13,3 +13,7 @@ trap 'rm -rf -- "$work"' EXIT
 } > "$work/combined.rs"
 rustc --edition 2024 --test -C link-arg=-fuse-ld=mold "$work/combined.rs" -o "$work/combined"
 "$work/combined" --test-threads=1
+
+# Run the same admission and refund assertions as the symbolic pair harness.
+rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/kani.rs -o "$work/pair"
+"$work/pair" --exact concrete_permit_restoration

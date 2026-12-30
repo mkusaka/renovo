@@ -96,9 +96,8 @@ fn permit_restoration() {
 }
 
 // Share every assertion between the symbolic proof and the concrete test.
-fn check_restoration(capacity: u64, first_size: u16, second_size: u16, release_first: bool) {
+fn check_restoration(capacity: u64, amount: u64, second_amount: u64, release_first: bool) {
     let mut queue = Scheduler::new(NonZeroU64::new(capacity).unwrap());
-    let amount = u64::from(first_size);
     let Some(bytes) = NonZeroU64::new(amount) else {
         assert_eq!(queue.available(), capacity);
         assert_eq!(queue.pending(), 0);
@@ -108,15 +107,16 @@ fn check_restoration(capacity: u64, first_size: u16, second_size: u16, release_f
     assert_eq!(accepted, amount <= capacity);
     assert_eq!(queue.available(), capacity);
     if accepted {
-        let (_, first) = queue.dispatch().unwrap();
+        let (id, first) = queue.dispatch().unwrap();
+        assert_eq!(id, 0);
         assert_eq!(queue.available(), capacity - amount);
-        let second_amount = u64::from(second_size);
         if let Some(second_bytes) = NonZeroU64::new(second_amount) {
             let queued = queue.enqueue(1, second_bytes).is_ok();
             assert_eq!(queued, second_amount <= capacity);
             let second = queue.dispatch();
             assert_eq!(second.is_some(), second_amount <= capacity - amount);
-            if let Some((_, permit)) = second {
+            if let Some((id, permit)) = second {
+                assert_eq!(id, 1);
                 assert_eq!(queue.available(), capacity - amount - second_amount);
                 if release_first {
                     drop(first);
@@ -143,12 +143,56 @@ fn check_restoration(capacity: u64, first_size: u16, second_size: u16, release_f
 
 #[test]
 fn concrete_permit_restoration() {
-    // Exercise both sides of the u16 boundary, exact fits, contention,
-    // and the largest capacity supported by the production scheduler.
+    // Include pairs whose mathematical sum exceeds u64::MAX. The
+    // production test for admission only subtracts an accepted request.
+    let high = 1_u64 << 63;
     let sizes = [
-        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 32767, 32768, 65534, 65535,
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        32767,
+        32768,
+        65534,
+        65535,
+        65536,
+        (1 << 32) - 1,
+        1 << 32,
+        high - 1,
+        high,
+        high + 1,
+        u64::MAX - 1,
+        u64::MAX,
     ];
-    for capacity in (1..=16).chain([32767, 32768, 65534, 65535, 65536, 131069, 131070, u64::MAX]) {
+    for capacity in (1..=16).chain([
+        32767,
+        32768,
+        65534,
+        65535,
+        65536,
+        131069,
+        131070,
+        (1 << 32) - 1,
+        1 << 32,
+        high - 1,
+        high,
+        high + 1,
+        u64::MAX - 1,
+        u64::MAX,
+    ]) {
         for first in sizes {
             for second in sizes {
                 for release_first in [true, false] {
