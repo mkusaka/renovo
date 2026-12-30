@@ -41,6 +41,7 @@ enum Mode {
     HexPm,
     Clojars,
     DotnetSdk,
+    FlutterLinux,
 }
 
 fn validate_name(name: &str) -> Result<(), String> {
@@ -164,6 +165,11 @@ pub(crate) fn public_npm(package: &str, body: &[u8]) -> Result<Vec<String>, Stri
 /// Only the exact SDK channel in the approved URL selects this decoder.
 pub(crate) fn dotnet_sdk(channel: &str, body: &[u8]) -> Result<Vec<String>, String> {
     parse("dotnet-version", Some(channel), body, Mode::DotnetSdk)
+}
+
+/// Only the reviewed Linux catalog can select the public Flutter mode.
+pub(crate) fn flutter_linux(body: &[u8]) -> Result<Vec<String>, String> {
+    parse("flutter-version", None, body, Mode::FlutterLinux)
 }
 
 /// Select the Clojars artifact API only after verifying its origin and path.
@@ -464,6 +470,12 @@ fn parse(
                 .ok_or("missing stable formula version")?)?;
         }
         "flutter-version" => {
+            if mode == Mode::FlutterLinux
+                && data.get("base_url").and_then(Value::as_str)
+                    != Some("https://storage.googleapis.com/flutter_infra_release/releases")
+            {
+                return Err("invalid Flutter release origin".into());
+            }
             for item in list("releases")? {
                 let channel = item
                     .get("channel")
@@ -474,6 +486,13 @@ fn parse(
                     .and_then(Value::as_str)
                     .ok_or("invalid Flutter version")?;
                 if channel == "stable" {
+                    if mode == Mode::FlutterLinux
+                        && (version.len() > 512
+                            || semver::Version::parse(version.strip_prefix('v').unwrap_or(version))
+                                .is_err())
+                    {
+                        return Err("invalid stable Flutter release".into());
+                    }
                     add(version)?;
                 }
             }

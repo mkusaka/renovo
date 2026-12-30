@@ -229,6 +229,55 @@ fn runtime_and_package_catalogs_preserve_real_extraction_keys() {
 }
 
 #[test]
+fn fvm_selects_only_the_public_linux_release_catalog() {
+    let dep = dependencies()
+        .into_iter()
+        .find(|d| d.datasource == "flutter-version")
+        .unwrap();
+    assert_eq!(dep.name, "flutter");
+    let mut input = request(&dep);
+    let catalog = "storage.googleapis.com/flutter_infra_release/releases/releases_linux.json";
+    input["grant"]["mode"] = json!("public");
+    input["grant"]["endpoint"] = json!(format!("https://{catalog}"));
+    assert_eq!(lookup::check_route(input.to_string().as_bytes()), Ok(()));
+    for invalid in [
+        "storage.googleapis.com/flutter_infra_release/releases/releases_macos.json",
+        "storage.googleapis.com/flutter_infra_release/releases/stable/archive.tar.xz",
+        "storage.googleapis.com/other/releases/releases_linux.json",
+        "storage.googleapis.com/%66lutter_infra_release/releases/releases_linux.json",
+        "flutter_infra_release.storage.googleapis.com/releases/releases_linux.json",
+        "storage.googleapis.com:8443/flutter_infra_release/releases/releases_linux.json",
+    ] {
+        input["grant"]["endpoint"] = json!(format!("https://{invalid}"));
+        assert_eq!(
+            lookup::check_route(input.to_string().as_bytes()),
+            Err(Denied::InvalidEndpoint)
+        );
+    }
+    input["grant"]["mode"] = json!("bearer");
+    input["grant"]["endpoint"] = json!(format!("https://{catalog}"));
+    assert_eq!(
+        lookup::check_route(input.to_string().as_bytes()),
+        Err(Denied::InvalidEndpoint)
+    );
+    let mut npm = request(
+        &dependencies()
+            .into_iter()
+            .find(|d| d.datasource == "npm")
+            .unwrap(),
+    );
+    npm["grant"]["mode"] = json!("bearer");
+    npm["grant"]["endpoint"] =
+        json!("https://storage.googleapis.com/flutter_infra_release/other.json");
+    assert_eq!(
+        lookup::check_route(npm.to_string().as_bytes()),
+        Err(Denied::InvalidEndpoint)
+    );
+    npm["grant"]["endpoint"] = json!("https://storage.googleapis.com/example-mirror/other.json");
+    assert_eq!(lookup::check_route(npm.to_string().as_bytes()), Ok(()));
+}
+
+#[test]
 fn dotnet_sdk_requests_one_public_channel_document_only() {
     let dep = dependencies()
         .into_iter()

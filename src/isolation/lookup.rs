@@ -564,6 +564,12 @@ mod tests {
             ("packages.typst.org", "/preview/index.json", "typst", "demo"),
             ("go.dev", "/dl/?mode=json", "golang-version", "go"),
             (
+                "storage.googleapis.com",
+                "/flutter_infra_release/releases/releases_linux.json",
+                "flutter-version",
+                "flutter",
+            ),
+            (
                 "dotnetcli.blob.core.windows.net",
                 "/dotnet/release-metadata/6.0/releases.json",
                 "dotnet-version",
@@ -761,7 +767,11 @@ mod tests {
                     if datasource == source
                         && (!matches!(
                             source,
-                            "typst" | "helm" | "golang-version" | "dotnet-version"
+                            "typst"
+                                | "helm"
+                                | "golang-version"
+                                | "dotnet-version"
+                                | "flutter-version"
                         ) || matches!(grant.mode, Mode::Public))
                     {
                         assert_eq!(approved.as_ref(), Ok(&url));
@@ -1064,6 +1074,43 @@ mod tests {
         input["grant"]["mode"] = "bearer".into();
         input["bearer"] = "fixture".into();
         denied(input);
+    }
+
+    #[test]
+    fn flutter_linux_catalog_is_public_and_keeps_stable_rows_only() {
+        let scope = json!({"repository":"owner/repo","workspace":".","manager":"fvm",
+            "datasource":"flutter-version","package":"flutter"});
+        let endpoint =
+            "https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json";
+        let input = json!({"job":scope,"grant":{"scope":scope,"endpoint":endpoint,
+            "mode":"public","ttl_seconds":10}})
+        .to_string();
+        let mut page = json!({"base_url":"https://storage.googleapis.com/flutter_infra_release/releases",
+            "releases":[{"version":"v1.2.3","channel":"stable"},
+                {"version":"3.27.1","channel":"stable"},
+                {"version":"4.0.0","channel":"beta"}]});
+        let read = |value: &Value| {
+            let body = format!("{value}200");
+            execute(input.as_bytes(), |transport, url, token| {
+                assert!(token.is_none());
+                assert_eq!(
+                    transport.response(url, body.as_bytes(), Some("fixture")),
+                    Err(Denied::InvalidEndpoint)
+                );
+                transport.response(url, body.as_bytes(), token)
+            })
+        };
+        assert_eq!(
+            read(&page).unwrap()["flutter-version:flutter"],
+            ["3.27.1", "v1.2.3"]
+        );
+        page["releases"][1]["version"] = json!("other/file");
+        assert_eq!(read(&page), Err(Denied::InvalidResponse));
+        page["releases"][1]["version"] = json!("3.27.1");
+        page["base_url"] = json!("https://storage.googleapis.com/other/releases");
+        assert_eq!(read(&page), Err(Denied::InvalidResponse));
+        page.as_object_mut().unwrap().remove("base_url");
+        assert_eq!(read(&page), Err(Denied::InvalidResponse));
     }
 
     #[test]

@@ -38,6 +38,7 @@ independent review of their complete URLs and response formats.
 | nuget | `api.nuget.org` | Lowercase flat-container version index |
 | packagist | `repo.packagist.org` | One tagged or development P2 document |
 | docker | `hub.docker.com`, `registry-1.docker.io`, `quay.io` | [Image-specific tag routes](security.md#qualified-docker-image-grants) |
+| flutter-version | `storage.googleapis.com` | Linux release catalog under the public Flutter bucket |
 | dotnet-version | `dotnetcli.blob.core.windows.net` | Public SDK release document for one approved channel |
 | golang-version | `go.dev` | Anonymous current download list for package `go` |
 | go | `proxy.golang.org` | Case-encoded module version list |
@@ -45,7 +46,7 @@ independent review of their complete URLs and response formats.
 | terraform-provider | `registry.terraform.io` | Provider namespace and type |
 | terraform-module | `registry.terraform.io` | Module namespace, name and system |
 
-This list describes origin-specific checks for 31 of 48 datasources
+This list describes origin-specific checks for 32 of 48 datasources
 in the [lookup policy](../src/isolation/lookup.rs). It does not measure
 end-to-end provider parity. The Docker gateway also validates qualified
 Distribution paths. The Quay and Go download queries remain public-only.
@@ -78,6 +79,23 @@ distribution URL does not authorize archive retrieval. On the
 checks the module component before resolution. The decoder excludes
 versions listed as yanked. Source descriptors and module files are
 outside this metadata operation.
+
+## Flutter release catalog
+
+For an FVM pin in `.fvmrc`, the public `flutter-version:flutter` grant
+selects the [Linux metadata path used by Renovate](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/flutter-version/index.ts)
+at `/flutter_infra_release/releases/releases_linux.json`. No bearer
+credential can be sent to this catalog. Other paths in that bucket,
+the bucket subdomain and ambiguous bucket names with percent escapes
+are denied. This is a shared storage origin. Independent grants for
+other datasources can still use separate, plainly named buckets.
+
+The response must identify the official release directory in `base_url`.
+Renovo never follows this field or archive references. It keeps only
+stable rows with semantic versions, preserving a legacy `v` prefix.
+This excludes preview releases that upstream can return. It does not
+change the offline reader or enable downloads, platform selection or
+automatic channel discovery.
 
 ## .NET SDK release channels
 
@@ -288,6 +306,18 @@ assets or the latest release endpoint. SCM requests and publication use
 separate approvals. The offline setup-action runtime catalogs still
 cannot enable `github-actions` plus `github-releases` live lookup.
 
+## Go toolchain downloads
+
+The `golang-version:go` grant is public-only and accepts exactly
+`https://go.dev/dl/?mode=json`. The [reader](../src/isolation/go_downloads.rs)
+streams the current download headers and discards archive metadata.
+Each header must carry a string version and a Boolean stability flag.
+Only stable headers contribute candidates. The reader strips the
+literal `go` prefix and requires a numeric, three-component semantic
+version of at most 64 bytes. An empty result, duplicate stable version
+or more than 64 stable releases rejects the response. This route
+cannot select historical releases, previews or download files.
+
 ## Go module version lists
 
 Both `gomod` and `ocb` can request the `go` datasource. On
@@ -361,9 +391,15 @@ exception cannot authorize them.
 Use the local toolchain from the [build instructions](../README.md).
 
 ```sh
-cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::) | test(sdk_channel_approvals) | test(clojars_artifact_responses) | test(hex_metadata_binds) | test(helm_archive_grants_only) | test(dependency_tags_are_only) | test(anaconda_metadata_requires) | test(typst_public_index) | test(isolation::typst::tests::)'
-cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized) | test(dotnet_sdk_requests_one) | test(helm_archive_uses_each) | test(typst_preview_index_keeps)'
+cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::) | test(flutter_linux_catalog) | test(sdk_channel_approvals) | test(clojars_artifact_responses) | test(hex_metadata_binds) | test(helm_archive_grants_only) | test(dependency_tags_are_only) | test(anaconda_metadata_requires) | test(typst_public_index) | test(isolation::typst::tests::)'
+cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized) | test(fvm_selects_only) | test(dotnet_sdk_requests_one) | test(helm_archive_uses_each) | test(typst_preview_index_keeps)'
 ```
+
+Four [pinned SDK channel documents](https://github.com/renovatebot/renovate/tree/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/dotnet-version/__fixtures__)
+returned 4, 6, 7 and 2 distinct SDK versions for channels 3.1, 5.0, 6.0
+and 7.0 respectively in an isolated replay of the response parser.
+Supplying any of these documents to the 8.0 route failed. This is
+offline fixture evidence only.
 
 The [pinned Hex fixtures](https://github.com/renovatebot/renovate/tree/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/hex/__fixtures__)
 gave 20 raw versions of `certifi`. The official route returned 19 after
@@ -396,8 +432,8 @@ excludes network transport, the supervisor and workers. It gives no
 live index size or production memory guarantee.
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-40 paths on 31 origins in both modes. Of 12,000 decisions, 441 must return
-the exact approved URL and 11,559 must return an invalid endpoint. The
+41 paths on 32 origins in both modes. Of 12,300 decisions, 442 must return
+the exact approved URL and 11,858 must return an invalid endpoint. The
 Maven integration test checks the extracted coordinates for every
 Maven-backed manager on all three hosts and in both modes. It compares
 artifact-level admission with version-level denial. The GitHub test

@@ -102,6 +102,7 @@ fn approved_url(approved_endpoint: &str) -> Result<Url, Denied> {
     let endpoint = canonical_https(approved_endpoint)?;
     // Shared public indexes never accept a bearer credential.
     if endpoint.query().is_some()
+        || endpoint.as_str() == FLUTTER_RELEASES
         || matches!(
             endpoint.host_str(),
             Some(typst::HOST | registry_path::HELM_ARCHIVE | registry_path::DOTNET)
@@ -127,6 +128,8 @@ fn canonical_https(approved_endpoint: &str) -> Result<Url, Denied> {
     Ok(endpoint)
 }
 
+const FLUTTER_RELEASES: &str =
+    "https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json";
 const GO_DOWNLOADS: &str = "https://go.dev/dl/?mode=json";
 
 enum MetadataRoute<'a> {
@@ -135,6 +138,7 @@ enum MetadataRoute<'a> {
     Hub,
     Quay,
     GoDownloads,
+    FlutterReleases,
     TypstPreview,
     HexPackage,
     ClojarsArtifact,
@@ -206,10 +210,30 @@ fn metadata_route<'a>(
     endpoint: &'a Url,
 ) -> Result<MetadataRoute<'a>, Denied> {
     use url::Position;
-    if endpoint
-        .host_str()
-        .is_some_and(|host| host.trim_end_matches('.') == "go.dev")
-    {
+    // GCS is shared. Reserve the Flutter bucket, not unrelated private
+    // mirrors. Refuse ambiguous bucket spellings before selecting a parser.
+    let host = endpoint.host_str().ok_or(Denied::InvalidEndpoint)?;
+    let origin = host.trim_end_matches('.');
+    if origin == "flutter_infra_release.storage.googleapis.com" {
+        return Err(Denied::InvalidEndpoint);
+    }
+    if origin == "storage.googleapis.com" {
+        let bucket = endpoint.path().split('/').nth(1).unwrap_or_default();
+        if bucket.is_empty() || bucket.contains('%') {
+            return Err(Denied::InvalidEndpoint);
+        }
+        if datasource == "flutter-version" || bucket == "flutter_infra_release" {
+            return if datasource == "flutter-version"
+                && package == "flutter"
+                && endpoint.as_str() == FLUTTER_RELEASES
+            {
+                Ok(MetadataRoute::FlutterReleases)
+            } else {
+                Err(Denied::InvalidEndpoint)
+            };
+        }
+    }
+    if origin == "go.dev" {
         return if datasource == "golang-version"
             && package == "go"
             && endpoint.as_str() == GO_DOWNLOADS
@@ -226,7 +250,6 @@ fn metadata_route<'a>(
             Err(Denied::InvalidEndpoint)
         };
     }
-    let host = endpoint.host_str().ok_or(Denied::InvalidEndpoint)?;
     if !registry_path::matches(datasource, package, host, endpoint.port(), endpoint.path()) {
         return Err(Denied::InvalidEndpoint);
     }
@@ -844,7 +867,9 @@ fn parse_metadata(
             crate::registry::dotnet_sdk(channel, body)
         }
         MetadataRoute::GoDownloads if token.is_empty() => go_downloads::releases(body),
+        MetadataRoute::FlutterReleases if token.is_empty() => crate::registry::flutter_linux(body),
         MetadataRoute::GoDownloads
+        | MetadataRoute::FlutterReleases
         | MetadataRoute::DotnetSdk(_)
         | MetadataRoute::Quay
         | MetadataRoute::TypstPreview
