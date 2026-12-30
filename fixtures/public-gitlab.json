@@ -1,0 +1,21 @@
+{
+  "id": 155016530,
+  "iid": 133,
+  "project_id": 15513260,
+  "source_project_id": 15513260,
+  "target_project_id": 15513260,
+  "source_branch": "manual-job-rules",
+  "target_branch": "main",
+  "sha": "e82eb4a098e32c796079ca3915e07487fc4db24c",
+  "diff_refs": {
+    "base_sha": "1162f719d711319a2efb2a35566f3bfdadee8bab",
+    "head_sha": "e82eb4a098e32c796079ca3915e07487fc4db24c",
+    "start_sha": "1162f719d711319a2efb2a35566f3bfdadee8bab"
+  },
+  "state": "opened",
+  "merged_at": null,
+  "closed_at": null,
+  "author": {
+    "id": 4155490
+  }
+}

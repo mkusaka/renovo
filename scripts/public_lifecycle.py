@@ -1,4 +1,4 @@
-"""Replay the lifecycle shape of two historical dependency PRs, offline by default."""
+"""Replay historical dependency PR shapes and a public GitLab API example offline."""
 import argparse
 import json
 import os
@@ -7,6 +7,7 @@ import re
 import subprocess
 
 from compare import load, require
+import public_gitlab
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 REPOSITORY = "mkusaka/eslint-plugin-with-tsc-error"
@@ -64,6 +65,7 @@ def replay(binary, refresh):
     data.update(review_pages=[[]], runs={"total_count": 0, "check_runs": []})
     check(binary, snapshot, "hold_pull_request")
     print("synthetic control: checks_passed, projected closed state: hold_pull_request")
+    print("GitLab API example and synthetic controls:", public_gitlab.replay(binary))
     if refresh:
         history = load((FIXTURES / "public-history-npm.json").read_bytes())
         require(history["repository"] == REPOSITORY)
@@ -91,3 +93,4 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

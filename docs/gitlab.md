@@ -63,3 +63,20 @@ ancestor does not establish a current target tip. The branch and merge
 requests can change between reads and after capture. Replay cannot prove
 simultaneous observations, page completeness, current remote state or
 authority to write. Obtain fresh evidence before any publication decision.
+
+### Public API example and hold decisions
+
+The offline lifecycle stage runs
+`python3 -B scripts/public_lifecycle.py --binary target/release/renovo`.
+It checks a SHA-256-pinned [field projection](../fixtures/public-gitlab.json)
+of the [single merge request example in GitLab's API documentation](https://github.com/gitlabhq/gitlabhq/blob/d7b9a6176ab4e279465ba3ee09922cde2b74de47/doc/api/merge_requests.md#L1173).
+The projection excludes text, contact details and URLs. This is a published
+example. It provides no live authentication, bot identity or proof of freshness.
+
+The synthetic ledger uses the example's local IID and commit. Its branch
+differs, so the first decision must be `hold_foreign`. The remaining nine
+controls use a synthetic matching branch to isolate each condition. They
+check an unchanged decision, foreign author and fork holds, two stale diff
+holds, a manual head change, an absent MR, and rejection of duplicate or
+closed evidence. Rejections require an exact diagnostic and empty stdout.
+The GitLab replay never invokes the live command.
