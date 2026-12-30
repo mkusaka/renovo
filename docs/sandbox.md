@@ -27,9 +27,12 @@ launches themselves. The worker separately checks its own descriptors.
 cargo test --locked --test oci offline_jobs_are_unprivileged_and_disposable -- --ignored
 ```
 
-The fixed health probe checks the effective user and group, loopback-only
-networking, read-only root and separate writable temporary storage across two
-invocations. Each job requests enabled cgroups and a private cgroup namespace.
+Each of the two health jobs runs the artifact worker preflight before writing
+a marker. It requires the same restricted identity, empty credential paths,
+loopback-only interfaces and routes, private tmpfs, read-only root and
+resource limits. A surviving helper, OOM event or denied task invalidates
+the job before it can report controls. Each job requests enabled cgroups
+and a private cgroup namespace.
 The trusted BusyBox image checks for a cgroup2 mount and reports only three
 kernel control records, capped at 128 bytes in total. The supervisor validates
 them internally and never prints the readings. This uses the namespace inside
