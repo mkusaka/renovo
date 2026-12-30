@@ -283,8 +283,18 @@ ancestor's `Directory.Build.props`, `Directory.Build.targets` or
 supported project in the snapshot has a lock setting or any default lock
 is present. Legacy `packages.config` is outside this check.
 
-The caller must supply complete project, ancestor and lock inputs. A
-case-insensitive text check for `NuGetLockFilePath`,
+For a snapshot-only plan or patch the caller must supply complete
+project, ancestor and lock inputs. Local branch creation and the staged
+publication reader independently inspect the approved Git tree. Omitting
+a sibling lock or ancestor props file from the snapshot or deleting it
+from the work tree cannot skip this second check. For a shared declaration,
+all supported projects and shared files in that tree are relevant. For a
+single project, unrelated sibling trees do not block publication. The
+reader rejects relevant symbolic links, more than 256 evidence files or
+more than 8 MiB of combined evidence. It checks both tracked originals
+and proposed manifest contents for lock settings.
+
+A case-insensitive text check for `NuGetLockFilePath`,
 `RestorePackagesWithLockFile` and `RestoreLockedMode` also holds comments,
 conditions, resets and missing custom locks. It does not evaluate MSBuild,
 follow arbitrary imports, regenerate locks or inspect the host filesystem.

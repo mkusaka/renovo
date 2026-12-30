@@ -1,4 +1,5 @@
 //! Local publisher for a trusted Git repository. Never check out proposed content.
+mod nuget;
 use crate::publish::VerifiedPatch;
 use serde::Serialize;
 use std::{
@@ -102,6 +103,7 @@ fn create_checked_branch(
 ) -> Result<Published, String> {
     use crate::lockfile::gradle::{CATALOG, XML};
     let changes = patch.files();
+    nuget::check(patch.revision(), changes)?;
     if changes.contains_key(XML) || changes.contains_key(CATALOG) {
         check_tree(patch.revision(), |path, name, _| {
             if name.eq_ignore_ascii_case("verification-metadata.xml") {
@@ -543,6 +545,7 @@ pub(crate) fn approved_entries(
     }
     check_staged_locks(base, paths.iter().map(String::as_str))?;
     let mut files = read_blobs(&index, commit, &paths, 8 * 1024 * 1024)?;
+    nuget::check(base, &files)?;
     crate::planner::migrate::verify_staged(base, &files)?;
     let mut entries = Vec::with_capacity(paths.len());
     for (path, mode) in paths.into_iter().zip(modes) {

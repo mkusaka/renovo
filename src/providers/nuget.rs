@@ -10,7 +10,15 @@ static LOCK_SETTING: LazyLock<Regex> = LazyLock::new(|| {
         .expect("MSBuild lock properties")
 });
 
-fn shared(name: &str) -> bool {
+pub(crate) fn manifest(name: &str) -> bool {
+    super::xml::nuget_file(name) && name != "packages.config"
+}
+
+pub(crate) fn has_lock_setting(source: &str) -> bool {
+    LOCK_SETTING.is_match(source)
+}
+
+pub(crate) fn shared(name: &str) -> bool {
     name.ends_with(".props") || name.ends_with(".targets")
 }
 
@@ -58,7 +66,7 @@ fn locked(file: &str, source: &str, files: &Files) -> bool {
 
 pub(crate) fn check(file: &str, source: &str, files: &Files) -> Result<(), String> {
     let name = file.rsplit('/').next().unwrap_or_default();
-    if !super::xml::nuget_file(name) || name == "packages.config" {
+    if !manifest(name) {
         return Ok(());
     }
     let held = if shared(name) {

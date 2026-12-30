@@ -1194,3 +1194,84 @@ fn tracked_ancestor_membership_cannot_be_hidden_by_a_partial_snapshot() -> Resul
     }
     Ok(())
 }
+
+#[test]
+fn nuget_publication_reads_lock_owners_from_the_approved_tree() -> Result<()> {
+    const PROJECT: &str = "src/App.csproj";
+    const CENTRAL: &str = "Directory.Packages.props";
+    const SETTING: &str = "<Project><PropertyGroup><NuGetLockFilePath>$(MSBuildThisFileDirectory)/locks/$(MSBuildProjectName).json</NuGetLockFilePath></PropertyGroup></Project>";
+    for format in ["--object-format=sha1", "--object-format=sha256"] {
+        for (path, companion, contents, allowed) in [
+            (PROJECT, "src/packages.lock.json", "{}", false),
+            (PROJECT, "Directory.Build.props", SETTING, false),
+            (PROJECT, "src/Directory.Build.targets", SETTING, false),
+            (PROJECT, "other/packages.lock.json", "{}", true),
+            (PROJECT, "other/Directory.Build.props", SETTING, true),
+            (PROJECT, "Directory.Build.props", "<Project/>", true),
+            (CENTRAL, "other/packages.lock.json", "{}", false),
+            (CENTRAL, "other/App.fsproj", SETTING, false),
+        ] {
+            let temp = tempfile::tempdir()?;
+            let dir = temp.path();
+            git(dir, &["init", "-q", "-b", "main", format])?;
+            let tag = if path == CENTRAL {
+                "PackageVersion"
+            } else {
+                "PackageReference"
+            };
+            let xml = format!(
+                r#"<Project><ItemGroup><{tag} Include="Alpha" Version="1.0.0" /></ItemGroup></Project>"#
+            );
+            for (file, body) in [(path, xml.as_str()), (companion, contents)] {
+                let dest = dir.join(file);
+                fs::create_dir_all(dest.parent().ok_or("directory")?)?;
+                fs::write(dest, body)?;
+            }
+            git(dir, &["add", "."])?;
+            git(dir, &["commit", "-qm", "base"])?;
+            let base = git(dir, &["rev-parse", "HEAD"])?;
+            // The work tree and the input snapshot both omit the companion.
+            fs::remove_file(dir.join(companion))?;
+            let input = serde_json::json!({
+                "revision":base, "files":{(path):xml},
+                "config":"{packageRules:[{matchManagers:['nuget'],groupName:'weekly'}]}",
+                "releases":{"nuget:Alpha":["1.1.0"]}
+            });
+            let result = branch(dir, &base, &input)?;
+            assert_eq!(result.status.success(), allowed, "{path} {companion}");
+            let (tree, commit) = if allowed {
+                let report: Value = serde_json::from_slice(&result.stdout)?;
+                let commit = report["commit"].as_str().ok_or("commit")?.to_owned();
+                (
+                    git(dir, &["rev-parse", &format!("{commit}^{{tree}}")])?,
+                    commit,
+                )
+            } else {
+                assert!(result.stdout.is_empty());
+                assert!(git(dir, &["branch", "--list", "renovo/*"])?.is_empty());
+                // Simulate a candidate prepared before the publication guard.
+                fs::write(dir.join(path), xml.replace("1.0.0", "1.1.0"))?;
+                git(dir, &["add", path])?;
+                let tree = git(dir, &["write-tree"])?;
+                let commit = git(dir, &["commit-tree", &tree, "-p", &base, "-m", "prior"])?;
+                git(
+                    dir,
+                    &[
+                        "update-ref",
+                        &format!("refs/heads/renovo/{base}/{tree}"),
+                        &commit,
+                    ],
+                )?;
+                (tree, commit)
+            };
+            let inspected = Command::new(env!("CARGO_BIN_EXE_renovo"))
+                .current_dir(dir)
+                .args(["stage-check", &base, &tree, &commit])
+                .output()?;
+            assert_eq!(inspected.status.success(), allowed, "{path} {companion}");
+            assert_eq!(inspected.stdout.is_empty(), !allowed);
+            assert_eq!(git(dir, &["rev-parse", "HEAD"])?, base);
+        }
+    }
+    Ok(())
+}
