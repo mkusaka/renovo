@@ -4,14 +4,40 @@ use semver::Version;
 use serde::Deserialize;
 use std::cmp::Ordering;
 
-/// The first Go pseudo-version form embeds a commit without a base tag.
-/// Recognize only canonical proxy labels and exclude local replacements.
-pub(super) fn go_pseudo_commit(raw: &str) -> Option<(&str, &str)> {
+#[derive(PartialEq, Eq)]
+enum GoPseudoForm {
+    NoBaseTag,
+    AfterRelease,
+}
+
+pub(super) struct GoPseudoCommit<'a> {
+    core: &'a str,
+    form: GoPseudoForm,
+    revision: &'a str,
+}
+
+impl GoPseudoCommit<'_> {
+    pub(super) fn changed_to(&self, raw: &str) -> bool {
+        go_pseudo_commit(raw).is_some_and(|target| {
+            self.core == target.core && self.form == target.form && self.revision != target.revision
+        })
+    }
+}
+
+/// Recognize canonical no-base-tag and after-release proxy labels.
+/// Exclude local replacements and pseudo-versions based on prerelease tags.
+pub(super) fn go_pseudo_commit(raw: &str) -> Option<GoPseudoCommit<'_>> {
     let (core, tail) = raw.strip_prefix('v')?.split_once('-')?;
     let (_, precision) = numeric_pin(core)?;
+    let (form, tail) = if let Some(tail) = tail.strip_prefix("0.") {
+        (GoPseudoForm::AfterRelease, tail)
+    } else if core.ends_with(".0.0") {
+        (GoPseudoForm::NoBaseTag, tail)
+    } else {
+        return None;
+    };
     let (stamp, revision) = tail.split_once('-')?;
     (precision == 3
-        && core.ends_with(".0.0")
         && stamp.len() == 14
         && stamp.bytes().all(|b| b.is_ascii_digit())
         && !matches!(stamp, "00000000000000" | "00010101000000")
@@ -20,7 +46,11 @@ pub(super) fn go_pseudo_commit(raw: &str) -> Option<(&str, &str)> {
             .bytes()
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
         && revision.bytes().any(|b| b != b'0'))
-    .then_some((core, revision))
+    .then_some(GoPseudoCommit {
+        core,
+        form,
+        revision,
+    })
 }
 
 /// Parse one, two, or three canonical unsigned decimal components. Prefixes,

@@ -2690,22 +2690,24 @@ reject manager release-age settings.
 ### Go pseudo-version digest policy
 
 For a Go module requirement, Renovo first selects a release using the
-ordinary version rules. It treats a selected `vM.0.0-YYYYMMDDhhmmss-REVISION`
-as a digest update when the current pin has the same numeric core and the
-two 12-character lowercase hexadecimal revisions differ. The selected
-release then receives the digest group, schedule, and minimum release age.
+ordinary version rules. Two pseudo-version forms can select digest policy,
+`vM.0.0-YYYYMMDDhhmmss-REVISION` and `vM.N.P-0.YYYYMMDDhhmmss-REVISION`.
+The current pin and selected release must share the same form and numeric
+core and carry different 12-character lowercase hexadecimal revisions.
+The selected release then receives the digest group, schedule, and minimum
+release age.
 The age check uses the trusted publication timestamp for the exact catalog
 label. A selected release that fails the digest age check is withheld without
 falling back to an older release.
 
-The comparison uses the hash-verified `trending/go.mod` declaration for
-`github.com/motemen/go-loghttp` at `v0.0.0-20231107055348-29ae44b293f4`.
-It supplies synthetic release labels and compares the pinned Renovate lookup,
-the resulting native group, and the edited manifest. A separate native test
-uses a three-day digest age rule and checks one second before the cutoff,
-the exact cutoff, and a missing publication timestamp.
+The public inputs include the hash-verified `trending/go.mod` declaration
+for `github.com/motemen/go-loghttp` and the two after-release declarations
+for `github.com/go-git/gcfg` and `github.com/sergi/go-diff` in `modi/go.mod`.
+The latter declarations are indirect and the controls explicitly opt them
+into updates. The candidate release labels are synthetic. A separate
+native test uses a three-day digest age rule and checks one second before
+the cutoff, the exact cutoff, and a missing publication timestamp.
 
-This profile covers only the no-base-tag pseudo-version form. Other
-pseudo-version forms retain ordinary version policy. Catalog input controls
-release availability, and the existing source and publication checks govern
-filesystem and Git writes.
+Changes across pseudo-version forms and versions based on prerelease tags
+retain ordinary version policy. Catalog input controls release availability,
+and existing source and publication checks govern filesystem and Git writes.

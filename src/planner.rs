@@ -1169,7 +1169,7 @@ fn plan_eligible(
             return Err("wide Docker tags cannot use SemVer constraints".into());
         }
         let mut policies = cfg.update_policies(dep, dep_name, installed, current_tag, &applicable);
-        let mut digest_policy = go_commit.map(|_| {
+        let mut digest_policy = go_commit.as_ref().map(|_| {
             cfg.policy_for_rules(
                 dep,
                 dep_name,
@@ -1219,7 +1219,7 @@ fn plan_eligible(
                     &dep.name
                 };
                 policies = cfg.update_policies(dep, dep_name, installed, current_tag, &applicable);
-                digest_policy = go_commit.map(|_| {
+                digest_policy = go_commit.as_ref().map(|_| {
                     cfg.policy_for_rules(
                         dep,
                         dep_name,
@@ -1562,11 +1562,9 @@ fn plan_eligible(
             // A changed Go pseudo-version commit becomes a digest update
             // after ordinary version checks. Do not reopen candidate selection.
             let promoted = digest_policy.as_ref().filter(|_| {
-                go_commit.is_some_and(|(old_core, old_revision)| {
-                    versioning::go_pseudo_commit(observed).is_some_and(|(core, revision)| {
-                        core == old_core && revision != old_revision
-                    })
-                })
+                go_commit
+                    .as_ref()
+                    .is_some_and(|old| old.changed_to(observed))
             });
             let mut emitted_type = dep_type;
             let (policy, kind, name) = if let Some(policy) = promoted {
@@ -1955,6 +1953,133 @@ mod tests {
         assert_eq!(direct.report.groups[0].name, "Go require");
         let held = go_pseudo_plan(config, &indirect, &[GO_CANDIDATE], None)?;
         assert!(held.report.groups.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn go_after_release_digests_require_indirect_opt_in() -> Result<(), String> {
+        let rows = [
+            (
+                "github.com/go-git/gcfg",
+                "v1.5.1-0.20230307220236-3a3c6141e376",
+                "v1.5.1-0.20230308220236-62759503f434",
+            ),
+            (
+                "github.com/sergi/go-diff",
+                "v1.3.2-0.20230802210424-5b0b94c5c0d3",
+                "v1.3.2-0.20230803210424-4ab92cf65dd2",
+            ),
+        ];
+        let manifest = concat!(
+            "module github.com/mkusaka/modi\n\nrequire (\n",
+            "\tgithub.com/go-git/gcfg v1.5.1-0.20230307220236-3a3c6141e376 // indirect\n",
+            "\tgithub.com/sergi/go-diff v1.3.2-0.20230802210424-5b0b94c5c0d3 // indirect\n",
+            ")\n",
+        );
+        let deps = crate::providers::extract("go.mod", manifest)?;
+        assert_eq!(deps.len(), rows.len());
+        let files = BTreeMap::from([("go.mod".into(), manifest.into())]);
+        let releases = rows
+            .into_iter()
+            .map(|(name, current, target)| {
+                (format!("go:{name}"), vec![current.into(), target.into()])
+            })
+            .collect();
+        for count in 0..=rows.len() {
+            let keys: Vec<_> = rows.iter().take(count).map(|(name, _, _)| *name).collect();
+            let mut rules = vec![serde_json::json!({
+                "matchManagers":["gomod"], "matchDepTypes":["indirect"],
+                "groupName":"ordinary",
+            })];
+            if !keys.is_empty() {
+                rules.push(serde_json::json!({
+                    "matchManagers":["gomod"], "matchDepTypes":["indirect"],
+                    "matchPackageNames":keys, "enabled":true,
+                }));
+            }
+            rules.push(serde_json::json!({
+                "matchManagers":["gomod"], "matchUpdateTypes":["digest"],
+                "groupName":"go-commits",
+            }));
+            let config = serde_json::json!({"groupSingleUpdates":true,"packageRules":rules});
+            let (groups, warnings) = plan_with_files(
+                &[&config.to_string()],
+                &BTreeMap::new(),
+                &deps,
+                &releases,
+                None,
+                None,
+                Some(&files),
+            )?;
+            assert!(warnings.is_empty());
+            if count == 0 {
+                assert!(groups.is_empty());
+            } else {
+                assert_eq!(groups.len(), 1);
+                assert_eq!(groups[0].name, "go-commits");
+                assert_eq!(groups[0].updates.len(), count);
+                for (update, (name, current, target)) in groups[0].updates.iter().zip(rows) {
+                    assert_eq!(update.dep.name, name);
+                    assert_eq!(update.dep.current, current);
+                    assert_eq!(update.next, target);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn go_after_release_digest_observes_prerelease_and_allowed_versions() -> Result<(), String> {
+        let current = "v1.5.1-0.20230307220236-3a3c6141e376";
+        let candidate = "v1.5.1-0.20230308220236-62759503f434";
+        let unstable_next_core = "v1.5.2-0.20230309220236-4ab92cf65dd2";
+        let config = "{groupSingleUpdates:true,digest:{groupName:'go-commits'}}";
+        let plan = go_pseudo_plan(config, current, &[candidate, unstable_next_core], None)?;
+        assert_eq!(plan.report.groups.len(), 1);
+        assert_eq!(plan.report.groups[0].name, "go-commits");
+        assert_eq!(plan.report.groups[0].updates[0].next, candidate);
+
+        for (range, accepted) in [
+            (">=1.5.0, <2", false),
+            (">=1.5.1-0.20230307220236-3a3c6141e376, <1.5.1", true),
+            ("/^v?1[.]5[.]1-0[.]20230308/", true),
+            ("!/^v?1[.]5[.]1-0[.]20230308/", false),
+        ] {
+            let config = serde_json::json!({
+                "groupSingleUpdates":true,
+                "packageRules":[{
+                    "matchUpdateTypes":["digest"], "groupName":"go-commits",
+                    "allowedVersions":range,
+                }],
+            });
+            let plan = go_pseudo_plan(&config.to_string(), current, &[candidate], None)?;
+            assert_eq!(plan.report.groups.len(), usize::from(accepted), "{range}");
+            if accepted {
+                assert_eq!(plan.report.groups[0].name, "go-commits");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn go_pseudo_digest_requires_the_same_form() -> Result<(), String> {
+        let no_base = "v0.0.0-20231108055348-62759503f434";
+        let after_release = "v0.0.0-0.20231107055348-29ae44b293f4";
+        let config = "{groupSingleUpdates:true,digest:{groupName:'go-commits'}}";
+        let plan = go_pseudo_plan(config, after_release, &[no_base], None)?;
+        assert_eq!(plan.report.groups.len(), 1);
+        assert_eq!(plan.report.groups[0].name, GO_LOOKUP);
+        assert_eq!(plan.report.groups[0].updates[0].next, no_base);
+        assert!(
+            !versioning::go_pseudo_commit(no_base)
+                .unwrap()
+                .changed_to(after_release)
+        );
+        let prerelease = "v0.0.0-rc.0.20231108055348-62759503f434";
+        let plan = go_pseudo_plan(config, after_release, &[prerelease], None)?;
+        assert_eq!(plan.report.groups.len(), 1);
+        assert_eq!(plan.report.groups[0].name, GO_LOOKUP);
+        assert_eq!(plan.report.groups[0].updates[0].next, prerelease);
         Ok(())
     }
 

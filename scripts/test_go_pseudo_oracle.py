@@ -76,12 +76,39 @@ class GoPseudoOracle(unittest.TestCase):
     @patch("go_pseudo_oracle.capture")
     @patch("go_pseudo_oracle.read_files")
     @patch("go_pseudo_oracle.INVENTORY")
-    def test_reads_public_trending_pin_before_reference(self, inventory, read_files, capture, compare):
-        inventory.read_bytes.return_value = b'{"trending":{"files":{"go.mod":"known"}}}'
-        read_files.return_value = {"go.mod": SOURCE}
-        capture.return_value = controls()
-        compare.return_value = {"cases": 5, "changes": 4}
-        self.assertEqual(oracle.run("reviewed", Path("corpus"), "candidate"), compare.return_value)
-        read_files.assert_called_once_with(Path("corpus/trending"), {"go.mod": "known"})
-        capture.assert_called_once_with("reviewed", SOURCE)
-        compare.assert_called_once_with("candidate", SOURCE, capture.return_value)
+    def test_reads_both_public_go_manifests_before_reference(self, inventory, read_files, capture, compare):
+        inventory.read_bytes.return_value = (
+            b'{"trending":{"files":{"go.mod":"trending-hash"}},"modi":{"files":{"go.mod":"modi-hash"}}}'
+        )
+        modi = ("module example.invalid/modi\n\ngo 1.26.0\ntoolchain go1.27.5\nrequire (\n"
+                + "".join(f"\t{name} {current} // indirect\n" for name, current, _ in oracle.MODI_CASES)
+                + ")\n")
+        read_files.side_effect = [{"go.mod": SOURCE}, {"go.mod": modi}]
+        capture.side_effect = [controls(), ["digest-first"], ["digest-second"]]
+        compare.side_effect = [{"cases": 5, "changes": 4}, {"cases": 1, "changes": 1}, {"cases": 1, "changes": 1}]
+        self.assertEqual(oracle.run("reviewed", Path("corpus"), "candidate"), {"cases": 7, "changes": 6})
+        self.assertEqual([call.args for call in read_files.call_args_list],
+                         [(Path("corpus/trending"), {"go.mod": "trending-hash"}),
+                          (Path("corpus/modi"), {"go.mod": "modi-hash"})])
+        self.assertEqual(capture.call_args_list[0].args, ("reviewed", SOURCE))
+        for index, (name, current, target) in enumerate(oracle.MODI_CASES, start=1):
+            cases = ((target, target.rsplit("-", 1)[1], "digest"),)
+            self.assertEqual(capture.call_args_list[index].args, ("reviewed", modi, name, current, cases, "indirect"))
+            self.assertEqual(compare.call_args_list[index].args[:2], ("candidate", modi))
+
+    @patch("go_pseudo_oracle.subprocess.run")
+    @patch("go_pseudo_oracle.verify")
+    def test_indirect_controls_apply_exact_prelookup_opt_in(self, verify, process):
+        name, current, target = oracle.MODI_CASES[0]
+        source = f"module example.invalid/modi\nrequire {name} {current} // indirect\n"
+        cases = ((target, target.rsplit("-", 1)[1], "digest"),)
+        rows = [dict(kind="digest", group="go-commits", next=target, patched=source.replace(current, target))]
+        process.return_value = SimpleNamespace(stdout=json.dumps({"reports": rows}).encode())
+        self.assertEqual(oracle.capture(Path("reviewed"), source, name, current, cases, "indirect"), rows)
+        payload = json.loads(process.call_args.kwargs["input"])
+        self.assertEqual(payload["depType"], "indirect")
+        self.assertEqual(payload["policy"]["packageRules"][0], dict(
+            matchManagers=["gomod"], matchPackageNames=[name], matchDepTypes=["indirect"], enabled=True,
+        ))
+        self.assertEqual(payload["catalogs"][0][1]["releaseTimestamp"], "2023-03-08T22:02:36.000Z")
+        self.assertEqual(payload["tagDigests"], {})
