@@ -1,6 +1,7 @@
-//! Reconstruct a single-importer, leaf-only pnpm lockfileVersion 9.0 update.
+//! Reconstruct leaf-only pnpm lockfileVersion 9.0 updates.
 //! This is a closed serialization grammar. Unknown YAML is never interpreted.
 pub mod pins;
+pub(crate) mod workspace;
 
 use super::{batch::Release, shared::Archive};
 use crate::{Group, publish};
@@ -39,6 +40,9 @@ fn quote(name: &str) -> &'static str {
     if name.starts_with('@') { "'" } else { "" }
 }
 
+type Leaves<'a> = BTreeMap<&'a str, Leaf<'a>>;
+
+#[derive(Clone, Copy)]
 struct Leaf<'a> {
     section: &'static str,
     version: &'a str,
@@ -46,12 +50,20 @@ struct Leaf<'a> {
 }
 
 struct Graph<'a> {
-    leaves: BTreeMap<&'a str, Leaf<'a>>,
+    leaves: Leaves<'a>,
     dedupe: bool,
 }
 
 impl<'a> Graph<'a> {
     fn original(manifest: &'a serde_json::Value, lock: &'a str) -> Result<Self, String> {
+        let graph = Self::capture(Self::dependencies(manifest)?, lock)?;
+        if graph.render() != lock {
+            return Err(BAD.into());
+        }
+        Ok(graph)
+    }
+
+    fn dependencies(manifest: &'a serde_json::Value) -> Result<Leaves<'a>, String> {
         let fields = manifest.as_object().ok_or(BAD)?;
         if fields.keys().any(|k| {
             !matches!(
@@ -101,6 +113,10 @@ impl<'a> Graph<'a> {
                 }
             }
         }
+        Ok(leaves)
+    }
+
+    fn capture(mut leaves: Leaves<'a>, lock: &'a str) -> Result<Self, String> {
         // Only digests may vary independently from the original manifest.
         // The full round trip below checks every key, order, blank line,
         // importer pin and empty snapshot, including the final newline.
@@ -125,21 +141,36 @@ impl<'a> Graph<'a> {
                 .strip_prefix(PREFIX)
                 .is_some_and(|s| s.starts_with(DEDUPE)),
         };
-        if graph.leaves.is_empty() || graph.render() != lock {
+        if graph.leaves.is_empty() {
             return Err(BAD.into());
         }
         Ok(graph)
     }
 
     fn render(&self) -> String {
+        let mut out = self.header();
+        Self::importer(&mut out, ".", &self.leaves);
+        self.records(out)
+    }
+
+    fn header(&self) -> String {
         let mut out = PREFIX.to_owned();
         if self.dedupe {
             out.push_str(DEDUPE);
         }
-        out.push_str("  excludeLinksFromLockfile: false\n\nimporters:\n\n  .:\n");
+        out.push_str("  excludeLinksFromLockfile: false\n\nimporters:\n");
+        out
+    }
+
+    fn importer(out: &mut String, dir: &str, leaves: &Leaves<'_>) {
+        if leaves.is_empty() {
+            writeln!(out, "\n  {dir}: {{}}").unwrap();
+            return;
+        }
+        writeln!(out, "\n  {dir}:").unwrap();
         for section in SECTIONS {
             let mut first = true;
-            for (name, leaf) in &self.leaves {
+            for (name, leaf) in leaves {
                 if leaf.section != section {
                     continue;
                 }
@@ -156,6 +187,9 @@ impl<'a> Graph<'a> {
                 .unwrap();
             }
         }
+    }
+
+    fn records(&self, mut out: String) -> String {
         out.push_str("\npackages:\n");
         for (name, leaf) in &self.leaves {
             let q = quote(name);

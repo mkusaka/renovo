@@ -147,3 +147,66 @@ class PeerImporters(unittest.TestCase):
             self.check_cases(error_code=b"ERR_PNPM_NO_OFFLINE_META")
         with self.assertRaises(ValueError):
             self.check_cases(leak=True)
+
+
+class SharedUpdate(unittest.TestCase):
+    def check_cases(self, defect=None):
+        calls = []
+        def pnpm(directory, *args):
+            self.assertTrue({"--offline", "--lockfile-only", "--ignore-scripts",
+                             "--ignore-pnpmfile", "--registry=local"}.issubset(args))
+            version = json.loads((directory / "package.json").read_bytes())["devDependencies"][oracle.DEV]
+            lock = directory / "pnpm-lock.yaml"
+            if "--frozen-lockfile" in args:
+                self.assertEqual(lock.read_text(), oracle.NEW)
+                if defect == "drift":
+                    lock.write_bytes(b"changed")
+            else:
+                lock.write_text(version)
+            calls.append(version)
+
+        def cli(args, **options):
+            self.assertEqual(options["env"], {})
+            data = json.loads(options["input"])
+            files = data["files"]
+            root, api, web = "package.json", "apps/api/package.json", "apps/web/package.json"
+            if args[1] == "plan":
+                paths = [api, web, root]
+                jobs = []
+                for path in paths:
+                    name = oracle.DEV if path == root else oracle.PACKAGE
+                    dep = dict(manager="npm", datasource="npm", file=path, name=name, current=oracle.OLD)
+                    jobs.append(dict(manager="npm", workspace=Path(path).parent.as_posix(),
+                                     updates=[dict(dep=dep, next=oracle.NEW)]))
+                if defect == "merged":
+                    jobs[1]["workspace"] = "."
+                lock = dict(affected_groups={"trial": paths}, conflicts=[], blockers=["shared_resolution_disabled"])
+                owner = dict(manager="pnpm", members=[api, "apps/idle/package.json", web], shared_lock=lock)
+                out = dict(warnings=[], groups=[dict(name="trial", jobs=jobs)], workspaces=[owner])
+            else:
+                self.assertEqual(args, ["cli", "verify-pnpm-workspace", "trial", "a" * 40])
+                self.assertEqual(len(data["archives"]), 2)
+                self.assertNotIn("candidates", data)
+                partial = len(data["trusted"]) == 2
+                stale = files["pnpm-lock.yaml"] == oracle.NEW
+                if (partial and defect != "partial") or (stale and defect != "stale"):
+                    return subprocess.CompletedProcess(args, 1, b"", b"renovo: invalid pnpm workspace transaction\n")
+                out = {k: v for k, v in oracle.shared_files(oracle.NEW).items() if k in (root, api, web)}
+                out["pnpm-lock.yaml"] = oracle.NEW
+                if defect == "idle":
+                    out["apps/idle/package.json"] = files["apps/idle/package.json"]
+            return subprocess.CompletedProcess(args, 0, json.dumps(out).encode(), b"")
+
+        blobs = {name: {oracle.NEW: b"fixture"} for name in [oracle.DEV, oracle.PACKAGE]}
+        with tempfile.TemporaryDirectory() as scratch, patch.object(oracle.subprocess, "run", side_effect=cli):
+            result = oracle.shared_update(pnpm, "cli", Path(scratch), "local", blobs)
+        self.assertEqual(calls, [oracle.OLD, oracle.NEW, oracle.NEW])
+        self.assertEqual(result, dict(importers=4, archives=2, updates=3, changed_files=4, negative_cases=2))
+
+    def test_planner_to_frozen_workspace(self):
+        self.check_cases()
+
+    def test_partial_stale_or_overbroad_transaction_fails(self):
+        for defect in ("merged", "idle", "partial", "stale", "drift"):
+            with self.subTest(defect=defect), self.assertRaises(ValueError):
+                self.check_cases(defect)

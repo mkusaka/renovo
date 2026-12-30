@@ -487,14 +487,7 @@ struct PnpmInput {
     archives: Vec<crate::lockfile::shared::Archive>,
 }
 
-/// The supervisor provides the reviewed plan and evidence. No candidate
-/// replacement bytes are accepted from the worker.
-pub fn pnpm(
-    input: &[u8],
-    name: &str,
-    base: &str,
-    write_branch: bool,
-) -> Result<serde_json::Value, &'static str> {
+fn pnpm_request(input: &[u8], name: &str, base: &str) -> Result<PnpmInput, &'static str> {
     const INVALID: &str = "invalid pnpm transaction";
     if input.len() > 16 * 1024 * 1024
         || !matches!(base.len(), 40 | 64)
@@ -511,6 +504,38 @@ pub fn pnpm(
     if request.revision != base || request.group.name != name {
         return Err(INVALID);
     }
+    Ok(request)
+}
+
+/// A reviewed marker is the literal member roster. Like verify-pnpm this
+/// produces a proposal only. It cannot create or stage a branch.
+pub fn pnpm_workspace(
+    input: &[u8],
+    name: &str,
+    base: &str,
+) -> Result<serde_json::Value, &'static str> {
+    const INVALID: &str = "invalid pnpm workspace transaction";
+    let request = pnpm_request(input, name, base).map_err(|_| INVALID)?;
+    let files = crate::lockfile::pnpm::workspace::propose(
+        &request.group,
+        &request.files,
+        &request.trusted,
+        &request.archives,
+    )
+    .map_err(|_| INVALID)?;
+    serde_json::to_value(files).map_err(|_| INVALID)
+}
+
+/// The supervisor provides the reviewed plan and evidence. No candidate
+/// replacement bytes are accepted from the worker.
+pub fn pnpm(
+    input: &[u8],
+    name: &str,
+    base: &str,
+    write_branch: bool,
+) -> Result<serde_json::Value, &'static str> {
+    const INVALID: &str = "invalid pnpm transaction";
+    let request = pnpm_request(input, name, base)?;
     let files = crate::lockfile::pnpm::propose(
         &request.group,
         &request.files,

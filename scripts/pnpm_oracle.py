@@ -258,6 +258,87 @@ def peer_importers(run, binary, root, registry, original):
     return count
 
 
+def shared_files(version):
+    def member(name, **deps):
+        return json.dumps(dict(name=name, private=True, version=OLD, **deps), indent=2) + "\n"
+
+    return {
+        "pnpm-workspace.yaml": "packages:\n  - 'apps/web'\n  - 'apps/idle'\n  - 'apps/api'\n",
+        "package.json": member("root", devDependencies={DEV: version}),
+        "apps/api/package.json": member("api", dependencies={PACKAGE: version}),
+        "apps/web/package.json": member("web", devDependencies={PACKAGE: version, OTHER: OLD}),
+        "apps/idle/package.json": member("idle"),
+    }
+
+
+def shared_update(run, binary, root, registry, blobs):
+    """Use the warmed store only. The reference and proposal use distinct directories."""
+    def generate(label, files, *, frozen=False):
+        directory = root / label
+        directory.mkdir()
+        for path, source in files.items():
+            target = directory / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(source.encode())
+        flags = ["--frozen-lockfile"] if frozen else []
+        run(directory, "install", "--registry=" + registry, "--offline", "--lockfile-only",
+            "--ignore-scripts", "--ignore-pnpmfile", *flags)
+        for path, source in files.items():
+            require((directory / path).read_bytes() == source.encode())
+        require(not any(directory.rglob("node_modules")))
+        return dict(files, **{"pnpm-lock.yaml": (directory / "pnpm-lock.yaml").read_bytes().decode()})
+
+    before = generate("shared-base", shared_files(OLD))
+    after = generate("shared-reference", shared_files(NEW))
+    releases = {"npm:" + name: [NEW] for name in [PACKAGE, DEV]}
+    releases["npm:" + OTHER] = [OLD]
+    plan = dict(files=before, config="{groupName:'trial'}", releases=releases)
+    proc = subprocess.run([binary, "plan"], input=json.dumps(plan).encode(), env={}, cwd=root,
+                          capture_output=True, timeout=30, check=True)
+    report = json.loads(proc.stdout)
+    require(not proc.stderr and not report["warnings"])
+    owner, = report["workspaces"]
+    group, = report["groups"]
+    paths = ["apps/api/package.json", "apps/web/package.json", "package.json"]
+    require(owner["manager"] == "pnpm" and owner["members"] == [
+        "apps/api/package.json", "apps/idle/package.json", "apps/web/package.json"])
+    require(owner["shared_lock"] == dict(affected_groups={"trial": paths}, conflicts=[],
+                                         blockers=["shared_resolution_disabled"]))
+    require(group["name"] == "trial" and len(group["jobs"]) == 3)
+    updates = []
+    for job in group["jobs"]:
+        update, = job["updates"]
+        require(job["manager"] == "npm")
+        require(job["workspace"] == Path(update["dep"]["file"]).parent.as_posix())
+        updates.append(update)
+    data = transaction(before, blobs)
+    leaf, scoped = data["trusted"]
+    data["trusted"] = [dict(leaf, file=path) for path in paths[:2]] + [scoped]
+    expected = [dict(dep=dict(manager="npm", datasource="npm", file=t["file"], name=t["package"],
+                              current=OLD), next=NEW) for t in data["trusted"]]
+    require(sorted(updates, key=lambda u: u["dep"]["file"]) == expected)
+    data["group"]["updates"] = updates
+
+    def verify(payload, valid):
+        out = subprocess.run([binary, "verify-pnpm-workspace", "trial", data["revision"]],
+                             input=json.dumps(payload).encode(), cwd=root, env={},
+                             capture_output=True, timeout=30)
+        if not valid:
+            require(out.returncode == 1 and not out.stdout
+                    and out.stderr == b"renovo: invalid pnpm workspace transaction\n")
+            return None
+        require(not out.returncode and not out.stderr)
+        return json.loads(out.stdout)
+
+    patch = verify(data, True)
+    require(sorted(patch) == paths + ["pnpm-lock.yaml"] and before | patch == after)
+    require(generate("shared-frozen", before | patch, frozen=True) == after)
+    partial = dict(data, group=dict(name="trial", updates=expected[1:]), trusted=data["trusted"][1:])
+    verify(partial, False)
+    verify(dict(data, files=after), False)
+    return dict(importers=4, updates=3, archives=2, changed_files=4, negative_cases=2)
+
+
 def replay(binary, pnpm, root):
     home = root / "home"
     home.mkdir()
@@ -325,7 +406,8 @@ def replay(binary, pnpm, root):
     return dict(pnpm=PIN, grouped_updates=2, lists=2, frozen_offline=2, byte_matches=2,
                 membership_cases=workspace_members(run, binary, root),
                 importer_cases=workspace_importers(run, binary, root),
-                peer_cases=peer_importers(run, binary, root, registry, locks[OLD]))
+                peer_cases=peer_importers(run, binary, root, registry, locks[OLD]),
+                shared=shared_update(run, binary, root, registry, blobs))
 
 
 def main():

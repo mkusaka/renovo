@@ -340,3 +340,144 @@ fn cli_rejects_tampering_and_hidden_workspace_without_modifying_refs() {
     assert!(!cli(path, "branch-pnpm", "weekly", &input).status.success());
     assert_eq!(git(path, &["show-ref"]), before);
 }
+
+const WORKSPACE: &str = "verify-pnpm-workspace";
+const API: &str = "apps/api/package.json";
+const WEB: &str = "apps/web/package.json";
+const ROSTER: &str = "pnpm-workspace.yaml";
+const SHARED: &str = "pnpm-lock.yaml";
+
+fn shared_lock(single: &str, version: &str) -> String {
+    single.replace("  .:\n", "  .: {}\n\n  apps/api:\n").replace(
+        "    devDependencies:\n",
+        &format!("\n  apps/web:\n    devDependencies:\n      demo:\n        specifier: {version}\n        version: {version}\n"),
+    )
+}
+
+fn shared_request() -> Value {
+    let mut data = request();
+    data["files"][ROSTER] = "packages:\n  - 'apps/web'\n  - 'apps/api'\n".into();
+    data["files"][SHARED] = shared_lock(LOCK, "1.0.0").into();
+    data["files"]["package.json"] = r#"{"name":"root","private":true,"version":"1.0.0"}"#.into();
+    data["files"][API] =
+        r#"{"name":"api","private":true,"version":"1.0.0","dependencies":{"demo":"1.0.0"}}"#.into();
+    data["files"][WEB] = r#"{"name":"web","private":true,"version":"1.0.0","devDependencies":{"demo":"1.0.0","other":"1.0.0"}}"#.into();
+    let mut updates = Vec::new();
+    let mut receipts = Vec::new();
+    for file in [WEB, API] {
+        let mut update = data["group"]["updates"][0].clone();
+        let mut receipt = data["trusted"][0].clone();
+        update["dep"]["file"] = file.into();
+        receipt["file"] = file.into();
+        updates.push(update);
+        receipts.push(receipt);
+    }
+    data["group"]["updates"] = updates.into();
+    data["trusted"] = receipts.into();
+    data
+}
+
+#[test]
+fn shared_pnpm_roster_updates_all_users_and_one_lock_without_publication() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = shared_request();
+    let out = cli(dir.path(), WORKSPACE, "weekly", &data);
+    assert!(out.status.success());
+    let patch: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(patch.as_object().unwrap().len(), 3);
+    assert_eq!(
+        patch[SHARED],
+        shared_lock(expected()[SHARED].as_str().unwrap(), "1.1.0")
+    );
+    let mut stale = data.clone();
+    for file in [API, WEB] {
+        let text = data["files"][file].as_str().unwrap();
+        assert_eq!(
+            patch[file],
+            text.replace(r#""demo":"1.0.0""#, r#""demo":"1.1.0""#)
+        );
+        stale["files"][file] = patch[file].clone();
+    }
+    stale["files"][SHARED] = patch[SHARED].clone();
+    assert_eq!(
+        out.stdout,
+        cli(dir.path(), WORKSPACE, "weekly", &data).stdout
+    );
+    assert!(
+        !cli(dir.path(), WORKSPACE, "weekly", &stale)
+            .status
+            .success()
+    );
+    assert!(!cli(dir.path(), WORKSPACE, "wrong", &data).status.success());
+    for command in ["verify-pnpm", "branch-pnpm"] {
+        assert!(!cli(dir.path(), command, "weekly", &data).status.success());
+    }
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn shared_pnpm_lock_rejects_partial_or_ambiguous_evidence() {
+    let data = shared_request();
+    let bytes = |input: &Value| serde_json::to_vec(input).unwrap();
+    let verify =
+        |input: &Value| renovo::publish::pnpm_workspace(&bytes(input), "weekly", &"a".repeat(40));
+    assert!(verify(&data).is_ok());
+    for case in 0..17 {
+        let mut bad = data.clone();
+        match case {
+            0 => {
+                bad["group"]["updates"].as_array_mut().unwrap().pop();
+                bad["trusted"].as_array_mut().unwrap().pop();
+            }
+            1 => bad["trusted"][0]["file"] = API.into(),
+            2 => bad["trusted"][1]["integrity"] = "sha512-invalid".into(),
+            3 => bad["archives"][0]["tgz_base64"] = "invalid".into(),
+            4 => bad["files"][ROSTER] = "packages:\n  - 'apps/*'\n".into(),
+            5 => bad["files"][ROSTER] = "packages:\n  - 'apps/api'\n  - 'apps/api'\n".into(),
+            6 => bad["files"]["apps/web/yarn.lock"] = "".into(),
+            7 => {
+                bad["files"].as_object_mut().unwrap().remove(WEB);
+            }
+            8 => bad["files"][SHARED] = LOCK.into(),
+            9 => {
+                bad["files"][SHARED] = data["files"][SHARED]
+                    .as_str()
+                    .unwrap()
+                    .replace("apps/web:", "apps/other:")
+                    .into()
+            }
+            10 => {
+                bad["files"][API] = data["files"][API]
+                    .as_str()
+                    .unwrap()
+                    .replace("api", "web")
+                    .into()
+            }
+            11 => {
+                bad["files"][API] = data["files"][API]
+                    .as_str()
+                    .unwrap()
+                    .replace("api", "demo")
+                    .into()
+            }
+            12 => {
+                bad["files"][API] = data["files"][API]
+                    .as_str()
+                    .unwrap()
+                    .replace("1.0.0", "1.0.2")
+                    .into()
+            }
+            13 => bad["revision"] = "b".repeat(40).into(),
+            14 => bad["candidates"] = json!({}),
+            15 => bad["group"]["updates"][0]["dep"]["current"] = "0.9.0".into(),
+            _ => {
+                bad["files"][API] = data["files"][API]
+                    .as_str()
+                    .unwrap()
+                    .replace("1.0.0", "workspace:*")
+                    .into()
+            }
+        }
+        assert!(verify(&bad).is_err(), "case {case}");
+    }
+}

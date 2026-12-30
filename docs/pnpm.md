@@ -146,3 +146,56 @@ all six peer cases, ten importer cases, eight membership comparisons and
 the two-leaf update with both frozen installs and byte checks. The same
 binary rejected an unmatched optional wildcard peer in both a selected
 preview and a supplied candidate. The matching one-pin control passed.
+
+## Explicit shared-lock proposal
+
+`verify-pnpm-workspace GROUP BASE_SHA` is an opt-in, in-memory operation
+for a closed, reviewed workspace. Its stdin envelope is identical to
+`verify-pnpm`. The supervisor supplies the original files, exact plan,
+revision, receipts and compressed archives. It authenticates the complete
+snapshot at the approved revision and checks that there are no unreviewed
+package-manager settings or competing inputs outside the snapshot. The
+command does not read a repository or establish provenance.
+
+In this mode `files` must contain exactly one root `package.json`, the
+root `pnpm-lock.yaml`, `pnpm-workspace.yaml` and every member manifest.
+The reviewed marker is the complete membership list. Use a `packages:`
+line followed by one single-quoted literal directory per line, indented
+by two spaces. For example,
+
+```yaml
+packages:
+  - 'apps/api'
+  - 'apps/web'
+```
+
+- Supply 1–64 distinct relative directories of up to 499 bytes. Components
+  start with a lowercase letter and use lowercase letters, digits, dots,
+  underscores and hyphens. Package manager filenames, node_modules,
+  trailing dots, YAML keywords, wildcard selectors and settings are held.
+- The root and members must have unique package names, stable versions
+  and `private: true`. Only the root may declare a package manager.
+  Member packages cannot double as external dependencies. This profile
+  excludes links, catalogs, scripts, peer suffixes and transitive edges.
+- Each workspace has at most 256 direct declarations. The manifests
+  together and the lock each have a 1 MiB limit, individual manifests
+  have a 256 KiB limit and the marker has a 64 KiB limit.
+- The original v9 lock must reproduce exactly, including empty importer
+  maps and unchanged packages. All users of a package must agree on one
+  exact external version and move together. Supply one independent
+  receipt per file and package, plus one compressed archive per unique
+  updated package. The receipts must agree on the new version and digest.
+
+The command returns just the edited manifests and a single reconstructed
+lock. Any discrepancy rejects the entire proposal. No worker candidate,
+registry access, install, branch or shared writable directory is involved.
+The planner's shared-resolution hold and the ordinary single-importer
+commands remain unchanged.
+
+The offline test in `scripts/pnpm_oracle.py` generates independent base
+and reference workspaces from the warm synthetic store. The planner
+must retain three jobs, including two members that consume the same leaf
+in different dependency sections. Two archives cover three receipts.
+The test compares all replacement bytes and requires a fresh frozen
+lockfile-only check with scripts and hooks disabled. It also verifies
+that a partial update and a replay against the updated base are rejected.

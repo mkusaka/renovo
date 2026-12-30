@@ -234,6 +234,11 @@ Always include ancestor manifests and all member and lock files in the
 snapshot. A missing ancestor can hide a workspace declaration from these
 checks. A single-manifest input alone cannot establish independence.
 
+An explicit [pnpm shared-lock proposal](pnpm.md#explicit-shared-lock-proposal)
+can reconstruct one reviewed leaf-only workspace independently of worker
+dispatch. The planner still reports the shared-resolution hold for every
+owner. The proposal does not grant publication rights.
+
 ### pnpm shared importer inventory
 
 For a touched pnpm owner with a base lock, `unverified_pnpm_importers`

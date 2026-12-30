@@ -404,6 +404,7 @@ fn run() -> Result<(), String> {
                     | "verify-yarn"
                     | "branch-yarn"
                     | "verify-pnpm"
+                    | "verify-pnpm-workspace"
                     | "branch-pnpm"
                     | "verify-workspace"
                     | "branch-workspace"
@@ -469,6 +470,9 @@ fn run() -> Result<(), String> {
                 base,
                 command == Some("branch-yarn"),
             )?),
+            Some("verify-pnpm-workspace") => {
+                output(&renovo::publish::pnpm_workspace(&bytes, name, base)?)
+            }
             Some("verify-pnpm" | "branch-pnpm") => output(&renovo::publish::pnpm(
                 &bytes,
                 name,
