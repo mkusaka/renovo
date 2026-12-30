@@ -50,12 +50,16 @@ def input_directory(root):
 @contextmanager
 def member(directory, name, limit):
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY
-    with os.fdopen(os.open(name, flags, dir_fd=directory), "rb") as stream:
-        before = os.fstat(stream.fileno())
+    fd = os.open(name, flags, dir_fd=directory)
+    try:
+        before = os.fstat(fd)
         require(stat.S_ISREG(before.st_mode) and 0 < before.st_size <= limit)
-        yield stream, before.st_size
-        after = os.fstat(stream.fileno())
+        with os.fdopen(fd, "rb", closefd=False) as stream:
+            yield stream, before.st_size
+        after = os.fstat(fd)
         require(before.st_size == after.st_size and before.st_ctime_ns == after.st_ctime_ns)
+    finally:
+        os.close(fd)
 
 
 def copy_archive(stream, size, target):

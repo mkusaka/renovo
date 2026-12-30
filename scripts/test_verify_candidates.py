@@ -107,6 +107,16 @@ class Pair(unittest.TestCase):
             saved.rename(item)
         authenticate.assert_not_called()
 
+    def test_directory_in_place_of_archive_does_not_leak_a_descriptor(self):
+        with candidate.input_directory(self.root) as base:
+            name = "renovo-linux-x86_64"
+            fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY, dir_fd=base)
+            with patch("verify_candidates.os.open", return_value=fd), self.assertRaises(ValueError):
+                with candidate.member(base, name, 64 << 20):
+                    self.fail("directory accepted as a regular file")
+            with self.assertRaises(OSError):
+                os.fstat(fd)
+
     @patch("verify_candidates.authenticate")
     def test_no_partial_verification(self, authenticate):
         with self.assertRaises(ValueError):
