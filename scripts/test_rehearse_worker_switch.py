@@ -44,7 +44,7 @@ class WorkerSwitch(unittest.TestCase):
     def test_local_package_requires_source_and_binary_agreement(self):
         lock = '[[package]]\nname="renovo"\nversion="0.1.0"\n'
         machine = MACHINES[platform.machine()]
-        elf = b"\x7fELF\x02\x01\x01" + bytes(11) + machine.to_bytes(2, "little")
+        elf = b"\x7fELF\x02\x01\x01" + bytes(9) + b"\x03\x00" + machine.to_bytes(2, "little")
         data = assemble(elf, lock, b"license", b"readme")
         with contextlib.chdir(self.root), patch("rehearse_worker_switch.build_prefixes", return_value=()):
             dist = Path("target/dist")

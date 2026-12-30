@@ -13,7 +13,7 @@ from verify_preview import MACHINES, main, verify
 
 
 class Candidate(unittest.TestCase):
-    binary = b"\x7fELF\x02\x01\x01" + bytes(11) + b"\x3e\x00example"
+    binary = b"\x7fELF\x02\x01\x01" + bytes(9) + b"\x03\x00" + b"\x3e\x00example"
 
     def run_cli(self, arch, binary, archive, success):
         stdout, stderr = io.StringIO(), io.StringIO()
@@ -71,6 +71,19 @@ class Candidate(unittest.TestCase):
         verify(archive, manifest, binary, (), "aarch64")
         with self.assertRaises(ValueError):
             verify(archive, manifest, binary, (), "x86_64")
+
+    def test_elf_kind_checked_even_when_local_build_matches(self):
+        for kind in (0, 1, 2, 3, 4):
+            binary = self.binary[:16] + kind.to_bytes(2, "little") + self.binary[18:]
+            archive = assemble(binary, Path("Cargo.lock").read_text(),
+                               Path("LICENSE").read_bytes(), Path("README.md").read_bytes())
+            manifest = (hashlib.sha256(archive).hexdigest() + "  renovo.tar.gz\n").encode()
+            with self.subTest(kind=kind):
+                if kind in (2, 3):
+                    verify(archive, manifest, binary, ())
+                else:
+                    with self.assertRaises(ValueError):
+                        verify(archive, manifest, binary, ())
 
     def test_artifact_contract(self):
         readme = Path("README.md").read_bytes()

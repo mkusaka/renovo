@@ -23,7 +23,7 @@ class Pair(unittest.TestCase):
     def create(self, arch, machine):
         directory = self.root / ("renovo-linux-" + arch)
         directory.mkdir(exist_ok=True)
-        binary = b"\x7fELF\x02\x01\x01" + bytes(11) + machine.to_bytes(2, "little")
+        binary = b"\x7fELF\x02\x01\x01" + bytes(9) + b"\x03\x00" + machine.to_bytes(2, "little")
         data = assemble(binary, Path("Cargo.lock").read_text(),
                         Path("LICENSE").read_bytes(), Path("README.md").read_bytes())
         (directory / "renovo.tar.gz").write_bytes(data)

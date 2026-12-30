@@ -126,7 +126,7 @@ class ReleaseClients(unittest.TestCase):
         archives = self.root / "archives"
         digests, calls = {}, []
         for arch, machine in (("x86_64", 62), ("aarch64", 183)):
-            elf = b"\x7fELF\x02\x01\x01" + bytes(11) + machine.to_bytes(2, "little")
+            elf = b"\x7fELF\x02\x01\x01" + bytes(9) + b"\x03\x00" + machine.to_bytes(2, "little")
             data = assemble(elf, lock, b"License", b"Fixture")
             digests[arch] = hashlib.sha256(data).hexdigest()
             directory = archives / ("renovo-linux-" + arch)

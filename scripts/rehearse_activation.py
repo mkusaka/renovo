@@ -100,7 +100,7 @@ def exercise(public=False):
         for arch, machine in MACHINES.items():
             native = arch == platform.machine()
             binary = (candidate.read_bytes() if native else
-                      b"\x7fELF\x02\x01\x01" + bytes(11) + machine.to_bytes(2, "little"))
+                      b"\x7fELF\x02\x01\x01" + bytes(9) + b"\x03\x00" + machine.to_bytes(2, "little"))
             directory = base / ("renovo-linux-" + arch)
             directory.mkdir()
             archive = assemble(binary, Path("Cargo.lock").read_text(),

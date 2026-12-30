@@ -10,6 +10,7 @@ from pathlib import Path
 import sys
 import tarfile
 import zlib
+import abi
 from package import inventory
 
 
@@ -18,7 +19,7 @@ def require(condition):
         raise ValueError("candidate rejected")
 
 
-MACHINES = {"x86_64": 62, "aarch64": 183}
+MACHINES = {name: code for code, name in abi.MACHINES.items()}
 
 
 def verify(archive, manifest, binary, forbidden, arch="x86_64"):
@@ -69,8 +70,10 @@ def _checked_digests(archive, checksum, manifest, arch, binary):
                     elif member.name == "bom.cdx.json":
                         sbom.update(chunk)
                     if member.name == "renovo" and offset == 0:
-                        require(chunk[:7] == b"\x7fELF\x02\x01\x01")
-                        require(chunk[18:20] == MACHINES[arch].to_bytes(2, "little"))
+                        try:
+                            require(abi.machine(chunk[:20]) == arch)
+                        except KeyError as error:
+                            raise ValueError("unsupported machine") from error
                     if data is not None:
                         require(chunk == memoryview(data)[offset:offset + size])
                 padding = -member.size % tarfile.BLOCKSIZE

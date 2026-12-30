@@ -206,7 +206,7 @@ with patch("activate.os." + sys.argv[3], side_effect=stop_after):
         for arch, machine in MACHINES.items():
             directory = self.root / ("renovo-linux-" + arch)
             directory.mkdir()
-            header = b"\x7fELF\x02\x01\x01" + bytes(11) + machine.to_bytes(2, "little")
+            header = b"\x7fELF\x02\x01\x01" + bytes(9) + b"\x03\x00" + machine.to_bytes(2, "little")
             # Exercise both a large compressed input and a large expansion.
             body = (random.Random(42).randbytes(size - len(header)) if arch == "x86_64"
                     else bytes(size - len(header)))
