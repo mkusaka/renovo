@@ -200,10 +200,58 @@ fn check_cgroup_limits(bytes: &[u8], limits: Limits) -> Result<(), SandboxError>
 }
 
 fn check_host(bytes: &[u8]) -> Result<(), SandboxError> {
-    let info: serde_json::Value =
-        serde_json::from_slice(bytes).map_err(|_| SandboxError::Unavailable)?;
-    let host = &info["host"];
-    if host["security"]["rootless"] != true || host["cgroupVersion"] != "v2" {
+    use serde::de::{Deserialize, Deserializer, MapAccess, Visitor, value::MapAccessDeserializer};
+    use std::{fmt, marker::PhantomData};
+
+    // Derived structs also accept positional arrays. Require JSON objects
+    // at every security boundary while skipping unrelated Podman fields.
+    fn object<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<T, D::Error> {
+        struct Object<T>(PhantomData<T>);
+
+        impl<'de, T: Deserialize<'de>> Visitor<'de> for Object<T> {
+            type Value = T;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a Podman info object")
+            }
+
+            fn visit_map<M: MapAccess<'de>>(self, map: M) -> Result<T, M::Error> {
+                T::deserialize(MapAccessDeserializer::new(map))
+            }
+        }
+
+        d.deserialize_map(Object(PhantomData))
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Info {
+        #[serde(deserialize_with = "object")]
+        host: Host,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Host {
+        #[serde(deserialize_with = "object")]
+        security: Security,
+        #[serde(rename = "cgroupVersion")]
+        cgroup_version: String,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Security {
+        rootless: bool,
+    }
+
+    let mut decoder = serde_json::Deserializer::from_slice(bytes);
+    let info: Info = object(&mut decoder).map_err(|error| {
+        if error.is_data() {
+            SandboxError::NotRootless
+        } else {
+            SandboxError::Unavailable
+        }
+    })?;
+    decoder.end().map_err(|_| SandboxError::Unavailable)?;
+    if !info.host.security.rootless || info.host.cgroup_version != "v2" {
         return Err(SandboxError::NotRootless);
     }
     Ok(())
@@ -276,7 +324,18 @@ mod tests {
     fn check_structured_rootless_status() {
         let host = br#"{"host":{"security":{"rootless":true},"cgroupVersion":"v2"}}"#;
         assert_eq!(check_host(host), Ok(()));
+        let extended = br#"{"extra":[],"host":{"cgroupVersion":"v2","cpus":2,"security":{"rootless":true,"other":{}}}}"#;
+        assert_eq!(check_host(extended), Ok(()));
         for rejected in [
+            r#"{"host":{"security":{"rootless":false,"rootless":true},"cgroupVersion":"v2"}}"#,
+            r#"{"host":{"security":{"rootless":false,"root\u006cess":true},"cgroupVersion":"v2"}}"#,
+            r#"{"host":{"security":{"rootless":true},"cgroupVersion":"v1","cgroupVersio\u006e":"v2"}}"#,
+            r#"{"host":{"security":{"rootless":false},"securit\u0079":{"rootless":true},"cgroupVersion":"v2"}}"#,
+            r#"{"host":{"security":{"rootless":false},"cgroupVersion":"v2"},"ho\u0073t":{"security":{"rootless":true},"cgroupVersion":"v2"}}"#,
+            r#"[{"security":{"rootless":true},"cgroupVersion":"v2"}]"#,
+            r#"{"host":[{"rootless":true},"v2"]}"#,
+            r#"{"host":{"security":[true],"cgroupVersion":"v2"}}"#,
+            r#"{"host":{"security":{"rootless":true},"cgroupVersion":"v2"}}{}"#,
             r#"{"host":{"security":{"rootless":false},"cgroupVersion":"v2"}}"#,
             r#"{"host":{"security":{"rootless":true},"cgroupVersion":"v1"}}"#,
             r#"{"host":{}}"#,
