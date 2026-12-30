@@ -100,7 +100,7 @@ def extra_fields():
     yield dict(edit, update=dict(dep=dict(dep, extra=True), next="1.1.0"))
 
 
-def verify(binary, *, strict=False):
+def verify(binary, *, strict=False, before=lambda _index: None):
     path = Path(binary).resolve(strict=True)
     with TemporaryDirectory() as directory:
         count = 0
@@ -108,6 +108,7 @@ def verify(binary, *, strict=False):
             identifier = (1 << 64) - 1 - count
             raw = json.dumps(dict(min_schema=lower, max_schema=upper, id=identifier,
                                   request=request)).encode()
+            before(count)
             proc = exchange(path, directory, raw)
             require(proc.returncode == 0 and not proc.stderr)
             result = load(proc.stdout)
@@ -115,6 +116,7 @@ def verify(binary, *, strict=False):
             require(result == dict(id=identifier, schema=1, result=expected))
             count += 1
         for bad in (b"{", b"{}", b'{"id":1,"min_schema":1,"max_schema":1,"request":{"op":"unknown"}}'):
+            before(count)
             proc = exchange(path, directory, bad)
             require(proc.returncode != 0 and not proc.stdout)
             count += 1
@@ -122,12 +124,14 @@ def verify(binary, *, strict=False):
         for key in (b'id', b'min_schema', b'max_schema'):
             raw = base.replace(b'"' + key + b'":0', b'"' + key + b'":-0')
             require(raw != base)
+            before(count)
             proc = exchange(path, directory, raw)
             require(proc.returncode != 0 and not proc.stdout)
             count += 1
         if strict:
             for request in extra_fields():
                 raw = json.dumps(dict(min_schema=1, max_schema=1, id=1, request=request)).encode()
+                before(count)
                 proc = exchange(path, directory, raw)
                 require(proc.returncode != 0 and not proc.stdout)
                 count += 1

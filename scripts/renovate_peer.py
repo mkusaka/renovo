@@ -404,14 +404,19 @@ def check_go_mixed(binary, peer, directory):
     return reports
 
 
-def run(root, binary):
+def run(root, binary, mark=lambda _code: None):
     verify(root)
     fixture = Path(__file__).resolve().parents[1] / "fixtures/oracle/groups.snapshot.json"
     with tempfile.TemporaryDirectory() as directory:
         peer = Path(directory) / "peer"
         launcher(root, peer)
-        wire_exchanges = verify_wire(peer, strict=True)
-        require(wire_exchanges == 18 and verify_wire(binary, strict=True) == 18)
+        # Failure codes are based solely on fixed stages and synthetic vector
+        # positions. The runner suppresses both child streams on failure.
+        mark(11)
+        wire_exchanges = verify_wire(peer, strict=True, before=lambda index: mark(20 + index))
+        mark(40)
+        require(wire_exchanges == 18 and verify_wire(binary, strict=True, before=lambda index: mark(41 + index)) == 18)
+        mark(60)
         result = subprocess.run([binary, "check-provider", peer], input=fixture.read_bytes(),
                                 env={}, cwd=directory, capture_output=True, timeout=90, check=True)
         require(not result.stderr)
@@ -426,6 +431,7 @@ def run(root, binary):
             require(msg == dict(schema=1, id=77, result=msg["result"]))
             return msg["result"]
 
+        mark(61)
         page = json.dumps({"versions": {"1.1.0": {}, "1.0.0": {}}})
         require(exchange(dict(op="releases", datasource="npm", body=page))
                 == {"Ok": dict(op="releases", versions=["1.0.0", "1.1.0"])})
@@ -433,6 +439,7 @@ def run(root, binary):
         original = load(fixture.read_bytes())["files"]["package.json"]
         require(exchange(dict(op="edit", contents=original, update=dict(dep=dep, next="1.1.0")))
                 == {"Err": "rejected"})
+        mark(62)
         launcher(root, Path(directory) / "cargo-peer", writable="Cargo.toml")
         cargo = load((fixture.parents[1] / "edits/mixed.snapshot.json").read_bytes())
         del cargo["files"]["package.json"]
@@ -443,6 +450,7 @@ def run(root, binary):
         cargo_report = load(result.stdout)
         require(cargo_report == dict(schema=1, manifests=1, dependencies=2, groups=1, edits=2,
                                      custom_dependencies=0))
+        mark(63)
         module = ("module example.invalid/test\n\nrequire (\n"
                   "\texample.org/widget v1.2.3 // retain\n\texample.org/other v1.0.0\n)\n")
         go = dict(config="{packageRules:[{matchManagers:['gomod'],groupName:'modules'}]}",
@@ -454,9 +462,13 @@ def run(root, binary):
         go_report = load(result.stdout)
         require(go_report == dict(schema=1, manifests=1, dependencies=2, groups=1, edits=2,
                                   custom_dependencies=0))
+        mark(64)
         go_mixed = check_go_mixed(binary, peer, directory)
+        mark(65)
         nuget = check_nuget(binary, peer, directory)
+        mark(66)
         ruby_report = check_bundler(binary, peer, directory)
+        mark(67)
         pip_peer = Path(directory) / "pip-peer"
         launcher(root, pip_peer, writable="requirements.txt")
         requirements = "# pinned dependencies\nalpha==1.2.3\nwidget==2.0.0\n"
@@ -467,15 +479,18 @@ def run(root, binary):
         require(not result.stderr)
         pip_report = load(result.stdout)
         require(pip_report == go_report)
+        mark(68)
         mixed_peer = Path(directory) / "mixed-pip-peer"
         launcher(root, mixed_peer, writable="requirements.txt", pip_policy=True)
         pip_mixed = check_mixed_pip(binary, mixed_peer, directory)
+        mark(69)
         for unsupported in ("-r more.txt", "alpha>=1.0", "alpha==1.2.3 --hash=sha256:00"):
             require(exchange(dict(op="extract", file="requirements.txt", contents=unsupported))
                     == {"Err": "rejected"})
         return dict(report, wire_exchanges=wire_exchanges, stale_edits_held=1, metadata_versions=2, cargo=cargo_report,
                     gomod=go_report, gomod_mixed=go_mixed, bundler=ruby_report, nuget=nuget,
-                    pip_requirements=pip_report, pip_mixed=pip_mixed, rejected_requirements=3)
+                    pip_requirements=pip_report, pip_mixed=pip_mixed,
+                    rejected_requirements=3)
 
 
 def main():
@@ -483,10 +498,16 @@ def main():
     parser.add_argument("root", type=Path)
     parser.add_argument("--binary", type=Path, required=True)
     args = parser.parse_args()
+    stage = 10
+
+    def mark(code):
+        nonlocal stage
+        stage = code
+
     try:
-        print(json.dumps(run(args.root.resolve(strict=True), args.binary.resolve(strict=True))))
+        print(json.dumps(run(args.root.resolve(strict=True), args.binary.resolve(strict=True), mark)))
     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError):
-        sys.exit("Pinned Renovate peer comparison failed")
+        sys.exit(stage)
 
 
 if __name__ == "__main__":

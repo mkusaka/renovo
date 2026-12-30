@@ -162,7 +162,9 @@ class PipPeer(unittest.TestCase):
                 }
             """)
             launcher(root, peer)
-            self.assertEqual(verify(peer, strict=True), 18)
+            positions = []
+            self.assertEqual(verify(peer, strict=True, before=positions.append), 18)
+            self.assertEqual(positions, list(range(18)))
 
             def run(raw):
                 return subprocess.run([peer, "provider"], cwd=root, env={}, timeout=15,
