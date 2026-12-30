@@ -11,11 +11,13 @@ PROBE = """
 import {readFileSync} from 'node:fs';
 import {extractPackageFile} from './lib/modules/manager/custom/regex/index.ts';
 import {extractPackageFile as extractJson} from './lib/modules/manager/custom/jsonata/index.ts';
+import {resolveConfigPresets} from './lib/config/presets/index.ts';
 const output = [];
-for (const {text, manager} of JSON.parse(readFileSync(0, 'utf8'))) {
- const result = manager.customType === 'regex' ? await extractPackageFile(text, 'x.env', manager)
+for (const {text, manager:explicit, preset, file} of JSON.parse(readFileSync(0, 'utf8'))) {
+ const manager = explicit ?? (await resolveConfigPresets({extends:[preset]})).config.customManagers[0];
+ const result = manager.customType === 'regex' ? await extractPackageFile(text, file ?? 'x.env', manager)
     : await extractJson(text, 'tools.json', manager);
- output.push((result?.deps ?? []).map(d => [d.depName,d.datasource,d.currentValue]));
+ output.push((result?.deps ?? []).map(d => [d.depName ?? d.packageName,d.datasource,d.currentValue]));
 }
 console.log(JSON.stringify(output));
 """
@@ -45,6 +47,10 @@ def cases():
 def compare(root, binary):
     verify(root)
     inputs = list(cases())
+    annotations = Path(__file__).resolve().parents[1] / "fixtures/oracle/annotations.json"
+    profiles = json.loads(annotations.read_bytes(), object_pairs_hook=unique)
+    require(len(profiles) == 12 and len({p["preset"] for p in profiles}) == 9)
+    inputs.extend(profiles)
     result = subprocess.run(["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
                             cwd=root, input=json.dumps(inputs).encode(), check=True, timeout=240,
                             capture_output=True, env=dict(PATH=os.environ["PATH"], LOG_LEVEL="fatal",
@@ -52,9 +58,15 @@ def compare(root, binary):
     observed = json.loads(result.stdout, object_pairs_hook=unique)
     count = 0
     for case, expected in zip(inputs, observed, strict=True):
-        kind = case["manager"]["customType"]
-        path = "x.env" if kind == "regex" else "tools.json"
-        data = dict(config=json.dumps(dict(customManagers=[case["manager"]])), releases={},
+        if "preset" in case:
+            kind, path = "regex", case["file"]
+            config = dict(extends=[case["preset"]], enabledManagers=["custom.regex"])
+            require(expected == [case["expected"]])
+        else:
+            kind = case["manager"]["customType"]
+            path = "x.env" if kind == "regex" else "tools.json"
+            config = dict(customManagers=[case["manager"]])
+        data = dict(config=json.dumps(config), releases={},
                     files={path: case["text"]})
         proc = subprocess.run([binary, "extract"], input=json.dumps(data).encode(), env={},
                               timeout=30, capture_output=True, check=True)
@@ -62,7 +74,7 @@ def compare(root, binary):
         require(not proc.stderr and all(d["manager"] == "custom." + kind for d in items))
         require([[d["name"], d["datasource"], d["current"]] for d in items] == expected)
         count += len(items)
-    require(count == 34)
+    require(count == 34 + len(profiles))
     return dict(cases=len(inputs), dependencies=count, different=0)
 
 

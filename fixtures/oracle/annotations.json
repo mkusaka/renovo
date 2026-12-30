@@ -1,0 +1,122 @@
+[
+  {
+    "preset": "customManagers:azurePipelinesVersions",
+    "file": "azure-pipelines.yml",
+    "text": "# renovate: datasource=npm depName=demo\n  DEMO_VERSION: '1.2.3'\n",
+    "expected": [
+      "demo",
+      "npm",
+      "1.2.3"
+    ]
+  },
+  {
+    "preset": "customManagers:gitlabPipelineVersions",
+    "file": ".gitlab-ci.yml",
+    "text": "# renovate: datasource=npm depName=demo\n  DEMO_VERSION: '1.2.3'\n",
+    "expected": [
+      "demo",
+      "npm",
+      "1.2.3"
+    ]
+  },
+  {
+    "preset": "customManagers:githubActionsVersions",
+    "file": ".github/workflows/test.yml",
+    "text": "# renovate: datasource=npm depName=demo\n  DEMO_VERSION: '1.2.3'\n",
+    "expected": [
+      "demo",
+      "npm",
+      "1.2.3"
+    ]
+  },
+  {
+    "preset": "customManagers:githubActionsVersions",
+    "file": "ci/action.yaml",
+    "text": "# renovate: datasource=npm depName=demo\n  DEMO_VERSION: '1.2.3'\n",
+    "expected": [
+      "demo",
+      "npm",
+      "1.2.3"
+    ]
+  },
+  {
+    "preset": "customManagers:makefileVersions",
+    "file": "Makefile",
+    "text": "# renovate: datasource=npm depName=demo\nDEMO_VERSION := 1.2.3\n",
+    "expected": [
+      "demo",
+      "npm",
+      "1.2.3"
+    ]
+  },
+  {
+    "preset": "customManagers:makefileVersions",
+    "file": "ci/tools.mk",
+    "text": "# renovate: datasource=npm depName=demo\nDEMO_VERSION ?= \"1.2.3\"\n",
+    "expected": [
+      "demo",
+      "npm",
+      "1.2.3"
+    ]
+  },
+  {
+    "preset": "customManagers:dockerfileVersions",
+    "file": "src/Dockerfile.tools",
+    "text": "# renovate: datasource=npm depName=demo\nARG DEMO_VERSION=1.2.3\n",
+    "expected": [
+      "demo",
+      "npm",
+      "1.2.3"
+    ]
+  },
+  {
+    "preset": "customManagers:dockerfileVersions",
+    "file": "ci/worker.Containerfile",
+    "text": "# renovate: datasource=npm depName=demo\nENV DEMO_VERSION 1.2.3\n",
+    "expected": [
+      "demo",
+      "npm",
+      "1.2.3"
+    ]
+  },
+  {
+    "preset": "customManagers:bitbucketPipelinesVersions",
+    "file": "bitbucket-pipelines.yml",
+    "text": "# renovate: datasource=npm depName=demo\n  - export DEMO_VERSION=\"1.2.3\"\n",
+    "expected": [
+      "demo",
+      "npm",
+      "1.2.3"
+    ]
+  },
+  {
+    "preset": "customManagers:tfvarsVersions",
+    "file": "in/example.tfvars",
+    "text": "# renovate: datasource=npm depName=demo\ndemo_version = \"1.2.3\"\n",
+    "expected": [
+      "demo",
+      "npm",
+      "1.2.3"
+    ]
+  },
+  {
+    "preset": "customManagers:helmChartYamlAppVersions",
+    "file": "ci/Chart.yaml",
+    "text": "# renovate: image=team/demo\nappVersion: \"1.2.3\"\n",
+    "expected": [
+      "team/demo",
+      "docker",
+      "1.2.3"
+    ]
+  },
+  {
+    "preset": "customManagers:valeVersions",
+    "file": "docs/.vale.ini",
+    "text": "Packages = https://github.com/example/tool/releases/download/v1.2.3/rules.zip\n",
+    "expected": [
+      "example/tool",
+      "github-releases",
+      "v1.2.3"
+    ]
+  }
+]

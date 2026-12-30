@@ -1,4 +1,5 @@
 //! Offline configuration resolution. Preset names never grant network or file access.
+mod custom;
 mod ecosystems;
 mod file_patterns;
 mod groups;
@@ -56,6 +57,9 @@ fn preset(name: &str) -> Option<Value> {
             "fileFormat":"json","matchStrings":[crate::custom::BIOME_EXPRESSION],
             "managerFilePatterns":["**/biome.json","**/.biome.json","**/biome.jsonc","**/.biome.jsonc"]
         }]}),
+        key if key.starts_with("customManagers:") => {
+            return custom::lookup(key.strip_prefix("customManagers:")?);
+        }
         "schedule:daily" => json!({"schedule":["* 0-3 * * *"]}),
         "schedule:earlyMondays" => json!({"schedule":["* 0-3 * * 1"]}),
         "schedule:weekly" => json!({"extends":["schedule:earlyMondays"]}),

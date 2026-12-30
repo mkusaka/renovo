@@ -2220,6 +2220,32 @@ PYTHON
 python3 -B scripts/npm_ranges_oracle.py --binary "$BINARY" --mode default
 ```
 
+### Custom annotation presets
+
+The read-only [annotation matrix](../fixtures/oracle/annotations.json)
+covers nine more named presets under `customManagers:`. Append the
+following names to that prefix in `extends`.
+
+| Preset name | Recognized declaration |
+| --- | --- |
+| `githubActionsVersions`, `azurePipelinesVersions`, `gitlabPipelineVersions` | A YAML variable ending in `_VERSION` |
+| `makefileVersions` | A literal version assignment, including `:=` and `?=` |
+| `dockerfileVersions` | A single-line `ARG` or `ENV` version variable |
+| `bitbucketPipelinesVersions` | A single `- export` version assignment |
+| `tfvarsVersions` | A double-quoted variable ending in `_version` |
+| `helmChartYamlAppVersions` | An image hint and a literal SemVer `appVersion` |
+| `valeVersions` | A GitHub release URL with a literal version tag |
+
+The first five rows require an adjacent Renovate annotation with a
+datasource and dependency name. The matchers handle literal forms only.
+Unknown code, substitutions, alternate line layouts and matching within
+free-form scripts may yield no dependency. Matched routing instructions,
+version extraction directives and conflicting package names stop the
+operation. No network permission is derived from a preset or a URL.
+The integration tests verify both the edited bytes and stale-edit denial.
+The reference driver resolves each pinned preset before comparing the
+extracted values. These tests do not establish full grammar equivalence.
+
 ## Recursive custom regex
 
 For `matchStringsStrategy: "recursive"`, supply two through eight patterns.
