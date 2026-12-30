@@ -120,7 +120,7 @@ class WorkspaceReplay(unittest.TestCase):
             self.assertEqual(expected["inventory/" + case][2]["blockers"],
                              ["shared_resolution_disabled", "unverified_pnpm_importers"])
 
-        def check(change=None):
+        def check(change=None, change_variant=None):
             owners = {r: dict(root=r, manager=m, members=members, shared_lock=shared)
                       for r, (m, members, shared) in expected.items()}
             updates = {}
@@ -133,8 +133,27 @@ class WorkspaceReplay(unittest.TestCase):
             if change:
                 change(owners, jobs)
             report = dict(warnings=[], workspaces=list(owners.values()), groups=[dict(name="tools", jobs=jobs)])
-            proc = subprocess.CompletedProcess([], 0, json.dumps(report).encode(), b"")
-            with patch("subprocess.run", return_value=proc):
+            before = subprocess.CompletedProcess([], 0, json.dumps(report).encode(), b"")
+            if change is None:
+                # Compare paths separately from affected groups even when
+                # the original fixture used the same list for both.
+                report = json.loads(before.stdout)
+                variant = {row["root"]: row for row in report["workspaces"]}
+                for root in roots:
+                    conflicts = variant[root]["shared_lock"]["conflicts"]
+                    conflicts.insert(0, "app/PNPM-WORKSPACE.YML")
+                    if root == "app/u":
+                        conflicts.append("app/u/apps/b/YARN.LOCK")
+                    if root == "app/ui":
+                        conflicts.append("app/ui/NPM-shrinkwrap.json")
+                    conflicts.sort()
+                current = variant["inventory/current"]["shared_lock"]
+                current["conflicts"] = ["inventory/current/PNPM-LOCK.YAML", "inventory/current/PNPM-WORKSPACE.YAML"]
+                current["blockers"].append("conflicting_locks")
+                if change_variant:
+                    change_variant(variant, report["groups"][0]["jobs"])
+            after = subprocess.CompletedProcess([], 0, json.dumps(report).encode(), b"")
+            with patch("subprocess.run", side_effect=[before, after]):
                 self.assertEqual(oracle.compare_diagnostics("cli", "."), 10)
 
         check()
@@ -148,3 +167,11 @@ class WorkspaceReplay(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 check(change)
+        for change in (
+            lambda o, j: o["app/ui"]["shared_lock"]["conflicts"].pop(),
+            lambda o, j: o["app/u"]["shared_lock"]["conflicts"].append("App/u/YARN.LOCK"),
+            lambda o, j: o["inventory/current"].update(manager="npm"),
+            lambda o, j: j.append(j[0]),
+        ):
+            with self.assertRaises(ValueError):
+                check(change_variant=change)

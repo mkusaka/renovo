@@ -189,9 +189,13 @@ tool pin and root importer retain only the shared-resolution hold.
 A missing project root, a repeated quoted root and a tool version
 mismatch must also produce `unverified_pnpm_importers`. The replay
 checks that each of the 18 catalog updates appears exactly once across
-11 npm jobs, even when one marker affects several owners. This compares
-Renovo's diagnostics to synthetic expectations. It does not attribute
-those expectations to npm or pnpm.
+11 npm jobs, even when one marker affects several owners. A second
+pass adds six noncanonical lock or marker paths. Five owners must
+report eight additional conflicts in total. An uppercase directory
+prefix remains outside the affected roots. The complete plans must
+otherwise agree, including manager selection, dependencies and jobs.
+This compares Renovo's diagnostics to synthetic expectations. It does
+not attribute those expectations to npm or pnpm.
 
 ## Execution boundary
 
@@ -279,6 +283,15 @@ the root package. The tool importer cannot stand in for a missing
 project importer.
 
 ### npm shrinkwrap precedence
+
+The plan folds ASCII case when detecting conflicting lock basenames
+and pnpm workspace markers. Directory spelling remains exact. Only a
+canonical filename can select the manager or satisfy the base lock
+requirement. For example, `NPM-shrinkwrap.json` beside `package-lock.json`
+is a reported conflict, while `CARGO.LOCK` alone leaves `Cargo.lock`
+missing. Changes to these files are attributed to their original paths.
+Each copy of a noncanonical marker propagated to a workspace consumes
+its path length plus one byte from the existing marker budget.
 
 A root `npm-shrinkwrap.json` is the diagnostic npm lock even alongside
 `package-lock.json`. Any competing root format or member lock still adds

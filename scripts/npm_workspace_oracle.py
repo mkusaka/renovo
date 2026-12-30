@@ -248,7 +248,38 @@ def compare_diagnostics(binary, cwd):
             require(path in markers and path.rsplit("/", 1)[0] == root and update["next"] == "1.0.1")
             markers.remove(path)
     require(not directories and not markers)
+    compare_alias_conflicts(binary, cwd, snapshot, result)
     return len(result["workspaces"])
+
+
+def compare_alias_conflicts(binary, cwd, snapshot, baseline):
+    # A second pass may only add conflicts. In particular, a mixed-case
+    # marker with a parseable catalog cannot dispatch an extra update.
+    outer = "app/PNPM-WORKSPACE.YML"
+    member = "app/u/apps/b/YARN.LOCK"
+    shrinkwrap = "app/ui/NPM-shrinkwrap.json"
+    marker = "inventory/current/PNPM-WORKSPACE.YAML"
+    lock = "inventory/current/PNPM-LOCK.YAML"
+    files = dict(snapshot["files"])
+    files.update({outer: "catalog:\n  widget: 1.0.0\n", member: "", shrinkwrap: "",
+                  marker: "packages: ['.']\n", lock: "", "App/u/YARN.LOCK": ""})
+    proc = subprocess.run([binary, "plan"], cwd=cwd, input=json.dumps(dict(snapshot, files=files)).encode(),
+                          capture_output=True, timeout=30, env={})
+    require(not proc.returncode and not proc.stderr)
+    expected = {
+        "app/u": [outer, member],
+        "app/ui": [outer, shrinkwrap],
+        "app/u-extra": [outer],
+        "app/other": [outer],
+        "inventory/current": [marker, lock],
+    }
+    for owner in baseline["workspaces"]:
+        if owner["root"] in expected:
+            shared = owner["shared_lock"]
+            shared["conflicts"] = sorted(shared["conflicts"] + expected.pop(owner["root"]))
+            if "conflicting_locks" not in shared["blockers"]:
+                shared["blockers"].append("conflicting_locks")
+    require(not expected and load(proc.stdout) == baseline)
 
 
 class ReplayMismatch(ValueError):
