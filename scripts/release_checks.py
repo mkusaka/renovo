@@ -52,7 +52,11 @@ REQUIRED_STEPS = {
         "Compare trusted public npm metadata with the recorded lock",
         "Compare pinned Renovate and replay public snapshots",
     ),
-    "verify": ("Verify scheduler and permit accounting", "Verify the preallocated two-job dispatcher"),
+    "verify": (
+        "Check FIFO order and capacity models",
+        "Verify scheduler and permit accounting",
+        "Verify the preallocated two-job dispatcher",
+    ),
     "coverage": ("Record aggregate coverage without source paths",),
     "fuzz": ("Run a bounded synthetic manifest campaign",),
 }
