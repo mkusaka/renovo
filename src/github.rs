@@ -512,7 +512,10 @@ mod tests {
     #[test]
     fn git_projections_drop_tree_contents_and_reject_ambiguous_replies() {
         let response_body = br#"{"sha":"a","tree":[{"path":"ignored"}]}"#;
-        assert_eq!(response("/git/trees", response_body), Ok(json!({"sha":"a"})));
+        assert_eq!(
+            response("/git/trees", response_body),
+            Ok(json!({"sha":"a"}))
+        );
         let ambiguous = br#"{"sha":"a","sha":"b"}"#;
         assert_eq!(response("/git/commits", ambiguous), Err(FAILED));
         let parent = br#"{"sha":"a","tree":{"sha":"b"},"parents":[{"sha":"c","sha":"d"}]}"#;
