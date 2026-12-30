@@ -271,6 +271,13 @@ The updated input must have no groups or edits. Arguments, digests,
 duplicate names and external COPY sources fall outside this fixture.
 No build, image lookup or filesystem write is involved.
 
+A separate input starts with an exact `# syntax=docker/dockerfile` tag.
+All three tags initially match. A native package rule disables the build
+stage, so only the frontend and final image change. The peer sees three
+declarations and two edits. The local patch must preserve the initial
+build tag even when a newer release is available. Both fixtures compare
+the entire offline patch before checking the expected second-pass input.
+
 ### Pinned pip requirements peer
 
 A separate executable permits writes only to the disposable
@@ -312,7 +319,8 @@ vector positions in `scripts/wire.py` for the pinned peer and native binary.
 Code 40 checks the pinned exchange count. Codes 60–69 identify npm groups,
 npm release and stale edit, Cargo, Go, mixed Go, NuGet, Bundler, pip,
 mixed pip and unsupported requirements respectively. Code 70 identifies
-the separate six-step mixed-order comparison. Code 71 covers both Dockerfile\npasses.
+the separate six-step mixed-order comparison. Codes 71 and 72 cover the
+Dockerfile stage and frontend profiles respectively.
 
 ### Contract runner budgets
 

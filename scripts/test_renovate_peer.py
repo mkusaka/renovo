@@ -42,11 +42,13 @@ class PipPeer(unittest.TestCase):
                 file.parent.mkdir(parents=True)
             manager.write_text(r"""
                 export function extractPackageFile(source) {
-                  const deps=source.split('\n').slice(0,2).map((line,i)=>{
-                    const image=line.split(' ')[1];
+                  const deps=source.split('\n').slice(0,-2).map(line=>{
+                    const syntax=line.startsWith('# syntax=');
+                    const image=syntax?line.slice(9):line.split(' ')[1];
                     const [name,currentValue]=image.split(':');
                     return {depName:name,packageName:name,currentValue,replaceString:image,
-                      datasource:'docker',depType:i===0 || currentValue==='1.2.9'?'stage':'final',
+                      datasource:'docker',depType:syntax?'syntax':
+                        line.endsWith(' AS build') || currentValue==='1.2.9'?'stage':'final',
                       autoReplaceStringTemplate:'image-tag'};
                   });
                   return {deps};
@@ -87,6 +89,16 @@ class PipPeer(unittest.TestCase):
                            text.replace("1.2.4", "1.2.4@sha256:" + "a" * 64),
                            text.replace(" AS build", ""), text.replace("--from=build", "--from=example/app"),
                            text + "RUN true\n"):
+                self.assertEqual(exchange(op="extract", file="Dockerfile", contents=source),
+                                 {"Err": "rejected"})
+            text = dockerfile_snapshot(frontend=True)["files"]["Dockerfile"]
+            rows = exchange(op="extract", file="Dockerfile", contents=text)["Ok"]["dependencies"]
+            self.assertEqual([row["name"] for row in rows], ["docker/dockerfile", "example/build", "example/app"])
+            for row in (rows[0], rows[2]):
+                text = exchange(op="edit", contents=text, update=dict(dep=row, next="1.2.4"))["Ok"]["contents"]
+            self.assertEqual(text, dockerfile_snapshot(updated=True, frontend=True)["files"]["Dockerfile"])
+            for source in (text.replace("example/build", "docker/dockerfile"),
+                           text.replace("# syntax=", "# syntax=$"), "# syntax=docker/dockerfile:1.2.3\n" + text):
                 self.assertEqual(exchange(op="extract", file="Dockerfile", contents=source),
                                  {"Err": "rejected"})
             self.assertEqual(list(scratch.iterdir()), [])

@@ -112,13 +112,20 @@ async function respond(){
   if(file==='Dockerfile'){
     // Fixed multistage grammar. Never expand arguments or run the build.
     const lines=request.contents.split('\n');
-    check(lines.length===4 && lines[2]==='COPY --from=build /output /target' && lines[3]==='');
-    const pins=lines.slice(0,2).map((line,i)=>{
+    const syntax=/^# syntax=docker\/dockerfile:(\d{1,6}\.\d{1,6}\.\d{1,6})$/.exec(lines[0]);
+    const offset=syntax?1:0;
+    check(lines.length===offset+4 && lines[offset+2]==='COPY --from=build /output /target' && lines.at(-1)==='');
+    const pins=lines.slice(offset,offset+2).map((line,i)=>{
       const m=/^FROM ([a-z][a-z0-9-]{0,30}\/[a-z][a-z0-9-]{0,30}):(\d{1,6}\.\d{1,6}\.\d{1,6})( AS build)?$/.exec(line);
       check(m && Boolean(m[3])===(i===0));
       return {file,name:m[1],current:m[2],datasource:'docker',manager:'dockerfile'};
     });
-    check(pins[0].name!==pins[1].name);
+    const roles=['stage','final'];
+    if(syntax){
+      pins.unshift({file,name:'docker/dockerfile',current:syntax[1],datasource:'docker',manager:'dockerfile'});
+      roles.unshift('syntax');
+    }
+    check(new Set(pins.map(row=>row.name)).size===pins.length);
     const {extractPackageFile}=await import('./lib/modules/manager/dockerfile/extract.ts');
     function confirm(source){
       const {deps}=extractPackageFile(source,file,{});
@@ -126,7 +133,7 @@ async function respond(){
       for(const [i,pin] of pins.entries()){
         const d=deps[i];
         check(d.depName===pin.name && d.packageName===pin.name && d.datasource===pin.datasource
-          && d.depType===(i===0?'stage':'final') && d.currentValue===pin.current
+          && d.depType===roles[i] && d.currentValue===pin.current
           && d.replaceString===pin.name+':'+pin.current && !d.skipReason && !d.currentDigest);
       }
       return deps;
@@ -454,25 +461,37 @@ def check_mixed_pip(binary, peer, directory):
     return report
 
 
-def dockerfile_snapshot(*, updated=False):
+def dockerfile_snapshot(*, updated=False, frontend=False):
     tag = "1.2.4" if updated else "1.2.3"
-    source = (f"FROM example/build:{tag} AS build\nFROM example/app:{tag}\n"
+    build = "1.2.3" if frontend else tag
+    source = (f"FROM example/build:{build} AS build\nFROM example/app:{tag}\n"
               "COPY --from=build /output /target\n")
-    return dict(config='{"groupName":"images"}', files={"Dockerfile": source},
-                releases={"docker:example/build": ["1.2.4"], "docker:example/app": ["1.2.4"]})
+    releases = {"docker:example/build": ["1.2.4"], "docker:example/app": ["1.2.4"]}
+    config = {"groupName": "images"}
+    if frontend:
+        source = f"# syntax=docker/dockerfile:{tag}\n" + source
+        releases["docker:docker/dockerfile"] = ["1.2.4"]
+        config["packageRules"] = [{"matchDepTypes": ["stage"], "enabled": False}]
+    return dict(config=json.dumps(config), files={"Dockerfile": source}, releases=releases)
 
 
-def check_dockerfile(binary, peer, directory):
+def check_dockerfile(binary, peer, directory, *, frontend=False):
     reports = []
     for updated in (False, True):
-        snapshot = dockerfile_snapshot(updated=updated)
-        result = subprocess.run([binary, "check-provider", peer], input=json.dumps(snapshot).encode(),
+        snapshot = dockerfile_snapshot(updated=updated, frontend=frontend)
+        data = json.dumps(snapshot).encode()
+        result = subprocess.run([binary, "check-provider", peer], input=data,
                                 env={}, cwd=directory, capture_output=True, timeout=90, check=True)
         require(not result.stderr)
         report = load(result.stdout)
-        require(report == dict(schema=1, manifests=1, dependencies=2, groups=0 if updated else 1,
-                               edits=0 if updated else 2, custom_dependencies=0))
+        require(report == dict(schema=1, manifests=1, dependencies=3 if frontend else 2,
+                               groups=0 if updated else 1, edits=0 if updated else 2, custom_dependencies=0))
         reports.append(report)
+        if not updated:
+            patch = subprocess.run([binary, "patch", "images"], input=data, env={}, cwd=directory,
+                                   capture_output=True, timeout=30, check=True)
+            expected = dockerfile_snapshot(updated=True, frontend=frontend)["files"]
+            require(not patch.stderr and load(patch.stdout) == expected)
     return reports
 
 
@@ -637,10 +656,12 @@ def run(root, binary, mark=lambda _code: None):
         mixed_steps = check_mixed_orders(root, binary, directory)
         mark(71)
         dockerfile = check_dockerfile(binary, peer, directory)
+        mark(72)
+        frontend = check_dockerfile(binary, peer, directory, frontend=True)
         return dict(report, wire_exchanges=wire_exchanges, stale_edits_held=1, metadata_versions=2, cargo=cargo_report,
                     gomod=go_report, gomod_mixed=go_mixed, bundler=ruby_report, nuget=nuget,
                     pip_requirements=pip_report, pip_mixed=pip_mixed, pip_order_steps=mixed_steps,
-                    dockerfile=dockerfile, rejected_requirements=3)
+                    dockerfile=dockerfile, dockerfile_frontend=frontend, rejected_requirements=3)
 
 
 def main():
