@@ -236,9 +236,13 @@ original approvals and checks the read-only recovery path. The normal
 sequence requires exactly one tree, commit, ref and draft POST. Separate
 controls exercise wrong names, object types, author changes, closed
 or merged evidence, pagination drift and movement after draft submission.
-A simulated lost postcondition also checks that the writer cannot report
-success or send a second POST when the new PR is missing. These checks cover client behavior against scripted
-responses. Live GitHub permissions, rate limits and write races require
+A missing author or a bot profile without a numeric ID blocks recovery.
+The harness substitutes another ID with the same login in both the creation
+response and the independent list that follows it. Each substitution
+must stop the writer after a single POST. A simulated lost postcondition
+also checks that the writer cannot report success or send a second POST
+when the new PR is missing. These checks cover client behavior against
+scripted responses. Live GitHub permissions, rate limits and write races require
 independent testing.
 
 ### Root inventories for leaf updates

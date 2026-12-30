@@ -178,7 +178,7 @@ def exercise(object_format):
     exchange("status", empty, status)
     draft = dict(title=title, head=head, base="main", draft=True, maintainer_can_modify=False)
     exchange("draft", [*empty, ("/pulls", draft, None)], None)
-    pr = dict(number=7, user=dict(id=4), state="open", draft=True,
+    pr = dict(number=7, user=dict(id=4, login="fixture[bot]", type="Bot"), state="open", draft=True,
               base=dict(ref="main", sha=base, repo=identity),
               head=dict(ref=head, sha=remote, repo=identity))
     found = [meta, *seen(pr), head_get, base_get, *seen(pr)]
@@ -212,6 +212,9 @@ def exercise(object_format):
         for wrong in (dict(pr, user=dict(id=5)), dict(pr, closed_at="present"),
                       dict(pr, merged_at="present"), dict(pr, merged=True)):
             exchange(mode, [meta, (listing, None, [wrong])], stale=True)
+        # Deleted actors and display-only profiles cannot prove identity.
+        for user in (None, {"login": "fixture[bot]", "type": "Bot"}):
+            exchange(mode, [meta, (listing, None, [dict(pr, user=user)])])
         exchange(mode, [*empty[:-2], *seen(pr)], stale=True)
         exchange(mode, [*found[:-2], *seen(dict(pr, number=8))], stale=True)
         exchange(mode, [*found[:-1], (terminal[0], None, [pr])], stale=True)
@@ -249,7 +252,13 @@ def exercise(object_format):
     # A matching creation response still needs an independent list after the
     # postcondition ref checks. A missing PR is an uncertain write, never a retry.
     exchange("draft", [*empty, ("/pulls", draft, pr), head_get, base_get, *seen()], stale=True)
-    require(posts == Counter(["/pulls", "/pulls"]))
+    # Matching names and branch tips cannot substitute for a numeric bot ID.
+    # Either observation may reveal the mismatch after the one allowed POST.
+    impostor = dict(pr, user=dict(pr["user"], id=5))
+    exchange("draft", [*empty, ("/pulls", draft, impostor)], stale=True)
+    exchange("draft", [*empty, ("/pulls", draft, pr), head_get, base_get,
+                       (listing, None, [impostor])], stale=True)
+    require(posts == Counter({"/pulls": 4}))
     require(clients.isdisjoint(transports))
     require(git("rev-parse", "HEAD") == base and manifest.read_text() == original)
     require(not git("status", "--porcelain"))
