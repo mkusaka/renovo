@@ -1043,3 +1043,29 @@ were added and ten changed. Directory and file counts overlap.
 The reviewed reference stays at f9ee0f07. The new inventory checks reject
 duplicate paths, invalid object IDs and ambiguous module names. Counts of
 changed TypeScript files are diagnostic and do not establish runtime parity.
+
+### Hosted verification and pending comparisons
+
+| Revision | Hosted observation |
+| --- | --- |
+| [f321ab8e](https://github.com/mkusaka/renovo/actions/runs/52707174838) | Branch test passed 959 nextest cases with 32 skipped and 310 Python cases. |
+| [91861a10](https://github.com/mkusaka/renovo/actions/runs/52707883826) | Branch test passed 968 nextest cases with 32 skipped and 310 Python cases. Ten artifact and five registry-to-worker tests passed. The 1,024-update npm case peaked at 45,027,328 bytes. |
+| [1c109628](https://github.com/mkusaka/renovo/actions/runs/52708682913/job/163125263805) | Main test passed 959 nextest cases with 32 skipped and 311 Python cases. The same grouped npm case peaked at 44,544,000 bytes. Separate hosted reference checks remain required. |
+
+Subsequent changes require fresh hosted verification. The npm workspace
+capture matched 26 cases using the npm resolver. The frozen replay also
+checks the planner's job ownership and holds. Cargo membership now follows
+in-tree path dependencies and checks inherited keys. The offline metadata
+control needs the Rust toolchain in CI.
+
+The Docker comparison now covers 631 cases. Running the pinned TypeScript
+parser and comparator with local string and regex helpers reproduced all
+631 upstream expectations. The full upstream run and Rust edits are
+separate gates. Six calendar choices, two input bounds and two precision
+decisions remain explicit differences. A NuGet manifest hold protects
+unverified companion locks. It does not implement lock regeneration.
+
+Private process checks, worker descriptors and signed-candidate parsing
+need the hosted and deployment checks in addition to fixture tests.
+The local release subset passed 55 tests including archive and ELF checks.
+No live promotion or approval is recorded here.

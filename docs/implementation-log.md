@@ -241,3 +241,32 @@ the timer assertion and report the error class and raw OS code on
 failure. The independent Python peer suite already serializes all nine
 tests that install private executables, and the Git race integration
 binary has one test. Neither needs a workspace-wide serialization rule.
+
+## Compare grouping memory on identical work
+
+The absolute worker limit alone cannot identify relative regressions or
+detect divergent grouping. Keep the normalized
+response equality check on each repetition and compare peak memory only
+after it passes. Enforce the absolute ceiling and a relative ceiling of
+25 percent of the paired upstream peak on both fixtures. A regression
+test exceeds the relative ceiling by one KiB while the displayed
+percentage still rounds to the threshold.
+
+## Preserve long Docker tag components
+
+Only the first three numbers interact with SemVer fields. Borrow the
+remaining substring and compare significant decimal digits component by
+component. Precision and suffix equality are prerequisites. This keeps
+long sequences bounded by the registry tag length without allocating a
+vector of numbers or silently rounding the tail. Reject numeric range
+selectors on these tags because the three-field projection loses data.
+The new cases include a 64-component tag exactly 128 bytes long.
+
+## Verify preview contents before activation
+
+The package format has four fixed regular files. Stream each canonical
+header, bounded payload, record padding and final gzip trailer. Extended
+tar names and sparse extensions are outside this format. The ABI reporter
+and archive reader now check the same ELF machine and object type. These
+structural checks cannot establish provenance or replace execution of
+the signed candidate on both target architectures.
