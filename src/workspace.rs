@@ -87,6 +87,7 @@ impl<'de> Visitor<'de> for Members {
 struct Declaration {
     members: Vec<String>,
     exclude: Vec<String>,
+    defaults: Vec<String>,
     pnpm: bool,
 }
 
@@ -396,6 +397,7 @@ fn declaration<'a>(
     Ok(Some(Declaration {
         members: cargo_list(workspace.get("members"))?,
         exclude: cargo_list(workspace.get("exclude"))?,
+        defaults: cargo_list(workspace.get("default-members"))?,
         pnpm: false,
     }))
 }
@@ -703,7 +705,7 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
             (file.as_str(), declaration(file, source, &mut references)?)
         };
         if let Some(spec) = spec {
-            patterns += spec.members.len() + spec.exclude.len();
+            patterns += spec.members.len() + spec.exclude.len() + spec.defaults.len();
             if patterns > MAX_PATTERNS || declarations.len() >= 256 {
                 return Err("workspace declaration limit exceeded".into());
             }
@@ -779,6 +781,16 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
                 &mut warnings,
                 &mut path_budget,
             )?;
+            if cargo::invalid_defaults(
+                files,
+                file,
+                &spec.defaults,
+                &matcher.rules,
+                &members,
+                &mut path_budget,
+            )? {
+                warnings.insert(format!("{file}: unresolved Cargo default member"));
+            }
         }
         graph.workspaces.push(Workspace {
             manager,
@@ -848,8 +860,7 @@ mod tests {
     fn repeated_globs_compile_once_without_losing_exclusion_events() -> Result<(), String> {
         let mut spec = super::Declaration {
             members: vec!["apps/*".into(); MAX_PATTERNS - 4],
-            exclude: Vec::new(),
-            pnpm: false,
+            ..super::Declaration::default()
         };
         spec.members.push("!apps/*".into());
         spec.members.push("!apps/*".into());
@@ -869,8 +880,7 @@ mod tests {
     fn repeated_exclusion_scans_are_bounded() {
         let mut spec = super::Declaration {
             members: vec!["!apps/a".into(); MAX_PATTERNS / 2],
-            exclude: Vec::new(),
-            pnpm: false,
+            ..super::Declaration::default()
         };
         spec.members.resize(MAX_PATTERNS, "apps/b".into());
         let result = super::selectors(&spec, true);

@@ -74,6 +74,16 @@ manifests do not create a workspace implicitly.
   each traversed edge for its base and dependency path bytes plus the number
   of exclusions. Cycles and repeated edges do not requeue an existing member.
   This does not resolve symlinks or enable shared lock execution.
+- Cargo `workspace.default-members` selects packages for root commands.
+  Renovo checks these selectors after adding automatic path members and
+  retains every owner for shared lock decisions. A nonmember or unmatched
+  selector emits one warning per root and blocks shared resolution.
+  An observed excluded directory is accepted only when the original
+  member selectors also matched it. As in Cargo, regular files are filtered
+  out, and a virtual root may select itself without selecting any packages.
+  The same pattern and path traversal limits apply. The inheritance oracle
+  compares 16 synthetic cases with offline Cargo metadata and checks that
+  planning preserves all three child manifests even for invalid defaults.
 - Cargo package names must be unique across the owner package, explicit
   members and automatic path members. An excluded package or another
   workspace may reuse a name. A missing name in a partial snapshot supplies

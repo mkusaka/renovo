@@ -172,7 +172,62 @@ excluded = { path = "../../libs/excluded" }
         plan = load(result.stdout)
         owner, = plan["workspaces"]
         require(not result.stderr and not plan["warnings"] and owner["members"] == paths)
-        return len(paths)
+        count = default_members(binary, root, env, files, paths, metadata_result.args)
+        return dict(path_members=len(paths), default_cases=count)
+
+
+def default_members(binary, root, env, files, paths, command):
+    # An empty list means Cargo accepted the selection but chose no packages.
+    # None means the command failed because the default was not a member.
+    for name in ("apps/README.md", "apps/docs/README.md"):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text("documentation")
+        files[name] = "documentation"
+    base = files["Cargo.toml"]
+    wildcard = base.replace('"apps/cli"', '"apps/*"').replace(
+        '"libs/excluded"', '"libs/excluded", "apps/docs"')
+    cases = [
+        (base, [], []),
+        (base, ["."], []),
+        (base, ["apps/cli"], ["cli"]),
+        (base, ["libs/core", "libs/helper"], ["engine", "helper"]),
+        (base, ["libs/unused"], None),
+        (base, ["libs/excluded"], None),
+        (base, ["apps/missing"], None),
+        (base, ["libs/*"], None),
+        (base, ["apps/*"], None),
+        (base, ["apps/c*"], ["cli"]),
+        (base, ["apps/README.md"], []),
+        (base, ["apps/R*"], []),
+        (wildcard, ["apps/docs"], []),
+        (wildcard, ["apps/*"], ["cli"]),
+        (wildcard, ["apps/cli", "libs/core"], ["cli", "engine"]),
+        (wildcard, ["libs/excluded"], None),
+    ]
+    for template, selectors, expected in cases:
+        declaration = "default-members = " + json.dumps(selectors)
+        manifest = template.replace("[workspace]\n", "[workspace]\n" + declaration + "\n", 1)
+        files["Cargo.toml"] = manifest
+        (root / "Cargo.toml").write_text(manifest)
+        result = subprocess.run(command, cwd=root, env=env, timeout=30, capture_output=True)
+        warnings = []
+        if expected is None:
+            require(result.returncode != 0 and b"default-members" in result.stderr)
+            warnings.append("Cargo.toml: unresolved Cargo default member")
+        else:
+            require(result.returncode == 0)
+            data = load(result.stdout)
+            require(sorted(p["name"] for p in data["packages"]
+                           if p["id"] in data["workspace_default_members"]) == expected)
+            require(sorted(Path(p["manifest_path"]).relative_to(root).as_posix()
+                           for p in data["packages"] if p["id"] in data["workspace_members"]) == paths)
+        payload = dict(files=files, config="{}", releases={})
+        check = subprocess.run([binary, "plan"], cwd=root, env={}, check=True, timeout=30,
+                               input=json.dumps(payload).encode(), capture_output=True)
+        plan = load(check.stdout)
+        owner, = plan["workspaces"]
+        require(not check.stderr and owner["members"] == paths and plan["warnings"] == warnings)
+    return len(cases)
 
 
 def replay(root, binary):
@@ -251,7 +306,7 @@ def replay(root, binary):
     again = run(["plan"], dict(snapshot, files={**files, **patch}))
     require(not again["groups"] and not again["warnings"])
     return dict(revision=REVISION, members=2, inherited_edges=3, root_updates=2, changed_files=2,
-                path_members=path_members(binary))
+                **path_members(binary))
 
 
 def main():

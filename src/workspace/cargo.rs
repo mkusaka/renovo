@@ -146,6 +146,87 @@ pub(super) fn missing_manifest(
     Ok(false)
 }
 
+// Cargo checks default-members after following local paths. Defaults select
+// commands at the workspace root and never change who shares Cargo.lock.
+pub(super) fn invalid_defaults(
+    files: &BTreeMap<String, String>,
+    root: &str,
+    defaults: &[String],
+    rules: &[Selector<'_>],
+    members: &[String],
+    remaining: &mut usize,
+) -> Result<bool, String> {
+    let prefix = root.strip_suffix("Cargo.toml").unwrap_or_default();
+    let mut manifest = String::new();
+    let mut invalid = false;
+    let mut seen = BTreeSet::new();
+    for raw in defaults {
+        let path = super::selector_text(raw)?;
+        if path == "." || !seen.insert(path) {
+            continue;
+        }
+        let mut accepted = |dir: &str, budget: &mut usize| -> Result<bool, String> {
+            *budget = budget
+                .checked_sub(prefix.len() + dir.len() + rules.len())
+                .ok_or("Cargo workspace path budget exceeded")?;
+            manifest.clear();
+            manifest.push_str(prefix);
+            manifest.push_str(dir);
+            manifest.push('/');
+            let directory_len = manifest.len();
+            manifest.push_str("Cargo.toml");
+            if members.binary_search(&manifest).is_ok() {
+                return Ok(true);
+            }
+            // An exclusion is valid only when the unfiltered members list
+            // also selected that observed directory, even without a manifest.
+            manifest.truncate(directory_len);
+            Ok(rules.iter().any(|r| !r.include && r.matches(dir))
+                && rules.iter().any(|r| r.include && r.matches(dir))
+                && files
+                    .range(manifest.clone()..)
+                    .next()
+                    .is_some_and(|(key, _)| key.starts_with(&manifest)))
+        };
+        if !path.contains(['*', '?']) {
+            // Cargo filters regular files out of literal and glob expansions.
+            if !files.contains_key(&at(directory(root), path)) {
+                invalid |= !accepted(path, remaining)?;
+            }
+            continue;
+        }
+        let rule = Selector::parse(raw, true)?;
+        let mut matched = false;
+        // Visit observed directories only. The shared budget bounds repeated
+        // ancestors without constructing a second directory inventory.
+        for (file, _) in files.range(prefix.to_owned()..) {
+            let Some(relative) = file.strip_prefix(prefix) else {
+                break;
+            };
+            let mut component = relative;
+            loop {
+                *remaining = remaining
+                    .checked_sub(component.len() + 1)
+                    .ok_or("Cargo workspace path budget exceeded")?;
+                if rule.matches(component) {
+                    // A glob matching only ordinary files is filtered to an
+                    // empty list. Cargo retains a wholly unmatched pattern.
+                    matched = true;
+                    if component != relative {
+                        invalid |= !accepted(component, remaining)?;
+                    }
+                }
+                let Some((parent, _)) = component.rsplit_once('/') else {
+                    break;
+                };
+                component = parent;
+            }
+        }
+        invalid |= !matched;
+    }
+    Ok(invalid)
+}
+
 pub(super) fn expand<'a>(
     files: &'a BTreeMap<String, String>,
     root: &'a str,

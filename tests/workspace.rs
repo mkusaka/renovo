@@ -1050,6 +1050,85 @@ fn member_lock_combinations_preserve_conflict_order_and_scope() -> Result<(), St
 }
 
 #[test]
+fn cargo_defaults_validate_final_ownership_without_narrowing_the_lock() -> Result<(), String> {
+    use renovo::workspace::{Blocker, discover_for_plan};
+    let root = "pkg/Cargo.toml";
+    let cli = "pkg/apps/cli/Cargo.toml";
+    let engine = "pkg/libs/core/Cargo.toml";
+    let helper = "pkg/libs/helper/Cargo.toml";
+    let mut files = BTreeMap::from([
+        ("pkg/Cargo.lock".into(), String::new()),
+        (
+            cli.into(),
+            "[package]\nname='cli'\n[dependencies]\nengine.workspace=true".into(),
+        ),
+        (
+            engine.into(),
+            "[package]\nname='engine'\n[build-dependencies]\nhelper={path='../helper'}".into(),
+        ),
+        (helper.into(), "[package]\nname='helper'".into()),
+        (
+            "pkg/libs/unused/Cargo.toml".into(),
+            "[package]\nname='unused'".into(),
+        ),
+        ("pkg/apps/docs/README.md".into(), String::new()),
+        ("pkg/apps/README.md".into(), String::new()),
+        ("pkg-other/apps/spare/Cargo.toml".into(), "[package]".into()),
+    ]);
+    let groups = [changes("tools", &[cli, helper])];
+    for (members, defaults, valid) in [
+        ("apps/cli", "[]", true),
+        ("apps/cli", "['.']", true),
+        ("apps/cli", "['apps/c*']", true),
+        ("apps/cli", "['apps/README.md']", true),
+        ("apps/cli", "['apps/R*']", true),
+        ("apps/cli", "['libs/core', './libs/helper/']", true),
+        ("apps/cli", "['libs/*']", false),
+        ("apps/cli", "['libs/unused']", false),
+        ("apps/cli", "['apps/*']", false),
+        ("apps/cli", "['apps/docs']", false),
+        ("apps/cli", "['apps/missing']", false),
+        ("apps/cli", "['apps/missing*']", false),
+        ("apps/*", "['apps/*']", true),
+        ("apps/*", "['apps/docs']", true),
+        ("apps/*", "['apps/cli','libs/core']", true),
+    ] {
+        let doc = format!(
+            "[workspace]\nmembers=['{members}']\nexclude=['apps/docs']\ndefault-members={defaults}\n[workspace.dependencies]\nengine={{path='libs/core'}}"
+        );
+        files.insert(root.into(), doc);
+        let graph = discover_for_plan(&files, &groups)?;
+        let owner = &graph.workspaces[0];
+        assert_eq!(owner.members, [cli, engine, helper]);
+        let lock = owner.shared_lock.as_ref().unwrap();
+        assert_eq!(lock.affected_groups["tools"], [cli, helper]);
+        assert!(lock.blockers.contains(&Blocker::SharedResolutionDisabled));
+        assert_eq!(
+            lock.blockers.contains(&Blocker::IncompleteMembership),
+            !valid
+        );
+        if valid {
+            assert!(graph.warnings.is_empty(), "{members} {defaults}");
+        } else {
+            assert_eq!(
+                graph.warnings,
+                ["pkg/Cargo.toml: unresolved Cargo default member"]
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn cargo_default_patterns_share_declaration_and_matching_limits() {
+    let extra = "'x',".repeat(4096);
+    for value in ["'x'", "[false]", "['../x']", &format!("[{extra}]")] {
+        let source = format!("[workspace]\nmembers=['x']\ndefault-members={value}");
+        assert!(graph(&[("Cargo.toml", &source), ("x/Cargo.toml", "[package]")]).is_err());
+    }
+}
+
+#[test]
 fn cargo_partial_wildcard_inventory_blocks_shared_and_independent_jobs() -> Result<(), String> {
     use renovo::workspace::{Blocker, discover_for_plan, ensure_independent};
     let member = "web/apps/a/Cargo.toml";
