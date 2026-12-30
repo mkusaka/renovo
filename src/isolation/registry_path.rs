@@ -1,6 +1,8 @@
 //! Match package identities at known metadata origins without rewriting
 //! URLs or guessing the layout of an operator's private mirror.
 
+pub(super) const BUILDPACKS: &str = "registry.buildpacks.io";
+pub(super) const GLASSKUBE: &str = "packages.dl.glasskube.dev";
 pub(super) const DOTNET: &str = "dotnetcli.blob.core.windows.net";
 pub(super) const CLOJARS: &str = "clojars.org";
 pub(super) const HEX_PM: &str = "hex.pm";
@@ -52,6 +54,21 @@ pub(super) fn matches(
                 && path
                     .strip_prefix('/')
                     .and_then(|p| p.strip_suffix("/meta.json"))
+                    == Some(package)
+        }
+        BUILDPACKS => {
+            source == "buildpacks-registry"
+                && package
+                    .split_once('/')
+                    .is_some_and(|(namespace, name)| component(namespace) && component(name))
+                && path.strip_prefix("/api/v1/buildpacks/") == Some(package)
+        }
+        GLASSKUBE => {
+            source == "glasskube-packages"
+                && component(package)
+                && path
+                    .strip_prefix("/packages/")
+                    .and_then(|tail| tail.strip_suffix("/versions.yaml"))
                     == Some(package)
         }
         HELM_ARCHIVE => source == "helm" && path == "/incubator/index.yaml" && component(package),

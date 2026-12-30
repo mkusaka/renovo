@@ -229,6 +229,46 @@ fn runtime_and_package_catalogs_preserve_real_extraction_keys() {
 }
 
 #[test]
+fn buildpack_and_glasskube_catalogs_exclude_artifact_and_manifest_urls() {
+    let deps = dependencies();
+    for (source, base, path, wrong) in [
+        (
+            "buildpacks-registry",
+            "https://registry.buildpacks.io/api/v1/buildpacks/",
+            "example/pack",
+            ["other/pack", "example%2Fpack", "example/pack/1.2.3"],
+        ),
+        (
+            "glasskube-packages",
+            "https://packages.dl.glasskube.dev/packages/",
+            "widget/versions.yaml",
+            [
+                "other/versions.yaml",
+                "widget/versions.json",
+                "widget/v1.2.3/package.yaml",
+            ],
+        ),
+    ] {
+        let mut input = request(deps.iter().find(|d| d.datasource == source).unwrap());
+        input["grant"]["endpoint"] = json!(format!("{base}{path}"));
+        assert_eq!(lookup::check_route(input.to_string().as_bytes()), Ok(()));
+        for invalid in wrong {
+            input["grant"]["endpoint"] = json!(format!("{base}{invalid}"));
+            assert_eq!(
+                lookup::check_route(input.to_string().as_bytes()),
+                Err(Denied::InvalidEndpoint)
+            );
+        }
+        input["grant"]["mode"] = json!("bearer");
+        input["grant"]["endpoint"] = json!(format!("{base}{path}"));
+        assert_eq!(
+            lookup::check_route(input.to_string().as_bytes()),
+            Err(Denied::InvalidEndpoint)
+        );
+    }
+}
+
+#[test]
 fn galaxy_role_grants_keep_case_and_exclude_collection_routes() {
     let deps = dependencies();
     let dep = deps.iter().find(|d| d.datasource == "galaxy").unwrap();

@@ -105,7 +105,13 @@ fn approved_url(approved_endpoint: &str) -> Result<Url, Denied> {
         || endpoint.as_str() == FLUTTER_RELEASES
         || matches!(
             endpoint.host_str(),
-            Some(typst::HOST | registry_path::HELM_ARCHIVE | registry_path::DOTNET)
+            Some(
+                typst::HOST
+                    | registry_path::HELM_ARCHIVE
+                    | registry_path::DOTNET
+                    | registry_path::BUILDPACKS
+                    | registry_path::GLASSKUBE
+            )
         )
     {
         return Err(Denied::InvalidEndpoint);
@@ -141,6 +147,8 @@ enum MetadataRoute<'a> {
     FlutterReleases,
     PuppetModule,
     GalaxyRole,
+    Buildpack,
+    Glasskube,
     TypstPreview,
     HexPackage,
     ClojarsArtifact,
@@ -308,6 +316,12 @@ fn metadata_route<'a>(
     }
     if !registry_path::matches(datasource, package, host, endpoint.port(), endpoint.path()) {
         return Err(Denied::InvalidEndpoint);
+    }
+    if host == registry_path::BUILDPACKS {
+        return Ok(MetadataRoute::Buildpack);
+    }
+    if host == registry_path::GLASSKUBE {
+        return Ok(MetadataRoute::Glasskube);
     }
     if host == registry_path::ANACONDA {
         let full_name = endpoint
@@ -930,7 +944,13 @@ fn parse_metadata(
         MetadataRoute::GalaxyRole if token.is_empty() => {
             crate::registry::galaxy_role(package, body)
         }
+        MetadataRoute::Buildpack if token.is_empty() => crate::registry::buildpack(package, body),
+        MetadataRoute::Glasskube if token.is_empty() => {
+            crate::registry::planning_releases_for(datasource, package, body)
+        }
         MetadataRoute::GoDownloads
+        | MetadataRoute::Buildpack
+        | MetadataRoute::Glasskube
         | MetadataRoute::GalaxyRole
         | MetadataRoute::PuppetModule
         | MetadataRoute::FlutterReleases

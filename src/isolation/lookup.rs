@@ -564,6 +564,18 @@ mod tests {
             ("packages.typst.org", "/preview/index.json", "typst", "demo"),
             ("go.dev", "/dl/?mode=json", "golang-version", "go"),
             (
+                "registry.buildpacks.io",
+                "/api/v1/buildpacks/example/pack",
+                "buildpacks-registry",
+                "example/pack",
+            ),
+            (
+                "packages.dl.glasskube.dev",
+                "/packages/widget/versions.yaml",
+                "glasskube-packages",
+                "widget",
+            ),
+            (
                 "galaxy.ansible.com",
                 "/api/v1/roles/?owner__username=org&name=role",
                 "galaxy",
@@ -786,6 +798,8 @@ mod tests {
                                 | "flutter-version"
                                 | "puppet-forge"
                                 | "galaxy"
+                                | "buildpacks-registry"
+                                | "glasskube-packages"
                         ) || matches!(grant.mode, Mode::Public))
                     {
                         assert_eq!(approved.as_ref(), Ok(&url));
@@ -1088,6 +1102,73 @@ mod tests {
         input["grant"]["mode"] = "bearer".into();
         input["bearer"] = "fixture".into();
         denied(input);
+    }
+
+    #[test]
+    fn public_buildpack_requires_the_exact_latest_release_and_package() {
+        let scope = json!({"repository":"owner/repo","workspace":".","manager":"buildpacks",
+            "datasource":"buildpacks-registry","package":"example/pack"});
+        let endpoint = "https://registry.buildpacks.io/api/v1/buildpacks/example/pack";
+        let input = json!({"job":scope,"grant":{"scope":scope,"endpoint":endpoint,
+            "mode":"public","ttl_seconds":10}})
+        .to_string();
+        let page = json!({"latest":{"namespace":"example","name":"pack","version":"2.0.0",
+            "id":"opaque-release-identifier"},"versions":[{"version":"2.0.0"},{"version":"1.0.0"}]});
+        let read = |value: &Value| {
+            let body = format!("{value}200");
+            execute(input.as_bytes(), |transport, url, token| {
+                assert!(token.is_none());
+                assert_eq!(
+                    transport.response(url, body.as_bytes(), Some("fixture")),
+                    Err(Denied::InvalidEndpoint)
+                );
+                transport.response(url, body.as_bytes(), token)
+            })
+        };
+        assert_eq!(
+            read(&page).unwrap()["buildpacks-registry:example/pack"],
+            ["1.0.0", "2.0.0"]
+        );
+        for (pointer, wrong) in [
+            ("/latest/namespace", json!("other")),
+            ("/latest/name", json!("other")),
+            ("/latest/version", json!("3.0.0")),
+            ("/versions/1/version", json!("2.0.0")),
+            ("/versions/1", json!(["1.0.0"])),
+        ] {
+            let mut mixed = page.clone();
+            *mixed.pointer_mut(pointer).unwrap() = wrong;
+            assert_eq!(read(&mixed), Err(Denied::InvalidResponse));
+        }
+        let mut mixed = page;
+        mixed["id"] = json!("other/pack");
+        assert_eq!(read(&mixed), Err(Denied::InvalidResponse));
+    }
+
+    #[test]
+    fn glasskube_versions_never_return_an_unlisted_latest_release() {
+        let scope = json!({"repository":"owner/repo","workspace":".","manager":"glasskube",
+            "datasource":"glasskube-packages","package":"widget"});
+        let endpoint = "https://packages.dl.glasskube.dev/packages/widget/versions.yaml";
+        let input = json!({"job":scope,"grant":{"scope":scope,"endpoint":endpoint,
+            "mode":"public","ttl_seconds":10}})
+        .to_string();
+        let read = |latest: &str| {
+            let body = format!("latestVersion: {latest}\nversions:\n  - version: v1.0.0+1\n200");
+            execute(input.as_bytes(), |transport, url, token| {
+                assert!(token.is_none());
+                assert_eq!(
+                    transport.response(url, body.as_bytes(), Some("fixture")),
+                    Err(Denied::InvalidEndpoint)
+                );
+                transport.response(url, body.as_bytes(), token)
+            })
+        };
+        assert_eq!(
+            read("v1.0.0+1").unwrap()["glasskube-packages:widget"],
+            ["v1.0.0+1"]
+        );
+        assert_eq!(read("v1.0.0+2"), Err(Denied::InvalidResponse));
     }
 
     #[test]
