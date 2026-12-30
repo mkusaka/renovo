@@ -150,10 +150,30 @@ substantial timing variation even on independent inputs.
 The [filter](../src/planner/internal.rs) uses this path when one named
 owner remains and dependency count is at most one quarter of its member
 count. Tests cross that threshold with 15, 16 and 17 members for four
-requests. Larger request sets retain the full index. All-inferred owners
-and plans without internal matches avoid unnecessary bookkeeping.
-A broader experiment reusing a separate path map for every profile gave
-inconsistent results on dense and external-only layouts and was discarded.
+requests. For a single owner with more requests, the planner can omit the
+secondary index entirely when no npm dependency names an explicit member
+and the root and members contain no npm alias markers. Both checks matter.
+An external registry target may use a local member's name as an alias.
+Mixed ecosystems retain the original lookup path. All-inferred owners and
+plans without internal matches avoid unnecessary bookkeeping.
+
+A follow-up with the unchanged manifest inventory and original alias
+scanner measured the `external` case over nine alternating timed pairs.
+The secondary index fell from 8,193 entries to zero. Median thread CPU
+fell from 457.57 to 240.75 ms, but only five individual pairs improved.
+Five fresh-process readings per variant gave median high-water RSS of
+10,916 and 10,812 KiB. These noisy results support checking the same
+profile in an optimized build before drawing any throughput conclusions.
+
+Two broader experiments were discarded. Reusing the path map for every
+profile gave inconsistent results on dense and external-only layouts.
+Splitting the manifest inventory by ecosystem and building it only when
+declarations were present cut the nominal path storage in half on mixed
+inputs. However, independent snapshots repeatedly took more CPU time
+and the mixed workload also regressed. The original global admission
+budget of four million candidate comparisons remains in force. A boundary
+test supplies 4,000 npm patterns and 1,000 interleaved Cargo and npm
+manifests, then adds one more Cargo manifest to check rejection.
 
 ### Single-manifest validation
 

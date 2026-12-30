@@ -44,7 +44,19 @@ pub(super) fn discover(files: &Files, deps: &[Dependency]) -> Result<(Graph, Vec
                 }
             }
         } else {
-            for path in std::iter::once(&owner.manifest).chain(&owner.members) {
+            let paths = std::iter::once(&owner.manifest).chain(&owner.members);
+            // A shared dependency repeated in many packages may never be
+            // local. Local aliases can still refer to external targets.
+            if graph.workspaces.len() == 1
+                && !deps
+                    .iter()
+                    .filter(|d| npm(d))
+                    .any(|dep| identities.get(dep.name.as_str()) == Some(&true))
+                && !paths.clone().any(|path| files[path].contains("npm:"))
+            {
+                return Ok((graph, Vec::new()));
+            }
+            for path in paths {
                 owners.insert(path.as_str(), (identities, files[path].contains("npm:")));
             }
         }

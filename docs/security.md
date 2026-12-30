@@ -290,9 +290,17 @@ A repository-controlled permit list would make this protection ineffective.
 Run untrusted discovery separately with `extract`. The offline `plan`
 command remains the default for private or unreviewed snapshots.
 
-Every extracted dependency must match one distinct approved manifest,
-manager and name. The entire set is checked before dispatch. npm, Cargo
-and Bundler use fixed HTTPS origins with no credentials, no redirect, and
+Every dependency remaining after the [npm workspace filter](workspaces.md#internal-npm-dependencies)
+must match one distinct approved manifest, manager and registry package.
+The raw `extract` output still includes internal declarations. For a
+default plan, omit permits for recognized internal dependencies. An npm
+alias uses the local key for internal matching and the registry target
+for permit checks. Enabling `updateInternalDeps` changes the required set.
+Review that choice independently of repository content. An unused permit,
+a permit for another workspace or an empty list fails before dispatch.
+Use offline `plan` if no external lookup is needed.
+
+npm, Cargo and Bundler use fixed HTTPS origins with no credentials, no redirect, and
 no operator-supplied URL. Each scope uses one sequential request, even if
 a second workspace has the same package. A changed version list between
 requests fails the plan. Limits are 32 requests, ten seconds per transfer,

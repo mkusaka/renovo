@@ -1391,3 +1391,28 @@ fn pnpm_importer_inventory_distinguishes_virtual_and_package_roots() -> Result<(
     }
     Ok(())
 }
+
+#[test]
+fn colocated_manifests_share_the_comparison_budget() -> Result<(), String> {
+    // Exactly 4,000 x 1,000. Even a manifest of another ecosystem must
+    // still consume the common admission budget.
+    let declaration = serde_json::json!({"workspaces": vec!["apps/n0"; 4000]});
+    let mut files = BTreeMap::from([
+        ("package.json".into(), declaration.to_string()),
+        ("Cargo.toml".into(), "[workspace]".into()),
+    ]);
+    for i in 0..499 {
+        files.insert(format!("apps/n{i}/package.json"), "{}".into());
+        files.insert(format!("apps/n{i}/Cargo.toml"), String::new());
+    }
+    let graph = discover(&files)?;
+    assert!(graph.warnings.is_empty());
+    assert!(graph.workspaces[0].members.is_empty());
+    assert_eq!(graph.workspaces[1].members, ["apps/n0/package.json"]);
+    files.insert("extra/Cargo.toml".into(), String::new());
+    assert_eq!(
+        discover(&files).unwrap_err(),
+        "workspace matching budget exceeded"
+    );
+    Ok(())
+}

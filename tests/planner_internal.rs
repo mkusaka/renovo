@@ -190,3 +190,24 @@ fn sparse_and_full_indexes_agree_on_aliases_owners_and_request_order() -> Result
     }
     Ok(())
 }
+
+#[test]
+fn external_targets_can_still_use_a_local_alias() -> Result<(), String> {
+    let root = "package.json";
+    let child = "apps/child/package.json";
+    let mut files = Files::from([
+        (root.into(), r#"{"workspaces":["apps/*"]}"#.into()),
+        (child.into(), r#"{"name":"child"}"#.into()),
+    ]);
+    for (key, expected) in [("other", 1), ("child", 0)] {
+        files.insert(
+            root.into(),
+            serde_json::json!({"workspaces":["apps/*"],"dependencies":{(key):"npm:remote@1.0.0"}})
+                .to_string(),
+        );
+        let (policy, _) = planner::prepare(&["{}"], &BTreeMap::new())?;
+        let scoped = policy.workspace(extracted(&files)?, &files)?;
+        assert_eq!(scoped.dependencies().len(), expected);
+    }
+    Ok(())
+}
