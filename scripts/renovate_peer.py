@@ -52,16 +52,52 @@ def validate_page(value, depth=0):
     elif type(value) is float:
         check(math.isfinite(value))
 
-def npm_page(request, identifier, limit):
+def release_names(source, page):
+    if source == 'npm':
+        versions = page['versions']
+        check(type(versions) is dict)
+        for name, row in versions.items():
+            check(type(row) is dict and row.get('version', name) == name)
+            yield name
+    elif source == 'nuget':
+        check(type(page['versions']) is list)
+        yield from page['versions']
+    elif source == 'pypi':
+        releases = page['releases']
+        check(type(releases) is dict)
+        for name, artifacts in releases.items():
+            check(type(artifacts) is list)
+            available = False
+            for artifact in artifacts:
+                check(type(artifact) is dict)
+                yanked = artifact.get('yanked', False)
+                check(type(yanked) is bool)
+                # An available file must not hide a malformed later file.
+                available |= not yanked
+            if available:
+                yield name
+    else:
+        check(source in ('crate', 'rubygems'))
+        rows = page['versions'] if source == 'crate' else page
+        check(type(rows) is list)
+        for row in rows:
+            check(type(row) is dict)
+            name = row['num' if source == 'crate' else 'number']
+            yanked = row['yanked'] if source == 'crate' else row.get('yanked', False)
+            check(type(name) is str and type(yanked) is bool)
+            if not yanked:
+                yield name
+
+def inventory(request, identifier, limit):
     # Local inventory only. No upstream HTTP datasource or manager.
-    check(allow_npm_pages and request['datasource'] == 'npm')
+    check(allow_metadata)
     page = json.loads(request['body'], object_pairs_hook=unique, parse_int=float)
     validate_page(page)
-    versions = page['versions']
-    check(type(versions) is dict)
-    for name, row in versions.items():
-        check(0 < len(name.encode()) <= 512 and not any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in name))
-        check(type(row) is dict and row.get('version', name) == name)
+    versions = set()
+    for name in release_names(request['datasource'], page):
+        check(type(name) is str and 0 < len(name.encode()) <= 512)
+        check(not any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in name))
+        versions.add(name)
     result = dict(Ok=dict(op='releases', versions=sorted(versions)))
     data = json.dumps(dict(schema=1, id=identifier, result=result),
                       ensure_ascii=False, separators=(',', ':')).encode()
@@ -113,7 +149,7 @@ def admit():
             error = 'rejected'
     elif op == 'releases':
         try:
-            response = npm_page(request, int(data['id']), limit)
+            response = inventory(request, int(data['id']), limit)
         except (ValueError, TypeError, KeyError, RecursionError):
             error = 'rejected'
         else:
@@ -410,7 +446,7 @@ def launcher(root, peer, *, writable=None, pip_policy=False):
 import os, sys
 if sys.argv[1:] != ['provider']:
     sys.exit(1)
-allow_npm_pages = {not pip_policy!r}
+allow_metadata = {not pip_policy!r}
 {ADMISSION}
 scratch = os.getcwd()
 os.chdir({str(root)!r})
@@ -445,6 +481,30 @@ def npm_page_vectors():
         yield request, result
 
 
+def registry_page_vectors():
+    for source, body, versions in [
+        ("pypi", '{"releases":{"2":[{"yanked":true},{}],"1":[],"0":[{"yanked":true}]}}', ["2"]),
+        ("pypi", '{"releases":{"1":[{},{"yanked":"false"}]}}', None),
+        ("pypi", '{"releases":{"1":[{}],"2":{}}}', None),
+        ("pypi", '{"releases":{"1":[{"yanked":false},null]}}', None),
+        ("crate", '{"versions":[{"num":"2","yanked":true},{"num":"1","yanked":false}]}', ["1"]),
+        ("crate", '{"versions":[{"num":"1","yanked":false},{"num":"2"}]}', None),
+        ("crate", '{"versions":[{"num":"1","yanked":0}]}', None),
+        ("crate", '{"versions":[{"yanked":true}]}', None),
+        ("rubygems", '[{"number":"2","yanked":true},{"number":"1"},{"number":"1"}]', ["1"]),
+        ("rubygems", '[{"number":"1"},{"number":"2","yanked":null}]', None),
+        ("rubygems", '[{"number":"1"},{"number":2}]', None),
+        ("rubygems", '{"versions":[]}', None),
+        ("nuget", '{"versions":["2","10","2"]}', ["10", "2"]),
+        ("nuget", '{"versions":["1",2]}', None),
+        ("nuget", '{"versions":["1",""]}', None),
+        ("nuget", '{"versions":{}}', None),
+    ]:
+        request = dict(op="releases", datasource=source, body=body)
+        result = {"Err": "rejected"} if versions is None else {"Ok": dict(op="releases", versions=versions)}
+        yield request, result
+
+
 def npm_edit_vectors():
     for current, target, expected in [
         ("1.0.0", "", None), ("1.0.0", "latest", None),
@@ -461,7 +521,7 @@ def npm_edit_vectors():
         yield request, result
 
 
-def check_npm_vectors(binary, peer, directory, vectors):
+def check_vectors(binary, peer, directory, vectors):
     count = 0
     for request, expected in vectors:
         frame = dict(id=99, min_schema=1, max_schema=1, request=request)
@@ -802,13 +862,16 @@ def run(root, binary, mark=lambda _code: None):
         mark(72)
         frontend = check_dockerfile(binary, peer, directory, frontend=True)
         mark(73)
-        npm_edits = check_npm_vectors(binary, peer, directory, npm_edit_vectors())
+        npm_edits = check_vectors(binary, peer, directory, npm_edit_vectors())
         mark(74)
         mixed = check_mixed_manifests(binary, Path(directory) / "cargo-peer", directory)
         mark(75)
-        pages = check_npm_vectors(binary, peer, directory, npm_page_vectors())
-        return dict(report, npm_page_cases=pages, mixed_manifests=mixed, npm_edit_cases=npm_edits,
-                    wire_exchanges=wire_exchanges, stale_edits_held=1, metadata_versions=2, cargo=cargo_report,
+        pages = check_vectors(binary, peer, directory, npm_page_vectors())
+        mark(76)
+        registry_pages = check_vectors(binary, peer, directory, registry_page_vectors())
+        return dict(report, registry_page_cases=registry_pages, npm_page_cases=pages,
+                    mixed_manifests=mixed, npm_edit_cases=npm_edits, wire_exchanges=wire_exchanges,
+                    stale_edits_held=1, metadata_versions=2, cargo=cargo_report,
                     gomod=go_report, gomod_mixed=go_mixed, bundler=ruby_report, nuget=nuget,
                     pip_requirements=pip_report, pip_mixed=pip_mixed, pip_order_steps=mixed_steps,
                     dockerfile=dockerfile, dockerfile_frontend=frontend, rejected_requirements=3)

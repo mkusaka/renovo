@@ -191,15 +191,22 @@ deprecated entries. Public registry policy and identity checks belong to
 the separate authenticated lookup path. No HTTP datasource or manager
 module runs for this operation. The pip-only peer rejects it.
 
-A stale original version must
-be rejected without emitting edited content. The peer is for these
-synthetic fixtures only.
+Four more local decoders compare fixed pages against native release
+inventory. Crates require an explicit boolean yanked flag. RubyGems
+permits a missing flag. PyPI requires at least one available artifact and
+validates every artifact, even after finding a usable one. NuGet accepts
+a list of version strings. A malformed row rejects the complete page.
+These probes have no registry connection and do not exercise upstream
+manager code.
+
+A stale original version must be rejected without emitting edited content.
+The peer is for these synthetic fixtures only.
 
 The Linux launcher enforces a 16 MiB envelope, unique fields and integer
 schema bounds before importing a manager. It negotiates every inclusive
 range containing v1 and replies with `unsupported_schema` otherwise.
-An anonymous in-memory file on stdin carries the normalized request into
-Node. The launcher represents the unsigned 64-bit ID as decimal text
+For manager requests an anonymous in-memory file on stdin carries the
+normalized frame into Node. The launcher represents the unsigned 64-bit ID as decimal text
 internally. Node emits the original exact JSON number without converting
 it to a floating-point value. No request data enters arguments or the
 environment. The reference driver runs 18 strict `wire.py` cases on both
@@ -356,6 +363,7 @@ the separate six-step mixed-order comparison. Codes 71 and 72 cover the
 Dockerfile stage and frontend profiles respectively. Code 73 identifies
 the npm edit comparisons. Code 74 covers the mixed npm and Cargo group.
 Code 75 compares twelve local npm page cases against the Rust CLI.
+Code 76 adds four cases each for PyPI, crates, RubyGems and NuGet.
 
 ### Contract runner budgets
 

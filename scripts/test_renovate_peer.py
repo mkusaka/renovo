@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from renovate_peer import (compare_mixed_steps, dockerfile_snapshot, go_mixed_snapshot, launcher,
                            mixed_pip_snapshot, mixed_reference, npm_edit_vectors, npm_page_vectors,
-                           nuget_snapshot)
+                           nuget_snapshot, registry_page_vectors)
 from wire import verify
 
 
@@ -43,9 +43,12 @@ class PipPeer(unittest.TestCase):
                 self.assertFalse(result.stderr)
                 self.assertEqual(json.loads(result.stdout), dict(schema=1, id=identifier, result=expected))
 
-            for request, expected in npm_page_vectors():
-                check(peer, request, expected)
             reject = {"Err": "rejected"}
+            for vectors in (npm_page_vectors(), registry_page_vectors()):
+                for request, expected in vectors:
+                    check(peer, request, expected)
+                    if "Ok" in expected:
+                        check(restricted, request, reject)
             good = dict(op="releases", datasource="npm", body='{"versions":{}}')
             check(restricted, good, reject)
             check(peer, dict(good, datasource="crate"), reject)
