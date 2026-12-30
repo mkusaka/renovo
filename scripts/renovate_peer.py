@@ -72,12 +72,21 @@ def docker_names(page):
 
 def go_names(body):
     import re
-    lines = body.replace('\r\n', '\n').split('\n')
-    if not lines[-1]:
-        lines.pop()
     pattern = re.compile(r'v([0-9]{1,20})\.([0-9]{1,20})\.([0-9]{1,20})(?:-([0-9A-Za-z.-]+))?(?:\+([0-9A-Za-z.-]+))?')
-    for line in lines:
-        check(len(line) <= 512)
+    # Match str::lines. Only strip CR as part of CRLF. Bound each scan
+    # before slicing so neither a long row nor a page of blank lines
+    # needs a second page-sized allocation.
+    start = 0
+    while start < len(body):
+        end = body.find('\n', start, start + 514)
+        if end == -1:
+            check(len(body) - start <= 512)
+            line = body[start:]
+            start = len(body)
+        else:
+            line = body[start:end].removesuffix('\r')
+            check(len(line) <= 512)
+            start = end + 1
         match = pattern.fullmatch(line)
         check(match)
         for part in match.group(1, 2, 3):
@@ -508,6 +517,12 @@ os.execve(args[0], args, {{'RENOVO_SCRATCH':scratch, 'RENOVATE_X_IGNORE_RE2':'tr
     peer.chmod(0o500)
 
 
+def inventory_vector(source, body, versions):
+    request = dict(op="releases", datasource=source, body=body)
+    result = {"Err": "rejected"} if versions is None else {"Ok": dict(op="releases", versions=versions)}
+    return request, result
+
+
 def npm_page_vectors():
     for body, versions in [
         ('{"versions":{}}', []),
@@ -523,9 +538,7 @@ def npm_page_vectors():
         ('{"versions":{},"weight":1e9999}', None),
         (r'{"versions":{},"note":"\ud800"}', None),
     ]:
-        request = dict(op="releases", datasource="npm", body=body)
-        result = {"Err": "rejected"} if versions is None else {"Ok": dict(op="releases", versions=versions)}
-        yield request, result
+        yield inventory_vector("npm", body, versions)
 
 
 def registry_page_vectors():
@@ -547,9 +560,7 @@ def registry_page_vectors():
         ("nuget", '{"versions":["1",""]}', None),
         ("nuget", '{"versions":{}}', None),
     ]:
-        request = dict(op="releases", datasource=source, body=body)
-        result = {"Err": "rejected"} if versions is None else {"Ok": dict(op="releases", versions=versions)}
-        yield request, result
+        yield inventory_vector(source, body, versions)
 
 
 def docker_go_vectors():
@@ -574,10 +585,14 @@ def docker_go_vectors():
         ("go", 'v18446744073709551616.0.0\n', None),
         ("go", 'v1.2.3+build..2', None),
         ("go", '1.2.3', None),
+        ("go", 'v18446744073709551615.0.0', ["v18446744073709551615.0.0"]),
+        ("go", 'v1.2.3-001x+00\r\n', ["v1.2.3-001x+00"]),
+        ("go", 'v1.2.3\r\r\n', None),
+        ("go", '\nv1.2.3', None),
+        ("go", 'v1.2.3-rc..1', None),
+        ("go", 'v1.2.3\nv0.0.1+build.\n', None),
     ]:
-        request = dict(op="releases", datasource=source, body=body)
-        result = {"Err": "rejected"} if versions is None else {"Ok": dict(op="releases", versions=versions)}
-        yield request, result
+        yield inventory_vector(source, body, versions)
 
 
 def npm_edit_vectors():

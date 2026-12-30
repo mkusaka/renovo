@@ -59,6 +59,13 @@ class PipPeer(unittest.TestCase):
             check(restricted, good, reject)
             check(peer, dict(good, datasource="crate"), reject)
             check(peer, dict(good, body="{"), {"Err": "unsupported_schema"}, schema=2)
+            go = dict(op="releases", datasource="go")
+            tag = "v1.2.3+" + "a" * 505
+            for ending in ("", "\n", "\r\n"):
+                check(peer, dict(go, body=tag + ending), {"Ok": dict(op="releases", versions=[tag])})
+                check(peer, dict(go, body=tag + "a" + ending), reject)
+            check(peer, dict(go, body="\n" * 100_000), reject)
+            check(peer, dict(go, body="v1.2.3\n" * 100_000), {"Ok": dict(op="releases", versions=["v1.2.3"])})
             key = "é" * 256
             for name, expected in [(key, {"Ok": dict(op="releases", versions=[key])}), (key + "a", reject)]:
                 check(peer, dict(good, body=json.dumps({"versions": {name: {}}})), expected)
