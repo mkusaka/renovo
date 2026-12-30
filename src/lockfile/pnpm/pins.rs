@@ -22,7 +22,10 @@ struct Manifest<'a> {
 
 // Renovate reads the last document. Only a separate, exact pnpm tool
 // importer may precede it. No bytes from that document are changed.
-fn project_document<'a>(lock: &'a str, tool: Option<&str>) -> Option<&'a str> {
+pub(crate) fn project_document<'a, 'm>(
+    lock: &'a str,
+    tool: impl FnOnce() -> Option<&'m str>,
+) -> Option<&'a str> {
     if !lock.ends_with('\n') || lock.contains(['\r', '\t', '\0']) {
         return None;
     }
@@ -30,7 +33,7 @@ fn project_document<'a>(lock: &'a str, tool: Option<&str>) -> Option<&'a str> {
     let Some((prefix, project)) = raw.split_once("\n---\n") else {
         return Some(raw);
     };
-    let pin = tool?.strip_prefix("pnpm@")?;
+    let pin = tool()?.strip_prefix("pnpm@")?;
     stable(pin).ok()?;
     let prefix = prefix
         .strip_prefix(TOOL)?
@@ -198,7 +201,7 @@ fn walk<'a>(
     {
         return None;
     }
-    let raw = project_document(lock, tool)?;
+    let raw = project_document(lock, || tool)?;
     let (raw, sep) = if let Some(body) = raw.strip_prefix(HEADER) {
         (body, "\n\n")
     } else {

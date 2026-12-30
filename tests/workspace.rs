@@ -843,7 +843,10 @@ fn pnpm_package_lists_route_members_and_root_to_one_lock() -> Result<(), String>
         let files = BTreeMap::from([
             (marker.into(), yaml.into()),
             (root.into(), "{}".into()),
-            (lock.into(), String::new()),
+            (
+                lock.into(),
+                "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n\n  apps/web: {}\n".into(),
+            ),
             (app.into(), "{}".into()),
             (docs.into(), "{}".into()),
         ]);
@@ -1230,5 +1233,78 @@ fn mixed_lock_inventory_distinguishes_manifest_review_from_npm_jobs() -> Result<
     check(&files)?;
     files.insert("app/pnpm-workspace.yml".into(), String::new());
     assert!(check(&files).is_err());
+    Ok(())
+}
+
+#[test]
+fn pnpm_importer_inventory_distinguishes_virtual_and_package_roots() -> Result<(), String> {
+    use renovo::workspace::{Blocker, discover_for_plan, ensure_independent};
+
+    let cli = "site/apps/cli/package.json";
+    let library = "site/apps/lib/package.json";
+    let marker = "site/pnpm-workspace.yaml";
+    let path = "site/pnpm-lock.yaml";
+    let header = "lockfileVersion: '9.0'\n\nsettings:\n  autoInstallPeers: true\n  excludeLinksFromLockfile: false\n\nimporters:\n\n";
+    // Offline pnpm links do not require a packages or snapshots section.
+    let apps = "  apps/cli:\n    dependencies:\n      lib:\n        specifier: workspace:*\n        version: link:../lib\n\n  apps/lib: {}\n";
+    let root = "  .: {}\n\n";
+    let tool = "---\nlockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    configDependencies: {}\n    packageManagerDependencies:\n      pnpm:\n        specifier: 12.30.1\n        version: 12.30.1\n\npackages:\n\n  pnpm@12.30.1:\n    hasBin: true\n\nsnapshots:\n\n  pnpm@12.30.1: {}\n\n---\n";
+    let check = |package: bool, lock: String, valid: bool| -> Result<(), String> {
+        let mut files = BTreeMap::from([
+            (marker.into(), "packages: ['apps/*']".into()),
+            (path.into(), lock),
+            (
+                cli.into(),
+                r#"{"name":"cli","dependencies":{"lib":"workspace:*"}}"#.into(),
+            ),
+            (library.into(), r#"{"name":"lib"}"#.into()),
+            ("site/extra/package.json".into(), "{}".into()),
+        ]);
+        if package {
+            files.insert(
+                "site/package.json".into(),
+                r#"{"name":"site","packageManager":"pnpm@12.30.1"}"#.into(),
+            );
+        }
+        let plan = discover_for_plan(&files, &[changes("all", &[cli])])?;
+        let shared = plan.workspaces[0].shared_lock.as_ref().unwrap();
+        assert_eq!(shared.affected_groups["all"], [cli]);
+        let mut expected = vec![Blocker::SharedResolutionDisabled];
+        if !valid {
+            expected.push(Blocker::UnverifiedPnpmImporters);
+        }
+        assert_eq!(shared.blockers, expected);
+        assert!(ensure_independent(&files, [cli].into_iter()).is_err());
+        Ok(())
+    };
+    check(false, format!("{header}{apps}"), true)?;
+    check(false, format!("{header}{root}{apps}"), false)?;
+    check(true, format!("{header}{root}{apps}"), true)?;
+    check(true, format!("{header}{apps}"), false)?;
+    check(true, format!("{tool}{header}{root}{apps}"), true)?;
+    check(true, format!("{tool}{header}{apps}"), false)?;
+    check(
+        true,
+        format!("{}{header}{root}{apps}", tool.replace("12.30.1", "12.30.2")),
+        false,
+    )?;
+    let good = format!("{header}{root}{apps}");
+    check(true, good.replace("apps/lib:", "'apps/lib':"), true)?;
+    for stale in [
+        String::new(),
+        good.replace("9.0", "6.0"),
+        good.replace("  apps/lib: {}", ""),
+        good.replace("  apps/lib: {}", "  apps/lib:"),
+        good.replace("  apps/lib: {}", "    apps/lib: {}"),
+        good.replace("apps/lib:", "site/apps/lib:"),
+        good.replace("apps/lib:", "apps/../lib:"),
+        good.replace("apps/lib:", "extra:"),
+        format!("{good}  extra: {{}}\n"),
+        format!("{good}  'apps/lib': {{}}\n"),
+        format!("{good}importers:\n  .: {{}}\n"),
+        format!("{good}---\n{good}"),
+    ] {
+        check(true, stale, false)?;
+    }
     Ok(())
 }

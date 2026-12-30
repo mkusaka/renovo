@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub enum Blocker {
     SharedResolutionDisabled,
     MissingBaseLock,
+    UnverifiedPnpmImporters,
     IncompleteMembership,
     ConflictingLocks,
 }
@@ -223,8 +224,15 @@ pub fn discover_for_plan(files: &Files, groups: &[Group]) -> Result<Graph, Strin
         let mut conflicts = pending.conflicts;
         marker_conflicts(files, owner, &pnpm, &mut conflicts);
         let mut blockers = vec![Blocker::SharedResolutionDisabled];
-        if !files.contains_key(&owner.lockfile) {
-            blockers.push(Blocker::MissingBaseLock);
+        match files.get(&owner.lockfile) {
+            None => blockers.push(Blocker::MissingBaseLock),
+            Some(lock)
+                if owner.manager == "pnpm"
+                    && !super::pnpm::importers::matches(owner, files, lock) =>
+            {
+                blockers.push(Blocker::UnverifiedPnpmImporters)
+            }
+            _ => {}
         }
         if !graph.warnings.is_empty() {
             blockers.push(Blocker::IncompleteMembership);

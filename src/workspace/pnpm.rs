@@ -1,5 +1,6 @@
 //! Read literal package lists with an optional default catalog. Other YAML
 //! remains a marker that blocks independent lock jobs, never an authorization to run pnpm.
+pub(super) mod importers;
 use super::{Declaration, MAX_PATTERNS, MAX_RAW_PATTERN};
 use semver::Version;
 use std::collections::BTreeSet;

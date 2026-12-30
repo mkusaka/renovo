@@ -216,6 +216,35 @@ Always include ancestor manifests and all member and lock files in the
 snapshot. A missing ancestor can hide a workspace declaration from these
 checks. A single-manifest input alone cannot establish independence.
 
+### pnpm shared importer inventory
+
+For a touched pnpm owner with a base lock, `unverified_pnpm_importers`
+means the planner could not match the complete set of direct importer
+paths to observed workspace members. The planner compares member
+directories relative to the owning marker. A root package requires
+`.` in the lock, while a virtual root must omit it. For example, offline
+pnpm 11.25.0 generated `apps/cli` and `apps/lib` for a virtual workspace
+with a local `workspace:*` link and added `.` when the same workspace
+included a root package.
+
+This diagnostic reads a v9 lock of at most 8 MiB. It accepts one
+`importers` map, optional settings, catalogs, packages and snapshots
+sections and an optional separate pnpm tool document matching the root
+`packageManager`. The latter uses the same document boundary check as
+the pnpm preview. Only importer keys are compared. Missing, extra,
+duplicate and unsupported keys add the blocker. Nested declarations,
+link targets and package resolution remain unverified. Both successful
+and failed inventories retain `shared_resolution_disabled`.
+
+Three public inputs illustrate the distinction. The pinned
+[yaml-dts-gen](https://github.com/mkusaka/yaml-dts-gen/blob/9f7650f66c105039a010c4036452958ee9ae72ae/pnpm-lock.yaml)
+and [json-dts-gen](https://github.com/mkusaka/json-dts-gen/blob/54057a3108885630b99ad9e008a697a94f996b26/pnpm-lock.yaml)
+locks each have one project importer. The
+[ts-no-unused lock](https://github.com/mkusaka/ts-no-unused/blob/9f670e6ec0659a9a763b2ddada38d3f39eeb6558/pnpm-lock.yaml)
+has a separate pnpm 12 tool document as well. All three select just
+the root package. The tool importer cannot stand in for a missing
+project importer.
+
 ### npm shrinkwrap precedence
 
 A root `npm-shrinkwrap.json` is the diagnostic npm lock even alongside
