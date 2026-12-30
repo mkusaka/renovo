@@ -119,9 +119,8 @@ def check_roles(binary, work, roles):
             return run(binary, work, files, releases, *args, typed=True)
 
         result = invoke("plan")
-        # Native editing cannot split a repeated identity across two roles
-        # or update a third-party image in COPY or mount instructions.
-        if index >= 5:
+        # A repeated identity cannot be split across stage and final roles.
+        if index == 5:
             require(result.returncode == 1 and not result.stdout)
             continue
         result.check_returncode()
@@ -193,7 +192,7 @@ def replay(root, binary):
             result = run(binary, work, {path: source}, {}, "extract")
             require(result.returncode == 1 and not result.stdout)
     return dict(revision=REVISION, matched_files=len(CASES), references=sum(c.references for c in CASES),
-                held_files=len(HELD), typed_cases=5, typed_held=3)
+                held_files=len(HELD), typed_cases=7, typed_held=1)
 
 
 def main():

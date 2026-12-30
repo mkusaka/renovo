@@ -1,4 +1,4 @@
-//! Literal FROM declarations and global ARG tag defaults. No Dockerfile evaluation.
+//! Literal image declarations and global ARG tag defaults. No Dockerfile evaluation.
 use super::{Hit, hit, image_pin};
 use regex::Regex;
 use std::{
@@ -7,6 +7,7 @@ use std::{
     sync::LazyLock,
 };
 
+mod external;
 pub(super) mod types;
 
 pub(super) fn matches(name: &str) -> bool {
@@ -135,6 +136,7 @@ fn stages<'a>(
     let mut offset = 0;
     let mut continued = false;
     let mut aliases = BTreeSet::new();
+    let mut in_stage = false;
     for line in content.split_inclusive('\n') {
         let base = offset;
         offset += line.len();
@@ -152,6 +154,13 @@ fn stages<'a>(
         if continuation || continued {
             continue;
         }
+        if instruction
+            .split_ascii_whitespace()
+            .next()
+            .is_some_and(|op| op.eq_ignore_ascii_case("from"))
+        {
+            in_stage = true;
+        }
         if let Some(captures) = IMAGE.captures(line.trim_end_matches('\n')) {
             if let Some(alias) = captures.get(3)
                 && !aliases.insert(alias.as_str().to_ascii_lowercase())
@@ -163,6 +172,14 @@ fn stages<'a>(
             if image_pin(tag.as_str()) {
                 visit(name, base + tag.start()..base + tag.end())?;
             }
+        } else if in_stage
+            && let Ok(Some(source)) = external::reference(line)
+            && let Some((name, tag)) = external::pin(source)
+        {
+            // The tag is borrowed directly from this line. Its spelling
+            // may also appear in a preceding flag or the command itself.
+            let start = base + (tag.as_ptr().addr() - line.as_ptr().addr());
+            visit(name, start..start + tag.len())?;
         }
     }
     Ok(())

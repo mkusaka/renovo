@@ -6,7 +6,7 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | --- | --- | --- | --- |
 | npm | package.json | `npm:@org/widget` | Top-level dependencies, devDependencies, optionalDependencies, peerDependencies. Literal npm aliases and [unhashed tool pins](#npm-package-manager-declarations) are also recognized. JSON is validated and byte offsets preserve surrounding formatting. |
 | bundler | Gemfile | `rubygems:rack` | A single quoted gem name and one quoted version or [supported range](#bundler-requirements) on a line. No Ruby evaluation. |
-| dockerfile | Dockerfile or Containerfile and dotted variants | `docker:example/app` | Literal FROM tags and [global tag defaults](#dockerfile-tag-arguments), optional registry port, platform selector and stage alias. |
+| dockerfile | Dockerfile or Containerfile and dotted variants | `docker:example/app` | Literal FROM, COPY and RUN mount tags and [global tag defaults](#dockerfile-tag-arguments), optional registry port, platform selector and stage alias. |
 | cargo | Cargo.toml | `crate:widget` | Normal, dev and build dependency tables at the top level, under workspace or under target selectors. Renamed packages use the package field. |
 | github-actions | .github/workflows/*.yml or *.yaml, root or .github/actions/ action.yml or action.yaml | `github-tags:org/tool`, `github-runners:ubuntu` | Block-style job or step uses entries pointing to a remote repository. The repository key excludes the action subdirectory. Literal job container, service and `uses: docker://…` step images use Docker lookups. Numeric hosted runner labels use an approved family catalog. |
 | composer | composer.json | `packagist:org/widget` | Top-level require and require-dev entries for vendor/package names. |
@@ -131,7 +131,7 @@ Most readers require a full three-component SemVer literal after removing suppor
 - Unsupported paths, expressions and constraints can yield no matches. An empty result does not establish a complete scan. Never prune existing branches based on this output.
 - Workspace references, URLs, overrides and compound ranges are unsupported. JSON escape sequences in a version are not decoded for editing.
 - Gemfile, Dockerfile, Gradle, Bazel, Swift, Podfile, Mix, gemspec, sbt, EDN, Leiningen and YAML readers are line-oriented and may miss declarations or match text in embedded literals. They are not complete parsers. Review changes before use.
-- [Multi-stage Dockerfile tests](../tests/dockerfile_stages.rs) cover identical tags in several literal `FROM` instructions. Renovo plans one update per image, preserves platform selectors, stage names and line endings, and rejects a proposed patch that updates only some matching stages. Distinct recognized tags of one image or duplicate stage aliases make the file ambiguous. A non-comment line containing `<<` holds the file to avoid editing embedded script text. Line continuations, digest pins, `COPY --from`, general variable expansion and stage references have no automatic version edit.
+- [Multi-stage Dockerfile tests](../tests/dockerfile_stages.rs) cover identical tags in several literal `FROM` instructions. Renovo plans one update per image, preserves platform selectors, stage names and line endings, and rejects a proposed patch that updates only some matching stages. Distinct recognized tags of one image or duplicate stage aliases make the file ambiguous. A non-comment line containing `<<` holds the file to avoid editing embedded script text. Line continuations, digest pins, general variable expansion and local stage references have no automatic version edit.
 - Docker tags allow an optional v prefix and an exact hyphenated suffix such as -alpine3.20. The numeric precision and suffix must match the current image. Tags with other distributions, digest references and image-name variables are skipped.
 - Cargo handles bare one- and two-component requirements in ordinary strings, inline tables and expanded dependency tables. The [Cargo contract](../tests/cargo_requirements.rs) exercises the project and fuzz manifests directly. A stable release outside the current compatible range can advance the requirement while preserving its component count. For example, 0.4.9 satisfies 0.4 and 0.5.7 can move it to 0.5. This does not regenerate Cargo.lock or extend lockfile verification to range requirements.
 - Cargo alternate registries, Git, local paths, workspace inheritance at the consumer site, short operator-prefixed expressions and wildcard requirements are skipped.
@@ -588,6 +588,24 @@ The block-style step reader accepts a literal such as `- uses: "docker://busybox
 The manager stays `github-actions` and the datasource is `docker`. The [scope tests](../tests/actions_docker.rs) check that neither a Dockerfile grant nor a GitHub tag grant can be substituted, even when an action repository and image have identical names. The publisher holds a group containing two updates for the same manager, file and package name, even across datasources. Each update can be applied independently. Job-level reusable workflow references keep their own GitHub tag catalog. Expressions, untagged images, opaque labels, digest pins and multiline script content are outside this editor.
 
 Run `python3 -B scripts/actions_docker_oracle.py REFERENCE --binary BINARY` with the prepared pinned Renovate source. Three isolated image references come from its verified workflow fixtures and two are synthetic. Compare three supported tag edits against the reference extractor and replacement template, then check re-extraction and replanning. The other two references have upstream metadata only. Renovo leaves the untagged and digest-pinned references untouched. The replay reads no registry and assumes no Actions lockfile.
+
+## Dockerfile external image options
+
+The Dockerfile reader accepts a literal numeric tag on a single leading
+`COPY --from=IMAGE:TAG` or `RUN --mount=type=bind,from=IMAGE:TAG,target=...`
+after the first stage. A registry port may be present. The editor changes
+only the option's tag bytes, even when the same digits also occur in a
+path, a shell command or another option. Identical image pins across
+instructions share one edit. Conflicting tags for one image reject the
+file.
+
+Stage aliases and numeric copy indices are local. The reader ignores
+command text after the leading options. Quoting, duplicate source flags,
+digest combinations and variable substitution are outside this subset.
+The [external image tests](../tests/dockerfile_external.rs) cover exact
+reconstruction, isolated edits and an empty second plan. The pinned
+Dockerfile comparison checks external images with `stage` and `final`
+rules in instruction order.
 
 ## Dockerfile tag arguments
 

@@ -1,6 +1,6 @@
 //! Resolve Dockerfile roles in instruction order. ARG edits use declaration
 //! offsets, which need not be in the same order as the consuming FROM lines.
-use super::{IMAGE, stages};
+use super::{IMAGE, external, stages};
 use crate::providers::declaration_index::Occurrence;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -75,27 +75,18 @@ pub(in crate::providers) fn scan(content: &str) -> Result<Vec<Occurrence<'_>>, S
                 }
             }
             count += 1;
-        } else if directive.eq_ignore_ascii_case("copy") {
-            for option in parts.take_while(|part| part.starts_with("--")) {
-                if option
-                    .get(..6)
-                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case("--from"))
-                {
-                    let source = option.strip_prefix("--from=").ok_or(INVALID)?;
-                    let numeric = source.bytes().all(|b| b.is_ascii_digit())
-                        && source.parse::<usize>().is_ok_and(|n| n < count);
-                    if !aliases.contains(source) && !numeric {
-                        return Err(INVALID.into());
-                    }
-                }
+        } else if let Some(source) = external::reference(line)? {
+            let numeric = directive.eq_ignore_ascii_case("copy")
+                && source.bytes().all(|b| b.is_ascii_digit())
+                && source.parse::<usize>().is_ok_and(|n| n < count);
+            if aliases.contains(source) || numeric {
+                continue;
             }
-        } else if directive.eq_ignore_ascii_case("run")
-            && parts.any(|part| {
-                part.get(..7)
-                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case("--mount"))
-            })
-        {
-            return Err(INVALID.into());
+            let (name, tag) = external::pin(source).ok_or(INVALID)?;
+            if count == 0 || pins.get(name) != Some(&tag) {
+                return Err(INVALID.into());
+            }
+            order.push(name);
         }
     }
     let final_name = order.pop().ok_or(INVALID)?;

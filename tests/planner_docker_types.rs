@@ -41,6 +41,21 @@ fn stage_order_is_independent_of_the_global_argument_location() -> Result<(), St
             "3.18",
             "20.1.0",
         ),
+        (
+            "FROM node:20.1.0 AS build\nCOPY --from=alpine:3.18 /a /b",
+            "3.18",
+            "20.1.0",
+        ),
+        (
+            "FROM node:20.1.0\nRUN --mount=type=bind,from=alpine:3.18,target=/x echo x",
+            "3.18",
+            "20.1.0",
+        ),
+        (
+            "FROM node:20.1.0 AS a\nCOPY --from=alpine:3.18 /a /b\nRUN --mount=from=a echo x",
+            "3.18",
+            "20.1.0",
+        ),
     ] {
         for file in [
             "Dockerfile",
@@ -88,8 +103,10 @@ fn final_registry_stage_ignores_scratch_and_named_stages() -> Result<(), String>
 fn unsupported_or_ambiguous_roles_fail_without_weakening_extraction() {
     for body in [
         "FROM node:20.1.0 AS build\nFROM node:20.1.0",
-        "FROM node:20.1.0\nCOPY --from=alpine:3.18 /a /b",
-        "FROM node:20.1.0\nRUN --mount=from=alpine:3.18,target=/x echo x",
+        "FROM node:20.1.0\nCOPY --from=alpine:3.18@sha256:123 /a /b",
+        "FROM node:20.1.0\nRUN --mount=from=alpine:$TAG,target=/x echo x",
+        "FROM node:20.1.0\nCOPY --from=node:20.1.0 /a /b",
+        "FROM node:20.1.0\nRUN --mount=from=alpine:3.18,from=node:20.1.0 echo x",
         "FROM node:20.1.0\nFROM alpine:latest",
         "FROM node:20.1.0\nFROM node:$MISSING_TAG",
         "FROM node:20.1.0\nFROM alpine@sha256:012345",
