@@ -808,3 +808,19 @@ were 6,040 vs 466,440 KiB and 6,904 vs 757,784 KiB. This leaves headroom
 for host variance. That run failed later in public shadow capture. The
 measurement covers resident grouping workers, including their runtimes.
 It does not predict service-wide savings or private resolver consumption.
+
+### Concurrent planner memory
+
+The Linux scale gate runs two copies each of the 4,096-file sparse and
+single-file dense plans. Four threads prepare separate temporary inputs,
+wait at a barrier and launch planners with empty environments. Each report
+must match the byte digest of its audited serial plan. Each child retains
+the same RSS limit as the serial gate (64 MiB by default). The output pipe
+is capped at 8 MiB per child and the deadline remains 60 seconds.
+
+The reported peaks follow sparse, dense, sparse, dense order. Their sum is
+a conservative budget estimate for these processes. It can double-count
+shared pages and combine peaks reached at different times. Scheduling
+after the barrier is up to the host. This test excludes the driver, job
+workers and registry traffic. Measure simultaneous cgroup usage separately
+when provisioning a production host.

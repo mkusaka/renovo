@@ -56,3 +56,26 @@ class SparseGate(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify(json.dumps(report), 1)
             target[key] = original
+
+
+class ConcurrentGate(unittest.TestCase):
+    def test_independent_inputs_output_and_per_child_cap(self):
+        import hashlib
+        from unittest.mock import patch
+        from scale_gate import concurrent_plans
+
+        cases = [(data, hashlib.sha256(data).hexdigest()) for data in (b"first", b"second")]
+
+        def replay(binary, source, *, output_limit):
+            source.seek(0)
+            data = source.read()
+            return dict(child_max_rss_kib=len(data), wall_ns=1000000), data
+
+        with patch("scale_gate.run_plan", replay):
+            result = concurrent_plans("unused", cases, 6)
+            self.assertEqual(result["child_peaks_kib"], [5, 6, 5, 6])
+            self.assertEqual(result["sum_child_peaks_kib"], 22)
+            with self.assertRaisesRegex(ValueError, "memory budget"):
+                concurrent_plans("unused", cases, 5)
+            with self.assertRaisesRegex(ValueError, "report drift"):
+                concurrent_plans("unused", [cases[0], (b"wrong", cases[1][1])], 6)

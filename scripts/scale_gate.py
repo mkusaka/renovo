@@ -1,5 +1,7 @@
 """Exercise dense, sparse and shared-lock plans and both Git object formats."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 import hashlib
 import json
 import subprocess
@@ -83,6 +85,33 @@ def dense_patch(binary, count):
                       "sha256": hashlib.sha256(files["package.json"].encode()).hexdigest()}))
 
 
+def concurrent_plans(binary, cases, max_rss_kib):
+    """Launch two copies of each audited workload on independent inputs."""
+    if len(cases) != 2 or max_rss_kib <= 0:
+        raise ValueError("invalid concurrent plan budget")
+    start = Barrier(4, timeout=10)
+
+    def worker(case):
+        snapshot, digest = case
+        with tempfile.TemporaryFile() as source:
+            source.write(snapshot)
+            source.flush()
+            start.wait()
+            metrics, data = run_plan(binary, source, output_limit=OUTPUT_LIMIT)
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError("concurrent report drift")
+        return metrics["child_max_rss_kib"], metrics["wall_ns"]
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        rows = list(pool.map(worker, cases * 2))
+    peaks = [rss for rss, _ in rows]
+    if min(peaks) <= 0 or max(peaks) > max_rss_kib:
+        raise ValueError("concurrent child exceeded memory budget")
+    return dict(concurrent_plans=len(rows), child_peaks_kib=peaks,
+                sum_child_peaks_kib=sum(peaks),
+                slowest_ms=round(max(ns for _, ns in rows) / 1_000_000, 3))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", default="target/release/renovo")
@@ -93,6 +122,7 @@ def main():
         parser.error("requires Linux")
     count = 4096
     failed = False
+    cases = []
     try:
         for jobs, make, check in ((count, fixture, verify), (1, dense_fixture, verify_dense)):
             snapshot = make(count)
@@ -110,6 +140,8 @@ def main():
             print(json.dumps({"jobs": jobs, "updates": count, "peak_rss_kib": rss,
                               "median_ms": round(wall, 3)}), flush=True)
             failed |= rss > args.max_rss_kib or wall > args.max_median_ms
+            cases.append((snapshot, result["report_sha256"]))
+        print(json.dumps(concurrent_plans(args.binary, cases, args.max_rss_kib)), flush=True)
         shared = measure_workspaces(args.binary)
         print(json.dumps(shared), flush=True)
         failed |= shared["peak_rss_kib"] > args.max_rss_kib or shared["median_ms"] > args.max_median_ms
