@@ -175,6 +175,14 @@ in the affected group, even for custom managers. Cargo and npm scopes stay
 separate when both own the same directory. These lock paths are rejected
 by the same single-manifest guard as their owners.
 
+The planner indexes member directories by ecosystem and scans supplied
+lockfiles once for conflicts. This avoids building up to six hypothetical
+lock paths for each JavaScript package. The mixed scale fixture previously
+required 13,325 candidate paths for this step. The current scan checks only
+observed lock inputs and handles pnpm markers separately. The count follows
+from the fixture layout and supported formats, independently of measured
+RSS and latency.
+
 ```json
 {
   "affected_groups": {

@@ -65,25 +65,24 @@ fn ancestors(path: &str) -> impl Iterator<Item = &str> {
     std::iter::once(".").chain(path.match_indices('/').map(move |(i, _)| &path[..i]))
 }
 
-fn conflicts(files: &Files, w: &Workspace, pnpm: &BTreeSet<&str>) -> Vec<String> {
-    let mut conflicts = BTreeSet::new();
+#[derive(Default)]
+struct Pending<'a> {
+    groups: BTreeMap<&'a str, BTreeSet<&'a str>>,
+    conflicts: BTreeSet<String>,
+}
+
+fn marker_conflicts(
+    files: &Files,
+    w: &Workspace,
+    pnpm: &BTreeSet<&str>,
+    conflicts: &mut BTreeSet<String>,
+) {
+    if w.manager == "cargo" || pnpm.is_empty() {
+        return;
+    }
     let mut reported = BTreeSet::<&str>::new();
     for source in std::iter::once(&w.manifest).chain(&w.members) {
-        let dir = directory(source);
-        let names: &[&str] = if w.manager != "cargo" {
-            if !pnpm.is_empty() {
-                reported.extend(ancestors(source).filter(|&dir| pnpm.contains(dir)));
-            }
-            NPM_LOCKS
-        } else {
-            &["Cargo.lock"]
-        };
-        for name in names {
-            let path = at(dir, name);
-            if path != w.lockfile && files.contains_key(&path) {
-                conflicts.insert(path);
-            }
-        }
+        reported.extend(ancestors(source).filter(|&dir| pnpm.contains(dir)));
     }
     // Check each marker directory once, even when many members share it.
     for dir in reported {
@@ -97,7 +96,14 @@ fn conflicts(files: &Files, w: &Workspace, pnpm: &BTreeSet<&str>) -> Vec<String>
             }
         }
     }
-    conflicts.into_iter().collect()
+}
+
+fn lock_manager(name: &str) -> Option<&'static str> {
+    match name {
+        "Cargo.lock" => Some("cargo"),
+        name if NPM_LOCKS.contains(&name) => Some("npm"),
+        _ => None,
+    }
 }
 
 // Index a manager and directory once. A direct edit of a workspace
@@ -106,10 +112,9 @@ fn conflicts(files: &Files, w: &Workspace, pnpm: &BTreeSet<&str>) -> Vec<String>
 fn scope(path: &str) -> Option<(&str, &'static str)> {
     let name = path.rsplit('/').next()?;
     let manager = match name {
-        "Cargo.toml" | "Cargo.lock" => "cargo",
+        "Cargo.toml" => "cargo",
         "package.json" | "pnpm-workspace.yaml" | "pnpm-workspace.yml" => "npm",
-        name if NPM_LOCKS.contains(&name) => "npm",
-        _ => return None,
+        _ => lock_manager(name)?,
     };
     Some((directory(path), manager))
 }
@@ -135,11 +140,11 @@ fn owners(graph: &Graph) -> BTreeMap<(&str, &'static str), usize> {
 /// Neither the listing nor the presence of a base lock enables regeneration.
 pub fn discover_for_plan(files: &Files, groups: &[Group]) -> Result<Graph, String> {
     let mut graph = discover(files)?;
-    if graph.workspaces.is_empty() {
+    if graph.workspaces.is_empty() || groups.is_empty() {
         return Ok(graph);
     }
     let owners = owners(&graph);
-    let mut changes = BTreeMap::<usize, BTreeMap<&str, BTreeSet<&str>>>::new();
+    let mut changes = BTreeMap::<usize, Pending<'_>>::new();
     let mut names = BTreeSet::new();
     for group in groups {
         if group.name.trim().is_empty() || !names.insert(group.name.as_str()) {
@@ -151,16 +156,35 @@ pub fn discover_for_plan(files: &Files, groups: &[Group]) -> Result<Graph, Strin
                 changes
                     .entry(*index)
                     .or_default()
+                    .groups
                     .entry(&group.name)
                     .or_default()
                     .insert(path);
             }
         }
     }
-    let pnpm = pnpm_roots(files);
-    for (index, groups) in changes {
+    if changes.is_empty() {
+        return Ok(graph);
+    }
+    // Visit actual lock inputs once instead of allocating a speculative
+    // path for each supported format in every member directory.
+    let mut pnpm = BTreeSet::new();
+    for path in files.keys() {
+        let name = path.rsplit('/').next().unwrap_or_default();
+        if PNPM_MARKERS.contains(&name) {
+            pnpm.insert(directory(path));
+        } else if let Some(manager) = lock_manager(name)
+            && let Some(&index) = owners.get(&(directory(path), manager))
+            && *path != graph.workspaces[index].lockfile
+            && let Some(pending) = changes.get_mut(&index)
+        {
+            pending.conflicts.insert(path.clone());
+        }
+    }
+    for (index, pending) in changes {
         let owner = &mut graph.workspaces[index];
-        let conflicts = conflicts(files, owner, &pnpm);
+        let mut conflicts = pending.conflicts;
+        marker_conflicts(files, owner, &pnpm, &mut conflicts);
         let mut blockers = vec![Blocker::SharedResolutionDisabled];
         if !files.contains_key(&owner.lockfile) {
             blockers.push(Blocker::MissingBaseLock);
@@ -171,13 +195,14 @@ pub fn discover_for_plan(files: &Files, groups: &[Group]) -> Result<Graph, Strin
         if !conflicts.is_empty() {
             blockers.push(Blocker::ConflictingLocks);
         }
-        let affected_groups = groups
+        let affected_groups = pending
+            .groups
             .into_iter()
             .map(|(g, paths)| (g.to_owned(), paths.into_iter().map(str::to_owned).collect()))
             .collect();
         owner.shared_lock = Some(SharedLock {
             affected_groups,
-            conflicts,
+            conflicts: conflicts.into_iter().collect(),
             blockers,
         });
     }

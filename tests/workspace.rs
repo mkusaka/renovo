@@ -937,3 +937,42 @@ fn pnpm_virtual_roots_do_not_invent_a_package_manifest() -> Result<(), String> {
     assert_eq!(shared.affected_groups["all"], [app, marker]);
     Ok(())
 }
+
+#[test]
+fn member_lock_combinations_preserve_conflict_order_and_scope() -> Result<(), String> {
+    use renovo::workspace::{Blocker, discover_for_plan};
+    let member = "apps/web/package.json";
+    let root = r#"{"workspaces":["apps/web"]}"#;
+    let inputs = [
+        "apps/web/bun.lock",
+        "apps/web/bun.lockb",
+        "apps/web/npm-shrinkwrap.json",
+        "apps/web/package-lock.json",
+        "apps/web/pnpm-lock.yaml",
+        "apps/web/yarn.lock",
+        "pnpm-workspace.yml",
+    ];
+    let groups = [changes("weekly", &[member])];
+    for bits in 0..(1 << inputs.len()) {
+        let mut files = BTreeMap::from([
+            ("package.json".into(), root.into()),
+            ("package-lock.json".into(), "{}".into()),
+            (member.into(), "{}".into()),
+            ("apps/web/Cargo.lock".into(), String::new()),
+            ("apps/other/yarn.lock".into(), String::new()),
+        ]);
+        let mut expected = Vec::new();
+        for (index, &path) in inputs.iter().enumerate() {
+            if bits & (1 << index) != 0 {
+                files.insert(path.to_owned(), String::new());
+                expected.push(path);
+            }
+        }
+        let graph = discover_for_plan(&files, &groups)?;
+        let lock = graph.workspaces[0].shared_lock.as_ref().unwrap();
+        assert_eq!(lock.conflicts, expected);
+        let blocked = lock.blockers.contains(&Blocker::ConflictingLocks);
+        assert_eq!(blocked, bits != 0);
+    }
+    Ok(())
+}
