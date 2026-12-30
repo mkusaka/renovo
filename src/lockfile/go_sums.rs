@@ -105,21 +105,73 @@ fn pin(path: &str, value: &str) -> Option<()> {
     PathMajor::parse(path).accepts(&release).then_some(())
 }
 
+#[derive(Clone, Copy)]
+enum Block {
+    Require(usize),
+    Tool(usize),
+}
+
+// A tool names a package, not a separately versioned dependency. Stop
+// at the longest declared module prefix, including the local project.
+fn required_tool(mut path: &str, root: &str, pins: &BTreeMap<&str, &str>) -> bool {
+    loop {
+        if path == root {
+            return false;
+        }
+        if pins.contains_key(path) {
+            return true;
+        }
+        let Some((parent, _)) = path.rsplit_once('/') else {
+            return false;
+        };
+        path = parent;
+    }
+}
+
 fn requirements(text: &str) -> Option<BTreeMap<&str, &str>> {
     let mut pins = BTreeMap::new();
+    let mut tools = BTreeSet::new();
     let mut root = None;
     let mut go = None;
     let mut toolchain = None;
     let mut block = None;
     for line in text.lines() {
-        let code = line.split_once("//").map_or(line, |(left, _)| left).trim();
+        let before_comment = line.split_once("//").map_or(line, |(left, _)| left);
+        let code = before_comment.trim();
         if code.is_empty() {
             continue;
         }
         let mut fields = code.split_ascii_whitespace();
         let first = fields.next()?;
-        if block.is_some() && first == ")" {
-            if fields.next().is_some() || block.take()? == pins.len() {
+        if first == ")" {
+            let empty = match block.take()? {
+                Block::Require(before) => before == pins.len(),
+                Block::Tool(before) => before == tools.len(),
+            };
+            if fields.next().is_some() || empty {
+                return None;
+            }
+            continue;
+        }
+        if matches!(block, Some(Block::Tool(_))) || (block.is_none() && first == "tool") {
+            let path = if block.is_some() {
+                first
+            } else {
+                fields.next()?
+            };
+            if fields.next().is_some()
+                || (before_comment.len() != line.len() && !before_comment.ends_with([' ', '\t']))
+            {
+                return None;
+            }
+            if path == "(" && block.is_none() {
+                block = Some(Block::Tool(tools.len()));
+            } else if !module(path)
+                || !path.contains('/')
+                || path.split('/').count() > 64
+                || tools.len() >= 4096
+                || !tools.insert(path)
+            {
                 return None;
             }
             continue;
@@ -132,7 +184,7 @@ fn requirements(text: &str) -> Option<BTreeMap<&str, &str>> {
             }
             (None, "go", raw) if go.is_none() => {
                 let (version, parts) = numeric_pin(raw)?;
-                if parts < 2 {
+                if parts < 2 || version.major != 1 {
                     return None;
                 }
                 go = Some(version);
@@ -146,11 +198,11 @@ fn requirements(text: &str) -> Option<BTreeMap<&str, &str>> {
                 None
             }
             (None, "require", "(") => {
-                block = Some(pins.len());
+                block = Some(Block::Require(pins.len()));
                 None
             }
             (None, "require", path) => Some((path, fields.next()?)),
-            (Some(_), path, value) => Some((path, value)),
+            (Some(Block::Require(_)), path, value) => Some((path, value)),
             _ => return None,
         };
         if fields.next().is_some() {
@@ -164,10 +216,15 @@ fn requirements(text: &str) -> Option<BTreeMap<&str, &str>> {
         }
     }
     let minimum = go?;
+    let root = root?;
     if block.is_some()
         || pins.is_empty()
-        || pins.contains_key(root?)
-        || toolchain.is_some_and(|v| v < minimum)
+        || pins.contains_key(root)
+        || toolchain.is_some_and(|v| v.major != 1 || v < minimum)
+        || (!tools.is_empty() && minimum.minor < 24)
+        || !tools
+            .into_iter()
+            .all(|path| required_tool(path, root, &pins))
     {
         return None;
     }

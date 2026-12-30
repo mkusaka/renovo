@@ -33,6 +33,59 @@ example.invalid/beta v1.0.1-0.20251230000001-0123456789ab h1:{digest}
 }
 
 #[test]
+fn tool_packages_share_exact_module_coverage_without_inventing_rows() {
+    let sample = include_str!("../fixtures/go-tools-sums.json");
+    let report = renovo::lockfile::go_sums::read_report(sample.as_bytes()).unwrap();
+    assert_eq!(
+        json!(report),
+        json!({
+            "schema":1,"requirements":2,"checksum_rows":4,"both":2,
+            "go_mod_only":0,"zip_only":0,"missing":0,"complete":true
+        })
+    );
+    let sample: Value = serde_json::from_str(sample).unwrap();
+    let manifest = sample["manifest"].as_str().unwrap();
+    let lock = sample["lock"].as_str().unwrap();
+    let historical = lock.replace("v1.0.1", "v1.0.0");
+    let partial = inspect(manifest, &historical).unwrap();
+    assert_eq!(json!(partial)["complete"], false);
+    assert_eq!(json!(partial)["missing"], 1);
+    let comment = manifest.replace("/cmd/serve", "/cmd/serve // tool");
+    assert_eq!(json!(inspect(&comment, lock).unwrap()), json!(report));
+}
+
+#[test]
+fn ambiguous_tool_owners_or_module_redirects_hold_the_entire_inspection() {
+    let sample: Value =
+        serde_json::from_str(include_str!("../fixtures/go-tools-sums.json")).unwrap();
+    let manifest = sample["manifest"].as_str().unwrap();
+    let lock = sample["lock"].as_str().unwrap();
+    for changed in [
+        manifest.replace("go 1.24", "go 1.23"),
+        manifest.replace("go 1.24", "go 2.0"),
+        manifest.replace("go 1.24", "go 1.24\ntoolchain go2.0.0"),
+        manifest.replace("runtime/cmd", "runtimeextra/cmd"),
+        manifest.replace("runtime/cmd", "app/cmd"),
+        manifest.replace("runtime/cmd", "Runtime/cmd"),
+        manifest.replace("runtime/cmd", "runtime/../cmd"),
+        manifest.replace("runtime/cmd", "runtime//cmd"),
+        manifest.replace("runtime/cmd", "runtime/cmd extra"),
+        manifest.replace("runtime/cmd", &format!("runtime/{}cmd", "x/".repeat(63))),
+        format!("{manifest}tool example.invalid/runtime/nested\n"),
+        format!("{manifest}tool (\n)\n"),
+        format!("{manifest}tool (\n  example.invalid/runtime/missing\n"),
+        format!("{manifest}replace example.invalid/runtime => ./runtime\n"),
+        format!(
+            "{manifest}replace (\n  example.invalid/runtime => example.invalid/fork v1.0.0\n)\n"
+        ),
+        format!("{manifest}exclude example.invalid/runtime v1.0.0\n"),
+        format!("{manifest}exclude (\n  example.invalid/runtime v1.0.0\n)\n"),
+    ] {
+        assert!(inspect(&changed, lock).is_err());
+    }
+}
+
+#[test]
 fn coverage_is_exact_and_does_not_substitute_other_versions() {
     let observed = json!(inspect(MODULE, &sums()).unwrap());
     assert_eq!(

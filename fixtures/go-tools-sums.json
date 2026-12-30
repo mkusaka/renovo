@@ -1,0 +1,5 @@
+{
+  "schema": 1,
+  "manifest": "module example.invalid/app\n\ngo 1.24\n\ntool example.invalid/runtime/cmd/serve\n\ntool (\n    example.invalid/runtime/nested/cmd/fmt\n    example.invalid/runtime/nested\n)\n\nrequire (\n    example.invalid/runtime v1.0.0 // indirect\n    example.invalid/runtime/nested v1.0.1 // indirect\n)\n",
+  "lock": "example.invalid/runtime v1.0.0 h1:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\nexample.invalid/runtime v1.0.0/go.mod h1:AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\nexample.invalid/runtime/nested v1.0.1 h1:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\nexample.invalid/runtime/nested v1.0.1/go.mod h1:BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=\n"
+}

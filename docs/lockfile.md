@@ -1056,6 +1056,21 @@ count. Each row must have a unique identity and a canonical h1 encoding of
 version, an optional three-component toolchain and literal require lines
 or blocks. It accepts versioned pseudo-versions and `+incompatible`.
 
+The language and toolchain versions must have major 1. For a language
+floor of 1.24 or later, standalone and grouped `tool` directives may
+name packages supplied by listed requirements. The inspector resolves
+each tool against the longest declared module name on slash boundaries
+after reading all requirements. Local or unmatched tools, duplicate tool
+paths, empty blocks, and any `replace` or `exclude` directive hold the
+inspection. It accepts at most 4,096 distinct tool paths of up to 512
+bytes and 64 components each.
+
+Run `renovo inspect-go-sums < fixtures/go-tools-sums.json` to inspect
+three synthetic tool packages from two required modules. Expect two
+requirements with both checksums and four rows. Tools add no independent
+rows and never change the module version. This fixture uses placeholder
+digests and does not establish that any command exists or can run.
+
 The inspector checks path majors on requirements and historical checksum
 rows. Ordinary module paths accept v0 or v1, plus explicitly marked
 `+incompatible` releases. A final `/vN` requires a matching major of at
