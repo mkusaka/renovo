@@ -1022,6 +1022,14 @@ snapshot with one update per job avoids one vector allocation per job.
 The inline representation occupies no more space than the previous
 vector, and a multi-update view starts its vector with four slots.
 
+The isolation test compares the current views with the former
+vector-backed representation for the same 4,096 sparse and dense update
+shapes. It requires identical JSON bytes, no per-job vector allocation
+for singleton views, and no increase in retained capacity for the dense
+view. The capacity count covers the outer view vector and each job's
+update vector. It excludes temporary grouping nodes, allocator overhead
+and process RSS.
+
 Build the baseline and changed revision with the same release profile,
 compiler and linker. On the same idle Linux host, run the paired sparse
 controls below. Each comparison requires identical report digests and

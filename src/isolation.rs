@@ -660,6 +660,13 @@ mod tests {
         }
     }
 
+    #[derive(Serialize)]
+    struct ReferenceView<'a> {
+        manager: &'a str,
+        updates: Vec<&'a Update>,
+        workspace: &'a str,
+    }
+
     #[test]
     fn grouping_preserves_boundaries() {
         let parts = jobs(&group()).unwrap();
@@ -681,13 +688,6 @@ mod tests {
 
     #[test]
     fn job_views_preserve_singleton_arrays_and_interleaved_update_order() {
-        #[derive(Serialize)]
-        struct ReferenceView<'a> {
-            manager: &'a str,
-            updates: Vec<&'a Update>,
-            workspace: &'a str,
-        }
-
         let mut group = group();
         group.updates[1].dep.datasource = "rubygems".into();
         let mut second = update("npm", "web/package.json");
@@ -725,21 +725,70 @@ mod tests {
     }
 
     #[test]
-    fn sparse_job_views_keep_every_partition_inline() {
-        const JOB_COUNT: usize = 4096;
-        let group = Group {
-            name: "all".into(),
-            updates: (0..JOB_COUNT)
-                .map(|index| update("npm", &format!("projects/{index}/package.json")))
-                .collect(),
-        };
-        let views = job_views(&group).unwrap();
-        assert_eq!(views.len(), JOB_COUNT);
-        assert!(
-            views
+    fn job_views_reduce_sparse_capacity_without_growing_dense_capacity() {
+        const UPDATE_COUNT: usize = 4096;
+        let pointer_bytes = size_of::<&Update>();
+        for dense in [false, true] {
+            let group = Group {
+                name: "all".into(),
+                updates: (0..UPDATE_COUNT)
+                    .map(|index| {
+                        if dense {
+                            let mut row = update("npm", "package.json");
+                            row.dep.name = format!("dep-{index}");
+                            row
+                        } else {
+                            let mut row = update("npm", &format!("projects/{index}/package.json"));
+                            row.dep.name = "widget".into();
+                            row
+                        }
+                    })
+                    .collect(),
+            };
+            // Reconstruct the old Vec-backed view using its original push
+            // order so the comparison uses this compiler's Vec growth.
+            let mut partitions = BTreeMap::<(&str, &str), Vec<&Update>>::new();
+            for row in &group.updates {
+                let path = row.dep.file.as_str();
+                let parent = path.rsplit_once('/').map_or(".", |(dir, _)| dir);
+                partitions
+                    .entry((&row.dep.manager, parent))
+                    .or_default()
+                    .push(row);
+            }
+            let reference: Vec<_> = partitions
+                .into_iter()
+                .map(|((manager, workspace), updates)| ReferenceView {
+                    manager,
+                    updates,
+                    workspace,
+                })
+                .collect();
+            let views = job_views(&group).unwrap();
+            assert_eq!(views.len(), if dense { 1 } else { UPDATE_COUNT });
+            assert_eq!(
+                serde_json::to_vec(&views).unwrap(),
+                serde_json::to_vec(&reference).unwrap()
+            );
+            let old_slots: usize = reference.iter().map(|view| view.updates.capacity()).sum();
+            let new_slots: usize = views
                 .iter()
-                .all(|view| matches!(view.updates, JobUpdates::One(_)))
-        );
+                .map(|view| match &view.updates {
+                    JobUpdates::One(_) => 0,
+                    JobUpdates::Many(updates) => updates.capacity(),
+                })
+                .sum();
+            let old_bytes =
+                reference.capacity() * size_of::<ReferenceView<'_>>() + old_slots * pointer_bytes;
+            let new_bytes = views.capacity() * size_of::<JobView<'_>>() + new_slots * pointer_bytes;
+            if dense {
+                assert!(new_slots >= UPDATE_COUNT);
+                assert!(new_bytes <= old_bytes);
+            } else {
+                assert_eq!(new_slots, 0);
+                assert!(new_bytes + UPDATE_COUNT * pointer_bytes <= old_bytes);
+            }
+        }
     }
 
     #[derive(Default)]
