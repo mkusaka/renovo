@@ -452,6 +452,37 @@ configured expression is inspected. Unmatched comments do not create dependencie
 [Tests](../tests/custom_manager.rs) cover partial matches across multiple
 annotations, exact edits and replanning.
 
+To capture complete Docker tags in text, set both templates explicitly.
+
+```json
+{
+  "customManagers": [{
+    "customType": "regex",
+    "managerFilePatterns": ["*.env"],
+    "datasourceTemplate": "docker",
+    "versioningTemplate": "docker",
+    "matchStrings": ["IMAGE=(?<depName>[a-z/]+):(?<currentValue>[a-zA-Z0-9._-]+)"]
+  }]
+}
+```
+
+For `IMAGE=org/base:v1.2-slim`, supply releases under `docker:org/base`.
+The manager stays `custom.regex`. The template selects Docker ordering
+before package rules. Exact spelling, precision and flavor checks also
+apply when the publisher independently reconstructs the patch. The
+[custom Docker tests](../tests/custom_docker.rs) exercise both planning
+entry points, byte offsets, rejected partial captures and routing conflicts.
+The Docker replay compares three inputs with the pinned regex manager
+and Docker versioning API.
+
+Use lowercase repository paths without a port, up to 255 bytes. A tag
+capture cannot stop before a digest or inside a larger tag. Captured
+datasources and versioning are disabled for this template. The dependency
+record contains no manager-instance ID, so other custom regex managers in
+the same configuration must select either the same Docker templates or
+a fixed non-Docker datasource. JSON projections keep their existing
+SemVer validation. The template adds no network permissions.
+
 An offline check using just the staged pi-speed-mode custom manager and its
 pinned CI workflow found zero matching annotations. Additional in-memory
 annotations exercised three accepted forms and four rejections. This checks

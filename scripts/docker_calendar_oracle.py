@@ -71,6 +71,26 @@ STABILITY = (
     ("1.2.3.5", ("1.2.3.6alpha1",), "1.2.3.6alpha1", None),
 )
 
+CUSTOM = dict(customType="regex", managerFilePatterns=["*.env"],
+              datasourceTemplate="docker", versioningTemplate="docker",
+              matchStrings=["IMAGE=(?<depName>[a-z/]+):(?<currentValue>[a-zA-Z0-9._-]+)"])
+CUSTOM_CASES = (
+    ("v1.2-slim", ("1.03-slim", "1.4-full"), "1.03-slim"),
+    ("1.2.3.4", ("1.2.3.5", "1.2.4"), "1.2.3.5"),
+    ("1.2rc_1", ("1.2rc_2", "1.2rc_10"), "1.2rc_2"),
+)
+CUSTOM_PROBE = """
+import { readFileSync } from 'node:fs';
+import { extractPackageFile } from './lib/modules/manager/custom/regex/index.ts';
+const { manager, sources } = JSON.parse(readFileSync(0, 'utf8'));
+const rows = [];
+for (const source of sources) {
+  const result = await extractPackageFile(source, 'images.env', manager);
+  rows.push(result.deps.map(d => [d.depName,d.datasource,d.versioning,d.currentValue]));
+}
+console.log(JSON.stringify(rows));
+"""
+
 
 class Case(NamedTuple):
     name: str
@@ -212,12 +232,17 @@ for name, base, tag, supported in (
 
 
 def check(binary, case, work, **options):
-    path = "Dockerfile"
+    custom = case.name == "custom"
+    path = "images.env" if custom else "Dockerfile"
+    prefix = "IMAGE=" if custom else "FROM "
     image = "cimg/base"
     options.setdefault("ignoreUnstable", False)
-    snapshot = dict(config=json.dumps(dict(versioning=case.strategy, separateMajorMinor=False,
-                                           **options)),
-                    files={path: f"FROM {image}:{case.current}\n"},
+    if custom:
+        options["customManagers"] = [CUSTOM]
+    else:
+        options["versioning"] = case.strategy
+    snapshot = dict(config=json.dumps(dict(separateMajorMinor=False, **options)),
+                    files={path: f"{prefix}{image}:{case.current}\n"},
                     releases={f"docker:{image}": case.releases})
 
     def run(*args):
@@ -249,8 +274,10 @@ def check(binary, case, work, **options):
     job, = group["jobs"]
     update, = job["updates"]
     require(update["dep"]["current"] == case.current and update["next"] == case.renovo)
+    if custom:
+        require(update["dep"]["manager"] == "custom.regex")
     snapshot["files"] = run("patch", group["name"])
-    require(snapshot["files"] == {path: f"FROM {image}:{case.renovo}\n"})
+    require(snapshot["files"] == {path: f"{prefix}{image}:{case.renovo}\n"})
     again = run("plan")
     require(again["dependencies"] == 1 and not again["warnings"] and not again["groups"])
 
@@ -267,8 +294,15 @@ def replay(root, binary):
     require(matches == [row[-1] for row in CURRENT_FILTERS])
     stability = probe(root, [(c, tags, None, True) for c, tags, _, _ in STABILITY], FILTER_PROBE)
     require(stability == [row[2] for row in STABILITY])
+    sources = [f"IMAGE=cimg/base:{c}\n" for c, _, _ in CUSTOM_CASES]
+    extracted = probe(root, dict(manager=CUSTOM, sources=sources), CUSTOM_PROBE)
+    require(extracted == [[["cimg/base", "docker", "docker", c]] for c, _, _ in CUSTOM_CASES])
+    winners = probe(root, [(c, tags) for c, tags, _ in CUSTOM_CASES], DOCKER_PROBE)
+    require(winners == [row[2] for row in CUSTOM_CASES])
     differences = {}
     with tempfile.TemporaryDirectory() as work:
+        for current, tags, winner in CUSTOM_CASES:
+            check(binary, Case("custom", current, tags, winner, winner, "docker"), work)
         for current, tags, upstream, winner in STABILITY:
             case = Case("stability", current, tags, upstream, winner, "docker")
             check(binary, case, work, ignoreUnstable=True)
@@ -311,7 +345,8 @@ def replay(root, binary):
                 calendar_inputs_with_numeric_parity=len(strict),
                 ordered_registry_pages=3 * sum("-tie" in c.name for c in CASES),
                 quay_reference_pages=len(quay), filtered_cases=len(FILTERS),
-                current_predicates=len(CURRENT_FILTERS), stability_cases=len(STABILITY),
+                current_predicates=len(CURRENT_FILTERS), custom_docker_cases=len(CUSTOM_CASES),
+                stability_cases=len(STABILITY),
                 stability_holds=sum(upstream != winner for _, _, upstream, winner in STABILITY))
 
 

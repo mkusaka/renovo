@@ -427,6 +427,7 @@ impl Projection {
                 datasource,
                 version,
                 start..end,
+                false,
             )?);
         }
         Ok(())

@@ -543,7 +543,10 @@ fn split_version(dep: &Dependency) -> (&str, &str) {
 }
 
 /// Validated, snapshot-local policy. No global cache or reusable authorization.
-pub struct PreparedPlan(Config);
+pub struct PreparedPlan {
+    cfg: Config,
+    docker_template: bool,
+}
 
 /// Resolve the same layers once for manager extraction and policy evaluation.
 /// The caller keeps the filtered managers for byte-exact patch reconstruction.
@@ -558,7 +561,11 @@ pub fn prepare(
     } else if let Some(names) = &cfg.enabled_managers {
         custom.retain_enabled(names);
     }
-    Ok((PreparedPlan(cfg), custom))
+    let prepared = PreparedPlan {
+        cfg,
+        docker_template: custom.docker(),
+    };
+    Ok((prepared, custom))
 }
 
 pub(crate) fn custom_managers(
@@ -730,8 +737,8 @@ pub fn plan_report_with_files(
     sources: Option<&BTreeMap<String, Option<String>>>,
     files: Option<&BTreeMap<String, String>>,
 ) -> Result<PlanReport, String> {
-    let cfg = config::read(layers, presets)?;
-    plan_prepared(PreparedPlan(cfg), deps, releases, time, sources, files)
+    let (prepared, _) = prepare(layers, presets)?;
+    plan_prepared(prepared, deps, releases, time, sources, files)
 }
 
 /// Consume one validated policy after extracting dependencies from its snapshot.
@@ -743,7 +750,10 @@ pub fn plan_prepared(
     sources: Option<&BTreeMap<String, Option<String>>>,
     files: Option<&BTreeMap<String, String>>,
 ) -> Result<PlanReport, String> {
-    let PreparedPlan(cfg) = prepared;
+    let PreparedPlan {
+        cfg,
+        docker_template,
+    } = prepared;
     let mut sections = ranges::Sections::default();
     let mut current_ages = current_age::Index::default();
     // Only source-aware snapshots can distinguish the local declaration name
@@ -885,11 +895,17 @@ pub fn plan_prepared(
         // The local alias and declaration type are now known. Reuse these
         // matches across version selection and all three update kinds.
         applicable.retain(|r| r.matches(dep, source, dep_name, dep_type));
+        let custom_image = dep.manager == crate::custom::MANAGER && dep.datasource == "docker";
+        let default_mode = if docker_template && custom_image {
+            Versioning::Docker
+        } else {
+            cfg.versioning
+        };
         let mode = applicable
             .iter()
             .rev()
             .find_map(|r| r.versioning)
-            .unwrap_or(cfg.versioning);
+            .unwrap_or(default_mode);
         let calendar = matches!(mode, Versioning::DockerCalendar);
         if calendar && dep.datasource != "docker" {
             return Err("docker-calendar requires a Docker datasource".into());

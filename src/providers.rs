@@ -782,7 +782,7 @@ pub(crate) fn workflow_literals(
     Ok(())
 }
 
-fn image_replacement(current: &str, next: &str) -> Result<Version, String> {
+pub(crate) fn image_replacement(current: &str, next: &str) -> Result<Version, String> {
     let old = observed_image_tag(current).ok_or("invalid image tag")?;
     let new = observed_image_tag(next).ok_or("invalid replacement image tag")?;
     if old.precision != new.precision

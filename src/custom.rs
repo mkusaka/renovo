@@ -28,6 +28,25 @@ struct Spec {
     _description: Option<String>,
 }
 
+impl Spec {
+    fn docker(&self) -> bool {
+        self.custom_type == "regex"
+            && self.datasource_template.as_deref() == Some("docker")
+            && self.versioning_template.as_deref() == Some("docker")
+    }
+
+    fn valid_versioning(&self) -> bool {
+        self.docker() || matches!(self.versioning_template.as_deref(), None | Some("semver"))
+    }
+
+    fn conflicts_with_docker(&self) -> bool {
+        let source = self.datasource_template.as_deref();
+        self.custom_type == "regex"
+            && !self.docker()
+            && source.is_none_or(|name| name == "docker" || name.contains('{'))
+    }
+}
+
 struct Manager {
     spec: Spec,
     patterns: Vec<Regex>,
@@ -53,7 +72,7 @@ impl<'de> Deserialize<'de> for CustomManagers {
                     spec.match_strings_strategy.as_deref()
                 ),
                 ("regex", None, None | Some("any" | "recursive")) | ("jsonata", Some("json"), None)
-            ) || !matches!(spec.versioning_template.as_deref(), None | Some("semver"))
+            ) || !spec.valid_versioning()
                 || spec.match_strings.is_empty()
                 || spec.match_strings.len() > remaining
             {
@@ -104,6 +123,7 @@ impl<'de> Deserialize<'de> for CustomManagers {
                         && !has("depName")
                         && !has("packageName"))
                     || has("currentDigest")
+                    || spec.docker() && (has("datasource") || has("versioning"))
                 {
                     return Err(D::Error::custom("missing or unsupported custom capture"));
                 }
@@ -125,6 +145,13 @@ impl<'de> Deserialize<'de> for CustomManagers {
                 patterns,
                 projections,
             });
+        }
+        // Dependencies carry a manager and datasource, but no per-match
+        // versioning field. Never assign a Docker template to another route.
+        if managers.iter().any(|m| m.spec.docker())
+            && managers.iter().any(|m| m.spec.conflicts_with_docker())
+        {
+            return Err(D::Error::custom("ambiguous custom Docker versioning"));
         }
         Ok(Self(managers))
     }
@@ -217,6 +244,7 @@ fn regex_hit(
         datasource,
         version.as_str(),
         offset + version.start()..offset + version.end(),
+        spec.docker(),
     )?);
 
     Ok(())
@@ -272,6 +300,7 @@ fn parsed(value: &str) -> Result<(&str, Version), String> {
 struct Hit {
     dep: Dependency,
     span: Range<usize>,
+    docker: bool,
 }
 
 impl Hit {
@@ -282,8 +311,24 @@ impl Hit {
         datasource: String,
         current: &str,
         span: Range<usize>,
+        docker: bool,
     ) -> Result<Self, String> {
-        parsed(current)?;
+        if docker {
+            if name.len() > 255
+                || name.split('/').any(|part| {
+                    part.is_empty()
+                        || matches!(part, "." | "..")
+                        || !part.bytes().all(|c| {
+                            c.is_ascii_lowercase() || c.is_ascii_digit() || b"._-".contains(&c)
+                        })
+                })
+                || planner::observed_image_tag(current).is_none()
+            {
+                return Err("invalid custom Docker pin".into());
+            }
+        } else {
+            parsed(current)?;
+        }
         if name.is_empty()
             || name.len() > 512
             || name.chars().any(char::is_control)
@@ -304,11 +349,16 @@ impl Hit {
                 current: current.into(),
             },
             span,
+            docker,
         })
     }
 }
 
 impl CustomManagers {
+    pub(crate) fn docker(&self) -> bool {
+        self.0.iter().any(|m| m.spec.docker())
+    }
+
     pub(crate) fn retain_enabled(&mut self, names: &[String]) {
         self.0.retain(|manager| {
             names.iter().any(|name| {
@@ -371,6 +421,14 @@ impl CustomManagers {
             }
         }
         hits.sort_by_key(|h| h.span.start);
+        for hit in hits.iter().filter(|hit| hit.docker) {
+            let adjacent = |c: char| c.is_alphanumeric() || "._-@+".contains(c);
+            if content[..hit.span.start].ends_with(adjacent)
+                || content[hit.span.end..].starts_with(adjacent)
+            {
+                return Err("partial custom Docker tag".into());
+            }
+        }
         if hits
             .windows(2)
             .any(|pair| pair[0].span.end > pair[1].span.start)
@@ -416,10 +474,14 @@ impl CustomManagers {
         let first = matching
             .next()
             .ok_or("stale or unsupported custom update")?;
-        let (old_prefix, old) = parsed(&first.dep.current)?;
-        let (new_prefix, new) = parsed(&update.next)?;
-        if old_prefix != new_prefix || !new.cmp_precedence(&old).is_gt() {
-            return Err("invalid custom version update".into());
+        if first.docker {
+            crate::providers::image_replacement(&first.dep.current, &update.next)?;
+        } else {
+            let (old_prefix, old) = parsed(&first.dep.current)?;
+            let (new_prefix, new) = parsed(&update.next)?;
+            if old_prefix != new_prefix || !new.cmp_precedence(&old).is_gt() {
+                return Err("invalid custom version update".into());
+            }
         }
         let mut previous = first.span.end;
         let can_repeat = std::cell::LazyCell::new(|| self.repeated_pin(&update.dep.file));
