@@ -8,6 +8,7 @@ import tempfile
 
 from public_corpus import read_files
 import public_action_lifecycle
+import public_action_scm
 
 TAG = re.compile(r"^[ \t]*(?:-\s+)?uses:\s+(actions/[\w-]+)@(v\d+)\b", re.MULTILINE)
 PIN = re.compile(r"^[ \t]*(?:-\s+)?uses:\s+github/codeql-action/(init|analyze)@"
@@ -98,9 +99,10 @@ def main():
                     edits = tags(binary, work, path, before, after)
                 else:
                     edits = annotated(helper, work, case, before, after)
-                    count = public_action_lifecycle.replay(binary, key, case, pair(before)[0], pair(after)[0])
-                    require(count == 10)
-                    print(key, count, "lifecycle controls")
+                    current, target = pair(before)[0], pair(after)[0]
+                    require(public_action_lifecycle.replay(binary, key, case, current, target) == 10)
+                    require(public_action_scm.replay(binary, key, case, current, target) == 12)
+                    print(key, "10 lifecycle and 12 SCM controls")
                 print(key, case["merge"], edits, "identical")
     except (KeyError, IndexError, TypeError, ValueError, OSError, subprocess.SubprocessError):
         print("action history mismatch")

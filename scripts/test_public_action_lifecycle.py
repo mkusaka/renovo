@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 import public_action_lifecycle as history
+import public_action_scm as scm
 
 
 class ActionLifecycle(unittest.TestCase):
@@ -85,3 +86,36 @@ class ActionLifecycle(unittest.TestCase):
             for key, case in self.cases.items():
                 self.assertEqual(history.replay("unused", key, case, "a" * 40, "b" * 40), 10)
             self.assertEqual(run.call_count, 20)
+
+    def test_historical_scm_identity_requires_a_matching_branch(self):
+        for key, case in self.cases.items():
+            data = history.evidence(key, case)
+            original = deepcopy(data)
+            request, _ = next(history.controls(data, case["path"], "a" * 40, "c" * 40))
+            scope = request["expected"]
+            rows = list(scm.cases(data, scope))
+            self.assertEqual([action for _, action in rows], [
+                scm.BAD, "hold_foreign", "unchanged", "hold_foreign", "hold_foreign",
+                scm.IDENTITY, scm.IDENTITY, scm.IDENTITY, "hold_manual", "hold_incomplete",
+                "hold_incomplete", scm.BAD,
+            ])
+            self.assertEqual(data, original)
+            self.assertEqual(rows[0][0]["pages"][0][0]["state"], "closed")
+            self.assertEqual(rows[1][0]["pages"][0][0]["head"]["ref"], data["pull"]["head"]["ref"])
+            self.assertEqual(rows[2][0]["pages"][0][0]["head"]["ref"], scope["branch"])
+            for sample, _ in rows:
+                self.assertNotIn("bearer", sample)
+                self.assertEqual(sample["repository_id"], scope["repository_id"])
+                self.assertEqual(sample["desired"], [scope["group"]])
+            with self.assertRaises(ValueError):
+                list(scm.cases(data, dict(scope, repository_id=1)))
+
+    def test_historical_scm_rejects_partial_denials(self):
+        key, case = next(iter(self.cases.items()))
+        for code, out, err in [(0, b"", scm.BAD), (1, b"[]", scm.BAD), (1, b"", b"transport failure")]:
+            result = subprocess.CompletedProcess([], code, out, err)
+            with patch.object(scm.subprocess, "run", return_value=result) as run, self.assertRaises(ValueError):
+                scm.replay("renovo", key, case, "a" * 40, "c" * 40)
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0], ["renovo", "scm"])
+            self.assertEqual(run.call_args.kwargs["env"], {})

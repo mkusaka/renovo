@@ -153,3 +153,20 @@ ID, only the owner ID and only the base commit in three separate requests.
 The destination URL remains the same. Each request must produce a stale
 snapshot error and no decision data. A failed transport cannot satisfy
 the check. No staging, PR or merge command runs in this job.
+
+## Historical ownership controls
+
+The offline [Actions history replay](provider-interop.md) checks PRs
+[477](https://github.com/mkusaka/ghactivity/pull/477) and
+[487](https://github.com/mkusaka/ghactivity/pull/487). The repository
+metadata projection matches both nested repositories on both PRs.
+The independent branch tip is simulated from the historical base SHA.
+The real closed rows are rejected by the open-PR reader. Simulating
+an open PR on the original Renovate branch produces a foreign hold.
+Only mapping its source to the synthetic ledger branch yields unchanged.
+
+The remaining controls change the author, fork, repository ID, owner,
+archive flag, recorded head, target SHA or pagination. A duplicate PR
+or inconsistent identity invalidates the snapshot. A moved target
+holds the entire plan. These runs cannot establish current ownership
+or authorize a write.

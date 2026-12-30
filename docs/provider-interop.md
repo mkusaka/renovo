@@ -103,8 +103,10 @@ python3 -B scripts/public_actions_history.py "$SNAPSHOTS" \
   approval to the new source must fail without output. The same command
   replays ten [lifecycle controls](lifecycle.md#historical-github-actions-checks)
   per Ghactivity PR against the CLI, binding the observed check runs to
-  each head. Only simulated open and approved inputs can pass. In the
-  aggregate replay these controls belong to `actions`. The `lifecycle`
+  each head. Only simulated open and approved inputs can pass. Twelve
+  additional [SCM controls](github-scm.md#historical-ownership-controls)
+  per PR inspect ownership and target identity. In the aggregate replay
+  these controls belong to `actions`. The `lifecycle`
   stage separately checks synthetic GitHub and offline GitLab inputs.
 
 These are historical target-assisted replays. They do not discover releases,
