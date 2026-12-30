@@ -216,15 +216,26 @@ loopback row. IPv4 routes and any available IPv6 routes must name only
 loopback. These checks send no network requests. Keep Podman's separate
 network namespace and host egress controls in place.
 
-Both checks reject the presence of `NPM_TOKEN`, `NODE_AUTH_TOKEN`,
-`BUNDLE_RUBYGEMS__ORG`, `CARGO_REGISTRY_TOKEN`, `DOCKER_AUTH_CONFIG`,
-`CARGO_REGISTRIES_CRATES_IO_TOKEN`, `REGISTRY_AUTH_FILE`, `GH_TOKEN`,
-`GITHUB_TOKEN`, `GITLAB_TOKEN` or `RENOVATE_TOKEN`, even when empty.
-They also reject both upper- and lowercase forms of `HTTP_PROXY`,
-`HTTPS_PROXY` and `ALL_PROXY`.
-The checks never print their values. These names cover common accidental
-injections. Other credential names, image files and runtime configuration
-still require independent review.
+Both checks reject the following environment names, even when empty.
+The shell tests presence without expanding or printing their values.
+
+- Node and Yarn reject `NPM_TOKEN`, `NODE_AUTH_TOKEN`, `NPM_AUTH_TOKEN`,
+  `YARN_NPM_AUTH_TOKEN`, `YARN_NPM_AUTH_IDENT` and both upper- and
+  lowercase spellings of `NPM_CONFIG_USERCONFIG` and `NPM_CONFIG_GLOBALCONFIG`.
+- Ruby rejects `BUNDLE_RUBYGEMS__ORG`, `BUNDLE_LOCALHOST`, `GEM_HOST_API_KEY`
+  and `RUBYGEMS_API_KEY`.
+- Other package credentials include `CARGO_REGISTRY_TOKEN`,
+  `CARGO_REGISTRIES_CRATES_IO_TOKEN`, `NUGET_AUTH_TOKEN` and `COMPOSER_AUTH`.
+- Registry and platform settings include `DOCKER_AUTH_CONFIG`, `DOCKER_CONFIG`,
+  `REGISTRY_AUTH_FILE`, `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`,
+  `GITHUB_ENTERPRISE_TOKEN`, `GITLAB_TOKEN`, `RENOVATE_TOKEN` and
+  `RENOVATE_HOST_RULES`.
+- Proxy settings include upper- and lowercase forms of `HTTP_PROXY`,
+  `HTTPS_PROXY` and `ALL_PROXY`.
+
+The shell uses fixed names. It does not enumerate variable values or
+match arbitrary per-host credentials. Review image contents and runtime
+configuration independently and retain the clean resolver environment.
 
 The ignored `pinned_registry_then_offline_workers_reject_foreign_credentials_at_entry`
 test launches three disposable containers per resolver image. Its fixed
@@ -236,8 +247,9 @@ opens a synthetic extra descriptor, confirms it survives a shell launch
 and requires the ordinary entry guard to reject it on each image. No registry
 calls, real credentials or package manifests are involved. Only the test
 launcher adds these variables. In each positive control container, the
-test repeats the guard after creating an empty `.netrc` in the private
-scratch directory. The repeat must fail before the container exits.
+test repeats the guard in a child with an empty `RENOVATE_HOST_RULES`.
+That child must fail and a fresh process must pass. Creating an empty
+`.netrc` in the private scratch directory must then block entry again.
 
 The artifact recipes start each resolver through `env -i`. All three
 receive `HOME=/tmp` and the trusted image's `PATH`. Bundler also receives

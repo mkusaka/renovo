@@ -12,6 +12,12 @@ test -z "${NPM_TOKEN+x}${NODE_AUTH_TOKEN+x}${BUNDLE_RUBYGEMS__ORG+x}"
 test -z "${CARGO_REGISTRY_TOKEN+x}${DOCKER_AUTH_CONFIG+x}${REGISTRY_AUTH_FILE+x}"
 test -z "${GH_TOKEN+x}${GITHUB_TOKEN+x}${GITLAB_TOKEN+x}${RENOVATE_TOKEN+x}"
 test -z "${CARGO_REGISTRIES_CRATES_IO_TOKEN+x}"
+test -z "${NPM_AUTH_TOKEN+x}${YARN_NPM_AUTH_TOKEN+x}${YARN_NPM_AUTH_IDENT+x}"
+test -z "${NPM_CONFIG_USERCONFIG+x}${NPM_CONFIG_GLOBALCONFIG+x}"
+test -z "${npm_config_userconfig+x}${npm_config_globalconfig+x}"
+test -z "${GEM_HOST_API_KEY+x}${RUBYGEMS_API_KEY+x}${BUNDLE_LOCALHOST+x}"
+test -z "${DOCKER_CONFIG+x}${NUGET_AUTH_TOKEN+x}${COMPOSER_AUTH+x}"
+test -z "${GH_ENTERPRISE_TOKEN+x}${GITHUB_ENTERPRISE_TOKEN+x}${RENOVATE_HOST_RULES+x}"
 test -z "${HTTP_PROXY+x}${HTTPS_PROXY+x}${ALL_PROXY+x}"
 test -z "${http_proxy+x}${https_proxy+x}${all_proxy+x}"
 # A connected socket can carry authority across a network namespace.
@@ -499,8 +505,12 @@ if test "{key}" = EXTRA_FD; then
 fi
 if test "{key}" = UNRELATED; then
     /bin/sh -c "$1"
-    # Reuse the positive control container. An empty synthetic file
-    # must turn the same check into a refusal without any extra mount.
+    # Exercise a multi-registry setting without changing the image or
+    # adding another container. Even an empty value must stop entry.
+    if RENOVATE_HOST_RULES= /bin/sh -c "$1"; then exit 1; fi
+    # The previous invocation must not affect a fresh process.
+    /bin/sh -c "$1"
+    # Reuse the positive control container for an empty credential file.
     set -C
     : > .netrc
     if /bin/sh -c "$1"; then exit 1; fi
@@ -616,6 +626,22 @@ elif /bin/sh -c "$1"; then printf entered; else printf refused; fi
             "GITLAB_TOKEN",
             "RENOVATE_TOKEN",
             "CARGO_REGISTRIES_CRATES_IO_TOKEN",
+            "NPM_AUTH_TOKEN",
+            "YARN_NPM_AUTH_TOKEN",
+            "YARN_NPM_AUTH_IDENT",
+            "NPM_CONFIG_USERCONFIG",
+            "NPM_CONFIG_GLOBALCONFIG",
+            "npm_config_userconfig",
+            "npm_config_globalconfig",
+            "GEM_HOST_API_KEY",
+            "RUBYGEMS_API_KEY",
+            "BUNDLE_LOCALHOST",
+            "DOCKER_CONFIG",
+            "NUGET_AUTH_TOKEN",
+            "COMPOSER_AUTH",
+            "GH_ENTERPRISE_TOKEN",
+            "GITHUB_ENTERPRISE_TOKEN",
+            "RENOVATE_HOST_RULES",
             "HTTP_PROXY",
             "HTTPS_PROXY",
             "ALL_PROXY",
@@ -623,7 +649,7 @@ elif /bin/sh -c "$1"; then printf entered; else printf refused; fi
             "https_proxy",
             "all_proxy",
         ] {
-            for value in ["", "synthetic"] {
+            for value in ["", "synthetic", "synthetic\nsecond-line"] {
                 let denied = run(name, value);
                 assert!(!denied.status.success());
                 assert!(denied.stdout.is_empty() && denied.stderr.is_empty());
