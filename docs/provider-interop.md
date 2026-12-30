@@ -293,6 +293,14 @@ native output, including comments and unrelated features. The npm peer
 retains its read-only filesystem policy. This fixture does not run Cargo,
 create a lockfile, contact a registry or evaluate repository code.
 
+The alias case in `fixtures/cargo-alias-profile.json` includes a renamed
+build dependency, a Unix target requirement and a held dev dependency.
+The wire name is the registry crate (`compiler`). The pinned updater
+receives both that name and the declaration key (`local`). An ambiguous
+edit identity, a skipped dependency or a custom registry is rejected.
+The native and process checks compare the complete grouped patch,
+including the package version, and verify zero repeat edits.
+
 ### Direct Go module edit check
 
 The read-only launcher also checks one synthetic go.mod with two direct
@@ -461,6 +469,7 @@ Code 82 covers the two-project Gemfile replay and its source checks.
 Code 83 covers NuGet private assets and central references.
 Code 84 covers Dockerfile platform selectors and external image roles.
 Code 85 covers static Python project pins and the optional dependency hold.
+Code 86 covers Cargo aliases, build and target edits and a dev dependency hold.
 
 ### Contract runner budgets
 

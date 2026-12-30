@@ -1,0 +1,20 @@
+{
+  "files": {
+    "Cargo.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n[dev-dependencies]\nheld = \"1.0.0\"\n[build-dependencies]\nlocal = { package = \"compiler\", version = \"1.0.0\" }\n[target.'cfg(unix)'.dependencies]\nhelper = \"=1.0.0\"\n"
+  },
+  "config": "{\"groupName\":\"rust\",\"packageRules\":[{\"matchDepTypes\":[\"dev-dependencies\"],\"enabled\":false}]}",
+  "releases": {
+    "crate:held": [
+      "1.0.1"
+    ],
+    "crate:compiler": [
+      "1.0.1"
+    ],
+    "crate:helper": [
+      "1.0.1"
+    ]
+  },
+  "updated": {
+    "Cargo.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n[dev-dependencies]\nheld = \"1.0.0\"\n[build-dependencies]\nlocal = { package = \"compiler\", version = \"1.0.1\" }\n[target.'cfg(unix)'.dependencies]\nhelper = \"=1.0.1\"\n"
+  }
+}

@@ -139,7 +139,16 @@ class PipPeer(unittest.TestCase):
                   if (source.startsWith('# mislabeled')) console.error('writer invoked on wrong identity');
                   if (!process.permission.has('fs.read',path)) throw Error();
                   if (source.startsWith('# read') && process.permission.has('fs.write',path)) throw Error();
-                  return {deps:[{depName:'widget',datasource:'crate',currentValue:'1.0.0'}]};
+                  const dep={depName:'widget',datasource:'crate',currentValue:'1.0.0'};
+                  if (source.includes('package = "compiler"')) {
+                    dep.depName='local';
+                    dep.packageName='compiler';
+                  }
+                  if (source.startsWith('# skip'))dep.skipReason='path-dependency';
+                  if (source.startsWith('# custom'))dep.managerData={registryName:'alt'};
+                  if (source.startsWith('# routed'))dep.registryUrls=['https://example.invalid'];
+                  if (source.startsWith('# repeat'))return {deps:[dep,{...dep,depName:'another'}]};
+                  return {deps:[dep]};
                 }
             """)
             module("workers/repository/update/branch/auto-replace.ts", """
@@ -147,6 +156,8 @@ class PipPeer(unittest.TestCase):
                 export function doAutoReplace(upgrade,source) {
                   const dir=process.env.RENOVO_SCRATCH;
                   if (process.permission.has('fs.write',dir+'/package.json')) throw Error();
+                  if (source.includes('package = "compiler"') &&
+                      (upgrade.packageName!=='compiler' || upgrade.depName!=='local')) throw Error();
                   const result=source.replace(upgrade.currentValue,upgrade.newValue);
                   writeFileSync(dir+'/Cargo.toml',result);
                   return result;
@@ -183,6 +194,19 @@ class PipPeer(unittest.TestCase):
             for wrong in (dict(cargo, manager="npm"), dict(cargo, datasource="npm")):
                 bad = request(op="edit", contents="# mislabeled\n" + toml, update=dict(dep=wrong, next="1.1.0"))
                 self.assertEqual(bad, {"Err": "rejected"})
+            alias = '[build-dependencies]\nlocal = { package = "compiler", version = "1.0.0" }\n'
+            compiler = dict(cargo, name="compiler")
+            self.assertEqual(request(op="extract", file="Cargo.toml", contents=alias)["Ok"]["dependencies"],
+                             [compiler])
+            for comment in ("skip", "custom", "routed"):
+                self.assertEqual(request(op="extract", file="Cargo.toml", contents=f"# {comment}\n" + alias),
+                                 {"Err": "rejected"})
+            for body, dep in [(alias, dict(compiler, name="local")), ("# repeat\n" + alias, compiler)]:
+                self.assertEqual(request(op="edit", contents=body, update=dict(dep=dep, next="1.1.0")),
+                                 {"Err": "rejected"})
+            self.assertFalse((scratch / "Cargo.toml").exists())
+            renamed = request(op="edit", contents=alias, update=dict(dep=compiler, next="1.1.0"))
+            self.assertEqual(renamed, {"Ok": dict(op="edit", contents=alias.replace("1.0.0", "1.1.0"))})
             updated = request(op="edit", contents=toml, update=dict(dep=cargo, next="1.1.0"))
             self.assertEqual(updated, {"Ok": dict(op="edit", contents=toml.replace("1.0.0", "1.1.0"))})
             manifest = '{"name":"sample","version":"1.0.0","dependencies":{"widget":"1.0.0"}}'

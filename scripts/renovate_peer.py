@@ -564,8 +564,13 @@ async function respond(){
     const {extractPackageFile}=await import('./lib/modules/manager/cargo/extract.ts');
     const {deps}=await extractPackageFile(request.contents,file);
     const dependencies=deps.map(d=>{
-      check(d.datasource==='crate' && typeof d.depName==='string' && typeof d.currentValue==='string');
-      return {file,name:d.depName,current:d.currentValue,datasource:'crate',manager:'cargo'};
+      // Wire identity is the registry crate. Keep Renovate's declaration
+      // alias on the original record for its source-aware replacement.
+      const name=d.packageName??d.depName;
+      check(d.datasource==='crate' && !d.skipReason && !d.managerData?.registryName && !d.registryUrls
+        && typeof d.depName==='string' && d.depName.length>0 && typeof name==='string' && name.length>0
+        && typeof d.currentValue==='string' && d.currentValue.length>0);
+      return {file,name,current:d.currentValue,datasource:'crate',manager:'cargo'};
     });
     if(op==='extract')return {op,dependencies};
     const {dep,next}=request.update;
@@ -1016,6 +1021,10 @@ def nuget_assets_snapshot(*, updated=False):
     return edit_snapshot("nuget-assets.json", updated=updated)
 
 
+def cargo_alias_snapshot(*, updated=False):
+    return edit_snapshot("cargo-alias-profile.json", updated=updated)
+
+
 def pep621_snapshot(*, updated=False):
     return edit_snapshot("pep621-profile.json", updated=updated)
 
@@ -1177,7 +1186,10 @@ def run(root, binary, mark=lambda _code: None):
         mark(85)
         project = check_two_edits(binary, peer, directory, pep621_snapshot(),
                                   pep621_snapshot(updated=True), "python", 3)
-        return dict(report, pep621=project, dockerfile_external=external, nuget_assets=assets,
+        mark(86)
+        aliases = check_two_edits(binary, Path(directory) / "cargo-peer", directory, cargo_alias_snapshot(),
+                                  cargo_alias_snapshot(updated=True), "rust", 3)
+        return dict(report, cargo_alias=aliases, pep621=project, dockerfile_external=external, nuget_assets=assets,
                     bundler_projects=projects, bundler_groups=gems, pip_markers=markers,
                     docker_go_cases=docker_go, boundary_cases=boundaries,
                     registry_page_cases=registry_pages, npm_page_cases=pages,
