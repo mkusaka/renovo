@@ -47,4 +47,5 @@ pub mod reconcile;
 pub mod registry;
 pub mod sandbox;
 pub mod scm;
+mod unique_json;
 pub mod workspace;

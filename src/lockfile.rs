@@ -20,10 +20,9 @@ pub mod shared;
 pub mod yarn;
 
 use semver::Version;
-use serde::de::{Deserialize, Deserializer, Error, MapAccess, SeqAccess, Visitor};
-use serde_json::{Map, Value};
+use serde::de::{Deserialize, Deserializer};
+use serde_json::Value;
 use std::collections::BTreeSet;
-use std::fmt;
 use url::Url;
 
 /// A trusted release of a direct leaf package without install scripts.
@@ -47,50 +46,10 @@ struct CheckedRelease<'a> {
 // Reject duplicate (including escaped) object keys rather than silently
 // accepting the last value. Restrict numbers to integers to avoid rounding.
 pub(crate) struct Strict(pub(crate) Value);
-struct StrictVisitor;
 
 impl<'de> Deserialize<'de> for Strict {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        d.deserialize_any(StrictVisitor)
-    }
-}
-
-impl<'de> Visitor<'de> for StrictVisitor {
-    type Value = Strict;
-    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("unambiguous JSON")
-    }
-
-    fn visit_unit<E>(self) -> Result<Strict, E> {
-        Ok(Strict(Value::Null))
-    }
-    fn visit_bool<E>(self, v: bool) -> Result<Strict, E> {
-        Ok(Strict(v.into()))
-    }
-    fn visit_i64<E>(self, v: i64) -> Result<Strict, E> {
-        Ok(Strict(v.into()))
-    }
-    fn visit_u64<E>(self, v: u64) -> Result<Strict, E> {
-        Ok(Strict(v.into()))
-    }
-    fn visit_str<E>(self, v: &str) -> Result<Strict, E> {
-        Ok(Strict(v.into()))
-    }
-    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Strict, A::Error> {
-        let mut array = Vec::new();
-        while let Some(Strict(value)) = seq.next_element()? {
-            array.push(value);
-        }
-        Ok(Strict(Value::Array(array)))
-    }
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Strict, A::Error> {
-        let mut object = Map::new();
-        while let Some((key, Strict(value))) = map.next_entry::<String, Strict>()? {
-            if object.insert(key, value).is_some() {
-                return Err(A::Error::custom("duplicate key"));
-            }
-        }
-        Ok(Strict(Value::Object(object)))
+        crate::unique_json::Unique::<false>::deserialize(d).map(|row| Self(row.0))
     }
 }
 

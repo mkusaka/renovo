@@ -1,0 +1,78 @@
+//! Reject duplicate decoded keys at every depth in a single pass.
+use serde::de::{Deserialize, Deserializer, Error, MapAccess, SeqAccess, Visitor};
+use serde_json::{Map, Value};
+use std::fmt;
+
+pub(crate) struct Unique<const FRACTIONS: bool>(pub(crate) Value);
+
+struct Decoder<const FRACTIONS: bool>;
+
+impl<'de, const F: bool> Deserialize<'de> for Unique<F> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        d.deserialize_any(Decoder::<F>)
+    }
+}
+
+impl<'de, const F: bool> Visitor<'de> for Decoder<F> {
+    type Value = Unique<F>;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("unambiguous JSON")
+    }
+
+    fn visit_unit<E>(self) -> Result<Self::Value, E> {
+        Ok(Unique(Value::Null))
+    }
+    fn visit_bool<E>(self, v: bool) -> Result<Self::Value, E> {
+        Ok(Unique(v.into()))
+    }
+    fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E> {
+        Ok(Unique(v.into()))
+    }
+    fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E> {
+        Ok(Unique(v.into()))
+    }
+    fn visit_f64<E: Error>(self, v: f64) -> Result<Self::Value, E> {
+        if !F || !v.is_finite() {
+            return Err(E::custom("unsupported number"));
+        }
+        Ok(Unique(v.into()))
+    }
+    fn visit_str<E>(self, v: &str) -> Result<Self::Value, E> {
+        Ok(Unique(v.into()))
+    }
+    fn visit_string<E>(self, v: String) -> Result<Self::Value, E> {
+        Ok(Unique(v.into()))
+    }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+        let mut array = Vec::new();
+        while let Some(Unique(value)) = seq.next_element::<Unique<F>>()? {
+            array.push(value);
+        }
+        Ok(Unique(Value::Array(array)))
+    }
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+        let mut object = Map::new();
+        while let Some((key, Unique(value))) = map.next_entry::<String, Unique<F>>()? {
+            if object.insert(key, value).is_some() {
+                return Err(A::Error::custom("duplicate key"));
+            }
+        }
+        Ok(Unique(Value::Object(object)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Unique;
+
+    #[test]
+    fn numeric_policy_is_recursive() {
+        let row = r#"{"items":[{"weight":0.125}]}"#;
+        assert!(serde_json::from_str::<Unique<false>>(row).is_err());
+        assert!(serde_json::from_str::<Unique<true>>(row).is_ok());
+        let row = r#"{"items":[{"id":1,"i\u0064":2}]}"#;
+        assert!(serde_json::from_str::<Unique<false>>(row).is_err());
+        assert!(serde_json::from_str::<Unique<true>>(row).is_err());
+    }
+}

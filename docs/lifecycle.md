@@ -375,7 +375,11 @@ The join checks the actor, platform-specific repository and branch evidence,
 and expected commit. A changed commit holds the PR for review.
 Missing ledger entries on a reserved branch or missing open PRs for tracked
 records suspend all actions until the operator reconciles the ledger with
-the platform. A duplicate number across pages rejects the response. These
+the platform. A duplicate number across pages rejects the response.
+Nested observation objects reject duplicate decoded keys, including
+escaped spellings in author, repository and source evidence. Unrelated
+fractional metadata remains readable. Lock input still requires integers.
+These
 readers target a subset of each platform's REST response fields and have
 synthetic tests. They neither fetch data nor execute decisions.
 

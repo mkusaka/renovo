@@ -3,6 +3,7 @@ use super::{
     BAD, Platform, Result, cloud_sha, id, label,
     vendor::{Observation, request_number},
 };
+use crate::unique_json::Unique;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -31,7 +32,8 @@ impl<'de> Deserialize<'de> for Row {
                 mut input: A,
             ) -> std::result::Result<Row, A::Error> {
                 let mut fields = Map::new();
-                while let Some((key, mut value)) = input.next_entry::<String, Value>()? {
+                while let Some(key) = input.next_key::<String>()? {
+                    let Unique(mut value) = input.next_value::<Unique<true>>()?;
                     if DISPLAY_FIELDS.contains(&key.as_str()) {
                         continue;
                     }
@@ -408,6 +410,9 @@ mod tests {
         for text in [
             r#"{"body":"\uD800"}"#,
             r#"{"description":[}"#,
+            r#"{"head":{"repo":{"id":1,"i\u0064":2}}}"#,
+            r#"{"pullRequest":{"targets":[{"source":"a","source":"b"}]}}"#,
+            r#"{"author":{"user":{"id":1,"id":1}}}"#,
             r#"{"id":1,"id":2}"#,
             r#"{"state":"open","st\u0061te":"closed"}"#,
         ] {
