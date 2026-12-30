@@ -525,7 +525,9 @@ fn read_group(
 
 Use a dedicated service-owned mode 0700 credential directory with trusted
 ancestors, separate from replay state and launch ledgers. The supervisor
-pins the directory by descriptor and never enumerates the entries. Each
+pins the directory by descriptor and never enumerates the entries. It
+checks the named directory against the descriptor before and after each
+read. Replacing the entire directory requires opening a fresh store. Each
 handle names one regular file owned by the service account with mode 0400
 or 0600, one hard link and 1–4096 bytes of raw bearer text without a
 trailing newline. Use immutable files and atomic replacement for rotation.

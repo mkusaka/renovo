@@ -33,6 +33,7 @@ pub trait SecretStore {
 /// Opening the store does not enumerate or read any entries.
 pub struct PrivateFiles {
     directory: File,
+    path: PathBuf,
     owner: u32,
     scoped: bool,
 }
@@ -64,6 +65,7 @@ impl PrivateFiles {
         }
         Ok(Self {
             directory,
+            path: path.to_owned(),
             owner,
             scoped: false,
         })
@@ -77,6 +79,14 @@ impl PrivateFiles {
         Ok(store)
     }
 
+    fn check_directory(&self) -> Result<(), Denied> {
+        let root = self.directory.metadata().map_err(|_| BAD)?;
+        if private_state(&self.path, self.owner)? != (root.dev(), root.ino()) {
+            return Err(BAD);
+        }
+        Ok(())
+    }
+
     fn read<const MAX: usize>(
         &self,
         handle: &str,
@@ -86,10 +96,10 @@ impl PrivateFiles {
         if Instant::now() >= expires {
             return Err(Denied::Expired);
         }
-        let root = self.directory.metadata().map_err(|_| BAD)?;
-        if !valid_handle(handle) || root.uid() != self.owner || root.mode() & 0o7777 != 0o700 {
+        if !valid_handle(handle) {
             return Err(BAD);
         }
+        self.check_directory()?;
         let path =
             PathBuf::from(format!("/proc/self/fd/{}", self.directory.as_raw_fd())).join(handle);
         let before = fs::symlink_metadata(&path).map_err(|_| BAD)?;
@@ -107,6 +117,7 @@ impl PrivateFiles {
         if !unchanged(&before, &after) || !unchanged(&before, &entry) {
             return Err(BAD);
         }
+        self.check_directory()?;
         if Instant::now() >= expires {
             return Err(Denied::Expired);
         }
@@ -426,6 +437,30 @@ impl Source {
 mod tests {
     use super::*;
     use crate::isolation::gateway_tests::job;
+
+    #[test]
+    fn rotated_directory_requires_a_new_store() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("active");
+        let file = path.join("handle");
+        let install = |value: &[u8]| {
+            fs::create_dir(&path).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+            fs::write(&file, value).unwrap();
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+        };
+        let until = Instant::now() + std::time::Duration::from_secs(15);
+        install(b"first");
+        let mut store = PrivateFiles::open(&path).unwrap();
+        assert!(store.resolve("handle", until).is_ok());
+        fs::rename(&path, dir.path().join("old")).unwrap();
+        install(b"second");
+        assert!(store.resolve("handle", until).is_err());
+        let mut fresh = PrivateFiles::open(&path).unwrap();
+        assert!(fresh.resolve("handle", until).unwrap().as_str() == "second");
+    }
 
     #[test]
     fn same_size_changes_and_atomic_rotation_invalidate_a_read() {
