@@ -965,6 +965,31 @@ for host variance. That run failed later in public shadow capture. The
 measurement covers resident grouping workers, including their runtimes.
 It does not predict service-wide savings or private resolver consumption.
 
+### Sparse job view allocation
+
+The CLI keeps the first update reference inline in each job view and
+allocates a vector when that job receives a second update. A sparse
+snapshot with one update per job avoids one vector allocation per job.
+The inline representation occupies no more space than the previous
+vector, and a multi-update view starts its vector with four slots.
+
+Build the baseline and changed revision with the same release profile,
+compiler and linker. On the same idle Linux host, run the paired sparse
+controls below. Each comparison requires identical report digests and
+records per-child peak RSS and repeated median wall time.
+
+```sh
+python3 -B scripts/scale.py "$BASELINE" "$CANDIDATE" --count 4096 --releases 1 --runs 11
+python3 -B scripts/scale.py "$BASELINE" "$CANDIDATE" --count 16384 --releases 1 --runs 11
+python3 -B scripts/scale_gate.py --binary "$BASELINE"
+python3 -B scripts/scale_gate.py --binary "$CANDIDATE"
+```
+
+The scale gate checks a 4,096-job sparse plan and a 4,096-update dense
+plan with one job, then replays them concurrently. Compare the serialized
+report bytes and keep both sparse counts and the dense control when
+evaluating the allocation change.
+
 ### Concurrent planner memory
 
 The Linux scale gate runs two copies each of the 4,096-file sparse and

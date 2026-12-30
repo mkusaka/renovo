@@ -353,7 +353,7 @@ mod tests {
     }
 
     #[test]
-    fn optional_root_timestamp_changes_only_the_missing_timestamp_decisions() -> Result<(), String> {
+    fn optional_root_only_changes_missing_timestamp_decisions() -> Result<(), String> {
         let policy = |behaviour: &str| {
             format!(
                 "{{extends:['config:best-practices','group:allNonMajor'],minimumReleaseAge:'7 days',{behaviour}}}"

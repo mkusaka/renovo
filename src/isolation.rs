@@ -35,8 +35,39 @@ pub struct Job {
 #[derive(Serialize)]
 pub struct JobView<'a> {
     manager: &'a str,
-    updates: Vec<&'a Update>,
+    updates: JobUpdates<'a>,
     workspace: &'a str,
+}
+
+// A singleton does not need heap storage. The array preserves the same
+// serialized sequence shape as the vector, including its field order.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum JobUpdates<'a> {
+    One([&'a Update; 1]),
+    Many(Vec<&'a Update>),
+}
+
+const _: () = assert!(size_of::<JobUpdates<'_>>() <= size_of::<Vec<&Update>>());
+
+impl<'a> JobUpdates<'a> {
+    fn push(&mut self, update: &'a Update) {
+        match self {
+            Self::One([first]) => {
+                let mut updates = Vec::with_capacity(4);
+                updates.extend([*first, update]);
+                *self = Self::Many(updates);
+            }
+            Self::Many(updates) => updates.push(update),
+        }
+    }
+
+    fn into_owned(self) -> Vec<Update> {
+        match self {
+            Self::One([update]) => vec![update.clone()],
+            Self::Many(updates) => updates.into_iter().cloned().collect(),
+        }
+    }
 }
 
 /// Use the manifest parent until an ecosystem can supply a verified workspace
@@ -47,13 +78,13 @@ pub fn jobs(group: &Group) -> Result<Vec<Job>, String> {
         .map(|view| Job {
             manager: view.manager.to_owned(),
             workspace: view.workspace.to_owned(),
-            updates: view.updates.into_iter().cloned().collect(),
+            updates: view.updates.into_owned(),
         })
         .collect())
 }
 
 pub fn job_views(group: &Group) -> Result<Vec<JobView<'_>>, String> {
-    let mut partitions = BTreeMap::<(&str, &str), Vec<&Update>>::new();
+    let mut partitions = BTreeMap::<(&str, &str), JobUpdates<'_>>::new();
     for update in &group.updates {
         let dep = &update.dep;
         let path = &dep.file;
@@ -71,8 +102,8 @@ pub fn job_views(group: &Group) -> Result<Vec<JobView<'_>>, String> {
         let parent = path.rsplit_once('/').map_or(".", |(dir, _)| dir);
         partitions
             .entry((&dep.manager, parent))
-            .or_default()
-            .push(update);
+            .and_modify(|updates| updates.push(update))
+            .or_insert(JobUpdates::One([update]));
     }
     Ok(partitions
         .into_iter()
@@ -627,6 +658,48 @@ mod tests {
         assert_eq!(parts[1].workspace, ".");
         assert_eq!(parts[2].workspace, "web");
         assert!(parts.iter().all(|j| j.updates.len() == 1));
+    }
+
+    #[test]
+    fn job_views_preserve_singleton_arrays_and_interleaved_update_order() {
+        #[derive(Serialize)]
+        struct ReferenceView<'a> {
+            manager: &'a str,
+            updates: Vec<&'a Update>,
+            workspace: &'a str,
+        }
+
+        let mut group = group();
+        group.updates.push(update("npm", "web/package.json"));
+        group.updates[3].next = "1.2.0".into();
+        let expected = [
+            ReferenceView {
+                manager: "bundler",
+                updates: vec![&group.updates[1]],
+                workspace: "web",
+            },
+            ReferenceView {
+                manager: "npm",
+                updates: vec![&group.updates[2]],
+                workspace: ".",
+            },
+            ReferenceView {
+                manager: "npm",
+                updates: vec![&group.updates[0], &group.updates[3]],
+                workspace: "web",
+            },
+        ];
+        let views = job_views(&group).unwrap();
+        assert!(matches!(views[0].updates, JobUpdates::One(_)));
+        assert!(matches!(views[2].updates, JobUpdates::Many(_)));
+        assert_eq!(
+            serde_json::to_vec(&views).unwrap(),
+            serde_json::to_vec(&expected).unwrap()
+        );
+        assert_eq!(
+            jobs(&group).unwrap()[2].updates,
+            vec![group.updates[0].clone(), group.updates[3].clone()]
+        );
     }
 
     #[test]
