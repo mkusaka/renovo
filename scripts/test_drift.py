@@ -6,6 +6,25 @@ import drift
 
 
 class Drift(unittest.TestCase):
+    def test_dependency_only_delta_recommends_replay_without_untrusted_paths(self):
+        old = {"package.json": "1", ".nvmrc": "2", "patches": "3"}
+        new = {"package.json": "2", "pnpm-lock.yaml": "4", "patches": "3",
+               "package.json\nprivate": "5", "nested/.npmrc": "6"}
+        head = io.BytesIO(b'{"sha":"' + b'e' * 40 + b'"}')
+        with patch.object(drift, "urlopen", return_value=head), \
+                patch.object(drift, "tree", side_effect=[old, new]), \
+                patch.object(drift, "reviewed", return_value={}), \
+                patch.object(drift, "inventory", return_value={}), \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            drift.report()
+        report = output.getvalue()
+        for label in ("removed `.nvmrc`", "modified `package.json`", "added `pnpm-lock.yaml`",
+                      "--compare " + "e" * 40):
+            self.assertIn(label, report)
+        for name in ("private", ".npmrc", "patches"):
+            self.assertNotIn(name, report)
+        self.assertEqual(list(drift.reference_delta(old, old)), [])
+
     def test_delta_reveals_counts_only(self):
         result = drift.summarize({"manager/a": "1", "platform/b": "1", "lib/util": "1"},
                                  {"manager/a": "2", "manager/c": "3", "lib/util": "1"})

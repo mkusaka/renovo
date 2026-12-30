@@ -41,7 +41,11 @@ Reordering the GitHub response has no effect. A missing path, an added
 path or an unexpected object ID makes the baseline invalid even if all
 module names still match. Two captures claiming the reviewed revision
 must have identical path maps. The candidate comparison still reports
-module roots, while the scheduled summary also counts TypeScript paths.
+module roots and selected root-level reference inputs. The scheduled
+summary also counts TypeScript paths. The reference inputs cover Node
+version files, npm configuration, the package manifest, pnpm workspace
+and lock, patches and TypeScript configuration. Even an isolated change
+to one of these inputs produces exit code 1 in comparison mode.
 
 The fingerprint hashes the ASCII bytes of
 `json.dumps(sorted(paths.items()), ensure_ascii=True, separators=(",", ":"))`,
@@ -62,7 +66,10 @@ underlying [reviewed root tree](https://api.github.com/repos/renovatebot/renovat
 and [candidate root tree](https://api.github.com/repos/renovatebot/renovate/git/trees/39e73872fd65ccfaea7c29b92d13fbff18304acd?recursive=1)
 returned the respective tree IDs and identical entry arrays. Use the
 commit-addressed responses for this check. The reviewed tree reproduced
-the checked-in inventory. All ten changed roots were modifications.
+the checked-in inventory. All ten changed module and shared roots were modifications.
+Three additional reference inputs changed, `package.json`, `pnpm-lock.yaml`
+and `pnpm-workspace.yaml`. Review the frozen installation separately from
+the source modules. These counts describe changed Git objects only.
 
 | Family | Changed roots |
 | --- | --- |

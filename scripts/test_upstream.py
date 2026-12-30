@@ -158,6 +158,11 @@ class InventoryTests(unittest.TestCase):
             with patch("sys.argv", args), contextlib.redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(upstream.main(), 1)
                 self.assertEqual(output.getvalue(), "modified lib/config\n")
+            deps = dict(before, **{"pnpm-lock.yaml": "8" * 40})
+            updated.write_bytes(response(deps, truncated=False, sha="a" * 40).getvalue())
+            with patch("sys.argv", args), contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(upstream.main(), 1)
+                self.assertEqual(output.getvalue(), "added pnpm-lock.yaml\n")
             with patch("sys.argv", args[:-1] + [str(original)]), self.assertRaisesRegex(ValueError, "revision"):
                 upstream.main()
             with patch("sys.argv", ["upstream.py", "--compare", "0" * 40]), self.assertRaises(ValueError):

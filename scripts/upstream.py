@@ -67,6 +67,20 @@ def tree(revision, source=None):
     return entries
 
 
+# Only print reviewed path literals. A candidate can add or remove an input.
+REFERENCE_INPUTS = (
+    ".node-version", ".npmrc", ".nvmrc", "package.json", "patches",
+    "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.json",
+)
+
+
+def reference_delta(original, candidate):
+    for path in REFERENCE_INPUTS:
+        if original.get(path) != candidate.get(path):
+            status = "added" if path not in original else "removed" if path not in candidate else "modified"
+            yield status, path
+
+
 def inventory(entries):
     result = {}
     for kind in KINDS:
@@ -148,6 +162,9 @@ def main():
                 status = "added" if name not in before else "removed" if name not in after else "modified"
                 print(status, name)
                 changed = True
+        for status, path in reference_delta(original, candidate):
+            print(status, path)
+            changed = True
         return int(changed)
     report = render(inventory(original), original)
     if args.write:

@@ -4,7 +4,7 @@ import sys
 from urllib.request import urlopen
 
 from provider_inventory import ROOT, fixture_ids
-from upstream import REPO, REVISION, checked_revision, inventory, metadata, reviewed, tree
+from upstream import REPO, REVISION, checked_revision, inventory, metadata, reference_delta, reviewed, tree
 
 
 def summarize(before, after):
@@ -86,7 +86,13 @@ def report():
     for bucket, title in [("tests", "Test names"), ("other", "Other names")]:
         row = [str(files[bucket, change]) for change in ("added", "removed", "modified")]
         print("| " + " | ".join([title] + row) + " |")
-    if counts or files:
+    inputs = list(reference_delta(original, current))
+    if inputs:
+        print("\n### Changed reference inputs\n")
+        for status, path in inputs:
+            print(f"- {status} `{path}`")
+        print("\nReview the toolchain and frozen dependency installation before replaying comparisons.")
+    if counts or files or inputs:
         print(f"\nReview the delta with `python3 scripts/upstream.py --compare {head}`.")
     print("\nTree changes include tests and documentation. No pin has been updated.")
 
