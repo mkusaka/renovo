@@ -13,6 +13,9 @@
     "start_sha": "1162f719d711319a2efb2a35566f3bfdadee8bab"
   },
   "state": "opened",
+  "detailed_merge_status": "mergeable",
+  "merge_commit_sha": null,
+  "closed_by": null,
   "merged_at": null,
   "closed_at": null,
   "author": {

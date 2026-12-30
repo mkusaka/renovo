@@ -8,7 +8,7 @@ import subprocess
 from compare import load, require, unique
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
-PUBLIC_SHA256 = "126f02db6999072953f8bdc3362636ba9f8ee28fce0d73bd3f5d9155ad3b54ef"
+PUBLIC_SHA256 = "f4cb1097379a3b7455131d5bb271a4783627dd96fcf5057d33f42f8ca17cbe32"
 
 
 def cases():

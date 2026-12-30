@@ -11,6 +11,9 @@ class PublicGitLab(unittest.TestCase):
     def test_source_is_preserved_only_for_the_foreign_branch_control(self):
         cases = list(gitlab.cases())
         original = json.loads((gitlab.FIXTURES / "public-gitlab.json").read_bytes())
+        self.assertEqual(original["detailed_merge_status"], "mergeable")
+        self.assertIsNone(original["closed_by"])
+        self.assertIsNone(original["merge_commit_sha"])
         self.assertEqual(cases[0][0]["pages"], [[original]])
         ledger, = cases[0][0]["records"]
         self.assertNotEqual(original["source_branch"], ledger["branch"])

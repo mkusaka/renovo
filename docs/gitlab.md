@@ -129,6 +129,16 @@ of the [single merge request example in GitLab's API documentation](https://gith
 The projection excludes text, contact details and URLs. This is a published
 example. It provides no live authentication, bot identity or proof of freshness.
 
+To verify the projection independently, read lines 1174–1318 of the
+pinned Markdown source (Git blob `a76a99154fcc326c7388d15800efe574a30ee943`).
+Ignore inline example comments and the final trailing comma. Compare each
+fixture field at its original JSON path, including only the numeric ID
+from the author object. The source reports `closed_by` and
+`merge_commit_sha` as null and `detailed_merge_status` as `mergeable`
+on lines 1190, 1219 and 1217 respectively. It omits `rebase_in_progress`.
+The replay verifies the SHA-256 of the projected file before modifying
+any fields for synthetic cases.
+
 The synthetic ledger uses the example's local IID and commit. Its branch
 differs, so the first decision must be `hold_foreign`. The remaining twelve
 controls use a synthetic matching branch to isolate each condition. They
