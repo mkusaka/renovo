@@ -217,6 +217,19 @@ compares the complete text, including indentation and a retained comment.
 The probe grants no filesystem writes and runs neither Go nor a resolver.
 It covers neither module path changes nor go.sum authentication.
 
+A second fixture combines a `go 1.24` language floor, a single direct
+requirement and two indirect requirements in a block. All three modules
+start on the same version. The peer excludes only the language floor
+from the dependency list and preserves the manager's original line
+numbers. The native planner disables indirect updates and explicitly
+enables one by name. The first comparison requires three dependencies,
+one group and two byte-identical edits. A second run with the expected
+pins requires zero edits while the other indirect module stays unchanged.
+The `gomod_mixed` report lists those two results in order. Duplicate
+module names, multiple language floors and replacement directives are
+outside this peer's comparison scope. The separate manager rules oracle
+covers upstream grouping and enablement policy.
+
 ### Pinned pip requirements peer
 
 A separate executable permits writes only to the disposable

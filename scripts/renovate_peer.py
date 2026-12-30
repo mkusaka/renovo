@@ -130,17 +130,25 @@ async function respond(){
     return {op,contents:lines.join('\n')+(request.contents.endsWith('\n')?'\n':'')};
   }
   if(file==='go.mod'){
+    check(!/^\s*replace\s/m.test(request.contents));
     const {extractPackageFile}=await import('./lib/modules/manager/gomod/extract.ts');
-    const {deps}=extractPackageFile(request.contents);
+    const {deps:all}=extractPackageFile(request.contents);
+    const floors=all.filter(d=>d.depType==='golang');
+    check(floors.length<=1 && floors.every(d=>d.datasource==='golang-version' && d.depName==='go'
+      && !d.skipReason && /^1\.\d+(?:\.\d+)?$/.test(d.currentValue)));
+    // The Go language floor is not an editable module. Keep the manager's
+    // original line numbers and use filtered rows for both matching and edits.
+    const deps=all.filter(d=>d.depType!=='golang');
+    check(deps.length>0 && new Set(deps.map(d=>d.depName)).size===deps.length);
     const dependencies=deps.map(d=>{
-      check(d.datasource==='go' && d.depType==='require' && typeof d.depName==='string'
-        && typeof d.currentValue==='string');
+      check(d.datasource==='go' && ['require','indirect'].includes(d.depType) && !d.skipReason
+        && typeof d.depName==='string' && typeof d.currentValue==='string');
       return {file,name:d.depName,current:d.currentValue,datasource:'go',manager:'gomod'};
     });
     if(op==='extract')return {op,dependencies};
     const {dep,next}=request.update;
     const matches=dependencies.flatMap((d,i)=>Object.entries(d).every(([k,v])=>dep[k]===v)?[i]:[]);
-    check(matches.length===1 && /^v1[.][0-9]+[.][0-9]+$/.test(next));
+    check(matches.length===1 && /^v1[.][0-9]+[.][0-9]+$/.test(next) && next!==dep.current);
     const {updateDependency}=await import('./lib/modules/manager/gomod/update.ts');
     const contents=updateDependency({fileContent:request.contents,packageFile:file,
       upgrade:{...deps[matches[0]],newValue:next,updateType:'patch'}});
@@ -259,6 +267,37 @@ def check_bundler(binary, peer, directory):
     return report
 
 
+def go_mixed_snapshot():
+    return dict(
+        config=json.dumps({"groupName": "modules", "packageRules": [
+            {"matchManagers": ["gomod"], "matchDepTypes": ["indirect"], "enabled": False},
+            {"matchManagers": ["gomod"], "matchDepTypes": ["indirect"],
+             "matchPackageNames": ["example.org/active"], "enabled": True}
+        ]}),
+        files={"go.mod": ("module example.invalid/test\n\ngo 1.24\n\n"
+                          "require example.org/direct v1.2.3\n\nrequire (\n"
+                          "\texample.org/active v1.2.3 // indirect\n"
+                          "\texample.org/held v1.2.3 // indirect\n)\n")},
+        releases={"go:example.org/" + name: ["v1.2.4"] for name in ("direct", "active", "held")})
+
+
+def check_go_mixed(binary, peer, directory):
+    sample = go_mixed_snapshot()
+    reports = []
+    for edits in (2, 0):
+        result = subprocess.run([binary, "check-provider", peer], input=json.dumps(sample).encode(),
+                                env={}, cwd=directory, capture_output=True, timeout=90, check=True)
+        require(not result.stderr)
+        report = load(result.stdout)
+        require(report == dict(schema=1, manifests=1, dependencies=3, groups=int(edits > 0), edits=edits,
+                               custom_dependencies=0))
+        reports.append(report)
+        if edits:
+            source = sample["files"]["go.mod"]
+            sample["files"]["go.mod"] = source.replace("v1.2.3", "v1.2.4", 2)
+    return reports
+
+
 def run(root, binary):
     verify(root)
     fixture = Path(__file__).resolve().parents[1] / "fixtures/oracle/groups.snapshot.json"
@@ -309,6 +348,7 @@ def run(root, binary):
         go_report = load(result.stdout)
         require(go_report == dict(schema=1, manifests=1, dependencies=2, groups=1, edits=2,
                                   custom_dependencies=0))
+        go_mixed = check_go_mixed(binary, peer, directory)
         ruby_report = check_bundler(binary, peer, directory)
         pip_peer = Path(directory) / "pip-peer"
         launcher(root, pip_peer, writable="requirements.txt")
@@ -324,7 +364,8 @@ def run(root, binary):
             require(exchange(dict(op="extract", file="requirements.txt", contents=unsupported))
                     == {"Err": "rejected"})
         return dict(report, wire_exchanges=wire_exchanges, stale_edits_held=1, metadata_versions=2, cargo=cargo_report,
-                    gomod=go_report, bundler=ruby_report, pip_requirements=pip_report, rejected_requirements=3)
+                    gomod=go_report, gomod_mixed=go_mixed, bundler=ruby_report,
+                    pip_requirements=pip_report, rejected_requirements=3)
 
 
 def main():

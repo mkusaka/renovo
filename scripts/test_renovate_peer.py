@@ -6,11 +6,75 @@ import subprocess
 import tempfile
 import unittest
 
-from renovate_peer import launcher
+from renovate_peer import go_mixed_snapshot, launcher
 from wire import verify
 
 
 class PipPeer(unittest.TestCase):
+    def test_go_floor_and_indirect_pins_keep_upstream_line_numbers(self):
+        node = shutil.which("node")
+        if not node or not Path("/usr/bin/python3").exists():
+            self.skipTest("requires Node and the Linux launcher")
+        if int(subprocess.check_output([node, "-p", "process.versions.node.split('.')[0]"])) < 24:
+            self.skipTest("requires Node 24")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            scratch = root / "scratch"
+            scratch.mkdir()
+            manager = root / "lib/modules/manager/gomod"
+            manager.mkdir(parents=True)
+            (manager / "extract.ts").write_text(r"""
+                export function extractPackageFile(text) {
+                  const deps=[];
+                  text.split('\n').forEach((line,lineNumber)=>{
+                    if (line.startsWith('go ')) {
+                      deps.push({depType:'golang',depName:'go',datasource:'golang-version',
+                        currentValue:line.slice(3),managerData:{lineNumber}});
+                    }
+                    const m=/^(?:require |\t)(\S+) (v\S+)( \/\/ indirect)?$/.exec(line);
+                    if(m) deps.push({depType:m[3]?'indirect':'require',depName:m[1],
+                      currentValue:m[2],datasource:'go',managerData:{lineNumber}});
+                  });
+                  return {deps};
+                }
+            """)
+            (manager / "update.ts").write_text(r"""
+                export function updateDependency({fileContent,upgrade}) {
+                  const lines=fileContent.split('\n'), index=upgrade.managerData.lineNumber;
+                  if (!lines[index].includes(upgrade.depName)) throw Error();
+                  lines[index]=lines[index].replace(upgrade.currentValue,upgrade.newValue);
+                  return lines.join('\n');
+                }
+            """)
+            peer = root / "peer"
+            launcher(root, peer)
+
+            def exchange(**request):
+                frame = dict(min_schema=1, max_schema=1, id=77, request=request)
+                proc = subprocess.run([peer, "provider"], cwd=scratch, env={}, check=True,
+                                      timeout=15, capture_output=True, input=json.dumps(frame).encode())
+                reply = json.loads(proc.stdout)
+                self.assertEqual((reply["id"], reply["schema"]), (77, 1))
+                return reply["result"]
+
+            text = go_mixed_snapshot()["files"]["go.mod"]
+            result = exchange(op="extract", file="go.mod", contents=text)
+            direct, active, held = result["Ok"]["dependencies"]
+            for row, name in zip((direct, active, held), ("direct", "active", "held"), strict=True):
+                self.assertEqual(row, dict(file="go.mod", name="example.org/" + name,
+                                           current="v1.2.3", datasource="go", manager="gomod"))
+            for dep in (active, direct):
+                change = dict(dep=dep, next="v1.2.4")
+                expected = text.replace(dep["name"] + " v1.2.3", dep["name"] + " v1.2.4")
+                self.assertEqual(exchange(op="edit", contents=text, update=change),
+                                 {"Ok": dict(op="edit", contents=expected)})
+                self.assertEqual(exchange(op="edit", contents=expected, update=change), {"Err": "rejected"})
+                text = expected
+            self.assertIn("example.org/held v1.2.3 // indirect", text)
+            for extra in ("go 1.23", "require example.org/active v1.2.5", "replace example.org/held => ./held"):
+                self.assertEqual(exchange(op="extract", file="go.mod", contents=text + extra), {"Err": "rejected"})
+            self.assertEqual(list(scratch.iterdir()), [])
+
     def test_schema_ranges_large_ids_and_invalid_frames(self):
         node = shutil.which("node")
         if not node or not Path("/usr/bin/python3").exists():
