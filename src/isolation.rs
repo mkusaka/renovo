@@ -436,7 +436,8 @@ fn metadata_route<'a>(
         .filter(|(registry, _)| *registry == "localhost" || registry.contains(['.', ':']));
     let Some((registry, repository)) = qualified else {
         // These two Distribution origins also serve unqualified names.
-        // Preserve the existing response identity check for those names.
+        // The URL still names one exact wire repository. Keep this name
+        // for the response check, including an approved library prefix.
         if matches!(host, "quay.io" | "registry-1.docker.io") {
             let repo = path
                 .strip_suffix("/tags/list")
@@ -447,6 +448,7 @@ fn metadata_route<'a>(
             if !repo.split('/').all(repository_part) || (repo != package && !library) {
                 return Err(Denied::InvalidEndpoint);
             }
+            return Ok(MetadataRoute::Distribution(repo));
         }
         return Ok(MetadataRoute::Generic);
     };
@@ -1579,6 +1581,48 @@ mod gateway_tests {
                     panic!("mismatched image route reached the credential store")
                 });
                 assert!(matches!(denied, Err(Denied::InvalidEndpoint)));
+            }
+        }
+    }
+
+    #[test]
+    fn unqualified_distribution_reads_require_the_wire_repository() {
+        for (host, package, repository) in [
+            ("quay.io", "team/base", "team/base"),
+            ("registry-1.docker.io", "team/base", "team/base"),
+            ("registry-1.docker.io", "base", "library/base"),
+            ("registry-1.docker.io", "base", "base"),
+        ] {
+            let endpoint = format!("https://{host}/v2/{repository}/tags/list");
+            let url = query_free_https(&endpoint).unwrap();
+            let transport = CurlTransport {
+                test_ca: None,
+                datasource: "docker".to_owned(),
+                package: package.to_owned(),
+                expires: Instant::now() + Duration::from_secs(30),
+                result: None,
+            };
+            for token in [None, Some("fixture")] {
+                let reply = |body: &str| {
+                    let bytes = format!("HTTP/2 200\r\n\r\n{body}200");
+                    transport.response(&url, bytes.as_bytes(), token)
+                };
+                let good = format!(r#"{{"name":"{repository}","tags":["v1","v2"]}}"#);
+                assert_eq!(reply(&good).unwrap(), ["v1", "v2"]);
+                let wrong = if repository == "base" {
+                    "library/base"
+                } else {
+                    "base"
+                };
+                for invalid in [
+                    r#"{"tags":["v1"]}"#,
+                    r#"{"results":[{"name":"v1"}]}"#,
+                    r#"{"name":"team/base","tags":[{"name":"v1"}]}"#,
+                    &good.replace(repository, wrong),
+                    &good.replace("\"tags\"", "\"results\""),
+                ] {
+                    assert_eq!(reply(invalid), Err(Denied::InvalidResponse));
+                }
             }
         }
     }
