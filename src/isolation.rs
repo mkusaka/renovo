@@ -8,6 +8,7 @@ pub mod lookup;
 #[cfg(unix)]
 pub mod paired;
 pub mod public;
+mod registry_path;
 pub mod scoped;
 
 use crate::{Group, Update};
@@ -180,9 +181,9 @@ fn quay_tags(package: &str, endpoint: &Url) -> bool {
         ])
 }
 
-// Only a registry-qualified image at its exact Distribution endpoint
-// may use a repository-relative response identity. Never infer a mirror.
-fn docker_route<'a>(
+// Reserve known package registry hosts before selecting a response
+// parser. Only exact Distribution routes may shorten an image identity.
+fn metadata_route<'a>(
     datasource: &str,
     package: &'a str,
     endpoint: &Url,
@@ -194,6 +195,15 @@ fn docker_route<'a>(
         } else {
             Err(Denied::InvalidEndpoint)
         };
+    }
+    if !registry_path::matches(
+        datasource,
+        package,
+        endpoint.host_str().ok_or(Denied::InvalidEndpoint)?,
+        endpoint.port(),
+        endpoint.path(),
+    ) {
+        return Err(Denied::InvalidEndpoint);
     }
     if datasource != "docker" {
         return Ok(DockerRoute::Generic);
@@ -301,7 +311,7 @@ impl<T: RegistryTransport> ReadProxy<T> {
             return Err(Denied::OutsideJob);
         }
         let endpoint = approved_url(approved_endpoint)?;
-        docker_route(source, package, &endpoint)?;
+        metadata_route(source, package, &endpoint)?;
         let workspace = job.workspace.as_str();
         let fields = [manager, source, package, approved_endpoint, workspace];
         if !scoped_bearer(&token, &fields) {
@@ -588,7 +598,7 @@ impl RegistryGateway {
             return Err(Denied::Expired);
         }
         let url = approved_url(grant.endpoint)?;
-        docker_route(grant.datasource, grant.package, &url)?;
+        metadata_route(grant.datasource, grant.package, &url)?;
         Ok(url)
     }
 
@@ -762,7 +772,7 @@ fn parse_metadata(
     if body.len() > RESPONSE_LIMIT {
         return Err(Denied::InvalidResponse);
     }
-    let names = match docker_route(datasource, package, endpoint)? {
+    let names = match metadata_route(datasource, package, endpoint)? {
         DockerRoute::Distribution(name) => crate::registry::docker_v2_tags(name, body),
         DockerRoute::Hub => crate::registry::docker_hub_tags(body),
         DockerRoute::Quay if token.is_empty() => crate::registry::docker_quay_tags(body),
@@ -1171,6 +1181,49 @@ mod gateway_tests {
                 parse(format!("{page}200").as_bytes(), "").is_ok(),
                 count == 100
             );
+        }
+    }
+
+    #[test]
+    fn known_registry_mismatches_never_resolve_a_bearer() {
+        for (manager, datasource, endpoint) in [
+            ("cargo", "crate", "https://crates.io/api/v1/crates/other"),
+            ("dockerfile", "docker", "https://registry.npmjs.org/demo"),
+            ("npm", "npm", "https://registry.npmjs.org/another"),
+            (
+                "npm",
+                "npm",
+                "https://rubygems.org/api/v1/versions/demo.json",
+            ),
+            (
+                "bundler",
+                "rubygems",
+                "https://rubygems.org/api/v1/versions/other.json",
+            ),
+            ("bundler", "rubygems", "https://registry.npmjs.org/demo"),
+        ] {
+            let mut job = job();
+            job.manager = manager.into();
+            let dep = &mut job.updates[0].dep;
+            dep.manager = manager.into();
+            dep.datasource = datasource.into();
+            dep.file = match manager {
+                "bundler" => "web/Gemfile",
+                "cargo" => "web/Cargo.toml",
+                "dockerfile" => "web/Dockerfile",
+                _ => "web/package.json",
+            }
+            .into();
+            let wrong = RegistryGrant {
+                manager,
+                datasource,
+                endpoint,
+                ..grant()
+            };
+            let denied = RegistryGateway::issue_with("owner/repo", &job, wrong, |_| {
+                panic!("mismatched metadata route reached the credential store")
+            });
+            assert!(matches!(denied, Err(Denied::InvalidEndpoint)));
         }
     }
 

@@ -496,7 +496,7 @@ fn approved_route(job: &Scope<'_>, grant: &Grant<'_>) -> Result<Url, Denied> {
         Mode::Public => super::canonical_https(grant.endpoint)?,
         Mode::Bearer => approved_url(grant.endpoint)?,
     };
-    super::docker_route(job.datasource, job.package, &url)?;
+    super::metadata_route(job.datasource, job.package, &url)?;
     Ok(url)
 }
 
@@ -555,6 +555,67 @@ mod tests {
     fn request() -> Value {
         let scope = json!({"repository":"owner/repo", "workspace":"app", "manager":"npm", "datasource":"npm","package":"demo"});
         json!({"job":scope,"grant":{"scope":scope,"endpoint":"https://registry.example.invalid/demo","mode":"public","ttl_seconds":10}})
+    }
+
+    #[test]
+    fn every_metadata_pair_respects_known_registry_ownership() {
+        for (host, path, source) in [
+            ("registry.npmjs.org", "/demo", "npm"),
+            ("rubygems.org", "/api/v1/versions/demo.json", "rubygems"),
+            ("api.rubygems.org", "/api/v1/versions/demo.json", "rubygems"),
+            ("crates.io", "/api/v1/crates/demo", "crate"),
+        ] {
+            let url = Url::parse(&format!("https://{host}{path}")).unwrap();
+            for &(_, candidate) in PAIRS {
+                assert_eq!(
+                    super::super::metadata_route(candidate, "demo", &url).is_ok(),
+                    candidate == source
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn route_preflight_binds_known_metadata_paths_in_both_modes() {
+        for (manager, datasource, package, endpoint) in [
+            (
+                "cargo",
+                "crate",
+                "demo",
+                "https://crates.io/api/v1/crates/demo",
+            ),
+            (
+                "npm",
+                "npm",
+                "@example/demo",
+                "https://registry.npmjs.org/@example%2fdemo",
+            ),
+            (
+                "bun",
+                "npm",
+                "@example/demo",
+                "https://registry.npmjs.org/@example/demo",
+            ),
+            (
+                "bundler",
+                "rubygems",
+                "demo",
+                "https://rubygems.org/api/v1/versions/demo.json",
+            ),
+        ] {
+            let scope = json!({"repository":"owner/repo","workspace":"app","manager":manager,
+                "datasource":datasource,"package":package});
+            for mode in ["public", "bearer"] {
+                let mut route = json!({"job":scope,"grant":{"scope":scope,"endpoint":endpoint,
+                    "mode":mode,"ttl_seconds":10}});
+                assert_eq!(check_route(route.to_string().as_bytes()), Ok(()));
+                route["grant"]["endpoint"] = endpoint.replace("demo", "other").into();
+                assert_eq!(
+                    check_route(route.to_string().as_bytes()),
+                    Err(Denied::InvalidEndpoint)
+                );
+            }
+        }
     }
 
     #[test]

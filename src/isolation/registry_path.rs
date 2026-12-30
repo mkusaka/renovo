@@ -1,0 +1,156 @@
+//! Match package identities at known metadata origins without rewriting
+//! URLs or guessing the layout of an operator's private mirror.
+
+pub(super) fn matches(
+    source: &str,
+    package: &str,
+    host: &str,
+    port: Option<u16>,
+    path: &str,
+) -> bool {
+    let origin = host.trim_end_matches('.');
+    let valid = match origin {
+        "registry.npmjs.org" => source == "npm" && npm(package, path),
+        "rubygems.org" | "api.rubygems.org" => {
+            source == "rubygems"
+                && component(package)
+                && path
+                    .strip_prefix("/api/v1/versions/")
+                    .and_then(|file| file.strip_suffix(".json"))
+                    == Some(package)
+        }
+        "crates.io" => {
+            source == "crate"
+                && component(package)
+                && !package.contains('.')
+                && path.strip_prefix("/api/v1/crates/").is_some_and(|suffix| {
+                    suffix == package || suffix.strip_suffix("/versions") == Some(package)
+                })
+        }
+        _ => return true,
+    };
+    valid && origin == host && port.is_none()
+}
+
+// Keep legacy mixed-case package identities case-sensitive. Do not decode
+// arbitrary escapes into path components or accept extra path segments.
+fn component(name: &str) -> bool {
+    !name.is_empty()
+        && !matches!(name, "." | "..")
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
+fn npm(package: &str, path: &str) -> bool {
+    let Some(path) = path.strip_prefix('/') else {
+        return false;
+    };
+    let path = path.strip_suffix('/').unwrap_or(path);
+    let Some(scoped) = package.strip_prefix('@') else {
+        return component(package) && package == path;
+    };
+    let Some((scope, name)) = scoped.split_once('/') else {
+        return false;
+    };
+    component(scope)
+        && component(name)
+        && path
+            .strip_prefix('@')
+            .or_else(|| path.strip_prefix("%40"))
+            .and_then(|tail| tail.strip_prefix(scope))
+            .is_some_and(|tail| {
+                ["/", "%2F", "%2f"]
+                    .iter()
+                    .any(|separator| tail.strip_prefix(separator) == Some(name))
+            })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NPM: &str = "registry.npmjs.org";
+    const GEMS: &str = "rubygems.org";
+
+    #[test]
+    fn packument_names_are_exact_in_both_scoped_spellings() {
+        for name in ["picocolors", "is-odd", "pnpm", "JSONStream"] {
+            assert!(matches("npm", name, NPM, None, &format!("/{name}")));
+        }
+        for path in [
+            "/@scope/demo",
+            "/@scope%2fdemo",
+            "/@scope%2Fdemo/",
+            "/%40scope%2Fdemo",
+        ] {
+            assert!(matches("npm", "@scope/demo", NPM, None, path));
+            for wrong in ["demo", "@scope/Demo", "@scope/other", "@another/demo"] {
+                assert!(!matches("npm", wrong, NPM, None, path));
+            }
+        }
+        for path in [
+            "/@scope%252Fdemo",
+            "/@scope%2Fdemo%2Flatest",
+            "/@scope/demo/latest",
+            "/@scope/demo/-/demo-1.0.0.tgz",
+            "/@scope/demo//",
+        ] {
+            assert!(!matches("npm", "@scope/demo", NPM, None, path));
+        }
+    }
+
+    #[test]
+    fn crate_metadata_is_distinct_from_receipts_and_downloads() {
+        let approved = "/api/v1/crates/serde_json";
+        for path in [approved, "/api/v1/crates/serde_json/versions"] {
+            assert!(matches("crate", "serde_json", "crates.io", None, path));
+            assert!(!matches("crate", "serde", "crates.io", None, path));
+            assert!(!matches(
+                "crate",
+                "serde_json",
+                "crates.io",
+                Some(8443),
+                path
+            ));
+        }
+        for path in [
+            "/api/v1/crates/serde_json/1.0.0",
+            "/api/v1/crates/serde_json/1.0.0/download",
+            "/api/v1/crates/serde_json%2Fversions",
+            "/api/v1/crates/serde_json/owners",
+        ] {
+            assert!(!matches("crate", "serde_json", "crates.io", None, path));
+        }
+    }
+
+    #[test]
+    fn gem_version_feeds_cannot_swap_names_or_origins() {
+        let feed = "/api/v1/versions/rake.json";
+        for host in [GEMS, "api.rubygems.org"] {
+            assert!(matches("rubygems", "rake", host, None, feed));
+            assert!(!matches("rubygems", "rails", host, None, feed));
+            assert!(!matches("rubygems", "rake", host, Some(8443), feed));
+            assert!(!matches("rubygems", "rake", host, None, "/gems/rake"));
+            assert!(!matches("npm", "rake", host, None, "/rake"));
+        }
+        assert!(!matches("rubygems", "rake", NPM, None, feed));
+        assert!(!matches("npm", "demo", NPM, Some(8443), "/demo"));
+        assert!(!matches(
+            "npm",
+            "demo",
+            "registry.npmjs.org.",
+            None,
+            "/other"
+        ));
+        for source in ["npm", "rubygems"] {
+            assert!(matches(
+                source,
+                "demo",
+                "mirror.invalid",
+                Some(8443),
+                "/feed"
+            ));
+        }
+    }
+}

@@ -133,7 +133,7 @@ only the `job` and `grant` objects shown above. Set `grant.mode` to
 `public` or `bearer`. Omit the `bearer` field altogether, including for
 bearer mode. Never provide a token, secret handle or approval file.
 The same 64 KiB envelope limit, five scope fields, manager and datasource
-pair, endpoint restrictions, Docker identity checks and TTL apply as for
+pair, endpoint restrictions, package identity checks and TTL apply as for
 `lookup`. On Linux the same launcher checks apply before reading input.
 
 Success prints only `{"routes_checked":1}`. Failure prints a fixed error
@@ -143,6 +143,28 @@ It cannot verify token privileges, endpoint ownership or registry state.
 Use a fresh authorized request for live access. The separate
 `private-artifacts --check-scopes` command reads bound credentials and
 consumes an inspection approval.
+
+### npm, RubyGems and crates.io metadata paths
+
+For these registries the proxy checks the datasource and package against the
+metadata path on the known registry hosts before resolving a bearer or
+opening a connection. A job for `@example/demo` may use
+`https://registry.npmjs.org/@example%2fdemo`. The path matcher also
+recognizes `%2F`, a literal slash and an encoded leading `%40`. Each
+grant still authorizes one exact URL. A grant for `rake` on
+`rubygems.org` or `api.rubygems.org` requires
+`/api/v1/versions/rake.json`. The versions array does not have to name
+the gem, so the path is part of its identity.
+
+On `crates.io` the `crate` datasource may read `/api/v1/crates/demo` or
+`/api/v1/crates/demo/versions` for the crate `demo`. These metadata routes
+are separate from the credential-free, version-specific receipt command.
+
+All datasources must respect these registry assignments, including Docker.
+Cross-registry substitutions, nondefault ports on these hosts, tarballs
+and paths for other packages fail the check. A custom mirror still needs
+an explicit operator grant for its exact URL. The proxy cannot infer a
+mirror's package layout. These checks do not grant access to a registry.
 
 ### Qualified Docker image grants
 
