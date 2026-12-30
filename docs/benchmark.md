@@ -1100,3 +1100,30 @@ must return the expected semantic outcome and a positive measurement
 within budget. Omit the flag to observe an experimental build above the
 ceiling. This checks the Rust client with a synthetic in-process transport.
 External runtimes, registry memory and system-wide concurrency are separate.
+
+### Concurrent plan launcher isolation
+
+The scale gate prepares two independent copies of both the 4,096-job
+and single-job snapshots before measurement. Their four descriptors enter
+a fresh Python launcher under `-I -S`. The launcher clears descriptor
+inheritance before it starts four threads. Each plan receives only its
+assigned snapshot on stdin, an empty environment and the existing bounded
+output pipe. All four output digests must match the serial runs. The
+64 MiB per-child ceiling still applies without subtraction.
+
+Linux wait4 includes the pre-exec footprint. In the [ARM64 preview](https://github.com/mkusaka/renovo/actions/runs/52779243584/job/163363614346)
+for ec7b9f24, all four children reported exactly 32,116 KiB. A local paired
+experiment changed only the launcher and retained the same historical
+debug executable, fixture bytes and output hashes. Each row is one
+four-child run. The second condition deliberately kept an additional
+32 MiB live in the fixture generator.
+
+| Parent condition | Original child peaks (KiB) | Isolated child peaks (KiB) |
+| --- | --- | --- |
+| Normal | 28,304 each | 20,084 / 20,628 / 20,144 / 20,544 |
+| Additional 32 MiB | 65,508 each | 20,188 / 20,960 / 20,128 / 20,548 |
+
+This reduces measurement contamination. It does not demonstrate a planner
+allocation improvement. The new launcher retains its own nonzero baseline.
+The sum of separate peaks does not measure simultaneous memory. For
+overlapping PSS samples use `scripts/parallel_memory.py`.

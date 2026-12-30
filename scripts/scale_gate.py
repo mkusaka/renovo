@@ -1,7 +1,6 @@
 """Exercise dense, sparse and shared-lock plans and both Git object formats."""
 import argparse
-from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from contextlib import ExitStack
 import hashlib
 import json
 import subprocess
@@ -85,25 +84,32 @@ def dense_patch(binary, count):
                       "sha256": hashlib.sha256(files["package.json"].encode()).hexdigest()}))
 
 
-def concurrent_plans(binary, cases, max_rss_kib):
-    """Launch two copies of each audited workload on independent inputs."""
+def concurrent_plans(binary, cases, max_rss_kib, *, command="plan"):
+    """Measure two copies of each workload from a fresh Linux launcher."""
     if len(cases) != 2 or max_rss_kib <= 0:
         raise ValueError("invalid concurrent plan budget")
-    start = Barrier(4, timeout=10)
-
-    def worker(case):
-        snapshot, digest = case
-        with tempfile.TemporaryFile() as source:
+    with ExitStack() as stack:
+        descriptors = []
+        for snapshot, _ in cases * 2:
+            source = stack.enter_context(tempfile.TemporaryFile())
             source.write(snapshot)
             source.flush()
-            start.wait()
-            metrics, data = run_plan(binary, source, output_limit=OUTPUT_LIMIT)
-        if hashlib.sha256(data).hexdigest() != digest:
+            descriptors.append(source.fileno())
+        child = subprocess.run(
+            [sys.executable, "-I", "-S", "-B", str(Path(__file__).with_name("benchmark.py")),
+             "--four-usage", str(Path(binary).resolve(strict=True)), command, str(OUTPUT_LIMIT),
+             *map(str, descriptors)], pass_fds=descriptors, env={}, stdin=subprocess.DEVNULL,
+            capture_output=True, check=True, timeout=90)
+    if child.stderr:
+        raise ValueError("unexpected measurement diagnostics")
+    rows = []
+    for line, (_, expected) in zip(child.stdout.decode("ascii").splitlines(), cases * 2, strict=True):
+        rss, ns, digest = line.split()
+        if digest != expected:
             raise ValueError("concurrent report drift")
-        return metrics["child_max_rss_kib"], metrics["wall_ns"]
-
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        rows = list(pool.map(worker, cases * 2))
+        if int(ns) <= 0:
+            raise ValueError("invalid concurrent duration")
+        rows.append((int(rss), int(ns)))
     peaks = [rss for rss, _ in rows]
     if min(peaks) <= 0 or max(peaks) > max_rss_kib:
         raise ValueError("concurrent child exceeded memory budget")

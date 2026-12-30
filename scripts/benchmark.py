@@ -119,6 +119,33 @@ def benchmark(binary, data, count, *, command="plan", output_limit=None):
     }
 
 
+def four_usage(binary, command, limit, descriptors):
+    """Spawn four audited plans without the fixture generator's resident heap."""
+    from concurrent.futures import ThreadPoolExecutor
+    import hashlib
+    from threading import Barrier
+
+    if (len(descriptors) != 4 or len(set(descriptors)) != 4 or min(descriptors) < 3
+            or limit <= 0 or not os.path.isabs(binary)):
+        raise ValueError("invalid measurement inputs")
+    # pass_fds makes the input files inheritable in this launcher. Each
+    # child gets only its own snapshot on stdin, never a sibling descriptor.
+    for fd in descriptors:
+        os.set_inheritable(fd, False)
+    barrier = Barrier(4, timeout=10)
+
+    def worker(fd):
+        with os.fdopen(fd, "rb") as stream:
+            barrier.wait()
+            metrics, data = run_plan(binary, stream, command, output_limit=limit)
+        return metrics["child_max_rss_kib"], metrics["wall_ns"], hashlib.sha256(data).hexdigest()
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        rows = list(pool.map(worker, descriptors))
+    for rss, elapsed, digest in rows:
+        print(rss, elapsed, digest)
+
+
 def rejection_usage(output, errors, binary, *args):
     # This entry point runs under -I -S. Keep imports above limited to the
     # wait loop. Linux wait4 includes the launch footprint before exec.
@@ -140,6 +167,9 @@ def rejection_usage(output, errors, binary, *args):
 
 
 def main():
+    if sys.argv[1:2] == ["--four-usage"]:
+        four_usage(sys.argv[2], sys.argv[3], int(sys.argv[4]), list(map(int, sys.argv[5:])))
+        return
     if sys.argv[1:2] == ["--rejection-usage"]:
         rejection_usage(int(sys.argv[2]), int(sys.argv[3]), *sys.argv[4:])
         return

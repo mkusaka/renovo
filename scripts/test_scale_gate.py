@@ -61,21 +61,26 @@ class SparseGate(unittest.TestCase):
 class ConcurrentGate(unittest.TestCase):
     def test_independent_inputs_output_and_per_child_cap(self):
         import hashlib
-        from unittest.mock import patch
         from scale_gate import concurrent_plans
 
-        cases = [(data, hashlib.sha256(data).hexdigest()) for data in (b"first", b"second")]
+        cases = [(data, hashlib.sha256(data).hexdigest())
+                 for data in (b"first" * 65536, b"second" * 65536)]
+        result = concurrent_plans("/bin/cat", cases, 1 << 30, command="-")
+        self.assertEqual(result["concurrent_plans"], 4)
+        self.assertEqual(len(result["child_peaks_kib"]), 4)
+        self.assertEqual(result["sum_child_peaks_kib"], sum(result["child_peaks_kib"]))
+        with self.assertRaisesRegex(ValueError, "memory budget"):
+            concurrent_plans("/bin/cat", cases, 1, command="-")
+        with self.assertRaisesRegex(ValueError, "report drift"):
+            concurrent_plans("/bin/cat", [cases[0], (b"wrong", cases[1][1])], 1 << 30, command="-")
 
-        def replay(binary, source, *, output_limit):
-            source.seek(0)
-            data = source.read()
-            return dict(child_max_rss_kib=len(data), wall_ns=1000000), data
+    def test_missing_extra_and_invalid_measurements_fail_closed(self):
+        from unittest.mock import patch
+        from subprocess import CompletedProcess
+        from scale_gate import concurrent_plans
 
-        with patch("scale_gate.run_plan", replay):
-            result = concurrent_plans("unused", cases, 6)
-            self.assertEqual(result["child_peaks_kib"], [5, 6, 5, 6])
-            self.assertEqual(result["sum_child_peaks_kib"], 22)
-            with self.assertRaisesRegex(ValueError, "memory budget"):
-                concurrent_plans("unused", cases, 5)
-            with self.assertRaisesRegex(ValueError, "report drift"):
-                concurrent_plans("unused", [cases[0], (b"wrong", cases[1][1])], 6)
+        for output in (b"1 1 a\n" * 3, b"1 1 a\n" * 5, b"1 0 a\n" * 4,
+                       b"0 1 a\n" * 4, b"1 1 a extra\n" * 4):
+            child = CompletedProcess([], 0, stdout=output, stderr=b"")
+            with patch("scale_gate.subprocess.run", return_value=child), self.assertRaises(ValueError):
+                concurrent_plans("/bin/cat", [(b"a", "a")] * 2, 4)
