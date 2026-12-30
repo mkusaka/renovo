@@ -2,62 +2,100 @@
 # Trusted reference preparation only. Run on a disposable machine without credentials.
 set -euo pipefail
 binary=${1:-target/release/renovo}
-work=$(mktemp -d)
-trap 'rm -rf -- "$work"' EXIT
+# Tool diagnostics can contain local paths and registry settings. Keep a
+# reviewed phase name and the exit status even when the command is silent.
+abort_stage() {
+  printf 'Reference preparation failed: %s (exit %d)\n' "$1" "$2" >&2
+  exit "$2"
+}
+quiet() {
+  local stage=$1
+  shift
+  "$@" >/dev/null 2>&1 || abort_stage "$stage" "$?"
+}
+capture() {
+  local stage=$1 file=$2
+  shift 2
+  python3 -B "$@" 2>/dev/null > "$work/$file" || abort_stage "$stage capture" "$?"
+}
+same() {
+  quiet "$1 snapshot comparison" cmp -s "fixtures/$2" "$work/$3"
+}
+work=$(mktemp -d 2>/dev/null) || abort_stage 'scratch allocation' "$?"
+trap 'quiet cleanup rm -rf -- "$work"' EXIT
 (
   set -eu
-  cd "$work"
+  quiet 'scratch selection' cd "$work"
   rev=f9ee0f07010bbb1d12c10a3119d24c4d916ff114
-  curl -fsSL "https://codeload.github.com/renovatebot/renovate/tar.gz/$rev" -o renovate.tgz
-  echo 'bef5ec52209c2b47529063225aa64fb77cc768d61cc178d301be64a952a3556f  renovate.tgz' | sha256sum -c -
-  tar -xzf renovate.tgz --strip-components=1
-  pnpm install --prod --no-optional --frozen-lockfile --ignore-scripts
-  curl -fsSL https://registry.npmjs.org/emojibase-data/-/emojibase-data-17.0.0.tgz -o emoji.tgz
-  test "$(openssl dgst -sha512 -binary emoji.tgz | openssl base64 -A)" = 'Yvgb5AWoHViHV/gq1qr5ZAarcBip+B27/ZLRsUJkbgAEaLlZ/fof9g882LTpmEpyhBNEC0m2SEmItljHsTygjA=='
-  mkdir -p node_modules/emojibase-data
-  tar -xzf emoji.tgz --strip-components=1 -C node_modules/emojibase-data package/en/shortcodes/github.json
-  node tools/generate-imports.mjs
+  quiet 'Renovate download' curl -qfsSL "https://codeload.github.com/renovatebot/renovate/tar.gz/$rev" -o renovate.tgz
+  echo 'bef5ec52209c2b47529063225aa64fb77cc768d61cc178d301be64a952a3556f  renovate.tgz' | sha256sum -c - >/dev/null 2>&1 || abort_stage 'Renovate checksum' "$?"
+  quiet 'Renovate extraction' tar -xzf renovate.tgz --strip-components=1
+  quiet 'pnpm install' pnpm install --prod --no-optional --frozen-lockfile --ignore-scripts
+  quiet 'emoji download' curl -qfsSL https://registry.npmjs.org/emojibase-data/-/emojibase-data-17.0.0.tgz -o emoji.tgz
+  digest=$(openssl dgst -sha512 -binary emoji.tgz 2>/dev/null | openssl base64 -A 2>/dev/null) ||
+    abort_stage 'emoji digest' "$?"
+  test "$digest" = 'Yvgb5AWoHViHV/gq1qr5ZAarcBip+B27/ZLRsUJkbgAEaLlZ/fof9g882LTpmEpyhBNEC0m2SEmItljHsTygjA==' ||
+    abort_stage 'emoji checksum' "$?"
+  quiet 'emoji directory creation' mkdir -p node_modules/emojibase-data
+  quiet 'emoji extraction' tar -xzf emoji.tgz --strip-components=1 -C node_modules/emojibase-data package/en/shortcodes/github.json
+  quiet 'Renovate import generation' node tools/generate-imports.mjs
 )
 # Check the public fixture as opaque bytes. Never install or unpack this archive.
-curl -qfsS --proto '=https' --max-time 30 --max-filesize 8388608 \
+quiet 'leaf download' curl -qfsS --proto '=https' --max-time 30 --max-filesize 8388608 \
   https://registry.npmjs.org/picocolors/-/picocolors-1.1.1.tgz -o "$work/leaf.tgz"
-python3 -B scripts/rehearse.py --binary "$binary" --archive "$work/leaf.tgz"
-python3 -B scripts/semver_oracle.py --binary "$binary" > "$work/semver.json"
-cmp fixtures/oracle/semver.json "$work/semver.json"
-python3 -B scripts/semver_oracle.py --docker --binary "$binary" > "$work/docker.json"
-cmp fixtures/oracle/docker.json "$work/docker.json"
+python3 -B scripts/rehearse.py --binary "$binary" --archive "$work/leaf.tgz" 2>/dev/null ||
+  abort_stage 'local publication rehearsal' "$?"
+capture "semver" "semver.json" scripts/semver_oracle.py --binary "$binary"
+same "semver" "oracle/semver.json" "semver.json"
+capture "docker" "docker.json" scripts/semver_oracle.py --docker --binary "$binary"
+same "docker" "oracle/docker.json" "docker.json"
 for fixture in groups templates presets sources ecosystems monorepos; do
   args=()
   if [[ "$fixture" != groups ]]; then args+=("--$fixture"); fi
-  python3 -B scripts/groups_oracle.py "$work" "${args[@]}" > "$work/$fixture.capture.json"
-  python3 -B scripts/compare.py "fixtures/oracle/$fixture.snapshot.json" "$work/$fixture.capture.json" --binary "$binary"
+  capture "$fixture" "$fixture.capture.json" scripts/groups_oracle.py "$work" "${args[@]}"
+  python3 -B scripts/compare.py "fixtures/oracle/$fixture.snapshot.json" "$work/$fixture.capture.json" --binary "$binary" 2>/dev/null ||
+    abort_stage "$fixture plan comparison" "$?"
 done
-python3 -B scripts/identity_oracle.py "$work" "$work"
+quiet 'identity capture' python3 -B scripts/identity_oracle.py "$work" "$work"
 for fixture in identity slug slug-manager; do
-  cmp "fixtures/oracle/$fixture.reference.json" "$work/$fixture.capture.json"
-  python3 -B scripts/compare.py "fixtures/oracle/$fixture.snapshot.json" "$work/$fixture.capture.json" --binary "$binary"
+  same "$fixture" "oracle/$fixture.reference.json" "$fixture.capture.json"
+  python3 -B scripts/compare.py "fixtures/oracle/$fixture.snapshot.json" "$work/$fixture.capture.json" --binary "$binary" 2>/dev/null ||
+    abort_stage "$fixture plan comparison" "$?"
 done
-python3 -B scripts/edit_oracle.py --capture "$work" > "$work/mixed.edits.json"
-cmp fixtures/edits/mixed.reference.json "$work/mixed.edits.json"
-python3 -B scripts/cargo_oracle.py --capture "$work" > "$work/cargo-ranges.capture.json"
-cmp fixtures/cargo-ranges/self.reference.json "$work/cargo-ranges.capture.json"
-python3 -B scripts/presets_oracle.py --capture "$work" > "$work/recommended.capture.json"
-cmp fixtures/presets/recommended.reference.json "$work/recommended.capture.json"
-python3 -B scripts/schedule_oracle.py --capture "$work" > "$work/utc.capture.json"
-cmp fixtures/schedules/utc.reference.json "$work/utc.capture.json"
-python3 -B scripts/dep_types_oracle.py --capture "$work" > "$work/dep-types.capture.json"
-cmp fixtures/dep-types/npm.reference.json "$work/dep-types.capture.json"
-python3 -B scripts/npm_ranges_oracle.py --capture "$work" > "$work/npm-ranges.capture.json"
-cmp fixtures/npm-ranges/selection.reference.json "$work/npm-ranges.capture.json"
+capture "mixed.edits" "mixed.edits.json" scripts/edit_oracle.py --capture "$work"
+same "mixed.edits" "edits/mixed.reference.json" "mixed.edits.json"
+capture "cargo-ranges" "cargo-ranges.capture.json" scripts/cargo_oracle.py --capture "$work"
+same "cargo-ranges" "cargo-ranges/self.reference.json" "cargo-ranges.capture.json"
+capture "recommended" "recommended.capture.json" scripts/presets_oracle.py --capture "$work"
+same "recommended" "presets/recommended.reference.json" "recommended.capture.json"
+capture "utc" "utc.capture.json" scripts/schedule_oracle.py --capture "$work"
+same "utc" "schedules/utc.reference.json" "utc.capture.json"
+capture "dep-types" "dep-types.capture.json" scripts/dep_types_oracle.py --capture "$work"
+same "dep-types" "dep-types/npm.reference.json" "dep-types.capture.json"
+capture "npm-ranges" "npm-ranges.capture.json" scripts/npm_ranges_oracle.py --capture "$work"
+same "npm-ranges" "npm-ranges/selection.reference.json" "npm-ranges.capture.json"
 # Independent comparisons all consume verified inputs. Keep collecting
 # failures after a mismatch. Never use output from a failed comparison.
 failed=()
+# Only the trusted Python drivers produce public success metrics. On
+# failure omit both output streams, identify the driver and retain status.
+report_stage() {
+  local script=$1 output status
+  shift
+  if output=$(python3 -B "$script" "$@" 2>/dev/null); then
+    if [[ -n $output ]]; then printf '%s\n' "$output"; fi
+  else
+    status=$?
+    printf '%s\n' "${script##*/}"
+    return "$status"
+  fi
+}
 compare_stage() {
   local script=$1
   shift
   local label=${script##*/}
   local status=0
-  python3 -B "$script" "$@" 2>/dev/null || status=$?
+  report_stage "$script" "$@" || status=$?
   if (( status != 0 )); then
     printf 'Reference comparison failed: %s (exit %d)\n' "$label" "$status" >&2
     failed+=("$label")
@@ -126,8 +164,14 @@ compare_stage scripts/npm_lock_oracle.py "$work" --binary "$binary"
 compare_stage scripts/empty_groups_oracle.py "$work" --binary "$binary"
 compare_stage scripts/best_practices_fixtures_oracle.py "$work" --binary "$binary"
 if [[ -n ${3:-} ]]; then
-  python3 -B scripts/stage_public.py "$work/public"
-  python3 -B scripts/public_shadow_export.py "$work" "$work/public/npm" "$work/shadow" --binary "$binary"
+  report_stage scripts/stage_public.py "$work/public" || {
+    printf 'Public fixture staging failed (exit %d)\n' "$?" >&2
+    exit 1
+  }
+  report_stage scripts/public_shadow_export.py "$work" "$work/public/npm" "$work/shadow" --binary "$binary" || {
+    printf 'Public shadow export failed (exit %d)\n' "$?" >&2
+    exit 1
+  }
   compare_stage scripts/public_replay.py --binary "$binary" --actions-helper "$3" \
     --corpus "$work/public/corpus" --npm-corpus "$work/public/npm" --renovate-root "$work"
 fi

@@ -18,6 +18,55 @@ class ReferenceDriver(unittest.TestCase):
         self.assertIn(f"/renovatebot/renovate/commit/{REVISION})", (root / "docs/upstream.md").read_text())
         self.assertIn(f"(upstream.md) at `{REVISION}`.", (root / "docs/provider-inventory.md").read_text())
 
+    def test_setup_reports_the_stage_without_tool_logs_or_paths(self):
+        script = Path(__file__).with_name("verify_reference.sh").read_text()
+        prefix = script[:script.index("failed=()")]
+        # No fallback to real tools even if a new phase is added.
+        harness = r"""
+PATH=/no-reference-tools
+mktemp() { command -p mktemp "$@"; }
+rm() { command -p rm "$@"; }
+noise() {
+  printf 'private-diagnostic %s\n' "$PWD" >&2
+  printf 'private-output %s\n' "$PWD"
+  [[ "$1" != "$failure" ]] || return 7
+}
+curl() { noise curl; }
+tar() { noise tar; }
+mkdir() { noise mkdir; }
+pnpm() { noise pnpm; }
+node() { noise node; }
+cmp() { noise cmp; }
+sha256sum() { read -r checksum; noise sha256sum; }
+openssl() {
+  noise "$1" >/dev/null || return "$?"
+  if [[ "$1" == base64 ]]; then printf '%s' "$digest"; fi
+}
+python3() {
+  case "$2" in
+    scripts/compare.py|scripts/rehearse.py) printf 'metrics\n' ;;
+    *) noise "${2##*/}" ;;
+  esac
+}
+"""
+        digest = script.split('test "$digest" = ', 1)[1].split("'")[1]
+        for stage, label in [("", ""), ("curl", "Renovate download"),
+                             ("sha256sum", "Renovate checksum"), ("tar", "Renovate extraction"),
+                             ("pnpm", "pnpm install"), ("dgst", "emoji digest"),
+                             ("node", "Renovate import generation"),
+                             ("semver_oracle.py", "semver capture"),
+                             ("cmp", "semver snapshot comparison")]:
+            with self.subTest(stage=stage):
+                result = subprocess.run(["/bin/bash", "-c", harness + prefix],
+                                        env={"failure": stage, "digest": digest}, text=True,
+                                        capture_output=True, timeout=15)
+                self.assertEqual(result.returncode, 7 if stage else 0)
+                self.assertTrue(all(line == "metrics" for line in result.stdout.splitlines()))
+                expected = f"Reference preparation failed: {label} (exit 7)\n" if stage else ""
+                self.assertTrue(result.stderr == expected)
+                if not stage:
+                    self.assertEqual(len(result.stdout.splitlines()), 10)
+
     def exercise(self, failures):
         path = Path(__file__).with_name("verify_reference.sh")
         script = path.read_text()
@@ -31,6 +80,7 @@ binary=private-binary
 python3() {
   printf '%s\n' "${2##*/}"
   if [[ " $failures " == *" ${2##*/} "* ]]; then
+    printf 'private-stdout\n'
     printf 'failure in %s\n' "$*" >&2
     return 7
   fi
@@ -45,7 +95,7 @@ python3() {
             result = self.exercise(failures)
             self.assertEqual(result.returncode, int(bool(failures)))
             self.assertEqual(result.stdout.splitlines()[-1], "public_replay.py")
-            self.assertNotIn("private-", result.stderr)
+            self.assertFalse("private-" in result.stdout + result.stderr)
             for label in failures.split():
                 self.assertIn(label + " (exit 7)", result.stderr)
 
@@ -54,6 +104,7 @@ python3() {
             result = self.exercise(stage)
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(result.stdout.splitlines()[-1], stage)
+            self.assertFalse("private-" in result.stdout + result.stderr)
 
     def test_container_and_action_reference_checks_all_gate_success(self):
         providers = (
@@ -64,7 +115,7 @@ python3() {
         result = self.exercise(" ".join(stages))
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout.splitlines()[-1], "public_replay.py")
-        self.assertNotIn("private-", result.stderr)
+        self.assertFalse("private-" in result.stdout + result.stderr)
         for stage in stages:
             with self.subTest(stage=stage):
                 self.assertEqual(result.stdout.splitlines().count(stage), 1)
