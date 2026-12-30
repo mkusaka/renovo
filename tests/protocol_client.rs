@@ -48,6 +48,7 @@ fn rejects_stale_reply_unexpected_operation_and_overflow() {
         "operation",
         "schema",
         "file",
+        "extra_field",
         "overflow",
         "disconnect",
     ] {
@@ -60,6 +61,7 @@ fn rejects_stale_reply_unexpected_operation_and_overflow() {
                 "operation"=>reply["result"]["Ok"]=json!({"op":"edit","contents":"private"}),
                 "schema"=>reply["schema"]=json!(2),
                 "file"=>reply["result"]["Ok"]["dependencies"]=json!([{"file":"other","manager":"npm","datasource":"npm","name":"private","current":"1.0.0"}]),
+                "extra_field"=>reply["result"]["Ok"]["dependencies"]=json!([{"file":"package.json","manager":"npm","datasource":"npm","name":"demo","current":"1.0.0","extra":"private"}]),
                 "overflow"=>{
                     serde_json::to_writer(&mut *out,&reply)?;
                     assert!(out.write_all(&vec![0;16*1024*1024]).is_err());
@@ -99,4 +101,30 @@ fn expanded_frame_is_rejected_before_any_output() {
     let mut bytes = Vec::new();
     assert!(renovo::protocol::respond(&Large, b"bad", &mut bytes).is_err());
     assert!(bytes.is_empty());
+}
+
+#[test]
+fn extra_fields_fail_before_negotiation_without_a_reply() {
+    let dep = json!({"file":"package.json","manager":"npm","datasource":"npm","name":"demo","current":"1.0.0"});
+    let edit = json!({"op":"edit","contents":"{}","update":{"dep":dep,"next":"1.1.0"}});
+    for path in ["", "/update", "/update/dep"] {
+        let mut request = if path.is_empty() {
+            json!({"op":"describe"})
+        } else {
+            edit.clone()
+        };
+        request.pointer_mut(path).unwrap()["extra"] = json!("private-marker");
+        for minimum in [1, 2] {
+            let raw = serde_json::to_vec(
+                &json!({"id":7,"min_schema":minimum,"max_schema":minimum,"request":request}),
+            )
+            .unwrap();
+            assert!(handle(&Native, &raw).is_err());
+            let mut output = Vec::new();
+            assert!(
+                renovo::protocol::respond_reader(&Native, raw.as_slice(), &mut output).is_err()
+            );
+            assert!(output.is_empty());
+        }
+    }
 }

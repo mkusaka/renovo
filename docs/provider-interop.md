@@ -180,8 +180,9 @@ An anonymous in-memory file on stdin carries the normalized request into
 Node. The launcher represents the unsigned 64-bit ID as decimal text
 internally. Node emits the original exact JSON number without converting
 it to a floating-point value. No request data enters arguments or the
-environment. The reference driver runs the same 15 `wire.py` cases used
-for the Rust binaries, including IDs near the unsigned maximum. A negative
+environment. The reference driver runs 18 strict `wire.py` cases on both
+peers. The 15 baseline cases include IDs near the unsigned maximum.
+Three more require the same rejection of unknown fields. A negative
 zero token in any of the three unsigned fields must fail before schema
 negotiation, even though Python normally decodes it as integer zero.
 

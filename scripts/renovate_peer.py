@@ -265,8 +265,8 @@ def run(root, binary):
     with tempfile.TemporaryDirectory() as directory:
         peer = Path(directory) / "peer"
         launcher(root, peer)
-        wire_exchanges = verify_wire(peer)
-        require(wire_exchanges == 15)
+        wire_exchanges = verify_wire(peer, strict=True)
+        require(wire_exchanges == 18 and verify_wire(binary, strict=True) == 18)
         result = subprocess.run([binary, "check-provider", peer], input=fixture.read_bytes(),
                                 env={}, cwd=directory, capture_output=True, timeout=90, check=True)
         require(not result.stderr)

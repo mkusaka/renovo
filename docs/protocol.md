@@ -97,14 +97,21 @@ inclusive version ranges, old-only and future-only offers, reversed
 bounds, large unsigned IDs, invalid paths, malformed content and invalid
 messages. Three cases reject negative zero in the unsigned request ID
 and schema bounds. Replies are compared as parsed JSON, so whitespace
-can change.
-Tests reject a partial response to an invalid envelope.
+can change. Tests reject a partial response to an invalid envelope.
 
-The local run on 2026-12-29 passed the original twelve cases
-for 84 exchanges across seven development
-builds including both pretty and compact responses. These are builds of
-schema 1. No second protocol schema or released-client population has
+On 2026-12-29 seven local development builds passed the original twelve
+cases for a total of 84 exchanges. They used schema 1 and produced both
+pretty and compact responses. No second protocol schema or released-client population has
 been tested. The packaged binary rehearsal repeats all fifteen exchanges.
+
+Use `scripts/wire.py --strict BINARY` for current v1 implementations.
+It adds three invalid frames with unknown fields on the capability
+query, update and nested dependency. The pinned adapter and Rust CLI
+must reject all three without a reply. Older binaries can still run
+the fifteen-vector baseline for migration measurements. The receiving
+Rust client also rejects extra fields on extracted dependencies.
+Strict decoding is local to the provider protocol. It does not change
+how unrelated stored repository snapshots are decoded.
 
 ## Process interoperability
 

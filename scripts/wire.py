@@ -92,7 +92,15 @@ def _bounded(command, directory, data, timeout):
                     pass
 
 
-def verify(binary):
+def extra_fields():
+    dep = dict(manager="npm", datasource="npm", file="package.json", name="demo", current="1.0.0")
+    edit = dict(op="edit", contents='{"dependencies":{"demo":"1.0.0"}}')
+    yield dict(op="describe", extra=True)
+    yield dict(edit, update=dict(dep=dep, next="1.1.0", extra=True))
+    yield dict(edit, update=dict(dep=dict(dep, extra=True), next="1.1.0"))
+
+
+def verify(binary, *, strict=False):
     path = Path(binary).resolve(strict=True)
     with TemporaryDirectory() as directory:
         count = 0
@@ -117,15 +125,22 @@ def verify(binary):
             proc = exchange(path, directory, raw)
             require(proc.returncode != 0 and not proc.stdout)
             count += 1
+        if strict:
+            for request in extra_fields():
+                raw = json.dumps(dict(min_schema=1, max_schema=1, id=1, request=request)).encode()
+                proc = exchange(path, directory, raw)
+                require(proc.returncode != 0 and not proc.stdout)
+                count += 1
         return count
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binaries", nargs="+")
+    parser.add_argument("--strict", action="store_true", help="also require closed v1 object fields")
     args = parser.parse_args()
     try:
         print(json.dumps({"binaries": len(args.binaries),
-                          "exchanges": sum(verify(binary) for binary in args.binaries)}))
+                          "exchanges": sum(verify(binary, strict=args.strict) for binary in args.binaries)}))
     except (ValueError, TypeError, KeyError, OSError, subprocess.SubprocessError):
         sys.exit("Provider contract failed")

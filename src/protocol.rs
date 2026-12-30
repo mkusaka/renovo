@@ -38,10 +38,40 @@ struct Envelope {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
-    Describe,
-    Extract { file: String, contents: String },
-    Edit { contents: String, update: Update },
-    Releases { datasource: String, body: String },
+    Describe {},
+    Extract {
+        file: String,
+        contents: String,
+    },
+    Edit {
+        contents: String,
+        #[serde(deserialize_with = "WireUpdate::deserialize")]
+        update: Update,
+    },
+    Releases {
+        datasource: String,
+        body: String,
+    },
+}
+
+// Keep the wire grammar closed without changing repository snapshot
+// compatibility. Remote derives construct the domain values directly.
+#[derive(Deserialize)]
+#[serde(remote = "Dependency", deny_unknown_fields)]
+struct WireDependency {
+    current: String,
+    datasource: String,
+    file: String,
+    manager: String,
+    name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(remote = "Update", deny_unknown_fields)]
+struct WireUpdate {
+    #[serde(deserialize_with = "WireDependency::deserialize")]
+    dep: Dependency,
+    next: String,
 }
 
 #[derive(Serialize)]
@@ -84,7 +114,7 @@ fn serve(provider: &impl Provider, envelope: Envelope) -> Result<Reply, Failure>
         return Err(Failure::UnsupportedSchema);
     }
     match envelope.request {
-        Request::Describe => Ok(Reply::Describe {
+        Request::Describe {} => Ok(Reply::Describe {
             operations: ["describe", "extract", "edit", "releases"],
             max_bytes: MAX,
         }),

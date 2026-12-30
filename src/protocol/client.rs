@@ -100,7 +100,7 @@ enum Reply {
         max_bytes: usize,
     },
     Extract {
-        dependencies: Vec<Dependency>,
+        dependencies: Vec<Extracted>,
     },
     Edit {
         contents: String,
@@ -109,6 +109,10 @@ enum Reply {
         versions: Vec<String>,
     },
 }
+
+#[derive(Deserialize)]
+#[serde(transparent)]
+struct Extracted(#[serde(deserialize_with = "super::WireDependency::deserialize")] Dependency);
 
 /// One client per transport session. Uses static dispatch and never launches a process.
 pub struct Client<T> {
@@ -185,15 +189,19 @@ impl<T: Fn(&[u8], &mut Frame) -> io::Result<()>> Provider for Client<T> {
         let Reply::Extract { dependencies } = self.call(Call::Extract { file, contents })? else {
             return Err(INVALID.into());
         };
-        if dependencies.iter().any(|d| {
-            d.file != file
-                || [&d.manager, &d.datasource, &d.name, &d.current]
-                    .iter()
-                    .any(|s| s.trim().is_empty() || s.chars().any(char::is_control))
-        }) {
-            return Err(INVALID.into());
-        }
-        Ok(dependencies)
+        dependencies
+            .into_iter()
+            .map(|Extracted(dep)| {
+                if dep.file != file
+                    || [&dep.manager, &dep.datasource, &dep.name, &dep.current]
+                        .iter()
+                        .any(|s| s.trim().is_empty() || s.chars().any(char::is_control))
+                {
+                    return Err(INVALID.into());
+                }
+                Ok(dep)
+            })
+            .collect()
     }
 
     fn edit(&self, contents: &str, update: &Update) -> Result<String, String> {
