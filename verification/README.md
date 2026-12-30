@@ -695,3 +695,12 @@ counterexample queries for initialization, check, refund and debit.
 The four satisfiable controls witnessed a real overlap in the model,
 a second dispatcher's overcommit, a repeated refund exceeding capacity
 and an observation older than the last debit admitting too much.
+
+The companion [two-thread replay](queue_history.rs) runs the production
+dispatch hook with eight real permits weighted by distinct powers of two.
+For capacities 256 and `u64::MAX`, it enumerates all 256 subsets to return
+after the check. Two workers acknowledge each drop before the subtotal
+is read. The unique subtotal identifies the exact subset that returned.
+The test checks the new debit, the blocked next head, all remaining
+refunds, a final full-capacity dispatch and restoration. The workers may
+run in either order. The 512 cases enumerate sets, not all orderings.
