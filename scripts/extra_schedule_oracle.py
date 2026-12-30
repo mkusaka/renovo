@@ -17,6 +17,8 @@ SCHEDULES = (
     "* 1 * * SUN,TUE#1", "* 1 * * MON#1,FRI#L", "* 1 * * MON#1,MON#3",
     "* 1 * * MON-FRI#1", "* 1 * * 0#1,7#L", "* 1 * * MON#1,MON",
     "* 1 * * MON#2,WED#4", "* 1 * * 1#1,1#3,1#5", "* 1 * * 1-5,0#1",
+    "* 1 * * FRIL", "* 1 * * 5l", "* 1 * * Fri#l", "* 1 * * 0L,7L",
+    "* 1 * * MON-FRIL", "* 1 * * MON#1,FRIL", "* 1 1,l * *",
     "before 05:00", "after 22:00", "after 09:00pm", "before 05am",
     "after 22:00 and before 05:00 every weekday",
     "after 22:00 and before 5am every weekday",

@@ -73,6 +73,37 @@ fn utc_schedule_or_windows_ranges_and_leap_day() -> Result<(), String> {
 }
 
 #[test]
+fn croner_last_weekday_aliases_keep_list_and_range_boundaries() -> Result<(), String> {
+    // February 2024 ends on Thursday. Its last Friday precedes the final
+    // Monday, so a weekday range cannot be treated as one calendar week.
+    let february = 1_706_745_600;
+    for (expr, expected) in [
+        ("* 1 * * FRIL", &[23_u64][..]),
+        ("* 1 * * 5l", &[23]),
+        ("* 1 * * Fri#l", &[23]),
+        ("* 1 * * 0L,7L", &[25]),
+        ("* 1 * * MON-FRIL", &[23, 26, 27, 28, 29]),
+        ("* 1 * * MON#1,FRIL", &[5, 23]),
+        ("* 1 1,l * *", &[1, 29]),
+    ] {
+        let config = format!("{{schedule:'{expr}'}}");
+        let mut days = Vec::new();
+        for day in 1..=29 {
+            let instant = february + (day - 1) * 86400 + 7199;
+            if !example(&config, Some(&clock(instant)))?.0.is_empty() {
+                days.push(day);
+            }
+        }
+        assert_eq!(days, expected, "{expr}");
+    }
+    for expr in ["L", "*L", "5LL", "5#1L", "1-5/2L", "FRI#L#L"] {
+        let config = format!("{{schedule:'* 1 * * {expr}'}}");
+        assert!(example(&config, Some(&clock(february))).is_err(), "{expr}");
+    }
+    Ok(())
+}
+
+#[test]
 fn rule_specific_window_and_age_override() -> Result<(), String> {
     let config = "{minimumReleaseAge:'1 week',schedule:'* 7 * * *',packageRules:[{matchPackageNames:['foo'],schedule:'* 0 * * *',minimumReleaseAge:'1 hour'}]}";
     assert_eq!(example(config, Some(&clock(86400)))?.0.len(), 1);

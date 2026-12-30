@@ -244,12 +244,17 @@ const LAST: u8 = 1 << 6;
 fn occurrences(text: &str) -> Option<[u8; 7]> {
     let mut result = [0; 7];
     for entry in text.split(',') {
-        let (days, mask) = if let Some((days, n)) = entry.split_once('#') {
+        // Croner accepts both FRI#L and FRIL, including numeric weekdays
+        // and ranges. Parse the suffix on each list element separately.
+        let ordinal = entry
+            .split_once('#')
+            .or_else(|| entry.strip_suffix(['L', 'l']).map(|days| (days, "L")));
+        let (days, mask) = if let Some((days, n)) = ordinal {
             if days.contains(['*', '/']) {
                 return None;
             }
             let mask = match n {
-                "L" => LAST,
+                "L" | "l" => LAST,
                 "1" | "2" | "3" | "4" | "5" => 1 << n.parse::<u8>().ok()?,
                 _ => return None,
             };
@@ -497,7 +502,7 @@ impl Window {
         // Bit zero is unused by numeric days and denotes the final day.
         let mut month_days = 0;
         for entry in day.split(',') {
-            month_days |= if entry == "L" {
+            month_days |= if entry.eq_ignore_ascii_case("L") {
                 1
             } else {
                 field(entry, 1, 31, &[])?
