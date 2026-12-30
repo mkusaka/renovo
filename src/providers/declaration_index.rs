@@ -75,6 +75,9 @@ impl<'a> Index<'a> {
             ("terraform", "terraform-module" | "terraform-provider") => {
                 name.is_some_and(|n| n.ends_with(".tf") || n.ends_with(".tofu"))
             }
+            ("terraform", "github-releases") => {
+                dep.name == "hashicorp/terraform" && name.is_some_and(|n| n.ends_with(".tf"))
+            }
             ("dockerfile", "docker") => name.is_some_and(super::dockerfile::matches),
             ("cargo", "crate") => name == Some("Cargo.toml"),
             ("composer", "packagist") => name == Some("composer.json"),
@@ -210,6 +213,9 @@ fn terraform<'a>(file: &str, content: &'a str) -> Result<Vec<Occurrence<'a>>, St
     super::text::walk_terraform(file, content, |source, name, local, span| {
         let (kind, alias) = match (source, local) {
             ("terraform-module", None) => ("module", None),
+            ("github-releases", None) if name == "hashicorp/terraform" => {
+                ("required_version", None)
+            }
             ("terraform-provider", Some(key)) => {
                 let key = key
                     .strip_prefix('"')

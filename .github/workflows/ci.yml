@@ -74,6 +74,9 @@ jobs:
           export RENOVO_PAIRED_IMAGE
           cargo test --locked --test paired_oci -- --ignored
           python3 -IB scripts/paired_split.py
+          RENOVO_TLS_IMAGE=$(bash scripts/paired_oci.sh target/release/renovo --tls-broker)
+          export RENOVO_TLS_IMAGE
+          python3 -IB scripts/paired_split.py --tls-broker
       - name: Generate lockfiles in separate offline npm, Cargo and Bundler workers
         run: |
           image=docker.io/library/node@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f

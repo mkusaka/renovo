@@ -45,6 +45,7 @@ enum Mode {
     Inventory,
     Planning,
     PublicNpm,
+    GithubNpm,
     Anaconda,
     HexPm,
     Clojars,
@@ -171,6 +172,11 @@ pub(crate) fn public_npm(package: &str, body: &[u8]) -> Result<Vec<String>, Stri
     parse("npm", Some(package), body, Mode::PublicNpm)
 }
 
+/// Require a complete packument without filtering inventory releases.
+pub(crate) fn github_npm(package: &str, body: &[u8]) -> Result<Vec<String>, String> {
+    parse("npm", Some(package), body, Mode::GithubNpm)
+}
+
 /// Only the exact SDK channel in the approved URL selects this decoder.
 pub(crate) fn dotnet_sdk(channel: &str, body: &[u8]) -> Result<Vec<String>, String> {
     parse("dotnet-version", Some(channel), body, Mode::DotnetSdk)
@@ -212,7 +218,7 @@ fn parse(
     if expected.is_some_and(|name| name.trim().is_empty() || name.chars().any(char::is_control)) {
         return Err("invalid package identity".into());
     }
-    let public_npm = mode == Mode::PublicNpm;
+    let complete_npm = matches!(mode, Mode::PublicNpm | Mode::GithubNpm);
     if body.len() > 16 * 1024 * 1024 {
         return Err("registry response exceeds 16 MiB".into());
     }
@@ -771,8 +777,8 @@ fn parse(
                 .get("versions")
                 .and_then(Value::as_object)
                 .ok_or("missing package versions")?;
-            if public_npm && data.get("name").and_then(Value::as_str) != expected {
-                return Err("missing public package identity".into());
+            if complete_npm && data.get("name").and_then(Value::as_str) != expected {
+                return Err("missing npm package identity".into());
             }
             for (name, package) in versions {
                 if !package.is_object()
@@ -782,20 +788,20 @@ fn parse(
                 {
                     return Err("invalid package version".into());
                 }
-                if public_npm {
-                    if package.get("name").and_then(Value::as_str) != expected
-                        || package.get("version").and_then(Value::as_str) != Some(name)
-                    {
-                        return Err("incomplete public package version".into());
-                    }
-                    if let Some(status) = package.get("deprecated")
-                        && !status
-                            .as_str()
-                            .ok_or("invalid npm deprecation status")?
-                            .is_empty()
-                    {
-                        continue;
-                    }
+                if complete_npm
+                    && (package.get("name").and_then(Value::as_str) != expected
+                        || package.get("version").and_then(Value::as_str) != Some(name))
+                {
+                    return Err("incomplete npm package version".into());
+                }
+                if mode == Mode::PublicNpm
+                    && let Some(status) = package.get("deprecated")
+                    && !status
+                        .as_str()
+                        .ok_or("invalid npm deprecation status")?
+                        .is_empty()
+                {
+                    continue;
                 }
                 add(name)?;
             }

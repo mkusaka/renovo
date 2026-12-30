@@ -626,10 +626,10 @@ record is visible. A failed launch or namespace check stops the run.
 There is no host-network fallback. Run `python3 -IB scripts/test_paired_split.py`
 for offline relay failure and cleanup tests with stand-in processes.
 
-The mandatory split test uses the real CLI on both sides and a fixture
-transport. To exercise system curl as well, keep the same reader image
-and build a separate broker image from trusted Linux x86-64 Debian or
-Ubuntu binaries. This optional step needs OpenSSL 3, curl with the
+CI first uses the real CLI on both sides with a fixture transport.
+It then keeps the same reader image and builds a separate broker image
+from trusted Linux x86-64 Ubuntu binaries to exercise system curl.
+To reproduce the second pass locally, use OpenSSL 3, curl with the
 Debian CA bundle location and active loopback in the offline namespace.
 
 ```sh

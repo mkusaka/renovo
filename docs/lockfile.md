@@ -253,9 +253,11 @@ a JavaScript safe integer. The validator checks names, versions and lock
 links for every declared member and matches each to its own manifest.
 Local edges must remain unchanged. They take no registry receipts and
 cannot appear in the update group. Members can share a local dependency
-but a member supplying such an edge cannot itself depend on another
-member. This rejects chains, cycles and self-links. The root can point to
-either end of a member edge. The same edge cannot appear under both roles
+or form acyclic chains across production and development roles. One
+128-bit mask per member records local edges. The verifier repeatedly
+removes members with no unresolved local dependency. Any remaining
+member indicates a cycle, including a self-link. The root can point
+to any member. The same edge cannot appear under both roles
 or switch roles during a transaction. Dependencies on the root, ranges,
 path specifications and redirects remain unsupported.
 
@@ -286,6 +288,26 @@ classification of `picocolors` in all six cases. The archive-backed
 rehearsal also publishes the two development links to disposable local
 branches and rejects a candidate that moves the sibling declaration
 to `dependencies` without changing its version.
+
+Run `python3 -B scripts/npm_workspace_oracle.py --check-links` with a
+trusted npm installation. The fixture adds `ui` between `api` and `web`.
+The root depends on `api`, `api` declares `ui` for development and `ui`
+depends on `web`. Starting with each original two-member lock, npm
+11.21.3 generated the expected three-member lock under both default
+selection and `--omit=dev`. All four runs used empty caches, offline
+mode, lockfile-only output and disabled scripts. Each run retains
+its captured registry version. An empty cache cannot resolve a new
+registry version from the older lock. The archive-backed rehearsal
+separately checks the approved registry change while keeping all
+intermediate bytes fixed, including the unedited `ui` manifest.
+
+The [dense graph test](../tests/shared_workspace.rs) covers 128 members,
+8,128 distinct links and rejection of a back edge. The adjacency masks
+occupy 2,048 bytes at the member limit. One unoptimized, isolated run
+of the shared validator with fixed manifest edits took 470 ms on
+the accepted dense graph. The entire test process peaked at 10,112 KiB.
+These figures include neither package-manager execution nor full CLI
+planning and serve only as a local observation.
 
 The validator reconstructs the manifest edits at the reviewed revision.
 For each changed leaf, every user including root and development users must

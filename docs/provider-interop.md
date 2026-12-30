@@ -469,6 +469,19 @@ underscores or hyphens. Empty components, traversal, interpolation,
 queries and host-qualified module paths are outside the profile.
 Lookup permissions are unchanged.
 
+### Offline Terraform CLI version
+
+A root `terraform` block in a `.tf` file may contain one exact
+`required_version` literal. The registry identity is
+`github-releases:hashicorp/terraform` and its role is `required_version`.
+The offline catalog uses bare stable numeric triples. The comparison
+enables the Terraform manager explicitly and checks the pinned HashiCorp
+versioner's result alongside the module and provider groups.
+
+Version constraints, expressions, nested blocks, prereleases, duplicate
+requirements and `.tofu` files cannot select a CLI edit in this profile.
+The Terraform manager does not receive a GitHub lookup grant.
+
 ### Pinned Dockerfile peer
 
 A read-only launcher compares two explicit image tags on distinct names

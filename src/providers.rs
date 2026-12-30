@@ -1340,6 +1340,14 @@ pub(crate) fn edit_scoped(content: &str, update: &Update, bun: bool) -> Result<S
     {
         return Err("unsupported nonnumeric version".into());
     }
+    if dep.manager == "terraform"
+        && dep.datasource == "github-releases"
+        && (!parsed.pre.is_empty()
+            || !parsed.build.is_empty()
+            || parsed <= Version::parse(current).map_err(|_| "invalid Terraform CLI version")?)
+    {
+        return Err("expected a newer Terraform CLI release".into());
+    }
     if dep.manager == "gomod"
         && dep.datasource == "golang-version"
         && (parsed.major != 1
