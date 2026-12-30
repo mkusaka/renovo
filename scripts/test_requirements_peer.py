@@ -19,6 +19,23 @@ def frame(request):
 
 
 class RequirementsPeer(unittest.TestCase):
+    def test_named_txt_profiles_are_file_bound_and_never_rewrite_hashes(self):
+        text = "widget[cli]==1.0.0 # keep 1.0.0\r\n"
+        for path in ("requirements-dev.txt", "ci/requirements.test.txt", "ci/requirements_py312.txt"):
+            dep = dict(DEP, file=path)
+            request = dict(op="extract", file=path, contents=text)
+            self.assertEqual(PEER["answer"](request)["dependencies"], [dep])
+            update = dict(op="edit", contents=text, update=dict(dep=dep, next="1.1.0"))
+            self.assertEqual(PEER["answer"](update)["contents"], "widget[cli]==1.1.0 # keep 1.0.0\r\n")
+            for prefix in ("# --hash=sha256:example\n", "# --require-hashes\n"):
+                for operation in (request, update):
+                    with self.assertRaises(ValueError):
+                        PEER["answer"](dict(operation, contents=prefix + text))
+        for name in ("requirements-.txt", "requirements-dev.in", "requirements.ci.old.txt",
+                     "requirements.pip", "requirements.txt.lock", "constraints.txt"):
+            with self.assertRaises(ValueError):
+                PEER["answer"](dict(op="extract", file=name, contents=text))
+
     def test_invalid_pypi_metadata_cannot_hide_behind_available_files(self):
         def inventory(metadata):
             return PEER["releases"]('{"releases":{"1.2.3":[{},{"metadata":' + metadata + '}]}}')

@@ -44,6 +44,15 @@ The supervisor's `check-provider` result must report two manifests, two
 dependencies, one group, two edits and no custom dependencies. The separate
 release page check matters because `check-provider` receives a release map.
 
+A separate grouped test covers `requirements-dev.txt`, `ci/requirements.test.txt`
+and `ci/requirements_py312.txt`. The text filename profile permits a single
+suffix of ASCII letters, digits or underscores after a dash, dot or
+underscore. It remains narrower than Renovate's complete file selection.
+Two files repeat one package pin. The expected update preserves extras,
+CRLF and an old version in a comment. The second pass must have zero edits.
+Hash flags anywhere in a source, including comments, block both extraction
+and editing in this example. The peer cannot authorize lock regeneration.
+
 For a standalone check on Linux, review the example and run the following
 from a trusted Renovo source tree. The repository file requires no executable
 bit. The temporary copy is private to the current user.

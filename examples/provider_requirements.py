@@ -12,7 +12,7 @@ FIELDS = {
     "edit": {"op", "update", "contents"},
     "releases": {"op", "datasource", "body"},
 }
-MANAGERS = {"requirements.txt": "pip_requirements", "requirements.in": "pip-compile"}
+REQUIREMENTS = re.compile(r"requirements(?:[-._][A-Za-z0-9_]+)?\.txt")
 VERSION = re.compile(r"(?:0|[1-9][0-9]{0,17})(?:\.(?:0|[1-9][0-9]{0,17})){2}")
 PIN = re.compile(r"[ \t]*([a-zA-Z0-9][a-zA-Z0-9._-]*)(?:\[[a-zA-Z0-9_, .-]+\])?"
                  r"[ \t]*==[ \t]*([0-9.]+)[ \t]*(?:;[^#\r\n\\]*)?(?:#[^\r\n]*)?")
@@ -105,9 +105,16 @@ def version(value):
 
 def pins(file, text):
     require(len(file) <= 512 and len(text) <= 2**20 and text.count("\n") <= 16384)
+    # Native lock review owns hash-bearing sources, even when the flag
+    # occurs in a comment. The peer cannot regenerate artifact receipts.
+    require("--hash" not in text and "--require-hashes" not in text)
     parts = file.split("/")
     require(all(re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9._-]*", part) for part in parts))
-    manager = MANAGERS[parts[-1]]
+    if parts[-1] == "requirements.in":
+        manager = "pip-compile"
+    else:
+        require(REQUIREMENTS.fullmatch(parts[-1]))
+        manager = "pip_requirements"
     offset = 0
     seen = set()
     for line in text.split("\n"):

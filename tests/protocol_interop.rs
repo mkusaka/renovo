@@ -192,6 +192,32 @@ fn requirements_peer_replays_two_pinned_matrix_entries() -> Result<(), String> {
 }
 
 #[test]
+fn requirements_peer_groups_named_profiles_and_preserves_repeated_pins() {
+    let _fixtures = FIXTURES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (_dir, path) = install("requirements", REQUIREMENTS);
+    for (widget, sample, groups, edits) in [("1.0.0", "2.0.0", 1, 3), ("1.1.0", "2.0.1", 0, 0)] {
+        let data = json!({
+            "config":"{groupName:'python'}",
+            "files":{
+                "requirements-dev.txt":format!("widget[cli]=={widget} # keep 1.0.0\r\n"),
+                "ci/requirements.test.txt":format!("widget=={widget}\n"),
+                "ci/requirements_py312.txt":format!("sample=={sample}\n")
+            },
+            "releases":{"pypi:widget":["1.1.0"],"pypi:sample":["2.0.1"]}
+        });
+        let result = audit(&path, &data);
+        assert!(result.status.success() && result.stderr.is_empty());
+        assert_eq!(
+            serde_json::from_slice::<Value>(&result.stdout).unwrap(),
+            json!({"schema":1,"manifests":3,"dependencies":3,"custom_dependencies":0,
+                   "groups":groups,"edits":edits})
+        );
+    }
+}
+
+#[test]
 fn requirements_peer_preserves_source_and_rejects_uncertain_inputs() -> Result<(), String> {
     let _fixtures = FIXTURES
         .lock()
