@@ -147,9 +147,25 @@ The replay verifies the SHA-256 of the projected file before modifying
 any fields for synthetic cases.
 
 The synthetic ledger uses the example's local IID and commit. Its branch
-differs, so the first decision must be `hold_foreign`. The remaining twelve
+differs, so the first decision must be `hold_foreign`. The next twelve
 controls use a synthetic matching branch to isolate each condition. They
 check an unchanged decision, foreign author and fork holds, two stale diff
 holds, a manual head change, an absent MR, unavailable commits, an
-active rebase, and rejection of duplicate or closed evidence. Rejections require an exact diagnostic and empty stdout.
+active rebase, and rejection of duplicate or closed evidence.
+
+Thirteen additional offline observations exercise ledger recovery and
+retirement. The example's project-local IID is 133 and its global ID is
+155016530. Using the global ID as the publisher record number must produce
+an unbound `hold_incomplete`, as must losing the record while the managed
+branch remains visible. A `create` proposal needs a complete observation
+with both the record and open MR absent.
+
+When a group disappears, an incomplete scan, fork or changed head must
+still hold. The manual-edit case moves both the observed SHA and the diff
+head, leaving the publisher's recorded head unchanged. Retargeted or merged
+rows invalidate the open list. The final cases include a second MR and an
+empty terminal page. A repeated source or global ID invalidates the batch,
+and a stale diff on the other MR suspends the closure. Only the consistent
+control proposes `close` for IID 133. These are independent synthetic
+inputs. Rejections require an exact diagnostic and empty stdout.
 The GitLab replay never invokes the live command.

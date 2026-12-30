@@ -45,6 +45,41 @@ def cases():
     yield dict(sample, pages=[[dict(row, detailed_merge_status="commits_status")]]), "hold_incomplete"
     yield dict(sample, pages=[[dict(row, rebase_in_progress=True)]]), "hold_incomplete"
     yield dict(sample, pages=[[dict(row, closed_by={"id": 6})]]), None
+    yield from recovery_cases(sample)
+
+
+def recovery_cases(sample):
+    """Independent synthetic observations of the same GitLab project-local IID."""
+    row, = sample["pages"][0]
+    record, = sample["records"]
+    require(record["number"] == row["iid"] != row["id"] and record["branch"] == row["source_branch"])
+    # An orphaned managed branch or a mismatched ledger cannot prove absence.
+    unbound = dict(group="weekly", number=None, expected_head=None)
+    yield dict(sample, records=[]), dict(unbound, action="hold_incomplete")
+    yield dict(sample, records=[dict(record, number=row["id"])]), dict(unbound, action="hold_incomplete")
+    absent = dict(sample, records=[], pages=[[]])
+    yield dict(absent, complete=False), "hold_incomplete"
+    yield absent, "create"
+
+    retired = dict(sample, desired=[])
+    yield dict(retired, complete=False), "hold_incomplete"
+    yield dict(retired, pages=[[dict(row, source_project_id=row["project_id"] + 1)]]), "hold_foreign"
+    changed = dict(row, sha="d" * 40, diff_refs=dict(row["diff_refs"], head_sha="d" * 40))
+    yield dict(retired, pages=[[changed]]), "hold_manual"
+    yield dict(retired, pages=[[dict(row, target_branch="release")]]), None
+    yield dict(retired, pages=[[dict(row, state="merged")]]), None
+
+    # Keep the original MR and vary a second page independently. A foreign
+    # branch can coexist, but its diff may show that this batch is stale.
+    other = dict(row, id=row["id"] + 1, iid=row["iid"] + 1, source_branch="another-topic",
+                 author={"id": sample["bot_id"] + 1})
+    for extra, expected in (
+        (dict(other, source_branch=row["source_branch"]), None),
+        (dict(other, id=row["id"]), None),
+        (dict(other, diff_refs=dict(row["diff_refs"], start_sha="c" * 40)), "hold_incomplete"),
+        (other, "close"),
+    ):
+        yield dict(retired, pages=[[row], [extra], []]), expected
 
 
 def replay(binary):
@@ -58,7 +93,8 @@ def replay(binary):
         else:
             require(result.returncode == 0 and result.stderr == b"")
             row = next((row for page in snapshot["pages"] for row in page), {})
-            expected = dict(group="weekly", number=row.get("iid"), expected_head=row.get("sha"), action=action)
+            expected = action if isinstance(action, dict) else dict(
+                group="weekly", number=row.get("iid"), expected_head=row.get("sha"), action=action)
             require(json.loads(result.stdout, object_pairs_hook=unique) == [expected])
         count += 1
     return count
