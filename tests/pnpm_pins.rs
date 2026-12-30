@@ -349,6 +349,23 @@ fn supplied_candidates_must_reproduce_the_full_policy_and_graph()
         json!({"schema":1,"pins":1,"excluded_declarations":1,"repeat_pins":0,"full_config_supported":false})
     );
     assert!(verify(&request, false).is_err());
+
+    // Preserve the same unsupported optional peer on both sides. A
+    // byte-consistent selected edit must still fail the importer check.
+    let optional_peer = |source: &str| {
+        source.replace(
+            r#""peerDependencies":{"@org/dev":"*"}"#,
+            r#""peerDependencies":{"@org/dev":"*","other":"*"},"peerDependenciesMeta":{"other":{"optional":true}}"#,
+        )
+    };
+    let unsupported = optional_peer(MANIFEST);
+    assert_ne!(unsupported, MANIFEST);
+    let mut stale = json!({"schema":1,"manifest":unsupported,"lock":graph(),"config":config});
+    assert!(preview_selected(stale.to_string().as_bytes()).is_err());
+    stale["candidate_manifest"] = json!(optional_peer(&subset.preview.manifest));
+    stale["candidate_lock"] = json!(subset.preview.lock);
+    assert!(verify(&stale, true).is_err());
+
     for field in ["manifest", "lock", "candidate_manifest", "candidate_lock"] {
         let mut changed = request.clone();
         changed[field] = json!(format!("{}\n", request[field].as_str().unwrap()));
