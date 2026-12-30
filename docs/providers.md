@@ -214,11 +214,14 @@ no versions. An absent chart, duplicate chart, duplicate release or malformed
 record anywhere in the index rejects the response.
 
 This is a restricted parser with two-space indentation. It accepts simple
-scalar fields, annotations, flat maintainer and dependency records, keywords,
-sources and an optional generated timestamp or server context. Unsupported
-features include aliases, tags, multiline block scalars, inline comments,
-nested dependency lists, flow collections other than empty chart lists and
-multiple documents. Bounds are 16 MiB, 250,000 lines and 16 KiB per line.
+scalar fields, annotations, maintainer and dependency records, keywords,
+sources and an optional generated timestamp or server context. A dependency
+may also contain a scalar `tags` list after its first field, as in the
+[incubator archive](registry-scopes.md#helm-incubator-archive). Unsupported
+features include aliases, YAML type tags, multiline block scalars, inline
+comments, other nested dependency lists, flow collections other than empty
+chart lists and multiple documents. Bounds are 16 MiB, 250,000 lines and
+16 KiB per line.
 The [index tests](../tests/helm_index.rs) exercise both list indentations,
 cross-chart isolation and rejection of malformed trailing records.
 

@@ -99,8 +99,13 @@ fn scope_path(value: &str) -> bool {
 
 fn approved_url(approved_endpoint: &str) -> Result<Url, Denied> {
     let endpoint = canonical_https(approved_endpoint)?;
-    // A shared public preview catalog never accepts a bearer credential.
-    if endpoint.query().is_some() || endpoint.host_str() == Some(typst::HOST) {
+    // Shared public indexes never accept a bearer credential.
+    if endpoint.query().is_some()
+        || matches!(
+            endpoint.host_str(),
+            Some(typst::HOST | registry_path::HELM_ARCHIVE)
+        )
+    {
         return Err(Denied::InvalidEndpoint);
     }
     Ok(endpoint)
@@ -127,6 +132,7 @@ enum MetadataRoute<'a> {
     Hub,
     Quay,
     TypstPreview,
+    HelmIndex,
     Anaconda(&'a str),
 }
 
@@ -210,6 +216,9 @@ fn metadata_route<'a>(
             .strip_prefix("/package/")
             .ok_or(Denied::InvalidEndpoint)?;
         return Ok(MetadataRoute::Anaconda(full_name));
+    }
+    if host == registry_path::HELM_ARCHIVE {
+        return Ok(MetadataRoute::HelmIndex);
     }
     if host == typst::HOST {
         return Ok(MetadataRoute::TypstPreview);
@@ -797,7 +806,10 @@ fn parse_metadata(
         MetadataRoute::Hub => crate::registry::docker_hub_tags(body),
         MetadataRoute::Quay if token.is_empty() => crate::registry::docker_quay_tags(body),
         MetadataRoute::TypstPreview if token.is_empty() => return typst::releases(package, body),
-        MetadataRoute::Quay | MetadataRoute::TypstPreview => return Err(Denied::InvalidEndpoint),
+        MetadataRoute::HelmIndex if token.is_empty() => crate::registry::helm_index(body, package),
+        MetadataRoute::Quay | MetadataRoute::TypstPreview | MetadataRoute::HelmIndex => {
+            return Err(Denied::InvalidEndpoint);
+        }
         MetadataRoute::Generic => crate::registry::planning_releases_for(datasource, package, body),
     }
     .map_err(|_| Denied::InvalidResponse)?;

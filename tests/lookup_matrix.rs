@@ -229,6 +229,33 @@ fn runtime_and_package_catalogs_preserve_real_extraction_keys() {
 }
 
 #[test]
+fn helm_archive_uses_each_extracted_chart_under_a_public_grant_only() {
+    let mut seen = BTreeSet::new();
+    for dep in dependencies()
+        .into_iter()
+        .filter(|d| d.datasource == "helm")
+    {
+        let mut input = request(&dep);
+        input["grant"]["endpoint"] = json!("https://charts.helm.sh/incubator/index.yaml");
+        input["grant"]["mode"] = json!("public");
+        assert_eq!(lookup::check_route(input.to_string().as_bytes()), Ok(()));
+        input["grant"]["mode"] = json!("bearer");
+        assert_eq!(
+            lookup::check_route(input.to_string().as_bytes()),
+            Err(Denied::InvalidEndpoint)
+        );
+        seen.insert(dep.manager);
+    }
+    let expected: BTreeSet<_> = lookup::PAIRS
+        .iter()
+        .filter(|(_, source)| *source == "helm")
+        .map(|(manager, _)| manager.to_string())
+        .collect();
+    assert!(!expected.is_empty());
+    assert_eq!(seen, expected);
+}
+
+#[test]
 fn typst_preview_index_keeps_the_extracted_key_and_public_mode() {
     let dep = dependencies()
         .into_iter()

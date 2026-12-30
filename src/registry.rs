@@ -4,6 +4,7 @@ mod identity;
 mod metadata;
 mod packages;
 use crate::unique_json::{Unique, from_object};
+pub(crate) use helm::index as helm_index;
 pub(crate) use identity::matches_python_project;
 use serde_json::Value;
 use std::collections::BTreeSet;

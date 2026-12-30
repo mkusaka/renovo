@@ -18,6 +18,7 @@ independent review of their complete URLs and response formats.
 | bazel | `bcr.bazel.build` | Module metadata |
 | node-version | `nodejs.org` | Node.js release index |
 | jsr | `jsr.io` | Scoped package metadata |
+| helm | `charts.helm.sh` | Public incubator archive index only |
 | conda | `api.anaconda.org` | One exact owner and Conda package |
 | typst | `packages.typst.org` | Public preview index with package selection |
 | elm-package | `package.elm-lang.org` | Author and project release timestamps |
@@ -42,7 +43,7 @@ independent review of their complete URLs and response formats.
 | terraform-provider | `registry.terraform.io` | Provider namespace and type |
 | terraform-module | `registry.terraform.io` | Module namespace, name and system |
 
-This list describes origin-specific checks for 28 of 48 datasources
+This list describes origin-specific checks for 29 of 48 datasources
 in the [lookup policy](../src/isolation/lookup.rs). It does not measure
 end-to-end provider parity. The Docker gateway also validates qualified
 Distribution paths. The special Quay query remains public-only.
@@ -75,6 +76,30 @@ distribution URL does not authorize archive retrieval. On the
 checks the module component before resolution. The decoder excludes
 versions listed as yanked. Source descriptors and module files are
 outside this metadata operation.
+
+## Helm incubator archive
+
+The operator must select the repository independently of the chart
+name. The only supported request on `charts.helm.sh` is a public GET
+of `/incubator/index.yaml`. Each grant selects one chart. An archive URL
+listed in the response, another repository on the same host, a bearer
+grant or a replacement Artifact Hub JSON document cannot satisfy this
+request. This historical index is an interoperability fixture. Renovo
+does not choose it as a default repository or recommend its packages.
+
+The [Helm YAML reader](providers.md#helm-repository-indexes) checks
+each release name against its enclosing chart and returns versions only
+for the selected chart. A dependency mapping may include a nested
+`tags` list of scalars after its first field. Tags do not select
+dependencies. Duplicate keys, nested mappings in tags, aliases and
+empty tag lists fail validation. The parser keeps its existing limits
+of 16 MiB, 250,000 lines and 16,384 bytes per line.
+
+The [archived repository](https://github.com/helm/charts/tree/gh-pages)
+has separate incubator and stable indexes. The stable index at Git blob
+`b5cffe4ebf6c2634e78cc3ac2b800e8e661c6710` contains a line 250,001.
+The configured endpoint excludes stable. The truncated fixture in
+Renovate's tests cannot establish full stable index compatibility.
 
 ## Conda packages on Anaconda.org
 
@@ -295,9 +320,19 @@ exception cannot authorize them.
 Use the local toolchain from the [build instructions](../README.md).
 
 ```sh
-cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::) | test(anaconda_metadata_requires) | test(typst_public_index) | test(isolation::typst::tests::)'
-cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized) | test(typst_preview_index_keeps)'
+cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::) | test(helm_archive_grants_only) | test(dependency_tags_are_only) | test(anaconda_metadata_requires) | test(typst_public_index) | test(isolation::typst::tests::)'
+cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized) | test(helm_archive_uses_each) | test(typst_preview_index_keeps)'
 ```
+
+The archived [incubator index](https://github.com/helm/charts/blob/gh-pages/incubator/index.yaml)
+at Git blob `064b0ef2840e557d6f1b6e09d6b9d2d3cdf9bd56` has 1,026,770
+bytes across 27,980 lines and 73 chart keys. The previous decoder failed
+on Jaeger's dependency tags. A control copy with only ten tag lists
+removed succeeded. An isolated replay of the unchanged archive through
+the new response parser selected Jaeger and Artifactory independently,
+rejected an absent chart and rejected a bearer marker. The pinned
+Renovate fixture still returned 27 Ambassador versions. These checks
+use static repository files, without network transport or chart downloads.
 
 An isolated replay of the pinned Anaconda fixture returned all 94
 distinct versions when the route and document both named
@@ -313,8 +348,8 @@ excludes network transport, the supervisor and workers. It gives no
 live index size or production memory guarantee.
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-37 paths on 28 origins in both modes. Of 11,100 decisions, 427 must return
-the exact approved URL and 10,673 must return an invalid endpoint. The
+38 paths on 29 origins in both modes. Of 11,400 decisions, 435 must return
+the exact approved URL and 10,965 must return an invalid endpoint. The
 Maven integration test checks the extracted coordinates for every
 Maven-backed manager on all three hosts and in both modes. It compares
 artifact-level admission with version-level denial. The GitHub test
@@ -324,6 +359,9 @@ and pull-request paths. The runtime and package tests check
 31 extracted manager and datasource pairs covering Node.js, JSR, Dart,
 Python, Ruby, Rust, Gradle, Bazel, Hex, Clojars, Elm, Hackage and Conda. A
 separate Typst case checks the extracted preview key and public mode.
+All eight Helm managers exercise grant admission and bearer denial
+using their extracted keys. Admission alone does not imply that a chart
+is present in this repository.
 
 A local standalone run with Ohm and mold passed
 the matrix and matched an independent case-encoding calculation on 20,480

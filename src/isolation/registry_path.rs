@@ -1,6 +1,7 @@
 //! Match package identities at known metadata origins without rewriting
 //! URLs or guessing the layout of an operator's private mirror.
 
+pub(super) const HELM_ARCHIVE: &str = "charts.helm.sh";
 pub(super) const ANACONDA: &str = "api.anaconda.org";
 
 pub(super) fn matches(
@@ -50,6 +51,7 @@ pub(super) fn matches(
                     .and_then(|p| p.strip_suffix("/meta.json"))
                     == Some(package)
         }
+        HELM_ARCHIVE => source == "helm" && path == "/incubator/index.yaml" && component(package),
         ANACONDA => {
             source == "conda"
                 && path

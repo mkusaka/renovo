@@ -78,7 +78,17 @@ fn metadata<'a>(
         } else if indent == depth + 2 && count > 0 && matches!(key, "maintainers" | "dependencies")
         {
             let (k, v) = field(line)?;
-            if !fields.insert(k) || scalar(v)?.is_empty() {
+            if !fields.insert(k) {
+                return Err(INVALID.into());
+            }
+            if key == "dependencies" && k == "tags" && v.is_empty() {
+                // One nested list of plain scalars. The tags branch cannot
+                // recurse into mappings or another dependency list.
+                lines.next();
+                metadata(lines, depth + 2, "tags")?;
+                continue;
+            }
+            if scalar(v)?.is_empty() {
                 return Err(INVALID.into());
             }
         } else {
@@ -144,7 +154,7 @@ fn release<'a>(
     version.ok_or_else(|| INVALID.into())
 }
 
-pub(super) fn index(body: &[u8], expected: &str) -> Result<Vec<String>, String> {
+pub(crate) fn index(body: &[u8], expected: &str) -> Result<Vec<String>, String> {
     let text = std::str::from_utf8(body).map_err(|_| INVALID)?;
     // Preflight before exposing the iterator. No tree or line table is needed.
     if text
@@ -218,4 +228,46 @@ pub(super) fn index(body: &[u8], expected: &str) -> Result<Vec<String>, String> 
         }
     }
     result.ok_or_else(|| "approved chart missing from Helm index".into())
+}
+
+#[cfg(test)]
+mod tests {
+
+    #[test]
+    fn dependency_tags_are_only_a_scalar_list_inside_one_dependency() {
+        let index = r#"apiVersion: v1
+entries:
+  demo:
+  - apiVersion: v1
+    dependencies:
+    - name: child
+      tags:
+      - app
+      - service
+      version: 0.4.1
+    name: demo
+    urls:
+    - https://example.invalid/demo-1.2.3.tgz
+    version: 1.2.3
+"#;
+        for tags in [
+            "      - app\n      - service",
+            "        - app\n        - service",
+        ] {
+            let body = index.replace("      - app\n      - service", tags);
+            assert_eq!(super::index(body.as_bytes(), "demo").unwrap(), ["1.2.3"]);
+        }
+        for bad in [
+            "",
+            "      - &alias app",
+            "      - *alias",
+            "      - name: nested",
+            "      - app\n      tags:\n      - service",
+            "      - app\n        - service",
+            "      - app\n      name: replacement",
+        ] {
+            let body = index.replace("      - app\n      - service", bad);
+            assert!(super::index(body.as_bytes(), "demo").is_err());
+        }
+    }
 }

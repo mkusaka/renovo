@@ -562,6 +562,7 @@ mod tests {
         for (host, path, source, package) in [
             ("registry.npmjs.org", "/demo", "npm", "demo"),
             ("packages.typst.org", "/preview/index.json", "typst", "demo"),
+            ("charts.helm.sh", "/incubator/index.yaml", "helm", "jaeger"),
             (
                 "package.elm-lang.org",
                 "/packages/elm/demo/releases.json",
@@ -751,7 +752,8 @@ mod tests {
                     };
                     let approved = approved_route(&grant.scope, &grant);
                     if datasource == source
-                        && (source != "typst" || matches!(grant.mode, Mode::Public))
+                        && (!matches!(source, "typst" | "helm")
+                            || matches!(grant.mode, Mode::Public))
                     {
                         assert_eq!(approved.as_ref(), Ok(&url));
                     } else {
@@ -1006,6 +1008,45 @@ mod tests {
                 BTreeMap::from([("npm:demo".into(), vec!["1.0.0".into()])])
             );
         }
+    }
+
+    #[test]
+    fn helm_archive_grants_only_the_selected_chart_from_a_public_yaml_index() {
+        let scope = json!({"repository":"owner/repo","workspace":".","manager":"helmv3",
+            "datasource":"helm","package":"demo"});
+        let endpoint = "https://charts.helm.sh/incubator/index.yaml";
+        let mut input = json!({"job":scope,"grant":{"scope":scope,"endpoint":endpoint,
+            "mode":"public","ttl_seconds":10}});
+        let body = b"apiVersion: v1\nentries:\n  other:\n  - name: other\n    urls:\n    - other.tgz\n    version: 8.0.0\n  demo:\n  - name: demo\n    urls:\n    - demo.tgz\n    version: 1.2.3\n200";
+        let result = execute(input.to_string().as_bytes(), |transport, url, token| {
+            assert!(token.is_none());
+            let json = br#"{"name":"demo","available_versions":[{"version":"9.0.0"}]}200"#;
+            assert_eq!(
+                transport.response(url, json, token),
+                Err(Denied::InvalidResponse)
+            );
+            assert_eq!(
+                transport.response(url, body, Some("fixture")),
+                Err(Denied::InvalidEndpoint)
+            );
+            transport.response(url, body, token)
+        })
+        .unwrap();
+        assert_eq!(result["helm:demo"], ["1.2.3"]);
+        for wrong in [
+            "https://charts.helm.sh/stable/index.yaml",
+            "https://charts.helm.sh/incubator/packages/demo-1.2.3.tgz",
+            "https://charts.helm.sh/incubator/index.yaml?name=demo",
+            "https://charts.helm.sh:8443/incubator/index.yaml",
+            "https://charts.helm.sh./incubator/index.yaml",
+        ] {
+            input["grant"]["endpoint"] = wrong.into();
+            denied(input.clone());
+        }
+        input["grant"]["endpoint"] = endpoint.into();
+        input["grant"]["mode"] = "bearer".into();
+        input["bearer"] = "fixture".into();
+        denied(input);
     }
 
     #[test]
