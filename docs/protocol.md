@@ -43,6 +43,13 @@ occupy at most 512 UTF-8 bytes. They preserve internal spaces. The contract
 applies to inventories, independently of planning order. Transport details
 never appear in domain errors.
 
+The client decodes the operation-specific reply expected by the caller and
+checks the operation tag even when it follows the payload. It validates
+each release before appending it. A bad name or ordering violation stops
+JSON decoding immediately. Transport still receives a bounded complete
+frame. A reader test leaves a 10,000-row suffix undecoded after an early
+error.
+
 These checks do not authorize proposed edits. Pass all edits through the
 independent publication validator and never grant a provider SCM access.
 The [client tests](../tests/protocol_client.rs) demonstrate a local

@@ -86,34 +86,83 @@ enum Call<'a> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Response {
+struct Response<R> {
     schema: u16,
     id: u64,
-    result: Result<ReplyObject, Failure>,
+    result: Result<ReplyObject<R>, Failure>,
 }
 
-// Internally tagged enums also accept arrays beginning with a variant
-// tag. Only an object can represent a v1 operation.
+// The caller knows the expected payload. Decoding it directly avoids
+// buffering an internally tagged enum until all fields have been read.
 #[derive(Deserialize)]
-#[serde(transparent)]
-struct ReplyObject(#[serde(deserialize_with = "crate::unique_json::object")] Reply);
+#[serde(transparent, bound(deserialize = "R: Deserialize<'de>"))]
+struct ReplyObject<R>(#[serde(deserialize_with = "crate::unique_json::object")] R);
+
+#[derive(Deserialize, PartialEq)]
+#[serde(variant_identifier, rename_all = "snake_case")]
+enum Operation {
+    Describe,
+    Extract,
+    Edit,
+    Releases,
+}
 
 #[derive(Deserialize)]
-#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
-enum Reply {
-    Describe {
-        operations: Vec<String>,
-        max_bytes: usize,
-    },
-    Extract {
-        dependencies: Vec<Extracted>,
-    },
-    Edit {
-        contents: String,
-    },
-    Releases {
-        versions: Vec<String>,
-    },
+#[serde(deny_unknown_fields)]
+struct Description {
+    op: Operation,
+    operations: [String; 4],
+    max_bytes: usize,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Extraction {
+    op: Operation,
+    dependencies: Vec<Extracted>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Edit {
+    op: Operation,
+    contents: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Releases {
+    op: Operation,
+    #[serde(deserialize_with = "read_versions")]
+    versions: Vec<String>,
+}
+
+fn read_versions<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    struct Versions;
+
+    impl<'de> serde::de::Visitor<'de> for Versions {
+        type Value = Vec<String>;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a strictly increasing list of release names")
+        }
+
+        fn visit_seq<A: serde::de::SeqAccess<'de>>(
+            self,
+            mut seq: A,
+        ) -> Result<Self::Value, A::Error> {
+            let mut versions = Vec::new();
+            while let Some(name) = seq.next_element::<String>()? {
+                if !super::valid_version(&name, versions.last().map(String::as_str)) {
+                    return Err(serde::de::Error::custom(INVALID));
+                }
+                versions.push(name);
+            }
+            Ok(versions)
+        }
+    }
+
+    d.deserialize_seq(Versions)
 }
 
 #[derive(Deserialize)]
@@ -132,15 +181,13 @@ impl<T: Fn(&[u8], &mut Frame) -> io::Result<()>> Client<T> {
             send,
             next: AtomicU64::new(1),
         };
-        let Reply::Describe {
+        let Description {
+            op,
             operations,
             max_bytes,
-        } = client.call(Call::Describe)?
-        else {
-            return Err(INVALID.into());
-        };
-        if max_bytes != MAX
-            || operations.len() != 4
+        } = client.call(Call::Describe)?;
+        if op != Operation::Describe
+            || max_bytes != MAX
             || !["describe", "extract", "edit", "releases"]
                 .iter()
                 .all(|op| operations.iter().any(|s| s == op))
@@ -150,7 +197,7 @@ impl<T: Fn(&[u8], &mut Frame) -> io::Result<()>> Client<T> {
         Ok(client)
     }
 
-    fn call(&self, request: Call<'_>) -> Result<Reply, String> {
+    fn call<R: serde::de::DeserializeOwned>(&self, request: Call<'_>) -> Result<R, String> {
         let id = self
             .next
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |i| i.checked_add(1))
@@ -172,7 +219,7 @@ impl<T: Fn(&[u8], &mut Frame) -> io::Result<()>> Client<T> {
         if reply.rejected {
             return Err(INVALID.into());
         }
-        let response: Response =
+        let response: Response<R> =
             crate::unique_json::from_object(&reply.bytes).map_err(|_| INVALID)?;
         if response.schema != 1 || response.id != id {
             return Err(INVALID.into());
@@ -196,9 +243,10 @@ impl<T: Fn(&[u8], &mut Frame) -> io::Result<()>> Provider for Client<T> {
         if !crate::git::valid_path(file) {
             return Err("invalid path".into());
         }
-        let Reply::Extract { dependencies } = self.call(Call::Extract { file, contents })? else {
+        let Extraction { op, dependencies } = self.call(Call::Extract { file, contents })?;
+        if op != Operation::Extract {
             return Err(INVALID.into());
-        };
+        }
         dependencies
             .into_iter()
             .map(|Extracted(dep)| {
@@ -218,21 +266,38 @@ impl<T: Fn(&[u8], &mut Frame) -> io::Result<()>> Provider for Client<T> {
         if !crate::git::valid_path(&update.dep.file) {
             return Err("invalid path".into());
         }
-        let Reply::Edit { contents } = self.call(Call::Edit { contents, update })? else {
+        let Edit { op, contents } = self.call(Call::Edit { contents, update })?;
+        if op != Operation::Edit {
             return Err(INVALID.into());
-        };
+        }
         Ok(contents)
     }
 
     fn releases(&self, datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
         let body = std::str::from_utf8(body).map_err(|_| "invalid metadata")?;
-        let Reply::Releases { versions } = self.call(Call::Releases { datasource, body })? else {
-            return Err(INVALID.into());
-        };
-        if !super::valid_versions(&versions) {
+        let Releases { op, versions } = self.call(Call::Releases { datasource, body })?;
+        if op != Operation::Releases {
             return Err(INVALID.into());
         }
         Ok(versions)
+    }
+}
+
+#[test]
+fn invalid_inventory_stops_before_the_next_row_even_when_op_is_last() {
+    let tail = r#","z""#.repeat(10_000);
+    for prefix in [
+        r#""b","a""#.to_owned(),
+        r#""a","a""#.to_owned(),
+        r#"" ""#.to_owned(),
+        format!(r#""{}""#, "x".repeat(513)),
+    ] {
+        let raw = format!(
+            r#"{{"schema":1,"id":2,"result":{{"Ok":{{"versions":[{prefix}{tail}],"op":"releases"}}}}}}"#
+        );
+        let mut unread = raw.as_bytes();
+        assert!(serde_json::from_reader::<_, Response<Releases>>(&mut unread).is_err());
+        assert!(unread.len() >= tail.len());
     }
 }
 

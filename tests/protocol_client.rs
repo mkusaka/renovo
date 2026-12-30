@@ -121,6 +121,40 @@ fn release_inventory_bounds_apply_to_both_peers() {
 }
 
 #[test]
+fn typed_replies_accept_late_operation_tags_and_reject_conflicting_fields() {
+    for (payload, valid) in [
+        (r#"{"versions":["1","2"],"op":"releases"}"#, true),
+        (r#"{"versions":["1","2"],"op":"extract"}"#, false),
+        (
+            r#"{"versions":["1","2"],"op":"releases","extra":null}"#,
+            false,
+        ),
+        (
+            r#"{"versions":["1","2"],"op":"releases","op":"releases"}"#,
+            false,
+        ),
+        (r#"{"op":"releases","versions":[],"versions":["1"]}"#, false),
+        (r#"{"op":"releases","versions":["2","1"]}"#, false),
+        (r#"{"op":"releases","versions":["1","1"]}"#, false),
+    ] {
+        let client = Client::connect(|bytes, out| {
+            let request: Value = serde_json::from_slice(bytes)?;
+            if request["id"] == 1 {
+                return peer(bytes, out);
+            }
+            write!(out, r#"{{"schema":1,"id":2,"result":{{"Ok":{payload}}}}}"#)
+        })
+        .unwrap();
+        let versions = client.releases("npm", b"{}");
+        if valid {
+            assert_eq!(versions.unwrap(), ["1", "2"]);
+        } else {
+            assert_eq!(versions.unwrap_err(), "invalid provider response");
+        }
+    }
+}
+
+#[test]
 fn expanded_frame_is_rejected_before_any_output() {
     struct Large;
     impl Provider for Large {

@@ -141,11 +141,22 @@ const MAX: usize = 16 * 1024 * 1024;
 
 // The v1 releases operation exposes a sorted inventory. Planner-specific
 // ordering and selection remain outside the provider protocol.
+fn valid_version(name: &str, previous: Option<&str>) -> bool {
+    name.len() <= 512
+        && previous.is_none_or(|prev| prev < name)
+        && !name.trim().is_empty()
+        && !name.chars().any(char::is_control)
+}
+
 fn valid_versions(versions: &[String]) -> bool {
-    versions.windows(2).all(|w| w[0] < w[1])
-        && versions.iter().all(|name| {
-            name.len() <= 512 && !name.trim().is_empty() && !name.chars().any(char::is_control)
-        })
+    let mut previous = None;
+    for name in versions {
+        if !valid_version(name, previous) {
+            return false;
+        }
+        previous = Some(name.as_str());
+    }
+    true
 }
 
 fn serve(provider: &impl Provider, envelope: Envelope) -> Result<Reply, Failure> {
