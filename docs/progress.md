@@ -1701,3 +1701,23 @@ covers changes through `35ca82cf` only.
   switch and failure-code controls. Another local workspace check was
   killed by signal 9. Hosted checks remain necessary for the integrated
   build. Real signatures, operator approval and deployment are outstanding.
+
+### Integrated lock checks and peer diagnostics
+
+- The [verification branch](https://github.com/mkusaka/renovo/actions/runs/52758427383)
+  completed with 1,236 passing Nextest cases, 34 skipped and 478
+  Python checks. This includes isolated worker checks and predates
+  the subsequent lock buffer and logger changes.
+- [Scheduler verification](https://github.com/mkusaka/renovo/actions/runs/52759950881)
+  passed at 7d138027. The replacement run superseded the queued jobs.
+  A selective replay of the pinned npm extractor with 202 verified
+  packages reproduced the uninitialized logger warning. Initializing the
+  logger before the manager imports preserved the response bytes and
+  cleared stderr on nine vectors. The local replay substituted empty
+  generated defaults. Full pinned comparison remains required.
+- P8 and P15. Five isolated Rust checks passed, including identical
+  manifest and lock buffer addresses after validation, missing payload
+  rejection and the exact escaped JSON limit. The [focused measurement](benchmark.md#lock-validation-and-ownership)
+  reduced median peak RSS from 25,036 to 9,808 KiB on two padded 3 MiB
+  locks. The historical CLI rejected the new candidate control as
+  expected. Optimized full CLI evidence remains pending.

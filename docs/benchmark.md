@@ -539,8 +539,8 @@ A normal project with small manifests may see little change.
 
 Run `python3 -B scripts/envelope_memory.py --before OLD --after NEW --runs 3`
 on Linux. The benchmark constructs a synthetic 192-manifest snapshot in a
-separate process. Each public request includes an incompatible release
-table and each locked request lacks a base revision. Both must exit with
+separate process. The public request includes an incompatible release
+table and the first locked request lacks a base revision. Both must exit with
 their exact rejection, empty stdout and no network access or Git write.
 This isolates request decoding and validation. It cannot measure registry
 or publication latency.
@@ -553,6 +553,43 @@ respectively under concurrent compilation. Requests below 1 MiB retain
 the slice parser. Candidate builds compare the packaged binary with an
 independent rebuild of the same revision and enforce a 32 MiB and 2 s
 per-case budget on optimized binaries.
+
+A third case now reaches semantic validation of a locked branch. It
+pads the original and candidate npm locks with 3 MiB of whitespace each
+to hold the parsed graph size constant. Only the unapproved change to
+an unrelated root marker must fail. The 6,292,629-byte request must
+return the artifact verification error with no output before reaching
+Git. Use the same command above to measure complete CLI builds. Run
+without the gate for historical debug comparisons.
+
+### Lock validation and ownership
+
+The previous batch path serialized both lockfiles alongside the request
+and deserialized both strings. The batch validator now passes references
+to the same validators as the wire entry points. A counting writer
+enforces the 32 MiB serialized ceiling including escapes and UTF-8.
+The manifest and approved metadata still have temporary allocations.
+Once validation succeeds the branch command transfers the original
+manifest and candidate buffers into the final patch.
+
+An isolated, unoptimized Ohm build linked with mold compared both
+paths inside one binary. Each trial ran a new Linux process. After
+one warm-up per variant, five pairs ran in alternating order. The
+fixture used the npm and Cargo leaves from the lockfile batch tests
+and appended spaces to both npm locks. Both variants returned four
+verified files. Median process high-water marks were measured with
+`wait4`.
+
+| Padding per npm lock | Previous KiB | Borrowed KiB |
+| --- | ---: | ---: |
+| 1 MiB | 10,640 | 9,216 |
+| 3 MiB | 25,036 | 9,808 |
+
+These measurements include the real lock validators and buffer
+assembly. Manifest extraction and reconstruction used fixture adapters,
+and the workspace and Git checks were excluded. The launcher's memory
+floor can obscure differences for smaller inputs. This comparison
+does not establish a production RSS limit or a latency improvement.
 
 In a separate ordinary plan with 192 independent manifests the peak
 across two different debug builds was 26,596 and 27,252 KiB with the
