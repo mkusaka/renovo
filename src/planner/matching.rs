@@ -59,8 +59,10 @@ impl<'de> Deserialize<'de> for Constraint {
             .split("||")
             .map(|range| {
                 let raw = range.trim();
-                let normalized = if Version::parse(raw).is_ok() {
-                    // Bare full versions are exact, whereas VersionReq defaults to caret.
+                // A bare numeric prefix restricts its declared components.
+                // VersionReq would treat 1.2 as ^1.2 and allow 1.3.0.
+                let exact = super::numeric_pin(raw).is_some() || Version::parse(raw).is_ok();
+                let normalized = if exact {
                     format!("={raw}")
                 } else if let Some((start, end)) = raw.split_once(" - ") {
                     if Version::parse(start).is_err() || Version::parse(end).is_err() {
@@ -364,5 +366,20 @@ mod tests {
         assert!(!selector(&["@scope/*", "!@scope/tools"]).matches("@scope/tools"));
         let legacy: Patterns = serde_json::from_value(json!(["*.json"])).unwrap();
         assert!(legacy.matches("web/package.json"));
+    }
+
+    #[test]
+    fn partial_version_filters_do_not_imply_caret() {
+        for (pattern, accepted, denied) in [
+            ("0", "0.8.0", "1.0.0"),
+            ("1.2", "1.2.99", "1.3.0"),
+            ("1.2 || 2.3", "2.3.1", "2.4.0"),
+            ("^1.2", "1.3.0", "2.0.0"),
+            ("1.2.3", "1.2.3", "1.2.4"),
+        ] {
+            let filter: Constraint = serde_json::from_value(json!(pattern)).unwrap();
+            assert!(filter.matches(&Version::parse(accepted).unwrap()));
+            assert!(!filter.matches(&Version::parse(denied).unwrap()));
+        }
     }
 }

@@ -269,7 +269,10 @@ checks fetch a remote preset.
   the registry package.
 - `matchCurrentValue` tests the raw constraint. `matchCurrentVersion` tests
   its parsed version. `allowedVersions` applies to candidate versions.
-  Version filters accept Rust semver requirements, exact full versions,
+  A bare numeric prefix fixes every specified component. For example,
+  `1.2` admits `1.2.99` and excludes `1.3.0`. Use `^1.2` to allow the
+  latter. This applies independently to each branch of a union.
+  Version filters also accept Rust semver requirements, exact full versions,
   unions with `||`, inclusive full-version hyphen ranges and regular expressions.
 - Root and rule controls include `enabled`, `groupName`, `minimumGroupSize`,
   `separateMajorMinor`, `separateMinorPatch`, `allowedVersions`, and

@@ -126,12 +126,32 @@ def probe(root, cases=CASES, script=PROBE):
     return json.loads(proc.stdout)
 
 
-def plan(binary, current, releases, docker=False):
+RANGES = [
+    ("0", ["0.8.0", "1.0.0"], "0.8.0"),
+    ("1.2", ["1.2.99", "1.3.0"], "1.2.99"),
+    ("1.2 || 2.3", ["1.4.0", "2.3.1", "2.4.0"], "2.3.1"),
+    ("^1.2", ["1.3.0", "2.0.0"], "1.3.0"),
+    ("1.2.3", ["1.2.3", "1.2.4"], "1.2.3"),
+    ("1.2", ["1.3.0"], None),
+]
+
+RANGE_PROBE = """
+import { readFileSync } from 'node:fs';
+import semver from './lib/modules/versioning/semver/index.ts';
+const cases = JSON.parse(readFileSync(0, 'utf8'));
+console.log(JSON.stringify(cases.map(([range, releases]) =>
+  semver.getSatisfyingVersion(releases, range))));
+"""
+
+
+def plan(binary, current, releases, docker=False, *, allowed=None):
     snapshot = {
         "files": {"package.json": json.dumps({"dependencies": {"widget": current}})},
         "config": "{separateMajorMinor:false}",
         "releases": {"npm:widget": releases},
     }
+    if allowed is not None:
+        snapshot["config"] = json.dumps(dict(separateMajorMinor=False, allowedVersions=allowed))
     if docker:
         snapshot = {
             "files": {"Dockerfile": f"FROM widget:{current}\n"},
@@ -161,6 +181,12 @@ def main():
         root = Path(work)
         prepare(root, args.archives)
         expected = probe(root, cases, DOCKER_PROBE if args.docker else PROBE)
+        if not args.docker:
+            upstream = probe(root, RANGES, RANGE_PROBE)
+            for (rule, versions, target), observed in zip(RANGES, upstream, strict=True):
+                selected = plan(args.binary, "0.0.1", versions, allowed=rule)
+                if selected != target or observed != target:
+                    raise ValueError("unexpected partial SemVer selection")
     actual = [plan(args.binary, current, releases, args.docker) for current, releases in cases]
     results = [
         {"current": current, "releases": releases, "upstream": left, "renovo": right}
