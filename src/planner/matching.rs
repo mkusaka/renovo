@@ -48,6 +48,10 @@ impl Constraint {
     }
 }
 
+fn version_literal(text: &str) -> bool {
+    super::numeric_pin(text).is_some() || Version::parse(text).is_ok()
+}
+
 impl<'de> Deserialize<'de> for Constraint {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let text = String::deserialize(d)?;
@@ -61,11 +65,11 @@ impl<'de> Deserialize<'de> for Constraint {
                 let raw = range.trim();
                 // A bare numeric prefix restricts its declared components.
                 // VersionReq would treat 1.2 as ^1.2 and allow 1.3.0.
-                let exact = super::numeric_pin(raw).is_some() || Version::parse(raw).is_ok();
-                let normalized = if exact {
+                let normalized = if version_literal(raw) {
                     format!("={raw}")
                 } else if let Some((start, end)) = raw.split_once(" - ") {
-                    if Version::parse(start).is_err() || Version::parse(end).is_err() {
+                    let (start, end) = (start.trim(), end.trim());
+                    if !version_literal(start) || !version_literal(end) {
                         return Err(D::Error::custom("invalid inclusive version range"));
                     }
                     format!(">={start}, <={end}")
@@ -376,6 +380,10 @@ mod tests {
             ("1.2 || 2.3", "2.3.1", "2.4.0"),
             ("^1.2", "1.3.0", "2.0.0"),
             ("1.2.3", "1.2.3", "1.2.4"),
+            ("1.2 - 2", "2.99.99", "3.0.0"),
+            ("1 - 2.3", "2.3.7", "2.4.0"),
+            ("1.2 - 2.3.4", "1.2.0", "1.1.99"),
+            ("1.2.3 - 2.3", "2.3.0", "1.2.2"),
         ] {
             let filter: Constraint = serde_json::from_value(json!(pattern)).unwrap();
             assert!(filter.matches(&Version::parse(accepted).unwrap()));

@@ -273,7 +273,9 @@ checks fetch a remote preset.
   `1.2` admits `1.2.99` and excludes `1.3.0`. Use `^1.2` to allow the
   latter. This applies independently to each branch of a union.
   Version filters also accept Rust semver requirements, exact full versions,
-  unions with `||`, inclusive full-version hyphen ranges and regular expressions.
+  unions with `||`, inclusive hyphen ranges and regular expressions.
+  In a hyphen range, a partial endpoint includes its entire release line.
+  For example, `1.2 - 2.3` includes `1.2.0` and `2.3.99` but excludes `2.4.0`.
 - Root and rule controls include `enabled`, `groupName`, `minimumGroupSize`,
   `separateMajorMinor`, `separateMinorPatch`, `allowedVersions`, and
   `ignoreUnstable`, `separateMultipleMajor` and `separateMultipleMinor`.
