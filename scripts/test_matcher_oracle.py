@@ -81,3 +81,27 @@ class ManagerCases(unittest.TestCase):
                 with self.assertRaises(SystemExit) as error:
                     oracle.reference(".", [], [])
             self.assertEqual(str(error.exception), f"Matcher reference failed ({category})")
+
+
+class ValueCases(unittest.TestCase):
+    def test_changes_to_selected_files_and_dropped_updates_are_detected(self):
+        files = [case["packageFile"] for case in oracle.VALUE_CASES]
+        self.assertEqual(len(set(files)), 12)
+        rows = [{"dep": {"file": path}} for path in files]
+        group = dict(name="selected", jobs=[dict(updates=rows)])
+        result = dict(warnings=[], dependencies=12, groups=[group])
+        expected = [sorted(files) for _ in oracle.PREDICATES]
+
+        def replay(*args, **kwargs):
+            self.assertEqual(sorted(json.loads(kwargs["input"])["files"]), sorted(files))
+            return SimpleNamespace(stdout=json.dumps(result).encode())
+
+        with patch.object(oracle.subprocess, "run", side_effect=replay):
+            self.assertEqual(oracle.compare_values("renovo", expected), 108)
+            group["name"] = "base"
+            with self.assertRaises(ValueError):
+                oracle.compare_values("renovo", expected)
+            group["name"] = "selected"
+            rows[0] = rows[1]
+            with self.assertRaises(ValueError):
+                oracle.compare_values("renovo", expected)

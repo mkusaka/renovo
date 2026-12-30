@@ -17,7 +17,7 @@ import { applyUpdateConfig } from './lib/workers/repository/updates/flatten.ts';
 import { applyPackageRules } from './lib/util/package-rules/index.ts';
 import { getManagerConfig, mergeChildConfig } from './lib/config/index.ts';
 import { getFilteredFileList } from './lib/workers/repository/extract/file-match.ts';
-const { selectors, dependencies, labels, pathCases, managerRows, scopes } = await json(process.stdin);
+const { selectors, dependencies, labels, pathCases, managerRows, scopes, valueCases, predicates } = await json(process.stdin);
 const defaults = getConfig();
 const paths = pathCases.map(({manager, files, config}) =>
   getFilteredFileList(getManagerConfig(mergeChildConfig(defaults, config), manager), files).sort()
@@ -40,6 +40,16 @@ for (const selector of selectors) {
   }
   matrix.push(matched.sort());
 }
+const selections = [];
+for (const expression of predicates) {
+  const packageRules = [{matchJsonata:[expression], groupName:'selected'}];
+  const selected = [];
+  for (const dep of valueCases) {
+    const result = await applyPackageRules({...dep, packageRules, manager:'npm', datasource:'npm'});
+    if (result.groupName === 'selected') selected.push(dep.packageFile);
+  }
+  selections.push(selected.sort());
+}
 const titles = labels.map(depName => {
   const update = applyUpdateConfig({
     ...getConfig(), depName, packageName:depName, datasource:'npm', manager:'npm',
@@ -49,7 +59,7 @@ const titles = labels.map(depName => {
   });
   return [update.groupName, update.branchName];
 });
-console.log(JSON.stringify({matrix, titles, paths, scoped}));
+console.log(JSON.stringify({matrix, titles, paths, scoped, selections}));
 """
 LABELS = ["@scope/core", "@types/react", "react", "@other/lib", "plain-tool"]
 CASES = [
@@ -250,6 +260,41 @@ def probe_failure(stderr):
     return "unclassified"
 
 
+PREDICATES = (
+    "currentValue='1.0.0'", "currentValue='1.0.1'", "currentValue='9.0.0'",
+    "currentValue in ['1.0.1','2.0.0','2.1.3-beta.1']",
+    "currentValue='1.0.0' and depType='dependencies'",
+    "currentValue='1.0.0' and depType='devDependencies'",
+    "manager='npm' and currentValue='2.0.0' or currentValue='1.0.0'",
+    "currentValue='v1.0.0'", "depName='demo' and currentValue in ['1.2.0','2.1.3']",
+)
+VALUE_CASES = [
+    dict(depName="demo", packageName="demo", currentValue=value, depType=role,
+         packageFile=f"case-{index}/{role}/package.json")
+    for index, value in enumerate(("1.0.0", "1.0.1", "1.2.0", "2.0.0", "2.1.3", "2.1.3-beta.1"))
+    for role in ("dependencies", "devDependencies")
+]
+
+
+def compare_values(binary, selections):
+    files = {dep["packageFile"]: json.dumps({dep["depType"]: {"demo": dep["currentValue"]}})
+             for dep in VALUE_CASES}
+    require(len(selections) == len(PREDICATES))
+    for expr, selected in zip(PREDICATES, selections, strict=True):
+        config = dict(groupName="base", separateMajorMinor=False, packageRules=[dict(groupName="selected", matchJsonata=[expr])])
+        body = dict(files=files, config=json.dumps(config), releases={"npm:demo": ["3.0.0"]})
+        proc = subprocess.run([binary, "plan"], input=json.dumps(body).encode(), env={},
+                              capture_output=True, check=True, timeout=20)
+        report = load(proc.stdout)
+        require(not report["warnings"] and report["dependencies"] == len(files))
+        pairs = [(g["name"], u["dep"]["file"]) for g in report["groups"]
+                 for j in g["jobs"] for u in j["updates"]]
+        require(sorted(path for _, path in pairs) == sorted(files))
+        require(all(group in ("base", "selected") for group, _ in pairs))
+        require(sorted(path for group, path in pairs if group == "selected") == selected)
+    return len(files) * len(selections)
+
+
 def reference(root, rows, scopes):
     verify(root)
     deps = [dict(packageFile=file, sourceUrl=source, packageName=name, depName=name,
@@ -258,6 +303,7 @@ def reference(root, rows, scopes):
     result = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
         cwd=root, input=json.dumps(dict(selectors=SELECTORS, dependencies=deps, labels=LABELS,
+                                        valueCases=VALUE_CASES, predicates=PREDICATES,
                                         pathCases=path_cases(), managerRows=rows, scopes=scopes)).encode(),
         capture_output=True, check=False, timeout=300,
         env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
@@ -327,6 +373,7 @@ def main():
     if mismatches:
         print("mismatched selector indexes", mismatches)
         return 1
+    print(f'{compare_values(args.binary, report["selections"])} current-value decisions match')
     compare_labels(args.binary, report["titles"])
     print(f'{compare_paths(args.binary, report["paths"])} file filter decisions match')
     print(f"{len(CASES) * len(SELECTORS)} package-rule decisions and {len(LABELS)} labels match")
