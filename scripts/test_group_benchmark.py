@@ -1,6 +1,9 @@
 """Smoke-test benchmark protocol and validation without installing upstream."""
 
 import json
+import os
+import time
+from types import SimpleNamespace
 import sys
 import unittest
 
@@ -58,6 +61,19 @@ class BenchmarkTest(unittest.TestCase):
         self.assertFalse(bench.compact(report, peak - 1)["within_budget"])
         with self.assertRaises(ValueError):
             bench.compact({**report, "runs": 3}, peak)
+
+    def test_partial_reply_cannot_outlive_deadline_or_merge_two_frames(self):
+        for payload in (b"partial", b"first\nsecond\n", b"ok\n"):
+            read_fd, write_fd = os.pipe()
+            with os.fdopen(read_fd, "rb") as reader, os.fdopen(write_fd, "wb", buffering=0) as writer:
+                writer.write(payload)
+                worker = SimpleNamespace(pid=os.getpid(), stdout=reader)
+                if payload == b"ok\n":
+                    line, _ = bench.receive(worker, time.perf_counter_ns(), timeout=1)
+                    self.assertEqual(line, b"ok")
+                else:
+                    with self.assertRaises(ValueError):
+                        bench.receive(worker, time.perf_counter_ns(), timeout=0.05)
 
     def test_divergence_aborts_benchmark(self):
         with self.assertRaises(ValueError):

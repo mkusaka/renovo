@@ -39,12 +39,24 @@ def memory(pid):
     return {"rss_kib": fields["VmRSS:"], "peak_rss_kib": fields["VmHWM:"]}
 
 
-def receive(worker, start):
-    require(select.select([worker.stdout], [], [], 300)[0])
-    line = worker.stdout.readline(65536)
+def receive(worker, start, *, timeout=300):
+    # A readable pipe may contain just one byte. Apply a single deadline
+    # across all fragments and never wait on a buffered readline.
+    deadline = start + int(timeout * 1_000_000_000)
+    line = bytearray()
+    while True:
+        remaining = deadline - time.perf_counter_ns()
+        require(remaining > 0 and select.select([worker.stdout], [], [], remaining / 1e9)[0])
+        chunk = os.read(worker.stdout.fileno(), 65536 - len(line))
+        require(chunk)
+        line.extend(chunk)
+        if b"\n" in chunk:
+            require(chunk.index(b"\n") == len(chunk) - 1)
+            break
+        require(len(line) < 65536)
     elapsed = time.perf_counter_ns() - start
-    require(line.endswith(b"\n"))
-    return line.strip(), {"wall_ns": elapsed, **memory(worker.pid)}
+    require(elapsed <= deadline - start)
+    return bytes(line).strip(), {"wall_ns": elapsed, **memory(worker.pid)}
 
 
 def measure(command, cwd, count, expected, *, dense_input=None):
@@ -123,6 +135,9 @@ def compact(report, limit_kib):
         peak = max(row["peak_rss_kib"] for row in samples)
         result[name] = {
             "peak_rss_kib": peak,
+            "last_rss_kib": samples[-1]["rss_kib"],
+            "rss_delta_since_first_kib": samples[-1]["rss_kib"] - samples[1]["rss_kib"],
+            "first_ms": round(worker["first"]["wall_ns"] / 1e6, 3),
             "startup_ms": round(worker["startup"]["wall_ns"] / 1e6, 3),
             "median_ms": round(worker["median_repeated_wall_ns"] / 1e6, 3),
         }

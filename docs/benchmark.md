@@ -766,3 +766,15 @@ ms and from 116.9 to 145.0 ms respectively. The paired receipts were
 identical. Shared host load limits timing comparisons. These earlier
 measurements do not establish a general snapshot speedup or benchmark
 the current revision.
+
+## Paired grouping worker observations
+
+For each implementation, the compact summary records startup, first
+request and repeated median wall time, plus peak RSS, final RSS and the
+signed RSS change from the first completed request to the last. The
+change includes allocator and runtime effects. A positive delta alone
+does not establish a leak. Compare the same workload and repetition
+count under similar machine load. Only the Renovo peak is subject to
+the configured absolute limit. Each response is limited to one 64 KiB
+line under a single 300-second deadline, even when the first byte arrives
+immediately and the worker stalls before the newline.

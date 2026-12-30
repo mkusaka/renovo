@@ -448,6 +448,24 @@ memory. They do not identify a specific manager or measure simultaneous
 service usage. This run predates the deployment tool lookup and split
 diagnostic. It exercised the actual resolver commands on synthetic inputs.
 
+#### Hosted observations at `4c476d0b`
+
+[CI job 163112542459](https://github.com/mkusaka/renovo/actions/runs/52704792704/job/163112542459)
+ran nine provisioned artifact tests and four private registry plus
+worker tests. This included cancelling a live Bundler job when npm exhausted
+its output budget and refusing a cached compatible npm version outside its
+private approval. It predates the 1,024-edit npm probe and control schema 2.
+
+| Profile | Reserved peak (MiB) | Three worker peaks in ascending order (bytes) | Reserved at exit (MiB) |
+| --- | ---: | --- | ---: |
+| Ordinary | 1,024 | 10,723,328 / 21,626,880 / 36,646,912 | 0 |
+| Tight | 256 | 10,723,328 / 21,479,424 / 37,462,016 | 0 |
+| Serial | 128 | 10,846,208 / 21,639,168 / 36,941,824 | 0 |
+
+Each profile accepted all three jobs. The smaller reservation changed
+concurrency and left the lockfiles unchanged. These counters cannot
+measure the supervisor memory saved by dropping accepted payloads.
+
 ### Measuring worker memory
 
 On a rootless cgroup v2 host, supply the regular artifact request on
