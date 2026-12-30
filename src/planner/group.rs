@@ -532,11 +532,15 @@ pub(super) fn simple_slug(text: &str) -> Option<String> {
     {
         return None;
     }
-    let slug = text
-        .split_ascii_whitespace()
-        .collect::<Vec<_>>()
-        .join("-")
-        .to_ascii_lowercase();
+    // Normalize in one allocation, including the common single-word case.
+    let mut slug = String::with_capacity(text.len());
+    for word in text.split_ascii_whitespace() {
+        if !slug.is_empty() {
+            slug.push('-');
+        }
+        slug.push_str(word);
+    }
+    slug.make_ascii_lowercase();
     canonical(&slug).then_some(slug)
 }
 
@@ -640,6 +644,17 @@ impl GroupKey {
 mod tests {
     use crate::{custom, planner::plan, providers};
     use std::collections::BTreeMap;
+
+    #[test]
+    fn inferred_slug_keeps_canonical_boundaries() {
+        let slug = super::simple_slug;
+        assert_eq!(slug("  Web  API-2  ").as_deref(), Some("web-api-2"));
+        assert_eq!(slug(&"A".repeat(128)), Some("a".repeat(128)));
+        assert!(slug(&"a".repeat(129)).is_none());
+        for invalid in ["", "  ", "-a", "a-", "a - b", "a--b", "a_b", "a\tb", "é"] {
+            assert!(slug(invalid).is_none());
+        }
+    }
 
     #[test]
     fn update_flags_render_only_for_the_selected_kind() -> Result<(), String> {

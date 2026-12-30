@@ -1326,16 +1326,21 @@ pub fn plan_prepared(
         // Join an inferred title only to an explicitly claimed slug in the
         // same update variant. Preserve the explicit display label. Merge
         // blocked identities and minimums before any filtering.
-        let explicit: BTreeMap<_, _> = groups
-            .keys()
-            .map(|(k, _)| k)
-            .chain(&blocked)
-            .filter_map(|k| Some(((k.variant, k.slug.clone()?), k.title.clone())))
-            .collect();
+        let mut explicit = BTreeMap::<Variant, BTreeMap<String, String>>::new();
+        for key in groups.keys().map(|(key, _)| key).chain(&blocked) {
+            if let Some(slug) = &key.slug {
+                explicit
+                    .entry(key.variant)
+                    .or_default()
+                    .entry(slug.clone())
+                    .or_insert_with(|| key.title.clone());
+            }
+        }
         let normalize = |mut key: GroupKey| {
             if key.slug.is_none()
+                && let Some(claims) = explicit.get(&key.variant)
                 && let Some(slug) = group::simple_slug(&key.title)
-                && let Some(title) = explicit.get(&(key.variant, slug.clone()))
+                && let Some(title) = claims.get(&slug)
             {
                 key.title.clone_from(title);
                 key.slug = Some(slug);
