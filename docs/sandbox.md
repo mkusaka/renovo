@@ -303,10 +303,13 @@ at least one resolved spec, followed by populated `PLATFORMS` and
 `DEPENDENCIES` sections. It accepts optional `CHECKSUMS`, `RUBY VERSION`
 and `BUNDLED WITH` trailers in that order. Ordinary, tracked and measured
 jobs also require exactly one direct entry and one resolved spec for each
-updated gem. The direct requirement must reflect the edited operator and
-version. Exact pins must resolve to the same version. Numeric `>=` and
-`~>` ranges use a lower bound, and pessimistic ranges also constrain the
-major (one or two components) or major and minor (three components).
+updated gem. Its spec must appear in a `GEM` section even if the direct
+entry omits a source marker. Unrelated gems may still come from `GIT`,
+`PATH` or `PLUGIN SOURCE` sections. The direct requirement must reflect
+the edited operator and version. Exact pins must resolve to the same
+version. Numeric `>=` and `~>` ranges use a lower bound, and pessimistic
+ranges also constrain the major (one or two components) or major and
+minor (three components).
 The admission check indexes only the requested names and borrows their
 strings. Multiple platform-specific resolutions, nonnumeric range
 resolutions and source-pinned direct entries for a requested gem fail

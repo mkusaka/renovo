@@ -53,9 +53,9 @@ impl<'a> Target<'a> {
     }
 }
 
-// Ignore unrelated dependencies. A matching declaration must be a single
-// ordinary RubyGems requirement, never a path or git source marked with !.
-fn observe(line: &str, targets: &mut BTreeMap<&str, Target<'_>>, direct: bool) -> bool {
+// Ignore unrelated dependencies. A missing "!" on the direct declaration
+// does not establish that the resolved spec came from a registry section.
+fn observe(line: &str, targets: &mut BTreeMap<&str, Target<'_>>, section: &str) -> bool {
     let name = line.split([' ', '!']).next().unwrap_or_default();
     let Some(target) = targets.get_mut(name) else {
         return true;
@@ -67,16 +67,12 @@ fn observe(line: &str, targets: &mut BTreeMap<&str, Target<'_>>, direct: bool) -
     else {
         return false;
     };
-    if direct {
-        if target.direct || !target.matches_requirement(value) {
-            return false;
+    match section {
+        "DEPENDENCIES" if !target.direct && target.matches_requirement(value) => {
+            target.direct = true;
         }
-        target.direct = true;
-    } else {
-        if target.resolved || !target.accepts(value) {
-            return false;
-        }
-        target.resolved = true;
+        "GEM" if !target.resolved && target.accepts(value) => target.resolved = true,
+        _ => return false,
     }
     true
 }
@@ -111,9 +107,8 @@ pub(super) fn recognizes(content: &str, updates: &[Update], pinned: bool) -> boo
     }
     let mut lines = content.lines().filter(|s| !s.is_empty()).peekable();
     let mut resolved = false;
-    while lines
-        .next_if(|s| matches!(*s, "GEM" | "GIT" | "PATH" | "PLUGIN SOURCE"))
-        .is_some()
+    while let Some(source) =
+        lines.next_if(|s| matches!(*s, "GEM" | "GIT" | "PATH" | "PLUGIN SOURCE"))
     {
         let mut specs = false;
         let mut parent = false;
@@ -129,7 +124,7 @@ pub(super) fn recognizes(content: &str, updates: &[Update], pinned: bool) -> boo
                     return false;
                 }
             } else if let Some(gem) = line.strip_prefix("    ") {
-                if !gem.contains(" (") || !dependency(gem) || !observe(gem, &mut targets, false) {
+                if !gem.contains(" (") || !dependency(gem) || !observe(gem, &mut targets, source) {
                     return false;
                 }
                 resolved = true;
@@ -157,7 +152,7 @@ pub(super) fn recognizes(content: &str, updates: &[Update], pinned: bool) -> boo
     }
     let mut dependencies = false;
     while let Some(line) = lines.next_if(|s| s.starts_with("  ")) {
-        if !dependency(&line[2..]) || !observe(&line[2..], &mut targets, true) {
+        if !dependency(&line[2..]) || !observe(&line[2..], &mut targets, "DEPENDENCIES") {
             return false;
         }
         dependencies = true;
@@ -231,6 +226,24 @@ BUNDLED WITH
         assert!(recognizes(&FULL.replace('\n', "\r\n")));
         let path = "PATH\n  remote: .\n  specs:\n    local (1.0.0)\n\n";
         assert!(recognizes(&format!("{path}{COMPACT}  local!\n")));
+    }
+
+    #[test]
+    fn requested_gems_require_a_registry_spec_even_without_a_source_marker() {
+        let updates = [rake("12.0.0", "13.2.1")];
+        for section in ["GIT", "PATH", "PLUGIN SOURCE"] {
+            let substituted = COMPACT.replacen("GEM", section, 1);
+            let unrelated =
+                format!("{section}\n  specs:\n    local (1.0.0)\n      rake (>= 13.0)\n");
+            let mixed = format!("{unrelated}{COMPACT}  local!\n");
+            let conflict = format!("{section}\n  specs:\n    rake (13.2.1)\n{COMPACT}");
+            for pinned in [false, true] {
+                let accepts = |lock: &str| super::recognizes(lock, &updates, pinned);
+                assert!(accepts(&mixed));
+                assert!(!accepts(&substituted));
+                assert!(!accepts(&conflict));
+            }
+        }
     }
 
     #[test]
