@@ -9,6 +9,30 @@ import npm_workspace_oracle as oracle
 
 
 class WorkspaceReplay(unittest.TestCase):
+    def test_chain_regeneration_uses_only_the_two_original_frozen_locks(self):
+        request = oracle.chained_workspace({}, [], "a" * 40)
+        calls = []
+
+        def install(command, *, cwd, env, **options):
+            for flag in ("--offline", "--ignore-scripts", "--package-lock-only", "--no-audit", "--no-fund"):
+                self.assertIn(flag, command)
+            self.assertEqual(set(env), {"HOME", "PATH", "npm_config_cache", "npm_config_update_notifier"})
+            self.assertFalse(Path(env["npm_config_cache"]).exists())
+            lock = cwd / "package-lock.json"
+            original = json.loads(lock.read_text())["packages"]
+            self.assertNotIn("ui", original)
+            version = original["api"]["dependencies"]["picocolors"]
+            self.assertEqual(json.loads((cwd / "web/package.json").read_text())["dependencies"]["picocolors"], version)
+            side = "files" if version == "1.1.0" else "candidates"
+            calls.append((side, "--omit=dev" in command))
+            lock.write_text(request[side]["package-lock.json"])
+
+        with patch("shutil.which", return_value="npm"), patch("subprocess.run", side_effect=install):
+            self.assertEqual(oracle.check_member_chain()["generated_locks"], 4)
+        self.assertEqual(calls, [("files", False), ("files", True), ("candidates", False), ("candidates", True)])
+        with patch("shutil.which", return_value="npm"), patch("subprocess.run"), self.assertRaises(ValueError):
+            oracle.check_member_chain()
+
     def test_development_links_do_not_reclassify_the_approved_leaf(self):
         request = oracle.linked_workspace({"package": "picocolors"}, [], "a" * 40,
                                           sibling=True, development=True)

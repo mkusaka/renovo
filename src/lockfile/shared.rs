@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 type Files = BTreeMap<String, String>;
 const INVALID: &str = "unsupported npm workspace";
 const MISMATCH: &str = "npm workspace lock does not match the complete plan";
+const MAX_MEMBERS: usize = u128::BITS as usize;
 
 /// All fields are supervisor inputs, supplied independently of the worker.
 /// Paths are repository-relative manifest paths. Members exclude the root.
@@ -136,7 +137,7 @@ fn membership(
 ) -> Result<BTreeMap<String, String>, String> {
     let paths = root["workspaces"].as_array().ok_or(INVALID)?;
     if root["private"] != true
-        || !(1..=128).contains(&paths.len())
+        || !(1..=MAX_MEMBERS).contains(&paths.len())
         || paths.len() != review.members.len()
         || review.snapshot.len() != paths.len() + 2
     {
@@ -173,18 +174,38 @@ fn membership(
 #[derive(Default)]
 struct Graph {
     // Only members are linked. The private root cannot satisfy an edge.
-    names: BTreeMap<String, Option<String>>,
-    consumers: BTreeSet<String>,
-    providers: BTreeSet<String>,
+    names: BTreeMap<String, Option<(String, usize)>>,
+    // One bit per linked member, one mask per consumer. No root row.
+    links: Vec<u128>,
     leaves: BTreeMap<String, String>,
     production: BTreeSet<String>,
 }
 
 impl Graph {
+    // Repeatedly remove sinks. At most 128 passes over 128 masks,
+    // without recursion, reverse adjacency lists or per-edge allocations.
+    fn acyclic(links: &[u128]) -> bool {
+        let mut done = 0u128;
+        loop {
+            let prior = done;
+            for (index, &dependencies) in links.iter().enumerate() {
+                if dependencies & !done == 0 {
+                    done |= 1u128 << index;
+                }
+            }
+            if prior == done {
+                return done.count_ones() as usize == links.len();
+            }
+        }
+    }
+
     // Index the declared member nodes only, before walking any edges.
     // Each manifest must still agree with its lock node in member().
     fn index(members: &BTreeMap<String, String>, packages: &Value) -> Result<Self, String> {
-        let mut graph = Self::default();
+        let mut graph = Self {
+            links: Vec::with_capacity(members.len().saturating_sub(1)),
+            ..Self::default()
+        };
         for dir in members.keys() {
             let node = packages.get(dir).ok_or(INVALID)?;
             let name = match node.get("name") {
@@ -194,7 +215,11 @@ impl Graph {
             .ok_or(INVALID)?;
             let version = node["version"].as_str().ok_or(INVALID)?;
             stable(version)?;
-            let linked = (!dir.is_empty()).then(|| version.to_owned());
+            let linked = (!dir.is_empty()).then(|| {
+                let index = graph.links.len();
+                graph.links.push(0);
+                (version.to_owned(), index)
+            });
             if !package_name(name) || graph.names.insert(name.to_owned(), linked).is_some() {
                 return Err(INVALID.into());
             }
@@ -267,7 +292,12 @@ impl Graph {
         {
             return Err(MISMATCH.into());
         }
-        let mut consumes_member = false;
+        let consumer = self
+            .names
+            .get(name)
+            .ok_or(INVALID)?
+            .as_ref()
+            .map(|(_, index)| *index);
         let mut seen = BTreeSet::new();
         for section in ["dependencies", "devDependencies"] {
             let Some(entries) = manifest.get_mut(section) else {
@@ -279,7 +309,7 @@ impl Graph {
                 if !package_name(package) || !seen.insert(package.clone()) {
                     return Err(INVALID.into());
                 }
-                if let Some(Some(local)) = self.names.get(package) {
+                if let Some(Some((local, target))) = self.names.get(package) {
                     // An exact, unchanged local edge may resolve to an
                     // already verified link. It is never a registry pin.
                     // A workspace link exists independently of whether
@@ -290,9 +320,8 @@ impl Graph {
                     {
                         return Err(INVALID.into());
                     }
-                    if !dir.is_empty() {
-                        consumes_member = true;
-                        self.providers.insert(package.clone());
+                    if let Some(index) = consumer {
+                        self.links[index] |= 1u128 << target;
                     }
                     continue;
                 }
@@ -320,10 +349,6 @@ impl Graph {
                 }
             }
         }
-        if consumes_member {
-            self.consumers
-                .insert(manifest["name"].as_str().ok_or(INVALID)?.to_owned());
-        }
         if manifest != parse(edited.map_or(original, String::as_str))? {
             return Err(MISMATCH.into());
         }
@@ -333,9 +358,7 @@ impl Graph {
     fn verify_leaves(self, packages: &mut Value, approved: Approvals<'_>) -> Result<(), String> {
         // Every member has one manifest node and one link, except the root.
         let total = 2 * self.names.len() - 1 + self.leaves.len();
-        // One member hop only. Disjoint sets also rule out self-links and
-        // cycles, regardless of the order in which manifests were read.
-        if !self.consumers.is_disjoint(&self.providers)
+        if !Self::acyclic(&self.links)
             || approved.users.values().any(|packages| !packages.is_empty())
             || packages.as_object().ok_or(INVALID)?.len() != total
         {
@@ -391,7 +414,7 @@ pub fn validate(
         || !path(review.root)
         || review.root.rsplit('/').next() != Some("package.json")
         || candidates.len() != 1
-        || review.snapshot.len() > 130
+        || review.snapshot.len() > MAX_MEMBERS + 2
         || review.snapshot.values().map(String::len).sum::<usize>() > 32 * 1024 * 1024
     {
         return Err(INVALID.into());

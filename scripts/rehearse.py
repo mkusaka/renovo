@@ -60,9 +60,11 @@ def rehearse_retirement(run, binary, snapshot, head):
 
 
 def linked_publication(binary, request, object_format):
-    """Branch only in a separate disposable repo containing the four reviewed fixtures."""
+    """Branch only in a separate disposable repo containing the reviewed fixtures."""
     paths = ["api/package.json", "package-lock.json", "package.json", "web/package.json"]
     files = request["files"]
+    if "ui/package.json" in files:
+        paths.insert(3, "ui/package.json")
     require(sorted(files) == paths and object_format in ("sha1", "sha256"))
     with tempfile.TemporaryDirectory() as scratch:
         repo = Path(scratch)
@@ -101,7 +103,7 @@ def linked_publication(binary, request, object_format):
         # immutable Git blob. A valid in-memory transaction must still hold.
         stale = dict(reviewed, files={**files, "api/package.json": files["api/package.json"] + "\n"})
         require(json.loads(run(binary, "verify-workspace", "weekly", base, data=stale)) ==
-                dict(verified=True, members=2, updates=2))
+                dict(verified=True, members=len(paths) - 2, updates=2))
         run(*command, data=stale, error="workspace publication failed")
         require(git("show-ref") == refs)
         first = json.loads(run(*command, data=reviewed))
@@ -213,6 +215,13 @@ def rehearse(binary, archive=None, object_format="sha1"):
             api["dependencies"].update(api.pop("devDependencies"))
             development["candidates"]["package-lock.json"] = json.dumps(candidate)
             require(not run(*verify, data=development, ok=False))
+            chained = npm_workspace_oracle.chained_workspace(receipt, payload["archives"], revision)
+            linked_publication(binary, chained, object_format)
+            # The unedited intermediary has no grant to change a local link.
+            candidate = json.loads(chained["candidates"]["package-lock.json"])
+            candidate["packages"]["ui"]["dependencies"]["web"] = "0.1.1"
+            chained["candidates"]["package-lock.json"] = json.dumps(candidate)
+            require(not run(*verify, data=chained, ok=False))
             require(not git("branch", "--list", "renovo/*"))
         first = json.loads(run(*command, data=payload))
         ref = "refs/heads/" + first["branch"]

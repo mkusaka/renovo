@@ -5,7 +5,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from npm_workspace_oracle import linked_workspace
+from npm_workspace_oracle import chained_workspace, linked_workspace
 from rehearse import linked_publication
 
 
@@ -13,9 +13,13 @@ RUN = subprocess.run
 
 
 class LinkedPublication(unittest.TestCase):
-    def exercise(self, fmt, fault=None, *, development=False):
-        request = linked_workspace({"package": "picocolors"}, [], "a" * 40,
-                                   sibling=True, development=development)
+    def exercise(self, fmt, fault=None, *, development=False, chain=False):
+        if chain:
+            request = chained_workspace({"package": "picocolors"}, [], "a" * 40)
+            self.assertEqual([r["file"] for r in request["trusted"]], ["api/package.json", "web/package.json"])
+        else:
+            request = linked_workspace({"package": "picocolors"}, [], "a" * 40,
+                                       sibling=True, development=development)
         original = json.dumps(request)
         calls = []
         tip = {}
@@ -48,7 +52,7 @@ class LinkedPublication(unittest.TestCase):
             stale = payload["files"] != request["files"]
             if argv[1] == "verify-workspace":
                 self.assertTrue(stale)
-                return ok(dict(verified=True, members=2, updates=2))
+                return ok(dict(verified=True, members=3 if chain else 2, updates=2))
             self.assertEqual(argv[1], "branch-workspace")
             if stale or len(payload["trusted"]) == 1:
                 error = "workspace publication failed" if stale else "invalid workspace transaction"
@@ -59,8 +63,10 @@ class LinkedPublication(unittest.TestCase):
             if tip:
                 return ok(dict(commit=tip["commit"], branch=tip["branch"], created=fault == "retry"))
             edits = dict(payload["candidates"])
-            for member in payload["members"]:
+            for member in ("api/package.json", "web/package.json"):
                 edits[member] = payload["files"][member].replace("1.1.0", "1.1.1")
+            if fault == "intermediary":
+                edits["ui/package.json"] = payload["files"]["ui/package.json"] + "\n"
             if fault == "redirect":
                 api = json.loads(edits["api/package.json"])
                 api["devDependencies" if development else "dependencies"]["web"] = "0.1.1"
@@ -94,6 +100,7 @@ class LinkedPublication(unittest.TestCase):
             with self.subTest(fmt=fmt):
                 self.exercise(fmt)
                 self.exercise(fmt, development=True)
+                self.exercise(fmt, chain=True)
 
     def test_rejects_changed_link_unexpected_ref_and_ambiguous_retries(self):
         for fault in ("stale-ref", "retry", "redirect", "count"):
@@ -101,3 +108,5 @@ class LinkedPublication(unittest.TestCase):
                 self.exercise("sha1", fault)
         with self.assertRaises(ValueError):
             self.exercise("sha256", "role", development=True)
+        with self.assertRaises(ValueError):
+            self.exercise("sha1", "intermediary", chain=True)

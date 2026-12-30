@@ -1,6 +1,7 @@
 """Check npm membership and conflicts using only synthetic package directories."""
 import argparse
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -66,6 +67,62 @@ def linked_workspace(receipt, archives, revision, *, sibling=False, development=
     return dict(revision=revision, group=dict(name="weekly", updates=updates), members=members,
                 files=files, candidates=candidates, trusted=[dict(receipt, file=path) for path in members],
                 archives=archives)
+
+
+def chained_workspace(receipt, archives, revision):
+    """The unchanged ui member connects api to web without a registry grant."""
+    request = linked_workspace(receipt, archives, revision)
+    request["members"].insert(1, "ui/package.json")
+    files = request["files"]
+    root = load(files["package.json"])
+    root["workspaces"].append("ui")
+    files["package.json"] = json.dumps(root)
+    api = load(files["api/package.json"])
+    api["devDependencies"] = {"ui": "0.1.0"}
+    files["api/package.json"] = json.dumps(api)
+    ui = dict(version="0.1.0", dependencies={"web": "0.1.0"})
+    files["ui/package.json"] = json.dumps(dict(ui, name="ui", private=True))
+    for snapshot in (files, request["candidates"]):
+        doc = load(snapshot["package-lock.json"])
+        packages = doc["packages"]
+        packages[""]["workspaces"] = root["workspaces"]
+        packages["api"]["devDependencies"] = api["devDependencies"]
+        packages["ui"] = ui
+        packages["node_modules/ui"] = dict(link=True, resolved="ui")
+        snapshot["package-lock.json"] = json.dumps(doc)
+    return request
+
+
+def check_member_chain():
+    """Generate only the new local links, with each registry version frozen."""
+    npm = shutil.which("npm")
+    require(npm)
+    request = chained_workspace({}, [], "a" * 40)
+    fixtures = Path(__file__).resolve().parents[1] / "fixtures/npm-workspace"
+    lock = "package-lock.json"
+    for side, version in (("before", "1.1.0"), ("after", "1.1.1")):
+        expected = request["files" if side == "before" else "candidates"][lock]
+        for flags in ([], ["--omit=dev"]):
+            with tempfile.TemporaryDirectory() as scratch:
+                root = Path(scratch)
+                project = root / "project"
+                for path, text in request["files"].items():
+                    target = project / path
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    if path == lock:
+                        text = (fixtures / side / lock).read_text()
+                    elif path in ("api/package.json", "web/package.json"):
+                        text = text.replace("1.1.0", version)
+                    target.write_text(text)
+                env = dict(HOME=scratch, PATH=os.environ["PATH"], npm_config_cache=str(root / "cache"),
+                           npm_config_update_notifier="false")
+                subprocess.run([npm, "install", "--offline", "--ignore-scripts", "--package-lock-only",
+                                "--no-audit", "--no-fund", *flags],
+                               cwd=project, stdin=subprocess.DEVNULL, env=env, capture_output=True,
+                               timeout=45, check=True)
+                require(load((project / lock).read_bytes()) == load(expected))
+    return dict(generated_locks=4, members=3, local_edges=3)
+
 
 # Directory, explicit package name (None uses the folder), expected members.
 TOOLING = {"packages/api": "api", "packages/web": "web", "packages/core": "core"}
@@ -340,11 +397,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--capture", action="store_true", help="Check the reference outcomes alone")
+    mode.add_argument("--check-links", action="store_true", help="Regenerate local workspace links offline")
     mode.add_argument("--binary", type=Path)
     mode.add_argument("--replay", type=Path, help="Check only the CLI against frozen outcomes")
     args = parser.parse_args()
     try:
-        if args.replay:
+        if args.check_links:
+            print(json.dumps(check_member_chain()))
+        elif args.replay:
             print(json.dumps(replay(args.replay)))
         else:
             print(json.dumps(run(args.binary.resolve(strict=True) if args.binary else None)))

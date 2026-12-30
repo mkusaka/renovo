@@ -405,8 +405,8 @@ fn changed_or_ambiguous_member_links_cannot_be_approved() {
 }
 
 #[test]
-fn two_consumers_can_share_a_member_but_cannot_form_a_chain() {
-    for (second, accepted) in [("api", true), ("web", false)] {
+fn shared_consumers_and_chains_preserve_every_link_but_cycles_hold() {
+    for second in ["api", "web"] {
         let mut f = fixture("");
         f.members.insert("ui/package.json".into());
         f.snapshot.insert(
@@ -425,9 +425,63 @@ fn two_consumers_can_share_a_member_but_cannot_form_a_chain() {
             });
         }
         sibling(&mut f, "web", "dependencies", "api", "0.1.0");
-        sibling(&mut f, "ui", "dependencies", second, "0.1.0");
-        assert_eq!(f.check().is_ok(), accepted);
+        sibling(&mut f, "ui", "devDependencies", second, "0.1.0");
+        f.check().unwrap();
+        let lock = f.candidates["package-lock.json"].clone();
+        change(f.candidates.get_mut("package-lock.json").unwrap(), |doc| {
+            doc["packages"]["ui"]["devDependencies"][second] = "0.1.1".into();
+        });
+        assert!(f.check().is_err());
+        f.candidates.insert("package-lock.json".into(), lock);
+        sibling(&mut f, "api", "dependencies", "ui", "0.1.0");
+        assert!(f.check().is_err());
     }
+}
+
+#[test]
+fn complete_member_dag_uses_the_last_bit_and_rejects_a_back_edge() {
+    let mut f = fixture("");
+    let mut names = vec!["api".to_owned()];
+    names.extend((1..127).map(|i| format!("m{i:03}")));
+    names.push("web".into());
+    let mut nodes = BTreeMap::new();
+    for (i, name) in names.iter().enumerate().take(127) {
+        let path = format!("{name}/package.json");
+        let mut deps = json!({});
+        for target in &names[i + 1..] {
+            deps[target] = "0.1.0".into();
+        }
+        if name == "api" {
+            change(f.snapshot.get_mut(&path).unwrap(), |doc| {
+                doc["devDependencies"] = deps.clone()
+            });
+        } else {
+            f.members.insert(path.clone());
+            f.snapshot.insert(
+                path,
+                json!({"name":name,"version":"0.1.0","private":true,"devDependencies":deps})
+                    .to_string(),
+            );
+        }
+        nodes.insert(name, deps);
+    }
+    change(f.snapshot.get_mut("package.json").unwrap(), |manifest| {
+        manifest["workspaces"] = json!(names);
+    });
+    for files in [&mut f.snapshot, &mut f.candidates] {
+        change(files.get_mut("package-lock.json").unwrap(), |lock| {
+            let packages = &mut lock["packages"];
+            packages[""]["workspaces"] = json!(names);
+            for (&name, deps) in &nodes {
+                packages[name]["version"] = "0.1.0".into();
+                packages[name]["devDependencies"] = deps.clone();
+                packages[format!("node_modules/{name}")] = json!({"link":true,"resolved":name});
+            }
+        });
+    }
+    f.check().unwrap();
+    sibling(&mut f, "web", "dependencies", "api", "0.1.0");
+    assert!(f.check().is_err());
 }
 
 #[test]
