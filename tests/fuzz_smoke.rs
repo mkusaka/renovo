@@ -28,3 +28,12 @@ fn mutations_of_synthetic_manifests_preserve_parser_invariants() {
         }
     }
 }
+
+#[test]
+fn directory_policy_covers_root_and_manager_resets() {
+    for scope in 0..8 {
+        for segment in 0..8 {
+            manifest_input::check(&[(scope << 4) | 5, 7, 2, segment, 6]);
+        }
+    }
+}

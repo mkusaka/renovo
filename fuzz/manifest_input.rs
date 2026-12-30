@@ -145,13 +145,11 @@ fn check_scope(flags: u8, bytes: &[u8]) {
         3 => false,
         _ => !excluded || flags & 16 != 0,
     };
-    let (groups, warnings) = renovo::planner::plan_layers(
-        &[root, scope],
-        &BTreeMap::new(),
-        &[dep],
-        &BTreeMap::new(),
-    )
-    .unwrap();
+    let presets = BTreeMap::new();
+    let releases = BTreeMap::new();
+    let layers = [root, scope];
+    let result = renovo::planner::plan_layers(&layers, &presets, &[dep], &releases);
+    let (groups, warnings) = result.unwrap();
     assert!(groups.is_empty());
     assert_eq!(!warnings.is_empty(), allowed);
 }
