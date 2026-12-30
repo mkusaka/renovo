@@ -610,8 +610,12 @@ TLS replay above exercises the genuine transport.
 The second probe runs npm and Bundler in sequence. Each job starts two
 concurrent containers from the same local image with networking disabled,
 a private temporary filesystem and 256 MiB per container (512 MiB per
-pair, excluding the host and runtime). The relay checks distinct network,
-PID and mount namespace inodes before forwarding the fixed request from
+pair, excluding the host and runtime). The relay checks for a rootless
+cgroup v2 runtime before launching either role. Each role reads its own
+kernel ceilings for memory, tasks (at most 64) and CPU (at most one
+period of quota). Missing or unbounded controls fail before readiness.
+The relay checks distinct network, PID and mount namespace inodes
+before forwarding the fixed request from
 `read-channel` to `lookup-channel`. Only the broker creates the synthetic
 bearer and checks its use in the transport. The reader requires the exact
 release array and checks that neither the broker marker nor its request

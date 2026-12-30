@@ -6,6 +6,19 @@ use renovo::{
 };
 use std::collections::BTreeMap;
 
+#[path = "support/provider_fixture.rs"]
+mod provider_fixture;
+
+#[test]
+fn renamed_build_and_target_registry_pins_keep_the_dev_hold() -> Result<(), String> {
+    provider_fixture::verify(
+        include_str!("../fixtures/cargo-alias-profile.json"),
+        "rust",
+        3,
+        2,
+    )
+}
+
 const FILE: &str = "Cargo.toml";
 const BODY: &str = r#"[dependencies]
 runtime = "1.0.0"

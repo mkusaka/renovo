@@ -1914,3 +1914,44 @@ covers changes through `35ca82cf` only.
 - P16 and P17. The release decision remains no-go. No production
   shadow evidence, signing authorization or promotion is inferred
   from these checks.
+
+### Follow-up on manager isolation and migration replay
+
+- P2, P6 and P12. The pinned npm extractor and updater subset reproduced
+  two Bun edits and two npm alias edits with no repeat changes on the
+  earlier CLI. The Bun fixture is selected by reviewed digest. The peer
+  compares alias source identity independently of the manifest key.
+  Full hosted replay remains pending.
+- P3 and P4. The paired OCI fixture separates the reader and proxy and
+  generates synthetic authorization data only in the broker. The optional
+  TLS broker passed a loopback curl trial. The resource probe passed
+  two healthy and 30 rejection controls in a local shell harness.
+  Worker metadata probes now include alternate Cargo homes and the
+  modern RubyGems location. Local shell tests do not establish real
+  rootless Podman isolation or a production egress policy.
+- P5 and P7. The explicit npm versioning path passed two focused Rust
+  checks and five Python checks. Snapshot decoding rejected duplicate
+  decoded names in both buffered and streaming inputs, including nested
+  publication times. Four focused Rust checks and isolated Clippy passed.
+- P8 and P9. Cargo replay now includes shared normal, build and development
+  scopes and additive development features. Ten offline Cargo solves
+  passed in a focused run. npm preserved eight disjoint peer lock graphs.
+  The focused Rust harness passed 38 graph and 18 development pin cases.
+  An isolated Git rehearsal passed creation, retry, withdrawal and restore
+  with a fixture-specific policy adapter. The prior CLI checked both policy
+  inputs separately. Integrated hosted verification remains outstanding.
+- P13 and P14. The [earlier hosted proof run](https://github.com/mkusaka/renovo/actions/runs/52779243440/job/163363609441)
+  verified 16 Kani harnesses. The independent dispatch mutation driver
+  missed a module import. The correction passed nine source checks and
+  four focused Rust checks. The hosted mutation rerun is pending.
+- P15 and P17. Streaming archive creation and verification passed 37
+  local checks. In a single 12 MiB trial peak RSS fell from 38,280 to
+  13,964 KiB during packaging and from 39,040 to 14,592 KiB during
+  verification. The archive and checksum matched. Real signatures,
+  promotion authorization and production recovery remain open.
+- P11. The GitHub App dashboard adapter joined a synthetic edit to a
+  fresh response and passed focused Ohm tests and Clippy. Rejected
+  observations left the inbox available for the valid transition.
+  A second consumption conflicted and recovery returned the same grant.
+  Delivery authentication and independent revision ordering still
+  require a trusted controller.

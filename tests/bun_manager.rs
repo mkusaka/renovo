@@ -10,6 +10,19 @@ use std::{
     process::{Command, Stdio},
 };
 
+#[path = "support/provider_fixture.rs"]
+mod provider_fixture;
+
+#[test]
+fn runtime_and_npm_bun_dependency_share_a_release_and_keep_their_managers() -> Result<(), String> {
+    provider_fixture::verify(
+        include_str!("../fixtures/bun-runtime-profile.json"),
+        "bun-toolchain",
+        3,
+        2,
+    )
+}
+
 fn run(args: &[&str], input: &Value) -> Value {
     let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
         .args(args)

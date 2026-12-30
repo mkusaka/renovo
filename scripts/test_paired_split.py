@@ -111,6 +111,28 @@ class SplitChannels(unittest.TestCase):
             self.assertEqual(launch.call_count, 1)
             self.assertNotIn("NPM_TOKEN", launch.call_args.kwargs["env"])
 
+    def test_rootless_v2_observation_before_launch(self):
+        for response, status in [(b"true v2\n", 0), (b"false v2\n", 0), (b"true v1\n", 0),
+                                 (b"true v2\n", 1), (b"true v2\nextra", 0), (b"true", 0)]:
+            with self.subTest(response=response, status=status), \
+                    patch.object(subprocess, "Popen") as launch, \
+                    patch.object(os, "geteuid", return_value=1000), \
+                    patch.dict(os.environ, {"RENOVO_PAIRED_IMAGE": IMAGE}):
+                reader, writer = os.pipe()
+                with os.fdopen(reader, "rb", buffering=0) as stream:
+                    os.write(writer, response)
+                    os.close(writer)
+                    child = launch.return_value.__enter__.return_value
+                    child.stdout = stream
+                    child.wait.return_value = status
+                    if response == b"true v2\n" and not status:
+                        RUN["check_runtime"]()
+                    else:
+                        with self.assertRaises(REJECTED):
+                            RUN["main"]([])
+                self.assertEqual(launch.call_count, 1)
+                self.assertEqual(launch.call_args.args[0][1:3], ["info", "--format"])
+
     def test_deadline_and_bounded_cleanup(self):
         with self.assertRaises(REJECTED):
             RUN["remaining"](time.monotonic() - 1)

@@ -131,32 +131,9 @@ pub fn probe(image: &str) -> Result<(), SandboxError> {
         memory_mib: 128,
         timeout_secs: 30,
     };
-    let probe = r#"
-        set -eu
-        test "$(/bin/busybox id -u)" = 65534
-        test "$(/bin/busybox id -g)" = 65534
-        test "$HOME" = /tmp
-        test "$(pwd)" = /tmp
-
-        # Check the kernel's network namespace without contacting any host.
-        /bin/busybox awk 'NR > 2 { if ($1 != "lo:") exit 1; seen++ }
-             END { if (seen != 1) exit 1 }' /proc/net/dev
-
-        # Confirm actual mount types and flags rather than relying on file mode.
-        /bin/busybox awk '$2 == "/" && $4 ~ /(^|,)ro(,|$)/ { root = 1 }
-             $2 == "/tmp" && $3 == "tmpfs" && $4 ~ /(^|,)rw(,|$)/ { scratch = 1 }
-             $2 == "/sys/fs/cgroup" && $3 == "cgroup2" { unified = 1 }
-             END { if (!root || !scratch || !unified) exit 1 }' /proc/mounts
-
-        test ! -e renovo-job-marker
-        printf '%s' isolated > renovo-job-marker
-        test "$(/bin/busybox cat renovo-job-marker)" = isolated
-
-        # Read only fixed controls at the private cgroup namespace root.
-        /bin/busybox cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/pids.max /sys/fs/cgroup/cpu.max
-    "#;
+    let probe = health_command(limits);
     for _ in 0..2 {
-        let flags = spec(image, &["/bin/busybox", "sh", "-c", probe], limits)?;
+        let flags = spec(image, &["/bin/busybox", "sh", "-c", &probe], limits)?;
         let data = supervisor::run(
             flags,
             limits,
@@ -167,6 +144,25 @@ pub fn probe(image: &str) -> Result<(), SandboxError> {
         check_cgroup_limits(&data, limits)?;
     }
     Ok(())
+}
+
+// Use the exact worker checks before creating any files, then verify that
+// no sibling survived and no resource failure occurred before reporting.
+fn health_command(limits: Limits) -> String {
+    let mut script = worker::preflight(limits);
+    script.push_str(
+        r#"
+test ! -L renovo-job-marker
+test ! -e renovo-job-marker
+printf '%s' isolated > renovo-job-marker
+test "$(/bin/busybox cat renovo-job-marker)" = isolated
+"#,
+    );
+    script.push_str(worker::VERIFY);
+    script.push_str(
+        "/bin/busybox cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/pids.max /sys/fs/cgroup/cpu.max\n",
+    );
+    script
 }
 
 /// Only the fixed health image may report limits. Parse the kernel's three
@@ -263,6 +259,45 @@ mod tests {
         memory_mib: 256,
         timeout_secs: 30,
     };
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn health_probe_requires_clean_worker_before_and_after_marker() {
+        use std::fs;
+
+        let script = worker::tests::localize(&health_command(LIMITS))
+            .replace("/bin/busybox cat", "/bin/cat");
+        for (name, contents, marker, success) in [
+            ("cgroup.procs", "0\n1\n", true, true),
+            ("route", "Iface Destination\neth0 0\n", false, false),
+            ("memory.swap.max", "max\n", false, false),
+            ("memory.max", "268435457\n", false, false),
+            ("cgroup.procs", "1\n2\n", true, false),
+            ("memory.events", "oom 0\noom_kill 1\n", true, false),
+            ("pids.events", "max 1\n", true, false),
+        ] {
+            let temp = tempfile::tempdir().unwrap();
+            let root = temp.path();
+            worker::tests::install(root);
+            fs::write(root.join(name), contents).unwrap();
+            let result = Command::new("/bin/sh")
+                .env_clear()
+                .env("HOME", "/tmp")
+                .current_dir(root)
+                .args(["-c", &script])
+                .output()
+                .unwrap();
+            assert_eq!(root.join("renovo-job-marker").is_file(), marker, "{name}");
+            assert_eq!(result.status.success(), success, "{name}");
+            assert!(result.stderr.is_empty());
+            if success {
+                assert_eq!(result.stdout, b"67108864\n64\n100000 100000\n");
+                assert_eq!(check_cgroup_limits(&result.stdout, LIMITS), Ok(()));
+            } else {
+                assert!(result.stdout.is_empty());
+            }
+        }
+    }
 
     #[test]
     fn finite_cgroup_limits_accept_stricter_caps_and_alternate_periods() {

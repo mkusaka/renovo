@@ -1,0 +1,23 @@
+{
+  "files": {
+    "package.json": "{\r\n  \"dependencies\":{\"web-ui\":\"npm:@example/ui@^1.2.3\"},\r\n  \"devDependencies\":{\"@local/tool\":\"npm:tools@~1.2.3\"}\r\n}\r\n"
+  },
+  "config": "{rangeStrategy:'bump',packageRules:[\n     {matchDepNames:['web-ui'],matchPackageNames:['@example/ui'],groupName:'aliased'},\n     {matchDepNames:['@local/tool'],matchPackageNames:['tools'],groupName:'aliased'},\n     {matchDepNames:['@example/ui','tools'],enabled:false},\n     {matchPackageNames:['web-ui','@local/tool'],enabled:false}]}",
+  "releases": {
+    "npm:@example/ui": [
+      "1.3.4"
+    ],
+    "npm:tools": [
+      "1.3.4"
+    ],
+    "npm:web-ui": [
+      "9.9.9"
+    ],
+    "npm:@local/tool": [
+      "9.9.9"
+    ]
+  },
+  "updated": {
+    "package.json": "{\r\n  \"dependencies\":{\"web-ui\":\"npm:@example/ui@^1.3.4\"},\r\n  \"devDependencies\":{\"@local/tool\":\"npm:tools@~1.3.4\"}\r\n}\r\n"
+  }
+}

@@ -1020,13 +1020,20 @@ fn parse_metadata(
 }
 
 impl CurlTransport {
+    // A GitHub repository list can look like a complete JSON document
+    // even when only the first page is present. Never follow a response
+    // link under the authority of this single, operator-approved GET.
+    fn requires_headers(&self, endpoint: &Url) -> bool {
+        self.datasource == "docker" || endpoint.host_str() == Some("api.github.com")
+    }
+
     fn command(&self, endpoint: &Url) -> Result<Command, Denied> {
         let remaining = self.expires.saturating_duration_since(Instant::now());
         if remaining < Duration::from_millis(1) {
             return Err(Denied::Expired);
         }
         let mut command = curl_command(endpoint, remaining.min(Duration::from_secs(30)));
-        if self.datasource == "docker" {
+        if self.requires_headers(endpoint) {
             command.arg("--include");
         }
         #[cfg(test)]
@@ -1068,7 +1075,7 @@ impl CurlTransport {
         data: &[u8],
         bearer: Option<&str>,
     ) -> Result<Vec<String>, Denied> {
-        let page = if self.datasource == "docker" {
+        let page = if self.requires_headers(endpoint) {
             docker::single_page(data)?
         } else {
             data
@@ -1363,6 +1370,66 @@ mod gateway_tests {
         }
         assert!(!args.contains(&"--location"));
         assert!(!args.contains(&"--insecure"));
+    }
+
+    #[test]
+    fn github_metadata_requires_a_complete_approved_response() {
+        for (source, operation, field) in [
+            ("github-tags", "tags", "name"),
+            ("github-releases", "releases", "tag_name"),
+        ] {
+            let transport = CurlTransport {
+                test_ca: None,
+                datasource: source.to_owned(),
+                package: "owner/tool".to_owned(),
+                expires: Instant::now() + Duration::from_secs(30),
+                result: None,
+            };
+            let endpoint = format!("https://api.github.com/repos/owner/tool/{operation}");
+            let url = query_free_https(&endpoint).unwrap();
+            let mirror = query_free_https("https://mirror.invalid/tool").unwrap();
+            let includes = |url| {
+                transport
+                    .command(url)
+                    .unwrap()
+                    .get_args()
+                    .filter(|arg| *arg == "--include")
+                    .count()
+            };
+            assert_eq!(includes(&url), 1);
+            assert_eq!(includes(&mirror), 0);
+            let data = format!(r#"[{{"{field}":"v1.2.3"}}]200"#);
+            for token in [None, Some("fixture")] {
+                let complete =
+                    format!("HTTP/2 200\r\nContent-Type: application/json\r\n\r\n{data}");
+                assert_eq!(
+                    transport
+                        .response(&url, complete.as_bytes(), token)
+                        .unwrap(),
+                    ["v1.2.3"]
+                );
+                assert_eq!(
+                    transport.response(&mirror, data.as_bytes(), token).unwrap(),
+                    ["v1.2.3"]
+                );
+                assert_eq!(
+                    transport.response(&url, data.as_bytes(), token),
+                    Err(Denied::InvalidResponse)
+                );
+                for header in [
+                    "Link: <https://api.github.com/repos/owner/tool/tags?page=2>; rel=next",
+                    "lInK: <https://other.invalid/releases>; rel=last",
+                    "Content-Range: bytes 0-1/20",
+                    "WWW-Authenticate: Bearer",
+                ] {
+                    let reply = format!("HTTP/1.1 200 OK\r\n{header}\r\n\r\n{data}");
+                    assert_eq!(
+                        transport.response(&url, reply.as_bytes(), token),
+                        Err(Denied::InvalidResponse)
+                    );
+                }
+            }
+        }
     }
 
     #[test]

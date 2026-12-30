@@ -35,7 +35,7 @@ fn target_key(key: &str) -> bool {
 }
 
 // SECTIONS visits normal, dev and build declarations in that order.
-// The first declaration in a pair owns the lock edge. Windows can
+// The first declaration owns the lock edge. Windows can
 // precede Unix in the document, so consult the complete target table.
 fn shares_plain_edge(
     parent: &Table,
@@ -46,9 +46,10 @@ fn shares_plain_edge(
     let declaration = |role: &str| parent.get(role).and_then(|deps| deps.get(dep));
     let owner = match (section, target) {
         ("dev-dependencies", None) => declaration("dependencies"),
-        // Exactly one earlier role may own the same edge.
+        // If both exist, the dev declaration already passed the same
+        // plain-inheritance check against the normal declaration.
         ("build-dependencies", None) => {
-            declaration("dependencies").xor(declaration("dev-dependencies"))
+            declaration("dependencies").or_else(|| declaration("dev-dependencies"))
         }
         ("dependencies", Some(("cfg(windows)", targets))) => targets
             .get("cfg(unix)")
@@ -93,13 +94,25 @@ fn inherited(
                 return None;
             }
             graph.report.target_specific += usize::from(target.is_some());
-            if fields.len() == 1 && shares_plain_edge(parent, section, target, dep) {
-                graph.report.development += usize::from(section == "dev-dependencies");
+            // Only a dev declaration paired with a plain normal owner
+            // may add features. Validate the list below, just like any
+            // other inherited dependency, even when sharing an edge.
+            let dev_features = section == "dev-dependencies"
+                && fields.len() == 2
+                && fields.get("features").is_some()
+                && parent
+                    .get("build-dependencies")
+                    .and_then(|deps| deps.get(dep))
+                    .is_none();
+            if (fields.len() == 1 || dev_features)
+                && shares_plain_edge(parent, section, target, dep)
+            {
                 graph.binding_required = true;
-                continue;
-            }
-            if !edges.insert(package.to_owned()) {
-                return None;
+            } else {
+                if !edges.insert(package.to_owned()) {
+                    return None;
+                }
+                used.insert(package.to_owned());
             }
             for (key, value) in fields.iter() {
                 match key {
@@ -132,7 +145,6 @@ fn inherited(
                 graph.binding_required = true;
             }
             graph.report.development += usize::from(section == "dev-dependencies");
-            used.insert(package.to_owned());
         }
     }
     Some(())

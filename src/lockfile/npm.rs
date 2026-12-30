@@ -239,10 +239,10 @@ fn graph(manifest: &Value, lock: &Value, mode: GraphMode) -> Option<Value> {
         Some(_) => return None,
         None => None,
     };
-    // A project can declare peers for its consumers. Inspect their exact
-    // locked placement without treating them as editable direct pins.
+    // A project can declare peers for its consumers. Development pins
+    // preserve these disjoint constraints and all installed records.
     let root_peers = match manifest.get("peerDependencies") {
-        Some(value) if mode == GraphMode::Inspect => {
+        Some(value) if matches!(mode, GraphMode::Inspect | GraphMode::DevPins) => {
             let peers = value.as_object()?;
             if !(1..=16_384).contains(&peers.len()) {
                 return None;
@@ -855,15 +855,16 @@ mod observation {
     }
 
     #[test]
-    fn project_peers_do_not_make_a_graph_editable() {
+    fn project_peers_may_survive_pins_but_never_authorize_a_floor_or_artifact() {
         let (manifest, lock) = inputs();
         let mut manifest = parse(&manifest).unwrap();
         let mut lock = parse(&lock).unwrap();
         manifest["peerDependencies"] = json!({"middle":"^1"});
         lock["packages"][""]["peerDependencies"] = manifest["peerDependencies"].clone();
-        assert!(graph(&manifest, &lock, GraphMode::Inspect).is_some());
+        for mode in [GraphMode::Inspect, GraphMode::DevPins] {
+            assert!(graph(&manifest, &lock, mode).is_some());
+        }
         for mode in [
-            GraphMode::DevPins,
             GraphMode::Locked,
             GraphMode::BoundFloor,
             GraphMode::Artifact,

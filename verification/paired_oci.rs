@@ -116,7 +116,53 @@ mod split {
         out.flush().unwrap();
     }
 
+    fn within_budget(memory: &str, pids: &str, cpu: &str) -> bool {
+        fn positive(raw: &str) -> Option<u64> {
+            if raw.starts_with('0') || !raw.bytes().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            raw.parse().ok()
+        }
+        let limit = |line: &str| line.strip_suffix('\n').and_then(positive);
+        let Some((quota, period)) = cpu.strip_suffix('\n').and_then(|s| s.split_once(' ')) else {
+            return false;
+        };
+        limit(memory).is_some_and(|m| m <= 256 * 1024 * 1024)
+            && limit(pids).is_some_and(|p| p <= 64)
+            && positive(quota)
+                .zip(positive(period))
+                .is_some_and(|(q, p)| q <= p)
+    }
+
+    #[test]
+    fn reject_unbounded_or_excessive_controls() {
+        let controls = ["268435456\n", "64\n", "100000 100000\n"];
+        assert!(within_budget(controls[0], controls[1], controls[2]));
+        assert!(within_budget("67108864\n", "32\n", "10000 20000\n"));
+        for (index, invalid) in [
+            (0, "268435457\n"),
+            (1, "65\n"),
+            (2, "100001 100000\n"),
+            (0, "max\n"),
+            (1, "max\n"),
+            (2, "max 100000\n"),
+            (0, "1\n2\n"),
+            (1, "64"),
+            (2, "0 20000\n"),
+            (2, "1 1 1\n"),
+        ] {
+            let mut changed = controls;
+            changed[index] = invalid;
+            assert!(!within_budget(changed[0], changed[1], changed[2]));
+        }
+    }
+
     pub(super) fn ready() {
+        assert!(within_budget(
+            &fs::read_to_string("/sys/fs/cgroup/memory.max").unwrap(),
+            &fs::read_to_string("/sys/fs/cgroup/pids.max").unwrap(),
+            &fs::read_to_string("/sys/fs/cgroup/cpu.max").unwrap(),
+        ));
         assert!(!Path::new(NONCE).try_exists().unwrap());
         for ns in ["net", "pid", "mnt"] {
             emit(

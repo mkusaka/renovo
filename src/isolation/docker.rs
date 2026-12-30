@@ -1,4 +1,4 @@
-//! Verify curl's included Docker response headers before parsing any tag.
+//! Verify included headers on Docker pages and GitHub metadata lists.
 //! Only the administrator-approved GET is authorized, even on a 401 or a
 //! valid next-page link. Never pass response headers to the planner.
 use super::{Denied, RESPONSE_LIMIT};

@@ -87,7 +87,8 @@ Each reader expects a JSON array of tag objects with a string `name`.
 It keeps stable three-part semantic versions after its own normalization.
 A runtime key cannot select another runtime, a fork or a releases page.
 The separate `github-tags` contract still requires a repository key.
-These checks do not discover older pages or prove release completeness.
+The GitHub single-page check below also applies to runtime tags.
+An index advertising older pages fails admission to the planner.
 
 The Gradle wrapper reader uses `gradle-version:gradle`. Only
 `/versions/all` is eligible on `services.gradle.org`. An extracted
@@ -440,12 +441,36 @@ suffix such as `.git`, a nested action directory or another API operation
 does not identify a valid list endpoint. An action in a subdirectory
 must use the repository key supplied by the extractor.
 
-The proxy neither follows redirects nor requests another page. These
-checks do not establish list completeness. A metadata approval does not
-authorize reading pull requests, files, commits, workflow runs, release
-assets or the latest release endpoint. SCM requests and publication use
-separate approvals. The offline setup-action runtime catalogs still
-cannot enable `github-actions` plus `github-releases` live lookup.
+GitHub [indicates pagination with the Link response header](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api).
+For authenticated and anonymous metadata requests on this origin the
+broker includes response headers in the existing 16 MiB response budget.
+It requires one complete 200 response, at most 64 KiB of headers and no
+Link, partial range or authentication challenge. An otherwise valid
+first page with a next link fails before version selection. This affects
+large tag histories including the fixed runtime repositories. A missing
+header alone cannot prove the registry supplied every release.
+
+The broker never follows response URLs. A metadata approval cannot
+authorize pull requests, files, commits, workflow runs, release assets
+or the latest release endpoint. SCM requests and publication use separate
+approvals. The offline setup-action runtime catalogs still cannot enable
+`github-actions` plus `github-releases` live lookup. Other mirror origins
+retain their own response contracts.
+
+### Multiple pages remain outside a single approval
+
+Today a trusted operator can supply a complete reviewed offline release
+snapshot. The live route rejects query parameters and does not combine
+grants. A future paged mode would require a distinct administrator policy
+binding each numbered page, fixed page size, exact repository and list
+operation. The supervisor would construct every request from this policy
+and validate continuity against the returned links without granting
+authority to the links themselves. Every page would consume a one-shot
+grant under one aggregate byte, page and time budget. Missing, repeated
+or reordered pages, a changed snapshot or a next link past the approved
+range must discard the entire result. A consistent snapshot across pages
+would need independent evidence because page numbers can shift between
+reads. This design grants no additional live authority today.
 
 ## Go toolchain downloads
 

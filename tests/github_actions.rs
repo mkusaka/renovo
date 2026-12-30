@@ -2,6 +2,19 @@
 use renovo::{Update, planner, providers, publish};
 use std::collections::BTreeMap;
 
+#[path = "support/provider_fixture.rs"]
+mod provider_fixture;
+
+#[test]
+fn quoted_action_and_reusable_workflow_templates_keep_checkout_held() -> Result<(), String> {
+    provider_fixture::verify(
+        include_str!("../fixtures/actions-peer-profile.json"),
+        "actions",
+        3,
+        2,
+    )
+}
+
 const FILE: &str = ".github/workflows/ci.yml";
 const BODY: &str = r#"jobs:
   unit:

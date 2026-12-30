@@ -8,7 +8,7 @@ pub struct TimeContext {
     /// Unix seconds from a trusted scheduler or a recorded snapshot.
     pub now: u64,
     /// Keys are datasource:name then the exact raw release label.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::unique_json::unique_times")]
     pub published: BTreeMap<String, BTreeMap<String, u64>>,
 }
 

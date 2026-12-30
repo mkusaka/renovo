@@ -27,9 +27,12 @@ launches themselves. The worker separately checks its own descriptors.
 cargo test --locked --test oci offline_jobs_are_unprivileged_and_disposable -- --ignored
 ```
 
-The fixed health probe checks the effective user and group, loopback-only
-networking, read-only root and separate writable temporary storage across two
-invocations. Each job requests enabled cgroups and a private cgroup namespace.
+Each of the two health jobs runs the artifact worker preflight before writing
+a marker. It requires the same restricted identity, empty credential paths,
+loopback-only interfaces and routes, private tmpfs, read-only root and
+resource limits. A surviving helper, OOM event or denied task invalidates
+the job before it can report controls. Each job requests enabled cgroups
+and a private cgroup namespace.
 The trusted BusyBox image checks for a cgroup2 mount and reports only three
 kernel control records, capped at 128 bytes in total. The supervisor validates
 them internally and never prints the readings. This uses the namespace inside
@@ -194,7 +197,7 @@ verified home and working directory, `/tmp`. The deployment probe runs
 the same checks before its scratch write.
 
 - `.npmrc`, `.netrc`, `.git-credentials` and `.config/git/credentials`
-- `.bundle/config` and `.gem/credentials`
+- `.bundle/config`, `.gem/credentials` and `.local/share/gem/credentials`
 - `.docker/config.json` and `.config/containers/auth.json`
 - `credentials` and `credentials.toml` under `.cargo` or `cargo`
 
@@ -203,10 +206,13 @@ dangling symlink, fails preflight. The checks reject symlinked parent
 directories before inspecting leaves and never open configuration files.
 Keep offline caches separate from these names. Cache directories such as
 `.npm/_cacache`, `.bundle/cache` and `cargo/registry` remain usable. The
-guard does not inspect arbitrary image directories or alternate tool homes.
-The preflight also requires the `workspace` entry to be absent. The
-artifact bridge then creates the directory exclusively before consuming
-a frame.
+Cargo recipe preserves the image's `CARGO_HOME`. For an absolute path
+the guard checks each ancestor for links and both credential filenames
+under the selected home. Relative paths resolve inside the new workspace.
+Parent traversal is rejected for both forms. Other custom tool locations
+still require image review. The preflight also requires the `workspace`
+entry to be absent. The artifact bridge creates the directory exclusively
+before consuming a frame.
 
 Both checks require the three standard descriptors and reject any other
 open descriptor before the first workspace operation. An inherited socket
@@ -775,8 +781,10 @@ Each also writes a harmless comment in its home configuration file
 (`.npmrc` or `.bundle/config`). Before resolution and at each sample,
 the worker verifies its own comment, absence of the sibling file and
 broker directory, and finite cgroup v2 ceilings. The npm job requests
-512 MiB and Bundler 384 MiB, with 64 tasks each. A tighter cgroup ceiling
-is accepted. A local shell test injects changed files and limits into
+512 MiB and Bundler 384 MiB, with 64 tasks and one CPU each. Both jobs
+require positive current memory and task counts. These samples establish
+active accounting. A simultaneous peak requires separate host measurements.
+A tighter ceiling is accepted. A local shell test injects changed files and limits into
 temporary directories without running either package manager.
 The supervisor requires two distinct running container IDs in one ledger
 observation and confirms both entries are absent after exit.
