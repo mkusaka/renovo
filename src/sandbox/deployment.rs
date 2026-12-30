@@ -159,6 +159,7 @@ mod tests {
                 let scratch = tempfile::tempdir().unwrap();
                 let root = scratch.path();
                 worker::tests::install(root);
+                fs::write(root.join("cgroup.procs"), "0\n1\n").unwrap();
                 fs::write(root.join("uid_map"), MAP).unwrap();
                 fs::write(root.join("memory.max"), memory).unwrap();
                 let events = format!("low 1\nhigh 2\nmax 7\noom 0\noom_kill 0\n{failures}");

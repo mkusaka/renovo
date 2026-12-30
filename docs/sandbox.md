@@ -141,8 +141,10 @@ run. The guard observes the kernel state only at entry.
 
 After the resolver exits and before emitting any lock bytes, the bridge
 reads `cgroup.procs` directly with shell builtins. The private cgroup must
-report the bridge itself and no other visible process. A surviving resolver
-helper could otherwise modify the lock while the bridge streams it. Use a
+report the bridge itself and no other visible process. A literal zero
+for a task outside the private PID namespace is ignored and cannot serve
+as evidence of the bridge. A surviving resolver helper could otherwise
+modify the lock while the bridge streams it. Use a
 dedicated cgroup with no additional init process or delegated subgroups.
 This is a point-in-time observation. A trusted image and private process
 namespace are still required. The ignored

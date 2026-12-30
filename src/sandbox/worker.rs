@@ -129,8 +129,13 @@ pub(super) const VERIFY: &str = r#"
 bridge_alone() {
     found=0
     while IFS= read -r pid; do
-        test "$pid" = "$$" || return 1
-        found=1
+        # A host-side monitor is outside the private PID namespace.
+        # A zero placeholder never substitutes for the bridge PID.
+        case "$pid" in
+            "$$") found=1 ;;
+            0) : ;;
+            *) return 1 ;;
+        esac
     done < /sys/fs/cgroup/cgroup.procs || return 1
     test "$found:$pid" = 1:
 }

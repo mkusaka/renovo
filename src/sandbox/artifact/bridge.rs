@@ -209,6 +209,9 @@ fn controller_failure_after_a_successful_resolver_discards_the_lock() {
     use crate::sandbox::worker::tests::install;
     let npm = r#"{"name":"fixture","dependencies":{"demo":"1.0.0"}}"#;
     for (name, data) in [
+        ("cgroup.procs", "0\n"),
+        ("cgroup.procs", "00\n1\n"),
+        ("cgroup.procs", "0\n1\n23\n"),
         ("cgroup.procs", "1\n23\n"),
         ("cgroup.procs", "23\n1\n"),
         ("cgroup.procs", "1\n23"),
