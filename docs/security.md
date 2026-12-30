@@ -741,7 +741,11 @@ not open a checkout or authenticate the process writing the pipe.
 
 On success, read `artifacts.json` inside the output directory. It contains
 the proposed path-to-lockfile map, written with mode 0600 via a synced
-temporary file and a no-overwrite operation. Treat the file as private
+temporary file and a no-overwrite operation. The supervisor rechecks the
+locked directory's identity, permissions and emptiness after dispatch.
+Before reporting success it verifies that the same private directory
+still names the published file with a single link and mode 0600. Keep
+the parent path under exclusive operator control. Treat the file as private
 untrusted output. The only stdout fields are `schema` (1), `files` (count)
 and `bytes` (sum of UTF-8 content lengths). A failed batch returns nonzero
 and a fixed diagnostic. Never consume output after a nonzero exit, even

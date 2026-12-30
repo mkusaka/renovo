@@ -99,7 +99,11 @@ fn directories(control: &Control<'_>, owner: u32) -> Result<(), Denied> {
     Ok(())
 }
 
-struct Output(File);
+struct Output {
+    directory: File,
+    path: PathBuf,
+    owner: u32,
+}
 
 impl Output {
     fn open(path: &Path, owner: u32) -> Result<Self, Denied> {
@@ -110,18 +114,40 @@ impl Output {
             return Err(BAD);
         }
         directory.try_lock().map_err(|_| BAD)?;
-        let out = Self(directory);
-        if fs::read_dir(out.root()).map_err(|_| BAD)?.next().is_some() {
-            return Err(BAD);
-        }
+        let out = Self {
+            directory,
+            path: path.to_owned(),
+            owner,
+        };
+        out.require_empty()?;
         Ok(out)
     }
 
     fn root(&self) -> PathBuf {
-        PathBuf::from(format!("/proc/self/fd/{}", self.0.as_raw_fd()))
+        PathBuf::from(format!("/proc/self/fd/{}", self.directory.as_raw_fd()))
+    }
+
+    // The advisory lock protects the descriptor, not its name in the parent.
+    fn check_directory(&self) -> Result<(), Denied> {
+        let info = self.directory.metadata().map_err(|_| BAD)?;
+        if private_state(&self.path, self.owner)? != (info.dev(), info.ino())
+            || fs::canonicalize(&self.path).map_err(|_| BAD)? != self.path
+        {
+            return Err(BAD);
+        }
+        Ok(())
+    }
+
+    fn require_empty(&self) -> Result<(), Denied> {
+        self.check_directory()?;
+        if fs::read_dir(self.root()).map_err(|_| BAD)?.next().is_some() {
+            return Err(BAD);
+        }
+        Ok(())
     }
 
     fn store(self, files: &BTreeMap<String, String>) -> Result<Summary, Denied> {
+        self.require_empty()?;
         let root = self.root();
         let mut private = tempfile::NamedTempFile::new_in(&root).map_err(|_| BAD)?;
         let info = private.as_file().metadata().map_err(|_| BAD)?;
@@ -134,10 +160,20 @@ impl Output {
             writer.flush().map_err(|_| BAD)?;
         }
         private.as_file().sync_all().map_err(|_| BAD)?;
-        private
-            .persist_noclobber(root.join("artifacts.json"))
-            .map_err(|_| BAD)?;
-        self.0.sync_all().map_err(|_| BAD)?;
+        self.check_directory()?;
+        let target = root.join("artifacts.json");
+        let saved = private.persist_noclobber(&target).map_err(|_| BAD)?;
+        self.directory.sync_all().map_err(|_| BAD)?;
+        self.check_directory()?;
+        let entry = fs::symlink_metadata(target).map_err(|_| BAD)?;
+        let saved = saved.metadata().map_err(|_| BAD)?;
+        if (entry.dev(), entry.ino()) != (saved.dev(), saved.ino())
+            || entry.uid() != self.owner
+            || entry.mode() & 0o7777 != 0o600
+            || entry.nlink() != 1
+        {
+            return Err(BAD);
+        }
         Ok(Summary {
             schema: 1,
             files: files.len(),
@@ -393,6 +429,32 @@ mod tests {
                 .unwrap()
                 == files
         );
+    }
+
+    #[test]
+    fn changed_output_directory_rejects_publication_after_dispatch() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("output");
+        let moved = dir.path().join("moved");
+        let owner = fs::metadata(dir.path()).unwrap().uid();
+        let create = || {
+            fs::create_dir(&root).unwrap();
+            fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+        };
+        create();
+        let out = Output::open(&root, owner).unwrap();
+        fs::rename(&root, &moved).unwrap();
+        create();
+        assert!(out.store(&BTreeMap::new()).is_err());
+        assert!(!moved.join("artifacts.json").exists());
+        let out = Output::open(&root, owner).unwrap();
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o750)).unwrap();
+        assert!(out.store(&BTreeMap::new()).is_err());
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+        let out = Output::open(&root, owner).unwrap();
+        fs::write(root.join("unexpected"), b"").unwrap();
+        assert!(out.store(&BTreeMap::new()).is_err());
+        assert!(!root.join("artifacts.json").exists());
     }
 
     #[test]
