@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import platform
 from pathlib import Path
 import shutil
 import subprocess
@@ -114,25 +115,26 @@ class ReleaseClients(unittest.TestCase):
         for index in range(len(calls)):
             self.invoke(args, responses, calls[:index+1], error=error, FAIL_AT=str(index))
 
-    def test_both_private_archive_copies_require_successful_attestation_commands(self):
-        def git(*args):
-            return subprocess.run(["git", *args], cwd=self.checkout, env=self.env, timeout=15,
-                                  check=True, capture_output=True).stdout.decode().strip()
+    def git(self, *args):
+        return subprocess.run(["git", *args], cwd=self.checkout, env=self.env, timeout=15,
+                              check=True, capture_output=True).stdout.decode().strip()
 
+    def candidate(self, label):
         lock = '[[package]]\nname = "renovo"\nversion = "0.1.0"\n'
         (self.checkout / "Cargo.lock").write_text(lock)
-        (self.checkout / "README.md").write_bytes(b"Fixture")
+        (self.checkout / "README.md").write_bytes(label)
         (self.checkout / "LICENSE").write_bytes(b"License")
-        git("init", "--template=", "-q", "-b", "main")
-        git("add", ".")
-        git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
-            "commit", "-qm", "Review fixture")
-        sha = git("rev-parse", "HEAD")
-        archives = self.root / "archives"
-        digests, calls = {}, []
+        self.git("add", ".")
+        self.git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+                 "commit", "-qm", "Review fixture")
+        sha = self.git("rev-parse", "HEAD")
+        archives = self.root / sha
+        digests, binaries, calls = {}, {}, []
         for arch, machine in (("x86_64", 62), ("aarch64", 183)):
             elf = b"\x7fELF\x02\x01\x01" + bytes(9) + b"\x03\x00" + machine.to_bytes(2, "little")
-            data = assemble(elf, lock, b"License", b"Fixture")
+            elf += label
+            binaries[arch] = hashlib.sha256(elf).hexdigest()
+            data = assemble(elf, lock, b"License", label)
             digests[arch] = hashlib.sha256(data).hexdigest()
             directory = archives / ("renovo-linux-" + arch)
             directory.mkdir(parents=True)
@@ -143,15 +145,22 @@ class ReleaseClients(unittest.TestCase):
                           "--source-digest", sha, "--source-ref", "refs/heads/main",
                           "--predicate-type", "https://slsa.dev/provenance/v1",
                           "--deny-self-hosted-runners", "--format", "json"])
-        args = ["-B", SCRIPTS / "verify_candidates.py", archives, sha]
-        def verified(run):
-            uri = f"https://github.com/{REPO}/actions/runs/{run}/attempts/2"
+
+        def verified(run, attempt=2):
+            uri = f"https://github.com/{REPO}/actions/runs/{run}/attempts/{attempt}"
             workflow = f"https://github.com/{REPO}/.github/workflows/candidate.yml@refs/heads/main"
             cert = dict(buildTrigger="workflow_dispatch", sourceRepositoryIdentifier="1516288288",
                         buildConfigURI=workflow, buildSignerURI=workflow, buildConfigDigest=sha,
                         buildSignerDigest=sha, runInvocationURI=uri)
             return [dict(verificationResult=dict(signature=dict(certificate=cert)))]
 
+
+        return sha, archives, digests, binaries, calls, verified
+
+    def test_both_private_archive_copies_require_successful_attestation_commands(self):
+        self.git("init", "--template=", "-q", "-b", "main")
+        sha, archives, digests, _, calls, verified = self.candidate(b"Fixture")
+        args = ["-B", SCRIPTS / "verify_candidates.py", archives, sha]
         responses = [verified(101), verified(101)]
         expected = dict(revision=sha, sha256=digests, signing_run=dict(id=101, attempt=2))
         self.assertEqual(self.invoke(args, responses, calls), expected)
@@ -163,3 +172,51 @@ class ReleaseClients(unittest.TestCase):
         for index in range(2):
             self.invoke(args, responses, calls[:index+1], FAIL_AT=str(index),
                         error="Signed candidate verification failed")
+
+    @unittest.skipUnless(sys.platform == "linux" and platform.machine() in ("x86_64", "aarch64"),
+                         "Linux activation architecture")
+    def test_signed_pair_recovery_across_two_reviewed_revisions(self):
+        # Two real Git revisions, two synthetic architecture pairs. No
+        # sandbox or shadow options: no bytes from the archives execute.
+        self.git("init", "--template=", "-q", "-b", "main", "--object-format=sha256")
+        installed = self.root / "deployment"
+        installed.mkdir(mode=0o700)
+        arch = platform.machine()
+        failed = "Activation unconfirmed. Inspect current before retrying."
+
+        def activate(pair, previous, run, *, altered=None):
+            sha, archives, digests, binaries, calls, verified = pair
+            args = ["-B", SCRIPTS / "activate.py", archives, sha, installed,
+                    "--expected-binary", previous, "--approved-archive", digests[arch]]
+            responses = [verified(run), verified(run)]
+            if altered == "attempt":
+                responses[1] = verified(run, 1)
+            elif altered == "digest":
+                cert = responses[1][0]["verificationResult"]["signature"]["certificate"]
+                cert["buildSignerDigest"] = "0" * 64
+            link = installed / "current"
+            before = os.readlink(link) if link.is_symlink() else "empty"
+            result = self.invoke(args, responses, calls, error=failed if altered else None)
+            if altered:
+                selected = before
+            else:
+                selected = binaries[arch]
+                self.assertEqual(result, dict(previous=previous, current=selected))
+            self.assertEqual(os.readlink(link), selected)
+            self.assertEqual(hashlib.sha256(link.read_bytes()).hexdigest(), selected)
+            self.assertFalse(list(installed.glob("pending-*")))
+            return selected
+
+        old = self.candidate(b"first")
+        first = activate(old, "empty", 101)
+        new = self.candidate(b"second")
+        second = activate(new, first, 102)
+        self.assertNotEqual(second, first)
+        self.git("checkout", "--detach", "-q", old[0])
+        for fault in ("attempt", "digest"):
+            self.assertEqual(activate(old, second, 101, altered=fault), second)
+        self.assertEqual(activate(old, second, 101), first)
+        # A lost acknowledgement leaves a stale expected digest. The
+        # operator has to observe the selected binary before retrying.
+        self.assertEqual(activate(old, second, 101, altered="stale"), first)
+        self.assertEqual(activate(old, first, 101), first)
