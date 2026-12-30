@@ -1091,6 +1091,23 @@ in the disposable workspace. It never contacts Docker Hub. These cases
 are separate from the loopback TLS counts and do not test Hub availability,
 DNS, certificate trust or live authentication.
 
+The candidate then runs six `lookup-paired` requests under the same
+network isolation. The npm job in `apps/site` targets the `demo` packument.
+The Bundler job in `services/api` targets the `rake` versions list. For
+each job the synthetic curl must receive exactly one request to the
+approved origin, with its own marker supplied on stdin. Only the expected
+version may reach the reader. With the job and grant scope still equal,
+a swapped registry URL or a sibling package on the correct host must
+fail before curl starts. These probes use synthetic markers and local
+responses. They do not test the registries' live authentication schemes.
+
+The Podman launcher maps child status 76 to the fixed diagnostic
+`npm and Bundler registry routes`. Check both endpoints and the
+per-manager response formats if that phase fails. Do not print the
+child request, headers, raw output or environment. The driver discards
+those details and exits with its own failure status. The TLS canary,
+artifact counts and replay claims are independent of these probes.
+
 Six offline artifact probes run before any credential or approval file
 exists. A synthetic npm worker preserves a prior locator after changing
 the root requirement. The HTTPS mirror must pass and the local tarball
