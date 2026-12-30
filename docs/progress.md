@@ -1305,3 +1305,26 @@ a completed release.
   now cover a failed directory sync and retry. An unremapped debug build
   was deliberately refused by the preview path check. No preview archive
   was published, no signature requested and no production switch made.
+
+### Integration checks and known differences
+
+A local Ohm Clippy invocation with all workspace targets, all features
+and warnings denied passed after limiting backend and linker concurrency.
+A later Nextest selection ran 98 tests with 98 passes and 16 skips,
+including exact route frame sizing, owner inventory and the registry
+mutation smoke test. Separate Python discovery passed 417 tests after
+reloading the corrected CRLF fixture. These observations predate some
+later changes and cannot certify the current tip.
+
+The updated substring matcher matched 96 literal comparisons against
+JSONata 2.2.1. The digest editor matched 30 Dockerfile and Compose
+cases, correcting 22 prior errors including apparent downgrades from
+lexical ordering. This repair does not alter the six strict calendar
+differences, two parser limits or two JavaScript number precision cases
+in the pinned Docker replay. Grouping and registry behavior outside
+these comparisons remain subject to reference testing.
+
+The earlier CLI accepted all 53 synthetic object-shaped registry pages
+when a key was repeated using its escaped spelling. The shared decoder
+now rejects a repeated key before parsing its second value. The
+post-change registry matrix and latest platform checks remain pending.
