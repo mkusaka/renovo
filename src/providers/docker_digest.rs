@@ -1,7 +1,7 @@
 //! Offline review of literal tag + digest pairs. The caller must authenticate
 //! registry observations independently. No operation here authorizes a push.
 mod compose;
-use crate::planner::{docker_month, image_tag};
+use crate::planner::{docker_month, image_rank, image_tag};
 pub use compose::compose_history_matches;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -128,7 +128,7 @@ fn tags(old: &str, new: &str) -> bool {
         || (a.precision == b.precision
             && a.suffix == b.suffix
             && (docker_month(old).is_none() || docker_month(new).is_some())
-            && (b.version, b.revision) > (a.version, a.revision))
+            && image_rank(&b.version, b.revision) > image_rank(&a.version, a.revision))
 }
 
 static FROM: LazyLock<Regex> = LazyLock::new(|| {

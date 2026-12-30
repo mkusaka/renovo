@@ -1021,6 +1021,11 @@ registry observation under trusted supervisor control.
 
 The restricted editor requires a new digest. It permits the same literal
 tag or a higher numeric tag with matching prefix, precision and flavor.
+Digest review and Compose history compare every revision component
+numerically, using the same ordering as the Docker planner. For example,
+`1.2.3.9` can advance to `1.2.3.010`. A change from `1.2.3.09` to
+`1.2.3.9` changes spelling only and cannot authorize an update. An
+identical literal tag still permits a digest-only change.
 In a Dockerfile, each occurrence must be a simple single-line `FROM image:tag@sha256:...`
 with an optional stage alias. Other stages may use `scratch` or a previous
 alias. Registry ports, other external images, directives, comments with

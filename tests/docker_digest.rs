@@ -19,8 +19,11 @@ fn manifest() -> Value {
     "config":{"mediaType":"application/vnd.oci.image.config.v1+json","size":256,"digest":format!("sha256:{}","c".repeat(64))},"layers":[]})
 }
 fn input(next: &str, document: Value) -> (Value, String) {
+    input_tags("1.2-alpine", next, document)
+}
+fn input_tags(current: &str, next: &str, document: Value) -> (Value, String) {
     let old = format!("sha256:{}", "a".repeat(64));
-    let reference = format!("org/tool:1.2-alpine@{old}");
+    let reference = format!("org/tool:{current}@{old}");
     let body = document.to_string();
     let digest = format!("sha256:{}", hash(&body));
     let target = format!("org/tool:{next}@{digest}");
@@ -34,7 +37,7 @@ fn input(next: &str, document: Value) -> (Value, String) {
     (
         json!({"schema":1,"source":source,"file":file,
         "approval":{"file":file,"image":"org/tool","source_sha256":hash(&source),
-         "current_tag":"1.2-alpine","next_tag":next,"current_digest":old,
+         "current_tag":current,"next_tag":next,"current_digest":old,
          "next_digest":digest,"occurrences":2},
         "evidence":{"image":"org/tool","tag":next,"content_digest":digest,"manifest":body}}),
         render(&target),
@@ -64,6 +67,44 @@ fn approved_tag_and_digest_or_digest_only_change_all_stages() {
         assert_eq!(result.output_sha256, hash(&expected));
         assert_eq!(result.occurrences, 2);
         assert_eq!(result.tag_changed, tag != "1.2-alpine");
+    }
+}
+
+#[test]
+fn review_and_compose_history_rank_each_revision_numerically() {
+    for (before, after, allowed) in [
+        ("9", "10", true),
+        ("10", "9", false),
+        ("9", "010", true),
+        ("010", "9", false),
+        ("09", "9", false),
+        ("9", "09", false),
+        ("09", "09", true),
+        ("9.30", "10.2", true),
+        ("9.8", "9.11", true),
+        ("9.11", "9.8", false),
+        ("000.1", "0.2", true),
+        ("9.0", "9", false),
+        ("99", "100000000000000000000", true),
+        ("100000000000000000000", "99", false),
+        ("18446744073709551616", "18446744073709551617", true),
+    ] {
+        let current = format!("v1.2.3.{before}-slim");
+        let next = format!("v1.2.3.{after}-slim");
+        let (request, expected) = input_tags(&current, &next, manifest());
+        let result = review(&request);
+        assert_eq!(result.is_ok(), allowed, "{before} to {after}");
+        if let Ok(report) = result {
+            assert_eq!(report.output_sha256, hash(&expected));
+            assert_eq!(report.tag_changed, before != after);
+        }
+        let compose = |tag: &str, key: &str| {
+            let digest = request["approval"][key].as_str().unwrap();
+            format!("services:\n  app:\n    image: org/tool:{tag}@{digest}\n")
+        };
+        let old = compose(&current, "current_digest");
+        let new = compose(&next, "next_digest");
+        assert_eq!(docker_digest::compose_history_matches(&old, &new), allowed);
     }
 }
 
