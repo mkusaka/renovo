@@ -14,7 +14,7 @@ import time
 
 from compare import load, require
 from homebrew_replay import FORMULA, SNAPSHOTS
-from public_history import CASES
+from public_history import CASES, MODI_HISTORY
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 LIMIT = 16 << 20
@@ -61,6 +61,8 @@ def plan(refs):
         add(directory, "homebrew-tap", commit, {FORMULA: digest})
     for project, (merge, before, after) in CASES.items():
         history(project, project, "go.mod", dict(merge=merge, before=before, after=after))
+    for label, (commit, digest) in MODI_HISTORY.items():
+        add(label, "modi", commit, {"go.mod": digest})
     for name in ("actions-history", "docker-history"):
         for label, case in inventory(name).items():
             history(label, label.rsplit("-pr", 1)[0], case["path"], case)

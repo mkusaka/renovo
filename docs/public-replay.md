@@ -26,7 +26,7 @@ export SNAPSHOTS="$DESTINATION/corpus"
 export NPM_SNAPSHOTS="$DESTINATION/npm"
 ```
 
-This downloads 61 data files anonymously from immutable revisions under
+This downloads 63 data files anonymously from immutable revisions under
 `mkusaka`. Four threads perform bounded HTTPS GETs without following
 redirects. The [revision map](../fixtures/public-refs.json) supplies
 the base project commits and eleven first parents. The other inventories
@@ -697,3 +697,15 @@ checking the graph. It also crosses each old and new manifest with the
 opposite lock and expects a specific graph rejection. The check covers
 selector reachability and recorded metadata. It does not run Yarn or
 authenticate package archives.
+
+### Consecutive public Go updates
+
+The Go history stage tests the toolchain change from
+[modi PR 97](https://github.com/mkusaka/modi/pull/97) and the module
+changes from [PR 102](https://github.com/mkusaka/modi/pull/102). The
+first merge and second base have identical go.mod bytes. A frozen
+catalog supplies the observed go-git update and two indirect changes.
+Only those two indirect dependencies are enabled. A separate candidate
+checks that an unrelated indirect stays out of the plan. The driver
+checks both groups, compares each intermediate go.mod byte for byte and
+requires convergence. It does not run the Go resolver or reproduce go.sum.

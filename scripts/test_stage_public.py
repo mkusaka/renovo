@@ -41,7 +41,7 @@ class PublicStaging(unittest.TestCase):
 
     def test_complete_set(self):
         paths = plan(inventory("refs"))
-        self.assertEqual(sum(key.parts[0] == "corpus" for key in paths), 52)
+        self.assertEqual(sum(key.parts[0] == "corpus" for key in paths), 54)
         self.assertEqual(sum(key.parts[0] == "npm" for key in paths), 9)
         name = "currdir-mcp-server"
         before = inventory("npm-graph")[name]["before_rename"]
@@ -50,6 +50,9 @@ class PublicStaging(unittest.TestCase):
         self.assertEqual(digest, before["files"]["package.json"])
         self.assertEqual(paths[Path("npm/currdir-mcp-server/package-lock.json")][1],
                          before["files"]["package-lock.json"])
+        url, digest = paths[Path("corpus/modi-pr97-after/go.mod")]
+        self.assertTrue(url.endswith("/modi/4c4598c164234e7dae12629866f53d02e25a5bb4/go.mod"))
+        self.assertEqual(digest, "7d11f6e2b92cf322db08f5cd00a28357006edfd43ceb6aa835a63c05a9678ebd")
         for url, _ in paths.values():
             self.assertTrue(url.startswith("https://raw.githubusercontent.com/mkusaka/"))
 
