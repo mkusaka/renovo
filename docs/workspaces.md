@@ -165,6 +165,24 @@ Node using `python3 -B scripts/npm_workspace_oracle.py --replay target/release/r
 The live probe reads disposable
 synthetic files and does not install packages or execute project code.
 
+The offline replay also reports `diagnostic_owners` separately from the
+29 npm observations. It passes ten owners in one planner request. For
+each of five npm roots it checks every marker directory against each
+manifest using a full path component boundary. Four roots receive
+4, 4, 6 and 4 conflicting marker paths respectively. The independent
+root and the colocated Cargo workspace receive no lock changes.
+The fixture distinguishes `app/u`, `app/ui` and `app/u-extra`, and
+covers markers above, between and alongside member packages.
+
+Four more owners exercise pnpm tool and project documents. A matching
+tool pin and root importer retain only the shared-resolution hold.
+A missing project root, a repeated quoted root and a tool version
+mismatch must also produce `unverified_pnpm_importers`. The replay
+checks that each of the 18 catalog updates appears exactly once across
+11 npm jobs, even when one marker affects several owners. This compares
+Renovo's diagnostics to synthetic expectations. It does not attribute
+those expectations to npm or pnpm.
+
 ## Execution boundary
 
 Membership is diagnostic. Job partitioning still uses manager and manifest

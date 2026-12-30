@@ -144,8 +144,86 @@ def compare_plan(binary, files, expected, cwd):
     require(not manifests)
 
 
+def diagnostic_snapshot():
+    files = {"app/Cargo.toml": "[workspace]"}
+    expected = {"app": ("cargo", [], None)}
+    roots = ["app/u-extra", "app/u", "app/ui", "app/other", "external"]
+    dirs = ["app", "app/u-extra", "app/u/apps", "app/u/apps/b",
+            "app/ui/apps/a", "app/ui/app", "app/other/apps/bc"]
+    markers = sorted(f"{d}/pnpm-workspace.{ext}" for d in dirs for ext in ("yaml", "yml"))
+    catalog = "catalog:\n  widget: 1.0.0\n"
+    files.update(dict.fromkeys(markers, catalog))
+    for root in roots:
+        manifest = root + "/package.json"
+        files[manifest] = '{"workspaces":["apps/*"]}'
+        members = [f"{root}/apps/{child}/package.json" for child in ("a", "b", "bc")]
+        files.update(dict.fromkeys(members, "{}"))
+        # A direct all-pairs comparison is independent of the planner's ancestor walk.
+        paths = [m for m in markers if any(
+            f.startswith(m.rsplit("/", 1)[0] + "/") for f in [manifest, *members])]
+        shared = None
+        if paths:
+            shared = dict(affected_groups={"tools": paths}, conflicts=paths,
+                          blockers=["shared_resolution_disabled", "missing_base_lock", "conflicting_locks"])
+        expected[root] = ("npm", members, shared)
+
+    tool = ("---\nlockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    configDependencies: {}\n"
+            "    packageManagerDependencies:\n      pnpm:\n        specifier: 12.30.1\n"
+            "        version: 12.30.1\n\npackages:\n\n  pnpm@12.30.1:\n    hasBin: true\n\n"
+            "snapshots:\n\n  pnpm@12.30.1: {}\n\n---\n")
+    project = "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n"
+    for case, lock in [
+        ("current", tool + project),
+        ("missing", tool + project.replace("  .:", "  extra:")),
+        ("duplicate", tool + project + "  '.': {}\n"),
+        ("mismatched", tool.replace("12.30.1", "12.30.2") + project),
+    ]:
+        root = "inventory/" + case
+        marker = root + "/pnpm-workspace.yaml"
+        files[root + "/package.json"] = '{"packageManager":"pnpm@12.30.1"}'
+        files[marker] = "packages: ['.']\n" + catalog
+        files[root + "/pnpm-lock.yaml"] = lock
+        blockers = ["shared_resolution_disabled"]
+        if case != "current":
+            blockers.append("unverified_pnpm_importers")
+        shared = dict(affected_groups={"tools": [marker]}, conflicts=[], blockers=blockers)
+        expected[root] = ("pnpm", [], shared)
+    snapshot = dict(files=files, config="{groupName:'tools'}",
+                    releases={"npm:widget": ["1.0.1"], "npm:pnpm": ["12.30.1"]})
+    return snapshot, expected
+
+
+def compare_diagnostics(binary, cwd):
+    snapshot, expected = diagnostic_snapshot()
+    proc = subprocess.run([binary, "plan"], cwd=cwd, input=json.dumps(snapshot).encode(),
+                          capture_output=True, timeout=30, env={})
+    require(not proc.returncode and not proc.stderr)
+    result = load(proc.stdout)
+    require(not result["warnings"] and len(result["workspaces"]) == len(expected))
+    for owner in result["workspaces"]:
+        manager, members, shared = expected.pop(owner["root"])
+        require(owner["manager"] == manager and owner["members"] == members)
+        require(owner.get("shared_lock") == shared)
+    require(not expected)
+    group, = result["groups"]
+    require(group["name"] == "tools")
+    markers = {path for path in snapshot["files"] if path.endswith((".yaml", ".yml"))
+               and path.rsplit("/", 1)[1].startswith("pnpm-workspace.")}
+    directories = {marker.rsplit("/", 1)[0] for marker in markers}
+    for job in group["jobs"]:
+        root = job["workspace"]
+        require(job["manager"] == "npm" and root in directories and job["updates"])
+        directories.remove(root)
+        for update in job["updates"]:
+            path = update["dep"]["file"]
+            require(path in markers and path.rsplit("/", 1)[0] == root and update["next"] == "1.0.1")
+            markers.remove(path)
+    require(not directories and not markers)
+    return len(result["workspaces"])
+
+
 class ReplayMismatch(ValueError):
-    """Contains only a synthetic case number, never process output."""
+    """Names only a synthetic check, never process output."""
 
 
 def replay(binary):
@@ -157,7 +235,12 @@ def replay(binary):
                 compare_plan(binary, files, expected, scratch)
             except (ValueError, TypeError, KeyError, IndexError, OSError, subprocess.SubprocessError):
                 raise ReplayMismatch(f"npm workspace replay failed at case {index}") from None
-    return dict(replayed=len(CASES) + len(LOCK_CASES), duplicate_names=sum(case[2] is None for case in CASES))
+        try:
+            owners = compare_diagnostics(binary, scratch)
+        except (ValueError, TypeError, KeyError, IndexError, OSError, subprocess.SubprocessError):
+            raise ReplayMismatch("mixed workspace diagnostics failed") from None
+    return dict(replayed=len(CASES) + len(LOCK_CASES), duplicate_names=sum(case[2] is None for case in CASES),
+                diagnostic_owners=owners)
 
 
 def run(binary=None):

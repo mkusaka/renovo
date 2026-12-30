@@ -10,8 +10,11 @@ import npm_workspace_oracle as oracle
 
 class WorkspaceReplay(unittest.TestCase):
     def test_replay_uses_only_reviewed_cases(self):
-        with patch.object(oracle, "compare_plan") as compare, patch("shutil.which") as which:
-            self.assertEqual(oracle.replay(Path(__file__)), {"replayed": 29, "duplicate_names": 3})
+        with patch.object(oracle, "compare_plan") as compare, patch("shutil.which") as which, \
+                patch.object(oracle, "compare_diagnostics", return_value=10) as diagnostics:
+            self.assertEqual(oracle.replay(Path(__file__)),
+                             {"replayed": 29, "duplicate_names": 3, "diagnostic_owners": 10})
+            diagnostics.assert_called_once()
             self.assertEqual(compare.call_count, len(oracle.CASES) + len(oracle.LOCK_CASES))
             which.assert_not_called()
 
@@ -64,3 +67,43 @@ class WorkspaceReplay(unittest.TestCase):
         shared["conflicts"].pop()
         with self.assertRaises(ValueError):
             check()
+
+    def test_mixed_marker_paths_and_tool_importers(self):
+        snapshot, expected = oracle.diagnostic_snapshot()
+        roots = ["app/other", "app/u-extra", "app/u", "app/ui"]
+        self.assertEqual([len(expected[r][2]["conflicts"]) for r in roots], [4, 4, 6, 4])
+        self.assertIsNone(expected["external"][2])
+        self.assertIsNone(expected["app"][2])
+        self.assertEqual(expected["inventory/current"][2]["blockers"], ["shared_resolution_disabled"])
+        for case in ("missing", "duplicate", "mismatched"):
+            self.assertEqual(expected["inventory/" + case][2]["blockers"],
+                             ["shared_resolution_disabled", "unverified_pnpm_importers"])
+
+        def check(change=None):
+            owners = {r: dict(root=r, manager=m, members=members, shared_lock=shared)
+                      for r, (m, members, shared) in expected.items()}
+            updates = {}
+            for path in snapshot["files"]:
+                if "/pnpm-workspace." in path:
+                    directory = path.rsplit("/", 1)[0]
+                    updates.setdefault(directory, []).append(dict(dep=dict(file=path), next="1.0.1"))
+            jobs = [dict(manager="npm", workspace=d, updates=u) for d, u in updates.items()]
+            self.assertEqual(len(jobs), 11)
+            if change:
+                change(owners, jobs)
+            report = dict(warnings=[], workspaces=list(owners.values()), groups=[dict(name="tools", jobs=jobs)])
+            proc = subprocess.CompletedProcess([], 0, json.dumps(report).encode(), b"")
+            with patch("subprocess.run", return_value=proc):
+                self.assertEqual(oracle.compare_diagnostics("cli", "."), 10)
+
+        check()
+        for change in (
+            lambda o, j: o["app/ui"].update(shared_lock=o["app/u"]["shared_lock"]),
+            lambda o, j: o["inventory/missing"].update(shared_lock=dict(
+                o["inventory/missing"]["shared_lock"], blockers=["shared_resolution_disabled"])),
+            lambda o, j: o["external"].update(shared_lock=o["app/other"]["shared_lock"]),
+            lambda o, j: j.append(j[0]),
+            lambda o, j: j.pop(),
+        ):
+            with self.assertRaises(ValueError):
+                check(change)
