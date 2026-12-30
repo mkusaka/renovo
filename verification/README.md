@@ -776,3 +776,20 @@ moves the subtraction ahead of the observation window. The latter checks
 the test hook's placement as well as the observed balances. Both were
 detected after the unmodified case passed. All 18 earlier scheduler
 mutations remained detectable in their own unit-test campaign.
+
+### Encoded batch size
+
+Run `bash verification/kani.sh encoded_budget` on the same disposable
+Linux toolchain as the queue proofs. The harness imports the production
+counter. Given any limit and a valid number of bytes already charged,
+it compares two arbitrary write lengths against a wider integer model.
+Acceptance must charge the full amount. Refusal must leave the remaining
+budget unchanged, including for a subsequent attempt. This targets the
+accounting step and does not model the serializer or filesystem.
+
+A local Rust test ran 2,304 combinations including zero, the 32 MiB
+limit and the largest machine word. The output mutation campaign
+also runs [a split-write replay](encoded_frame.rs) over the
+[production writer](../src/lockfile/batch/encoded.rs). All eight
+mutations were detected, including a short return and a flush that
+restored credit. The separate Kani result requires a hosted run.

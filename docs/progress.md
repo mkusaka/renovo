@@ -1721,3 +1721,26 @@ covers changes through `35ca82cf` only.
   reduced median peak RSS from 25,036 to 9,808 KiB on two padded 3 MiB
   locks. The historical CLI rejected the new candidate control as
   expected. Optimized full CLI evidence remains pending.
+
+### Additional integration work after a40817ef
+
+- P2. With logger initialization the pinned npm subset passed all 18
+  strict wire vectors at the original deadline. Mixed pip and regex
+  fixtures matched six intermediate states with fixture adapters.
+  A fresh complete reference run remains necessary.
+- P3 and P10. The public Typst index streams one row at a time from
+  the bounded response. The isolated parser accepted 16 MiB and refused
+  one extra byte. Pinned Conda metadata returned 94 versions for the
+  exact owner. A different owner was denied. No live index was read.
+- P5. Four case-converted segment expressions matched the pinned helper
+  bodies with Handlebars 4.7.10. Three isolated Rust tests passed. The
+  planner comparison now checks 24 titles and 32 updates.
+- P9. Offline Cargo and a focused Git driver confirmed stale member
+  holds, five disposable commits and five unchanged retries across
+  both object formats. An explicit ancestor must identify the same
+  reviewed workspace. A symlink with the original object ID was rejected.
+- P13 and P14. A local suite passed 486 Python checks before the latest
+  harness changes. Eight mutation source tests and all eight new
+  [encoded budget mutants](../verification/README.md#encoded-batch-size)
+  subsequently passed their checks. The machine-word replay passed.
+  Pinact checked the extended reference workflow without changing pins.

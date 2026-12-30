@@ -31,6 +31,7 @@ for harness in "$@"; do
         refund_before_debit) source_file=interleaving.rs ;;
         refund_during_cancellation) source_file=cancel_refund.rs ;;
         reservation_conservation) source_file=conservation.rs ;;
+        encoded_budget) source_file=encoded_budget.rs ;;
         stream_claims) source_file=stream_claims.rs ;;
         small_pair_restoration) source_file=small_pair.rs ;;
         held_pair_restoration) source_file=held_pair.rs ;;
@@ -46,6 +47,12 @@ for harness in "$@"; do
     esac
     sources[$harness]=$source_file
     case "$source_file" in
+        encoded_budget.rs)
+            mkdir -p project/src/lockfile/batch
+            counter=src/lockfile/batch/encoded.rs
+            cp "$root/$counter" "project/$counter"
+            cp "$root/verification/$source_file" project/verification/
+            sha256sum "project/$counter" ;;
         stream_claims.rs)
             mkdir -p project/src/sandbox/supervisor/unix
             counter=src/sandbox/supervisor/unix/output.rs
