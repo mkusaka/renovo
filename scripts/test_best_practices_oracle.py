@@ -205,3 +205,65 @@ class PublicMigration(unittest.TestCase):
                 dict(fileMatch=["^a\\.txt$", "b"], matchStrings=["original"])],
                 packages=[dict(matchManagers=[name], stabilityDays=7) for name in ("npm", "regex")]))
             self.assertEqual(self.original, json.loads(self.canonical))
+
+
+class WorkerOptions(unittest.TestCase):
+    def setUp(self):
+        self.case = dict(project=PI, workflow="name: Example")
+        self.facts = dict(original=dict(customManagers=[dict(customType="regex")]), worker_options=[
+            ["dockerSidecarImage", "string", "ghcr.io/renovatebot/base-image:14.24.3", True],
+            ["binarySource", "string", "install", True],
+            ["allowedCommands", "array", [], True],
+            ["allowedEnv", "array", [], True],
+            ["exposeAllEnv", "boolean", False, True],
+        ])
+        dep = dict(current="1.2.3", datasource="npm", file=oracle.WORKFLOW, manager="custom.regex", name="tool")
+        job = dict(manager="custom.regex", updates=[dict(dep=dep, next="1.2.4")], workspace=".github/workflows")
+        group = dict(name="trusted", checked_files=[oracle.WORKFLOW], jobs=[job])
+        valid = json.dumps(dict(schema=1, dependencies=1, groups=[group], warnings=[])).encode()
+        self.ok = subprocess.CompletedProcess([], 0, valid, b"")
+        self.hold = subprocess.CompletedProcess([], 1, b"", b"renovo: invalid or unsupported config\n")
+
+    @patch.object(oracle.subprocess, "run")
+    def test_probes_change_one_option_without_changing_the_workflow(self, run):
+        run.side_effect = [self.ok] + [self.hold] * 12
+        oracle.check_worker_options("cli", self.case, self.facts)
+        self.assertEqual(run.call_count, 13)
+        cases = []
+        for call in run.call_args_list:
+            self.assertEqual(call.args[0], ["cli", "plan"])
+            self.assertEqual(call.kwargs["env"], {})
+            row = json.loads(call.kwargs["input"])
+            policy = json.loads(row.pop("config"))
+            cases.append((row, policy))
+        baseline, policy = cases[0]
+        self.assertIn(self.case["workflow"], baseline["files"][oracle.WORKFLOW])
+        seen = set()
+        for row, variant in cases[1:]:
+            self.assertEqual(row, baseline)
+            root = variant.keys() != policy.keys()
+            target = variant if root else variant["packageRules"][0]
+            reference = policy if root else policy["packageRules"][0]
+            option, = target.keys() - reference.keys()
+            seen.add((root, option, json.dumps(target.pop(option))))
+            self.assertEqual(variant, policy)
+        self.assertEqual(len(seen), 12)
+        for root in (True, False):
+            self.assertEqual({key for scope, key, _ in seen if scope == root},
+                             {item[0] for item in self.facts["worker_options"]})
+
+    @patch.object(oracle.subprocess, "run")
+    def test_reference_drift_or_unusable_baselines_cannot_pass_as_holds(self, run):
+        for index, field, value in [(0, 2, "changed"), (1, 3, 1), (3, 3, False), (4, 2, 0)]:
+            changed = json.loads(json.dumps(self.facts))
+            changed["worker_options"][index][field] = value
+            with self.assertRaises(ValueError):
+                oracle.check_worker_options("cli", self.case, changed)
+        run.assert_not_called()
+        for index, invalid in [(0, self.hold), (1, self.ok), (12, self.ok),
+                               (2, subprocess.CompletedProcess([], 1, b"{}", self.hold.stderr))]:
+            results = [self.ok] + [self.hold] * 12
+            results[index] = invalid
+            run.side_effect = results
+            with self.assertRaises(ValueError):
+                oracle.check_worker_options("cli", self.case, self.facts)

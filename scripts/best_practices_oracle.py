@@ -21,6 +21,7 @@ import {readFileSync} from 'node:fs';
 import json5 from 'json5';
 import {toMs} from './lib/util/pretty-time.ts';
 import {getConfig} from './lib/config/defaults.ts';
+import {getOptions} from './lib/config/options/index.ts';
 import {getManagerConfig} from './lib/config/index.ts';
 import {extractPackageJson} from './lib/modules/manager/npm/extract/common/package-file.ts';
 import {normalizeDepNames} from './lib/workers/repository/extract/manager-files.ts';
@@ -104,6 +105,15 @@ for (const {project,raw,workflow,manifest} of JSON.parse(readFileSync(0,'utf8'))
     // Resolve presets on the other copy. Only the hash-pinned public
     // configurations need an independent, unexpanded migration baseline.
     output[project].original = json5.parse(raw);
+    if (inspection.custom_managers) {
+      const names = ['dockerSidecarImage','binarySource','allowedCommands','allowedEnv','exposeAllEnv'];
+      output[project].worker_options = names.map(name => {
+        const matches = getOptions().filter(o => o.name === name);
+        if (matches.length !== 1) throw Error();
+        const option = matches[0];
+        return [name,option.type,option.default,option.globalOnly];
+      });
+    }
     const npm = getManagerConfig(full,'npm');
     const checks = [];
     for (const updateType of ['major','minor','patch','pinDigest','pin','replacement',
@@ -323,6 +333,46 @@ def check_migration(binary, case, original):
     return dict(case, raw=canonical.decode())
 
 
+def check_worker_options(binary, case, facts):
+    """Apply one global option at a time to an otherwise actionable Pi policy."""
+    pinned_image = "ghcr.io/renovatebot/base-image:14.24.3"
+    candidate_image = "ghcr.io/renovatebot/base-image:14.27.0"
+    equal(facts["worker_options"], [
+        ["dockerSidecarImage", "string", pinned_image, True],
+        ["binarySource", "string", "install", True],
+        ["allowedCommands", "array", [], True],
+        ["allowedEnv", "array", [], True],
+        ["exposeAllEnv", "boolean", False, True],
+    ])
+    managers = facts["original"]["customManagers"]
+    require(case["project"] == PI and len(managers) == 1 and managers[0]["customType"] == "regex")
+    source = case["workflow"] + '\n  # renovate: datasource=npm depName=tool\n  DEMO_VERSION: "1.2.3"\n'
+    rule = dict(matchManagers=["custom.regex"], groupName="trusted")
+    config = dict(customManagers=managers, enabledManagers=["custom.regex"], packageRules=[rule])
+
+    def plan(policy):
+        snapshot = dict(config=json.dumps(policy), files={WORKFLOW: source}, releases={"npm:tool": ["1.2.4"]})
+        return subprocess.run([binary, "plan"], env={}, capture_output=True,
+                              input=json.dumps(snapshot).encode(), timeout=15)
+
+    baseline = plan(config)
+    require(baseline.returncode == 0 and not baseline.stderr)
+    dependency = dict(current="1.2.3", datasource="npm", file=WORKFLOW, manager="custom.regex", name="tool")
+    job = dict(manager="custom.regex", updates=[dict(dep=dependency, next="1.2.4")], workspace=".github/workflows")
+    group = dict(name="trusted", checked_files=[WORKFLOW], jobs=[job])
+    equal(load(baseline.stdout), dict(schema=1, dependencies=1, groups=[group], warnings=[]))
+
+    for option, value in [
+        ("dockerSidecarImage", pinned_image), ("dockerSidecarImage", candidate_image),
+        ("binarySource", "docker"), ("allowedCommands", ["^example$"]),
+        ("allowedEnv", ["EXAMPLE"]), ("exposeAllEnv", True),
+    ]:
+        for policy in ({**config, option: value}, dict(config, packageRules=[{**rule, option: value}])):
+            result = plan(policy)
+            require(result.returncode == 1 and not result.stdout
+                    and result.stderr == b"renovo: invalid or unsupported config\n")
+
+
 def run(root, binary, public):
     inventory = load((ROOT / "fixtures/public-corpus.json").read_bytes())
     cases = []
@@ -336,6 +386,8 @@ def run(root, binary, public):
         project = case["project"]
         facts = reference[project]
         check_effects(project, facts)
+        if project == PI:
+            check_worker_options(binary, case, facts)
 
         groups = compare_inspections(binary, case, facts)
         migrated = check_migration(binary, case, facts["original"])

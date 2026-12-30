@@ -115,3 +115,35 @@ A separate synthetic control rewrites the Pi snapshot to use legacy
 The native migration restored the exact canonical bytes of the current
 policy, including the seven-day rule overrides. These legacy spellings
 are test inputs and were absent from the observed repository.
+
+## Shared execution defaults and repository overrides
+
+The only changed TypeScript file under `lib/config` in the observed
+comparison was [the options table at the pin](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/config/options/index.ts).
+The [candidate options table](https://github.com/renovatebot/renovate/blob/d20d23f28f297b4ff3308e6bb60e7effc05e2a58/lib/config/options/index.ts)
+changed the default `dockerSidecarImage` tag from `14.24.3` to `14.27.0`.
+Both revisions mark the option as global only. The comparison also
+checks the type, default and global scope of `binarySource`,
+`allowedCommands`, `allowedEnv` and `exposeAllEnv`. A future change to
+these fields requires explicit review before accepting a new baseline.
+
+The [public policy oracle](../scripts/best_practices_oracle.py) reads the
+pinned option definitions through Renovate's `getOptions()`. Its native
+control isolates the Pi custom manager and workflow so that unrelated
+unsupported keys cannot cause an apparent rejection. A synthetic npm
+annotation and one matching rule produce exactly one proposed update
+from `1.2.3` to `1.2.4`. Each of the two sidecar image values and four
+other global overrides is then tried separately at the repository root
+and in that rule. All twelve variants must fail with the configuration
+error and no plan. These overrides were added for the test. They do
+not appear in the captured policy. Neither image is pulled or executed.
+
+The native control passed all thirteen cases against the digest-checked
+Pi files using option values read from the reviewed source. Substituting
+the candidate defaults triggered the expected comparison failure.
+Reproduce the full reference check in the offline public replay with the
+reviewed Renovate checkout, staged corpus and native binary.
+
+```sh
+python3 -B scripts/best_practices_oracle.py "$REFERENCE" --public "$CORPUS" --binary "$BINARY"
+```
