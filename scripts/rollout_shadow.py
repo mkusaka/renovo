@@ -12,6 +12,8 @@ from shadow import audit
 
 
 LIMIT = 16 << 20
+HASH_CHUNK = 64 << 10
+MAX_ENTRIES = 4096
 
 
 def open_directory(directory):
@@ -34,7 +36,7 @@ def version(info):
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
-def read_member(directory, name, expected):
+def read_member(directory, name, expected, *, digest=None):
     # A FIFO substituted after enumeration must not wait for a writer.
     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY,
                  dir_fd=directory)
@@ -42,19 +44,32 @@ def read_member(directory, name, expected):
         info = os.fstat(fd)
         require(version(info) == expected)
         with open(fd, "rb", closefd=False) as stream:
-            value = stream.read(info.st_size + 1)
-        require(len(value) == info.st_size and version(os.fstat(fd)) == expected)
+            if digest is None:
+                value = stream.read(info.st_size)
+                require(len(value) == info.st_size)
+            else:
+                value = None
+                remaining = info.st_size
+                digest.update(remaining.to_bytes(8))
+                while remaining:
+                    chunk = stream.read(min(HASH_CHUNK, remaining))
+                    require(chunk)
+                    digest.update(chunk)
+                    remaining -= len(chunk)
+            require(not stream.read(1))
+        require(version(os.fstat(fd)) == expected)
         return value
     finally:
         os.close(fd)
 
 
-def corpus(directory):
+def corpus(directory, *, fingerprints=False):
     snapshots, refs = {}, {}
     fd = open_directory(directory)
     try:
         with os.scandir(fd) as entries:
-            for entry in entries:
+            for index, entry in enumerate(entries):
+                require(index < MAX_ENTRIES)
                 if entry.name.endswith(".snapshot.json"):
                     group = snapshots
                 elif entry.name.endswith(".reference.json"):
@@ -67,7 +82,13 @@ def corpus(directory):
         references = [name.removesuffix(".snapshot.json") + ".reference.json" for name in names]
         require(names and set(references) == refs.keys())
         for name, reference in zip(names, references, strict=True):
-            yield [read_member(fd, name, snapshots[name]), read_member(fd, reference, refs[reference])]
+            if fingerprints:
+                pair = hashlib.sha256()
+                read_member(fd, name, snapshots[name], digest=pair)
+                read_member(fd, reference, refs[reference], digest=pair)
+                yield pair.digest()
+            else:
+                yield [read_member(fd, name, snapshots[name]), read_member(fd, reference, refs[reference])]
     finally:
         os.close(fd)
 
@@ -83,7 +104,7 @@ def bind(data, reference):
 def inventory(directory, max_rss, max_wall):
     require(type(max_rss) is int and type(max_wall) is int and min(max_rss, max_wall) > 0)
     digest = hashlib.sha256(f"renovo-shadow-v1/{max_rss}/{max_wall}/".encode())
-    pins = [bind(*pair) for pair in corpus(directory)]
+    pins = list(corpus(directory, fingerprints=True))
     for pin in pins:
         digest.update(pin)
     return {"cases": len(pins), "sha256": digest.hexdigest()}, pins
@@ -98,10 +119,16 @@ def validate(target, spec):
     report, pins = inventory(directory, max_rss, max_wall)
     require(report["sha256"] == approved)
     executable = str(target.resolve(strict=True))
-    for (data, reference), pin in zip(corpus(directory), pins, strict=True):
-        require(bind(data, reference) == pin)
+    expected = iter(pins)
+    for data, reference in corpus(directory):
+        require(bind(data, reference) == next(expected, None))
         result = audit(data, load(reference), executable, 3, max_rss, max_wall)
         require(result["differences"] == result["warnings"] == 0 and not result["over_budget"])
+        del data, reference
+    require(next(expected, None) is None)
+    # Reopen the corpus after replay. Earlier pairs can change while a later
+    # benchmark runs, including during the final audit.
+    require(inspect(directory, max_rss, max_wall) == report)
     return report
 
 

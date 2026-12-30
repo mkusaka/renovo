@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from activate import current, switch
-from rollout_shadow import inspect
+from rollout_shadow import HASH_CHUNK, bind, inspect, inventory
 
 
 class RolloutShadow(unittest.TestCase):
@@ -28,6 +28,23 @@ class RolloutShadow(unittest.TestCase):
         with self.assertRaises(ValueError):
             inspect(self.data, 2000, 2)
         self.ref.symlink_to(self.snapshot)
+        with self.assertRaises(ValueError):
+            inspect(self.data, 2000, 2)
+
+    def test_streamed_inventory_preserves_replay_fingerprint(self):
+        reference = self.ref.read_bytes()
+        for size in (HASH_CHUNK - 1, HASH_CHUNK, HASH_CHUNK + 1, HASH_CHUNK * 3):
+            with self.subTest(size=size):
+                data = b" " * (size - 2) + b"{}"
+                self.snapshot.write_bytes(data)
+                _, pins = inventory(self.data, 2000, 2)
+                self.assertEqual(pins, [bind(data, reference)])
+
+    @patch("rollout_shadow.MAX_ENTRIES", 3)
+    def test_inventory_limits_unrelated_entries_too(self):
+        (self.data / "notes").touch()
+        self.assertEqual(inspect(self.data, 2000, 2)["sha256"], self.approved)
+        (self.data / "extra").touch()
         with self.assertRaises(ValueError):
             inspect(self.data, 2000, 2)
 
@@ -103,6 +120,29 @@ class RolloutShadow(unittest.TestCase):
                 inspect(self.data, 2000, 2)
             self.ref.unlink()
             self.ref.write_bytes(original)
+
+    @patch("activate.service_uid", return_value=1001)
+    @patch("rollout_shadow.audit")
+    def test_corpus_must_still_match_after_final_audit(self, audit, _uid):
+        original = self.ref.read_bytes()
+
+        def change_after_read(*_args):
+            if mode == "missing":
+                self.ref.unlink()
+            else:
+                self.ref.write_bytes(original + b" ")
+            return dict(warnings=0, differences=0, over_budget=False)
+
+        audit.side_effect = change_after_read
+        for mode in ("missing", "changed"):
+            with self.subTest(mode=mode):
+                audit.reset_mock()
+                with self.assertRaises(ValueError):
+                    switch(self.root, self.before, b"candidate", shadow=self.spec)
+                audit.assert_called_once()
+                self.assertEqual(current(self.root), self.before)
+                self.assertFalse(list(self.root.glob("pending-*")))
+                self.ref.write_bytes(original)
 
     @patch("activate.service_uid", return_value=1001)
     @patch("rollout_shadow.audit")

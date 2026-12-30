@@ -376,15 +376,25 @@ executes the authenticated candidate as the non-root service user before
 changing the active pointer. Use a credential-free service and a trusted
 private working directory. At most 1,024 ordered pairs are accepted, each
 file at most 16 MiB. Both budgets and every pair of input bytes are bound.
-The command verifies each pair again before replay. A mismatch, diagnostic,
-non-repeatable output or budget overrun stops the switch. Keep this directory
-stable during the operation. Reserve the deployment lock for the duration
-of the check, including three timed repetitions per plan.
+Activation reads the corpus three times. It checks the approved digest,
+verifies each pair immediately before replay, then recomputes the entire
+digest after the last audit. A missing pair, changed digest, diagnostic,
+non-repeatable output or budget overrun stops the switch. Reserve the
+deployment lock for the full check, including three timed repetitions per
+plan.
+
+The two digest passes hash files in 64 KiB chunks. Replay loads a pair
+at a time. At the maximum allowed size, each pass reads 32 GiB of corpus
+data, for up to 96 GiB across the three passes. The RSS and median time
+budgets measure planner runs. They do not cap installer memory, candidate
+output size, storage latency or total rollout time. Set resource limits
+and a deadline for the deployment job separately.
 
 On Linux, use a directory path with no symbolic links in any component.
 The activation reader opens each component relative to a pinned directory
 descriptor. It pairs `NAME.snapshot.json` with `NAME.reference.json` in
-sorted snapshot name order. Other names are ignored. Each member must
+sorted snapshot name order. Other names are ignored for pairing but
+count toward the limit of 4,096 directory entries. Each member must
 be a nonempty regular file. Nonblocking, no-follow opens prevent waiting
 for a writer on a substituted FIFO or reading through a symlink. The
 reader compares device, inode, length, ctime and mtime
