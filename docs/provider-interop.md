@@ -221,3 +221,24 @@ are capped at 16 MiB with a 90-second outer timeout. Nonblocking input
 progress shares the deadline with both output streams and process exit.
 Production provider frames retain the separate 16 MiB limit. A process group does not provide
 a sandbox for arbitrary executables.
+
+### Reader memory trial
+
+An isolated ohm debug build compared the previous raw read and the bounded
+reader using the same protocol code, a no-op extraction backend and mold.
+The test alternated raw, streaming, streaming and raw in fresh processes
+reading prewritten files. Both paths returned identical bytes in each case.
+The table reports the two child peak RSS samples in KiB from Linux wait4.
+
+| Input | Raw | Streaming |
+| --- | --- | --- |
+| Describe padded to 16 MiB | 17,920 / 17,856 | 11,264 / 11,264 |
+| One 8 MiB contents string | 17,848 / 17,856 | 18,040 / 18,044 |
+| One 1 MiB contents string padded to 16 MiB | 18,916 / 18,752 | 11,264 / 11,264 |
+
+The launcher's memory contributes a floor to these measurements. Streaming
+removed the retained wire copy for the padded inputs. A large decoded string
+still needs parser scratch space and an owned value during deserialization.
+The streaming path was slower on the unpadded input in this debug trial.
+Use release builds with real managers for capacity planning. These figures
+do not measure complete provider jobs or establish a latency threshold.
