@@ -780,6 +780,55 @@ fn workspace_command(dir: &Path, request: &Value, cmd: &str) -> Result<Output> {
     Ok(process.wait_with_output()?)
 }
 
+fn check_workspace_controls(dir: &Path, request: &Value) -> Result<()> {
+    let base = request["revision"].as_str().ok_or("base")?;
+    let blob = git(dir, &["rev-parse", "HEAD:web/package.json"])?;
+    // Use the disposable index so aliases coexist even on a case-folding
+    // checkout. No configuration file is written to the working tree.
+    for path in [
+        ".npmrc",
+        ".NPMRC",
+        "Package.json",
+        "api/Package.json",
+        "API/package.json",
+        "api./package.json",
+        "web/package-lock.json.",
+        "web/yarn.lock/data",
+        "API/pnpm-workspace.yml",
+        "web/packaGe-loc\u{212a}.json",
+        "ap\u{131}/package.json",
+        "web/package.j\u{17f}on",
+    ] {
+        git(dir, &["read-tree", base])?;
+        git(
+            dir,
+            &[
+                "-c",
+                "core.ignorecase=false",
+                "update-index",
+                "--add",
+                "--cacheinfo",
+                "100644",
+                &blob,
+                path,
+            ],
+        )?;
+        let tree = git(dir, &["write-tree"])?;
+        let id = git(dir, &["commit-tree", &tree, "-p", base, "-m", "conflict"])?;
+        git(dir, &["update-ref", "HEAD", &id, base])?;
+        let refs = git(dir, &["show-ref"])?;
+        let mut changed = request.clone();
+        changed["revision"] = id.clone().into();
+        let held = workspace_command(dir, &changed, "branch-workspace")?;
+        assert!(!held.status.success() && held.stdout.is_empty(), "{path}");
+        assert_eq!(held.stderr, b"renovo: workspace publication failed\n");
+        assert_eq!(git(dir, &["show-ref"])?, refs);
+        git(dir, &["update-ref", "HEAD", base, &id])?;
+    }
+    git(dir, &["read-tree", base])?;
+    Ok(())
+}
+
 #[test]
 fn complete_workspace_publishes_one_local_commit_and_holds_on_conflict() -> Result<()> {
     let temp = tempfile::tempdir()?;
@@ -807,6 +856,16 @@ fn complete_workspace_publishes_one_local_commit_and_holds_on_conflict() -> Resu
         }
     }
     let candidate = include_str!("../fixtures/npm-workspace/after/package-lock.json");
+    for path in [
+        "other/.npmrc",
+        "other/package-lock.json",
+        "資料/package.json",
+        "api/docs/yarn.lock",
+    ] {
+        let target = dir.join(path);
+        fs::create_dir_all(target.parent().ok_or("directory")?)?;
+        fs::write(target, "unrelated")?;
+    }
     git(dir, &["add", "."])?;
     git(dir, &["commit", "-qm", "original"])?;
     let base = git(dir, &["rev-parse", "HEAD"])?;
@@ -845,6 +904,7 @@ fn complete_workspace_publishes_one_local_commit_and_holds_on_conflict() -> Resu
             .status
             .success()
     );
+    check_workspace_controls(dir, &request)?;
     let first = workspace_command(dir, &request, "branch-workspace")?;
     assert!(
         first.status.success(),

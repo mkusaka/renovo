@@ -286,6 +286,23 @@ approved archives are direct leaves without install hooks. Validation
 does not inspect files outside the snapshot, download archives or authorize
 publication. Recheck the base revision at publication time.
 
+At branch creation, `branch-workspace` checks every reviewed blob and
+streams the base tree, including directory prefixes. It rejects a
+tracked root `.npmrc`, competing locks and pnpm workspace markers at
+the root or a reviewed member, and alternate spellings of reviewed
+manifests or locks. The same check applies at the repository root for
+`branch-npm-update`. Other project directories can retain their own
+configuration and locks. The inventory limit is 8 MiB and each tracked
+path is limited to 4,096 bytes.
+
+Reviewed paths are lowercase ASCII. The check treats backslashes as
+separators, trims trailing dots and spaces per component, and applies
+Unicode uppercase then lowercase mappings to catch aliases such as
+the Kelvin sign in `package-locK.json`. Unrelated non-ASCII names are
+permitted. This comparison does not implement platform-specific Unicode
+normalization or short filenames. Publication uses Git objects directly
+without checking out the proposed tree.
+
 Run `cargo nextest run --test shared_workspace` for positive and negative
 checks against the captured workspace, including a nested project root.
 

@@ -693,39 +693,62 @@ pub(crate) fn check_workspace(
     if observed != base || &originals != files {
         return Err("workspace snapshot mismatch".into());
     }
-    let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
-    let mut forbidden = Vec::new();
+    let mut controls = std::collections::BTreeSet::from([".npmrc".to_owned()]);
     for manifest in std::iter::once("package.json").chain(members.iter().map(String::as_str)) {
         let dir = manifest
             .strip_suffix("package.json")
             .ok_or("invalid member path")?;
         for name in [
+            "package.json",
+            "package-lock.json",
             "npm-shrinkwrap.json",
             "pnpm-lock.yaml",
+            "pnpm-workspace.yaml",
+            "pnpm-workspace.yml",
             "yarn.lock",
             "bun.lock",
             "bun.lockb",
-            "package-lock.json",
         ] {
-            if dir.is_empty() && name == "package-lock.json" {
-                continue;
-            }
-            forbidden.push(format!("{dir}{name}"));
+            controls.insert(format!("{dir}{name}"));
         }
     }
-    let mut args = vec![
-        "--literal-pathspecs",
-        "ls-tree",
-        "-z",
-        "--name-only",
-        base,
-        "--",
-    ];
-    args.extend(forbidden.iter().map(String::as_str));
-    if !git(index, &args, b"")?.is_empty() {
-        return Err("competing workspace locks".into());
-    }
-    Ok(())
+    // The reviewed npm paths are lowercase ASCII. Check a tracked path
+    // and its directory prefixes, so an unreviewed input cannot be hidden
+    // by a different spelling of a reviewed member directory or basename.
+    let limit = controls.iter().map(String::len).max().unwrap_or_default();
+    let mut folded = String::new();
+    visit_tree(&["ls-tree", "-r", "-z", "--full-tree", base], |raw, _| {
+        let path = String::from_utf8_lossy(raw);
+        folded.clear();
+        for part in path.split(['/', '\\']) {
+            if !folded.is_empty() {
+                folded.push('/');
+            }
+            let part = part.trim_end_matches(['.', ' ']);
+            if part.is_ascii() {
+                let start = folded.len();
+                folded.push_str(part);
+                folded[start..].make_ascii_lowercase();
+            } else {
+                // Also catch case mappings to ASCII such as Kelvin sign
+                // and long s. This is not general Unicode normalization.
+                folded.extend(
+                    part.chars()
+                        .flat_map(char::to_uppercase)
+                        .flat_map(char::to_lowercase),
+                );
+            }
+            if folded.len() > limit {
+                break;
+            }
+            if controls.contains(&folded) {
+                return folded.as_bytes() == raw
+                    && (matches!(folded.as_str(), "package.json" | "package-lock.json")
+                        || members.contains(&folded));
+            }
+        }
+        true
+    })
 }
 
 /// One previously reviewed submodule change. A Gitlink is a tree entry,
