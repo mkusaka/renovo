@@ -291,7 +291,7 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
                 };
                 for (field, entry) in &mut options {
                     if semver_kind
-                        && (field == "groupSingleUpdates"
+                        && (matches!(field.as_str(), "groupSingleUpdates" | "schedule")
                             || (field == "minimumGroupSize" && entry.is_u64()))
                     {
                         validate_replacement(field, entry)?;

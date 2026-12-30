@@ -220,7 +220,7 @@ the npm datasource and appends package name patterns in order.
 | `ignoreDeps`, `packageRules`, `customManagers`, `description` | Append in order, including duplicates. An empty child list keeps the inherited entries. |
 | `matchCategories`, `matchDatasources`, `matchDepNames`, `matchDepTypes`, `matchManagers`, `matchPackageNames`, `matchSourceUrls`, `matchUpdateTypes` | Append selectors. A single string is normalized to a list first. |
 | `matchFileNames`, `enabledManagers`, `ignorePaths`, `includePaths`, `schedule` | Replace. Empty path filter lists clear inherited path filters. |
-| `major`, `minor`, `patch` | Merge `enabled`, `groupSlug`, `groupName`, `groupSingleUpdates`, `minimumGroupSize` and the supported release age fields individually. |
+| `major`, `minor`, `patch` | Merge `enabled`, `groupSlug`, `groupName`, `groupSingleUpdates`, `minimumGroupSize`, `schedule` and the supported release age fields individually. |
 | `matchCurrentVersion`, `matchCurrentValue` | Declare each once in a rule and its inheritance chain. Conflicting inherited strings are rejected. |
 
 A repository or rule description accepts a string or list of strings.
@@ -289,7 +289,7 @@ checks fetch a remote preset.
   `ignoreUnstable`, `separateMultipleMajor` and `separateMultipleMinor`.
   When splitting release lines the planner picks the highest eligible candidate
   in each line. Missing lookups block every affected line. Root `major`, `minor`, and `patch` accept `enabled`,
-  `groupSlug`, `groupName`, `groupSingleUpdates`, `minimumGroupSize` and release-age settings,
+  `groupSlug`, `groupName`, `groupSingleUpdates`, `minimumGroupSize`, `schedule` and release-age settings,
   merged field by field. A rule can override defaults for the matching update type.
   An update-type minimum must be a nonnegative integer. The highest effective
   minimum among the selected updates applies to the entire group. For example,
@@ -1103,6 +1103,17 @@ schedule functions with a fixed clock.
 An empty list or a sole `at any time` value removes the schedule constraint.
 Other natural-language schedules are unsupported. Later matching rules
 may override the schedule and age threshold.
+
+A `major`, `minor` or `patch` schedule replaces the root schedule for that
+kind before matching rule overrides. Renovo filters candidates before
+choosing a version, including when `separateMajorMinor` is false. A closed
+major window cannot promote a major over an eligible patch.
+The reference lane compares groups with a common update window against
+Renovate's resolved schedule. For mixed windows, Renovate evaluates a
+branch schedule based on its first upgrade. Renovo checks each kind
+independently. A two-member group with `minimumGroupSize: 2` stays on hold
+if one member is outside its window. With a minimum of one the eligible
+member can proceed alone.
 A missing clock when time gates are active returns an error. An empty plan
 outside the window must not be interpreted as permission to close active PRs.
 

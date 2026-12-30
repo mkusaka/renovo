@@ -53,6 +53,51 @@ fn missing_publication_time_blocks_plan_and_warns() -> Result<(), String> {
 }
 
 #[test]
+fn kind_windows_filter_before_unsplit_version_selection() -> Result<(), String> {
+    let dep = Dependency {
+        manager: "npm".into(),
+        datasource: "npm".into(),
+        file: "package.json".into(),
+        name: "foo".into(),
+        current: "1.0.0".into(),
+    };
+    let releases = BTreeMap::from([(
+        "npm:foo".into(),
+        ["2.0.0", "1.0.1", "1.1.0"].map(String::from).to_vec(),
+    )]);
+    let config = "{separateMajorMinor:false,schedule:'* 3 * * *',patch:{schedule:'* 0 * * *'},minor:{schedule:['* 1 * * *']},major:{schedule:['* 2 * * *']}}";
+    for (hour, target) in [(0, "1.0.1"), (1, "1.1.0"), (2, "2.0.0"), (3, "")] {
+        let (groups, warnings) = plan_at(
+            &[config],
+            &BTreeMap::new(),
+            std::slice::from_ref(&dep),
+            &releases,
+            Some(&clock(hour * 3600)),
+        )?;
+        assert!(warnings.is_empty());
+        if target.is_empty() {
+            assert!(groups.is_empty());
+        } else {
+            assert_eq!(groups.len(), 1);
+            assert_eq!(groups[0].updates.len(), 1);
+            assert_eq!(groups[0].updates[0].next, target);
+        }
+    }
+    assert!(example("{minor:{schedule:'* 0 * * *'}}", None).is_err());
+    assert_eq!(example("{minor:{schedule:[]}}", None)?.0.len(), 1);
+    assert_eq!(example("{minor:{schedule:'* 1 * * *'},packageRules:[{matchUpdateTypes:['minor'],schedule:[]}]}", None)?.0.len(), 1);
+    for invalid in [
+        "{minor:{schedule:[true]}}",
+        "{major:{schedule:null}}",
+        "{digest:{schedule:[]}}",
+        "{patch:{schedule:'invalid'}}",
+    ] {
+        assert!(example(invalid, Some(&clock(0))).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn utc_schedule_or_windows_ranges_and_leap_day() -> Result<(), String> {
     let config = "{schedule:['* 1-5/2 29 2 1-5','* 19 * * 0,7'],timezone:'UTC'}";
     // 2024-02-29 00:00 UTC, a Thursday.

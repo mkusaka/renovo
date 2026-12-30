@@ -62,8 +62,15 @@ SIZES = (
     dict(minimumGroupSize=1, patch={"minimumGroupSize": 3}, minor={"minimumGroupSize": 2},
          packageRules=[dict(matchUpdateTypes=["patch"], minimumGroupSize=2)]),
 )
+KIND_WINDOWS = (
+    dict(schedule=["* 23 * * *"], patch={"schedule": ["* 22 * * *"]}),
+    dict(schedule=["* 22 * * *"], patch={"schedule": ["* 23 * * *"]}),
+    dict(schedule=["* 22 * * *"], patch={"schedule": ["* 23 * * *"]},
+         packageRules=[dict(matchUpdateTypes=["patch"], schedule=[])]),
+)
 PROBE = r"""
 import {readFileSync} from 'node:fs';
+import {isScheduledNow} from './lib/workers/repository/update/branch/schedule.ts';
 import {mock} from 'node:test';
 import {getConfig} from './lib/config/defaults.ts';
 import {mergeChildConfig} from './lib/config/utils.ts';
@@ -71,7 +78,7 @@ import {resolveUpdateTypeConfig} from './lib/workers/repository/process/lookup/f
 import {calculateMinimumReleaseAgeMs,checkMinimumReleaseAge} from './lib/util/minimum-release-age.ts';
 import {applyPackageRules} from './lib/util/package-rules/index.ts';
 import {fetchUpdates} from './lib/workers/repository/process/fetch.ts';
-const {now,profiles,kinds,currentRules,currentAges,skippedRules,sizes}=JSON.parse(readFileSync(0,'utf8'));
+const {now,profiles,kinds,currentRules,currentAges,skippedRules,sizes,windows}=JSON.parse(readFileSync(0,'utf8'));
 mock.timers.enable({apis:['Date'],now:now*1000});
 const results=[];
 for (const profile of profiles) {
@@ -119,7 +126,16 @@ for(const options of sizes) {
   }
   minima.push(row);
 }
-console.log(JSON.stringify({results,installed,skipped,minima}));
+const permissions=[];
+for(const options of windows) {
+  const row=[];
+  for(const kind of ['patch','minor']) {
+    const cfg=mergeChildConfig({...getConfig(),timezone:'UTC',manager:'npm',datasource:'npm',depName:'picocolors'},options);
+    row.push(isScheduledNow(await resolveUpdateTypeConfig(cfg,kind)));
+  }
+  permissions.push(row);
+}
+console.log(JSON.stringify({results,installed,skipped,minima,permissions}));
 """
 
 
@@ -238,26 +254,41 @@ def workspace_decisions(binary, patch):
     return len(windows) + 4
 
 
+def check_workspace_group(binary, config, web, ready):
+    files = {"package.json": json.dumps(dict(private=True, workspaces=["api", "web"]))}
+    for member, version in [("api", "1.1.0"), ("web", web)]:
+        files[f"{member}/package.json"] = json.dumps(dict(name=member, dependencies=dict(picocolors=version)))
+    request = dict(files=files, releases={"npm:picocolors": ["1.1.1"]},
+                   config=json.dumps(dict(config, groupName="weekly", timezone="UTC")), time={"now": NOW})
+    plan = call(binary, ["plan"], request)
+    require(plan["dependencies"] == 2 and not plan["warnings"])
+    if not ready:
+        require(not plan["groups"])
+        return
+    group, = plan["groups"]
+    require(group["name"] == "weekly" and group["checked_files"] == ["api/package.json", "web/package.json"])
+    require([(job["workspace"], update["dep"]["current"], update["next"])
+             for job in group["jobs"] for update in job["updates"]] ==
+            [("api", "1.1.0", "1.1.1"), ("web", web, "1.1.1")])
+
+
 def size_decisions(binary, minima):
     # Renovate's getMinimumGroupSize takes the highest effective upgrade minimum.
     require(minima == [[1, 2], [3, 2], [2, 2]])
-    files = {f"{member}/package.json": json.dumps(dict(name=member, dependencies=dict(picocolors=version)))
-             for member, version in [("api", "1.1.0"), ("web", "1.0.0")]}
-    files["package.json"] = json.dumps(dict(private=True, workspaces=["api", "web"]))
     for options, limits in zip(SIZES, minima, strict=True):
-        request = dict(files=files, releases={"npm:picocolors": ["1.1.1"]},
-                       config=json.dumps(dict(options, groupName="weekly")))
-        plan = call(binary, ["plan"], request)
-        require(plan["dependencies"] == 2 and not plan["warnings"])
-        if max(limits) > 2:
-            require(not plan["groups"])
-            continue
-        group, = plan["groups"]
-        require(group["name"] == "weekly" and group["checked_files"] == ["api/package.json", "web/package.json"])
-        require([(job["workspace"], update["dep"]["current"], update["next"])
-                 for job in group["jobs"] for update in job["updates"]] ==
-                [("api", "1.1.0", "1.1.1"), ("web", "1.0.0", "1.1.1")])
+        check_workspace_group(binary, options, "1.0.0", max(limits) <= 2)
     return len(minima)
+
+
+def kind_decisions(binary, permissions):
+    # Homogeneous groups use a single upstream schedule. For mixed windows we
+    # check Renovo's per-update filter and a two-member minimum independently.
+    require(permissions == [[True, False], [False, True], [True, True]])
+    for options, (patch, minor) in zip(KIND_WINDOWS, permissions, strict=True):
+        config = dict(options, minimumGroupSize=2)
+        check_workspace_group(binary, config, "1.1.0", patch)
+        check_workspace_group(binary, config, "1.0.0", patch and minor)
+    return len(permissions) * 2
 
 
 def compare(root, binary):
@@ -266,10 +297,12 @@ def compare(root, binary):
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
         cwd=root, capture_output=True, check=True, timeout=300,
         input=json.dumps(dict(now=NOW, profiles=PROFILES, kinds=KINDS,
-                              currentRules=CURRENT_RULES, currentAges=CURRENT_AGES, skippedRules=SKIPPED, sizes=SIZES)).encode(),
+                              currentRules=CURRENT_RULES, currentAges=CURRENT_AGES,
+                              skippedRules=SKIPPED, sizes=SIZES, windows=KIND_WINDOWS)).encode(),
         env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
     )
     data = load(reference.stdout)
+    windows = kind_decisions(binary, data["permissions"])
     sizes = size_decisions(binary, data["minima"])
     current = current_decisions(binary, data["installed"])
     require(data["skipped"] == ["disabled", "disabled", "ignored", "disabled"])
@@ -296,7 +329,9 @@ def compare(root, binary):
     require(eligible(binary, PROFILES[1], "patch", 86400))
     require(not eligible(binary, call(binary, migrate, PROFILES[1]), "patch", 86400))
     return {"revision": REVISION, "profiles": len(rows), "kinds": len(KINDS),
-            "size_decisions": sizes, "workspace_decisions": workspace, "decisions": count, "current_age_decisions": current, "skipped": len(SKIPPED), "different": 0, "unflagged_threshold_preserved": True}
+            "kind_windows": windows, "size_decisions": sizes, "workspace_decisions": workspace,
+            "decisions": count, "current_age_decisions": current, "skipped": len(SKIPPED),
+            "different": 0, "unflagged_threshold_preserved": True}
 
 
 if __name__ == "__main__":

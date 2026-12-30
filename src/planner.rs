@@ -98,6 +98,7 @@ struct ManagerOptions {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 struct Kind {
+    schedule: Option<Schedule>,
     minimum_group_size: Option<usize>,
     group_single_updates: Option<bool>,
     #[serde(default, deserialize_with = "time::age_override")]
@@ -403,7 +404,7 @@ impl Config {
                 .unwrap_or(false),
             enabled: options.enabled.unwrap_or(true),
             ignore_unstable: self.ignore_unstable.unwrap_or(true),
-            schedule: self.schedule.as_ref(),
+            schedule: options.schedule.as_ref().or(self.schedule.as_ref()),
             age: options
                 .minimum_release_age
                 .or(self.minimum_release_age)
