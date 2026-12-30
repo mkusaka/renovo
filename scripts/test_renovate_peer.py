@@ -17,7 +17,7 @@ from renovate_peer import (ADMISSION, actions_snapshot, bun_runtime_snapshot, co
                            dockerfile_snapshot,
                            gitlab_snapshot, go_mixed_snapshot, launcher, marker_snapshot,
                            mixed_pip_snapshot, mixed_reference, npm_alias_snapshot, npm_edit_vectors, npm_page_vectors, npm_tool_snapshot,
-                           nuget_assets_snapshot, nuget_snapshot, pep621_snapshot, registry_page_vectors,
+                           nuget_assets_snapshot, nuget_snapshot, pep621_snapshot, precommit_snapshot, registry_page_vectors,
                            ruby_group_snapshot, ruby_projects_snapshot)
 from wire import verify, verify_boundaries
 
@@ -390,7 +390,8 @@ class PipPeer(unittest.TestCase):
                                  {"Err": "rejected"})
             self.assertEqual(list(scratch.iterdir()), [])
 
-    def test_actions_validates_workflow_roles_and_pinned_templates(self):
+    @contextlib.contextmanager
+    def read_only_manager(self):
         node = shutil.which("node")
         if not node or not Path("/usr/bin/python3").exists():
             self.skipTest("requires Node and the Linux launcher")
@@ -406,6 +407,55 @@ class PipPeer(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(text)
 
+            peer = Path(directory) / "peer"
+            install_logger(work)
+            launcher(work, peer)
+
+            def exchange(**request):
+                frame = dict(min_schema=1, max_schema=1, id=43, request=request)
+                proc = subprocess.run([peer, "provider"], cwd=scratch, env={}, check=True,
+                                      timeout=15, capture_output=True, input=json.dumps(frame).encode())
+                reply = json.loads(proc.stdout)
+                self.assertEqual((reply["id"], reply["schema"]), (43, 1))
+                return reply["result"]
+
+            yield module, exchange
+            self.assertEqual(list(scratch.iterdir()), [])
+
+    def test_precommit_keeps_repository_identity_during_edits(self):
+        with self.read_only_manager() as (module, exchange):
+            module("modules/manager/pre-commit/extract.ts", r"""
+                export function extractPackageFile(source) {
+                  return {deps:source.split('  - repo: ').slice(1).map(row=>{
+                    const [,host,depName]=row.match(/https:\/\/(github|gitlab)\.com\/(.+)\.git/);
+                    const [,currentValue]=row.match(/rev: '([^']+)'/);
+                    return {depName,currentValue,packageName:depName,datasource:host+'-tags',
+                      depType:currentValue==='v1.2.9'?'dependency':'repository'};
+                  })};
+                }
+            """)
+            file = ".pre-commit-config.yaml"
+            source = precommit_snapshot()["files"][file]
+            expected = precommit_snapshot(updated=True)["files"][file]
+            deps = exchange(op="extract", file=file, contents=source)["Ok"]["dependencies"]
+            self.assertEqual([(d["datasource"], d["name"]) for d in deps],
+                             [("github-tags", "team/tools"), ("gitlab-tags", "team/ci/checks")])
+            for before, after in [("github.com", "gitlab.com"), ("https:", "http:"),
+                                  ("hooks:", "entry:"), ("v1.2.3", "main")]:
+                changed = source.replace(before, after, 1)
+                self.assertNotEqual(changed, source)
+                self.assertEqual(exchange(op="extract", file=file, contents=changed), {"Err": "rejected"})
+            for dep, target in [(dict(deps[0], datasource="gitlab-tags"), "v1.2.4"), (deps[1], "v1.2.9")]:
+                self.assertEqual(exchange(op="edit", contents=source, update=dict(dep=dep, next=target)),
+                                 {"Err": "rejected"})
+            for dep, target in zip(deps, ["v1.2.4", "v1.2.5"], strict=True):
+                update = dict(dep=dep, next=target)
+                source = exchange(op="edit", contents=source, update=update)["Ok"]["contents"]
+                self.assertEqual(exchange(op="edit", contents=source, update=update), {"Err": "rejected"})
+            self.assertEqual(source, expected)
+
+    def test_actions_validates_workflow_roles_and_pinned_templates(self):
+        with self.read_only_manager() as (module, exchange):
             module("util/cache/memory/index.ts", """
                 export function init(){globalThis.cacheReady=true}
                 export function set(key,value){
@@ -452,18 +502,6 @@ class PipPeer(unittest.TestCase):
                   return template.replace('TARGET',newValue);
                 }
             """)
-            peer = Path(directory) / "peer"
-            install_logger(work)
-            launcher(work, peer)
-
-            def exchange(**request):
-                frame = dict(min_schema=1, max_schema=1, id=43, request=request)
-                proc = subprocess.run([peer, "provider"], cwd=scratch, env={}, check=True,
-                                      timeout=15, capture_output=True, input=json.dumps(frame).encode())
-                reply = json.loads(proc.stdout)
-                self.assertEqual((reply["id"], reply["schema"]), (43, 1))
-                return reply["result"]
-
             file = ".github/workflows/ci.yml"
             source = actions_snapshot()["files"][file]
             expected = actions_snapshot(updated=True)["files"][file]
@@ -498,7 +536,6 @@ class PipPeer(unittest.TestCase):
                     changed = source.replace("v1.2.3", value, 1)
                     other = dict(dep=dict(deps[0], current=value), next="v1.3.0")
                     self.assertEqual(exchange(op="edit", contents=changed, update=other), {"Err": "rejected"})
-            self.assertEqual(list(scratch.iterdir()), [])
 
     def test_pep621_checks_group_labels_and_postimage(self):
         node = shutil.which("node")

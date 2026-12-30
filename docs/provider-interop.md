@@ -409,6 +409,24 @@ Variables, bracket ranges, version overrides and discovered lockfiles
 are rejected. A v1 frame cannot establish sibling lockfile absence in a
 real checkout. The native workspace and publication gates remain required.
 
+### Read-only pre-commit repository pins
+
+`fixtures/precommit-profile.json` enables pre-commit explicitly with
+`:enablePreCommit` and groups a GitHub and a GitLab hook by the
+`repository` declaration type. Native matching accepts public HTTPS
+host literals with slash-separated names and an optional `.git` suffix.
+The tag datasource comes from the host. GitLab subgroups are supported
+with supplied release data. The live GitLab CI include route does not
+authorize a pre-commit lookup.
+
+The bridge accepts two literal repositories on distinct hosts, each
+with a single hook ID. The pinned extractor must agree with the
+repository identity, role and revision before and after each local
+literal substitution. No hook runs and no repository is fetched.
+The fixture uses distinct names because publication still rejects two
+edits with the same manager, file and package name. Separate native
+checks cover identical names and tags on different hosts.
+
 ### Read-only GitLab CI project includes
 
 A top-level `include` may use a single block mapping with a project,
@@ -616,6 +634,7 @@ Code 89 covers npm alias registry and declaration names.
 Codes 90 and 91 cover root Yarn and nested pnpm declarations.
 Code 92 covers action and reusable workflow tag templates.
 Code 93 covers GitLab CI include mappings and lists.
+Code 94 covers the pre-commit repository pair.
 
 ### Contract runner budgets
 

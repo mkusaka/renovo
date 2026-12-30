@@ -1,0 +1,17 @@
+{
+  "config": "{\"extends\":[\":enablePreCommit\"],\"enabledManagers\":[\"pre-commit\"],\"packageRules\":[{\"matchManagers\":[\"pre-commit\"],\"matchDepTypes\":[\"repository\"],\"groupName\":\"hooks\"}]}",
+  "files": {
+    ".pre-commit-config.yaml": "repos:\n  - repo: https://github.com/team/tools.git\n    rev: 'v1.2.3' # keep v1.2.3\n    hooks:\n      - id: lint\n  - repo: https://gitlab.com/team/ci/checks.git\n    rev: 'v1.2.3' # keep v1.2.3\n    hooks:\n      - id: check\n"
+  },
+  "releases": {
+    "github-tags:team/tools": [
+      "v1.2.4"
+    ],
+    "gitlab-tags:team/ci/checks": [
+      "v1.2.5"
+    ]
+  },
+  "updated": {
+    ".pre-commit-config.yaml": "repos:\n  - repo: https://github.com/team/tools.git\n    rev: 'v1.2.4' # keep v1.2.3\n    hooks:\n      - id: lint\n  - repo: https://gitlab.com/team/ci/checks.git\n    rev: 'v1.2.5' # keep v1.2.3\n    hooks:\n      - id: check\n"
+  }
+}

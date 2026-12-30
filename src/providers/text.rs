@@ -761,10 +761,33 @@ pub(super) fn pubspec(file: &str, content: &str) -> Vec<Hit> {
     hits
 }
 
+fn hook_repository(raw: &str) -> Option<(&'static str, &str)> {
+    let (host, path) = raw.strip_prefix("https://")?.split_once('/')?;
+    let name = path.strip_suffix(".git").unwrap_or(path);
+    if !name.contains('/')
+        || name.split('/').any(|part| {
+            part.is_empty()
+                || part.starts_with(['.', '-'])
+                || !part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        })
+    {
+        return None;
+    }
+    let source = match host {
+        "github.com" if name.matches('/').count() == 1 => "github-tags",
+        "gitlab.com" => "gitlab-tags",
+        _ => return None,
+    };
+    Some((source, name))
+}
+
 pub(super) fn precommit(file: &str, content: &str) -> Vec<Hit> {
     let mut hits = Vec::new();
     let mut active = false;
     let mut repo = None;
+    let mut pending = None;
     let mut level = None;
     let mut offset = 0;
     for line in content.split_inclusive('\n') {
@@ -779,8 +802,10 @@ pub(super) fn precommit(file: &str, content: &str) -> Vec<Hit> {
             continue;
         }
         let depth = raw.len() - text.len();
+        let adjacent = line.as_bytes().get(raw.len()) == Some(&b'#');
         if depth == 0 && !text.starts_with("- ") {
-            active = text == "repos:";
+            hits.extend(pending.take());
+            active = text == "repos:" && !adjacent;
             repo = None;
             level = None;
             continue;
@@ -789,37 +814,43 @@ pub(super) fn precommit(file: &str, content: &str) -> Vec<Hit> {
             continue;
         }
         if text.starts_with("- ") && *level.get_or_insert(depth) == depth {
+            hits.extend(pending.take());
             repo = text
-                .strip_prefix("- repo:")
+                .strip_prefix("- repo: ")
+                .filter(|_| !adjacent)
                 .and_then(|s| scalar(s.trim()))
-                .and_then(|(s, _)| s.strip_prefix("https://github.com/"))
-                .map(|s| s.strip_suffix(".git").unwrap_or(s))
-                .filter(|s| {
-                    s.split('/').count() == 2
-                        && s.split('/').all(|part| {
-                            !part.is_empty()
-                                && part
-                                    .bytes()
-                                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-                        })
-                });
+                .and_then(|(s, _)| hook_repository(s));
+            continue;
         }
-        if level.is_some_and(|n| n + 2 == depth)
-            && let Some(raw_version) = text.strip_prefix("rev:")
-            && let Some(name) = repo.take()
-            && let Some((version, trim)) = scalar(raw_version.trim_start())
-            && Version::parse(version.strip_prefix('v').unwrap_or(version)).is_ok()
+        if level.is_none_or(|n| n + 2 != depth) {
+            continue;
+        }
+        // Only commit a revision after seeing the entire mapping. A second
+        // revision or repository key makes the original location ambiguous.
+        if let Some((key, value)) = text.split_once(':')
+            && let Some((key, _)) = scalar(key.trim_end())
+            && matches!(key, "rev" | "repo")
         {
-            let end = end - trim;
-            hits.push(hit(
-                file,
-                content,
-                ("pre-commit", "github-tags"),
-                name,
-                end - version.len()..end,
-            ));
+            pending = None;
+            if let Some((source, name)) = repo.take()
+                && key == "rev"
+                && !adjacent
+                && let Some(raw_version) = value.strip_prefix(' ')
+                && let Some((version, trim)) = scalar(raw_version.trim_start())
+                && Version::parse(version.strip_prefix('v').unwrap_or(version)).is_ok()
+            {
+                let end = end - trim;
+                pending = Some(hit(
+                    file,
+                    content,
+                    ("pre-commit", source),
+                    name,
+                    end - version.len()..end,
+                ));
+            }
         }
     }
+    hits.extend(pending);
     hits
 }
 

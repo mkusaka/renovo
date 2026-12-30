@@ -10,6 +10,8 @@ pub(crate) fn supports(dep: &Dependency) -> bool {
             | "pipenv"
             | "cargo"
             | "github-actions"
+            | "gitlabci-include"
+            | "pre-commit"
             | "composer"
             | "deno"
             | "gomod"
@@ -80,6 +82,12 @@ impl<'a> Index<'a> {
             }
             ("dockerfile", "docker") => name.is_some_and(super::dockerfile::matches),
             ("cargo", "crate") => name == Some("Cargo.toml"),
+            ("pre-commit", "github-tags" | "gitlab-tags") => {
+                matches!(
+                    name,
+                    Some(".pre-commit-config.yml" | ".pre-commit-config.yaml")
+                )
+            }
             ("gitlabci-include", "gitlab-tags") => {
                 matches!(name, Some(".gitlab-ci.yml" | ".gitlab-ci.yaml"))
             }
@@ -106,7 +114,13 @@ impl<'a> Index<'a> {
                     }
                     "nuget" | "maven" => super::xml::declarations(&dep.file, content)?,
                     "terraform" => terraform(&dep.file, content)?,
-                    "gitlabci-include" => gitlab_includes(&dep.file, content)?,
+                    "gitlabci-include" => repository_refs(
+                        content,
+                        super::text::dependencies(&dep.file, content, "gitlab")?,
+                    )?,
+                    "pre-commit" => {
+                        repository_refs(content, super::text::precommit(&dep.file, content))?
+                    }
                     "dockerfile" => super::dockerfile::types::scan(content)?,
                     "cargo" => cargo(content)?,
                     "gomod" => go(content)?,
@@ -134,18 +148,23 @@ impl<'a> Index<'a> {
     }
 }
 
-fn gitlab_includes<'a>(file: &str, content: &'a str) -> Result<Vec<Occurrence<'a>>, String> {
-    let mut items = super::text::dependencies(file, content, "gitlab")?
-        .into_iter()
-        .map(|hit| Occurrence {
-            source: "gitlab-tags",
+fn repository_refs(content: &str, hits: Vec<super::Hit>) -> Result<Vec<Occurrence<'_>>, String> {
+    let mut items = Vec::with_capacity(hits.len());
+    for hit in hits {
+        let source = match hit.dep.datasource.as_str() {
+            "github-tags" => "github-tags",
+            "gitlab-tags" => "gitlab-tags",
+            _ => return Err("unsupported repository datasource".into()),
+        };
+        items.push(Occurrence {
+            source,
             name: hit.dep.name,
             current: &content[hit.span],
             kind: Some("repository"),
             alias: None,
             promoted: false,
-        })
-        .collect::<Vec<_>>();
+        });
+    }
     items.sort_unstable_by(|a, b| a.key().cmp(&b.key()));
     Ok(items)
 }
