@@ -280,7 +280,7 @@ pub fn serve_cli_channel(
     peer: std::os::unix::net::UnixStream,
     public: bool,
 ) -> Result<(), Denied> {
-    use std::os::unix::net::UnixStream;
+    use std::os::unix::{fs::FileTypeExt, net::UnixStream};
     #[cfg(target_os = "linux")]
     if !public {
         super::paired::require_private_process()?;
@@ -292,15 +292,27 @@ pub fn serve_cli_channel(
             serve_channel(source, socket)
         }
     };
-    let owner = UnixStream::from(
+    validate_peer(&peer)?;
+    let source = std::fs::File::from(
         input
             .as_fd()
             .try_clone_to_owned()
             .map_err(|_| Denied::Transport)?,
     );
-    if !owner.local_addr().is_ok_and(|a| a.is_unnamed())
-        || !owner.peer_addr().is_ok_and(|a| a.is_unnamed())
+    if !source
+        .metadata()
+        .map_err(|_| Denied::Transport)?
+        .file_type()
+        .is_socket()
     {
+        let mut input = input;
+        return standalone(&mut input, peer);
+    }
+    let owner = UnixStream::from(std::os::fd::OwnedFd::from(source));
+    if validate_peer(&owner).is_err() {
+        if !public {
+            return Err(Denied::OutsideJob);
+        }
         let mut input = input;
         return standalone(&mut input, peer);
     }
@@ -311,6 +323,10 @@ pub fn serve_cli_channel(
     let mut marker = [0; 1];
     read_grant(&owner, &mut marker, deadline)?;
     if marker[0] != 0 {
+        // Never downgrade a private lease to an EOF-terminated request.
+        if !public {
+            return Err(Denied::OutsideJob);
+        }
         return standalone(&mut marker.as_slice().chain(owner), peer);
     }
     let mut length = [0; 4];
@@ -322,7 +338,6 @@ pub fn serve_cli_channel(
     let mut bytes = Zeroizing::new(vec![0u8; length]);
     read_grant(&owner, &mut bytes, deadline)?;
     owner.set_nonblocking(true).map_err(|_| Denied::Transport)?;
-    validate_peer(&peer)?;
     with_grant(&bytes, start, |transport, url, bearer| {
         super::channel::serve(peer, transport.expires, || {
             if public && bearer.is_some() {

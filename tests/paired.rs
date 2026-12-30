@@ -280,3 +280,45 @@ for role, error in (
         "metadata role did not reject inherited authority"
     );
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn private_socket_grants_cannot_fall_back_to_standalone_json() {
+    let mut harness = Command::new("/usr/bin/python3");
+    harness
+        .env_clear()
+        .args([
+            "-I",
+            "-c",
+            r#"
+import os, socket, subprocess, sys
+
+# The owner stays connected. Invalid endpoints and a bad marker must not
+# wait for the rest of the grant or for EOF. Linux autobind supplies an
+# abstract name without a filesystem path.
+for case in ("marker", "worker", "owner", "grant"):
+    owner, grant = socket.socketpair()
+    reader, output = socket.socketpair()
+    with owner, grant, reader, output:
+        if case == "marker":
+            owner.sendall(b"{")
+        else:
+            {"worker": reader, "owner": owner, "grant": grant}[case].bind(b"")
+        result = subprocess.run([sys.argv[1], "lookup-channel"], env=dict(os.environ),
+            stdin=grant, stdout=output, stderr=subprocess.PIPE, timeout=5)
+        assert result.returncode == 1
+        assert result.stderr == b"renovo: metadata gateway failed\n"
+        output.close()
+        reader.settimeout(2)
+        assert reader.recv(1) == b""
+"#,
+        ])
+        .arg(env!("CARGO_BIN_EXE_renovo"));
+    if let Some(profile) = std::env::var_os("LLVM_PROFILE_FILE") {
+        harness.env("LLVM_PROFILE_FILE", profile);
+    }
+    assert!(
+        harness.output().unwrap().status.success(),
+        "invalid private grant channel was not rejected before reading"
+    );
+}

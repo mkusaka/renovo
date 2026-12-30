@@ -1002,6 +1002,12 @@ without child output. Local Bubblewrap remains the default.
 
 ### Grant reception and lease timing
 
+The private `lookup-channel` command checks the worker endpoint before
+reading the grant. A socket on stdin must be an unnamed supervisor pair
+with the zero marker and a length-prefixed frame. A named socket or a
+nonzero marker fails immediately to preserve cancellation and the shared
+lease deadline. Use a dedicated pipe for standalone JSON.
+
 On an unnamed supervisor socket the broker starts a monotonic clock
 before reading the frame marker. The marker, size and payload share one
 30-second maximum. Every blocking read gets only the remaining time.
