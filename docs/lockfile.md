@@ -76,6 +76,14 @@ native counts with the independent Python reader on the hash-pinned
 public control. The subsequent manifest-only patch is a separate planning
 test. The narrower write policy below remains unchanged.
 
+The provisioned [artifact lane](sandbox.md) also runs
+`bundler_graph_matches_offline_rubygems_requirements`. Eleven requirement
+spellings and nine selected versions produce 99 native decisions. A fixed
+Ruby probe in the offline Bundler image compares every canonical operator,
+version and decision with `Gem::Requirement`. Its inputs are synthetic
+numeric cases and booleans. It receives no Gemfile, repository or registry
+access. The probe reports success or failure only.
+
 ## Bundler lockfile admission
 
 `lockfile::bundler::validate_request` uses the same envelope, input limits

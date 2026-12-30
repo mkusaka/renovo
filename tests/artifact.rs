@@ -1247,3 +1247,78 @@ done
     }
     await_cleanup(&ledger, 2);
 }
+
+#[test]
+#[ignore = "requires rootless Podman and RENOVO_BUNDLER_IMAGE"]
+fn bundler_graph_matches_offline_rubygems_requirements() {
+    use renovo::lockfile::bundler::graph::verify;
+
+    // Only generated numeric selections reach Ruby. Neither a Gemfile nor
+    // the lock text is evaluated by the reference process.
+    let mut rows = Vec::new();
+    for (literal, canonical) in [
+        ("1.2.3", "= 1.2.3"),
+        ("=1.2", "= 1.2"),
+        ("!=1.2", "!= 1.2"),
+        ("!= 1.2.3", "!= 1.2.3"),
+        (">1.2", "> 1.2"),
+        (">=1.2.3", ">= 1.2.3"),
+        ("< 2", "< 2"),
+        ("<=1.2", "<= 1.2"),
+        ("~>1", "~> 1"),
+        ("~> 1.2", "~> 1.2"),
+        ("~>1.2.3", "~> 1.2.3"),
+    ] {
+        let header = "source 'https://rubygems.org'\nruby '3.2.1'\n";
+        let manifest = format!("{header}gem 'app', '{literal}'\n");
+        for selected in [
+            "0.9.9", "1.0.0", "1.1.9", "1.2.0", "1.2.2", "1.2.3", "1.2.4", "1.3.0", "2.0.0",
+        ] {
+            let lock = format!(
+                "GEM
+  remote: https://rubygems.org/
+  specs:
+    app ({selected})
+
+PLATFORMS
+  ruby
+
+DEPENDENCIES
+  app ({canonical})
+
+RUBY VERSION
+   ruby 3.2.1p10
+
+BUNDLED WITH
+   2.3.0
+"
+            );
+            let accepted = verify(&manifest, &lock).is_ok();
+            rows.push((literal, canonical, selected, accepted));
+        }
+    }
+    assert_eq!(rows.len(), 99);
+    let input = serde_json::to_string(&rows).unwrap();
+    let probe = r#"
+require "json"
+require "rubygems"
+rows = JSON.parse(ARGV.fetch(0))
+exit 1 unless rows.size == 99
+rows.each do |literal, canonical, selected, accepted|
+  req = Gem::Requirement.new(literal)
+  exit 1 unless req.requirements.size == 1
+  exit 1 unless req.requirements.first.join(" ") == canonical
+  exit 1 unless req.satisfied_by?(Gem::Version.new(selected)) == accepted
+end
+"#;
+    let image = std::env::var("RENOVO_BUNDLER_IMAGE").expect("missing Ruby image");
+    renovo::sandbox::run_offline(
+        &image,
+        &["/usr/bin/env", "ruby", "-e", probe, &input],
+        Limits {
+            memory_mib: 512,
+            timeout_secs: 60,
+        },
+    )
+    .expect("RubyGems requirement comparison failed");
+}
