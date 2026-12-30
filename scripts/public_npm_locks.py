@@ -29,10 +29,12 @@ def numeric(pin):
 
 
 def check(pin, version, integrity):
-    current, resolved = numeric(pin.removeprefix("^")), numeric(version)
+    current, resolved = numeric(pin[1:] if pin.startswith(("^", "~")) else pin), numeric(version)
     if pin.startswith("^"):
         index = next((i for i, n in enumerate(current) if n), 2)
         require(resolved >= current and resolved[:index+1] == current[:index+1])
+    elif pin.startswith("~"):
+        require(resolved >= current and resolved[:2] == current[:2])
     else:
         require(current == resolved)
     require(integrity.startswith("sha512-"))
@@ -137,7 +139,9 @@ def resolve(manifest, lock_name, lock):
     data = load(manifest)
     direct = {}
     sections = {}
-    for key in ("dependencies", "optionalDependencies", "devDependencies"):
+    # pnpm writes optionalDependencies after devDependencies, independent
+    # of the order of the source manifest.
+    for key in ("dependencies", "devDependencies", "optionalDependencies"):
         section = data.get(key, {})
         require(isinstance(section, dict) and direct.keys().isdisjoint(section))
         if section:
@@ -145,7 +149,10 @@ def resolve(manifest, lock_name, lock):
             direct.update(section)
     peers = data.get("peerDependencies", {})
     require(isinstance(peers, dict))
-    require(all(pin == "*" and name in data["devDependencies"] for name, pin in peers.items()))
+    backing = set(data.get("devDependencies", {}))
+    if lock_name == "pnpm-lock.yaml":
+        backing.update(data.get("dependencies", {}))
+    require(all(pin == "*" and name in backing for name, pin in peers.items()))
     if lock_name == "yarn.lock":
         require("packageManager" not in data)
         locked, other = yarn(lock, direct)
@@ -210,13 +217,14 @@ def plans(binary, manifest, lock_name, lock, declared, locked):
                 for update in job["updates"]:
                     dep = update["dep"]
                     name = dep["name"]
-                    require(dep in deps and name not in changes and declared[name].startswith("^"))
-                    require(update["next"].removeprefix("^") == locked[name])
+                    require(dep in deps and name not in changes and declared[name].startswith(("^", "~")))
+                    operator = declared[name][0]
+                    require(update["next"].removeprefix(operator) == locked[name])
                     require(declared[name][1:] != locked[name])
                     changes.add(name)
                     section, = [s for s in ("dependencies", "devDependencies", "optionalDependencies")
                                 if name in expected.get(s, {})]
-                    expected[section][name] = "^" + locked[name]
+                    expected[section][name] = operator + locked[name]
             patch = run("patch", group["name"])
             require(set(patch) == {"package.json"} and load(patch["package.json"]) == expected)
         report[strategy] = len(changes)

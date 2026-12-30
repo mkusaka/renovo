@@ -67,3 +67,91 @@ fn literal_empty_labels_reset_like_null_without_trimming() -> Result<(), String>
     }
     Ok(())
 }
+
+#[test]
+fn standalone_preset_slugs_participate_before_label_rendering() -> Result<(), String> {
+    let deps = providers::extract(
+        "package.json",
+        r#"{"dependencies":{"a":"1.0.0","b":"1.0.0"}}"#,
+    )?;
+    let releases = deps
+        .iter()
+        .map(|dep| (format!("npm:{}", dep.name), vec!["1.0.1".to_owned()]))
+        .collect();
+    for (preset, title, slug) in [
+        ("group:all", "all dependencies", "all"),
+        (
+            "group:allNonMajor",
+            "all non-major dependencies",
+            "all-minor-patch",
+        ),
+    ] {
+        let run = |extra: &str| {
+            let config = format!(
+                "{{extends:['{preset}'],packageRules:[{{matchPackageNames:['a'],{extra}}}]}}"
+            );
+            plan(&config, &deps, &releases)
+        };
+        let short = run("enabled:true")?;
+        assert_eq!(short.len(), 1);
+        assert_eq!(short[0].name, title);
+        let shared = run(&format!("groupSlug:'{slug}'"))?;
+        assert_eq!(shared.len(), 1);
+        assert_eq!(shared[0].name, format!("{title} [{slug}]"));
+        assert_eq!(shared[0].updates.len(), 2);
+        let split = run(&format!("groupName:'{title}'"))?;
+        assert_eq!(split.len(), 2);
+        assert_eq!(split[0].name, title);
+        assert_eq!(split[1].name, shared[0].name);
+        assert_eq!(split[0].updates[0].dep.name, "a");
+        assert_eq!(split[1].updates[0].dep.name, "b");
+    }
+    Ok(())
+}
+
+#[test]
+fn reset_collision_qualifies_only_the_affected_release_line() -> Result<(), String> {
+    let deps = providers::extract(
+        "package.json",
+        r#"{"dependencies":{"a":"1.0.0","b":"1.0.0"}}"#,
+    )?;
+    let releases = BTreeMap::from([
+        ("npm:a".into(), vec!["1.0.1".into(), "2.0.0".into()]),
+        (
+            "npm:b".into(),
+            vec!["1.0.1".into(), "2.0.0".into(), "3.0.0".into()],
+        ),
+    ]);
+    let config = r#"{
+        extends:["group:all"],
+        separateMajorMinor:true, separateMultipleMajor:true,
+        packageRules:[{
+            matchPackageNames:["a"], matchUpdateTypes:["major"],
+            groupName:"all dependencies"
+        }]
+    }"#;
+    let groups = plan(config, &deps, &releases)?;
+    let summary: BTreeMap<_, _> = groups
+        .iter()
+        .map(|group| {
+            (
+                group.name.as_str(),
+                group
+                    .updates
+                    .iter()
+                    .map(|u| u.dep.name.as_str())
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        BTreeMap::from([
+            ("all dependencies", vec!["a", "b"]),
+            ("all dependencies (major) 2.x", vec!["a"]),
+            ("all dependencies [all] (major) 2.x", vec!["b"]),
+            ("all dependencies (major) 3.x", vec!["b"]),
+        ])
+    );
+    Ok(())
+}

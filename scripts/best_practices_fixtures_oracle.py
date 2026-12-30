@@ -1,4 +1,4 @@
-"""Replay eleven fixture policies and three fixed override regressions."""
+"""Replay eleven fixture policies and four fixed override regressions."""
 import argparse
 import hashlib
 import json
@@ -48,6 +48,15 @@ REGRESSIONS = {
             {"matchManagers": ["npm"], "minimumReleaseAge": None, "minimumReleaseAgeBuffer": None},
         ],
     },
+    "jsonata_selection": {
+        "extends": ["config:best-practices"],
+        "packageRules": [
+            {"matchJsonata": ["manager = 'npm' and updateType = 'patch'"],
+             "groupName": "tools", "minimumReleaseAge": "2 days"},
+            {"matchJsonata": ["datasource = 'github-tags' and currentValue = '1.2.3'"],
+             "groupName": "actions"},
+        ],
+    },
     "equal_durations": {
         "extends": ["config:best-practices"],
         "groupName": "tools",
@@ -88,7 +97,11 @@ def expected(name, i):
         return False, "npm_preset", 259200, "repository", 3600
     if name == "equal_durations":
         return i != 17, "repository" if actions else "npm_preset", 259200, "repository", 1800
-    if name == "group_reset":
+    if name == "jsonata_selection":
+        if i in (2, 7):
+            return True, "package_rule", 172800, "default", 1800
+        grouped = actions
+    elif name == "group_reset":
         grouped = i in (7, 11, 12, 13, 16, 17)
     else:
         grouped = FIXTURES[name] == "global" or i < 10

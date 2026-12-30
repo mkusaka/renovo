@@ -134,7 +134,7 @@ fn tags(old: &str, new: &str) -> bool {
         || (a.precision == b.precision
             && a.suffix == b.suffix
             && (docker_month(old).is_none() || docker_month(new).is_some())
-            && image_rank(&b.version, b.revision) > image_rank(&a.version, a.revision))
+            && image_rank(&b.version, b.numbers) > image_rank(&a.version, a.numbers))
 }
 
 static FROM: LazyLock<Regex> = LazyLock::new(|| {

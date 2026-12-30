@@ -94,6 +94,22 @@ def exclusion_cases():
     yield {"packageRules": [{**rule, "ignorePresets": ["schedule:earlyMondays"]}]}, ["ab", "c", "d"]
 
 
+def slug_cases():
+    # A fresh title resets the inherited slug even if the title is unchanged.
+    for preset, title, slug in [
+        ("group:all", "all dependencies", "all"),
+        ("group:allNonMajor", "all non-major dependencies", "all-minor-patch"),
+    ]:
+        for change, expected in [
+            ({"groupSlug": slug}, ["abcd"]),
+            ({"groupName": title}, ["ab", "cd"]),
+            ({"groupSlug": slug, "groupName": title}, ["abcd"]),
+            ({"groupSlug": "other"}, ["ab", "cd"]),
+        ]:
+            rule = {"matchPackageNames": ["a", "b"], **change}
+            yield {"extends": [preset], "packageRules": [rule]}, expected
+
+
 def partition(groups):
     require(all(isinstance(group, list) and group for group in groups))
     require(sorted(name for group in groups for name in group) == list(NAMES))
@@ -128,6 +144,8 @@ def compare(root, binary):
     require(len(matrix) == 28)
     matrix.extend((policy, expected, MANIFEST) for policy, expected in exclusion_cases())
     require(len(matrix) == 34)
+    matrix.extend((policy, expected, MANIFEST) for policy, expected in slug_cases())
+    require(len(matrix) == 42)
     configs = [dict(policy={"groupSingleUpdates": True, **policy}, manifest=manifest)
                for policy, _, manifest in matrix]
     result = subprocess.run(

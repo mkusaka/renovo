@@ -53,6 +53,34 @@ mod preflight {
     }
 
     #[test]
+    fn stalls_are_bounded_by_completions_before_the_last_job() {
+        for (count, workers, capacity, expected) in [
+            (1, 16, 128, 0),
+            (4, 1, 128, 0),
+            (4, 4, 512, 0),
+            (5, 4, 256, 3),
+            (8, 16, 128, 7),
+        ] {
+            let (mut req, group, files) = batch(count);
+            req.workers = workers;
+            req.capacity_mib = NonZeroU64::new(capacity).unwrap();
+            let mut stats = DispatchStats::default();
+            let output = run_measured(&req, &group, &files, &mut stats, |work, _| {
+                Ok(Artifact {
+                    path: work.lock.clone(),
+                    content: String::new(),
+                })
+            })
+            .unwrap();
+            assert_eq!(output.len(), count);
+            assert_eq!(stats.accepted_jobs, count);
+            assert_eq!(stats.budget_stalls, expected);
+            assert!(stats.budget_stalls < stats.accepted_jobs);
+            assert_eq!(stats.reserved_at_exit_mib, 0);
+        }
+    }
+
+    #[test]
     fn authorization_requires_complete_preflight_and_precedes_all_workers() {
         for valid in [false, true] {
             let (req, group, mut files) = batch(2);

@@ -1206,3 +1206,25 @@ peak before checking the digest. Median traced allocation was 9,058,340
 bytes with buffered capture and 137,534 bytes with streaming. All ten
 digests matched. The payload isolates capture overhead. These figures
 exclude child RSS and do not estimate production planning memory.
+
+### Lifetime of the initial snapshot buffer
+
+The streaming path releases its 1 MiB prefix after the last buffered
+chunk is copied, before reading the remaining input. The regression
+test checks zero retained capacity at that point. A second test places
+a four-byte UTF-8 scalar across the boundary at five positions and
+checks both a valid escape and rejection of a trailing JSON value.
+
+A local Linux experiment used the same Ohm compiler, mold, decoder and
+12 MiB ASCII configuration string for both variants. The small test
+program decoded a single string field, checked every byte and exited.
+Pair order was original first, revised first, original first. Each value
+is a fresh child's wait4 peak RSS in KiB.
+
+| Prefix handling | Pair 1 | Pair 2 | Pair 3 | Median |
+| --- | ---: | ---: | ---: | ---: |
+| Retained by chained cursor | 26,688 | 26,916 | 27,036 | 26,916 |
+| Released on final copy | 25,936 | 26,068 | 25,936 | 25,936 |
+
+The 980 KiB difference in medians applies only to this isolated decoder
+workload. No planner, resolver or worker ran in these processes.

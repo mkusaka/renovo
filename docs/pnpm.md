@@ -51,8 +51,12 @@ or pushing a ref. Keep the JSON input outside the repository.
   dependency with the literal wildcard `*` or a full stable caret or tilde
   range such as `^1.0.0`. Up to 32 ordered, disjoint caret or tilde ranges
   may be joined with ` || `. Both original and proposed pins must satisfy
-  the unchanged range, possibly through different alternatives. These peers reuse an existing importer row. Unbound
-  peers, optional-only bindings and other peer constraints are held.
+  the unchanged range, possibly through different alternatives. These
+  peers reuse an existing importer row. A `peerDependenciesMeta` record
+  may contain exactly one Boolean `optional` flag for a declared peer.
+  It describes consumers and does not change a direct installation's
+  role. Empty dependency maps have no importer rows. Unbound peers,
+  optional-only bindings and other peer constraints are held.
   No ranges on direct pins, aliases, scripts, workspace links, transitive
   edges, patches or extra YAML fields. Noncanonical ordering or formatting fails.
 - The manifest may also have string `name`, `version`, `license` and
@@ -228,8 +232,11 @@ unknown fields and duplicate decoded paths. It bounds the inventory at
 67 entries, allowing the full 64-member roster plus the root, lock and
 marker. Each list of updates, receipts or archives is capped at 256.
 
-In this mode `files` must contain exactly one root `package.json`, the
-root `pnpm-lock.yaml`, `pnpm-workspace.yaml` and every member manifest.
+In this mode `files` must contain the root `pnpm-lock.yaml`,
+`pnpm-workspace.yaml` and every member manifest. Include the root
+`package.json` exactly when the project has one. A virtual workspace
+has neither that file nor a dot importer. Supplying just one of those
+inputs rejects the proposal.
 The reviewed marker is the complete membership list. Use a `packages:`
 line followed by one literal directory per line, indented by two spaces.
 The same restricted path works unquoted, single-quoted or double-quoted.
@@ -245,11 +252,21 @@ packages:
   start with a lowercase letter and use lowercase letters, digits, dots,
   underscores and hyphens. Package manager filenames, node_modules,
   trailing dots, YAML keywords, wildcard selectors and settings are held.
-- The root and members must have unique package names, stable versions
+- The root package, when present, and members must have unique package names, stable versions
   and `private: true`. Only the root may declare a package manager.
-  Member packages cannot double as external dependencies. This profile
-  excludes links, catalogs, scripts, peer declarations, peer suffixes and
-  transitive edges.
+  Member packages cannot double as external dependencies. Each direct
+  section may retain `workspace:*`, `workspace:^` or `workspace:~` for a
+  different package in the roster, including the root when present.
+  Exact, caret and tilde workspace references with a complete stable
+  version are also accepted when the target satisfies the constraint.
+  The declared name must resolve to the canonical relative `link:` value
+  computed from both importer directories. Self references, alternate
+  spellings of a path and missing targets are rejected.
+  The link cannot back a peer or receive an external update. Other
+  links, catalogs, scripts, peer suffixes and transitive edges are held.
+  A peer must be backed by a required direct pin in the same importer.
+  The unchanged constraint must cover its original and proposed versions.
+  A dependency in another member cannot supply the binding.
   Each importer retains its declaration section. A shared snapshot must
   contain `optional: true` exactly when all its importers use
   `optionalDependencies`. Any production or development user requires an
@@ -284,7 +301,13 @@ and reference workspaces from the warm synthetic store. The planner
 must retain three jobs, including two members that consume the same leaf
 in different dependency sections. A second run replaces the development
 use of that leaf with an optional use and checks that its production
-consumer still requires the shared snapshot. Two archives cover three receipts.
+consumer still requires the shared snapshot and retains its wildcard peer.
+It also retains versioned links from the API and web member to the root
+and from the root to idle.
+A third run omits the root manifest, moves its dependency to a fourth
+member and preserves three links to the idle member. Production,
+development and optional entries exercise different workspace shorthands.
+Two archives cover three receipts in each run.
 The test compares all replacement bytes and requires a fresh frozen
 lockfile-only check with scripts and hooks disabled. It also verifies
 that a partial update, a replay against the updated base, positional
@@ -345,3 +368,33 @@ literal roster handling and the final manifest span replacement.
 It did not test the planner, workspace discovery or Git publication.
 An earlier 11.25.0 run did not reproduce the required error classification
 for an unbound peer. Only the pinned version passed these controls.
+
+A separate pnpm 11.29.1 matrix used 20 fresh installations with a
+disposable registry. Each of two releases had a baseline manifest, two
+peer metadata variants, a variant with an empty optional section and
+three single-section manifests with and without the other empty maps.
+Both values of the Boolean peer flag matched the corresponding direct
+installation. Every empty map variant retained its baseline lock bytes.
+No workspace peer declarations were admitted by this comparison.
+
+A focused pnpm 11.29.1 replay also exercised the mixed-role workspace
+with a backed peer and the four-member virtual workspace with a sibling
+link. Each proposal matched three changed manifests and the reference
+lock, passed frozen offline validation and rejected four invalid inputs.
+This isolated harness supplied updates directly and substituted the
+edit dispatcher. The full oracle also requires the planner output.
+
+An independent pnpm 11.29.1 offline check used six workspace members.
+Each of three consumers referenced three siblings using the wildcard,
+caret and tilde shorthands. All nine combinations of dependency section
+and shorthand retained the original specifier and produced a relative
+link without a package snapshot. A second check used eight projects to
+cover links to and from the root, an ancestor and a member in a separate
+subtree. Frozen validation preserved every byte in both cases.
+
+A six-member variant with version `1.2.3` retained `workspace:1.2.3`,
+`workspace:^1.0.0` and `workspace:~1.2.0` in all three dependency
+sections and passed frozen validation. Fresh lockfile-only runs also
+linked that package for `1.2.2`, `^2.0.0` and `~1.1.0`. The verifier
+holds those three cases because the local version fails the declared
+constraint. Lockfile equality alone cannot establish that match.

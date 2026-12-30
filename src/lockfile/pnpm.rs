@@ -46,6 +46,22 @@ fn tool_version(value: &str) -> Result<Version, String> {
     stable(version)
 }
 
+// The metadata describes consumer requirements. It cannot introduce
+// a peer or alter the role of a project's existing direct installation.
+fn peer_metadata(manifest: &serde_json::Value) -> Option<()> {
+    let Some(meta) = manifest.get("peerDependenciesMeta") else {
+        return Some(());
+    };
+    let peers = manifest.get("peerDependencies")?.as_object()?;
+    for (name, record) in meta.as_object()? {
+        let fields = record.as_object()?;
+        if !peers.contains_key(name) || fields.len() != 1 || !fields.get("optional")?.is_boolean() {
+            return None;
+        }
+    }
+    Some(())
+}
+
 // The package grammar excludes quotes and YAML control characters. Scoped
 // names always use single quotes. Plain keys must remain unambiguous.
 fn key(name: &str) -> bool {
@@ -66,6 +82,7 @@ type Leaves<'a> = BTreeMap<&'a str, Leaf<'a>>;
 
 #[derive(Clone, Copy)]
 struct Leaf<'a> {
+    link_target: Option<&'a str>,
     section: &'static str,
     version: &'a str,
     integrity: &'a str,
@@ -79,14 +96,17 @@ struct Graph<'a> {
 
 impl<'a> Graph<'a> {
     fn original(manifest: &'a serde_json::Value, lock: &'a str) -> Result<Self, String> {
-        let graph = Self::capture(Self::dependencies(manifest)?, lock)?;
+        let graph = Self::capture(Self::dependencies(manifest, |_, _| None)?, lock)?;
         if graph.render() != lock {
             return Err(BAD.into());
         }
         Ok(graph)
     }
 
-    fn dependencies(manifest: &'a serde_json::Value) -> Result<Leaves<'a>, String> {
+    fn dependencies(
+        manifest: &'a serde_json::Value,
+        resolve: impl Fn(&str, &str) -> Option<&'a str>,
+    ) -> Result<Leaves<'a>, String> {
         let fields = manifest.as_object().ok_or(BAD)?;
         if fields.keys().any(|k| {
             !matches!(
@@ -101,6 +121,7 @@ impl<'a> Graph<'a> {
                     | "devDependencies"
                     | OPTIONAL
                     | "peerDependencies"
+                    | "peerDependenciesMeta"
             )
         }) || ["name", "version", "license", "description"]
             .iter()
@@ -109,6 +130,7 @@ impl<'a> Graph<'a> {
         {
             return Err(BAD.into());
         }
+        peer_metadata(manifest).ok_or(BAD)?;
         if let Some(tool) = fields.get("packageManager") {
             let version = tool_version(tool.as_str().ok_or(BAD)?)?;
             if !(9..=11).contains(&version.major) {
@@ -120,11 +142,17 @@ impl<'a> Graph<'a> {
             let Some(deps) = fields.get(section) else {
                 continue;
             };
-            let deps = deps.as_object().filter(|d| !d.is_empty()).ok_or(BAD)?;
+            let deps = deps.as_object().ok_or(BAD)?;
             for (name, raw) in deps {
                 let version = raw.as_str().ok_or(BAD)?;
-                stable(version)?;
+                let link_target = if let Some(range) = version.strip_prefix("workspace:") {
+                    Some(resolve(name, range).ok_or(BAD)?)
+                } else {
+                    stable(version)?;
+                    None
+                };
                 let leaf = Leaf {
+                    link_target,
                     section,
                     version,
                     integrity: "",
@@ -135,24 +163,24 @@ impl<'a> Graph<'a> {
                 }
             }
         }
+        Self::check_peers(&leaves, manifest)?;
         Ok(leaves)
     }
 
     // A backed peer has no separate importer row. The retained range
     // must cover the direct pin on both sides of the transaction.
-    fn check_peers(&self, manifest: &serde_json::Value) -> Result<(), String> {
+    fn check_peers(leaves: &Leaves<'_>, manifest: &serde_json::Value) -> Result<(), String> {
         let Some(peers) = manifest.get("peerDependencies") else {
             return Ok(());
         };
         let peers = peers
             .as_object()
-            .filter(|m| !m.is_empty() && m.len() <= self.leaves.len())
+            .filter(|m| !m.is_empty() && m.len() <= leaves.len())
             .ok_or(BAD)?;
         for (name, range) in peers {
-            let leaf = self
-                .leaves
+            let leaf = leaves
                 .get(name.as_str())
-                .filter(|leaf| leaf.section != OPTIONAL)
+                .filter(|leaf| leaf.section != OPTIONAL && leaf.link_target.is_none())
                 .ok_or(BAD)?;
             let range = range.as_str().ok_or(BAD)?;
             if range != "*" {
@@ -248,7 +276,11 @@ impl<'a> Graph<'a> {
                 let q = quote(name);
                 writeln!(
                     out,
-                    "      {q}{name}{q}:\n        specifier: {version}\n        version: {version}"
+                    "      {q}{name}{q}:\n        specifier: {version}\n        version: {}",
+                    leaf.link_target.map_or_else(
+                        || version.to_owned(),
+                        |target| workspace::link_version(dir, target)
+                    )
                 )
                 .unwrap();
             }
@@ -304,7 +336,6 @@ pub fn propose(
     let original = super::parse(manifest)?;
     let mut expected = original.clone();
     let mut graph = Graph::original(&original, lock)?;
-    graph.check_peers(&original)?;
     super::shared::verify_archives(group, trusted, archives).map_err(|_| BAD)?;
     for release in trusted {
         let Release::Npm {
@@ -324,7 +355,7 @@ pub fn propose(
         leaf.version = version;
         leaf.integrity = integrity;
     }
-    graph.check_peers(&expected)?;
+    Graph::check_peers(&graph.leaves, &expected)?;
     let mut patch = publish::reconstruct(group, snapshot).map_err(|_| BAD)?;
     let edited = patch.get(MANIFEST).ok_or(BAD)?;
     if edited.len() > MANIFEST_LIMIT || super::parse(edited)? != expected {

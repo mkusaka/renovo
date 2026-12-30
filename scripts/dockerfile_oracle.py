@@ -111,12 +111,15 @@ PINS = {
     SKAFFOLD: {"v0.11.0": "v0.11.1"},
 }
 RULES = [dict(matchDepTypes=["stage", "final", "syntax"], groupName="docker {{depType}}")]
+FALLBACK_ERROR = ("Parse error on line 1:\n...}@{{newDigest}}{{/if}}}\n"
+                  "-----------------------^\nExpecting 'CLOSE', got 'CLOSE_UNESCAPED'")
+
 PROBE = """
 import { readFileSync } from 'node:fs';
 import { extractPackageFile } from './lib/modules/manager/dockerfile/extract.ts';
 import { compile } from './lib/util/template/index.ts';
 import { applyPackageRules } from './lib/util/package-rules/index.ts';
-const {cases,stages,packageRules,fixture,extra} = JSON.parse(readFileSync(0, 'utf8'));
+const {cases,stages,packageRules,fixture,extra,fallbackError} = JSON.parse(readFileSync(0, 'utf8'));
 function replacement(dep, newValue) {
   const template = dep.autoReplaceStringTemplate;
   try {
@@ -125,7 +128,7 @@ function replacement(dep, newValue) {
     // The final Docker brace touches a Handlebars closing block. Record
     // only this exact pinned parser difference, never a generic error.
     if (template === 'ARG IMAGE_VERSION=${IMAGE_VERSION:-node:{{#if newValue}}{{newValue}}{{/if}}{{#if newDigest}}@{{newDigest}}{{/if}}}\\n'
-        && error?.message?.startsWith('Parse error on line 1:')) return null;
+        && error?.message === fallbackError) return null;
     throw error;
   }
 }
@@ -364,7 +367,8 @@ def replay(root, binary):
     inputs.extend((source, "1.3") for source, _ in HELD)
     proc = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
-        cwd=root, input=json.dumps(dict(cases=inputs, stages=STAGES, packageRules=RULES, fixture=fixture, extra=extra)).encode(),
+        cwd=root, input=json.dumps(dict(cases=inputs, stages=STAGES, packageRules=RULES, fixture=fixture, extra=extra,
+                                      fallbackError=FALLBACK_ERROR)).encode(),
         capture_output=True, check=True, timeout=300,
         env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
     )

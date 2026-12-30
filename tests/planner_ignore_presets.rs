@@ -96,6 +96,7 @@ fn unsupported_inputs_and_selector_loss_stay_closed() {
         "{extends:['config:recommended'],ignorePresets:['config:recommended']}",
         "{extends:['github>org/private'],ignorePresets:['github>org/private']}",
         "{extends:['group:vite'],ignorePresets:['packages:vite']}",
+        "{extends:['group:test'],ignorePresets:['packages:unitTest']}",
         "{packageRules:[{extends:['packages:vite'],ignorePresets:['packages:vite'],enabled:false}]}",
         "{extends:['group:all'],ignorePresets:['group:all'],unsupported:true}",
         "{extends:['renovo:recommendedGroups'],ignorePresets:['group:vite']}",

@@ -1,5 +1,5 @@
 //! Offline grouping projection. Message topics are outside the planner contract.
-use serde_json::{Value, json};
+use serde_json::Value;
 
 // Pinned order after omitting the two message-only presets, nodeJs and gradle.
 const MEMBERS: &[&str] = &[
@@ -64,25 +64,7 @@ pub(super) fn projection() -> Option<Value> {
     for &name in MEMBERS {
         let mut preset = super::preset(name)?;
         let entries = preset.get_mut("packageRules")?.as_array_mut()?;
-        // Older standalone presets use unsuffixed local labels. Preserve
-        // those labels while honoring the bundle's explicit slug identities.
-        let slug = match name {
-            "group:apiPlatform" => Some("api-platform"),
-            "group:glimmer" => Some("glimmer"),
-            "group:goOpenapi" => Some("go-openapi"),
-            "group:illuminate" => Some("illuminate"),
-            "group:symfony" => Some("symfony"),
-            _ => None,
-        };
-        for mut rule in entries.drain(..) {
-            if let Some(slug) = slug {
-                rule["groupSlug"] = json!(slug);
-            }
-            if name == "group:jestPlusTypes" {
-                rule["matchUpdateTypes"] = json!(["digest", "patch", "minor", "major"]);
-            }
-            rules.push(rule);
-        }
+        rules.append(entries);
     }
     Some(Value::Object(serde_json::Map::from_iter([(
         "packageRules".to_owned(),
@@ -105,6 +87,7 @@ mod tests {
         let mut resolver = Resolver {
             inventory: None,
             recommended_groups: false,
+            short_labels: Vec::new(),
             catalog: &BTreeMap::new(),
             active: vec![],
             remaining: 128,

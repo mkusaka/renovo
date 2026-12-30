@@ -83,9 +83,37 @@ class Shadow(unittest.TestCase):
             self.assertNotIn("private", str(result))
             self.assertNotIn("sha256", str(result))
             self.assertNotIn(work, str(result))
-            with self.assertRaisesRegex(ValueError, "combined peak"):
-                audit(data, ref, str(binary), 1, 999999, 999999, max_total_kib=1)
-            with patch("scale_gate.concurrent_plans") as launch, self.assertRaises(ValueError):
-                audit(data, {**ref, "warnings": ["different"]}, str(binary), 1,
-                      999999, 999999, max_total_kib=3999996)
+            self.assertTrue(audit(data, ref, str(binary), 1, 999999, 999999,
+                                  max_total_kib=1)["over_budget"])
+            with patch("scale_gate.concurrent_plans") as launch:
+                rejected = audit(data, {**ref, "warnings": ["different"]}, str(binary), 1,
+                                 999999, 999999, max_total_kib=3999996)
+            self.assertEqual(rejected["differences"], 1)
             launch.assert_not_called()
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux child accounting")
+    def test_cli_reports_all_rejections_and_distinguishes_missing_evidence(self):
+        import io
+        from shadow import main
+        data = b"private fixture"
+        report = dict(schema=1, groups=[], warnings=[])
+        ref = dict(report, revision=REVISION, snapshot_sha256=hashlib.sha256(data).hexdigest())
+        with TemporaryDirectory() as work:
+            binary = Path(work) / "planner"
+            binary.write_text("#!/bin/sh\ncat >/dev/null\nprintf '%s' '" + json.dumps(report) + "'\n")
+            binary.chmod(0o700)
+            for name, warnings in (("a", ["private"]), ("b", [])):
+                (binary.parent / f"{name}.snapshot.json").write_bytes(data)
+                (binary.parent / f"{name}.reference.json").write_text(
+                    json.dumps(dict(ref, warnings=warnings)))
+            with patch("sys.argv", ["shadow", work, "--binary", str(binary), "--runs", "1",
+                                    "--max-rss-kib", "999999", "--max-median-ms", "999999",
+                                    "--max-total-kib", "1"]), patch("sys.stdout", io.StringIO()) as out:
+                self.assertEqual(main(), 1)
+                self.assertNotIn("private", out.getvalue())
+                first, second = map(json.loads, out.getvalue().splitlines())
+                self.assertEqual(first["differences"], 1)
+                self.assertTrue(second["over_budget"])
+                with patch("sys.stderr", io.StringIO()), patch(
+                        "scale_gate.concurrent_plans", side_effect=ValueError("invalid concurrent RSS")):
+                    self.assertEqual(main(), 2)

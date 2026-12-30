@@ -396,6 +396,18 @@ fn pattern_helper_preserves_alias_and_list_exclusion_semantics() -> Result<(), S
         ),
         ("$matchRegexOrGlob(depName,'@team/*')", "default"),
         (
+            "$matchRegexOrGlob(packageName,'@(@TEAM|@tools)/@(library|cli)')",
+            "selected",
+        ),
+        (
+            "$matchRegexOrGlob(packageName,['@team/*','!@team/@(library|cli)'])",
+            "default",
+        ),
+        (
+            "$matchRegexOrGlob(packageFile,'@(web|api)/package.@(json|toml)')",
+            "selected",
+        ),
+        (
             "$matchRegexOrGlob(packageName,['@team/*','!**/library'])",
             "default",
         ),
@@ -416,6 +428,10 @@ fn pattern_helper_preserves_alias_and_list_exclusion_semantics() -> Result<(), S
     }
     for clause in [
         "$matchRegexOrGlob(depName,[])",
+        "$matchRegexOrGlob(depName,'@(a|)')",
+        "$matchRegexOrGlob(depName,'@(a|b)@(c|d)')",
+        "$matchRegexOrGlob(packageFile,'@(a|b|c|d|e|f)/@(a|b|c|d|e|f)')",
+        "$matchRegexOrGlob(packageName,'@(a|b)/@(x|@(y|z))')",
         "$matchRegexOrGlob(depName,['local',])",
         "$matchRegexOrGlob(depName,'local','other')",
         "$matchRegexOrGlob(depName,packageName)",

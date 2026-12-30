@@ -4,6 +4,7 @@ use super::{
     Archive, BAD, Files, Graph, Group, LOCK, Leaves, MANIFEST, Release, key, publish, stable,
 };
 use crate::lockfile::{parse, shared};
+use semver::{Version, VersionReq};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,13 +27,17 @@ fn documents(files: &Files) -> Result<Documents<'_>, String> {
         }
         parse(text)
     };
-    let mut docs = BTreeMap::from([(".", (MANIFEST, read(MANIFEST)?))]);
+    let mut docs = BTreeMap::new();
+    if files.contains_key(MANIFEST) {
+        docs.insert(".", (MANIFEST, read(MANIFEST)?));
+    }
+    let roots = docs.len();
     for line in marker.strip_prefix("packages:\n").ok_or(BAD)?.lines() {
         let dir = line
             .strip_prefix("  - ")
             .and_then(crate::workspace::pnpm_member_literal)
             .ok_or(BAD)?;
-        if docs.len() > 64
+        if docs.len() - roots >= 64
             || dir.len() > 499
             || dir
                 .split('/')
@@ -47,36 +52,74 @@ fn documents(files: &Files) -> Result<Documents<'_>, String> {
             return Err(BAD.into());
         }
     }
-    if docs.len() < 2 || files.len() != docs.len() + 2 {
+    if docs.len() == roots || files.len() != docs.len() + 2 {
         return Err(BAD.into());
     }
     Ok(docs)
 }
 
+// Both endpoints are canonical directories in the verified roster. Compute
+// the POSIX path from their components, never from a supplied link string.
+pub(super) fn link_version(from: &str, target: &str) -> String {
+    fn parts(dir: &str) -> impl Iterator<Item = &str> {
+        dir.split('/').filter(|&part| part != ".")
+    }
+    let common = parts(from)
+        .zip(parts(target))
+        .take_while(|(a, b)| a == b)
+        .count();
+    let parents = std::iter::repeat_n("..", parts(from).count() - common);
+    let relative = parents
+        .chain(parts(target).skip(common))
+        .collect::<Vec<_>>()
+        .join("/");
+    format!("link:{relative}")
+}
+
+// Shorthands select the local package. A qualified reference must match
+// its declared version. A bare version is exact in npm's range grammar.
+fn matches_workspace(range: &str, version: &Version) -> bool {
+    if matches!(range, "*" | "^" | "~") {
+        return true;
+    }
+    if let Some(floor) = range.strip_prefix(['^', '~']) {
+        stable(floor).is_ok() && VersionReq::parse(range).is_ok_and(|req| req.matches(version))
+    } else {
+        stable(range).is_ok_and(|exact| &exact == version)
+    }
+}
+
 // There is exactly one version and one integrity field per external
 // package, even when different importers use different dependency sections.
 fn collect<'a>(docs: &'a Documents<'_>) -> Result<(Importers<'a>, Leaves<'a>), String> {
-    let mut names = BTreeSet::new();
+    let mut names = BTreeMap::new();
     let mut packages = Leaves::new();
     let mut importers = Importers::new();
     let mut total = 0;
     for (&dir, (_, manifest)) in docs {
         let name = manifest["name"].as_str().ok_or(BAD)?;
+        let version = stable(manifest["version"].as_str().ok_or(BAD)?)?;
         if !key(name)
-            || !names.insert(name)
-            || manifest.get("peerDependencies").is_some()
+            || names.insert(name, (dir, version)).is_some()
             || manifest["private"] != true
             || (dir != "." && manifest.get("packageManager").is_some())
         {
             return Err(BAD.into());
         }
-        stable(manifest["version"].as_str().ok_or(BAD)?)?;
-        let dependencies = Graph::dependencies(manifest)?;
+    }
+    for (&dir, (_, manifest)) in docs {
+        let dependencies = Graph::dependencies(manifest, |name, range| {
+            let (target, version) = names.get(name)?;
+            (*target != dir && matches_workspace(range, version)).then_some(*target)
+        })?;
         total += dependencies.len();
         if total > 256 {
             return Err(BAD.into());
         }
         for (&name, &leaf) in &dependencies {
+            if leaf.link_target.is_some() {
+                continue;
+            }
             let record = packages.entry(name).or_insert(leaf);
             if record.version != leaf.version {
                 return Err(BAD.into());
@@ -89,7 +132,7 @@ fn collect<'a>(docs: &'a Documents<'_>) -> Result<(Importers<'a>, Leaves<'a>), S
         }
         importers.insert(dir, dependencies);
     }
-    if names.iter().any(|name| packages.contains_key(name)) {
+    if names.keys().any(|name| packages.contains_key(name)) {
         return Err(BAD.into());
     }
     Ok((importers, packages))
@@ -146,7 +189,10 @@ pub(crate) fn propose(
     for (dir, dependencies) in &mut importers {
         let (file, original) = &docs[dir];
         let mut expected = None;
-        for (&name, leaf) in dependencies {
+        for (&name, leaf) in dependencies.iter_mut() {
+            if leaf.link_target.is_some() {
+                continue;
+            }
             let next = graph.leaves[name].version;
             if leaf.version != next {
                 if !users.remove(&(*file, name)) {
@@ -161,10 +207,13 @@ pub(crate) fn propose(
         if text.len() > 256 * 1024 || patch.contains_key(*file) != expected.is_some() {
             return Err(BAD.into());
         }
-        if let Some(expected) = expected
-            && parse(text)? != expected
-        {
-            return Err(BAD.into());
+        if let Some(expected) = expected {
+            // A peer is backed only by the declaration in this importer.
+            // Another user's stronger role cannot satisfy its constraint.
+            Graph::check_peers(dependencies, &expected)?;
+            if parse(text)? != expected {
+                return Err(BAD.into());
+            }
         }
     }
     let next_lock = render(&graph, &importers);

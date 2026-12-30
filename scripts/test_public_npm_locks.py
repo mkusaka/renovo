@@ -82,6 +82,34 @@ class DirectLockCoverage(unittest.TestCase):
         with self.assertRaises(ValueError):
             coverage(raw, "pnpm-lock.yaml", locked.replace("    dependencies:", "    optionalDependencies:"))
 
+    def test_pnpm_production_peer_and_optional_range_follow_native_section_order(self):
+        manifest = json.dumps(dict(optionalDependencies={"opt": "~1.2.0"},
+                                   dependencies={"dep": "1.0.0"}, devDependencies={"dev": "^2.0.0"},
+                                   peerDependencies={"dep": "*"}))
+        blocks = [
+            document("dependencies", "dep", "1.0.0", "1.0.0"),
+            document("devDependencies", "dev", "^2.0.0", "2.1.0"),
+            document("optionalDependencies", "opt", "~1.2.0", "1.2.3"),
+        ]
+        importers, packages, snapshots = [], [], []
+        for block in blocks:
+            importer, rest = block.split("packages:\n")
+            package, snapshot = rest.split("snapshots:\n")
+            importers.append(importer.split("  .:\n")[1])
+            packages.append(package)
+            snapshots.append(snapshot)
+        lock = ("lockfileVersion: '9.0'\nimporters:\n  .:\n" + "".join(importers) +
+                "packages:\n" + "".join(packages) + "snapshots:\n" + "".join(snapshots))
+        lock = lock.replace("'opt@1.2.3': {}", "'opt@1.2.3':\n    optional: true")
+        self.assertEqual(coverage(manifest, "pnpm-lock.yaml", lock),
+                         dict(direct=3, package_managers=0, wildcard_peers=1))
+        for changed in [lock.replace("1.2.3", "1.3.0"), lock.replace("1.2.3", "1.1.9"),
+                        lock.replace("".join(importers[1:]), "".join(reversed(importers[1:])))]:
+            with self.assertRaises(ValueError):
+                coverage(manifest, "pnpm-lock.yaml", changed)
+        with self.assertRaises(ValueError):
+            coverage(manifest.replace('"dep": "*"', '"opt": "*"'), "pnpm-lock.yaml", lock)
+
     def test_cli_catalog_excludes_other_selectors_and_peers(self):
         from types import SimpleNamespace
         from unittest.mock import patch

@@ -71,7 +71,7 @@ fn fourth_component_requires_exact_compatibility_and_uses_patch_policy() -> Resu
         "1.2.3.12-prod@sha256:bad",
         "2.0.0-prod",
         "2.0.0.0.0-prod",
-        "1.2.18446744073709551616.4-prod",
+        "1.2.18446744073709551616.4-Prod",
     ];
     for candidate in invalid {
         assert!(
@@ -434,8 +434,8 @@ fn adjacent_integers_around_the_binary64_boundary_remain_distinct() -> Result<()
 }
 
 #[test]
-fn overflowing_components_and_overlong_tags_do_not_hide_valid_releases() -> Result<(), String> {
-    for (i, prefix) in ["", "1.", "1.2.", "1.2.3.", "1.2.3.4."].iter().enumerate() {
+fn wide_components_advance_but_overlong_tags_do_not_hide_valid_releases() -> Result<(), String> {
+    for prefix in ["", "1.", "1.2.", "1.2.3.", "1.2.3.4."] {
         let text = format!("FROM org/image:{prefix}1-prod\n");
         let deps = providers::extract("Dockerfile", &text)?;
         assert_eq!(deps.len(), 1);
@@ -448,10 +448,7 @@ fn overflowing_components_and_overlong_tags_do_not_hide_valid_releases() -> Resu
         assert_eq!((limit.len(), excess.len()), (128, 129));
         for (tags, expected) in [
             (vec![&maximum], Some(&maximum)),
-            (
-                vec![&fallback, &overflow],
-                Some(if i < 3 { &fallback } else { &overflow }),
-            ),
+            (vec![&fallback, &overflow], Some(&overflow)),
             (vec![&limit], Some(&limit)),
             (vec![&excess], None),
             (vec![&excess, &limit], Some(&limit)),
@@ -497,5 +494,115 @@ fn rounded_migration_orders_valid_advances_and_never_downgrades() -> Result<(), 
     }
     let npm = providers::extract("package.json", r#"{"dependencies":{"demo":"1.0.0"}}"#)?;
     assert!(planner::plan(config, &npm, &BTreeMap::new()).is_err());
+    Ok(())
+}
+
+#[test]
+fn wide_fields_keep_exact_update_kinds_and_guard_numeric_policies() -> Result<(), String> {
+    for (prefix, kind) in [("", "major"), ("1.", "minor"), ("1.2.", "patch")] {
+        let old = format!("{prefix}18446744073709551616");
+        let next = format!("{prefix}18446744073709551617");
+        let text = format!("FROM org/image:{old}\n");
+        let deps = providers::extract("Dockerfile", &text)?;
+        assert_eq!(deps.len(), 1);
+        let releases = BTreeMap::from([("docker:org/image".into(), vec![next.clone()])]);
+        let groups = planner::plan(CONFIG, &deps, &releases)?;
+        let update = &groups[0].updates[0];
+        assert_eq!(update.next, next);
+        let patched = providers::edit(&text, update)?;
+        assert_eq!(patched, format!("FROM org/image:{next}\n"));
+        let after = providers::extract("Dockerfile", &patched)?;
+        assert!(planner::plan(CONFIG, &after, &releases)?.is_empty());
+        assert!(
+            providers::edit(
+                &patched,
+                &Update {
+                    dep: after[0].clone(),
+                    next: old
+                }
+            )
+            .is_err()
+        );
+        let disabled = format!("{{versioning:'docker',{kind}:{{enabled:false}}}}");
+        for config in [disabled.as_str(), "{versioning:'docker-rounded'}"] {
+            assert!(planner::plan(config, &deps, &releases)?.is_empty());
+        }
+        for config in [
+            "{versioning:'docker',allowedVersions:'>=1'}",
+            "{versioning:'docker',packageRules:[{matchCurrentVersion:'<2',enabled:false}]}",
+        ] {
+            assert!(planner::plan(config, &deps, &releases).is_err());
+        }
+    }
+    let text = "FROM org/image:1\n";
+    let deps = providers::extract("Dockerfile", text)?;
+    let releases = BTreeMap::from([(
+        "docker:org/image".into(),
+        vec!["2".into(), "18446744073709551616".into()],
+    )]);
+    for config in [
+        "{versioning:'docker',allowedVersions:'>=1'}",
+        "{versioning:'docker',separateMultipleMajor:true}",
+    ] {
+        let groups = planner::plan(config, &deps, &releases)?;
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].updates[0].next, "2");
+    }
+    Ok(())
+}
+
+#[test]
+fn workflow_and_compose_share_exact_tag_order_and_length_limit() -> Result<(), String> {
+    for (file, layout) in [
+        (
+            ".github/workflows/test.yml",
+            "jobs:\n  test:\n    container: 'IMAGE'\n    services:\n      db:\n        image: IMAGE\n    steps:\n      - uses: docker://IMAGE\n",
+        ),
+        (
+            "compose.yaml",
+            "services:\n  db:\n    image: 'IMAGE' # keep\n",
+        ),
+    ] {
+        let body = |tag: &str| {
+            layout
+                .replace("IMAGE", &format!("registry.example:5000/team/db:{tag}"))
+                .replace('\n', "\r\n")
+        };
+        let oversized = "3".repeat(129);
+        assert!(providers::extract(file, &body(&oversized))?.is_empty());
+        for (old, next) in [
+            ("1".to_owned(), "18446744073709551616".to_owned()),
+            (
+                "V1.18446744073709551616-ubi".into(),
+                "1.18446744073709555712-ubi".into(),
+            ),
+            (
+                "1.2.18446744073709551616".into(),
+                "1.2.18446744073709555712".into(),
+            ),
+            ("1".repeat(128), "2".repeat(128)),
+        ] {
+            let text = body(&old);
+            let deps = providers::extract(file, &text)?;
+            assert_eq!(deps.len(), 1);
+            let releases = BTreeMap::from([(
+                "docker:registry.example:5000/team/db".into(),
+                vec![next.clone(), oversized.clone()],
+            )]);
+            let groups = planner::plan(CONFIG, &deps, &releases)?;
+            let update = &groups[0].updates[0];
+            let edited = providers::edit(&text, update)?;
+            assert_eq!(edited, body(&next));
+            assert!(providers::edit(&edited, update).is_err());
+            let invalid = Update {
+                dep: deps[0].clone(),
+                next: oversized.clone(),
+            };
+            assert!(providers::edit(&text, &invalid).is_err());
+            let after = providers::extract(file, &edited)?;
+            assert_eq!(after.len(), 1);
+            assert!(planner::plan(CONFIG, &after, &releases)?.is_empty());
+        }
+    }
     Ok(())
 }

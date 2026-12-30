@@ -267,6 +267,8 @@ def wildcard_peers(run, binary, root, registry, blobs, locks):
         directory.mkdir()
         package = json.loads(manifest(version))
         package["peerDependencies"] = {PACKAGE: "*", DEV: "*"}
+        package["peerDependenciesMeta"] = {PACKAGE: {"optional": True}, DEV: {"optional": False}}
+        package["optionalDependencies"] = {}
         source = json.dumps(package, indent=2) + "\n"
         pairs[version] = {"package.json": source, "pnpm-lock.yaml": locks[version]}
         for name, text in pairs[version].items():
@@ -336,25 +338,42 @@ def optional_leaves(run, binary, root, registry, blobs, pairs):
     return dict(updated=2, optional=1, frozen_offline=1, development_pins=1)
 
 
-def shared_files(version, *, mixed=False):
+def shared_files(version, *, mixed=False, virtual=False):
     def member(name, **deps):
         return json.dumps(dict(name=name, private=True, version=OLD, **deps), indent=2) + "\n"
 
-    web = (member("web", devDependencies={OTHER: OLD}, optionalDependencies={PACKAGE: version})
-           if mixed else member("web", devDependencies={PACKAGE: version, OTHER: OLD}))
-    return {
+    peer = {"peerDependencies": {PACKAGE: "*"}} if mixed else {}
+    dependencies = {PACKAGE: version}
+    if mixed and not virtual:
+        dependencies["root"] = "workspace:1.0.0"
+    if virtual:
+        dependencies["idle"] = "workspace:*"
+    dev = {OTHER: OLD} if mixed else {PACKAGE: version, OTHER: OLD}
+    if virtual:
+        dev["idle"] = "workspace:^"
+    optional = {"optionalDependencies": {PACKAGE: version}} if mixed else {}
+    worker = {"optionalDependencies": {"idle": "workspace:~"}} if virtual else {}
+    if mixed and not virtual:
+        worker = {"dependencies": {"idle": "workspace:^1.0.0"}}
+        optional["optionalDependencies"]["root"] = "workspace:~1.0.0"
+    files = {
         "pnpm-workspace.yaml": "packages:\n  - 'apps/web'\n  - \"apps/idle\"\n  - apps/api\n",
-        "package.json": member("root", devDependencies={DEV: version}),
-        "apps/api/package.json": member("api", dependencies={PACKAGE: version}),
-        "apps/web/package.json": web,
+        "package.json": member("root", devDependencies={DEV: version}, **worker),
+        "apps/api/package.json": member("api", dependencies=dependencies, **peer),
+        "apps/web/package.json": member("web", devDependencies=dev, **optional),
         "apps/idle/package.json": member("idle"),
     }
+    if virtual:
+        files["pnpm-workspace.yaml"] += "  - apps/worker\n"
+        files["apps/worker/package.json"] = files.pop("package.json")
+    return files
 
 
-def shared_update(run, binary, root, registry, blobs, *, mixed=False):
+def shared_update(run, binary, root, registry, blobs, *, mixed=False, virtual=False):
     """Use the warmed store only. The reference and proposal use distinct directories."""
     def generate(label, files, *, frozen=False):
-        directory = root / ("mixed-" + label if mixed else label)
+        prefix = "virtual-" if virtual else "mixed-" if mixed else ""
+        directory = root / (prefix + label)
         directory.mkdir()
         for path, source in files.items():
             target = directory / path
@@ -368,8 +387,8 @@ def shared_update(run, binary, root, registry, blobs, *, mixed=False):
         require(not any(directory.rglob("node_modules")))
         return dict(files, **{"pnpm-lock.yaml": (directory / "pnpm-lock.yaml").read_bytes().decode()})
 
-    before = generate("shared-base", shared_files(OLD, mixed=mixed))
-    after = generate("shared-reference", shared_files(NEW, mixed=mixed))
+    before = generate("shared-base", shared_files(OLD, mixed=mixed, virtual=virtual))
+    after = generate("shared-reference", shared_files(NEW, mixed=mixed, virtual=virtual))
     releases = {"npm:" + name: [NEW] for name in [PACKAGE, DEV]}
     releases["npm:" + OTHER] = [OLD]
     plan = dict(files=before, config="{groupName:'trial'}", releases=releases)
@@ -377,11 +396,19 @@ def shared_update(run, binary, root, registry, blobs, *, mixed=False):
                           capture_output=True, timeout=30, check=True)
     report = json.loads(proc.stdout)
     require(not proc.stderr and not report["warnings"])
+    # Two declarations of the shared leaf, one scoped leaf and one
+    # unchanged development dependency. Local links never request a release.
+    require(report["dependencies"] == 4)
     owner, = report["workspaces"]
     group, = report["groups"]
-    paths = ["apps/api/package.json", "apps/web/package.json", "package.json"]
-    require(owner["manager"] == "pnpm" and owner["members"] == [
-        "apps/api/package.json", "apps/idle/package.json", "apps/web/package.json"])
+    third = "apps/worker/package.json" if virtual else "package.json"
+    paths = ["apps/api/package.json", "apps/web/package.json", third]
+    members = ["apps/api/package.json", "apps/idle/package.json", "apps/web/package.json"]
+    if virtual:
+        members.append(third)
+    require(owner["manifest"] == ("pnpm-workspace.yaml" if virtual else "package.json"))
+    require(owner["lockfile"] == "pnpm-lock.yaml" and group["checked_files"] == paths)
+    require(owner["manager"] == "pnpm" and owner["members"] == members)
     require(owner["shared_lock"] == dict(affected_groups={"trial": paths}, conflicts=[],
                                          blockers=["shared_resolution_disabled"]))
     require(group["name"] == "trial" and len(group["jobs"]) == 3)
@@ -393,7 +420,7 @@ def shared_update(run, binary, root, registry, blobs, *, mixed=False):
         updates.append(update)
     data = transaction(before, blobs)
     leaf, scoped = data["trusted"]
-    data["trusted"] = [dict(leaf, file=path) for path in paths[:2]] + [scoped]
+    data["trusted"] = [dict(leaf, file=path) for path in paths[:2]] + [dict(scoped, file=paths[2])]
     expected = [dict(dep=dict(manager="npm", datasource="npm", file=t["file"], name=t["package"],
                               current=OLD), next=NEW) for t in data["trusted"]]
     require(sorted(updates, key=lambda u: u["dep"]["file"]) == expected)
@@ -509,7 +536,8 @@ def replay(binary, pnpm, root):
                 bound=wildcard_peers(run, binary, root, registry, blobs, locks),
                 optional=optional_leaves(run, binary, root, registry, blobs, optional),
                 shared=shared_update(run, binary, root, registry, blobs),
-                mixed=shared_update(run, binary, root, registry, blobs, mixed=True))
+                mixed=shared_update(run, binary, root, registry, blobs, mixed=True),
+                virtual=shared_update(run, binary, root, registry, blobs, virtual=True))
 
 
 def main():

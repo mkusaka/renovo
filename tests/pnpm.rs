@@ -252,6 +252,36 @@ fn corepack_metadata_is_preserved_without_authorizing_a_tool_edit() {
 }
 
 #[test]
+fn peer_optional_metadata_and_empty_sections_do_not_create_importer_rows() {
+    let decorate = |text: &str, meta: &str| {
+        text.replace("\"private\": true", &format!(
+            r#""optionalDependencies":{{}},"peerDependencies":{{"demo":"*"}},"peerDependenciesMeta":{meta}"#
+        ))
+    };
+    let mut input = request();
+    for meta in [
+        r#"{"demo":{"optional":true}}"#,
+        r#"{"demo":{"optional":false}}"#,
+    ] {
+        input["files"]["package.json"] = decorate(MANIFEST, meta).into();
+        let mut wanted = expected();
+        wanted["package.json"] = decorate(wanted["package.json"].as_str().unwrap(), meta).into();
+        assert_eq!(proposal(&input).unwrap(), wanted);
+    }
+    for bad in [
+        "[]",
+        "null",
+        r#"{"other":{"optional":true}}"#,
+        r#"{"demo":{}}"#,
+        r#"{"demo":{"optional":"true"}}"#,
+        r#"{"demo":{"optional":true,"extra":1}}"#,
+    ] {
+        input["files"]["package.json"] = decorate(MANIFEST, bad).into();
+        assert!(proposal(&input).is_err());
+    }
+}
+
+#[test]
 fn scoped_keys_bind_exact_owner_and_tarball_leaf() {
     const SCOPED_ARCHIVE: &str = "H4sIAAAAAAACA+3NsQrCMBCA4TxKyCxtIm0GJ18laJQqTUrSFkF8d1MdBGcRwf9b/uNuuMHtzu7o6+HZ6pRjEB+mC9s0jxbv1bptX/OyN8aurZBafMGUR5fKe/Gfriq43quNVNtDdxmn5Ou976NaSTX7lLsYlpupTKXVTQAAAAAAAAAAAAAAAAAAfsUdEHZMMgAoAAA=";
     const SCOPED_DIGEST: &str = "sha512-ZI8N1H/SWlAtcZuB+4eqztKlWGA5XQEPy2o56slwEQRjVAqMnCgfu65x8cQ/1KJnal/DvRmIqTSMn37DX/woZw==";
@@ -618,6 +648,273 @@ fn shared_pnpm_marks_only_unanimously_optional_snapshots() {
             data["files"][SHARED] = render(LOCK, "1.0.0", !optional).into();
             assert!(verify(&data).is_err());
         }
+    }
+}
+
+#[test]
+fn each_peer_is_bound_to_its_own_importer_before_and_after_the_group() {
+    let verify = |input: &Value| {
+        renovo::publish::pnpm_workspace(
+            &serde_json::to_vec(input).unwrap(),
+            "weekly",
+            &"a".repeat(40),
+        )
+    };
+    let with_peer = |file: &str, name: &str, range: &str| {
+        let mut data = shared_request();
+        let mut manifest: Value =
+            serde_json::from_str(data["files"][file].as_str().unwrap()).unwrap();
+        manifest["peerDependencies"] = json!({(name):range});
+        data["files"][file] = manifest.to_string().into();
+        data
+    };
+    for file in [API, WEB] {
+        let input = with_peer(file, "demo", "~1.0.0 || ~1.1.0");
+        let patch = verify(&input).unwrap();
+        let changed: Value = serde_json::from_str(patch[file].as_str().unwrap()).unwrap();
+        assert_eq!(changed["peerDependencies"]["demo"], "~1.0.0 || ~1.1.0");
+        assert_eq!(
+            patch[SHARED],
+            shared_lock(expected()[SHARED].as_str().unwrap(), "1.1.0")
+        );
+        for bad in ["~1.0.0", "^1.1.0"] {
+            assert!(verify(&with_peer(file, "demo", bad)).is_err());
+        }
+    }
+    assert!(verify(&with_peer(API, "other", "*")).is_err());
+    assert!(verify(&with_peer("package.json", "demo", "*")).is_err());
+    let mut optional = with_peer(API, "demo", "*");
+    for file in [API, SHARED] {
+        optional["files"][file] = optional["files"][file]
+            .as_str()
+            .unwrap()
+            .replace("dependencies", "optionalDependencies")
+            .into();
+    }
+    assert!(verify(&optional).is_err());
+}
+
+#[test]
+fn virtual_pnpm_workspace_requires_exact_absence_of_the_root_importer() {
+    let verify = |input: &Value| {
+        renovo::publish::pnpm_workspace(
+            &serde_json::to_vec(input).unwrap(),
+            "weekly",
+            &"a".repeat(40),
+        )
+    };
+    let mut data = shared_request();
+    let mut wanted = verify(&data).unwrap();
+    let strip_root = |files: &mut Value| {
+        files[SHARED] = files[SHARED]
+            .as_str()
+            .unwrap()
+            .replace("\n  .: {}\n", "")
+            .into();
+    };
+    let root = data["files"]
+        .as_object_mut()
+        .unwrap()
+        .remove("package.json")
+        .unwrap();
+    assert!(verify(&data).is_err());
+    strip_root(&mut data["files"]);
+    strip_root(&mut wanted);
+    assert_eq!(verify(&data).unwrap(), wanted);
+    data["files"]["package.json"] = root;
+    assert!(verify(&data).is_err());
+    data["files"]
+        .as_object_mut()
+        .unwrap()
+        .remove("package.json");
+    for i in 2..64 {
+        add_empty_member(&mut data, &format!("z{i:02}"), i);
+    }
+    assert!(verify(&data).is_ok());
+    add_empty_member(&mut data, "z64", 64);
+    assert!(verify(&data).is_err());
+}
+
+#[test]
+fn shared_pnpm_links_only_match_declared_members() {
+    let verify = |input: &Value| {
+        renovo::publish::pnpm_workspace(
+            &serde_json::to_vec(input).unwrap(),
+            "weekly",
+            &"a".repeat(40),
+        )
+    };
+    let mut data = shared_request();
+    add_empty_member(&mut data, "apps/idle", 2);
+    let api = data["files"][API].as_str().unwrap().replace(
+        r#""demo":"1.0.0""#,
+        r#""demo":"1.0.0","member-2":"workspace:*""#,
+    );
+    let lock = data["files"][SHARED].as_str().unwrap().replace(
+        "\n\n  apps/idle:",
+        "\n      member-2:\n        specifier: workspace:*\n        version: link:../idle\n\n  apps/idle:",
+    );
+    data["files"][API] = api.clone().into();
+    data["files"][SHARED] = lock.clone().into();
+    let patch = verify(&data).unwrap();
+    assert_eq!(patch.as_object().unwrap().len(), 3);
+    assert_eq!(
+        patch[API],
+        api.replace(r#""demo":"1.0.0""#, r#""demo":"1.1.0""#)
+    );
+    assert!(
+        patch[SHARED]
+            .as_str()
+            .unwrap()
+            .contains("version: link:../idle\n")
+    );
+    for path in [
+        "../api",
+        "../member-2",
+        "../../idle",
+        "../idle/..",
+        "../web",
+    ] {
+        let mut bad = data.clone();
+        bad["files"][SHARED] = lock.replace("../idle", path).into();
+        assert!(verify(&bad).is_err(), "{path}");
+    }
+    for name in ["absent", "api", "root"] {
+        let mut bad = data.clone();
+        bad["files"][API] = api.replace("member-2", name).into();
+        bad["files"][SHARED] = lock.replace("member-2", name).into();
+        assert!(verify(&bad).is_err(), "{name}");
+    }
+    for section in ["dependencies", "devDependencies", "optionalDependencies"] {
+        let (manifest, importer) = if section == "dependencies" {
+            (api.clone(), lock.clone())
+        } else {
+            (
+                api.replace(
+                    r#","member-2""#,
+                    &format!("}},\"{section}\":{{\"member-2\""),
+                ),
+                lock.replace(
+                    "      member-2:",
+                    &format!("    {section}:\n      member-2:"),
+                ),
+            )
+        };
+        for spec in [
+            "workspace:*",
+            "workspace:^",
+            "workspace:~",
+            "workspace:1.0.0",
+            "workspace:^1.0.0",
+            "workspace:~1.0.0",
+        ] {
+            let mut linked = data.clone();
+            let source = manifest.replace("workspace:*", spec);
+            linked["files"][API] = source.clone().into();
+            linked["files"][SHARED] = importer.replace("workspace:*", spec).into();
+            let patch = verify(&linked).unwrap();
+            assert_eq!(
+                patch[API],
+                source.replace(r#""demo":"1.0.0""#, r#""demo":"1.1.0""#)
+            );
+            assert!(patch[SHARED].as_str().unwrap().contains(&format!(
+                "specifier: {spec}\n        version: link:../idle\n"
+            )));
+            linked["files"][SHARED] = importer
+                .replace(
+                    "workspace:*",
+                    if spec == "workspace:^" {
+                        "workspace:~"
+                    } else {
+                        "workspace:^"
+                    },
+                )
+                .into();
+            assert!(verify(&linked).is_err(), "{section} {spec}");
+        }
+    }
+    for (range, accepted) in [
+        ("1.2.3", true),
+        ("^1.0.0", true),
+        ("~1.2.0", true),
+        ("1.2.2", false),
+        ("^2.0.0", false),
+        ("~1.1.0", false),
+    ] {
+        let mut linked = data.clone();
+        let spec = format!("workspace:{range}");
+        let idle = "apps/idle/package.json";
+        linked["files"][idle] = data["files"][idle]
+            .as_str()
+            .unwrap()
+            .replace("1.0.0", "1.2.3")
+            .into();
+        linked["files"][API] = api.replace("workspace:*", &spec).into();
+        linked["files"][SHARED] = lock.replace("workspace:*", &spec).into();
+        assert_eq!(verify(&linked).is_ok(), accepted, "{range}");
+    }
+    for spec in [
+        "workspace:1.0.1",
+        "workspace:^1.0.1",
+        "workspace:~1.0.1",
+        "workspace:1",
+        "workspace:^1",
+        "workspace:~1.0",
+        "workspace:1.0.0-beta",
+        "workspace:1.0.0+meta",
+        "workspace:",
+        "workspace:**",
+        "link:../idle",
+        "workspace:../idle",
+    ] {
+        let mut bad = data.clone();
+        bad["files"][API] = api.replace("workspace:*", spec).into();
+        bad["files"][SHARED] = lock.replace("workspace:*", spec).into();
+        assert!(verify(&bad).is_err(), "{spec}");
+    }
+}
+
+#[test]
+fn workspace_links_are_relative_to_the_importer_directory() {
+    let verify = |data: &Value| {
+        renovo::publish::pnpm_workspace(
+            &serde_json::to_vec(data).unwrap(),
+            "weekly",
+            &"a".repeat(40),
+        )
+    };
+    for (dir, relative) in [
+        ("apps", ".."),
+        ("apps/api/lib", "lib"),
+        ("apps/api-extra/lib", "../api-extra/lib"),
+        ("libs/deep/idle", "../../libs/deep/idle"),
+        (".", "../.."),
+    ] {
+        let mut data = shared_request();
+        let name = if dir == "." {
+            "root"
+        } else {
+            add_empty_member(&mut data, dir, 2);
+            "member-2"
+        };
+        let manifest = data["files"][API].as_str().unwrap();
+        data["files"][API] = manifest
+            .replace(
+                r#""demo":"1.0.0""#,
+                &format!(r#""demo":"1.0.0","{name}":"workspace:~""#),
+            )
+            .into();
+        let link = format!("version: link:{relative}\n");
+        let lock = data["files"][SHARED].as_str().unwrap().replacen(
+            "        version: 1.0.0\n",
+            &format!("        version: 1.0.0\n      {name}:\n        specifier: workspace:~\n        {link}"),
+            1,
+        );
+        data["files"][SHARED] = lock.clone().into();
+        let patch = verify(&data).unwrap();
+        assert!(patch[SHARED].as_str().unwrap().contains(&link));
+        data["files"][SHARED] = lock.replace("version: link:", "version: link:./").into();
+        assert!(verify(&data).is_err(), "{dir}");
     }
 }
 

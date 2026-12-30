@@ -70,7 +70,6 @@ fn capture(root: &Map<String, Value>) -> Option<Local> {
             // in the pinned probes. Nested rule presets are outside this lane.
             if [
                 "extends",
-                "matchJsonata",
                 "matchSourceUrls",
                 "matchCategories",
                 "matchCurrentAge",
@@ -80,6 +79,9 @@ fn capture(root: &Map<String, Value>) -> Option<Local> {
             ]
             .iter()
             .any(|key| rule.contains_key(*key))
+                || rule
+                    .get("matchJsonata")
+                    .is_some_and(|value| !super::super::jsonata::supports_policy_probe(value))
             {
                 return None;
             }
@@ -235,6 +237,36 @@ mod tests {
                     || (row.manager == "github-actions" && row.update_type == "digest")
             };
             assert_eq!(row.grouped, expected);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn jsonata_uses_only_present_probe_fields() -> Result<(), String> {
+        let raw = r#"{
+            extends:['config:best-practices'],
+            packageRules:[
+                {matchJsonata:["manager = 'npm' and updateType = 'patch'"],
+                 groupName:'tools', automerge:true, minimumReleaseAge:'2 days'}
+            ]
+        }"#;
+        let groups = inspect(raw)?;
+        let ages = super::super::age::inspect(raw)?;
+        for (row, age) in groups.decisions.iter().zip(&ages.decisions) {
+            let selected = row.manager == "npm" && row.update_type == "patch";
+            assert_eq!(row.grouped, selected);
+            assert_eq!(row.automerge, selected);
+            assert_eq!(age.age_seconds == 172800, selected);
+        }
+        for missing in [
+            "isPatch",
+            "packageFile = 'package.json'",
+            "depType = 'action'",
+            "isPatch and manager = 'npm'",
+        ] {
+            let bad = raw.replace("manager = 'npm' and updateType = 'patch'", missing);
+            assert!(inspect(&bad).is_err());
+            assert!(super::super::age::inspect(&bad).is_err());
         }
         Ok(())
     }

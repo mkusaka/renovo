@@ -963,7 +963,11 @@ Run `python3 -B scripts/dockerfile_oracle.py REFERENCE --binary target/release/r
 against the pinned reference tree. The script compares the reference
 Dockerfile extractor and rendered replacement templates with native
 extraction, patching and replanning for twenty-two files with twenty-three image
-references. The four hash-checked upstream Dockerfile fixtures exercise
+references. In the bare `IMAGE_VERSION` fallback the pinned template
+ends with three braces. The reference check requires its exact raw template
+and Handlebars parse error. It verifies the native edit separately. Every
+other template must render the expected replacement. The four hash-checked
+upstream Dockerfile fixtures exercise
 three edits, a Puppeteer tag, an Alpine tag in a multiline argument
 and a frontend syntax tag. Five digest references and the Alpine argument
 using a custom escape character stay unchanged. Untagged images and local stages are never edit targets. It checks two deliberate holds where the reference extractor
@@ -1085,7 +1089,7 @@ tag pairs. The separate history script above checks the actual workflow bytes.
 
 The 631 comparisons at revision `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`
 include all 11 date-shaped inputs in both modes. Ordinary Docker agrees in
-616 of 620 cases, including the three Circli tag pairs. Calendar mode agrees
+617 of 620 cases, including the three Circli tag pairs. Calendar mode agrees
 in five of 11 cases. The script sets `ignoreUnstable: false` to compare
 ordering with the raw upstream versioning API. It checks each side against
 fixed expectations, applies every selected edit and requires an empty replan.
@@ -1099,7 +1103,7 @@ fixed expectations, applies every selected edit and requires an empty replan.
 | 4 ties | Two pairs of equivalent spellings in both orders | None |
 | 10 case | Mixed-case markers, digit order, stability and suffixes | None |
 | 10 word | Arbitrary attached words, underscores and commit exclusions | None |
-| 7 bounds | Tag lengths 128 and 129 bytes, maximum and overflowing unsigned integers, and three marker forms | Two `docker-bounds` differences from parser limits |
+| 7 bounds | Tag lengths 128 and 129 bytes, maximum and overflowing unsigned integers, and three marker forms | One `docker-bounds` difference from the registry tag length limit |
 | 6 longer sequences | Five, six and 64 components, exact precision, markers and padding | None |
 | 8 wide revisions | Padding, stable markers, tag length, precision and list order beyond 64 bits | Two `docker-precision` differences from JavaScript number rounding |
 
@@ -1127,13 +1131,17 @@ page. The differential replay checks two Bitnami Redis pages with the
 pinned Quay schema and exercises all three page formats on each tie.
 The parser neither follows links nor authorizes another request.
 
-The two bounds differences are a 129-byte tag and a major above
-`u64::MAX`. Renovo keeps the 128-byte registry limit. Major, minor and
-patch feed the SemVer policy engine and must fit its unsigned fields.
+The remaining bound is a 129-byte tag. Renovo keeps the 128-byte
+registry limit. All numeric components share a borrowed substring.
+Comparing significant digit counts and then the digits gives exact
+ordering without allocating a big integer. If any of the first three
+fields exceeds `u64::MAX`, Docker planning still supports exact update
+types and tag regexes. SemVer constraints and multiple-major or
+multiple-minor series skip these oversized candidates. Applying a SemVer
+constraint to an oversized current tag fails. Digest review still requires
+the first three fields to fit in unsigned 64-bit integers.
 
-Components after the third share a borrowed substring. Comparing significant
-digit counts and then the digits gives exact ordering up to the tag limit
-without allocating a big integer. For example, the pinned implementation
+For example, the pinned implementation
 maps revisions `18446744073709551616` and `18446744073709551617` to the same
 JavaScript number. It misses the increment and can select the smaller
 revision when both are candidates in descending order. Renovo selects
@@ -1155,7 +1163,7 @@ the numeric tail.
 | Additional controls | Expected differences |
 |---|---|
 | 35 near 2^53 | 15 rounding differences, including reversed release order and padded spellings |
-| 25 at parser limits | 10 overlong tags and 3 overflows in the first three fields |
+| 25 at parser limits | 10 overlong tags, with all five unsigned overflow cases now matching |
 
 These checks require the pinned comparator and the native planner to
 produce their respective expected results. They do not change the baseline
@@ -1177,8 +1185,25 @@ would lower the major component, even though the rounded majors tie and
 the second field increases. The planner rejects that downgrade. Version
 constraints, update kinds, precision, flavor and parser limits retain
 their ordinary Docker rules. The mode rejects other datasources.
-The replay tests the 35 precision controls and eight wide revisions again
-in this mode against the pinned winners, independently of the exact runs.
+The replay tests 35 precision controls, eight wide revisions and 15
+within-limit parser controls in this mode against the pinned winners,
+independently of the exact runs.
+
+Dockerfile, Docker Compose and GitHub Actions use the pinned Docker
+reader's display names. It strips a leading `amd64/`, `arm64/` or
+`library/` once each in that order. A valid explicit port on `quay.io`
+is omitted from the display name. For example, `amd64/library/node`
+has `depName` equal to `node` and `packageName` equal to
+`amd64/library/node`. Use the shorter name for `matchDepNames` and
+`ignoreDeps`. The literal repository stays in `matchPackageNames`,
+release keys, source metadata, job scopes and edits. Other registries
+retain their ports. Custom Docker managers retain their captured names.
+
+The same replay compares four numeric updates in both GitHub Actions
+and Docker Compose. It checks the pinned reader before and after each edit,
+including three workflow positions for the same registry image. The Rust
+tests cover the 128-byte boundary and reject a 129-byte release during
+extraction, selection and direct editing.
 
 #### Offline verification record
 
@@ -1195,9 +1220,9 @@ was compared with its own expected winner or absence of an update.
 | Native limits | All 35 precision and 25 parser controls passed |
 | Native month policy | All 11 candidate pages and 6 non-calendar current pins passed |
 
-Of the 691 comparisons, 653 winners agreed. The ten baseline and 28
-supplemental differences are intentional under the policies described
-above. On the eleven month pages, applying the documented expression
+In that earlier run, 653 of 691 winners agreed. Its ten baseline and 28
+supplemental differences included four unsigned overflow cases that are
+now supported by the numeric reader. On the eleven month pages, applying the documented expression
 before the pinned numeric comparator also reproduced all eleven strict
 winners. The unfiltered count still includes the six calendar differences.
 

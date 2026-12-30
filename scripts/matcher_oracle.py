@@ -153,6 +153,14 @@ SELECTORS = [
 
 SELECTORS.extend({"matchJsonata": [expr]} for expr in (
     "sourceUrl = 'https://github.com/example/core'",
+    "$contains(sourceUrl,'github.com/example/')",
+    "$lowercase(sourceUrl)='https://github.com/example/core'",
+    "$uppercase(sourceUrl)='HTTPS://GITHUB.COM/EXAMPLE/CORE'",
+    "$substringAfter(sourceUrl,'github.com/')='example/core'",
+    "$substringBefore(sourceUrl,'/example/')='https://github.com'",
+    "$substring(sourceUrl,-4)='core'",
+    "$split(sourceUrl,'/')[-2]='example'",
+    "$count($split(sourceUrl,'/'))=5",
     "sourceUrl in ['https://github.com/example/root','https://gitlab.com/example/other']",
     "$matchRegexOrGlob(sourceUrl,'https://github.com/example/*')",
     "$matchRegexOrGlob(sourceUrl,['https://github.com/**','!**/core'])",
@@ -179,6 +187,11 @@ SELECTORS.extend({"matchJsonata": [expr]} for expr in (
     "$substringAfter(depType, 'pend') = 'encies'",
     "$split(packageFile, '/')[0] = 'web'",
     "$matchRegexOrGlob(depName, '@SCOPE/*')",
+    "$matchRegexOrGlob(packageName,'@(@scope|@other)/@(core|lib)')",
+    "$matchRegexOrGlob(packageName,['@scope/*','!@scope/@(core|lib)'])",
+    "$matchRegexOrGlob(packageFile,'@(web|apps)/@(tools|.private)/package.@(json|toml)')",
+    "$matchRegexOrGlob(categories,'@(JS|rust)')",
+    "$matchRegexOrGlob(sourceUrl,'https://@(github.com|gitlab.com)/example/@(core|other)')",
     "$matchRegexOrGlob(packageName, ['@scope/*', '!@scope/tools'])",
     "$matchRegexOrGlob(packageName, ['!@scope/*', '!bar-*'])",
     "$matchRegexOrGlob(packageFile, 'web/*/package.json')",
@@ -353,6 +366,11 @@ def switch_cases(rows):
     hidden = {**base, "ignorePaths": ["**"]}
     yield dict(base=hidden, names=names, child={})
     yield dict(base=hidden, names=names + [":includeNodeModules"], child={})
+    # The disable preset includes CircleCI. The enable preset does not.
+    active = {**base, "circleci": {"enabled": True}, "npm": {"enabled": True}}
+    yield dict(base=active, names=[":docker", "docker:disable"], child={})
+    yield dict(base=active, names=["docker:disable", ":docker"], child={})
+    yield dict(base=active, names=["docker:disable"], child={"circleci": {"enabled": True}})
 
 
 def compare_switches(binary, snapshot, rows, expected):
@@ -360,7 +378,10 @@ def compare_switches(binary, snapshot, rows, expected):
     # which would be on by default. Keep local catalog lookup offline.
     singles = [["npm"], ["docker-compose", "dockerfile"], ["gomod"], ["meteor"], ["pre-commit"]]
     all_on = sorted(manager for group in singles for manager in group)
-    require(expected == singles + [[m for m in all_on if m != "dockerfile"], [], all_on])
+    require(expected == singles + [
+        [m for m in all_on if m != "dockerfile"], [], all_on,
+        ["npm"], ["docker-compose", "dockerfile", "npm"], ["circleci", "npm"],
+    ])
     for case, retained in zip(switch_cases(rows), expected, strict=True):
         config = {"extends": ["local:base", *case["names"]], **case["child"],
                   "enabledManagers": [row["manager"] for row in rows]}

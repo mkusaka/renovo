@@ -1,5 +1,6 @@
 """Audit npm minor grouping across every static group preset at the reviewed pin."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -32,6 +33,7 @@ remark-parse @codemirror/view @glimmer/component @vitejs/plugin-react @types/jes
 PROBE = """
 import {readFileSync} from 'node:fs';
 import {presets} from './lib/config/presets/internal/group.preset.ts';
+import {presets as selectors} from './lib/config/presets/internal/packages.preset.ts';
 import {resolveConfigPresets} from './lib/config/presets/index.ts';
 import {getConfig} from './lib/config/defaults.ts';
 import {mergeChildConfig} from './lib/config/utils.ts';
@@ -51,7 +53,9 @@ for (const id of names) {
   }
   selections[id] = row;
 }
-console.log(JSON.stringify({available,selections}));
+const packageSelectors = Object.fromEntries(Object.entries(selectors).map(
+  ([id,{description,overrideDescription,...rule}]) => ['packages:'+id,rule]));
+console.log(JSON.stringify({available,selections,packageSelectors}));
 """
 
 
@@ -101,6 +105,9 @@ def compare(root, binary):
         input=json.dumps(dict(names=names, packages=PACKAGES)).encode(),
         env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"})
     reference = load(result.stdout)
+    data = json.dumps(reference["packageSelectors"], sort_keys=True, separators=(",", ":")).encode()
+    require(hashlib.sha256(data).hexdigest() ==
+            "98f86661b3276c899bb1bb7af2c0035c0e5857f6296015ea146b8b8b7e2e9fd0")
     require(sorted(reference["available"]) == sorted(NAMES))
     require(sorted(reference["selections"]) == names)
     positives = set()

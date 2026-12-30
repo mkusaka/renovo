@@ -77,7 +77,7 @@ slash. This change does not affect custom manager file discovery or path
 filters. Matching uses the package file supplied by the manager. It does
 not consult additional lock file paths or implement all minimatch syntax.
 Run `python3 -B scripts/matcher_oracle.py CHECKOUT --binary target/debug/renovo`
-to compare 135 selectors on 24 npm dependencies with the pinned reference.
+to compare 148 selectors on 24 npm dependencies with the pinned reference.
 The same command compares five rendered dependency labels and their four
 resulting branch partitions with Renovate's `applyUpdateConfig`.
 
@@ -393,7 +393,9 @@ accepts one quoted pattern or a list of 1–32 patterns. Positive patterns
 are alternatives and exclusions win. Glob matching ignores case. A single
 `*` matches all values, while a wildcard within a name stays inside a path
 segment. Patterns accept the literal alphabet plus `*`, `?` and an optional
-leading `!`. Delimited regular expressions can also include anchors, as in
+leading `!`. Literal alternatives such as `@team/@(core|cli)` use the same
+bounds as `matchFileNames`, with a maximum of 32 combinations per pattern.
+Delimited regular expressions can also include anchors, as in
 `$matchRegexOrGlob(depType, '/^dev/i')`. Escapes, dynamic patterns and
 platform functions are unsupported. The planner compiles the patterns
 once per configuration.
@@ -433,8 +435,11 @@ Use `sourceUrl = 'https://github.com/example/core'`, literal membership,
 or `$matchRegexOrGlob(sourceUrl, ['https://github.com/example/**','!**/legacy'])`
 to group by canonical source URL. These comparisons require complete source
 metadata and permit grouping effects only. An explicit null source does
-not match, even for exclusion-only patterns. Negation, inequality and text
-transformations of this field are unsupported. No URL is fetched.
+not match, even for exclusion-only patterns. Positive string predicates
+also work here. For example, `$split(sourceUrl,'/')[-2]='example'` tests
+the penultimate URL segment. Negation, inequality and zero split counts
+are unsupported because a missing value can change the result. No URL
+is fetched.
 
 Source classification supports a grouping comparison such as
 `$detectPlatform(sourceUrl) = 'github'`. Labels are `github`, `gitlab`,
@@ -1281,11 +1286,15 @@ together. A rule can inherit selectors such as `packages:react`,
 `packages:stylelint` or `packages:vite`. A repository preset containing
 another `packageRules` array is invalid inside a rule. Selector presets can
 also be grouped with the two-argument form `:group(packages:eslint,Lint)`.
-Arguments cannot contain a comma.
+Arguments cannot contain a comma. The catalog audit checks all 21 pinned
+`packages:` selectors before expansion. For example, `packages:test` inherits
+`packages:unitTest`, so ignoring the latter removes both JavaScript and PHP
+test selectors from that path. A filtered rule still needs a selector.
 
 Additional built-in grouping presets include `group:atlaskit`,
 `group:stylelint`, `group:vite`, `group:puppeteer`, `group:react` and
 `group:jestPlusTypes`. The last two select the corresponding type packages.
+The Jest preset matches digest, patch, minor and major updates.
 The full React and Jest monorepo groups require additional source metadata.
 
 `matchCategories` accepts the same patterns as `matchManagers`. At least one
@@ -2128,8 +2137,12 @@ The pinned upstream expansion has 56 constituent presets and 57 rules.
 Two rules set commit message topics only (Node.js and Gradle). Renovo
 omits those and retains the other 54 presets, including both Spring Boot
 rules. The bundle preserves the five explicit slugs for API Platform,
-Glimmer, go-openapi, Illuminate and Symfony. Existing individual preset
-labels have not changed.
+Glimmer, go-openapi, Illuminate and Symfony. Individual presets retain short labels when
+unambiguous. Their slugs participate in group identity before rendering.
+For example, a package rule setting `groupSlug: "all-minor-patch"` joins
+the matching `group:allNonMajor` group. Repeating its title alone resets
+the slug and splits the group. In both cases the plan displays the slug
+when explicitly requested or needed to distinguish the two labels.
 
 The regression test compares the digest of the 55 resolved rule objects
 against the pinned `resolveConfigPresets` result. To reproduce the reference,
@@ -2523,7 +2536,10 @@ replace an earlier manager-level false but cannot override the root
 switch or an `enabledManagers` allowlist. Native extraction still lists
 recognized declarations. The presets `:npm`, `:gomod`, `:meteor` and
 `:enablePreCommit` enable their own manager. `:docker` selects both
-`dockerfile` and `docker-compose`. `:includeNodeModules` resets the
+`dockerfile` and `docker-compose`. The `docker:disable` preset disables both
+and also disables `circleci`. A subsequent `:docker` leaves CircleCI disabled.
+Other managers using Docker images retain their own switches.
+`:includeNodeModules` resets the
 root ignore list to empty, including default exclusions beyond Node.
 These presets do not supply registry permissions or install tools.
 
@@ -2539,8 +2555,9 @@ case and can block planning.
 The 2,160 decisions include negative matches. A preset for a different
 ecosystem should leave these packages separate. This test checks group
 labels and membership, exact update identity and checked paths. It
-accepts an omitted slug on a legacy native label, but any rendered slug
-must agree with the upstream selector. It does not compare branch names,
+accepts a short label from a standalone preset, but any rendered slug
+must agree with the upstream selector. The [reset comparison](../scripts/empty_groups_oracle.py)
+also checks eight slug override cases against pinned branch partitions. It does not compare branch names,
 message topics or the behavior of an untested package family.
 
 The Gradle and Node.js message-only presets and the full recommended

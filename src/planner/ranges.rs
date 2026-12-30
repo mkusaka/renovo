@@ -2,19 +2,66 @@
 use super::{Dependency, Versioning, numeric_pin};
 use semver::Version;
 use serde::Deserialize;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, btree_map::Entry};
 
 /// Index original manifests only for section, alias or npm auto policies.
 #[derive(Default)]
 pub(super) struct Sections<'a> {
     npm: BTreeMap<&'a str, crate::providers::NpmDepTypes>,
+    images: BTreeMap<&'a str, Cow<'a, str>>,
     pub(super) typed: crate::providers::declaration_index::Index<'a>,
 }
 
+fn docker_names(dep: &Dependency) -> bool {
+    dep.datasource == "docker"
+        && matches!(
+            dep.manager.as_str(),
+            "dockerfile" | "docker-compose" | "github-actions"
+        )
+}
+
 impl<'a> Sections<'a> {
+    /// The pinned Dockerfile reader also supplies names to workflow and
+    /// Compose readers. The display name must never become a lookup key.
+    pub(super) fn index_image(&mut self, dep: &'a Dependency) -> bool {
+        if !docker_names(dep) {
+            return false;
+        }
+        let package = dep.name.as_str();
+        let Entry::Vacant(entry) = self.images.entry(package) else {
+            return true;
+        };
+        // Prefixes are stripped once each, in the reference reader's order.
+        let mut name = package;
+        for prefix in ["amd64/", "arm64/", "library/"] {
+            name = name.strip_prefix(prefix).unwrap_or(name);
+        }
+        if let Some((port, path)) = name
+            .strip_prefix("quay.io:")
+            .and_then(|s| s.split_once('/'))
+            && !port.starts_with('0')
+            && port.bytes().all(|c| c.is_ascii_digit())
+            && port.parse::<u16>().is_ok()
+            && !path.is_empty()
+        {
+            entry.insert(Cow::Owned(format!("quay.io/{path}")));
+        } else if name != package && !name.is_empty() {
+            entry.insert(Cow::Borrowed(name));
+        } else {
+            return false;
+        }
+        true
+    }
+
     /// Read only declarations already indexed during planning. Borrow the
     /// manifest key for labels without cloning it into every update.
     pub(super) fn dep_name<'s>(&'s self, dep: &'s Dependency) -> &'s str {
+        if docker_names(dep)
+            && let Some(image) = self.images.get(dep.name.as_str())
+        {
+            return image;
+        }
         if matches!(dep.manager.as_str(), "cargo" | "terraform") {
             return self.typed.alias(dep).unwrap_or(&dep.name);
         }

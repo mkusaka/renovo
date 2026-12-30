@@ -71,8 +71,9 @@ class ManagerCases(unittest.TestCase):
     def test_presets_reopen_disabled_base_and_keep_child_override(self):
         singles = [["npm"], ["docker-compose", "dockerfile"], ["gomod"], ["meteor"], ["pre-commit"]]
         names = sorted(m for group in singles for m in group)
-        rows = [{"manager": name} for name in names + ["nuget"]]
-        expected = singles + [[m for m in names if m != "dockerfile"], [], names]
+        rows = [{"manager": name} for name in names + ["nuget", "circleci"]]
+        expected = singles + [[m for m in names if m != "dockerfile"], [], names,
+                              ["npm"], ["docker-compose", "dockerfile", "npm"], ["circleci", "npm"]]
         def reports():
             for retained in expected:
                 updates = [{"dep": {"manager": name}} for name in retained]
@@ -81,7 +82,10 @@ class ManagerCases(unittest.TestCase):
         with patch.object(oracle.subprocess, "run", side_effect=reports()) as run:
             oracle.compare_switches("renovo", {}, rows, expected)
         bodies = [json.loads(call.kwargs["input"]) for call in run.call_args_list]
-        self.assertEqual(len(bodies), 8)
+        self.assertEqual(len(bodies), 11)
+        self.assertTrue(json.loads(bodies[8]["presets"]["local:base"])["circleci"]["enabled"])
+        self.assertEqual(json.loads(bodies[9]["config"])["extends"][-2:], ["docker:disable", ":docker"])
+        self.assertTrue(json.loads(bodies[10]["config"])["circleci"]["enabled"])
         self.assertFalse(json.loads(bodies[5]["config"])["dockerfile"]["enabled"])
         self.assertEqual(json.loads(bodies[6]["presets"]["local:base"])["ignorePaths"], ["**"])
         self.assertEqual(json.loads(bodies[7]["config"])["extends"][-1], ":includeNodeModules")

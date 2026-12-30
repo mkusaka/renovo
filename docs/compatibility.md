@@ -127,8 +127,10 @@ it, then a matching local rule can change it again.
 report whether a group name applies and the values of `automerge` and
 `platformAutomerge`. The command never returns group names. It accepts
 the leading best-practices preset with optional `group:allNonMajor`
-and `group:definitelyTyped` companions. It rejects unsupported selectors
-that require absent metadata. A positive flag is an observation only.
+and `group:definitelyTyped` companions. The group and age reports can
+evaluate supported JSONata comparisons on `manager`, `datasource`, `depName`,
+`packageName`, `currentValue` and `updateType`. The probes omit release flags
+and some dependency types, so JSONata terms on those fields are rejected. A positive flag is an observation only.
 The output grants no authority to publish, approve or merge.
 
 `renovo inspect-best-practices-ranges` compares configured and effective

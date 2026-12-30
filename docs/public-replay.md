@@ -391,9 +391,10 @@ made no further edits.
 ### pnpm v9 direct development pin preview
 
 `preview-pnpm-dev-pins` uses the same schema 1 manifest and lock string
-envelope. It accepts a single root importer with development and optional runtime
-sections in the supported pnpm v9 serializations, optionally preceded by a separate pnpm tool
-document with the same exact package manager version as the manifest.
+envelope. It accepts a single root importer with development dependencies
+and any production and optional dependencies in the supported pnpm v9
+serializations. A separate pnpm tool document may precede the project
+when it uses the exact package manager version from the manifest.
 Each declaration must match its importer specifier, stable locked version,
 direct package record with SHA-512 integrity syntax and snapshot key
 including any supported peer suffixes. The preview replaces only the
@@ -410,17 +411,23 @@ preview is held. This restriction also applies to unmatched optional
 peers. Repeating a name does not prove its peer range is satisfied or
 resolve a catalog or workspace link independently.
 
-The check covers direct bindings only. It does not validate arbitrary YAML,
-transitive dependency resolution, archive contents or workspace policy.
-Peer suffixes can contain stable versions with up to eight levels of
-nesting and 4,096 total peer occurrences across the importer. Each named
-peer must resolve to its own package with SHA-512 integrity syntax and an
-exact snapshot including its nested suffix. Sibling peer names must be
-unique. This applies to development and runtime declarations, including
-those excluded from pinning. Runtime ranges must match their original locked versions and
-remain untouched. Names shared by runtime and development sections,
-additional importer sections, overrides, missing direct records and
-conflicting selectors block the preview. The output has no
+The preview walks the resolved graph starting at all importer entries,
+including those excluded from pinning. Dependency and optional edges
+must identify exact snapshots, including any alias destinations and
+nested peer suffixes. Peer suffixes allow up to eight levels of nesting
+and 4,096 total peer occurrences across the walk. Sibling peer names
+must be unique. Each reachable identity needs a package record with
+SHA-512 integrity syntax. Duplicate, missing or unreachable records,
+including disconnected cycles, block the preview.
+
+A required dependency path takes precedence over an optional one.
+Optional-only paths require an optional snapshot flag. A peer context
+alone does not establish the role. The preview checks the recorded graph
+without resolving versions from a registry or validating archives.
+Production and optional ranges must match their original locked versions
+and remain untouched. Names shared across direct sections, unsupported
+importer sections, overrides and conflicting selectors block the preview.
+The output has no
 write authority and cannot replace a verified pnpm publication transaction.
 
 ```sh
@@ -447,6 +454,9 @@ The pnpm replay also mutates the `ws` peer in pi-speed-mode and the
 `yaml` peer in mcp-shell-server. For each, replacing only its package
 identity, replacing only its snapshot identity or changing its integrity
 algorithm must reject the entire preview without emitting partial edits.
+Each lock also has four controls for a stale transitive destination,
+a duplicate edge, a missing optional flag and an unreachable self-cycle.
+Together the two projects supply fourteen invalid lock variants.
 
 ### npm v3 development pins
 

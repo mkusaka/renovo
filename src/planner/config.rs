@@ -7,10 +7,39 @@ mod managers;
 mod monorepos;
 mod recommended;
 use super::Config;
+pub(super) use file_patterns::normalize as normalize_patterns;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
+// These standalone presets predate slug suffixes in local plan labels.
+// Retain their upstream identities even when showing a short label.
+fn legacy_slug(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "group:all" => "all",
+        "group:allNonMajor" => "all-minor-patch",
+        "group:apiPlatform" => "api-platform",
+        "group:glimmer" => "glimmer",
+        "group:goOpenapi" => "go-openapi",
+        "group:illuminate" => "illuminate",
+        "group:primer" => "primer",
+        "group:stylelint" => "stylelint",
+        "group:symfony" => "symfony",
+        _ => return None,
+    })
+}
+
 fn preset(name: &str) -> Option<Value> {
+    let mut value = definition(name)?;
+    if let Some(slug) = legacy_slug(name) {
+        value["packageRules"][0]["groupSlug"] = json!(slug);
+        if name == "group:all" {
+            value["groupSlug"] = json!(slug);
+        }
+    }
+    Some(value)
+}
+
+fn definition(name: &str) -> Option<Value> {
     if let Some(zone) = name
         .strip_prefix(":timezone(")
         .and_then(|v| v.strip_suffix(')'))
@@ -49,6 +78,11 @@ fn preset(name: &str) -> Option<Value> {
         ":docker" => json!({"docker-compose":{"enabled":true},"dockerfile":{"enabled":true}}),
         ":enablePreCommit" => json!({"pre-commit":{"enabled":true}}),
         ":includeNodeModules" => json!({"ignorePaths":[]}),
+        "docker:disable" => json!({
+            "circleci":{"enabled":false},
+            "docker-compose":{"enabled":false},
+            "dockerfile":{"enabled":false}
+        }),
         "docker:disableMajor" | "docker:enableMajor" => json!({"packageRules":[{
             "matchDatasources":["docker"],"matchUpdateTypes":["major"],
             "enabled":name == "docker:enableMajor"
@@ -104,7 +138,7 @@ fn preset(name: &str) -> Option<Value> {
             json!({"packageRules":[{"matchDatasources":["npm"],"matchPackageNames":["puppeteer","puppeteer-core"],"groupName":"Puppeteer"}]})
         }
         "group:jestPlusTypes" => {
-            json!({"packageRules":[{"matchPackageNames":["@types/jest"],"groupName":"jest monorepo"}]})
+            json!({"packageRules":[{"matchPackageNames":["@types/jest"],"groupName":"jest monorepo","matchUpdateTypes":["digest","patch","minor","major"]}]})
         }
         "group:all" => json!({
             "groupName":"all dependencies","separateMajorMinor":false,
@@ -333,6 +367,9 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
 struct Resolver<'a> {
     inventory: Option<monorepos::Inventory>,
     recommended_groups: bool,
+    // Resolved rules append in traversal order. Keep provenance out of
+    // the user-facing schema so callers cannot forge a preset marker.
+    short_labels: Vec<bool>,
     catalog: &'a BTreeMap<String, String>,
     active: Vec<String>,
     remaining: usize,
@@ -502,11 +539,11 @@ impl Resolver<'_> {
                     resolved.insert("matchUpdateTypes".into(), json!(kinds));
                 }
                 if let Some(pattern) = resolved.get_mut("matchCurrentValue") {
-                    file_patterns::normalize(std::slice::from_mut(pattern))
+                    normalize_patterns(std::slice::from_mut(pattern))
                         .map_err(|_| "unsupported matchCurrentValue extglob")?;
                 }
                 if let Some(Value::Array(patterns)) = resolved.get_mut("matchFileNames") {
-                    file_patterns::normalize(patterns)?;
+                    normalize_patterns(patterns)?;
                 }
                 // These selectors share Renovate's minimatch list semantics.
                 // Lower after merging so inherited negations retain their scope.
@@ -521,7 +558,7 @@ impl Resolver<'_> {
                     "matchDepTypes",
                 ] {
                     if let Some(Value::Array(patterns)) = resolved.get_mut(key) {
-                        file_patterns::normalize(patterns)
+                        normalize_patterns(patterns)
                             .map_err(|_| format!("unsupported {key} extglob"))?;
                     }
                 }
@@ -562,6 +599,11 @@ impl Resolver<'_> {
                 {
                     return Err("selector supports grouping effects only".into());
                 }
+                self.short_labels.push(
+                    self.active
+                        .last()
+                        .is_some_and(|name| legacy_slug(name).is_some()),
+                );
                 *rule = Value::Object(resolved);
             }
         }
@@ -583,10 +625,14 @@ impl Resolver<'_> {
     }
 }
 
-fn normalize(layers: &[&str], catalog: &BTreeMap<String, String>) -> Result<(Value, bool), String> {
+fn normalize(
+    layers: &[&str],
+    catalog: &BTreeMap<String, String>,
+) -> Result<(Value, bool, Vec<bool>), String> {
     let mut resolver = Resolver {
         inventory: None,
         recommended_groups: false,
+        short_labels: Vec::new(),
         catalog,
         active: Vec::new(),
         remaining: 128,
@@ -599,7 +645,11 @@ fn normalize(layers: &[&str], catalog: &BTreeMap<String, String>) -> Result<(Val
     }
     // Root and manager empty arrays explicitly clear inherited filters.
     // In particular, ignorePaths: [] disables the default directories.
-    Ok((Value::Object(output), resolver.recommended_groups))
+    Ok((
+        Value::Object(output),
+        resolver.recommended_groups,
+        resolver.short_labels,
+    ))
 }
 
 // This projection is only used by the read-only inspection endpoint.
@@ -614,7 +664,7 @@ pub(super) fn recommended_groups(catalog: String) -> Result<Config, String> {
         ]
     }"#;
     let presets = BTreeMap::from([("group:monorepos".into(), catalog)]);
-    let (value, _) = normalize(&[PROJECTION], &presets)?;
+    let (value, _, _) = normalize(&[PROJECTION], &presets)?;
     let raw = serde_json::to_vec(&value).map_err(|_| "invalid group projection")?;
     // Pinned resolveConfigPresets output, keeping groupName rules only,
     // removing descriptions and sorting object keys. Array order is policy.
@@ -627,7 +677,7 @@ pub(super) fn recommended_groups(catalog: String) -> Result<Config, String> {
 }
 
 pub(super) fn read(layers: &[&str], catalog: &BTreeMap<String, String>) -> Result<Config, String> {
-    let (mut value, projected) = normalize(layers, catalog)?;
+    let (mut value, projected, short_labels) = normalize(layers, catalog)?;
     // Extract only the known root manager keys. The derived decoder must
     // still reject unknown fields, including a serialized "managers" map.
     let root = value
@@ -642,6 +692,14 @@ pub(super) fn read(layers: &[&str], catalog: &BTreeMap<String, String>) -> Resul
     }
     let mut config: Config =
         serde_json::from_value(value).map_err(|e| format!("invalid config: {e}"))?;
+    if config.package_rules.len() != short_labels.len() {
+        return Err("inconsistent package rule provenance".into());
+    }
+    for (rule, short) in config.package_rules.iter_mut().zip(short_labels) {
+        if short && let super::Setting::Explicit(Some(slug)) = &mut rule.group_slug {
+            slug.short_label = true;
+        }
+    }
     config.managers = scoped;
     config.projected_groups = projected;
     if config.package_rules.iter().any(|rule| {
@@ -741,6 +799,144 @@ mod tests {
         assert_eq!(reversed.managers["npm"].enabled, Some(false));
         let reset = normalize(&["{extends:[':includeNodeModules']}"], &catalog)?.0;
         assert_eq!(reset["ignorePaths"], json!([]));
+        Ok(())
+    }
+
+    #[test]
+    fn docker_disable_has_asymmetric_manager_scope() -> Result<(), String> {
+        let catalog = BTreeMap::new();
+        let base = "{circleci:{enabled:true,ignoreDeps:['internal']},npm:{enabled:true}}";
+        for (source, docker, circleci) in [
+            ("{extends:[':docker','docker:disable']}", false, false),
+            ("{extends:['docker:disable',':docker']}", true, false),
+            (
+                "{extends:['docker:disable'],circleci:{enabled:true}}",
+                false,
+                true,
+            ),
+        ] {
+            let policy = read(&[base, source], &catalog)?;
+            for name in ["dockerfile", "docker-compose"] {
+                assert_eq!(policy.managers[name].enabled, Some(docker));
+            }
+            assert_eq!(policy.managers["circleci"].enabled, Some(circleci));
+            assert_eq!(policy.managers["circleci"].ignore_deps, ["internal"]);
+            assert_eq!(policy.managers["npm"].enabled, Some(true));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn short_labels_preserve_all_nine_standalone_slug_identities() -> Result<(), String> {
+        for (preset, datasource, package, slug) in [
+            ("all", "npm", "a", "all"),
+            ("allNonMajor", "npm", "a", "all-minor-patch"),
+            ("primer", "npm", "@primer/react", "primer"),
+            (
+                "apiPlatform",
+                "packagist",
+                "api-platform/core",
+                "api-platform",
+            ),
+            ("glimmer", "npm", "@glimmer/component", "glimmer"),
+            (
+                "goOpenapi",
+                "go",
+                "github.com/go-openapi/spec",
+                "go-openapi",
+            ),
+            ("illuminate", "packagist", "illuminate/db", "illuminate"),
+            ("stylelint", "npm", "stylelint", "stylelint"),
+            ("symfony", "packagist", "symfony/console", "symfony"),
+        ] {
+            let catalog = BTreeMap::from([(
+                "org:group".into(),
+                json!({
+                    "extends":[format!("group:{preset}")]
+                })
+                .to_string(),
+            )]);
+            let config = read(
+                &[
+                    "{packageRules:[{matchPackageNames:['before'],groupName:'before',groupSlug:'before'}]}",
+                    "{extends:['org:group'],packageRules:[{matchPackageNames:['after'],groupName:'after',groupSlug:'after'}]}",
+                ],
+                &catalog,
+            )?;
+            let dep = crate::Dependency {
+                manager: match datasource {
+                    "go" => "gomod",
+                    "packagist" => "composer",
+                    _ => "npm",
+                }
+                .into(),
+                datasource: datasource.into(),
+                name: package.into(),
+                current: "1.0.0".into(),
+                file: String::new(),
+            };
+            let policy = config.policy(&dep, "patch", None, None, None);
+            let key = policy.named_key(&dep, "patch", package, None)?;
+            assert_eq!(key.slug.as_deref(), Some(slug), "{preset}");
+            assert_eq!(policy.key(&dep, "patch")?.slug, None);
+            let origins = config
+                .package_rules
+                .iter()
+                .map(|rule| {
+                    rule.group_slug
+                        .resolve(None)
+                        .is_some_and(|value| value.short_label)
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(origins, [false, true, false], "{preset}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn pinned_package_selectors_preserve_inheritance_and_order() -> Result<(), String> {
+        use sha2::{Digest, Sha256};
+        let ids = [
+            "angularJs",
+            "apollographql",
+            "atlaskit",
+            "emberTemplateLint",
+            "eslint",
+            "gatsby",
+            "googleapis",
+            "jsTest",
+            "jsUnitTest",
+            "linters",
+            "mapbox",
+            "phpLinters",
+            "phpUnitTest",
+            "postcss",
+            "react",
+            "stylelint",
+            "test",
+            "tslint",
+            "unitTest",
+            "vite",
+            "vitePlus",
+        ];
+        let mut selectors = BTreeMap::new();
+        for id in ids {
+            let name = format!("packages:{id}");
+            selectors.insert(name.clone(), preset(&name).ok_or("missing selector")?);
+        }
+        // scripts/group_catalog_oracle.py hashes the pinned module before expansion.
+        let data = serde_json::to_vec(&selectors).map_err(|_| "invalid selector")?;
+        assert_eq!(
+            format!("{:x}", Sha256::digest(data)),
+            "98f86661b3276c899bb1bb7af2c0035c0e5857f6296015ea146b8b8b7e2e9fd0"
+        );
+        let filtered = "{ignorePresets:['packages:unitTest'],packageRules:[
+            {extends:['packages:test'],matchPackageNames:['local'],groupName:'tests'}]}";
+        let (value, _, _) = normalize(&[filtered], &BTreeMap::new())?;
+        assert_eq!(
+            value["packageRules"][0]["matchPackageNames"],
+            json!(["local"])
+        );
         Ok(())
     }
 
@@ -859,6 +1055,7 @@ mod tests {
         let mut resolver = Resolver {
             inventory: None,
             recommended_groups: false,
+            short_labels: Vec::new(),
             catalog: &BTreeMap::new(),
             active: vec![],
             remaining: 128,

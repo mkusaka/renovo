@@ -62,6 +62,9 @@ class BackedPeers(unittest.TestCase):
                              "--ignore-scripts", "--ignore-pnpmfile"}.issubset(args))
             package = json.loads((directory / "package.json").read_bytes())
             self.assertEqual(package["peerDependencies"], {oracle.PACKAGE: "*", oracle.DEV: "*"})
+            self.assertEqual(package["peerDependenciesMeta"], {oracle.PACKAGE: {"optional": True},
+                                                               oracle.DEV: {"optional": False}})
+            self.assertEqual(package["optionalDependencies"], {})
             self.assertEqual((directory / "pnpm-lock.yaml").read_text(), package["dependencies"][oracle.PACKAGE])
 
         def cli(argv, **kwargs):
@@ -79,6 +82,8 @@ class BackedPeers(unittest.TestCase):
             package["devDependencies"][oracle.DEV] = oracle.NEW
             if fault == "rewrite":
                 peers[oracle.PACKAGE] = oracle.NEW
+            if fault == "metadata":
+                del package["peerDependenciesMeta"]
             output = {"package.json": json.dumps(package, indent=2) + "\n", "pnpm-lock.yaml": oracle.NEW}
             return subprocess.CompletedProcess(argv, 0, json.dumps(output).encode(), b"")
 
@@ -90,7 +95,7 @@ class BackedPeers(unittest.TestCase):
 
     def test_old_and_new_pins_are_covered_without_rewriting_the_peer(self):
         self.exercise()
-        for fault in ("ignore", "partial", "rewrite"):
+        for fault in ("ignore", "partial", "rewrite", "metadata"):
             with self.subTest(fault=fault), self.assertRaises(ValueError):
                 self.exercise(fault)
 
@@ -289,14 +294,26 @@ class PeerImporters(unittest.TestCase):
 
 
 class SharedUpdate(unittest.TestCase):
-    def check_cases(self, defect=None, *, mixed=False):
+    def check_cases(self, defect=None, *, mixed=False, virtual=False):
+        third = "apps/worker/package.json" if virtual else "package.json"
         calls = []
         def pnpm(directory, *args):
             self.assertTrue({"--offline", "--lockfile-only", "--ignore-scripts",
                              "--ignore-pnpmfile", "--registry=local"}.issubset(args))
-            version = json.loads((directory / "package.json").read_bytes())["devDependencies"][oracle.DEV]
+            self.assertEqual((directory / "package.json").is_file(), not virtual)
+            worker = json.loads((directory / third).read_bytes())
+            version = worker["devDependencies"][oracle.DEV]
+            self.assertEqual(worker.get("optionalDependencies"), {"idle": "workspace:~"} if virtual else None)
+            api = json.loads((directory / "apps/api/package.json").read_bytes())
+            self.assertEqual(worker.get("dependencies"), {"idle": "workspace:^1.0.0"} if mixed and not virtual else None)
+            self.assertEqual(api["dependencies"].get("root"), "workspace:1.0.0" if mixed and not virtual else None)
+            self.assertEqual(api["dependencies"].get("idle"), "workspace:*" if virtual else None)
+            self.assertEqual(api.get("peerDependencies"), {oracle.PACKAGE: "*"} if mixed else None)
             web = json.loads((directory / "apps/web/package.json").read_bytes())
             role = "optionalDependencies" if mixed else "devDependencies"
+            self.assertEqual(web["devDependencies"].get("idle"), "workspace:^" if virtual else None)
+            if mixed and not virtual:
+                self.assertEqual(web[role]["root"], "workspace:~1.0.0")
             self.assertEqual(web[role][oracle.PACKAGE], version)
             self.assertEqual(web["devDependencies"][oracle.OTHER], oracle.OLD)
             lock = directory / "pnpm-lock.yaml"
@@ -312,11 +329,11 @@ class SharedUpdate(unittest.TestCase):
             self.assertEqual(options["env"], {})
             data = json.loads(options["input"])
             files = data["files"]
-            root, api, web = "package.json", "apps/api/package.json", "apps/web/package.json"
+            root, api, web = third, "apps/api/package.json", "apps/web/package.json"
             if args[1] == "plan":
                 paths = [api, web, root]
                 jobs = []
-                for path in paths:
+                for path in sorted(paths, key=lambda p: Path(p).parent.as_posix()):
                     name = oracle.DEV if path == root else oracle.PACKAGE
                     dep = dict(manager="npm", datasource="npm", file=path, name=name, current=oracle.OLD)
                     jobs.append(dict(manager="npm", workspace=Path(path).parent.as_posix(),
@@ -324,8 +341,17 @@ class SharedUpdate(unittest.TestCase):
                 if defect == "merged":
                     jobs[1]["workspace"] = "."
                 lock = dict(affected_groups={"trial": paths}, conflicts=[], blockers=["shared_resolution_disabled"])
-                owner = dict(manager="pnpm", members=[api, "apps/idle/package.json", web], shared_lock=lock)
-                out = dict(warnings=[], groups=[dict(name="trial", jobs=jobs)], workspaces=[owner])
+                owner = dict(manager="pnpm", members=[api, "apps/idle/package.json", web],
+                             manifest="package.json", lockfile="pnpm-lock.yaml", shared_lock=lock)
+                if virtual:
+                    owner["members"].append(third)
+                    owner["manifest"] = "pnpm-workspace.yaml"
+                if defect == "wrong_lock":
+                    owner["lockfile"] = "apps/web/pnpm-lock.yaml"
+                checked = paths[1:] if defect == "partial_check" else paths
+                group = dict(name="trial", jobs=jobs, checked_files=checked)
+                out = dict(warnings=[], groups=[group], workspaces=[owner],
+                           dependencies=5 if defect == "extra_lookup" else 4)
             else:
                 self.assertEqual(args, ["cli", "verify-pnpm-workspace", "trial", "a" * 40])
                 self.assertEqual(len(data["archives"]), 2)
@@ -337,7 +363,8 @@ class SharedUpdate(unittest.TestCase):
                 if ((partial and defect != "partial") or (stale and defect != "stale")
                         or (positional and defect != "positional") or (unknown and defect != "unknown")):
                     return subprocess.CompletedProcess(args, 1, b"", b"renovo: invalid pnpm workspace transaction\n")
-                out = {k: v for k, v in oracle.shared_files(oracle.NEW, mixed=mixed).items() if k in (root, api, web)}
+                wanted = oracle.shared_files(oracle.NEW, mixed=mixed, virtual=virtual)
+                out = {k: v for k, v in wanted.items() if k in (root, api, web)}
                 out["pnpm-lock.yaml"] = oracle.NEW
                 if defect == "idle":
                     out["apps/idle/package.json"] = files["apps/idle/package.json"]
@@ -345,17 +372,21 @@ class SharedUpdate(unittest.TestCase):
 
         blobs = {name: {oracle.NEW: b"fixture"} for name in [oracle.DEV, oracle.PACKAGE]}
         with tempfile.TemporaryDirectory() as scratch, patch.object(oracle.subprocess, "run", side_effect=cli):
-            result = oracle.shared_update(pnpm, "cli", Path(scratch), "local", blobs, mixed=mixed)
+            result = oracle.shared_update(pnpm, "cli", Path(scratch), "local", blobs, mixed=mixed, virtual=virtual)
         self.assertEqual(calls, [oracle.OLD, oracle.NEW, oracle.NEW])
         self.assertEqual(result, dict(importers=4, archives=2, updates=3, changed_files=4, negative_cases=4))
 
     def test_planner_to_frozen_workspace(self):
         self.check_cases()
 
+    def test_explicit_virtual_workspace(self):
+        self.check_cases(virtual=True)
+
     def test_one_optional_and_one_required_consumer(self):
         self.check_cases(mixed=True)
 
     def test_partial_stale_or_overbroad_transaction_fails(self):
-        for defect in ("merged", "idle", "partial", "stale", "drift", "positional", "unknown"):
+        for defect in ("merged", "idle", "partial", "stale", "drift", "positional", "unknown",
+                       "wrong_lock", "partial_check", "extra_lookup"):
             with self.subTest(defect=defect), self.assertRaises(ValueError):
                 self.check_cases(defect)

@@ -568,7 +568,10 @@ impl GroupName {
 
 /// Explicit slugs are canonical already. Do not silently fold or escape input
 /// into an identity that may collide with a different repository rule.
-pub(super) struct GroupSlug(GroupName);
+pub(super) struct GroupSlug {
+    template: GroupName,
+    pub(super) short_label: bool,
+}
 
 pub(super) fn simple_slug(text: &str) -> Option<String> {
     if text.len() > 128
@@ -623,17 +626,20 @@ impl<'de> Deserialize<'de> for GroupSlug {
                 }
             }
         }
-        Ok(Self(template))
+        Ok(Self {
+            template,
+            short_label: false,
+        })
     }
 }
 
 impl GroupSlug {
     pub fn uses_dep_type(&self) -> bool {
-        self.0.uses_dep_type()
+        self.template.uses_dep_type()
     }
 
     pub fn uses_dep_name(&self) -> bool {
-        self.0.uses_dep_name()
+        self.template.uses_dep_name()
     }
 
     pub fn render(&self, dep: &Dependency, kind: &str) -> Result<String, String> {
@@ -647,7 +653,7 @@ impl GroupSlug {
         dep_name: &str,
         dep_type: Option<&str>,
     ) -> Result<String, String> {
-        let text = self.0.render_named(dep, kind, dep_name, dep_type)?;
+        let text = self.template.render_named(dep, kind, dep_name, dep_type)?;
         if !canonical(&text) {
             return Err("noncanonical rendered group slug".into());
         }

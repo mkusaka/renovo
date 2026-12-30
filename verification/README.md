@@ -796,7 +796,7 @@ restored credit. The separate Kani result requires a hosted run.
 
 ### FIFO order across cancellation
 
-Run `bash verification/models.sh` with Z3 to check all four model files.
+Run `bash verification/models.sh` with Z3 to check all six model files.
 The [rank model](fifo_rank.smt2) tracks any two pending survivors.
 Enqueue preserves their ranks. A successful dispatch shifts both ranks
 by one if neither was removed. A stable cancellation subtracts the
@@ -835,6 +835,25 @@ the head cannot fit. The last change preserves the capacity limit but
 violates the FIFO admission policy. The replay requires a failed attempt
 before the outstanding reservation is returned.
 
+### Stalls in a closed dispatch batch
+
+The [batch model](batch_stalls.smt2) bounds the supervisor's budget
+stalls by the number of jobs minus one. It applies to a nonempty,
+prevalidated batch. No new arrivals are permitted. One iteration admits
+a prefix until cancellation, a full worker pool, an empty queue or an
+unaffordable head. Only the last case counts as a stall. It requires
+both a running job holding capacity and another job waiting. A successful
+iteration then consumes exactly one completion. The sum of waiting and
+running jobs decreases by one. The bound also holds at the point of a
+stall before an error exits the loop. It assumes workers return for
+progress and places no bound on wall time.
+
+The [mutation driver](dispatch_preflight.rs) exercises the production
+loop with equal charges, varying slot counts and capacities. With one
+slot, a full pool never counts as a stall. With several slots but room
+for just one charge, every job except the last causes one stall before
+its completion. The campaign injects missing, doubled and empty-queue
+stall counts.
 ## Approval retirement
 
 `approval_window.smt2` models serialized transitions within one dashboard

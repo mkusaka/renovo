@@ -486,7 +486,7 @@ impl Config {
     }
 }
 
-#[derive(PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Series {
     Combined,
     Major(u64),
@@ -513,7 +513,11 @@ impl Policy<'_> {
     }
 
     fn key(&self, dep: &Dependency, kind: &str) -> Result<GroupKey, String> {
-        self.named_key(dep, kind, &dep.name, None)
+        let mut key = self.named_key(dep, kind, &dep.name, None)?;
+        if self.slug.is_some_and(|slug| slug.short_label) {
+            key.slug = None;
+        }
+        Ok(key)
     }
 
     fn named_key(
@@ -757,6 +761,7 @@ struct Bucket<'a> {
     minimum: usize,
     updates: Vec<Candidate<'a>>,
     ungrouped: bool,
+    explicit_slug: bool,
     // Only the opt-in projection combines different rendered titles.
     // Renovate chooses the first upgrade after sorting by dependency name.
     first_title: Option<(&'a Dependency, String)>,
@@ -933,8 +938,10 @@ fn plan_eligible(
         } else {
             None
         };
+        let image_alias = (all_names || !ignored.is_empty()) && sections.index_image(dep);
+        let alias = needs_alias || named_declaration || image_alias;
         if !cfg.ignore_deps.is_empty() || !ignored.is_empty() {
-            let local = if alias_type.is_some() {
+            let local = if alias_type.is_some() || image_alias {
                 sections.dep_name(dep)
             } else {
                 &dep.name
@@ -961,10 +968,15 @@ fn plan_eligible(
             None
         };
         rule_index.select(&dep.name, &mut applicable);
+        let rule_name = if image_alias {
+            sections.dep_name(dep)
+        } else {
+            &dep.name
+        };
         let typed = alias_type.is_none()
             && applicable
                 .iter()
-                .any(|rule| rule.needs_type(dep, source, &dep.name));
+                .any(|rule| rule.needs_type(dep, source, rule_name));
         let dep_type = if alias_type.is_some() {
             alias_type
         } else if typed && crate::providers::declaration_index::supports(dep) {
@@ -976,7 +988,7 @@ fn plan_eligible(
         };
         let action_tool = crate::providers::actions_inputs::Tool::dependency(dep);
         let tool_pin = action_tool.is_some() || dep_type.is_some_and(package_manager::section);
-        let dep_name = if needs_alias || named_declaration {
+        let dep_name = if alias {
             sections.dep_name(dep)
         } else {
             &dep.name
@@ -1011,7 +1023,7 @@ fn plan_eligible(
         }
         let extended =
             dep.datasource == "docker" && (rounded || matches!(mode, Versioning::Docker));
-        let mut revision = "";
+        let mut numbers = versioning::ImageNumbers::default();
         // Hosted actions runners use provider-defined calendar labels, including
         // the leading zero in Ubuntu release months. Never pad a registry tag.
         let runner = dep.manager == "github-actions" && dep.datasource == "github-runners";
@@ -1043,7 +1055,7 @@ fn plan_eligible(
                     if dep.current.len() <= 128
                         && (tag.precision == 3 || !matches!(mode, Versioning::Semver)) =>
                 {
-                    revision = tag.revision;
+                    numbers = tag.numbers;
                     (Some((tag.version, tag.precision)), tag.suffix)
                 }
                 _ => (None, ""),
@@ -1062,6 +1074,9 @@ fn plan_eligible(
             && applicable.iter().any(|rule| rule.has_current_range())
         {
             return Err("Docker underscore markers cannot use SemVer constraints".into());
+        }
+        if numbers.wide && applicable.iter().any(|rule| rule.has_current_range()) {
+            return Err("wide Docker tags cannot use SemVer constraints".into());
         }
         let mut policies = cfg.update_policies(dep, dep_name, installed, current_tag, &applicable);
         let needs_age = applicable
@@ -1111,7 +1126,7 @@ fn plan_eligible(
                     .is_none_or(|age| elapsed.is_some_and(|seconds| age.matches(seconds)))
             });
             if count != applicable.len() {
-                let dep_name = if needs_alias || named_declaration {
+                let dep_name = if alias {
                     sections.dep_name(dep)
                 } else {
                     &dep.name
@@ -1139,7 +1154,7 @@ fn plan_eligible(
         if !policies.iter().any(|p| p.enabled) {
             continue;
         }
-        if matches!(current, Some((_, 4..)))
+        if (numbers.wide || matches!(current, Some((_, 4..))))
             && (policies
                 .iter()
                 .any(|p| matches!(p.allowed, Some(Constraint::Ranges(_))))
@@ -1184,7 +1199,7 @@ fn plan_eligible(
             dep_type
         };
         // Auto range policy may have initialized the declaration index.
-        let dep_name = if needs_alias || named_declaration {
+        let dep_name = if alias {
             sections.dep_name(dep)
         } else {
             &dep.name
@@ -1249,6 +1264,20 @@ fn plan_eligible(
         // split flags. Keep one winner per declaration when every effective
         // policy requests that mode, even if their rendered names differ.
         let latest_only = policies.iter().all(|policy| !policy.major);
+        // Values outside SemVer cannot be used in ranges or in a
+        // numeric branch series. Skip such releases before selection.
+        let allow_wide = extended
+            && !applicable.iter().any(|rule| rule.has_current_range())
+            && !policies.iter().any(|p| {
+                p.multi_major || p.multi_minor || matches!(p.allowed, Some(Constraint::Ranges(_)))
+            });
+        let kind_index = |next: &Version, candidate: versioning::ImageNumbers<'_>| {
+            if numbers.wide || candidate.wide {
+                numbers.changed(&candidate).min(2)
+            } else {
+                update_index(current, next)
+            }
+        };
         let mut best = winners::Winners::new();
         let cache_key = (identity.as_str(), current.major, current.minor);
         let mut full = versions.as_slice();
@@ -1270,7 +1299,7 @@ fn plan_eligible(
                 .as_slice();
         }
         for raw in full.iter().chain(reduced.iter().flatten().copied()) {
-            let mut candidate_revision = "";
+            let mut candidate_numbers = versioning::ImageNumbers::default();
             let candidate = if let Some(tool) = action_tool {
                 tool.candidate(raw, current, *precision)
             } else if tool_pin {
@@ -1299,11 +1328,15 @@ fn plan_eligible(
                 } else {
                     image_tag(raw.strip_prefix('v').unwrap_or(raw), false)
                 };
-                tag.filter(|tag| tag.suffix == flavor && tag.precision == *precision)
-                    .map(|tag| {
-                        candidate_revision = tag.revision;
-                        tag.version
-                    })
+                tag.filter(|tag| {
+                    tag.suffix == flavor
+                        && tag.precision == *precision
+                        && (allow_wide || !tag.numbers.wide)
+                })
+                .map(|tag| {
+                    candidate_numbers = tag.numbers;
+                    tag.version
+                })
             } else {
                 mode.candidate(raw, prefix, *precision)
             };
@@ -1316,9 +1349,9 @@ fn plan_eligible(
             let advances = if extended {
                 // A rounded tie may hide an update. Conversely, a later
                 // component must never turn an exact downgrade into an update.
-                image_rank(&next, candidate_revision) > image_rank(current, revision)
+                image_rank(&next, candidate_numbers) > image_rank(current, numbers)
                     && (!rounded
-                        || rounded_image_cmp(&next, candidate_revision, current, revision).is_gt())
+                        || rounded_image_cmp(&next, candidate_numbers, current, numbers).is_gt())
             } else {
                 next.cmp_precedence(current).is_gt()
             };
@@ -1330,7 +1363,7 @@ fn plan_eligible(
             {
                 continue;
             }
-            let index = update_index(current, &next);
+            let index = kind_index(&next, candidate_numbers);
             let policy = &policies[index];
             let candidate_tag = extended.then_some(raw.as_str());
             if !policy.enabled
@@ -1340,8 +1373,12 @@ fn plan_eligible(
                 || (policy.ignore_unstable
                     && !next.pre.is_empty()
                     && (current.pre.is_empty()
-                        || (next.major, next.minor, next.patch)
-                            != (current.major, current.minor, current.patch)))
+                        || if extended {
+                            numbers.changed(&candidate_numbers) < 3
+                        } else {
+                            (next.major, next.minor, next.patch)
+                                != (current.major, current.minor, current.patch)
+                        }))
             {
                 continue;
             }
@@ -1368,32 +1405,33 @@ fn plan_eligible(
             let observed = if extended { raw.as_str() } else { "" };
             best.consider(
                 key,
-                (next, policy.minimum, candidate_revision, observed),
-                |(candidate, _, revision, _), (previous, _, old_revision, _)| {
+                (next, policy.minimum, candidate_numbers, observed),
+                |(candidate, _, digits, _), (previous, _, old_digits, _)| {
                     if rounded {
-                        !rounded_image_cmp(candidate, revision, previous, old_revision).is_lt()
+                        !rounded_image_cmp(candidate, *digits, previous, *old_digits).is_lt()
                     } else if extended {
                         // Renovate uses the last element of a stable sort.
                         // Equal spellings of the current pin were excluded above.
-                        image_rank(candidate, revision) >= image_rank(previous, old_revision)
+                        image_rank(candidate, *digits) >= image_rank(previous, *old_digits)
                     } else {
                         candidate > previous
                     }
                 },
             );
         }
-        for (selected, (next, minimum, _, observed)) in best.ordered() {
+        for (selected, (next, minimum, candidate_numbers, observed)) in best.ordered() {
             // Release selection precedes branch naming. Only the winning
             // candidate supplies the title, series and minimum group size.
             let (base, series) = selected.unwrap_or_else(|| {
-                let index = update_index(current, &next);
+                let index = kind_index(&next, candidate_numbers);
                 (&keys[index], policies[index].series(KINDS[index], &next))
             });
             let name = (base.to_owned(), series);
             let bucket = groups.entry(name).or_default();
             bucket.minimum = bucket.minimum.max(minimum);
-            let index = update_index(current, &next);
+            let index = kind_index(&next, candidate_numbers);
             let policy = &policies[index];
+            bucket.explicit_slug |= policy.slug.is_some_and(|slug| !slug.short_label);
             if display_names.is_some() {
                 bucket.ungrouped |= policy.group.is_none();
                 if cfg.projected_groups
@@ -1450,7 +1488,8 @@ fn plan_eligible(
             return Err("conflicting titles for group slug".into());
         }
     }
-    if cfg.projected_groups && !titles.is_empty() {
+    let has_slugs = !titles.is_empty();
+    if cfg.projected_groups && has_slugs {
         // Join an inferred title only to an explicitly claimed slug in the
         // same update variant. Preserve the explicit display label. Merge
         // blocked identities and minimums before any filtering.
@@ -1482,6 +1521,7 @@ fn plan_eligible(
                 .and_modify(|other| {
                     other.minimum = other.minimum.max(bucket.minimum);
                     other.ungrouped |= bucket.ungrouped;
+                    other.explicit_slug |= bucket.explicit_slug;
                     if let Some(candidate) = bucket.first_title.take() {
                         other.consider(candidate, &sections);
                     }
@@ -1490,13 +1530,33 @@ fn plan_eligible(
                 .or_insert(bucket);
         }
     }
+    // A same-title rule that dropped the inherited slug is a distinct
+    // proposal. Qualify the preset label only where the short form clashes.
+    let mut qualify = BTreeSet::new();
+    if has_slugs {
+        for (key @ (base, series), bucket) in &groups {
+            if !bucket.explicit_slug && base.slug.is_some() {
+                let plain = GroupKey {
+                    title: base.title.clone(),
+                    slug: None,
+                    variant: base.variant,
+                };
+                if groups.contains_key(&(plain, *series)) {
+                    qualify.insert(key.clone());
+                }
+            }
+        }
+    }
     let mut result = Vec::new();
-    for ((base, series), bucket) in groups {
+    for (key, bucket) in groups {
+        let show_slug = bucket.explicit_slug || qualify.contains(&key);
+        let (mut base, series) = key;
         let Bucket {
             minimum,
             mut updates,
             ungrouped,
             first_title,
+            ..
         } = bucket;
         // A deduplication can only shrink the group. Projected groups must
         // still be checked for conflicting targets even below the minimum.
@@ -1524,6 +1584,9 @@ fn plan_eligible(
                         })
                 }))
             .then(|| first_title.map_or_else(|| base.title.clone(), |(_, title)| title));
+            if !show_slug {
+                base.slug = None;
+            }
             let name = series.label(base.label());
             if let (Some(map), Some(label)) = (&mut display_names, display) {
                 map.insert(name.clone(), label);
