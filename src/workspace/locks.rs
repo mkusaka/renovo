@@ -23,11 +23,32 @@ pub struct SharedLock {
 
 type Files = BTreeMap<String, String>;
 
-fn conflicts(files: &Files, w: &Workspace) -> Vec<String> {
+const PNPM_MARKERS: [&str; 2] = ["pnpm-workspace.yaml", "pnpm-workspace.yml"];
+
+fn pnpm_roots(files: &Files) -> BTreeSet<&str> {
+    files
+        .keys()
+        .filter(|file| {
+            let name = file.rsplit('/').next().unwrap_or_default();
+            PNPM_MARKERS.contains(&name)
+        })
+        .map(|file| directory(file))
+        .collect()
+}
+
+fn ancestors(path: &str) -> impl Iterator<Item = &str> {
+    std::iter::once(".").chain(path.match_indices('/').map(move |(i, _)| &path[..i]))
+}
+
+fn conflicts(files: &Files, w: &Workspace, pnpm: &BTreeSet<&str>) -> Vec<String> {
     let mut conflicts = BTreeSet::new();
+    let mut reported = BTreeSet::<&str>::new();
     for source in std::iter::once(&w.manifest).chain(&w.members) {
         let dir = directory(source);
         let names: &[&str] = if w.manager == "npm" {
+            if !pnpm.is_empty() {
+                reported.extend(ancestors(source).filter(|&dir| pnpm.contains(dir)));
+            }
             &[
                 "package-lock.json",
                 "npm-shrinkwrap.json",
@@ -43,6 +64,15 @@ fn conflicts(files: &Files, w: &Workspace) -> Vec<String> {
             let path = at(dir, name);
             if path != w.lockfile && files.contains_key(&path) {
                 conflicts.insert(path);
+            }
+        }
+    }
+    // Check each marker directory once, even when many members share it.
+    for dir in reported {
+        for name in PNPM_MARKERS {
+            let marker = at(dir, name);
+            if files.contains_key(&marker) {
+                conflicts.insert(marker);
             }
         }
     }
@@ -88,9 +118,10 @@ pub fn discover_for_plan(files: &Files, groups: &[Group]) -> Result<Graph, Strin
             }
         }
     }
+    let pnpm = pnpm_roots(files);
     for (index, groups) in changes {
         let owner = &mut graph.workspaces[index];
-        let conflicts = conflicts(files, owner);
+        let conflicts = conflicts(files, owner, &pnpm);
         let mut blockers = vec![Blocker::SharedResolutionDisabled];
         if !files.contains_key(&owner.lockfile) {
             blockers.push(Blocker::MissingBaseLock);
@@ -123,7 +154,20 @@ pub fn ensure_independent<'a>(
 ) -> Result<(), String> {
     let graph = discover(files)?;
     let owners = owners(&graph);
-    if !graph.warnings.is_empty() || paths.any(|path| owners.contains_key(path)) {
+    // Git leaf verification rejects pnpm workspace files. Apply the same
+    // restriction to in-memory jobs, including nested packages, without
+    // parsing YAML or guessing which workspace patterns a resolver uses.
+    let roots = pnpm_roots(files);
+    let shared = |path: &str| {
+        if owners.contains_key(path) {
+            return true;
+        }
+        if roots.is_empty() || path.rsplit('/').next() != Some("package.json") {
+            return false;
+        }
+        ancestors(path).any(|dir| roots.contains(dir))
+    };
+    if !graph.warnings.is_empty() || paths.any(shared) {
         return Err("shared or incomplete workspace locks are unsupported".into());
     }
     Ok(())

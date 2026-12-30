@@ -770,9 +770,9 @@ fn run() -> Result<(), String> {
         Some("artifact-memory") => return output(&renovo::dispatch::artifact_memory(&data)?),
         Some("artifact-stats") => {
             let mut stats = renovo::dispatch::DispatchStats::default();
-            let result = renovo::dispatch::artifacts_measured(&data, &mut stats);
+            let result = renovo::dispatch::artifact_stats(&data, &mut stats);
             output(&serde_json::json!({"schema":1,"success":result.is_ok(),"stats":stats}))?;
-            return result.map(drop).map_err(String::from);
+            return result.map_err(String::from);
         }
         Some("artifacts") => return output(&renovo::dispatch::artifacts(&data)?),
         Some("dashboard") => {

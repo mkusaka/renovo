@@ -1,0 +1,108 @@
+"""Check npm membership and conflicts using only synthetic package directories."""
+import argparse
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+from compare import load, require
+
+PROBE = """
+const mapWorkspaces = require(process.argv[1]);
+const {version} = require(process.argv[1] + '/package.json');
+const path = require('node:path');
+const pkg = require('./package.json');
+(async () => {
+  try {
+    const map = await mapWorkspaces({cwd:process.cwd(), pkg});
+    const members = Array.from(map.values(), dir => path.relative(process.cwd(), dir)).sort();
+    console.log(JSON.stringify({version,members}));
+  } catch (error) {
+    if (error.code !== 'EDUPLICATEWORKSPACE') throw error;
+    console.log(JSON.stringify({version,members:null}));
+  }
+})();
+"""
+
+# Directory, explicit package name (None uses the folder), expected members.
+TOOLING = {"packages/api": "api", "packages/web": "web", "packages/core": "core"}
+CASES = [
+    (["packages/{web,api}"], TOOLING, ["packages/api", "packages/web"]),
+    (["packages/{web,api}", "!packages/api"], TOOLING, ["packages/web"]),
+    ({"packages": ["packages/{web,api}", "!packages/api", "packages/api"]},
+     TOOLING, ["packages/api", "packages/web"]),
+    (["packages/*"], {"packages/a": "shared", "packages/b": "shared"}, None),
+    (["packages/*", "!packages/b"], {"packages/a": "shared", "packages/b": "shared"}, ["packages/a"]),
+    (["*/cli"], {"a/cli": None, "b/cli": None}, None),
+    (["*/cli"], {"@team/cli": None, "b/cli": None}, ["@team/cli", "b/cli"]),
+    (["*/cli"], {"@team/cli": None, "b/cli": "@team/cli"}, None),
+]
+
+
+def fixture(declaration, names):
+    files = {"package.json": json.dumps(dict(private=True, workspaces=declaration))}
+    for directory, name in names.items():
+        package = dict(version="1.0.0", dependencies={"demo": "1.0.0"})
+        if name:
+            package["name"] = name
+        files[directory + "/package.json"] = json.dumps(package)
+    return files
+
+
+def compare_plan(binary, files, expected, cwd):
+    snapshot = dict(files=files, config='{"groupName":"tools"}', releases={"npm:demo": ["1.1.0"]})
+    proc = subprocess.run([binary, "plan"], cwd=cwd, input=json.dumps(snapshot).encode(),
+                          capture_output=True, timeout=30, env={})
+    if expected is None:
+        require(proc.returncode == 1 and not proc.stdout
+                and proc.stderr == b"renovo: invalid workspace graph\n")
+        return
+    require(not proc.returncode and not proc.stderr)
+    result = load(proc.stdout)
+    require(not result["warnings"] and len(result["workspaces"]) == 1)
+    owner = result["workspaces"][0]
+    paths = [directory + "/package.json" for directory in expected]
+    require(owner["members"] == paths and owner["manager"] == "npm")
+    require(owner["shared_lock"]["affected_groups"] == {"tools": paths})
+    require(len(result["groups"]) == 1 and result["groups"][0]["name"] == "tools")
+    require(len(result["groups"][0]["jobs"]) == len(files) - 1)
+
+
+def run(binary=None):
+    npm = shutil.which("npm")
+    node = shutil.which("node")
+    require(npm and node)
+    modules = Path(npm).resolve(strict=True).parents[1] / "node_modules"
+    resolver = modules / "@npmcli/map-workspaces"
+    require(resolver.is_dir())
+    for declaration, names, expected in CASES:
+        files = fixture(declaration, names)
+        with tempfile.TemporaryDirectory() as scratch:
+            for file, content in files.items():
+                path = Path(scratch) / file
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content, encoding="utf-8")
+            proc = subprocess.run(
+                [node, "--permission", "--allow-fs-read=.", f"--allow-fs-read={modules}",
+                 "-e", PROBE, resolver], cwd=scratch, stdin=subprocess.DEVNULL,
+                capture_output=True, check=True, timeout=30, env={})
+            reference = load(proc.stdout)
+            require(reference == dict(version="5.0.3", members=expected))
+            if binary is not None:
+                compare_plan(binary, files, reference["members"], scratch)
+    return dict(map_workspaces="5.0.3", reference_cases=len(CASES),
+                duplicate_names=sum(case[2] is None for case in CASES),
+                compared_with_renovo=len(CASES) if binary else 0)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--capture", action="store_true", help="Check the reference outcomes alone")
+    mode.add_argument("--binary", type=Path)
+    args = parser.parse_args()
+    try:
+        print(json.dumps(run(args.binary.resolve(strict=True) if args.binary else None)))
+    except (ValueError, TypeError, KeyError, IndexError, OSError, subprocess.SubprocessError):
+        parser.exit(1, "npm workspace comparison failed or reference unavailable\n")

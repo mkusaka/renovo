@@ -400,10 +400,13 @@ by itself establishes no administrator identity.
    mode 0400 or 0600, with one hard link and a size of 1–262144 bytes.
    The loader reads from offset zero, checks metadata on the descriptor and
    authenticates the exact bytes including whitespace. It requires procfs.
-2. Obtain the repository identity and full lower-case Git object ID from
+2. Obtain the repository identity and full nonzero lower-case Git object ID from
    the trusted snapshot and build the complete job list with
    `isolation::jobs`. Call `source.preflight(repository, revision, &jobs)`.
    Each source permits a single attempt. No lookup runs during preflight.
+   An all-zero 40- or 64-digit Git sentinel cannot identify a revision,
+   even when the grant and control agree. The same check applies during
+   dispatch and offline scope inspection.
 3. Consume each approved route through `Approved::issue` with a broker-only
    resolver. Opaque handles must identify independently authorized secrets.
    Bind the gateway to the corresponding job's private channel. Discard
@@ -525,6 +528,10 @@ pins the directory by descriptor and never enumerates the entries. Each
 handle names one regular file owned by the service account with mode 0400
 or 0600, one hard link and 1–4096 bytes of raw bearer text without a
 trailing newline. Use immutable files and atomic replacement for rotation.
+The broker compares the file identity, access mode, owner, link count,
+size and change and modification timestamps on the open descriptor
+and directory entry. A change observed while reading denies that request.
+Rotation after the last check cannot revoke an already admitted token.
 Do not provision secrets in the checkout or image. The service account
 and its filesystem must be trusted. Each route needs a distinct handle.
 The administrator remains responsible for assigning the correct token
@@ -830,8 +837,10 @@ temporary storage, run the following with a trusted native build.
 python3 -I -B scripts/rehearse_private.py --binary "$BUILD"
 ```
 
-The driver uses a disposable mount and PID namespace. The host network
-namespace is shared. Both curl and Podman are synthetic adapters and
+The driver uses disposable mount, PID and network namespaces.
+Bubblewrap must support `--unshare-net` and the host must permit network
+namespace creation and loopback setup. A denied setup ends the rehearsal
+without retrying on the host network. Both curl and Podman are synthetic adapters and
 neither makes network calls. Each metadata process receives only its
 expected synthetic header over stdin. Each simulated worker launch
 must have the selected image, offline flags and its own edited manifest.
@@ -865,8 +874,8 @@ Supply two independently reviewed, byte-distinct Linux builds supporting
 schema 3 inspection policies. The previous build must accept scoped control
 schema 1 and the candidate must accept control schema 2. Both commands
 below exercise the same sequence.
-Use the first on a trusted host with Bubblewrap and the second where
-rootless Podman is available and a private network namespace is needed.
+Use the first with Bubblewrap or the second with rootless Podman.
+Both isolate the synthetic tools from the host network.
 
 ```sh
 python3 -I -B scripts/rehearse_private.py --binary "$BUILD" --previous "$PREVIOUS_BUILD"
@@ -883,8 +892,7 @@ gets schema 1 with explicit scoped credentials and the candidate gets schema
 must reject all earlier switch pins and accept a fresh one. Success
 adds `"switch":{"selections":3,"replay_denials":3}` under `inspection`.
 The run uses only synthetic credentials. Never supply private grant files
-or real tokens to this driver. The default Bubblewrap setup shares the
-host network, so use only trusted binaries. This checks replay behavior
+or real tokens to this driver. Use only trusted binaries. This checks replay behavior
 across local process changes. It cannot establish signed provenance,
 crash durability or a successful service rollout.
 

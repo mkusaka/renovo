@@ -57,7 +57,9 @@ class RehearsalNamespace(unittest.TestCase):
         def inspect(command, **options):
             self.assertEqual(options, dict(stdin=subprocess.DEVNULL, env={}, capture_output=True,
                                            timeout=90, check=True))
-            self.assertEqual(command[:4], ["/usr/bin/bwrap", "--die-with-parent", "--unshare-pid", "--clearenv"])
+            self.assertEqual(command[:5], ["/usr/bin/bwrap", "--die-with-parent", "--unshare-pid",
+                                           "--unshare-net", "--clearenv"])
+            self.assertNotIn("--share-net", command)
             self.assertNotIn("--setenv", command)
             self.assertIn(["--tmpfs", "/tmp"], [command[i:i+2] for i in range(len(command))])
             mounts = {command[i+2]: command[i+1] for i, arg in enumerate(command) if arg == "--ro-bind"}
@@ -90,7 +92,9 @@ class RehearsalNamespace(unittest.TestCase):
         self.launch.side_effect = subprocess.CalledProcessError(1, "bwrap", output=b"private")
         with self.assertRaises(subprocess.CalledProcessError):
             namespace.run(self.binary, self.source, ("curl",), [])
+        self.launch.assert_called_once()
         cmd = self.launch.call_args.args[0]
+        self.assertIn("--unshare-net", cmd)
         self.assertFalse(cmd[cmd.index("/exercise.py") - 1].exists())
         self.assertEqual(self.stdout.getvalue(), b"")
 

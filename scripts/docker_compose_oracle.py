@@ -1,0 +1,142 @@
+"""Compare numeric image edits on three immutable Renovate Compose fixtures."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import textwrap
+
+from compare import REVISION, require
+from groups_oracle import verify
+from semver_oracle import probe
+
+FILE = "docker-compose.yml"
+PATHS = [FILE, "deploy/docker-compose.override.yml", "compose.prod.yaml"]
+FIXTURES = {
+    "1": "4a054b7970ede8d3f8218637baea3e8d15ebcb954e09b2aa50f5ec2064779a1d",
+    "3": "8f71b282bc3090a441f9a2e9f21f412b1ea1f11d3e64bb97d6f01dd631d94c7d",
+    "3-no-version": "ceeed53106d3265249238afc54ff1b835a5fbc845aae8548f2eb24a445477970",
+}
+PINS = {"node": ("10.0.0", "10.1.0"), "postgres": ("9.4.0", "9.4.1")}
+CONTROLS = [
+    "services:\n  local:\n    build: .\n    image: node:10.0.0\n",
+    "local:\n  image: node:10.0.0\n  build:\n    context: .\n",
+    'services:\n  local:\n    image: node:10.0.0\n    "bu\\u0069ld": ./local\n',
+    "services:\n  local:\n    ? build\n    : ./local\n    image: node:10.0.0\n",
+]
+PROBE = """
+import { readFileSync } from 'node:fs';
+import { defaultConfig, extractPackageFile } from './lib/modules/manager/docker-compose/index.ts';
+const [pattern] = defaultConfig.managerFilePatterns;
+const matcher = new RegExp(pattern.slice(1,-1));
+const inputs = JSON.parse(readFileSync(0,'utf8'));
+const result = inputs.map(([file,source]) => {
+  if (!matcher.test(file)) throw new Error('unexpected Compose path');
+  const {deps} = extractPackageFile(source, file, {});
+  return deps.map(d => [d.depName, d.datasource, d.currentValue, d.replaceString]);
+});
+console.log(JSON.stringify(result));
+"""
+
+
+def fragment(spec):
+    data = spec.read_bytes()
+    require(hashlib.sha256(data).hexdigest() ==
+            "e12bab42942aca9428a90fdcf9c359ee489d44a4820511e1705b792cfc922973")
+    section = data.decode().partition("it('extract images from fragments'")[2]
+    example = section.partition("codeBlock`")[2].partition("`;")[0]
+    require("image: debian:11" in example and example.count("<<: *shared_settings") == 2)
+    return textwrap.dedent(example).strip()
+
+
+def replay(root, binary):
+    verify(root)
+    folder = root / "lib/modules/manager/docker-compose/__fixtures__"
+    sources = []
+    for key, digest in FIXTURES.items():
+        data = (folder / f"docker-compose.{key}.yml").read_bytes()
+        require(hashlib.sha256(data).hexdigest() == digest)
+        sources.append(data.decode())
+    # Add a second worker using the same tag and give the local build
+    # that tag too. Only the first two declarations should change.
+    duplicate = sources[-1].replace(
+        "  worker:\n", "  secondary:\n    image: node:10.0.0\n  worker:\n")
+    duplicate = duplicate.replace("image: app-local-debug", "image: node:10.0.0")
+    require(duplicate.count("node:10.0.0") == 3)
+    shared = fragment(folder.parent / "extract.spec.ts")
+    mixed = shared + "\n  db:\n    image: 'postgres:9.4.0'\n"
+    fragments = [shared, mixed, mixed.replace("postgres:9.4.0", "debian:11")]
+    sources.extend([duplicate, *CONTROLS, *fragments])
+    paths = PATHS + [FILE] * (1 + len(CONTROLS) + len(fragments))
+    inputs = list(zip(paths, sources, strict=True))
+    reference = probe(root, inputs, PROBE)
+    releases = {"docker:" + name: [target] for name, (_, target) in PINS.items()}
+    releases["docker:debian"] = ["12"]
+    options = dict(versioning="docker", groupName="services", groupSingleUpdates=True, separateMajorMinor=False)
+    with tempfile.TemporaryDirectory() as work:
+        for index, ((path, source), rows) in enumerate(zip(inputs, reference, strict=True)):
+            snapshot = dict(config=json.dumps(options), files={path: source}, releases=releases)
+
+            def run(*args):
+                result = subprocess.run([binary, *args], env={}, cwd=work, timeout=30, check=True,
+                                        input=json.dumps(snapshot).encode(), capture_output=True)
+                return json.loads(result.stdout)
+
+            extracted = run("extract")
+            report = run("plan")
+            require(not report["warnings"])
+            if index >= len(inputs) - len(fragments):
+                wanted = [["debian", "docker", "11", "debian:11"]]
+                if source == mixed:
+                    wanted.append(["postgres", "docker", "9.4.0", "postgres:9.4.0"])
+                elif source != shared:
+                    wanted.append(wanted[0])
+                require(rows == wanted)
+                require(extracted == [dict(manager="docker-compose", datasource=kind,
+                                           file=path, name=name, current=old)
+                                      for name, kind, old, _ in wanted])
+                group, = report["groups"]
+                snapshot["files"] = run("patch", group["name"])
+                expected = source.replace("debian:11", "debian:12").replace("postgres:9.4.0", "postgres:9.4.1")
+                require(snapshot["files"] == {path: expected})
+                again = run("plan")
+                require(again["dependencies"] == len(rows) and not again["warnings"] and not again["groups"])
+                continue
+            if index > len(FIXTURES):
+                require(rows == extracted == [] and not report["groups"])
+                continue
+            # Six additional upstream records describe variables, untagged
+            # references or labels. Keep all their original bytes.
+            repeated = index == len(FIXTURES)
+            require(len(rows) == 8 + int(repeated))
+            names = ["node", "node", "postgres"] if repeated else list(PINS)
+            literal = [row for row in rows if row[0] in PINS]
+            require(literal == [[name, "docker", PINS[name][0], f"{name}:{PINS[name][0]}"]
+                                for name in names])
+            require(extracted == [dict(manager="docker-compose", datasource=kind,
+                                       file=path, name=name, current=old)
+                                  for name, kind, old, _ in literal])
+            group, = report["groups"]
+            require(sum(len(job["updates"]) for job in group["jobs"]) == len(PINS))
+            expected = source
+            for name, _, _, before in literal:
+                expected = expected.replace(before, f"{name}:{PINS[name][1]}", 1)
+            snapshot["files"] = run("patch", group["name"])
+            require(snapshot["files"] == {path: expected})
+            again = run("plan")
+            require(again["dependencies"] == len(names) and not again["warnings"] and not again["groups"])
+    return dict(revision=REVISION, files=len(FIXTURES), numeric_edits=6,
+                additional_reference_rows=18, repeated_service_edits=3,
+                local_build_controls=len(CONTROLS), shared_fragments=len(fragments))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--binary", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        print(json.dumps(replay(args.root, args.binary.resolve(strict=True)), sort_keys=True))
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        parser.exit(1, "Compose reference comparison failed\n")

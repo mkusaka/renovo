@@ -200,6 +200,30 @@ struct Pull {
     base: Tip,
 }
 
+#[derive(Deserialize, serde::Serialize)]
+struct ObjectId {
+    sha: String,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+struct Commit {
+    sha: String,
+    tree: ObjectId,
+    parents: Option<Vec<ObjectId>>,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+struct Target {
+    r#type: String,
+    sha: String,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+struct Reference {
+    r#ref: String,
+    object: Target,
+}
+
 fn response(path: &str, bytes: &[u8]) -> Result<Value> {
     fn project<T: serde::de::DeserializeOwned + serde::Serialize>(bytes: &[u8]) -> Result<Value> {
         let record: T = serde_json::from_slice(bytes).map_err(|_| FAILED)?;
@@ -209,7 +233,12 @@ fn response(path: &str, bytes: &[u8]) -> Result<Value> {
         "" => project::<Repository>(bytes),
         "/pulls" => project::<Pull>(bytes),
         _ if path.starts_with("/pulls?") => project::<Vec<Pull>>(bytes),
-        _ => serde_json::from_slice(bytes).map_err(|_| FAILED),
+        "/git/trees" | "/git/commits" => project::<ObjectId>(bytes),
+        _ if path.starts_with("/git/commits/") => project::<Commit>(bytes),
+        _ if path.starts_with("/git/matching-refs/") => project::<Vec<Reference>>(bytes),
+        "/git/refs" => project::<Reference>(bytes),
+        _ if path.starts_with("/git/ref/") => project::<Reference>(bytes),
+        _ => Err(FAILED),
     }
 }
 
@@ -478,6 +507,24 @@ mod tests {
         );
         let duplicate = wire.replacen(r#""id":7"#, r#""id":9,"id":7"#, 1);
         assert_eq!(response("/pulls", duplicate.as_bytes()), Err(FAILED));
+    }
+
+    #[test]
+    fn git_projections_drop_tree_contents_and_reject_ambiguous_replies() {
+        let response_body = br#"{"sha":"a","tree":[{"path":"ignored"}]}"#;
+        assert_eq!(
+            response("/git/trees", response_body),
+            Ok(json!({"sha":"a"}))
+        );
+        let ambiguous = br#"{"sha":"a","sha":"b"}"#;
+        assert_eq!(response("/git/commits", ambiguous), Err(FAILED));
+        let parent = br#"{"sha":"a","tree":{"sha":"b"},"parents":[{"sha":"c","sha":"d"}]}"#;
+        assert_eq!(response("/git/commits/a", parent), Err(FAILED));
+        let tip = br#"{"ref":"r","object":{"type":"tag","type":"commit","sha":"a"}}"#;
+        assert_eq!(response("/git/refs", tip), Err(FAILED));
+        let list = br#"[{"ref":"r","ref":"other","object":{"type":"commit","sha":"a"}}]"#;
+        assert_eq!(response("/git/matching-refs/r", list), Err(FAILED));
+        assert_eq!(response("/unrecognized", response_body), Err(FAILED));
     }
 
     #[test]

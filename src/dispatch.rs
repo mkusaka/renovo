@@ -9,6 +9,41 @@ use crate::{
 use serde::Deserialize;
 use std::{collections::BTreeMap, num::NonZeroU64, sync::mpsc};
 
+// A digest pins bytes, but JSON readers can disagree about repeated keys.
+// Decode directly into the final map and reject a second name before reading
+// its value. Escaped spellings compare by the same decoded string.
+fn unique_map<'de, D, V>(reader: D) -> Result<BTreeMap<String, V>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    V: Deserialize<'de>,
+{
+    use serde::de::{Error, MapAccess, Visitor};
+    use std::{collections::btree_map::Entry, fmt, marker::PhantomData};
+
+    struct Unique<T>(PhantomData<T>);
+
+    impl<'de, T: Deserialize<'de>> Visitor<'de> for Unique<T> {
+        type Value = BTreeMap<String, T>;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("an object with unique keys")
+        }
+
+        fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<Self::Value, M::Error> {
+            let mut entries = BTreeMap::new();
+            while let Some(key) = map.next_key::<String>()? {
+                let Entry::Vacant(slot) = entries.entry(key) else {
+                    return Err(M::Error::custom("duplicate artifact input key"));
+                };
+                slot.insert(map.next_value()?);
+            }
+            Ok(entries)
+        }
+    }
+
+    reader.deserialize_map(Unique::<V>(PhantomData))
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Policy {
@@ -32,8 +67,10 @@ struct Request {
     schema: u8,
     capacity_mib: NonZeroU64,
     workers: usize,
+    #[serde(deserialize_with = "unique_map")]
     managers: BTreeMap<String, Policy>,
     group: Group,
+    #[serde(deserialize_with = "unique_map")]
     files: BTreeMap<String, String>,
 }
 
@@ -43,6 +80,7 @@ pub struct Runtime {
     schema: u8,
     capacity_mib: NonZeroU64,
     workers: usize,
+    #[serde(deserialize_with = "unique_map")]
     managers: BTreeMap<String, Policy>,
 }
 
@@ -101,6 +139,24 @@ pub fn artifacts_measured(input: &[u8], stats: &mut DispatchStats) -> Result<Fil
     generate_with_stats(&runtime, &group, &files, stats)
 }
 
+/// Run offline resolution for counters only. The cumulative output budget
+/// remains charged after the coordinator drops each checked proposal.
+pub fn artifact_stats(input: &[u8], stats: &mut DispatchStats) -> Result<(), &'static str> {
+    run_diagnostic(input, stats, execute)
+}
+
+fn run_diagnostic(
+    input: &[u8],
+    stats: &mut DispatchStats,
+    resolve: impl Fn(&Work<'_>, &Cancellation) -> Result<Artifact, &'static str> + Sync,
+) -> Result<(), &'static str> {
+    *stats = DispatchStats::default();
+    let (runtime, group, files) = parse_request(input)?;
+    ensure_independent(&group, &files)?;
+    collect_admitted(&runtime, &group, &files, stats, |_| Ok(()), resolve, drop)?;
+    Ok(())
+}
+
 /// A complete diagnostic run. Samples are sorted numerically, with no
 /// paths or job identifiers. Peaks on different workers need not coincide.
 #[derive(serde::Serialize)]
@@ -114,8 +170,6 @@ pub struct MemoryReport {
 /// Launch normal offline jobs, require a validated cgroup sample from each
 /// successful worker, and discard all proposed files before returning.
 pub fn artifact_memory(input: &[u8]) -> Result<MemoryReport, &'static str> {
-    let (runtime, group, files) = parse_request(input)?;
-    ensure_independent(&group, &files)?;
     let mut stats = DispatchStats::default();
     let samples = std::sync::Mutex::new(Vec::new());
     let measure = |work: &Work<'_>, signal: &Cancellation| {
@@ -131,15 +185,7 @@ pub fn artifact_memory(input: &[u8]) -> Result<MemoryReport, &'static str> {
         samples.lock().map_err(|_| FAILED)?.push(sample);
         Ok(artifact)
     };
-    collect_admitted(
-        &runtime,
-        &group,
-        &files,
-        &mut stats,
-        |_| Ok(()),
-        measure,
-        drop,
-    )?;
+    run_diagnostic(input, &mut stats, measure)?;
     let mut workers = samples.into_inner().map_err(|_| FAILED)?;
     if workers.len() != stats.queued_jobs || stats.accepted_jobs != stats.queued_jobs {
         return Err(FAILED);
@@ -496,6 +542,21 @@ mod tests {
     }
 
     #[test]
+    fn worker_policy_names_must_be_unique_after_json_decoding() {
+        let policy = |id: &str| json!({"image":image(id),"memory_mib":128,"timeout_secs":30});
+        let valid = json!({
+            "schema":1,"workers":1,"capacity_mib":128,"managers":{"npm":policy("a")}
+        })
+        .to_string();
+        assert!(serde_json::from_str::<Runtime>(&valid).is_ok());
+        for alias in ["npm", r"n\u0070m"] {
+            let extra = format!(r#""{alias}":{},"npm":"#, policy("b"));
+            let ambiguous = valid.replace(r#""npm":"#, &extra);
+            assert!(serde_json::from_str::<Runtime>(&ambiguous).is_err());
+        }
+    }
+
+    #[test]
     fn two_managers_one_budget_and_no_partial_output() {
         let request = batch();
         let mut req = Runtime {
@@ -631,6 +692,32 @@ mod tests {
             .unwrap();
             assert_eq!(result.len(), 3);
         }
+    }
+
+    #[test]
+    fn diagnostic_retains_only_counters_and_resets_them_before_parsing() {
+        let input = serde_json::to_vec(&json!({
+            "schema":1,"workers":1,"capacity_mib":128,
+            "managers":{"npm":{"image":image("a"),"memory_mib":128,"timeout_secs":5}},
+            "group":{"name":"demo","updates":[{"next":"1.1.0","dep":{
+                "name":"leaf","current":"1.0.0","manager":"npm","datasource":"npm",
+                "file":"package.json"
+            }}]},
+            "files":{"package.json":"{}"}
+        }))
+        .unwrap();
+        let mut stats = DispatchStats::default();
+        let result = run_diagnostic(&input, &mut stats, |work, _| {
+            Ok(Artifact {
+                path: work.lock.clone(),
+                content: "synthetic".into(),
+            })
+        });
+        assert_eq!(result, Ok(()));
+        assert_eq!(stats.accepted_jobs, 1);
+        assert_eq!(stats.reserved_at_exit_mib, 0);
+        assert_eq!(artifact_stats(b"{}", &mut stats), Err(INVALID));
+        assert_eq!(stats, DispatchStats::default());
     }
 
     #[test]

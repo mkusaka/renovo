@@ -1013,13 +1013,11 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
             | "rust-toolchain"
             | "rust-toolchain.toml"),
         ) => return runtime::parse(file, content, name),
-        Some("compose.yaml" | "compose.yml" | "docker-compose.yaml" | "docker-compose.yml") => {
-            return Ok(text::compose(file, content));
-        }
         Some("Cargo.toml") => return cargo(file, content),
         Some(_) if workflow(file) || actions_manifest::matches(file) => {
             return actions(file, content, |_, _, _, _| {});
         }
+        Some(name) if text::compose_name(name) => return Ok(text::compose(file, content)),
         Some("mise.toml" | ".mise.toml") => return runtime::tools(file, content, "mise"),
         Some("pnpm-workspace.yaml" | "pnpm-workspace.yml") => return Ok(text::pnpm(file, content)),
         Some("package.json") => return json_sections(file, content, ("npm", "npm"), NPM_SECTIONS),
@@ -1228,6 +1226,20 @@ pub(crate) fn edit_scoped(content: &str, update: &Update, bun: bool) -> Result<S
     }
     let mut matches = hits.into_iter().filter(|h| h.dep == *dep);
     let found = matches.next().ok_or("stale or unsupported dependency")?;
+    if dep.manager == "docker-compose" && dep.datasource == "docker" {
+        image_replacement(&dep.current, &update.next)?;
+        // A single grouped target can occur in several services. Only
+        // validated service declarations are eligible, in source order.
+        let mut output = String::with_capacity(content.len());
+        let mut offset = 0;
+        for hit in std::iter::once(found).chain(matches) {
+            output.push_str(&content[offset..hit.span.start]);
+            output.push_str(&update.next);
+            offset = hit.span.end;
+        }
+        output.push_str(&content[offset..]);
+        return Ok(output);
+    }
     if matches.next().is_some() {
         return Err("ambiguous dependency location".into());
     }

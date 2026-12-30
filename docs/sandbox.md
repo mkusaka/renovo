@@ -283,6 +283,13 @@ The deadline does not make process creation, OS-level kill or reaping interrupti
 
 ## Batch supervisor
 
+The supervisor requires unique keys in the `managers` and `files` maps.
+It compares decoded JSON names, so an escaped character cannot hide a
+second image policy or manifest at the same path. This also applies to
+the manager map in a deployment profile. The reader inserts directly
+into the destination map and rejects duplicates before reading their
+values.
+
 The `artifacts` command consumes a trusted schema 1 JSON object. Supply a planned `group`, original `files`, `capacity_mib`, a `workers` limit from 1 to 16, and a `managers` object mapping each manager to `image`, `memory_mib` and `timeout_secs`. Only the operator selects these settings. Split release metadata acquisition into separate one-shot lookups. Worker images and snapshot inputs must be credential-free.
 
 Before dispatch, every selected policy must supply a local image ID with
@@ -496,6 +503,12 @@ the manager, counts and memory sample. This measures a single synthetic
 offline resolution, without fetching archives or estimating whole-service
 RSS.
 
+[CI job 163116116145](https://github.com/mkusaka/renovo/actions/runs/52705893608/job/163116116145)
+at `26fe43d5` returned a 96,465-byte npm lock for all 1,024 edits. The
+worker reported a 45,064,192-byte cgroup peak under a 268,435,456-byte
+limit. This is one hosted sample and does not include the supervisor or
+network transfers.
+
 The opt-in recipe checks for a unified controller mount and reads
 `memory.max` and `memory.peak` from the private cgroup namespace after
 the tool exits and its lockfile has been streamed. The shell appends a
@@ -669,8 +682,12 @@ specific deployment and image, without authenticating other images.
 ## Observe an isolated batch
 
 `renovo artifact-stats` accepts exactly the private `artifacts` envelope.
-It runs the actual offline resolvers, discards candidate files and returns
-only schema 1, success and aggregate dispatch counters. The command exits
+It runs the actual offline resolvers and returns only schema 1, success
+and aggregate dispatch counters. Both this command and `artifact-memory`
+drop each accepted payload on the coordinator immediately after checking
+its path and byte allowance. Library callers can choose `dispatch::artifact_stats`
+for this behavior or `dispatch::artifacts_measured` to retain the proposed
+files. The command exits
 unsuccessfully for a rejected batch. A request that never reached dispatch
 can result in no report. An invalid dispatch request produces zero counters.
 

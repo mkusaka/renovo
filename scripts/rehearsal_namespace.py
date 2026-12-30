@@ -1,6 +1,6 @@
 """Mount a trusted local rehearsal and synthetic tools in a Linux namespace.
 
-The default Bubblewrap backend shares the host network namespace.
+The default Bubblewrap backend requires a private network namespace.
 The CI Podman backend requests a private network with no egress. Use only independently reviewed
 builds and synthetic fixtures. The helper never installs a host command.
 """
@@ -73,7 +73,7 @@ def run(binary: Path, source: Path, tools: tuple[str, ...], child_args: list[str
         mock = Path(work) / "exercise.py"
         mock.write_bytes(source.read_bytes())
         mock.chmod(0o500)
-        cmd = ["/usr/bin/bwrap", "--die-with-parent", "--unshare-pid", "--clearenv",
+        cmd = ["/usr/bin/bwrap", "--die-with-parent", "--unshare-pid", "--unshare-net", "--clearenv",
                "--dir", "/usr/bin", "--ro-bind", "/usr/bin/python3", "/usr/bin/python3",
                "--ro-bind", "/usr/bin/git", "/usr/bin/git", "--ro-bind", "/usr/lib", "/usr/lib",
                "--symlink", "usr/lib", "/lib", "--dev", "/dev", "--proc", "/proc",

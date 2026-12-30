@@ -3,9 +3,13 @@ from contextlib import ExitStack
 import errno
 import os
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
+
+import rehearse_activation
 
 from rehearse_activation import public_inputs
 
@@ -21,6 +25,25 @@ class PublicShadowInputs(unittest.TestCase):
                          for role in ("snapshot", "reference")}
         for name in self.expected:
             (self.root / name).write_bytes(b"{}")
+
+    def test_activation_requires_private_network_without_host_fallback(self):
+        first = self.root.parent / "first"
+        second = self.root.parent / "second"
+        first.write_bytes(b"first")
+        second.write_bytes(b"second")
+        with patch.object(sys, "argv", ["driver", str(first), str(second)]), \
+                patch.object(os, "getuid", return_value=1000), \
+                patch.object(rehearse_activation.platform, "machine", return_value="x86_64"), \
+                patch.object(rehearse_activation.platform, "system", return_value="Linux"), \
+                patch.object(subprocess, "run", side_effect=subprocess.CalledProcessError(1, "bwrap")) as launch:
+            with self.assertRaises(subprocess.CalledProcessError):
+                rehearse_activation.main()
+        launch.assert_called_once()
+        command = launch.call_args.args[0]
+        self.assertEqual(command[0], "/usr/bin/bwrap")
+        self.assertIn("--unshare-net", command)
+        self.assertNotIn("--share-net", command)
+        self.assertEqual(launch.call_args.kwargs["env"], {})
 
     def test_only_expected_descriptor_names_in_stable_order(self):
         with ExitStack() as stack:

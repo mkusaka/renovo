@@ -2,8 +2,8 @@
 """Rehearse GitHub publication and lost responses with a trusted local Linux build.
 
 The mount namespace contains a synthetic curl and an ephemeral Git repository.
-There are no external requests. This shares the host network namespace and is
-only suitable for an independently reviewed executable. No real tokens are used.
+The driver requires a private network namespace and uses no real tokens.
+Run only with an independently reviewed executable.
 """
 import argparse
 from collections import Counter

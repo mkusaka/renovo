@@ -1,8 +1,8 @@
 """Opt-in Linux activation rehearsal. Supply two trusted local Renovo builds.
 
 No release or signature evidence is generated. This test executes the selected
-binaries under the current user. It has no network requests but shares the
-host network namespace. Only use locally reviewed executables and sources.
+binaries as the current user in a private network namespace. Only use
+locally reviewed executables and sources.
 """
 import argparse
 from contextlib import ExitStack
@@ -226,7 +226,7 @@ def main():
         simulator = Path(work) / "runtime"
         simulator.write_bytes(SIMULATOR)
         simulator.chmod(0o500)
-        command = ["/usr/bin/bwrap", "--die-with-parent", "--unshare-pid", "--clearenv",
+        command = ["/usr/bin/bwrap", "--die-with-parent", "--unshare-pid", "--unshare-net", "--clearenv",
                    "--setenv", "HOME", "/tmp", "--setenv", "PATH", "/usr/bin:/bin",
                    "--dir", "/usr/bin", "--ro-bind", "/usr/bin/python3", "/usr/bin/python3",
                    "--ro-bind", "/usr/lib", "/usr/lib", "--symlink", "usr/lib", "/lib",

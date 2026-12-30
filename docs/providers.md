@@ -20,7 +20,7 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | maven | pom.xml | `maven:org.example:foo` | Explicit groupId, artifactId and version for dependencies, plugins, extensions and parents. |
 | terraform | *.tf, *.tofu | `terraform-provider:hashicorp/aws`, `terraform-module:example/vpc/aws` | Public-style source paths in required_providers and registry modules. Preserves a literal = or ~> operator. |
 | helmv3 | Chart.yaml or Chart.yml | `helm:foo` | Block-form dependency lists with literal chart names and versions. |
-| docker-compose | compose.yml, compose.yaml, docker-compose.yml, docker-compose.yaml | `docker:org/widget` | Literal image tags on direct children of a service. |
+| docker-compose | compose.yml, docker-compose.yaml and conventional suffixes | `docker:org/widget` | [Literal Compose images](#literal-compose-images) under services or V1 root mappings. Local builds are excluded. |
 | nvm, nodenv | .nvmrc, .node-version | `node-version:node` | Numeric version with an optional v prefix. |
 | pyenv, ruby-version, go-version | .python-version, .ruby-version, .go-version | `python-version:python`, `ruby-version:ruby`, `golang-version:go` | Literal tool versions. |
 | asdf | .tool-versions | `node-version:node` | A single version per line for Node, Ruby, Python, Rust, Go, Terraform, Terragrunt, OpenTofu, Bazel or Bun. |
@@ -622,6 +622,54 @@ The block-style step reader accepts a literal such as `- uses: "docker://busybox
 The manager stays `github-actions` and the datasource is `docker`. The [scope tests](../tests/actions_docker.rs) check that neither a Dockerfile grant nor a GitHub tag grant can be substituted, even when an action repository and image have identical names. The publisher holds a group containing two updates for the same manager, file and package name, even across datasources. Each update can be applied independently. Job-level reusable workflow references keep their own GitHub tag catalog. Expressions, untagged images, opaque labels, digest pins and multiline script content are outside this editor.
 
 Run `python3 -B scripts/actions_docker_oracle.py REFERENCE --binary BINARY` with the prepared pinned Renovate source. Three isolated image references come from its verified workflow fixtures and two are synthetic. Compare three supported tag edits against the reference extractor and replacement template, then check re-extraction and replanning. The other two references have upstream metadata only. Renovo leaves the untagged and digest-pinned references untouched. The replay reads no registry and assumes no Actions lockfile.
+
+## Literal Compose images
+
+Use `compose` or `docker-compose` with a `.yml` or `.yaml` extension.
+Optional alphanumeric labels may follow dots, underscores or dashes,
+as in `docker-compose.override.yml` and `compose.prod.yaml`. GitHub
+workflow paths retain their Actions manager. The separate digest review
+command still uses its four canonical file names.
+
+The reader recognizes block-style `services` with or without a version
+field. For Compose V1 it requires a root of plain service mappings.
+Reserved modern sections and extension keys suppress the V1 fallback.
+Only a service's own `image:` field contributes a version. A `build`
+property before or after it, a merge key or a repeated image field
+excludes that service. Nonliteral property names also hold the service
+because escaped and explicit YAML keys can hide a local build.
+Duplicate service names, repeated service maps and multiple documents
+hold the file.
+The [Compose tests](../tests/docker_compose.rs) cover local builds,
+script bodies, nested environment keys, digest pins, quotes and CRLF.
+
+One [strict fragment reader](../src/providers/text/compose_anchor.rs)
+handles a single top-level `x-` anchor containing only a literal image.
+At least one service must merge it. Each remaining service must merge
+that anchor once or declare a literal image of its own. Only simple
+environment lists may follow either declaration. The reader checks the
+entire document before editing each physical declaration once. Another alias, an override, a local build, a digest or
+an unrelated section holds the file. This applies only to the block
+layout with two-space indentation used by the pinned fragment example.
+
+Run `python3 -B scripts/docker_compose_oracle.py REFERENCE --binary target/release/renovo`
+against the prepared pinned source. Three hash-checked Renovate fixtures
+cover V1, V3 and V3 without a version field. In each, the replay compares
+the Node and PostgreSQL declarations, supplies two target tags, reconstructs
+the whole file and requires an empty second plan. The other six reference
+rows per file contain variables, opaque labels or untagged images. They
+remain byte-identical. Four controls exercise local build order and escaped or explicit keys.
+A variant of the versionless fixture repeats the Node tag in two registry
+services and one local build. A single Node update edits both registry
+services and leaves the build output name unchanged.
+The fragment example is read from the hash-checked upstream extractor
+test. It confirms one Debian declaration for two consumers. Two derived
+cases add a direct service with a different image and then the same
+image. A repeated tag edits both source declarations while preserving the
+merge keys. This replay
+supplies a numeric target using explicit Docker ordering, independent of
+the upstream Debian version selector.
+This replay never starts Compose or connects to a registry.
 
 ## Dockerfile external image options
 

@@ -50,7 +50,16 @@ manifests do not create a workspace implicitly.
   wildcard's matches can still leave a partial graph without warnings.
   A complete source snapshot is essential before acting on membership.
 - Limits are 16,384 manifests, 256 roots, 4,096 patterns, 512 bytes per
-  pattern and four million potential pattern/manifest pairs.
+  normalized pattern and four million potential pattern/manifest pairs.
+  npm arrays and object-form `packages` lists stop decoding at the first
+  excess entry. The raw bound allows four additional bytes for `!`, `./`
+  and a trailing slash. Cargo lists are checked before copying paths out
+  of the TOML document. Literal paths borrow their normalized text. Only
+  selectors containing `*` or `?` require a compiled glob.
+  Repeated identical globs count against both input and matching budgets.
+  After applying the limits, discovery compiles the last occurrence of
+  each raw glob per inclusion or exclusion. Missing positive patterns
+  continue to warn even if the same glob also excludes paths.
 
 ### npm member identity
 
@@ -87,6 +96,19 @@ exclusion. A negated brace or wildcard can
 interact with later inclusions by cancelling a whole npm exclusion, so
 these combinations are rejected. Brace discovery does not enable implicit
 membership in `verify-workspace`, which still requires explicit paths.
+
+### Replaying the npm membership cases
+
+With Node 24 and npm 11.21.3 installed, run
+`python3 -B scripts/npm_workspace_oracle.py --capture` to verify the
+eight synthetic reference outcomes using npm's bundled
+`@npmcli/map-workspaces` 5.0.3. Three inputs are expected to produce
+duplicate-name errors. The command reports `compared_with_renovo: 0`
+in this mode. Run the comparison with the built planner using
+`python3 -B scripts/npm_workspace_oracle.py --binary target/release/renovo`.
+The accepted cases compare member paths, the shared lock's affected
+group and the number of isolated jobs. The probe reads disposable
+synthetic files and does not install packages or execute project code.
 
 ## Execution boundary
 
@@ -126,6 +148,16 @@ refuse known shared manifests and snapshots with unresolved membership.
 Always include ancestor manifests and all member and lock files in the
 snapshot. A missing ancestor can hide a workspace declaration from these
 checks. A single-manifest input alone cannot establish independence.
+
+For npm lock jobs, include any `pnpm-workspace.yaml` or
+`pnpm-workspace.yml` in the project directory or its ancestors. Either
+marker prevents single-manifest lock generation and validation for
+`package.json` in that directory tree. Sibling trees and Cargo jobs
+remain independent of this check. An npm workspace reports all markers
+above or alongside its root and observed members in `conflicts`. A
+shared marker appears once, even when it applies to many members.
+Presence alone is sufficient, even for an empty file. This check does
+not parse pnpm membership or disable catalog extraction.
 
 ## Explicit npm workspace review
 

@@ -307,6 +307,60 @@ fn brace_expansion_cannot_bypass_budgets_or_cargo_validation() {
 }
 
 #[test]
+fn npm_list_budgets_apply_to_both_shapes_and_decoded_paths() -> Result<(), String> {
+    let make = |n, object| {
+        let items = vec!["apps/api"; n];
+        let members = if object {
+            serde_json::json!({"packages":items})
+        } else {
+            serde_json::json!(items)
+        };
+        serde_json::json!({"workspaces":members}).to_string()
+    };
+    for object in [false, true] {
+        let source = make(4096, object);
+        let result = graph(&[("package.json", &source), ("apps/api/package.json", "{}")])?;
+        assert_eq!(result.workspaces[0].members, ["apps/api/package.json"]);
+        assert!(graph(&[("package.json", &make(4097, object))]).is_err());
+    }
+    let escaped = r#"{"workspaces":{"packages":["apps/\u0061pi"],"nohoist":["**"]}}"#;
+    let result = graph(&[("package.json", escaped), ("apps/api/package.json", "{}")])?;
+    assert!(result.warnings.is_empty());
+    assert_eq!(result.workspaces[0].members, ["apps/api/package.json"]);
+    for raw in [
+        r#"{"workspaces":{"packages":null}}"#,
+        r#"{"workspaces":{"packages":{"packages":[]}}}"#,
+        r#"{"workspaces":{"packages":[],"packages":[]}}"#,
+        r#"{"workspaces":[42]}"#,
+    ] {
+        assert!(graph(&[("package.json", raw)]).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn glob_pruning_preserves_warnings_and_cannot_reduce_budget_charges() -> Result<(), String> {
+    let npm = r#"{"workspaces":["absent/*","absent/*","!absent/*"]}"#;
+    let result = graph(&[("package.json", npm)])?;
+    assert_eq!(result.warnings.len(), 1);
+    let cargo = "[workspace]\nmembers=['apps/*','apps/*']\nexclude=['apps/*','apps/*']";
+    let result = graph(&[("Cargo.toml", cargo), ("apps/api/Cargo.toml", "")])?;
+    assert!(result.warnings.is_empty());
+    assert!(result.workspaces[0].members.is_empty());
+    let over = serde_json::json!({"workspaces": vec!["apps/*"; 4097]});
+    assert!(graph(&[("package.json", &over.to_string())]).is_err());
+    Ok(())
+}
+
+#[test]
+fn cargo_lists_reject_excess_before_selector_compilation() {
+    for entries in ["'app',".repeat(4097), format!("'{}'", "x".repeat(517))] {
+        let manifest = format!("[workspace]\nmembers=[{entries}]");
+        assert!(graph(&[("Cargo.toml", &manifest)]).is_err());
+    }
+}
+
+#[test]
 fn npm_identity_collisions_are_scoped_to_selected_members() -> Result<(), String> {
     let root = r#"{"workspaces":["packages/*"]}"#;
     let first = r#"{"name":"shared"}"#;
@@ -415,6 +469,49 @@ fn unresolved_cargo_inheritance_and_ambiguous_roots_fail_closed() -> Result<(), 
 }
 
 #[test]
+fn pnpm_markers_block_nested_npm_lock_jobs_only_within_their_tree() -> Result<(), String> {
+    use renovo::workspace::ensure_independent;
+    let root = "app/package.json";
+    let member = "app/packages/web/package.json";
+    let sibling = "app-other/package.json";
+    let cargo = "app/packages/web/Cargo.toml";
+    for marker in ["pnpm-workspace.yaml", "pnpm-workspace.yml"] {
+        let mut files = BTreeMap::from([
+            (format!("app/{marker}"), "packages: ['packages/*']".into()),
+            (root.into(), "{}".into()),
+            (member.into(), "{}".into()),
+            (sibling.into(), "{}".into()),
+            (cargo.into(), "[package]".into()),
+        ]);
+        for file in [root, member] {
+            assert!(ensure_independent(&files, [file].into_iter()).is_err());
+        }
+        ensure_independent(&files, [sibling, cargo].into_iter())?;
+        files.insert(marker.into(), String::new());
+        assert!(ensure_independent(&files, [sibling].into_iter()).is_err());
+        ensure_independent(&files, [cargo].into_iter())?;
+    }
+    Ok(())
+}
+
+#[test]
+fn competing_pnpm_marker_is_a_shared_lock_conflict() -> Result<(), String> {
+    use renovo::workspace::{Blocker, discover_for_plan};
+    let files = BTreeMap::from([
+        ("package.json".into(), r#"{"workspaces":["web"]}"#.into()),
+        ("web/package.json".into(), "{}".into()),
+        ("package-lock.json".into(), "{}".into()),
+        ("web/pnpm-workspace.yml".into(), String::new()),
+    ]);
+    let group = changes("weekly", &["web/package.json"]);
+    let graph = discover_for_plan(&files, &[group])?;
+    let lock = graph.workspaces[0].shared_lock.as_ref().unwrap();
+    assert!(lock.blockers.contains(&Blocker::ConflictingLocks));
+    assert_eq!(lock.conflicts, ["web/pnpm-workspace.yml"]);
+    Ok(())
+}
+
+#[test]
 fn shared_member_never_receives_a_direct_lock_candidate() {
     use renovo::lockfile::{batch::Release, native};
     let release: Release =
@@ -428,4 +525,33 @@ fn shared_member_never_receives_a_direct_lock_candidate() {
         ),
     ]);
     assert!(native::npm(&files, &[release]).is_err());
+}
+
+#[test]
+fn shared_lock_reports_intermediate_and_outer_pnpm_markers_once() -> Result<(), String> {
+    use renovo::workspace::discover_for_plan;
+
+    let source = r#"{"workspaces":["packages/*"]}"#;
+    let web = "app/packages/web/package.json";
+    let files = BTreeMap::from([
+        ("app/package.json".into(), source.into()),
+        ("app/packages/api/package.json".into(), "{}".into()),
+        (web.into(), "{}".into()),
+        ("pnpm-workspace.yaml".into(), String::new()),
+        ("app/packages/pnpm-workspace.yaml".into(), String::new()),
+        ("app/packages/pnpm-workspace.yml".into(), String::new()),
+        ("app/packages-other/pnpm-workspace.yml".into(), String::new()),
+        ("app-other/pnpm-workspace.yaml".into(), String::new()),
+    ]);
+    let graph = discover_for_plan(&files, &[changes("weekly", &[web])])?;
+    let lock = graph.workspaces[0].shared_lock.as_ref().unwrap();
+    assert_eq!(
+        lock.conflicts,
+        [
+            "app/packages/pnpm-workspace.yaml",
+            "app/packages/pnpm-workspace.yml",
+            "pnpm-workspace.yaml"
+        ]
+    );
+    Ok(())
 }

@@ -3,7 +3,8 @@
 mod locks;
 use globset::{GlobBuilder, GlobMatcher};
 pub use locks::{Blocker, SharedLock, discover_for_plan, ensure_independent};
-use serde::{Deserialize, Serialize};
+use serde::de::{Error as _, MapAccess, SeqAccess, Visitor, value::MapAccessDeserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -25,21 +26,59 @@ pub struct Workspace {
     pub shared_lock: Option<SharedLock>,
 }
 
+const MAX_PATTERNS: usize = 4096;
+// Allow the existing optional !, ./ and trailing slash before normalization.
+const MAX_RAW_PATTERN: usize = 512 + 4;
+
 #[derive(Deserialize)]
 struct Npm {
     #[serde(default, deserialize_with = "member_list")]
-    workspaces: Option<NpmMembers>,
+    workspaces: Option<Vec<String>>,
 }
 
-fn member_list<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<NpmMembers>, D::Error> {
-    NpmMembers::deserialize(d).map(Some)
+fn member_list<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<String>>, D::Error> {
+    d.deserialize_any(Members).map(Some)
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum NpmMembers {
-    List(Vec<String>),
-    Object { packages: Vec<String> },
+fn package_array<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    d.deserialize_seq(Members)
+}
+
+// An untagged enum would buffer the entire array (and unrelated fields
+// of an object) before trying either shape. Stop at the first excess item.
+struct Members;
+
+impl<'de> Visitor<'de> for Members {
+    type Value = Vec<String>;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("an npm workspace array or packages object")
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+        #[derive(Deserialize)]
+        struct Entry<'a>(#[serde(borrow)] Cow<'a, str>);
+
+        let mut paths = Vec::new();
+        while let Some(Entry(path)) = seq.next_element()? {
+            if paths.len() >= MAX_PATTERNS || path.len() > MAX_RAW_PATTERN {
+                return Err(A::Error::custom("workspace declaration limit exceeded"));
+            }
+            paths.push(path.into_owned());
+        }
+        Ok(paths)
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+        #[derive(Deserialize)]
+        struct Object {
+            #[serde(deserialize_with = "package_array")]
+            packages: Vec<String>,
+        }
+
+        let value = Object::deserialize(MapAccessDeserializer::new(map))?;
+        Ok(value.packages)
+    }
 }
 
 #[derive(Default)]
@@ -66,10 +105,12 @@ fn cargo_list(value: Option<&toml_edit::Item>) -> Result<Vec<String>, String> {
     };
     value
         .as_array()
+        .filter(|entries| entries.len() <= MAX_PATTERNS)
         .ok_or("invalid Cargo workspace list")?
         .iter()
         .map(|v| {
             v.as_str()
+                .filter(|path| path.len() <= MAX_RAW_PATTERN)
                 .map(String::from)
                 .ok_or_else(|| "invalid Cargo workspace member".into())
         })
@@ -161,7 +202,7 @@ fn npm_members(members: Vec<String>) -> Result<Vec<String>, String> {
         } else {
             expanded.push(member);
         }
-        if expanded.len() > 4096 {
+        if expanded.len() > MAX_PATTERNS {
             return Err("workspace declaration limit exceeded".into());
         }
     }
@@ -176,11 +217,8 @@ fn declaration(
     if file.ends_with("package.json") {
         let manifest: Npm =
             serde_json::from_str(source).map_err(|_| "invalid npm workspace declaration")?;
-        let Some(value) = manifest.workspaces else {
+        let Some(packages) = manifest.workspaces else {
             return Ok(None);
-        };
-        let packages = match value {
-            NpmMembers::Object { packages } | NpmMembers::List(packages) => packages,
         };
         return Ok(Some(Declaration {
             members: npm_members(packages)?,
@@ -222,14 +260,26 @@ fn declaration(
     }))
 }
 
-struct Selector {
-    root: bool,
-    include: bool,
-    pattern: GlobMatcher,
+enum Pattern<'a> {
+    Literal(&'a str),
+    Glob(Box<GlobMatcher>),
 }
 
-impl Selector {
-    fn parse(raw: &str, include: bool) -> Result<Self, String> {
+struct Selector<'a> {
+    root: bool,
+    include: bool,
+    pattern: Pattern<'a>,
+}
+
+impl<'a> Selector<'a> {
+    fn matches(&self, candidate: &str) -> bool {
+        match &self.pattern {
+            Pattern::Literal(text) => *text == candidate,
+            Pattern::Glob(pattern) => pattern.is_match(candidate),
+        }
+    }
+
+    fn parse(raw: &'a str, include: bool) -> Result<Self, String> {
         let raw = raw.strip_prefix("./").unwrap_or(raw);
         let path = raw.strip_suffix('/').unwrap_or(raw);
         if path.len() > 512
@@ -239,17 +289,45 @@ impl Selector {
         {
             return Err("invalid workspace pattern".into());
         }
-        let pattern = GlobBuilder::new(path)
-            .literal_separator(true)
-            .build()
-            .map_err(|_| "invalid workspace pattern")?
-            .compile_matcher();
+        let pattern = if path.contains(['*', '?']) {
+            let glob = GlobBuilder::new(path)
+                .literal_separator(true)
+                .build()
+                .map_err(|_| "invalid workspace pattern")?;
+            Pattern::Glob(Box::new(glob.compile_matcher()))
+        } else {
+            Pattern::Literal(path)
+        };
         Ok(Self {
             root: path == ".",
             include,
             pattern,
         })
     }
+}
+
+fn selectors(spec: &Declaration, npm: bool) -> Result<Vec<Selector<'_>>, String> {
+    let members = spec.members.iter().map(|raw| {
+        if let Some(path) = raw.strip_prefix('!').filter(|_| npm) {
+            (path, false)
+        } else {
+            (raw.as_str(), true)
+        }
+    });
+    let excludes = spec.exclude.iter().map(|raw| (raw.as_str(), false));
+    // Keep the final occurrence so intervening patterns retain their
+    // precedence. A positive glob must still report missing matches even
+    // when it also appears as an exclusion. Charge all entries upstream.
+    let mut globs = BTreeSet::new();
+    let mut result = Vec::new();
+    for (raw, include) in members.chain(excludes).rev() {
+        if raw.contains(['*', '?']) && !globs.insert((raw, include)) {
+            continue;
+        }
+        result.push(Selector::parse(raw, include)?);
+    }
+    result.reverse();
+    Ok(result)
 }
 
 // Only selected members need an identity. Keep ordinary unescaped names
@@ -296,7 +374,7 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
         manifests.push((file.as_str(), basename));
         if let Some(spec) = declaration(file, source, &mut references)? {
             patterns += spec.members.len() + spec.exclude.len();
-            if patterns > 4096 || declarations.len() >= 256 {
+            if patterns > MAX_PATTERNS || declarations.len() >= 256 {
                 return Err("workspace declaration limit exceeded".into());
             }
             declarations.insert(file.as_str(), spec);
@@ -316,17 +394,7 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
         } else {
             ("cargo", "Cargo.lock")
         };
-        let mut selectors = Vec::new();
-        for raw in &spec.members {
-            let negated = npm && raw.starts_with('!');
-            selectors.push(Selector::parse(
-                if negated { &raw[1..] } else { raw },
-                !negated,
-            )?);
-        }
-        for raw in &spec.exclude {
-            selectors.push(Selector::parse(raw, false)?);
-        }
+        let selectors = selectors(spec, npm)?;
         let mut matched = vec![false; selectors.len()];
         let mut members = Vec::new();
         let mut names = BTreeSet::new();
@@ -349,7 +417,7 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
             }
             let mut include = false;
             for (selector, seen) in selectors.iter().zip(&mut matched) {
-                if selector.pattern.is_match(relative) {
+                if selector.matches(relative) {
                     if candidate == file && !selector.root {
                         continue;
                     }
@@ -391,4 +459,54 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
     }
     graph.warnings = warnings.into_iter().collect();
     Ok(graph)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_PATTERNS, MAX_RAW_PATTERN, Npm, Pattern, Selector};
+
+    #[test]
+    fn npm_stops_before_decoding_a_malformed_tail() {
+        // Incomplete JSON after the excess item must never be visited.
+        for prefix in [r#"{"workspaces":["#, r#"{"workspaces":{"packages":["#] {
+            let many = r#""a","#.repeat(MAX_PATTERNS + 1);
+            let long = format!(r#""{}","#, "x".repeat(MAX_RAW_PATTERN + 1));
+            for entries in [many, long] {
+                let raw = format!("{prefix}{entries}not-json");
+                let result = serde_json::from_str::<Npm>(&raw);
+                assert!(result.is_err_and(|error| {
+                    error.to_string().starts_with("workspace declaration limit")
+                }));
+            }
+        }
+    }
+
+    #[test]
+    fn repeated_globs_retain_only_the_last_of_each_polarity() -> Result<(), String> {
+        let mut spec = super::Declaration {
+            members: vec!["apps/*".into(); MAX_PATTERNS - 3],
+            exclude: Vec::new(),
+        };
+        spec.members.push("!apps/*".into());
+        spec.members.push("apps/web".into());
+        spec.members.push("apps/*".into());
+        let reduced = super::selectors(&spec, true)?;
+        assert_eq!(reduced.len(), 3);
+        assert!(!reduced[0].include);
+        assert!(!reduced[1].matches("apps/api"));
+        assert!(reduced[2].include && reduced[2].matches("apps/api"));
+        Ok(())
+    }
+
+    #[test]
+    fn literal_paths_skip_glob_compilation() -> Result<(), String> {
+        let path = Selector::parse("./apps/api/", true)?;
+        assert!(matches!(path.pattern, Pattern::Literal("apps/api")));
+        assert!(path.matches("apps/api"));
+        assert!(!path.matches("apps/API"));
+        let glob = Selector::parse("apps/a?i", true)?;
+        assert!(matches!(glob.pattern, Pattern::Glob(_)));
+        assert!(glob.matches("apps/api"));
+        Ok(())
+    }
 }
