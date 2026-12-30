@@ -1116,3 +1116,37 @@ test requires one dependency with the literal five-component tag intact.
 The replacement run must still exercise planning, editing and convergence.
 The wider comparison retains the six explicit calendar, two upper bound
 and two exact numeric ordering differences recorded in the provider guide.
+
+### Scope, publication and release checks on 2026-12-30
+
+The release decision remains **no-go**. The following evidence is scoped
+to the stated inputs and does not replace the hosted candidate checks.
+
+- P2–P4. An isolated frame exercise with ohm-rust and mold covered
+  incremental growth. The socket probe observed one excess byte after a
+  16 MiB response and reaped the stalled peer. The new dispatch checks
+  count manifests and existing locks before any authorization. Physical
+  memory accounting and the surviving-helper check require the isolated
+  worker lane.
+- P5–P7. All ten numeric constraint expectations matched node-semver
+  7.8.6. These include partial endpoints, unions and explicit caret
+  ranges. The local npm 11.21.3 probe returned the expected workspace and
+  lock precedence on 29 cases. The pnpm 11.25.0 catalog exercise covered
+  six inputs. Pinned provider replay remains a separate check.
+- P9–P12. The independent Ruby lock audit covered 21 declarations,
+  89 specifications and 122 edges. Changing each edge to an impossible
+  constraint in isolation caused 122 rejections. The two public Actions
+  histories have 14 head-bound check runs but no reviews. They cannot
+  demonstrate a deployment approval. GitHub status and draft requests
+  now require a reviewed numeric bot ID. Staging an administrative
+  migration requires regenerating the exact change against its base.
+- P13–P15. New cancellation controls enumerate 2,048 FIFO histories.
+  The scale gate starts four planners together and compares every output
+  with its serial reference. A synthetic echo process exercised the harness
+  only. See the benchmark guide for the distinction between summed child
+  peaks and aggregate resident memory.
+- P16–P17. The public npm shadow now reconstructs each group against a
+  reduced catalog before an empty replan. Replaying the repository and
+  workflow ID checks on the main revision 1c109628 accepted the six
+  previously recorded job IDs. No signing, release, production shadow
+  or activation has taken place.
