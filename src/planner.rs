@@ -21,6 +21,7 @@ use ranges::{Projection, RangeStrategy};
 pub mod migrate;
 mod time;
 mod versioning;
+mod winners;
 pub(crate) use matching::Patterns;
 use matching::{Constraint, Current, PathFilter};
 use semver::Version;
@@ -1138,7 +1139,7 @@ pub fn plan_prepared(
         // split flags. Keep one winner per declaration when every effective
         // policy requests that mode, even if their rendered names differ.
         let latest_only = policies.iter().all(|policy| !policy.major);
-        let mut best = BTreeMap::<_, (Version, usize, &str, &str)>::new();
+        let mut best = winners::Winners::new();
         let cache_key = (identity.as_str(), current.major, current.minor);
         let mut full = versions.as_slice();
         let mut reduced = &[][..];
@@ -1248,19 +1249,21 @@ pub fn plan_prepared(
             }
             let key = (!latest_only).then(|| (&keys[index], policy.series(KINDS[index], &next)));
             let observed = if extended { raw.as_str() } else { "" };
-            if best.get(&key).is_none_or(|(v, _, rev, _)| {
-                if extended {
-                    // Renovate uses the last element of a stable sort.
-                    // Equal spellings of the current pin were excluded above.
-                    image_rank(&next, candidate_revision) >= image_rank(v, rev)
-                } else {
-                    next > *v
-                }
-            }) {
-                best.insert(key, (next, policy.minimum, candidate_revision, observed));
-            }
+            best.consider(
+                key,
+                (next, policy.minimum, candidate_revision, observed),
+                |(candidate, _, revision, _), (previous, _, old_revision, _)| {
+                    if extended {
+                        // Renovate uses the last element of a stable sort.
+                        // Equal spellings of the current pin were excluded above.
+                        image_rank(candidate, revision) >= image_rank(previous, old_revision)
+                    } else {
+                        candidate > previous
+                    }
+                },
+            );
         }
-        for (selected, (next, minimum, _, observed)) in best {
+        for (selected, (next, minimum, _, observed)) in best.ordered() {
             // Release selection precedes branch naming. Only the winning
             // candidate supplies the title, series and minimum group size.
             let (base, series) = selected.unwrap_or_else(|| {

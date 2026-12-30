@@ -866,3 +866,30 @@ overlapping sweeps. The peak observed total PSS was 31,855 KiB and peak
 observed total RSS was 75,548 KiB. This measures grouped planning only.
 It does not measure four package installations, private workers or
 memory enforced by a container runtime.
+
+### Per-dependency series selection
+
+The planner keeps a single winning release inline. If another series
+appears, it transfers the first entry into the ordered map and switches
+to map entry updates for the rest of the dependency. This avoids a map
+node allocation for the single-series case at the cost of space for
+one candidate on the stack. The stable final update sort is unchanged.
+An exhaustive small replay compared 15,552 inputs against the previous
+map, including strict first-wins and last-wins ties.
+
+A local optimized Ohm microbenchmark processed 180,000 independent
+sets of eight offers per child. Each key contained a borrowed label,
+a cycling series number and a fixed integer. Values held four integers
+and two borrowed labels. Seven alternating pairs produced these median
+child CPU times. The output rank sums agreed in every pair.
+
+| Series per set | Original map (ms) | Inline then map (ms) |
+|---:|---:|---:|
+| 1 | 51.26 | 26.95 |
+| 2 | 54.36 | 39.84 |
+| 8 | 158.96 | 111.89 |
+
+The host was busy. One original eight-series observation exceeded
+1,500 ms. These timings exclude parsing, real version comparison,
+group rendering and publication. The allocation behavior motivates
+the change. End-to-end profiling remains necessary.

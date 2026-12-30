@@ -903,6 +903,11 @@ and `node_modules`. This optional probe uses Node 24 with read permission
 for synthetic files and npm's bundled modules. It calls `loadVirtual`
 offline with lifecycle scripts disabled and never looks up a global npm.
 
+Eight graph cases compare locked versions against the bundled node-semver
+7.8.6. Each core number must be at most 9,007,199,254,740,991. The complete
+version label can occupy at most 256 ASCII characters, including any
+prerelease identifiers. The replay checks both sides of every boundary.
+
 Read-only graph inspection supports a bounded subset of npm range syntax,
 including three-part exact pins, partial numeric versions, caret, tilde,
 trailing `.x`, `*`, selected `>=` and upper-bound comparisons and

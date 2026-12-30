@@ -1139,6 +1139,89 @@ fn isolated_from_broker(ids: [&str; 2], broker: u32) -> bool {
     }) && inspect() == Some(pids)
 }
 
+// The resolver can use HOME outside its manifest workspace. Prove these
+// directories stay private even after each tool has updated its own caches.
+#[cfg(target_os = "linux")]
+const PAIR_HOME: &str = r##"
+case "$1" in
+    npm) own="$HOME/.npmrc"; other="$HOME/.bundle/config" ;;
+    bundler) own="$HOME/.bundle/config"; other="$HOME/.npmrc"; mkdir "$HOME/.bundle" ;;
+    *) exit 1 ;;
+esac
+broker="$HOME/$5"
+ceiling=$6
+label="# isolated $1"
+test ! -e "$own"
+test ! -L "$own"
+printf '%s\n' "$label" > "$own"
+check_home() {
+    test -f "$own"
+    test ! -L "$own"
+    IFS= read -r seen < "$own"
+    test "$seen" = "$label"
+    test ! -e "$other"
+    test ! -L "$other"
+    test ! -e "$broker"
+    test ! -L "$broker"
+    test ! -r "$broker/probe"
+    IFS= read -r memory < "/sys/fs/cgroup/memory.max"
+    IFS= read -r tasks < "/sys/fs/cgroup/pids.max"
+    case "$memory" in ''|*[!0-9]*|0*) exit 1 ;; esac
+    case "$tasks" in ''|*[!0-9]*|0*) exit 1 ;; esac
+    test "$memory" -le "$ceiling"
+    test "$tasks" -le 64
+}
+check_home
+"##;
+
+#[cfg(target_os = "linux")]
+#[test]
+fn paired_home_probe_rechecks_files_and_limits_after_resolution() {
+    use std::{fs, process::Command};
+
+    let probe = |manager: &str, change: &str| {
+        let home = tempfile::tempdir().unwrap();
+        fs::write(home.path().join("memory.max"), "134217728\n").unwrap();
+        fs::write(home.path().join("pids.max"), "64\n").unwrap();
+        let checks = PAIR_HOME.replace("/sys/fs/cgroup/", "$HOME/");
+        let script = format!("set -eu\n{checks}\n{change}\nprintf ready\ncheck_home");
+        let result = Command::new("/bin/sh")
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", home.path())
+            .current_dir(home.path())
+            .args([
+                "-c",
+                &script,
+                "probe",
+                manager,
+                "",
+                "",
+                "",
+                "broker",
+                "134217728",
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(result.stdout, b"ready");
+        result.status.success()
+    };
+    for manager in ["npm", "bundler"] {
+        assert!(probe(manager, ":"));
+        for change in [
+            r#"mkdir -p "$(dirname "$other")"; touch "$other""#,
+            r#"printf '%s\n' replaced > "$own""#,
+            r#"mkdir "$broker"; touch "$broker/probe""#,
+            r#"ln -s missing "$broker""#,
+            r#"echo 134217729 > "$HOME/memory.max""#,
+            r#"echo max > "$HOME/memory.max""#,
+            r#"echo 65 > "$HOME/pids.max""#,
+        ] {
+            assert!(!probe(manager, change));
+        }
+    }
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "requires rootless Podman, RENOVO_NPM_IMAGE and RENOVO_BUNDLER_IMAGE"]
@@ -1202,6 +1285,7 @@ ruby -rrake -e 'abort unless File.readlines("Gemfile.lock", chomp: true).include
     const VERIFY: &str = r#"
 i=0
 while test "$i" -lt 6; do
+    check_home
     test "$(cat owner)" = "$1"
     test -f "$2"
     test ! -e "$3"
@@ -1233,15 +1317,18 @@ done
     check_host();
     let basename = private.path().file_name().unwrap().to_str().unwrap();
     let run = |image: &str, script: &str, inputs: [&str; 4]| {
-        let shell = [SETUP, script, VERIFY].concat();
+        let shell = [SETUP, PAIR_HOME, script, VERIFY].concat();
+        let memory_mib = if inputs[0] == "npm" { 512 } else { 384 };
+        let ceiling = (memory_mib * 1024_u32 * 1024).to_string();
         let mut args = vec!["/bin/sh", "-c", &shell, "probe"];
         args.extend(inputs);
         args.push(basename);
+        args.push(&ceiling);
         run_tracked_offline(
             image,
             &args,
             Limits {
-                memory_mib: 512,
+                memory_mib,
                 timeout_secs: 90,
             },
             &Cancellation::default(),

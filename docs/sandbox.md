@@ -692,6 +692,13 @@ GID, a writable tmpfs and loopback-only networking. They create the same
 exclusive directory on separate tmpfs mounts. Each runs its package manager
 offline on a fixed synthetic manifest, verifies the resulting lock and
 checks for the other worker's files once per second for six seconds.
+Each also writes a harmless comment in its home configuration file
+(`.npmrc` or `.bundle/config`). Before resolution and at each sample,
+the worker verifies its own comment, absence of the sibling file and
+broker directory, and finite cgroup v2 ceilings. The npm job requests
+512 MiB and Bundler 384 MiB, with 64 tasks each. A tighter cgroup ceiling
+is accepted. A local shell test injects changed files and limits into
+temporary directories without running either package manager.
 The supervisor requires two distinct running container IDs in one ledger
 observation and confirms both entries are absent after exit.
 

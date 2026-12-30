@@ -1,6 +1,9 @@
 """Synthetic NuGet snapshots shared by the pinned XML probe and offline CLI replay."""
+import argparse
 import json
+from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 
 from compare import require, unique
 
@@ -85,3 +88,78 @@ def replay(binary):
         files.update(patched)
         require(invoke("plan")["groups"] == [])
     return len(PROJECTS)
+
+
+def checked_git(binary, fmt):
+    # Keep both Git and the CLI in an isolated disposable repository. Exercise
+    # committed siblings and central settings absent from the submitted snapshot.
+    with TemporaryDirectory() as root:
+        root = Path(root)
+        env = {"HOME": str(root), "PATH": "/usr/bin:/bin", "GIT_CONFIG_GLOBAL": "/dev/null",
+               "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}
+
+        def git(*args):
+            argv = ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                    "-c", "commit.gpgSign=false", *args]
+            return subprocess.run(argv, cwd=root, env=env, stdin=subprocess.DEVNULL,
+                                  capture_output=True, timeout=20, check=True).stdout.decode().strip()
+
+        def invoke(*args, request=None, refusal=None):
+            result = subprocess.run([binary, *args], cwd=root, env=env, timeout=20, capture_output=True,
+                                    input=json.dumps(request).encode() if request is not None else b"")
+            if refusal:
+                require(result.returncode == 1 and not result.stdout and result.stderr == refusal)
+                return None
+            require(result.returncode == 0 and not result.stderr)
+            return json.loads(result.stdout, object_pairs_hook=unique)
+
+        git("init", "-q", "-b", "main", "--object-format=" + fmt)
+        stage(root)
+        git("add", ".")
+        git("commit", "-qm", "base")
+        base = git("rev-parse", "HEAD")
+        require(len(base) == {"sha1": 40, "sha256": 64}[fmt])
+        for path in FILES:
+            if path not in PROJECTS:
+                (root / path).unlink()
+        cases = {
+            "plain/App.csproj": None,
+            "sibling/App.csproj": b"renovo: unsupported project layout\n",
+            "shared/a/A.csproj": b"renovo: NuGet lock verification required\n",
+            "shared/nested/C.csproj": b"renovo: NuGet lock verification required\n",
+        }
+        for path, refusal in cases.items():
+            payload = dict(revision=base, files={path: PROJECT}, config="{}",
+                           releases={"nuget:Alpha": ["1.1.0"]})
+            refs = git("branch", "--list", "renovo/*")
+            created = invoke("branch", "nuget:Alpha", base, request=payload, refusal=refusal)
+            if refusal:
+                require(git("branch", "--list", "renovo/*") == refs)
+                # Recreate a pre-guard candidate without moving HEAD.
+                git("read-tree", base)
+                (root / path).write_text(PROJECT.replace("1.0.0", "1.1.0"), encoding="utf-8")
+                git("add", path)
+                tree = git("write-tree")
+                tip = git("commit-tree", tree, "-p", base, "-m", "prior")
+                git("update-ref", f"refs/heads/renovo/{base}/{tree}", tip, "0" * len(base))
+                invoke("stage-check", base, tree, tip, refusal=b"renovo: remote state differs from approval\n")
+            else:
+                require(created["created"] is True)
+                tip = created["commit"]
+                tree = git("rev-parse", tip + "^{tree}")
+                require(invoke("stage-check", base, tree, tip)
+                        == dict(files=1, revision=base, tree=tree, commit=tip))
+            require(git("rev-parse", "HEAD") == base)
+        return len(cases)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        executable = args.binary.resolve(strict=True)
+        print(json.dumps({"snapshots": replay(executable), "sha1": checked_git(executable, "sha1"),
+                          "sha256": checked_git(executable, "sha256")}))
+    except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError):
+        parser.exit(1, "NuGet lock comparison failed\n")

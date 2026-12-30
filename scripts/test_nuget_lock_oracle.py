@@ -63,3 +63,39 @@ class NuGetLocks(unittest.TestCase):
         with patch.object(locks, "PROJECTS", ("sibling/App.csproj",)), \
                 patch.object(locks.subprocess, "run", side_effect=reply), self.assertRaises(ValueError):
             locks.replay("unused")
+
+    def test_disposable_git_replay_keeps_hidden_evidence_at_the_pinned_base(self):
+        real_run = subprocess.run
+        calls = []
+
+        def observed(argv, **options):
+            if argv[0] == "git":
+                return real_run(argv, **options)
+            root = options["cwd"]
+            self.assertNotIn("GITHUB_TOKEN", options["env"])
+            calls.append(argv[1])
+            self.assertFalse((root / "shared/Directory.Build.props").exists())
+            self.assertFalse((root / "sibling/packages.lock.json").exists())
+            if argv[1] == "branch":
+                payload = json.loads(options["input"])
+                path, = payload["files"]
+                if path != "plain/App.csproj":
+                    message = ("unsupported project layout" if path.startswith("sibling/") else
+                               "NuGet lock verification required")
+                    return subprocess.CompletedProcess(argv, 1, b"", f"renovo: {message}\n".encode())
+                data = dict(created=True, commit=payload["revision"])
+            else:
+                _, _, base, tree, tip = argv
+                if tip != base:
+                    diff = real_run(["git", "diff", "--name-only", base, tip], env=options["env"],
+                                    cwd=root, capture_output=True, check=True, timeout=10)
+                    self.assertEqual(len(diff.stdout.splitlines()), 1)
+                    self.assertTrue(diff.stdout.endswith(b".csproj\n"))
+                    return subprocess.CompletedProcess(argv, 1, b"", b"renovo: remote state differs from approval\n")
+                data = dict(files=1, revision=base, tree=tree, commit=tip)
+            return subprocess.CompletedProcess(argv, 0, json.dumps(data).encode(), b"")
+
+        with patch.object(locks.subprocess, "run", side_effect=observed):
+            for fmt in ("sha1", "sha256"):
+                self.assertEqual(locks.checked_git("unused", fmt), 4)
+        self.assertEqual(calls, ["branch", "stage-check"] * 8)
