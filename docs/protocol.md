@@ -139,6 +139,12 @@ and compares each intermediate edit byte for byte. Local custom dependencies
 are counted separately. No config, presets, release index or publication policy
 are sent separately to the peer. Invalid plans, warnings, timeouts, divergence
 and budget exhaustion fail the command without emitting a partial report.
+The comparison keeps original extraction positions for Bun wire identities
+and uses the same workspace discovery and policy as the CLI planner. A
+[skipped internal alias](workspaces.md#internal-npm-dependencies) contributes
+to the native extraction count without requiring a release or an edit.
+Enabling internal updates restores the metadata requirement.
+
 A comparison admits up to 256 files and 1,024 native edits. A successful
 mixed-fixture comparison covers two managers in one group. It does not imply
 registry, schema or provider compatibility outside the exercised operations.

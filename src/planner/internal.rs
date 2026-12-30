@@ -55,10 +55,14 @@ pub(super) fn discover(files: &Files, deps: &[Dependency]) -> Result<(Graph, Vec
 
 /// Holds the exact snapshot used for lookup filtering through lock planning.
 pub struct WorkspacePlan<'a> {
+    bound: BoundPlan<'a>,
+    deps: Vec<Dependency>,
+}
+
+struct BoundPlan<'a> {
     policy: PreparedPlan,
     graph: Graph,
     files: &'a Files,
-    deps: Vec<Dependency>,
 }
 
 impl PreparedPlan {
@@ -71,27 +75,53 @@ impl PreparedPlan {
             .unwrap_or(self.cfg.update_internal_deps)
     }
 
+    fn bind<'a>(
+        self,
+        deps: &[Dependency],
+        files: &'a Files,
+    ) -> Result<(BoundPlan<'a>, Vec<bool>), String> {
+        let (graph, skipped) = if self.filter_internal() && deps.iter().any(npm) {
+            discover(files, deps)?
+        } else {
+            (workspace::discover(files)?, Vec::new())
+        };
+        Ok((
+            BoundPlan {
+                policy: self,
+                graph,
+                files,
+            },
+            skipped,
+        ))
+    }
+
     pub fn workspace(
         self,
         mut deps: Vec<Dependency>,
         files: &Files,
     ) -> Result<WorkspacePlan<'_>, String> {
-        let graph = if self.filter_internal() && deps.iter().any(npm) {
-            let (graph, skipped) = discover(files, &deps)?;
-            if !skipped.is_empty() {
-                let mut flags = skipped.into_iter();
-                deps.retain(|_| flags.next() == Some(false));
-            }
-            graph
-        } else {
-            workspace::discover(files)?
-        };
-        Ok(WorkspacePlan {
-            policy: self,
-            graph,
-            files,
-            deps,
-        })
+        let (bound, skipped) = self.bind(&deps, files)?;
+        if !skipped.is_empty() {
+            let mut flags = skipped.into_iter();
+            deps.retain(|_| flags.next() == Some(false));
+        }
+        Ok(WorkspacePlan { bound, deps })
+    }
+
+    // Provider rehearsal must preserve the original extraction positions
+    // when restoring the npm wire identity of Bun-managed dependencies.
+    pub(crate) fn rehearse(
+        self,
+        deps: &[Dependency],
+        files: &Files,
+        releases: &BTreeMap<String, Vec<String>>,
+        time: Option<&TimeContext>,
+        sources: Option<&BTreeMap<String, Option<String>>>,
+    ) -> Result<(PlanReport, Graph), &'static str> {
+        let (bound, skipped) = self
+            .bind(deps, files)
+            .map_err(|_| "invalid workspace graph")?;
+        bound.evaluate(deps, &skipped, releases, time, sources)
     }
 }
 
@@ -107,14 +137,28 @@ impl WorkspacePlan<'_> {
         time: Option<&TimeContext>,
         sources: Option<&BTreeMap<String, Option<String>>>,
     ) -> Result<(PlanReport, Graph), &'static str> {
+        self.bound
+            .evaluate(&self.deps, &[], releases, time, sources)
+    }
+}
+
+impl BoundPlan<'_> {
+    fn evaluate(
+        self,
+        deps: &[Dependency],
+        skipped: &[bool],
+        releases: &BTreeMap<String, Vec<String>>,
+        time: Option<&TimeContext>,
+        sources: Option<&BTreeMap<String, Option<String>>>,
+    ) -> Result<(PlanReport, Graph), &'static str> {
         let report = plan_eligible(
             self.policy,
-            &self.deps,
+            deps,
             releases,
             time,
             sources,
             Some(self.files),
-            &[],
+            skipped,
         )
         .map_err(|_| "invalid or unsupported config")?;
         let graph = workspace::attach(self.graph, self.files, &report.groups)

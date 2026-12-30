@@ -102,3 +102,49 @@ fn supervisor_cli_emits_only_counts_and_rejects_untrusted_paths() {
 #[cfg(unix)]
 #[path = "support/clean_exec.rs"]
 mod clean_exec;
+
+#[test]
+fn internal_alias_skip_keeps_extraction_counts_and_later_bun_wire_identity() {
+    let files = BTreeMap::from([
+        (
+            "app/package.json".into(),
+            r#"{"workspaces":["pkg/*"],"dependencies":{"lib":"npm:private-target@1.0.0"}}"#.into(),
+        ),
+        (
+            "app/pkg/lib/package.json".into(),
+            r#"{"name":"lib","version":"1.0.0"}"#.into(),
+        ),
+        (
+            "z/package.json".into(),
+            r#"{"dependencies":{"tool":"1.0.0"},"catalog":{"shared":"1.0.0"}}"#.into(),
+        ),
+        ("z/bun.lock".into(), String::new()),
+    ]);
+    let releases = BTreeMap::from([
+        ("npm:tool".into(), vec!["1.1.0".into()]),
+        ("npm:shared".into(), vec!["1.1.0".into()]),
+    ]);
+    let presets = BTreeMap::new();
+    let snapshot = |config| Snapshot {
+        files: &files,
+        config,
+        presets: &presets,
+        releases: &releases,
+        time: None,
+        sources: None,
+    };
+    let report = compare(&Native, snapshot("{groupName:'tools'}")).unwrap();
+    assert_eq!(
+        (
+            report.manifests,
+            report.dependencies,
+            report.groups,
+            report.edits
+        ),
+        (4, 3, 1, 2)
+    );
+    assert!(matches!(
+        compare(&Native, snapshot("{updateInternalDeps:true}")),
+        Err("incomplete provider comparison")
+    ));
+}

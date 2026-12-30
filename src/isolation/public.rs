@@ -141,6 +141,41 @@ mod tests {
     }
 
     #[test]
+    fn internal_permits_fail_before_an_external_request() -> Result<(), String> {
+        let body = r#"{"dependencies":{"@example/demo":"1.0.0"}}"#;
+        let files = BTreeMap::from([
+            (
+                "web/package.json".into(),
+                r#"{"workspaces":["packages/*"]}"#.into(),
+            ),
+            (
+                "web/packages/lib/package.json".into(),
+                r#"{"name":"@example/demo"}"#.into(),
+            ),
+            ("web/packages/app/package.json".into(), body.into()),
+            ("api/package.json".into(), body.into()),
+        ]);
+        let (stale, local) = pair("web/packages/app/package.json");
+        let (allowed, external) = pair("api/package.json");
+        let (policy, _) = crate::planner::prepare(&["{}"], &BTreeMap::new())?;
+        let scoped = policy.workspace(vec![local, external], &files)?;
+        let deps = scoped.dependencies();
+        assert_eq!(deps.len(), 1);
+        assert!(gather("owner/repo", vec![stale], deps, |_, _| panic!()).is_err());
+        let mut calls = 0;
+        let releases = gather("owner/repo", vec![allowed], deps, |bytes, key| {
+            let message: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+            assert_eq!(message["job"]["workspace"], "api");
+            assert_eq!(message["job"], message["grant"]["scope"]);
+            calls += 1;
+            Ok(BTreeMap::from([(key, vec!["1.1.0".into()])]))
+        })?;
+        assert_eq!(calls, 1);
+        assert_eq!(releases["npm:@example/demo"], ["1.1.0"]);
+        Ok(())
+    }
+
+    #[test]
     fn bun_requires_its_own_permit_even_with_the_same_npm_endpoint() {
         let (npm, mut dep) = pair("web/package.json");
         dep.manager = "bun".into();

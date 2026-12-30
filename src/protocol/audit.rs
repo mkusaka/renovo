@@ -1,6 +1,6 @@
 //! Read-only provider upgrade rehearsal. Only native values enter the planner.
 use super::{Native, Provider};
-use crate::{custom::CustomManagers, planner, publish};
+use crate::{planner, publish};
 use std::collections::BTreeMap;
 
 type Files = BTreeMap<String, String>;
@@ -40,7 +40,7 @@ pub fn compare(peer: &impl Provider, snapshot: Snapshot<'_>) -> Result<Report, &
     if !(1..=256).contains(&files.len()) || files.keys().any(|path| !crate::git::valid_path(path)) {
         return Err(INVALID);
     }
-    let custom = CustomManagers::parse_layers(&[config], presets).map_err(|_| INVALID)?;
+    let (policy, custom) = planner::prepare(&[config], presets).map_err(|_| INVALID)?;
     let mut deps = Vec::new();
     let mut local = 0;
     // Protocol v1 only sees a single manifest. Remember which normalized
@@ -64,24 +64,14 @@ pub fn compare(peer: &impl Provider, snapshot: Snapshot<'_>) -> Result<Report, &
         }
         deps.extend(expected);
     }
-    let (groups, warnings) = planner::plan_with_files(
-        &[config],
-        presets,
-        &deps,
-        releases,
-        time,
-        sources,
-        Some(files),
-    )
-    .map_err(|_| INVALID)?;
-    if !warnings.is_empty()
-        || !crate::workspace::discover_for_plan(files, &groups)
-            .map_err(|_| INVALID)?
-            .warnings
-            .is_empty()
-    {
+    let (report, graph) = policy
+        .rehearse(&deps, files, releases, time, sources)
+        .map_err(|_| INVALID)?;
+    if !report.warnings.is_empty() || !graph.warnings.is_empty() {
         return Err("incomplete provider comparison");
     }
+    let groups = report.groups;
+    drop(graph);
     let rebound = rebound
         .into_iter()
         .map(|index| {
