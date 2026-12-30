@@ -21,19 +21,42 @@ def require(condition):
 MACHINES = {name: code for code, name in abi.MACHINES.items()}
 
 
+class ArchiveReader:
+    """Hash exactly the bytes consumed by the bounded gzip reader."""
+
+    def __init__(self, source):
+        self.source = source
+        self.remaining = 64 << 20
+        self.digest = hashlib.sha256()
+
+    def read(self, count):
+        require(0 < count <= 65536)
+        chunk = self.source.read(min(count, self.remaining + 1))
+        self.remaining -= len(chunk)
+        require(self.remaining >= 0)
+        self.digest.update(chunk)
+        return chunk
+
+
 def verify(archive, manifest, binary, forbidden, arch="x86_64"):
     require(binary is not None)
-    require(0 < len(archive) <= 64 << 20)
-    checksum = hashlib.sha256(archive).hexdigest()
-    executable, sbom = _checked_digests(io.BytesIO(archive), checksum, manifest, arch, binary,
-                                        tuple(forbidden))
+    return verify_stream(io.BytesIO(archive), manifest, io.BytesIO(binary), forbidden, arch)
+
+
+def verify_stream(archive, manifest, binary, forbidden, arch):
+    require(binary is not None)
+    stream = ArchiveReader(archive)
+    checksum = manifest[:64].decode("ascii")
+    executable, sbom = _checked_digests(stream, checksum, manifest, arch, binary, tuple(forbidden))
+    require(stream.digest.hexdigest() == checksum)
     return dict(schema=1, arch=arch, archive_sha256=checksum,
                 binary_sha256=executable, sbom_sha256=sbom)
 
 
 def check_contents(archive, checksum, manifest, arch, binary):
     """Check authenticated content, optionally comparing a local build byte for byte."""
-    return _checked_digests(archive, checksum, manifest, arch, binary)[0]
+    return _checked_digests(archive, checksum, manifest, arch,
+                            None if binary is None else io.BytesIO(binary))[0]
 
 
 class PreviewStream(io.RawIOBase):
@@ -85,9 +108,13 @@ def _checked_digests(archive, checksum, manifest, arch, binary, forbidden=()):
         "bom.cdx.json": (json.dumps(inventory(Path("Cargo.lock").read_text()),
                                     indent=2, sort_keys=True) + "\n").encode(),
     }
-    # Local previews supply all four reviewed payloads. Scan the whole
-    # buffers before chunk comparison so a split prefix cannot escape.
-    require(all(prefix not in data for data in expected.values() for prefix in forbidden))
+    # Check the executable in chunks. Retain only enough overlap to catch
+    # a forbidden prefix spanning consecutive decompression blocks.
+    overlap = max((len(prefix) for prefix in forbidden), default=1) - 1
+    carry = b""
+    for name, data in expected.items():
+        if name != "renovo":
+            require(all(prefix not in data for prefix in forbidden))
     try:
         with io.BufferedReader(PreviewStream(archive), buffer_size=65536) as gz:
             # The packager emits four ordered, short-name regular files.
@@ -98,7 +125,7 @@ def _checked_digests(archive, checksum, manifest, arch, binary, forbidden=()):
                 info = tarfile.TarInfo.frombuf(raw, "utf-8", "strict")
                 member = tarfile.TarInfo(name)
                 member.mode = 0o755 if name == "renovo" else 0o644
-                member.size = info.size if data is None else len(data)
+                member.size = info.size if name == "renovo" else len(data)
                 if name == "renovo":
                     require(20 <= member.size <= 64 << 20)
                 require(raw == member.tobuf())
@@ -115,8 +142,17 @@ def _checked_digests(archive, checksum, manifest, arch, binary, forbidden=()):
                             require(abi.machine(chunk[:20]) == arch)
                         except KeyError as error:
                             raise ValueError("unsupported machine") from error
-                    if data is not None:
+                    if name == "renovo":
+                        if data is not None:
+                            require(chunk == data.read(size))
+                        if forbidden:
+                            window = carry + chunk
+                            require(all(prefix not in window for prefix in forbidden))
+                            carry = window[-overlap:] if overlap else b""
+                    else:
                         require(chunk == memoryview(data)[offset:offset + size])
+                if name == "renovo" and data is not None:
+                    require(not data.read(1))
                 padding = -member.size % tarfile.BLOCKSIZE
                 require(gz.read(padding) == bytes(padding))
             # Two end blocks, padded to the packager's record boundary.
@@ -150,9 +186,9 @@ def main():
     args = parser.parse_args()
     try:
         archive = args.dist / "renovo.tar.gz"
-        require(archive.stat().st_size <= 64 << 20)
-        result = verify(archive.read_bytes(), (args.dist / "SHA256SUMS").read_bytes(),
-                        args.binary.read_bytes(), build_prefixes(), args.arch)
+        with archive.open("rb") as source, (args.dist / "SHA256SUMS").open("rb") as manifest, \
+                args.binary.open("rb") as binary:
+            result = verify_stream(source, manifest.read(128), binary, build_prefixes(), args.arch)
         print(json.dumps(result, sort_keys=True))
     except (OSError, subprocess.SubprocessError, tarfile.TarError, EOFError, ValueError, KeyError):
         sys.exit("Preview archive failed verification")

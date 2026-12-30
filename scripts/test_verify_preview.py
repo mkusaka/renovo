@@ -148,6 +148,37 @@ class Candidate(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 verify(changed, manifest, self.binary, ())
 
+    def test_preview_stream_limits_reads_and_scans_across_chunk_boundaries(self):
+        from verify_preview import verify_stream
+
+        class Bounded(io.BytesIO):
+            def read(self, size=-1):
+                if not 0 < size <= 65536:
+                    raise AssertionError("unbounded preview read")
+                return super().read(size)
+
+        marker = b"synthetic-build-prefix/"
+        binary = self.binary.ljust(65533, b"x") + marker + bytes(65536)
+        data = assemble(binary, Path("Cargo.lock").read_text(),
+                        Path("LICENSE").read_bytes(), Path("README.md").read_bytes())
+        manifest = (hashlib.sha256(data).hexdigest() + "  renovo.tar.gz\n").encode()
+        report = verify_stream(Bounded(data), manifest, Bounded(binary), (), "x86_64")
+        self.assertEqual(report["binary_sha256"], hashlib.sha256(binary).hexdigest())
+        for local, forbidden, sums in (
+            (binary, (marker,), manifest), (binary + b"x", (), manifest),
+            (binary[:-1], (), manifest), (binary, (), b"0" * 64 + manifest[64:]),
+        ):
+            with self.assertRaises(ValueError):
+                verify_stream(Bounded(data), sums, Bounded(local), forbidden, "x86_64")
+
+    def test_compressed_limit_is_inclusive(self):
+        from verify_preview import ArchiveReader
+        stream = ArchiveReader(io.BytesIO(b"1234"))
+        stream.remaining = 3
+        self.assertEqual(stream.read(3), b"123")
+        with self.assertRaises(ValueError):
+            stream.read(1)
+
     def test_partial_final_chunk_must_match_local_build(self):
         binary = self.binary.ljust(131073, b"x")
         data = assemble(binary, Path("Cargo.lock").read_text(),
