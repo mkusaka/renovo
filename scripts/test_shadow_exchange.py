@@ -37,3 +37,42 @@ class Exchange(unittest.TestCase):
             bad["groups"][0]["jobs"][0][key] = value
             with self.assertRaises(ValueError):
                 inspect(bad)
+
+    def test_public_plan_is_reconstructed_and_converges_in_an_offline_catalog(self):
+        import json
+        from public_shadow import converge
+        snapshot = request()["snapshot"]
+        targets = {"tslib": "^2.8.1", "compare-versions": "^6.1.1"}
+        plan = dict(schema=1, dependencies=2, warnings=[], groups=[])
+        final = deepcopy(plan)
+        for name, group in zip(CURRENT, ("runtime", "runtime (major)"), strict=True):
+            dep = dict(name=name, manager="npm", datasource="npm",
+                       current=CURRENT[name], file="package.json")
+            job = dict(manager="npm", workspace=".", updates=[dict(dep=dep, next=targets[name])])
+            plan["groups"].append(dict(name=group, jobs=[job], checked_files=["package.json"]))
+        partial = dict(CURRENT, tslib=targets["tslib"])
+
+        def replay(fault):
+            def invoke(state, command, *args):
+                self.assertEqual(set(state), {"files", "config", "releases"})
+                self.assertEqual(state["releases"]["npm:tslib"], ["2.2.0", "2.8.1"])
+                current = json.loads(state["files"]["package.json"])["dependencies"]
+                if command == "plan":
+                    if current == CURRENT:
+                        return final if fault == "selection" else plan
+                    self.assertEqual(current, targets)
+                    return plan if fault == "repeat" else final
+                self.assertEqual(command, "patch")
+                if args == ("runtime",):
+                    updated = targets if fault == "unrelated" else partial
+                else:
+                    self.assertEqual(current, partial)
+                    self.assertEqual(args, ("runtime (major)",))
+                    updated = targets
+                return {"package.json": json.dumps(dict(dependencies=updated))}
+            converge(snapshot, plan, invoke)
+
+        replay(None)
+        for fault in ("selection", "unrelated", "repeat"):
+            with self.assertRaises(ValueError):
+                replay(fault)

@@ -292,7 +292,13 @@ settings and dependencies are excluded.
 By default the observation uses fixed release lists. Adding `--live`
 requests two public metadata pages using separate grants and no credentials.
 The observation requires both updates, checks job and dependency identities
-and emits counts. It never installs dependencies or creates branches.
+and emits counts. It then constructs an offline catalog with just the two
+declaration floors and the observed targets. Replanning must yield the same
+report. The harness applies each group in memory, checks the complete manifest
+bytes after each change, and requires an empty final plan without warnings.
+This checks edit convergence for the selected targets. It cannot establish
+that an independent resolver would select the same targets from all live
+versions. No packages are installed and no branches are created.
 
 ## Rehearse a switch using the public npm history
 

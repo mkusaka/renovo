@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from compare import load, require
+from compare import load, normalize, require
 from public_corpus import read_files
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,6 +43,24 @@ def inspect(plan):
     return dict(packages=len(observed), groups=len(plan["groups"]), jobs=len(plan["groups"]))
 
 
+def converge(snapshot, plan, invoke):
+    """Replay only observed targets. No registry access during patch or replan."""
+    normalize(plan, reference=False, require_checked_files=True)
+    targets = {item["dep"]["name"]: item["next"]
+               for group in plan["groups"] for item in group["jobs"][0]["updates"]}
+    catalog = {"npm:" + name: [CURRENT[name][1:], target[1:]] for name, target in targets.items()}
+    state = dict(snapshot, releases=catalog)
+    require(invoke(state, "plan") == plan)
+    expected = dict(CURRENT)
+    for group in plan["groups"]:
+        for update in group["jobs"][0]["updates"]:
+            expected[update["dep"]["name"]] = update["next"]
+        files = invoke(state, "patch", group["name"])
+        require(files == {"package.json": json.dumps({"dependencies": expected})})
+        state = dict(state, files=files)
+    require(invoke(state, "plan") == dict(schema=1, dependencies=len(CURRENT), warnings=[], groups=[]))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
@@ -57,14 +75,20 @@ def main():
                                 "npm:compare-versions": ["3.6.0", "6.1.1"]}
         binary = args.binary.resolve(strict=True)
         with tempfile.TemporaryDirectory() as scratch:
-            proc = subprocess.run([binary, "plan-public" if args.live else "plan"],
-                                  cwd=scratch, env={}, capture_output=True, check=True,
-                                  input=json.dumps(data).encode(), timeout=90)
-            require(not proc.stderr and not any(Path(scratch).iterdir()))
-            print(json.dumps(dict(inspect(load(proc.stdout)), live=args.live)))
+            def invoke(payload, *args):
+                proc = subprocess.run([binary, *args], cwd=scratch, env={}, capture_output=True,
+                                      check=True, input=json.dumps(payload).encode(), timeout=90)
+                require(not proc.stderr and not any(Path(scratch).iterdir()))
+                return load(proc.stdout)
+
+            plan = invoke(data, "plan-public" if args.live else "plan")
+            result = inspect(plan)
+            converge(data["snapshot"] if args.live else data, plan, invoke)
+            print(json.dumps(dict(result, live=args.live)))
     except (ValueError, TypeError, KeyError, OSError, subprocess.SubprocessError):
         parser.exit(1, "Public shadow observation failed\n")
 
 
 if __name__ == "__main__":
     main()
+
