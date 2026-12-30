@@ -68,7 +68,27 @@ pub fn generate_tracked_artifact(
     cancellation: &Cancellation,
     record: impl FnOnce(Tracked<'_>) -> Result<(), SandboxError>,
 ) -> Result<super::Artifact, SandboxError> {
-    super::artifact::generate_with(
+    generate_recorded::<false>(
+        image,
+        job,
+        manifest,
+        previous_lock,
+        limits,
+        cancellation,
+        record,
+    )
+}
+
+pub(crate) fn generate_recorded<const PINNED: bool>(
+    image: &str,
+    job: &crate::isolation::Job,
+    manifest: &str,
+    previous_lock: Option<&str>,
+    limits: Limits,
+    cancellation: &Cancellation,
+    record: impl FnOnce(Tracked<'_>) -> Result<(), SandboxError>,
+) -> Result<super::Artifact, SandboxError> {
+    super::artifact::generate_with::<PINNED>(
         image,
         job,
         manifest,

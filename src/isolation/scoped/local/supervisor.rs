@@ -170,11 +170,7 @@ impl<'a> Targets<'a> {
         for update in &group.updates {
             let dep = &update.dep;
             let workspace = dep.file.rsplit_once('/').map_or(".", |(dir, _)| dir);
-            let next = if dep.manager == "cargo" {
-                update.next.strip_prefix('=').unwrap_or(&update.next)
-            } else {
-                &update.next
-            };
+            let next = update.requested_release();
             semver::Version::parse(next).map_err(|_| BAD)?;
             required
                 .entry((
@@ -392,7 +388,7 @@ impl Source {
         if input.len() > 16 * 1024 * 1024 {
             return Err("invalid artifact batch");
         }
-        crate::dispatch::tracked_after(input, ledger, stats, |group, signal| {
+        crate::dispatch::tracked_after::<true>(input, ledger, stats, |group, signal| {
             match self.collect_bound(repository, revision, group, store, signal, Some(input)) {
                 Ok(Admission::Verified) => Ok(()),
                 Ok(Admission::Unavailable) => Err("target version unavailable"),

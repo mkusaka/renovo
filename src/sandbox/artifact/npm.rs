@@ -80,7 +80,7 @@ fn select<'a>(manifest: &str, updates: &'a [Update]) -> Option<Vec<Target<'a>>> 
     Some(targets)
 }
 
-fn binds(packages: &Value, targets: &[Target<'_>]) -> Option<()> {
+fn binds(packages: &Value, targets: &[Target<'_>], pinned: bool) -> Option<()> {
     let root = packages.get("")?.as_object()?;
     let mut path = String::new();
     for item in targets {
@@ -109,14 +109,23 @@ fn binds(packages: &Value, targets: &[Target<'_>]) -> Option<()> {
             }
             raw
         };
-        if !matches(requirement, update, node.get("version")?.as_str()?) {
+        let version = node.get("version")?.as_str()?;
+        if pinned && version != update.requested_release() {
+            return None;
+        }
+        if !matches(requirement, update, version) {
             return None;
         }
     }
     Some(())
 }
 
-pub(super) fn recognizes(content: &str, manifest: &str, updates: &[Update]) -> bool {
+pub(super) fn recognizes(
+    content: &str,
+    manifest: &str,
+    updates: &[Update],
+    pinned: bool,
+) -> bool {
     let Some(targets) = select(manifest, updates) else {
         return false;
     };
@@ -124,13 +133,17 @@ pub(super) fn recognizes(content: &str, manifest: &str, updates: &[Update]) -> b
         return false;
     };
     let version = v["lockfileVersion"].as_u64();
-    matches!(version, Some(2 | 3)) && binds(&v["packages"], &targets).is_some()
+    matches!(version, Some(2 | 3)) && binds(&v["packages"], &targets, pinned).is_some()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn recognizes(content: &str, manifest: &str, updates: &[Update]) -> bool {
+        super::recognizes(content, manifest, updates, false)
+    }
 
     fn planned(manifest: &str, next: &str) -> Update {
         let dep = providers::extract("package.json", manifest)
@@ -183,7 +196,11 @@ mod tests {
             "":{"devDependencies":{"alias":"npm:@org/demo@^1.1.0"}},
             "node_modules/alias":{"name":"@org/demo","version":"1.2.0"}
         }});
-        assert!(recognizes(&good.to_string(), source, &updates));
+        let lock = good.to_string();
+        assert!(recognizes(&lock, source, &updates));
+        assert!(!super::recognizes(&lock, source, &updates, true));
+        let exact = lock.replace("1.2.0", "1.1.0");
+        assert!(super::recognizes(&exact, source, &updates, true));
         for (path, value) in [
             ("/packages//devDependencies/alias", "npm:@org/demo@^1.0.0"),
             ("/packages//devDependencies/alias", "npm:@org/other@^1.1.0"),

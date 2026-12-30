@@ -6,12 +6,13 @@ use std::collections::BTreeMap;
 struct Target<'a> {
     op: &'static str,
     version: &'a str,
+    exact: Option<&'a str>,
     resolved: bool,
     direct: bool,
 }
 
 impl<'a> Target<'a> {
-    fn new(update: &'a Update) -> Self {
+    fn new(update: &'a Update, pinned: bool) -> Self {
         let op = if update.dep.current.starts_with("~>") {
             "~>"
         } else if update.dep.current.starts_with(">=") {
@@ -23,12 +24,16 @@ impl<'a> Target<'a> {
         Self {
             op,
             version: version.trim_start(),
+            exact: pinned.then(|| update.requested_release()),
             resolved: false,
             direct: false,
         }
     }
 
     fn accepts(&self, resolved: &str) -> bool {
+        if self.exact.is_some_and(|exact| exact != resolved) {
+            return false;
+        }
         if self.op == "=" {
             return self.version == resolved;
         }
@@ -96,11 +101,11 @@ fn dependency(value: &str) -> bool {
     }
 }
 
-pub(super) fn recognizes(content: &str, updates: &[Update]) -> bool {
+pub(super) fn recognizes(content: &str, updates: &[Update], pinned: bool) -> bool {
     let mut targets = BTreeMap::new();
     for update in updates {
         let name = update.dep.name.as_str();
-        if targets.insert(name, Target::new(update)).is_some() {
+        if targets.insert(name, Target::new(update, pinned)).is_some() {
             return false;
         }
     }
@@ -180,7 +185,7 @@ mod tests {
     use crate::{Update, providers};
 
     fn recognizes(content: &str) -> bool {
-        super::recognizes(content, &[])
+        super::recognizes(content, &[], false)
     }
 
     fn rake(current: &str, next: &str) -> Update {
@@ -255,8 +260,8 @@ BUNDLED WITH
     #[test]
     fn required_gems_need_one_direct_and_one_resolved_entry() {
         let updates = [rake("12.0.0", "13.2.1")];
-        assert!(super::recognizes(COMPACT, &updates));
-        assert!(super::recognizes(FULL, &updates));
+        assert!(super::recognizes(COMPACT, &updates, false));
+        assert!(super::recognizes(FULL, &updates, false));
         for (old, new) in [
             ("rake (13.2.1)", "rake (12.0.0)"),
             ("rake (13.2.1)", "other (13.2.1)"),
@@ -269,10 +274,20 @@ BUNDLED WITH
         ] {
             let candidate = COMPACT.replace(old, new);
             assert!(recognizes(&candidate));
-            assert!(!super::recognizes(&candidate, &updates));
+            assert!(!super::recognizes(&candidate, &updates, false));
         }
         let duplicate = [updates[0].clone(), updates[0].clone()];
-        assert!(!super::recognizes(COMPACT, &duplicate));
+        assert!(!super::recognizes(COMPACT, &duplicate, false));
+    }
+
+    #[test]
+    fn private_admission_keeps_pessimistic_edits_bound_to_one_release() {
+        let updates = [rake("~>12.0.0", "13.2.0")];
+        let later = COMPACT.replace("= 13.2.1", "~> 13.2.0");
+        assert!(super::recognizes(&later, &updates, false));
+        assert!(!super::recognizes(&later, &updates, true));
+        let exact = later.replace("(13.2.1)", "(13.2.0)");
+        assert!(super::recognizes(&exact, &updates, true));
     }
 
     #[test]
@@ -288,7 +303,8 @@ BUNDLED WITH
             let content = COMPACT
                 .replace("= 13.2.1", requirement)
                 .replace("(13.2.1)", &format!("({selected})"));
-            assert_eq!(super::recognizes(&content, &[rake(old, next)]), valid);
+            let updates = [rake(old, next)];
+            assert_eq!(super::recognizes(&content, &updates, false), valid);
         }
     }
 }

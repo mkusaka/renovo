@@ -10,6 +10,7 @@ use toml_edit::ImDocument;
 
 struct Target<'a> {
     requirement: VersionReq,
+    exact: Option<&'a str>,
     edge: Option<&'a str>,
     resolved: bool,
 }
@@ -26,7 +27,7 @@ fn requirement(update: &Update) -> Option<VersionReq> {
     }
 }
 
-fn binds(content: &str, manifest: &str, updates: &[Update]) -> Option<()> {
+fn binds(content: &str, manifest: &str, updates: &[Update], pinned: bool) -> Option<()> {
     let source = ImDocument::parse(manifest).ok()?;
     let project = source.get("package")?.as_table()?;
     let root = project.get("name")?.as_str()?;
@@ -39,6 +40,7 @@ fn binds(content: &str, manifest: &str, updates: &[Update]) -> Option<()> {
         let name = update.dep.name.as_str();
         let target = Target {
             requirement: requirement(update)?,
+            exact: pinned.then(|| update.requested_release()),
             edge: None,
             resolved: false,
         };
@@ -88,6 +90,7 @@ fn binds(content: &str, manifest: &str, updates: &[Update]) -> Option<()> {
             continue;
         }
         if target.resolved
+            || target.exact.is_some_and(|exact| exact != observed)
             || entry.get("source")?.as_str()? != SOURCE
             || !checksum(entry.get("checksum")?.as_str()?)
             || !target.requirement.matches(&Version::parse(observed).ok()?)
@@ -99,8 +102,13 @@ fn binds(content: &str, manifest: &str, updates: &[Update]) -> Option<()> {
     targets.values().all(|target| target.resolved).then_some(())
 }
 
-pub(super) fn recognizes(content: &str, manifest: &str, updates: &[Update]) -> bool {
-    !updates.is_empty() && binds(content, manifest, updates).is_some()
+pub(super) fn recognizes(
+    content: &str,
+    manifest: &str,
+    updates: &[Update],
+    pinned: bool,
+) -> bool {
+    !updates.is_empty() && binds(content, manifest, updates, pinned).is_some()
 }
 
 #[cfg(test)]
@@ -122,6 +130,10 @@ version='0.1.0'
 dependencies=['demo']
 ";
 
+    fn recognizes(content: &str, manifest: &str, updates: &[Update]) -> bool {
+        super::recognizes(content, manifest, updates, false)
+    }
+
     fn planned(manifest: &str, next: &str) -> Update {
         let mut deps = providers::extract("Cargo.toml", manifest).unwrap();
         let dep = deps.remove(0);
@@ -129,6 +141,21 @@ dependencies=['demo']
             dep,
             next: next.into(),
         }
+    }
+
+    #[test]
+    fn private_admission_requires_the_authorized_release_including_build_metadata() {
+        let manifest = MANIFEST.replace("=1.0.0", "1.0.0");
+        let updates = [planned(&manifest, "1.1.0")];
+        let pinned = |lock: &str| super::recognizes(lock, &manifest, &updates, true);
+        assert!(pinned(LOCK));
+        for other in ["1.2.0", "1.1.0+other"] {
+            let lock = LOCK.replace("1.1.0", other);
+            assert!(recognizes(&lock, &manifest, &updates));
+            assert!(!pinned(&lock));
+        }
+        let exact = [planned(MANIFEST, "=1.1.0")];
+        assert!(super::recognizes(LOCK, MANIFEST, &exact, true));
     }
 
     #[test]

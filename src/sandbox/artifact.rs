@@ -146,15 +146,19 @@ cat {lock}
     )
 }
 
-fn read_result(job: &Job, manifest: &str, bytes: Vec<u8>) -> Result<String, SandboxError> {
+fn read_result<const PINNED: bool>(
+    job: &Job,
+    manifest: &str,
+    bytes: Vec<u8>,
+) -> Result<String, SandboxError> {
     if bytes.is_empty() || bytes.len() > MAX_BYTES || bytes.contains(&0) {
         return Err(SandboxError::InvalidArtifact);
     }
     let content = String::from_utf8(bytes).map_err(|_| SandboxError::InvalidArtifact)?;
     let recognized = match job.manager.as_str() {
-        "npm" => npm::recognizes(&content, manifest, &job.updates),
-        "cargo" => cargo::recognizes(&content, manifest, &job.updates),
-        "bundler" => bundler::recognizes(&content, &job.updates),
+        "npm" => npm::recognizes(&content, manifest, &job.updates, PINNED),
+        "cargo" => cargo::recognizes(&content, manifest, &job.updates, PINNED),
+        "bundler" => bundler::recognizes(&content, &job.updates, PINNED),
         _ => false,
     };
     if recognized {
@@ -194,7 +198,7 @@ pub fn generate_artifact_cancellable(
     limits: Limits,
     cancellation: &Cancellation,
 ) -> Result<Artifact, SandboxError> {
-    generate_with(
+    generate_with::<false>(
         image,
         job,
         manifest,
@@ -205,7 +209,7 @@ pub fn generate_artifact_cancellable(
     )
 }
 
-pub(super) fn generate_with(
+pub(super) fn generate_with<const PINNED: bool>(
     image: &str,
     job: &Job,
     manifest: &str,
@@ -220,7 +224,7 @@ pub(super) fn generate_with(
     admit(task.input, cancellation, || {
         Ok(Artifact {
             path: task.path,
-            content: read_result(job, manifest, bytes)?,
+            content: read_result::<PINNED>(job, manifest, bytes)?,
         })
     })
 }
@@ -339,7 +343,7 @@ mod tests {
     #[test]
     fn rejects_invalid_lockfiles_and_manager_mismatch() {
         let read_result = |manager: &str, bytes| {
-            super::read_result(
+            super::read_result::<false>(
                 &Job {
                     manager: manager.into(),
                     workspace: ".".into(),

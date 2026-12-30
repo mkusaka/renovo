@@ -162,11 +162,12 @@ pub fn tracked_artifacts(
     input: &[u8],
     ledger: &crate::sandbox::inspection::Ledger,
 ) -> Result<Files, &'static str> {
-    tracked_after(input, ledger, &mut DispatchStats::default(), |_, _| Ok(()))
+    let mut stats = DispatchStats::default();
+    tracked_after::<false>(input, ledger, &mut stats, |_, _| Ok(()))
 }
 
 #[cfg(target_os = "linux")]
-pub(crate) fn tracked_after(
+pub(crate) fn tracked_after<const PINNED: bool>(
     input: &[u8],
     ledger: &crate::sandbox::inspection::Ledger,
     stats: &mut DispatchStats,
@@ -184,7 +185,7 @@ pub(crate) fn tracked_after(
         stats,
         |signal| authorize(&group, signal),
         |w, signal| {
-            crate::sandbox::inspection::generate_tracked_artifact(
+            crate::sandbox::inspection::generate_recorded::<PINNED>(
                 &w.policy.image,
                 &w.job,
                 w.manifest,

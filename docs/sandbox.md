@@ -188,6 +188,12 @@ and CPU controllers enforce their configured limits.
 
 The trusted image must supply a shell, core utilities, the package manager and any required cached artifacts. A Job can update only one manifest in this runner. Workspaces, path dependencies and private downloads require further support. The returned artifact has manager-specific admission checks. It remains untrusted and must not be automatically published. No credential gateway is attached to these jobs.
 
+Private dispatch also requires each selected direct version to equal the
+release admitted by the credential proxy. This applies to Cargo, npm and
+Bundler even when editing the manifest preserves a range. A different
+compatible release in an offline cache or prior lock fails the batch.
+Unconnected offline runs retain ordinary range semantics.
+
 For Cargo v3/v4 locks, the reader checks the package identity and
 version against the input manifest. It requires each changed crate to
 be a direct root edge with one matching crates.io entry, a well-formed

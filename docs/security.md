@@ -612,6 +612,12 @@ target must match a returned release in its own scope. This path accepts
 exact semantic versions, with an optional leading equals sign for Cargo.
 A range or unavailable target rejects the group before the first launch.
 
+After each worker returns, the supervisor matches every changed direct
+installation against that same requested release, including build metadata.
+For example, an npm edit to `^1.1.0` with an admitted target of `1.1.0`
+must not return a cached `1.2.0`. Any mismatch discards the whole batch.
+This does not authorize transitive dependencies or verify archive bytes.
+
 For artifact admission the supervisor indexes the exact requested targets
 once, then checks and drops each page before resolving the next credential.
 All versions still count against the cumulative metadata budget. A missing

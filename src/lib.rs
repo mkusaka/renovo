@@ -13,6 +13,19 @@ pub struct Update {
     pub dep: Dependency,
     pub next: String,
 }
+
+impl Update {
+    // Private metadata admission and the returned direct installation must
+    // agree on one release, even if the edit preserves a range operator.
+    pub(crate) fn requested_release(&self) -> &str {
+        if self.dep.manager == "cargo" {
+            self.next.strip_prefix('=').unwrap_or(&self.next)
+        } else {
+            &self.next
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Group {
     pub name: String,
