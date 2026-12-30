@@ -689,3 +689,11 @@ against the SHA-256 of the pinned head manifest and requires an empty
 second plan. This excludes Yarn lock changes, original registry timing,
 the repository's full configuration and decisions about closing or
 merging a PR. No proposal is treated as an approval.
+
+The Yarn graph stage checks PRs 34 and 35 separately. For these two
+single-leaf changes the recorded selector blocks reconstruct the whole
+lock file at each head. The stage verifies both file digests before
+checking the graph. It also crosses each old and new manifest with the
+opposite lock and expects a specific graph rejection. The check covers
+selector reachability and recorded metadata. It does not run Yarn or
+authenticate package archives.
