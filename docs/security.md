@@ -309,7 +309,7 @@ a permit for another workspace or an empty list fails before dispatch.
 Use offline `plan` if no external lookup is needed.
 
 For Go, approve the exact mixed-case module path and its `go.mod` file
-under manager `gomod`. Only the `go` datasource is eligible. For example,
+under manager `gomod`. For the `go` datasource,
 `example.org/SDK/Client` maps to
 `https://proxy.golang.org/example.org/!s!d!k/!client/@v/list`. The original
 name remains in the permit, job and lookup key. The supervisor never
@@ -317,8 +317,10 @@ contacts the module host, invokes Go, consults GOPROXY or fetches a
 module archive. Never approve a private module for this public service.
 A plain `go 1.24.0` directive does not add another package. An explicit
 `toolchain go1.24.2` yields a separate `golang-version` dependency. Its
-lookup is unsupported in this command and stops the batch before any
-request. To intentionally review modules alone, configure
+permit must name package `go` in the same file. Without that permit the
+batch stops before any request. Only the anonymous current download
+catalog at `https://go.dev/dl/?mode=json` is eligible. This does not
+provide historical patch lines. To intentionally review modules alone, configure
 `{"gomod":{"ignoreDeps":["go"]}}` and omit the toolchain permit.
 The preflight requires a lowercase dotted domain, at least one path
 segment and at most 512 bytes. List entries require a v-prefixed semantic
