@@ -2,6 +2,7 @@
 //! precise release. In particular, actions/foo@v3 must exist as an actual tag.
 use semver::Version;
 use serde::Deserialize;
+use std::cmp::Ordering;
 
 /// Parse one, two, or three canonical unsigned decimal components. Prefixes,
 /// suffixes, ranges, leading zeroes and overflows are rejected. The padded
@@ -168,13 +169,11 @@ pub(crate) fn observed_image_tag(raw: &str) -> Option<ImageTag<'_>> {
     let mut tag = image_tag(numeric, true)?;
     tag.suffix = suffix;
     if !marker.is_empty() {
-        // A single lowercase ASCII identifier has the same ordering in
-        // SemVer and the upstream Docker comparator for these markers.
-        if !["alpha", "beta", "pre", "rc"].iter().any(|prefix| {
-            marker
-                .strip_prefix(prefix)
-                .is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
-        }) {
+        let word = marker.trim_end_matches(|c: char| c.is_ascii_digit());
+        if !["alpha", "beta", "pre", "rc"]
+            .iter()
+            .any(|prefix| word.eq_ignore_ascii_case(prefix))
+        {
             return None;
         }
         tag.version.pre = semver::Prerelease::new(marker).ok()?;
@@ -182,18 +181,38 @@ pub(crate) fn observed_image_tag(raw: &str) -> Option<ImageTag<'_>> {
     Some(tag)
 }
 
+// For the accepted ASCII marker alphabet, Renovate compares the whole
+// word and digit string before case. Lowercase comes first on a case tie.
+// Borrow the original bytes so ordering never allocates a normalized tag.
+#[derive(PartialEq, Eq)]
+struct DockerMarker<'a>(&'a str);
+
+impl Ord for DockerMarker<'_> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        let folded = |byte: u8| byte.to_ascii_lowercase();
+        self.0
+            .is_empty()
+            .cmp(&other.0.is_empty())
+            .then_with(|| self.0.bytes().map(folded).cmp(other.0.bytes().map(folded)))
+            .then_with(|| other.0.cmp(self.0))
+    }
+}
+
+impl PartialOrd for DockerMarker<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
 /// For equal precision and flavor, all numeric parts outrank the marker.
 /// The fourth component is zero on shorter pins and never breaks a tie
 /// between differently shaped tags because callers first check precision.
-pub(crate) fn image_rank(
-    version: &Version,
-    revision: u64,
-) -> (u64, u64, u64, u64, &semver::Prerelease) {
+pub(crate) fn image_rank(version: &Version, revision: u64) -> impl Ord + '_ {
     (
         version.major,
         version.minor,
         version.patch,
         revision,
-        &version.pre,
+        DockerMarker(version.pre.as_str()),
     )
 }

@@ -11,6 +11,13 @@ fn exact_observed_spelling_survives_extended_numeric_ordering() -> Result<(), St
         ("V2.2.01", "v2.2.02"),
         ("1.2.3.9-prod", "v1.2.3.12-prod"),
         ("1.2rc1", "1.2rc2"),
+        ("1.2rc1", "1.2rC1"),
+        ("1.2rC1", "1.2Rc1"),
+        ("1.2Rc1", "1.2RC1"),
+        ("1.2RC1", "1.2rc2"),
+        ("1.2RC10", "1.2RC2"),
+        ("1.2.0.1PRE2", "1.2.0.1RC1"),
+        ("1.2RC1-slim", "1.2-slim"),
         ("1.2rc1", "1.2"),
         ("01.2", "01.03"),
         ("2.01", "02.06"),
@@ -74,10 +81,10 @@ fn fourth_component_requires_exact_compatibility_and_uses_patch_policy() -> Resu
     }
     let mut list = invalid.map(String::from).to_vec();
     list.extend(["1.2.3.11-prod", "1.2.3.10-prod", "1.2.3.011-prod"].map(String::from));
-    for _ in 0..2 {
+    for expected in ["1.2.3.011-prod", "1.2.3.11-prod"] {
         let releases = BTreeMap::from([(key.clone(), list.clone())]);
         let groups = planner::plan(CONFIG, &deps, &releases)?;
-        assert_eq!(groups[0].updates[0].next, "1.2.3.11-prod");
+        assert_eq!(groups[0].updates[0].next, expected);
         assert!(
             planner::plan(
                 "{versioning:'docker',patch:{enabled:false}}",
@@ -134,7 +141,7 @@ fn docker_marker_policy_is_independent_of_flavor() -> Result<(), String> {
         &deps,
         &releases,
     )?;
-    assert_eq!(groups[0].updates[0].next, "1.2.4rc1-slim");
+    assert_eq!(groups[0].updates[0].next, "1.2.7RC1-slim");
     for cfg in [
         "{ignoreUnstable:false}",
         "{versioning:'loose',ignoreUnstable:false}",
@@ -223,6 +230,23 @@ fn revision_precedes_marker_in_planning_and_edits() -> Result<(), String> {
             )
             .is_err()
         );
+    }
+    Ok(())
+}
+
+#[test]
+fn docker_ties_use_last_eligible_observation_without_changing_equal_pins() -> Result<(), String> {
+    let source = "FROM org/image:1.2\n";
+    let deps = providers::extract("Dockerfile", source)?;
+    for (first, last) in [("v1.3", "1.03"), ("1.03", "v1.3"), ("1.3", "01.03")] {
+        let tags = [first, "1.2", last, "V1.3-other", "1.4RC1"].map(String::from);
+        let releases = BTreeMap::from([("docker:org/image".into(), tags.to_vec())]);
+        let groups = planner::plan(CONFIG, &deps, &releases)?;
+        let update = &groups[0].updates[0];
+        assert_eq!(update.next, last);
+        let edited = providers::edit(source, update)?;
+        let after = providers::extract("Dockerfile", &edited)?;
+        assert!(planner::plan(CONFIG, &after, &releases)?.is_empty());
     }
     Ok(())
 }

@@ -110,18 +110,32 @@ def marker_cases():
 
 CASES += tuple(marker_cases())
 CASES += (
-    Case("prefix-tie", "1.2", ("v1.3", "1.03"), "1.03", "v1.3", "docker", "docker-tie"),
+    Case("prefix-tie", "1.2", ("v1.3", "1.03"), "1.03", "1.03", "docker"),
     Case("prefix-tie-reversed", "1.2", ("1.03", "v1.3"), "v1.3", "v1.3", "docker"),
-    Case("padding-tie", "1.2", ("1.3", "01.03"), "01.03", "1.3", "docker", "docker-tie"),
+    Case("padding-tie", "1.2", ("1.3", "01.03"), "01.03", "01.03", "docker"),
     Case("padding-tie-reversed", "1.2", ("01.03", "1.3"), "1.3", "1.3", "docker"),
 )
+for name, current, releases, expected in (
+    ("case-before-rc", "1.2pre2", ("1.2RC1", "1.2beta4"), "1.2RC1"),
+    ("case-after-rc", "1.2RC1", ("1.2rc1", "1.2Rc1"), None),
+    ("case-rank", "1.2rc1", ("1.2RC1", "1.2Rc1", "1.2rC1"), "1.2RC1"),
+    ("case-digits", "1.2RC1", ("1.2RC10", "1.2rc2"), "1.2rc2"),
+    ("case-mixed", "1.2RC1", ("1.2RC10", "1.2Rc2"), "1.2Rc2"),
+    ("case-alpha", "1.2Alpha1", ("1.2ALPHA1", "1.2alpha1"), "1.2ALPHA1"),
+    ("case-beta", "1.2", ("1.3BETA2", "1.3alpha7"), "1.3BETA2"),
+    ("case-pre", "1.2.3.4Beta1", ("1.2.3.4PRE1", "1.2.3.4beta3"), "1.2.3.4PRE1"),
+    ("case-stable", "1.2RC1-full", ("1.2-full", "1.2RC2-full"), "1.2-full"),
+    ("case-flavor", "1.2RC1-slim", ("1.2rc3-slim", "1.2RC4-Slim"), "1.2rc3-slim"),
+):
+    CASES += (Case(name, current, releases, expected, expected, "docker"),)
+
 for name, base, tag, supported in (
     ("max-bytes", "1", "0" * 127 + "2", True),
     ("excess-bytes", "1", "0" * 128 + "2", False),
     ("max-u64", "1", str(2**64 - 1), True),
     ("overflow-u64", "1", str(2**64), False),
     ("four-part-marker", "1.2.3.4", "1.2.3.5rc1", True),
-    ("uppercase-marker", "1.2", "1.3RC1", False),
+    ("uppercase-marker", "1.2", "1.3RC1", True),
     ("pre-marker", "1.2", "1.3pre", True),
 ):
     CASES += (Case(name, base, (tag,), tag, tag if supported else None,
@@ -160,7 +174,7 @@ def check(binary, case, work):
 
 def replay(root, binary):
     verify(root)
-    require(len(CASES) == len({case.name for case in CASES}) == 597)
+    require(len(CASES) == len({case.name for case in CASES}) == 607)
     require(len({(c.strategy, c.current, c.releases) for c in CASES}) == len(CASES))
     actual = probe(root, [(c.current, c.releases) for c in CASES], DOCKER_PROBE)
     require(actual == [case.upstream for case in CASES])
@@ -170,10 +184,10 @@ def replay(root, binary):
             check(binary, case, work)
             if case.renovo != case.upstream:
                 category = case.difference or case.strategy
-                require(category in ("docker-calendar", "docker-tie", "docker-bounds"))
+                require(category in ("docker-calendar", "docker-bounds"))
                 differences.setdefault(category, []).append(case.name)
     require({key: len(rows) for key, rows in differences.items()} == {
-        "docker-calendar": 6, "docker-tie": 2, "docker-bounds": 3,
+        "docker-calendar": 6, "docker-bounds": 2,
     })
     return dict(revision=REVISION, cases=len(CASES), expected_differences=differences,
                 matches=sum(c.renovo == c.upstream for c in CASES))

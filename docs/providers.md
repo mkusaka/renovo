@@ -666,9 +666,9 @@ then uses the same Docker compatibility and ordering probe as the numeric
 tag checks. It runs the Renovo CLI on synthetic Dockerfiles containing the
 tag pairs. The separate history script above checks the actual workflow bytes.
 
-The 597 comparisons at revision `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`
+The 607 comparisons at revision `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`
 include all 11 date-shaped inputs in both modes. Ordinary Docker agrees in
-581 of 586 cases, including the three Circli tag pairs. Calendar mode agrees
+594 of 596 cases, including the three Circli tag pairs. Calendar mode agrees
 in five of 11 cases. The script sets `ignoreUnstable: false` to compare
 ordering with the raw upstream versioning API. It checks each side against
 fixed expectations, applies every selected edit and requires an empty replan.
@@ -679,16 +679,21 @@ fixed expectations, applies every selected edit and requires an empty replan.
 | 31 ordinary | Same date inputs, prefixes, numeric ordering, revision precedence and exact suffixes | None |
 | 448 marker | Four precisions, two flavors, seven starting markers and eight candidate lists | None |
 | 96 precision | Same precisions and flavors against 12 single candidates, including omitted components | None |
-| 4 ties | Two pairs of equivalent spellings in both orders | Two `docker-tie` differences from stable sorting |
-| 7 bounds | Tag lengths 128 and 129 bytes, maximum and overflowing unsigned integers, and three marker forms | Three `docker-bounds` differences from parser limits |
+| 4 ties | Two pairs of equivalent spellings in both orders | None |
+| 10 case | Mixed-case markers, digit order, stability and suffixes | None |
+| 7 bounds | Tag lengths 128 and 129 bytes, maximum and overflowing unsigned integers, and three marker forms | Two `docker-bounds` differences from parser limits |
 
-The tie cases start at `1.2`. With candidates `v1.3` then `1.03`, the pinned
-probe takes the last equal-ranked tag, `1.03`. Renovo chooses `v1.3` in
-both orders. The same difference occurs for `1.3` then `01.03`. The
-bounds checks compare numeric values with `1` and make no assertion about
-upstream ordering of adjacent large integers. Renovo declines oversized
-tags, values above `u64::MAX`, and the uppercase marker in `1.3RC1` that
-the pinned probe accepts. It accepts `1.2.3.5rc1` and `1.3pre` in this probe.
+The tie cases start at `1.2`. With candidates `v1.3` then `1.03`, both
+implementations select `1.03`. Reversing the list selects `v1.3`. This
+also applies to padding differences between `1.3` and `01.03`. These
+ties preserve upstream release list order, including when different
+spellings refer to different image digests. Callers must supply the
+ordered list from the reviewed snapshot.
+
+The bounds checks compare numeric values with `1` and make no assertion
+about upstream ordering of adjacent large integers. Renovo rejects tags
+longer than 128 bytes and values above `u64::MAX`. The pinned probe
+accepts both inputs.
 
 | Input | Pinned Docker versioning | Renovo |
 |---|---|---|
@@ -708,12 +713,14 @@ follow the explicit date contract. The ordinary Docker cases exercise
 components, including leading zeroes. Values must fit in a Rust `u64`.
 Component count and the complete dash suffix must match. A leading `v`
 or `V` can change or disappear. On one to four components, an attached
-lowercase `alpha`, `beta`, `pre` or `rc` plus optional decimal digits marks a
-prerelease. Attached markers compare lexically (`rc2` follows `rc10`).
+`alpha`, `beta`, `pre` or `rc` in any ASCII case plus optional decimal
+digits marks a prerelease. Attached markers compare lexically after ASCII
+case folding (`rc2` follows `RC10`). On a case-only tie lowercase sorts
+first, so `RC1` follows `rc1`.
 A dash before a marker instead denotes a compatibility suffix.
 Updates keep the exact registry tag. Numerically equal spellings of the
 current pin do not trigger an update. Among equally ranked new candidates
-the lexicographically greatest tag wins, independent of input order.
+the last eligible tag wins, matching the stable sort in the pinned probe.
 All numeric components precede the marker in ordering. With
 `ignoreUnstable: false`, `1.2.3.6alpha1` follows `1.2.3.5`. By default a
 prerelease can only advance to another prerelease on the same numeric

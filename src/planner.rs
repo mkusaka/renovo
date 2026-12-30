@@ -1208,9 +1208,11 @@ pub fn plan_prepared(
             }
             let key = (!latest_only).then(|| (&keys[index], policy.series(KINDS[index], &next)));
             let observed = if extended { raw.as_str() } else { "" };
-            if best.get(&key).is_none_or(|(v, _, rev, tag)| {
+            if best.get(&key).is_none_or(|(v, _, rev, _)| {
                 if extended {
-                    (image_rank(&next, candidate_revision), observed) > (image_rank(v, *rev), *tag)
+                    // Renovate uses the last element of a stable sort.
+                    // Equal spellings of the current pin were excluded above.
+                    image_rank(&next, candidate_revision) >= image_rank(v, *rev)
                 } else {
                     next > *v
                 }
