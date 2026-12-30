@@ -28,6 +28,8 @@ struct Policy {
 #[serde(deny_unknown_fields)]
 struct Snapshot {
     desired: Vec<Group>,
+    #[serde(default, deserialize_with = "presets::present")]
+    pr_creation_order: Option<Vec<String>>,
     open: Vec<PullRequest>,
     complete: bool,
     base: String,
@@ -262,8 +264,24 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
     {
         return Err("invalid revisions or dashboard policy".into());
     }
-    let decisions = reconcile(&input.desired, &input.open, input.complete)?;
+    let mut decisions = reconcile(&input.desired, &input.open, input.complete)?;
     let desired: BTreeMap<_, _> = input.desired.iter().map(|g| (g.name.as_str(), g)).collect();
+    if let Some(order) = &input.pr_creation_order {
+        let ranks: BTreeMap<_, _> = order
+            .iter()
+            .enumerate()
+            .map(|(rank, name)| (name.as_str(), rank))
+            .collect();
+        if order.len() != desired.len() || ranks.keys().ne(desired.keys()) {
+            return Err("invalid PR creation order".into());
+        }
+        decisions.sort_by_key(|decision| {
+            ranks
+                .get(decision.group.as_str())
+                .copied()
+                .unwrap_or(usize::MAX)
+        });
+    }
     let mut reports = BTreeMap::new();
     for check in &input.checks {
         if reports.insert(check.number, check).is_some() {
@@ -341,6 +359,11 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
             action,
         });
     }
+    if input.pr_creation_order.is_some() {
+        // Quota uses the supplied order. Reports retain their canonical group order.
+        items.sort_unstable_by(|a, b| a.group.cmp(&b.group));
+        dashboard.sort_unstable_by(|a, b| a.name.cmp(&b.name));
+    }
     let dashboard_update = (input.complete
         && settings.dashboard
         && input.dashboard.as_deref() != Some(dashboard.as_slice())
@@ -351,4 +374,105 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
         decisions: items,
         dashboard_update,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn quota_snapshot() -> Value {
+        fn group(name: &str) -> Value {
+            json!({
+                "name": name,
+                "updates": [{
+                    "dep": {
+                        "current": "1.0.0", "datasource": "npm", "file": "package.json",
+                        "manager": "npm", "name": name,
+                    },
+                    "next": "1.0.1",
+                }],
+            })
+        }
+        json!({
+            "base": "a".repeat(40),
+            "complete": true,
+            "desired": [group("z-patch"), group("a-major")],
+            "open": [],
+            "policy": {"dependencyDashboard": true, "prHourlyLimit": 1},
+            "created_last_hour": 0,
+        })
+    }
+
+    fn run(input: &Value) -> Result<Report, String> {
+        evaluate(&serde_json::to_vec(input).unwrap())
+    }
+
+    #[test]
+    fn explicit_pr_order_allocates_quota_and_keeps_canonical_report_order() {
+        let mut input = quota_snapshot();
+        let legacy = run(&input).unwrap();
+        assert_eq!(legacy.decisions[0].group, "a-major");
+        assert_eq!(legacy.decisions[0].action, Intent::Create);
+        assert_eq!(legacy.decisions[1].action, Intent::HoldQuota);
+
+        input["pr_creation_order"] = json!(["z-patch", "a-major"]);
+        let report = run(&input).unwrap();
+        assert_eq!(report.decisions[0].group, "a-major");
+        assert_eq!(report.decisions[0].action, Intent::HoldQuota);
+        assert_eq!(report.decisions[1].group, "z-patch");
+        assert_eq!(report.decisions[1].action, Intent::Create);
+        assert_eq!(report.dashboard_update.as_ref().unwrap()[0].name, "a-major");
+        assert!(report.dashboard_update.as_ref().unwrap()[0].waiting_for_quota);
+        input["desired"].as_array_mut().unwrap().reverse();
+        assert_eq!(run(&input).unwrap(), report);
+    }
+
+    #[test]
+    fn pr_order_preserves_approval_and_incomplete_holds() {
+        let mut input = quota_snapshot();
+        input["pr_creation_order"] = json!(["z-patch", "a-major"]);
+        input["policy"]["dependencyDashboardApproval"] = json!(true);
+        input["approvals"] = json!([{"base": input["base"], "group": input["desired"][1]}]);
+        let report = run(&input).unwrap();
+        assert_eq!(report.decisions[0].action, Intent::Create);
+        assert_eq!(report.decisions[1].action, Intent::RequestApproval);
+
+        input["complete"] = json!(false);
+        let report = run(&input).unwrap();
+        assert_eq!(report.decisions[0].action, Intent::HoldIncomplete);
+        assert_eq!(report.decisions[1].action, Intent::HoldIncomplete);
+        assert!(report.dashboard_update.is_none());
+    }
+
+    #[test]
+    fn pr_order_preserves_manual_and_foreign_holds() {
+        for (bot_owned, expected) in [(true, Intent::HoldManual), (false, Intent::HoldForeign)] {
+            let mut input = quota_snapshot();
+            input["pr_creation_order"] = json!(["z-patch", "a-major"]);
+            input["open"] = json!([{
+                "number": 1, "group": input["desired"][0], "head": "b".repeat(40),
+                "bot_owned": bot_owned, "manually_edited": true,
+            }]);
+            let report = run(&input).unwrap();
+            assert_eq!(report.decisions[0].action, Intent::Create);
+            assert_eq!(report.decisions[1].action, expected);
+        }
+    }
+
+    #[test]
+    fn pr_order_rejects_inexact_membership_and_null() {
+        let mut input = quota_snapshot();
+        for order in [
+            json!(["a-major"]),
+            json!(["a-major", "unknown"]),
+            json!(["a-major", "a-major"]),
+            json!(["a-major", "z-patch", "z-patch"]),
+        ] {
+            input["pr_creation_order"] = order;
+            assert_eq!(run(&input).unwrap_err(), "invalid PR creation order");
+        }
+        input["pr_creation_order"] = Value::Null;
+        assert_eq!(run(&input).unwrap_err(), "invalid lifecycle state");
+    }
 }

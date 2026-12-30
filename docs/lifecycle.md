@@ -48,7 +48,13 @@ An empty example uses a synthetic base revision.
 - Only newly created PRs consume creation quota. The concurrent count includes
   all open bot-owned PRs, even those planned for closure. Missing hourly usage
   holds new PRs when a positive hourly limit applies. Zero means unlimited.
-  Ties are resolved by sorted group name.
+  Eligible creates consume quota in sorted group name order by default. A
+  trusted snapshot producer can set `pr_creation_order` to a JSON array of
+  group names, highest priority first, to select which ordinary creates receive
+  the available slots. Include each current `desired` group exactly once,
+  including groups with an existing PR or pending approval. The lifecycle
+  reconciler still applies its usual eligibility and approval checks. Decision
+  and dashboard entries remain sorted by group name.
 - For an unchanged PR, the optional `checks` array provides the PR `number`,
   `head`, `base`, and booleans `behind`, `required_checks_passed`, `mergeable`,
   `reviews_satisfied`, and `draft`. A behind branch can request a rebase and
@@ -60,6 +66,13 @@ An empty example uses a synthetic base revision.
   back as the next snapshot's `dashboard`. Its version rows are ordered by file,
   manager, datasource, package, current version and target version. This data
   must be escaped before rendering as Markdown.
+
+For a Renovate comparison, the snapshot producer can translate Renovate's
+finalized branch order to the exact desired group names for the same repository
+and base. Derive that order after branch grouping and title rendering. This
+input supplies the order only. The profile applies the existing ordinary PR
+quota and has no separate vulnerability-alert budget. The lifecycle report
+expresses capacity selection and is independent of future execution order.
 
 ## Dashboard and PR limit presets
 
