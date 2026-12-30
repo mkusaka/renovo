@@ -109,6 +109,19 @@ def check_target_pair(metadata):
     require(all(kind["kind"] is None for kind in edge["dep_kinds"]))
 
 
+def check_build_pair(metadata):
+    beta, = [pkg for pkg in metadata["packages"] if pkg["name"] == "beta"]
+    declarations = [dep for dep in beta["dependencies"] if dep["name"] == "widget"]
+    require(len(declarations) == 2 and {dep["kind"] for dep in declarations} == {None, "build"})
+    require(all(dep["target"] is None and not dep["optional"]
+                and dep["features"] == ["shared"] for dep in declarations))
+    node, = [item for item in metadata["resolve"]["nodes"] if item["id"] == beta["id"]]
+    edge, = [edge for edge in node["deps"] if edge["name"] == "widget"]
+    kinds = edge["dep_kinds"]
+    require(len(kinds) == 2 and {kind["kind"] for kind in kinds} == {None, "build"})
+    require(all(kind["target"] is None for kind in kinds))
+
+
 def check_disabled(metadata):
     widget, = [pkg for pkg in metadata["packages"] if pkg["name"] == "widget"]
     require(widget["features"]["default"] == ["enabled"])
@@ -132,7 +145,7 @@ def check_rename(metadata):
 
 def resolve(manifest, members, version, registry, *, case="plain"):
     """No project inputs. Only the two fixed member manifests and their synthetic graph."""
-    require(case in {"plain", "mixed", "split", "paired", "disabled", "renamed", "owner", "package-only"})
+    require(case in {"plain", "mixed", "split", "paired", "build", "disabled", "renamed", "owner", "package-only"})
     mixed = case == "mixed"
     split = case == "split"
     require(set(members) == {"apps/a/Cargo.toml", "apps/b/Cargo.toml"})
@@ -179,6 +192,8 @@ def resolve(manifest, members, version, registry, *, case="plain"):
               mixed=mixed, split=split, package_only=case == "package-only")
         if case == "paired":
             check_target_pair(metadata)
+        elif case == "build":
+            check_build_pair(metadata)
         elif case == "disabled":
             check_disabled(metadata)
         elif case == "renamed":

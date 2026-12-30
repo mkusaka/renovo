@@ -808,9 +808,11 @@ without invoking a compiler. Two plain inherited normal declarations
 for the same dependency under `cfg(unix)` and `cfg(windows)` count as two
 target declarations and one lock edge. Both must specify only
 `workspace = true` and each approval must bind the entire workspace.
-The audit rejects all other repeated names within a member, including
-a third target, an unconditional declaration, distinct dependency roles
-and per-target options. It also rejects local package edges, nested
+A second supported pair uses one unconditional normal declaration and
+one unconditional build declaration of the same inherited key. Both must
+also be plain and each receipt must bind all member manifests. The audit
+rejects other repeated names, including any third declaration, mixed
+conditional and unconditional roles and per-declaration options. It also rejects local package edges, nested
 workspaces, unreferenced shared dependencies and arbitrary cfg expressions. The member limit is 256 KiB
 per manifest, with at most 65,536 inherited declarations across the workspace.
 One approved root declaration can serve several members. The lock must
@@ -959,7 +961,14 @@ from `alpha`. The planner must retain both members and both updates.
 The verifier rejects a missing member and an extra lock edge even after
 rebinding the approvals.
 
-The seven successful Cargo comparisons also run through the local
+A separate before/after comparison makes beta use the same inherited
+widget in both normal and build dependencies. Cargo reports one resolved
+edge with two dependency kinds in both runs. The lock bytes are identical
+to those without the build declaration. The verifier requires a fresh
+workspace binding despite the identical lock and rejects an added feature
+or third role even after rebinding. The full replay generates 17 locks.
+
+The eight successful Cargo comparisons also run through the local
 `branch-cargo-update` command in disposable repositories. Each first
 tracks a different `beta` manifest outside the default selection.
 Publication must fail without changing any refs. After restoring the

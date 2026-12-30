@@ -34,16 +34,24 @@ fn target_key(key: &str) -> bool {
     key.len() <= 128 && (3..=5).contains(&key.split('-').count()) && key.split('-').all(valid)
 }
 
-// Only identical, plain inherited declarations in this exact pair are
-// interchangeable for lock ownership. The Unix entry always owns the
-// edge, regardless of table order. Any third use still collides with it.
-fn paired_unix(target: Option<(&str, &Table)>, dep: &str) -> bool {
-    let Some(("cfg(windows)", targets)) = target else {
-        return false;
+// A plain normal dependency owns the lock edge for two exact pairs.
+// SECTIONS visits that owner before a build declaration. Windows can
+// precede Unix in the document, so consult the complete target table.
+fn shares_normal_edge(
+    parent: &Table,
+    section: &str,
+    target: Option<(&str, &Table)>,
+    dep: &str,
+) -> bool {
+    let owner = match (section, target) {
+        ("build-dependencies", None) => Some(parent),
+        ("dependencies", Some(("cfg(windows)", targets))) => {
+            targets.get("cfg(unix)").and_then(Item::as_table)
+        }
+        _ => None,
     };
-    targets
-        .get("cfg(unix)")
-        .and_then(|unix| unix.get("dependencies"))
+    owner
+        .and_then(|fields| fields.get("dependencies"))
         .and_then(|deps| deps.get(dep))
         .and_then(Item::as_table_like)
         .is_some_and(|fields| {
@@ -82,7 +90,7 @@ fn inherited(
                 return None;
             }
             graph.report.target_specific += usize::from(target.is_some());
-            if section == "dependencies" && fields.len() == 1 && paired_unix(target, dep) {
+            if fields.len() == 1 && shares_normal_edge(parent, section, target, dep) {
                 graph.binding_required = true;
                 continue;
             }
