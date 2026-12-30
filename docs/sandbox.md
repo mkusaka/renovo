@@ -115,8 +115,10 @@ use shell builtins and read kernel files with the input frame disconnected
 from the checks. No extra container or credential is required.
 
 Both the deployment check and the artifact guard require one record
-per identity, capability set, no-new-privileges flag and seccomp mode in
-`/proc/self/status`. The inheritable, permitted, effective, bounding and
+per identity, supplementary group list, capability set, no-new-privileges
+flag and seccomp mode in `/proc/self/status`. The supplementary list must
+be empty or contain only the worker's primary group 65534. The
+inheritable, permitted, effective, bounding and
 ambient capability sets must all be empty. Seccomp must report filter
 mode (`2`). This observes that a filter is active. Operators still need
 to review the runtime's filter policy and image provenance.
@@ -128,6 +130,14 @@ option. Missing, different or ambiguous sizes fail closed. Each artifact
 guard also requires exactly one newline-terminated record in each of
 `memory.max`, `pids.max` and `cpu.max`. These checks verify configured
 limits without filling the mount or stressing a controller.
+
+Podman receives the same memory and combined memory-plus-swap limits.
+The deployment and artifact guards require a single zero in
+`memory.swap.max`. If the kernel omits this control, they accept only
+one `SwapTotal: 0 kB` record in `/proc/meminfo`. An active swap device
+with no delegated control fails this check. On hosts without per-job
+swap accounting the operator must keep swap disabled for the entire
+run. The guard observes the kernel state only at entry.
 
 Before reading manifests, the guard rejects multiple mounts at `/`,
 `/tmp` or `/sys/fs/cgroup` and any mount nested under `/tmp`. This keeps

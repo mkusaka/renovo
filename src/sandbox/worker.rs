@@ -21,12 +21,15 @@ for fd in /proc/self/fd/*; do
     case "$fd" in /proc/self/fd/[012]) continue ;; esac
     test ! -L "$fd"
 done
-uid=0 gid=0 restricted=0 filtered=0
+uid=0 gid=0 groups_seen=0 restricted=0 filtered=0
 inh=0 prm=0 eff=0 bnd=0 amb=0
 while read -r key a b c d tail; do
     case "$key" in
         Uid:) test "$uid:$a $b $c $d:$tail" = "0:65534 65534 65534 65534:"; uid=1 ;;
         Gid:) test "$gid:$a $b $c $d:$tail" = "0:65534 65534 65534 65534:"; gid=1 ;;
+        Groups:)
+            test "$groups_seen:$b" = 0:
+            case "$a" in ''|65534) groups_seen=1 ;; *) exit 1 ;; esac ;;
         CapInh:|CapPrm:|CapEff:|CapBnd:|CapAmb:)
             test "$a" = 0000000000000000
             test -z "$b"
@@ -41,7 +44,7 @@ while read -r key a b c d tail; do
         Seccomp:) test "$filtered:$a:$b" = 0:2:; filtered=1 ;;
     esac
 done < /proc/self/status
-test "$uid$gid$restricted$filtered" = 1111
+test "$uid$gid$groups_seen$restricted$filtered" = 11111
 test "$inh$prm$eff$bnd$amb" = 11111
 # Check every row, including names with whitespace and truncated records.
 (
@@ -97,6 +100,25 @@ while read -r device point kind options tail; do
     esac
 done < /proc/mounts
 test "$root$scratch$unified" = 111
+# The combined memory and swap request equals the memory reservation.
+# A kernel without swap accounting may omit memory.swap.max entirely.
+if test -e /sys/fs/cgroup/memory.swap.max; then
+    (
+        IFS= read -r swap
+        test "$swap" = 0
+        extra=
+        if IFS= read -r extra || test -n "$extra"; then exit 1; fi
+    ) < /sys/fs/cgroup/memory.swap.max
+else
+    swap_seen=0
+    while read -r key count unit extra; do
+        if test "$key" = SwapTotal:; then
+            test "$swap_seen:$count:$unit:$extra" = 0:0:kB:
+            swap_seen=1
+        fi
+    done < /proc/meminfo
+    test "$swap_seen" = 1
+fi
 "#;
 
 // Only numeric supervisor policy limits enter the script. Keep the
@@ -137,7 +159,7 @@ bounded "${{cpu%% *}}" "$period"
 pub(super) mod tests {
     use super::*;
     use std::{fs, process::Command};
-    const STATUS: &str = "Uid: 65534 65534 65534 65534\nGid: 65534 65534 65534 65534\nCapInh: 0000000000000000\nCapPrm: 0000000000000000\nCapEff: 0000000000000000\nCapBnd: 0000000000000000\nCapAmb: 0000000000000000\nNoNewPrivs: 1\nSeccomp: 2\n";
+    const STATUS: &str = "Uid: 65534 65534 65534 65534\nGid: 65534 65534 65534 65534\nGroups:\nCapInh: 0000000000000000\nCapPrm: 0000000000000000\nCapEff: 0000000000000000\nCapBnd: 0000000000000000\nCapAmb: 0000000000000000\nNoNewPrivs: 1\nSeccomp: 2\n";
     const MOUNTS: &str = "root / overlay ro 0 0\nscratch /tmp tmpfs rw,nosuid,nodev,noexec,relatime,size=32768k 0 0\nctrl /sys/fs/cgroup cgroup2 ro 0 0\n";
 
     const DEV: &str = "Inter-| Receive | Transmit\n face |bytes\n lo: 0\n";
@@ -145,6 +167,7 @@ pub(super) mod tests {
 
     pub(crate) fn install(root: &std::path::Path) -> [(&'static str, &'static str); 7] {
         fs::create_dir(root.join("fd")).unwrap();
+        fs::write(root.join("memory.swap.max"), "0\n").unwrap();
         for number in ["0", "1", "2"] {
             std::os::unix::fs::symlink("/dev/null", root.join("fd").join(number)).unwrap();
         }
@@ -168,6 +191,7 @@ pub(super) mod tests {
             .replace("/proc/self/fd", "./fd")
             .replace("/proc/net/route", "./route")
             .replace("/proc/net/ipv6_route", "./ipv6_route")
+            .replace("/proc/meminfo", "./meminfo")
             .replace("/proc/self/status", "./status")
             .replace("/proc/net/dev", "./dev")
             .replace("/proc/mounts", "./mounts")
@@ -201,6 +225,35 @@ pub(super) mod tests {
         };
         let inputs = install(root.path());
         run(true);
+        let swap = root.path().join("memory.swap.max");
+        for invalid in ["max\n", "1\n", "0", "0\n0\n", "0\nextra", ""] {
+            fs::write(&swap, invalid).unwrap();
+            run(false);
+        }
+        fs::remove_file(&swap).unwrap();
+        run(false);
+        let meminfo = root.path().join("meminfo");
+        fs::write(&meminfo, "MemTotal: 32768 kB\nSwapTotal:     0 kB\n").unwrap();
+        run(true);
+        for invalid in [
+            "MemTotal: 32768 kB\n",
+            "SwapTotal: 1 kB\n",
+            "SwapTotal: 0 kB\nSwapTotal: 0 kB\n",
+            "SwapTotal: 0 MB\n",
+        ] {
+            fs::write(&meminfo, invalid).unwrap();
+            run(false);
+        }
+        fs::write(&swap, "0\n").unwrap();
+        let status = root.path().join("status");
+        fs::write(&status, STATUS.replace("Groups:", "Groups: 65534")).unwrap();
+        run(true);
+        for group in ["0", "123", "65534 0", "65534 65534"] {
+            let changed = STATUS.replace("Groups:", &format!("Groups: {group}"));
+            fs::write(&status, changed).unwrap();
+            run(false);
+        }
+        fs::write(&status, STATUS).unwrap();
         let extra = root.path().join("fd/9");
         std::os::unix::fs::symlink("/dev/null", &extra).unwrap();
         run(false);
