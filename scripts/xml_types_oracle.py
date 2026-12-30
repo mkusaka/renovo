@@ -7,6 +7,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+import nuget_lock_oracle as locks
 from compare import REVISION, load, require
 from groups_oracle import verify
 
@@ -43,7 +44,7 @@ import {extractPackageFile} from './lib/modules/manager/nuget/extract.ts';
 import {applyPackageRules} from './lib/util/package-rules/index.ts';
 import {compile} from './lib/util/template/index.ts';
 GlobalConfig.set({localDir:process.env.HOME});
-const {files,packageRules}=JSON.parse(readFileSync(0,'utf8'));
+const {files,packageRules,projects}=JSON.parse(readFileSync(0,'utf8'));
 const rows=[];
 for (const [packageFile,source] of Object.entries(files)) {
  const manager=packageFile==='pom.xml'?'maven':'nuget';
@@ -53,22 +54,31 @@ for (const [packageFile,source] of Object.entries(files)) {
    rows.push([packageFile,dep.datasource,dep.depName,dep.currentValue,dep.skipReason,dep.depType,compile(p.groupName,p)]);
  }
 }
-console.log(JSON.stringify({rows}));
+const lockRows=[];
+for (const [path, source] of Object.entries(projects)) {
+ const result = await extractPackageFile(source, path, {});
+ lockRows.push([path,result.deps.map(d=>[d.datasource,d.depName,d.currentValue]),result.lockFiles ?? []]);
+}
+console.log(JSON.stringify({rows,lockRows}));
 """
 
 
 def reference(root):
     verify(root)
     with TemporaryDirectory() as home:
+        locks.stage(Path(home))
+        projects = {path: locks.FILES[path] for path in locks.PROJECTS}
         result = subprocess.run(
             ["node", "--permission", "--allow-fs-read=.", f"--allow-fs-read={home}",
              "--input-type=module", "-e", PROBE], cwd=root,
-            input=json.dumps(dict(files=FILES, packageRules=POLICY["packageRules"])).encode(),
+            input=json.dumps(dict(files=FILES, packageRules=POLICY["packageRules"], projects=projects)).encode(),
             env={"PATH": os.environ["PATH"], "HOME": home,
                  "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
             capture_output=True, check=True, timeout=300,
         )
-    return sorted(load(result.stdout)["rows"])
+    result = load(result.stdout)
+    locks.verify_rows(result["lockRows"])
+    return sorted(result["rows"])
 
 
 def compare(rows, binary):
@@ -122,7 +132,9 @@ if __name__ == "__main__":
     parser.add_argument("--binary", type=Path, required=True)
     args = parser.parse_args()
     try:
-        compare(reference(args.root), args.binary.resolve(strict=True))
-        print(json.dumps(dict(revision=REVISION, declarations=11, groups=9, edits=11)))
+        binary = args.binary.resolve(strict=True)
+        compare(reference(args.root), binary)
+        projects = locks.replay(binary)
+        print(json.dumps(dict(revision=REVISION, declarations=11, groups=9, edits=11, lock_projects=projects)))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         sys.exit("XML declaration comparison failed")

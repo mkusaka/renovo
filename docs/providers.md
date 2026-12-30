@@ -290,6 +290,29 @@ conditions, resets and missing custom locks. It does not evaluate MSBuild,
 follow arbitrary imports, regenerate locks or inspect the host filesystem.
 A single-file edit or a dependency-only plan cannot certify lock coverage.
 
+The [XML comparison](../scripts/xml_types_oracle.py) stages seven
+[synthetic project inputs](../scripts/nuget_lock_oracle.py) for the
+pinned extractor under a temporary local directory. It checks the exact
+dependency and lock file list for each project. The expected outcomes
+below distinguish the current reference from behavior inferred from the
+[candidate's tests](https://github.com/renovatebot/renovate/blob/d20d23f28f297b4ff3308e6bb60e7effc05e2a58/lib/modules/manager/nuget/lock-file.spec.ts).
+The candidate code is not executed by this comparison.
+
+| Project | Pinned extractor | Candidate expectation | Renovo patch |
+| --- | --- | --- | --- |
+| Plain project | No lock | No lock | Edit and converge |
+| Sibling lock | Sibling | Sibling | Hold |
+| A and B sharing parent props | No locks | One central lock per project | Hold both |
+| C importing its parent props | No lock | Central lock for C | Hold |
+| D with lowercase project override | No lock | Project-local custom file | Hold |
+| E with empty property reset | Sibling | Sibling | Hold |
+
+The native replay isolates each project while retaining the lock and
+props evidence. It requires the exact lock-verification diagnostic and
+empty output from both `plan` and `patch` on all six held projects.
+The plain project is tested alongside unrelated locks. The probe does
+not run a restore or claim byte parity for lock generation.
+
 ## Public metadata provenance
 
 The four [registry projections](../fixtures/registry-projections/) were reduced
@@ -988,6 +1011,34 @@ the numeric tail.
 These checks require the pinned comparator and the native planner to
 produce their respective expected results. They do not change the baseline
 counts above.
+
+#### Offline verification record
+
+The local replay used the pinned Docker module at
+`f9ee0f07010bbb1d12c10a3119d24c4d916ff114`. The preparation step
+checked the source archive and the integrity of its selected dependencies.
+The native debug executable had SHA-256 prefix `00dc5db9ab0b`. Each side
+was compared with its own expected winner or absence of an update.
+
+| Run | Observed result |
+|---|---|
+| Pinned Docker comparator | All 691 expectations passed in one probe |
+| Native baseline | All 631 passed, including exact edits and empty replans for selected updates |
+| Native limits | All 35 precision and 25 parser controls passed |
+| Native month policy | All 11 candidate pages and 6 non-calendar current pins passed |
+
+Of the 691 comparisons, 653 winners agreed. The ten baseline and 28
+supplemental differences are intentional under the policies described
+above. On the eleven month pages, applying the documented expression
+before the pinned numeric comparator also reproduced all eleven strict
+winners. The unfiltered count still includes the six calendar differences.
+
+The native baseline ran in sequential batches. Under compiler contention,
+the driver retried timed-out cases from the last successful checkpoint
+and raised its external subprocess timeout from 30 to 100 seconds for the
+final 63 cases. The checked-in timeout is unchanged. This verifies
+functional results only. It provides no latency measurement, online
+registry evidence or full upstream release-filter and Quay schema run.
 
 | Input | Pinned Docker versioning | Renovo |
 |---|---|---|

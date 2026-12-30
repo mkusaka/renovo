@@ -1,0 +1,65 @@
+"""Check pinned NuGet extraction inputs and distinguish explicit lock holds from failures."""
+from copy import deepcopy
+import json
+from pathlib import Path
+import subprocess
+import unittest
+from unittest.mock import patch
+
+import nuget_lock_oracle as locks
+import xml_types_oracle as xml
+
+
+def rows():
+    return [[path, [["nuget", "Alpha", "1.0.0"]], [locks.PINNED[path]] if path in locks.PINNED else []]
+            for path in locks.PROJECTS]
+
+
+class NuGetLocks(unittest.TestCase):
+    def test_staged_cases_and_node_probe_use_the_same_projects(self):
+        def observe(argv, *, cwd, input, env, **kwargs):
+            home = Path(env["HOME"])
+            self.assertIn("--permission", argv)
+            self.assertIn(f"--allow-fs-read={home}", argv)
+            self.assertFalse(any("allow-fs-write" in item for item in argv))
+            staged = {path.relative_to(home).as_posix(): path.read_text()
+                      for path in home.rglob("*") if path.is_file()}
+            self.assertEqual(staged, locks.FILES)
+            self.assertEqual(json.loads(input)["projects"], {path: staged[path] for path in locks.PROJECTS})
+            return subprocess.CompletedProcess(argv, 0, json.dumps(dict(rows=[], lockRows=rows())).encode())
+
+        with patch.object(xml, "verify") as verify, patch.object(xml.subprocess, "run", side_effect=observe):
+            self.assertEqual(xml.reference("pinned"), [])
+        verify.assert_called_once_with("pinned")
+
+    def test_candidate_lock_moves_force_review(self):
+        expected = rows()
+        self.assertEqual(len(expected), 7)
+        locks.verify_rows(expected)
+        for path, candidate in {
+            "sibling/App.csproj": [],
+            "shared/a/A.csproj": ["shared/locks/A.packages.lock.json"],
+            "shared/b/B.csproj": ["shared/locks/B.packages.lock.json"],
+            "shared/nested/C.csproj": ["shared/locks/C.packages.lock.json"],
+            "override/src/D.csproj": ["override/src/own.json"],
+            "reset/src/E.csproj": ["reset/locks/E.packages.lock.json"],
+        }.items():
+            self.assertTrue(all(lock in locks.FILES for lock in candidate))
+            changed = deepcopy(expected)
+            changed[locks.PROJECTS.index(path)][2] = candidate
+            with self.assertRaises(ValueError):
+                locks.verify_rows(changed)
+        with self.assertRaises(ValueError):
+            locks.verify_rows(expected[1:])
+
+    def test_only_an_explicit_refusal_counts_as_a_hold(self):
+        def reply(argv, *, input, **kwargs):
+            path, = [path for path in json.loads(input)["files"] if path.endswith(".csproj")]
+            dep = dict(manager="nuget", datasource="nuget", name="Alpha", current="1.0.0", file=path)
+            if argv[1] == "extract":
+                return subprocess.CompletedProcess(argv, 0, json.dumps([dep]).encode(), b"")
+            return subprocess.CompletedProcess(argv, 1, b"", b"renovo: unknown group\n")
+
+        with patch.object(locks, "PROJECTS", ("sibling/App.csproj",)), \
+                patch.object(locks.subprocess, "run", side_effect=reply), self.assertRaises(ValueError):
+            locks.replay("unused")
