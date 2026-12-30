@@ -1,5 +1,5 @@
 //! Credential-free diagnostic for operator-approved offline worker profiles.
-use super::{Cancellation, Limits, SandboxError, check_cgroup_limits, spec, supervisor};
+use super::{Cancellation, Limits, SandboxError, check_cgroup_limits, spec, supervisor, worker};
 use std::{fs, io::Read, os::unix::fs::MetadataExt};
 
 const INVALID: SandboxError = SandboxError::Failed;
@@ -44,6 +44,14 @@ cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/pids.max /sys/fs/cgroup/cpu.max
 printf 'UID_MAP\n'
 cat /proc/self/uid_map
 "#;
+
+fn command(manager: &str, limits: Limits) -> Result<String, SandboxError> {
+    let mut script = worker::preflight(limits);
+    script.push_str(&capability(manager)?);
+    script.push_str(worker::VERIFY);
+    script.push_str(OBSERVE);
+    Ok(script)
+}
 
 // Support the direct rootless mapping only. With a nested mapping the
 // parent namespace's UID is not evidence of the host service identity.
@@ -114,12 +122,7 @@ pub fn check_deployment(input: impl Read) -> Result<usize, SandboxError> {
         return Err(INVALID);
     }
     check(&bytes, owner, |manager, image, limits| {
-        let tools = capability(manager)?;
-        let command = format!(
-            "{}{tools}{}{OBSERVE}",
-            super::worker::CHECK,
-            super::worker::VERIFY
-        );
+        let command = command(manager, limits)?;
         let flags = spec(image, &["/bin/sh", "-c", &command], limits)?;
         supervisor::run(flags, limits, &Cancellation::default(), None, 4096)
     })
@@ -142,6 +145,47 @@ mod tests {
         json!({"schema":1,"service_uid":1001,"runtime":{"schema":1,"workers":2,"capacity_mib":64,
             "managers":{"cargo":profile,"npm":profile}}})
     }
+    #[test]
+    fn deployment_runs_artifact_checks_before_tools_and_after_resolution() {
+        use std::{os::unix::fs::symlink, process::Command};
+
+        let tools = tempfile::tempdir().unwrap();
+        let path = format!("{}:/usr/bin:/bin", tools.path().display());
+        for (manager, executable) in [("npm", "npm"), ("cargo", "cargo"), ("bundler", "bundle")] {
+            symlink("/bin/false", tools.path().join(executable)).unwrap();
+            let script = worker::tests::localize(&command(manager, LIMITS).unwrap())
+                .replace("/proc/self/uid_map", "./uid_map");
+            let run = |memory: &str, failures: &str, started: bool, success: bool| {
+                let scratch = tempfile::tempdir().unwrap();
+                let root = scratch.path();
+                worker::tests::install(root);
+                fs::write(root.join("uid_map"), MAP).unwrap();
+                fs::write(root.join("memory.max"), memory).unwrap();
+                let events = format!("low 1\nhigh 2\nmax 7\noom 0\noom_kill 0\n{failures}");
+                fs::write(root.join("memory.events"), events).unwrap();
+                fs::write(root.join("pids.events"), "max 0\nfuture 1 2\n").unwrap();
+                let result = Command::new("/bin/sh")
+                    .env_clear()
+                    .env("HOME", "/tmp")
+                    .env("PATH", &path)
+                    .current_dir(root)
+                    .args(["-c", &script])
+                    .output()
+                    .unwrap();
+                assert_eq!(root.join("renovo-deployment-marker").exists(), started);
+                assert_eq!(result.status.success(), success);
+                if success {
+                    assert_eq!(validate_observation(&result.stdout, LIMITS, 1001), Ok(()));
+                } else {
+                    assert!(result.stdout.is_empty());
+                }
+            };
+            run("67108864\n", "future 1 2\n", true, true);
+            run("67108865\n", "", false, false);
+            run("67108864\n", "oom_group_kill 1\n", true, false);
+        }
+    }
+
     #[test]
     fn verifies_each_tool_and_file_split_without_starting_the_manager() {
         use std::os::unix::fs::symlink;

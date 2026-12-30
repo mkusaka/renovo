@@ -146,8 +146,10 @@ artifact job checks its fresh cgroup for failed allocations or forks.
 A missing required counter, duplicate, truncated record or failed event
 rejects the output even when the resolver returned success. Ordinary
 memory reclaim events can occur under pressure and do not by themselves
-indicate a failed operation. The deployment probe performs the same
-checks after its tool checks. These checks use shell builtins and emit
+indicate a failed operation. Unknown event keys are ignored so kernel
+extensions do not change the gate. The deployment probe runs the same
+entry and resource checks before looking up tools, and the event checks
+after the synthetic file split. These checks use shell builtins and emit
 no cgroup data.
 
 Before reading manifests, the guard rejects multiple mounts at `/`,

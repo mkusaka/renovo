@@ -126,19 +126,17 @@ fi
 pub(super) const VERIFY: &str = r#"
 oom=0 killed=0 group_killed=0 denied=0
 while read -r key count extra; do
-    test -z "$extra"
     case "$key" in
-        oom) test "$oom:$count" = 0:0; oom=1 ;;
-        oom_kill) test "$killed:$count" = 0:0; killed=1 ;;
-        oom_group_kill) test "$group_killed:$count" = 0:0; group_killed=1 ;;
+        oom) test "$oom:$count:$extra" = 0:0:; oom=1 ;;
+        oom_kill) test "$killed:$count:$extra" = 0:0:; killed=1 ;;
+        oom_group_kill) test "$group_killed:$count:$extra" = 0:0:; group_killed=1 ;;
     esac
 done < /sys/fs/cgroup/memory.events
 test -z "$key$count$extra"
 test "$oom$killed" = 11
 while read -r key count extra; do
-    test -z "$extra"
     if test "$key" = max; then
-        test "$denied:$count" = 0:0
+        test "$denied:$count:$extra" = 0:0:
         denied=1
     fi
 done < /sys/fs/cgroup/pids.events
