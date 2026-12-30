@@ -306,7 +306,9 @@ Each manager runs in a fresh local repository with no remotes, in full
 mode on SHA-1 and selected mode on SHA-256. A byte mismatch, stale HEAD
 or reused approval after an empty commit must fail without changing refs.
 
-For repository and pull request responses, the writer deserializes only
-the identity, state and branch fields used by its decisions. Duplicate
+For repositories, pull requests, Git commits, trees and refs, the writer
+only deserializes the fields used to check identity, state and ancestry.
+The tree creation reply contributes its SHA without retaining the full
+tree. A response for an unknown route fails closed. Duplicate
 decision fields cause an error. The raw response still counts toward
 the one MiB transport cap, including ignored PR bodies and profiles.
