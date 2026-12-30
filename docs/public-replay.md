@@ -673,3 +673,19 @@ check restricted to a single Dockerfile, ran eight withdrawal/restore
 pairs per object format. All 32 waves had one winner and the expected
 ref state. This covers local Git transactions. The integrated CLI and
 remote recovery require independent evidence.
+
+### Four public npm major proposals
+
+The npm history stage also checks the proposed manifests from ESLint
+PRs [34](https://github.com/mkusaka/eslint-plugin-with-tsc-error/pull/34),
+[35](https://github.com/mkusaka/eslint-plugin-with-tsc-error/pull/35),
+[38](https://github.com/mkusaka/eslint-plugin-with-tsc-error/pull/38) and
+[40](https://github.com/mkusaka/eslint-plugin-with-tsc-error/pull/40).
+The staged package.json matches the base manifest for all four.
+Each run supplies one observed alternative to the declaration floors
+and requests bump mode. The two lint-staged heads are separate cases.
+The driver checks the exact update identity, compares the entire patch
+against the SHA-256 of the pinned head manifest and requires an empty
+second plan. This excludes Yarn lock changes, original registry timing,
+the repository's full configuration and decisions about closing or
+merging a PR. No proposal is treated as an approval.
