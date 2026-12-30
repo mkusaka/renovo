@@ -778,3 +778,12 @@ count under similar machine load. Only the Renovo peak is subject to
 the configured absolute limit. Each response is limited to one 64 KiB
 line under a single 300-second deadline, even when the first byte arrives
 immediately and the worker stalls before the newline.
+
+The reference job also sets `--max-upstream-percent 25` on both grouping
+fixtures. The worker must stay within 65,536 KiB and one quarter of the
+paired upstream peak. Integer products determine acceptance before rounding.
+The [initial paired observations](https://github.com/mkusaka/renovo/actions/runs/52705870942/job/163116042052)
+were 6,040 vs 466,440 KiB and 6,904 vs 757,784 KiB. This leaves headroom
+for host variance. That run failed later in public shadow capture. The
+measurement covers resident grouping workers, including their runtimes.
+It does not predict service-wide savings or private resolver consumption.

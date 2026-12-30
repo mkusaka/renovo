@@ -62,6 +62,21 @@ class BenchmarkTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             bench.compact({**report, "runs": 3}, peak)
 
+    def test_relative_peak_budget_uses_exact_values(self):
+        def worker(peak):
+            row = {"wall_ns": 1, "peak_rss_kib": peak, "rss_kib": peak}
+            return dict(startup=row, first=row, repeated=[row], median_repeated_wall_ns=1)
+        report = dict(renovo=worker(250000), renovate=worker(1000000), runs=1)
+        self.assertTrue(bench.compact(report, 250000, 25)["within_budget"])
+        self.assertFalse(bench.compact(report, 249999, 25)["within_budget"])
+        report["renovo"] = worker(250001)
+        result = bench.compact(report, 300000, 25)
+        self.assertEqual(result["peak_percent_of_upstream"], 25.0)
+        self.assertFalse(result["within_budget"])
+        report["renovate"] = worker(0)
+        with self.assertRaises(ValueError):
+            bench.compact(report, 300000, 25)
+
     def test_partial_reply_cannot_outlive_deadline_or_merge_two_frames(self):
         for payload in (b"partial", b"first\nsecond\n", b"ok\n"):
             read_fd, write_fd = os.pipe()

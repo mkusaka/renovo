@@ -125,7 +125,7 @@ def benchmark(root, binary, runs, *, dense=False):
             "renovate": measure(node, root, runs, expected)}
 
 
-def compact(report, limit_kib):
+def compact(report, limit_kib, max_percent=None):
     """Compare only parity-checked workers. The budget applies to Renovo."""
     result = {"requests_per_worker": report["runs"] + 1}
     for name in ("renovo", "renovate"):
@@ -141,7 +141,15 @@ def compact(report, limit_kib):
             "startup_ms": round(worker["startup"]["wall_ns"] / 1e6, 3),
             "median_ms": round(worker["median_repeated_wall_ns"] / 1e6, 3),
         }
-    result["within_budget"] = result["renovo"]["peak_rss_kib"] <= limit_kib
+    current = result["renovo"]["peak_rss_kib"]
+    baseline = result["renovate"]["peak_rss_kib"]
+    require(current > 0 and baseline > 0)
+    require(max_percent is None or max_percent > 0)
+    result["peak_percent_of_upstream"] = round(100 * current / baseline, 3)
+    result["max_percent_of_upstream"] = max_percent
+    result["within_budget"] = current <= limit_kib and (
+        max_percent is None or 100 * current <= max_percent * baseline
+    )
     return result
 
 
@@ -153,7 +161,12 @@ def main():
     parser.add_argument("--runs", type=int, default=20)
     parser.add_argument("--check-rss-kib", type=int,
                         help="Print paired summary and enforce a Renovo worker peak RSS ceiling")
+    parser.add_argument("--max-upstream-percent", type=int,
+                        help="Also cap peak RSS as a percentage of the paired Renovate worker")
     args = parser.parse_args()
+    if args.max_upstream_percent is not None and (
+            args.max_upstream_percent <= 0 or args.check_rss_kib is None):
+        parser.error("Relative memory checks require a positive percentage and --check-rss-kib")
     if args.check_rss_kib is not None and args.check_rss_kib <= 0:
         parser.error("Expected a positive KiB limit")
     if sys.platform != "linux" or not 1 <= args.runs <= 10000:
@@ -161,7 +174,7 @@ def main():
     try:
         report = benchmark(args.root, args.binary, args.runs, dense=args.dense)
         if args.check_rss_kib is not None:
-            result = compact(report, args.check_rss_kib)
+            result = compact(report, args.check_rss_kib, args.max_upstream_percent)
             print(json.dumps(result))
             if not result["within_budget"]:
                 parser.exit(1, "Grouping worker exceeded its memory budget\n")
