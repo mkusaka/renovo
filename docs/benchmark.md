@@ -824,3 +824,25 @@ shared pages and combine peaks reached at different times. Scheduling
 after the barrier is up to the host. This test excludes the driver, job
 workers and registry traffic. Measure simultaneous cgroup usage separately
 when provisioning a production host.
+
+For a simultaneous Linux observation, run
+`python3 -B scripts/parallel_memory.py --binary target/release/renovo`
+with a trusted build and readable child `smaps_rollup` entries. This
+separate diagnostic checks two serial reports first. It uses temporary
+files for output so a full pipe cannot stall a planner during sampling.
+Each sweep reads RSS and proportional set size (PSS) for each of the four
+child processes, rejecting incomplete sweeps. PSS apportions shared
+pages among mappings. The sampler requires all four reports to match the
+audited digests and at least one complete overlapping sweep. It reports
+the highest observed sum of each metric independently. Reads are sequential
+and can miss short peaks. The 2 ms sleep follows each sweep. Kernel memory,
+temporary file storage and the driver are outside the measurement.
+
+Three local debug trials with 4,096 updates per process produced these
+observations. No production limit was inferred from these trials.
+
+| Trial | Complete sweeps | Sampled peak total PSS (KiB) | Sampled peak total RSS (KiB) |
+|---|---:|---:|---:|
+| 1 | 57 | 30,666 | 74,976 |
+| 2 | 38 | 30,127 | 74,196 |
+| 3 | 82 | 33,371 | 78,244 |

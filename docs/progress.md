@@ -1224,3 +1224,20 @@ simulation. Workspace formatting passed. Hosted verification of the Rust
 assertion, rootless host projection and publication owner checks is pending.
 Neither the simulated switch nor the GitHub response fixtures demonstrate
 a successful production promotion.
+
+### Local integration and overlapping planner measurements
+
+The single-threaded compiler override allowed the selected Ohm integration
+build to finish. Nextest ran 181 tests across 16 binaries with 181 passes
+and 17 skips. The debug CLI matched all 120 Go path-major observations
+and replayed 81 group patches over 92 declarations in nine public
+snapshots. Synthetic checks covered 40 descriptor boundary cases and 36
+Podman policy and inspection controls. They exercise the driver without
+providing evidence of kernel-level worker isolation.
+
+Three [overlapping planner measurements](benchmark.md#concurrent-planner-memory)
+observed 30,127 to 33,371 KiB of total proportional set size. All four
+outputs in each trial matched the audited serial reports. The release
+checker accepted the twenty required step observations in the six jobs
+from CI run 52708682913 and reference run 52708682995. These are historical
+step records only. Final main validation and signed promotion remain open.
