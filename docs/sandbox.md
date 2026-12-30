@@ -731,10 +731,13 @@ neither the directory nor a readable marker under their own temporary root.
 GNU timeout bounds two Podman inspections of the same tracked pair. The test
 projects only init PIDs and user mount types, allows only tmpfs entries and
 checks the host owner of each init process directory between observations.
-Both owners must differ from root and the broker. The runner must expose
-these procfs directory attributes. Workers can share a subordinate UID with
-each other. This checks their separation from the broker and their distinct
-filesystems on this runner.
+Both owners must differ from root and the broker. Workers may share a
+subordinate UID. The runner must expose those directory attributes and
+the three processes' cgroup v2 memberships through host procfs. The test
+requires distinct worker subtrees with neither worker nor the broker
+beneath the other worker's controllers. A common delegated parent is fine.
+Compare paths in the host namespace because each private namespace can
+show its own root as `/`. The test never reports the paths or process IDs.
 
 This status-only probe embeds the synthetic inputs in trusted shell
 commands. The separate artifact tests exercise the stdin bridge. No

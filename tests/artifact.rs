@@ -1094,6 +1094,65 @@ fn host_observation_requires_two_live_processes_and_no_host_mounts() {
 }
 
 #[cfg(target_os = "linux")]
+fn separate_worker_cgroups(broker: &str, first: &str, second: &str) -> bool {
+    fn unified(input: &str) -> Option<&std::path::Path> {
+        let mut rows = input
+            .strip_suffix('\n')?
+            .split('\n')
+            .filter_map(|row| row.strip_prefix("0::"));
+        let path = rows.next()?;
+        let relative = path.strip_prefix('/')?;
+        if rows.next().is_some()
+            || path.ends_with(" (deleted)")
+            || (!relative.is_empty()
+                && relative
+                    .split('/')
+                    .any(|part| matches!(part, "" | "." | "..")))
+        {
+            return None;
+        }
+        Some(std::path::Path::new(path))
+    }
+
+    let [Some(host), Some(a), Some(b)] = [broker, first, second].map(unified) else {
+        return false;
+    };
+    // A common delegated parent is fine. Neither job's controller limits
+    // may cover the other worker or the supervisor itself.
+    !a.starts_with(b) && !b.starts_with(a) && !host.starts_with(a) && !host.starts_with(b)
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn host_requires_separate_live_worker_cgroup_subtrees() {
+    let first = "0::/jobs/a\n";
+    let second = "0::/jobs/ab\n";
+    for host in ["0::/\n", "0::/jobs\n", "0::/broker\n"] {
+        assert!(separate_worker_cgroups(host, first, second));
+    }
+    assert!(separate_worker_cgroups(
+        "0::/system.slice/runner.service\n",
+        "0::/user.slice/user-1001.slice/user@1001.service/user.slice/libpod-aaa.scope\n",
+        "0::/user.slice/user-1001.slice/user@1001.service/user.slice/libpod-bbb.scope\n",
+    ));
+    for other in [
+        first,
+        "0::/\n",
+        "0::/jobs\n",
+        "0::/jobs/a/child\n",
+        "0::/broker\n",
+        "0::/jobs/a/../ab\n",
+        "0::/jobs/b (deleted)\n",
+        "0::/jobs/b\n0::/jobs/c\n",
+        "0::/jobs/b",
+        "1:memory:/jobs/b\n",
+    ] {
+        assert!(!separate_worker_cgroups("0::/broker/init\n", first, other));
+        assert!(!separate_worker_cgroups("0::/broker/init\n", other, first));
+    }
+}
+
+#[cfg(target_os = "linux")]
 fn isolated_from_broker(ids: [&str; 2], broker: u32) -> bool {
     use std::{
         fs,
@@ -1133,10 +1192,21 @@ fn isolated_from_broker(ids: [&str; 2], broker: u32) -> bool {
         isolated_processes(std::str::from_utf8(&output.stdout).ok()?)
     };
     let Some(pids) = inspect() else { return false };
-    pids.iter().all(|pid| {
-        fs::metadata(format!("/proc/{pid}"))
-            .is_ok_and(|owner| owner.uid() != 0 && owner.uid() != broker)
-    }) && inspect() == Some(pids)
+    // Observe both jobs in the host namespace. Inside the private
+    // namespaces both jobs can legitimately see the same root label.
+    let Ok(host) = fs::read_to_string("/proc/self/cgroup") else {
+        return false;
+    };
+    let [Some(first), Some(second)] = pids.map(|pid| {
+        let uid = fs::metadata(format!("/proc/{pid}")).ok()?.uid();
+        if uid == 0 || uid == broker {
+            return None;
+        }
+        fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()
+    }) else {
+        return false;
+    };
+    separate_worker_cgroups(&host, &first, &second) && inspect() == Some(pids)
 }
 
 // The resolver can use HOME outside its manifest workspace. Prove these
@@ -1391,7 +1461,7 @@ done
         assert_eq!(b, Ok(()), "Bundler workspace check failed");
         assert!(
             overlap,
-            "failed to confirm concurrent UID and mount isolation"
+            "failed to confirm concurrent UID, cgroup and mount isolation"
         );
     });
 
