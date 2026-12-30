@@ -318,6 +318,14 @@ command themselves and fail if it fails.
 `verify-workspace` and `branch-workspace` require the same archive array
 alongside the reviewed workspace transaction. The CLI restricts these
 commands to a repository-root workspace with at most 64 members.
+The transaction is a JSON object limited to 16 MiB. The decoder checks
+the two file maps for duplicate decoded paths before reading a second
+value, including equivalent JSON escapes. The input inventory has at
+most 66 entries and the candidate map contains only the root lock.
+The group, each update, dependency, receipt and archive are objects
+with named fields. Unknown fields and positional arrays are rejected.
+Each list of updates, receipts or archives has at most 256 entries.
+These limits apply before manifest reconstruction or Git access.
 
 - Supply one object with `package` and `tgz_base64` for each unique updated
   package. Use standard padded base64 over the original compressed bytes,

@@ -442,20 +442,10 @@ pub fn branch_homebrew(
     crate::git::create_branch(&patch, &originals).map_err(|_| "Homebrew publication failed")
 }
 
+mod workspace_input;
+
 /// A separate opt-in transaction for a reviewed, complete npm workspace.
 /// The supervisor must bind the requested group and revision to the input.
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct WorkspaceInput {
-    revision: String,
-    group: Group,
-    files: Files,
-    members: Vec<String>,
-    candidates: Files,
-    trusted: Vec<crate::lockfile::batch::Release>,
-    archives: Vec<crate::lockfile::shared::Archive>,
-}
-
 pub fn workspace(
     input: &[u8],
     name: &str,
@@ -463,13 +453,14 @@ pub fn workspace(
     write_branch: bool,
 ) -> Result<serde_json::Value, &'static str> {
     const INVALID: &str = "invalid workspace transaction";
-    let request: WorkspaceInput = serde_json::from_slice(input).map_err(|_| INVALID)?;
-    let members: BTreeSet<_> = request.members.iter().cloned().collect();
+    if input.len() > 16 * 1024 * 1024 || name.trim().is_empty() {
+        return Err(INVALID);
+    }
+    let request: workspace_input::Input =
+        crate::unique_json::from_object(input).map_err(|_| INVALID)?;
+    let members = request.members;
     if members.is_empty()
-        || members.len() > 64
-        || members.len() != request.members.len()
         || request.group.name != name
-        || name.trim().is_empty()
         || request.revision != base
         || request.files.len() != members.len() + 2
         || request.candidates.len() != 1

@@ -780,6 +780,80 @@ fn workspace_command(dir: &Path, request: &Value, cmd: &str) -> Result<Output> {
     Ok(process.wait_with_output()?)
 }
 
+fn check_workspace_envelope(request: &Value) -> Result<()> {
+    let base = request["revision"].as_str().ok_or("base")?;
+    let accepted = |text: &str| renovo::publish::workspace(text.as_bytes(), "weekly", base, false);
+    let original = request.to_string();
+    assert!(accepted(&original).is_ok());
+    for (field, shadow) in [
+        (
+            r#""files":{"#,
+            r#""files":{"web/packag\u0065.json":"unreviewed","#,
+        ),
+        (
+            r#""candidates":{"#,
+            r#""candidates":{"package-lock.js\u006fn":"unreviewed","#,
+        ),
+    ] {
+        let duplicate = original.replacen(field, shadow, 1);
+        assert_ne!(duplicate, original);
+        assert_eq!(accepted(&duplicate), Err("invalid workspace transaction"));
+    }
+    let group = &request["group"];
+    let update = &group["updates"][0];
+    let dep = &update["dep"];
+    let archive = &request["archives"][0];
+    for (path, positional) in [
+        (
+            "",
+            serde_json::json!([
+                request["revision"],
+                group,
+                request["files"],
+                request["members"],
+                request["candidates"],
+                request["trusted"],
+                request["archives"]
+            ]),
+        ),
+        (
+            "/group",
+            serde_json::json!([group["name"], group["updates"]]),
+        ),
+        ("/group/updates/0", serde_json::json!([dep, update["next"]])),
+        (
+            "/group/updates/0/dep",
+            serde_json::json!([
+                dep["current"],
+                dep["datasource"],
+                dep["file"],
+                dep["manager"],
+                dep["name"]
+            ]),
+        ),
+        (
+            "/archives/0",
+            serde_json::json!([archive["package"], archive["tgz_base64"]]),
+        ),
+    ] {
+        let mut changed = request.clone();
+        *changed.pointer_mut(path).ok_or("missing record")? = positional;
+        assert_eq!(
+            accepted(&changed.to_string()),
+            Err("invalid workspace transaction")
+        );
+    }
+    for path in ["/group", "/group/updates/0", "/group/updates/0/dep"] {
+        let mut changed = request.clone();
+        changed.pointer_mut(path).ok_or("missing record")?["unexpected"] = true.into();
+        assert_eq!(
+            accepted(&changed.to_string()),
+            Err("invalid workspace transaction")
+        );
+    }
+    Ok(())
+}
+
 fn check_workspace_controls(dir: &Path, request: &Value) -> Result<()> {
     let base = request["revision"].as_str().ok_or("base")?;
     let blob = git(dir, &["rev-parse", "HEAD:web/package.json"])?;
@@ -904,6 +978,7 @@ fn complete_workspace_publishes_one_local_commit_and_holds_on_conflict() -> Resu
             .status
             .success()
     );
+    check_workspace_envelope(&request)?;
     check_workspace_controls(dir, &request)?;
     let first = workspace_command(dir, &request, "branch-workspace")?;
     assert!(
