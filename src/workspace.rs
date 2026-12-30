@@ -124,6 +124,12 @@ pub(crate) fn pnpm_member_literal(item: &str) -> Option<&str> {
         .then_some(directory)
 }
 
+pub(crate) enum TrackedInput {
+    Unrelated,
+    Parent,
+    Conflict,
+}
+
 impl<'a> NpmTargets<'a> {
     pub(crate) fn new(paths: impl Iterator<Item = &'a str>) -> Self {
         let mut targets = Self::default();
@@ -155,22 +161,36 @@ impl<'a> NpmTargets<'a> {
         self.0.is_empty()
     }
 
-    fn has_descendants(&self, dir: &str) -> bool {
+    fn has_descendants(&self, path: &str, dir: &str) -> bool {
         if dir == "." {
             return self.0.len() > usize::from(self.0.contains_key("."));
         }
-        let prefix = format!("{dir}/");
+        // Keep the slash when borrowing the lookup key. A key without it
+        // could visit "app-legacy" ahead of "app/child" and miss the child.
+        let prefix = &path[..=dir.len()];
         self.0
-            .range(prefix.as_str()..)
+            .range(prefix..)
             .next()
-            .is_some_and(|(root, _)| root.starts_with(&prefix))
+            .is_some_and(|(root, _)| root.starts_with(prefix))
     }
 
-    pub(crate) fn parent_manifest(&self, path: &str) -> bool {
-        path.rsplit('/')
-            .next()
-            .is_some_and(|name| name.eq_ignore_ascii_case("package.json"))
-            && self.has_descendants(directory(path))
+    pub(crate) fn tracked(&mut self, path: &str) -> TrackedInput {
+        let name = path.rsplit('/').next().unwrap_or_default();
+        if name.eq_ignore_ascii_case("package.json") {
+            if !self.has_descendants(path, directory(path)) {
+                return TrackedInput::Unrelated;
+            }
+            return if name == "package.json" {
+                TrackedInput::Parent
+            } else {
+                TrackedInput::Conflict
+            };
+        }
+        if self.lock_conflict(path, name) {
+            TrackedInput::Conflict
+        } else {
+            TrackedInput::Unrelated
+        }
     }
 
     // Evaluate the tracked declarations with the planner's exact selector
@@ -195,8 +215,11 @@ impl<'a> NpmTargets<'a> {
         Ok(())
     }
 
-    pub(crate) fn conflicts(&mut self, path: &str) -> bool {
-        let name = path.rsplit('/').next().unwrap_or_default();
+    fn conflicts(&mut self, path: &str) -> bool {
+        self.lock_conflict(path, path.rsplit('/').next().unwrap_or_default())
+    }
+
+    fn lock_conflict(&mut self, path: &str, name: &str) -> bool {
         let Some(lock) = node_lock_name(name) else {
             let marker = locks::PNPM_MARKERS
                 .iter()
@@ -205,7 +228,7 @@ impl<'a> NpmTargets<'a> {
                 return false;
             }
             let dir = directory(path);
-            return self.0.contains_key(dir) || self.has_descendants(dir);
+            return self.0.contains_key(dir) || self.has_descendants(path, dir);
         };
         let Some(owner) = self.0.get_mut(directory(path)) else {
             return false;
@@ -833,6 +856,81 @@ pub(crate) fn discover_indexed<'a>(
 #[cfg(test)]
 mod tests {
     use super::{MAX_PATTERNS, MAX_RAW_PATTERN, Npm, Pattern, Selector};
+
+    #[test]
+    fn tracked_companions_follow_directory_boundaries_and_hold_ambiguous_owners() {
+        use super::TrackedInput::{Conflict, Parent, Unrelated};
+        let paths = [
+            "apps/π/a-legacy/package.json",
+            "apps/π/a/web/package.json",
+            "site/package.json",
+        ];
+        let mut targets = super::NpmTargets::new(paths.into_iter());
+        for path in [
+            "package.json",
+            "apps/package.json",
+            "apps/π/package.json",
+            "apps/π/a/package.json",
+        ] {
+            assert!(matches!(targets.tracked(path), Parent), "{path}");
+        }
+        for path in [
+            "apps/π/Package.JSON",
+            "apps/π/a/pnpm-workspace.yaml",
+            "apps/pnpm-workspace.yml",
+            "site/PNPM-WORKSPACE.YAML",
+            "site/npm-shrinkwrap.json",
+        ] {
+            assert!(matches!(targets.tracked(path), Conflict), "{path}");
+        }
+        for path in [
+            "apps/π/a-legacy/package.json",
+            "apps/π/a/web/package.json",
+            "site/package.json",
+            "site/pkg/package.json",
+            "apps/π/ab/pnpm-workspace.yaml",
+            "app/pnpm-workspace.yaml",
+            "site/package-lock.json",
+        ] {
+            assert!(matches!(targets.tracked(path), Unrelated), "{path}");
+        }
+        assert!(matches!(targets.tracked("site/yarn.lock"), Conflict));
+        let mut root = super::NpmTargets::new(["package.json"].into_iter());
+        assert!(matches!(root.tracked("package.json"), Unrelated));
+        assert!(matches!(root.tracked("pnpm-workspace.yaml"), Conflict));
+    }
+
+    #[test]
+    fn staged_parent_limit_counts_only_ancestors() {
+        use super::TrackedInput::{Parent, Unrelated};
+        let manifests = (0..256)
+            .map(|n| format!("tree/{n:04}/app/package.json"))
+            .collect::<Vec<_>>();
+        let mut targets = super::NpmTargets::new(manifests.iter().map(String::as_str));
+        for n in 0..1024 {
+            for leaf in [
+                "package.json",
+                "pnpm-workspace.yaml",
+                "pnpm-lock.yaml",
+                "bun.lockb",
+            ] {
+                assert!(matches!(
+                    targets.tracked(&format!("tree/{n:04}-extra/{leaf}")),
+                    Unrelated
+                ));
+            }
+        }
+        for n in 0..256 {
+            assert!(matches!(
+                targets.tracked(&format!("tree/{n:04}/package.json")),
+                Parent
+            ));
+            assert!(matches!(
+                targets.tracked(&format!("tree/{n:04}/app/package-lock.json")),
+                Unrelated
+            ));
+        }
+    }
 
     #[test]
     fn paired_javascript_locks_cannot_admit_another_format() {

@@ -430,14 +430,21 @@ fn check_companion_locks<'a>(
         let Ok(name) = std::str::from_utf8(path) else {
             return true;
         };
-        if targets.conflicts(name) || (!mise.is_empty() && mise.conflicts(name)) {
+        if !mise.is_empty() && mise.conflicts(name) {
             return false;
         }
-        if targets.parent_manifest(name) && !(shared_root && name == "package.json") {
-            if parents.len() >= 256 || name.rsplit('/').next() != Some("package.json") {
-                return false;
+        if !targets.is_empty() {
+            use crate::workspace::TrackedInput;
+            match targets.tracked(name) {
+                TrackedInput::Conflict => return false,
+                TrackedInput::Parent if !(shared_root && name == "package.json") => {
+                    if parents.len() >= 256 {
+                        return false;
+                    }
+                    parents.push(name.to_owned());
+                }
+                TrackedInput::Parent | TrackedInput::Unrelated => {}
             }
-            parents.push(name.to_owned());
         }
         true
     })?;

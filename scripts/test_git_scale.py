@@ -25,6 +25,27 @@ class GitScale(unittest.TestCase):
             with self.assertRaises(ValueError):
                 scale.trial({}, fmt, n, runs)
 
+    def test_workspace_fixture_limits_and_disjoint_owners(self):
+        for count in (-1, scale.MAX_WORKSPACES + 1):
+            with self.assertRaises(ValueError):
+                scale.trial({}, "sha1", 1, 1, workspaces=count)
+        fixtures = dict(scale.workspace_entries(2, 3))
+        self.assertEqual(len(fixtures), 22)
+        self.assertEqual(fixtures["tree/0000/package.json"], b"{}\n")
+        self.assertIn("tree/0001/app/package-lock.json", fixtures)
+        self.assertIn("tree/0001-extra/pnpm-workspace.yaml", fixtures)
+        self.assertNotIn("tree/0001/app/package.json", fixtures)
+        paths = scale.workspace_entries(256, scale.MAX_WORKSPACES)
+        self.assertLess(sum(len(path.encode()) + 1 for path, _ in paths) + 256 * 32, 8 << 20)
+
+    def test_companions_use_one_index_write_and_deduplicated_objects(self):
+        invoke = Mock(return_value=b"a" * 64 + b"\n")
+        scale.add_companions(invoke, 2, 4)
+        *objects, index = invoke.call_args_list
+        self.assertEqual(len(objects), len({data for _, data in scale.workspace_entries(2, 4)}))
+        self.assertEqual(index.args, ("git", "update-index", "-z", "--index-info"))
+        self.assertEqual(index.kwargs["data"].count(b"\0"), 28)
+
     def test_alternating_order_warmup_and_identical_bytes(self):
         invoke = Mock(return_value=b'{"files":1}')
         times = [0, 900, 0, 800, 0, 1, 0, 3, 0, 5, 0, 3]

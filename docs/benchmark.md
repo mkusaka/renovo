@@ -897,6 +897,37 @@ identical. Shared host load limits timing comparisons. These earlier
 measurements do not establish a general snapshot speedup or benchmark
 the current revision.
 
+### Staged package manifests with neighboring workspaces
+
+Use `--workspaces` to include sibling pnpm workspace markers and JavaScript
+lockfiles in the tracked Git tree. The default workload stays unchanged.
+
+```sh
+python3 -IB scripts/git_scale.py --binary "$CANDIDATE" --baseline "$BASELINE" --files 256 --workspaces 8192 --runs 3
+```
+
+This mode stages one nested `package.json` per target. Each target has a
+tracked parent manifest and a package lock. Each neighboring tree contains
+six tracked paths with a punctuation-prefixed suffix on the directory
+name. The parent and companion files are present only in the Git index
+and commits. The command must inspect the approved tree and use the
+checkout for neither membership nor lock selection. The largest case has
+49,920 tracked paths, 256 parent manifests, and 256 changed files. The
+driver writes the additional Git entries in one batch using a handful of
+shared synthetic blobs. It prints counts, digests, and timings only.
+
+A separate local comparison isolated the Rust selectors that inspect a
+stream of those 49,920 paths. It excluded Git and subprocess startup.
+The same 256 targets and unchanged parent and rejection results were
+checked on both versions. For each version, 11 timed samples followed
+one warm-up. Each sample averaged 10 traversals and the order alternated.
+With Ohm Rust at optimization level 2, median elapsed time per traversal
+was 36.21 ms before and 18.09 ms after. Individual averages ranged from
+9.46 to 103.77 ms before and 5.63 to 35.95 ms after under shared load.
+This does not establish end-to-end latency. Borrowing each path's existing
+directory separator avoids 16,896 temporary prefix strings per traversal
+in this fixture. A mise-only review skips the npm selector entirely.
+
 ## Paired grouping worker observations
 
 For each implementation, the compact summary records startup, first

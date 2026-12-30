@@ -54,16 +54,51 @@ def measure(invoke, binaries, command, expected, repeats):
                           for key, values in timings.items()}}
 
 
-def trial(binaries, algorithm, count, repeats):
+MAX_WORKSPACES = 8192
+
+
+def workspace_entries(count, workspaces):
+    """Index-only companions and independent neighboring pnpm workspaces."""
+    require(1 <= count <= 256 and 1 <= workspaces <= MAX_WORKSPACES)
+    for index in range(count):
+        owner = f"tree/{index:04}"
+        yield f"{owner}/package.json", b"{}\n"
+        yield f"{owner}/app/package-lock.json", b"{}\n"
+    for index in range(workspaces):
+        owner = f"tree/{index:04}-extra"
+        for name, data in [
+            ("package.json", b"{}\n"),
+            ("pnpm-workspace.yaml", b"packages: ['apps/*']\n"),
+            ("pnpm-lock.yaml", b"lockfileVersion: '9.0'\n"),
+            ("bun.lockb", b"marker"),
+            ("notes.md", b"notes\n"),
+            ("assets/icon.svg", b"<svg/>"),
+        ]:
+            yield f"{owner}/{name}", data
+
+
+def add_companions(invoke, count, workspaces):
+    blobs = {}
+    entries = bytearray()
+    for path, data in workspace_entries(count, workspaces):
+        if data not in blobs:
+            blobs[data] = invoke("git", "hash-object", "-w", "--stdin", data=data).strip()
+        entries.extend(b"100644 " + blobs[data] + b"\t" + path.encode("ascii") + b"\0")
+    invoke("git", "update-index", "-z", "--index-info", data=entries)
+
+
+def trial(binaries, algorithm, count, repeats, *, workspaces=0):
     require(algorithm in ("sha1", "sha256") and 1 <= count <= 256 and 1 <= repeats <= 25)
+    require(0 <= workspaces <= MAX_WORKSPACES)
     with TemporaryDirectory() as temp:
         home = Path(temp)
         repo = home / "repository"
         repo.mkdir()
         env = environment(home)
 
-        def invoke(*args):
-            return subprocess.run(args, cwd=repo, env=env, check=True, stdin=subprocess.DEVNULL,
+        def invoke(*args, data=None):
+            return subprocess.run(args, cwd=repo, env=env, check=True,
+                                  stdin=subprocess.DEVNULL if data is None else None, input=data,
                                   capture_output=True, timeout=120).stdout
 
         def git(*args):
@@ -72,24 +107,38 @@ def trial(binaries, algorithm, count, repeats):
 
         git("init", "-q", "--initial-branch=main", "--object-format=" + algorithm)
         files = {f"item {n:03}": f"base {n}\n" for n in range(count)}
+        if workspaces:
+            files = {f"tree/{n:04}/app/package.json": '{"dependencies":{"demo":"1.0.0"}}\n'
+                     for n in range(count)}
         for name, contents in files.items():
+            (repo / name).parent.mkdir(parents=True, exist_ok=True)
             (repo / name).write_text(contents, encoding="utf-8")
         git("add", ".")
+        if workspaces:
+            add_companions(invoke, count, workspaces)
         git("commit", "-qm", "base")
         base = git("rev-parse", "HEAD")
         for n, name in enumerate(files):
-            (repo / name).write_text(f"changed {n}\n", encoding="utf-8")
-        git("add", ".")
+            changed = files[name].replace("1.0.0", "1.0.1") if workspaces else f"changed {n}\n"
+            (repo / name).write_text(changed, encoding="utf-8")
+        # Index-only companions must remain tracked and absent from the checkout.
+        git("add", "--", *files)
         tree = git("write-tree")
         commit = git("commit-tree", tree, "-p", base, "-m", "review")
         git("update-ref", f"refs/heads/renovo/{base}/{tree}", commit)
         # Deliberately keep HEAD, the index and the working copy different.
-        (repo / "item 000").write_bytes(b"unstaged\n")
+        (repo / next(iter(files))).write_bytes(b"unstaged\n")
 
         def state():
+            contents = {}
+            for directory, names, leaves in os.walk(repo):
+                if ".git" in names:
+                    names.remove(".git")
+                for leaf in leaves:
+                    path = Path(directory) / leaf
+                    contents[path.relative_to(repo)] = path.read_bytes()
             return (git("symbolic-ref", "HEAD"), git("show-ref"),
-                    (repo / ".git/index").read_bytes(),
-                    {p.name: p.read_bytes() for p in repo.iterdir() if p.name != ".git"})
+                    (repo / ".git/index").read_bytes(), contents)
 
         before = state()
         snapshot = measure(invoke, binaries, ["snapshot", *files],
@@ -107,6 +156,8 @@ def main():
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--files", type=int, default=256)
     parser.add_argument("--runs", type=int, default=3)
+    parser.add_argument("--workspaces", type=int, default=0,
+                        help="add up to 8192 neighboring trees to a staged package.json review")
     args = parser.parse_args()
     try:
         binaries = {}
@@ -114,9 +165,12 @@ def main():
             binaries["baseline"] = args.baseline.resolve(strict=True)
         binaries["candidate"] = args.binary.resolve(strict=True)
         require(all(path.is_file() and os.access(path, os.X_OK) for path in binaries.values()))
-        results = {algorithm: trial(binaries, algorithm, args.files, args.runs)
+        results = {algorithm: trial(binaries, algorithm, args.files, args.runs, workspaces=args.workspaces)
                    for algorithm in ("sha1", "sha256")}
-        print(json.dumps(dict(schema=1, files=args.files, runs=args.runs, results=results), sort_keys=True))
+        report = dict(schema=1, files=args.files, runs=args.runs, results=results)
+        if args.workspaces:
+            report.update(workspaces=args.workspaces, tracked_paths=3 * args.files + 6 * args.workspaces)
+        print(json.dumps(report, sort_keys=True))
     except (OSError, ValueError, RecursionError, RuntimeError, subprocess.SubprocessError):
         parser.exit(1, "Git scale check failed\n")
 
