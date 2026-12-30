@@ -295,9 +295,12 @@ participated in these parser runs.
 
 The reference job exports LLVM coverage with Cargo and checks the Rust files
 inside `src` using `scripts/coverage_gate.py`. The gate sums counters across
-files before comparing against 70 percent of lines and functions and 60 percent
-of regions. Missing planner or CLI measurements, duplicate paths, malformed counters or an
-empty report fail the job. Only aggregate counters enter the job summary.
+files before comparing against 85 percent of lines and functions and 80 percent
+of regions. The [hosted baseline](https://github.com/mkusaka/renovo/actions/runs/52708682995/job/163125265623)
+measured 90.64 percent of lines, 92.65 percent of functions and 87.20 percent
+of regions. Require nonzero covered lines for the CLI, planner, budget,
+isolation, dispatch, lockfile, workspace, provider, publisher and SCM entry
+modules. Duplicate paths, malformed counters and empty reports fail the job. Only aggregate counters enter the job summary.
 This signal includes inline tests compiled into those files.
 
 ## Symbolic admission and refund accounting

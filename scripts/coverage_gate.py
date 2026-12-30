@@ -3,13 +3,16 @@ import json
 from pathlib import Path
 import sys
 
-FLOORS = {"lines": 70, "functions": 70, "regions": 60}
+FLOORS = {"lines": 85, "functions": 85, "regions": 80}
+REQUIRED = ("planner", "main", "budget", "isolation", "dispatch", "lockfile",
+            "workspace", "providers", "publish", "scm")
 
 
 def measure(report, source_root):
     root = source_root.resolve()
     totals = {key: [0, 0] for key in FLOORS}
     seen = set()
+    required = {root / f"{name}.rs" for name in REQUIRED}
     dataset, = report["data"]
     for entry in dataset["files"]:
         name = Path(entry["filename"]).resolve()
@@ -23,9 +26,11 @@ def measure(report, source_root):
             covered, count = evidence["covered"], evidence["count"]
             if type(covered) is not int or type(count) is not int or not 0 <= covered <= count:
                 raise ValueError("bad counters")
+            if name in required and metric == "lines" and not covered:
+                raise ValueError("missing boundary coverage")
             aggregate[0] += covered
             aggregate[1] += count
-    if not {root / "planner.rs", root / "main.rs"} <= seen or any(not n for _, n in totals.values()):
+    if not required <= seen or any(not n for _, n in totals.values()):
         raise ValueError("missing coverage")
     return totals
 
