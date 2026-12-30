@@ -307,6 +307,46 @@ fn brace_expansion_cannot_bypass_budgets_or_cargo_validation() {
 }
 
 #[test]
+fn npm_list_budgets_apply_to_both_shapes_and_decoded_paths() -> Result<(), String> {
+    let make = |n, object| {
+        let items = vec!["apps/api"; n];
+        let members = if object {
+            serde_json::json!({"packages":items})
+        } else {
+            serde_json::json!(items)
+        };
+        serde_json::json!({"workspaces":members}).to_string()
+    };
+    for object in [false, true] {
+        let source = make(4096, object);
+        let result = graph(&[("package.json", &source), ("apps/api/package.json", "{}")])?;
+        assert_eq!(result.workspaces[0].members, ["apps/api/package.json"]);
+        assert!(graph(&[("package.json", &make(4097, object))]).is_err());
+    }
+    let escaped = r#"{"workspaces":{"packages":["apps/\u0061pi"],"nohoist":["**"]}}"#;
+    let result = graph(&[("package.json", escaped), ("apps/api/package.json", "{}")])?;
+    assert!(result.warnings.is_empty());
+    assert_eq!(result.workspaces[0].members, ["apps/api/package.json"]);
+    for raw in [
+        r#"{"workspaces":{"packages":null}}"#,
+        r#"{"workspaces":{"packages":{"packages":[]}}}"#,
+        r#"{"workspaces":{"packages":[],"packages":[]}}"#,
+        r#"{"workspaces":[42]}"#,
+    ] {
+        assert!(graph(&[("package.json", raw)]).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn cargo_lists_reject_excess_before_selector_compilation() {
+    for entries in ["'app',".repeat(4097), format!("'{}'", "x".repeat(517))] {
+        let manifest = format!("[workspace]\nmembers=[{entries}]");
+        assert!(graph(&[("Cargo.toml", &manifest)]).is_err());
+    }
+}
+
+#[test]
 fn npm_identity_collisions_are_scoped_to_selected_members() -> Result<(), String> {
     let root = r#"{"workspaces":["packages/*"]}"#;
     let first = r#"{"name":"shared"}"#;

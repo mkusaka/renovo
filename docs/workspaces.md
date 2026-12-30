@@ -50,7 +50,12 @@ manifests do not create a workspace implicitly.
   wildcard's matches can still leave a partial graph without warnings.
   A complete source snapshot is essential before acting on membership.
 - Limits are 16,384 manifests, 256 roots, 4,096 patterns, 512 bytes per
-  pattern and four million potential pattern/manifest pairs.
+  normalized pattern and four million potential pattern/manifest pairs.
+  npm arrays and object-form `packages` lists stop decoding at the first
+  excess entry. The raw bound allows four additional bytes for `!`, `./`
+  and a trailing slash. Cargo lists are checked before copying paths out
+  of the TOML document. Literal paths borrow their normalized text. Only
+  selectors containing `*` or `?` require a compiled glob.
 
 ### npm member identity
 
