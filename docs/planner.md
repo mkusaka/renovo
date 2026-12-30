@@ -1148,6 +1148,14 @@ Explicit slugs still require canonical output. Unsupported helpers, unknown
 fields, arbitrary nested expressions and non-ASCII case conversions
 fail planning.
 
+The `encodeURIComponent` and `encodeBase64` helpers accept one string
+field and append to the output under the same 4 KiB limit.
+For `@org/kit`, `{{encodeURIComponent packageName}}` produces
+`%40org%2Fkit` and `{{encodeBase64 packageName}}` produces `QG9yZy9raXQ=`.
+These operations encode UTF-8 bytes and do not redact secrets or confer
+trust. Decoding and nested helper calls are unsupported. Explicit slugs
+must remain canonical even when the encoded value contains punctuation.
+
 One supported subexpression is `{{lookup (split packageFileDir '/') 0}}`.
 For `app/front-admin/package.json`, this returns `app` and
 `{{lookup (split parentDir '-') 1}}` returns `admin`. The split accepts a
@@ -1164,7 +1172,7 @@ allow ASCII letters, digits, spaces, `/`, `_`, `-`, `@` and `:` up to
 128 bytes each. The replacement also accepts periods. Patterns, escapes
 and substitution tokens such as `$1` are unsupported. Input and rendered
 labels are limited to 4 KiB. The [helper comparison](../scripts/group_case_oracle.py)
-checks 14 group titles and their 19 updates against pinned Renovate.
+checks 16 group titles and their 21 updates against pinned Renovate.
 
 With the original npm manifest, `depName` uses the local declaration
 key and `packageName` uses the registry package. For the declaration

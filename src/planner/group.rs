@@ -1,7 +1,9 @@
 //! A bounded interpolation subset. Repository data is never evaluated as template code.
 mod conditions;
+mod encoding;
 
 use crate::Dependency;
+use encoding::Encoding;
 use serde::{Deserialize, Deserializer, de::Error};
 
 /// A missing option inherits. An explicit null removes the inherited value.
@@ -38,6 +40,7 @@ enum Operation {
     Original,
     Lower,
     Upper,
+    Encode(Encoding),
     Replace(Box<Replacement>),
     Lookup(Box<Lookup>),
 }
@@ -184,6 +187,8 @@ impl Part {
                 let (op, field) = Replacement::parse(args)?;
                 return Self::variable(op, field, mask);
             }
+            "encodeURIComponent" => (Operation::Encode(Encoding::Component), words.next()?),
+            "encodeBase64" => (Operation::Encode(Encoding::Base64), words.next()?),
             "lowercase" => (Operation::Lower, words.next()?),
             "uppercase" => (Operation::Upper, words.next()?),
             field => (Operation::Original, field),
@@ -390,7 +395,7 @@ impl GroupName {
                         Field::Sanitized
                             if matches!(
                                 operation,
-                                Operation::Replace(_) | Operation::Lookup(_)
+                                Operation::Replace(_) | Operation::Lookup(_) | Operation::Encode(_)
                             ) =>
                         {
                             scratch.clear();
@@ -414,11 +419,15 @@ impl GroupName {
                     (value, operation)
                 }
             };
-            if let Operation::Replace(replacement) = operation {
-                replacement.append(value, &mut name)?;
-                continue;
-            }
             let value = match operation {
+                Operation::Replace(replacement) => {
+                    replacement.append(value, &mut name)?;
+                    continue;
+                }
+                Operation::Encode(encoder) => {
+                    encoder.append(value, &mut name)?;
+                    continue;
+                }
                 Operation::Lookup(lookup) => lookup.select(value)?,
                 _ => value,
             };
@@ -429,7 +438,10 @@ impl GroupName {
             // Modify only this field, in place. Reject Unicode case mappings
             // which may change output length or differ across runtimes.
             match operation {
-                Operation::Original | Operation::Replace(_) | Operation::Lookup(_) => {}
+                Operation::Original
+                | Operation::Replace(_)
+                | Operation::Lookup(_)
+                | Operation::Encode(_) => {}
                 _ if !name[start..].is_ascii() => {
                     return Err("unsupported non-ASCII case conversion".into());
                 }
@@ -634,6 +646,23 @@ mod tests {
     }
 
     #[test]
+    fn encoded_values_use_the_requested_identity() -> Result<(), String> {
+        let deps = providers::extract("package.json", r#"{"dependencies":{"@org/kit":"1.0.0"}}"#)?;
+        let source = concat!(
+            "{{encodeURIComponent packageName}} ",
+            "{{{encodeBase64 depName}}} ",
+            "{{encodeURIComponent depNameSanitized}}"
+        );
+        let value = serde_json::json!(source);
+        let template: super::GroupName = serde_json::from_value(value).unwrap();
+        assert_eq!(
+            template.render_named(&deps[0], "minor", "local/name", None)?,
+            "%40org%2Fkit bG9jYWwvbmFtZQ== local-name"
+        );
+        Ok(())
+    }
+
+    #[test]
     fn reject_unbalanced_or_dynamic_group_blocks_before_scanning() {
         for body in [
             "{{#if isMajor}}",
@@ -649,6 +678,9 @@ mod tests {
             "{{#if (and isPatch constructor)}}a{{/if}}",
             "{{#if (or isPatch (and isMinor isMajor))}}a{{/if}}",
             "{{{#if isMajor}}}a{{/if}}",
+            "{{encodeBase64 isMajor}}",
+            "{{encodeURIComponent depName extra}}",
+            "{{encodeBase64 (uppercase depName)}}",
             "{{else}}",
             "{{/unless}}",
         ] {

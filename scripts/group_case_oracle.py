@@ -112,7 +112,10 @@ def run(root, binary):
     names = ["Alpha-Core", "Beta-Thing", "other", "two", "core-core-web", "core-web", "api-ui-kit"]
     names.extend(["api-tools", "db-tools", "@org/helper", "small", "govern", "first", "second"])
     names.extend(["flag-probe", "if-probe", "unless-probe", "nested-probe", "else-probe"])
+    names.extend(["@org/kit", "base-helper"])
     rules = [
+        dict(matchDepNames=["@org/kit"], groupName="uri {{encodeURIComponent packageName}}"),
+        dict(matchDepNames=["base-helper"], groupName="base {{{encodeBase64 packageFileDir}}}"),
         dict(matchDepNames=["if-probe"],
              groupName="{{#if isMinor}}conditional {{uppercase manager}}{{else}}wrong{{/if}}"),
         dict(matchDepNames=["unless-probe"],
@@ -149,6 +152,7 @@ def run(root, binary):
                          ("MINOR app/front-admin/package.json", ["other", "two"]),
                          ("alpha-core NPM", ["Alpha-Core"]),
                          ("api ui kit", ["api-ui-kit"]),
+                         ("base YXBwL2Zyb250LWFkbWlu", ["base-helper"]),
                          ("conditional NPM", ["if-probe", "unless-probe"]),
                          ("flags major= minor=true patch=", ["flag-probe"]),
                          ("folder app", ["first"]),
@@ -158,6 +162,7 @@ def run(root, binary):
                          ("parent admin", ["second"]),
                          ("service helper", ["@org/helper"]),
                          ("tools", ["api-tools", "db-tools"]),
+                         ("uri %40org%2Fkit", ["@org/kit"]),
                          ("web", ["core-core-web", "core-web"])])
     require(not reference["warnings"] and compare(snapshot, reference, binary) == 0)
     return dict(revision=REVISION, groups=len(observed), updates=len(names),
