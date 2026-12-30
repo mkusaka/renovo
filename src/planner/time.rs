@@ -385,20 +385,15 @@ impl Window {
     /// Compile a bounded subset of Renovate's migrated Later expressions into
     /// the same masks as cron. Nothing is parsed on the per-release path.
     fn text(words: &[&str]) -> Option<Self> {
-        // Later compares an "at" time to the local second of day.
-        // Require an explicit weekday selector as a time alone does not
-        // pass Renovate's schedule validator.
-        if let ["at", hour, days @ ..] | [days @ .., "at", hour] = words {
-            return Some(Self {
-                occurrence: [u8::MAX; 7],
-                exact_time: true,
-                hour: 1 << short_hour(hour)?,
-                day: u32::MAX,
-                month: u32::MAX,
-                weekday: weekdays(days)?,
-            });
-        }
+        let mut exact_time = false;
         let (start, end, days) = match words {
+            ["at", hour, rest @ ..] | [rest @ .., "at", hour]
+                if words.starts_with(&["at"]) || weekdays(rest).is_some() =>
+            {
+                exact_time = true;
+                let start = short_hour(hour)?;
+                (start, start + 1, rest)
+            }
             ["monthly"] | ["every", "month"] => (0, 5, words),
             ["after", a, "and", "before", b, rest @ ..]
             | ["before", b, "and", "after", a, rest @ ..] => (short_hour(a)?, short_hour(b)?, rest),
@@ -417,7 +412,7 @@ impl Window {
         };
         let mut window = Self {
             occurrence: [u8::MAX; 7],
-            exact_time: false,
+            exact_time,
             day: u32::MAX,
             month: u32::MAX,
             weekday: u32::MAX,
@@ -430,6 +425,9 @@ impl Window {
             },
         };
         match days {
+            // A standalone "at" time does not pass Renovate's validation.
+            // Its migration also drops a trailing "every day".
+            [] | ["every", "day"] if exact_time => return None,
             [] => {}
             ["every", "day"] if days.len() < words.len() => {}
             ["monthly"] | ["every", "month"] if days.len() == words.len() => window.day = 1 << 1,

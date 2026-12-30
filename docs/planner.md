@@ -640,8 +640,10 @@ capture interpolation only. Both name fields must agree when present. A match
 does not grant network access. The offline planner reads its release snapshot.
 
 Independent matches (the `any` strategy) and [bounded recursion](#recursive-custom-regex)
-support literal semantic versions. Edits preserve the prefix and recheck every
-dependency and its expected byte span. A single active regex manager with one
+support literal semantic versions. Paired literal Docker templates also
+support [complete image tags](providers.md#custom-docker-tags). Edits
+preserve the prefix and recheck every dependency and its expected byte span.
+A single active regex manager with one
 expression declaring `depName` and no name or datasource templates can update
 repeated identical pins on separate lines in one edit. The replacement for
 repeated pins is limited to 512 bytes. An existing identical target, overlapping
@@ -911,10 +913,13 @@ The text parser accepts these forms with lowercase keywords and single spaces.
   Saturday morning instead, use two explicit schedules.
 
 An exact time such as `at 5am on friday` or `on fri at 5am` matches
-only at 05:00:00 local time. It requires an explicit weekday selector,
-weekday list or span, `every weekday` or `every weekend`. The time must
-be on the hour. A scheduler polling a second later will miss the window.
-Use `* 5 * * FRI` for the entire hour.
+only at 05:00:00 local time. The time must be on the hour and include
+a calendar selector. A weekday list or span, `every weekday` or
+`every weekend` can come before or after the time. Put the time first
+for a named `every` day, ordinal day or month interval, as in
+`at 5am every friday` or `at 1am every 3 months on the first day of the month`.
+A scheduler polling a second later will miss the window. Use
+`* 5 * * FRI` for the entire hour.
 
 The pinned migration changes `on the last day of the month` to the first
 day. Renovo rejects this phrase. Use `* * L * *` for the actual last day.
@@ -938,10 +943,10 @@ and compare its output with the checked-in JSON before replaying it.
 
 The additional command
 `python3 -B scripts/extra_schedule_oracle.py RENOVATE_ROOT --binary target/release/renovo`
-uses that prepared checkout directly. It compares 103 weekday-list, weekday-span,
+uses that prepared checkout directly. It compares 108 weekday-list, weekday-span,
 exact-time, 24-hour, ordinal-day, mixed cron and month-interval expressions at
-139 UTC instants, including adjacent seconds, every date of leap February
-and the year boundary. The 14,317
+142 UTC instants, including adjacent seconds, every date of leap February
+and the year boundary. The 15,336
 decisions use the pinned migration and
 schedule functions with a fixed clock.
 

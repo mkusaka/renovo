@@ -216,6 +216,7 @@ fn exact_weekday_times_use_the_local_second() -> Result<(), String> {
     let friday = 1_704_067_200 + 4 * 86400 + 5 * 3600;
     for text in [
         "at 5am on friday",
+        "at 5am every friday",
         "on fri at 5am",
         "at 05:00 every weekday",
     ] {
@@ -238,6 +239,23 @@ fn exact_weekday_times_use_the_local_second() -> Result<(), String> {
     assert!(example(tokyo, Some(&clock(shifted + 1)))?.0.is_empty());
     let cron = "{schedule:'* 5 * * FRI'}";
     assert!(!example(cron, Some(&clock(friday + 3599)))?.0.is_empty());
+    Ok(())
+}
+
+#[test]
+fn exact_monthly_times_retain_day_and_month_constraints() -> Result<(), String> {
+    let quarterly = "{schedule:'at 1am every 3 months on the first day of the month'}";
+    let january = 1_704_067_200 + 3600;
+    for days in [0, 1, 31, 60, 91, 92] {
+        let instant = january + days * 86400;
+        let permitted = !example(quarterly, Some(&clock(instant)))?.0.is_empty();
+        assert_eq!(permitted, matches!(days, 0 | 91));
+        assert!(example(quarterly, Some(&clock(instant + 1)))?.0.is_empty());
+    }
+    let leap = "{schedule:'at 1am on the 29th day of the month'}";
+    let february = january + 59 * 86400;
+    assert!(!example(leap, Some(&clock(february)))?.0.is_empty());
+    assert!(example(leap, Some(&clock(february + 1)))?.0.is_empty());
     Ok(())
 }
 
