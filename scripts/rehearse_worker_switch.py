@@ -164,7 +164,7 @@ def private_switch(root, candidate):
     report = activate.decode_record(result.stdout)
     expected = dict(simulated=True, workers=2, denied=4, accepted=1, inspection=dict(
         scopes_checked=2, stale_denials=1, replay_denials=1, dispatch_denials=1,
-        invalid_input_denials=4, switch=dict(selections=3, replay_denials=3)))
+        invalid_input_denials=8, busy_ledger_denials=2, switch=dict(selections=3, replay_denials=3)))
     require(json.dumps(report, sort_keys=True) == json.dumps(expected, sort_keys=True))
     require(activate.current(root) == before)
     activate.installed(root / after)

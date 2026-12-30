@@ -89,7 +89,7 @@ class ScopeRecovery(unittest.TestCase):
                 self.assertTrue(options["capture_output"] and options["close_fds"])
                 message = json.loads(options["input"])
                 allowed = message["job"] == message["grant"]["scope"] and "bearer" not in message
-                decisions.append((message["grant"]["mode"], allowed))
+                decisions.append((message["job"]["manager"], message["grant"]["mode"], allowed))
                 if failure == ("launch-success" if allowed else "launch-denied"):
                     unexpected.touch()
                 if allowed:
@@ -104,8 +104,9 @@ class ScopeRecovery(unittest.TestCase):
                 rehearsal.route_checks()
             return decisions
 
-        self.assertEqual(exercise(), [("public", True), ("bearer", True),
-                                      ("bearer", False), ("bearer", False)])
+        self.assertEqual(exercise(), [("npm", "public", True), ("npm", "bearer", True),
+                                      ("npm", "bearer", False), ("npm", "bearer", False),
+                                      ("pep621", "bearer", True)])
         for failure in ("launch-success", "launch-denied", "duplicate", "diagnostic"):
             with self.subTest(failure=failure), self.assertRaises(ValueError):
                 exercise(failure)
@@ -368,8 +369,42 @@ class ScopeRecovery(unittest.TestCase):
             for marker in (self.root / "state").iterdir():
                 marker.unlink()
 
+    def test_busy_ledger_rejects_claim_before_approval_is_consumed(self):
+        import fcntl
+        request = dict(self.control, policy_sha256="a"*64)
+        pin = self.root / "state" / ("used-" + request["policy_sha256"])
+        fd = os.open(request["launches"], os.O_RDONLY | os.O_DIRECTORY)
+        self.addCleanup(os.close, fd)
+
+        def invoke(args, **options):
+            self.assertTrue(options["close_fds"])
+            self.assertEqual(options["input"], rehearsal.encode(request) + b"\nbatch")
+            with self.assertRaises(BlockingIOError):
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if spent:
+                pin.touch(exist_ok=False)
+            out = b""
+            if args[-1] == "--stats":
+                stats = dict(queued_jobs=0, queued_mib=0, pending_jobs=0, pending_mib=0,
+                             peak_reserved_mib=0, peak_outstanding_jobs=0, budget_stalls=0,
+                             accepted_jobs=0, reserved_at_exit_mib=0)
+                out = rehearsal.encode(dict(schema=1, success=False, stats=stats, artifacts=None))
+            return subprocess.CompletedProcess(args, 1, out, b"renovo: private artifact batch failed\n")
+
+        with patch.object(rehearsal.subprocess, "run", side_effect=invoke):
+            spent = False
+            self.assertEqual(rehearsal.reject_busy_ledger(request, b"batch"), 2)
+            spent = True
+            with self.assertRaises(ValueError):
+                rehearsal.reject_busy_ledger(request, b"batch")
+        self.assertFalse((self.root / "inspecting").exists())
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
     def test_invalid_worker_inputs_are_reapproved_and_denied_before_launch(self):
-        body = rehearsal.encode(dict(files={"package.json": rehearsal.MANIFEST}))
+        routes, body = rehearsal.workload()
+        base = rehearsal.encode(dict(routes=routes))
+        self.control["repository"] = "example/fixture"
+        variants = []
         seen = set()
 
         def invoke(args, **options):
@@ -381,6 +416,21 @@ class ScopeRecovery(unittest.TestCase):
             self.assertEqual(pin, request["policy_sha256"])
             self.assertEqual(policy["batch_sha256"], rehearsal.sha256(batch).hexdigest())
             self.assertNotEqual(batch, body)
+            request_body = json.loads(batch)
+            if "pep621" in request_body["managers"]:
+                route = policy["routes"][-1]
+                self.assertEqual((route["manager"], route["workspace"], route["datasource"]),
+                                 ("pep621", "tools", "pypi"))
+                binding = dict(route, schema=1, repository=request["repository"])
+                self.assertEqual((self.root / "secrets" / "only-pep621").read_bytes(),
+                                 rehearsal.encode(binding) + b"\nsynthetic-pep621")
+                variants.append("unsupported")
+            elif request_body["managers"]["npm"]["memory_mib"] > request_body["capacity_mib"]:
+                self.assertLessEqual(request_body["managers"]["bundler"]["memory_mib"],
+                                     request_body["capacity_mib"])
+                variants.append("oversized")
+            else:
+                variants.append("edits")
             self.assertNotIn(pin, seen)
             seen.add(pin)
             (self.root / "state" / ("used-" + pin)).touch(mode=0o600, exist_ok=False)
@@ -396,14 +446,16 @@ class ScopeRecovery(unittest.TestCase):
             return subprocess.CompletedProcess(args, 1, output, b"renovo: private artifact batch failed\n")
 
         with patch.object(rehearsal.subprocess, "run", side_effect=invoke):
-            self.assertEqual(rehearsal.reject_invalid_edits(self.control, b"{}", body), 4)
-        self.assertEqual(len(seen), 4)
+            self.assertEqual(rehearsal.reject_invalid_edits(self.control, base, body), 8)
+        self.assertEqual(len(seen), 8)
+        self.assertEqual(variants, ["edits"]*4 + ["oversized"]*2 + ["unsupported"]*2)
+        self.assertFalse((self.root / "secrets" / "only-pep621").exists())
         self.assertEqual({p.name for p in (self.root / "state").iterdir()}, {"used-" + pin for pin in seen})
         self.assertFalse((self.root / "inspecting").exists())
 
         with patch.object(rehearsal.subprocess, "run") as retry:
             with self.assertRaisesRegex(ValueError, "^private rehearsal mismatch$"):
-                rehearsal.reject_invalid_edits(self.control, b"{}", body)
+                rehearsal.reject_invalid_edits(self.control, base, body)
             retry.assert_not_called()
         self.assertFalse((self.root / "inspecting").exists())
 

@@ -77,7 +77,7 @@ class WorkerSwitch(unittest.TestCase):
         switch = dict(selections=3, replay_denials=3)
         report = dict(simulated=True, workers=2, denied=4, accepted=1, inspection=dict(
             scopes_checked=2, stale_denials=1, replay_denials=1, dispatch_denials=1,
-            invalid_input_denials=4, switch=switch))
+            invalid_input_denials=8, busy_ledger_denials=2, switch=switch))
         data = json.dumps(report).encode()
         runtime = dict(HOME="/fixture/home", XDG_RUNTIME_DIR="/fixture/runtime")
         with patch.dict(os.environ, dict(runtime, GITHUB_TOKEN="synthetic", HTTPS_PROXY="synthetic"), clear=True), \
@@ -130,12 +130,21 @@ class WorkerSwitch(unittest.TestCase):
             policy = json.loads(grant)
             used = workspace / "state" / ("used-" + pin)
             ok = not used.exists() and policy["batch_sha256"] == sha256(raw).hexdigest()
-            files = json.loads(raw)["files"]
-            if not used.exists():
+            import fcntl
+            fd = os.open(control["launches"], os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                busy = False
+            except BlockingIOError:
+                busy = True
+                ok = False
+            finally:
+                os.close(fd)
+            if not busy and not used.exists():
                 used.touch(mode=0o600, exist_ok=False)
             inspection = args[-1] == "--check-scopes"
             ok &= policy["schema"] == (3 if inspection else 2)
-            ok &= files == {"package.json": driver.MANIFEST, "Gemfile": driver.GEMFILE}
+            ok &= raw == driver.workload()[1]
             for route in policy["routes"]:
                 binding = (Path(control["secrets"]) / route["handle"]).read_bytes()
                 expected = dict(route, schema=1, repository=control["repository"])
@@ -164,7 +173,7 @@ class WorkerSwitch(unittest.TestCase):
         with patch.object(driver, "ROOT", workspace), patch.object(driver.os, "umask"), \
                 patch.object(rehearsal.subprocess, "run", side_effect=run):
             self.assertEqual(rehearsal.private_switch(self.root, candidate), dict(selections=3, replay_denials=3))
-        self.assertEqual(len(list((workspace / "state").iterdir())), 14)
+        self.assertEqual(len(list((workspace / "state").iterdir())), 18)
 
     def test_distinct_images_and_switch_order(self):
         before, after = b"previous", b"candidate"

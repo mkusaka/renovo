@@ -128,6 +128,11 @@ def encode(value):
     return json.dumps(value, separators=(",", ":")).encode()
 
 
+def python_route():
+    return dict(manager="pep621", datasource="pypi", package="demo", workspace="tools",
+                endpoint="https://registry.invalid/pypi/demo/json", handle="only-pep621")
+
+
 def route_checks():
     """A valid check must be just as offline as a rejected one."""
     marker = ROOT / "inspecting"
@@ -136,6 +141,11 @@ def route_checks():
                  datasource="npm", package="demo")
     grant = dict(scope=scope, mode="bearer", endpoint="https://registry.invalid/npm", ttl_seconds=30)
     route = dict(job=scope, grant=grant)
+    sibling = python_route()
+    endpoint = sibling.pop("endpoint")
+    sibling.pop("handle")
+    sibling["repository"] = "example/fixture"
+    metadata = dict(scope=sibling, mode="bearer", endpoint=endpoint, ttl_seconds=30)
     marker.touch(exist_ok=False)
     try:
         require(not unexpected.exists())
@@ -144,6 +154,7 @@ def route_checks():
             (route, True),
             (dict(route, job=dict(scope, workspace="other")), False),
             (dict(route, bearer=None), False),
+            (dict(job=sibling, grant=metadata), True),
         ):
             result = subprocess.run(["/renovo", "lookup", "--check-route"], env={}, close_fds=True,
                                     input=encode(request), capture_output=True, timeout=15)
@@ -462,42 +473,104 @@ def inspect_scopes(control, policy, body, *, switch=False):
     return summary
 
 
+def idle_denial(result, option, control):
+    require(result.returncode == 1 and result.stderr == b"renovo: private artifact batch failed\n")
+    if option == "--stats":
+        stats = dict(queued_jobs=0, queued_mib=0, pending_jobs=0, pending_mib=0,
+                     peak_reserved_mib=0, peak_outstanding_jobs=0, budget_stalls=0,
+                     accepted_jobs=0, reserved_at_exit_mib=0)
+        expect_record(result.stdout, dict(schema=1, success=False, stats=stats, artifacts=None))
+    else:
+        require(not result.stdout)
+    require(not any(Path(control["output"]).iterdir()) and not any(Path(control["launches"]).iterdir()))
+    require(not (ROOT / "unexpected-tool").exists())
+    require(not any(ROOT.glob("lookup-*")) and not any(ROOT.glob("run-*")))
+
+
+def reject_busy_ledger(control, body):
+    """A competing process holds the ledger. Do not spend the next approval."""
+    import fcntl
+    marker = ROOT / "inspecting"
+    used = Path(control["state"]) / ("used-" + control["policy_sha256"])
+    require(not os.path.lexists(used))
+    denied = 0
+    ledger = os.open(control["launches"], os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(ledger, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        marker.touch(exist_ok=False)
+        try:
+            for option in ([], ["--stats"]):
+                result = subprocess.run(["/renovo", "private-artifacts", *option], env={}, capture_output=True,
+                                        input=encode(control)+b"\n"+body, timeout=15, close_fds=True)
+                idle_denial(result, option[0] if option else None, control)
+                require(not os.path.lexists(used))
+                denied += 1
+        finally:
+            marker.unlink()
+    finally:
+        os.close(ledger)
+    return denied
+
+
+def invalid_batches(policy, body):
+    for path, value in (("package.json", MANIFEST.replace("1.0.0", "1.0.5")),
+                        ("package-lock.json", "invalid\0prior")):
+        batch = json.loads(body)
+        batch["files"][path] = value
+        yield batch, json.loads(policy)
+
+    # The first manager (Bundler) fits, but the last job does not.
+    batch = json.loads(body)
+    batch["managers"]["npm"]["memory_mib"] = batch["capacity_mib"] + 1
+    yield batch, json.loads(policy)
+
+    # A metadata route is not a lockfile worker. Give the final sibling
+    # its own valid binding and a fitting profile so neither is missing.
+    batch = json.loads(body)
+    batch["workers"] = 3
+    batch["capacity_mib"] = 384
+    batch["managers"]["pep621"] = dict(image="sha256:" + "c"*64, memory_mib=128, timeout_secs=30)
+    dep = dict(manager="pep621", datasource="pypi", name="demo", current="1.0.0", file="tools/pyproject.toml")
+    batch["group"]["updates"].append(dict(dep=dep, next="1.1.0"))
+    batch["files"][dep["file"]] = '[project]\nname = "tools"\nversion = "1.0.0"\ndependencies = ["demo==1.0.0"]\n'
+    approval = json.loads(policy)
+    approval["routes"].append(python_route())
+    yield batch, approval
+
+
 def reject_invalid_edits(control, policy, body):
     """Pin invalid worker inputs exactly so a digest mismatch cannot explain denial."""
     denied = 0
     marker = ROOT / "inspecting"
     marker.touch(exist_ok=False)
     try:
-        for path, value in (("package.json", MANIFEST.replace("1.0.0", "1.0.5")),
-                            ("package-lock.json", "invalid\0prior")):
-            batch = json.loads(body)
-            batch["files"][path] = value
+        for batch, base in invalid_batches(policy, body):
             raw = encode(batch)
-            for schema, option in ((2, "--stats"), (3, "--check-scopes")):
-                data = encode(dict(json.loads(policy), schema=schema, batch_sha256=sha256(raw).hexdigest()))
-                digest = sha256(data).hexdigest()
-                approval = Path(control["policy"]).with_name(f"invalid-edit-{denied}")
-                approval.write_bytes(data)
-                request = dict(control, policy=str(approval), policy_sha256=digest)
-                used = Path(control["state"]) / ("used-" + digest)
-                require(not os.path.lexists(used))
-                result = subprocess.run(["/renovo", "private-artifacts", option], env={}, capture_output=True,
-                                        input=encode(request)+b"\n"+raw, timeout=15)
-                require(result.returncode == 1 and result.stderr == b"renovo: private artifact batch failed\n")
-                if schema == 2:
-                    stats = dict(queued_jobs=0, queued_mib=0, pending_jobs=0, pending_mib=0,
-                                 peak_reserved_mib=0, peak_outstanding_jobs=0, budget_stalls=0,
-                                 accepted_jobs=0, reserved_at_exit_mib=0)
-                    expect_record(result.stdout, dict(schema=1, success=False, stats=stats, artifacts=None))
-                else:
-                    require(not result.stdout)
-                # Source::load consumes the pinned policy before worker
-                # frame validation. Neither rejected batch may reuse it.
-                claim_identity(used)
-                require(not any(Path(control["output"]).iterdir()) and not any(Path(control["launches"]).iterdir()))
-                require(not (ROOT / "unexpected-tool").exists())
-                require(not any(ROOT.glob("lookup-*")) and not any(ROOT.glob("run-*")))
-                denied += 1
+            sibling = None
+            if "pep621" in batch["managers"]:
+                route = base["routes"][-1]
+                sibling = Path(control["secrets"]) / route["handle"]
+                header = dict(route, schema=1, repository=control["repository"])
+                with sibling.open("xb") as stream:
+                    stream.write(encode(header) + b"\nsynthetic-pep621")
+            try:
+                for schema, option in ((2, "--stats"), (3, "--check-scopes")):
+                    data = encode(dict(base, schema=schema, batch_sha256=sha256(raw).hexdigest()))
+                    digest = sha256(data).hexdigest()
+                    approval = Path(control["policy"]).with_name(f"invalid-edit-{denied}")
+                    approval.write_bytes(data)
+                    request = dict(control, policy=str(approval), policy_sha256=digest)
+                    used = Path(control["state"]) / ("used-" + digest)
+                    require(not os.path.lexists(used))
+                    result = subprocess.run(["/renovo", "private-artifacts", option], env={}, capture_output=True,
+                                            input=encode(request)+b"\n"+raw, timeout=15)
+                    idle_denial(result, option, control)
+                    # Source::load consumes the pin before complete worker validation.
+                    claim_identity(used)
+                    denied += 1
+            finally:
+                if sibling:
+                    sibling.unlink()
     finally:
         marker.unlink()
     return denied
@@ -562,6 +635,7 @@ def exercise(*, switch=False):
         if attempt == "approved":
             inspection = inspect_scopes(control, policy, body, switch=switch)
             inspection["invalid_input_denials"] = reject_invalid_edits(control, policy, body)
+            inspection["busy_ledger_denials"] = reject_busy_ledger(control, body)
         data = body + (b" " if attempt == "mismatch" else b"")
         approved = attempt == "approved"
         used = ROOT / "state" / ("used-" + control["policy_sha256"])
@@ -611,7 +685,8 @@ def checked_summary(raw, *, switch):
     inspection = dict(scopes_checked=2, stale_denials=1, replay_denials=1, dispatch_denials=1)
     if switch:
         inspection["switch"] = dict(selections=3, replay_denials=3)
-    inspection["invalid_input_denials"] = 4
+    inspection["invalid_input_denials"] = 8
+    inspection["busy_ledger_denials"] = 2
     expected = dict(simulated=True, workers=2, denied=4, accepted=1, inspection=inspection)
     expect_record(raw, expected)
     return expected

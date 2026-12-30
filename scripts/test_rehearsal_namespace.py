@@ -127,7 +127,7 @@ class RehearsalNamespace(unittest.TestCase):
         previous = self.binary.with_name("previous")
         previous.write_bytes(b"previous fixture")
         inspection = dict(scopes_checked=2, stale_denials=1, replay_denials=1,
-                          dispatch_denials=1, invalid_input_denials=4)
+                          dispatch_denials=1, invalid_input_denials=8, busy_ledger_denials=2)
         private = dict(simulated=True, workers=2, denied=4, accepted=1, inspection=inspection)
         invoke("rehearse_private.py", [], private)
         inspection["switch"] = dict(selections=3, replay_denials=3)

@@ -1036,9 +1036,11 @@ python3 -I -B scripts/rehearse_private.py --binary "$BUILD"
 ```
 
 The driver uses disposable mount, PID and network namespaces.
-The first four invocations exercise `lookup --check-route` without
+The first five invocations exercise `lookup --check-route` without
 credentials. Both accepted modes, a mismatched workspace and an explicit
 null bearer run with a marker that detects any curl or Podman attempt.
+The fifth invocation admits the exact Python metadata scope, endpoint
+and authorization mode used later in an unsupported worker batch.
 The rehearsal checks count-only success records and exact, redacted
 failure messages. These invocations do not consume replay claims.
 
@@ -1114,15 +1116,32 @@ checks for unexpected tool calls and output or launch records during
 inspection. These counts are separate from the simulated dispatch totals.
 
 The candidate uses control schema 2 with the file-format flag omitted.
-It also receives four fresh approvals for invalid worker
-inputs, counted under `inspection.invalid_input_denials`. Both inspection
-and dispatch must refuse a syntactically valid but stale npm declaration
-and a prior lock containing a NUL byte. Each policy pins exactly the bytes
-under test. Once the trusted control and pinned file have passed
-validation, the local source consumes the approval before checking the
-worker input. Each malformed batch must leave its own durable replay
-marker. This includes both NUL rejection and stale declarations. The driver requires zero dispatch
-statistics and no launch, tool call or output in both cases.
+It also receives eight fresh approvals counted under
+`inspection.invalid_input_denials`. Both inspection and dispatch must
+reject each of the following inputs.
+
+- A syntactically valid but stale npm declaration.
+- A prior lock containing a NUL byte.
+- A 257 MiB npm job under a 256 MiB ceiling, even though the Bundler
+  job that sorts first fits.
+- A third job for a Python `pep621` manifest with its own matching
+  synthetic metadata binding, pinned image and enough capacity.
+  The artifact dispatcher has no Python worker.
+
+Every policy pins exactly the bytes under test. Once the trusted control
+and pinned file have passed validation, the local source consumes the
+approval before checking the worker batch. Every denial must leave its
+own durable replay marker, zero dispatch counters when requested, and
+no launch, tool call or artifact.
+
+For `inspection.busy_ledger_denials` the rehearsal process holds an
+exclusive lock on the empty launch directory. Two separate candidate
+processes, with and without `--stats`, must reject the valid dispatch
+before claiming its policy. Releasing the lock must allow the same
+control and batch to succeed once. The regular fixture ends with 15
+claims and the upgrade sequence with 18. This protects one ledger only.
+Independent launch directories do not share a process-wide budget.
+Provision an external service or host limit across CLI processes.
 
 #### Rehearse an upgrade and rollback
 
