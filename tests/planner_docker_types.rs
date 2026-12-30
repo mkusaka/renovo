@@ -32,6 +32,11 @@ fn stage_order_is_independent_of_the_global_argument_location() -> Result<(), St
             "20.1.0",
         ),
         (
+            "FROM node:20.1.0 AS build\r\nRUN --mount=type=cache,target=/root/.npm npm ci\r\nFROM alpine:3.18\r\n",
+            "3.18",
+            "20.1.0",
+        ),
+        (
             "ARG NODE_VERSION=20.1.0\r\nFROM alpine:3.18\r\nFROM node:${NODE_VERSION}\r\n",
             "20.1.0",
             "3.18",
@@ -107,6 +112,11 @@ fn unsupported_or_ambiguous_roles_fail_without_weakening_extraction() {
         "FROM node:20.1.0\nRUN --mount=from=alpine:$TAG,target=/x echo x",
         "FROM node:20.1.0\nCOPY --from=node:20.1.0 /a /b",
         "FROM node:20.1.0\nRUN --mount=from=alpine:3.18,from=node:20.1.0 echo x",
+        "FROM node:20.1.0\nRUN --mount=type=cache,target=/root/.npm",
+        "FROM node:20.1.0\nRUN --mount=type=cache,target=/root/.npm --mount=from=other:1 echo x",
+        "FROM node:20.1.0\nRUN --mount=type=cache,target=/$HOME/.npm echo x",
+        "FROM node:20.1.0\nRUN --mount=type=cache,target=/root/../tmp echo x",
+        "FROM node:20.1.0\nRUN --mount=type=cache,target=/root/.npm,target=/tmp echo x",
         "FROM node:20.1.0\nFROM alpine:latest",
         "FROM node:20.1.0\nFROM node:$MISSING_TAG",
         "FROM node:20.1.0\nFROM alpine@sha256:012345",

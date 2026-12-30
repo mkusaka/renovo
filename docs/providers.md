@@ -904,6 +904,12 @@ path, a shell command or another option. Identical image pins across
 instructions share one edit. Conflicting tags for one image reject the
 file.
 
+A single leading `RUN --mount=type=cache,target=/root/.npm npm ci` has
+no image source and does not affect stage roles. The cache-only form
+requires a command, exactly these two fields in order and an absolute
+target with literal ASCII path components. Additional flags, variables,
+duplicate fields and dot segments remain outside this form.
+
 Stage aliases and numeric copy indices are local. The reader ignores
 command text after the leading options. Quoting, duplicate source flags,
 digest combinations and variable substitution are outside this subset.
@@ -913,7 +919,7 @@ Dockerfile comparison checks `syntax`, `stage` and `final` rules in
 instruction order. Nine inputs come from the pinned Renovate Dockerfile
 extractor tests and cover frontend placement, a Skaffold registry copy,
 a named stage, a numeric stage, a UTF-8 byte order mark, a quoted argument
-and a continued stage declaration. The full matrix has 19 supported
+and a continued stage declaration. The full matrix has 20 supported
 layouts and one ambiguous identity.
 
 A backslash after `FROM` or the platform selector may precede a complete
