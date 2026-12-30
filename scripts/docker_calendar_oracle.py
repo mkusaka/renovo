@@ -12,6 +12,16 @@ from groups_oracle import verify
 from semver_oracle import DOCKER_PROBE, probe
 from upstream import REVISION
 
+QUAY_PROBE = """
+import { readFileSync } from 'node:fs';
+import { QuayTagsResponse } from './lib/modules/datasource/docker/schema.ts';
+const pages = JSON.parse(readFileSync(0, 'utf8'));
+console.log(JSON.stringify(pages.map(page => {
+  const parsed = QuayTagsResponse.parse(page);
+  return [parsed.tags.map(tag => tag.name), parsed.has_additional];
+})));
+"""
+
 
 class Case(NamedTuple):
     name: str
@@ -167,10 +177,11 @@ def check(binary, case, work):
 
     if "-tie" in case.name:
         # An early duplicate of the winner must not reverse the final
-        # preference. Exercise both upstream page shapes and the CLI.
+        # preference. Exercise all three page shapes and the CLI.
         tags = [case.releases[-1], *case.releases]
+        rows = [{"name": tag} for tag in tags]
         for page in ({"name": image, "tags": tags},
-                     {"results": [{"name": tag} for tag in tags]}):
+                     {"results": rows}, {"tags": rows, "has_additional": False}):
             result = subprocess.run(
                 [binary, "releases-for-plan", "docker", image], env={}, cwd=work,
                 input=json.dumps(page).encode(), capture_output=True, check=True, timeout=30)
@@ -202,6 +213,16 @@ def replay(root, binary):
     require(actual == [case.upstream for case in CASES])
     differences = {}
     with tempfile.TemporaryDirectory() as work:
+        # The Quay v1 response pair from the pinned Bitnami Redis test.
+        pages = [{"tags": [{"name": "5.0.12"}], "has_additional": True},
+                 {"tags": [], "has_additional": False}]
+        quay = probe(root, pages, QUAY_PROBE)
+        require(quay == [[["5.0.12"], True], [[], False]])
+        for page, (names, _) in zip(pages, quay, strict=True):
+            result = subprocess.run(
+                [binary, "releases-for-plan", "docker", "bitnami/redis"], env={}, cwd=work,
+                input=json.dumps(page).encode(), capture_output=True, check=True, timeout=30)
+            require(json.loads(result.stdout) == names)
         for case in CASES:
             check(binary, case, work)
             if case.renovo != case.upstream:
@@ -221,7 +242,8 @@ def replay(root, binary):
                 matches=sum(c.renovo == c.upstream for c in CASES),
                 ordinary_cases=len(ordinary), ordinary_matches=sum(c.renovo == c.upstream for c in ordinary),
                 calendar_inputs_with_numeric_parity=len(strict),
-                ordered_registry_pages=2 * sum("-tie" in c.name for c in CASES))
+                ordered_registry_pages=3 * sum("-tie" in c.name for c in CASES),
+                quay_reference_pages=len(quay))
 
 
 def main():

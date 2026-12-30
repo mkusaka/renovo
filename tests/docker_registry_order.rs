@@ -18,6 +18,10 @@ fn ordered_registry_and_hub_ties_survive_replanning() -> Result<(), String> {
             r#"{"results":[{"name":"v1.3"},{"name":"1.3"}]}"#,
             ["v1.3", "1.3"],
         ),
+        (
+            r#"{"tags":[{"name":"v1.3"},{"name":"1.3"}],"has_additional":false}"#,
+            ["v1.3", "1.3"],
+        ),
     ];
     for (page, expected) in rows {
         let body = page.as_bytes();
@@ -44,9 +48,32 @@ fn ambiguous_or_invalid_registry_pages_fail_before_output() {
         r#"{"name":"other","tags":["1.3"]}"#,
         r#"{"tags":["bad\nvalue","1.3"]}"#,
         r#"{"results":[{"name":"1.3"},{}]}"#,
+        r#"{"tags":[{"name":"1.3"}]}"#,
+        r#"{"tags":[{"name":"1.3"}],"has_additional":1}"#,
+        r#"{"tags":[{"name":"1.3"},"1.4"],"has_additional":false}"#,
+        r#"{"tags":[{"name":"1.3"},{}],"has_additional":true}"#,
+        r#"{"results":[{"name":"1.3"}],"has_additional":true}"#,
+        r#"{"name":"other","tags":[{"name":"1.3"}],"has_additional":false}"#,
     ] {
         assert!(registry::planning_releases_for("docker", IMAGE, raw.as_bytes()).is_err());
     }
+}
+
+#[test]
+fn quay_redis_pages_preserve_the_pinned_datasource_example() -> Result<(), String> {
+    let package = "bitnami/redis";
+    let first = br#"{"tags":[{"name":"5.0.12"}],"has_additional":true}"#;
+    let last = br#"{"tags":[],"has_additional":false}"#;
+    let mut tags = registry::planning_releases_for("docker", package, first)?;
+    tags.extend(registry::planning_releases_for("docker", package, last)?);
+    assert_eq!(tags, ["5.0.12"]);
+    let source = "FROM quay.io/bitnami/redis:5.0.11";
+    let deps = providers::extract("Dockerfile", source)?;
+    let releases = BTreeMap::from([("docker:quay.io/bitnami/redis".into(), tags)]);
+    let groups = planner::plan(CONFIG, &deps, &releases)?;
+    let patched = providers::edit(source, &groups[0].updates[0])?;
+    assert_eq!(patched, "FROM quay.io/bitnami/redis:5.0.12");
+    Ok(())
 }
 
 #[test]

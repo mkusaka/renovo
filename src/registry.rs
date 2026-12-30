@@ -44,16 +44,20 @@ fn validate_name(name: &str) -> Result<(), String> {
 }
 
 fn docker_releases(data: &Value, mode: Mode) -> Result<Vec<String>, String> {
-    let (rows, hub) = match (data.get("tags"), data.get("results")) {
-        (Some(Value::Null), None) => return Ok(Vec::new()),
-        (Some(Value::Array(tags)), None) => (tags, false),
-        (None, Some(Value::Array(results))) => (results, true),
+    // Require the explicit Quay pagination flag for object rows in tags.
+    // Never infer the response schema separately for each element.
+    let more = data.get("has_additional");
+    let (rows, named) = match (data.get("tags"), data.get("results"), more) {
+        (Some(Value::Null), None, None) => return Ok(Vec::new()),
+        (Some(Value::Array(tags)), None, None) => (tags, false),
+        (Some(Value::Array(rows)), None, Some(Value::Bool(_)))
+        | (None, Some(Value::Array(rows)), None) => (rows, true),
         _ => return Err("invalid Docker tag list".into()),
     };
     let mut seen = BTreeSet::new();
     let mut ordered = Vec::new();
     for row in rows.iter().rev() {
-        let tag = if hub {
+        let tag = if named {
             row.get("name").and_then(Value::as_str)
         } else {
             row.as_str()

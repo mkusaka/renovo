@@ -730,13 +730,20 @@ ordered list from the reviewed snapshot.
 
 The credential broker and `releases-for-plan docker PACKAGE` use
 `registry::planning_releases_for`. They retain the last position of a
-repeated exact tag from a single Docker Registry `tags` or Docker Hub
-`results` page. For multiple pages, concatenate their outputs in the
+repeated exact tag from a single Docker Registry `tags`, Docker Hub
+`results` or Quay v1 `tags` page. For multiple pages, concatenate their outputs in the
 reviewed page order. The ordinary `releases` and `releases-for` inventory
 commands continue to sort unique names and cannot preserve those ties.
-A page containing both Docker response shapes is rejected. A package
+A page combining response shapes is rejected. A package
 name, when present, must agree with the requested repository. The
 supervisor still has to bind the registry URL and pagination.
+
+Quay object rows require a string `name` and an explicit Boolean
+`has_additional` on the page. This is stricter than the pinned Quay schema,
+which defaults a missing flag to false. A malformed row rejects the full
+page. The differential replay checks two Bitnami Redis pages with the
+pinned Quay schema and exercises all three page formats on each tie.
+The parser neither follows links nor authorizes another request.
 
 The bounds checks compare numeric values with `1` and make no assertion
 about upstream ordering of adjacent large integers. Renovo rejects tags
