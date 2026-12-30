@@ -230,6 +230,28 @@ module names, multiple language floors and replacement directives are
 outside this peer's comparison scope. The separate manager rules oracle
 covers upstream grouping and enablement policy.
 
+### Read-only NuGet XML peer
+
+The direct peer compares a synthetic `App.csproj` and
+`Directory.Packages.props` with a single item group each. It accepts only
+the fixture layout with an `Include` name and a literal three-part
+`Version` attribute on `PackageReference` or `PackageVersion` respectively.
+These are bare versions under NuGet rules. The comparison does not assert
+an exact restore constraint. The pinned extractor walks XML with a stack.
+The bridge joins by unique package name and projects declaration order.
+Case-insensitive collisions and unexpected dependencies fail the check.
+
+Renovate supplies extraction and NuGet's `bump` version calculation. The
+bridge substitutes the selected literal in memory and requires a second
+upstream extraction to confirm all names and versions. This does not run
+the upstream file writer, MSBuild, restore or any network client. Renovo
+checks the entire text after each edit. The `nuget` report must show three
+dependencies, one group, two edits and zero edits on the expected updated
+files. A second reference with the same initial version stays unchanged.
+Variables, bracket ranges, version overrides and discovered lockfiles
+are rejected. A v1 frame cannot establish sibling lockfile absence in a
+real checkout. The native workspace and publication gates remain required.
+
 ### Pinned pip requirements peer
 
 A separate executable permits writes only to the disposable

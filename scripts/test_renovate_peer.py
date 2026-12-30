@@ -6,11 +6,72 @@ import subprocess
 import tempfile
 import unittest
 
-from renovate_peer import go_mixed_snapshot, launcher
+from renovate_peer import go_mixed_snapshot, launcher, nuget_snapshot
 from wire import verify
 
 
 class PipPeer(unittest.TestCase):
+    def test_nuget_uses_names_instead_of_upstream_xml_order_and_checks_postimage(self):
+        node = shutil.which("node")
+        if not node or not Path("/usr/bin/python3").exists():
+            self.skipTest("requires Node and the Linux launcher")
+        if int(subprocess.check_output([node, "-p", "process.versions.node.split('.')[0]"])) < 24:
+            self.skipTest("requires Node 24")
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory) / "source"
+            scratch = Path(directory) / "scratch"
+            scratch.mkdir()
+
+            def module(name, text):
+                path = work / "lib" / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+
+            module("config/global.ts", "export const GlobalConfig={set(){}};")
+            module("modules/manager/nuget/extract.ts", r"""
+                export async function extractPackageFile(source) {
+                  const deps=Array.from(source.matchAll(/Include="([^"]+)" Version="([^"]+)"/g),
+                    ([,depName,currentValue])=>({depName,depType:'nuget',datasource:'nuget',
+                      currentValue:currentValue==='1.0.9'?'unexpected':currentValue})).reverse();
+                  return {deps,lockFiles:source.includes('Locked')?['packages.lock.json']:[]};
+                }
+            """)
+            module("modules/versioning/nuget/index.ts", r"""
+                export default {getNewValue({rangeStrategy,newVersion}){
+                  return rangeStrategy==='bump' && newVersion!=='1.0.8' ? newVersion : null;
+                }};
+            """)
+            peer = Path(directory) / "peer"
+            launcher(work, peer)
+
+            def exchange(**request):
+                frame = dict(min_schema=1, max_schema=1, id=43, request=request)
+                proc = subprocess.run([peer, "provider"], cwd=scratch, env={}, check=True,
+                                      timeout=15, capture_output=True, input=json.dumps(frame).encode())
+                reply = json.loads(proc.stdout)
+                self.assertEqual((reply["id"], reply["schema"]), (43, 1))
+                return reply["result"]
+
+            files = nuget_snapshot()["files"]
+            updated = nuget_snapshot(updated=True)["files"]
+            for file, names in (("App.csproj", ["Alpha", "Retained"]), ("Directory.Packages.props", ["Beta"])):
+                result = exchange(op="extract", file=file, contents=files[file])
+                deps = result["Ok"]["dependencies"]
+                self.assertEqual(deps, [dict(file=file, name=name, current="1.0.0",
+                                             manager="nuget", datasource="nuget") for name in names])
+                change = dict(op="edit", contents=files[file], update=dict(dep=deps[0], next="1.0.1"))
+                self.assertEqual(exchange(**change), {"Ok": dict(op="edit", contents=updated[file])})
+                self.assertEqual(exchange(**dict(change, contents=updated[file])), {"Err": "rejected"})
+                for version in ("1.0.8", "1.0.9"):
+                    change["update"]["next"] = version
+                    self.assertEqual(exchange(**change), {"Err": "rejected"})
+            text = files["App.csproj"]
+            for before, after in [("Alpha", "Locked"), ("Retained", "alpha"), ("1.0.0", "$(Shared)"),
+                                  ("1.0.0", "[1.0.0]"), ("Version=", "VersionOverride=")]:
+                self.assertEqual(exchange(op="extract", file="App.csproj", contents=text.replace(before, after)),
+                                 {"Err": "rejected"})
+            self.assertEqual(list(scratch.iterdir()), [])
+
     def test_go_floor_and_indirect_pins_keep_upstream_line_numbers(self):
         node = shutil.which("node")
         if not node or not Path("/usr/bin/python3").exists():

@@ -1,4 +1,4 @@
-"""Audit the pinned npm, Go, Bundler, pip and Cargo managers as a disposable v1 peer. Synthetic data only."""
+"""Audit pinned npm, Go, Bundler, NuGet, pip and Cargo managers as a disposable v1 peer. Synthetic data only."""
 import argparse
 import json
 from pathlib import Path
@@ -128,6 +128,48 @@ async function respond(){
     check(target==="'"+next+"'");
     lines[pos]=lines[pos].slice(0,-currentValue.length)+target;
     return {op,contents:lines.join('\n')+(request.contents.endsWith('\n')?'\n':'')};
+  }
+  if(file==='App.csproj'||file==='Directory.Packages.props'){
+    // Whole-document fixture grammar. No MSBuild evaluation or lock handling.
+    const lines=request.contents.split('\n');
+    if(lines.at(-1)==='')lines.pop();
+    check(lines.length>=5 && lines.length<=68 && lines[0]==='<Project>' && lines[1]==='  <ItemGroup>'
+      && lines.at(-2)==='  </ItemGroup>' && lines.at(-1)==='</Project>');
+    const tag=file==='App.csproj'?'PackageReference':'PackageVersion';
+    const pins=lines.slice(2,-2).map(line=>{
+      const m=/^    <(PackageReference|PackageVersion) Include="([A-Za-z][A-Za-z0-9_.-]*)" Version="(\d+\.\d+\.\d+)" \/>$/.exec(line);
+      check(m && m[1]===tag);
+      return {file,name:m[2],current:m[3],datasource:'nuget',manager:'nuget'};
+    });
+    check(new Set(pins.map(p=>p.name.toLowerCase())).size===pins.length);
+    const {GlobalConfig}=await import('./lib/config/global.ts');
+    GlobalConfig.set({localDir:process.cwd()});
+    const {extractPackageFile}=await import('./lib/modules/manager/nuget/extract.ts');
+    async function confirm(source,expected){
+      const {deps,lockFiles}=await extractPackageFile(source,file,{});
+      check(!lockFiles?.length && deps.length===expected.length);
+      // The pinned XML walker uses a stack. Join by unique package name
+      // and return declaration order, never an upstream traversal index.
+      const names=new Map(deps.map(d=>[d.depName,d]));
+      for(const pin of expected){
+        const d=names.get(pin.name);
+        check(d && d.depType==='nuget' && d.datasource==='nuget' && !d.skipReason
+          && !d.sharedVariableName && d.currentValue===pin.current);
+      }
+    }
+    await confirm(request.contents,pins);
+    if(op==='extract')return {op,dependencies:pins};
+    const {dep,next}=request.update;
+    const pos=pins.findIndex(row=>Object.entries(row).every(([k,v])=>dep[k]===v));
+    check(pos>=0 && /^\d+\.\d+\.\d+$/.test(next) && next!==dep.current);
+    const {default:nuget}=await import('./lib/modules/versioning/nuget/index.ts');
+    const target=nuget.getNewValue({currentValue:dep.current,newVersion:next,rangeStrategy:'bump'});
+    check(target===next);
+    lines[pos+2]=lines[pos+2].replace('Version="'+dep.current+'"','Version="'+target+'"');
+    const contents=lines.join('\n')+(request.contents.endsWith('\n')?'\n':'');
+    pins[pos].current=target;
+    await confirm(contents,pins);
+    return {op,contents};
   }
   if(file==='go.mod'){
     check(!/^\s*replace\s/m.test(request.contents));
@@ -267,6 +309,38 @@ def check_bundler(binary, peer, directory):
     return report
 
 
+def nuget_snapshot(*, updated=False):
+    version = "1.0.1" if updated else "1.0.0"
+    return dict(
+        config='{"groupName":"dotnet"}',
+        files={
+            "App.csproj": (
+                '<Project>\n  <ItemGroup>\n'
+                f'    <PackageReference Include="Alpha" Version="{version}" />\n'
+                '    <PackageReference Include="Retained" Version="1.0.0" />\n'
+                '  </ItemGroup>\n</Project>\n'),
+            "Directory.Packages.props": (
+                '<Project>\n  <ItemGroup>\n'
+                f'    <PackageVersion Include="Beta" Version="{version}" />\n'
+                '  </ItemGroup>\n</Project>\n'),
+        },
+        releases={"nuget:Alpha": ["1.0.1"], "nuget:Retained": ["1.0.0"], "nuget:Beta": ["1.0.1"]})
+
+
+def check_nuget(binary, peer, directory):
+    reports = []
+    for updated in (False, True):
+        snapshot = nuget_snapshot(updated=updated)
+        result = subprocess.run([binary, "check-provider", peer], input=json.dumps(snapshot).encode(),
+                                env={}, cwd=directory, capture_output=True, timeout=90, check=True)
+        require(not result.stderr)
+        report = load(result.stdout)
+        require(report == dict(schema=1, manifests=2, dependencies=3, groups=0 if updated else 1,
+                               edits=0 if updated else 2, custom_dependencies=0))
+        reports.append(report)
+    return reports
+
+
 def go_mixed_snapshot():
     return dict(
         config=json.dumps({"groupName": "modules", "packageRules": [
@@ -349,6 +423,7 @@ def run(root, binary):
         require(go_report == dict(schema=1, manifests=1, dependencies=2, groups=1, edits=2,
                                   custom_dependencies=0))
         go_mixed = check_go_mixed(binary, peer, directory)
+        nuget = check_nuget(binary, peer, directory)
         ruby_report = check_bundler(binary, peer, directory)
         pip_peer = Path(directory) / "pip-peer"
         launcher(root, pip_peer, writable="requirements.txt")
@@ -364,7 +439,7 @@ def run(root, binary):
             require(exchange(dict(op="extract", file="requirements.txt", contents=unsupported))
                     == {"Err": "rejected"})
         return dict(report, wire_exchanges=wire_exchanges, stale_edits_held=1, metadata_versions=2, cargo=cargo_report,
-                    gomod=go_report, gomod_mixed=go_mixed, bundler=ruby_report,
+                    gomod=go_report, gomod_mixed=go_mixed, bundler=ruby_report, nuget=nuget,
                     pip_requirements=pip_report, rejected_requirements=3)
 
 
