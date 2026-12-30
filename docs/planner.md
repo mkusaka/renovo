@@ -1360,6 +1360,23 @@ Providers must independently support extraction and editing of each pin.
 Selecting numeric mode cannot enable arbitrary expressions, branch names,
 digest rewriting or unsupported provider formats.
 
+### Biome schema versions
+
+`customManagers:biomeVersions` selects `biome.json`, `.biome.json`,
+`biome.jsonc` and `.biome.jsonc` at the root and in subdirectories.
+The projection supplies an npm dependency on `@biomejs/biome` from a
+literal top-level `$schema` such as
+`https://biomejs.dev/schemas/1.9.4/schema.json`. It edits only the
+version component. Comments, line endings and other occurrences of the
+same value remain unchanged. No schema is fetched.
+
+The reader accepts comments and trailing commas in this preset. It
+does not execute JSONata. It recognizes the pinned expression with
+its exact templates. Local schema paths and other origins produce no
+dependency. Duplicate object keys, escaped target strings, invalid
+versions and documents over 1 MiB are held. This is a narrower input
+set than the upstream general split expression and JSON5 fallback.
+
 ## Structural JSON projections
 
 Renovo accepts a small, declarative subset of Renovate's `custom.jsonata`

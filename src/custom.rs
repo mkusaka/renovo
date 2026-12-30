@@ -1,9 +1,12 @@
 //! Restricted regex and structural JSON extraction. Edits replace validated spans.
+mod biome;
 mod json;
+
 use crate::{
     Dependency, Update,
     planner::{self, Patterns},
 };
+pub(crate) use biome::EXPRESSION as BIOME_EXPRESSION;
 use regex::{Captures, Regex, RegexBuilder};
 use semver::Version;
 use serde::{Deserialize, Deserializer, de::Error};
@@ -49,8 +52,13 @@ impl Spec {
 
 struct Manager {
     spec: Spec,
-    patterns: Vec<Regex>,
-    projections: Vec<json::Projection>,
+    matcher: Matcher,
+}
+
+enum Matcher {
+    Patterns(Vec<Regex>),
+    Projections(Vec<json::Projection>),
+    Biome,
 }
 
 #[derive(Default)]
@@ -82,6 +90,13 @@ impl<'de> Deserialize<'de> for CustomManagers {
             let recursive = spec.match_strings_strategy.as_deref() == Some("recursive");
             if recursive && !(2..=8).contains(&spec.match_strings.len()) {
                 return Err(D::Error::custom("expected two to eight recursive patterns"));
+            }
+            if biome::recognizes(&spec) {
+                managers.push(Manager {
+                    spec,
+                    matcher: Matcher::Biome,
+                });
+                continue;
             }
             let mut patterns: Vec<Regex> = Vec::new();
             let mut projections = Vec::new();
@@ -142,8 +157,11 @@ impl<'de> Deserialize<'de> for CustomManagers {
             }
             managers.push(Manager {
                 spec,
-                patterns,
-                projections,
+                matcher: if projections.is_empty() {
+                    Matcher::Patterns(patterns)
+                } else {
+                    Matcher::Projections(projections)
+                },
             });
         }
         // Dependencies carry a manager and datasource, but no per-match
@@ -362,7 +380,7 @@ impl CustomManagers {
     pub(crate) fn retain_enabled(&mut self, names: &[String]) {
         self.0.retain(|manager| {
             names.iter().any(|name| {
-                name == if manager.projections.is_empty() {
+                name == if matches!(manager.matcher, Matcher::Patterns(_)) {
                     MANAGER
                 } else {
                     JSON_MANAGER
@@ -385,37 +403,38 @@ impl CustomManagers {
     fn hits(&self, file: &str, content: &str) -> Result<Vec<Hit>, String> {
         let mut hits = Vec::new();
         let mut document = None;
-        for Manager {
-            spec,
-            patterns,
-            projections,
-        } in &self.0
-        {
+        for Manager { spec, matcher } in &self.0 {
             if !spec.manager_file_patterns.matches(file) {
                 continue;
             }
-            if !projections.is_empty() {
-                let root = match &document {
-                    Some(doc) => doc,
-                    None => document.insert(json::parse(content)?),
-                };
-                for projection in projections {
-                    projection.collect(root, content, file, &mut hits)?;
+            match matcher {
+                Matcher::Biome => biome::collect(file, content, &mut hits)?,
+                Matcher::Projections(projections) => {
+                    let root = match &document {
+                        Some(doc) => doc,
+                        None => document.insert(json::parse(content)?),
+                    };
+                    for projection in projections {
+                        projection.collect(root, content, file, &mut hits)?;
+                    }
                 }
-            }
-            if spec.match_strings_strategy.as_deref() == Some("recursive") {
-                Recursive {
-                    spec,
-                    file,
-                    stack: Vec::with_capacity(patterns.len()),
-                    hits: &mut hits,
-                    remaining: 8192,
+                Matcher::Patterns(patterns)
+                    if spec.match_strings_strategy.as_deref() == Some("recursive") =>
+                {
+                    Recursive {
+                        spec,
+                        file,
+                        stack: Vec::with_capacity(patterns.len()),
+                        hits: &mut hits,
+                        remaining: 8192,
+                    }
+                    .collect(patterns, content, 0)?;
                 }
-                .collect(patterns, content, 0)?;
-            } else {
-                for re in patterns {
-                    for captures in re.captures_iter(content) {
-                        regex_hit(spec, file, std::slice::from_ref(&captures), 0, &mut hits)?;
+                Matcher::Patterns(patterns) => {
+                    for re in patterns {
+                        for captures in re.captures_iter(content) {
+                            regex_hit(spec, file, std::slice::from_ref(&captures), 0, &mut hits)?;
+                        }
                     }
                 }
             }
@@ -454,7 +473,10 @@ impl CustomManagers {
         let Some(manager) = active.next() else {
             return false;
         };
-        let [pattern] = manager.patterns.as_slice() else {
+        let Matcher::Patterns(patterns) = &manager.matcher else {
+            return false;
+        };
+        let [pattern] = patterns.as_slice() else {
             return false;
         };
         let spec = &manager.spec;

@@ -51,6 +51,11 @@ fn preset(name: &str) -> Option<Value> {
         "helpers:disableTypesNodeMajor" => json!({"packageRules":[{
             "matchPackageNames":["@types/node"],"matchUpdateTypes":["major"],"enabled":false
         }]}),
+        "customManagers:biomeVersions" => json!({"customManagers":[{
+            "customType":"jsonata","datasourceTemplate":"npm","depNameTemplate":"@biomejs/biome",
+            "fileFormat":"json","matchStrings":[crate::custom::BIOME_EXPRESSION],
+            "managerFilePatterns":["**/biome.json","**/.biome.json","**/biome.jsonc","**/.biome.jsonc"]
+        }]}),
         "schedule:daily" => json!({"schedule":["* 0-3 * * *"]}),
         "schedule:earlyMondays" => json!({"schedule":["* 0-3 * * 1"]}),
         "schedule:weekly" => json!({"extends":["schedule:earlyMondays"]}),

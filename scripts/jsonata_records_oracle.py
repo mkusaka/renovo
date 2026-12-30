@@ -12,9 +12,12 @@ FILE = "tools.json"
 PROBE = """
 import { json } from 'node:stream/consumers';
 import { extractPackageFile } from './lib/modules/manager/custom/jsonata/index.ts';
+import { resolveConfigPresets } from './lib/config/presets/index.ts';
+const {config} = await resolveConfigPresets({extends: ['customManagers:biomeVersions']});
+if(config.customManagers.length!==1) throw Error();
 const rows = [];
 for (const {source, manager, file} of await json(process.stdin)) {
-  const result = await extractPackageFile(source, file, manager);
+  const result = await extractPackageFile(source, file, manager ?? config.customManagers[0]);
   rows.push((result?.deps ?? []).map(d => [d.depName ?? d.packageName, d.datasource, d.currentValue]));
 }
 console.log(JSON.stringify({rows}));
@@ -56,6 +59,12 @@ def compare(root, binary):
                        matchStrings=[selector], **templates)
         rows.append(dict(source=json.dumps(data), file=FILE, manager=manager))
         names.append(expected)
+    for path in ("biome.json", "config/.biome.json", ".biome.jsonc", "ui/biome.jsonc"):
+        source = '{"$schema":"https://biomejs.dev/schemas/1.0.0/schema.json","note":"1.0.0"}'
+        if path.endswith(".jsonc"):
+            source = "// release 1.0.0\r\n" + source
+        rows.append(dict(source=source, file=path))
+        names.append(["@biomejs/biome"])
     proc = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
         cwd=root, input=json.dumps(rows).encode(), capture_output=True, check=True, timeout=240,
@@ -63,14 +72,18 @@ def compare(root, binary):
     reference = load(proc.stdout)["rows"]
     for case, expected, upstream in zip(rows, names, reference, strict=True):
         require(upstream == [[name, "npm", "1.0.0"] for name in expected])
-        config = dict(customManagers=[case["manager"]], enabledManagers=["custom.jsonata"])
-        payload = dict(files={FILE: case["source"]}, config=json.dumps(config),
+        config = dict(enabledManagers=["custom.jsonata"])
+        if "manager" in case:
+            config["customManagers"] = [case["manager"]]
+        else:
+            config["extends"] = ["customManagers:biomeVersions"]
+        payload = dict(files={case["file"]: case["source"]}, config=json.dumps(config),
                        releases={"npm:" + name: ["1.1.0"] for name in expected})
         result = subprocess.run([binary, "extract"], input=json.dumps(payload).encode(),
                                 env={}, capture_output=True, check=True, timeout=30)
         require(not result.stderr)
         deps = json.loads(result.stdout, object_pairs_hook=unique)
-        require(deps == [dict(manager="custom.jsonata", file=FILE, name=name,
+        require(deps == [dict(manager="custom.jsonata", file=case["file"], name=name,
                               datasource=source, current=current)
                          for name, source, current in upstream])
     return dict(revision=REVISION, cases=len(names), dependencies=sum(map(len, names)), differences=0)
