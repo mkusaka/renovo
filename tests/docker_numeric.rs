@@ -494,6 +494,19 @@ fn rounded_migration_orders_valid_advances_and_never_downgrades() -> Result<(), 
         assert_eq!(deps.len(), 1);
         let releases = BTreeMap::from([("docker:org/image".into(), vec![format!("{low}.2")])]);
         assert!(planner::plan(config, &deps, &releases)?.is_empty());
+        let fallback = format!("{high}.2");
+        let downgrade = format!("{low}.3");
+        for (first, last) in [(&fallback, &downgrade), (&downgrade, &fallback)] {
+            let releases =
+                BTreeMap::from([("docker:org/image".into(), vec![first.clone(), last.clone()])]);
+            let groups = planner::plan(config, &deps, &releases)?;
+            let update = &groups[0].updates[0];
+            assert_eq!(update.next, fallback);
+            let patched = providers::edit(&old, update)?;
+            assert_eq!(patched, format!("FROM org/image:{fallback}\n"));
+            let after = providers::extract("Dockerfile", &patched)?;
+            assert!(planner::plan(config, &after, &releases)?.is_empty());
+        }
     }
     let npm = providers::extract("package.json", r#"{"dependencies":{"demo":"1.0.0"}}"#)?;
     assert!(planner::plan(config, &npm, &BTreeMap::new()).is_err());

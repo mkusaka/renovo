@@ -1072,7 +1072,8 @@ Malformed pages or escaped JSON strings reject the batch. This model
 does not evaluate package rules, release age or registry authentication.
 
 The order-only gate in the replay below checks 691 historical and
-boundary decisions and 9,000 seeded marker pages against the pinned
+boundary decisions, 15 additional downgrade controls and 9,000 seeded
+marker pages against the pinned
 comparator. These use the same input pairs on both sides. The separate
 native planning assertions still check every intentional difference.
 
@@ -1179,6 +1180,17 @@ constraints, update kinds, precision, flavor and parser limits retain
 their ordinary Docker rules. The mode rejects other datasources.
 The replay tests the 35 precision controls and eight wide revisions again
 in this mode against the pinned winners, independently of the exact runs.
+
+Fifteen further controls check the interaction between two numeric
+components. Start at `9007199254740993.1`. The pinned comparator treats
+`9007199254740992.3` as a newer release because the first components round
+to the same number. Both native strategies must hold when this is the only
+candidate. If the page also contains `9007199254740993.2`, both strategies
+must select that compatible increase in either page order. Each accepted
+edit must converge on replan. The same three inputs run with the first
+differing component in positions one through five. The replay requires
+five holds and ten fallbacks per strategy and checks the pinned winner
+independently with the read-only inspector.
 
 #### Offline verification record
 
