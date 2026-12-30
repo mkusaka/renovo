@@ -7,9 +7,60 @@ import tempfile
 import unittest
 
 from renovate_peer import launcher
+from wire import verify
 
 
 class PipPeer(unittest.TestCase):
+    def test_schema_ranges_large_ids_and_invalid_frames(self):
+        node = shutil.which("node")
+        if not node or not Path("/usr/bin/python3").exists():
+            self.skipTest("requires Node and the Linux launcher")
+        if int(subprocess.check_output([node, "-p", "process.versions.node.split('.')[0]"])) < 24:
+            self.skipTest("requires Node 24")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            peer = root / "peer"
+            npm = root / "lib/modules/manager/npm"
+            extract = npm / "extract/common/package-file.ts"
+            update = npm / "update/dependency/index.ts"
+            extract.parent.mkdir(parents=True)
+            update.parent.mkdir(parents=True)
+            extract.write_text("""
+                export function extractPackageJson(input) {
+                  return {deps:Object.entries(input.dependencies).map(([depName,currentValue])=>
+                    ({depName,currentValue,datasource:'npm'}))};
+                }
+            """)
+            update.write_text("""
+                export function updateDependency({fileContent,upgrade}) {
+                  return fileContent.replace(upgrade.currentValue,upgrade.newValue);
+                }
+            """)
+            launcher(root, peer)
+            self.assertEqual(verify(peer), 12)
+
+            def run(raw):
+                return subprocess.run([peer, "provider"], cwd=root, env={}, timeout=15,
+                                      capture_output=True, input=raw)
+
+            base = dict(id=0, min_schema=0, max_schema=65535, request=dict(op="describe"))
+            reply = run(json.dumps(base).encode())
+            self.assertEqual(reply.returncode, 0)
+            self.assertEqual(json.loads(reply.stdout)["id"], 0)
+            for record in (dict(id=True), dict(id=-1), dict(id=1 << 64), dict(id=1.0),
+                           dict(min_schema=-1), dict(max_schema=65536), dict(max_schema="1"),
+                           dict(request=dict(op="describe", token="synthetic")),
+                           dict(request=dict(op="extract", contents="missing file")),
+                           dict(credential="synthetic")):
+                result = run(json.dumps(dict(base, **record)).encode())
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (1, b"", b""))
+            raw = json.dumps(base).encode()
+            for malformed in (raw.replace(b'"id":', b'"id":7,"id":'),
+                              raw.replace(b'"op":', b'"op":"edit","op":'),
+                              raw + b"{}", raw + b"\xff", raw.ljust((16 << 20) + 1)):
+                result = run(malformed)
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (1, b"", b""))
+
     def test_pin_projection_and_scratch_scope(self):
         node = shutil.which("node")
         if not node or not Path("/usr/bin/python3").exists():

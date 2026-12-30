@@ -141,9 +141,22 @@ deadline under load. The focused import completed five extractions in
 one manifest and four edit comparisons across two groups in 19 seconds.
 The separate metadata probe checks the bridge's local npm page decoder.
 It does not run Renovate's HTTP datasource. A stale original version must
-be rejected without emitting edited content. The peer accepts safe integer
-request IDs for this fixture and is not a general implementation for
-arbitrary repositories or untrusted data.
+be rejected without emitting edited content. The peer is for these
+synthetic fixtures only.
+
+The Linux launcher enforces a 16 MiB envelope, unique fields and integer
+schema bounds before importing a manager. It negotiates every inclusive
+range containing v1 and replies with `unsupported_schema` otherwise.
+An anonymous in-memory file on stdin carries the normalized request into
+Node. The launcher represents the unsigned 64-bit ID as decimal text
+internally. Node emits the original exact JSON number without converting
+it to a floating-point value. No request data enters arguments or the
+environment. The reference driver runs the same 12 `wire.py` cases used
+for the Rust binaries, including IDs near the unsigned maximum.
+
+Local Node 24 tests use synthetic npm and pip modules. They cover the
+wire cases, zero ID, 15 malformed frames, writable scratch scope and
+stale edits. Only the isolated reference run exercises pinned Renovate.
 
 The [process recovery contract](protocol.md#process-loss-during-a-comparison)
 is opt-in. The Python fixture records request hashes in its disposable

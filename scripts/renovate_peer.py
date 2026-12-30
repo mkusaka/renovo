@@ -9,15 +9,81 @@ import tempfile
 
 from compare import load, require
 from groups_oracle import verify
+from wire import verify as verify_wire
+
+
+# Run before loading Node or upstream modules. The Python decoder rejects
+# duplicate fields and retains the full unsigned correlation ID. Keep the
+# normalized frame on stdin, never in the process arguments or environment.
+ADMISSION = r"""
+import json
+
+def check(ok):
+    if not ok:
+        raise ValueError
+
+def unique(pairs):
+    fields = dict(pairs)
+    check(len(fields) == len(pairs))
+    return fields
+
+def strings(value, keys):
+    check(type(value) is dict and set(value) == set(keys))
+    check(all(type(field) is str for field in value.values()))
+
+def admit():
+    limit = 16 << 20
+    raw = sys.stdin.buffer.read(limit + 1)
+    check(0 < len(raw) <= limit)
+    data = json.loads(raw.decode('utf8'), object_pairs_hook=unique)
+    check(type(data) is dict and set(data) == {'id', 'min_schema', 'max_schema', 'request'})
+    for key, bits in (('id', 64), ('min_schema', 16), ('max_schema', 16)):
+        check(type(data[key]) is int and 0 <= data[key] < 1 << bits)
+    request = data['request']
+    check(type(request) is dict)
+    op = request['op']
+    path = None
+    if op == 'edit':
+        check(set(request) == {'op', 'contents', 'update'} and type(request['contents']) is str)
+        update = request['update']
+        check(type(update) is dict and set(update) == {'dep', 'next'} and type(update['next']) is str)
+        strings(update['dep'], ('file', 'manager', 'datasource', 'name', 'current'))
+        path = update['dep']['file']
+    else:
+        strings(request, {'describe': ('op',), 'extract': ('op','file','contents'),
+                          'releases': ('op','datasource','body')}[op])
+        path = request.get('file')
+    # Validate all strings as UTF-8 even if the requested range is unsupported.
+    data['id'] = str(data['id'])
+    encoded = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()
+    error = None
+    if not data['min_schema'] <= 1 <= data['max_schema']:
+        error = 'unsupported_schema'
+    elif path is not None and (any(c in '\\:' or ord(c) < 32 or 127 <= ord(c) <= 159 for c in path)
+            or any(p in ('', '.', '..') or p.rstrip('. ').lower() == '.git' for p in path.split('/'))):
+        error = 'invalid_path'
+    if error:
+        print(json.dumps(dict(schema=1, id=int(data['id']), result=dict(Err=error))))
+        sys.exit(0)
+    with os.fdopen(os.memfd_create('provider-request'), 'wb') as frame:
+        frame.write(encoded)
+        frame.seek(0)
+        os.dup2(frame.fileno(), 0)
+
+try:
+    admit()
+except (ValueError, TypeError, KeyError, RecursionError, OSError):
+    sys.exit(1)
+"""
 
 
 PROBE = r"""
 import {readFileSync, writeFileSync} from 'node:fs';
 const limit=16<<20;
 const frame=readFileSync(0);
-if(frame.length>limit)process.exit(1);
+if(frame.length>limit+2)process.exit(1);
 const {id,min_schema,max_schema,request}=JSON.parse(frame);
-if(!Number.isSafeInteger(id)||id<=0||min_schema!==1||max_schema!==1)process.exit(1);
+if(typeof id!=='string'||min_schema>1||max_schema<1)process.exit(1);
 const {op}=request;
 function check(ok){if(!ok)throw Error('rejected')}
 async function respond(){
@@ -120,8 +186,9 @@ async function respond(){
 }
 let result;
 try{result={Ok:await respond()}}catch{result={Err:'rejected'}}
-const out=JSON.stringify({schema:1,id,result});
-if(Buffer.byteLength(out)>limit)process.exit(1);
+const reply=result=>JSON.stringify({schema:1,id:JSON.rawJSON(id),result});
+const encoded=reply(result);
+const out=Buffer.byteLength(encoded)>limit?reply({Err:'rejected'}):encoded;
 writeFileSync(1,out);
 """
 
@@ -136,6 +203,7 @@ def launcher(root, peer, *, writable=None):
 import os, sys
 if sys.argv[1:] != ['provider']:
     sys.exit(1)
+{ADMISSION}
 scratch = os.getcwd()
 os.chdir({str(root)!r})
 args = {args!r}
@@ -153,6 +221,8 @@ def run(root, binary):
     with tempfile.TemporaryDirectory() as directory:
         peer = Path(directory) / "peer"
         launcher(root, peer)
+        wire_exchanges = verify_wire(peer)
+        require(wire_exchanges == 12)
         result = subprocess.run([binary, "check-provider", peer], input=fixture.read_bytes(),
                                 env={}, cwd=directory, capture_output=True, timeout=90, check=True)
         require(not result.stderr)
@@ -208,7 +278,7 @@ def run(root, binary):
         for unsupported in ("-r more.txt", "alpha>=1.0", "alpha==1.2.3 --hash=sha256:00"):
             require(exchange(dict(op="extract", file="requirements.txt", contents=unsupported))
                     == {"Err": "rejected"})
-        return dict(report, stale_edits_held=1, metadata_versions=2, cargo=cargo_report,
+        return dict(report, wire_exchanges=wire_exchanges, stale_edits_held=1, metadata_versions=2, cargo=cargo_report,
                     gomod=go_report, pip_requirements=pip_report, rejected_requirements=3)
 
 
