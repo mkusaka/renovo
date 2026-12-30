@@ -429,6 +429,17 @@ The optional median gate compares unrounded wall times per project. A
 It is independent of the absolute latency and RSS limits. A nonpositive
 baseline fails the corresponding relative check.
 
+On Linux, add `--observe-overlap` to replay two copies of each paired
+public snapshot in four planners. An odd final snapshot runs four copies
+of itself. Each report must match its serial digest. The last row in
+each pair includes the snapshot digests, complete sweep count, sampled
+peak RSS sum, and sampled peak PSS sum. The sampler reads
+`/proc/PID/smaps_rollup` and requires a complete sweep while all four
+planners are running. A workload that finishes too quickly may fail
+with no overlap result. These sampled totals are a separate observation
+from the sum-of-peaks gate enabled by `--max-total-kib` and may miss
+short peaks between sweeps.
+
 ## Packaged Linux planning
 
 The [candidate run](https://github.com/mkusaka/renovo/actions/runs/52530782084)

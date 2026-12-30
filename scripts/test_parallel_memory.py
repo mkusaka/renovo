@@ -55,6 +55,18 @@ class Mixed(unittest.TestCase):
 
 
 class WorkspaceProfiles(unittest.TestCase):
+    def test_sampler_cleans_up_partially_launched_children(self):
+        from unittest.mock import Mock, patch
+        from parallel_memory import observe
+
+        child = Mock()
+        child.poll.return_value = None
+        with patch("parallel_memory.subprocess.Popen", side_effect=[child, OSError("launch failed")]), \
+                self.assertRaisesRegex(OSError, "launch failed"):
+            observe("unused", [(b"input", b"digest")] * 4)
+        child.kill.assert_called_once_with()
+        child.wait.assert_called_once_with()
+
     def test_all_four_serial_audits_precede_the_shared_sweep(self):
         import hashlib
         import json

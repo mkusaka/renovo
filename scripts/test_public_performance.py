@@ -192,6 +192,61 @@ class PublicPerformance(unittest.TestCase):
 
 
 class ConcurrentReplay(unittest.TestCase):
+    def test_failed_serial_control_does_not_shift_inventory_pairs(self):
+        args = ["public_performance.py", "snapshot", "--binary", __file__,
+                "--max-rss-kib", "64", "--max-median-ms", "1", "--observe-overlap"]
+        cases = {str(i): {"files": {}} for i in range(4)}
+        inputs = [str(i).encode() for i in range(4)]
+        digests = [hashlib.sha256(data).digest() for data in inputs]
+        for bad_index in (0, 1):
+            with self.subTest(bad_index=bad_index):
+                rows = [dict(input_bytes=len(data), snapshot_sha256=digest.hex(),
+                             report_sha256=digest.hex(), peak_rss_kib=4, median_ns=1)
+                        for data, digest in zip(inputs, digests, strict=True)]
+                rows[bad_index] = ValueError("failed serial report")
+                with patch.object(sys, "platform", "linux"), patch.object(sys, "argv", args), \
+                        patch.object(Path, "read_bytes", return_value=json.dumps(cases).encode()), \
+                        patch.object(perf, "read_files", return_value=FILES), \
+                        patch.object(perf, "measure", side_effect=rows), \
+                        patch.object(perf, "prepare", side_effect=inputs[:bad_index] + inputs[bad_index + 1:]), \
+                        patch.object(perf, "observe", return_value={}) as observe, \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(perf.main(), 1)
+                observe.assert_called_once()
+                self.assertEqual(observe.call_args.args[1],
+                                 [(inputs[2], digests[2]), (inputs[3], digests[3])] * 2)
+
+    def test_optional_overlap_replays_exact_serial_controls(self):
+        args = ["public_performance.py", "snapshot", "--binary", __file__,
+                "--max-rss-kib", "64", "--max-median-ms", "1", "--observe-overlap"]
+        cases = {str(i): {"files": {}} for i in range(3)}
+        inputs = [b"first", b"second", b"third"]
+        input_hashes = [hashlib.sha256(data).hexdigest() for data in inputs]
+        report_hashes = [hashlib.sha256(b"report" + data).digest() for data in inputs]
+        rows = [dict(input_bytes=len(data), snapshot_sha256=key, report_sha256=digest.hex(),
+                     peak_rss_kib=4, median_ns=1)
+                for data, key, digest in zip(inputs, input_hashes, report_hashes, strict=True)]
+        sample = dict(complete_sweeps=3, sampled_peak_sum_pss_kib=16, sampled_peak_sum_rss_kib=24)
+        output = io.StringIO()
+        with patch.object(sys, "platform", "linux"), patch.object(sys, "argv", args), \
+                patch.object(Path, "read_bytes", return_value=json.dumps(cases).encode()), \
+                patch.object(perf, "read_files", return_value=FILES), \
+                patch.object(perf, "measure", side_effect=rows), \
+                patch.object(perf, "prepare", side_effect=inputs), \
+                patch.object(perf, "concurrent_plans") as budget, \
+                patch.object(perf, "observe", side_effect=[sample, ValueError("private")]) as observe, \
+                contextlib.redirect_stdout(output):
+            self.assertEqual(perf.main(), 1)
+        budget.assert_not_called()
+        expected = list(zip(inputs, report_hashes, strict=True))
+        self.assertEqual([call.args[1] for call in observe.call_args_list],
+                         [expected[:2] * 2, [expected[2]] * 4])
+        lines = output.getvalue().splitlines()
+        self.assertNotIn("overlap", json.loads(lines[0].split(" ", 1)[1]))
+        self.assertEqual(json.loads(lines[1].split(" ", 1)[1])["overlap"],
+                         {**sample, "input_sha256": input_hashes[:2]})
+        self.assertEqual(lines[2], "2 benchmark failed")
+
     def test_pair_then_repeat_odd_tail_and_bind_every_report(self):
         args = ["public_performance.py", "snapshot", "--binary", __file__,
                 "--max-rss-kib", "64", "--max-median-ms", "1", "--max-total-kib", "192"]
