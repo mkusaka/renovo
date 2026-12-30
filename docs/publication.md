@@ -273,8 +273,31 @@ sequence delivers both creation responses and requires `created: true`
 from both writers. The stage must reread both refs. The draft must reread
 both refs and observe the same PR followed by an empty terminal page.
 Each sequence requires exactly one tree, commit, ref and draft POST.
+
+For an optional upgrade rehearsal, provide a distinct, independently
+reviewed build that supports the same approval and repository identity
+checks. The namespace mounts it read-only as the previous writer.
+
+```sh
+for format in sha1 sha256; do
+  python3 -I -B scripts/rehearse_publication.py --binary "${BUILD:?}" \
+    --previous "${PREVIOUS_BUILD:?}" --object-format "$format"
+done
+```
+
+Only the two calls that lose their responses use the previous build.
+The current build handles local planning, all retries, status queries,
+acknowledged writes and negative controls. The summary includes
+`previous_writers` with `stage` and `draft` in that order only for this
+mode. The driver rejects identical builds. A single-build run provides
+no evidence of upgrade compatibility.
+
 The `held` controls exercise wrong names, object types, author changes, closed
 or merged evidence, pagination drift and movement after draft submission.
+During stage recovery, moving the base before or after checking the
+staged ref, or moving the staged head itself, must stop the retry without
+another POST. A non-null merge actor also blocks a recovery read and
+invalidates a previously acknowledged draft on its confirmation list.
 A missing author or a bot profile without a numeric ID blocks recovery.
 The harness substitutes another ID with the same login in both the creation
 response and the independent list that follows it. Each substitution

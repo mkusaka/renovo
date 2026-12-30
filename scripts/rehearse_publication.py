@@ -94,7 +94,27 @@ def confirmed_creates(stage, draft, head_get, base_get, pull, listing):
     return confirmed_stage, confirmed_draft
 
 
-def exercise(object_format):
+def stale_retries(recovered, moved_head, moved_base):
+    """Stop on the first mismatching ref during a read-only stage retry."""
+    require(len(recovered) == 6 and all(body is None for _, body, _ in recovered))
+    for index, moved in ((3, moved_base), (4, moved_head), (5, moved_base)):
+        original = recovered[index]
+        require(original[:2] == moved[:2] and moved[1] is None)
+        require(original[2]["ref"] == moved[2]["ref"]
+                and original[2]["object"]["sha"] != moved[2]["object"]["sha"])
+        yield [*recovered[:index], moved]
+
+
+def client_for(role, steps, switch):
+    """Only the original unacknowledged writes can use the prior build."""
+    if not steps or steps[-1][2] is not None:
+        return "/renovo"
+    require((role, steps[-1][0]) in (("stage", "/git/refs"), ("draft", "/pulls")))
+    require(steps[-1][1] is not None)
+    return "/previous" if switch else "/renovo"
+
+
+def exercise(object_format, *, switch=False):
     require(CURL.read_bytes() == Path(__file__).read_bytes())
     repo = Path("/tmp/repo")
     repo.mkdir()
@@ -135,8 +155,13 @@ def exercise(object_format):
 
     identity = dict(full_name=REPO, id=7, owner=dict(id=3), archived=False, disabled=False)
     observed = ("", None, identity)
+    previous_writers = []
 
     def exchange(role, steps, expected=None, *, stale=False, mismatch=None, bot_id=4):
+        writer = client_for(role, steps, switch)
+        if writer == "/previous":
+            require(expected is None and mismatch is None)
+            previous_writers.append(role)
         preflight = role != "stage" and not valid_actor(bot_id)
         guarded = [] if preflight else [observed]
         for entry in steps:
@@ -157,7 +182,7 @@ def exercise(object_format):
         if role != "stage" and bot_id is not None:
             approval["bot_id"] = bot_id
         STATE.write_text(json.dumps(dict(role=role, pending=steps, posts=[], calls=[])))
-        with subprocess.Popen(["/renovo", "github-" + role], cwd=repo, env=env,
+        with subprocess.Popen([writer, "github-" + role], cwd=repo, env=env,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE) as client:
             try:
@@ -200,9 +225,10 @@ def exercise(object_format):
         meta, base_get, ("/git/refs", dict(ref="refs/heads/" + head, sha=remote), None),
     ]
     exchange("stage", lost_stage)
-    exchange("stage", [
+    recovered_stage = [
         base_get, (matching, None, [ref(head, remote)]), meta, base_get, head_get, base_get,
-    ], dict(commit=remote, branch=head, created=False))
+    ]
+    exchange("stage", recovered_stage, dict(commit=remote, branch=head, created=False))
     listing = f"/pulls?state=all&head=example:{head}&per_page=2"
     terminal = (listing + "&page=2", None, [])
 
@@ -227,6 +253,8 @@ def exercise(object_format):
     one_creation = Counter(["/git/trees", "/git/commits", "/git/refs", "/pulls"])
     require(posts == one_creation)
     recovery = dict(clients=len(clients), requests=len(transports), posts=dict(posts))
+    if switch:
+        recovery["previous_writers"] = previous_writers
     posts.clear()
 
     # Independent baseline. A writer that always fails after a successful
@@ -260,7 +288,7 @@ def exercise(object_format):
     # must never cause a fresh write or establish recovery.
     for mode in ("draft", "status"):
         for wrong in (dict(pr, id=0), dict(pr, user=dict(id=5)), dict(pr, closed_at="present"),
-                      dict(pr, merged_at="present"), dict(pr, merged=True)):
+                      dict(pr, merged_at="present"), dict(pr, merged=True), dict(pr, merged_by={"id": 4})):
             exchange(mode, [meta, (listing, None, [wrong])], stale=True)
         # Deleted actors and display-only profiles cannot prove identity.
         for user in (None, {"login": "fixture[bot]", "type": "Bot"}):
@@ -305,6 +333,10 @@ def exercise(object_format):
     # A successful POST can race a branch move. Neither the writer nor the
     # independent read-only retry may report an approved draft in this state.
     moved = (head_get[0], None, ref(head, "b" * len(base)))
+    moved_base = (base_get[0], None, ref("main", remote))
+    for retry in stale_retries(recovered_stage, moved, moved_base):
+        exchange("stage", retry, stale=True)
+    require(not posts)
     exchange("draft", [*empty, ("/pulls", draft, pr), moved], stale=True)
     exchange("status", [*found[:3], moved], stale=True)
     # A matching creation response still needs an independent list after the
@@ -325,7 +357,10 @@ def exercise(object_format):
     exchange("draft", [*empty, ("/pulls", draft, wrong_owner)], stale=True)
     exchange("draft", [*empty, ("/pulls", draft, dict(pr, merged=False)), head_get, base_get,
                        (listing, None, [dict(pr, closed_at="present")])], stale=True)
-    require(posts == Counter({"/pulls": 7}))
+    exchange("draft", [*empty, ("/pulls", draft, dict(pr, merged_by=None)), head_get, base_get,
+                       (listing, None, [dict(pr, merged_by={"id": 4})])], stale=True)
+    require(posts == Counter({"/pulls": 8}))
+    require(previous_writers == (["stage", "draft"] if switch else []))
     require(clients.isdisjoint(transports))
     require(git("rev-parse", "HEAD") == base and manifest.read_text() == original)
     require(not git("status", "--porcelain"))
@@ -335,14 +370,16 @@ def exercise(object_format):
                               requests=len(transports) - completed_requests, posts=dict(posts)))))
 
 
-def checked_summary(raw, object_format):
+def checked_summary(raw, object_format, *, switch=False):
     """Only publish fixed counts for the reviewed synthetic transcript."""
     require(0 < len(raw) <= 4096 and object_format in ("sha1", "sha256"))
     writes = {key: 1 for key in ("/git/trees", "/git/commits", "/git/refs", "/pulls")}
     expected = dict(simulated=True, object_format=object_format, clients=7, requests=66,
                     posts=writes, lost_responses=2, recovered=True,
                     acknowledged=dict(clients=2, requests=30, posts=writes.copy()),
-                    held=dict(clients=67, requests=303, posts={"/pulls": 7}))
+                    held=dict(clients=73, requests=340, posts={"/pulls": 8}))
+    if switch:
+        expected["previous_writers"] = ["stage", "draft"]
     verify_json(raw, expected)
     return expected
 
@@ -350,6 +387,8 @@ def checked_summary(raw, object_format):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
+    parser.add_argument("--previous", type=Path,
+                        help="use a distinct reviewed build for the two lost responses")
     parser.add_argument("--object-format", choices=("sha1", "sha256"), default="sha1")
     args = parser.parse_args()
     if sys.platform != "linux" or os.getuid() == 0:
@@ -359,8 +398,10 @@ def main():
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import rehearsal_namespace
 
-    raw = rehearsal_namespace.run(args.binary, Path(__file__), ("curl",), [args.object_format])
-    print(json.dumps(checked_summary(raw, args.object_format)))
+    switch = args.previous is not None
+    child = [args.object_format, "--switch"] if switch else [args.object_format]
+    raw = rehearsal_namespace.run(args.binary, Path(__file__), ("curl",), child, previous=args.previous)
+    print(json.dumps(checked_summary(raw, args.object_format, switch=switch)))
 
 
 if __name__ == "__main__":
@@ -368,7 +409,8 @@ if __name__ == "__main__":
         if Path(__file__) == CURL:
             transport()
         elif Path(__file__) == Path("/exercise.py") and sys.argv[1:2] == ["--child"]:
-            exercise(sys.argv[2])
+            require(sys.argv[2] in ("sha1", "sha256") and sys.argv[3:] in ([], ["--switch"]))
+            exercise(sys.argv[2], switch="--switch" in sys.argv)
         else:
             main()
     except (OSError, ValueError, KeyError, IndexError, TypeError, RecursionError, subprocess.SubprocessError):

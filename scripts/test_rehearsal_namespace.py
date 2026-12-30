@@ -137,8 +137,13 @@ class RehearsalNamespace(unittest.TestCase):
             summary = dict(simulated=True, object_format=fmt, clients=7, requests=66, posts=writes,
                            lost_responses=2, recovered=True,
                            acknowledged=dict(clients=2, requests=30, posts=writes),
-                           held=dict(clients=67, requests=303, posts={"/pulls": 7}))
+                           held=dict(clients=73, requests=340, posts={"/pulls": 8}))
             invoke("rehearse_publication.py", ["--object-format", fmt], summary)
+            invoke("rehearse_publication.py", ["--object-format", fmt, "--previous", str(previous)],
+                   dict(summary, previous_writers=["stage", "draft"]))
+            command = self.launch.call_args.args[0]
+            self.assertIn("/previous", command)
+            self.assertEqual(command[-3:], ["--child", fmt, "--switch"])
 
     def test_failed_child_has_no_forwarded_output(self):
         self.launch.side_effect = subprocess.CalledProcessError(1, "bwrap", output=b"private")

@@ -101,6 +101,14 @@ class Publication(unittest.TestCase):
             stage = [base_get, ("/git/refs", ref, None)]
             draft = [head_get, base_get, ("/pulls", body, None)]
             created, opened = rehearsal.confirmed_creates(stage, draft, head_get, base_get, pull, listing)
+            for role, lost, confirmed in [("stage", stage, created), ("draft", draft, opened)]:
+                self.assertEqual(rehearsal.client_for(role, lost, False), "/renovo")
+                self.assertEqual(rehearsal.client_for(role, lost, True), "/previous")
+                self.assertEqual(rehearsal.client_for(role, confirmed, True), "/renovo")
+                with self.assertRaises(ValueError):
+                    rehearsal.client_for("status", lost, True)
+            self.assertEqual(rehearsal.client_for("status", listing, True), "/renovo")
+            self.assertEqual(rehearsal.client_for("stage", [], True), "/renovo")
             self.assertEqual(created, [base_get, ("/git/refs", ref, head_get[2]), head_get, base_get])
             self.assertEqual(opened, [head_get, base_get, ("/pulls", body, dict(pull, merged=False)),
                                       head_get, base_get, *listing])
@@ -115,3 +123,27 @@ class Publication(unittest.TestCase):
             with self.assertRaises(ValueError):
                 rehearsal.confirmed_creates(stage, draft, head_get, base_get, pull,
                                             [listing[0], (listing[1][0], None, [pull])])
+
+    def test_recovered_stage_stops_at_each_changed_ref_without_another_post(self):
+        for width in (40, 64):
+            base, tree, remote = (value * width for value in "abc")
+            branch = f"renovo/{base}/{tree}"
+
+            def ref(name, sha):
+                return ("/git/ref/heads/" + name, None,
+                        dict(ref="refs/heads/" + name, object=dict(type="commit", sha=sha)))
+
+            target, head = ref("main", base), ref(branch, remote)
+            moved_base, moved_head = ref("main", remote), ref(branch, base)
+            prefix = [target, ("/git/matching-refs/heads/" + branch, None, [head[2]]),
+                      ("/git/commits/" + remote, None, dict(sha=remote, tree=dict(sha=tree), parents=[dict(sha=base)]))]
+            recovered = [*prefix, target, head, target]
+            retries = list(rehearsal.stale_retries(recovered, moved_head, moved_base))
+            self.assertEqual(retries, [[*prefix, moved_base], [*prefix, target, moved_head],
+                                       [*prefix, target, head, moved_base]])
+            for retry in [recovered, *retries]:
+                self.assertEqual(rehearsal.client_for("stage", retry, True), "/renovo")
+                self.assertTrue(all(body is None for _, body, _ in retry))
+            for invalid in (recovered[:-1], [*prefix, target, head, ("/git/refs", {}, None)]):
+                with self.assertRaises(ValueError):
+                    list(rehearsal.stale_retries(invalid, moved_head, moved_base))
