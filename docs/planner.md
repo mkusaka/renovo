@@ -291,8 +291,10 @@ checks fetch a remote preset.
 exact, case-sensitive string comparisons with ` and `. Separate conjunctions
 with ` or `. AND binds more tightly than OR. The entire array may contain
 at most 32 alternatives after splitting on OR. In each conjunction, `manager`,
-`datasource`, `packageName`, `packageFile`, `depName` and `depType`
-may appear once. For aliases, `depName` selects the local name while
+`datasource`, `packageName`, `packageFile`, `depName`, `depType` and
+`currentValue` may appear once. The last field compares the extracted
+dependency value before release selection, preserving spelling such as
+a leading `v`. It uses the same restricted literal alphabet as other fields. For aliases, `depName` selects the local name while
 `packageName` selects the registry package. A required `depType` is
 derived from the manifest. An alternative that already matches without it
 does not require that extra lookup.

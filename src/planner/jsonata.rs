@@ -8,6 +8,7 @@ enum Field {
     Datasource,
     PackageName,
     PackageFile,
+    CurrentValue,
     DepName,
     DepType,
     Platform,
@@ -95,6 +96,7 @@ impl Expressions {
                     Field::Datasource => &dep.datasource,
                     Field::PackageName => &dep.name,
                     Field::PackageFile => &dep.file,
+                    Field::CurrentValue => &dep.current,
                     Field::DepName => dep_name,
                     Field::Platform => match source.and_then(platform) {
                         Some(label) => label,
@@ -158,6 +160,7 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
             "datasource" => Field::Datasource,
             "packageName" => Field::PackageName,
             "packageFile" => Field::PackageFile,
+            "currentValue" => Field::CurrentValue,
             "depName" => Field::DepName,
             "depType" => Field::DepType,
             "$detectPlatform(sourceUrl)" => Field::Platform,

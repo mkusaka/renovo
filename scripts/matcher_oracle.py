@@ -119,6 +119,11 @@ SELECTORS = [
 ]
 
 
+SELECTORS.extend({"matchJsonata": [expr]} for expr in (
+    "currentValue = '1.0.0'",
+    "currentValue = '1.1.0'",
+    "currentValue in ['1.0.0','0.9.0'] and $detectPlatform(sourceUrl) = 'github'",
+))
 SELECTORS.extend({"matchJsonata": [f"$detectPlatform(sourceUrl) = '{platform}'"]}
                  for platform in ("github", "gitlab", "gitea", "forgejo", "azure", "bitbucket", "bitbucket-server"))
 SELECTORS.append({"matchJsonata": [
@@ -248,7 +253,7 @@ def probe_failure(stderr):
 def reference(root, rows, scopes):
     verify(root)
     deps = [dict(packageFile=file, sourceUrl=source, packageName=name, depName=name,
-                 depType="dependencies")
+                 depType="dependencies", currentValue="1.0.0")
             for name, file, source in CASES]
     result = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],

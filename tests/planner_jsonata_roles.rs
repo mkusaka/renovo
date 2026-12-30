@@ -155,3 +155,32 @@ fn or_preserves_conjunctions_and_the_global_alternative_budget() -> Result<(), S
     }
     Ok(())
 }
+
+#[test]
+fn current_value_matches_the_extracted_pin_before_release_selection() -> Result<(), String> {
+    let body = r#"{"dependencies":{"demo":"1.0.0"}}"#;
+    for (expr, name) in [
+        ("currentValue='1.0.0'", "selected"),
+        ("currentValue='1.1.0'", "default"),
+        ("currentValue='v1.0.0'", "default"),
+        (
+            "currentValue in ['0.9.0','1.0.0'] and depType='dependencies'",
+            "selected",
+        ),
+        (
+            "currentValue='1.0.0' and depType='devDependencies'",
+            "default",
+        ),
+    ] {
+        assert_eq!(run("package.json", body, &[expr])?[0].name, name);
+    }
+    assert!(
+        run(
+            "package.json",
+            body,
+            &["currentValue='1' and currentValue='2'"]
+        )
+        .is_err()
+    );
+    Ok(())
+}
