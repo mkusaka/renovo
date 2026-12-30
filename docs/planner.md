@@ -1928,6 +1928,18 @@ strategy. Exact peers still receive exact versions. The
 against the npm default and automatic strategies before comparing Renovo's
 manifest edits.
 
+The comparison also replays the two peer histories that have simultaneous
+major and non-major proposals. The pinned lookup runs on both sibling
+edits and on the combined result, always with the original release list.
+Taking the non-major change first leaves a major proposal. Taking the
+major change first does not backfill a lower line. Renovo then applies
+these targets to a two-member npm workspace with one aliased peer. Across
+four policy forms the check covers 24 plans and 16 exact manifest patches,
+including a threshold of three and a catalog with only one eligible major.
+Each sibling must independently meet the group minimum and name the exact
+member files. This checks preview edits only. It does not authorize shared
+lock generation or publication.
+
 Overlap checks compare each existing arm’s actual lower bound to the
 previous arm’s inclusive end. This preserves gaps in `1.2.3 || ^1.4.5` and
 `1.2.3 || ~1.2.5` while rejecting overlaps such as `^1.2.3 || ~1.4.5`.

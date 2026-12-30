@@ -95,8 +95,18 @@ CASES = (
 )
 
 
-def compare(root, binary):
-    verify(root)
+# Both members have an independent major and non-major candidate. Keep the
+# release histories intact on replay so a missing lower line stays missing.
+MEMBERS = (("api", 13), ("web", 23))
+
+
+def requirements(i):
+    current, _, (minor, major) = CASES[i]
+    return {"peer": current, "minor": f"{current} || {minor}", "major": f"{current} || {major}",
+            "both": f"{current} || {minor} || {major}"}
+
+
+def cases():
     rows = []
     expected = Counter()
     for i, (current, history, arms) in enumerate(CASES):
@@ -111,6 +121,72 @@ def compare(root, binary):
             if len(arms) == 1:
                 rows.append(dict(rows[-1], name=f"replay-{i}", requirement=target))
 
+    for _, i in MEMBERS:
+        values = requirements(i)
+        for state in ("minor", "major", "both"):
+            rows.append(dict(section="peerDependencies", name=f"{state}-{i}",
+                             requirement=values[state], releases=CASES[i][1].split(), locked=None))
+        expected[f"minor-{i}", values["minor"], values["both"]] += 1
+    return rows, expected
+
+
+def invoke(binary, args, payload):
+    proc = subprocess.run([binary, *args], input=json.dumps(payload).encode(),
+                          env={}, capture_output=True, check=True, timeout=30)
+    require(not proc.stderr)
+    return load(proc.stdout)
+
+
+def declarations(state):
+    files = {}
+    for member, i in MEMBERS:
+        value = requirements(i)[state]
+        peers = {f"peer-{i}": value} if member == "api" else {"bridge": f"npm:peer-{i}@{value}"}
+        files[f"{member}/package.json"] = json.dumps(dict(name=member, peerDependencies=peers))
+    return files
+
+
+def workspace(binary, config, reference):
+    # The upstream lookup selects requirements. The group threshold, member
+    # partitions and alias-preserving edits are Renovo integration checks.
+    root = {"package.json": json.dumps(dict(private=True, workspaces=["api", "web"]))}
+    catalog = {f"npm:peer-{i}": CASES[i][1].split() for _, i in MEMBERS}
+    labels = {"minor": "shared", "major": "shared (major)", "both": "shared (major)"}
+
+    def check(state, targets, minimum=2, partial=False):
+        releases = catalog.copy()
+        if partial:
+            releases["npm:peer-23"] = releases["npm:peer-23"][:-1]
+        payload = dict(files=root | declarations(state), releases=releases,
+                       config=json.dumps(dict(config, groupName="shared", minimumGroupSize=minimum)))
+        plan = invoke(binary, ["plan"], payload)
+        groups, warnings = normalize(plan, reference=False, require_checked_files=True)
+        require(plan["dependencies"] == len(MEMBERS) and not warnings)
+        expected = Counter()
+        for target in targets:
+            updates = []
+            for member, i in MEMBERS:
+                name = f"peer-{i}"
+                values = requirements(i)
+                current, after = values[state], values[target]
+                require(reference[f"{state}-{i}", current, after] == 1)
+                updates.append(("npm", "npm", name, current, f"{member}/package.json", after))
+            expected[labels[target], tuple(sorted(updates))] += 1
+        require(groups == expected)
+        for target in targets:
+            require(invoke(binary, ["patch", labels[target]], payload) == declarations(target))
+
+    check("peer", ("minor", "major"))
+    check("minor", ("both",))
+    check("major", ())
+    check("both", ())
+    check("peer", (), minimum=3)
+    check("peer", ("minor",), partial=True)
+
+
+def compare(root, binary):
+    verify(root)
+    rows, expected = cases()
     proc = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PEER_PROBE],
         cwd=root, input=json.dumps({"cases": rows}).encode(), capture_output=True,
@@ -142,11 +218,9 @@ def compare(root, binary):
         manifest = {"peerDependencies": {row["name"]: row["requirement"] for row in rows}}
         payload = {"files": {"package.json": json.dumps(manifest)}, "config": json.dumps(config),
                    "releases": {"npm:" + row["name"]: row["releases"] for row in rows}}
-        proc = subprocess.run([binary, "plan"], input=json.dumps(payload).encode(),
-                              env={}, capture_output=True, check=True, timeout=30)
-        plan = load(proc.stdout)
+        plan = invoke(binary, ["plan"], payload)
         groups, warnings = normalize(plan, reference=False)
-        require(not proc.stderr and not warnings and plan["dependencies"] == len(rows))
+        require(not warnings and plan["dependencies"] == len(rows))
         actual = Counter()
         for (_, updates), count in groups.items():
             require(count == 1)
@@ -154,8 +228,10 @@ def compare(root, binary):
                 require((manager, datasource, file) == ("npm", "npm", "package.json"))
                 actual[name, current, target] += 1
         require(reference == actual)
+        workspace(binary, config, reference)
     return dict(revision=REVISION, cases=len(CASES), replays=len(rows) - len(CASES),
-                updates=reference.total(), configurations=len(configs), different=0)
+                updates=reference.total(), configurations=len(configs),
+                workspace_plans=6 * len(configs), workspace_patches=4 * len(configs), different=0)
 
 
 if __name__ == "__main__":
