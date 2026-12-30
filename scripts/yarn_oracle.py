@@ -201,6 +201,10 @@ def run_case(binary, pairs, selected, *, manager="yarn", render=fixture):
         result = load(run(binary, "branch-" + manager, "weekly", base, data=request))
         commit = result["commit"]
         require(result["created"] is True and run("git", "rev-parse", commit + "^").decode().strip() == base)
+        retry = load(run(binary, "branch-" + manager, "weekly", base, data=request))
+        require(retry == dict(result, created=False))
+        require(run("git", "rev-parse", "refs/heads/" + result["branch"]).decode().strip() == commit)
+        require(run("git", "rev-parse", "HEAD").decode().strip() == base)
         actual = {name: run("git", "show", commit + ":" + name).decode() for name in original}
         require(actual == proposed and run("git", "status", "--porcelain") == b"")
         return dict(group, display_names=labels), actual

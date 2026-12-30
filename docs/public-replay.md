@@ -552,6 +552,15 @@ The configuration comes from the staged public policy for the two
 full-policy projects. The mixed pnpm example uses a synthetic dev rule
 and all subset checks use synthetic policy exceptions.
 
+After the read-only assertions the Yarn replay exercises branch creation
+in the same disposable fixture. It changes one digit of a synthetic review
+digest and requires rejection without a ref change. The matching test
+digest must produce exactly the requested pair. A retry must reuse the
+same commit and ref. Neither operation may change HEAD, the index, the
+checkout or the policy. The test digest carries no production authority.
+The separate Yarn and Bun synthetic leaf comparisons also require a
+repeat request to reuse its original local commit.
+
 ### Intervening branch writer
 
 On the first update group of each nonempty public case the local replay

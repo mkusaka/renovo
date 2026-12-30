@@ -12,6 +12,7 @@ from compare import REVISION, load, require
 from groups_oracle import verify
 from public_corpus import read_files
 from public_yarn_graph import PROJECT
+from review_pin_digest import commitment
 
 PROBE = r"""
 import {readFileSync} from 'node:fs';
@@ -223,6 +224,44 @@ def committed_check(binary, command, envelope, expected, *, pnpm, selected):
         require(git("show-ref") == refs and (repo / ".git/index").read_bytes() == index)
         require(all((repo / name).read_bytes() == data.encode() for name, data in files.items()))
 
+        if command != "verify-yarn-dev-pins":
+            return
+
+        # Simulate review in this remote-free fixture only. Never use the
+        # candidate itself to authorize publication to a real repository.
+        manifest_path, lock_path = Path(home) / "manifest", Path(home) / "lock"
+        manifest_path.write_bytes(request["candidate_manifest"].encode())
+        lock_path.write_bytes(request["candidate_lock"].encode())
+        digest = commitment("yarn", "selected" if selected else "all", base,
+                            repo / "renovate.json5", repo / "package.json", repo / lock,
+                            manifest_path, lock_path)
+
+        def branch(review):
+            argv = [binary.resolve(strict=True), "branch-yarn-dev-pins", base, review]
+            if selected:
+                argv.append("--selected")
+            return subprocess.run(argv, input=json.dumps(request).encode(), env=env, cwd=repo,
+                                  timeout=30, capture_output=True)
+
+        wrong = branch(("0" if digest[0] != "0" else "1") + digest[1:])
+        require(wrong.returncode == 1 and not wrong.stdout and git("show-ref") == refs)
+        for first in (True, False):
+            proc = branch(digest)
+            require(proc.returncode == 0 and not proc.stderr)
+            result = load(proc.stdout)
+            if first:
+                created = result
+            require(result["created"] is first and result == dict(created, created=first))
+        commit = created["commit"]
+        require(git("rev-parse", "refs/heads/" + created["branch"]).decode().strip() == commit)
+        require(git("rev-parse", commit + "^").decode().strip() == base)
+        require(git("show", commit + ":package.json") == manifest_path.read_bytes())
+        require(git("show", commit + ":" + lock) == lock_path.read_bytes())
+        require(git("show", commit + ":renovate.json5") == files["renovate.json5"].encode())
+        require(git("rev-parse", "HEAD").decode().strip() == base and not git("remote"))
+        require((repo / ".git/index").read_bytes() == index)
+        require(all((repo / name).read_bytes() == data.encode() for name, data in files.items()))
+
 
 def override_policies(manifest):
     # Synthetic override probes use the actual declaration names and versions.
@@ -390,3 +429,4 @@ if __name__ == "__main__":
         print(json.dumps(report, sort_keys=True))
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
         sys.exit("Public dev pin comparison failed")
+
