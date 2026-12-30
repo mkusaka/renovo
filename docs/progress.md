@@ -1666,3 +1666,38 @@ covers changes through `35ca82cf` only.
   fixture client processes previously exceeded 15 seconds. Their parent
   test now allows 90 seconds. Production request deadlines are unchanged.
   This is not a signature verification or production deployment record.
+
+### Reference, provider and solver checks after the public lookup fix
+
+- [CI on 6a6f168f](https://github.com/mkusaka/renovo/actions/runs/52754051962)
+  passed 1,208 Nextest cases with 34 skipped and 469 Python checks.
+  [Both native preview builds](https://github.com/mkusaka/renovo/actions/runs/52754051931)
+  passed. The signing and approval jobs were skipped. The restricted
+  [reference run](https://github.com/mkusaka/renovo/actions/runs/52754051939)
+  passed the public lookup but failed the Compose and disposable peer
+  comparisons. The other reference jobs were cancelled.
+- The pinned Compose extractor visits services before extensions. An
+  isolated Node replay of its mapper over projected service records
+  returned PostgreSQL before Debian. The revised comparison asserts both
+  this order and Renovo's source order. Both drivers now expose fixed
+  failure codes without publishing child output. Full replays remain open.
+- [The first branch check](https://github.com/mkusaka/renovo/actions/runs/52757492735)
+  caught an obsolete rejection of a boolean manager switch. The
+  [second check](https://github.com/mkusaka/renovo/actions/runs/52758427383)
+  passed the Nextest step after adding positive and wrong-type controls.
+  The matcher driver also exercises eight preset combinations from a
+  disabled base, including a child override and a path reset.
+- P2 and P3. A mixed pip manifest previously sent local custom edits
+  to the peer. The new audit checks both application orders locally and
+  sends only native edits. The isolated registry checks now cover 26 of
+  48 datasources with origin-specific contracts and pass 424 authorized
+  and 10,076 denied route decisions. These are synthetic routing checks.
+- P9. Nine offline Cargo resolutions include a shared Unix and Windows
+  declaration and repeated explicit default-feature opt-outs. All six
+  targeted Rust tests passed with Ohm and mold. The repeated setting
+  must agree with the workspace and the bound set of members.
+- P17. A synthetic activation receipt now passes the independent installed
+  binary audit. The local Python suite passed 479 tests before the new
+  switch and failure-code controls. Another local workspace check was
+  killed by signal 9. Hosted checks remain necessary for the integrated
+  build. Real signatures, operator approval and deployment are outstanding.
