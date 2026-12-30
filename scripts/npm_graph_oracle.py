@@ -25,6 +25,34 @@ arb.loadVirtual().then(tree => {
   console.log(JSON.stringify({edge: edge ? [edge.error, edge.to.location] : null}));
 });
 """
+VERSION_PROBE = """
+const semver = require(process.argv[1]);
+const labels = JSON.parse(process.argv[2]);
+console.log(JSON.stringify({results:labels.map(([v, range]) => semver.satisfies(v, range))}));
+"""
+
+
+def labels():
+    for i in range(3):
+        for offset in (0, 1):
+            parts = ["1", "0", "1"]
+            parts[i] = str((1 << 53) - 1 + offset)
+            yield ".".join(parts), "*", offset == 0
+    for size in (256, 257):
+        yield "1.0.1-" + "a" * (size - 6), "^1.0.1-a", size == 256
+
+
+def version_cases():
+    files = load(FIXTURE.read_bytes())["request"]["files"]
+    manifest = load(files[MANIFEST].encode())
+    lock = load(files[LOCK].encode())
+    alpha = lock["packages"]["node_modules/alpha"]
+    for label, spec, valid in labels():
+        manifest["dependencies"]["alpha"] = spec
+        lock["packages"][""]["dependencies"]["alpha"] = spec
+        alpha.update(version=label, resolved=f"https://registry.npmjs.org/alpha/-/alpha-{label}.tgz")
+        report = dict(schema=1, direct=2, edges=3, records=4) if valid else None
+        yield {MANIFEST: json.dumps(manifest), LOCK: json.dumps(lock)}, report
 
 
 def peer_cases():
@@ -57,9 +85,16 @@ def compare_arborist(npm_root):
     root = npm_root.resolve(strict=True)
     modules = root / "node_modules"
     arborist = modules / "@npmcli/arborist"
-    for directory, name, version in [(root, "npm", "11.21.3"), (arborist, "@npmcli/arborist", "9.9.4")]:
+    semver = modules / "semver"
+    for directory, name, version in [(root, "npm", "11.21.3"), (arborist, "@npmcli/arborist", "9.9.4"),
+                                     (semver, "semver", "7.8.6")]:
         pkg = load((directory / "package.json").read_bytes())
         require((pkg["name"], pkg["version"]) == (name, version))
+    result = subprocess.run(
+        [node, "--permission", f"--allow-fs-read={modules}", "-e", VERSION_PROBE, semver,
+         json.dumps([(v, spec) for v, spec, _ in labels()])], stdin=subprocess.DEVNULL,
+        capture_output=True, timeout=30, check=True, env={})
+    require(load(result.stdout) == dict(results=[expected for _, _, expected in labels()]))
     for files, expected_edge, _ in peer_cases():
         with tempfile.TemporaryDirectory() as scratch:
             for name, text in files.items():
@@ -71,8 +106,9 @@ def compare_arborist(npm_root):
             require(load(result.stdout) == dict(edge=expected_edge))
 
 
-def compare_peers(binary):
-    for files, _, expected_graph in peer_cases():
+def compare_graphs(binary):
+    peers = [(files, report) for files, _, report in peer_cases()]
+    for files, expected_graph in [*peers, *version_cases()]:
         if expected_graph is not None:
             require(graph(binary, files) == expected_graph)
         else:
@@ -143,13 +179,13 @@ def main():
     try:
         binary = args.binary.resolve(strict=True)
         replay(binary)
-        compare_peers(binary)
+        compare_graphs(binary)
         if args.npm_root:
             compare_arborist(args.npm_root)
         if args.root:
             pinned(binary, args.root)
         print(json.dumps(dict(npm9_fixture_checked=bool(args.root), npm11_updates=2, unchanged_nodes=2,
-                              peer_cases=4, arborist_checked=bool(args.npm_root))))
+                              peer_cases=4, version_cases=8, arborist_checked=bool(args.npm_root))))
     except (OSError, KeyError, TypeError, ValueError, tarfile.TarError, subprocess.SubprocessError):
         sys.exit("npm graph comparison failed")
 

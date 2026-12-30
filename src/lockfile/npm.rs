@@ -10,8 +10,21 @@ const BAD: &str = "invalid or unsupported npm graph";
 const MANIFEST: &str = "package.json";
 const LOCK: &str = "package-lock.json";
 type Files = BTreeMap<String, String>;
-fn stable(value: &str) -> Option<Version> {
+
+// npm's node-semver limits labels to 256 characters and core numbers to
+// JavaScript safe integers. All accepted SemVer characters are ASCII.
+fn locked_version(value: &str) -> Option<Version> {
+    const MAX_SAFE: u64 = (1 << 53) - 1;
+    if value.len() > 256 {
+        return None;
+    }
     let version = Version::parse(value).ok()?;
+    (version.major <= MAX_SAFE && version.minor <= MAX_SAFE && version.patch <= MAX_SAFE)
+        .then_some(version)
+}
+
+fn stable(value: &str) -> Option<Version> {
+    let version = locked_version(value)?;
     (version.pre.is_empty() && version.build.is_empty()).then_some(version)
 }
 
@@ -213,7 +226,7 @@ fn graph(manifest: &Value, lock: &Value, audit: bool) -> Option<Value> {
                 _ => return None,
             }
         }
-        let v = Version::parse(version).ok()?;
+        let v = locked_version(version)?;
         if !v.build.is_empty() || (!audit && !v.pre.is_empty()) {
             return None;
         }
@@ -604,6 +617,24 @@ mod observation {
             files[MANIFEST].as_str().unwrap().into(),
             files[LOCK].as_str().unwrap().into(),
         )
+    }
+
+    #[test]
+    fn npm_lock_numbers_fit_the_reference_runtime() {
+        for (value, accepted) in [
+            ("9007199254740991.0.0", true),
+            ("9007199254740992.0.0", false),
+            ("1.9007199254740991.0", true),
+            ("1.9007199254740992.0", false),
+            ("1.0.9007199254740991", true),
+            ("1.0.9007199254740992", false),
+        ] {
+            assert_eq!(stable(value).is_some(), accepted, "{value}");
+        }
+        let mut label = format!("1.0.1-{}", "a".repeat(250));
+        assert!(locked_version(&label).is_some());
+        label.push('a');
+        assert!(locked_version(&label).is_none());
     }
 
     #[test]
