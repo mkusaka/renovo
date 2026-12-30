@@ -866,7 +866,9 @@ two services. The replay derives settings-only command and restart
 anchors and a shared image with a restart policy. The original fragment
 confirms one Debian declaration for two consumers. Two derived
 cases add a direct service with a different image and then the same
-image. A repeated tag edits both source declarations while preserving the
+image. The pinned extractor visits direct services before extensions.
+The mixed case checks PostgreSQL then Debian upstream and Debian then
+PostgreSQL in source order locally. A repeated tag edits both source declarations while preserving the
 merge keys. This replay supplies a numeric target using explicit Docker
 ordering, independent of the upstream Debian version selector.
 This replay never starts Compose or connects to a registry.
