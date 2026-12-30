@@ -9,38 +9,91 @@ use std::collections::BTreeSet;
 /// Return deterministic raw release names. Callers must merge all pages before planning.
 /// Errors omit response data, which can contain private package metadata.
 pub fn releases(datasource: &str, body: &[u8]) -> Result<Vec<String>, String> {
-    parse(datasource, None, body, false)
+    parse(datasource, None, body, Mode::Inventory)
 }
 
 /// Reject mismatched identities in supported response fields. The supervisor
 /// must bind the request URL independently because identity may be absent.
 pub fn releases_for(datasource: &str, package: &str, body: &[u8]) -> Result<Vec<String>, String> {
-    if package.trim().is_empty() || package.chars().any(char::is_control) {
-        return Err("invalid package identity".into());
+    parse(datasource, Some(package), body, Mode::Inventory)
+}
+
+/// Preserve the order needed by the Docker planner. Repeated tags keep
+/// their final position because equal-ranked spellings select the last
+/// eligible observation. Other sources retain their inventory behavior.
+pub fn planning_releases_for(
+    datasource: &str,
+    package: &str,
+    body: &[u8],
+) -> Result<Vec<String>, String> {
+    parse(datasource, Some(package), body, Mode::Planning)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Inventory,
+    Planning,
+    PublicNpm,
+}
+
+fn validate_name(name: &str) -> Result<(), String> {
+    if name.is_empty() || name.len() > 512 || name.chars().any(char::is_control) {
+        return Err("invalid release name".into());
     }
-    parse(datasource, Some(package), body, false)
+    Ok(())
+}
+
+fn docker_releases(data: &Value, mode: Mode) -> Result<Vec<String>, String> {
+    let (rows, hub) = match (data.get("tags"), data.get("results")) {
+        (Some(Value::Null), None) => return Ok(Vec::new()),
+        (Some(Value::Array(tags)), None) => (tags, false),
+        (None, Some(Value::Array(results))) => (results, true),
+        _ => return Err("invalid Docker tag list".into()),
+    };
+    let mut seen = BTreeSet::new();
+    let mut ordered = Vec::new();
+    for row in rows.iter().rev() {
+        let tag = if hub {
+            row.get("name").and_then(Value::as_str)
+        } else {
+            row.as_str()
+        }
+        .ok_or("invalid Docker tag")?;
+        validate_name(tag)?;
+        if seen.insert(tag) && mode == Mode::Planning {
+            ordered.push(tag.to_owned());
+        }
+    }
+    if mode == Mode::Planning {
+        ordered.reverse();
+        Ok(ordered)
+    } else {
+        Ok(seen.into_iter().map(str::to_owned).collect())
+    }
 }
 
 /// plan-public requires a complete package document and excludes deprecated
 /// versions. Manual registry inspection continues to report raw version names.
 pub(crate) fn public_npm(package: &str, body: &[u8]) -> Result<Vec<String>, String> {
-    parse("npm", Some(package), body, true)
+    parse("npm", Some(package), body, Mode::PublicNpm)
 }
 
 fn parse(
     datasource: &str,
     expected: Option<&str>,
     body: &[u8],
-    public_npm: bool,
+    mode: Mode,
 ) -> Result<Vec<String>, String> {
+    if expected.is_some_and(|name| name.trim().is_empty() || name.chars().any(char::is_control)) {
+        return Err("invalid package identity".into());
+    }
+    let public_npm = mode == Mode::PublicNpm;
     if body.len() > 16 * 1024 * 1024 {
         return Err("registry response exceeds 16 MiB".into());
     }
     let mut names = BTreeSet::new();
     let mut add = |name: &str| -> Result<(), String> {
-        if name.is_empty() || name.len() > 512 || name.chars().any(char::is_control) {
-            return Err("invalid release name".into());
-        }
+        validate_name(name)?;
         names.insert(name.to_owned());
         Ok(())
     };
@@ -590,22 +643,7 @@ fn parse(
                 add(name)?;
             }
         }
-        "docker" if data.get("results").is_some() && data.get("tags").is_none() => {
-            for row in list("results")? {
-                add(row
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .ok_or("invalid Docker Hub tag")?)?;
-            }
-        }
-        "docker" => {
-            let tags = data.get("tags").ok_or("missing Docker tags")?;
-            if !tags.is_null() {
-                for tag in tags.as_array().ok_or("invalid Docker tags")? {
-                    add(tag.as_str().ok_or("invalid Docker tag")?)?;
-                }
-            }
-        }
+        "docker" => return docker_releases(&data, mode),
         "github-tags" | "gitlab-tags" | "gitea-tags" | "forgejo-tags" | "rubygems" | "crate"
         | "node-version" | "golang-version" | "gradle-version" => {
             let (rows, field) = match datasource {

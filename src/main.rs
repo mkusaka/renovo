@@ -678,7 +678,7 @@ fn run() -> Result<(), String> {
                 ),
                 1
             ) | (Some("patch" | "releases"), 2)
-                | (Some("releases-for"), 3)
+                | (Some("releases-for" | "releases-for-plan"), 3)
                 | (
                     Some(
                         "branch"
@@ -749,13 +749,15 @@ fn run() -> Result<(), String> {
         return output(&report);
     }
     match command {
-        Some("releases-for") => {
+        Some("releases-for" | "releases-for-plan") => {
             let source = args[1].to_str().ok_or("invalid datasource")?;
             let package = args[2].to_str().ok_or("invalid package")?;
-            return output(
-                &renovo::registry::releases_for(source, package, &data)
-                    .map_err(|_| "invalid metadata")?,
-            );
+            let names = if command == Some("releases-for-plan") {
+                renovo::registry::planning_releases_for(source, package, &data)
+            } else {
+                renovo::registry::releases_for(source, package, &data)
+            };
+            return output(&names.map_err(|_| "invalid metadata")?);
         }
         Some("provider") => {
             return renovo::protocol::respond(

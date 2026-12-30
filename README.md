@@ -64,6 +64,7 @@ Commands such as `plan` and `lookup` read one input from stdin. Commands such as
 - `inspect-config` reads a JSON5 document and prints counts of unknown options, unresolved presets and validation failures. It does not print the supplied values or authorize updates.
 - `releases DATASOURCE` parses a single registry response. Merge all pages before planning.
 - `releases-for DATASOURCE PACKAGE` checks a package-specific registry response, including a chart selected from a Helm index.
+- `releases-for-plan DATASOURCE PACKAGE` uses the same identity checks and keeps Docker release order for [equally ranked tags](docs/providers.md#docker-differential-replay).
 - [Compare provider versions](docs/protocol.md#offline-provider-comparison) or [replay public snapshots](docs/public-replay.md) offline.
 - `lookup` performs a single scoped metadata read. Only the trusted supervisor may assemble this private input. Never use a checked-in grant.
 - `lookup-paired` supervises a separate broker and metadata reader on Unix. Supply a single private lookup request on stdin. Only the release list is returned.

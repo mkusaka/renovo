@@ -27,6 +27,7 @@ Planning, provider and SCM data
   reconcile
   releases DATASOURCE
   releases-for DATASOURCE PACKAGE
+  releases-for-plan DATASOURCE PACKAGE
   scm
   snapshot PATH...
 

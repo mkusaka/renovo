@@ -457,7 +457,7 @@ fn parse_metadata(
     if body.len() > RESPONSE_LIMIT {
         return Err(Denied::InvalidResponse);
     }
-    let names = crate::registry::releases_for(datasource, package, body)
+    let names = crate::registry::planning_releases_for(datasource, package, body)
         .map_err(|_| Denied::InvalidResponse)?;
     if !token.is_empty() && names.iter().any(|name| name.contains(token)) {
         return Err(Denied::InvalidResponse);
@@ -710,6 +710,19 @@ mod gateway_tests {
         }
         assert!(!args.contains(&"--location"));
         assert!(!args.contains(&"--insecure"));
+    }
+
+    #[test]
+    fn docker_broker_preserves_tie_order_after_binding_the_package() {
+        let page = br#"{"name":"library/demo","tags":["1.3","v1.3","1.3"]}200"#;
+        let names = parse_metadata("docker", "demo", page, "fixture").unwrap();
+        assert_eq!(names, ["v1.3", "1.3"]);
+        for (package, token) in [("other", "fixture"), ("demo", "v1.3")] {
+            assert_eq!(
+                parse_metadata("docker", package, page, token),
+                Err(Denied::InvalidResponse)
+            );
+        }
     }
 
     #[test]

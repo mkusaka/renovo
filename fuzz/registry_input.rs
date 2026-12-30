@@ -1,5 +1,5 @@
 //! A datasource line, a package line, then opaque response bytes.
-use renovo::registry::{releases, releases_for};
+use renovo::registry::{planning_releases_for, releases, releases_for};
 
 fn normalized(names: &[String]) {
     assert!(names.windows(2).all(|pair| pair[0] < pair[1]));
@@ -31,6 +31,11 @@ pub fn check(input: &[u8]) {
     if let Ok(bound) = releases_for(source, package, body) {
         assert!(!package.trim().is_empty() && !package.chars().any(char::is_control));
         normalized(&bound);
+        if source == "docker" {
+            let mut page = planning_releases_for(source, package, body).unwrap();
+            page.sort_unstable();
+            assert_eq!(page, bound);
+        }
         // Parsing a supplied page must not depend on any previous request.
         assert_eq!(releases_for(source, package, body), Ok(bound));
     }

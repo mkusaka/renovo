@@ -690,6 +690,16 @@ ties preserve upstream release list order, including when different
 spellings refer to different image digests. Callers must supply the
 ordered list from the reviewed snapshot.
 
+The credential broker and `releases-for-plan docker PACKAGE` use
+`registry::planning_releases_for`. They retain the last position of a
+repeated exact tag from a single Docker Registry `tags` or Docker Hub
+`results` page. For multiple pages, concatenate their outputs in the
+reviewed page order. The ordinary `releases` and `releases-for` inventory
+commands continue to sort unique names and cannot preserve those ties.
+A page containing both Docker response shapes is rejected. A package
+name, when present, must agree with the requested repository. The
+supervisor still has to bind the registry URL and pagination.
+
 The bounds checks compare numeric values with `1` and make no assertion
 about upstream ordering of adjacent large integers. Renovo rejects tags
 longer than 128 bytes and values above `u64::MAX`. The pinned probe
