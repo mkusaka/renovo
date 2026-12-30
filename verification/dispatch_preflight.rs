@@ -53,6 +53,37 @@ mod preflight {
     }
 
     #[test]
+    fn authorization_requires_complete_preflight_and_precedes_all_workers() {
+        for valid in [false, true] {
+            let (req, group, mut files) = batch(2);
+            if !valid {
+                files.remove("project-1/package.json");
+            }
+            let attempts = AtomicUsize::new(0);
+            let calls = AtomicUsize::new(0);
+            let mut stats = DispatchStats::default();
+            let result = run_admitted(
+                &req,
+                &group,
+                &files,
+                &mut stats,
+                |_| {
+                    attempts.fetch_add(1, Ordering::SeqCst);
+                    Err("denied")
+                },
+                |_, _| {
+                    calls.fetch_add(1, Ordering::SeqCst);
+                    Err(FAILED)
+                },
+            );
+            assert_eq!(attempts.load(Ordering::SeqCst), usize::from(valid));
+            assert_eq!(calls.load(Ordering::SeqCst), 0);
+            assert_eq!(stats, DispatchStats::default());
+            assert_eq!(result, Err(if valid { "denied" } else { INVALID }));
+        }
+    }
+
+    #[test]
     fn malformed_envelopes_never_reach_execution() {
         let (mut req, group, files) = batch(1);
         for workers in [0, 17] {

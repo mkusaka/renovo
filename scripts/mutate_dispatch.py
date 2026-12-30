@@ -11,6 +11,9 @@ from mutate_budget import evaluate, variants
 
 ROOT = Path(__file__).resolve().parents[1]
 MUTATIONS = {
+    "skip_authorization": ("authorize(&signal)?;", "drop(authorize);"),
+    "discard_denial": ("authorize(&signal)?;", "let _ = authorize(&signal);"),
+    "erase_denial": ("authorize(&signal)?;", "authorize(&signal).map_err(|_| FAILED)?;"),
     "ignore_artifact_path": ("artifact.path != lock", "false"),
     "reject_final_byte": ("artifact.content.len() > remaining", "artifact.content.len() >= remaining"),
     "forget_prior_outputs": ("remaining -= artifact.content.len()", "remaining = BATCH_OUTPUT_BYTES"),

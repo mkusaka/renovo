@@ -573,3 +573,14 @@ mode now supplies that bound for the combined harness. The larger
 default bound of eight exhausted memory locally at both 1,500,000
 and 2,250,000 KiB. This result neither removes the checks on unwinding
 nor establishes behavior under arbitrary concurrent dispatch.
+
+### Dispatch authorization boundary
+
+The extended campaign has 18 dispatch variants in addition to its
+baseline. A missing final manifest must prevent the authorization
+callback. With both manifests available a denial must reach the caller
+once, preserving the error and leaving the counters and worker count at
+zero. The isolated copies exercise skipped authorization, ignored denial
+and replacement of a denial with a generic worker error. This is a check
+of callback ordering and error propagation. The private TLS integration
+tests separately cover selection and use of registry credentials.
