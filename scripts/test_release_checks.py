@@ -9,14 +9,14 @@ class ReleaseChecks(unittest.TestCase):
         self.sha = "d" * 64
         self.main = dict(ref="refs/heads/main", object=dict(type="commit", sha=self.sha))
         self.row = dict(head_sha=self.sha, head_branch="main", repository=dict(full_name=REPO),
-                        run_number=2, event="push", status="completed", conclusion="success", id=900)
+                        run_number=2, run_attempt=1, event="push", status="completed", conclusion="success", id=900)
         self.count = 2
         self.changes = {}
         self.older = {}
         self.jobs = {}
         for run, names in [(900, ("test", "scm-observation")),
                            (901, ("verify", "compare", "coverage", "fuzz", "upstream"))]:
-            rows = [dict(id=run*10+i, name=n, run_id=run, head_sha=self.sha, status="completed",
+            rows = [dict(id=run*10+i, name=n, run_id=run, run_attempt=1, head_sha=self.sha, status="completed",
                          conclusion="skipped" if n=="upstream" else "success")
                     for i, n in enumerate(names)]
             self.jobs[run] = dict(total_count=len(rows), jobs=rows)
@@ -39,6 +39,34 @@ class ReleaseChecks(unittest.TestCase):
             return dict(total_count=self.count, workflow_runs=rows)
         self.assertEqual(name, "ci.yml")
         return dict(total_count=2, workflow_runs=rows)
+
+    def test_rerun_or_replacement_during_collection_rejects_stale_results(self):
+        for change in (dict(run_attempt=2), dict(id=902), dict(status="queued"),
+                       dict(run_number=3), dict(conclusion="cancelled")):
+            def moving(path):
+                response = self.fetch(path)
+                if "/runs/901/jobs" in path:
+                    self.changes = change
+                return response
+
+            self.changes = {}
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                check(self.sha, moving)
+
+    def test_attempt_identity_and_partial_retries(self):
+        self.changes = dict(run_attempt=2)
+        job = self.jobs[901]["jobs"][0]
+        job["run_attempt"] = 2
+        self.assertEqual(check(self.sha, self.fetch)["runs"]["reference.yml"], 901)
+        for value in (None, 0, -1, True, 1.0, "1", 3):
+            job["run_attempt"] = value
+            with self.assertRaises(ValueError):
+                check(self.sha, self.fetch)
+        job["run_attempt"] = 1
+        for value in (None, 0, -1, True, 1.0, "1"):
+            self.changes = dict(run_attempt=value)
+            with self.assertRaises(ValueError):
+                check(self.sha, self.fetch)
 
     def test_both_runs_and_final_ref(self):
         self.assertEqual(check(self.sha, self.fetch)["runs"], {"ci.yml": 900, "reference.yml": 901})

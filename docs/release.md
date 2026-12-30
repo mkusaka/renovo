@@ -225,8 +225,12 @@ optional. For each required name the checker also expects exactly one
 row with `status` set to `completed` and `conclusion` set to `success`.
 Both run and job listings must fit their respective single pages.
 Summaries that omit required fields cannot serve as receipts. The
-checker relies on GitHub's latest-job filter for attempt selection.
-It does not independently compare attempt numbers. The local activation
+checker requires a positive integer run attempt on the selected workflow
+and on each job. A partial retry may reuse successful jobs from earlier
+attempts. A job from a newer attempt invalidates the observation. After
+collecting the jobs the checker rereads both workflow lists, rejecting a
+changed selection, attempt or conclusion before its final main ref check.
+The API reads are separate and cannot prevent a retry after validation. The local activation
 rehearsal simulates these responses, including a moved main ref. It does
 not query GitHub.
 

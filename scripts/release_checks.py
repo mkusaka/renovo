@@ -35,7 +35,7 @@ def query(endpoint):
                       parse_constant=invalid_constant)
 
 
-def completed_jobs(get, run_id, names, revision, seen):
+def completed_jobs(get, run_id, names, revision, seen, attempt):
     result = get(f"/actions/runs/{run_id}/jobs?filter=latest&per_page=100")
     require(isinstance(result, dict) and type(result.get("total_count")) is int)
     rows = result.get("jobs")
@@ -44,6 +44,7 @@ def completed_jobs(get, run_id, names, revision, seen):
     for row in rows:
         require(isinstance(row, dict) and type(row.get("run_id")) is int and row["run_id"] == run_id
                 and row.get("head_sha") == revision
+                and type(row.get("run_attempt")) is int and 0 < row["run_attempt"] <= attempt
                 and type(row.get("id")) is int and row["id"] > 0 and row["id"] not in seen
                 and isinstance(row.get("name"), str) and row["name"])
         seen.add(row["id"])
@@ -55,9 +56,7 @@ def completed_jobs(get, run_id, names, revision, seen):
     return found
 
 
-def check(revision, get=query):
-    require(isinstance(revision, str) and re.fullmatch("(?:[0-9a-f]{40}|[0-9a-f]{64})", revision)
-            and revision.strip("0"))
+def successful_runs(revision, get):
     reports = {}
     # Run numbers are scoped to a workflow. A run ID identifies one run
     # across the repository, including previous unsuccessful runs.
@@ -78,10 +77,23 @@ def check(revision, get=query):
         require(len({r["run_number"] for r in runs}) == len(runs))
         latest = max(runs, key=lambda r: r["run_number"])
         require(latest.get("status") == "completed" and latest.get("conclusion") == "success")
-        reports[filename] = latest["id"]
+        attempt = latest.get("run_attempt")
+        require(type(attempt) is int and attempt > 0)
+        reports[filename] = latest["id"], latest["run_number"], attempt
+    return reports
+
+
+def check(revision, get=query):
+    require(isinstance(revision, str) and re.fullmatch("(?:[0-9a-f]{40}|[0-9a-f]{64})", revision)
+            and revision.strip("0"))
+    selected = successful_runs(revision, get)
+    reports = {name: run[0] for name, run in selected.items()}
     job_ids = set()
-    jobs = {name: completed_jobs(get, run_id, REQUIRED[name], revision, job_ids)
+    jobs = {name: completed_jobs(get, run_id, REQUIRED[name], revision, job_ids, selected[name][2])
             for name, run_id in reports.items()}
+    # A rerun keeps the same run ID, run number and revision. Recheck
+    # selection after job reads so a changed attempt invalidates the scan.
+    require(successful_runs(revision, get) == selected)
     main = get("/git/ref/heads/main")
     require(isinstance(main, dict) and main.get("ref") == "refs/heads/main" and
             isinstance(main.get("object"), dict) and main["object"].get("type") == "commit" and

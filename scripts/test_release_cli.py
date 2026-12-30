@@ -85,7 +85,7 @@ class ReleaseClients(unittest.TestCase):
         for name, run_id in reports.items():
             calls.append(prefix + [f"repos/{REPO}/actions/workflows/{name}/runs?"
                                    f"branch=main&event=push&head_sha={sha}&per_page=100"])
-            run = dict(id=run_id, run_number=1, head_sha=sha, head_branch="main", event="push",
+            run = dict(id=run_id, run_number=1, run_attempt=1, head_sha=sha, head_branch="main", event="push",
                        path=".github/workflows/" + name, repository=dict(full_name=REPO),
                        status="completed", conclusion="success")
             responses.append(dict(total_count=1, workflow_runs=[run]))
@@ -95,9 +95,11 @@ class ReleaseClients(unittest.TestCase):
             number = reports[name]
             calls.append(prefix + [f"repos/{REPO}/actions/runs/{number}/jobs?filter=latest&per_page=100"])
             jobs[name] = {key: number*10+i for i, key in enumerate(required)}
-            rows = [dict(name=key, id=uid, run_id=number, head_sha=sha, status="completed", conclusion="success")
+            rows = [dict(name=key, id=uid, run_id=number, run_attempt=1, head_sha=sha, status="completed", conclusion="success")
                     for key, uid in jobs[name].items()]
             responses.append(dict(total_count=len(rows), jobs=rows))
+        calls.extend(calls[:2])
+        responses.extend(responses[:2])
         calls.append(prefix + [f"repos/{REPO}/git/ref/heads/main"])
         responses.append(dict(ref="refs/heads/main", object=dict(type="commit", sha=sha)))
         self.assertEqual(self.invoke(args, responses, calls), dict(revision=sha, runs=reports, jobs=jobs))

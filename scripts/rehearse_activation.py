@@ -131,7 +131,7 @@ def exercise(public=False):
             return {"ref": "refs/heads/main", "object": {"type": "commit", "sha": tip}}
         for run, (workflow, names) in enumerate(release_checks.REQUIRED.items(), 1):
             if endpoint == f"/actions/runs/{run}/jobs?filter=latest&per_page=100":
-                jobs = [{"run_id": run, "head_sha": revision, "id": run * 100 + index, "name": name,
+                jobs = [{"run_id": run, "run_attempt": 1, "head_sha": revision, "id": run * 100 + index, "name": name,
                          "status": "completed", "conclusion": "success"}
                         for index, name in enumerate(names)]
                 return {"total_count": len(jobs), "jobs": jobs}
@@ -140,7 +140,7 @@ def exercise(public=False):
                 return {"total_count": 1, "workflow_runs": [{
                     "id": run, "head_sha": revision, "head_branch": "main",
                     "repository": {"full_name": release_checks.REPO}, "event": "push",
-                    "path": ".github/workflows/" + workflow, "run_number": 1,
+                    "path": ".github/workflows/" + workflow, "run_number": 1, "run_attempt": 1,
                     "status": "completed", "conclusion": "success"}]}
         raise AssertionError("unexpected query")
 
