@@ -230,7 +230,9 @@ impl Rule {
 
 impl Config {
     fn manager_range(&self, manager: &str) -> Option<RangeStrategy> {
-        self.managers.get(manager).and_then(|opts| opts.range_strategy)
+        self.managers
+            .get(manager)
+            .and_then(|opts| opts.range_strategy)
     }
 
     // Return the manager-local exclusions only for eligible manifests.

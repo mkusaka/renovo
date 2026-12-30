@@ -681,3 +681,39 @@ alternating pairs, with median CPU 401 versus 317 ms and peak RSS 20,784
 versus 20,208 KiB. Timing varied with concurrent host activity, including
 a slower 4,096-node deep trial. The smaller number of path probes is
 deterministic, but these measurements do not guarantee a speedup.
+
+## Git snapshot and staged review benchmarks
+
+Run the opt-in benchmark with trusted local builds. Git must support
+both SHA-1 and SHA-256 repositories. Omit `--baseline` to measure just
+one build. The file count is 1 to 256 and the repeat count is 1 to 25.
+
+```sh
+python3 -IB scripts/git_scale.py --binary "$CANDIDATE" --baseline "$BASELINE" --files 256 --runs 3
+```
+
+The driver creates a disposable repository per object format, with no
+remotes, fixed identities and dates, synthetic text files and an
+empty home directory. A staged tree differs from the base commit.
+An extra working-copy edit must not reach the snapshot. The driver
+checks the exact base data and staged commit receipt and requires
+byte-identical JSON across all runs and both builds. After each command
+series it checks the symbolic HEAD, refs, index bytes and working files.
+These checks do not provide a sandbox for untrusted executables.
+
+One warm-up per command and build is excluded. Timed pairs alternate
+execution order. Reported median wall time includes process startup,
+Git operations and serialization. It excludes fixture preparation,
+receipt validation and hashing. JSON output contains counts, timings
+and SHA-256 digests of the CLI outputs. It omits executable paths and
+file contents. The unit tests use mocks. The full measurement only
+runs on explicit request.
+
+An earlier local 256-file comparison with three timed pairs measured
+staged review before and after batching. SHA-1 medians were 12,147.9
+and 174.0 ms. SHA-256 medians were 13,198.0 and 371.7 ms. Both builds
+already batched snapshots, whose medians changed from 616.7 to 277.8
+ms and from 116.9 to 145.0 ms respectively. The paired receipts were
+identical. Shared host load limits timing comparisons. These earlier
+measurements do not establish a general snapshot speedup or benchmark
+the current revision.

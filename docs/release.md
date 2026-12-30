@@ -372,7 +372,9 @@ directory, attestation, deployment token or repository write is involved.
 The exercise calls the switch layer directly. Each successful switch
 checks all three real worker profiles sequentially at 128 MiB per
 profile and replays nine pinned plans. An attempted switch with a
-64 MiB total budget must fail with the previous pointer intact. The
+64 MiB total budget must fail with the previous pointer intact. A second
+valid-budget trial assigns the Node image to Cargo and requires the
+manager capability check to refuse the switch without a shadow probe. The
 trial then upgrades, repeats the upgrade and rolls back. This tests
 the runtime and filesystem transaction on the hosted runner. The
 separate release path authenticates archives and needs independent

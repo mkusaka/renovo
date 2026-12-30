@@ -535,7 +535,9 @@ pub(super) fn read(layers: &[&str], catalog: &BTreeMap<String, String>) -> Resul
     let (mut value, projected) = normalize(layers, catalog)?;
     // Extract only the known root manager keys. The derived decoder must
     // still reject unknown fields, including a serialized "managers" map.
-    let root = value.as_object_mut().ok_or("expected configuration object")?;
+    let root = value
+        .as_object_mut()
+        .ok_or("expected configuration object")?;
     let mut scoped = BTreeMap::new();
     for &name in managers::IDS {
         if let Some(raw) = root.remove(name) {

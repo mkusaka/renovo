@@ -59,13 +59,18 @@ def local_build():
     return binary
 
 
-def policy(capacity):
+def policy(capacity, *, wrong_image=False):
     managers = {}
     for name in ("bundler", "cargo", "npm"):
         image = os.environ[f"RENOVO_{name.upper()}_IMAGE"]
         require(re.fullmatch("sha256:[0-9a-f]{64}", image))
         managers[name] = dict(image=image, memory_mib=128, timeout_secs=30)
     require(len({value["image"] for value in managers.values()}) == 3)
+    if wrong_image:
+        # Use a valid local image, valid limits and a known manager. The
+        # pinned Node image does not provide Cargo. Only the tool check
+        # should reject this profile.
+        managers = {"cargo": managers["npm"]}
     runtime = dict(schema=1, workers=3, capacity_mib=capacity, managers=managers)
     data = json.dumps(dict(schema=1, service_uid=activate.service_uid(), runtime=runtime),
                       sort_keys=True).encode()
@@ -112,29 +117,33 @@ def exercise(root, previous, candidate):
         require(activate.current(root) == target and not list(root.glob("pending-*")))
 
     move("empty", previous, before)
+
+    def reject(profile):
+        try:
+            # A shadow comparison failure must not count as a policy denial.
+            activate.switch(root, before, candidate, policy=profile)
+        except ValueError:
+            # The switch hides diagnostics from a rejected process.
+            pass
+        else:
+            raise ValueError("unexpected policy acceptance")
+        activate.installed(root / after)
+        require(activate.current(root) == before and not list(root.glob("pending-*")))
+
     # A 128 MiB job cannot fit in this deliberately undersized budget.
     denied = policy(64)
-    try:
-        activate.switch(root, before, candidate, policy=denied, shadow=SHADOW)
-    except ValueError:
-        # The probe rejects any stderr immediately, including the fixed
-        # diagnostic emitted by a denied deployment policy.
-        pass
-    else:
-        raise ValueError("unexpected policy acceptance")
-    activate.installed(root / after)
-    require(activate.current(root) == before and not list(root.glob("pending-*")))
-    # Check the denied profile separately because the switch deliberately
-    # hides all diagnostics from a rejected process.
+    reject(denied)
+    # This check fails before any launch, even with an empty environment.
     check = subprocess.run([str((root / after).resolve()), "sandbox-check", "--policy"],
                            input=denied[0], env={}, cwd="/", capture_output=True, timeout=15)
     require(check.returncode == 1 and not check.stdout
             and check.stderr == b"renovo: sandbox policy check failed\n")
+    reject(policy(256, wrong_image=True))
     across_switch(root, before, after, lambda: move(before, candidate, after))
     move(after, candidate, after)
     across_switch(root, after, before, lambda: move(after, previous, before))
     return dict(profiles=3, shadow_cases=9, live_readers=2, initial=True, denied=True, upgrade=True,
-                replay=True, rollback=True)
+                wrong_image_denied=True, replay=True, rollback=True)
 
 
 def main():

@@ -71,8 +71,15 @@ class WorkerSwitch(unittest.TestCase):
         def probe(argv, *, input, **options):
             self.assertEqual(argv[1:], ["sandbox-check", "--policy"])
             runtime = json.loads(input)["runtime"]
-            self.assertEqual(len(runtime["managers"]), 3)
+            managers = runtime["managers"]
             capacities.append(runtime["capacity_mib"])
+            if len(managers) == 1:
+                self.assertEqual(runtime["capacity_mib"], 256)
+                self.assertEqual(set(managers), {"cargo"})
+                self.assertEqual(managers["cargo"]["image"], self.env["RENOVO_NPM_IMAGE"])
+                self.assertEqual(managers["cargo"]["memory_mib"], 128)
+                raise ValueError("fixture tool denial")
+            self.assertEqual(len(managers), 3)
             if capacities[-1] == 64:
                 raise ValueError("fixture policy denial")
             return b'{"schema":1,"offline":true,"profiles_checked":3}'
@@ -95,8 +102,13 @@ class WorkerSwitch(unittest.TestCase):
             self.assertEqual(readers.call_count, 2)
             control.assert_called_once()
             self.assertEqual(json.loads(control.call_args.kwargs["input"])["runtime"]["capacity_mib"], 64)
-            self.assertEqual(capacities, [256, 64, 256, 256, 256])
+            self.assertEqual(capacities, [256, 64, 256, 256, 256, 256])
             self.assertEqual(selected, [before, after, after, before])
             self.assertEqual((self.root / "current").read_bytes(), before)
             self.assertEqual(result, dict(profiles=3, shadow_cases=9, live_readers=2, initial=True, denied=True,
-                                          upgrade=True, replay=True, rollback=True))
+                                          upgrade=True, replay=True, rollback=True, wrong_image_denied=True))
+            serialized = json.dumps(result)
+            for key, value in self.env.items():
+                if key.endswith("_IMAGE"):
+                    self.assertNotIn(value, serialized)
+            self.assertNotIn(str(self.root), serialized)
