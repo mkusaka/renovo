@@ -343,6 +343,16 @@ def pinned_inputs(folder):
 PHASE = (0, 0)
 
 
+def compare_template(case, refs):
+    _, before = snapshot(case)
+    after = before.replace(case.current, case.target)
+    unquoted = case.self_default and not case.quote
+    row = dict(name=case.image, datasource="docker", current=case.current, before=before,
+               after=None if unquoted else after, held=False)
+    require(refs == [row] * case.references)
+    return after, unquoted
+
+
 def replay(root, binary):
     global PHASE
     verify(root)
@@ -373,12 +383,9 @@ def replay(root, binary):
         for index, (case, refs) in enumerate(zip(CASES, rows[:len(CASES)], strict=True)):
             PHASE = (4, index)
             source, before = snapshot(case)
-            after = before.replace(case.current, case.target)
+            after, unquoted = compare_template(case, refs)
             expected = dict(name=case.image, datasource="docker", current=case.current)
-            unquoted = case.self_default and not case.quote
             differences += int(unquoted)
-            require(refs == [dict(expected, before=before, after=None if unquoted else after,
-                                  held=False)] * case.references)
             files = {path: source}
             releases = {"docker:" + case.image: [case.target]}
 
