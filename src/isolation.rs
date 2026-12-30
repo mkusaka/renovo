@@ -202,12 +202,28 @@ pub trait RegistryTransport {
     fn get(&mut self, endpoint: &Url, bearer: &str) -> u16;
 }
 
+fn permits_read(job: &Job, manager: &str, package: &str, datasource: &str) -> bool {
+    job.manager == manager
+        && !package.trim().is_empty()
+        && !package.chars().any(char::is_control)
+        && lookup::supported(manager, datasource)
+        && job.updates.iter().all(|u| {
+            u.dep.manager == manager
+                && crate::git::valid_path(&u.dep.file)
+                && u.dep.file.rsplit_once('/').map_or(".", |(dir, _)| dir) == job.workspace
+        })
+        && job
+            .updates
+            .iter()
+            .any(|u| u.dep.name == package && u.dep.datasource == datasource)
+}
+
 /// Kept exclusively on the trusted side. The job-specific proxy instance is
 /// selected by the supervisor, never by an ID supplied inside an HTTP request.
 pub struct ReadProxy<T> {
     endpoint: Url,
     expires: Instant,
-    token: Zeroizing<String>,
+    token: Option<Zeroizing<String>>,
     transport: T,
 }
 
@@ -223,39 +239,47 @@ impl<T: RegistryTransport> ReadProxy<T> {
         token: Zeroizing<String>,
         transport: T,
     ) -> Result<Self, Denied> {
-        if job.manager != manager
-            || package.is_empty()
-            || !job
-                .updates
-                .iter()
-                .any(|u| u.dep.name == package && u.dep.manager == manager)
-        {
+        // This low-level API has no datasource argument. If a manager
+        // has multiple sources for this name, require an explicit grant.
+        let mut sources = job
+            .updates
+            .iter()
+            .filter(|u| u.dep.name == package)
+            .map(|u| u.dep.datasource.as_str());
+        let source = sources.next().ok_or(Denied::OutsideJob)?;
+        if sources.any(|other| other != source) || !permits_read(job, manager, package, source) {
             return Err(Denied::OutsideJob);
         }
         let endpoint = approved_url(approved_endpoint)?;
-        if !scoped_bearer(
-            &token,
-            &[manager, package, approved_endpoint, &job.workspace],
-        ) {
+        docker_route(source, package, &endpoint)?;
+        let workspace = job.workspace.as_str();
+        let fields = [manager, source, package, approved_endpoint, workspace];
+        if !scoped_bearer(&token, &fields) {
             return Err(Denied::InvalidCredential);
         }
         Ok(Self {
             endpoint,
             expires,
-            token,
+            token: Some(token),
             transport,
         })
     }
 
     /// Only exact GET requests are representable. Never forward client headers.
     pub fn get(&mut self, requested_endpoint: &str) -> Result<u16, Denied> {
-        if Instant::now() >= self.expires {
-            return Err(Denied::Expired);
-        }
         if requested_endpoint != self.endpoint.as_str() {
             return Err(Denied::OutsideJob);
         }
-        Ok(self.transport.get(&self.endpoint, self.token.as_str()))
+        self.forward()
+    }
+
+    fn forward(&mut self) -> Result<u16, Denied> {
+        // Erase the lease even on expiry, an HTTP challenge or a failed read.
+        let token = self.token.take().ok_or(Denied::OutsideJob)?;
+        if Instant::now() >= self.expires {
+            return Err(Denied::Expired);
+        }
+        Ok(self.transport.get(&self.endpoint, token.as_str()))
     }
 
     /// Drop the lease and erase the broker's local token buffer.
@@ -358,8 +382,84 @@ mod tests {
         );
         assert_eq!(proxy.transport.0, 0);
         assert_eq!(proxy.get(TARGET), Ok(200));
+        assert_eq!(proxy.get(TARGET), Err(Denied::OutsideJob));
+        assert!(proxy.token.is_none());
         assert_eq!(proxy.transport.0, 1);
         proxy.revoke();
+    }
+
+    #[test]
+    fn a_docker_challenge_consumes_the_direct_proxy_lease() {
+        const PACKAGE: &str = "images.example.invalid/team/base";
+        const ENDPOINT: &str = "https://images.example.invalid/v2/team/base/tags/list";
+        struct Challenge(u8);
+        impl RegistryTransport for Challenge {
+            fn get(&mut self, endpoint: &Url, bearer: &str) -> u16 {
+                assert_eq!(endpoint.as_str(), ENDPOINT);
+                assert!(bearer == "fixture");
+                self.0 += 1;
+                401
+            }
+        }
+        let mut image = update("github-actions", "web/workflow.yml");
+        image.dep.name = PACKAGE.into();
+        image.dep.datasource = "docker".into();
+        let mut job = Job {
+            manager: "github-actions".into(),
+            workspace: "web".into(),
+            updates: vec![image.clone()],
+        };
+        let direct = |job: &Job, url: &str| {
+            ReadProxy::issue(
+                job,
+                "github-actions",
+                PACKAGE,
+                url,
+                Instant::now() + Duration::from_secs(30),
+                Zeroizing::new("fixture".into()),
+                Challenge(0),
+            )
+        };
+        let other = "https://other.example.invalid/v2/team/base/tags/list";
+        assert!(matches!(direct(&job, other), Err(Denied::InvalidEndpoint)));
+        let mut proxy = direct(&job, ENDPOINT).unwrap();
+        assert_eq!(proxy.get(other), Err(Denied::OutsideJob));
+        assert_eq!(proxy.get(ENDPOINT), Ok(401));
+        assert!(proxy.token.is_none());
+        assert_eq!(proxy.get(ENDPOINT), Err(Denied::OutsideJob));
+        assert_eq!(proxy.transport.0, 1);
+
+        image.dep.datasource = "github-tags".into();
+        job.updates.push(image);
+        assert!(matches!(direct(&job, ENDPOINT), Err(Denied::OutsideJob)));
+        let grant = RegistryGrant {
+            manager: "github-actions",
+            datasource: "docker",
+            package: PACKAGE,
+            endpoint: ENDPOINT,
+            ..super::gateway_tests::grant()
+        };
+        let token = Zeroizing::new("fixture".into());
+        assert!(RegistryGateway::issue("owner/repo", &job, grant, token).is_ok());
+    }
+
+    #[test]
+    fn direct_proxy_checks_every_member_and_the_manager_source_pair() {
+        let mut job = jobs(&group()).unwrap().remove(1);
+        let later = Instant::now() + Duration::from_secs(30);
+        let rejected = |job: &Job| matches!(issue(job, TARGET, later), Err(Denied::OutsideJob));
+        job.updates[0].dep.datasource = "docker".into();
+        assert!(rejected(&job));
+        job.updates[0].dep.datasource = "npm".into();
+        for other in [
+            update("bundler", "Gemfile"),
+            update("npm", "other/package.json"),
+            update("npm", ".git"),
+        ] {
+            job.updates.push(other);
+            assert!(rejected(&job));
+            job.updates.pop();
+        }
     }
 
     #[test]
@@ -377,6 +477,7 @@ mod tests {
         }
         let mut expired = issue(job, TARGET, Instant::now()).unwrap();
         assert_eq!(expired.get(TARGET), Err(Denied::Expired));
+        assert!(expired.token.is_none());
         assert_eq!(expired.transport.0, 0);
     }
 }
@@ -425,21 +526,11 @@ impl RegistryGateway {
         Self::issue_with(repository, job, grant, |_| Ok(token))
     }
 
-    fn authorize(repository: &str, job: &Job, grant: &RegistryGrant<'_>) -> Result<(), Denied> {
+    fn authorize(repository: &str, job: &Job, grant: &RegistryGrant<'_>) -> Result<Url, Denied> {
         if repository.trim().is_empty()
             || repository != grant.repository
             || job.workspace != grant.workspace
-            || job.manager != grant.manager
-            || !lookup::supported(grant.manager, grant.datasource)
-            || !job.updates.iter().any(|u| {
-                u.dep.name == grant.package
-                    && u.dep.datasource == grant.datasource
-                    && u.dep.manager == grant.manager
-            })
-            || job.updates.iter().any(|u| {
-                u.dep.manager != job.manager
-                    || u.dep.file.rsplit_once('/').map_or(".", |(dir, _)| dir) != job.workspace
-            })
+            || !permits_read(job, grant.manager, grant.package, grant.datasource)
         {
             return Err(Denied::OutsideJob);
         }
@@ -448,7 +539,7 @@ impl RegistryGateway {
         }
         let url = approved_url(grant.endpoint)?;
         docker_route(grant.datasource, grant.package, &url)?;
-        Ok(())
+        Ok(url)
     }
 
     /// Resolve one credential on the broker side after checking the full
@@ -459,7 +550,7 @@ impl RegistryGateway {
         grant: RegistryGrant<'_>,
         resolve: impl FnOnce(&RegistryGrant<'_>) -> Result<Zeroizing<String>, Denied>,
     ) -> Result<Self, Denied> {
-        Self::authorize(repository, job, &grant)?;
+        let endpoint = Self::authorize(repository, job, &grant)?;
         let token = resolve(&grant)?;
         if grant.expires <= Instant::now() {
             return Err(Denied::Expired);
@@ -475,22 +566,18 @@ impl RegistryGateway {
             expires: grant.expires,
             result: None,
         };
-        let proxy = ReadProxy::issue(
-            job,
-            grant.manager,
-            grant.package,
-            grant.endpoint,
-            grant.expires,
-            token,
+        let proxy = ReadProxy {
+            endpoint,
+            expires: grant.expires,
+            token: Some(token),
             transport,
-        )?;
+        };
         Ok(Self { proxy })
     }
 
     /// A lease permits one attempt. Even failure consumes the grant.
     pub fn releases(mut self) -> Result<Vec<String>, Denied> {
-        let endpoint = self.proxy.endpoint.as_str().to_owned();
-        self.proxy.get(&endpoint)?;
+        self.proxy.forward()?;
         self.proxy
             .transport
             .result

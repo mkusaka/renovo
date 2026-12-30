@@ -23,6 +23,14 @@ See [the offline sandbox assumptions](sandbox.md), [job and proxy tests](../src/
 
 A trusted supervisor supplies the repository identity, validated job, exact administrator grant, deadline and single bearer credential. It must decide which endpoint belongs to each package. It must never copy a repository-supplied URL into the grant. Calling `RegistryGateway::releases` consumes the grant. The fixed curl command ignores user configuration, verifies HTTPS, accepts no client headers, follows no redirects and bounds time and response size. It expects one complete JSON response, passes parsed release names to the supervisor and discards raw data. The broker must trust the registry endpoint. Literal reflection checks do not guarantee removal of arbitrary encoded secrets.
 
+The lower-level `ReadProxy` enforces the same manager and package route
+checks for trusted transport implementations. Its first matching request
+takes the credential before invoking the transport, so neither success nor
+an HTTP 401 can authorize another attempt. A different URL never reaches
+the transport. If a package has multiple data sources in one job, use
+`RegistryGateway` with an explicit administrator-approved data source.
+A fresh attempt requires a fresh grant.
+
 This API supports one bearer-authenticated metadata GET. It is not a transparent proxy for package-manager traffic, multi-page results or registry challenge exchanges. It assumes a trusted system curl installation. An isolated job never chooses curl arguments or an alternate certificate authority.
 
 Run the optional TLS tests on Linux with system curl, Python 3 and OpenSSL installed.
