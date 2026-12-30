@@ -47,3 +47,19 @@ class WorkflowSelfHost(unittest.TestCase):
         }):
             with self.assertRaises(ValueError):
                 self_host.workflows("unused")
+
+    def test_tag_resolutions_agree_across_files_and_subpaths(self):
+        from self_host import checked_pins
+        sha = "a" * 40
+        line = f"    - uses: taiki-e/install-action@{sha} # v2.91.13\n"
+        nested = line.replace("taiki-e/install-action", "Taiki-e/install-action/example")
+        files = {"ci.yml": line * 2, "reference.yml": nested, "candidate.yml": line}
+        rows = checked_pins(files)
+        self.assertEqual([sum(row.values()) for row in rows.values()], [2, 1, 1])
+        changed = nested.replace(sha, "b" * 40)
+        with self.assertRaises(ValueError):
+            checked_pins({**files, "reference.yml": changed})
+        with self.assertRaises(ValueError):
+            checked_pins({"ci.yml": line.replace(sha, "0" * 40)})
+        # Pinact can legitimately resolve a new release to a different commit.
+        checked_pins({**files, "reference.yml": changed.replace("v2.91.13", "v2.91.14")})

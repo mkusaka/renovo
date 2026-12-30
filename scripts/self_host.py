@@ -74,6 +74,20 @@ def pins(source):
     return counts
 
 
+def checked_pins(files):
+    # Distinct actions in a repository can share the same release tag.
+    # Reject contradictory resolutions before invoking the planner.
+    tags = {}
+    inventory = {}
+    for path, source in files.items():
+        rows = pins(source)
+        for name, sha, tag in rows:
+            repository = "/".join(name.split("/")[:2]).lower()
+            require(sha != "0" * 40 and tags.setdefault((repository, tag), sha) == sha)
+        inventory[path] = rows
+    return inventory
+
+
 def invoke(binary, command, snapshot):
     result = subprocess.run([binary, command], env={}, timeout=30, capture_output=True,
                             check=True, input=json.dumps(snapshot).encode())
@@ -91,13 +105,13 @@ def no_tag_edits(binary, files, releases, expected):
 
 
 def workflows(binary):
-    files, releases, expected = {}, {}, set()
+    paths = [f".github/workflows/{stem}.yml" for stem in WORKFLOWS]
+    files = {path: Path(path).read_bytes().decode() for path in paths}
+    releases, expected = {}, set()
     references = reviews = 0
-    for stem in WORKFLOWS:
-        file = f".github/workflows/{stem}.yml"
-        source = Path(file).read_bytes().decode()
-        files[file] = source
-        for (name, sha, tag), count in pins(source).items():
+    for file, rows in checked_pins(files).items():
+        source = files[file]
+        for (name, sha, tag), count in rows.items():
             references += count
             repository = "/".join(name.split("/")[:2])
             releases["github-tags:" + repository] = ["v999.0.0"]
