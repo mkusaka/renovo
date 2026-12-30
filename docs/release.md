@@ -486,6 +486,16 @@ rollback. Two distinct local builds passed in both directions. This
 covers concurrent readers of a disposable installation, without
 simulating the lifetime of production workers or outstanding SCM writes.
 
+After rollback the runner checks the two installed digests and starts
+the [private command rehearsal](security.md#rehearse-an-upgrade-and-rollback)
+under networkless rootless Podman. The real binaries switch between
+scoped control schema 1 and scoped-by-default schema 2 with shared
+single-use state. The nested registry transport and resolver adapters
+are synthetic. The runner checks the complete aggregate response before
+reporting `private_control_switch` with three selections and three replay
+denials. Both binaries come from one checkout. Testing an actual previous
+revision still requires two independently reviewed builds.
+
 ### Archive verification memory
 
 The paired candidate checker authenticates the private copy of each
@@ -607,3 +617,9 @@ different cases. These are planner subprocess measurements, so do not
 use this peak to estimate total worker fleet memory. No private path,
 package name or configuration value is included in the aggregate.
 Keep the receipt alongside the independent signature verification.
+
+The `checks` receipt records workflow IDs and required job IDs in `runs`
+and `jobs`. The parallel maps `run_attempts` and `job_attempts` identify
+the results that were actually reviewed. On a partial retry, a job that
+succeeded earlier can have a lower attempt number than the enclosing run.
+A change in the selected attempt during collection invalidates the check.

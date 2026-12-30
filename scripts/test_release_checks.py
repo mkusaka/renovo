@@ -57,7 +57,12 @@ class ReleaseChecks(unittest.TestCase):
         self.changes = dict(run_attempt=2)
         job = self.jobs[901]["jobs"][0]
         job["run_attempt"] = 2
-        self.assertEqual(check(self.sha, self.fetch)["runs"]["reference.yml"], 901)
+        result = check(self.sha, self.fetch)
+        self.assertEqual(result["runs"]["reference.yml"], 901)
+        self.assertEqual(result["run_attempts"], {"ci.yml": 1, "reference.yml": 2})
+        self.assertEqual(result["job_attempts"]["reference.yml"],
+                         {"verify": 2, "compare": 1, "coverage": 1, "fuzz": 1})
+        self.assertEqual(set(result["jobs"]), set(result["job_attempts"]))
         for value in (None, 0, -1, True, 1.0, "1", 3):
             job["run_attempt"] = value
             with self.assertRaises(ValueError):

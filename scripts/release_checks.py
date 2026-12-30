@@ -51,7 +51,7 @@ def completed_jobs(get, run_id, names, revision, seen, attempt):
         name = row["name"]
         if name in names:
             require(name not in found and row.get("status") == "completed" and row.get("conclusion") == "success")
-            found[name] = row["id"]
+            found[name] = row["id"], row["run_attempt"]
     require(set(found) == set(names))
     return found
 
@@ -89,8 +89,8 @@ def check(revision, get=query):
     selected = successful_runs(revision, get)
     reports = {name: run[0] for name, run in selected.items()}
     job_ids = set()
-    jobs = {name: completed_jobs(get, run_id, REQUIRED[name], revision, job_ids, selected[name][2])
-            for name, run_id in reports.items()}
+    observations = {name: completed_jobs(get, run_id, REQUIRED[name], revision, job_ids, selected[name][2])
+                    for name, run_id in reports.items()}
     # A rerun keeps the same run ID, run number and revision. Recheck
     # selection after job reads so a changed attempt invalidates the scan.
     require(successful_runs(revision, get) == selected)
@@ -98,7 +98,13 @@ def check(revision, get=query):
     require(isinstance(main, dict) and main.get("ref") == "refs/heads/main" and
             isinstance(main.get("object"), dict) and main["object"].get("type") == "commit" and
             main["object"].get("sha") == revision)
-    return {"revision": revision, "runs": reports, "jobs": jobs}
+    def project(index):
+        return {workflow: {name: row[index] for name, row in results.items()}
+                for workflow, results in observations.items()}
+
+    return {"revision": revision, "runs": reports, "jobs": project(0),
+            "run_attempts": {name: run[2] for name, run in selected.items()},
+            "job_attempts": project(1)}
 
 
 if __name__ == "__main__":
