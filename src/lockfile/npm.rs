@@ -156,6 +156,26 @@ fn graph(manifest: &Value, lock: &Value, mode: GraphMode) -> Option<Value> {
         Some(_) => return None,
         None => None,
     };
+    // A project can declare peers for its consumers. Inspect their exact
+    // locked placement without treating them as editable direct pins.
+    let root_peers = match manifest.get("peerDependencies") {
+        Some(value) if mode == GraphMode::Inspect => {
+            let peers = value.as_object()?;
+            if !(1..=16_384).contains(&peers.len()) {
+                return None;
+            }
+            if let Some(meta) = manifest.get("peerDependenciesMeta") {
+                for name in meta.as_object()?.keys() {
+                    if !peers.contains_key(name) {
+                        return None;
+                    }
+                }
+            }
+            true
+        }
+        None if manifest.get("peerDependenciesMeta").is_none() => false,
+        _ => return None,
+    };
     if !manifest.is_object()
         || lock["lockfileVersion"] != 3
         || lock["requires"] != true
@@ -168,8 +188,6 @@ fn graph(manifest: &Value, lock: &Value, mode: GraphMode) -> Option<Value> {
         || [
             "overrides",
             "workspaces",
-            "peerDependencies",
-            "peerDependenciesMeta",
             "bundleDependencies",
             "bundledDependencies",
         ]
@@ -184,7 +202,7 @@ fn graph(manifest: &Value, lock: &Value, mode: GraphMode) -> Option<Value> {
     let packages = lock["packages"].as_object()?;
     // An optional-only install may have just the root package. A required
     // edge to an absent node still fails in the ordinary traversal below.
-    let minimum = if optional.is_some_and(|items| !items.is_empty()) {
+    let minimum = if root_peers || optional.is_some_and(|items| !items.is_empty()) {
         1
     } else {
         2
@@ -203,15 +221,23 @@ fn graph(manifest: &Value, lock: &Value, mode: GraphMode) -> Option<Value> {
                 | "dependencies"
                 | "devDependencies"
                 | "optionalDependencies"
+                | "peerDependencies"
+                | "peerDependenciesMeta"
                 | "bin"
                 | "funding"
         )
     }) || ["name", "version"]
         .iter()
         .any(|key| manifest.get(*key) != lock.get(*key) || manifest.get(*key) != root.get(*key))
-        || ["dependencies", "devDependencies", "optionalDependencies"]
-            .iter()
-            .any(|key| manifest.get(*key) != root.get(*key))
+        || [
+            "dependencies",
+            "devDependencies",
+            "optionalDependencies",
+            "peerDependencies",
+            "peerDependenciesMeta",
+        ]
+        .iter()
+        .any(|key| manifest.get(*key) != root.get(*key))
     {
         return None;
     }
@@ -683,6 +709,19 @@ mod observation {
             files[MANIFEST].as_str().unwrap().into(),
             files[LOCK].as_str().unwrap().into(),
         )
+    }
+
+    #[test]
+    fn project_peers_do_not_make_a_graph_editable() {
+        let (manifest, lock) = inputs();
+        let mut manifest = parse(&manifest).unwrap();
+        let mut lock = parse(&lock).unwrap();
+        manifest["peerDependencies"] = json!({"middle":"^1"});
+        lock["packages"][""]["peerDependencies"] = manifest["peerDependencies"].clone();
+        assert!(graph(&manifest, &lock, GraphMode::Inspect).is_some());
+        for mode in [GraphMode::DevPins, GraphMode::Locked, GraphMode::Artifact] {
+            assert!(graph(&manifest, &lock, mode).is_none());
+        }
     }
 
     #[test]

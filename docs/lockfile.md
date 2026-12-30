@@ -1152,6 +1152,24 @@ and `node_modules`. This optional probe uses Node 24 with read permission
 for synthetic files and npm's bundled modules. It calls `loadVirtual`
 offline with lifecycle scripts disabled and never looks up a global npm.
 
+Nine additional cases cover peers declared by the root project.
+Inspection requires identical `peerDependencies` and `peerDependenciesMeta`
+in the manifest and lock root. A root peer may share an installed record
+with a transitive dependency. Present peers count toward both `direct` and
+`peer_edges`. Only missing peers explicitly marked optional count toward
+`absent_optional`. Every present version must satisfy its peer range.
+Unmatched metadata, required peers without records and overlaps with
+ordinary, dev or optional declarations hold. The planner, dev-pin preview
+and artifact replacement modes still exclude root peers.
+
+The five accepted cases cover required and optional shared records, an
+independent required peer, an absent optional peer and an optional-only
+root without package records. In disposable directories, npm 11.21.3
+preserved every parsed lock object for these five inputs with
+`install --offline --package-lock-only --ignore-scripts --no-audit --no-fund`.
+Arborist reports ordinary and dev edges when those declarations shadow
+a root peer. Both cases remain unsupported to avoid ambiguous ownership.
+
 Eight graph cases compare locked versions against the bundled node-semver
 7.8.6. Each core number must be at most 9,007,199,254,740,991. The complete
 version label can occupy at most 256 ASCII characters, including any

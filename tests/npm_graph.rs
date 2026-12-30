@@ -213,6 +213,49 @@ fn scoped_grandchildren_resolve_the_nearest_ancestor_sibling() {
     assert!(inspect(&req["files"]).is_err());
 }
 #[test]
+fn root_peer_metadata_must_agree_and_missing_peers_must_be_optional() {
+    let original = request()["files"].take();
+    let mut manifest: Value = serde_json::from_str(original[MANIFEST].as_str().unwrap()).unwrap();
+    let mut data = lock(&original);
+    let read = |manifest: &Value, data: &Value| {
+        inspect(&json!({(MANIFEST):manifest.to_string(),(LOCK):data.to_string()}))
+    };
+    manifest["peerDependencies"] = json!({"middle":"^1","extra":"^2"});
+    manifest["peerDependenciesMeta"] = json!({"extra":{"optional":true}});
+    for field in ["peerDependencies", "peerDependenciesMeta"] {
+        assert!(read(&manifest, &data).is_err());
+        data["packages"][""][field] = manifest[field].clone();
+    }
+    assert_eq!(
+        read(&manifest, &data).unwrap(),
+        json!({"schema":1,"direct":3,"records":4,"edges":3,"peer_edges":1,"absent_optional":1})
+    );
+    for (field, invalid) in [
+        ("peerDependenciesMeta", json!({"extra":{"optional":false}})),
+        (
+            "peerDependenciesMeta",
+            json!({"extra":{"optional":true},"other":{"optional":true}}),
+        ),
+        (
+            "peerDependenciesMeta",
+            json!({"extra":{"optional":true,"unknown":true}}),
+        ),
+        ("peerDependencies", json!({"middle":"^2","extra":"^2"})),
+        (
+            "peerDependencies",
+            json!({"middle":"^1","extra":"file:invalid"}),
+        ),
+        ("peerDependencies", json!({"alpha":"^1","extra":"^2"})),
+    ] {
+        let mut altered = manifest.clone();
+        let mut lock = data.clone();
+        altered[field] = invalid.clone();
+        lock["packages"][""][field] = invalid;
+        assert!(read(&altered, &lock).is_err());
+    }
+}
+
+#[test]
 fn root_optionals_may_be_absent_but_present_subtrees_must_resolve() {
     let mut files = request()["files"].take();
     let mut graph = lock(&files);

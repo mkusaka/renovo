@@ -44,6 +44,53 @@ arb.loadVirtual().then(tree => {
 """
 
 
+ROOT_PEER_PROBE = """
+const Arborist = require(process.argv[1]);
+const pkg = JSON.parse(require('node:fs').readFileSync('package.json','utf8'));
+const [name] = Object.keys(pkg.peerDependencies);
+const arb = new Arborist({path:process.cwd(), offline:true, ignoreScripts:true});
+arb.loadVirtual().then(tree => {
+  const edge = tree.edgesOut.get(name);
+  console.log(JSON.stringify({edge:[edge.type, edge.error, edge.to?.location ?? null]}));
+});
+"""
+
+
+def root_peer_cases():
+    files = load(FIXTURE.read_bytes())["request"]["files"]
+    base = dict(schema=1, direct=2, records=4, edges=3)
+    for kind, name, optional, expected in [
+        ("shared", "middle", False, dict(base, direct=3, peer_edges=1)),
+        ("shared_optional", "middle", True, dict(base, direct=3, peer_edges=1)),
+        ("only", "addon", True, dict(base, direct=0, records=0, edges=0, absent_optional=1)),
+        ("absent", "addon", True, dict(base, absent_optional=1)),
+        ("present", "addon", False, dict(base, direct=3, records=5, peer_edges=1)),
+        ("missing", "addon", False, None),
+        ("incompatible", "middle", True, None),
+        ("dependency_overlap", "alpha", False, None),
+        ("dev_overlap", "widget", False, None),
+    ]:
+        manifest = load(files[MANIFEST].encode())
+        lock = load(files[LOCK].encode())
+        if kind == "only":
+            for section in ("dependencies", "devDependencies"):
+                del manifest[section], lock["packages"][""][section]
+            lock["packages"] = {"": lock["packages"][""]}
+        records = lock["packages"]
+        if kind == "present":
+            records["node_modules/addon"] = dict(records["node_modules/foundation"], peer=True,
+                resolved="https://registry.npmjs.org/addon/-/addon-1.0.0.tgz")
+        for root in manifest, records[""]:
+            root["peerDependencies"] = {name: "^2" if kind == "incompatible" else "^1"}
+            if optional:
+                root["peerDependenciesMeta"] = {name: {"optional": True}}
+        location = None if kind in ("missing", "only", "absent") else "node_modules/" + name
+        role = {"dependency_overlap": "prod", "dev_overlap": "dev"}.get(
+            kind, "peerOptional" if optional else "peer")
+        error = {"missing": "MISSING", "incompatible": "INVALID"}.get(kind)
+        yield {MANIFEST: json.dumps(manifest), LOCK: json.dumps(lock)}, [role, error, location], expected
+
+
 def labels():
     for i in range(3):
         for offset in (0, 1):
@@ -144,7 +191,8 @@ def compare_arborist(npm_root):
          json.dumps([(v, spec) for v, spec, _ in labels()])], stdin=subprocess.DEVNULL,
         capture_output=True, timeout=30, check=True, env={})
     require(load(result.stdout) == dict(results=[expected for _, _, expected in labels()]))
-    for probe, cases in [(PEER_PROBE, peer_cases()), (OPTIONAL_PROBE, optional_cases())]:
+    for probe, cases in [(PEER_PROBE, peer_cases()), (OPTIONAL_PROBE, optional_cases()),
+                         (ROOT_PEER_PROBE, root_peer_cases())]:
         for files, expected_edge, _ in cases:
             with tempfile.TemporaryDirectory() as scratch:
                 for name, text in files.items():
@@ -157,7 +205,7 @@ def compare_arborist(npm_root):
 
 
 def compare_graphs(binary):
-    cases = [(files, report) for files, _, report in (*peer_cases(), *optional_cases())]
+    cases = [(files, report) for files, _, report in (*peer_cases(), *optional_cases(), *root_peer_cases())]
     for files, expected_graph in [*cases, *version_cases()]:
         if expected_graph is not None:
             require(graph(binary, files) == expected_graph)
@@ -298,7 +346,7 @@ def main():
         if args.root:
             pinned(binary, args.root)
         print(json.dumps(dict(npm9_fixture_checked=bool(args.root), npm11_updates=2, unchanged_nodes=2,
-                              peer_cases=4, version_cases=8, optional_cases=9, optional_overlap_holds=2,
+                              peer_cases=4, root_peer_cases=9, version_cases=8, optional_cases=9, optional_overlap_holds=2,
                               optional_pin_previews=4, optional_pin_holds=5, optional_update_holds=6,
                               arborist_checked=bool(args.npm_root))))
     except (OSError, KeyError, TypeError, ValueError, tarfile.TarError, subprocess.SubprocessError):
