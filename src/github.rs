@@ -167,7 +167,50 @@ fn send(a: &Approval<'_>, path: &str, body: Option<Value>) -> Result<Value> {
     if !child.wait().map_err(|_| FAILED)?.success() || result.is_err() || out.len() > MAX + 3 {
         return Err(FAILED);
     }
-    serde_json::from_slice(out.strip_suffix(status).ok_or(FAILED)?).map_err(|_| FAILED)
+    response(path, out.strip_suffix(status).ok_or(FAILED)?)
+}
+
+// Ignore PR bodies, labels and reviewer profiles during deserialization.
+// Derived struct readers also reject repeated decision fields.
+#[derive(Deserialize, serde::Serialize)]
+struct Owner {
+    id: u64,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+struct Repository {
+    id: u64,
+    full_name: String,
+    owner: Owner,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+struct Tip {
+    sha: String,
+    r#ref: String,
+    repo: Repository,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+struct Pull {
+    number: u64,
+    state: String,
+    draft: bool,
+    head: Tip,
+    base: Tip,
+}
+
+fn response(path: &str, bytes: &[u8]) -> Result<Value> {
+    fn project<T: serde::de::DeserializeOwned + serde::Serialize>(bytes: &[u8]) -> Result<Value> {
+        let record: T = serde_json::from_slice(bytes).map_err(|_| FAILED)?;
+        serde_json::to_value(record).map_err(|_| FAILED)
+    }
+    match path {
+        "" => project::<Repository>(bytes),
+        "/pulls" => project::<Pull>(bytes),
+        _ if path.starts_with("/pulls?") => project::<Vec<Pull>>(bytes),
+        _ => serde_json::from_slice(bytes).map_err(|_| FAILED),
+    }
 }
 
 fn consistent_ids(revision: &str, tree: &str, commit: &str) -> bool {
@@ -418,6 +461,22 @@ fn read_approval(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn remote_decisions_drop_display_data_and_reject_duplicate_identity() {
+        let repo = json!({"id":7,"full_name":"a/b","owner":{"id":3}});
+        let tip = json!({"ref":"main","sha":"abc","repo":repo});
+        let pr = json!({"number":1,"state":"open","draft":true,"head":tip,"base":tip});
+        let mut input = pr.clone();
+        input["body"] = json!("x".repeat(65536));
+        input["head"]["repo"]["owner"]["login"] = json!("ignored");
+        let wire = input.to_string();
+        assert_eq!(response("/pulls", wire.as_bytes()), Ok(pr.clone()));
+        let list = format!("[{wire}]");
+        assert_eq!(response("/pulls?state=all", list.as_bytes()), Ok(json!([pr])));
+        let duplicate = wire.replacen(r#""id":7"#, r#""id":9,"id":7"#, 1);
+        assert_eq!(response("/pulls", duplicate.as_bytes()), Err(FAILED));
+    }
+
     #[test]
     fn publication_body_matches_nested_json_with_an_encoded_size_cap() {
         let controls = (0u8..32).map(char::from).collect::<String>();
