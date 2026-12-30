@@ -412,6 +412,21 @@ aliases, individual tags, repository files, branches and merge requests
 are outside this [tag-list contract](https://docs.gitlab.com/api/tags/#list-project-repository-tags).
 The separate GitLab SCM inspector retains its own approvals.
 
+For anonymous and bearer tag reads on this origin the broker checks
+[GitLab pagination headers](https://docs.gitlab.com/api/rest/#pagination).
+It requires one successful page and an `X-Total` matching the number of
+distinct returned tags. Empty previous and next cursors are valid.
+Any supplied page number must be one, and page counts must describe a
+single page or an empty list. First and last links are accepted only for
+the exact approved path on page one, with the declared page size when
+present. No link is followed. Repeated counters, omitted totals, numeric
+path aliases and partial results fail the read. GitLab may omit some
+counters, so the operator must use a complete reviewed offline snapshot
+where this contract cannot be established. The broker never adds the
+`per_page=100` query or paginates automatically as the
+[reference datasource](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/gitlab-tags/index.ts)
+can do.
+
 The same host serves [npm](https://docs.gitlab.com/user/packages/npm_registry/)
 and [Maven](https://docs.gitlab.com/user/packages/maven_repository/)
 metadata. Only these three API prefixes select package feeds.

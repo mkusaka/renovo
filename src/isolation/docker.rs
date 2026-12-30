@@ -1,16 +1,11 @@
-//! Verify included headers on Docker pages and GitHub metadata lists.
+//! Verify included headers on Docker, GitHub and GitLab metadata lists.
 //! Only the administrator-approved GET is authorized, even on a 401 or a
 //! valid next-page link. Never pass response headers to the planner.
 use super::{Denied, RESPONSE_LIMIT};
 
 const HEADER_LIMIT: usize = 64 * 1024;
 const BAD: Denied = Denied::InvalidResponse;
-const FORBIDDEN: &[&str] = &[
-    "content-range",
-    "trailer",
-    "x-next-page",
-    "www-authenticate",
-];
+const FORBIDDEN: &[&str] = &["content-range", "trailer", "www-authenticate"];
 
 /// Curl decodes the HTTP transfer and appends its three-byte status code.
 /// Keep that suffix for the shared metadata status check. Borrow the page
@@ -23,8 +18,91 @@ pub(super) fn single_page(data: &[u8]) -> Result<&[u8], Denied> {
     Ok(page)
 }
 
-// Only the independently pinned offline reader may consume a link.
+// Only the independently pinned offline reader may consume page links.
 pub(super) fn framed_page(data: &[u8]) -> Result<(&[u8], Option<&str>), Denied> {
+    inspect(data, |name, _| {
+        if name.eq_ignore_ascii_case("x-next-page") {
+            Err(BAD)
+        } else {
+            Ok(())
+        }
+    })
+}
+
+// Only tag-list responses on gitlab.com use this offset pagination contract.
+// GitLab may include empty cursor headers and first/last links on one page.
+pub(super) fn gitlab_tags<'a>(data: &'a [u8], endpoint: &str) -> Result<(&'a [u8], usize), Denied> {
+    let fields = [
+        "x-page",
+        "x-prev-page",
+        "x-next-page",
+        "x-total-pages",
+        "x-total",
+        "x-per-page",
+    ];
+    let mut values = [None; 6];
+    let (body, link) = inspect(data, |name, value| {
+        if let Some(i) = fields
+            .iter()
+            .position(|field| name.eq_ignore_ascii_case(field))
+            && values[i].replace(value).is_some()
+        {
+            return Err(BAD);
+        }
+        Ok(())
+    })?;
+    let [page, prev, next, pages, total, size] = values;
+    let number = |text: &str| {
+        if (text.starts_with('0') && text.len() > 1) || !text.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(BAD);
+        }
+        text.parse::<usize>().ok().filter(|n| *n <= 100).ok_or(BAD)
+    };
+    let total = number(total.ok_or(BAD)?)?;
+    let size = number(size.unwrap_or("20"))?;
+    if page.unwrap_or("1") != "1"
+        || !prev.unwrap_or_default().is_empty()
+        || !next.unwrap_or_default().is_empty()
+        || size == 0
+        || total > size
+        || pages.is_some_and(|n| !(n == "1" || n == "0" && total == 0))
+    {
+        return Err(BAD);
+    }
+    if let Some(link) = link {
+        let mut seen = 0;
+        for item in link.split(',') {
+            let (target, rel) = item
+                .trim_ascii()
+                .strip_prefix('<')
+                .and_then(|v| v.split_once(">; rel="))
+                .ok_or(BAD)?;
+            let flag = match rel {
+                "\"first\"" => 1,
+                "\"last\"" => 2,
+                _ => return Err(BAD),
+            };
+            let query = target
+                .strip_prefix(endpoint)
+                .and_then(|s| s.strip_prefix('?'))
+                .ok_or(BAD)?;
+            if seen & flag != 0
+                || !(query == "page=1"
+                    || query == format!("page=1&per_page={size}")
+                    || query == format!("per_page={size}&page=1"))
+            {
+                return Err(BAD);
+            }
+            seen |= flag;
+        }
+    }
+    Ok((body, total))
+}
+
+fn inspect<'a>(
+    data: &'a [u8],
+    mut field: impl FnMut(&str, &'a str) -> Result<(), Denied>,
+) -> Result<(&'a [u8], Option<&'a str>), Denied> {
     if data.len() > RESPONSE_LIMIT + 3 {
         return Err(BAD);
     }
@@ -60,6 +138,7 @@ pub(super) fn framed_page(data: &[u8]) -> Result<(&[u8], Option<&str>), Denied> 
             return Err(BAD);
         }
         let value = value.trim_ascii();
+        field(name, value)?;
         if name.eq_ignore_ascii_case("link") {
             if value.is_empty() || link.replace(value).is_some() {
                 return Err(BAD);

@@ -1023,11 +1023,17 @@ fn parse_metadata(
 }
 
 impl CurlTransport {
-    // A GitHub repository list can look like a complete JSON document
+    fn gitlab_tags(&self, endpoint: &Url) -> bool {
+        self.datasource == "gitlab-tags" && endpoint.host_str() == Some("gitlab.com")
+    }
+
+    // A repository list can look like a complete JSON document
     // even when only the first page is present. Never follow a response
     // link under the authority of this single, operator-approved GET.
     fn requires_headers(&self, endpoint: &Url) -> bool {
-        self.datasource == "docker" || endpoint.host_str() == Some("api.github.com")
+        self.datasource == "docker"
+            || endpoint.host_str() == Some("api.github.com")
+            || self.gitlab_tags(endpoint)
     }
 
     fn command(&self, endpoint: &Url) -> Result<Command, Denied> {
@@ -1078,18 +1084,25 @@ impl CurlTransport {
         data: &[u8],
         bearer: Option<&str>,
     ) -> Result<Vec<String>, Denied> {
-        let page = if self.requires_headers(endpoint) {
-            docker::single_page(data)?
+        let (page, total) = if self.gitlab_tags(endpoint) {
+            let (page, count) = docker::gitlab_tags(data, endpoint.as_str())?;
+            (page, Some(count))
+        } else if self.requires_headers(endpoint) {
+            (docker::single_page(data)?, None)
         } else {
-            data
+            (data, None)
         };
-        parse_metadata(
+        let names = parse_metadata(
             endpoint,
             &self.datasource,
             &self.package,
             page,
             bearer.unwrap_or_default(),
-        )
+        )?;
+        if total.is_some_and(|n| n != names.len()) {
+            return Err(Denied::InvalidResponse);
+        }
+        Ok(names)
     }
 }
 
@@ -1373,6 +1386,56 @@ mod gateway_tests {
         }
         assert!(!args.contains(&"--location"));
         assert!(!args.contains(&"--insecure"));
+    }
+
+    #[test]
+    fn gitlab_tag_headers_are_not_package_feed_or_scm_approvals() {
+        let endpoint = "https://gitlab.com/api/v4/projects/Org%2FTool/repository/tags";
+        let url = query_free_https(endpoint).unwrap();
+        let mut transport = CurlTransport {
+            test_ca: None,
+            datasource: "gitlab-tags".to_owned(),
+            package: "Org/Tool".to_owned(),
+            expires: Instant::now() + Duration::from_secs(30),
+            result: None,
+        };
+        assert!(
+            transport
+                .command(&url)
+                .unwrap()
+                .get_args()
+                .any(|arg| arg == "--include")
+        );
+        for token in [None, Some("fixture")] {
+            let reply = |headers: &str| {
+                let frame = format!("HTTP/2 200\r\n{headers}\r\n\r\n[{{\"name\":\"v1.2.3\"}}]200");
+                transport.response(&url, frame.as_bytes(), token)
+            };
+            let self_links = format!(
+                "X-Total: 1\r\nX-Next-Page: \r\nX-Prev-Page:\r\nLink: <{endpoint}?page=1&per_page=20>; rel=\"first\", <{endpoint}?per_page=20&page=1>; rel=\"last\""
+            );
+            assert_eq!(reply(&self_links).unwrap(), ["v1.2.3"]);
+            assert_eq!(reply("x-total: 1").unwrap(), ["v1.2.3"]);
+            for invalid in [
+                "X-Page: 1",
+                "X-Total: 2",
+                "X-Total: 1\r\nX-Total-Pages: 2",
+                "X-Total: 1\r\nX-Next-Page: 2",
+                "X-Total: 1\r\nX-Prev-Page: 1",
+                "X-Total: 1\r\nX-Page: 2",
+                "X-Total: 1\r\nX-Per-Page: 0",
+                "X-Total: 1\r\nx-total: 1",
+                &self_links.replace("page=1", "page=2"),
+                &self_links.replace("Org%2FTool", "Other%2FTool"),
+                &self_links.replace("\"last\"", "\"next\""),
+            ] {
+                assert_eq!(reply(invalid), Err(Denied::InvalidResponse));
+            }
+        }
+        for datasource in ["npm", "maven"] {
+            transport.datasource = datasource.to_owned();
+            assert!(!transport.requires_headers(&url));
+        }
     }
 
     #[test]
