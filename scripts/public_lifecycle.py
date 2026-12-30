@@ -1,5 +1,6 @@
 """Replay historical dependency PR shapes and a public GitLab API example offline."""
 import argparse
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -55,10 +56,43 @@ def check(binary, snapshot, status):
     })
 
 
+def identity_controls(snapshot):
+    """Vary one projected fact at a time while retaining the successful checks."""
+    source = snapshot["observed"]
+    before, after = source["before"], source["after"]
+    require(before["id"] == after["id"] and type(before["id"]) is int and before["id"] > 0)
+    require(source["review_pages"][0][0]["user"]["type"] == "User")
+
+    moved = deepcopy(snapshot)
+    moved["observed"]["after"]["id"] += 1
+    yield moved, "hold_changed"
+    automated = deepcopy(snapshot)
+    automated["observed"]["review_pages"][0][0]["user"]["type"] = "Bot"
+    yield automated, "hold_reviews"
+    for field, value in (("merged_by", {"id": 11}), ("merged_at", "2025-01-01T00:00:00Z"),
+                         ("closed_at", "2025-01-01T00:00:00Z")):
+        closed = deepcopy(snapshot)
+        for side in ("before", "after"):
+            closed["observed"][side][field] = value
+        yield closed, "hold_pull_request"
+
+    test_merge = deepcopy(snapshot)
+    for side in ("before", "after"):
+        test_merge["observed"][side]["merge_commit_sha"] = "d" * 40
+    yield test_merge, "checks_passed"
+    legacy = deepcopy(snapshot)
+    for side in ("before", "after"):
+        del legacy["observed"][side]["id"]
+    del legacy["observed"]["review_pages"][0][0]["user"]["type"]
+    yield legacy, "checks_passed"
+
+
 def replay(binary, refresh):
     snapshot = load((FIXTURES / "github-lifecycle.json").read_bytes())
     data = snapshot["observed"]
     check(binary, snapshot, "checks_passed")
+    for changed, status in identity_controls(snapshot):
+        check(binary, changed, status)
     # Preserve the synthetic ledger and PR identities to isolate the state gate.
     for key in ("before", "after"):
         data[key].update(SHAPE)

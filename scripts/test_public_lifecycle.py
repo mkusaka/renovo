@@ -1,7 +1,8 @@
+from copy import deepcopy
 from unittest import TestCase
 from unittest.mock import patch
 
-from public_lifecycle import REPOSITORY, SHAPE, observed, replay
+from public_lifecycle import FIXTURES, REPOSITORY, SHAPE, identity_controls, load, observed, replay
 
 
 class HistoricalLifecycle(TestCase):
@@ -20,7 +21,30 @@ class HistoricalLifecycle(TestCase):
         gitlab.assert_called_once_with("unused")
         status.assert_called_once_with("unused")
         self.assertEqual([c.args[-1] for c in inspect.call_args_list],
-                         ["checks_passed", "hold_pull_request"])
+                         ["checks_passed", "hold_changed", "hold_reviews",
+                          "hold_pull_request", "hold_pull_request", "hold_pull_request",
+                          "checks_passed", "checks_passed", "hold_pull_request"])
+
+    def test_approval_identity_controls_are_isolated_from_the_historical_projection(self):
+        snapshot = load((FIXTURES / "github-lifecycle.json").read_bytes())
+        original = deepcopy(snapshot)
+        cases = [case["observed"] for case, _ in identity_controls(snapshot)]
+        self.assertEqual(snapshot, original)
+        self.assertNotEqual(cases[0]["before"]["id"], cases[0]["after"]["id"])
+        self.assertEqual(cases[1]["review_pages"][0][0]["user"]["type"], "Bot")
+        for case, key in zip(cases[2:6], ("merged_by", "merged_at", "closed_at", "merge_commit_sha"),
+                             strict=True):
+            self.assertEqual(case["before"], case["after"])
+            self.assertTrue(case["before"][key])
+        self.assertNotIn("type", cases[-1]["review_pages"][0][0]["user"])
+        for side in ("before", "after"):
+            self.assertNotIn("id", cases[-1][side])
+        for case in cases:
+            self.assertEqual(case["runs"], original["observed"]["runs"])
+            self.assertEqual(case["scope"], original["observed"]["scope"])
+        snapshot["observed"]["after"]["id"] += 1
+        with self.assertRaises(ValueError):
+            list(identity_controls(snapshot))
 
     def test_checks_exact_history_and_terminal_empty_lists(self):
         pull = self.pull()

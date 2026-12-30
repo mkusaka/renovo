@@ -192,9 +192,12 @@ synthetic API shapes through an injected reader without real credentials.
 ### Historical public PR replay
 
 Run `python3 -B scripts/public_lifecycle.py --binary target/debug/renovo`
-offline. The synthetic control returns `checks_passed`. Replacing its
-state and empty evidence lists with the historical shape, while keeping
-the synthetic ledger and branch identity, returns `hold_pull_request`.
+offline. The synthetic control returns `checks_passed`. Seven separate
+variants test object ID drift, a bot approval, three contradictory
+closure or merge fields, a test-merge SHA and an older reduced projection.
+Each retains the original successful runs. Replacing the PR state with
+the historical closed shape and supplying empty evidence lists, while
+keeping the synthetic ledger and branch identity, returns `hold_pull_request`.
 
 Add `--refresh` for six anonymous HTTPS GETs against the two public
 [historical npm cases](../fixtures/public-history-npm.json). The replay
