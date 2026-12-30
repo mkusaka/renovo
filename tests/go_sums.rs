@@ -114,3 +114,109 @@ fn cli_never_discloses_module_identities_or_checksums() {
         }
     }
 }
+
+#[test]
+fn path_majors_bind_requirements_and_historical_sum_rows() {
+    let digest = STANDARD.encode([4; 32]);
+    let other = "module example.org/project\ngo 1.24\nrequire example.org/decoy v0.1.0\n";
+    for (path, version, valid) in [
+        ("example.org/demo", "v1.2.3", true),
+        ("example.org/demo", "v2.1.0+incompatible", true),
+        ("example.org/demo", "v2.1.0", false),
+        ("example.org/demo/v2", "v2.1.0", true),
+        ("example.org/demo/v2", "v1.2.3", false),
+        ("example.org/demo/v2", "v3.0.0+incompatible", false),
+        ("example.org/demo/v1", "v1.2.3", false),
+        ("example.org/demo/v0", "v0.1.0", false),
+        ("example.org/demo/v02", "v2.1.0", false),
+        ("example.org/demo/v2.0", "v1.2.3", false),
+        ("example.org/demo/v2/tools", "v1.2.3", true),
+        ("example.org/demo/v2beta", "v1.2.3", true),
+        ("example.org/demo.v2", "v1.2.3", true),
+        ("gopkg.in/warnings.v0", "v0.1.2", true),
+        ("gopkg.in/warnings.v0", "v1.0.0", false),
+        (
+            "gopkg.in/check.v1",
+            "v0.0.0-20161208181325-20d25e280405",
+            true,
+        ),
+        ("gopkg.in/check.v1", "v0.0.0", false),
+        ("gopkg.in/yaml.v2-unstable", "v2.2.0", true),
+        ("gopkg.in/yaml.v2", "v3.0.0", false),
+        ("gopkg.in/yaml", "v1.0.0", false),
+        ("gopkg.in/yaml.v01", "v1.0.0", false),
+    ] {
+        let manifest = format!("{other}require {path} {version}\n");
+        assert_eq!(inspect(&manifest, "").is_ok(), valid, "{path} {version}");
+        for suffix in ["", "/go.mod"] {
+            let row = format!("{path} {version}{suffix} h1:{digest}\n");
+            assert_eq!(
+                inspect(other, &row).is_ok(),
+                valid,
+                "{path} {version}{suffix}"
+            );
+        }
+    }
+}
+
+#[test]
+fn incompatible_go_edits_never_escape_planning_or_manual_review() -> Result<(), String> {
+    use renovo::{Update, planner, providers};
+    use std::collections::BTreeMap;
+    for (path, old, next, valid) in [
+        ("example.org/demo", "v0.1.0", "v1.0.0", true),
+        ("example.org/demo", "v1.1.0", "v2.0.0+incompatible", false),
+        (
+            "example.org/demo",
+            "v2.1.0+incompatible",
+            "v2.1.1+incompatible",
+            true,
+        ),
+        ("example.org/demo", "v2.1.0+incompatible", "v2.1.1", false),
+        ("example.org/demo/v2", "v2.0.0", "v2.1.0", true),
+        ("example.org/demo/v2", "v1.0.0", "v1.0.1", false),
+        ("gopkg.in/x.v0", "v0.1.0", "v1.0.0", false),
+        ("gopkg.in/x.v1", "v1.0.0", "v1.0.1", true),
+    ] {
+        let body = format!("module example.org/project\ngo 1.24\nrequire {path} {old}\n");
+        let deps = providers::extract("go.mod", &body)?;
+        assert_eq!(deps.len(), 1);
+        let releases = BTreeMap::from([(format!("go:{path}"), vec![next.to_owned()])]);
+        let groups = planner::plan("{}", &deps, &releases)?;
+        assert_eq!(groups.len(), usize::from(valid), "{path} {next}");
+        let update = Update {
+            dep: deps[0].clone(),
+            next: next.into(),
+        };
+        let result = providers::edit(&body, &update);
+        assert_eq!(result.is_ok(), valid, "{path} {next}");
+        if valid {
+            let expected = body.replace(old, next);
+            assert_eq!(result?, expected);
+            assert_eq!(providers::edit(&body, &groups[0].updates[0])?, expected);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn incompatible_releases_do_not_hide_an_eligible_patch() -> Result<(), String> {
+    use renovo::{planner, providers};
+    use std::collections::BTreeMap;
+    let manifest = "module example.org/app\ngo 1.25\nrequire gopkg.in/warnings.v0 v0.1.2\n";
+    let deps = providers::extract("go.mod", manifest)?;
+    let mut versions = ["v1.0.0", "v0.1.4+custom", "v0.1.3"]
+        .repeat(16)
+        .into_iter()
+        .map(String::from)
+        .collect::<Vec<_>>();
+    for _ in 0..2 {
+        let releases = BTreeMap::from([("go:gopkg.in/warnings.v0".into(), versions.clone())]);
+        let groups = planner::plan("{separateMajorMinor:false}", &deps, &releases)?;
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].updates.len(), 1);
+        assert_eq!(groups[0].updates[0].next, "v0.1.3");
+        versions.reverse();
+    }
+    Ok(())
+}

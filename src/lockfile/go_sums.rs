@@ -33,12 +33,76 @@ fn module(path: &str) -> bool {
         })
 }
 
+// Parse once per declaration so that large release catalogs only compare
+// integers. Follow x/mod/module.SplitPathVersion and CheckPathMajor, including
+// the historical gopkg.in .v1 pseudo-version exception.
+#[derive(Clone, Copy)]
+pub(crate) enum PathMajor {
+    Unversioned,
+    Explicit(u64),
+    LegacyOne,
+    Invalid,
+}
+
+impl PathMajor {
+    pub(crate) fn parse(path: &str) -> Self {
+        let Some((_, leaf)) = path.rsplit_once('/') else {
+            return Self::Unversioned;
+        };
+        if path.starts_with("gopkg.in/") {
+            let stem = leaf.strip_suffix("-unstable").unwrap_or(leaf);
+            let Some((_, number)) = stem.rsplit_once(".v") else {
+                return Self::Invalid;
+            };
+            return match number {
+                "0" if stem == leaf => Self::Explicit(0),
+                "1" => Self::LegacyOne,
+                _ => Self::number(number),
+            };
+        }
+        match leaf.strip_prefix('v') {
+            Some("1") => Self::Invalid,
+            Some(digits)
+                if !digits.is_empty()
+                    && digits.bytes().all(|c| c.is_ascii_digit() || c == b'.') =>
+            {
+                Self::number(digits)
+            }
+            _ => Self::Unversioned,
+        }
+    }
+
+    fn number(digits: &str) -> Self {
+        if digits.starts_with('0') || !digits.bytes().all(|c| c.is_ascii_digit()) {
+            return Self::Invalid;
+        }
+        digits.parse().map_or(Self::Invalid, Self::Explicit)
+    }
+
+    pub(crate) fn accepts(self, release: &Version) -> bool {
+        let incompatible = release.build.as_str() == "incompatible";
+        if !release.build.is_empty() && !incompatible {
+            return false;
+        }
+        match self {
+            Self::Unversioned => release.major <= 1 || incompatible,
+            Self::Explicit(n) => release.major == n,
+            Self::LegacyOne => {
+                release.major == 1
+                    || ((release.major, release.minor, release.patch) == (0, 0, 0)
+                        && !release.pre.is_empty())
+            }
+            Self::Invalid => false,
+        }
+    }
+}
+
 fn pin(path: &str, value: &str) -> Option<()> {
     if !module(path) || value.len() > 256 {
         return None;
     }
     let release = Version::parse(value.strip_prefix('v')?).ok()?;
-    (release.build.is_empty() || release.build.as_str() == "incompatible").then_some(())
+    PathMajor::parse(path).accepts(&release).then_some(())
 }
 
 fn requirements(text: &str) -> Option<BTreeMap<&str, &str>> {

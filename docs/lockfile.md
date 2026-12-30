@@ -1021,13 +1021,23 @@ count. Each row must have a unique identity and a canonical h1 encoding of
 32 bytes. The parser accepts a module directive, a numeric Go language
 version, an optional three-component toolchain and literal require lines
 or blocks. It accepts versioned pseudo-versions and `+incompatible`.
+
+The inspector checks path majors on requirements and historical checksum
+rows. Ordinary module paths accept v0 or v1, plus explicitly marked
+`+incompatible` releases. A final `/vN` requires a matching major of at
+least two. The `gopkg.in` form uses `.vN`, including the legacy v0.0.0
+prerelease exception for `.v1`. The planner and manifest editor apply the
+same checks to both ends of a Go module update. They still hold migrations
+to a new major of two or higher, even for `+incompatible` candidates.
+See [Go module path validation](https://github.com/golang/mod/blob/v0.30.0/module/module.go).
+
 Unsupported directives such as replace and exclude, duplicated requirements
 and malformed checksums are held. Limits are 16,384 requirements, 65,536
 rows, 4,096 bytes per LF-delimited line, 1 MiB for go.mod, 8 MiB for go.sum
 and 16 MiB for the JSON envelope.
 
 This report checks row coverage only. It cannot authenticate downloads,
-check a checksum database proof, validate semantic import versioning or
+check a checksum database proof, verify import paths in source code or
 select the final module graph. It authorizes no writes. Run
 `python3 -B scripts/public_go_sums.py CORPUS --binary BINARY` to compare
 with the independent reader for three hash-pinned public snapshots.

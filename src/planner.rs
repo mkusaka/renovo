@@ -953,6 +953,10 @@ pub fn plan_prepared(
         } else {
             (mode.current(raw), "")
         };
+        let go_path = (dep.manager == "gomod" && dep.datasource == "go")
+            .then(|| crate::lockfile::go_sums::PathMajor::parse(&dep.name));
+        let current =
+            current.filter(|(version, _)| go_path.is_none_or(|path| path.accepts(version)));
         let installed = current.as_ref().map(|(v, _)| v);
         let current_tag = extended.then_some(dep.current.as_str());
         if extended
@@ -1201,6 +1205,7 @@ pub fn plan_prepared(
                 next.cmp_precedence(current).is_gt()
             };
             if !advances
+                || go_path.is_some_and(|path| !path.accepts(&next))
                 || (matches!(dep.manager.as_str(), "gomod" | "ocb")
                     && next.major != current.major
                     && next.major >= 2)

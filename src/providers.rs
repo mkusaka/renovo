@@ -1348,14 +1348,18 @@ pub(crate) fn edit_scoped(content: &str, update: &Update, bun: bool) -> Result<S
     {
         return Err("expected a newer numeric Go toolchain".into());
     }
-    if matches!(dep.manager.as_str(), "gomod" | "ocb")
-        && parsed.major >= 2
-        && Version::parse(current)
-            .map_err(|_| "invalid Go version")?
-            .major
-            != parsed.major
-    {
-        return Err("Go major change requires an import migration".into());
+    let go_module = dep.manager == "gomod" && dep.datasource == "go";
+    if go_module || (matches!(dep.manager.as_str(), "gomod" | "ocb") && parsed.major >= 2) {
+        let old = Version::parse(current).map_err(|_| "invalid Go version")?;
+        if parsed.major >= 2 && old.major != parsed.major {
+            return Err("Go major change requires an import migration".into());
+        }
+        if go_module {
+            let path = crate::lockfile::go_sums::PathMajor::parse(&dep.name);
+            if !path.accepts(&old) || !path.accepts(&parsed) {
+                return Err("Go version does not match the module path".into());
+            }
+        }
     }
     if dep.manager == "dockerfile" {
         return dockerfile::rewrite(content, &dep.name, &dep.current, prefix, next);
