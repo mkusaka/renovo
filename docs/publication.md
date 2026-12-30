@@ -234,6 +234,15 @@ for format in sha1 sha256; do
 done
 ```
 
+Each simulated transport records its process IDs before checking the
+working directory, environment or authorization header. A rejected
+transport therefore cannot satisfy a test that requires zero requests.
+Missing, zero, negative, overflowing and incorrectly typed actor IDs must
+stop both read-only recovery and draft publication before the first GET.
+Only the stage role may post trees, commits or refs. Only the draft role
+may create a PR. The harness compares exact JSON types and rejects
+duplicate fields. Per-invocation write counts include lost responses.
+
 The test loses the ref and draft creation responses, retries with the
 original approvals and checks the read-only recovery path. The normal
 sequence requires exactly one tree, commit, ref and draft POST. Separate

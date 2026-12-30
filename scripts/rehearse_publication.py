@@ -30,29 +30,45 @@ def require(ok):
         raise ValueError("publication rehearsal mismatch")
 
 
+def valid_actor(value):
+    return type(value) is int and 0 < value < 1 << 64
+
+
+def verify_json(data, expected):
+    # Python equality treats true as 1. Neither coercion nor last-key wins
+    # can establish the type of an actor, draft flag or permissions field.
+    def unique(pairs):
+        mapping = dict(pairs)
+        require(len(mapping) == len(pairs))
+        return mapping
+
+    actual = json.loads(data, object_pairs_hook=unique)
+    require(json.dumps(actual, sort_keys=True, allow_nan=False) == json.dumps(expected, sort_keys=True))
+
+
 def transport():
     """Validate one scripted HTTP exchange and exit. Retain no header or body log."""
-    require(os.getcwd() == "/" and set(os.environ) <= {"LC_CTYPE"})
     state = json.loads(STATE.read_bytes())
-    # Record an unexpected invocation before checking its arguments. A local
-    # preflight error and a failed synthetic transport share a CLI diagnostic.
-    if not state["pending"]:
-        state["calls"].append([os.getppid(), os.getpid()])
-        STATE.write_text(json.dumps(state))
-        raise ValueError("unexpected publication transport")
+    # Record every attempt before checking even the working directory and
+    # environment. Failed transports share a CLI diagnostic with preflight.
+    state["calls"].append([os.getppid(), os.getpid()])
+    STATE.write_text(json.dumps(state))
+    require(os.getcwd() == "/" and set(os.environ) <= {"LC_CTYPE"})
+    require(state["pending"])
     path, body, reply = state["pending"].pop(0)
     require(sys.argv[1:] == [*OPTIONS, f"https://api.github.com/repos/{REPO}{path}"])
     lines = sys.stdin.read().splitlines()
     role = state["role"]
+    require(role in ("draft", "stage", "status"))
     require(lines.pop(0) == f'header = "Authorization: Bearer synthetic-{role}"')
     if body is not None:
-        require(role == ("draft" if path == "/pulls" else "stage"))
+        require((role == "draft" and path == "/pulls")
+                or (role == "stage" and path in ("/git/trees", "/git/commits", "/git/refs")))
         require(len(lines) == 1 and lines[0].startswith("data-binary = "))
-        require(json.loads(json.loads(lines[0].removeprefix("data-binary = "))) == body)
+        verify_json(json.loads(lines[0].removeprefix("data-binary = ")), body)
         state["posts"].append(path)
     else:
         require(not lines)
-    state["calls"].append([os.getppid(), os.getpid()])
     STATE.write_text(json.dumps(state))
     if reply is None:
         # The write was accepted but curl never received the response.
@@ -104,7 +120,7 @@ def exercise(object_format):
     observed = ("", None, identity)
 
     def exchange(role, steps, expected=None, *, stale=False, mismatch=None, bot_id=4):
-        preflight = role != "stage" and not bot_id
+        preflight = role != "stage" and not valid_actor(bot_id)
         guarded = [] if preflight else [observed]
         for entry in steps:
             if entry[1] is not None:
@@ -139,9 +155,11 @@ def exercise(object_format):
                 message = b"remote state differs from approval" if stale else b"GitHub publication failed"
                 require(client.returncode == 1 and not out and err == b"renovo: " + message + b"\n")
             else:
-                require(client.returncode == 0 and not err and json.loads(out) == expected)
+                require(client.returncode == 0 and not err)
+                verify_json(out, expected)
         result = json.loads(STATE.read_bytes())
         require(not result["pending"] and len(result["calls"]) == len(steps))
+        require(result["posts"] == [path for path, body, _ in steps if body is not None])
         for parent, child in result["calls"]:
             require(parent == client.pid and child not in transports)
             transports.add(child)
@@ -190,10 +208,10 @@ def exercise(object_format):
     recovery = dict(clients=len(clients), requests=len(transports), posts=dict(posts))
     posts.clear()
 
-    # Missing and zero actor IDs must be rejected before the first GET.
+    # All malformed actor IDs must be rejected before the first GET.
     for mode in ("draft", "status"):
-        exchange(mode, [], bot_id=None)
-        exchange(mode, [], bot_id=0)
+        for actor in (None, 0, -1, True, "4", 1 << 64):
+            exchange(mode, [], bot_id=actor)
 
     # A changed target can still point to the approved base commit.
     changed_target = dict(pr, base=dict(pr["base"], ref="other"))
