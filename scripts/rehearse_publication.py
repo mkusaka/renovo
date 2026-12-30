@@ -176,6 +176,12 @@ def exercise(object_format):
     recovery = dict(clients=len(clients), requests=len(transports), posts=dict(posts))
     posts.clear()
 
+    # A reviewer can change draft state while the writer recovers a lost response.
+    ready = [meta, (listing, None, [dict(pr, draft=False)])]
+    exchange("draft", ready, stale=True)
+    exchange("status", [*ready, head_get, base_get], dict(status, pull_request=dict(number=7, draft=False)))
+    require(not posts)
+
     # Refuse a recycled repository name, ownership changes before the
     # draft POST, and a final identity mismatch after otherwise valid reads.
     exchange("status", found, status, mismatch=(0, dict(identity, id=8)))

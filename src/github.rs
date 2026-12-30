@@ -276,14 +276,13 @@ fn execute(
             check_refs(a, &head, &mut api)?;
             let body = json!({"title":"Update dependency manifests","head":head,"base":a.base,"draft":true,
                 "maintainer_can_modify":false});
-            let pr = api("/pulls", Some(body))?;
-            if pr["draft"] != true {
-                return Err(STALE);
-            }
-            (pr, true)
+            (api("/pulls", Some(body))?, true)
         }
         _ => return Err(STALE),
     };
+    if pr["draft"] != true {
+        return Err(STALE);
+    }
     let number = check(&pr)?;
     check_refs(a, &head, &mut api)?;
     Ok(json!({"number":number,"created":created}))
@@ -470,6 +469,8 @@ mod tests {
             "new",
             "existing",
             "closed",
+            "ready",
+            "unknown_draft",
             "changed",
             "foreign",
             "transferred",
@@ -491,6 +492,8 @@ mod tests {
                     let mut saved = pr.clone();
                     match scenario {
                         "existing" | "moved_existing" => {}
+                        "ready" => saved["draft"] = json!(false),
+                        "unknown_draft" => saved["draft"] = Value::Null,
                         "closed" => saved["state"] = json!("closed"),
                         "transferred" => saved["base"]["repo"]["owner"]["id"] = json!(9),
                         "recreated" => saved["head"]["repo"]["id"] = json!(9),
