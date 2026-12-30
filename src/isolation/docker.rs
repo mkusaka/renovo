@@ -117,7 +117,10 @@ mod tests {
         ] {
             assert_eq!(single_page(reply.as_bytes()), Err(BAD));
         }
-        let oversized = format!("HTTP/2 200\r\nX: {}\r\n\r\n{{}}200", "x".repeat(HEADER_LIMIT));
+        let oversized = format!(
+            "HTTP/2 200\r\nX: {}\r\n\r\n{{}}200",
+            "x".repeat(HEADER_LIMIT)
+        );
         assert_eq!(single_page(oversized.as_bytes()), Err(BAD));
     }
 }

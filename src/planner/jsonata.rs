@@ -128,13 +128,7 @@ fn literal(field: &Field, raw: &str) -> Option<Box<str>> {
     if *field == Field::Platform
         && !matches!(
             literal,
-            "github"
-                | "gitlab"
-                | "forgejo"
-                | "gitea"
-                | "azure"
-                | "bitbucket"
-                | "bitbucket-server"
+            "github" | "gitlab" | "forgejo" | "gitea" | "azure" | "bitbucket" | "bitbucket-server"
         )
     {
         return None;
