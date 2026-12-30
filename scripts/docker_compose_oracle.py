@@ -40,14 +40,53 @@ console.log(JSON.stringify(result));
 """
 
 
-def fragment(spec):
+def examples(spec):
     data = spec.read_bytes()
     require(hashlib.sha256(data).hexdigest() ==
             "e12bab42942aca9428a90fdcf9c359ee489d44a4820511e1705b792cfc922973")
-    section = data.decode().partition("it('extract images from fragments'")[2]
-    example = section.partition("codeBlock`")[2].partition("`;")[0]
-    require("image: debian:11" in example and example.count("<<: *shared_settings") == 2)
-    return textwrap.dedent(example).strip()
+
+    def example(test):
+        section = data.decode().partition(f"it('{test}'")[2]
+        body = section.partition("codeBlock`")[2].partition("`")[0]
+        require(bool(body.strip()))
+        return textwrap.dedent(body).strip()
+
+    shared = example("extract images from fragments")
+    require("image: debian:11" in shared and shared.count("<<: *shared_settings") == 2)
+    empty = example("ignores an x- extension that carries no image")
+    modern = example("ignores an x- extension of a modern file that carries no image")
+    reset = example("extracts can parse yaml tags for version 3")
+    template = example("extracts image of templated compose file")
+    require("!reset" in reset and "{{" in template)
+    inherited = empty.replace("x-no-image:", "x-no-image: &common") + (
+        "\nservices:\n  web:\n    <<: *common\n    image: node:10.0.0"
+        "\n  db:\n    image: postgres:9.4.0\n    <<: *common")
+    require("&common" in inherited)
+    restart = inherited.replace("command: echo hello", "restart: always")
+    require(restart != inherited)
+    with_restart = shared.replace("  image: debian:11", "  restart: always\n  image: debian:11")
+    return shared, {
+        empty: [],
+        modern: [("node", "10.0.0", "10.1.0")],
+        reset: [("node", "20.0.0", "20.0.1")],
+        template: [("quay.io/nginx", "0.0.1", "0.0.2")],
+        inherited: [("node", *PINS["node"]), ("postgres", *PINS["postgres"])],
+        restart: [("node", *PINS["node"]), ("postgres", *PINS["postgres"])],
+        with_restart: [("debian", "11", "12")],
+    }
+
+
+def non_numeric(rows):
+    # Check the identity and spelling of each held reference, including
+    # policy labels and the unresolved two-variable expression.
+    require([row for row in rows if row[0] not in PINS] == [
+        ["quay.io/something/redis", "docker", "alpine", "quay.io/something/redis:alpine"],
+        ["dockersamples/examplevotingapp_vote", "docker", "before", "dockersamples/examplevotingapp_vote:before"],
+        ["dockersamples/examplevotingapp_result", "docker", "before", "dockersamples/examplevotingapp_result:before"],
+        ["dockersamples/examplevotingapp_worker", "docker", None, "dockersamples/examplevotingapp_worker"],
+        ["dockersamples/visualizer", "docker", "stable", "dockersamples/visualizer:stable"],
+        [None, "docker", None, "${IMAGE:-synkodevelopers/edplugins}:${TAG:-latest}"],
+    ])
 
 
 def defaults(folder):
@@ -76,16 +115,20 @@ def replay(root, binary):
         "  worker:\n", "  secondary:\n    image: node:10.0.0\n  worker:\n")
     duplicate = duplicate.replace("image: app-local-debug", "image: node:10.0.0")
     require(duplicate.count("node:10.0.0") == 3)
-    shared = fragment(folder.parent / "extract.spec.ts")
+    shared, inline = examples(folder.parent / "extract.spec.ts")
     mixed = shared + "\n  db:\n    image: 'postgres:9.4.0'\n"
     fragments = [shared, mixed, mixed.replace("postgres:9.4.0", "debian:11")]
     fallbacks = defaults(folder)
-    sources.extend([duplicate, *CONTROLS, *fallbacks, *fragments])
+    debian = ("debian", "11", "12")
+    inline.update({shared: [debian], mixed: [debian, ("postgres", *PINS["postgres"])],
+                   fragments[-1]: [debian, debian]})
+    for source in fallbacks[1:]:
+        inline[source] = [("redis", "5.0.0", "5.0.1")]
+    sources.extend([duplicate, *CONTROLS, fallbacks[0], *inline])
     paths = PATHS + [FILE] * (len(sources) - len(PATHS))
     inputs = list(zip(paths, sources, strict=True))
     reference = probe(root, inputs, PROBE)
     releases = {"docker:" + name: [target] for name, (_, target) in PINS.items()}
-    releases["docker:debian"] = ["12"]
     releases["docker:redis"] = ["5.0.1"]
     options = dict(versioning="docker", groupName="services", groupSingleUpdates=True, separateMajorMinor=False)
     with tempfile.TemporaryDirectory() as work:
@@ -97,37 +140,30 @@ def replay(root, binary):
                                         input=json.dumps(snapshot).encode(), capture_output=True)
                 return json.loads(result.stdout)
 
+            if source in inline:
+                snapshot["releases"] = {"docker:" + name: [new] for name, _, new in inline[source]}
             extracted = run("extract")
             report = run("plan")
             require(not report["warnings"])
-            if source in fallbacks:
-                digest = "@sha256:abcd" if source == fallbacks[0] else ""
-                require(rows == [["redis", "docker", "5.0.0", "redis:5.0.0" + digest]])
-                if digest:
-                    # A tag-only patch would leave this digest stale.
-                    require(not extracted and not report["groups"])
-                    continue
-                require(extracted == [dict(manager="docker-compose", datasource="docker",
-                                           file=path, name="redis", current="5.0.0")])
-                group, = report["groups"]
-                snapshot["files"] = run("patch", group["name"])
-                require(snapshot["files"] == {path: source.replace("redis:5.0.0", "redis:5.0.1")})
-                again = run("plan")
-                require(again["dependencies"] == 1 and not again["warnings"] and not again["groups"])
+            if source == fallbacks[0]:
+                # A tag-only patch would leave this digest stale.
+                require(rows == [["redis", "docker", "5.0.0", "redis:5.0.0@sha256:abcd"]])
+                require(not extracted and not report["groups"])
                 continue
-            if index >= len(inputs) - len(fragments):
-                wanted = [["debian", "docker", "11", "debian:11"]]
-                if source == mixed:
-                    wanted.append(["postgres", "docker", "9.4.0", "postgres:9.4.0"])
-                elif source != shared:
-                    wanted.append(wanted[0])
-                require(rows == wanted)
-                require(extracted == [dict(manager="docker-compose", datasource=kind,
+            if source in inline:
+                wanted = inline[source]
+                require(rows == [[name, "docker", old, f"{name}:{old}"] for name, old, _ in wanted])
+                require(extracted == [dict(manager="docker-compose", datasource="docker",
                                            file=path, name=name, current=old)
-                                      for name, kind, old, _ in wanted])
+                                      for name, old, _ in wanted])
+                if not wanted:
+                    require(not report["groups"])
+                    continue
                 group, = report["groups"]
                 snapshot["files"] = run("patch", group["name"])
-                expected = source.replace("debian:11", "debian:12").replace("postgres:9.4.0", "postgres:9.4.1")
+                expected = source
+                for name, old, new in wanted:
+                    expected = expected.replace(f"{name}:{old}", f"{name}:{new}", 1)
                 require(snapshot["files"] == {path: expected})
                 again = run("plan")
                 require(again["dependencies"] == len(rows) and not again["warnings"] and not again["groups"])
@@ -139,6 +175,7 @@ def replay(root, binary):
             # references or labels. Keep all their original bytes.
             repeated = index == len(FIXTURES)
             require(len(rows) == 8 + int(repeated))
+            non_numeric(rows)
             names = ["node", "node", "postgres"] if repeated else list(PINS)
             literal = [row for row in rows if row[0] in PINS]
             require(literal == [[name, "docker", PINS[name][0], f"{name}:{PINS[name][0]}"]
@@ -157,7 +194,7 @@ def replay(root, binary):
             require(again["dependencies"] == len(names) and not again["warnings"] and not again["groups"])
     return dict(revision=REVISION, files=len(FIXTURES), numeric_edits=6,
                 additional_reference_rows=18, repeated_service_edits=3,
-                local_build_controls=len(CONTROLS), shared_fragments=len(fragments),
+                local_build_controls=len(CONTROLS), shared_fragments=len(fragments) + 3, inline_examples=4,
                 default_image_edits=len(fallbacks) - 1, held_default_digests=1)
 
 

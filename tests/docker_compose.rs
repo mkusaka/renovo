@@ -275,3 +275,44 @@ fn default_image_in_a_shared_fragment_has_one_editable_span() -> Result<(), Stri
     assert_eq!(edited, body.replace("debian:11", "debian:12"));
     Ok(())
 }
+
+#[test]
+fn settings_merges_preserve_individual_service_images() -> Result<(), String> {
+    let body = concat!(
+        "x-common: &defaults\n",
+        "  command: echo hello\n",
+        "services:\n",
+        "  web:\n    <<: *defaults\n    image: node:10.0.0\n",
+        "  cache:\n    image: 'redis:5.0.0'\n    <<: *defaults\n",
+    );
+    let releases = BTreeMap::from([
+        ("docker:node".into(), vec!["10.1.0".into()]),
+        ("docker:redis".into(), vec!["5.0.1".into()]),
+    ]);
+    let config = "{versioning:'docker',groupName:'services',separateMajorMinor:false}";
+    for setting in ["command: echo hello", "restart: unless-stopped"] {
+        let source = body.replace("command: echo hello", setting);
+        let deps = providers::extract(FILE, &source)?;
+        assert_eq!(deps.len(), 2);
+        let groups = planner::plan(config, &deps, &releases)?;
+        assert_eq!(groups.len(), 1);
+        let files = BTreeMap::from([(FILE.into(), source.clone())]);
+        let edited = publish::reconstruct(&groups[0], &files)?;
+        let expected = source.replace("10.0.0", "10.1.0").replace("5.0.0", "5.0.1");
+        assert_eq!(edited[FILE], expected);
+        let after = providers::extract(FILE, &expected)?;
+        assert!(planner::plan(config, &after, &releases)?.is_empty());
+    }
+    for invalid in [
+        body.replace("command: echo hello", "build: ."),
+        body.replace("command: echo hello", "restart: always\n  build: ."),
+        body.replace("command: echo hello", "image: node:10.0.0"),
+        body.replace("command: echo hello", "command: *other"),
+        body.replacen("<<: *defaults", "<<: *other", 1),
+        body.replacen("<<: *defaults", "<<: *defaults\n    <<: *defaults", 1),
+        format!("{body}    build: ./cache\n"),
+    ] {
+        assert!(providers::extract(FILE, &invalid)?.is_empty());
+    }
+    Ok(())
+}

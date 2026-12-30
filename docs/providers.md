@@ -676,9 +676,13 @@ digest-pinned fallbacks stay untouched. The pinned upstream
 Two derived examples omit the digest and exercise both quoting forms.
 
 One [strict fragment reader](../src/providers/text/compose_anchor.rs)
-handles a single top-level `x-` anchor containing one image declaration.
-At least one service must merge it. Each remaining service must merge
-that anchor once or declare an image of its own. Only simple
+handles one top-level `x-` anchor with an image, one setting, or both.
+Supported settings are a plain command with a restricted character set
+or a restart policy of `always`, `unless-stopped` or `on-failure`.
+At least one service must merge the anchor. When it contains only a
+setting, services must specify their own images. The merge may appear
+immediately before or after the image. When the anchor contains an
+image, a service may merge it or declare a separate image. Only simple
 environment lists may follow either declaration. The reader checks the
 entire document before editing each physical declaration once. Another
 alias, an override, a local build, a digest or an unrelated section holds
@@ -691,13 +695,17 @@ cover V1, V3 and V3 without a version field. In each, the replay compares
 the Node and PostgreSQL declarations, supplies two target tags, reconstructs
 the whole file and requires an empty second plan. The other six reference
 rows per file contain variables, opaque labels or untagged images. They
-remain byte-identical. Four controls exercise local build order and
-escaped or explicit keys.
+remain byte-identical. The replay compares all six upstream names, tags,
+datasources and replacement strings including absent fields. Four controls
+exercise local build order and escaped or explicit keys.
 A variant of the versionless fixture repeats the Node tag in two registry
 services and one local build. A single Node update edits both registry
 services and leaves the build output name unchanged.
-The fragment example is read from the hash-checked upstream extractor
-test. It confirms one Debian declaration for two consumers. Two derived
+The hash-checked upstream extractor test provides two image-free extension
+examples, a `!reset` example, a template and a fragment shared between
+two services. The replay derives settings-only command and restart
+anchors and a shared image with a restart policy. The original fragment
+confirms one Debian declaration for two consumers. Two derived
 cases add a direct service with a different image and then the same
 image. A repeated tag edits both source declarations while preserving the
 merge keys. This replay supplies a numeric target using explicit Docker
