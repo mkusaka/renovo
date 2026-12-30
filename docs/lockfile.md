@@ -228,16 +228,20 @@ also contain dots, underscores and hyphens, and cannot end in a dot.
 Globs, overlapping members, nested workspaces and `node_modules` paths fail
 validation. Each manifest requires a unique package name and stable version.
 The v3 lock must match all members, their links and their exact direct
-dependencies. Only hoisted registry leaves are supported. Scripts, overrides,
-peer dependencies, transitive edges and additional nodes are rejected.
+dependencies. Registry packages must be hoisted leaves. Scripts, overrides,
+peer dependencies, transitive registry dependencies and additional nodes
+are rejected.
 
-The private root can also list a member under `dependencies` with the
-member's exact, stable version. Each version component must fit a JavaScript
-safe integer. The validator checks member names, versions and lock links
-before inspecting that declaration. It must remain unchanged. It takes
-no registry receipt and cannot appear in the update group. Root self
-references, member-to-member edges, development links, ranges, path
-specifications and redirects remain unsupported.
+The private root or a member can list another member under `dependencies`
+with that member's exact, stable version. Each version component must fit
+a JavaScript safe integer. The validator checks names, versions and lock
+links for every declared member and matches each to its own manifest.
+Local edges must remain unchanged. They take no registry receipts and
+cannot appear in the update group. Members can share a local dependency
+but a member supplying such an edge cannot itself depend on another
+member. This rejects chains, cycles and self-links. The root can point to
+either end of a member edge. Development links, dependencies on the root,
+ranges, path specifications and redirects remain unsupported.
 
 An offline npm 11.21.3 replay added `"dependencies": {"api": "0.1.0"}` to
 the root in both captured projects. Running `npm install --offline
@@ -246,7 +250,11 @@ cache added the same declaration to the root lock record and preserved
 every other parsed value. The archive-backed rehearsal checks this pair
 with both independent leaf receipts, then changes the candidate link to
 point to `web` and requires rejection. This linked variant uses a
-synthetic revision for in-memory verification only.
+synthetic revision for in-memory verification only. A second offline
+replay also added `web` at `0.1.0` to `api`'s production dependencies.
+Both npm-generated locks kept their links and changed only the two
+declarations relative to the original fixtures. The rehearsal accepts
+the unchanged sibling edge and rejects a candidate that advances it.
 
 The validator reconstructs the manifest edits at the reviewed revision.
 For each changed leaf, every user including root and development users must

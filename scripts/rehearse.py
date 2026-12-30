@@ -132,6 +132,12 @@ def rehearse(binary, archive=None, object_format="sha1"):
             candidate["packages"]["node_modules/api"]["resolved"] = "web"
             linked["candidates"]["package-lock.json"] = json.dumps(candidate)
             require(not run(*verify, data=linked, ok=False))
+            sibling = npm_workspace_oracle.linked_workspace(receipt, payload["archives"], revision, sibling=True)
+            require(json.loads(run(*verify, data=sibling)) == dict(verified=True, members=2, updates=2))
+            candidate = json.loads(sibling["candidates"]["package-lock.json"])
+            candidate["packages"]["api"]["dependencies"]["web"] = "0.1.1"
+            sibling["candidates"]["package-lock.json"] = json.dumps(candidate)
+            require(not run(*verify, data=sibling, ok=False))
             require(not git("branch", "--list", "renovo/*"))
         first = json.loads(run(*command, data=payload))
         ref = "refs/heads/" + first["branch"]

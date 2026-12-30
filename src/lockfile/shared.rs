@@ -174,11 +174,40 @@ fn membership(
 struct Graph {
     // Only members are linked. The private root cannot satisfy an edge.
     names: BTreeMap<String, Option<String>>,
+    consumers: BTreeSet<String>,
+    providers: BTreeSet<String>,
     leaves: BTreeMap<String, String>,
     production: BTreeSet<String>,
 }
 
 impl Graph {
+    // Index the declared member nodes only, before walking any edges.
+    // Each manifest must still agree with its lock node in member().
+    fn index(members: &BTreeMap<String, String>, packages: &Value) -> Result<Self, String> {
+        let mut graph = Self::default();
+        for dir in members.keys() {
+            let node = packages.get(dir).ok_or(INVALID)?;
+            let name = match node.get("name") {
+                Some(value) => value.as_str(),
+                None => dir.rsplit('/').next(),
+            }
+            .ok_or(INVALID)?;
+            let version = node["version"].as_str().ok_or(INVALID)?;
+            stable(version)?;
+            let linked = (!dir.is_empty()).then(|| version.to_owned());
+            if !package_name(name) || graph.names.insert(name.to_owned(), linked).is_some() {
+                return Err(INVALID.into());
+            }
+            if !dir.is_empty()
+                && packages.get(format!("node_modules/{name}"))
+                    != Some(&json!({"resolved":dir,"link":true}))
+            {
+                return Err("invalid npm workspace link".into());
+            }
+        }
+        Ok(graph)
+    }
+
     fn member(
         &mut self,
         dir: &str,
@@ -211,18 +240,6 @@ impl Graph {
             return Err(INVALID.into());
         }
         let name = manifest["name"].as_str().ok_or(INVALID)?;
-        let version = manifest["version"].as_str().ok_or(INVALID)?;
-        stable(version)?;
-        let linked = (!dir.is_empty()).then(|| version.to_owned());
-        if !package_name(name) || self.names.insert(name.to_owned(), linked).is_some() {
-            return Err(INVALID.into());
-        }
-        if !dir.is_empty()
-            && packages.get(format!("node_modules/{name}"))
-                != Some(&json!({"resolved":dir,"link":true}))
-        {
-            return Err("invalid npm workspace link".into());
-        }
         let node = packages.get_mut(dir).ok_or(INVALID)?;
         only(
             node,
@@ -250,6 +267,7 @@ impl Graph {
         {
             return Err(MISMATCH.into());
         }
+        let mut consumes_member = false;
         let mut seen = BTreeSet::new();
         for section in ["dependencies", "devDependencies"] {
             let Some(entries) = manifest.get_mut(section) else {
@@ -261,10 +279,8 @@ impl Graph {
                 if !package_name(package) || !seen.insert(package.clone()) {
                     return Err(INVALID.into());
                 }
-                if dir.is_empty()
-                    && let Some(Some(local)) = self.names.get(package)
-                {
-                    // An exact, unchanged root edge may resolve to an
+                if let Some(Some(local)) = self.names.get(package) {
+                    // An exact, unchanged local edge may resolve to an
                     // already verified link. It is never a registry pin.
                     if section != "dependencies"
                         || old != local
@@ -272,6 +288,10 @@ impl Graph {
                         || version.major.max(version.minor).max(version.patch) >= 1 << 53
                     {
                         return Err(INVALID.into());
+                    }
+                    if !dir.is_empty() {
+                        consumes_member = true;
+                        self.providers.insert(package.clone());
                     }
                     continue;
                 }
@@ -299,6 +319,10 @@ impl Graph {
                 }
             }
         }
+        if consumes_member {
+            self.consumers
+                .insert(manifest["name"].as_str().ok_or(INVALID)?.to_owned());
+        }
         if manifest != parse(edited.map_or(original, String::as_str))? {
             return Err(MISMATCH.into());
         }
@@ -308,7 +332,10 @@ impl Graph {
     fn verify_leaves(self, packages: &mut Value, approved: Approvals<'_>) -> Result<(), String> {
         // Every member has one manifest node and one link, except the root.
         let total = 2 * self.names.len() - 1 + self.leaves.len();
-        if approved.users.values().any(|packages| !packages.is_empty())
+        // One member hop only. Disjoint sets also rule out self-links and
+        // cycles, regardless of the order in which manifests were read.
+        if !self.consumers.is_disjoint(&self.providers)
+            || approved.users.values().any(|packages| !packages.is_empty())
             || packages.as_object().ok_or(INVALID)?.len() != total
         {
             return Err(MISMATCH.into());
@@ -392,10 +419,8 @@ pub fn validate(
         .get_mut("packages")
         .filter(|p| p.is_object())
         .ok_or(INVALID)?;
-    let mut graph = Graph::default();
-    // The empty root key sorts first. Visit it last so its local
-    // references can only use members whose versions and links matched.
-    for (dir, file) in members.iter().rev() {
+    let mut graph = Graph::index(&members, packages)?;
+    for (dir, file) in &members {
         graph.member(
             dir,
             file,

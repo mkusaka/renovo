@@ -310,7 +310,7 @@ fn exact_root_to_member_dependency_preserves_leaf_consensus_and_link() {
 }
 
 #[test]
-fn exact_local_edges_never_grant_registry_or_sibling_authority() {
+fn exact_local_edges_never_grant_registry_authority() {
     let mut f = root_link("", "dependencies", "api", "0.1.0");
     let dep = providers::extract("package.json", &f.snapshot["package.json"])
         .unwrap()
@@ -326,16 +326,6 @@ fn exact_local_edges_never_grant_registry_or_sibling_authority() {
         resolved: "https://registry.npmjs.org/api/-/api-0.1.1.tgz".into(),
         integrity: format!("sha512-{}==", "A".repeat(86)),
     });
-    assert!(f.check().is_err());
-    let mut f = root_link("", "dependencies", "api", "0.1.0");
-    change(f.snapshot.get_mut("web/package.json").unwrap(), |web| {
-        web["dependencies"]["api"] = "0.1.0".into();
-    });
-    for files in [&mut f.snapshot, &mut f.candidates] {
-        change(files.get_mut("package-lock.json").unwrap(), |lock| {
-            lock["packages"]["web"]["dependencies"]["api"] = "0.1.0".into();
-        });
-    }
     assert!(f.check().is_err());
 }
 
@@ -354,6 +344,88 @@ fn root_link_versions_must_fit_npm_safe_integers() {
                 lock["packages"]["api"]["version"] = version.into();
             });
         }
+        assert_eq!(f.check().is_ok(), accepted);
+    }
+}
+
+fn sibling(f: &mut Fixture, from: &str, section: &str, to: &str, version: &str) {
+    change(
+        f.snapshot.get_mut(&format!("{from}/package.json")).unwrap(),
+        |user| {
+            user[section][to] = version.into();
+        },
+    );
+    for files in [&mut f.snapshot, &mut f.candidates] {
+        change(files.get_mut("package-lock.json").unwrap(), |lock| {
+            lock["packages"][from][section][to] = version.into();
+        });
+    }
+}
+
+#[test]
+fn member_links_are_exact_in_either_order_and_never_rewritten() {
+    for (from, to) in [("api", "web"), ("web", "api")] {
+        let mut f = root_link("", "dependencies", "api", "0.1.0");
+        sibling(&mut f, from, "dependencies", to, "0.1.0");
+        f.check().unwrap();
+        change(f.candidates.get_mut("package-lock.json").unwrap(), |lock| {
+            lock["packages"][from]["dependencies"][to] = "0.1.1".into();
+        });
+        assert!(f.check().is_err());
+    }
+}
+
+#[test]
+fn changed_or_ambiguous_member_links_cannot_be_approved() {
+    for (section, to, version) in [
+        ("dependencies", "web", "0.1.1"),
+        ("dependencies", "web", "^0.1.0"),
+        ("dependencies", "web", "file:../web"),
+        ("devDependencies", "web", "0.1.0"),
+        ("dependencies", "api", "0.1.0"),
+        ("dependencies", "workspace-probe", "0.1.0"),
+    ] {
+        let mut f = fixture("");
+        sibling(&mut f, "api", section, to, version);
+        assert!(f.check().is_err());
+    }
+    let mut f = fixture("");
+    sibling(&mut f, "api", "dependencies", "web", "0.1.0");
+    sibling(&mut f, "web", "dependencies", "api", "0.1.0");
+    assert!(f.check().is_err());
+    let mut f = fixture("");
+    sibling(&mut f, "api", "dependencies", "web", "0.1.0");
+    change(
+        f.snapshot.get_mut("web/package.json").unwrap(),
+        |manifest| {
+            manifest["version"] = "0.1.1".into();
+        },
+    );
+    assert!(f.check().is_err());
+}
+
+#[test]
+fn two_consumers_can_share_a_member_but_cannot_form_a_chain() {
+    for (second, accepted) in [("api", true), ("web", false)] {
+        let mut f = fixture("");
+        f.members.insert("ui/package.json".into());
+        f.snapshot.insert(
+            "ui/package.json".into(),
+            json!({"name":"ui","version":"0.1.0","private":true}).to_string(),
+        );
+        change(f.snapshot.get_mut("package.json").unwrap(), |manifest| {
+            manifest["workspaces"] = json!(["web", "api", "ui"]);
+        });
+        for files in [&mut f.snapshot, &mut f.candidates] {
+            change(files.get_mut("package-lock.json").unwrap(), |lock| {
+                let packages = &mut lock["packages"];
+                packages[""]["workspaces"] = json!(["web", "api", "ui"]);
+                packages["ui"] = json!({"version":"0.1.0"});
+                packages["node_modules/ui"] = json!({"link":true,"resolved":"ui"});
+            });
+        }
+        sibling(&mut f, "web", "dependencies", "api", "0.1.0");
+        sibling(&mut f, "ui", "dependencies", second, "0.1.0");
         assert_eq!(f.check().is_ok(), accepted);
     }
 }

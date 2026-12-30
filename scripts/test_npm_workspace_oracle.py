@@ -9,6 +9,20 @@ import npm_workspace_oracle as oracle
 
 
 class WorkspaceReplay(unittest.TestCase):
+    def test_sibling_preserves_the_root_link_and_stays_outside_the_grants(self):
+        receipt = dict(package="picocolors", file="web/package.json")
+        original = oracle.linked_workspace(receipt, [], "a" * 64)
+        linked = oracle.linked_workspace(receipt, [], "a" * 64, sibling=True)
+        for key in ("group", "trusted", "members", "archives"):
+            self.assertEqual(linked[key], original[key])
+        manifest = json.loads(linked["files"]["api/package.json"])
+        self.assertEqual(manifest["dependencies"].pop("web"), "0.1.0")
+        self.assertEqual(manifest, json.loads(original["files"]["api/package.json"]))
+        for field in ("files", "candidates"):
+            lock = json.loads(linked[field]["package-lock.json"])
+            self.assertEqual(lock["packages"]["api"]["dependencies"].pop("web"), "0.1.0")
+            self.assertEqual(lock, json.loads(original[field]["package-lock.json"]))
+
     def test_root_link_is_unchanged_and_never_uses_a_registry_approval(self):
         receipt = dict(package="picocolors", file="web/package.json")
         request = oracle.linked_workspace(receipt, [], "a" * 40)
