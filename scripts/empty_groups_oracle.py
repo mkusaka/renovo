@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare npm patch partitions for group resets, type templates and preset exclusions with pinned Renovate.
+"""Compare npm patch and major partitions for group resets, type templates and preset exclusions with pinned Renovate.
 
 Only the synthetic cases below reach Node. The comparison checks assignments,
 not branch names or presentation labels. A literal space is a positive control
@@ -31,7 +31,7 @@ import {branchifyUpgrades} from './lib/workers/repository/updates/branchify.ts';
 
 const {configs}=JSON.parse(readFileSync(0,'utf8'));
 const partitions=[];
-for (const {policy,manifest} of configs) {
+for (const {policy,manifest,target} of configs) {
   const options=(await resolveConfigPresets(policy)).config;
   // The omission cases supply no clock. Neither scope can retain a schedule.
   if (options.schedule?.length || options.packageRules?.some(rule=>rule.schedule?.length)) {
@@ -40,20 +40,25 @@ for (const {policy,manifest} of configs) {
   const config=mergeChildConfig({...getConfig(),errors:[],warnings:[],semanticCommits:'disabled'},options);
   const packageFile='package.json';
   const extracted=extractPackageJson(manifest,packageFile);
+  const isMajor=target==='2.0.0';
   for (const dep of extracted.deps) {
     normalizeDepNames(dep);
     if(dep.currentValue!=='1.0.0' || dep.datasource!=='npm') throw Error();
-    dep.updates=[{newValue:'1.0.1',newVersion:'1.0.1',newMajor:1,updateType:'patch'}];
+    dep.updates=[{newValue:target,newVersion:target,newMajor:isMajor?2:1,updateType:isMajor?'major':'patch'}];
   }
   const result=await branchifyUpgrades(config,{npm:[{...extracted,packageFile}]});
   if(result.errors.length || result.warnings.length) throw Error();
   partitions.push(result.branches.map(branch=>branch.upgrades.map(u=>{
-    if(u.manager!=='npm'||u.packageFile!==packageFile||u.newValue!=='1.0.1') throw Error();
+    if(u.manager!=='npm'||u.packageFile!==packageFile||u.newValue!==target) throw Error();
     return u.depName;
   })));
 }
 console.log(JSON.stringify({partitions}));
 """
+
+
+class ComparisonError(ValueError):
+    """A failure with a safe-to-print synthetic case index."""
 
 
 def cases():
@@ -110,15 +115,26 @@ def slug_cases():
             yield {"extends": [preset], "packageRules": [rule]}, expected
 
 
+def major_slug_cases():
+    # A slug alone has no effect where the preset supplies no group name.
+    for preset, slug, same_slug, other_slug in (
+        ("group:all", "all", ["abcd"], ["ab", "cd"]),
+        ("group:allNonMajor", "all-minor-patch", ["a", "b", "c", "d"], ["a", "b", "c", "d"]),
+    ):
+        for override, expected in ((slug, same_slug), ("other", other_slug)):
+            rule = {"matchPackageNames": ["a", "b"], "groupSlug": override}
+            yield {"extends": [preset], "packageRules": [rule]}, expected
+
+
 def partition(groups):
     require(all(isinstance(group, list) and group for group in groups))
     require(sorted(name for group in groups for name in group) == list(NAMES))
     return sorted("".join(sorted(group)) for group in groups)
 
 
-def native(binary, config, manifest):
+def native(binary, config, manifest, target):
     payload = {"config": json.dumps(config), "files": {"package.json": json.dumps(manifest)},
-               "releases": {"npm:" + name: ["1.0.1"] for name in NAMES}}
+               "releases": {"npm:" + name: [target] for name in NAMES}}
     result = subprocess.run([binary, "plan"], input=json.dumps(payload).encode(),
                             env={}, capture_output=True, timeout=30, check=True)
     report = load(result.stdout)
@@ -128,9 +144,9 @@ def native(binary, config, manifest):
     for label, updates in groups.elements():
         require(label)
         names = []
-        for manager, datasource, name, current, file, target in updates:
-            require((manager, datasource, current, file, target) ==
-                    ("npm", "npm", "1.0.0", "package.json", "1.0.1"))
+        for manager, datasource, name, current, file, next_version in updates:
+            require((manager, datasource, current, file, next_version) ==
+                    ("npm", "npm", "1.0.0", "package.json", target))
             names.append(name)
         rows.append(names)
     return partition(rows)
@@ -146,8 +162,11 @@ def compare(root, binary):
     require(len(matrix) == 34)
     matrix.extend((policy, expected, MANIFEST) for policy, expected in slug_cases())
     require(len(matrix) == 42)
-    configs = [dict(policy={"groupSingleUpdates": True, **policy}, manifest=manifest)
-               for policy, _, manifest in matrix]
+    matrix = [(policy, expected, manifest, "1.0.1") for policy, expected, manifest in matrix]
+    matrix.extend((policy, expected, MANIFEST, "2.0.0") for policy, expected in major_slug_cases())
+    require(len(matrix) == 46)
+    configs = [dict(policy={"groupSingleUpdates": True, **policy}, manifest=manifest, target=target)
+               for policy, _, manifest, target in matrix]
     result = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
         cwd=root, env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true",
@@ -156,8 +175,21 @@ def compare(root, binary):
         capture_output=True, timeout=300, check=True,
     )
     observed = load(result.stdout)["partitions"]
-    for config, (_, expected, manifest), groups in zip(configs, matrix, observed, strict=True):
-        require(partition(groups) == expected == native(binary, config["policy"], manifest))
+    for case, (config, (_, expected, manifest, target), groups) in enumerate(
+        zip(configs, matrix, observed, strict=True), start=1
+    ):
+        try:
+            reference = partition(groups)
+        except (TypeError, ValueError):
+            raise ComparisonError(f"case {case}: invalid pinned Renovate partition") from None
+        if reference != expected:
+            raise ComparisonError(f"case {case}: pinned Renovate partition differs from fixture")
+        try:
+            actual = native(binary, config["policy"], manifest, target)
+        except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError):
+            raise ComparisonError(f"case {case}: native plan failed or returned invalid output") from None
+        if actual != expected:
+            raise ComparisonError(f"case {case}: native partition differs from pinned Renovate")
     return dict(revision=REVISION, cases=len(matrix), updates=len(matrix)*len(NAMES), different=0)
 
 
@@ -168,5 +200,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         print(json.dumps(compare(args.root.resolve(strict=True), args.binary.resolve(strict=True))))
+    except ComparisonError as error:
+        sys.exit(f"Empty group comparison failed ({error})")
     except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError):
         sys.exit("Empty group comparison failed")

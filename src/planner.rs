@@ -371,9 +371,27 @@ impl Config {
         tag: Option<&str>,
         rules: &[&'a Rule],
     ) -> [Policy<'a>; 3] {
-        KINDS.map(|kind| {
+        let mut policies = KINDS.map(|kind| {
             self.policy_for_rules(dep, dep_name, kind, current, tag, rules.iter().copied())
-        })
+        });
+        let grouped_slugs = policies
+            .each_ref()
+            .map(|policy| policy.group.and(policy.slug));
+        for policy in &mut policies {
+            // A slug-only override can share a name supplied by an
+            // update-type rule. Leave the other update types ungrouped.
+            if policy.group.is_none()
+                && policy.slug.is_some_and(|slug| {
+                    grouped_slugs
+                        .iter()
+                        .flatten()
+                        .any(|grouped| std::ptr::eq(slug, *grouped))
+                })
+            {
+                policy.slug = None;
+            }
+        }
+        policies
     }
 
     fn policy_for_rules<'a>(

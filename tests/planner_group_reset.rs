@@ -110,6 +110,43 @@ fn standalone_preset_slugs_participate_before_label_rendering() -> Result<(), St
 }
 
 #[test]
+fn slug_only_override_leaves_release_types_outside_the_preset_ungrouped() -> Result<(), String> {
+    let deps = providers::extract(
+        "package.json",
+        r#"{"dependencies":{"a":"1.0.0","b":"1.0.0"}}"#,
+    )?;
+    let releases = deps
+        .iter()
+        .map(|dep| {
+            (
+                format!("npm:{}", dep.name),
+                vec!["1.0.1".into(), "2.0.0".into()],
+            )
+        })
+        .collect();
+    let rule = "packageRules:[{matchPackageNames:['a'],groupSlug:'all-minor-patch'}]";
+    let config = format!("{{extends:['group:allNonMajor'],{rule}}}");
+    let groups = plan(&config, &deps, &releases)?;
+    let mut partitions: Vec<String> = groups
+        .iter()
+        .map(|group| {
+            group
+                .updates
+                .iter()
+                .map(|update| update.dep.name.as_str())
+                .collect()
+        })
+        .collect();
+    partitions.sort();
+    assert_eq!(partitions, ["a", "ab", "b"]);
+    assert_eq!(
+        plan(&format!("{{{rule}}}"), &deps, &releases).unwrap_err(),
+        "groupSlug requires a nonempty groupName"
+    );
+    Ok(())
+}
+
+#[test]
 fn reset_collision_qualifies_only_the_affected_release_line() -> Result<(), String> {
     let deps = providers::extract(
         "package.json",
