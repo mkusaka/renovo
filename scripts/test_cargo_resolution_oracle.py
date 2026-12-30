@@ -1,0 +1,63 @@
+"""Check the synthetic crate receipts and resolved membership controls offline."""
+import base64
+from copy import deepcopy
+import io
+import json
+from pathlib import Path
+import tarfile
+from tempfile import TemporaryDirectory
+import unittest
+
+import cargo_resolution_oracle as oracle
+
+
+class CargoResolution(unittest.TestCase):
+    def test_vendor_and_approved_archive_have_the_same_files(self):
+        with TemporaryDirectory() as work:
+            root = Path(work)
+            before, after = ({name: oracle.install(root, name, version)
+                              for name in ("tool", "widget")} for version in ("1.0.0", "1.0.1"))
+            rows = oracle.approvals(before, after, "1.0.1", "a" * 64)
+            self.assertEqual([row["package"] for row in rows], ["tool", "widget"])
+            for row in rows:
+                name = row["package"]
+                package = f"{name}-1.0.1"
+                archive = base64.b64decode(row["crate_base64"], validate=True)
+                self.assertEqual(row["previous_checksum"], oracle.digest(before[name]))
+                self.assertEqual(row["checksum"], oracle.digest(archive))
+                self.assertEqual(row["resolved_dependencies"], ["support"])
+                manifest = json.loads((root / package / ".cargo-checksum.json").read_bytes())
+                self.assertEqual(manifest["package"], row["checksum"])
+                with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tar:
+                    self.assertEqual(tar.getnames(), [f"{package}/Cargo.toml", f"{package}/src/lib.rs"])
+                    for path, digest in manifest["files"].items():
+                        raw = (root / package / path).read_bytes()
+                        self.assertEqual(tar.extractfile(f"{package}/{path}").read(), raw)
+                        self.assertEqual(oracle.digest(raw), digest)
+
+    def test_independent_resolved_graph_and_lock_both_have_to_match(self):
+        archives = {name: name.encode() for name in oracle.FEATURES}
+        versions = {name: "1.0.0" for name in oracle.EDGES}
+        metadata = dict(workspace_members=["alpha", "beta"], workspace_default_members=["alpha"],
+                        packages=[], resolve={"nodes": []})
+        lock = "version = 4\n"
+        for name, edges in oracle.EDGES.items():
+            source = "registry" if name in archives else None
+            metadata["packages"].append(dict(id=name, name=name, source=source, version="1.0.0"))
+            metadata["resolve"]["nodes"].append(dict(id=name, dependencies=edges,
+                                                     features=oracle.FEATURES.get(name, [])))
+            lock += f'[[package]]\nname = "{name}"\nversion = "1.0.0"\ndependencies = {json.dumps(edges)}\n'
+            if source:
+                lock += f'source = "registry"\nchecksum = "{oracle.digest(archives[name])}"\n'
+        oracle.check(lock, metadata, versions, archives, "registry")
+        for field, value in [("workspace_members", ["alpha"]), ("workspace_default_members", ["beta"])]:
+            with self.assertRaises(ValueError):
+                oracle.check(lock, dict(metadata, **{field: value}), versions, archives, "registry")
+        for field in ("features", "dependencies"):
+            changed = deepcopy(metadata)
+            tool = next(row for row in changed["resolve"]["nodes"] if row["id"] == "tool")
+            tool[field] = []
+            with self.assertRaises(ValueError):
+                oracle.check(lock, changed, versions, archives, "registry")
+        with self.assertRaises(ValueError):
+            oracle.check(lock, metadata, versions, dict(archives, support=b"changed"), "registry")

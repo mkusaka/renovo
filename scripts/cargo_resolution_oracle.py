@@ -1,0 +1,115 @@
+"""Resolve the fixed Cargo inheritance fixture using only local synthetic crates."""
+import base64
+import gzip
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import tarfile
+from tempfile import TemporaryDirectory
+import tomllib
+
+from compare import load, require
+
+
+FEATURES = {"tool": ["test-hooks"], "widget": ["shared", "fast"], "support": []}
+EDGES = {"alpha": ["widget"], "beta": ["tool", "widget"],
+         "tool": ["support"], "widget": ["support"], "support": []}
+
+
+def digest(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def install(vendor, name, version):
+    # The directory source and the approved archive have identical bytes.
+    package = f"{name}-{version}"
+    body = f'[package]\nname = "{name}"\nversion = "{version}"\nedition = "2021"\n'
+    if FEATURES[name]:
+        body += '[dependencies]\nsupport = "=1.0.0"\n[features]\n'
+        body += "".join(f"{feature} = []\n" for feature in FEATURES[name])
+    files = {"Cargo.toml": body.encode(), "src/lib.rs": b""}
+    stream = io.BytesIO()
+    with tarfile.open(fileobj=stream, mode="w", format=tarfile.USTAR_FORMAT) as archive:
+        for path, raw in files.items():
+            item = tarfile.TarInfo(f"{package}/{path}")
+            item.size = len(raw)
+            archive.addfile(item, io.BytesIO(raw))
+            dest = vendor / item.name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(raw)
+    data = gzip.compress(stream.getvalue(), mtime=0)
+    hashes = dict(files={key: digest(raw) for key, raw in files.items()}, package=digest(data))
+    (vendor / package / ".cargo-checksum.json").write_text(json.dumps(hashes))
+    return data
+
+
+def check(lock, metadata, versions, archives, registry):
+    doc = tomllib.loads(lock)
+    require(doc["version"] == 4 and len(doc["package"]) == len(EDGES))
+    packages = {row["name"]: row for row in doc["package"]}
+    require(set(packages) == set(EDGES))
+    for name, row in packages.items():
+        require(row["version"] == versions[name] and row.get("dependencies", []) == EDGES[name])
+        if name in archives:
+            require(row["source"] == registry and row["checksum"] == digest(archives[name]))
+        else:
+            require("source" not in row and "checksum" not in row)
+
+    names = {p["id"]: p["name"] for p in metadata["packages"]}
+    require(len(names) == len(EDGES) and set(names.values()) == set(EDGES))
+    for pkg in metadata["packages"]:
+        require(pkg["version"] == versions[pkg["name"]])
+        require(pkg["source"] == (registry if pkg["name"] in archives else None))
+    require(sorted(names[i] for i in metadata["workspace_members"]) == ["alpha", "beta"])
+    require([names[i] for i in metadata["workspace_default_members"]] == ["alpha"])
+    nodes = metadata["resolve"]["nodes"]
+    require(len(nodes) == len(names) and {n["id"] for n in nodes} == set(names))
+    for node in nodes:
+        name = names[node["id"]]
+        require(sorted(names[i] for i in node["dependencies"]) == EDGES[name])
+        if name in FEATURES:
+            require(sorted(node["features"]) == sorted(FEATURES[name]))
+
+
+def resolve(manifest, members, version, registry):
+    """No project inputs. Only the two fixed member manifests and their synthetic graph."""
+    require(set(members) == {"apps/a/Cargo.toml", "apps/b/Cargo.toml"})
+    require(version in ("1.0.0", "1.0.1"))
+    with TemporaryDirectory() as work:
+        root = Path(work)
+        home, vendor = root / "cargo-home", root / "vendor"
+        home.mkdir()
+        config = '[source.crates-io]\nreplace-with = "fixture"\n[source.fixture]\ndirectory = '
+        (home / "config.toml").write_text(config + json.dumps(str(vendor)) + "\n")
+        (root / "Cargo.toml").write_text(manifest)
+        for file, body in members.items():
+            path = root / file
+            (path.parent / "src").mkdir(parents=True)
+            (path.parent / "src/lib.rs").write_bytes(b"")
+            path.write_text(body)
+        versions = {name: version if name in ("widget", "tool") else "1.0.0" for name in EDGES}
+        archives = {name: install(vendor, name, versions[name]) for name in FEATURES}
+        env = {key: os.environ[key] for key in ("PATH", "HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN",
+                                                 "LD_LIBRARY_PATH") if key in os.environ}
+        env.update(CARGO_HOME=str(home), CARGO_NET_OFFLINE="true")
+
+        def cargo(*args):
+            return subprocess.run(["cargo", *args, "--offline"], cwd=root, env=env,
+                                  stdin=subprocess.DEVNULL, check=True, timeout=30, capture_output=True).stdout
+
+        cargo("generate-lockfile")
+        lock = (root / "Cargo.lock").read_bytes()
+        metadata = load(cargo("metadata", "--format-version", "1", "--locked", "--all-features"))
+        require((root / "Cargo.lock").read_bytes() == lock)
+        check(lock.decode(), metadata, versions, archives, registry)
+        return lock.decode(), archives
+
+
+def approvals(before, after, version, binding):
+    return [dict(package=name, version=version, workspace_sha256=binding,
+                 previous_checksum=digest(before[name]), checksum=digest(after[name]),
+                 resolved_dependencies=EDGES[name], yanked=False,
+                 crate_base64=base64.b64encode(after[name]).decode()) for name in ("tool", "widget")]

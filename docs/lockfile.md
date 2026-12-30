@@ -758,8 +758,17 @@ the root edit to pinned Renovate and checks every byte of the proposed lock.
 Both metadata calls must show `alpha` as the only default and retain both
 `alpha` and `beta` in the workspace. The shared update includes `tool`,
 used only by `beta`.
-Cargo metadata verifies declaration inheritance only. No project builds or
-dependency resolution take place. Synthetic archive receipts do not prove
+The [resolution check](../scripts/cargo_resolution_oracle.py) independently
+runs `cargo generate-lockfile --offline` for both fixed manifests with a
+disposable Cargo home and a synthetic directory source. Both approved
+crates depend on the same unchanged `support` crate. The exact contents
+of each synthetic archive also populate its vendored source directory.
+The check verifies source, version, checksum and edges for all five
+packages, then uses `cargo metadata --locked --offline --all-features`
+to check the resolved edges, membership and requested crate features.
+The proposed lockfile must match Cargo's second output byte for byte.
+Neither repository code nor the candidate patch is passed to the resolver.
+No project builds take place. Synthetic archive receipts do not prove
 registry provenance.
 
 The [workspace regression cases](../tests/cargo_graph.rs) use synthetic

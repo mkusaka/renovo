@@ -8,9 +8,9 @@ import subprocess
 import sys
 import tarfile
 from tempfile import TemporaryDirectory
-import tomllib
 
-from cargo_graph_oracle import approval, reference
+from cargo_graph_oracle import check_proposal, reference
+from cargo_resolution_oracle import approvals, resolve
 from compare import REVISION, load, require
 
 ROOT = """[workspace]
@@ -49,18 +49,6 @@ tool.workspace = true
 tool.features = ["test-hooks"]
 """,
 }
-LOCK = """version = 4
-
-[[package]]
-name = "alpha"
-version = "1.0.0"
-dependencies = ["widget"]
-
-[[package]]
-name = "beta"
-version = "1.0.0"
-dependencies = ["tool", "widget"]
-"""
 REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
 
 
@@ -236,9 +224,13 @@ def default_members(binary, root, env, files, paths, command):
 def replay(root, binary):
     metadata(ROOT, "1.0.0")
     targets = {"tool": "1.0.1", "widget": "1.0.1"}
-    lock = LOCK
-    for i, name in enumerate(targets, 1):
-        lock += f'\n[[package]]\nname = "{name}"\nversion = "1.0.0"\nsource = "{REGISTRY}"\nchecksum = "{str(i)*64}"\n'
+    # Resolve the two fixed inputs independently of any patch supplied by
+    # Renovo. No repository or external archive becomes a Cargo input.
+    prefix, dependencies = ROOT.split("[workspace.dependencies]")
+    updated = prefix + "[workspace.dependencies]" + dependencies.replace("1.0.0", "1.0.1")
+    lock, before = resolve(ROOT, MEMBERS, "1.0.0", REGISTRY)
+    expected_lock, after = resolve(updated, MEMBERS, "1.0.1", REGISTRY)
+    require(before["support"] == after["support"])
     files = {"Cargo.toml": ROOT, "Cargo.lock": lock, **MEMBERS}
     digest = hashlib.sha256(b"renovo-cargo-workspace-v1\0")
     for item in sorted(files.items()):
@@ -246,12 +238,7 @@ def replay(root, binary):
             raw = value.encode("utf-8")
             digest.update(len(raw).to_bytes(8, "big"))
             digest.update(raw)
-    trusted = []
-    for pkg in tomllib.loads(lock)["package"]:
-        if "source" in pkg:
-            features = ["fast", "shared"] if pkg["name"] == "widget" else ["test-hooks"]
-            row = approval(pkg, targets[pkg["name"]], features=features)
-            trusted.append(dict(row, workspace_sha256=digest.hexdigest()))
+    trusted = approvals(before, after, "1.0.1", digest.hexdigest())
     snapshot = dict(files=files, config="{groupName:'shared'}",
                     releases={"crate:" + name: [version] for name, version in targets.items()})
 
@@ -264,7 +251,7 @@ def replay(root, binary):
 
     report = run(["verify-cargo-graph"], {"schema": 1, "files": files})
     require(report == dict(schema=1, direct=2, target_specific=2, optional=1, development=1,
-                           transitive=0, edges=3, workspace_binding_required=True,
+                           transitive=1, edges=5, workspace_binding_required=True,
                            workspace_sha256=digest.hexdigest()))
     plan = run(["plan"], snapshot)
     require(not plan["warnings"] and plan["dependencies"] == 2)
@@ -296,21 +283,20 @@ def replay(root, binary):
     require(len(job["updates"]) == 2 and {u["dep"]["name"]: u["next"] for u in job["updates"]} == targets)
     base = "a" * 40
     request = dict(files=files, revision=base, trusted=trusted, group=dict(name="shared", updates=job["updates"]))
+    for index in range(len(trusted)):
+        changed = trusted.copy()
+        changed[index] = dict(changed[index], resolved_dependencies=[])
+        check_proposal(binary, dict(request, trusted=changed), None)
     patch = run(["verify-cargo-update", "shared", base], request)
     require(set(patch) == {"Cargo.toml", "Cargo.lock"})
     manifest = patch["Cargo.toml"]
-    require(reference(root, ROOT, targets) == manifest)
-    metadata(manifest, "1.0.1")
-    expected_lock = lock
-    for item in trusted:
-        name = item["package"]
-        marker = f'name = "{name}"\nversion = "1.0.0"'
-        expected_lock = expected_lock.replace(marker, marker.replace("1.0.0", "1.0.1"))
-        expected_lock = expected_lock.replace(item["previous_checksum"], item["checksum"])
+    require(reference(root, ROOT, targets) == manifest == updated)
+    metadata(updated, "1.0.1")
     require(patch["Cargo.lock"] == expected_lock)
     again = run(["plan"], dict(snapshot, files={**files, **patch}))
     require(not again["groups"] and not again["warnings"])
     return dict(revision=REVISION, members=2, inherited_edges=3, root_updates=2, changed_files=2,
+                resolved_edges=5, generated_locks=2, missing_edge_holds=2,
                 **path_members(binary))
 
 
