@@ -246,7 +246,7 @@ for name, base, tag, supported in (
     ("max-bytes", "1", "0" * 127 + "2", True),
     ("excess-bytes", "1", "0" * 128 + "2", False),
     ("max-u64", "1", str(2**64 - 1), True),
-    ("overflow-u64", "1", str(2**64), False),
+    ("overflow-u64", "1", str(2**64), True),
     ("four-part-marker", "1.2.3.4", "1.2.3.5rc1", True),
     ("uppercase-marker", "1.2", "1.3RC1", True),
     ("pre-marker", "1.2", "1.3pre", True),
@@ -320,7 +320,7 @@ def parser_controls():
         require(len(limit) == 128 and len(excess) == 129)
         for i, (tags, reference, bounded) in enumerate((
             ((maximum,), maximum, maximum),
-            ((fallback, overflow), overflow, fallback if part <= 3 else overflow),
+            ((fallback, overflow), overflow, overflow),
             ((limit,), limit, limit),
             ((excess,), excess, None),
             ((excess, limit), excess, limit),
@@ -328,7 +328,63 @@ def parser_controls():
             yield Case(f"parser-{part}-{i}", current, tags, reference, bounded, "docker")
 
 
-def check(binary, case, work, image="cimg/base", **options):
+YAML_PROBE = """
+import { readFileSync } from 'node:fs';
+import { extractPackageFile as workflow } from './lib/modules/manager/github-actions/extract.ts';
+import { extractPackageFile as compose } from './lib/modules/manager/docker-compose/extract.ts';
+import { actionsLockFile } from './lib/modules/manager/github-actions/common.ts';
+import * as memory from './lib/util/cache/memory/index.ts';
+import { buildCacheKey } from './lib/util/cache/package/key.ts';
+memory.init();
+memory.set(buildCacheKey('github-actions', actionsLockFile), Promise.resolve({type:'missing'}));
+const rows = [];
+for (const [path, text] of JSON.parse(readFileSync(0, 'utf8'))) {
+  const extract = path === 'compose.yaml' ? compose : workflow;
+  const {deps} = await extract(text, path, {});
+  rows.push(deps.map(d => [d.depType ?? '', d.datasource, d.depName, d.currentValue,
+                           d.replaceString, Boolean(d.skipReason || d.currentDigest)]));
+}
+console.log(JSON.stringify(rows));
+"""
+
+YAML_IMAGE = "registry.example:5000/team/db"
+YAML_LAYOUTS = {
+    "github-actions": (".github/workflows/test.yml",
+                       "jobs:\n  test:\n    container: '{image}'\n    services:\n"
+                       "      db:\n        image: {image}\n    steps:\n      - uses: docker://{image}\n",
+                       ["container", "docker", "service"]),
+    "docker-compose": ("compose.yaml", "services:\n  db:\n    image: '{image}' # keep\n", [""]),
+}
+
+
+def yaml_cases():
+    for i, (old, new) in enumerate((
+        ("1", str(2**64)),
+        (f"V1.{2**64}-ubi", f"1.{2**64 + 4096}-ubi"),
+        (f"1.2.{2**64}", f"1.2.{2**64 + 4096}"),
+        ("1".zfill(128), "2".zfill(128)),
+    )):
+        yield Case(f"yaml-{i}", old, (new,), new, new, "docker")
+
+
+def check_yaml(root, binary, work):
+    cases = list(yaml_cases())
+    require(probe(root, [(c.current, c.releases) for c in cases], DOCKER_PROBE) ==
+            [c.upstream for c in cases])
+    inputs, expected = [], []
+    for manager, (path, layout, roles) in YAML_LAYOUTS.items():
+        for case in cases:
+            check(binary, case, work, image=YAML_IMAGE, manager=manager)
+            for tag in (case.current, case.upstream):
+                image = f"{YAML_IMAGE}:{tag}"
+                inputs.append((path, layout.format(image=image)))
+                expected.append([[kind, "docker", YAML_IMAGE, tag, image, False] for kind in roles])
+    for rows, wanted in zip(probe(root, inputs, YAML_PROBE), expected, strict=True):
+        require(sorted(rows) == wanted)
+    return len(cases) * len(YAML_LAYOUTS)
+
+
+def check(binary, case, work, image="cimg/base", manager=None, **options):
     custom = case.name in ("custom", "custom-json")
     path = "images.env" if custom else "Dockerfile"
     prefix = "IMAGE=" if custom else "FROM "
@@ -342,7 +398,12 @@ def check(binary, case, work, image="cimg/base", **options):
     else:
         options["versioning"] = case.strategy
 
+    if manager:
+        path, layout, _ = YAML_LAYOUTS[manager]
+
     def source(tag):
+        if manager:
+            return layout.format(image=f"{image}:{tag}")
         return json_image(tag, image) if structural else f"{prefix}{image}:{tag}\n"
 
     snapshot = dict(config=json.dumps(dict(separateMajorMinor=False, **options)),
@@ -378,6 +439,9 @@ def check(binary, case, work, image="cimg/base", **options):
     job, = group["jobs"]
     update, = job["updates"]
     require(update["dep"]["current"] == case.current and update["next"] == case.renovo)
+    if manager:
+        require(update["dep"] == dict(file=path, name=image, current=case.current,
+                                      manager=manager, datasource="docker"))
     if custom:
         require(update["dep"]["manager"] == ("custom.jsonata" if structural else "custom.regex"))
     snapshot["files"] = run("patch", group["name"])
@@ -431,7 +495,7 @@ def replay(root, binary):
     require(len({(c.strategy, c.current, c.releases) for c in CASES}) == len(CASES))
     precision, bounds = tuple(precision_controls()), tuple(parser_controls())
     require(len(precision) == 35 and sum(c.upstream != c.renovo for c in precision) == 15)
-    require(len(bounds) == 25 and sum(c.upstream != c.renovo for c in bounds) == 13)
+    require(len(bounds) == 25 and sum(c.upstream != c.renovo for c in bounds) == 10)
     corpus = CASES + precision + bounds
     actual = probe(root, [(c.current, c.releases) for c in corpus], DOCKER_PROBE)
     require(actual == [case.upstream for case in corpus])
@@ -473,10 +537,11 @@ def replay(root, binary):
             check(binary, case, work)
         # Replay rounded selection against the already checked upstream
         # outcomes. Keep native exact expectations independent above/below.
-        rounded = precision + WIDE_REVISIONS
-        require(len(rounded) == 43)
+        rounded = precision + WIDE_REVISIONS + tuple(c for c in bounds if c.upstream == c.renovo)
+        require(len(rounded) == 58)
         for case in rounded:
             check(binary, case._replace(strategy="docker-rounded", renovo=case.upstream), work)
+        yaml_edits = check_yaml(root, binary, work)
         check_calendar_policy(binary, work, strict)
         for current, tags, winner in CUSTOM_CASES:
             for kind in ("custom", "custom-json"):
@@ -514,7 +579,7 @@ def replay(root, binary):
                 require(category in ("docker-calendar", "docker-bounds", "docker-precision"))
                 differences.setdefault(category, []).append(case.name)
     require({key: len(rows) for key, rows in differences.items()} == {
-        "docker-calendar": 6, "docker-bounds": 2, "docker-precision": 2,
+        "docker-calendar": 6, "docker-bounds": 1, "docker-precision": 2,
     })
     ordinary = [c for c in CASES if c.strategy == "docker"]
     paired = {(c.current, c.releases): c for c in ordinary}
@@ -522,7 +587,7 @@ def replay(root, binary):
         equivalent = paired[case.current, case.releases]
         require(case.upstream == equivalent.upstream == equivalent.renovo)
     return dict(revision=REVISION, cases=len(CASES), expected_differences=differences,
-                reference_order_matches=inspected, rounded_order_matches=len(rounded),
+                reference_order_matches=inspected, rounded_order_matches=len(rounded), yaml_edits=yaml_edits,
                 matches=sum(c.renovo == c.upstream for c in CASES),
                 ordinary_cases=len(ordinary), ordinary_matches=sum(c.renovo == c.upstream for c in ordinary),
                 calendar_inputs_with_numeric_parity=len(strict),

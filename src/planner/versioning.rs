@@ -130,11 +130,11 @@ fn image_parts(raw: &str) -> Option<(&str, &str)> {
     Some((pin, suffix))
 }
 
-/// The numeric tail participates in ordering without becoming SemVer
-/// build metadata. Keep the actual spelling separately in the release map.
+/// Keep the full spelling for exact ordering, including integers too
+/// large for SemVer. Only representable versions can drive range rules.
 pub(crate) struct ImageTag<'a> {
     pub version: Version,
-    pub revision: &'a str,
+    pub numbers: ImageNumbers<'a>,
     pub precision: usize,
     pub suffix: &'a str,
 }
@@ -144,36 +144,37 @@ pub(crate) fn image_tag(raw: &str, extended: bool) -> Option<ImageTag<'_>> {
         let (version, precision, suffix) = docker_pin(raw)?;
         return Some(ImageTag {
             version,
-            revision: "",
+            numbers: ImageNumbers::default(),
             precision,
             suffix,
         });
     }
     let (pin, suffix) = image_parts(raw)?;
+    let tag = numeric_image(pin, suffix)?;
+    // Digest review retains the original unsigned policy boundary.
+    (!tag.numbers.wide).then_some(tag)
+}
+
+fn numeric_image<'a>(pin: &'a str, suffix: &'a str) -> Option<ImageTag<'a>> {
     let mut digits = [0_u64; 3];
-    let mut revision = "";
     let mut precision = 0;
-    for part in pin.splitn(4, '.') {
-        if precision == 3 {
-            // Retain the entire numeric tail without allocating an array.
-            revision = part;
-            for number in part.split('.') {
-                if number.is_empty() || !number.bytes().all(|byte| byte.is_ascii_digit()) {
-                    return None;
-                }
-                precision += 1;
-            }
-            break;
-        }
+    let mut wide = false;
+    for part in pin.split('.') {
         if part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()) {
             return None;
         }
-        digits[precision] = part.parse().ok()?;
+        if let Some(field) = digits.get_mut(precision) {
+            if let Ok(value) = part.parse() {
+                *field = value;
+            } else {
+                wide = true;
+            }
+        }
         precision += 1;
     }
     Some(ImageTag {
         version: Version::new(digits[0], digits[1], digits[2]),
-        revision,
+        numbers: ImageNumbers { raw: pin, wide },
         precision,
         suffix,
     })
@@ -196,8 +197,7 @@ pub(crate) fn observed_image_tag(raw: &str) -> Option<ImageTag<'_>> {
         pin.find(|c: char| !c.is_ascii_digit() && c != '.')
             .unwrap_or(pin.len()),
     );
-    let mut tag = image_tag(numeric, true)?;
-    tag.suffix = suffix;
+    let mut tag = numeric_image(numeric, suffix)?;
     if !marker.is_empty() {
         if !marker
             .bytes()
@@ -246,62 +246,69 @@ impl PartialOrd for DockerMarker<'_> {
     }
 }
 
-struct Revision<'a>(&'a str);
+#[derive(Clone, Copy, Default)]
+pub(crate) struct ImageNumbers<'a> {
+    raw: &'a str,
+    pub(super) wide: bool,
+}
 
-impl Revision<'_> {
-    fn numbers(&self) -> impl Iterator<Item = (usize, &str)> {
-        self.0.split('.').map(|part| {
+impl ImageNumbers<'_> {
+    fn components(&self) -> impl Iterator<Item = (usize, &str)> {
+        self.raw.split('.').map(|part| {
             let digits = part.trim_start_matches('0');
             (digits.len(), digits)
         })
     }
-}
 
-impl Ord for Revision<'_> {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.numbers().cmp(other.numbers())
+    /// 0, 1 and 2 identify the first changed SemVer field. A change
+    /// limited to a tail or marker leaves the first three fields equal.
+    pub(super) fn changed(&self, other: &Self) -> usize {
+        self.components()
+            .zip(other.components())
+            .take(3)
+            .position(|(left, right)| left != right)
+            .unwrap_or(3)
     }
 }
 
-impl PartialOrd for Revision<'_> {
+impl Ord for ImageNumbers<'_> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.components().cmp(other.components())
+    }
+}
+
+impl PartialOrd for ImageNumbers<'_> {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
 
-impl PartialEq for Revision<'_> {
+impl PartialEq for ImageNumbers<'_> {
     fn eq(&self, other: &Self) -> bool {
         self.cmp(other).is_eq()
     }
 }
 
-impl Eq for Revision<'_> {}
+impl Eq for ImageNumbers<'_> {}
 
 /// Callers check equal precision and flavor before ranking numeric parts.
-pub(crate) fn image_rank<'a>(version: &'a Version, revision: &'a str) -> impl Ord + 'a {
-    (
-        version.major,
-        version.minor,
-        version.patch,
-        Revision(revision),
-        DockerMarker(version.pre.as_str()),
-    )
+pub(crate) fn image_rank<'a>(version: &'a Version, numbers: ImageNumbers<'a>) -> impl Ord + 'a {
+    (numbers, DockerMarker(version.pre.as_str()))
 }
 
-// Migration ordering is only applied to already validated Docker tags.
+// The migration comparator runs only on validated numeric components.
 // Nonnegative, finite binary64 values sort by their unsigned bit patterns.
-// An empty revision denotes a tag with at most three numeric components.
-pub(super) fn rounded_image_cmp(a: &Version, tail_a: &str, b: &Version, tail_b: &str) -> Ordering {
-    let head = |v: &Version| [v.major, v.minor, v.patch].map(|n| (n as f64).to_bits());
-    let number = |part: &str| part.parse::<f64>().expect("validated revision").to_bits();
-    head(a)
-        .cmp(&head(b))
-        .then_with(|| {
-            tail_a
-                .split_terminator('.')
-                .map(number)
-                .cmp(tail_b.split_terminator('.').map(number))
-        })
+pub(super) fn rounded_image_cmp(
+    a: &Version,
+    left: ImageNumbers<'_>,
+    b: &Version,
+    right: ImageNumbers<'_>,
+) -> Ordering {
+    let number = |part: &str| part.parse::<f64>().expect("validated component").to_bits();
+    left.raw
+        .split_terminator('.')
+        .map(number)
+        .cmp(right.raw.split_terminator('.').map(number))
         .then_with(|| DockerMarker(a.pre.as_str()).cmp(&DockerMarker(b.pre.as_str())))
 }
 

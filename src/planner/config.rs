@@ -7,6 +7,7 @@ mod managers;
 mod monorepos;
 mod recommended;
 use super::Config;
+pub(super) use file_patterns::normalize as normalize_patterns;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -49,6 +50,11 @@ fn preset(name: &str) -> Option<Value> {
         ":docker" => json!({"docker-compose":{"enabled":true},"dockerfile":{"enabled":true}}),
         ":enablePreCommit" => json!({"pre-commit":{"enabled":true}}),
         ":includeNodeModules" => json!({"ignorePaths":[]}),
+        "docker:disable" => json!({
+            "circleci":{"enabled":false},
+            "docker-compose":{"enabled":false},
+            "dockerfile":{"enabled":false}
+        }),
         "docker:disableMajor" | "docker:enableMajor" => json!({"packageRules":[{
             "matchDatasources":["docker"],"matchUpdateTypes":["major"],
             "enabled":name == "docker:enableMajor"
@@ -104,7 +110,7 @@ fn preset(name: &str) -> Option<Value> {
             json!({"packageRules":[{"matchDatasources":["npm"],"matchPackageNames":["puppeteer","puppeteer-core"],"groupName":"Puppeteer"}]})
         }
         "group:jestPlusTypes" => {
-            json!({"packageRules":[{"matchPackageNames":["@types/jest"],"groupName":"jest monorepo"}]})
+            json!({"packageRules":[{"matchPackageNames":["@types/jest"],"groupName":"jest monorepo","matchUpdateTypes":["digest","patch","minor","major"]}]})
         }
         "group:all" => json!({
             "groupName":"all dependencies","separateMajorMinor":false,
@@ -499,11 +505,11 @@ impl Resolver<'_> {
                     resolved.insert("matchUpdateTypes".into(), json!(kinds));
                 }
                 if let Some(pattern) = resolved.get_mut("matchCurrentValue") {
-                    file_patterns::normalize(std::slice::from_mut(pattern))
+                    normalize_patterns(std::slice::from_mut(pattern))
                         .map_err(|_| "unsupported matchCurrentValue extglob")?;
                 }
                 if let Some(Value::Array(patterns)) = resolved.get_mut("matchFileNames") {
-                    file_patterns::normalize(patterns)?;
+                    normalize_patterns(patterns)?;
                 }
                 // These selectors share Renovate's minimatch list semantics.
                 // Lower after merging so inherited negations retain their scope.
@@ -518,7 +524,7 @@ impl Resolver<'_> {
                     "matchDepTypes",
                 ] {
                     if let Some(Value::Array(patterns)) = resolved.get_mut(key) {
-                        file_patterns::normalize(patterns)
+                        normalize_patterns(patterns)
                             .map_err(|_| format!("unsupported {key} extglob"))?;
                     }
                 }
@@ -738,6 +744,77 @@ mod tests {
         assert_eq!(reversed.managers["npm"].enabled, Some(false));
         let reset = normalize(&["{extends:[':includeNodeModules']}"], &catalog)?.0;
         assert_eq!(reset["ignorePaths"], json!([]));
+        Ok(())
+    }
+
+    #[test]
+    fn docker_disable_has_asymmetric_manager_scope() -> Result<(), String> {
+        let catalog = BTreeMap::new();
+        let base = "{circleci:{enabled:true,ignoreDeps:['internal']},npm:{enabled:true}}";
+        for (source, docker, circleci) in [
+            ("{extends:[':docker','docker:disable']}", false, false),
+            ("{extends:['docker:disable',':docker']}", true, false),
+            (
+                "{extends:['docker:disable'],circleci:{enabled:true}}",
+                false,
+                true,
+            ),
+        ] {
+            let policy = read(&[base, source], &catalog)?;
+            for name in ["dockerfile", "docker-compose"] {
+                assert_eq!(policy.managers[name].enabled, Some(docker));
+            }
+            assert_eq!(policy.managers["circleci"].enabled, Some(circleci));
+            assert_eq!(policy.managers["circleci"].ignore_deps, ["internal"]);
+            assert_eq!(policy.managers["npm"].enabled, Some(true));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn pinned_package_selectors_preserve_inheritance_and_order() -> Result<(), String> {
+        use sha2::{Digest, Sha256};
+        let ids = [
+            "angularJs",
+            "apollographql",
+            "atlaskit",
+            "emberTemplateLint",
+            "eslint",
+            "gatsby",
+            "googleapis",
+            "jsTest",
+            "jsUnitTest",
+            "linters",
+            "mapbox",
+            "phpLinters",
+            "phpUnitTest",
+            "postcss",
+            "react",
+            "stylelint",
+            "test",
+            "tslint",
+            "unitTest",
+            "vite",
+            "vitePlus",
+        ];
+        let mut selectors = BTreeMap::new();
+        for id in ids {
+            let name = format!("packages:{id}");
+            selectors.insert(name.clone(), preset(&name).ok_or("missing selector")?);
+        }
+        // scripts/group_catalog_oracle.py hashes the pinned module before expansion.
+        let data = serde_json::to_vec(&selectors).map_err(|_| "invalid selector")?;
+        assert_eq!(
+            format!("{:x}", Sha256::digest(data)),
+            "98f86661b3276c899bb1bb7af2c0035c0e5857f6296015ea146b8b8b7e2e9fd0"
+        );
+        let filtered = "{ignorePresets:['packages:unitTest'],packageRules:[
+            {extends:['packages:test'],matchPackageNames:['local'],groupName:'tests'}]}";
+        let (value, _) = normalize(&[filtered], &BTreeMap::new())?;
+        assert_eq!(
+            value["packageRules"][0]["matchPackageNames"],
+            json!(["local"])
+        );
         Ok(())
     }
 

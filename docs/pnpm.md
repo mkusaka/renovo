@@ -232,8 +232,11 @@ unknown fields and duplicate decoded paths. It bounds the inventory at
 67 entries, allowing the full 64-member roster plus the root, lock and
 marker. Each list of updates, receipts or archives is capped at 256.
 
-In this mode `files` must contain exactly one root `package.json`, the
-root `pnpm-lock.yaml`, `pnpm-workspace.yaml` and every member manifest.
+In this mode `files` must contain the root `pnpm-lock.yaml`,
+`pnpm-workspace.yaml` and every member manifest. Include the root
+`package.json` exactly when the project has one. A virtual workspace
+has neither that file nor a dot importer. Supplying just one of those
+inputs rejects the proposal.
 The reviewed marker is the complete membership list. Use a `packages:`
 line followed by one literal directory per line, indented by two spaces.
 The same restricted path works unquoted, single-quoted or double-quoted.
@@ -249,11 +252,17 @@ packages:
   start with a lowercase letter and use lowercase letters, digits, dots,
   underscores and hyphens. Package manager filenames, node_modules,
   trailing dots, YAML keywords, wildcard selectors and settings are held.
-- The root and members must have unique package names, stable versions
+- The root package, when present, and members must have unique package names, stable versions
   and `private: true`. Only the root may declare a package manager.
-  Member packages cannot double as external dependencies. This profile
-  excludes links, catalogs, scripts, peer declarations, peer suffixes and
-  transitive edges.
+  Member packages cannot double as external dependencies. Production
+  and development entries may retain a literal `workspace:*` for a
+  different member in the same parent directory. Its declared package
+  name must resolve to the exact `link:../<directory>` importer row.
+  The link cannot back a peer or receive an external update. Other
+  links, catalogs, scripts, peer suffixes and transitive edges are held.
+  A peer must be backed by a required direct pin in the same importer.
+  The unchanged constraint must cover its original and proposed versions.
+  A dependency in another member cannot supply the binding.
   Each importer retains its declaration section. A shared snapshot must
   contain `optional: true` exactly when all its importers use
   `optionalDependencies`. Any production or development user requires an
@@ -288,7 +297,10 @@ and reference workspaces from the warm synthetic store. The planner
 must retain three jobs, including two members that consume the same leaf
 in different dependency sections. A second run replaces the development
 use of that leaf with an optional use and checks that its production
-consumer still requires the shared snapshot. Two archives cover three receipts.
+consumer still requires the shared snapshot and retains its wildcard peer.
+A third run omits the root manifest, moves its dependency to a fourth
+member and preserves a sibling link from the API to the idle member.
+Two archives cover three receipts in each run.
 The test compares all replacement bytes and requires a fresh frozen
 lockfile-only check with scripts and hooks disabled. It also verifies
 that a partial update, a replay against the updated base, positional
@@ -357,3 +369,10 @@ three single-section manifests with and without the other empty maps.
 Both values of the Boolean peer flag matched the corresponding direct
 installation. Every empty map variant retained its baseline lock bytes.
 No workspace peer declarations were admitted by this comparison.
+
+A focused pnpm 11.29.1 replay also exercised the mixed-role workspace
+with a backed peer and the four-member virtual workspace with a sibling
+link. Each proposal matched three changed manifests and the reference
+lock, passed frozen offline validation and rejected four invalid inputs.
+This isolated harness supplied updates directly and substituted the
+edit dispatcher. The full oracle also requires the planner output.

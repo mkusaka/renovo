@@ -84,6 +84,10 @@ def dense_patch(binary, count):
                       "sha256": hashlib.sha256(files["package.json"].encode()).hexdigest()}))
 
 
+class MemoryBudgetExceeded(ValueError):
+    """Valid child accounting exceeded an operator limit."""
+
+
 def concurrent_plans(binary, cases, max_rss_kib, *, command="plan", max_total_kib=None,
                      output_limit=OUTPUT_LIMIT):
     """Measure two copies of each workload from a fresh Linux launcher."""
@@ -112,10 +116,12 @@ def concurrent_plans(binary, cases, max_rss_kib, *, command="plan", max_total_ki
             raise ValueError("invalid concurrent duration")
         rows.append((int(rss), int(ns)))
     peaks = [rss for rss, _ in rows]
-    if min(peaks) <= 0 or max(peaks) > max_rss_kib:
-        raise ValueError("concurrent child exceeded memory budget")
+    if min(peaks) <= 0:
+        raise ValueError("invalid concurrent RSS")
+    if max(peaks) > max_rss_kib:
+        raise MemoryBudgetExceeded("concurrent child exceeded memory budget")
     if max_total_kib is not None and sum(peaks) > max_total_kib:
-        raise ValueError("combined peak memory budget exceeded")
+        raise MemoryBudgetExceeded("combined peak memory budget exceeded")
     return dict(concurrent_plans=len(rows), child_peaks_kib=peaks,
                 sum_child_peaks_kib=sum(peaks),
                 slowest_ms=round(max(ns for _, ns in rows) / 1_000_000, 3))
@@ -168,6 +174,8 @@ def main():
             failed |= any(row["median_ms"]["candidate"] > args.max_median_ms
                           for row in results.values())
         return int(failed)
+    except MemoryBudgetExceeded as error:
+        parser.exit(1, f"{error}\n")
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         parser.exit(2, "Scale check failed\n")
 

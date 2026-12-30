@@ -82,6 +82,7 @@ type Leaves<'a> = BTreeMap<&'a str, Leaf<'a>>;
 
 #[derive(Clone, Copy)]
 struct Leaf<'a> {
+    sibling: Option<&'a str>,
     section: &'static str,
     version: &'a str,
     integrity: &'a str,
@@ -95,14 +96,17 @@ struct Graph<'a> {
 
 impl<'a> Graph<'a> {
     fn original(manifest: &'a serde_json::Value, lock: &'a str) -> Result<Self, String> {
-        let graph = Self::capture(Self::dependencies(manifest)?, lock)?;
+        let graph = Self::capture(Self::dependencies(manifest, |_| None)?, lock)?;
         if graph.render() != lock {
             return Err(BAD.into());
         }
         Ok(graph)
     }
 
-    fn dependencies(manifest: &'a serde_json::Value) -> Result<Leaves<'a>, String> {
+    fn dependencies(
+        manifest: &'a serde_json::Value,
+        resolve: impl Fn(&str) -> Option<&'a str>,
+    ) -> Result<Leaves<'a>, String> {
         let fields = manifest.as_object().ok_or(BAD)?;
         if fields.keys().any(|k| {
             !matches!(
@@ -141,8 +145,14 @@ impl<'a> Graph<'a> {
             let deps = deps.as_object().ok_or(BAD)?;
             for (name, raw) in deps {
                 let version = raw.as_str().ok_or(BAD)?;
-                stable(version)?;
+                let sibling = if version == "workspace:*" && section != OPTIONAL {
+                    Some(resolve(name).ok_or(BAD)?)
+                } else {
+                    stable(version)?;
+                    None
+                };
                 let leaf = Leaf {
+                    sibling,
                     section,
                     version,
                     integrity: "",
@@ -153,24 +163,24 @@ impl<'a> Graph<'a> {
                 }
             }
         }
+        Self::check_peers(&leaves, manifest)?;
         Ok(leaves)
     }
 
     // A backed peer has no separate importer row. The retained range
     // must cover the direct pin on both sides of the transaction.
-    fn check_peers(&self, manifest: &serde_json::Value) -> Result<(), String> {
+    fn check_peers(leaves: &Leaves<'_>, manifest: &serde_json::Value) -> Result<(), String> {
         let Some(peers) = manifest.get("peerDependencies") else {
             return Ok(());
         };
         let peers = peers
             .as_object()
-            .filter(|m| !m.is_empty() && m.len() <= self.leaves.len())
+            .filter(|m| !m.is_empty() && m.len() <= leaves.len())
             .ok_or(BAD)?;
         for (name, range) in peers {
-            let leaf = self
-                .leaves
+            let leaf = leaves
                 .get(name.as_str())
-                .filter(|leaf| leaf.section != OPTIONAL)
+                .filter(|leaf| leaf.section != OPTIONAL && leaf.sibling.is_none())
                 .ok_or(BAD)?;
             let range = range.as_str().ok_or(BAD)?;
             if range != "*" {
@@ -266,7 +276,9 @@ impl<'a> Graph<'a> {
                 let q = quote(name);
                 writeln!(
                     out,
-                    "      {q}{name}{q}:\n        specifier: {version}\n        version: {version}"
+                    "      {q}{name}{q}:\n        specifier: {version}\n        version: {}",
+                    leaf.sibling
+                        .map_or_else(|| version.to_owned(), |dir| format!("link:../{dir}"))
                 )
                 .unwrap();
             }
@@ -322,7 +334,6 @@ pub fn propose(
     let original = super::parse(manifest)?;
     let mut expected = original.clone();
     let mut graph = Graph::original(&original, lock)?;
-    graph.check_peers(&original)?;
     super::shared::verify_archives(group, trusted, archives).map_err(|_| BAD)?;
     for release in trusted {
         let Release::Npm {
@@ -342,7 +353,7 @@ pub fn propose(
         leaf.version = version;
         leaf.integrity = integrity;
     }
-    graph.check_peers(&expected)?;
+    Graph::check_peers(&graph.leaves, &expected)?;
     let mut patch = publish::reconstruct(group, snapshot).map_err(|_| BAD)?;
     let edited = patch.get(MANIFEST).ok_or(BAD)?;
     if edited.len() > MANIFEST_LIMIT || super::parse(edited)? != expected {

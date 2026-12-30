@@ -132,24 +132,25 @@ fn package_selector(id: &str) -> Option<Value> {
         "gatsby" => json!({"extends":["monorepo:gatsby"]}),
         "vitePlus" => json!({"extends":["monorepo:vite-plus","monorepo:vitest"]}),
         "jsUnitTest" => json!({"matchPackageNames":[
-            "@jest/**","@testing-library/**","@vitest/**","@types/testing-library__**",
             "@types/chai","@types/ember-mocha","@types/ember-qunit","@types/enzyme",
             "@types/istanbul","@types/jest","@types/mocha","@types/mock-fs","@types/proxyquire",
-            "@types/sinon","@types/supertest","chai**","coveralls","ember-exam","ember-mocha",
-            "ember-qunit","enzyme","istanbul","jest**","mocha**","mock-fs","nock","nyc",
-            "proxyquire","qunit**","should**","sinon**","supertest","ts-auto-mock","ts-jest","vitest"
+            "@types/sinon","@types/supertest","coveralls","ember-exam","ember-mocha","ember-qunit",
+            "enzyme","istanbul","mock-fs","nock","nyc","proxyquire","supertest","ts-auto-mock",
+            "ts-jest","vitest","@jest/**","@testing-library/**","@types/testing-library__**",
+            "@vitest/**","chai**","jest**","mocha**","qunit**","should**","sinon**"
         ]}),
         "phpUnitTest" => json!({"matchPackageNames":[
             "behat/behat","brianium/paratest","facile-it/paraunit","mockery/mockery",
-            "pestphp/**","php-mock/**","phpspec/prophecy","phpspec/prophecy-phpunit",
-            "phpspec/phpspec","phpunit/phpunit"
+            "phpspec/prophecy","phpspec/prophecy-phpunit","phpspec/phpspec","phpunit/phpunit",
+            "pestphp/**","php-mock/**"
         ]}),
         "jsTest" => json!({"extends":["packages:jsUnitTest"]}),
-        "test" | "unitTest" => json!({"extends":["packages:jsUnitTest","packages:phpUnitTest"]}),
+        "test" => json!({"extends":["packages:unitTest"]}),
+        "unitTest" => json!({"extends":["packages:jsUnitTest","packages:phpUnitTest"]}),
         "postcss" => json!({"matchPackageNames":["postcss","postcss-**"]}),
         "mapbox" => json!({"matchPackageNames":["leaflet**","mapbox**"]}),
         "googleapis" => {
-            json!({"matchDatasources":["npm"],"matchPackageNames":["google-auth-library","googleapis","@google-cloud/**"]})
+            json!({"matchDatasources":["npm"],"matchPackageNames":["@google-cloud/**","google-auth-library","googleapis"]})
         }
         "phpLinters" => {
             json!({"matchPackageNames":["friendsofphp/php-cs-fixer","squizlabs/php_codesniffer","symplify/easy-coding-standard"]})
@@ -157,7 +158,7 @@ fn package_selector(id: &str) -> Option<Value> {
         "emberTemplateLint" => json!({"matchPackageNames":["ember-template-lint**"]}),
         "tslint" => json!({"matchPackageNames":["codelyzer",r"/\btslint\b/"]}),
         "linters" => json!({
-            "extends":["packages:eslint","packages:tslint","packages:stylelint","packages:phpLinters","packages:emberTemplateLint"],
+            "extends":["packages:emberTemplateLint","packages:eslint","packages:phpLinters","packages:stylelint","packages:tslint"],
             "matchPackageNames":["@biomejs/**","@oxlint/**","oxfmt","oxlint","prettier","remark-lint","ruff","rumdl","standard"]
         }),
         _ => return None,
@@ -217,7 +218,7 @@ pub(super) fn lookup(name: &str) -> Option<Value> {
                 json!({"matchPackageNames":["@fortawesome/**"],"groupName":"Font Awesome"})
             }
             "commander" => {
-                json!({"matchDatasources":["npm"],"matchPackageNames":["commander","@commander-js/extra-typings"],"groupName":"commander"})
+                json!({"matchDatasources":["npm"],"matchPackageNames":["@commander-js/extra-typings","commander"],"groupName":"commander"})
             }
             "rubyOmniauth" => {
                 json!({"matchDatasources":["rubygems"],"matchPackageNames":["omniauth**"],"groupName":"omniauth packages"})

@@ -294,12 +294,17 @@ class PeerImporters(unittest.TestCase):
 
 
 class SharedUpdate(unittest.TestCase):
-    def check_cases(self, defect=None, *, mixed=False):
+    def check_cases(self, defect=None, *, mixed=False, virtual=False):
+        third = "apps/worker/package.json" if virtual else "package.json"
         calls = []
         def pnpm(directory, *args):
             self.assertTrue({"--offline", "--lockfile-only", "--ignore-scripts",
                              "--ignore-pnpmfile", "--registry=local"}.issubset(args))
-            version = json.loads((directory / "package.json").read_bytes())["devDependencies"][oracle.DEV]
+            self.assertEqual((directory / "package.json").is_file(), not virtual)
+            version = json.loads((directory / third).read_bytes())["devDependencies"][oracle.DEV]
+            api = json.loads((directory / "apps/api/package.json").read_bytes())
+            self.assertEqual(api["dependencies"].get("idle"), "workspace:*" if virtual else None)
+            self.assertEqual(api.get("peerDependencies"), {oracle.PACKAGE: "*"} if mixed else None)
             web = json.loads((directory / "apps/web/package.json").read_bytes())
             role = "optionalDependencies" if mixed else "devDependencies"
             self.assertEqual(web[role][oracle.PACKAGE], version)
@@ -317,7 +322,7 @@ class SharedUpdate(unittest.TestCase):
             self.assertEqual(options["env"], {})
             data = json.loads(options["input"])
             files = data["files"]
-            root, api, web = "package.json", "apps/api/package.json", "apps/web/package.json"
+            root, api, web = third, "apps/api/package.json", "apps/web/package.json"
             if args[1] == "plan":
                 paths = [api, web, root]
                 jobs = []
@@ -330,6 +335,9 @@ class SharedUpdate(unittest.TestCase):
                     jobs[1]["workspace"] = "."
                 lock = dict(affected_groups={"trial": paths}, conflicts=[], blockers=["shared_resolution_disabled"])
                 owner = dict(manager="pnpm", members=[api, "apps/idle/package.json", web], shared_lock=lock)
+                if virtual:
+                    owner["members"].append(third)
+                    owner["manifest"] = "pnpm-workspace.yaml"
                 out = dict(warnings=[], groups=[dict(name="trial", jobs=jobs)], workspaces=[owner])
             else:
                 self.assertEqual(args, ["cli", "verify-pnpm-workspace", "trial", "a" * 40])
@@ -342,7 +350,8 @@ class SharedUpdate(unittest.TestCase):
                 if ((partial and defect != "partial") or (stale and defect != "stale")
                         or (positional and defect != "positional") or (unknown and defect != "unknown")):
                     return subprocess.CompletedProcess(args, 1, b"", b"renovo: invalid pnpm workspace transaction\n")
-                out = {k: v for k, v in oracle.shared_files(oracle.NEW, mixed=mixed).items() if k in (root, api, web)}
+                wanted = oracle.shared_files(oracle.NEW, mixed=mixed, virtual=virtual)
+                out = {k: v for k, v in wanted.items() if k in (root, api, web)}
                 out["pnpm-lock.yaml"] = oracle.NEW
                 if defect == "idle":
                     out["apps/idle/package.json"] = files["apps/idle/package.json"]
@@ -350,12 +359,15 @@ class SharedUpdate(unittest.TestCase):
 
         blobs = {name: {oracle.NEW: b"fixture"} for name in [oracle.DEV, oracle.PACKAGE]}
         with tempfile.TemporaryDirectory() as scratch, patch.object(oracle.subprocess, "run", side_effect=cli):
-            result = oracle.shared_update(pnpm, "cli", Path(scratch), "local", blobs, mixed=mixed)
+            result = oracle.shared_update(pnpm, "cli", Path(scratch), "local", blobs, mixed=mixed, virtual=virtual)
         self.assertEqual(calls, [oracle.OLD, oracle.NEW, oracle.NEW])
         self.assertEqual(result, dict(importers=4, archives=2, updates=3, changed_files=4, negative_cases=4))
 
     def test_planner_to_frozen_workspace(self):
         self.check_cases()
+
+    def test_explicit_virtual_workspace(self):
+        self.check_cases(virtual=True)
 
     def test_one_optional_and_one_required_consumer(self):
         self.check_cases(mixed=True)

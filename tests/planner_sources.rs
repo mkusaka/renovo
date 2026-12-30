@@ -177,6 +177,13 @@ fn jsonata_source_patterns_are_grouping_only_and_need_explicit_evidence() -> Res
     for (expression, selected) in [
         ("sourceUrl='https://github.com/org/core'", true),
         ("sourceUrl='https://github.com/org/Core'", false),
+        ("$contains(sourceUrl,'github.com/org/')", true),
+        ("$contains(sourceUrl,'/ORG/')", false),
+        ("$uppercase(sourceUrl)='HTTPS://GITHUB.COM/ORG/CORE'", true),
+        ("$substringAfter(sourceUrl,'github.com/')='org/core'", true),
+        ("$substring(sourceUrl,-4)='core'", true),
+        ("$split(sourceUrl,'/')[-2]='org'", true),
+        ("$count($split(sourceUrl,'/'))=5", true),
         (
             "sourceUrl in ['https://github.com/org/core','https://github.com/org/tool']",
             true,
@@ -219,8 +226,9 @@ fn jsonata_source_patterns_are_grouping_only_and_need_explicit_evidence() -> Res
     for invalid in [
         "$not(sourceUrl='foo')",
         "sourceUrl!='foo'",
-        "$lowercase(sourceUrl)='foo'",
-        "$contains(sourceUrl,'foo')",
+        "$lowercase(sourceUrl)!='foo'",
+        "$not($contains(sourceUrl,'foo'))",
+        "$count($split(sourceUrl,'/'))=0",
     ] {
         input.config =
             serde_json::json!({"packageRules":[{"matchJsonata":[invalid],"groupName":"invalid"}]})

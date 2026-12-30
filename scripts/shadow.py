@@ -44,12 +44,16 @@ def audit(data, reference, binary, runs, max_rss, max_wall_ms, *, max_total_kib=
 
     if max_total_kib is not None:
         # The activation-only bundle never requests the optional scale driver.
-        from scale_gate import concurrent_plans
+        from scale_gate import MemoryBudgetExceeded, concurrent_plans
         require(type(max_total_kib) is int and max_total_kib > 0)
-        require(result["differences"] == result["warnings"] == 0 and not result["over_budget"])
-        result["concurrent"] = concurrent_plans(
-            binary, [(data, digest)] * 2, max_rss, max_total_kib=max_total_kib,
-            output_limit=OUTPUT_LIMIT)
+        if differences or warnings or result["over_budget"]:
+            return result
+        try:
+            result["concurrent"] = concurrent_plans(
+                binary, [(data, digest)] * 2, max_rss, max_total_kib=max_total_kib,
+                output_limit=OUTPUT_LIMIT)
+        except MemoryBudgetExceeded:
+            result["over_budget"] = True
     return result
 
 

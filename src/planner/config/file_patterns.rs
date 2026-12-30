@@ -23,7 +23,7 @@ fn has_operator(pattern: &str) -> bool {
 
 const UNSUPPORTED: &str = "unsupported matchFileNames extglob";
 
-pub(super) fn normalize(patterns: &mut [Value]) -> Result<(), String> {
+pub(crate) fn normalize(patterns: &mut [Value]) -> Result<(), String> {
     for item in patterns {
         let Value::String(pattern) = item else {
             return Err("invalid matchFileNames entry".into());

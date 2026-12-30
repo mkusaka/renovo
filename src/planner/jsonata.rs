@@ -491,21 +491,22 @@ fn pattern_test(raw: &str) -> Option<Expected> {
         let pattern = item.strip_prefix(quote)?.strip_suffix(quote)?;
         let matcher = pattern.strip_prefix('!').unwrap_or(pattern);
         let regex = matcher.starts_with('/');
+        let union = !regex && matcher.contains("@(");
         if values.len() == 32
             || matcher.is_empty()
             || !matcher.bytes().all(|b| {
                 b.is_ascii_alphanumeric()
                     || b"_@./+:-*?".contains(&b)
                     || regex && b"^$".contains(&b)
+                    || union && b"()|".contains(&b)
             })
         {
             return None;
         }
-        values.push(pattern.to_owned());
+        values.push(serde_json::Value::String(pattern.to_owned()));
     }
-    let deserializer =
-        serde::de::value::SeqDeserializer::<_, serde::de::value::Error>::new(values.into_iter());
-    let patterns = super::matching::Selector::deserialize(deserializer).ok()?;
+    super::config::normalize_patterns(&mut values).ok()?;
+    let patterns = serde_json::from_value(serde_json::Value::Array(values)).ok()?;
     Some(Expected::Patterns(Box::new(patterns)))
 }
 
@@ -608,12 +609,12 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
             "depName" => Field::DepName,
             "depType" => Field::DepType,
             "$detectPlatform(sourceUrl)" => Field::Platform,
+            // $count(undefined) is zero. The planner never treats a
+            // missing URL as an empty sequence.
             "sourceUrl"
                 if not.is_none()
                     && unequal.is_none()
-                    && segment.is_none()
-                    && comparison.is_none()
-                    && contains.is_none() =>
+                    && !matches!(comparison, Some(Expected::Count(_, 0))) =>
             {
                 Field::SourceUrl
             }

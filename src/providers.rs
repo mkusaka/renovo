@@ -803,7 +803,7 @@ pub(crate) fn image_replacement(current: &str, next: &str) -> Result<Version, St
     let new = observed_image_tag(next).ok_or("invalid replacement image tag")?;
     if old.precision != new.precision
         || old.suffix != new.suffix
-        || image_rank(&new.version, new.revision) <= image_rank(&old.version, old.revision)
+        || image_rank(&new.version, new.numbers) <= image_rank(&old.version, old.numbers)
     {
         return Err("image tag must advance with matching precision and flavor".into());
     }

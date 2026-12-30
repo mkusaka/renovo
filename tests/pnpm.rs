@@ -652,6 +652,148 @@ fn shared_pnpm_marks_only_unanimously_optional_snapshots() {
 }
 
 #[test]
+fn each_peer_is_bound_to_its_own_importer_before_and_after_the_group() {
+    let verify = |input: &Value| {
+        renovo::publish::pnpm_workspace(
+            &serde_json::to_vec(input).unwrap(),
+            "weekly",
+            &"a".repeat(40),
+        )
+    };
+    let with_peer = |file: &str, name: &str, range: &str| {
+        let mut data = shared_request();
+        let mut manifest: Value =
+            serde_json::from_str(data["files"][file].as_str().unwrap()).unwrap();
+        manifest["peerDependencies"] = json!({(name):range});
+        data["files"][file] = manifest.to_string().into();
+        data
+    };
+    for file in [API, WEB] {
+        let input = with_peer(file, "demo", "~1.0.0 || ~1.1.0");
+        let patch = verify(&input).unwrap();
+        let changed: Value = serde_json::from_str(patch[file].as_str().unwrap()).unwrap();
+        assert_eq!(changed["peerDependencies"]["demo"], "~1.0.0 || ~1.1.0");
+        assert_eq!(
+            patch[SHARED],
+            shared_lock(expected()[SHARED].as_str().unwrap(), "1.1.0")
+        );
+        for bad in ["~1.0.0", "^1.1.0"] {
+            assert!(verify(&with_peer(file, "demo", bad)).is_err());
+        }
+    }
+    assert!(verify(&with_peer(API, "other", "*")).is_err());
+    assert!(verify(&with_peer("package.json", "demo", "*")).is_err());
+    let mut optional = with_peer(API, "demo", "*");
+    for file in [API, SHARED] {
+        optional["files"][file] = optional["files"][file]
+            .as_str()
+            .unwrap()
+            .replace("dependencies", "optionalDependencies")
+            .into();
+    }
+    assert!(verify(&optional).is_err());
+}
+
+#[test]
+fn virtual_pnpm_workspace_requires_exact_absence_of_the_root_importer() {
+    let verify = |input: &Value| {
+        renovo::publish::pnpm_workspace(
+            &serde_json::to_vec(input).unwrap(),
+            "weekly",
+            &"a".repeat(40),
+        )
+    };
+    let mut data = shared_request();
+    let mut wanted = verify(&data).unwrap();
+    let strip_root = |files: &mut Value| {
+        files[SHARED] = files[SHARED]
+            .as_str()
+            .unwrap()
+            .replace("\n  .: {}\n", "")
+            .into();
+    };
+    let root = data["files"]
+        .as_object_mut()
+        .unwrap()
+        .remove("package.json")
+        .unwrap();
+    assert!(verify(&data).is_err());
+    strip_root(&mut data["files"]);
+    strip_root(&mut wanted);
+    assert_eq!(verify(&data).unwrap(), wanted);
+    data["files"]["package.json"] = root;
+    assert!(verify(&data).is_err());
+    data["files"]
+        .as_object_mut()
+        .unwrap()
+        .remove("package.json");
+    for i in 2..64 {
+        add_empty_member(&mut data, &format!("z{i:02}"), i);
+    }
+    assert!(verify(&data).is_ok());
+    add_empty_member(&mut data, "z64", 64);
+    assert!(verify(&data).is_err());
+}
+
+#[test]
+fn shared_pnpm_links_only_match_declared_siblings() {
+    let verify = |input: &Value| {
+        renovo::publish::pnpm_workspace(
+            &serde_json::to_vec(input).unwrap(),
+            "weekly",
+            &"a".repeat(40),
+        )
+    };
+    let mut data = shared_request();
+    add_empty_member(&mut data, "apps/idle", 2);
+    let api = data["files"][API].as_str().unwrap().replace(
+        r#""demo":"1.0.0""#,
+        r#""demo":"1.0.0","member-2":"workspace:*""#,
+    );
+    let lock = data["files"][SHARED].as_str().unwrap().replace(
+        "\n\n  apps/idle:",
+        "\n      member-2:\n        specifier: workspace:*\n        version: link:../idle\n\n  apps/idle:",
+    );
+    data["files"][API] = api.clone().into();
+    data["files"][SHARED] = lock.clone().into();
+    let patch = verify(&data).unwrap();
+    assert_eq!(patch.as_object().unwrap().len(), 3);
+    assert_eq!(
+        patch[API],
+        api.replace(r#""demo":"1.0.0""#, r#""demo":"1.1.0""#)
+    );
+    assert!(
+        patch[SHARED]
+            .as_str()
+            .unwrap()
+            .contains("version: link:../idle\n")
+    );
+    for path in [
+        "../api",
+        "../member-2",
+        "../../idle",
+        "../idle/..",
+        "../web",
+    ] {
+        let mut bad = data.clone();
+        bad["files"][SHARED] = lock.replace("../idle", path).into();
+        assert!(verify(&bad).is_err(), "{path}");
+    }
+    for name in ["absent", "api", "root"] {
+        let mut bad = data.clone();
+        bad["files"][API] = api.replace("member-2", name).into();
+        bad["files"][SHARED] = lock.replace("member-2", name).into();
+        assert!(verify(&bad).is_err(), "{name}");
+    }
+    for spec in ["workspace:^", "link:../idle", "workspace:../idle"] {
+        let mut bad = data.clone();
+        bad["files"][API] = api.replace("workspace:*", spec).into();
+        bad["files"][SHARED] = lock.replace("workspace:*", spec).into();
+        assert!(verify(&bad).is_err(), "{spec}");
+    }
+}
+
+#[test]
 fn shared_pnpm_lock_rejects_partial_or_ambiguous_evidence() {
     let data = shared_request();
     let bytes = |input: &Value| serde_json::to_vec(input).unwrap();

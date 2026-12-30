@@ -78,9 +78,6 @@ pub(super) fn projection() -> Option<Value> {
             if let Some(slug) = slug {
                 rule["groupSlug"] = json!(slug);
             }
-            if name == "group:jestPlusTypes" {
-                rule["matchUpdateTypes"] = json!(["digest", "patch", "minor", "major"]);
-            }
             rules.push(rule);
         }
     }
