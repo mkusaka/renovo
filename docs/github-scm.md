@@ -22,6 +22,7 @@ these fields only.
 | base_sha | Approved current target commit, 40 or 64 lowercase hexadecimal digits, with a single width throughout the live snapshot |
 | desired | Array of planned groups |
 | records | Trusted ledger entries containing number, group, branch and head |
+| expected_pulls | Optional complete list of GitHub REST ID and number pairs from the publisher ledger |
 | complete | Set to false for any incomplete planning input or failed job |
 | bearer | Short-lived repository credential with read access to metadata, contents and pull requests |
 
@@ -29,6 +30,16 @@ The supervisor must issue the credential specifically for this repository
 and authenticate the envelope. The reader checks returned identities and
 does not introspect the token's permission grants. Use a distinct credential
 for any later staging or publication operation.
+
+For a ledger with one entry numbered 2, a controller can bind its identity
+across scans using `"expected_pulls":[{"number":2,"id":102}]`. The ID is
+the positive numeric REST ID from an independent receipt. Supply exactly
+one pair per ledger entry. Null, duplicate IDs or numbers, extra entries
+and partial lists fail before the first GET. If a pinned PR disappears or
+its ID changes, the scan stops before any source branch lookup. Other open
+PRs still participate in both page reads. Omit this optional field only
+when the ledger has no independent IDs. The same pair can be supplied
+to [draft recovery](publication.md) as a single `expected_pull`.
 
 ## Consistency checks
 

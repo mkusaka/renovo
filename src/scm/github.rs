@@ -13,6 +13,18 @@ const STALE: &str = "GitHub snapshot is stale or incomplete";
 const LIMIT: usize = 4 * 1024 * 1024;
 const PAGE_SIZE: usize = 50;
 const MAX_ROWS: usize = 1000;
+const MAX_RECORDS: usize = 64;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Receipt {
+    id: std::num::NonZeroU64,
+    number: std::num::NonZeroU64,
+}
+
+#[derive(Deserialize)]
+#[serde(transparent)]
+struct Pin(#[serde(deserialize_with = "crate::unique_json::object")] Receipt);
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -26,6 +38,8 @@ struct Approval<'a> {
     bearer: &'a str,
     desired: Vec<Group>,
     records: Vec<Record>,
+    #[serde(default, deserialize_with = "super::present")]
+    expected_pulls: Option<Vec<Pin>>,
     complete: bool,
 }
 
@@ -169,7 +183,7 @@ fn validate(a: &Approval<'_>) -> Result<()> {
             .bearer
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || b"-._~+/=".contains(&c))
-        || a.records.len() > 64
+        || a.records.len() > MAX_RECORDS
         || a.records.iter().any(|r| {
             !r.branch.starts_with("renovo/")
                 || r.branch.len() > 256
@@ -327,17 +341,47 @@ fn inspect(
 ) -> Result<Vec<Decision>> {
     validate(&a)?;
     // Reject duplicate approvals before issuing even a metadata read.
+    let pins = a.expected_pulls.take();
     let mut ledger = Ledger::new(
         std::mem::take(&mut a.records),
         Some(a.base_sha.len()),
         false,
         a.complete,
     )?;
+    let mut expected = std::collections::BTreeMap::new();
+    if let Some(pins) = pins {
+        let mut ids = BTreeSet::new();
+        if pins.len() != ledger.pending.len() {
+            return Err(FAILED);
+        }
+        for Pin(pin) in pins {
+            let number = pin.number.get();
+            if !ledger.pending.contains_key(&number)
+                || !ids.insert(pin.id)
+                || expected.insert(number, pin.id.get()).is_some()
+            {
+                return Err(FAILED);
+            }
+        }
+    }
     check_repo(&a, &mut get)?;
     if tip(a.base, a.base_sha.len(), &mut get)? != a.base_sha {
         return Err(STALE);
     }
     let mut rows = list(&a, &mut get)?;
+    if !expected.is_empty() {
+        for pull in &rows {
+            if expected
+                .remove(&pull.number)
+                .is_some_and(|id| id != pull.id)
+            {
+                return Err(STALE);
+            }
+        }
+        if !expected.is_empty() {
+            return Err(STALE);
+        }
+    }
     verify_sources(&a, &rows, &mut ledger, &mut get)?;
     // Retain one projection. Re-read each page in order, even the empty sentinel.
     let terminal: &[Pull] = &[];
@@ -438,8 +482,15 @@ mod tests {
         }
     }
 
-    fn scan(mut change: impl FnMut(usize, &str, &mut Value)) -> Result<Vec<Decision>> {
-        let data = approval().to_string();
+    fn scan(change: impl FnMut(usize, &str, &mut Value)) -> Result<Vec<Decision>> {
+        scan_input(&approval(), change)
+    }
+
+    fn scan_input(
+        input: &Value,
+        mut change: impl FnMut(usize, &str, &mut Value),
+    ) -> Result<Vec<Decision>> {
+        let data = input.to_string();
         let a: Approval<'_> = serde_json::from_str(&data).unwrap();
         let mut count = 0;
         inspect(a, |path| {
@@ -462,6 +513,52 @@ mod tests {
             Ok(Zeroizing::new(page.to_string().into_bytes()))
         })
     }
+    #[test]
+    fn bound_receipts_cover_the_whole_ledger_before_reading_sources() {
+        let mut input = approval();
+        input["expected_pulls"] = json!([{"number":2,"id":102}]);
+        assert_eq!(
+            scan_input(&input, |_, _, _| {}).unwrap(),
+            scan(|_, _, _| {}).unwrap()
+        );
+        for missing in [true, false] {
+            let held = scan_input(&input, |_, path, page| {
+                assert!(!path.starts_with("/branches/renovo"));
+                if path.ends_with("page=1") {
+                    if missing {
+                        *page = json!([]);
+                    } else {
+                        page[0]["id"] = json!(103);
+                    }
+                }
+            });
+            assert!(matches!(held, Err(STALE)));
+        }
+        for invalid in [
+            Value::Null,
+            json!([[102, 2]]),
+            json!([{"number":2,"id":0}]),
+            json!([{"number":2}]),
+        ] {
+            input["expected_pulls"] = invalid;
+            assert!(serde_json::from_str::<Approval<'_>>(&input.to_string()).is_err());
+        }
+        let mut record = input["records"][0].clone();
+        record["number"] = json!(3);
+        record["branch"] = json!("renovo/next");
+        input["records"].as_array_mut().unwrap().push(record);
+        for pins in [
+            json!([]),
+            json!([{"number":2,"id":102}]),
+            json!([{"number":2,"id":102},{"number":3,"id":102}]),
+            json!([{"number":2,"id":102},{"number":2,"id":103}]),
+            json!([{"number":2,"id":102},{"number":4,"id":103}]),
+        ] {
+            input["expected_pulls"] = pins;
+            assert!(scan_input(&input, |_, _, _| panic!("unexpected API read")).is_err());
+        }
+    }
+
     #[test]
     fn live_snapshot_preserves_the_full_approved_revision() {
         for width in [40, 64] {
