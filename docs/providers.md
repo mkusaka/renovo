@@ -20,7 +20,7 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | maven | pom.xml | `maven:org.example:foo` | Explicit groupId, artifactId and version for dependencies, plugins, extensions and parents. |
 | terraform | *.tf, *.tofu | `terraform-provider:hashicorp/aws`, `terraform-module:example/vpc/aws` | Public-style source paths in required_providers and registry modules. Preserves a literal = or ~> operator. |
 | helmv3 | Chart.yaml or Chart.yml | `helm:foo` | Block-form dependency lists with literal chart names and versions. |
-| docker-compose | compose.yml, compose.yaml, docker-compose.yml, docker-compose.yaml | `docker:org/widget` | [Literal Compose images](#literal-compose-images) under services or V1 root mappings. Local builds are excluded. |
+| docker-compose | compose.yml, docker-compose.yaml and conventional suffixes | `docker:org/widget` | [Literal Compose images](#literal-compose-images) under services or V1 root mappings. Local builds are excluded. |
 | nvm, nodenv | .nvmrc, .node-version | `node-version:node` | Numeric version with an optional v prefix. |
 | pyenv, ruby-version, go-version | .python-version, .ruby-version, .go-version | `python-version:python`, `ruby-version:ruby`, `golang-version:go` | Literal tool versions. |
 | asdf | .tool-versions | `node-version:node` | A single version per line for Node, Ruby, Python, Rust, Go, Terraform, Terragrunt, OpenTofu, Bazel or Bun. |
@@ -624,6 +624,12 @@ The manager stays `github-actions` and the datasource is `docker`. The [scope te
 Run `python3 -B scripts/actions_docker_oracle.py REFERENCE --binary BINARY` with the prepared pinned Renovate source. Three isolated image references come from its verified workflow fixtures and two are synthetic. Compare three supported tag edits against the reference extractor and replacement template, then check re-extraction and replanning. The other two references have upstream metadata only. Renovo leaves the untagged and digest-pinned references untouched. The replay reads no registry and assumes no Actions lockfile.
 
 ## Literal Compose images
+
+Use `compose` or `docker-compose` with a `.yml` or `.yaml` extension.
+Optional alphanumeric labels may follow dots, underscores or dashes,
+as in `docker-compose.override.yml` and `compose.prod.yaml`. GitHub
+workflow paths retain their Actions manager. The separate digest review
+command still uses its four canonical file names.
 
 The reader recognizes block-style `services` with or without a version
 field. For Compose V1 it requires a root of plain service mappings.

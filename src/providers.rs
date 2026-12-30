@@ -1013,13 +1013,11 @@ fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
             | "rust-toolchain"
             | "rust-toolchain.toml"),
         ) => return runtime::parse(file, content, name),
-        Some("compose.yaml" | "compose.yml" | "docker-compose.yaml" | "docker-compose.yml") => {
-            return Ok(text::compose(file, content));
-        }
         Some("Cargo.toml") => return cargo(file, content),
         Some(_) if workflow(file) || actions_manifest::matches(file) => {
             return actions(file, content, |_, _, _, _| {});
         }
+        Some(name) if text::compose_name(name) => return Ok(text::compose(file, content)),
         Some("mise.toml" | ".mise.toml") => return runtime::tools(file, content, "mise"),
         Some("pnpm-workspace.yaml" | "pnpm-workspace.yml") => return Ok(text::pnpm(file, content)),
         Some("package.json") => return json_sections(file, content, ("npm", "npm"), NPM_SECTIONS),

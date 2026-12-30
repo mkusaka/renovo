@@ -11,6 +11,7 @@ from groups_oracle import verify
 from semver_oracle import probe
 
 FILE = "docker-compose.yml"
+PATHS = [FILE, "deploy/docker-compose.override.yml", "compose.prod.yaml"]
 FIXTURES = {
     "1": "4a054b7970ede8d3f8218637baea3e8d15ebcb954e09b2aa50f5ec2064779a1d",
     "3": "8f71b282bc3090a441f9a2e9f21f412b1ea1f11d3e64bb97d6f01dd631d94c7d",
@@ -23,10 +24,13 @@ CONTROLS = [
 ]
 PROBE = """
 import { readFileSync } from 'node:fs';
-import { extractPackageFile } from './lib/modules/manager/docker-compose/extract.ts';
-const sources = JSON.parse(readFileSync(0,'utf8'));
-const result = sources.map(source => {
-  const {deps} = extractPackageFile(source, 'docker-compose.yml', {});
+import { defaultConfig, extractPackageFile } from './lib/modules/manager/docker-compose/index.ts';
+const [pattern] = defaultConfig.managerFilePatterns;
+const matcher = new RegExp(pattern.slice(1,-1));
+const inputs = JSON.parse(readFileSync(0,'utf8'));
+const result = inputs.map(([file,source]) => {
+  if (!matcher.test(file)) throw new Error('unexpected Compose path');
+  const {deps} = extractPackageFile(source, file, {});
   return deps.map(d => [d.depName, d.datasource, d.currentValue, d.replaceString]);
 });
 console.log(JSON.stringify(result));
@@ -42,12 +46,14 @@ def replay(root, binary):
         require(hashlib.sha256(data).hexdigest() == digest)
         sources.append(data.decode())
     sources.extend(CONTROLS)
-    reference = probe(root, sources, PROBE)
+    paths = PATHS + [FILE] * len(CONTROLS)
+    inputs = list(zip(paths, sources, strict=True))
+    reference = probe(root, inputs, PROBE)
     releases = {"docker:" + name: [target] for name, (_, target) in PINS.items()}
     options = dict(versioning="docker", groupName="services", groupSingleUpdates=True)
     with tempfile.TemporaryDirectory() as work:
-        for index, (source, rows) in enumerate(zip(sources, reference, strict=True)):
-            snapshot = dict(config=json.dumps(options), files={FILE: source}, releases=releases)
+        for index, ((path, source), rows) in enumerate(zip(inputs, reference, strict=True)):
+            snapshot = dict(config=json.dumps(options), files={path: source}, releases=releases)
 
             def run(*args):
                 result = subprocess.run([binary, *args], env={}, cwd=work, timeout=30, check=True,
@@ -67,7 +73,7 @@ def replay(root, binary):
             require(literal == [[name, "docker", old, f"{name}:{old}"]
                                 for name, (old, _) in PINS.items()])
             require(extracted == [dict(manager="docker-compose", datasource=kind,
-                                       file=FILE, name=name, current=old)
+                                       file=path, name=name, current=old)
                                   for name, kind, old, _ in literal])
             group, = report["groups"]
             expected = source
@@ -75,7 +81,7 @@ def replay(root, binary):
                 require(source.count(before) == 1)
                 expected = expected.replace(before, f"{name}:{PINS[name][1]}")
             snapshot["files"] = run("patch", group["name"])
-            require(snapshot["files"] == {FILE: expected})
+            require(snapshot["files"] == {path: expected})
             again = run("plan")
             require(again["dependencies"] == 2 and not again["warnings"] and not again["groups"])
     return dict(revision=REVISION, files=len(FIXTURES), numeric_edits=6,

@@ -429,6 +429,23 @@ pub(super) static COMPOSE_IMAGE: LazyLock<Regex> = LazyLock::new(|| {
         .expect("Compose image pattern")
 });
 
+pub(super) fn compose_name(name: &str) -> bool {
+    let name = name.strip_prefix("docker-").unwrap_or(name);
+    let Some(rest) = name.strip_prefix("compose") else {
+        return false;
+    };
+    let Some((stem, "yml" | "yaml")) = rest.rsplit_once('.') else {
+        return false;
+    };
+    let separator = ['.', '-', '_'];
+    stem.is_empty()
+        || stem.strip_prefix(separator).is_some_and(|suffix| {
+            suffix
+                .split(separator)
+                .all(|part| !part.is_empty() && part.bytes().all(|c| c.is_ascii_alphanumeric()))
+        })
+}
+
 fn compose_code(line: &str) -> &str {
     let line = line.trim_end();
     match line.split_once('#') {

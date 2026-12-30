@@ -74,3 +74,30 @@ fn untrusted_or_local_image_bindings_are_never_edit_targets() -> Result<(), Stri
     }
     Ok(())
 }
+
+#[test]
+fn compose_override_names_respect_workflow_ownership() -> Result<(), String> {
+    let source = "services:\n  app:\n    image: org/app:1.0\n";
+    let releases = BTreeMap::from([("docker:org/app".into(), vec!["1.1".into()])]);
+    for path in [
+        "deploy/docker-compose.override.yml",
+        "compose.prod.yaml",
+        "docker-compose-ci.yml",
+        "compose_dev.x86_64.yaml",
+    ] {
+        let deps = providers::extract(path, source)?;
+        assert_eq!(deps.len(), 1);
+        assert_eq!(deps[0].manager, "docker-compose");
+        let groups = planner::plan("{versioning:'docker'}", &deps, &releases)?;
+        let edited = providers::edit(source, &groups[0].updates[0])?;
+        assert_eq!(edited, source.replace("1.0", "1.1"));
+    }
+    for path in ["composer.yaml", "compose..yml", "compose.test.yaml.txt"] {
+        assert!(providers::extract(path, source)?.is_empty());
+    }
+    let workflow = "jobs:\n  check:\n    steps:\n      - uses: actions/checkout@v4\n";
+    let deps = providers::extract(".github/workflows/compose.prod.yml", workflow)?;
+    assert_eq!(deps.len(), 1);
+    assert_eq!(deps[0].manager, "github-actions");
+    Ok(())
+}
