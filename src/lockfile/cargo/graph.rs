@@ -3,7 +3,7 @@
 mod inspection;
 mod workspace;
 use super::{SOURCE, checksum, field, parse, version};
-use crate::lockfile::graph::rewrite_bounded;
+use crate::lockfile::{graph::rewrite_bounded, review as wire};
 use crate::{Group, publish};
 pub use inspection::read_report;
 use serde::{Deserialize, Serialize};
@@ -313,9 +313,23 @@ pub struct Approval {
     #[serde(default)]
     pub workspace_sha256: Option<String>,
     pub checksum: String,
+    #[serde(deserialize_with = "resolved_dependencies")]
     pub resolved_dependencies: Vec<String>,
     pub yanked: bool,
     pub crate_base64: String,
+}
+
+fn resolved_dependencies<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    wire::rows(d, MAX_EDGES, MAX_EDGES, |edge| (1, edge))
+}
+
+fn approvals<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Approval>, D::Error> {
+    wire::rows(
+        d,
+        256,
+        MAX_EDGES,
+        |wire::Object(row): wire::Object<Approval>| (row.resolved_dependencies.len(), row),
+    )
 }
 
 impl Approval {
@@ -457,8 +471,11 @@ pub fn propose(group: &Group, files: &Files, trusted: &[Approval]) -> Result<Fil
 #[serde(deny_unknown_fields)]
 struct Request {
     revision: String,
+    #[serde(deserialize_with = "wire::group")]
     group: Group,
+    #[serde(deserialize_with = "wire::files::<66, _>")]
     files: Files,
+    #[serde(deserialize_with = "approvals")]
     trusted: Vec<Approval>,
 }
 
@@ -480,8 +497,7 @@ pub(crate) fn checked(
     {
         return Err(BAD);
     }
-    let crate::lockfile::Strict(data) = serde_json::from_slice(input).map_err(|_| BAD)?;
-    let req: Request = serde_json::from_value(data).map_err(|_| BAD)?;
+    let req: Request = crate::unique_json::from_object(input).map_err(|_| BAD)?;
     if req.revision != base || req.group.name != name {
         return Err(BAD);
     }
@@ -499,6 +515,30 @@ fn checksum_like(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{MAX_EDGES, children, parse, workspace::Roots};
+
+    #[test]
+    fn receipt_lists_share_one_edge_budget_before_graph_checks() {
+        fn accepted(first: usize, second: usize) -> bool {
+            let rows = |count: usize| {
+                std::iter::repeat_n(r#""x""#, count)
+                    .collect::<Vec<_>>()
+                    .join(",")
+            };
+            let row = |n| {
+                format!(
+                    r#"{{"package":"demo","version":"1.0.0","previous_checksum":"","checksum":"","resolved_dependencies":[{}],"yanked":false,"crate_base64":""}}"#,
+                    rows(n)
+                )
+            };
+            // Only exercise the wire limit. The graph rejects repeated edges.
+            let records = format!("[{},{}]", row(first), row(second));
+            super::approvals(&mut serde_json::Deserializer::from_str(&records)).is_ok()
+        }
+        assert!(accepted(MAX_EDGES, 0));
+        assert!(accepted(MAX_EDGES / 2, MAX_EDGES / 2));
+        assert!(!accepted(MAX_EDGES / 2, MAX_EDGES / 2 + 1));
+        assert!(!accepted(MAX_EDGES + 1, 0));
+    }
 
     #[test]
     fn edge_budget_is_cumulative_and_refuses_partial_admission() {

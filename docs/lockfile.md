@@ -677,7 +677,10 @@ resolved edges for all features and targets. Renovo verifies the digest of
 the new gzip payload against the approval. It neither unpacks the crate nor
 infers its dependency requirements from the archive. The envelope limit
 is 16 MiB with up to 256 updates, 12 MiB total base64 data and 8 MiB per
-decoded crate.
+decoded crate. The review accepts at most 66 distinct file keys and
+requires named records throughout. The decoder bounds each list of resolved
+dependencies and their combined count across approvals to 65,536 edges.
+The independent graph audit still checks exact edge identity and order.
 
 Targets must be direct dependencies with no incoming edge from another
 registry package. Their outgoing edges must exactly match the approved

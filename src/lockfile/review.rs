@@ -45,25 +45,56 @@ pub(crate) struct Object<T>(#[serde(deserialize_with = "object")] pub(crate) T);
 pub(crate) fn objects<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     d: D,
 ) -> Result<Vec<T>, D::Error> {
-    struct Rows<T>(PhantomData<T>);
-    impl<'de, T: Deserialize<'de>> Visitor<'de> for Rows<T> {
-        type Value = Vec<T>;
+    rows(d, 256, 256, |Object(row)| (1, row))
+}
+
+// Limit row count and aggregate cost separately. The caller can unwrap
+// named records and charge a nested list against the enclosing budget.
+pub(crate) fn rows<'de, D, T, V, F>(
+    d: D,
+    limit: usize,
+    remaining: usize,
+    decode: F,
+) -> Result<Vec<V>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+    F: Fn(T) -> (usize, V),
+{
+    struct Rows<T, F> {
+        limit: usize,
+        remaining: usize,
+        decode: F,
+        marker: PhantomData<T>,
+    }
+    impl<'de, T: Deserialize<'de>, V, F: Fn(T) -> (usize, V)> Visitor<'de> for Rows<T, F> {
+        type Value = Vec<V>;
         fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
             f.write_str("bounded review records")
         }
 
         fn visit_seq<A: SeqAccess<'de>>(self, mut rows: A) -> Result<Self::Value, A::Error> {
             let mut result = Vec::new();
-            while let Some(Object(row)) = rows.next_element()? {
-                if result.len() >= 256 {
+            let mut remaining = self.remaining;
+            while let Some(value) = rows.next_element()? {
+                if result.len() >= self.limit {
                     return Err(A::Error::custom("too many review records"));
                 }
+                let (cost, row) = (self.decode)(value);
+                remaining = remaining
+                    .checked_sub(cost)
+                    .ok_or_else(|| A::Error::custom("review budget exceeded"))?;
                 result.push(row);
             }
             Ok(result)
         }
     }
-    d.deserialize_seq(Rows(PhantomData))
+    d.deserialize_seq(Rows {
+        limit,
+        remaining,
+        decode,
+        marker: PhantomData,
+    })
 }
 
 pub(crate) fn group<'de, D: Deserializer<'de>>(d: D) -> Result<Group, D::Error> {

@@ -205,6 +205,36 @@ name = "beta""#,
 }
 
 #[test]
+fn cargo_receipts_and_workspace_members_require_named_unique_fields() {
+    for input in [request(), workspace()] {
+        let row = &input["trusted"][0];
+        let mut positional = input.clone();
+        positional["trusted"][0] = json!([
+            row["package"],
+            row["version"],
+            row["previous_checksum"],
+            null,
+            row["checksum"],
+            row["resolved_dependencies"],
+            row["yanked"],
+            row["crate_base64"]
+        ]);
+        assert!(proposal(&positional).is_err());
+        let mut unknown = input;
+        unknown["group"]["updates"][0]["dep"]["unexpected"] = true.into();
+        assert!(proposal(&unknown).is_err());
+    }
+    let source = workspace().to_string();
+    let bad = source.replacen(
+        r#""files":{"#,
+        r#""files":{"apps/a/Cargo.tom\u006c":"shadow","#,
+        1,
+    );
+    assert_ne!(bad, source);
+    assert!(review(bad.as_bytes(), "weekly", &"a".repeat(40)).is_err());
+}
+
+#[test]
 fn one_commit_checks_workspace_members_but_only_edits_shared_pins_and_lock() {
     for input in [request(), workspace()] {
         let patch = proposal(&input).unwrap();
