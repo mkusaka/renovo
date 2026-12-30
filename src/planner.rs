@@ -930,6 +930,12 @@ pub fn plan_prepared(
             (mode.current(raw), "")
         };
         let installed = current.as_ref().map(|(v, _)| v);
+        if extended
+            && installed.is_some_and(|v| v.pre.as_str().contains('-'))
+            && applicable.iter().any(|r| r.match_current_version.is_some())
+        {
+            return Err("Docker underscore markers cannot use matchCurrentVersion".into());
+        }
         let mut policies = cfg.update_policies(dep, dep_name, installed, &applicable);
         let needs_age = applicable
             .iter()
@@ -1177,7 +1183,9 @@ pub fn plan_prepared(
             let index = update_index(current, &next);
             let policy = &policies[index];
             if !policy.enabled
-                || policy.allowed.is_some_and(|r| !r.matches(&next))
+                || policy.allowed.is_some_and(|r| {
+                    (extended && next.pre.as_str().contains('-')) || !r.matches(&next)
+                })
                 || (policy.ignore_unstable
                     && !next.pre.is_empty()
                     && (current.pre.is_empty()

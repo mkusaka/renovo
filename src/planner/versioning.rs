@@ -158,7 +158,12 @@ pub(crate) fn image_tag(raw: &str, extended: bool) -> Option<ImageTag<'_>> {
 /// prefix. Keep the observed tag for edits. Digest approvals use the
 /// stricter numeric parser independently.
 pub(crate) fn observed_image_tag(raw: &str) -> Option<ImageTag<'_>> {
-    if raw.len() > 128 {
+    // The reference rejects a lowercase hexadecimal commit before removing
+    // the version prefix. Pure decimal tags are valid at the same lengths.
+    let commit = (7..=40).contains(&raw.len())
+        && raw.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
+        && raw.bytes().any(|c| !c.is_ascii_digit());
+    if raw.len() > 128 || commit {
         return None;
     }
     let (pin, suffix) = image_parts(raw.strip_prefix(['v', 'V']).unwrap_or(raw))?;
@@ -169,14 +174,20 @@ pub(crate) fn observed_image_tag(raw: &str) -> Option<ImageTag<'_>> {
     let mut tag = image_tag(numeric, true)?;
     tag.suffix = suffix;
     if !marker.is_empty() {
-        let word = marker.trim_end_matches(|c: char| c.is_ascii_digit());
-        if !["alpha", "beta", "pre", "rc"]
-            .iter()
-            .any(|prefix| word.eq_ignore_ascii_case(prefix))
+        if !marker
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'_')
         {
             return None;
         }
-        tag.version.pre = semver::Prerelease::new(marker).ok()?;
+        // A raw dash always starts the suffix, so it can stand for an
+        // underscore internally. Both sort before digits in their respective
+        // orders. Never expose this projection to SemVer constraints or edits.
+        tag.version.pre = if marker.contains('_') {
+            semver::Prerelease::new(&marker.replace('_', "-")).ok()?
+        } else {
+            semver::Prerelease::new(marker).ok()?
+        };
     }
     Some(tag)
 }

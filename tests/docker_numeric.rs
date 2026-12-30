@@ -18,6 +18,10 @@ fn exact_observed_spelling_survives_extended_numeric_ordering() -> Result<(), St
         ("1.2RC10", "1.2RC2"),
         ("1.2.0.1PRE2", "1.2.0.1RC1"),
         ("1.2RC1-slim", "1.2-slim"),
+        ("1.2rc_1", "1.2rc1"),
+        ("1.2_next1", "1.2_next2"),
+        ("1.2test1", "1.2test2"),
+        ("1.2x2a", "1.2x2B"),
         ("1.2rc1", "1.2"),
         ("01.2", "01.03"),
         ("2.01", "02.06"),
@@ -141,13 +145,36 @@ fn docker_marker_policy_is_independent_of_flavor() -> Result<(), String> {
         &deps,
         &releases,
     )?;
-    assert_eq!(groups[0].updates[0].next, "1.2.7RC1-slim");
+    assert_eq!(groups[0].updates[0].next, "1.2.8rc_1-slim");
     for cfg in [
         "{ignoreUnstable:false}",
         "{versioning:'loose',ignoreUnstable:false}",
     ] {
         assert!(planner::plan(cfg, &deps, &releases)?.is_empty());
     }
+    Ok(())
+}
+
+#[test]
+fn docker_marker_bounds_and_constraints() -> Result<(), String> {
+    let input = "FROM org/image:1\n";
+    let deps = providers::extract("Dockerfile", input)?;
+    let cfg = "{versioning:'docker',ignoreUnstable:false}";
+    for tag in ["123abcd", "2rc.1", "2α", "2+meta", "2rc_1-"] {
+        let releases = BTreeMap::from([("docker:org/image".into(), vec![tag.into()])]);
+        assert!(planner::plan(cfg, &deps, &releases)?.is_empty());
+        let update = Update {
+            dep: deps[0].clone(),
+            next: tag.into(),
+        };
+        assert!(providers::edit(input, &update).is_err());
+    }
+    let deps = providers::extract("Dockerfile", "FROM org/image:1.2.3rc_1\n")?;
+    let releases = BTreeMap::from([("docker:org/image".into(), vec!["1.2.3rc_2".into()])]);
+    let allowed = "{versioning:'docker',allowedVersions:'=1.2.3-rc-2'}";
+    assert!(planner::plan(allowed, &deps, &releases)?.is_empty());
+    let rule = "{versioning:'docker',packageRules:[{matchCurrentVersion:'<2',groupName:'x'}]}";
+    assert!(planner::plan(rule, &deps, &releases).is_err());
     Ok(())
 }
 

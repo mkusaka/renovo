@@ -126,6 +126,16 @@ for name, current, releases, expected in (
     ("case-pre", "1.2.3.4Beta1", ("1.2.3.4PRE1", "1.2.3.4beta3"), "1.2.3.4PRE1"),
     ("case-stable", "1.2RC1-full", ("1.2-full", "1.2RC2-full"), "1.2-full"),
     ("case-flavor", "1.2RC1-slim", ("1.2rc3-slim", "1.2RC4-Slim"), "1.2rc3-slim"),
+    ("word-arbitrary", "1.2test1", ("1.2test2", "1.2test10"), "1.2test2"),
+    ("word-mixed", "1.2x2a", ("1.2x2B", "1.2X2a"), "1.2x2B"),
+    ("word-separator", "1.2rc_1", ("1.2rc1", "1.2rc_2"), "1.2rc1"),
+    ("word-underscore", "1.2_next1", ("1.2_next2", "1.2__next3"), "1.2_next2"),
+    ("word-suffix", "1.2-dev", ("1.3x_y-dev", "1.3x_z-prod"), "1.3x_y-dev"),
+    ("word-commit", "1", ("123abcd", "1234567abc"), None),
+    ("word-decimal", "1", ("1234567", "9999999abcd"), "1234567"),
+    ("word-uppercase", "1", ("123Abcd", "124abcd"), "123Abcd"),
+    ("word-prefixed", "1", ("v123abcd", "124abcd"), "v123abcd"),
+    ("word-dotted", "1.2", ("1.3rc.1", "1.3rc_1"), "1.3rc_1"),
 ):
     CASES += (Case(name, current, releases, expected, expected, "docker"),)
 
@@ -186,7 +196,7 @@ def check(binary, case, work):
 
 def replay(root, binary):
     verify(root)
-    require(len(CASES) == len({case.name for case in CASES}) == 607)
+    require(len(CASES) == len({case.name for case in CASES}) == 617)
     require(len({(c.strategy, c.current, c.releases) for c in CASES}) == len(CASES))
     actual = probe(root, [(c.current, c.releases) for c in CASES], DOCKER_PROBE)
     require(actual == [case.upstream for case in CASES])

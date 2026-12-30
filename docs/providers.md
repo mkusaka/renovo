@@ -693,9 +693,9 @@ then uses the same Docker compatibility and ordering probe as the numeric
 tag checks. It runs the Renovo CLI on synthetic Dockerfiles containing the
 tag pairs. The separate history script above checks the actual workflow bytes.
 
-The 607 comparisons at revision `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`
+The 617 comparisons at revision `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`
 include all 11 date-shaped inputs in both modes. Ordinary Docker agrees in
-594 of 596 cases, including the three Circli tag pairs. Calendar mode agrees
+604 of 606 cases, including the three Circli tag pairs. Calendar mode agrees
 in five of 11 cases. The script sets `ignoreUnstable: false` to compare
 ordering with the raw upstream versioning API. It checks each side against
 fixed expectations, applies every selected edit and requires an empty replan.
@@ -708,6 +708,7 @@ fixed expectations, applies every selected edit and requires an empty replan.
 | 96 precision | Same precisions and flavors against 12 single candidates, including omitted components | None |
 | 4 ties | Two pairs of equivalent spellings in both orders | None |
 | 10 case | Mixed-case markers, digit order, stability and suffixes | None |
+| 10 word | Arbitrary attached words, underscores and commit exclusions | None |
 | 7 bounds | Tag lengths 128 and 129 bytes, maximum and overflowing unsigned integers, and three marker forms | Two `docker-bounds` differences from parser limits |
 
 The tie cases start at `1.2`. With candidates `v1.3` then `1.03`, both
@@ -750,8 +751,11 @@ follow the explicit date contract. The ordinary Docker cases exercise
 components, including leading zeroes. Values must fit in a Rust `u64`.
 Component count and the complete dash suffix must match. A leading `v`
 or `V` can change or disappear. On one to four components, an attached
-`alpha`, `beta`, `pre` or `rc` in any ASCII case plus optional decimal
-digits marks a prerelease. Attached markers compare lexically after ASCII
+word of ASCII letters, digits and underscores marks a prerelease. The
+initial run of decimal digits always belongs to the last number. Whole
+tags of 7 through 40 lowercase hexadecimal characters containing at least
+one letter are excluded as possible commits. Attached markers compare
+lexically with underscores before digits, then letters after ASCII
 case folding (`rc2` follows `RC10`). On a case-only tie lowercase sorts
 first, so `RC1` follows `rc1`.
 A dash before a marker instead denotes a compatibility suffix.
@@ -766,8 +770,10 @@ patch policy. A four-component pin with SemVer constraints is rejected.
 Only the planner enforces calendar and prefix selection rules. The generic
 editor receives the complete approved replacement and checks advancement,
 precision and flavor. It cannot infer a versioning policy from an update.
-Use the calendar rule for strict YYYY.MM selection. Other attached markers
-and arbitrary Docker tags are unsupported.
+Markers containing underscores have no SemVer spelling. A current marker
+of this kind rejects `matchCurrentVersion`, and candidates of this kind
+are skipped under `allowedVersions`. Use the calendar rule for strict
+YYYY.MM selection. Dotted markers and arbitrary nonnumeric tags are unsupported.
 
 ## Offline Docker image digest review
 
