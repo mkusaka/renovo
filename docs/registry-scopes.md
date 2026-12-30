@@ -169,6 +169,16 @@ The proxy compares the complete package component of
 would also require a repository identity. The package key alone cannot
 select that route, an individual release or a tarball.
 
+On that exact public route the response must name the approved package,
+identify the `hexpm` repository and carry the canonical package API URL.
+Any supplied release link must reference that same package and its exact
+semantic version. The broker never follows those links. A release with
+a non-null retirement object or a matching entry in the package's
+`retirements` map is omitted. The [pinned Renovate decoder](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/hex/schema.ts)
+marks package-level retirements as deprecated. Renovo returns only version
+names and filters those releases before planning. Offline JSON and
+operator-selected mirror formats retain their existing behavior.
+
 Leiningen and deps.edn can supply either a bare key or a qualified
 coordinate. At the [Clojars API](https://github.com/clojars/clojars-web/wiki/Data)
 `demo` selects `/api/artifacts/demo` and `org.sample/lib` selects
@@ -320,7 +330,7 @@ exception cannot authorize them.
 Use the local toolchain from the [build instructions](../README.md).
 
 ```sh
-cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::) | test(helm_archive_grants_only) | test(dependency_tags_are_only) | test(anaconda_metadata_requires) | test(typst_public_index) | test(isolation::typst::tests::)'
+cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::) | test(hex_metadata_binds) | test(helm_archive_grants_only) | test(dependency_tags_are_only) | test(anaconda_metadata_requires) | test(typst_public_index) | test(isolation::typst::tests::)'
 cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized) | test(helm_archive_uses_each) | test(typst_preview_index_keeps)'
 ```
 

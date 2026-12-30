@@ -38,6 +38,7 @@ enum Mode {
     Planning,
     PublicNpm,
     Anaconda,
+    HexPm,
 }
 
 fn validate_name(name: &str) -> Result<(), String> {
@@ -156,6 +157,12 @@ fn docker_rows<'a>(
 /// versions. Manual registry inspection continues to report raw version names.
 pub(crate) fn public_npm(package: &str, body: &[u8]) -> Result<Vec<String>, String> {
     parse("npm", Some(package), body, Mode::PublicNpm)
+}
+
+/// The public Hex endpoint binds both the repository and package identity.
+/// Custom mirrors continue to use the generic Hex release format.
+pub(crate) fn hexpm(package: &str, body: &[u8]) -> Result<Vec<String>, String> {
+    parse("hex", Some(package), body, Mode::HexPm)
 }
 
 /// The broker supplies the exact owner/name from a reviewed Anaconda URL.
@@ -307,10 +314,10 @@ fn parse(
     let Unique(data) =
         serde_json::from_slice::<Unique<true>>(body).map_err(|_| "invalid registry JSON")?;
     if let Some(name) = expected {
-        if mode == Mode::Anaconda {
-            identity::anaconda(name, &data)?;
-        } else {
-            identity::json(datasource, name, &data)?;
+        match mode {
+            Mode::Anaconda => identity::anaconda(name, &data)?,
+            Mode::HexPm => identity::hexpm(name, &data)?,
+            _ => identity::json(datasource, name, &data)?,
         }
     }
     let list = |field: &str| {
@@ -565,6 +572,13 @@ fn parse(
                     && !retirement.is_null()
                 {
                     retirement.as_object().ok_or("invalid Hex retirement")?;
+                    continue;
+                }
+                if mode == Mode::HexPm
+                    && data
+                        .get("retirements")
+                        .is_some_and(|map| map.get(version).is_some())
+                {
                     continue;
                 }
                 add(version)?;

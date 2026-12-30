@@ -30,6 +30,46 @@ fn same_python_name(left: &str, right: &str) -> bool {
     parts.next().is_none()
 }
 
+// A private repository can publish a package with the same bare name.
+// The public catalog and its embedded release references must agree.
+pub(super) fn hexpm(name: &str, data: &Value) -> Result<(), String> {
+    let url = data.get("url").and_then(Value::as_str).ok_or(MISMATCH)?;
+    if data.get("name").and_then(Value::as_str) != Some(name)
+        || data.get("repository").and_then(Value::as_str) != Some("hexpm")
+        || url.strip_prefix("https://hex.pm/api/packages/") != Some(name)
+    {
+        return Err(MISMATCH.into());
+    }
+    if let Some(retirements) = data.get("retirements") {
+        for note in retirements.as_object().ok_or(MISMATCH)?.values() {
+            if !note.get("reason").is_some_and(Value::is_string) {
+                return Err("invalid Hex retirement".into());
+            }
+        }
+    }
+    let rows = data
+        .get("releases")
+        .and_then(Value::as_array)
+        .ok_or(MISMATCH)?;
+    for row in rows {
+        let version = row.get("version").and_then(Value::as_str).ok_or(MISMATCH)?;
+        if version.len() > 512
+            || semver::Version::parse(version).is_err()
+            || row.get("url").is_some_and(|link| {
+                link.as_str()
+                    .and_then(|s| s.strip_prefix(url))
+                    .and_then(|s| s.strip_prefix("/releases/"))
+                    != Some(version)
+            })
+            || row.get("repository").is_some_and(|repo| repo != "hexpm")
+            || row.get("package").is_some_and(|pkg| pkg != name)
+        {
+            return Err(MISMATCH.into());
+        }
+    }
+    Ok(())
+}
+
 // Only the exact Anaconda route can select this stronger contract. A
 // versions array alone cannot distinguish channels publishing the same key.
 pub(super) fn anaconda(full_name: &str, data: &Value) -> Result<(), String> {

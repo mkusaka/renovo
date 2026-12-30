@@ -1011,6 +1011,58 @@ mod tests {
     }
 
     #[test]
+    fn hex_metadata_binds_repositories_and_excludes_package_and_row_retirements() {
+        let scope = json!({"repository":"owner/repo","workspace":".","manager":"mix",
+            "datasource":"hex","package":"widget"});
+        let endpoint = "https://hex.pm/api/packages/widget";
+        let page = json!({"name":"widget","repository":"hexpm","url":endpoint,
+            "releases":[
+                {"version":"1.2.3","url":"https://hex.pm/api/packages/widget/releases/1.2.3"},
+                {"version":"1.2.4"},{"version":"1.2.5","retirement":{"reason":"other"}}
+            ], "retirements":{"1.2.4":{"reason":"invalid","message":null}}});
+        for mode in ["public", "bearer"] {
+            let mut input = json!({"job":scope,"grant":{"scope":scope,"endpoint":endpoint,
+                "mode":mode,"ttl_seconds":10}});
+            if mode == "bearer" {
+                input["bearer"] = "fixture".into();
+            }
+            let message = input.to_string();
+            let read = |value: &Value| {
+                let body = format!("{value}200");
+                execute(message.as_bytes(), |transport, url, token| {
+                    assert_eq!(token.is_some(), mode == "bearer");
+                    transport.response(url, body.as_bytes(), token)
+                })
+            };
+            assert_eq!(read(&page).unwrap()["hex:widget"], ["1.2.3"]);
+            for (field, value) in [
+                ("/name", json!("other")),
+                ("/repository", json!("internal")),
+                (
+                    "/url",
+                    json!("https://hex.pm/api/repos/internal/packages/widget"),
+                ),
+                (
+                    "/releases/0/url",
+                    json!("https://hex.pm/api/packages/other/releases/1.2.3"),
+                ),
+                ("/releases/0/version", json!("2.0.0")),
+                ("/releases/1/version", json!("../artifact")),
+                ("/retirements", json!([])),
+                ("/retirements/1.2.4", json!(false)),
+            ] {
+                let mut wrong = page.clone();
+                *wrong.pointer_mut(field).unwrap() = value;
+                assert_eq!(read(&wrong), Err(Denied::InvalidResponse));
+            }
+            assert_eq!(
+                read(&json!({"name":"widget","releases":[{"version":"1.2.3"}]})),
+                Err(Denied::InvalidResponse)
+            );
+        }
+    }
+
+    #[test]
     fn helm_archive_grants_only_the_selected_chart_from_a_public_yaml_index() {
         let scope = json!({"repository":"owner/repo","workspace":".","manager":"helmv3",
             "datasource":"helm","package":"demo"});

@@ -1,6 +1,7 @@
 //! Match package identities at known metadata origins without rewriting
 //! URLs or guessing the layout of an operator's private mirror.
 
+pub(super) const HEX_PM: &str = "hex.pm";
 pub(super) const HELM_ARCHIVE: &str = "charts.helm.sh";
 pub(super) const ANACONDA: &str = "api.anaconda.org";
 
@@ -86,7 +87,7 @@ pub(super) fn matches(
                 && package.split('-').all(|part| part.bytes().any(|b| b.is_ascii_alphabetic()))
                 && path.strip_prefix("/package/").and_then(|p| p.strip_suffix(".json")) == Some(package)
         }
-        "hex.pm" => {
+        HEX_PM => {
             source == "hex"
                 && component(package)
                 && path.strip_prefix("/api/packages/") == Some(package)

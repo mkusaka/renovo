@@ -132,6 +132,7 @@ enum MetadataRoute<'a> {
     Hub,
     Quay,
     TypstPreview,
+    HexPackage,
     HelmIndex,
     Anaconda(&'a str),
 }
@@ -216,6 +217,9 @@ fn metadata_route<'a>(
             .strip_prefix("/package/")
             .ok_or(Denied::InvalidEndpoint)?;
         return Ok(MetadataRoute::Anaconda(full_name));
+    }
+    if host == registry_path::HEX_PM {
+        return Ok(MetadataRoute::HexPackage);
     }
     if host == registry_path::HELM_ARCHIVE {
         return Ok(MetadataRoute::HelmIndex);
@@ -801,6 +805,7 @@ fn parse_metadata(
         return Err(Denied::InvalidResponse);
     }
     let names = match metadata_route(datasource, package, endpoint)? {
+        MetadataRoute::HexPackage => crate::registry::hexpm(package, body),
         MetadataRoute::Anaconda(full_name) => crate::registry::anaconda(full_name, body),
         MetadataRoute::Distribution(name) => crate::registry::docker_v2_tags(name, body),
         MetadataRoute::Hub => crate::registry::docker_hub_tags(body),
