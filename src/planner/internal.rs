@@ -1,7 +1,8 @@
 //! Resolve npm workspace identities before registry collection. A member
 //! name has meaning only inside its declaring package.json workspace.
 use super::{
-    PlanReport, PreparedPlan, TimeContext, package_manager, plan_eligible, ranges::Sections,
+    PlanReport, PreparedPlan, Resolution, TimeContext, package_manager, plan_eligible,
+    ranges::Sections,
 };
 use crate::{
     Dependency,
@@ -48,10 +49,11 @@ pub(super) fn discover(files: &Files, deps: &[Dependency]) -> Result<(Graph, Vec
             // A shared dependency repeated in many packages may never be
             // local. Local aliases can still refer to external targets.
             if graph.workspaces.len() == 1
-                && !deps
-                    .iter()
-                    .filter(|d| npm(d))
-                    .any(|dep| identities.get(dep.name.as_str()) == Some(&true))
+                && !deps.iter().filter(|d| npm(d)).any(|dep| {
+                    identities.get(dep.name.as_str()) == Some(&true)
+                        || dep.name == package_manager::MODERN_YARN
+                            && identities.get("yarn") == Some(&true)
+                })
                 && !paths.clone().any(|path| files[path].contains("npm:"))
             {
                 return Ok((graph, Vec::new()));
@@ -70,10 +72,10 @@ pub(super) fn discover(files: &Files, deps: &[Dependency]) -> Result<(Graph, Vec
         let Some(&(identities, aliases)) = owners.get(dep.file.as_str()) else {
             continue;
         };
-        if (aliases || package_manager::registry_name(&dep.name))
-            && package_manager::section(sections.declaration(dep, Some(files))?.section)
-        {
-            continue;
+        // Renovate compares the local name for tool pins too. Modern Yarn
+        // uses a different registry name without an explicit npm: prefix.
+        if aliases || package_manager::registry_name(&dep.name) {
+            sections.declaration(dep, Some(files))?;
         }
         if identities.get(sections.dep_name(dep)) == Some(&true) {
             if skipped.is_empty() {
@@ -158,7 +160,32 @@ impl PreparedPlan {
 }
 
 impl WorkspacePlan<'_> {
-    /// The public broker must receive permits for exactly these dependencies.
+    /// Preserve declaration order while removing rows that cannot reach a
+    /// release read. Use the same trusted context for the subsequent plan.
+    /// This performs no I/O. The broker still requires exact, nonempty grants.
+    pub fn public_scope(
+        mut self,
+        time: Option<&TimeContext>,
+        sources: Option<&BTreeMap<String, Option<String>>>,
+    ) -> Result<Self, &'static str> {
+        let mut selected = vec![false; self.deps.len()];
+        plan_eligible(
+            &self.bound.policy,
+            &self.deps,
+            Resolution::Preflight(&mut selected),
+            time,
+            sources,
+            Some(self.bound.files),
+            &[],
+        )
+        .map_err(|_| "invalid or unsupported config")?;
+        let mut flags = selected.into_iter();
+        self.deps.retain(|_| flags.next() == Some(true));
+        Ok(self)
+    }
+
+    /// Workspace-filtered declarations. After public_scope, each remaining
+    /// declaration needs one exact permit before any registry operation.
     pub fn dependencies(&self) -> &[Dependency] {
         &self.deps
     }
@@ -184,9 +211,9 @@ impl BoundPlan<'_> {
         sources: Option<&BTreeMap<String, Option<String>>>,
     ) -> Result<(PlanReport, Graph), &'static str> {
         let report = plan_eligible(
-            self.policy,
+            &self.policy,
             deps,
-            releases,
+            Resolution::Catalog(releases),
             time,
             sources,
             Some(self.files),

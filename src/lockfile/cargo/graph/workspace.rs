@@ -34,15 +34,34 @@ fn target_key(key: &str) -> bool {
     key.len() <= 128 && (3..=5).contains(&key.split('-').count()) && key.split('-').all(valid)
 }
 
+// Only identical, plain inherited declarations in this exact pair are
+// interchangeable for lock ownership. The Unix entry always owns the
+// edge, regardless of table order. Any third use still collides with it.
+fn paired_unix(target: Option<(&str, &Table)>, dep: &str) -> bool {
+    let Some(("cfg(windows)", targets)) = target else {
+        return false;
+    };
+    targets
+        .get("cfg(unix)")
+        .and_then(|unix| unix.get("dependencies"))
+        .and_then(|deps| deps.get(dep))
+        .and_then(Item::as_table_like)
+        .is_some_and(|fields| {
+            fields.len() == 1 && fields.get("workspace").and_then(Item::as_bool) == Some(true)
+        })
+}
+
 fn inherited(
     parent: &Table,
-    target: bool,
+    shared: &Table,
+    target: Option<(&str, &Table)>,
     graph: &mut Graph<'_>,
     edges: &mut BTreeSet<String>,
     used: &mut BTreeSet<String>,
     remaining: &mut usize,
 ) -> Option<()> {
-    if target && (parent.is_empty() || parent.iter().any(|(k, _)| !SECTIONS.contains(&k))) {
+    if target.is_some() && (parent.is_empty() || parent.iter().any(|(k, _)| !SECTIONS.contains(&k)))
+    {
         return None;
     }
     for section in SECTIONS {
@@ -52,10 +71,15 @@ fn inherited(
         for (dep, spec) in deps.as_table()?.iter() {
             *remaining = remaining.checked_sub(1)?;
             let fields = spec.as_table_like()?;
-            if !fields.get("workspace")?.as_bool()?
-                || !graph.direct.contains_key(dep)
-                || !edges.insert(dep.to_owned())
-            {
+            if !fields.get("workspace")?.as_bool()? || !graph.direct.contains_key(dep) {
+                return None;
+            }
+            graph.report.target_specific += usize::from(target.is_some());
+            if section == "dependencies" && fields.len() == 1 && paired_unix(target, dep) {
+                graph.binding_required = true;
+                continue;
+            }
+            if !edges.insert(dep.to_owned()) {
                 return None;
             }
             for (key, value) in fields.iter() {
@@ -74,6 +98,13 @@ fn inherited(
                             }
                         }
                     }
+                    "default-features" => {
+                        // Never infer an effective override across Cargo editions.
+                        // Only admit a repetition of a disabled workspace default.
+                        if value.as_bool()? || shared.get(dep)?.get(key)?.as_bool()? {
+                            return None;
+                        }
+                    }
                     "optional" if section == "dependencies" => {
                         graph.report.optional += usize::from(value.as_bool()?);
                     }
@@ -81,7 +112,6 @@ fn inherited(
                 }
                 graph.binding_required = true;
             }
-            graph.report.target_specific += usize::from(target);
             graph.report.development += usize::from(section == "dev-dependencies");
             used.insert(dep.to_owned());
         }
@@ -198,7 +228,7 @@ pub(super) fn members(manifest: &Table, files: &Files, graph: &mut Graph<'_>) ->
     if ws.iter().any(|(k, _)| {
         !matches!(
             k,
-            "resolver" | "members" | "dependencies" | "package" | "exclude"
+            "resolver" | "members" | "default-members" | "dependencies" | "package" | "exclude"
         )
     }) || !matches!(ws.get("resolver")?.as_str()?, "2" | "3")
     {
@@ -227,6 +257,7 @@ pub(super) fn members(manifest: &Table, files: &Files, graph: &mut Graph<'_>) ->
         return None;
     }
     let list = ws.get("members")?.as_array()?;
+    let shared = ws.get("dependencies")?.as_table()?;
 
     let mut roots = Roots::new();
     let mut paths = BTreeSet::new();
@@ -235,9 +266,26 @@ pub(super) fn members(manifest: &Table, files: &Files, graph: &mut Graph<'_>) ->
             return None;
         }
     }
+    let members = expand(list, files, graph)?;
+    // Cargo defaults select root commands. They never reduce the audited
+    // member set or the inputs bound to each independent approval.
+    if let Some(item) = ws.get("default-members") {
+        let defaults = item.as_array()?;
+        if !(1..=members.len()).contains(&defaults.len()) {
+            return None;
+        }
+        let mut seen = BTreeSet::new();
+        for value in defaults {
+            let dir = value.as_str()?;
+            if !members.contains(dir) || !seen.insert(dir) {
+                return None;
+            }
+        }
+        graph.binding_required = true;
+    }
     let mut used = BTreeSet::new();
     let mut remaining = 65536usize;
-    for dir in expand(list, files, graph)? {
+    for dir in members {
         if !directory(dir) || !paths.insert(dir.to_ascii_lowercase()) {
             return None;
         }
@@ -271,7 +319,8 @@ pub(super) fn members(manifest: &Table, files: &Files, graph: &mut Graph<'_>) ->
         let mut edges = BTreeSet::new();
         inherited(
             doc.as_table(),
-            false,
+            shared,
+            None,
             graph,
             &mut edges,
             &mut used,
@@ -288,7 +337,8 @@ pub(super) fn members(manifest: &Table, files: &Files, graph: &mut Graph<'_>) ->
                 }
                 inherited(
                     fields.as_table()?,
-                    true,
+                    shared,
+                    Some((key, targets)),
                     graph,
                     &mut edges,
                     &mut used,

@@ -836,3 +836,33 @@ against the committed workflows and simulates each omission and skip.
 The two native preview builds are direct dependencies of the manual
 review job. The push check receipt covers CI and Reference checks only.
 A historical step replay cannot authorize a different revision.
+
+### Recheck the installation after main promotion
+
+Keep the JSON output of a successful main promotion in private storage.
+Run this optional read-only audit on the deployment host before main or
+the reviewed job attempts change. Use the original approval inputs and
+the independently retrieved x86-64 and ARM64 build receipts in that order.
+The auditor needs GitHub read access to repeat the main check review.
+
+```sh
+python3 -B scripts/verify_promotion.py "$revision" "$install_directory" \
+  --previous "$prior_binary" --pair "$approved_pair" \
+  --receipts "$x86_receipt" "$arm_receipt" \
+  --policy "$approved_policy" --corpus "$shadow_directory" \
+  --shadow "$approved_shadow" < "$promotion_receipt"
+```
+
+Use `empty` for a fresh installation. The command checks the pair summary
+and both native receipt hashes, common SBOM, shadow inventory and limits,
+reported maxima, policy digest and exact reviewed checks. Under a shared
+nonblocking lock on the private install directory, it checks the selected
+link and hashes the actual executable against the native build receipt.
+It prints only a schema version, revision, architecture, executable digest
+and case count. It never starts the installed program or changes a link.
+
+A busy installation, an updated main ref or a new attempt can invalidate
+this check even after a valid promotion. Investigate before acting. The
+receipt itself is unsigned. This comparison depends on independent trust
+in the original approvals and build logs. It cannot authenticate reported
+timings, repeat the sandbox probe or prove what ran between observations.

@@ -329,11 +329,20 @@ The reference pin remains unchanged.
 
 Renovo keeps extraction available. The [snapshot checks](../tests/nuget_locks.rs)
 reject manifest-only dry runs and patch reconstruction for projects with
-a sibling `packages.lock.json` or a lock setting in the project or an
+a sibling `packages.lock.json`, a project-specific lock or a lock setting in the project or an
 ancestor's `Directory.Build.props`, `Directory.Build.targets` or
 `Directory.Packages.props`. Shared props and targets are held if any
 supported project in the snapshot has a lock setting or any default lock
-is present. Legacy `packages.config` is outside this check.
+or project-specific lock is present. Legacy `packages.config` is outside this check.
+
+The [NuGet client](https://github.com/NuGet/NuGet.Client/blob/c818110d3e29217adde422e18795b09f7c8928f6/src/NuGet.Core/NuGet.ProjectModel/ProjectLockFile/PackagesLockFileUtilities.cs)
+checks for `packages.<project>.lock.json` before the shared default.
+It strips the final project extension and replaces spaces with underscores.
+For example, `App Web.Core.csproj` can use `packages.App_Web.Core.lock.json`.
+A lock for another stem in the same directory does not block a project-only
+edit. A shared declaration must account for every such lock. Project
+snapshots check canonical filenames. The Git inventory additionally checks
+ASCII case variants of lock filenames.
 
 For a snapshot-only plan or patch the caller must supply complete
 project, ancestor and lock inputs. Local branch creation and the staged
@@ -352,7 +361,7 @@ conditions, resets and missing custom locks. It does not evaluate MSBuild,
 follow arbitrary imports, regenerate locks or inspect the host filesystem.
 A single-file edit or a dependency-only plan cannot certify lock coverage.
 
-The [XML comparison](../scripts/xml_types_oracle.py) stages seven
+The [XML comparison](../scripts/xml_types_oracle.py) stages eight
 [synthetic project inputs](../scripts/nuget_lock_oracle.py) for the
 pinned extractor under a temporary local directory. It checks the exact
 dependency and lock file list for each project. The expected outcomes
@@ -362,7 +371,8 @@ The candidate code is not executed by this comparison.
 
 | Project | Pinned extractor | Candidate expectation | Renovo patch |
 | --- | --- | --- | --- |
-| Plain project | No lock | No lock | Edit and converge |
+| Plain project with an unrelated named lock | No lock | No lock | Edit and converge |
+| Named lock for App Web.Core | No lock | No lock | Hold |
 | Sibling lock | Sibling | Sibling | Hold |
 | A and B sharing parent props | No locks | One central lock per project | Hold both |
 | C importing its parent props | No lock | Central lock for C | Hold |
@@ -371,7 +381,7 @@ The candidate code is not executed by this comparison.
 
 The native replay isolates each project while retaining the lock and
 props evidence. It requires the exact lock-verification diagnostic and
-empty output from both `plan` and `patch` on all six held projects.
+empty output from both `plan` and `patch` on all seven held projects.
 The plain project is tested alongside unrelated locks. The probe does
 not run a restore or claim byte parity for lock generation.
 
@@ -383,11 +393,11 @@ With a trusted local binary, run the standalone replay from the checkout.
 python3 -B scripts/nuget_lock_oracle.py --binary target/debug/renovo
 ```
 
-A successful run reports seven snapshots, four SHA-1 and four SHA-256
+A successful run reports eight snapshots, five SHA-1 and five SHA-256
 Git cases. In each disposable repository the replay commits the test
 files, then removes the companion files from the work tree and omits
 them from the CLI input. A plain project can still create a local
-branch and pass `stage-check`. A sibling lock, inherited props or a
+branch and pass `stage-check`. A sibling or named lock, inherited props or a
 parent import blocks creation. The replay also constructs a prior
 candidate for each held case and requires `stage-check` to reject it.
 The replay needs Git with SHA-256 repository support. It does not run
@@ -856,7 +866,9 @@ two services. The replay derives settings-only command and restart
 anchors and a shared image with a restart policy. The original fragment
 confirms one Debian declaration for two consumers. Two derived
 cases add a direct service with a different image and then the same
-image. A repeated tag edits both source declarations while preserving the
+image. The pinned extractor visits direct services before extensions.
+The mixed case checks PostgreSQL then Debian upstream and Debian then
+PostgreSQL in source order locally. A repeated tag edits both source declarations while preserving the
 merge keys. This replay supplies a numeric target using explicit Docker
 ordering, independent of the upstream Debian version selector.
 This replay never starts Compose or connects to a registry.

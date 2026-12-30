@@ -200,6 +200,18 @@ fn audit<'a>(manifest: &Table, lock: &'a Table, files: Option<&Files>) -> Option
     {
         return None;
     }
+    // Cargo qualifies references whenever a registry name resolves to
+    // multiple versions. A local edge must identify the exact declared
+    // version, even if another package also needs a compatible release.
+    let mut qualified = BTreeMap::new();
+    for (name, pin) in &graph.direct {
+        if multiple.contains(name.as_str()) {
+            qualified.insert(name.as_str(), format!("{name} {pin}"));
+        }
+    }
+    // A split direct identity requires an authenticated workspace. A
+    // single-package manifest cannot supply this evidence and stays read-only.
+    graph.binding_required |= !qualified.is_empty();
     let mut adjacency = BTreeMap::new();
     for entry in packages {
         let name = field(entry, "name").ok()?;
@@ -217,10 +229,10 @@ fn audit<'a>(manifest: &Table, lock: &'a Table, files: Option<&Files>) -> Option
         if let Some((number, expected)) = roots.get(name) {
             if base_fields != 2
                 || v != number
-                || children
-                    .iter()
-                    .copied()
-                    .ne(expected.iter().map(String::as_str))
+                || children.len() != expected.len()
+                || expected.iter().any(|name| {
+                    !children.contains(qualified.get(name.as_str()).unwrap_or(name).as_str())
+                })
             {
                 return None;
             }
@@ -239,7 +251,8 @@ fn audit<'a>(manifest: &Table, lock: &'a Table, files: Option<&Files>) -> Option
         adjacency.insert((name, v), children);
     }
     for (name, pin) in &graph.direct {
-        if field(graph.entries.get(name)?, "version").ok()? != pin {
+        let key = qualified.get(name.as_str()).unwrap_or(name);
+        if field(graph.entries.get(key)?, "version").ok()? != pin {
             return None;
         }
     }
@@ -277,7 +290,7 @@ pub struct Approval {
     pub package: String,
     pub version: String,
     pub previous_checksum: String,
-    /// Required on all approvals for member wildcards, features or optional flags.
+    /// Required for wildcards, default-members, inherited options or split direct names.
     #[serde(default)]
     pub workspace_sha256: Option<String>,
     pub checksum: String,
@@ -371,6 +384,9 @@ pub fn propose(group: &Group, files: &Files, trusted: &[Approval]) -> Result<Fil
         let name = d.name.as_str();
         let receipt = pending.remove(name).ok_or(BAD)?;
         let old = graph.direct.get(name).ok_or(BAD)?;
+        // Only unique names have unqualified entries. Changing a split
+        // target would require rewriting qualified incoming references.
+        // Neither the name-only approval nor this span editor covers them.
         let entry = graph.entries.get(name).ok_or(BAD)?;
         let expected_edges = receipt.resolved_dependencies.iter().map(String::as_str);
         if d.manager != "cargo"

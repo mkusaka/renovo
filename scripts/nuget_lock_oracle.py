@@ -22,6 +22,9 @@ LOCK = '{"version":1,"dependencies":{}}'
 # can use a single synthetic localDir without seeing unrelated parent props.
 FILES = {
     "plain/App.csproj": PROJECT,
+    "plain/packages.Other.lock.json": LOCK,
+    "named/App Web.Core.csproj": PROJECT,
+    "named/packages.App_Web.Core.lock.json": LOCK,
     "sibling/App.csproj": PROJECT,
     "sibling/packages.lock.json": LOCK,
     "shared/Directory.Build.props": CENTRAL,
@@ -124,6 +127,7 @@ def checked_git(binary, fmt):
                 (root / path).unlink()
         cases = {
             "plain/App.csproj": None,
+            "named/App Web.Core.csproj": b"renovo: unsupported project layout\n",
             "sibling/App.csproj": b"renovo: unsupported project layout\n",
             "shared/a/A.csproj": b"renovo: NuGet lock verification required\n",
             "shared/nested/C.csproj": b"renovo: NuGet lock verification required\n",

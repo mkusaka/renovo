@@ -134,9 +134,33 @@ on Linux. The absolute executable must be trusted. It receives every supplied
 file, including files with zero native matches. Use a minimal snapshot without
 secrets. This process transport is not an isolation boundary.
 
-The controller compares ordered extraction with native results, plans locally
-and compares each intermediate edit byte for byte. Local custom dependencies
-are counted separately. No config, presets, release index or publication policy
+After checking the executable and starting the transport deadline, the
+controller calls `audit::prepare` before negotiation. It extracts natively,
+plans from the supplied offline catalog, rejects warnings and rehearses
+every edit locally. Invalid input, missing required metadata and native edit
+failures send no frame, including `describe`. The local pass discards
+temporary replacements after each group. A valid comparison replays those
+edits to check the peer's intermediate bytes without retaining a copy of
+each manifest version.
+
+The peer must match ordered extraction for every supplied file, even if all
+updates are disabled. A valid policy with no eligible dependencies needs no
+release entries and sends no edits. A rule re-enabling an update restores
+the offline catalog requirement. The controller never calls the peer's
+`releases` operation during this comparison.
+
+A group can combine a local custom manager with a native edit of the same
+manifest. The controller checks the complete patch in planner order and
+again with native edits first. The final file maps must agree exactly.
+An overlapping edit or a custom match that depends on the old native pin
+can therefore fail before negotiation. Only native edits run on the peer,
+starting from the original manifest and carrying forward earlier native
+edits. The peer sees original comments but never receives a local custom
+replacement through the intermediate contents. Custom-only groups still
+count in the report and send zero edits. The custom dependency count
+remains separate from the native count.
+
+No config, presets, release index or publication policy
 are sent separately to the peer. Invalid plans, warnings, timeouts, divergence
 and budget exhaustion fail the command without emitting a partial report.
 The comparison keeps original extraction positions for Bun wire identities

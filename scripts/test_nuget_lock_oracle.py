@@ -34,10 +34,11 @@ class NuGetLocks(unittest.TestCase):
 
     def test_candidate_lock_moves_force_review(self):
         expected = rows()
-        self.assertEqual(len(expected), 7)
+        self.assertEqual(len(expected), 8)
         locks.verify_rows(expected)
         for path, candidate in {
             "sibling/App.csproj": [],
+            "named/App Web.Core.csproj": ["named/packages.App_Web.Core.lock.json"],
             "shared/a/A.csproj": ["shared/locks/A.packages.lock.json"],
             "shared/b/B.csproj": ["shared/locks/B.packages.lock.json"],
             "shared/nested/C.csproj": ["shared/locks/C.packages.lock.json"],
@@ -76,11 +77,12 @@ class NuGetLocks(unittest.TestCase):
             calls.append(argv[1])
             self.assertFalse((root / "shared/Directory.Build.props").exists())
             self.assertFalse((root / "sibling/packages.lock.json").exists())
+            self.assertFalse((root / "named/packages.App_Web.Core.lock.json").exists())
             if argv[1] == "branch":
                 payload = json.loads(options["input"])
                 path, = payload["files"]
                 if path != "plain/App.csproj":
-                    message = ("unsupported project layout" if path.startswith("sibling/") else
+                    message = ("unsupported project layout" if path.startswith(("sibling/", "named/")) else
                                "NuGet lock verification required")
                     return subprocess.CompletedProcess(argv, 1, b"", f"renovo: {message}\n".encode())
                 data = dict(created=True, commit=payload["revision"])
@@ -97,5 +99,5 @@ class NuGetLocks(unittest.TestCase):
 
         with patch.object(locks.subprocess, "run", side_effect=observed):
             for fmt in ("sha1", "sha256"):
-                self.assertEqual(locks.checked_git("unused", fmt), 4)
-        self.assertEqual(calls, ["branch", "stage-check"] * 8)
+                self.assertEqual(locks.checked_git("unused", fmt), 5)
+        self.assertEqual(calls, ["branch", "stage-check"] * 10)

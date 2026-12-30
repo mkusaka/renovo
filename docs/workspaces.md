@@ -349,16 +349,31 @@ an unverified link.
 The [snapshot planner](../src/planner/internal.rs) reuses the discovery
 index for lookup filtering and keeps the same graph for lock aggregation.
 The CLI retains the original extraction count and unfiltered `extract`
-result. Public metadata permits apply to the remaining lookup inputs.
+result. Online plans run [policy preflight](security.md#explicit-public-plans)
+on the remaining rows before matching public metadata permits. If no
+rows need a lookup, use the offline plan. Empty permits are rejected.
 The file-aware library planner uses the same identity checks. APIs without
 source manifests cannot infer membership.
 
-The [Yarn replay](../scripts/yarn_oracle.py) checks four declaration
+Exact npm tool declarations in `packageManager` and
+`devEngines.packageManager` follow the same local-key rule. For example,
+a child named `yarn` suppresses a root `yarn@4.0.0` lookup by default.
+A child named only `@yarnpkg/cli-dist` does not. Explicitly enabling
+`updateInternalDeps` restores that lookup under the registry target
+`@yarnpkg/cli-dist`, while `ignoreDeps` matches the declaration key
+`yarn`. A direct dependency on `@yarnpkg/cli-dist` keeps its own name.
+
+The [Yarn replay](../scripts/yarn_oracle.py) checks nine declaration
 identities with pinned Renovate's `detectMonorepos`, including aliases
 in both directions, a mismatched internal version and an independent
-owner. Five Renovo policies exercise default, explicit and manager scope
-precedence. This is a planning filter only. It grants no publication or
-workspace execution capability.
+owner, plus five tool collisions. With the pinned checkout, five policies feed those declarations
+through Renovate's `fetchUpdates`. The probe sets `ignoreDeps` for every
+local key and disables updates so that an eligible lookup stops at
+`ignored` while an internal dependency stops earlier at `internal-package`.
+The 45 decisions cover defaults, explicit values and npm override precedence.
+Each Renovo policy uses offline releases and checks the selected updates,
+affected files and exact manifest patch bytes independently. This comparison
+grants no publication or workspace execution capability.
 
 ### Yarn Classic workspace diagnostics
 

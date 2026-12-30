@@ -125,6 +125,194 @@ fn every_lookup_checks_all_five_scope_fields_even_for_public_reads() {
 }
 
 #[test]
+fn runtime_and_package_catalogs_preserve_real_extraction_keys() {
+    let mut seen = BTreeSet::new();
+    for dep in dependencies() {
+        let (endpoint, wrong) = match dep.datasource.as_str() {
+            "python-version" => (
+                "https://api.github.com/repos/python/cpython/tags".to_owned(),
+                "https://api.github.com/repos/ruby/ruby/tags",
+            ),
+            "ruby-version" => (
+                "https://api.github.com/repos/ruby/ruby/tags".to_owned(),
+                "https://api.github.com/repos/rust-lang/rust/tags",
+            ),
+            "rust" => (
+                "https://api.github.com/repos/rust-lang/rust/tags".to_owned(),
+                "https://api.github.com/repos/python/cpython/tags",
+            ),
+            "gradle-version" => (
+                "https://services.gradle.org/versions/all".to_owned(),
+                "https://services.gradle.org/distributions/gradle-1.2.3-bin.zip",
+            ),
+            "bazel" => (
+                format!("https://bcr.bazel.build/modules/{}/metadata.json", dep.name),
+                "https://bcr.bazel.build/modules/widget/1.2.3/source.json",
+            ),
+            "node-version" => {
+                assert_eq!(dep.name, "node");
+                (
+                    "https://nodejs.org/dist/index.json".to_owned(),
+                    "https://nodejs.org/download/nightly/index.json",
+                )
+            }
+            "jsr" => (
+                format!("https://jsr.io/{}/meta.json", dep.name),
+                "https://jsr.io/@example/foo/1.2.3_meta.json",
+            ),
+            "elm-package" => (
+                format!(
+                    "https://package.elm-lang.org/packages/{}/releases.json",
+                    dep.name
+                ),
+                "https://package.elm-lang.org/all-packages",
+            ),
+            "hackage" => (
+                format!("https://hackage.haskell.org/package/{}.json", dep.name),
+                "https://hackage.haskell.org/package/widget/revisions.json",
+            ),
+            "hex" => (
+                format!("https://hex.pm/api/packages/{}", dep.name),
+                "https://hex.pm/api/packages/widget/releases/1.2.3",
+            ),
+            "clojure" => (
+                format!("https://clojars.org/api/artifacts/{}", dep.name),
+                "https://clojars.org/api/groups/example",
+            ),
+            "dart" => (
+                format!("https://pub.dev/api/packages/{}", dep.name),
+                "https://pub.dev/api/packages/foo/versions/1.2.3",
+            ),
+            _ => continue,
+        };
+        let mut input = request(&dep);
+        for mode in ["public", "bearer"] {
+            input["grant"]["mode"] = json!(mode);
+            input["grant"]["endpoint"] = json!(endpoint);
+            assert_eq!(lookup::check_route(input.to_string().as_bytes()), Ok(()));
+            input["grant"]["endpoint"] = json!(wrong);
+            assert_eq!(
+                lookup::check_route(input.to_string().as_bytes()),
+                Err(Denied::InvalidEndpoint)
+            );
+        }
+        seen.insert((dep.manager, dep.datasource));
+    }
+    let expected: BTreeSet<_> = lookup::PAIRS
+        .iter()
+        .filter(|(_, source)| {
+            matches!(
+                *source,
+                "node-version"
+                    | "jsr"
+                    | "dart"
+                    | "elm-package"
+                    | "hackage"
+                    | "hex"
+                    | "clojure"
+                    | "python-version"
+                    | "ruby-version"
+                    | "rust"
+                    | "gradle-version"
+                    | "bazel"
+            )
+        })
+        .map(|(manager, source)| (manager.to_string(), source.to_string()))
+        .collect();
+    assert!(!expected.is_empty());
+    assert_eq!(seen, expected);
+}
+
+#[test]
+fn raw_runtime_tags_are_normalized_using_their_own_catalog() {
+    for (source, package, tag, expected) in [
+        ("python-version", "python", "v3.12.1", "3.12.1"),
+        ("ruby-version", "ruby", "v3_3_1", "3.3.1"),
+        ("rust", "rust", "1.83.0", "1.83.0"),
+    ] {
+        let page = json!([
+            {"name":tag,"commit":{"sha":"a".repeat(40)}},
+            {"name":"nightly"},{"name":"v1.0.0-rc.1"}
+        ]);
+        let raw = serde_json::to_vec(&page).unwrap();
+        let versions = renovo::registry::planning_releases_for(source, package, &raw).unwrap();
+        assert_eq!(versions, [expected]);
+    }
+}
+
+#[test]
+fn github_list_grants_preserve_extracted_repositories_and_operation() {
+    let mut seen = BTreeSet::new();
+    for dep in dependencies() {
+        let (list, other) = match dep.datasource.as_str() {
+            "github-tags" => ("tags", "releases"),
+            "github-releases" => ("releases", "tags"),
+            _ => continue,
+        };
+        let mut input = request(&dep);
+        for mode in ["public", "bearer"] {
+            input["grant"]["mode"] = json!(mode);
+            let root = format!("https://api.github.com/repos/{}", dep.name);
+            input["grant"]["endpoint"] = json!(format!("{root}/{list}"));
+            assert_eq!(lookup::check_route(input.to_string().as_bytes()), Ok(()));
+            for suffix in [other, "pulls"] {
+                input["grant"]["endpoint"] = json!(format!("{root}/{suffix}"));
+                assert_eq!(
+                    lookup::check_route(input.to_string().as_bytes()),
+                    Err(Denied::InvalidEndpoint)
+                );
+            }
+        }
+        seen.insert((dep.manager, dep.datasource));
+    }
+    let expected: BTreeSet<_> = lookup::PAIRS
+        .iter()
+        .filter(|(_, source)| matches!(*source, "github-tags" | "github-releases"))
+        .map(|(manager, source)| (manager.to_string(), source.to_string()))
+        .collect();
+    assert!(!expected.is_empty());
+    assert_eq!(seen, expected);
+}
+
+#[test]
+fn maven_coordinates_from_all_managers_select_only_artifact_metadata() {
+    let mut managers = BTreeSet::new();
+    for dep in dependencies()
+        .into_iter()
+        .filter(|dep| dep.datasource == "maven")
+    {
+        let (group, artifact) = dep.name.split_once(':').unwrap();
+        let directory = group.replace('.', "/");
+        let mut input = request(&dep);
+        for repository in [
+            "https://repo.maven.apache.org/maven2",
+            "https://repo1.maven.org/maven2",
+            "https://repo.clojars.org",
+        ] {
+            let root = format!("{repository}/{directory}/{artifact}");
+            for mode in ["public", "bearer"] {
+                input["grant"]["mode"] = json!(mode);
+                input["grant"]["endpoint"] = json!(format!("{root}/maven-metadata.xml"));
+                assert_eq!(lookup::check_route(input.to_string().as_bytes()), Ok(()));
+                input["grant"]["endpoint"] = json!(format!("{root}/1.2.3/maven-metadata.xml"));
+                assert_eq!(
+                    lookup::check_route(input.to_string().as_bytes()),
+                    Err(Denied::InvalidEndpoint)
+                );
+            }
+        }
+        managers.insert(dep.manager);
+    }
+    let expected: BTreeSet<_> = lookup::PAIRS
+        .iter()
+        .filter(|(_, source)| *source == "maven")
+        .map(|(manager, _)| manager.to_string())
+        .collect();
+    assert!(!expected.is_empty());
+    assert_eq!(managers, expected);
+}
+
+#[test]
 fn terraform_job_cannot_resolve_a_credential_for_its_sibling_route() {
     use renovo::{
         Group, Update,

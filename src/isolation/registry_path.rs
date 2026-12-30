@@ -15,6 +15,83 @@ pub(super) fn matches(
         "hub.docker.com" | "quay.io" | "registry-1.docker.io" => {
             source == "docker" && path.starts_with("/v2/")
         }
+        "services.gradle.org" => {
+            source == "gradle-version" && package == "gradle" && path == "/versions/all"
+        }
+        "bcr.bazel.build" => {
+            source == "bazel"
+                && package
+                    .as_bytes()
+                    .first()
+                    .is_some_and(u8::is_ascii_lowercase)
+                && package
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b))
+                && path
+                    .strip_prefix("/modules/")
+                    .and_then(|p| p.strip_suffix("/metadata.json"))
+                    == Some(package)
+        }
+        "nodejs.org" => {
+            source == "node-version"
+                && package == "node"
+                && matches!(path, "/dist/index.json" | "/download/release/index.json")
+        }
+        "jsr.io" => {
+            source == "jsr"
+                && package
+                    .strip_prefix('@')
+                    .and_then(|id| id.split_once('/'))
+                    .is_some_and(|(scope, name)| component(scope) && component(name))
+                && path
+                    .strip_prefix('/')
+                    .and_then(|p| p.strip_suffix("/meta.json"))
+                    == Some(package)
+        }
+        "package.elm-lang.org" => {
+            source == "elm-package"
+                && package.split_once('/').is_some_and(|(author, project)| {
+                    hyphenated_name(author) && hyphenated_name(project)
+                })
+                && path
+                    .strip_prefix("/packages/")
+                    .and_then(|p| p.strip_suffix("/releases.json"))
+                    == Some(package)
+        }
+        "hackage.haskell.org" => {
+            source == "hackage"
+                && hyphenated_name(package)
+                // A numeric component can be mistaken for a release suffix.
+                && package.split('-').all(|part| part.bytes().any(|b| b.is_ascii_alphabetic()))
+                && path.strip_prefix("/package/").and_then(|p| p.strip_suffix(".json")) == Some(package)
+        }
+        "hex.pm" => {
+            source == "hex"
+                && component(package)
+                && path.strip_prefix("/api/packages/") == Some(package)
+        }
+        "clojars.org" => {
+            source == "clojure"
+                && (component(package)
+                    || package
+                        .split_once('/')
+                        .is_some_and(|(group, artifact)| component(group) && component(artifact)))
+                && path.strip_prefix("/api/artifacts/") == Some(package)
+        }
+        "repo.clojars.org" => {
+            source == "maven"
+                && path
+                    .strip_prefix('/')
+                    .is_some_and(|p| maven_metadata(package, p))
+        }
+        "pub.dev" => {
+            source == "dart"
+                && !package.is_empty()
+                && package
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                && path.strip_prefix("/api/packages/") == Some(package)
+        }
         "registry.npmjs.org" => source == "npm" && npm(package, path),
         "rubygems.org" | "api.rubygems.org" => {
             source == "rubygems"
@@ -24,6 +101,9 @@ pub(super) fn matches(
                     .and_then(|file| file.strip_suffix(".json"))
                     == Some(package)
         }
+        "repo.maven.apache.org" | "repo1.maven.org" => source == "maven" && maven(package, path),
+        "gitlab.com" => gitlab(source, package, path),
+        "api.github.com" => github(source, package, path),
         "registry.terraform.io" => terraform(source, package, path),
         "proxy.golang.org" => source == "go" && go_list(package, path),
         "repo.packagist.org" => source == "packagist" && packagist(package, path),
@@ -64,12 +144,144 @@ pub(super) fn matches(
 
 // Keep legacy mixed-case package identities case-sensitive. Do not decode
 // arbitrary escapes into path components or accept extra path segments.
+fn hyphenated_name(name: &str) -> bool {
+    !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
 fn component(name: &str) -> bool {
     !name.is_empty()
         && !matches!(name, "." | "..")
         && name
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
+// The trusted endpoint selects the package registry installation. The
+// package ID independently selects one index there. Never let a package
+// prefix match a repository operation or a qualified tag request.
+fn gitlab(source: &str, package: &str, path: &str) -> bool {
+    let Some(route) = path.strip_prefix("/api/v4/") else {
+        return false;
+    };
+    if source == "gitlab-tags" {
+        return route
+            .strip_prefix("projects/")
+            .and_then(|p| p.strip_suffix("/repository/tags"))
+            .is_some_and(|id| gitlab_project(package, id));
+    }
+    let feed = if let Some(feed) = route.strip_prefix("packages/") {
+        feed
+    } else {
+        let (prefix, delimiter) = if let Some(project) = route.strip_prefix("projects/") {
+            (project, "/packages/")
+        } else if let Some(group) = route.strip_prefix("groups/") {
+            (group, "/-/packages/")
+        } else {
+            return false;
+        };
+        let Some((id, feed)) = prefix.split_once(delimiter) else {
+            return false;
+        };
+        if id.starts_with('0')
+            || !id.bytes().all(|b| b.is_ascii_digit())
+            || id.parse::<u64>().is_err()
+        {
+            return false;
+        }
+        feed
+    };
+    match source {
+        "npm" => feed.strip_prefix("npm").is_some_and(|p| npm(package, p)),
+        "maven" => feed
+            .strip_prefix("maven/")
+            .is_some_and(|p| maven_metadata(package, p)),
+        _ => false,
+    }
+}
+
+// A tag grant uses the literal path from the include. Only the slash
+// separator has two wire spellings. Do not decode arbitrary URL escapes.
+fn gitlab_project(package: &str, encoded: &str) -> bool {
+    if !package.contains('/') {
+        return false;
+    }
+    let mut remaining = encoded;
+    for (index, part) in package.split('/').enumerate() {
+        if index != 0 {
+            let Some(rest) = remaining
+                .strip_prefix("%2F")
+                .or_else(|| remaining.strip_prefix("%2f"))
+            else {
+                return false;
+            };
+            remaining = rest;
+        }
+        if !component(part)
+            || !part
+                .as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_alphanumeric)
+            || part.ends_with(".git")
+            || part.ends_with(".atom")
+        {
+            return false;
+        }
+        let Some(rest) = remaining.strip_prefix(part) else {
+            return false;
+        };
+        remaining = rest;
+    }
+    remaining.is_empty()
+}
+
+// Metadata grants do not inherit SCM or publication authority.
+fn github(source: &str, package: &str, path: &str) -> bool {
+    let suffix = match source {
+        // Runtime keys are not repository names. Bind their documented
+        // tag formats to one fixed repository each, never a caller's choice.
+        "python-version" => return package == "python" && path == "/repos/python/cpython/tags",
+        "ruby-version" => return package == "ruby" && path == "/repos/ruby/ruby/tags",
+        "rust" => return package == "rust" && path == "/repos/rust-lang/rust/tags",
+        "github-tags" => "/tags",
+        "github-releases" => "/releases",
+        _ => return false,
+    };
+    let Some((owner, repo)) = package.split_once('/') else {
+        return false;
+    };
+    component(owner)
+        && component(repo)
+        && !repo
+            .as_bytes()
+            .last_chunk::<4>()
+            .is_some_and(|tail| tail.eq_ignore_ascii_case(b".git"))
+        && path
+            .strip_prefix("/repos/")
+            .and_then(|p| p.strip_suffix(suffix))
+            .is_some_and(|name| name.eq_ignore_ascii_case(package))
+}
+
+// Group dots delimit directories. Dots in the artifact ID are literal.
+// Compare segments without allocating a rewritten repository path.
+fn maven(package: &str, path: &str) -> bool {
+    path.strip_prefix("/maven2/")
+        .is_some_and(|p| maven_metadata(package, p))
+}
+
+fn maven_metadata(package: &str, path: &str) -> bool {
+    let Some((group, artifact)) = package.split_once(':') else {
+        return false;
+    };
+    let Some((directory, name)) = path
+        .strip_suffix("/maven-metadata.xml")
+        .and_then(|p| p.rsplit_once('/'))
+    else {
+        return false;
+    };
+    artifact == name
+        && component(artifact)
+        && group.split('.').all(component)
+        && group.split('.').eq(directory.split('/'))
 }
 
 // Each protocol identifies a different object on the same registry.
@@ -218,6 +430,461 @@ mod tests {
         ] {
             assert!(!matches("npm", "@scope/demo", NPM, None, path));
         }
+    }
+
+    #[test]
+    fn runtime_tag_indexes_are_fixed_even_for_repository_shaped_package_keys() {
+        const HOST: &str = "api.github.com";
+        let fixtures = [
+            ("python-version", "python", "python/cpython"),
+            ("ruby-version", "ruby", "ruby/ruby"),
+            ("rust", "rust", "rust-lang/rust"),
+        ];
+        for (source, key, repo) in fixtures {
+            for (_, _, candidate) in fixtures {
+                let path = format!("/repos/{candidate}/tags");
+                assert_eq!(matches(source, key, HOST, None, &path), candidate == repo);
+                assert!(!matches(source, candidate, HOST, None, &path));
+                assert!(!matches(
+                    source,
+                    key,
+                    HOST,
+                    None,
+                    &path.replace("/tags", "/releases")
+                ));
+            }
+            assert!(!matches(source, key, HOST, None, "/repos/other/fork/tags"));
+            assert!(matches(source, key, "mirror.invalid", None, "/feed"));
+        }
+    }
+
+    #[test]
+    fn elm_and_hackage_release_maps_require_matching_package_paths() {
+        const ELM: &str = "package.elm-lang.org";
+        const HACKAGE: &str = "hackage.haskell.org";
+        for (key, path, accepted) in [
+            (
+                "Org-A/demo-lib",
+                "/packages/Org-A/demo-lib/releases.json",
+                true,
+            ),
+            ("org/demo", "/packages/other/demo/releases.json", false),
+            ("org/demo", "/packages/org%2Fdemo/releases.json", false),
+            ("org/demo", "/packages/org/demo/1.2.3/elm.json", false),
+            (
+                "org/demo/sub",
+                "/packages/org/demo/sub/releases.json",
+                false,
+            ),
+            ("org/", "/packages/org//releases.json", false),
+            ("demo", "/all-packages", false),
+        ] {
+            assert_eq!(matches("elm-package", key, ELM, None, path), accepted);
+        }
+        for (key, path, accepted) in [
+            ("Demo-lib2", "/package/Demo-lib2.json", true),
+            ("Demo-lib2", "/package/demo-lib2.json", false),
+            ("demo", "/package/demo-1.0.json", false),
+            ("demo-1", "/package/demo-1.json", false),
+            ("demo", "/package/demo/revisions.json", false),
+            ("org/demo", "/package/org/demo.json", false),
+            ("demo.json", "/package/demo.json.json", false),
+        ] {
+            assert_eq!(matches("hackage", key, HACKAGE, None, path), accepted);
+        }
+    }
+
+    #[test]
+    fn hex_and_clojars_bind_whole_package_keys_and_separate_feed_types() {
+        for (source, host, key, path) in [
+            ("hex", "hex.pm", "sample_pkg", "/api/packages/sample_pkg"),
+            ("clojure", "clojars.org", "demo", "/api/artifacts/demo"),
+            (
+                "clojure",
+                "clojars.org",
+                "org.sample/lib",
+                "/api/artifacts/org.sample/lib",
+            ),
+            (
+                "maven",
+                "repo.clojars.org",
+                "org.sample:lib",
+                "/org/sample/lib/maven-metadata.xml",
+            ),
+        ] {
+            assert!(matches(source, key, host, None, path));
+            assert!(!matches(source, key, host, Some(8443), path));
+            assert!(!matches(source, key, &format!("{host}."), None, path));
+            assert!(!matches(
+                source,
+                key,
+                host,
+                None,
+                &format!("{path}/releases")
+            ));
+            assert!(!matches(source, "other", host, None, path));
+        }
+        for (key, path) in [
+            ("lib", "/api/artifacts/group/lib"),
+            ("group/lib", "/api/artifacts/lib"),
+            ("group/lib", "/api/artifacts/group%2Flib"),
+            ("group/lib", "/api/artifacts/Group/lib"),
+            ("group", "/api/groups/group"),
+            ("group/sub/lib", "/api/artifacts/group/sub/lib"),
+            ("group/", "/api/artifacts/group/"),
+            ("group/lib", "/group/lib/maven-metadata.xml"),
+        ] {
+            assert!(!matches("clojure", key, "clojars.org", None, path));
+        }
+        for key in ["group/lib", "demo/releases/1.2.3", "group%2Flib"] {
+            assert!(!matches(
+                "hex",
+                key,
+                "hex.pm",
+                None,
+                &format!("/api/packages/{key}")
+            ));
+        }
+        assert!(!matches(
+            "hex",
+            "demo",
+            "hex.pm",
+            None,
+            "/api/repos/org/packages/demo"
+        ));
+        assert!(!matches(
+            "maven",
+            "org.sample:lib",
+            "repo.clojars.org",
+            None,
+            "/maven2/org/sample/lib/maven-metadata.xml"
+        ));
+    }
+
+    #[test]
+    fn gradle_and_bazel_grants_exclude_distributions_and_module_sources() {
+        for (key, path, allowed) in [
+            ("gradle", "/versions/all", true),
+            ("gradle", "/versions/current", false),
+            ("other", "/versions/all", false),
+            ("gradle", "/distributions/gradle-1.2.3-bin.zip", false),
+        ] {
+            assert_eq!(
+                matches("gradle-version", key, "services.gradle.org", None, path),
+                allowed
+            );
+        }
+        for (name, path, allowed) in [
+            ("rules_go", "/modules/rules_go/metadata.json", true),
+            ("rules_go", "/modules/other/metadata.json", false),
+            ("rules_go", "/modules/rules_go/1.0.0/source.json", false),
+            ("rules_go", "/modules/rules_go/1.0.0/MODULE.bazel", false),
+            ("rules_go/1.0", "/modules/rules_go/1.0/metadata.json", false),
+        ] {
+            assert_eq!(
+                matches("bazel", name, "bcr.bazel.build", None, path),
+                allowed
+            );
+        }
+    }
+
+    #[test]
+    fn node_indexes_cannot_select_other_channels_or_package_names() {
+        for path in ["/dist/index.json", "/download/release/index.json"] {
+            assert!(matches("node-version", "node", "nodejs.org", None, path));
+            assert!(!matches("node-version", "nodejs", "nodejs.org", None, path));
+            assert!(!matches("node-version", "node", "nodejs.org.", None, path));
+            assert!(!matches(
+                "node-version",
+                "node",
+                "nodejs.org",
+                Some(8443),
+                path
+            ));
+        }
+        for path in [
+            "/dist/index.tab",
+            "/download/nightly/index.json",
+            "/dist/index.json/",
+            "/dist/v24.0.0/node.exe",
+        ] {
+            assert!(!matches("node-version", "node", "nodejs.org", None, path));
+        }
+    }
+
+    #[test]
+    fn dart_and_jsr_require_one_exact_package_page() {
+        for (host, source, package, path) in [
+            ("jsr.io", "jsr", "@example/foo", "/@example/foo/meta.json"),
+            ("pub.dev", "dart", "my_pkg", "/api/packages/my_pkg"),
+        ] {
+            assert!(matches(source, package, host, None, path));
+            assert!(!matches(source, package, host, Some(8443), path));
+            assert!(!matches(
+                source,
+                &package.to_ascii_uppercase(),
+                host,
+                None,
+                path
+            ));
+            assert!(!matches(source, package, &format!("{host}."), None, path));
+            assert!(matches(source, package, "mirror.invalid", None, "/index"));
+        }
+        for path in [
+            "/@example%2Ffoo/meta.json",
+            "/@example/other/meta.json",
+            "/@other/foo/meta.json",
+            "/@example/foo/1.0.0_meta.json",
+            "/@example/foo/1.0.0/mod.ts",
+        ] {
+            assert!(!matches("jsr", "@example/foo", "jsr.io", None, path));
+        }
+        for id in [
+            "example/foo",
+            "@example",
+            "@example/foo/sub",
+            "@/foo",
+            "@example/..",
+        ] {
+            assert!(!matches(
+                "jsr",
+                id,
+                "jsr.io",
+                None,
+                &format!("/{id}/meta.json")
+            ));
+        }
+        for path in [
+            "/api/packages/other",
+            "/api/packages/my_pkg/advisories",
+            "/api/packages/my_pkg/versions/1.2.3",
+            "/api/archives/my_pkg-1.2.3.tar.gz",
+        ] {
+            assert!(!matches("dart", "my_pkg", "pub.dev", None, path));
+        }
+        assert!(!matches(
+            "dart",
+            "other/versions/1",
+            "pub.dev",
+            None,
+            "/api/packages/other/versions/1"
+        ));
+    }
+
+    #[test]
+    fn gitlab_paths_keep_user_group_and_subgroup_identity() {
+        const HOST: &str = "gitlab.com";
+        const ID: &str = "Org/Group/Tool";
+        const PATH: &str = "/api/v4/projects/Org%2fGroup%2FTool/repository/tags";
+        assert!(matches("gitlab-tags", ID, HOST, None, PATH));
+        assert!(!matches("gitlab-tags", ID, HOST, Some(4430), PATH));
+        assert!(!matches("gitlab-tags", ID, "gitlab.com.", None, PATH));
+        assert!(matches(
+            "gitlab-tags",
+            "User/Repo",
+            HOST,
+            None,
+            "/api/v4/projects/User%2FRepo/repository/tags"
+        ));
+        for id in [
+            "Org/Tool",
+            "Org/group/Tool",
+            "org/Group/Tool",
+            "Org/Group/tool",
+            "Org/Group/Tool/",
+            "Org%2fGroup/Tool",
+        ] {
+            assert!(!matches("gitlab-tags", id, HOST, None, PATH));
+        }
+        for encoded in [
+            "1",
+            "Org%2FTool",
+            "Org/Group/Tool",
+            "Org%2fGroup%252FTool",
+            "Org%2fGroup%2FTool%00",
+            "Org%2fGroup%2FTool%2f",
+            "Org%2FGroup%2F%54ool",
+        ] {
+            assert!(!matches(
+                "gitlab-tags",
+                ID,
+                HOST,
+                None,
+                &format!("/api/v4/projects/{encoded}/repository/tags")
+            ));
+        }
+        for suffix in [
+            "releases",
+            "repository/tags/v1",
+            "repository/files/README",
+            "merge_requests",
+            "packages/npm/demo",
+        ] {
+            assert!(!matches(
+                "gitlab-tags",
+                ID,
+                HOST,
+                None,
+                &PATH.replace("repository/tags", suffix)
+            ));
+        }
+        assert!(matches(
+            "gitlab-tags",
+            ID,
+            "git.example.invalid",
+            None,
+            "/feed"
+        ));
+    }
+
+    #[test]
+    fn gitlab_registry_prefixes_select_only_matching_package_indexes() {
+        const HOST: &str = "gitlab.com";
+        for (prefix, valid) in [
+            ("packages", true),
+            ("projects/1/packages", true),
+            ("groups/42/-/packages", true),
+            ("projects/0/packages", false),
+            ("projects/+1/packages", false),
+            ("projects/02/packages", false),
+            ("projects/1/repository/packages", false),
+            ("projects/1%2F2/packages", false),
+            ("groups/42/packages", false),
+        ] {
+            let npm = format!("/api/v4/{prefix}/npm/@org%2fdemo");
+            let maven = format!("/api/v4/{prefix}/maven/org/demo/tool/maven-metadata.xml");
+            assert_eq!(matches("npm", "@org/demo", HOST, None, &npm), valid);
+            assert_eq!(matches("maven", "org.demo:tool", HOST, None, &maven), valid);
+            assert!(!matches("npm", "@org/other", HOST, None, &npm));
+            assert!(!matches("maven", "org.other:tool", HOST, None, &maven));
+            assert!(!matches("npm", "@org/demo", HOST, None, &maven));
+            assert!(!matches("maven", "org.demo:tool", HOST, None, &npm));
+            assert!(!matches(
+                "npm",
+                "@org/demo",
+                HOST,
+                None,
+                &format!("{npm}/-/demo.tgz")
+            ));
+        }
+    }
+
+    #[test]
+    fn github_lists_require_the_package_repository_and_operation() {
+        const HOST: &str = "api.github.com";
+        for (source, list, other) in [
+            ("github-tags", "tags", "releases"),
+            ("github-releases", "releases", "tags"),
+        ] {
+            let name = "Example-Org/Tool.v2";
+            let path = format!("/repos/example-org/tool.v2/{list}");
+            assert!(matches(source, name, HOST, None, &path));
+            assert!(!matches(source, name, HOST, Some(8443), &path));
+            assert!(!matches(source, name, "api.github.com.", None, &path));
+            for wrong in [
+                "other/Tool.v2",
+                "Example-Org/tool",
+                "Example-Org/tool.v2/subdir",
+            ] {
+                assert!(!matches(source, wrong, HOST, None, &path));
+            }
+            for action in [
+                other,
+                "releases/latest",
+                "releases/42/assets",
+                "git/refs/tags",
+                "tags/",
+                "contents",
+                "issues",
+                "pulls",
+                "actions/runs",
+                "commits",
+            ] {
+                assert!(!matches(
+                    source,
+                    name,
+                    HOST,
+                    None,
+                    &format!("/repos/{name}/{action}")
+                ));
+            }
+            for package in [
+                "org",
+                "org/tool/sub",
+                "org/tool.GIT",
+                "org/..",
+                "org/%2F",
+                "/repo",
+            ] {
+                assert!(!matches(
+                    source,
+                    package,
+                    HOST,
+                    None,
+                    &format!("/repos/{package}/{list}")
+                ));
+            }
+            assert!(matches(
+                source,
+                name,
+                "git.example.invalid",
+                None,
+                "/enterprise/feed"
+            ));
+        }
+    }
+
+    #[test]
+    fn maven_central_binds_group_directories_and_an_exact_artifact() {
+        const ID: &str = "org.example:My.Library";
+        const PATH: &str = "/maven2/org/example/My.Library/maven-metadata.xml";
+        for host in ["repo.maven.apache.org", "repo1.maven.org"] {
+            assert!(matches("maven", ID, host, None, PATH));
+            assert!(!matches("maven", ID, host, Some(8443), PATH));
+            assert!(!matches("maven", ID, &format!("{host}."), None, PATH));
+            assert!(matches(
+                "maven",
+                "junit:junit",
+                host,
+                None,
+                "/maven2/junit/junit/maven-metadata.xml"
+            ));
+            for path in [
+                "/maven2/org/example/maven-metadata.xml",
+                "/maven2/org.example/My.Library/maven-metadata.xml",
+                "/maven2/org%2Fexample/My.Library/maven-metadata.xml",
+                "/maven2/org/example/my.library/maven-metadata.xml",
+                "/maven2/org/example/My/Library/maven-metadata.xml",
+                "/maven2/org/example/My.Library/1.0/maven-metadata.xml",
+                "/maven2/org/example/My.Library/1.0/My.Library-1.0.pom",
+                "/maven2/org/example/My.Library/maven-metadata.xml.sha1",
+                "/maven2/org/apache/maven/apache-maven/1.0/apache-maven-1.0-bin.zip",
+            ] {
+                assert!(!matches("maven", ID, host, None, path));
+            }
+            for (id, directory) in [
+                ("org..example:demo", "org//example/demo"),
+                ("org/example:demo", "org/example/demo"),
+                ("org.example:demo:jar", "org/example/demo:jar"),
+                ("org.example:", "org/example/"),
+                ("org.example:..", "org/example/.."),
+            ] {
+                assert!(!matches(
+                    "maven",
+                    id,
+                    host,
+                    None,
+                    &format!("/maven2/{directory}/maven-metadata.xml")
+                ));
+            }
+        }
+        assert!(matches(
+            "maven",
+            ID,
+            "mirror.invalid",
+            None,
+            "/artifact-feed"
+        ));
     }
 
     #[test]

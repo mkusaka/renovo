@@ -12,12 +12,13 @@ from provider_inventory import ROOT, fixture_ids, upstream_ids
 
 PROBE = """
 import { json } from 'node:stream/consumers';
+import { resolveConfigPresets } from './lib/config/presets/index.ts';
 import { getConfig } from './lib/config/defaults.ts';
 import { applyUpdateConfig } from './lib/workers/repository/updates/flatten.ts';
 import { applyPackageRules } from './lib/util/package-rules/index.ts';
 import { getManagerConfig, mergeChildConfig } from './lib/config/index.ts';
 import { getFilteredFileList } from './lib/workers/repository/extract/file-match.ts';
-const { selectors, dependencies, labels, pathCases, managerRows, scopes, valueCases, predicates } = await json(process.stdin);
+const { selectors, dependencies, labels, pathCases, managerRows, scopes, switches, valueCases, predicates } = await json(process.stdin);
 const defaults = getConfig();
 const paths = pathCases.map(({manager, files, config}) =>
   getFilteredFileList(getManagerConfig(mergeChildConfig(defaults, config), manager), files).sort()
@@ -26,9 +27,19 @@ const scoped = scopes.map(config => {
   const merged = mergeChildConfig(defaults, config);
   return managerRows.filter(({manager, file, name}) => {
     const options = getManagerConfig(merged, manager);
+    if (Object.hasOwn(config[manager], 'enabled') && options.enabled === false) return false;
     return getFilteredFileList(options, [file]).length > 0 && !options.ignoreDeps?.includes(name);
   }).map(row => row.manager).sort();
 });
+const toggles = [];
+for (const item of switches) {
+  const {config} = await resolveConfigPresets({extends:item.names});
+  const merged = mergeChildConfig(mergeChildConfig(item.base, config), item.child);
+  toggles.push(managerRows.filter(({manager, file}) => {
+    const options = getManagerConfig(mergeChildConfig(defaults, merged), manager);
+    return options.enabled === true && getFilteredFileList(options, [file]).length > 0;
+  }).map(row => row.manager).sort());
+}
 const matrix = [];
 for (const selector of selectors) {
   const packageRules = [selector.matchJsonata ? {...selector,groupName:'selected'} :
@@ -59,7 +70,7 @@ const titles = labels.map(depName => {
   });
   return [update.groupName, update.branchName];
 });
-console.log(JSON.stringify({matrix, titles, paths, scoped, selections}));
+console.log(JSON.stringify({matrix, titles, paths, scoped, toggles, selections}));
 """
 LABELS = ["@scope/core", "@types/react", "react", "@other/lib", "plain-tool"]
 CASES = [
@@ -235,7 +246,7 @@ def manager_cases(binary):
     require(len(deps) == len(rows) == 123 and set(names) <= rows.keys())
     selected = [rows[name] for name in names]
     scopes = []
-    for offset in range(4):
+    for offset in range(6):
         config = {"ignorePaths": ["**"], "ignoreDeps": ["unused-root-name"]}
         for i, row in enumerate(selected):
             options = [
@@ -243,6 +254,8 @@ def manager_cases(binary):
                 {"ignorePaths": [], "includePaths": ["absent/**"]},
                 {"ignorePaths": [], "ignoreDeps": [row["name"]]},
                 {"ignorePaths": [row["file"]]},
+                {"ignorePaths": [], "enabled": False},
+                {"ignorePaths": [], "enabled": True},
             ]
             config[row["manager"]] = options[(i + offset) % len(options)]
         scopes.append(config)
@@ -261,8 +274,38 @@ def compare_managers(binary, snapshot, scopes, expected):
         require(report["dependencies"] == 123 and not report["warnings"])
         kept = [u["dep"]["manager"] for g in report["groups"] for j in g["jobs"] for u in j["updates"]]
         require(sorted(kept) == retained)
-    require(sorted(manager for row in expected for manager in row) == sorted(
-        key for key in scopes[0] if key not in {"ignorePaths", "ignoreDeps"}))
+    retained = sorted(key for key in scopes[0] if key not in {"ignorePaths", "ignoreDeps"})
+    require(sorted(manager for row in expected for manager in row) == sorted(retained * 2))
+
+
+def switch_cases(rows):
+    names = [":npm", ":docker", ":gomod", ":meteor", ":enablePreCommit"]
+    base = {row["manager"]: {"enabled": False} for row in rows}
+    for preset in names:
+        yield dict(base=base, names=[preset], child={})
+    yield dict(base=base, names=names, child={"dockerfile": {"enabled": False}})
+    hidden = {**base, "ignorePaths": ["**"]}
+    yield dict(base=hidden, names=names, child={})
+    yield dict(base=hidden, names=names + [":includeNodeModules"], child={})
+
+
+def compare_switches(binary, snapshot, rows, expected):
+    # A disabled base makes a missing enable observable even for managers
+    # which would be on by default. Keep local catalog lookup offline.
+    singles = [["npm"], ["docker-compose", "dockerfile"], ["gomod"], ["meteor"], ["pre-commit"]]
+    all_on = sorted(manager for group in singles for manager in group)
+    require(expected == singles + [[m for m in all_on if m != "dockerfile"], [], all_on])
+    for case, retained in zip(switch_cases(rows), expected, strict=True):
+        config = {"extends": ["local:base", *case["names"]], **case["child"],
+                  "enabledManagers": [row["manager"] for row in rows]}
+        body = {**snapshot, "config": json.dumps(config),
+                "presets": {"local:base": json.dumps(case["base"])}}
+        result = subprocess.run([binary, "plan"], input=json.dumps(body).encode(),
+                                env={}, capture_output=True, timeout=20, check=True)
+        report = load(result.stdout)
+        require(report["dependencies"] == 123 and not report["warnings"])
+        kept = [u["dep"]["manager"] for g in report["groups"] for j in g["jobs"] for u in j["updates"]]
+        require(sorted(kept) == retained)
 
 
 def probe_failure(stderr):
@@ -318,6 +361,7 @@ def reference(root, rows, scopes):
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
         cwd=root, input=json.dumps(dict(selectors=SELECTORS, dependencies=deps, labels=LABELS,
                                         valueCases=VALUE_CASES, predicates=PREDICATES,
+                                        switches=list(switch_cases(rows)),
                                         pathCases=path_cases(), managerRows=rows, scopes=scopes)).encode(),
         capture_output=True, check=False, timeout=300,
         env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
@@ -379,6 +423,8 @@ def main():
     args = parser.parse_args()
     snapshot, rows, scopes = manager_cases(args.binary)
     report = reference(args.root, rows, scopes)
+    compare_switches(args.binary, snapshot, rows, report["toggles"])
+    print(f'{len(report["toggles"])} manager preset combinations match')
     compare_managers(args.binary, snapshot, scopes, report["scoped"])
     print(f"{len(rows) * len(scopes)} scoped manager decisions match")
     expected = report["matrix"]

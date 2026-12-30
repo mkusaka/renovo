@@ -2330,9 +2330,19 @@ This support grants no implicit registry, worker or publication access.
 
 The matcher probe compares the sorted Rust table to the intersection of
 the checked-in upstream and native fixture inventories. It rotates all
-117 managers through four cases using the real extracted fixture paths
+117 managers through six cases using the real extracted fixture paths
 and dependency names. The expected result uses the pinned manager merge
 and file filter plus exact membership in the merged exclusion list.
-These 468 decisions cover path resets, nonmatching include paths and
-direct exclusions. They do not test arbitrary manifest grammars or live
+These 702 decisions cover path resets, nonmatching include paths,
+direct exclusions and explicit enable or disable flags. They do not test arbitrary manifest grammars or live
 datasource behavior.
+
+Each manager block accepts a Boolean `enabled`. A false value excludes
+that manager from planning before release lookup. A true value can
+replace an earlier manager-level false but cannot override the root
+switch or an `enabledManagers` allowlist. Native extraction still lists
+recognized declarations. The presets `:npm`, `:gomod`, `:meteor` and
+`:enablePreCommit` enable their own manager. `:docker` selects both
+`dockerfile` and `docker-compose`. `:includeNodeModules` resets the
+root ignore list to empty, including default exclusions beyond Node.
+These presets do not supply registry permissions or install tools.

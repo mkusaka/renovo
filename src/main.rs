@@ -782,19 +782,17 @@ fn run() -> Result<(), String> {
         drop(data);
         let session = process::Session::new(executable, Duration::from_secs(60), recover)
             .map_err(|_| "provider unavailable")?;
+        let prepared = audit::prepare(audit::Snapshot {
+            files: &input.files,
+            config: &input.config,
+            presets: &input.presets,
+            releases: &input.releases,
+            time: input.time.as_ref(),
+            sources: input.sources.as_ref(),
+        })?;
         let peer = Client::connect(|request, reply| session.exchange(request, reply))
             .map_err(|_| "provider unavailable")?;
-        let report = audit::compare(
-            &peer,
-            audit::Snapshot {
-                files: &input.files,
-                config: &input.config,
-                presets: &input.presets,
-                releases: &input.releases,
-                time: input.time.as_ref(),
-                sources: input.sources.as_ref(),
-            },
-        )?;
+        let report = prepared.compare(&peer)?;
         return output(&report);
     }
     match command {
@@ -965,13 +963,17 @@ fn run() -> Result<(), String> {
     let scoped = policy
         .workspace(deps, &input.files)
         .map_err(|_| "invalid workspace graph")?;
-    if let Some((repository, permits)) = approval {
+    let scoped = if let Some((repository, permits)) = approval {
+        let scoped = scoped.public_scope(input.time.as_ref(), input.sources.as_ref())?;
         #[cfg(unix)]
         let collect = isolation::public::collect_paired;
         #[cfg(not(unix))]
         let collect = isolation::public::collect;
         input.releases = collect(&repository, permits, scoped.dependencies())?;
-    }
+        scoped
+    } else {
+        scoped
+    };
     let (report, graph) =
         scoped.plan(&input.releases, input.time.as_ref(), input.sources.as_ref())?;
     let planner::PlanReport {

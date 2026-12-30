@@ -77,3 +77,36 @@ fn local_lock_settings_are_never_expanded_or_executed() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[test]
+fn project_specific_lock_is_scoped_by_directory_and_normalized_stem() -> Result<(), String> {
+    for ext in ["csproj", "fsproj", "vbproj"] {
+        let path = format!("src/App Web.Core.{ext}");
+        let group = proposal(&path, XML)?;
+        let mut files = Files::from([
+            (path.clone(), XML.into()),
+            ("src/packages.Other.lock.json".into(), "{}".into()),
+            (
+                "elsewhere/packages.App_Web.Core.lock.json".into(),
+                "{}".into(),
+            ),
+        ]);
+        assert_eq!(
+            publish::reconstruct(&group, &files)?[&path],
+            XML.replace("13.0.1", "13.0.3")
+        );
+        files.insert("src/packages.App_Web.Core.lock.json".into(), "{}".into());
+        held(&group, &files);
+    }
+    let central = "Directory.Packages.props";
+    let xml = XML.replace("PackageReference", "PackageVersion");
+    let files = Files::from([
+        (central.into(), xml.clone()),
+        (
+            "somewhere/packages.App_Web.Core.lock.json".into(),
+            "{}".into(),
+        ),
+    ]);
+    held(&proposal(central, &xml)?, &files);
+    Ok(())
+}

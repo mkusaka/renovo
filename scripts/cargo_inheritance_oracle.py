@@ -8,14 +8,15 @@ import subprocess
 import sys
 import tarfile
 from tempfile import TemporaryDirectory
-import tomllib
 
-from cargo_graph_oracle import approval, reference
+from cargo_graph_oracle import approval, check_proposal, reference
+from cargo_resolution_oracle import ALTERNATE, approvals, resolve
 from compare import REVISION, load, require
 
 ROOT = """[workspace]
 resolver = "3"
 members = ["apps/*"]
+default-members = ["apps/a"]
 exclude = ["apps/docs"]
 
 [workspace.package]
@@ -48,18 +49,6 @@ tool.workspace = true
 tool.features = ["test-hooks"]
 """,
 }
-LOCK = """version = 4
-
-[[package]]
-name = "alpha"
-version = "1.0.0"
-dependencies = ["widget"]
-
-[[package]]
-name = "beta"
-version = "1.0.0"
-dependencies = ["tool", "widget"]
-"""
 REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
 
 
@@ -109,6 +98,8 @@ def metadata(root_manifest, required):
         require(data["resolve"] is None and len(data["workspace_members"]) == 2)
         packages = {package["name"]: package for package in data["packages"]}
         require(set(packages) == {"alpha", "beta"})
+        require(set(data["workspace_members"]) == {p["id"] for p in packages.values()})
+        require(data["workspace_default_members"] == [packages["alpha"]["id"]])
         for name, edition, edges in (
             ("alpha", "2024", [("widget", None, "cfg(unix)")]),
             ("beta", "2021", [("widget", None, None), ("tool", "dev", 'cfg(target_arch = "wasm32")')]),
@@ -230,25 +221,147 @@ def default_members(binary, root, env, files, paths, command):
     return len(cases)
 
 
-def replay(root, binary):
-    metadata(ROOT, "1.0.0")
-    targets = {"tool": "1.0.1", "widget": "1.0.1"}
-    lock = LOCK
-    for i, name in enumerate(targets, 1):
-        lock += f'\n[[package]]\nname = "{name}"\nversion = "1.0.0"\nsource = "{REGISTRY}"\nchecksum = "{str(i)*64}"\n'
-    files = {"Cargo.toml": ROOT, "Cargo.lock": lock, **MEMBERS}
+def workspace_digest(files):
     digest = hashlib.sha256(b"renovo-cargo-workspace-v1\0")
     for item in sorted(files.items()):
         for value in item:
             raw = value.encode("utf-8")
             digest.update(len(raw).to_bytes(8, "big"))
             digest.update(raw)
-    trusted = []
-    for pkg in tomllib.loads(lock)["package"]:
-        if "source" in pkg:
-            features = ["fast", "shared"] if pkg["name"] == "widget" else ["test-hooks"]
-            row = approval(pkg, targets[pkg["name"]], features=features)
-            trusted.append(dict(row, workspace_sha256=digest.hexdigest()))
+    return digest.hexdigest()
+
+
+def reject_mixed_registry(binary, request, before):
+    # Only beta uses tool. Moving its source must invalidate the entire
+    # proposal, even when beta is outside the default selection and the
+    # old and new tarball evidence is still valid.
+    mixed = ROOT.replace('tool = "1.0.0"', 'tool = { version = "1.0.0", registry = "fixture-alt" }')
+    lock, crates = resolve(mixed, MEMBERS, "1.0.0", REGISTRY, mixed=True)
+    files = request["files"]
+    require(crates == before and lock.count(ALTERNATE) == 1)
+    require(lock.replace(ALTERNATE, REGISTRY) == files["Cargo.lock"])
+    for manifest, source in [(mixed, lock), (ROOT, lock), (mixed, files["Cargo.lock"])]:
+        changed = {**files, "Cargo.toml": manifest, "Cargo.lock": source}
+        payload = json.dumps(dict(schema=1, files=changed)).encode()
+        report = subprocess.run([binary, "verify-cargo-graph"], input=payload, env={},
+                                capture_output=True, timeout=30)
+        require(report.returncode == 1 and not report.stdout
+                and report.stderr == b"renovo: invalid or unsupported Cargo graph\n")
+        binding = workspace_digest(changed)
+        trusted = [dict(row, workspace_sha256=binding) for row in request["trusted"]]
+        check_proposal(binary, dict(request, files=changed, trusted=trusted), None)
+
+
+def split_direct(binary, request, updated):
+    members = MEMBERS.copy()
+    members["apps/a/Cargo.toml"] += "[dependencies]\nsupport.workspace = true\n"
+    declaration = 'support = "1.0.0"\n'
+    manifest = ROOT + declaration
+    lock, before = resolve(manifest, members, "1.0.0", REGISTRY, split=True)
+    next_lock, after = resolve(updated + declaration, members, "1.0.1", REGISTRY, split=True)
+    for version in ("1.0.0", "2.0.0"):
+        name = "support " + version
+        require(before[name] == after[name])
+    for root, source in ((manifest, lock), (updated + declaration, next_lock)):
+        files = {"Cargo.toml": root, "Cargo.lock": source, **members}
+        report = subprocess.run([binary, "verify-cargo-graph"], env={}, capture_output=True,
+                                input=json.dumps(dict(schema=1, files=files)).encode(), check=True, timeout=30)
+        require(not report.stderr and load(report.stdout) == dict(
+            schema=1, direct=3, target_specific=2, optional=1, development=1,
+            transitive=1, edges=6, workspace_binding_required=True, workspace_sha256=workspace_digest(files)))
+    files = {"Cargo.toml": manifest, "Cargo.lock": lock, **members}
+    trusted = approvals(before, after, "1.0.1", workspace_digest(files), split=True)
+    candidate = dict(request, files=files, trusted=trusted)
+    check_proposal(binary, candidate, {"Cargo.toml": updated + declaration, "Cargo.lock": next_lock})
+    # Version-qualified outgoing references are ordered, approved evidence.
+    for index in range(len(trusted)):
+        changed = trusted.copy()
+        changed[index] = dict(changed[index], resolved_dependencies=trusted[1 - index]["resolved_dependencies"])
+        check_proposal(binary, dict(candidate, trusted=changed), None)
+        changed[index] = dict(trusted[index], workspace_sha256=request["trusted"][index]["workspace_sha256"])
+        check_proposal(binary, dict(candidate, trusted=changed), None)
+    # A name-only receipt cannot authorize changing incoming references
+    # to support 1.0.0, even with the right old checksum and output archive.
+    previous = hashlib.sha256(before["support 1.0.0"]).hexdigest()
+    receipt = approval(dict(name="support", checksum=previous), "1.0.1")
+    receipt["workspace_sha256"] = workspace_digest(files)
+    dep = dict(manager="cargo", datasource="crate", file="Cargo.toml", name="support", current="1.0.0")
+    group = dict(name=request["group"]["name"], updates=[dict(dep=dep, next="1.0.1")])
+    check_proposal(binary, dict(candidate, group=group, trusted=[receipt]), None)
+    # Both versions stay independently reachable. Reachability alone would
+    # miss a root edge incorrectly pointing to the other installed version.
+    for ref in ("support", "support 2.0.0"):
+        changed = lock.replace('"support 1.0.0"', json.dumps(ref), 1)
+        require(changed != lock)
+        payload = dict(schema=1, files={**files, "Cargo.lock": changed})
+        report = subprocess.run([binary, "verify-cargo-graph"], env={}, capture_output=True,
+                                input=json.dumps(payload).encode(), timeout=30)
+        require(report.returncode == 1 and not report.stdout
+                and report.stderr == b"renovo: invalid or unsupported Cargo graph\n")
+
+
+def paired_targets(binary, request, updated, expected_lock):
+    members = MEMBERS.copy()
+    members["apps/b/Cargo.toml"] = members["apps/b/Cargo.toml"].replace(
+        "[dependencies]", """[target.'cfg(unix)'.dependencies]
+widget.workspace = true
+
+[target.'cfg(windows)'.dependencies]""")
+    lock, before = resolve(ROOT, members, "1.0.0", REGISTRY, paired=True)
+    next_lock, after = resolve(updated, members, "1.0.1", REGISTRY, paired=True)
+    require(lock == request["files"]["Cargo.lock"] and next_lock == expected_lock)
+    files = {"Cargo.toml": ROOT, "Cargo.lock": lock, **members}
+    binding = workspace_digest(files)
+    report = subprocess.run([binary, "verify-cargo-graph"], env={}, capture_output=True,
+                            input=json.dumps(dict(schema=1, files=files)).encode(), check=True, timeout=30)
+    require(not report.stderr and load(report.stdout) == dict(
+        schema=1, direct=2, target_specific=4, optional=1, development=1,
+        transitive=1, edges=5, workspace_binding_required=True, workspace_sha256=binding))
+    # Lock bytes alone cannot distinguish a normal declaration from the
+    # two target declarations. A receipt for the unpaired member must fail.
+    check_proposal(binary, dict(request, files=files), None)
+    trusted = approvals(before, after, "1.0.1", binding)
+    check_proposal(binary, dict(request, files=files, trusted=trusted),
+                   {"Cargo.toml": updated, "Cargo.lock": next_lock})
+
+
+def disabled_defaults(binary, request, updated):
+    def disable(source):
+        return source.replace('features = ["shared"]', 'features = ["shared"], default-features = false')
+
+    members = MEMBERS.copy()
+    path = "apps/a/Cargo.toml"
+    members[path] = members[path].replace("optional = true", "optional = true, default-features = false")
+    manifest = disable(ROOT)
+    lock, before = resolve(manifest, members, "1.0.0", REGISTRY, disabled=True)
+    next_lock, after = resolve(disable(updated), members, "1.0.1", REGISTRY, disabled=True)
+    files = {"Cargo.toml": manifest, "Cargo.lock": lock, **members}
+    trusted = approvals(before, after, "1.0.1", workspace_digest(files))
+    check_proposal(binary, dict(request, files=files, trusted=trusted),
+                   {"Cargo.toml": disable(updated), "Cargo.lock": next_lock})
+    # A fresh binding cannot turn a conflicting override into a repetition.
+    for changed in [
+        {**files, "Cargo.toml": ROOT},
+        {**files, "Cargo.toml": manifest.replace("default-features = false", "default-features = true")},
+        {**files, path: members[path].replace("default-features = false", "default-features = true")},
+    ]:
+        rows = approvals(before, after, "1.0.1", workspace_digest(changed))
+        check_proposal(binary, dict(request, files=changed, trusted=rows), None)
+
+
+def replay(root, binary):
+    metadata(ROOT, "1.0.0")
+    targets = {"tool": "1.0.1", "widget": "1.0.1"}
+    # Resolve the two fixed inputs independently of any patch supplied by
+    # Renovo. No repository or external archive becomes a Cargo input.
+    prefix, dependencies = ROOT.split("[workspace.dependencies]")
+    updated = prefix + "[workspace.dependencies]" + dependencies.replace("1.0.0", "1.0.1")
+    lock, before = resolve(ROOT, MEMBERS, "1.0.0", REGISTRY)
+    expected_lock, after = resolve(updated, MEMBERS, "1.0.1", REGISTRY)
+    require(before["support"] == after["support"])
+    files = {"Cargo.toml": ROOT, "Cargo.lock": lock, **MEMBERS}
+    binding = workspace_digest(files)
+    trusted = approvals(before, after, "1.0.1", binding)
     snapshot = dict(files=files, config="{groupName:'shared'}",
                     releases={"crate:" + name: [version] for name, version in targets.items()})
 
@@ -261,10 +374,12 @@ def replay(root, binary):
 
     report = run(["verify-cargo-graph"], {"schema": 1, "files": files})
     require(report == dict(schema=1, direct=2, target_specific=2, optional=1, development=1,
-                           transitive=0, edges=3, workspace_binding_required=True,
-                           workspace_sha256=digest.hexdigest()))
+                           transitive=1, edges=5, workspace_binding_required=True,
+                           workspace_sha256=binding))
     plan = run(["plan"], snapshot)
     require(not plan["warnings"] and plan["dependencies"] == 2)
+    owner, = plan["workspaces"]
+    require(owner["members"] == sorted(MEMBERS))
     duplicate = dict(snapshot, files={**files, "apps/b/Cargo.toml": duplicate_member()})
     with TemporaryDirectory() as work:
         rejected = subprocess.run([binary, "plan"], cwd=work, env={}, timeout=30,
@@ -291,21 +406,24 @@ def replay(root, binary):
     require(len(job["updates"]) == 2 and {u["dep"]["name"]: u["next"] for u in job["updates"]} == targets)
     base = "a" * 40
     request = dict(files=files, revision=base, trusted=trusted, group=dict(name="shared", updates=job["updates"]))
+    reject_mixed_registry(binary, request, before)
+    split_direct(binary, request, updated)
+    paired_targets(binary, request, updated, expected_lock)
+    disabled_defaults(binary, request, updated)
+    for index in range(len(trusted)):
+        changed = trusted.copy()
+        changed[index] = dict(changed[index], resolved_dependencies=[])
+        check_proposal(binary, dict(request, trusted=changed), None)
     patch = run(["verify-cargo-update", "shared", base], request)
     require(set(patch) == {"Cargo.toml", "Cargo.lock"})
     manifest = patch["Cargo.toml"]
-    require(reference(root, ROOT, targets) == manifest)
-    metadata(manifest, "1.0.1")
-    expected_lock = lock
-    for item in trusted:
-        name = item["package"]
-        marker = f'name = "{name}"\nversion = "1.0.0"'
-        expected_lock = expected_lock.replace(marker, marker.replace("1.0.0", "1.0.1"))
-        expected_lock = expected_lock.replace(item["previous_checksum"], item["checksum"])
+    require(reference(root, ROOT, targets) == manifest == updated)
+    metadata(updated, "1.0.1")
     require(patch["Cargo.lock"] == expected_lock)
     again = run(["plan"], dict(snapshot, files={**files, **patch}))
     require(not again["groups"] and not again["warnings"])
     return dict(revision=REVISION, members=2, inherited_edges=3, root_updates=2, changed_files=2,
+                resolved_edges=5, generated_locks=9, disabled_default_holds=3, split_direct_graphs=2, paired_targets=2, missing_edge_holds=2, mixed_registry_holds=3,
                 **path_members(binary))
 
 

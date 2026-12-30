@@ -263,9 +263,18 @@ that the replacement engine wrote those same bytes in scratch.
 It rejects include directives, ranges, hashed requirements and
 duplicate names. No package installation is involved.
 
+A second pinned replay groups a comment update from a local regex manager
+with two native PyPI edits. Its dedicated launcher rejects a changed comment
+or disclosure of the custom target in an incoming edit. The offline patch
+must still contain all three updates. The report counts one group, two
+native edits and one custom dependency. The independent Python peer also
+checks a custom-only group, an incomplete local release map, two editors
+targeting the same pin and a regex whose match depends on a native pin.
+The last three cases must fail before negotiation.
+
 The independent launcher test uses synthetic functions to check wire
-projection, stale input, path restrictions and denial without write
-permission. Only the hosted reference job tests upstream code.
+projection, stale input, local replacement rejection, path restrictions and
+denial without write permission. Only the hosted reference job tests upstream code.
 
 ### Contract runner budgets
 

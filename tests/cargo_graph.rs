@@ -889,3 +889,339 @@ fn reordered_batch_with_shorter_versions_preserves_unrelated_literals() {
     req["files"]["Cargo.lock"] = original.into();
     assert_eq!(proposal(&req).unwrap(), expected);
 }
+
+fn with_defaults(mut input: Value, selectors: &str) -> Value {
+    let root = input["files"]["Cargo.toml"].as_str().unwrap();
+    input["files"]["Cargo.toml"] = root
+        .replacen(
+            "[workspace]",
+            &format!("[workspace]\ndefault-members = {selectors}"),
+            1,
+        )
+        .into();
+    input
+}
+
+#[test]
+fn default_members_do_not_narrow_the_approved_lock_graph() {
+    let mut input = with_defaults(workspace(), r#"["apps/a"]"#);
+    assert!(proposal(&input).is_err());
+    bind_workspace(&mut input);
+    let report = renovo::lockfile::cargo::graph::read_report(
+        json!({"schema":1,"files":input["files"]})
+            .to_string()
+            .as_bytes(),
+    )
+    .unwrap();
+    assert_eq!(report.workspace_binding_required, Some(true));
+    assert_eq!(report.edges, 5);
+    let patch = proposal(&input).unwrap();
+    assert_eq!(
+        patch["Cargo.lock"],
+        proposal(&workspace()).unwrap()["Cargo.lock"]
+    );
+    assert_eq!(
+        patch["Cargo.toml"],
+        input["files"]["Cargo.toml"]
+            .as_str()
+            .unwrap()
+            .replace("1.0.0", "1.0.1")
+    );
+    // tool is used only by beta, which is outside the default selection.
+    let mut reselected = input.clone();
+    reselected["files"]["Cargo.toml"] =
+        with_defaults(workspace(), r#"["apps/b"]"#)["files"]["Cargo.toml"].take();
+    assert!(proposal(&reselected).is_err());
+    let mut changed = input.clone();
+    changed["files"]["apps/b/Cargo.toml"] = format!(
+        "{}\n",
+        input["files"]["apps/b/Cargo.toml"].as_str().unwrap()
+    )
+    .into();
+    assert!(proposal(&changed).is_err());
+    let mut missing = input.clone();
+    missing["files"]
+        .as_object_mut()
+        .unwrap()
+        .remove("apps/b/Cargo.toml");
+    bind_workspace(&mut missing);
+    assert!(proposal(&missing).is_err());
+    for approval in 0..input["trusted"].as_array().unwrap().len() {
+        let mut partial = input.clone();
+        partial["trusted"][approval]
+            .as_object_mut()
+            .unwrap()
+            .remove("workspace_sha256");
+        assert!(proposal(&partial).is_err());
+    }
+    transaction::commit(input, patch, "verify-cargo-update", "branch-cargo-update");
+}
+
+#[test]
+fn default_members_require_a_distinct_literal_subset_after_expansion() {
+    let mut excluded = with_defaults(excluded_workspace(r#"["apps/docs"]"#), r#"["apps/docs"]"#);
+    bind_workspace(&mut excluded);
+    assert!(proposal(&excluded).is_err());
+    for selectors in [r#"["apps/b"]"#, r#"["apps/b","apps/a"]"#] {
+        let mut valid = with_defaults(glob_workspace(), selectors);
+        bind_workspace(&mut valid);
+        assert!(proposal(&valid).is_ok());
+    }
+    for selectors in [
+        "[]",
+        "[3]",
+        r#""apps/a""#,
+        r#"["apps/*"]"#,
+        r#"["."]"#,
+        r#"["./apps/a"]"#,
+        r#"["apps/A"]"#,
+        r#"["apps/missing"]"#,
+        r#"["apps/a","apps/a"]"#,
+        r#"["apps/a","apps/b","apps/b"]"#,
+    ] {
+        let mut invalid = with_defaults(workspace(), selectors);
+        bind_workspace(&mut invalid);
+        assert!(proposal(&invalid).is_err(), "{selectors}");
+    }
+}
+
+#[test]
+fn single_split_direct_records_need_exact_qualified_edges_and_remain_read_only() {
+    let manifest = format!("{MANIFEST}\n[dependencies]\nsupport = \"1.0.0\"\n");
+    // Both versions remain reachable through independent edges even if
+    // the local package takes the wrong one.
+    let source = lock().replace(
+        r#"["tool", "widget"]"#,
+        r#"["support 1.0.0", "tool", "widget"]"#,
+    );
+    let report = verify(&manifest, &source).unwrap();
+    assert_eq!((report.direct, report.transitive, report.edges), (3, 1, 5));
+    for reference in [
+        "support",
+        "support 2.0.0",
+        "support 3.0.0",
+        "support  1.0.0",
+    ] {
+        assert!(verify(&manifest, &source.replacen("support 1.0.0", reference, 1)).is_err());
+    }
+    // tool has unchanged, independently approved outgoing edges. Even
+    // this unrelated update must stay held while the graph is read-only.
+    let mut input = request();
+    input["files"]["Cargo.toml"] = manifest.into();
+    input["files"]["Cargo.lock"] = source.into();
+    input["trusted"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|row| row["package"] == "tool");
+    input["group"]["updates"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|row| row["dep"]["name"] == "tool");
+    assert_eq!(input["trusted"].as_array().unwrap().len(), 1);
+    assert!(proposal(&input).is_err());
+}
+
+fn split_workspace() -> Value {
+    let mut input = workspace();
+    for (path, line) in [
+        ("Cargo.toml", "support = \"1.0.0\""),
+        ("apps/a/Cargo.toml", "support.workspace = true"),
+    ] {
+        input["files"][path] = format!("{}{line}\n", input["files"][path].as_str().unwrap()).into();
+    }
+    input["files"]["Cargo.lock"] = input["files"]["Cargo.lock"]
+        .as_str()
+        .unwrap()
+        .replacen(
+            r#"dependencies = ["widget"]"#,
+            r#"dependencies = ["support 1.0.0", "widget"]"#,
+            1,
+        )
+        .into();
+    input
+}
+
+#[test]
+fn split_workspace_binds_unique_targets_and_preserves_both_references() {
+    let mut input = split_workspace();
+    assert!(proposal(&input).is_err());
+    let report = renovo::lockfile::cargo::graph::read_report(
+        json!({"schema":1,"files":input["files"]})
+            .to_string()
+            .as_bytes(),
+    )
+    .unwrap();
+    assert_eq!(report.workspace_binding_required, Some(true));
+    bind_workspace(&mut input);
+    let patch = proposal(&input).unwrap();
+    let expected = proposal(&workspace()).unwrap();
+    assert_eq!(
+        patch["Cargo.toml"],
+        format!(
+            "{}support = \"1.0.0\"\n",
+            expected["Cargo.toml"].as_str().unwrap()
+        )
+    );
+    assert_eq!(
+        patch["Cargo.lock"],
+        expected["Cargo.lock"].as_str().unwrap().replacen(
+            r#"dependencies = ["widget"]"#,
+            r#"dependencies = ["support 1.0.0", "widget"]"#,
+            1
+        )
+    );
+    for index in 0..2 {
+        let mut incomplete = input.clone();
+        incomplete["trusted"][index]
+            .as_object_mut()
+            .unwrap()
+            .remove("workspace_sha256");
+        assert!(proposal(&incomplete).is_err());
+        let mut swapped = input.clone();
+        swapped["trusted"][index]["resolved_dependencies"] =
+            input["trusted"][1 - index]["resolved_dependencies"].clone();
+        assert!(proposal(&swapped).is_err());
+    }
+    transaction::commit(input, patch, "verify-cargo-update", "branch-cargo-update");
+}
+
+#[test]
+fn reapproval_cannot_allow_incoming_edges_on_selected_workspace_targets() {
+    let mut input = split_workspace();
+    input["files"]["Cargo.lock"] = format!(
+        "{}dependencies = [\"widget\"]\n",
+        input["files"]["Cargo.lock"].as_str().unwrap()
+    )
+    .into();
+    bind_workspace(&mut input);
+    let report = renovo::lockfile::cargo::graph::read_report(
+        json!({"schema":1,"files":input["files"]})
+            .to_string()
+            .as_bytes(),
+    )
+    .unwrap();
+    assert_eq!(report.edges, 7);
+    assert!(proposal(&input).is_err());
+}
+
+fn paired_workspace(first: &str, second: &str) -> Value {
+    let mut input = workspace();
+    input["files"]["apps/a/Cargo.toml"] = format!(
+        r#"[package]
+name = "alpha"
+version = "1.0.0"
+
+[target.'{first}'.dependencies]
+widget.workspace = true
+
+[target.'{second}'.dependencies]
+widget = {{ workspace = true }}
+"#
+    )
+    .into();
+    input
+}
+
+#[test]
+fn opposite_plain_targets_share_one_bound_lock_edge_in_either_order() {
+    let expected = proposal(&workspace()).unwrap();
+    for (first, second) in [("cfg(unix)", "cfg(windows)"), ("cfg(windows)", "cfg(unix)")] {
+        let mut input = paired_workspace(first, second);
+        assert!(proposal(&input).is_err());
+        bind_workspace(&mut input);
+        let report = renovo::lockfile::cargo::graph::read_report(
+            json!({"schema":1,"files":input["files"]})
+                .to_string()
+                .as_bytes(),
+        )
+        .unwrap();
+        assert_eq!((report.target_specific, report.edges), (2, 5));
+        assert_eq!(report.workspace_binding_required, Some(true));
+        assert_eq!(proposal(&input).unwrap(), expected);
+    }
+}
+
+#[test]
+fn other_repeated_target_declarations_are_held_even_after_rebinding() {
+    let input = paired_workspace("cfg(unix)", "cfg(windows)");
+    let path = "apps/a/Cargo.toml";
+    for (from, to) in [
+        ("cfg(windows)", r#"cfg(target_os = "linux")"#),
+        ("cfg(unix)", r#"cfg(target_arch = "wasm32")"#),
+        ("cfg(unix)'.dependencies", "cfg(unix)'.build-dependencies"),
+        (
+            "cfg(windows)'.dependencies",
+            "cfg(windows)'.dev-dependencies",
+        ),
+        ("workspace = true }", "workspace = true, optional = false }"),
+        (
+            "widget.workspace = true",
+            "widget.workspace = true\nwidget.features = ['fast']",
+        ),
+        (
+            "widget.workspace = true",
+            "widget.workspace = true\n[dependencies]\nwidget.workspace = true",
+        ),
+        (
+            "widget.workspace = true",
+            "widget.workspace = true\n[target.'x86_64-unknown-linux-gnu'.dependencies]\nwidget.workspace = true",
+        ),
+    ] {
+        let mut invalid = input.clone();
+        invalid["files"][path] = input["files"][path]
+            .as_str()
+            .unwrap()
+            .replace(from, to)
+            .into();
+        bind_workspace(&mut invalid);
+        assert!(proposal(&invalid).is_err(), "{to}");
+    }
+}
+
+#[test]
+fn member_may_repeat_only_an_explicitly_disabled_workspace_default() {
+    let mut input = workspace();
+    let root = "Cargo.toml";
+    let member = "apps/a/Cargo.toml";
+    let source = input["files"][root].as_str().unwrap().replace(
+        r#"widget = { version = "1.0.0" }"#,
+        r#"widget = { version = "1.0.0", default-features = false }"#,
+    );
+    input["files"][root] = source.clone().into();
+    input["files"][member] = format!(
+        "{}widget.default-features = false\n",
+        input["files"][member].as_str().unwrap()
+    )
+    .into();
+    assert!(proposal(&input).is_err());
+    bind_workspace(&mut input);
+    let patch = proposal(&input).unwrap();
+    assert_eq!(patch[root], source.replace("1.0.0", "1.0.1"));
+    assert_eq!(
+        patch["Cargo.lock"],
+        proposal(&workspace()).unwrap()["Cargo.lock"]
+    );
+    for (file, from, to) in [
+        (root, ", default-features = false", ""),
+        (root, "default-features = false", "default-features = true"),
+        (
+            member,
+            "default-features = false",
+            "default-features = true",
+        ),
+        (
+            member,
+            "default-features = false",
+            "default-features = 'false'",
+        ),
+    ] {
+        let mut invalid = input.clone();
+        invalid["files"][file] = input["files"][file]
+            .as_str()
+            .unwrap()
+            .replace(from, to)
+            .into();
+        bind_workspace(&mut invalid);
+        assert!(proposal(&invalid).is_err(), "{file} {to}");
+    }
+}

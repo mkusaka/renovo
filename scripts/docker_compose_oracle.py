@@ -154,7 +154,11 @@ def replay(root, binary):
                 continue
             if source in inline:
                 wanted = inline[source]
-                require(rows == [[name, "docker", old, f"{name}:{old}"] for name, old, _ in wanted])
+                # The pinned extractor visits services before x-* extensions.
+                # Renovo instead walks physical declarations in source order.
+                service_first = wanted[::-1] if source in fragments[1:] else wanted
+                require(rows == [[name, "docker", old, f"{name}:{old}"]
+                                 for name, old, _ in service_first])
                 require(extracted == [dict(manager="docker-compose", datasource="docker",
                                            file=path, name=name, current=old)
                                       for name, old, _ in wanted])

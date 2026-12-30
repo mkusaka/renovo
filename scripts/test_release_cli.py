@@ -63,8 +63,11 @@ class ReleaseClients(unittest.TestCase):
         log = self.root / "calls"
         log.write_text("")
         (self.root / "responses").write_text(json.dumps(responses))
+        # One invocation starts several isolated Git and fixture gh clients.
+        # Allow for process startup under contention without changing the
+        # deadlines on individual requests in the release implementation.
         result = subprocess.run([sys.executable, *args], cwd=self.checkout, env=self.env | env,
-                                input=b"", capture_output=True, timeout=15)
+                                input=b"", capture_output=True, timeout=90)
         self.assertEqual([json.loads(line) for line in log.read_text().splitlines()], calls)
         self.assertEqual(list((self.root / "private").iterdir()), [])
         if error:

@@ -11,6 +11,23 @@ independent review of their complete URLs and response formats.
 
 | Datasource | Origin | Metadata contract |
 | --- | --- | --- |
+| python-version | `api.github.com` | CPython tags |
+| ruby-version | `api.github.com` | Ruby tags |
+| rust | `api.github.com` | Rust tags |
+| gradle-version | `services.gradle.org` | All versions index |
+| bazel | `bcr.bazel.build` | Module metadata |
+| node-version | `nodejs.org` | Node.js release index |
+| jsr | `jsr.io` | Scoped package metadata |
+| elm-package | `package.elm-lang.org` | Author and project release timestamps |
+| hackage | `hackage.haskell.org` | One package's release statuses |
+| hex | `hex.pm` | Public package JSON |
+| clojure | `clojars.org` | Artifact JSON for the exact Leiningen or EDN key |
+| maven | `repo.clojars.org` | Artifact-level Maven metadata from the repository root |
+| dart | `pub.dev` | Dart package version listing |
+| github-tags | `api.github.com` | One repository's tag list |
+| github-releases | `api.github.com` | One repository's release list |
+| gitlab-tags | `gitlab.com` | One URL-encoded project tag list |
+| npm, maven | `gitlab.com` | Package-specific project, group or instance feed |
 | npm | `registry.npmjs.org` | Exact packument, including supported scoped spellings |
 | rubygems | `rubygems.org`, `api.rubygems.org` | Gem versions JSON |
 | crate | `crates.io` | Crate metadata or version list |
@@ -19,13 +36,144 @@ independent review of their complete URLs and response formats.
 | packagist | `repo.packagist.org` | One tagged or development P2 document |
 | docker | `hub.docker.com`, `registry-1.docker.io`, `quay.io` | [Image-specific tag routes](security.md#qualified-docker-image-grants) |
 | go | `proxy.golang.org` | Case-encoded module version list |
+| maven | `repo.maven.apache.org`, `repo1.maven.org` | Artifact-level Maven version metadata |
 | terraform-provider | `registry.terraform.io` | Provider namespace and type |
 | terraform-module | `registry.terraform.io` | Module namespace, name and system |
 
-This list describes origin-specific checks for ten of 48 datasources
+This list describes origin-specific checks for 26 of 48 datasources
 in the [lookup policy](../src/isolation/lookup.rs). It does not measure
 end-to-end provider parity. The Docker gateway also validates qualified
 Distribution paths. The special Quay query remains public-only.
+
+## Runtime and build tool indexes
+
+The first repository-specific GitHub guard recognized only repository
+keys. That excluded the official tag feeds for three runtime readers
+whose fixture keys name the language. These readers now accept only
+the following fixed combinations on `api.github.com`. The example tags
+are synthetic decoder controls.
+
+| Catalog | Path | Raw tag | Planned version |
+| --- | --- | --- | --- |
+| `python-version:python` | `/repos/python/cpython/tags` | `v3.12.1` | `3.12.1` |
+| `ruby-version:ruby` | `/repos/ruby/ruby/tags` | `v3_3_1` | `3.3.1` |
+| `rust:rust` | `/repos/rust-lang/rust/tags` | `1.83.0` | `1.83.0` |
+
+Each reader expects a JSON array of tag objects with a string `name`.
+It keeps stable three-part semantic versions after its own normalization.
+A runtime key cannot select another runtime, a fork or a releases page.
+The separate `github-tags` contract still requires a repository key.
+These checks do not discover older pages or prove release completeness.
+
+The Gradle wrapper reader uses `gradle-version:gradle`. Only
+`/versions/all` is eligible on `services.gradle.org`. An extracted
+distribution URL does not authorize archive retrieval. On the
+[Bazel Central Registry](https://bazel.build/external/registry),
+`bazel:rules_go` binds `/modules/rules_go/metadata.json`. The proxy
+checks the module component before resolution. The decoder excludes
+versions listed as yanked. Source descriptors and module files are
+outside this metadata operation.
+
+## Elm and Hackage release maps
+
+These two JSON objects map versions to values and carry no package
+identity. The proxy checks the exact path and name before contacting
+the registry. The route layouts follow the pinned Renovate readers.
+
+- [Elm](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/elm-package/index.ts)
+  uses `/packages/elm/core/releases.json` for `elm/core`. Both components
+  must match, including case. A global package list or a version-specific
+  manifest cannot substitute for the release map.
+- [Hackage](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/hackage/index.ts)
+  uses `/package/demo-lib.json` for `demo-lib`. Each hyphen-separated
+  component must contain a letter to keep numeric release suffixes out
+  of package keys. The decoder skips deprecated and unpreferred versions.
+
+## Hex and Clojars
+
+Mix, Rebar and Gleam share the public [Hex HTTP API](https://hexpm.github.io/hexpm/).
+The proxy compares the complete package component of
+`/api/packages/sample_pkg` to the extracted name. A private repository
+would also require a repository identity. The package key alone cannot
+select that route, an individual release or a tarball.
+
+Leiningen and deps.edn can supply either a bare key or a qualified
+coordinate. At the [Clojars API](https://github.com/clojars/clojars-web/wiki/Data)
+`demo` selects `/api/artifacts/demo` and `org.sample/lib` selects
+`/api/artifacts/org.sample/lib`. The proxy never adds or drops a group.
+The recent version list does not establish artifact identity on its own.
+
+The separate Maven repository at `repo.clojars.org` uses
+`/org/sample/lib/maven-metadata.xml` for `org.sample:lib`. It has no
+`/maven2/` prefix. A JSON artifact grant cannot read this XML feed or a
+group listing. An XML grant cannot read the JSON API.
+
+## Node.js, JSR and Dart
+
+The six Node.js managers share the release key `node-version:node`.
+The proxy accepts exactly `/dist/index.json` and
+`/download/release/index.json` on `nodejs.org`. Each grant selects one
+URL. It cannot read nightly builds, binary archives or other package
+indexes. An offline setup-action catalog does not acquire a live grant.
+
+For Deno imports, the [JSR package API](https://github.com/jsr-io/jsr/blob/main/frontend/docs/api.md)
+uses `/@example/foo/meta.json` for `@example/foo`. The broker checks
+the complete scope and package name and rejects per-version metadata,
+source files and npm requests on this host.
+
+For Dart dependencies, the [hosted package API](https://github.com/dart-lang/pub/blob/main/doc/repository-spec-v2.md)
+uses `/api/packages/my_pkg` for `my_pkg`. The package name follows
+the supported pubspec reader. The grant excludes advisories, archive
+downloads and individual version endpoints. It does not select a Dart
+SDK distribution or grant any access to a shared storage service.
+
+## GitLab project and package metadata
+
+The `gitlabci-include` manager identifies a project by the exact path in
+the include. A `gitlab-tags` grant for `Org/Group/Tool` can select
+`/api/v4/projects/Org%2FGroup%2FTool/repository/tags` on `gitlab.com`.
+The path can refer to a user's project or a group with nested subgroups.
+The broker preserves case for every name. It accepts `%2F` and `%2f`
+only at the slash positions. Raw slashes, double encoding, numeric
+aliases, individual tags, repository files, branches and merge requests
+are outside this [tag-list contract](https://docs.gitlab.com/api/tags/#list-project-repository-tags).
+The separate GitLab SCM inspector retains its own approvals.
+
+The same host serves [npm](https://docs.gitlab.com/user/packages/npm_registry/)
+and [Maven](https://docs.gitlab.com/user/packages/maven_repository/)
+metadata. Only these three API prefixes select package feeds.
+
+- `/api/v4/packages/`
+- `/api/v4/projects/{id}/packages/`
+- `/api/v4/groups/{id}/-/packages/`
+
+The operator binds each exact URL and a positive decimal project or
+group ID where applicable. No project name is resolved to a number.
+The remaining path must select either the approved npm packument under
+`npm/` or the approved artifact-level index under `maven/`. A package
+grant cannot read the repository tag endpoint. Other public GitLab
+feed types and aliases are unsupported. A self-managed instance requires
+its own independently reviewed mirror grants.
+
+## GitHub repository metadata
+
+On `api.github.com`, a grant for `owner/tool` can select only
+[`/repos/owner/tool/tags`](https://docs.github.com/en/rest/repos/repos#list-repository-tags)
+with `github-tags` or
+[`/repos/owner/tool/releases`](https://docs.github.com/en/rest/releases/releases#list-releases)
+with `github-releases`. The registry response may contain only a list of
+names. The broker compares the owner and repository case-insensitively
+before transport while preserving the exact approved URL. A repository
+suffix such as `.git`, a nested action directory or another API operation
+does not identify a valid list endpoint. An action in a subdirectory
+must use the repository key supplied by the extractor.
+
+The proxy neither follows redirects nor requests another page. These
+checks do not establish list completeness. A metadata approval does not
+authorize reading pull requests, files, commits, workflow runs, release
+assets or the latest release endpoint. SCM requests and publication use
+separate approvals. The offline setup-action runtime catalogs still
+cannot enable `github-actions` plus `github-releases` live lookup.
 
 ## Go module version lists
 
@@ -64,19 +212,59 @@ response that includes a source field still needs to match the supplied
 package key exactly. Service discovery, redirects and package downloads
 are outside these approvals.
 
+## Maven Central
+
+The nine Maven-backed managers use the same `groupId:artifactId` key.
+The proxy interprets only group dots as directory separators, following
+the [repository layout](https://maven.apache.org/repositories/layout.html).
+For example, `org.example:My.Library` maps to
+`/maven2/org/example/My.Library/maven-metadata.xml` on either listed
+Central host. Case and artifact dots must match. An approval for one host
+does not permit the other.
+
+Only the [artifact-level metadata](https://maven.apache.org/repositories/metadata.html)
+can list available versions for that key. Plugin group metadata,
+version-level metadata, POM files, checksum files, JARs and wrapper
+archives fall outside this route. Extracting a Maven wrapper distribution
+URL does not grant access to its ZIP. The XML parser independently
+compares supplied group and artifact fields with the package key.
+
+## Limits of origin matching
+
+A chart name alone cannot identify a Helm repository. Many independent
+repositories can each serve an index containing that name. Similarly,
+a shared object store can serve several SDK channels and unrelated
+content under one hostname. These routes still require individual
+operator review of the full URL, source and package. A future check
+needs an explicit repository or bucket and channel binding before
+matching a path on a shared host.
+
+The metadata request remains a GET. APIs requiring a GraphQL body or a
+new query string need a separate bounded request contract. The Quay
+exception cannot authorize them.
+
 ## Offline evidence
 
 Use the local toolchain from the [build instructions](../README.md).
 
 ```sh
 cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::)'
-cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route)'
+cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized)'
 ```
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-13 paths on 12 origins in both modes. Of 3,900 decisions, 210 must return
-the exact approved URL and 3,690 must return an invalid endpoint. Unit tests cover
-additional path forms. A local standalone run with Ohm and mold passed
+35 paths on 26 origins in both modes. Of 10,500 decisions, 424 must return
+the exact approved URL and 10,076 must return an invalid endpoint. The
+Maven integration test checks the extracted coordinates for every
+Maven-backed manager on all three hosts and in both modes. It compares
+artifact-level admission with version-level denial. The GitHub test
+checks all 22 registered manager and datasource pairs with extracted
+repository names. Both grant modes must reject swapped list endpoints
+and pull-request paths. The runtime and package tests check
+30 extracted manager and datasource pairs covering Node.js, JSR, Dart,
+Python, Ruby, Rust, Gradle, Bazel, Hex, Clojars, Elm and Hackage.
+
+A local standalone run with Ohm and mold passed
 the matrix and matched an independent case-encoding calculation on 20,480
 Go URL cases. The check varied four characters in a module component over
 `aA0.-~_Z`, then tested the encoded name, raw spelling, lowercase spelling,

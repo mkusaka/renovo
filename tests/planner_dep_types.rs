@@ -205,6 +205,10 @@ fn npm_options_override_root_before_package_rules_and_leave_bun_alone() -> Resul
         .collect();
     for (child, expected) in [
         ("{npm:{}}", vec!["bun-only", "override"]),
+        (
+            "{npm:{rangeStrategy:'auto',enabled:false}}",
+            vec!["bun-only"],
+        ),
         ("{rangeStrategy:'replace'}", vec!["override"]),
         (
             "{npm:{rangeStrategy:'bump'}}",
@@ -246,7 +250,7 @@ fn npm_options_reject_misplaced_or_invalid_fields_even_if_shadowed() {
         "{npm:true}",
         "{npm:{rangeStrategy:'pin'}}",
         "{npm:{rangeStrategy:null}}",
-        "{npm:{rangeStrategy:'auto',enabled:false}}",
+        "{npm:{rangeStrategy:'auto',enabled:'false'}}",
         "{npm:{packageRules:[]}}",
         "{packageRules:[{matchManagers:['npm'],npm:{rangeStrategy:'auto'}}]}",
         "{packageRules:[{matchManagers:['npm'],npm:{}}]}",

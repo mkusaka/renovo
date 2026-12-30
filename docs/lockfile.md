@@ -570,7 +570,17 @@ The input is limited to 16 MiB, the manifest to 1 MiB and the lock to
 8 MiB. The graph supports 4,096 direct declarations, 16,384 packages and
 65,536 edges. A single local package owns the lock. All other entries must
 have a stable version, a lowercase SHA-256 field and the canonical crates.io
-source. Multiple transitive versions require version-qualified edges.
+source. Multiple versions require version-qualified edges. Inspection
+accepts a direct crate that also occurs at another transitive version
+only if every local edge names the exact declared version. A missing
+qualifier or a reference to the other installed version fails. A single
+package with a split direct identity remains read-only. A virtual workspace
+with this layout requires the complete `workspace_sha256` on every approval.
+Only uniquely named direct packages with no incoming registry edges may
+change. A selected split package is held because changing it would require
+rewriting version-qualified incoming references. A name-only approval
+cannot authorize these edits, and the lock editor only changes version
+and checksum spans.
 Unreachable records, ambiguous edges, self-references and alternate sources
 fail. A reference to another locked version of the same crate remains a
 distinct edge. The audit checks each array against the remaining edge count
@@ -649,6 +659,15 @@ with no symlinks, submodules, competing Cargo manifests, locks or
 also tolerates missing excluded directories and unrelated nested projects.
 Untracked checkout files play no role in the reviewed commit.
 
+An optional `default-members` array can select one or more distinct literal
+directories from the expanded member list. Every approval must carry the
+full `workspace_sha256`. Empty arrays, glob selectors, excluded directories
+and path aliases in this array are held even when Cargo accepts them.
+Defaults affect which packages a root command selects. Renovo continues
+to inspect every member, including dependencies used only by packages
+outside the default selection. Neither member ownership nor the set of
+files bound to the approval is reduced.
+
 The virtual root contains only
 `[workspace]` with resolver 2 or 3, members, non-optional shared dependencies
 and optional `[workspace.package]` defaults for version and edition. Every
@@ -665,9 +684,14 @@ Members may also declare inherited dependencies under up to
 `cfg(target_os = "linux")` or `cfg(target_arch = "wasm32")` forms and
 three- to five-component target names such as `x86_64-unknown-linux-gnu`.
 It checks target syntax only and includes edges from every platform
-without invoking a compiler. Local package edges, nested workspaces,
-duplicate dependency names within a member, unreferenced shared dependencies,
-and arbitrary cfg expressions are rejected. The member limit is 256 KiB
+without invoking a compiler. Two plain inherited normal declarations
+for the same dependency under `cfg(unix)` and `cfg(windows)` count as two
+target declarations and one lock edge. Both must specify only
+`workspace = true` and each approval must bind the entire workspace.
+The audit rejects all other repeated names within a member, including
+a third target, an unconditional declaration, distinct dependency roles
+and per-target options. It also rejects local package edges, nested
+workspaces, unreferenced shared dependencies and arbitrary cfg expressions. The member limit is 256 KiB
 per manifest, with at most 65,536 inherited declarations across the workspace.
 One approved root declaration can serve several members. The lock must
 represent the exact edge set of every member.
@@ -717,14 +741,19 @@ An inherited member dependency may request additive `features` as an
 array of 1–128 distinct names, each 1–64 ASCII letters, digits, underscores
 or hyphens. Normal dependency sections, including target-specific ones, may
 set a Boolean `optional`. An optional dependency still needs a lock edge.
-Member-level source, version and `default-features` overrides are rejected.
+A member can repeat `default-features = false` when the corresponding
+workspace declaration explicitly sets the same value. An omitted workspace
+setting, an attempt to enable defaults, a non-Boolean value or any member
+source or version override is held. This deliberately avoids relying on
+edition-specific override semantics.
 The graph validator compares exact dependency references for every package
 before and after the edit, including disambiguating version strings.
 
-When any member supplies either option, every independently approved
+When any member supplies one of these options, every independently approved
 release row must contain the same lowercase hex `workspace_sha256`. This
 also applies to explicit `optional = false`. Existing approvals without
-these member options or wildcards need no new field. If any row supplies the digest,
+these member options, wildcards, `default-members`, paired targets or
+split direct identities need no new field. If any row supplies the digest,
 all rows must match it. Use `lockfile::cargo::graph::workspace_sha256`
 on the original `files` map, or compute it as follows.
 
@@ -746,9 +775,50 @@ synthetic members and three inherited edges, including shared and added
 features and an optional target dependency. It calls
 `cargo metadata --offline --no-deps` before and after an update, compares
 the root edit to pinned Renovate and checks every byte of the proposed lock.
-Cargo metadata verifies declaration inheritance only. No project builds or
-dependency resolution take place. Synthetic archive receipts do not prove
+Both metadata calls must show `alpha` as the only default and retain both
+`alpha` and `beta` in the workspace. The shared update includes `tool`,
+used only by `beta`.
+The [resolution check](../scripts/cargo_resolution_oracle.py) independently
+runs `cargo generate-lockfile --offline` for both fixed manifests with a
+disposable Cargo home and a synthetic directory source. Both approved
+crates depend on the same unchanged `support` crate. The exact contents
+of each synthetic archive also populate its vendored source directory.
+The check verifies source, version, checksum and edges for all five
+packages, then uses `cargo metadata --locked --offline --all-features`
+to check the resolved edges, membership and requested crate features.
+The proposed lockfile must match Cargo's second output byte for byte.
+Neither repository code nor the candidate patch is passed to the resolver.
+No project builds take place. Synthetic archive receipts do not prove
 registry provenance.
+
+A third offline resolution gives `tool` a distinct registry identity,
+using the same local crate bytes for both sources. Cargo must change
+only the registry label in the lockfile. Renovo must refuse both graph
+inspection and the approved update when the alternate registry appears
+in the manifest, the lock or both. Each refusal uses a fresh digest over
+the complete changed workspace. Identical checksums and valid approval
+bindings do not expand source authority.
+
+Two further offline resolutions keep both `support 1.0.0` and
+`support 2.0.0` reachable through `widget` and `tool`, respectively.
+The local package `alpha` requires `support 1.0.0` directly as well.
+The oracle checks both six-edge graphs, refuses missing and incorrect
+local edge versions and requires exact Cargo output for a fully bound
+`widget` and `tool` update. It also holds stale bindings, swapped outgoing
+versions and an attempted update of `support` itself.
+
+Two resolutions replace the ordinary `widget` declaration in
+`beta` with matching Unix and Windows declarations. Cargo metadata must
+report both target kinds on one edge. Cargo emits the same lockfile bytes
+as for the unconditional declaration. The oracle requires a fresh approval
+over the changed member despite the unchanged lockfile.
+
+The last two resolutions provide a synthetic `widget` crate whose
+`default` feature activates `enabled`. The workspace disables defaults
+and `alpha` repeats that choice explicitly. Cargo must report disabled
+defaults for both members and activate only the requested `shared` and
+`fast` features. The verifier compares both complete output files and
+rejects three conflicting or incomplete settings after rebinding.
 
 The [workspace regression cases](../tests/cargo_graph.rs) use synthetic
 members and check unchanged input drift, staged and unstaged worktree

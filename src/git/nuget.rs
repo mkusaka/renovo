@@ -1,7 +1,7 @@
 //! Bind NuGet lock checks to tracked blobs at the approved revision.
 //! A partial caller snapshot cannot establish the absence of a lock.
 use super::{BTreeMap, Path, check_tree, read_blobs};
-use crate::providers::nuget::{has_lock_setting, manifest, shared};
+use crate::providers::nuget::{has_lock_setting, manifest, named_lock, project_lock, shared};
 use std::collections::BTreeSet;
 
 const HOLD: &str = "NuGet lock verification required";
@@ -12,6 +12,7 @@ fn directory(path: &str) -> &str {
 
 pub(super) fn check(base: &str, changes: &BTreeMap<String, String>) -> Result<(), String> {
     let mut projects = BTreeSet::new();
+    let mut named = BTreeSet::new();
     let mut ancestors = BTreeSet::new();
     let mut central = false;
     for (path, contents) in changes {
@@ -26,6 +27,9 @@ pub(super) fn check(base: &str, changes: &BTreeMap<String, String>) -> Result<()
         central |= shared(name);
         if !central {
             projects.insert(directory(path));
+            if let Some(lock) = project_lock(name) {
+                named.insert((directory(path), lock.to_ascii_lowercase()));
+            }
             ancestors.insert("");
             for (end, _) in path.match_indices('/') {
                 ancestors.insert(&path[..end]);
@@ -44,6 +48,9 @@ pub(super) fn check(base: &str, changes: &BTreeMap<String, String>) -> Result<()
         let dir = directory(path);
         if name.eq_ignore_ascii_case("packages.lock.json") {
             return !central && !projects.contains(dir);
+        }
+        if named_lock(name) {
+            return !central && !named.contains(&(dir, name.to_ascii_lowercase()));
         }
         // A shared declaration can be imported from another project tree.
         // A project-local update only needs the project and its ancestors.

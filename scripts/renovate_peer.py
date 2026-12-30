@@ -93,6 +93,10 @@ const {op}=request;
 function check(ok){if(!ok)throw Error('rejected')}
 async function respond(){
   if(op==='describe')return {op,operations:['describe','extract','edit','releases'],max_bytes:limit};
+  if(pipPolicy){
+    check(op==='extract'||op==='edit');
+    check(request.contents.startsWith('# local-tool=7.0.0\n') && !frame.includes('7.0.1'));
+  }
   if(op==='releases'){
     check(request.datasource==='npm');
     const {versions}=JSON.parse(request.body);
@@ -276,12 +280,14 @@ writeFileSync(1,out);
 """
 
 
-def launcher(root, peer, *, writable=None):
+def launcher(root, peer, *, writable=None, pip_policy=False):
+    require(not pip_policy or writable == "requirements.txt")
     require(writable in (None, "Cargo.toml", "requirements.txt"))
     node = shutil.which("node")
     require(node and Path(node).is_absolute())
     # All paths are selected by the operator. No shell or repository settings.
-    args = [node, "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE]
+    script = f"const pipPolicy={json.dumps(pip_policy)};\n" + PROBE
+    args = [node, "--permission", "--allow-fs-read=.", "--input-type=module", "-e", script]
     peer.write_text(f"""#!/usr/bin/python3 -IS
 import os, sys
 if sys.argv[1:] != ['provider']:
@@ -296,6 +302,32 @@ if writable is not None:
 os.execve(args[0], args, {{'RENOVO_SCRATCH':scratch, 'RENOVATE_X_IGNORE_RE2':'true', 'LOG_LEVEL':'fatal'}})
 """)
     peer.chmod(0o500)
+
+
+def mixed_pip_snapshot():
+    config = {"groupName": "python", "customManagers": [{
+        "customType": "regex", "managerFilePatterns": ["requirements.txt"],
+        "matchStrings": ["# (?<depName>local-tool)=(?<currentValue>[0-9.]+)"],
+        "datasourceTemplate": "pypi",
+    }]}
+    return dict(config=json.dumps(config),
+                files={"requirements.txt": "# local-tool=7.0.0\nalpha==1.2.3\nwidget==2.0.0\n"},
+                releases={"pypi:alpha": ["1.2.4"], "pypi:widget": ["2.0.1"], "pypi:local-tool": ["7.0.1"]})
+
+
+def check_mixed_pip(binary, peer, directory):
+    data = json.dumps(mixed_pip_snapshot()).encode()
+    result = subprocess.run([binary, "check-provider", peer], input=data, env={}, cwd=directory,
+                            capture_output=True, timeout=90, check=True)
+    require(not result.stderr)
+    report = load(result.stdout)
+    require(report == dict(schema=1, manifests=1, dependencies=2, groups=1, edits=2, custom_dependencies=1))
+    patch = subprocess.run([binary, "patch", "python"], input=data, env={}, cwd=directory,
+                           capture_output=True, timeout=30, check=True)
+    require(not patch.stderr and load(patch.stdout) == {
+        "requirements.txt": "# local-tool=7.0.1\nalpha==1.2.4\nwidget==2.0.1\n",
+    })
+    return report
 
 
 def check_bundler(binary, peer, directory):
@@ -435,12 +467,15 @@ def run(root, binary):
         require(not result.stderr)
         pip_report = load(result.stdout)
         require(pip_report == go_report)
+        mixed_peer = Path(directory) / "mixed-pip-peer"
+        launcher(root, mixed_peer, writable="requirements.txt", pip_policy=True)
+        pip_mixed = check_mixed_pip(binary, mixed_peer, directory)
         for unsupported in ("-r more.txt", "alpha>=1.0", "alpha==1.2.3 --hash=sha256:00"):
             require(exchange(dict(op="extract", file="requirements.txt", contents=unsupported))
                     == {"Err": "rejected"})
         return dict(report, wire_exchanges=wire_exchanges, stale_edits_held=1, metadata_versions=2, cargo=cargo_report,
                     gomod=go_report, gomod_mixed=go_mixed, bundler=ruby_report, nuget=nuget,
-                    pip_requirements=pip_report, rejected_requirements=3)
+                    pip_requirements=pip_report, pip_mixed=pip_mixed, rejected_requirements=3)
 
 
 def main():
