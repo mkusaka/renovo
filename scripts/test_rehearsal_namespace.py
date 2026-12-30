@@ -1,9 +1,12 @@
 """Check rehearsal mounts and process isolation without launching either container runtime."""
-from contextlib import ExitStack
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
 import io
+import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -83,10 +86,59 @@ class RehearsalNamespace(unittest.TestCase):
         self.launch.side_effect = inspect
         for tools, args in [(("curl",), ["sha256"]), (("curl", "podman"), [])]:
             with self.subTest(tools=tools):
-                namespace.run(self.binary, self.source, tools, args)
+                raw = namespace.run(self.binary, self.source, tools, args)
+                self.assertEqual(raw, b"passed")
                 cmd = self.launch.call_args.args[0]
                 self.assertFalse(cmd[cmd.index("/exercise.py") - 1].exists())
-        self.assertEqual(self.stdout.getvalue(), b"passedpassed")
+        self.assertEqual(self.stdout.getvalue(), b"")
+
+    def test_successful_child_cannot_publish_empty_or_excessive_output(self):
+        for data in (b"", b"x" * 4097):
+            self.launch.return_value = subprocess.CompletedProcess([], 0, data, b"private")
+            with self.assertRaises(ValueError):
+                namespace.run(self.binary, self.source, ("curl",), ["sha1"])
+            self.assertFalse(self.stdout.getvalue())
+
+    def test_only_expected_summary_is_printed_by_each_outer_driver(self):
+        def invoke(name, args, expected):
+            script = Path(__file__).with_name(name)
+            raw = json.dumps(expected, sort_keys=True, indent=2).encode()
+            for data in (
+                raw, raw + b"\nprivate-marker", raw.replace(b"true", b"1", 1),
+                b'{"simulated":true,' + raw[1:],
+                json.dumps(dict(expected, unexpected="private-marker")).encode(),
+            ):
+                self.launch.return_value = subprocess.CompletedProcess([], 0, data, b"private-marker")
+                output = io.StringIO()
+                argv = [str(script), "--binary", str(self.binary), *args]
+                with patch.object(sys, "argv", argv), patch.object(sys, "path", sys.path.copy()), \
+                        redirect_stdout(output), redirect_stderr(io.StringIO()) as errors:
+                    if data == raw:
+                        runpy.run_path(str(script), run_name="__main__")
+                        self.assertEqual(json.loads(output.getvalue()), expected)
+                        self.assertEqual(output.getvalue().count("\n"), 1)
+                    else:
+                        with self.assertRaises(SystemExit) as failure:
+                            runpy.run_path(str(script), run_name="__main__")
+                        self.assertNotIn("private-marker", str(failure.exception))
+                        self.assertEqual(output.getvalue(), "")
+                    self.assertEqual(errors.getvalue(), "")
+
+        previous = self.binary.with_name("previous")
+        previous.write_bytes(b"previous fixture")
+        inspection = dict(scopes_checked=2, stale_denials=1, replay_denials=1,
+                          dispatch_denials=1, invalid_input_denials=4)
+        private = dict(simulated=True, workers=2, denied=4, accepted=1, inspection=inspection)
+        invoke("rehearse_private.py", [], private)
+        inspection["switch"] = dict(selections=3, replay_denials=3)
+        invoke("rehearse_private.py", ["--previous", str(previous)], private)
+        writes = {"/git/commits": 1, "/git/refs": 1, "/git/trees": 1, "/pulls": 1}
+        for fmt in ("sha1", "sha256"):
+            summary = dict(simulated=True, object_format=fmt, clients=7, requests=66, posts=writes,
+                           lost_responses=2, recovered=True,
+                           acknowledged=dict(clients=2, requests=30, posts=writes),
+                           held=dict(clients=67, requests=303, posts={"/pulls": 7}))
+            invoke("rehearse_publication.py", ["--object-format", fmt], summary)
 
     def test_failed_child_has_no_forwarded_output(self):
         self.launch.side_effect = subprocess.CalledProcessError(1, "bwrap", output=b"private")
@@ -154,12 +206,13 @@ class RehearsalNamespace(unittest.TestCase):
         try:
             for tools, args in [(("curl",), ["sha1"]), (("curl", "podman"), [])]:
                 with self.subTest(tools=tools):
-                    namespace.run(self.binary, self.source, tools, args)
+                    raw = namespace.run(self.binary, self.source, tools, args)
+                    self.assertEqual(raw, b"ok")
                     cmd = self.launch.call_args.args[0]
                     self.assertFalse(cmd[cmd.index("--rootfs") + 1].exists())
         finally:
             os.umask(previous)
-        self.assertEqual(self.stdout.getvalue(), b"okok")
+        self.assertEqual(self.stdout.getvalue(), b"")
 
     def test_podman_failure_reports_only_fixed_stage_and_cleans_up(self):
         os.environ["RENOVO_REHEARSAL"] = "podman"
@@ -205,5 +258,6 @@ class RehearsalNamespace(unittest.TestCase):
         self.launch.side_effect = inspect
         for backend in ("bubblewrap", "podman"):
             os.environ["RENOVO_REHEARSAL"] = backend
-            namespace.run(self.binary, self.source, ("curl", "podman"), ["--switch"], previous=other)
-        self.assertEqual(self.stdout.getvalue(), b"okok")
+            raw = namespace.run(self.binary, self.source, ("curl", "podman"), ["--switch"], previous=other)
+            self.assertEqual(raw, b"ok")
+        self.assertEqual(self.stdout.getvalue(), b"")

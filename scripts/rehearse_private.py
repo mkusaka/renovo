@@ -582,6 +582,17 @@ def exercise(*, switch=False):
     print(json.dumps(dict(simulated=True, workers=2, denied=4, accepted=1, inspection=inspection)))
 
 
+def checked_summary(raw, *, switch):
+    """Only publish the known counters for the selected rehearsal."""
+    inspection = dict(scopes_checked=2, stale_denials=1, replay_denials=1, dispatch_denials=1)
+    if switch:
+        inspection["switch"] = dict(selections=3, replay_denials=3)
+    inspection["invalid_input_denials"] = 4
+    expected = dict(simulated=True, workers=2, denied=4, accepted=1, inspection=inspection)
+    expect_record(raw, expected)
+    return expected
+
+
 if __name__ == "__main__":
     try:
         if __file__ in ("/usr/bin/curl", "/usr/bin/podman"):
@@ -602,7 +613,9 @@ if __name__ == "__main__":
             sys.path.insert(0, str(Path(__file__).resolve().parent))
             from rehearsal_namespace import run
             args = parser.parse_args()
-            run(args.binary, Path(__file__), ("curl", "podman"),
-                ["--switch"] if args.previous is not None else [], previous=args.previous)
+            switch = args.previous is not None
+            raw = run(args.binary, Path(__file__), ("curl", "podman"),
+                      ["--switch"] if switch else [], previous=args.previous)
+            print(json.dumps(checked_summary(raw, switch=switch)))
     except (OSError, ValueError, TypeError, KeyError, RecursionError, subprocess.SubprocessError):
         raise SystemExit("Private CLI rehearsal failed") from None

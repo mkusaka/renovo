@@ -335,6 +335,18 @@ def exercise(object_format):
                               requests=len(transports) - completed_requests, posts=dict(posts)))))
 
 
+def checked_summary(raw, object_format):
+    """Only publish fixed counts for the reviewed synthetic transcript."""
+    require(0 < len(raw) <= 4096 and object_format in ("sha1", "sha256"))
+    writes = {key: 1 for key in ("/git/trees", "/git/commits", "/git/refs", "/pulls")}
+    expected = dict(simulated=True, object_format=object_format, clients=7, requests=66,
+                    posts=writes, lost_responses=2, recovered=True,
+                    acknowledged=dict(clients=2, requests=30, posts=writes.copy()),
+                    held=dict(clients=67, requests=303, posts={"/pulls": 7}))
+    verify_json(raw, expected)
+    return expected
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
@@ -347,7 +359,8 @@ def main():
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import rehearsal_namespace
 
-    rehearsal_namespace.run(args.binary, Path(__file__), ("curl",), [args.object_format])
+    raw = rehearsal_namespace.run(args.binary, Path(__file__), ("curl",), [args.object_format])
+    print(json.dumps(checked_summary(raw, args.object_format)))
 
 
 if __name__ == "__main__":
@@ -358,5 +371,5 @@ if __name__ == "__main__":
             exercise(sys.argv[2])
         else:
             main()
-    except (OSError, ValueError, KeyError, IndexError, TypeError, subprocess.SubprocessError):
+    except (OSError, ValueError, KeyError, IndexError, TypeError, RecursionError, subprocess.SubprocessError):
         raise SystemExit("Simulated publication failed") from None

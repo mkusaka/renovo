@@ -58,7 +58,7 @@ def fingerprint(path):
         return hashlib.file_digest(stream, "sha256").digest()
 
 
-def run(binary: Path, source: Path, tools: tuple[str, ...], child_args: list[str], *, previous=None) -> None:
+def run(binary: Path, source: Path, tools: tuple[str, ...], child_args: list[str], *, previous=None) -> bytes:
     if sys.platform != "linux" or os.getuid() == 0:
         raise ValueError("run as an unprivileged Linux user")
     if not tools or len(set(tools)) != len(tools) or not set(tools) <= {"curl", "podman"}:
@@ -105,4 +105,8 @@ def run(binary: Path, source: Path, tools: tuple[str, ...], child_args: list[str
                             127: "missing executable"}.get(error.returncode, "fixture execution")
                 print(f"Rehearsal failed during {category}", file=sys.stderr)
             raise
-        sys.stdout.buffer.write(result.stdout)
+        # The runtime may return arbitrary text even with status zero.
+        # Callers validate a single report and publish a fresh projection.
+        if not 0 < len(result.stdout) <= 4096:
+            raise ValueError("invalid rehearsal report size")
+        return result.stdout
