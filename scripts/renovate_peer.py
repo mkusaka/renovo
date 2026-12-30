@@ -1,4 +1,4 @@
-"""Audit pinned npm, Bun runtime, Go, Bundler, NuGet, pip, PEP 621, Dockerfile and Cargo managers as a disposable v1 peer. Synthetic data only."""
+"""Audit pinned GitHub Actions, npm, Bun runtime, Go, Bundler, NuGet, pip, PEP 621, Dockerfile and Cargo managers as a disposable v1 peer. Synthetic data only."""
 import argparse
 import hashlib
 import json
@@ -290,6 +290,65 @@ async function respond(){
     check(target===next);
     const contents=target+suffix;
     confirm(contents,next);
+    return {op,contents};
+  }
+  if(/^\.github\/workflows\/[a-z][a-z0-9-]{0,47}\.ya?ml$/.test(file)){
+    // A fixed block layout cannot reinterpret shell text or expressions
+    // as action references. Only full release tags are admitted.
+    check(request.contents.length<=2048);
+    const lines=request.contents.split('\n');
+    check(lines.length===11 && /^name: [a-zA-Z0-9 -]{1,64}$/.test(lines[0])
+      && lines[1]==='on: push' && lines[2]==='jobs:' && lines[3]==='  build:'
+      && lines[4]==='    runs-on: self-hosted' && lines[5]==='    steps:'
+      && lines[8]==='  reuse:' && lines[10]==='');
+    const tag=/^v(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/;
+    const rows=[6,7,9].map((index,i)=>{
+      const prefix=i===2?'    uses: ':'      - uses: ';
+      check(lines[index].startsWith(prefix));
+      const raw=lines[index].slice(prefix.length);
+      const m=/^(["']?)([a-z][a-z0-9-]{0,38}\/[a-z][a-z0-9-]{0,63})(\/\.github\/workflows\/[a-z][a-z0-9-]{0,47}\.ya?ml)?@(v[\d.]+)\1$/.exec(raw);
+      check(m && Boolean(m[3])===(i===2) && tag.test(m[4]));
+      return {index,prefix,role:i===2?'workflow':'action',
+              pin:{file,name:m[2],current:m[4],manager:'github-actions',datasource:'github-tags'}};
+    });
+    check(new Set(rows.map(row=>row.pin.name)).size===rows.length);
+    // This single-manifest profile supplies no actions.lock. Seed the
+    // manager's missing-lock observation without a filesystem lookup.
+    const memory=await import('./lib/util/cache/memory/index.ts');
+    const {buildCacheKey}=await import('./lib/util/cache/package/key.ts');
+    const {actionsLockFile}=await import('./lib/modules/manager/github-actions/common.ts');
+    memory.init();
+    memory.set(buildCacheKey('github-actions',actionsLockFile),Promise.resolve({type:'missing'}));
+    const {extractPackageFile}=await import('./lib/modules/manager/github-actions/extract.ts');
+    async function confirm(source){
+      const {deps}=await extractPackageFile(source,file,{});
+      check(deps.length===rows.length);
+      for(const [i,{index,prefix,role,pin}] of rows.entries()){
+        const d=deps[i];
+        check(d.depName===pin.name && (d.packageName??d.depName)===pin.name && d.depType===role
+          && d.datasource===pin.datasource && d.currentValue===pin.current && d.versioning==='github-actions'
+          && !d.skipReason && !d.currentDigest && !d.currentDigestShort && !d.digestManagedExternally
+          && d.replaceString===lines[index].slice(prefix.length));
+      }
+      return deps;
+    }
+    const deps=await confirm(request.contents);
+    if(op==='extract')return {op,dependencies:rows.map(row=>row.pin)};
+    const {dep,next}=request.update;
+    const pos=rows.findIndex(({pin})=>Object.entries(pin).every(([k,v])=>dep[k]===v));
+    check(pos>=0 && tag.test(next) && next!==dep.current);
+    const {api}=await import('./lib/modules/versioning/github-actions/index.ts');
+    const target=api.getNewValue({currentValue:dep.current,currentVersion:dep.current,
+                                  newVersion:next,rangeStrategy:'replace'});
+    check(target===next);
+    const {compile}=await import('./lib/util/template/index.ts');
+    const replacement=compile(deps[pos].autoReplaceStringTemplate,{depName:dep.name,newValue:target});
+    check(replacement===deps[pos].replaceString.replace('@'+dep.current,'@'+target));
+    const {index,prefix,pin}=rows[pos];
+    lines[index]=prefix+replacement;
+    pin.current=target;
+    const contents=lines.join('\n');
+    await confirm(contents);
     return {op,contents};
   }
   if(file==='Dockerfile'){
@@ -1130,6 +1189,10 @@ def npm_tool_snapshot(*, nested, updated=False):
                 releases={"npm:" + registry: [target], "npm:widget": ["1.1.0"]})
 
 
+def actions_snapshot(*, updated=False):
+    return edit_snapshot("actions-peer-profile.json", updated=updated)
+
+
 def npm_alias_snapshot(*, updated=False):
     return edit_snapshot("npm-alias-profile.json", updated=updated)
 
@@ -1319,7 +1382,10 @@ def run(root, binary, mark=lambda _code: None):
             mark(91 if nested else 90)
             tools.append(check_two_edits(binary, peer, directory, npm_tool_snapshot(nested=nested),
                                          npm_tool_snapshot(nested=nested, updated=True), "toolchain", 2))
-        return dict(report, npm_tools=tools, npm_alias=npm_aliases, bun_rebound=rebound, bun_runtime=runtime,
+        mark(92)
+        actions = check_two_edits(binary, peer, directory, actions_snapshot(),
+                                  actions_snapshot(updated=True), "actions", 3)
+        return dict(report, github_actions=actions, npm_tools=tools, npm_alias=npm_aliases, bun_rebound=rebound, bun_runtime=runtime,
                     cargo_alias=aliases, pep621=project, dockerfile_external=external, nuget_assets=assets,
                     bundler_projects=projects, bundler_groups=gems, pip_markers=markers,
                     docker_go_cases=docker_go, boundary_cases=boundaries,

@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from renovate_peer import (ADMISSION, bun_runtime_snapshot, compare_mixed_steps, docker_external_snapshot, docker_go_vectors,
+from renovate_peer import (ADMISSION, actions_snapshot, bun_runtime_snapshot, compare_mixed_steps, docker_external_snapshot, docker_go_vectors,
                            dockerfile_snapshot,
                            go_mixed_snapshot, launcher, marker_snapshot,
                            mixed_pip_snapshot, mixed_reference, npm_alias_snapshot, npm_edit_vectors, npm_page_vectors, npm_tool_snapshot,
@@ -388,6 +388,93 @@ class PipPeer(unittest.TestCase):
             for wrong in (dict(dep, name="Bun"), dict(dep, manager="npm"), dict(dep, manager="bun")):
                 self.assertEqual(exchange(op="edit", contents=source, update=dict(dep=wrong, next="1.0.1")),
                                  {"Err": "rejected"})
+            self.assertEqual(list(scratch.iterdir()), [])
+
+    def test_actions_validates_workflow_roles_and_pinned_templates(self):
+        node = shutil.which("node")
+        if not node or not Path("/usr/bin/python3").exists():
+            self.skipTest("requires Node and the Linux launcher")
+        if int(subprocess.check_output([node, "-p", "process.versions.node.split('.')[0]"])) < 24:
+            self.skipTest("requires Node 24")
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory) / "source"
+            scratch = Path(directory) / "scratch"
+            scratch.mkdir()
+
+            def module(name, text):
+                path = work / "lib" / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+
+            module("util/cache/memory/index.ts", """
+                export function init(){globalThis.cacheReady=true}
+                export function set(key,value){
+                  if(!globalThis.cacheReady || key!=='github-actions:actions.lock')throw Error();
+                  globalThis.lock=value;
+                }
+            """)
+            module("util/cache/package/key.ts", "export const buildCacheKey=(name,path)=>name+':'+path;")
+            module("modules/manager/github-actions/common.ts", "export const actionsLockFile='actions.lock';")
+            module("modules/manager/github-actions/extract.ts", r"""
+                export async function extractPackageFile(source) {
+                  if((await globalThis.lock).type!=='missing')throw Error();
+                  const deps=source.split('\n').filter(line=>line.includes('uses: ')).map(line=>{
+                    const replaceString=line.split('uses: ')[1];
+                    const [path,currentValue]=replaceString.replaceAll('"','').split('@');
+                    const depName=path.split('/').slice(0,2).join('/');
+                    const workflow=path.includes('/.github/workflows/');
+                    const depType=workflow && currentValue!=='v1.0.9'?'workflow':'action';
+                    return {depName,depType,currentValue,datasource:'github-tags',versioning:'github-actions',
+                      replaceString,digestManagedExternally:currentValue==='v1.0.8',
+                      autoReplaceStringTemplate:replaceString.replace(currentValue,'TARGET')};
+                  });
+                  return {deps};
+                }
+            """)
+            module("modules/versioning/github-actions/index.ts", """
+                export const api={getNewValue({rangeStrategy,newVersion}){
+                  return rangeStrategy==='replace' && newVersion!=='v1.0.6'?newVersion:null;
+                }};
+            """)
+            module("util/template/index.ts", """
+                export function compile(template,{newValue}){
+                  if(newValue==='v1.0.7')template=template.replace('check.yml','other.yml');
+                  return template.replace('TARGET',newValue);
+                }
+            """)
+            peer = Path(directory) / "peer"
+            install_logger(work)
+            launcher(work, peer)
+
+            def exchange(**request):
+                frame = dict(min_schema=1, max_schema=1, id=43, request=request)
+                proc = subprocess.run([peer, "provider"], cwd=scratch, env={}, check=True,
+                                      timeout=15, capture_output=True, input=json.dumps(frame).encode())
+                reply = json.loads(proc.stdout)
+                self.assertEqual((reply["id"], reply["schema"]), (43, 1))
+                return reply["result"]
+
+            file = ".github/workflows/ci.yml"
+            source = actions_snapshot()["files"][file]
+            expected = actions_snapshot(updated=True)["files"][file]
+            deps = exchange(op="extract", file=file, contents=source)["Ok"]["dependencies"]
+            pins = [("actions/checkout", "v4.1.0"), ("actions/setup-node", "v4.0.0"), ("example/templates", "v1.0.0")]
+            self.assertEqual(deps, [dict(name=name, current=version, file=file, manager="github-actions",
+                                         datasource="github-tags") for name, version in pins])
+            for before, after in [("actions/checkout", "actions/setup-node"), ("v4.1.0", "main"),
+                                  ("v4.1.0", "a" * 40), ("v4.1.0", "v4"), ("- uses:", "- run:"),
+                                  ("/.github/workflows/check.yml", ""), ("v1.0.0", "v1.0.8")]:
+                changed = source.replace(before, after, 1)
+                self.assertNotEqual(changed, source)
+                self.assertEqual(exchange(op="extract", file=file, contents=changed), {"Err": "rejected"})
+            for target in ("v1.0.6", "v1.0.7", "v1.0.8", "v1.0.9", "1.1.0", "v1.0.0"):
+                self.assertEqual(exchange(op="edit", contents=source, update=dict(dep=deps[2], next=target)),
+                                 {"Err": "rejected"})
+            for dep, target in [(deps[2], "v1.0.1"), (deps[1], "v4.0.1")]:
+                update = dict(dep=dep, next=target)
+                source = exchange(op="edit", contents=source, update=update)["Ok"]["contents"]
+                self.assertEqual(exchange(op="edit", contents=source, update=update), {"Err": "rejected"})
+            self.assertEqual(source, expected)
             self.assertEqual(list(scratch.iterdir()), [])
 
     def test_pep621_checks_group_labels_and_postimage(self):

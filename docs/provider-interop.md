@@ -409,6 +409,25 @@ Variables, bracket ranges, version overrides and discovered lockfiles
 are rejected. A v1 frame cannot establish sibling lockfile absence in a
 real checkout. The native workspace and publication gates remain required.
 
+### Read-only GitHub Actions peer
+
+`fixtures/actions-peer-profile.json` pairs two action steps with a reusable
+workflow. The comparison uses the pinned GitHub Actions extractor,
+versioner and replacement template. Each declaration must match its
+repository, role, tag and exact quoted or bare reference. The workflow
+subpath stays in the template. The registry key is the owner/repository.
+The bridge checks the rendered replacement against that one source span,
+then re-extracts all three declarations. A package rule holds checkout.
+The quoted action and reusable workflow change together, then a repeat
+must produce no edits.
+
+This profile accepts a fixed block layout with full `vX.Y.Z` tags only.
+It excludes digests, branches, expressions, shell steps and extra
+metadata. The harness supplies a missing-lock result in memory, so the
+manager does not read repository files. The peer has no write grant,
+makes no network requests and never runs workflow code. Separate Actions oracles cover
+runner labels, container images, services and runtime inputs.
+
 ### Pinned Dockerfile peer
 
 A read-only launcher compares two explicit image tags on distinct names
@@ -526,6 +545,7 @@ Code 87 covers a Bun runtime pin and npm development dependency.
 Code 88 covers Bun manager selection with single-manifest npm wire identity.
 Code 89 covers npm alias registry and declaration names.
 Codes 90 and 91 cover root Yarn and nested pnpm declarations.
+Code 92 covers action and reusable workflow tag templates.
 
 ### Contract runner budgets
 
