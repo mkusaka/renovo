@@ -2037,8 +2037,12 @@ recursive regex and JSON projection cases.
 
 The planner applies `includePaths` and `ignorePaths` before looking up
 releases. Each of the 117 manager IDs shared by the native fixture suite
-and the pinned Renovate inventory can override each list independently. A missing field inherits the root list. An empty array
-clears that filter for the named manager. A later list replaces the
+and the pinned Renovate inventory can override each list independently.
+A missing field inherits the root list. By default, any directory named
+`node_modules` or `bower_components` is excluded at every depth, including
+under hidden directories. Directory names are case-sensitive. An explicit
+root `ignorePaths` replaces both defaults. At either scope an empty array
+clears that filter for the scope. A later list replaces the
 corresponding earlier list, even when an intervening layer sets the
 other field.
 
@@ -2060,9 +2064,10 @@ The selector grammar for package rules is separate. File lists containing
 slash-delimited regular expressions or leading negations keep the previous
 extended matcher, including the internal directory presets.
 
-The pinned matcher probe compares the selected manifest paths for 25
-paths, 16 configurations and three managers against Renovate's
-`getManagerConfig` and `getFilteredFileList`. The synthetic inputs use
+The pinned matcher probe checks 30 paths, 19 configurations and three
+managers (1,710 decisions). It merges each configuration with Renovate's
+`getConfig()` defaults before calling `getManagerConfig` and
+`getFilteredFileList`. The synthetic inputs use
 one dependency per file and an empty sibling Bun lock to distinguish Bun
 from npm. This is a planning comparison. It does not exercise filesystem
 discovery, lock generation or all minimatch features.

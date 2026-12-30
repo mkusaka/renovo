@@ -15,16 +15,20 @@ import { readFileSync } from 'node:fs';
 import { getConfig } from './lib/config/defaults.ts';
 import { applyUpdateConfig } from './lib/workers/repository/updates/flatten.ts';
 import { applyPackageRules } from './lib/util/package-rules/index.ts';
-import { getManagerConfig } from './lib/config/index.ts';
+import { getManagerConfig, mergeChildConfig } from './lib/config/index.ts';
 import { getFilteredFileList } from './lib/workers/repository/extract/file-match.ts';
 const { selectors, dependencies, labels, pathCases, managerRows, scopes } = JSON.parse(readFileSync(0, 'utf8'));
+const defaults = getConfig();
 const paths = pathCases.map(({manager, files, config}) =>
-  getFilteredFileList(getManagerConfig(config, manager), files).sort()
+  getFilteredFileList(getManagerConfig(mergeChildConfig(defaults, config), manager), files).sort()
 );
-const scoped = scopes.map(config => managerRows.filter(({manager, file, name}) => {
-  const options = getManagerConfig(config, manager);
-  return getFilteredFileList(options, [file]).length > 0 && !options.ignoreDeps?.includes(name);
-}).map(row => row.manager).sort());
+const scoped = scopes.map(config => {
+  const merged = mergeChildConfig(defaults, config);
+  return managerRows.filter(({manager, file, name}) => {
+    const options = getManagerConfig(merged, manager);
+    return getFilteredFileList(options, [file]).length > 0 && !options.ignoreDeps?.includes(name);
+  }).map(row => row.manager).sort();
+});
 const matrix = [];
 for (const selector of selectors) {
   const packageRules = [selector.matchJsonata ? {...selector,groupName:'selected'} :
@@ -118,7 +122,8 @@ DIRECTORIES = [
     "apps/.cache/", "apps/dev/", "apps/.ci/vendor/", "Apps/", "src/", "src/vendor/",
     "vendor/", "vendor/.dir/", "vendor/src/", "Vendor/", "notvendor/", ".cache/",
     ".hidden/vendor/", ".dir/vendor/.nested/", ".ci/", ".ci/tools/", "other/",
-    "other/.cache/", "other/vendor/",
+    "other/.cache/", "other/vendor/", "node_modules/", "apps/node_modules/child/",
+    "apps/.hidden/bower_components/", "Node_Modules/", "my_node_modules/",
 ]
 
 
@@ -129,7 +134,8 @@ def path_cases():
         files = [directory + filename for directory in DIRECTORIES]
         root = {"includePaths": ["apps/**"], "ignorePaths": ["vendor/"]}
         for config in [
-            {}, {"ignorePaths": ["vendor/"]}, {"ignorePaths": ["vendor/*"]},
+            {}, {"ignorePaths": []}, {manager: {"ignorePaths": []}}, {sibling: {"ignorePaths": []}},
+            {"ignorePaths": ["vendor/"]}, {"ignorePaths": ["vendor/*"]},
             {"ignorePaths": ["**/vendor/**"]}, {"ignorePaths": ["**/.cache/**", "tools/"]},
             {"includePaths": [filename]}, {"includePaths": [filename.upper()]},
             {"includePaths": ["apps/*"]}, {"includePaths": ["**/" + filename]},

@@ -79,3 +79,33 @@ fn literal_brackets_in_an_included_path_retain_the_file() -> Result<(), String> 
     assert!(!retained(&layers, "npm", "apps/y/package.json")?);
     Ok(())
 }
+
+#[test]
+fn default_module_directories_are_replaceable_at_each_scope() -> Result<(), String> {
+    for file in [
+        "node_modules/package.json",
+        ".hidden/node_modules/widget/package.json",
+        "bower_components/package.json",
+        "apps/.cache/bower_components/widget/package.json",
+    ] {
+        assert!(!retained(&["{}"], "npm", file)?);
+        assert!(!retained(&["{includePaths:['**']}"], "npm", file)?);
+        assert!(retained(&["{ignorePaths:[]}"], "npm", file)?);
+        assert!(retained(&["{ignorePaths:['vendor/']}"], "npm", file)?);
+        let reset = "{npm:{ignorePaths:[]}}";
+        assert!(retained(&[reset], "npm", file)?);
+        assert!(!retained(&[reset], "bun", file)?);
+        let layer = "{npm:{ignorePaths:['vendor/']}}";
+        assert!(retained(&[layer], "npm", file)?);
+        assert!(!retained(&[layer], "npm", "vendor/package.json")?);
+    }
+    for file in [
+        "Node_Modules/package.json",
+        "my_node_modules/package.json",
+        "bower_components_v2/package.json",
+        "src/node_modules",
+    ] {
+        assert!(retained(&["{}"], "npm", file)?);
+    }
+    Ok(())
+}

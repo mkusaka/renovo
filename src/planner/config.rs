@@ -494,16 +494,8 @@ fn normalize(layers: &[&str], catalog: &BTreeMap<String, String>) -> Result<(Val
         let data = resolver.parse(text)?;
         merge(&mut output, resolver.resolve(data)?)?;
     }
-    for key in ["includePaths", "ignorePaths"] {
-        if output
-            .get(key)
-            .and_then(Value::as_array)
-            .is_some_and(Vec::is_empty)
-        {
-            output.remove(key);
-        }
-    }
-    // Preserve manager-level empty arrays. Each clears only its own filter.
+    // Root and manager empty arrays explicitly clear inherited filters.
+    // In particular, ignorePaths: [] disables the default directories.
     Ok((Value::Object(output), resolver.recommended_groups))
 }
 

@@ -228,6 +228,16 @@ impl Rule {
     }
 }
 
+// Match **/node_modules/** and **/bower_components/** without compiling
+// patterns for every default plan. Only directory components qualify.
+fn default_ignored_path(file: &str) -> bool {
+    file.rsplit_once('/').is_some_and(|(parent, _)| {
+        parent
+            .split('/')
+            .any(|part| matches!(part, "node_modules" | "bower_components"))
+    })
+}
+
 impl Config {
     fn manager_range(&self, manager: &str) -> Option<RangeStrategy> {
         self.managers
@@ -245,9 +255,11 @@ impl Config {
         let include_paths = options
             .and_then(|opts| opts.include_paths.as_ref())
             .or(self.include_paths.as_ref());
-        if ignore_paths.is_some_and(|p| p.matches(&dep.file))
-            || include_paths.is_some_and(|p| !p.matches(&dep.file))
-        {
+        let excluded = ignore_paths.map_or_else(
+            || default_ignored_path(&dep.file),
+            |paths| paths.matches(&dep.file),
+        );
+        if excluded || include_paths.is_some_and(|p| !p.matches(&dep.file)) {
             return None;
         }
         Some(options.map_or(&[], |opts| opts.ignore_deps.as_slice()))
