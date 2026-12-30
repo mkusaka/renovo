@@ -9,7 +9,7 @@ import sys
 import tarfile
 from tempfile import TemporaryDirectory
 
-from cargo_graph_oracle import approval, check_proposal, reference
+from cargo_graph_oracle import approval, check_proposal, disposable_branch, reference
 from cargo_resolution_oracle import ALTERNATE, approvals, resolve
 from compare import REVISION, load, require
 
@@ -252,6 +252,11 @@ def reject_mixed_registry(binary, request, before):
         check_proposal(binary, dict(request, files=changed, trusted=trusted), None)
 
 
+def publish_workspace(binary, request, expected, object_format):
+    check_proposal(binary, request, expected)
+    disposable_branch(binary, request, expected, workspace=True, object_format=object_format)
+
+
 def split_direct(binary, request, updated):
     members = MEMBERS.copy()
     members["apps/a/Cargo.toml"] += "[dependencies]\nsupport.workspace = true\n"
@@ -272,7 +277,7 @@ def split_direct(binary, request, updated):
     files = {"Cargo.toml": manifest, "Cargo.lock": lock, **members}
     trusted = approvals(before, after, "1.0.1", workspace_digest(files), split=True)
     candidate = dict(request, files=files, trusted=trusted)
-    check_proposal(binary, candidate, {"Cargo.toml": updated + declaration, "Cargo.lock": next_lock})
+    publish_workspace(binary, candidate, {"Cargo.toml": updated + declaration, "Cargo.lock": next_lock}, "sha1")
     # Version-qualified outgoing references are ordered, approved evidence.
     for index in range(len(trusted)):
         changed = trusted.copy()
@@ -321,8 +326,8 @@ widget.workspace = true
     # two target declarations. A receipt for the unpaired member must fail.
     check_proposal(binary, dict(request, files=files), None)
     trusted = approvals(before, after, "1.0.1", binding)
-    check_proposal(binary, dict(request, files=files, trusted=trusted),
-                   {"Cargo.toml": updated, "Cargo.lock": next_lock})
+    publish_workspace(binary, dict(request, files=files, trusted=trusted),
+                      {"Cargo.toml": updated, "Cargo.lock": next_lock}, "sha256")
 
 
 def disabled_defaults(binary, request, updated):
@@ -337,8 +342,8 @@ def disabled_defaults(binary, request, updated):
     next_lock, after = resolve(disable(updated), members, "1.0.1", REGISTRY, case="disabled")
     files = {"Cargo.toml": manifest, "Cargo.lock": lock, **members}
     trusted = approvals(before, after, "1.0.1", workspace_digest(files))
-    check_proposal(binary, dict(request, files=files, trusted=trusted),
-                   {"Cargo.toml": disable(updated), "Cargo.lock": next_lock})
+    publish_workspace(binary, dict(request, files=files, trusted=trusted),
+                      {"Cargo.toml": disable(updated), "Cargo.lock": next_lock}, "sha1")
     # A fresh binding cannot turn a conflicting override into a repetition.
     for changed in [
         {**files, "Cargo.toml": ROOT},
@@ -361,7 +366,7 @@ def renamed_dependency(binary, request, updated, expected_lock):
     files = {"Cargo.toml": manifest, "Cargo.lock": lock, **members}
     trusted = approvals(before, after, "1.0.1", workspace_digest(files))
     candidate = dict(request, files=files, trusted=trusted)
-    check_proposal(binary, candidate, {"Cargo.toml": rename(updated), "Cargo.lock": next_lock})
+    publish_workspace(binary, candidate, {"Cargo.toml": rename(updated), "Cargo.lock": next_lock}, "sha256")
     check_proposal(binary, dict(candidate, trusted=request["trusted"]), None)
     incorrect = [dict(row, package="local_widget") if row["package"] == "widget" else row for row in trusted]
     check_proposal(binary, dict(candidate, trusted=incorrect), None)
@@ -442,10 +447,12 @@ def replay(root, binary):
     require(reference(root, ROOT, targets) == manifest == updated)
     metadata(updated, "1.0.1")
     require(patch["Cargo.lock"] == expected_lock)
+    disposable_branch(binary, request, patch, workspace=True)
     again = run(["plan"], dict(snapshot, files={**files, **patch}))
     require(not again["groups"] and not again["warnings"])
     return dict(revision=REVISION, members=2, inherited_edges=3, root_updates=2, changed_files=2,
                 resolved_edges=5, generated_locks=11, rename_holds=3, disabled_default_holds=3,
+                local_commits=5, idempotent_retries=5, stale_member_holds=5,
                 split_direct_graphs=2, paired_targets=2, missing_edge_holds=2, mixed_registry_holds=3,
                 **path_members(binary))
 

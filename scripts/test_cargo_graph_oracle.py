@@ -15,16 +15,22 @@ AFTER = {path: body.replace("1.0.0", "1.0.1") for path, body in BEFORE.items()}
 
 
 class CargoBranchReplay(unittest.TestCase):
-    def exercise(self, mode):
+    def exercise(self, mode, *, workspace=False):
         calls = []
+        group = "shared" if workspace else "trial"
+        files = dict(BEFORE)
+        if workspace:
+            files.update({"apps/a/Cargo.toml": "alpha", "apps/b/Cargo.toml": "beta"})
+        request = dict(files=files, group=dict(name=group))
 
         def dispatch(argv, **options):
             if argv[0] == "git":
                 self.assertNotIn(argv[1], ("clone", "fetch", "pull", "push"))
                 return RUN(argv, **options)
-            self.assertEqual(argv[:3], ("offline-cli", "branch-cargo-update", "trial"))
+            self.assertEqual(argv[:3], ("offline-cli", "branch-cargo-update", group))
             base = argv[3]
-            self.assertEqual(json.loads(options["input"]), dict(revision=base, files=BEFORE))
+            self.assertEqual(len(base), 64 if workspace else 40)
+            self.assertEqual(json.loads(options["input"]), dict(request, revision=base))
             self.assertEqual(set(options["env"]), {"HOME", "PATH", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM"})
             root = Path(options["cwd"])
             calls.append(root)
@@ -35,32 +41,52 @@ class CargoBranchReplay(unittest.TestCase):
                              capture_output=True, check=True, timeout=10)
                 return result.stdout.decode().strip()
 
-            if len(calls) == 1:
-                files = dict(AFTER)
+            if workspace and len(calls) == 1:
+                self.assertEqual(git("show", "HEAD:apps/b/Cargo.toml"), "beta# drift")
+                if mode == "side-effect":
+                    git("branch", "unexpected")
+                return subprocess.CompletedProcess(argv, 1, b"", b"renovo: Cargo graph publication failed\n")
+            first = len(calls) == (2 if workspace else 1)
+            if first:
+                changes = dict(AFTER)
                 if mode == "extra":
-                    files["unreviewed"] = "unexpected"
+                    changes["unreviewed"] = "unexpected"
                 if mode == "stale":
-                    files["Cargo.lock"] = BEFORE["Cargo.lock"]
-                entries = []
-                for name, text in sorted(files.items()):
+                    changes["Cargo.lock"] = BEFORE["Cargo.lock"]
+                if mode == "member":
+                    changes["apps/b/Cargo.toml"] = "modified"
+                for name, text in sorted(changes.items()):
                     blob = git("hash-object", "-w", "--stdin", data=text)
-                    entries.append(f"100644 blob {blob}\t{name}\n")
-                tree = git("mktree", data="".join(entries))
+                    git("update-index", "--add", "--cacheinfo", "100644", blob, name)
+                tree = git("write-tree")
+                git("read-tree", base)
                 self.branch = f"renovo/{base}/{tree}"
                 self.commit = git("commit-tree", tree, "-p", base, "-m", "Fixture")
                 git("update-ref", "refs/heads/" + self.branch, base if mode == "wrong-tip" else self.commit)
             response = dict(branch="renovo/other" if mode == "wrong-name" else self.branch,
-                            commit=self.commit, created=len(calls) == 1 or mode == "duplicate")
+                            commit=self.commit, created=first or mode == "duplicate")
             return subprocess.CompletedProcess(argv, 0, json.dumps(response).encode())
 
         with patch.object(oracle.subprocess, "run", side_effect=dispatch):
-            oracle.disposable_branch("offline-cli", {"files": BEFORE}, AFTER)
-        self.assertEqual(len(calls), 2)
-        self.assertEqual(calls[0], calls[1])
+            oracle.disposable_branch("offline-cli", request, AFTER, workspace=workspace,
+                                     object_format="sha256" if workspace else "sha1")
+        self.assertEqual(len(calls), 3 if workspace else 2)
+        self.assertEqual(len(set(calls)), 1)
         self.assertFalse(calls[0].exists())
 
     def test_one_real_ref_with_idempotent_retry(self):
         self.exercise("normal")
+        self.exercise("normal", workspace=True)
+
+    def test_workspace_preserves_non_default_member_and_rejects_ref_side_effects(self):
+        for mode in ("side-effect", "member"):
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                self.exercise(mode, workspace=True)
+
+    def test_unknown_destinations_rejected_before_creating_a_repository(self):
+        with patch.object(oracle, "TemporaryDirectory") as directory, self.assertRaises(ValueError):
+            oracle.disposable_branch("offline-cli", {"files": {**BEFORE, "../other": ""}}, AFTER)
+        directory.assert_not_called()
 
     def test_ref_claims_and_exact_tree_are_checked_independently(self):
         for mode in ("wrong-tip", "wrong-name", "extra", "stale", "duplicate"):

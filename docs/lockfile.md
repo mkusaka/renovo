@@ -834,6 +834,17 @@ canonical package ID on both renamed member edges. The verifier compares
 the exact outputs and holds an approval for the local name, a stale digest
 and an incorrectly inherited registry name even with a fresh digest.
 
+The five successful Cargo comparisons also run through the local
+`branch-cargo-update` command in disposable repositories. Each first
+tracks a different `beta` manifest outside the default selection.
+Publication must fail without changing any refs. After restoring the
+approved bytes in a new base commit, the replay checks the candidate's
+parent, branch name, complete file inventory and contents, including the
+excluded documentation and unchanged members. Retrying must return the
+same commit without changing HEAD or the checkout. The paired-target and
+renamed fixtures use SHA-256 repositories. The others use SHA-1.
+These checks use synthetic approvals and no remote.
+
 The [workspace regression cases](../tests/cargo_graph.rs) use synthetic
 members and check unchanged input drift, staged and unstaged worktree
 drift, hidden locks, foreign manifests, branch retries and stale approvals.

@@ -165,9 +165,19 @@ def check_order(binary, request, expected):
     check_proposal(binary, dict(request, files=annotated(request["files"])), annotated(expected))
 
 
-def disposable_branch(binary, request, expected):
-    # Create a repository containing only the two hash-checked text inputs.
-    # There is no checkout, remote, build, or direct use of the staged project.
+def disposable_branch(binary, request, expected, *, workspace=False, object_format="sha1"):
+    # Write only the fixed fixture paths. Never derive a destination from
+    # an arbitrary entry in a reviewed snapshot.
+    paths = {"Cargo.toml", "Cargo.lock"}
+    require(set(expected) == paths and object_format in ("sha1", "sha256"))
+    member = "apps/b/Cargo.toml"
+    if workspace:
+        paths.update({"apps/a/Cargo.toml", member})
+    require(set(request["files"]) == paths)
+    tracked = dict(request["files"])
+    if workspace:
+        tracked["apps/docs/README.md"] = "excluded\n"
+    group = request["group"]["name"]
     with TemporaryDirectory() as scratch:
         env = {"PATH": os.environ["PATH"], "HOME": scratch, "GIT_CONFIG_NOSYSTEM": "1",
                "GIT_CONFIG_GLOBAL": os.devnull}
@@ -177,17 +187,33 @@ def disposable_branch(binary, request, expected):
                                   capture_output=True, input=json.dumps(data).encode() if data else b"")
             return proc.stdout
 
-        run("git", "init", "-q", "-b", "main")
-        for name, contents in request["files"].items():
-            Path(scratch, name).write_bytes(contents.encode())
-        run("git", "add", "Cargo.toml", "Cargo.lock")
-        run("git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
-            "commit", "-qm", "reviewed snapshot")
-        base = run("git", "rev-parse", "HEAD").decode().strip()
+        def baseline(files):
+            for name, contents in files.items():
+                target = Path(scratch, name)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(contents.encode())
+            run("git", "add", "--", *sorted(files))
+            run("git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                "commit", "-qm", "reviewed snapshot")
+            return run("git", "rev-parse", "HEAD").decode().strip()
+
+        run("git", "init", "-q", "-b", "main", "--object-format=" + object_format)
+        if workspace:
+            # The approvals still bind the submitted files, but the tracked
+            # non-default member differs. Reject before creating any branch.
+            stale = baseline({**tracked, member: tracked[member] + "# drift\n"})
+            refs = run("git", "show-ref")
+            held = subprocess.run((binary, "branch-cargo-update", group, stale),
+                                  input=json.dumps(dict(request, revision=stale)).encode(),
+                                  cwd=scratch, env=env, timeout=30, capture_output=True)
+            require(held.returncode == 1 and not held.stdout
+                    and held.stderr == b"renovo: Cargo graph publication failed\n")
+            require(run("git", "show-ref") == refs and run("git", "status", "--porcelain") == b"")
+        base = baseline(tracked)
         data = dict(request, revision=base)
         commit = None
         for first in (True, False):
-            result = load(run(binary, "branch-cargo-update", "trial", base, data=data))
+            result = load(run(binary, "branch-cargo-update", group, base, data=data))
             require(result["created"] is first)
             if first:
                 commit = result["commit"]
@@ -195,11 +221,15 @@ def disposable_branch(binary, request, expected):
             tree = run("git", "rev-parse", commit + "^{tree}").decode().strip()
             require(result["branch"] == f"renovo/{base}/{tree}")
             require(run("git", "rev-parse", "--verify", "refs/heads/" + result["branch"]).decode().strip() == commit)
-        require(run("git", "rev-parse", commit + "^").decode().strip() == base)
-        require(run("git", "ls-tree", "-r", "--name-only", commit).decode().splitlines() == sorted(expected))
+            require(run("git", "show-ref").decode().splitlines() ==
+                    [f"{base} refs/heads/main", f"{commit} refs/heads/" + result["branch"]])
+        require(run("git", "rev-list", "--parents", "-n", "1", commit).decode().split() == [commit, base])
+        require(run("git", "diff-tree", "--no-commit-id", "--name-only", "-r", commit)
+                .decode().splitlines() == sorted(expected))
+        require(run("git", "ls-tree", "-r", "--name-only", commit).decode().splitlines() == sorted(tracked))
         require(run("git", "rev-parse", "HEAD").decode().strip() == base)
         require(run("git", "status", "--porcelain") == b"")
-        for path, content in expected.items():
+        for path, content in {**tracked, **expected}.items():
             require(run("git", "show", commit + ":" + path) == content.encode())
 
 
