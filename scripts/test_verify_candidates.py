@@ -168,7 +168,7 @@ class Pair(unittest.TestCase):
                 "commit", "-qm", "Stage reviewed release metadata")
             head = git("rev-parse", "HEAD")
 
-            def verify(revision, ok):
+            def verify(revision, ok, calls=0):
                 authenticate.reset_mock()
                 out, err = io.StringIO(), io.StringIO()
                 with patch.object(sys, "argv", ["verify", str(self.root), revision]), \
@@ -184,11 +184,19 @@ class Pair(unittest.TestCase):
                     self.assertEqual(json.loads(out.getvalue())["revision"], head)
                     self.assertEqual(err.getvalue(), "")
                 else:
-                    authenticate.assert_not_called()
+                    self.assertEqual(authenticate.call_count, calls)
                     self.assertEqual(out.getvalue(), "")
                     self.assertEqual(err.getvalue(), "Signed candidate verification failed\n")
 
             verify(head, True)
+            # Both signatures can succeed while the checkout drifts.
+            def drift(*args):
+                Path("private-marker").write_text("sensitive fixture")
+
+            authenticate.side_effect = drift
+            verify(head, False, calls=2)
+            authenticate.side_effect = None
+            Path("private-marker").unlink()
             verify("0" * 40, False)
             Path("private-marker").write_text("sensitive fixture")
             verify(head, False)

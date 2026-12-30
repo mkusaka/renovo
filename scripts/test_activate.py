@@ -258,6 +258,12 @@ with patch("activate.os." + sys.argv[3], side_effect=stop_after):
             args = (pair.root, pair.revision, self.root, self.first, approved)
             with patch("activate.validate_deployment") as probe:
                 policy = (b"synthetic-policy", 1, 1001)
+                with patch("activate.reviewed_checkout", side_effect=[None, ValueError()]):
+                    with self.assertRaises(ValueError):
+                        activate(*args, policy=policy)
+                probe.assert_not_called()
+                self.assertEqual(current(self.root), self.first)
+                authenticate.reset_mock()
                 authenticate.side_effect = [None, ValueError()]
                 with self.assertRaises(ValueError):
                     activate(*args, policy=policy)

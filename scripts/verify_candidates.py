@@ -113,18 +113,24 @@ def check_pair(root, revision):
         yield {"revision": revision, "sha256": results}, binaries, copies
 
 
+def reviewed_checkout(revision):
+    def git(*args):
+        return subprocess.run(["git", *args], capture_output=True, stdin=subprocess.DEVNULL,
+                              timeout=15, check=True).stdout.strip()
+    require(git("rev-parse", "HEAD") == revision.encode())
+    require(not git("status", "--porcelain", "--untracked-files=all"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("revision")
     args = parser.parse_args()
     try:
-        def git(*command):
-            return subprocess.run(["git", *command], capture_output=True,
-                                  timeout=15, check=True).stdout.strip()
-        require(git("rev-parse", "HEAD") == args.revision.encode())
-        require(not git("status", "--porcelain", "--untracked-files=all"))
-        print(json.dumps(check(args.root, args.revision), sort_keys=True))
+        reviewed_checkout(args.revision)
+        report = check(args.root, args.revision)
+        reviewed_checkout(args.revision)
+        print(json.dumps(report, sort_keys=True))
     except (OSError, EOFError, ValueError, KeyError, tarfile.TarError, subprocess.SubprocessError):
         parser.exit(1, "Signed candidate verification failed\n")
 

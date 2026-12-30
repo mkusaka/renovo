@@ -20,7 +20,7 @@ import tarfile
 import time
 import zlib
 
-from verify_candidates import check_pair
+from verify_candidates import check_pair, reviewed_checkout
 from verify_preview import require
 
 
@@ -256,11 +256,7 @@ def switch_stream(root, expected, stream, size, key, *, policy=None, shadow=None
 def activate(archives, revision, directory, expected, approved, *, policy=None, shadow=None, promote_main=False):
     require(platform.system() == "Linux")
     arch = platform.machine()
-    def git(*args):
-        return subprocess.run(["git", *args], check=True, capture_output=True,
-                              timeout=15).stdout.strip()
-    require(git("rev-parse", "HEAD") == revision.encode())
-    require(not git("status", "--porcelain", "--untracked-files=all"))
+    reviewed_checkout(revision)
     evidence = {}
     if promote_main:
         require(policy is not None and shadow is not None)
@@ -274,6 +270,7 @@ def activate(archives, revision, directory, expected, approved, *, policy=None, 
         }}
     with check_pair(archives, revision) as (report, binaries, copies):
         require(report["sha256"][arch] == approved)
+        reviewed_checkout(revision)
         with copies[arch].open("rb") as source, gzip.GzipFile(fileobj=source, mode="rb") as gz, \
                 tarfile.open(fileobj=gz, mode="r|") as archive:
             entry = archive.next()

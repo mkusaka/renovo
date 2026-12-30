@@ -635,3 +635,12 @@ An extension header cannot request a larger metadata buffer. Reading
 through the gzip trailer also catches truncation and extra decompressed
 content. Repacking a valid build with another archive tool may fail this
 check. Keep the original archive bytes for attestation and activation.
+
+### Source consistency during signature checks
+
+Both the pair verifier and activation CLI check the reviewed Git revision
+and a clean checkout before invoking the attestation client and after
+both archive inspections. A persistent checkout change during the external
+calls suppresses the report and blocks activation before deployment probes.
+These observations do not lock a checkout or detect a change that was
+reverted between reads. Use a dedicated immutable checkout for promotion.
