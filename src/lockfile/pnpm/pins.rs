@@ -201,6 +201,20 @@ fn walk<'a>(
     {
         return None;
     }
+    // With autoInstallPeers enabled, an unmatched peer can introduce a
+    // resolution outside this direct importer. A repeated peer name uses
+    // the regular dependency's locked entry. Never rewrite its peer range.
+    if let Some(peers) = fields.get("peerDependencies") {
+        let peers = peers.as_object()?;
+        if peers.len() > dev.len() + prod.len()
+            || peers.iter().any(|(name, spec)| {
+                spec.as_str().is_none_or(str::is_empty)
+                    || !(dev.contains_key(name.as_str()) || prod.contains_key(name.as_str()))
+            })
+        {
+            return None;
+        }
+    }
     let raw = project_document(lock, || tool)?;
     let (raw, sep) = if let Some(body) = raw.strip_prefix(HEADER) {
         (body, "\n\n")

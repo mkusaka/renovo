@@ -180,6 +180,36 @@ fn mixed_importer_keeps_ranged_runtime_peers_and_nested_contexts() -> Result<(),
 }
 
 #[test]
+fn root_peers_need_a_direct_importer_binding_and_keep_their_original_specifier()
+-> Result<(), &'static str> {
+    let (runtime, runtime_lock) = mixed();
+    for (manifest, lock, pins) in [
+        (MANIFEST.to_owned(), graph(), 2),
+        (runtime, runtime_lock, 1),
+    ] {
+        for spec in ["*", "catalog:", "workspace:*"] {
+            let original = manifest.replace(r#""*""#, &format!(r#""{spec}""#));
+            let preview = run(&original, &lock)?;
+            assert_eq!(preview.pins, pins);
+            assert!(
+                preview
+                    .manifest
+                    .contains(&format!(r#""peerDependencies":{{"@org/dev":"{spec}"}}"#))
+            );
+            let missing = original.replace(
+                r#""peerDependencies":{"@org/dev""#,
+                r#""peerDependencies":{"other""#,
+            );
+            assert!(run(&missing, &lock).is_err());
+        }
+    }
+    for malformed in ["false", "null", r#""""#, "[]"] {
+        assert!(run(&MANIFEST.replace(r#""*""#, malformed), &graph()).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn every_importer_peer_requires_its_own_package_and_exact_snapshot() -> Result<(), &'static str> {
     let (manifest, lock) = mixed();
     let context = "  extra@0.1.3(fixed@0.9.2): {}";
