@@ -354,6 +354,16 @@ while the original signal remains cancelled. This checks recovery from
 output rejection without generating memory pressure or claiming that npm
 can run within 64 MiB. The serialized artifact CI step includes this test.
 
+With both resolver images provisioned, the ignored
+`npm_output_limit_cancels_a_running_bundler_worker` test starts a real
+offline Bundler job with a synthetic Gemfile that sleeps during resolution.
+The supervisor waits for the container to be reported running before it
+launches npm on the same one-byte allowance. npm must fail output admission
+and cancel its sibling. The Bundler result must report cancellation, and
+both launch records must become absent. This tests cancellation during
+concurrent execution without depending on which resolver usually finishes
+first or assuming that a launch record proves the container is running.
+
 ### Measuring dispatch reservations
 
 Use `dispatch::generate_with_stats(runtime, group, files, &mut stats)`

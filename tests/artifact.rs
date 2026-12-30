@@ -89,14 +89,27 @@ fn npm_cannot_silently_drop_an_updated_optional_dependency() {
 }
 
 #[cfg(target_os = "linux")]
+fn await_cleanup(ledger: &renovo::sandbox::inspection::Ledger, count: usize) {
+    use renovo::sandbox::inspection::Observation;
+    use std::time::{Duration, Instant};
+
+    let until = Instant::now() + Duration::from_secs(10);
+    while !ledger.inspect().is_ok_and(|states| {
+        states.len() == count && states.values().all(|s| matches!(s, Observation::Absent))
+    }) {
+        assert!(Instant::now() < until, "tracked worker remained after exit");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+#[cfg(target_os = "linux")]
 #[test]
 #[ignore = "requires rootless Podman and RENOVO_NPM_IMAGE"]
 fn npm_output_limit_cancels_the_batch_and_reaps_the_worker() {
     use renovo::sandbox::{
         Cancellation, SandboxError,
-        inspection::{Ledger, Observation, generate_tracked_artifact, run_tracked_offline},
+        inspection::{Ledger, generate_tracked_artifact, run_tracked_offline},
     };
-    use std::time::{Duration, Instant};
 
     let image =
         std::env::var("RENOVO_NPM_IMAGE").unwrap_or_else(|_| panic!("missing npm probe image"));
@@ -127,19 +140,7 @@ fn npm_output_limit_cancels_the_batch_and_reaps_the_worker() {
     let records = ledger.entries().unwrap();
     assert_eq!(records.len(), 1, "expected exactly one launch");
     assert!(records.values().all(|value| value == &image));
-    let await_cleanup = |count: usize| {
-        let until = Instant::now() + Duration::from_secs(10);
-        loop {
-            if ledger.inspect().is_ok_and(|states| {
-                states.len() == count && states.values().all(|s| matches!(s, Observation::Absent))
-            }) {
-                break;
-            }
-            assert!(Instant::now() < until, "tracked worker remained after exit");
-            std::thread::sleep(Duration::from_millis(200));
-        }
-    };
-    await_cleanup(1);
+    await_cleanup(&ledger, 1);
 
     // Restart with a fresh, independent batch at the minimum supported
     // cgroup limit. No package manager or artificial memory load needed.
@@ -167,7 +168,7 @@ test ! -e workspace/package-lock.json
     .expect("fresh low-memory worker did not recover");
     assert!(signal.is_cancelled() && !fresh.is_cancelled());
     assert_eq!(fresh.remaining_output_bytes(), Some(1));
-    await_cleanup(2);
+    await_cleanup(&ledger, 2);
     let recovered = ledger.entries().unwrap();
     assert_eq!(recovered.len(), 2);
     assert!(
@@ -176,6 +177,92 @@ test ! -e workspace/package-lock.json
             .all(|(name, expected)| recovered.get(name) == Some(expected))
     );
     assert!(recovered.values().all(|value| value == &image));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires rootless Podman, RENOVO_NPM_IMAGE and RENOVO_BUNDLER_IMAGE"]
+fn npm_output_limit_cancels_a_running_bundler_worker() {
+    use renovo::sandbox::{
+        Cancellation, SandboxError,
+        inspection::{Ledger, Observation, State, generate_tracked_artifact},
+    };
+    use std::{
+        thread,
+        time::{Duration, Instant},
+    };
+
+    let npm = std::env::var("RENOVO_NPM_IMAGE").expect("missing npm image");
+    let ruby = std::env::var("RENOVO_BUNDLER_IMAGE").expect("missing Ruby image");
+    assert!(npm != ruby);
+    let directory = private_dir();
+    let ledger = Ledger::open(directory.path()).unwrap();
+    let signal = Cancellation::with_output_limit(1);
+    let (job, manifest, previous) = npm_fixture();
+    // Keep the real resolver alive until cancellation. Its deadline is
+    // longer than both the observation window and the npm deadline.
+    let gemfile = "source 'https://rubygems.org'\nsleep 180\ngem 'rake', '12.0.0'\n";
+    let dep = providers::extract("web/Gemfile", gemfile).unwrap().remove(0);
+    let sibling = Job {
+        manager: "bundler".into(),
+        workspace: "web".into(),
+        updates: vec![Update {
+            dep,
+            next: "13.2.1".into(),
+        }],
+    };
+    let run = |image: &str, job: &Job, source: &str, prior: Option<&str>, timeout_secs| {
+        generate_tracked_artifact(
+            image,
+            job,
+            source,
+            prior,
+            Limits {
+                memory_mib: 512,
+                timeout_secs,
+            },
+            &signal,
+            |entry| ledger.record(entry),
+        )
+    };
+
+    thread::scope(|scope| {
+        let peer = scope.spawn(|| run(&ruby, &sibling, gemfile, None, 120));
+        let until = Instant::now() + Duration::from_secs(30);
+        let mut running = false;
+        while !peer.is_finished() && Instant::now() < until {
+            if ledger.inspect().is_ok_and(|states| {
+                states.values().any(|state| {
+                    matches!(
+                        state,
+                        Observation::Present {
+                            state: State::Running,
+                            ..
+                        }
+                    )
+                })
+            }) {
+                running = true;
+                break;
+            }
+            thread::sleep(Duration::from_millis(200));
+        }
+        let result = running.then(|| run(&npm, &job, manifest, Some(previous), 60));
+        let cancelled = signal.is_cancelled();
+        // Bound teardown even if the regression under test returns success.
+        signal.cancel();
+        let sibling_result = peer.join().unwrap();
+        assert!(running, "did not observe a live Bundler container");
+        assert!(matches!(result, Some(Err(SandboxError::InvalidArtifact))));
+        assert!(cancelled);
+        assert!(matches!(sibling_result, Err(SandboxError::Cancelled)));
+    });
+    let records = ledger.entries().unwrap();
+    assert_eq!(records.len(), 2);
+    for image in [&npm, &ruby] {
+        assert!(records.values().any(|value| value == image));
+    }
+    await_cleanup(&ledger, 2);
 }
 
 fn generate_new(
@@ -323,9 +410,8 @@ fn bundler_lockfile_uses_installed_gem() {
 fn malformed_lock_after_resolver_success_is_reaped_before_retry() {
     use renovo::sandbox::{
         Cancellation, SandboxError,
-        inspection::{Ledger, Observation, generate_tracked_artifact},
+        inspection::{Ledger, generate_tracked_artifact},
     };
-    use std::time::{Duration, Instant};
 
     let image = std::env::var("RENOVO_BUNDLER_IMAGE").expect("missing Ruby image");
     let version = std::env::var("RENOVO_RAKE_VERSION").expect("missing image Rake version");
@@ -361,13 +447,7 @@ fn malformed_lock_after_resolver_success_is_reaped_before_retry() {
         let records = ledger.entries().unwrap();
         assert_eq!(records.len(), count);
         assert!(records.values().all(|value| value == &image));
-        let until = Instant::now() + Duration::from_secs(10);
-        while !ledger.inspect().is_ok_and(|states| {
-            states.len() == count && states.values().all(|s| matches!(s, Observation::Absent))
-        }) {
-            assert!(Instant::now() < until, "Bundler container still present");
-            std::thread::sleep(Duration::from_millis(150));
-        }
+        await_cleanup(&ledger, count);
     };
 
     // Replace only the disposable lock as Ruby exits successfully. Charging
@@ -1086,14 +1166,5 @@ done
     for image in [&npm, &ruby] {
         assert!(records.values().any(|value| value == image));
     }
-    let until = Instant::now() + Duration::from_secs(10);
-    loop {
-        if ledger.inspect().is_ok_and(|states| {
-            states.len() == 2 && states.values().all(|s| matches!(s, Observation::Absent))
-        }) {
-            break;
-        }
-        assert!(Instant::now() < until, "workers remained after exit");
-        thread::sleep(Duration::from_millis(200));
-    }
+    await_cleanup(&ledger, 2);
 }
