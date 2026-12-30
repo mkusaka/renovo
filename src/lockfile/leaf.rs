@@ -9,7 +9,9 @@ const BAD: &str = "unverified package evidence";
 #[serde(deny_unknown_fields)]
 pub struct Pair {
     pub package: String,
+    #[serde(deserialize_with = "crate::unique_json::object")]
     pub old: Evidence,
+    #[serde(deserialize_with = "crate::unique_json::object")]
     pub new: Evidence,
 }
 

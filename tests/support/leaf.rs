@@ -68,11 +68,42 @@ pub fn baseline(dir: &Path, mut input: Value) -> Value {
     input
 }
 
+// Keep positional arrays in the exact Rust field order. A derived struct
+// deserializer alone would accept each as a complete, valid approval.
+fn malformed_reviews(input: &Value) -> [Value; 4] {
+    let pair = &input["trusted"][0];
+    let positional = |record: &Value| {
+        serde_json::json!([
+            record["version"],
+            record["resolved"],
+            record["integrity"],
+            record["script_free_leaf"],
+            record["tgz_base64"]
+        ])
+    };
+    let mut old = input.clone();
+    old["trusted"][0]["old"] = positional(&pair["old"]);
+    let mut new = input.clone();
+    new["trusted"][0]["new"] = positional(&pair["new"]);
+    let mut row = input.clone();
+    row["trusted"][0] = serde_json::json!([pair["package"], pair["old"], pair["new"]]);
+    let mut unknown = input.clone();
+    unknown["group"]["updates"][0]["dep"]["unexpected"] = true.into();
+    [old, new, row, unknown]
+}
+
 pub fn commit(request: Value, expected: Value, verify: &str, branch: &str) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path();
     let input = baseline(path, request);
     let before = git(path, &["show-ref"]);
+    if matches!(verify, "verify-yarn" | "verify-bun") {
+        for bad in malformed_reviews(&input) {
+            assert!(!cli(path, verify, "weekly", &bad).status.success());
+            assert!(!cli(path, branch, "weekly", &bad).status.success());
+            assert_eq!(git(path, &["show-ref"]), before);
+        }
+    }
     let verified = cli(path, verify, "weekly", &input);
     assert!(verified.status.success() && verified.stderr.is_empty());
     assert_eq!(

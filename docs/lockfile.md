@@ -582,7 +582,11 @@ the complete npm group for the named revision. The only file keys are
 name in `package` and two evidence objects in `old` and `new`. Both objects
 require `version`, `resolved`, `integrity`, `script_free_leaf: true` and
 `tgz_base64`. See the [synthetic archive pairs](../tests/support/yarn_archives.json)
-and [transaction tests](../tests/yarn_leaf.rs).
+and [transaction tests](../tests/yarn_leaf.rs). Both Yarn and Bun decode
+the review directly into typed records. The envelope, group, updates,
+dependencies, archive pairs and each side of a pair require named fields.
+Positional arrays, unknown fields, duplicate decoded keys and more than
+two files or 256 pairs fail before archive verification or branch creation.
 
 The trusted supervisor independently authenticates both releases and
 attests that they have no dependency edges or installation scripts. Renovo

@@ -1,4 +1,4 @@
-//! Strict workspace transaction decoding without copying lock or archive bodies.
+//! Strict JavaScript lock transaction decoding without copying lock or archive bodies.
 use super::{Files, Group};
 use crate::lockfile::{batch::Release, shared::Archive};
 use crate::unique_json::object;
@@ -40,6 +40,18 @@ pub(super) struct PnpmInput {
     pub trusted: Vec<Release>,
     #[serde(deserialize_with = "objects")]
     pub archives: Vec<Archive>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct LeafInput {
+    pub revision: String,
+    #[serde(deserialize_with = "group")]
+    pub group: Group,
+    #[serde(deserialize_with = "files::<2, _>")]
+    pub files: Files,
+    #[serde(deserialize_with = "objects")]
+    pub trusted: Vec<crate::lockfile::yarn::leaf::Pair>,
 }
 
 fn files<'de, const LIMIT: usize, D: Deserializer<'de>>(d: D) -> Result<Files, D::Error> {

@@ -581,15 +581,6 @@ pub fn pnpm(
     serde_json::to_value(published).map_err(|_| INVALID)
 }
 
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct LeafInput {
-    revision: String,
-    group: Group,
-    files: Files,
-    trusted: Vec<crate::lockfile::yarn::leaf::Pair>,
-}
-
 /// The supervisor provides the reviewed plan and evidence. No candidate
 /// replacement bytes are accepted from the worker.
 pub fn yarn(
@@ -633,8 +624,8 @@ fn paired_leaf(
     {
         return Err(INVALID);
     }
-    let crate::lockfile::Strict(data) = serde_json::from_slice(input).map_err(|_| INVALID)?;
-    let request: LeafInput = serde_json::from_value(data).map_err(|_| INVALID)?;
+    let request: workspace_input::LeafInput =
+        crate::unique_json::from_object(input).map_err(|_| INVALID)?;
     if request.revision != base || request.group.name != name {
         return Err(INVALID);
     }
