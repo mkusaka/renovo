@@ -9,13 +9,16 @@ use semver::Version;
 use std::{collections::BTreeMap, fmt::Write};
 
 type Files = BTreeMap<String, String>;
+const MANIFEST_LIMIT: usize = 256 * 1024;
+const LOCK_LIMIT: usize = 1024 * 1024;
 const MANIFEST: &str = "package.json";
 const LOCK: &str = "pnpm-lock.yaml";
 const BAD: &str = "unsupported pnpm leaf transaction";
 const PREFIX: &str = "lockfileVersion: '9.0'\n\nsettings:\n  autoInstallPeers: true\n";
 const DEDUPE: &str = "  dedupePeers: true\n";
 const RESOLUTION: &str = "    resolution: {integrity: ";
-const SECTIONS: [&str; 2] = ["dependencies", "devDependencies"];
+const OPTIONAL: &str = "optionalDependencies";
+const SECTIONS: [&str; 3] = ["dependencies", "devDependencies", OPTIONAL];
 
 fn stable(value: &str) -> Result<Version, String> {
     super::exact_version(value)
@@ -77,6 +80,7 @@ impl<'a> Graph<'a> {
                     | "packageManager"
                     | "dependencies"
                     | "devDependencies"
+                    | OPTIONAL
             )
         }) || ["name", "version", "license", "description"]
             .iter()
@@ -213,7 +217,12 @@ impl<'a> Graph<'a> {
         for &name in &self.record_order {
             let leaf = self.leaves[name];
             let q = quote(name);
-            writeln!(out, "\n  {q}{name}@{}{q}: {{}}", leaf.version).unwrap();
+            let snapshot = if leaf.section == OPTIONAL {
+                "\n    optional: true"
+            } else {
+                " {}"
+            };
+            writeln!(out, "\n  {q}{name}@{}{q}:{snapshot}", leaf.version).unwrap();
         }
         out
     }
@@ -232,8 +241,8 @@ pub fn propose(
     let manifest = snapshot.get(MANIFEST).ok_or(BAD)?;
     let lock = snapshot.get(LOCK).ok_or(BAD)?;
     if snapshot.len() != 2
-        || manifest.len() > 256 * 1024
-        || lock.len() > 1024 * 1024
+        || manifest.len() > MANIFEST_LIMIT
+        || lock.len() > LOCK_LIMIT
         || group.updates.iter().any(|u| u.dep.file != MANIFEST)
     {
         return Err(BAD.into());
@@ -261,9 +270,14 @@ pub fn propose(
         leaf.integrity = integrity;
     }
     let mut patch = publish::reconstruct(group, snapshot).map_err(|_| BAD)?;
-    if super::parse(patch.get(MANIFEST).ok_or(BAD)?)? != expected {
+    let edited = patch.get(MANIFEST).ok_or(BAD)?;
+    if edited.len() > MANIFEST_LIMIT || super::parse(edited)? != expected {
         return Err(BAD.into());
     }
-    patch.insert(LOCK.to_owned(), graph.render());
+    let lock = graph.render();
+    if lock.len() > LOCK_LIMIT {
+        return Err(BAD.into());
+    }
+    patch.insert(LOCK.to_owned(), lock);
     Ok(patch)
 }

@@ -212,7 +212,7 @@ the npm datasource and appends package name patterns in order.
 | `ignoreDeps`, `packageRules`, `customManagers`, `description` | Append in order, including duplicates. An empty child list keeps the inherited entries. |
 | `matchCategories`, `matchDatasources`, `matchDepNames`, `matchDepTypes`, `matchManagers`, `matchPackageNames`, `matchSourceUrls`, `matchUpdateTypes` | Append selectors. A single string is normalized to a list first. |
 | `matchFileNames`, `enabledManagers`, `ignorePaths`, `includePaths`, `schedule` | Replace. Empty path filter lists clear inherited path filters. |
-| `major`, `minor`, `patch` | Merge `enabled`, `groupSlug`, `groupName` and the supported release age fields individually. |
+| `major`, `minor`, `patch` | Merge `enabled`, `groupSlug`, `groupName`, `groupSingleUpdates` and the supported release age fields individually. |
 | `matchCurrentVersion`, `matchCurrentValue` | Declare each once in a rule and its inheritance chain. Conflicting inherited strings are rejected. |
 
 A repository or rule description accepts a string or list of strings.
@@ -281,7 +281,7 @@ checks fetch a remote preset.
   `ignoreUnstable`, `separateMultipleMajor` and `separateMultipleMinor`.
   When splitting release lines the planner picks the highest eligible candidate
   in each line. Missing lookups block every affected line. Root `major`, `minor`, and `patch` accept `enabled`,
-  `groupSlug`, `groupName` and release-age settings, merged field by field. A rule can override defaults for the matching update type.
+  `groupSlug`, `groupName`, `groupSingleUpdates` and release-age settings, merged field by field. A rule can override defaults for the matching update type.
 - Go major updates to v2 or later require an import path migration and are skipped.
 
 ## Literal JSONata package rules
@@ -1129,8 +1129,8 @@ sanitization, branch prefixes or user-defined Git ref templates.
 
 ### Optional singleton display labels
 
-Set the root boolean `groupSingleUpdates` to include a nullable
-`display_group_name` in each CLI plan group. Omit the option to keep the
+Set the boolean `groupSingleUpdates` to include a nullable `display_group_name`
+in each CLI plan group. Omit the option to keep the
 existing output unchanged. The `name` field always identifies the proposal
 for patch selection, job grouping and approvals. Never use a display label
 to select a proposal.
@@ -1141,6 +1141,19 @@ to select a proposal.
 - With `true`, a named group keeps its rendered title even for one update.
   Neither the slug nor the version suffix is part of the display label.
   Ungrouped updates still have a null display label.
+
+The root value defaults to false. A manager can override that value, and
+`major`, `minor` or `patch` can override the manager. Matching package rules
+apply last in declaration order. A rule can select the winning update type.
+
+```json
+{"groupName":"Tools","packageRules":[{"matchUpdateTypes":["major"],"groupSingleUpdates":true}]}
+```
+
+Here a singleton major update keeps its label. Other singletons default to
+hidden. If the same dependency and target occur in several files under
+different visibility rules, Renovo uses the first declaration in canonical
+file order. Upstream iteration order can differ for repeated declarations.
 
 When projected rules combine different rendered titles, the first
 dependency by name supplies the display title. Renovo breaks equal-name
@@ -1157,7 +1170,7 @@ warnings without the presentation map.
 The pinned Yarn Classic and Bun comparisons check both modes on two
 exact-pin singleton branches and one paired branch per manager. These
 checks cover display names only. Shared-variable overrides, commit-message
-templates and rule-level `groupSingleUpdates` are outside this scope.
+templates and arbitrary upstream ordering are outside this scope.
 For ranges, Renovo compares the proposed manifest values, which can
 differ from Renovate's resolved target versions.
 
@@ -1631,6 +1644,25 @@ downloads the catalog, or accepts executable configuration under this key.
 Missing or altered data fails planning. Standalone `inspect-config` has no
 catalog input and reports the preset as unresolved.
 
+The same verified input also enables individual names without expanding
+the full rule set. For example, to group Yarn packages and give a custom
+title to ZXing.Net packages, supply the catalog as above and use:
+
+```json
+{
+  "extends": ["group:yarnMonorepo"],
+  "packageRules": [
+    {"extends":["monorepo:zxing-net"],"groupName":"barcode readers"}
+  ]
+}
+```
+
+The resolver verifies and parses the inventory once for individual names
+in a configuration. A generated group consumes two preset expansions,
+one for the group and one for its selector. A direct selector consumes one.
+The limit remains 128. Embedded selectors continue to work without the
+catalog. Individual groups do not activate unrelated catalog entries.
+
 Pass an explicit `sources` entry for every active dependency, including
 `null` for a known absence. Entries obey the existing HTTPS restrictions.
 Two aliases containing queries cannot be supplied. The pinned data contains
@@ -1645,7 +1677,9 @@ to compare synthetic minor-update assignments with the pinned
 `resolveConfigPresets` and `applyPackageRules`. It covers 699 permitted
 repository URLs, all organizations and package selectors, overlap order,
 local overrides, missing metadata and a near miss. It also checks rejection
-of a single appended space in the catalog. This comparison concerns rule
+of a single appended space in the catalog. Separate batches exercise
+479 individual groups and 479 individual selectors, each with a negative
+control in its batch. This comparison concerns rule
 assignment, not PR creation or branch naming.
 
 

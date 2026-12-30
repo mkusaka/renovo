@@ -18,10 +18,23 @@ pub(super) fn matches(name: &str) -> bool {
         || name.ends_with(".Containerfile")
 }
 
+// Keep the platform selector, optional continuation and alias syntax
+// identical when identifying registry pins and local stage references.
+fn from_pattern(source: &str) -> Regex {
+    Regex::new(&[
+        r"(?i)^[ \t]*FROM[ \t]+(?:\\[ \t]*\r?\n[ \t]*)?(?:--platform=(?:[a-z0-9_./-]+|\$[a-z_][a-z0-9_]*|\$\{[a-z_][a-z0-9_]*\})[ \t]+)?",
+        source,
+        r"(?:[ \t]+AS[ \t]+([a-z0-9_.-]+))?[ \t]*\r?$",
+    ].concat()).expect("Dockerfile FROM pattern")
+}
+
 static IMAGE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^[ \t]*FROM[ \t]+(?:\\[ \t]*\r?\n[ \t]*)?(?:--platform=(?:[a-z0-9_./-]+|\$[a-z_][a-z0-9_]*|\$\{[a-z_][a-z0-9_]*\})[ \t]+)?([a-z0-9_./-]+(?::[0-9]+/[a-z0-9_./-]+)?):(v?[0-9][a-z0-9._-]*|\$(?:[a-z_][a-z0-9_]*|\{[a-z_][a-z0-9_]*\}))(?:[ \t]+AS[ \t]+([a-z0-9_.-]+))?[ \t]*\r?$")
-        .expect("Dockerfile pattern")
+    from_pattern(
+        r"([a-z0-9_./-]+(?::[0-9]+/[a-z0-9_./-]+)?):(v?[0-9][a-z0-9._-]*|\$(?:[a-z_][a-z0-9_]*|\{[a-z_][a-z0-9_]*\}))",
+    )
 });
+
+static LOCAL: LazyLock<Regex> = LazyLock::new(|| from_pattern(r"([a-z0-9_.-]+)"));
 
 static ARG: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^[ \t]*(?i:ARG)[ \t]+([A-Z_][A-Z0-9_]{0,127})=(?:([A-Za-z0-9._-]+)|"([A-Za-z0-9._-]+)")[ \t]*\r?$"#)
@@ -165,7 +178,8 @@ fn stage_lines(content: &str) -> impl Iterator<Item = &str> {
             && let Some(next) = lines.peek()
         {
             let pair = &content[start..offset + next.len()];
-            if IMAGE.is_match(pair.trim_end_matches('\n')) {
+            let command = pair.trim_end_matches('\n');
+            if IMAGE.is_match(command) || LOCAL.is_match(command) {
                 offset += lines.next()?.len();
                 return Some(pair);
             }
@@ -226,6 +240,14 @@ fn stages<'a>(
             .is_some_and(|op| op.eq_ignore_ascii_case("from"))
         {
             in_stage = true;
+            if let Some(local) = LOCAL.captures(line.trim_end_matches('\n')) {
+                if let Some(alias) = local.get(2)
+                    && !aliases.insert(alias.as_str().to_ascii_lowercase())
+                {
+                    return Err("duplicate Dockerfile stage name".into());
+                }
+                continue;
+            }
         }
         if let Some(captures) = IMAGE.captures(line.trim_end_matches('\n')) {
             if let Some(alias) = captures.get(3)

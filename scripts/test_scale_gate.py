@@ -74,6 +74,21 @@ class ConcurrentGate(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "report drift"):
             concurrent_plans("/bin/cat", [cases[0], (b"wrong", cases[1][1])], 1 << 30, command="-")
 
+    def test_combined_peak_can_fail_with_all_children_within_budget(self):
+        from unittest.mock import patch
+        from subprocess import CompletedProcess
+        from scale_gate import concurrent_plans
+
+        cases = [(b"a", "a"), (b"b", "b")]
+        child = CompletedProcess([], 0, stdout=b"3 1 a\n4 1 b\n3 1 a\n2 1 b\n", stderr=b"")
+        with patch("scale_gate.subprocess.run", return_value=child):
+            self.assertEqual(concurrent_plans("/bin/cat", cases, 4, max_total_kib=12)
+                             ["sum_child_peaks_kib"], 12)
+            with self.assertRaisesRegex(ValueError, "combined peak"):
+                concurrent_plans("/bin/cat", cases, 4, max_total_kib=11)
+            with self.assertRaisesRegex(ValueError, "child exceeded"):
+                concurrent_plans("/bin/cat", cases, 3, max_total_kib=12)
+
     def test_missing_extra_and_invalid_measurements_fail_closed(self):
         from unittest.mock import patch
         from subprocess import CompletedProcess

@@ -33,8 +33,7 @@ struct Spec {
 
 impl Spec {
     fn docker(&self) -> bool {
-        self.custom_type == "regex"
-            && self.datasource_template.as_deref() == Some("docker")
+        self.datasource_template.as_deref() == Some("docker")
             && self.versioning_template.as_deref() == Some("docker")
     }
 
@@ -44,9 +43,7 @@ impl Spec {
 
     fn conflicts_with_docker(&self) -> bool {
         let source = self.datasource_template.as_deref();
-        self.custom_type == "regex"
-            && !self.docker()
-            && source.is_none_or(|name| name == "docker" || name.contains('{'))
+        !self.docker() && source.is_none_or(|name| name == "docker" || name.contains('{'))
     }
 }
 
@@ -166,10 +163,11 @@ impl<'de> Deserialize<'de> for CustomManagers {
         }
         // Dependencies carry a manager and datasource, but no per-match
         // versioning field. Never assign a Docker template to another route.
-        if managers.iter().any(|m| m.spec.docker())
-            && managers.iter().any(|m| m.spec.conflicts_with_docker())
-        {
-            return Err(D::Error::custom("ambiguous custom Docker versioning"));
+        for kind in ["regex", "jsonata"] {
+            let same = || managers.iter().filter(|m| m.spec.custom_type == kind);
+            if same().any(|m| m.spec.docker()) && same().any(|m| m.spec.conflicts_with_docker()) {
+                return Err(D::Error::custom("ambiguous custom Docker versioning"));
+            }
         }
         Ok(Self(managers))
     }
@@ -321,6 +319,48 @@ fn parsed(value: &str) -> Result<(&str, Version), String> {
     ))
 }
 
+// Preserve the complete repository spelling as the catalog key. A port
+// is legal only on the leading registry host, never a path component.
+fn docker_repository(name: &str) -> bool {
+    if name.len() > 255 {
+        return false;
+    }
+    let path = if name.contains(':') {
+        let Some((authority, path)) = name.split_once('/') else {
+            return false;
+        };
+        let Some((host, port)) = authority.split_once(':') else {
+            return false;
+        };
+        if port.starts_with('0')
+            || !port.bytes().all(|b| b.is_ascii_digit())
+            || port.parse::<u16>().is_err()
+            || host.len() > 253
+            || host.split('.').any(|label| {
+                label.is_empty()
+                    || label.len() > 63
+                    || label.starts_with('-')
+                    || label.ends_with('-')
+                    || !label
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            })
+        {
+            return false;
+        }
+        path
+    } else {
+        name
+    };
+    path.split('/').all(|part| {
+        !part.is_empty()
+            && !matches!(part, "." | "..")
+            && part
+                .bytes()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"._-".contains(&c))
+    })
+}
+
 #[derive(PartialEq, Eq)]
 struct Hit {
     dep: Dependency,
@@ -339,16 +379,7 @@ impl Hit {
         docker: bool,
     ) -> Result<Self, String> {
         if docker {
-            if name.len() > 255
-                || name.split('/').any(|part| {
-                    part.is_empty()
-                        || matches!(part, "." | "..")
-                        || !part.bytes().all(|c| {
-                            c.is_ascii_lowercase() || c.is_ascii_digit() || b"._-".contains(&c)
-                        })
-                })
-                || planner::observed_image_tag(current).is_none()
-            {
+            if !docker_repository(&name) || planner::observed_image_tag(current).is_none() {
                 return Err("invalid custom Docker pin".into());
             }
         } else {
@@ -379,9 +410,34 @@ impl Hit {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct DockerTemplates {
+    regex: bool,
+    jsonata: bool,
+}
+
+impl DockerTemplates {
+    pub(crate) fn matches(self, dep: &Dependency) -> bool {
+        dep.datasource == "docker"
+            && match dep.manager.as_str() {
+                MANAGER => self.regex,
+                JSON_MANAGER => self.jsonata,
+                _ => false,
+            }
+    }
+}
+
 impl CustomManagers {
-    pub(crate) fn docker(&self) -> bool {
-        self.0.iter().any(|m| m.spec.docker())
+    pub(crate) fn docker(&self) -> DockerTemplates {
+        let has = |kind: &str| {
+            self.0
+                .iter()
+                .any(|m| m.spec.custom_type == kind && m.spec.docker())
+        };
+        DockerTemplates {
+            regex: has("regex"),
+            jsonata: has("jsonata"),
+        }
     }
 
     pub(crate) fn retain_enabled(&mut self, names: &[String]) {

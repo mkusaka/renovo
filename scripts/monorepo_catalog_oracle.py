@@ -20,13 +20,12 @@ PATTERNS = (
     "Syncfusion.Demo", "@testing-library/demo", "@wordpress/demo",
 )
 PROBE = """
-import {readFileSync} from 'node:fs';
+import {json} from 'node:stream/consumers';
 import {resolveConfigPresets} from './lib/config/presets/index.ts';
 import {applyPackageRules} from './lib/util/package-rules/index.ts';
-const {sources,local}=JSON.parse(readFileSync(0,'utf8'));
-const {config}=await resolveConfigPresets({
-  extends:['group:monorepos'],groupName:'fallback',packageRules:[local]
-});
+const cases = await json(process.stdin);
+for (const {sources,options} of cases) {
+const {config}=await resolveConfigPresets(options);
 const names={};
 for (const [key,url] of Object.entries(sources)) {
   const name=key.slice(4);
@@ -38,6 +37,7 @@ for (const [key,url] of Object.entries(sources)) {
   names[name]=result.groupName;
 }
 console.log(JSON.stringify({rules:config.packageRules.length,names}));
+}
 """
 
 
@@ -64,13 +64,34 @@ def compare(root, binary):
                     "npm:unmatched": None, "npm:miss": supported[0] + "-extra",
                     "npm:custom": supported[0]})
     local = {"matchPackageNames": ["custom"], "groupName": "override"}
+    cases = [dict(sources=sources, options=dict(extends=[PRESET], groupName="fallback",
+                                               packageRules=[local]))]
+    # Give each generated preset and each corresponding package selector a
+    # positive witness. Batch below the 128-expansion ceiling (two per group).
+    witnesses = {}
+    for key, entries in inventory["repoGroups"].items():
+        values = [entries] if isinstance(entries, str) else entries
+        witnesses[key] = (f"repo-{len(witnesses)}", next(v for v in values if "?" not in v))
+    for key, prefix in inventory["orgGroups"].items():
+        witnesses[key] = (f"org-{len(witnesses)}", prefix + "example")
+    for key, name in zip(inventory["patternGroups"], PATTERNS, strict=True):
+        witnesses[key] = (name, None)
+    require(len(witnesses) == 479)
+    for offset in range(0, len(witnesses), 60):
+        keys = list(witnesses)[offset:offset+60]
+        subset = {"npm:" + name: url for name, url in (witnesses[key] for key in keys)}
+        subset["npm:unmatched"] = None
+        generated = ["group:" + key + "Monorepo" for key in keys]
+        selectors = [dict(extends=["monorepo:" + key], groupName="selected " + key) for key in keys]
+        cases.append(dict(sources=subset, options=dict(extends=generated, groupName="fallback")))
+        cases.append(dict(sources=subset, options=dict(packageRules=selectors, groupName="fallback")))
     probe = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
-        cwd=root, input=json.dumps(dict(sources=sources, local=local)).encode(),
+        cwd=root, input=json.dumps(cases).encode(),
         capture_output=True, check=True, timeout=300,
         env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
     )
-    expected = load(probe.stdout)
+    expected, *batches = [load(line) for line in probe.stdout.splitlines()]
     names = expected["names"]
     require(expected["rules"] == 480 and set(names) == {key[4:] for key in sources})
     require(names["custom"] == "override" and names["eslint-plugin-oxlint"] == "oxlint monorepo")
@@ -90,26 +111,45 @@ def compare(root, binary):
         return subprocess.run([binary, "plan"], input=json.dumps(snapshot).encode(),
                               env={}, capture_output=True, timeout=90)
 
-    result = run()
-    require(result.returncode == 0 and not result.stderr)
-    plan = load(result.stdout)
-    groups, warnings = normalize(plan, reference=False)
-    require(not warnings and plan["dependencies"] == len(names))
-    actual = {}
-    for (label, updates), count in groups.items():
-        require(count == 1)
-        for manager, datasource, name, current, file, target in updates:
-            require((manager, datasource, current, file, target)
-                    == ("npm", "npm", "1.0.0", "package.json", "1.1.0"))
-            require(name not in actual)
-            actual[name] = label
-    require(actual == names)
+    def check(labels):
+        result = run()
+        require(result.returncode == 0 and not result.stderr)
+        plan = load(result.stdout)
+        groups, warnings = normalize(plan, reference=False)
+        require(not warnings and plan["dependencies"] == len(labels))
+        actual = {}
+        for (label, updates), count in groups.items():
+            require(count == 1)
+            for manager, datasource, name, current, file, target in updates:
+                require((manager, datasource, current, file, target)
+                        == ("npm", "npm", "1.0.0", "package.json", "1.1.0"))
+                require(name not in actual)
+                actual[name] = label
+        require(actual == labels)
+        return len(groups)
+
+    groups = check(names)
+    for case, report in zip(cases[1:], batches, strict=True):
+        subset = case["sources"]
+        labels = report["names"]
+        require(set(labels) == {key[4:] for key in subset})
+        require(report["rules"] == len(labels) - 1)
+        require({name for name, label in labels.items() if label == "fallback"} == {"unmatched"})
+        snapshot.update(files={"package.json": json.dumps({"dependencies": dict.fromkeys(labels, "1.0.0")})},
+                        config=json.dumps(case["options"]), sources=subset,
+                        releases=dict.fromkeys(subset, ["1.1.0"]))
+        check(labels)
+    snapshot["config"] = json.dumps({"extends": ["group:yarnMonorepo"]})
     snapshot["presets"][PRESET] += " "
     bad = run()
     require(bad.returncode != 0 and not bad.stdout)
+    snapshot["config"] = json.dumps({"extends": [PRESET]})
+    bad = run()
+    require(bad.returncode != 0 and not bad.stdout)
     return dict(revision=REVISION, preset_rules=479, repository_urls=len(supported),
-                excluded_queries=len(urls)-len(supported), assignments=len(actual),
-                groups=len(groups), altered_inventory_rejected=True, different=0)
+                excluded_queries=len(urls)-len(supported), assignments=len(names),
+                individual_presets=len(witnesses), individual_selectors=len(witnesses),
+                groups=groups, altered_inventory_rejected=True, different=0)
 
 
 if __name__ == "__main__":

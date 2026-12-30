@@ -32,7 +32,7 @@ use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 pub use time::TimeContext;
 use time::{Age, Schedule};
-use versioning::{Versioning, format_pin};
+use versioning::{Versioning, format_pin, rounded_image_cmp};
 pub(crate) use versioning::{docker_month, image_rank, image_tag, observed_image_tag};
 pub use versioning::{docker_pin, numeric_pin};
 
@@ -86,6 +86,7 @@ struct Config {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 struct ManagerOptions {
+    group_single_updates: Option<bool>,
     enabled: Option<bool>,
     update_internal_deps: Option<bool>,
     ignore_deps: Vec<String>,
@@ -97,6 +98,7 @@ struct ManagerOptions {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 struct Kind {
+    group_single_updates: Option<bool>,
     #[serde(default, deserialize_with = "time::age_override")]
     minimum_release_age: Option<Age>,
     #[serde(default, deserialize_with = "time::age_override")]
@@ -111,6 +113,7 @@ struct Kind {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 struct Rule {
+    group_single_updates: Option<bool>,
     #[serde(rename = "description")]
     _description: Vec<String>,
     ignore_deps: Option<Vec<String>>,
@@ -149,6 +152,7 @@ struct Rule {
 }
 
 struct Policy<'a> {
+    group_single_updates: bool,
     enabled: bool,
     ignore_unstable: bool,
     schedule: Option<&'a Schedule>,
@@ -279,12 +283,27 @@ impl Config {
         Some(options.map_or(&[], |opts| opts.ignore_deps.as_slice()))
     }
 
+    fn scoped_display(&self) -> bool {
+        [&self.major, &self.minor, &self.patch]
+            .iter()
+            .any(|kind| kind.group_single_updates.is_some())
+            || self
+                .managers
+                .values()
+                .any(|opts| opts.group_single_updates.is_some())
+            || self
+                .package_rules
+                .iter()
+                .any(|rule| rule.group_single_updates.is_some())
+    }
+
     fn uses_dep_name(&self) -> bool {
         let template = |name: &Setting<GroupName>, slug: &Setting<GroupSlug>| {
             name.resolve(None).is_some_and(GroupName::uses_dep_name)
                 || slug.resolve(None).is_some_and(GroupSlug::uses_dep_name)
         };
         !self.ignore_deps.is_empty()
+            || self.scoped_display()
             || self.group_single_updates == Some(false)
             || self.group_single_updates.is_some() && self.projected_groups
             || self
@@ -372,6 +391,15 @@ impl Config {
             _ => &self.patch,
         };
         let mut p = Policy {
+            group_single_updates: options
+                .group_single_updates
+                .or_else(|| {
+                    self.managers
+                        .get(dep.manager.as_str())
+                        .and_then(|opts| opts.group_single_updates)
+                })
+                .or(self.group_single_updates)
+                .unwrap_or(false),
             enabled: options.enabled.unwrap_or(true),
             ignore_unstable: self.ignore_unstable.unwrap_or(true),
             schedule: self.schedule.as_ref(),
@@ -440,6 +468,8 @@ impl Config {
                 p.slug = rule.group_slug.resolve(p.slug);
                 p.group = rule.group_name.resolve(p.group);
                 p.minimum = rule.minimum_group_size.unwrap_or(p.minimum);
+                p.group_single_updates =
+                    rule.group_single_updates.unwrap_or(p.group_single_updates);
                 p.major = rule.separate_major_minor.unwrap_or(p.major);
                 p.multi_major = rule.separate_multiple_major.unwrap_or(p.multi_major);
                 p.multi_minor = rule.separate_multiple_minor.unwrap_or(p.multi_minor);
@@ -555,7 +585,7 @@ fn split_version(dep: &Dependency) -> (&str, &str) {
 /// Validated, snapshot-local policy. No global cache or reusable authorization.
 pub struct PreparedPlan {
     cfg: Config,
-    docker_template: bool,
+    docker_template: crate::custom::DockerTemplates,
 }
 
 /// Resolve the same layers once for manager extraction and policy evaluation.
@@ -711,8 +741,8 @@ pub struct PlanReport {
 
 // Keep candidates tied to the input until the full group is accepted.
 // Held, duplicate and below-minimum candidates never need owned dependencies.
-#[derive(PartialEq, Eq)]
 struct Candidate<'a> {
+    group_single_updates: bool,
     dep: &'a Dependency,
     next: String,
 }
@@ -851,7 +881,8 @@ fn plan_eligible(
     let clock = time
         .map(|t| cfg.timezone.unwrap_or_default().clock(t.now))
         .transpose()?;
-    let mut display_names = cfg.group_single_updates.map(|_| BTreeMap::new());
+    let mut display_names =
+        (cfg.group_single_updates.is_some() || cfg.scoped_display()).then(BTreeMap::new);
     if cfg.enabled == Some(false) {
         return Ok(PlanReport {
             display_names,
@@ -949,8 +980,7 @@ fn plan_eligible(
         // The local alias and declaration type are now known. Reuse these
         // matches across version selection and all three update kinds.
         applicable.retain(|r| r.matches(dep, source, dep_name, dep_type));
-        let custom_image = dep.manager == crate::custom::MANAGER && dep.datasource == "docker";
-        let default_mode = if docker_template && custom_image {
+        let default_mode = if docker_template.matches(dep) {
             Versioning::Docker
         } else {
             cfg.versioning
@@ -970,7 +1000,12 @@ fn plan_eligible(
         }
         let docker =
             !calendar && (dep.datasource == "docker" || matches!(mode, Versioning::Docker));
-        let extended = dep.datasource == "docker" && matches!(mode, Versioning::Docker);
+        let rounded = matches!(mode, Versioning::DockerRounded);
+        if rounded && dep.datasource != "docker" {
+            return Err("docker-rounded requires a Docker datasource".into());
+        }
+        let extended =
+            dep.datasource == "docker" && (rounded || matches!(mode, Versioning::Docker));
         let mut revision = "";
         // Hosted actions runners use provider-defined calendar labels, including
         // the leading zero in Ubuntu release months. Never pad a registry tag.
@@ -1274,7 +1309,11 @@ fn plan_eligible(
                 continue;
             }
             let advances = if extended {
+                // A rounded tie may hide an update. Conversely, a later
+                // component must never turn an exact downgrade into an update.
                 image_rank(&next, candidate_revision) > image_rank(current, revision)
+                    && (!rounded
+                        || rounded_image_cmp(&next, candidate_revision, current, revision).is_gt())
             } else {
                 next.cmp_precedence(current).is_gt()
             };
@@ -1326,7 +1365,9 @@ fn plan_eligible(
                 key,
                 (next, policy.minimum, candidate_revision, observed),
                 |(candidate, _, revision, _), (previous, _, old_revision, _)| {
-                    if extended {
+                    if rounded {
+                        !rounded_image_cmp(candidate, revision, previous, old_revision).is_lt()
+                    } else if extended {
                         // Renovate uses the last element of a stable sort.
                         // Equal spellings of the current pin were excluded above.
                         image_rank(candidate, revision) >= image_rank(previous, old_revision)
@@ -1346,9 +1387,9 @@ fn plan_eligible(
             let name = (base.to_owned(), series);
             let bucket = groups.entry(name).or_default();
             bucket.minimum = bucket.minimum.max(minimum);
+            let index = update_index(current, &next);
+            let policy = &policies[index];
             if display_names.is_some() {
-                let index = update_index(current, &next);
-                let policy = &policies[index];
                 bucket.ungrouped |= policy.group.is_none();
                 if cfg.projected_groups
                     && let Some(group) = policy.group
@@ -1363,6 +1404,7 @@ fn plan_eligible(
                 }
             }
             bucket.updates.push(Candidate {
+                group_single_updates: policy.group_single_updates,
                 dep,
                 next: if let Some(range) = projection {
                     if range.needs_companion(&next) {
@@ -1457,24 +1499,26 @@ fn plan_eligible(
             continue;
         }
         updates.sort_by(|a, b| order_key(a).cmp(&order_key(b)));
-        updates.dedup();
+        // Display settings are never part of an operational identity.
+        updates.dedup_by(|a, b| a.dep == b.dep && a.next == b.next);
         if cfg.projected_groups && updates.windows(2).any(|rows| rows[0].dep == rows[1].dep) {
             return Err("conflicting targets in projected group".into());
         }
         if updates.len() >= minimum {
             // For exact manifest pins, repeated declarations of the same
             // dependency and target are still a single upstream update.
-            let display = cfg
-                .group_single_updates
-                .filter(|&single| {
-                    !ungrouped
-                        && (single
-                            || updates.iter().skip(1).any(|u| {
-                                sections.dep_name(u.dep) != sections.dep_name(updates[0].dep)
-                                    || u.next != updates[0].next
-                            }))
-                })
-                .map(|_| first_title.map_or_else(|| base.title.clone(), |(_, title)| title));
+            // Use the first declaration in canonical file order when the
+            // same dependency and target occur under different rules.
+            let display = (display_names.is_some()
+                && !ungrouped
+                && updates.first().is_some_and(|first| {
+                    first.group_single_updates
+                        || updates.iter().skip(1).any(|u| {
+                            sections.dep_name(u.dep) != sections.dep_name(first.dep)
+                                || u.next != first.next
+                        })
+                }))
+            .then(|| first_title.map_or_else(|| base.title.clone(), |(_, title)| title));
             let name = series.label(base.label());
             if let (Some(map), Some(label)) = (&mut display_names, display) {
                 map.insert(name.clone(), label);

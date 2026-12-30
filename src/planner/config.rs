@@ -272,7 +272,8 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
                         "updateInternalDeps" if !npm => {
                             return Err("unsupported manager option".into());
                         }
-                        "includePaths" | "ignorePaths" | "rangeStrategy" | "updateInternalDeps" => {
+                        "includePaths" | "ignorePaths" | "rangeStrategy" | "updateInternalDeps"
+                        | "groupSingleUpdates" => {
                             validate_replacement(&field, &entry)?;
                             previous.insert(field, entry);
                         }
@@ -284,10 +285,15 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
                 let Value::Object(mut options) = value else {
                     return Err("expected update-type options".into());
                 };
+                let has_display = matches!(key.as_str(), "major" | "minor" | "patch");
                 let Value::Object(previous) = target.entry(key).or_insert_with(|| json!({})) else {
                     return Err("invalid update-type options".into());
                 };
                 for (field, entry) in &mut options {
+                    if field == "groupSingleUpdates" && has_display {
+                        validate_replacement(field, entry)?;
+                        continue;
+                    }
                     if !matches!(
                         field.as_str(),
                         "enabled"
@@ -322,6 +328,7 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
 }
 
 struct Resolver<'a> {
+    inventory: Option<monorepos::Inventory>,
     recommended_groups: bool,
     catalog: &'a BTreeMap<String, String>,
     active: Vec<String>,
@@ -330,6 +337,31 @@ struct Resolver<'a> {
 }
 
 impl Resolver<'_> {
+    fn builtin(&mut self, name: &str) -> Result<Option<Value>, String> {
+        if let Some(value) = preset(name) {
+            return Ok(Some(value));
+        }
+        if !(name.starts_with("monorepo:")
+            || name.starts_with("group:") && name.ends_with("Monorepo"))
+        {
+            return Ok(None);
+        }
+        let Some(raw) = self.catalog.get("group:monorepos") else {
+            return Ok(None);
+        };
+        // All individual references in this resolution share the same
+        // immutable input. Charge its bytes exactly once and retain the
+        // typed inventory only until the configuration is normalized.
+        if self.inventory.is_none() {
+            self.charge(raw)?;
+            self.inventory = Some(monorepos::Inventory::verified(raw)?);
+        }
+        Ok(self
+            .inventory
+            .as_ref()
+            .and_then(|catalog| catalog.individual(name)))
+    }
+
     fn resolve(&mut self, data: Value) -> Result<Map<String, Value>, String> {
         self.scoped(data, &BTreeSet::new(), false)
     }
@@ -391,7 +423,7 @@ impl Resolver<'_> {
                 }
                 self.remaining -= 1;
                 if ignored.contains(&name) {
-                    if !self.catalog.contains_key(&name) && preset(&name).is_none() {
+                    if !self.catalog.contains_key(&name) && self.builtin(&name)?.is_none() {
                         return Err("unknown offline preset".into());
                     }
                     continue;
@@ -411,7 +443,7 @@ impl Resolver<'_> {
                     return Err("too many preset expansions".into());
                 }
                 self.recommended_groups |= name == "renovo:recommendedGroups";
-                let parent = if let Some(value) = preset(&name) {
+                let parent = if let Some(value) = self.builtin(&name)? {
                     value
                 } else {
                     let source = self.catalog.get(&name).ok_or("unknown offline preset")?;
@@ -525,6 +557,7 @@ impl Resolver<'_> {
 
 fn normalize(layers: &[&str], catalog: &BTreeMap<String, String>) -> Result<(Value, bool), String> {
     let mut resolver = Resolver {
+        inventory: None,
         recommended_groups: false,
         catalog,
         active: Vec::new(),
@@ -738,6 +771,7 @@ mod tests {
     #[test]
     fn merged_shapes_match_pinned_renovate() -> Result<(), String> {
         let mut resolver = Resolver {
+            inventory: None,
             recommended_groups: false,
             catalog: &BTreeMap::new(),
             active: vec![],

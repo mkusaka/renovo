@@ -102,6 +102,75 @@ fn exact_manifest_and_lock_change_preserves_the_other_leaf() {
 }
 
 #[test]
+fn optional_leaves_require_both_the_importer_role_and_the_snapshot_flag() {
+    let mut input = request();
+    let mut wanted = expected();
+    for files in [&mut input["files"], &mut wanted] {
+        files["package.json"] = files["package.json"]
+            .as_str()
+            .unwrap()
+            .replace("dependencies", "optionalDependencies")
+            .into();
+        let lock = files["pnpm-lock.yaml"].as_str().unwrap();
+        let (header, body) = lock.split_once("    dependencies:\n").unwrap();
+        let (demo, rest) = body.split_once("    devDependencies:\n").unwrap();
+        let (other, rest) = rest.split_once("\npackages:\n").unwrap();
+        let rest = rest.replacen(": {}", ":\n    optional: true", 1);
+        files["pnpm-lock.yaml"] = format!(
+            "{header}    devDependencies:\n{other}    optionalDependencies:\n{demo}\npackages:\n{rest}"
+        ).into();
+    }
+    assert_eq!(proposal(&input).unwrap(), wanted);
+    let lock = input["files"]["pnpm-lock.yaml"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    for wrong in [
+        lock.replace(":\n    optional: true", ": {}"),
+        lock.replace("optional: true", "optional: false"),
+        lock.replace("other@1.0.0: {}", "other@1.0.0:\n    optional: true"),
+        lock.replace("optionalDependencies", "dependencies"),
+    ] {
+        input["files"]["pnpm-lock.yaml"] = wrong.into();
+        assert!(proposal(&input).is_err());
+    }
+    input["files"]["pnpm-lock.yaml"] = lock.into();
+    input["files"]["package.json"] = MANIFEST
+        .replace(
+            "\"private\": true",
+            "\"optionalDependencies\": {\"demo\":\"1.0.0\"}",
+        )
+        .into();
+    assert!(proposal(&input).is_err());
+}
+
+#[test]
+fn root_manifest_limit_includes_pin_growth() {
+    // A generated package/package.json for demo@1.10.0 adds one byte to
+    // the approved manifest even though the original fits the budget.
+    let mut data = request();
+    data["group"]["updates"][0]["next"] = "1.10.0".into();
+    data["trusted"][0]["version"] = "1.10.0".into();
+    data["trusted"][0]["resolved"] = "https://registry.npmjs.org/demo/-/demo-1.10.0.tgz".into();
+    data["trusted"][0]["integrity"] = "sha512-/yGOgVOObFVfW8tQuHMCXhQ0aCNNhsoCibrsbXbxt+myF+Ol+sZA5cqDuOnTuo469oCfF99IukZA9i887gDQPA==".into();
+    data["archives"][0]["tgz_base64"] = "H4sIAAAAAAACA+3NMQoCMRBG4RwlTC1xItktvE3QICqbLBu1Ee9uVgvBWkTwfc0b/mbGuDnGXVqOz7pDLdl8mDZ9CI8271UN3eued+/7VWesmi8411Oc2nvzn66S45BkbWWbhiILK5c01X3J8+SdV6dyMwAAAAAAAAAAAAAAAACAX3MHEeFzowAoAAA=".into();
+    let limit = 256 * 1024;
+    let mut original = MANIFEST.to_owned();
+    original.extend(std::iter::repeat_n(' ', limit - 1 - original.len()));
+    data["files"]["package.json"] = original.clone().into();
+    assert_eq!(
+        proposal(&data).unwrap()["package.json"]
+            .as_str()
+            .unwrap()
+            .len(),
+        limit
+    );
+    original.push(' ');
+    data["files"]["package.json"] = original.into();
+    assert!(proposal(&data).is_err());
+}
+
+#[test]
 fn scoped_keys_bind_exact_owner_and_tarball_leaf() {
     const SCOPED_ARCHIVE: &str = "H4sIAAAAAAACA+3NsQrCMBCA4TxKyCxtIm0GJ18laJQqTUrSFkF8d1MdBGcRwf9b/uNuuMHtzu7o6+HZ6pRjEB+mC9s0jxbv1bptX/OyN8aurZBafMGUR5fKe/Gfriq43quNVNtDdxmn5Ou976NaSTX7lLsYlpupTKXVTQAAAAAAAAAAAAAAAAAAfsUdEHZMMgAoAAA=";
     const SCOPED_DIGEST: &str = "sha512-ZI8N1H/SWlAtcZuB+4eqztKlWGA5XQEPy2o56slwEQRjVAqMnCgfu65x8cQ/1KJnal/DvRmIqTSMn37DX/woZw==";
@@ -413,6 +482,62 @@ fn shared_pnpm_roster_updates_all_users_and_one_lock_without_publication() {
         assert!(!cli(dir.path(), command, "weekly", &data).status.success());
     }
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn shared_pnpm_marks_only_unanimously_optional_snapshots() {
+    const OPTIONAL: &str = "optionalDependencies";
+    let sections = ["dependencies", "devDependencies", OPTIONAL];
+    let verify = |data: &Value| {
+        let bytes = serde_json::to_vec(data).unwrap();
+        renovo::publish::pnpm_workspace(&bytes, "weekly", &"a".repeat(40))
+    };
+    for api in sections {
+        for web in sections {
+            let mut data = shared_request();
+            for (file, original, role) in
+                [(API, "dependencies", api), (WEB, "devDependencies", web)]
+            {
+                data["files"][file] = data["files"][file]
+                    .as_str()
+                    .unwrap()
+                    .replace(original, role)
+                    .into();
+            }
+            let render = |source: &str, version: &str, optional: bool| {
+                let mut lock = shared_lock(source, version)
+                    .replace(
+                        "apps/api:\n    dependencies:",
+                        &format!("apps/api:\n    {api}:"),
+                    )
+                    .replace(
+                        "apps/web:\n    devDependencies:",
+                        &format!("apps/web:\n    {web}:"),
+                    );
+                for (name, pin, flag) in [
+                    ("demo", version, optional),
+                    ("other", "1.0.0", web == OPTIONAL),
+                ] {
+                    if flag {
+                        lock = lock.replace(
+                            &format!("{name}@{pin}: {{}}"),
+                            &format!("{name}@{pin}:\n    optional: true"),
+                        );
+                    }
+                }
+                lock
+            };
+            let optional = api == OPTIONAL && web == OPTIONAL;
+            data["files"][SHARED] = render(LOCK, "1.0.0", optional).into();
+            let patch = verify(&data).unwrap();
+            assert_eq!(
+                patch[SHARED],
+                render(expected()[SHARED].as_str().unwrap(), "1.1.0", optional)
+            );
+            data["files"][SHARED] = render(LOCK, "1.0.0", !optional).into();
+            assert!(verify(&data).is_err());
+        }
+    }
 }
 
 #[test]

@@ -84,7 +84,7 @@ def dense_patch(binary, count):
                       "sha256": hashlib.sha256(files["package.json"].encode()).hexdigest()}))
 
 
-def concurrent_plans(binary, cases, max_rss_kib, *, command="plan"):
+def concurrent_plans(binary, cases, max_rss_kib, *, command="plan", max_total_kib=None):
     """Measure two copies of each workload from a fresh Linux launcher."""
     if len(cases) != 2 or max_rss_kib <= 0:
         raise ValueError("invalid concurrent plan budget")
@@ -113,6 +113,8 @@ def concurrent_plans(binary, cases, max_rss_kib, *, command="plan"):
     peaks = [rss for rss, _ in rows]
     if min(peaks) <= 0 or max(peaks) > max_rss_kib:
         raise ValueError("concurrent child exceeded memory budget")
+    if max_total_kib is not None and sum(peaks) > max_total_kib:
+        raise ValueError("combined peak memory budget exceeded")
     return dict(concurrent_plans=len(rows), child_peaks_kib=peaks,
                 sum_child_peaks_kib=sum(peaks),
                 slowest_ms=round(max(ns for _, ns in rows) / 1_000_000, 3))
@@ -123,7 +125,11 @@ def main():
     parser.add_argument("--binary", default="target/release/renovo")
     parser.add_argument("--max-rss-kib", type=int, default=65536)
     parser.add_argument("--max-median-ms", type=int, default=5000)
+    parser.add_argument("--max-total-kib", type=int, default=196608,
+                        help="ceiling on the sum of four individual peak RSS measurements")
     args = parser.parse_args()
+    if min(args.max_total_kib, args.max_rss_kib, args.max_median_ms) <= 0:
+        parser.error("budgets must be positive")
     if sys.platform != "linux":
         parser.error("requires Linux")
     count = 4096
@@ -147,7 +153,9 @@ def main():
                               "median_ms": round(wall, 3)}), flush=True)
             failed |= rss > args.max_rss_kib or wall > args.max_median_ms
             cases.append((snapshot, result["report_sha256"]))
-        print(json.dumps(concurrent_plans(args.binary, cases, args.max_rss_kib)), flush=True)
+        concurrent = concurrent_plans(args.binary, cases, args.max_rss_kib,
+                                      max_total_kib=args.max_total_kib)
+        print(json.dumps(concurrent), flush=True)
         shared = measure_workspaces(args.binary)
         print(json.dumps(shared), flush=True)
         failed |= shared["peak_rss_kib"] > args.max_rss_kib or shared["median_ms"] > args.max_median_ms

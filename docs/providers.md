@@ -131,7 +131,7 @@ Most readers require a full three-component SemVer literal after removing suppor
 - Unsupported paths, expressions and constraints can yield no matches. An empty result does not establish a complete scan. Never prune existing branches based on this output.
 - Workspace references, URLs, overrides and compound ranges are unsupported. JSON escape sequences in a version are not decoded for editing.
 - Gemfile, Dockerfile, Gradle, Bazel, Swift, Podfile, Mix, gemspec, sbt, EDN, Leiningen and YAML readers are line-oriented and may miss declarations or match text in embedded literals. They are not complete parsers. Review changes before use.
-- [Multi-stage Dockerfile tests](../tests/dockerfile_stages.rs) cover identical tags in several literal `FROM` instructions. Renovo plans one update per image, preserves platform selectors, stage names and line endings, and rejects a proposed patch that updates only some matching stages. Distinct recognized tags of one image or duplicate stage aliases make the file ambiguous. A non-comment line containing `<<` holds the file to avoid editing embedded script text. Line continuations, digest pins, general variable expansion and local stage references have no automatic version edit.
+- [Multi-stage Dockerfile tests](../tests/dockerfile_stages.rs) cover identical tags in several literal `FROM` instructions. Renovo plans one update per image, preserves platform selectors, stage names and line endings, and rejects a proposed patch that updates only some matching stages. Distinct recognized tags of one image or duplicate stage aliases make the file ambiguous. A non-comment line containing `<<` holds the file to avoid editing embedded script text. A single continuation immediately after `FROM` may precede the platform or image. Platform-qualified `scratch` and references to earlier stage names preserve the last external image's role. Local stage references, digest pins and general variable expansion have no automatic version edit.
 - Docker tags allow an optional v prefix and an exact hyphenated suffix such as -alpine3.20. The numeric precision and suffix must match the current image. Tags with other distributions, digest references and image-name variables are skipped.
 - Cargo handles bare one- and two-component requirements in ordinary strings, inline tables and expanded dependency tables. The [Cargo contract](../tests/cargo_requirements.rs) exercises the project and fuzz manifests directly. A stable release outside the current compatible range can advance the requirement while preserving its component count. For example, 0.4.9 satisfies 0.4 and 0.5.7 can move it to 0.5. This does not regenerate Cargo.lock or extend lockfile verification to range requirements.
 - Cargo alternate registries, Git, local paths, workspace inheritance at the consumer site, short operator-prefixed expressions and wildcard requirements are skipped.
@@ -669,17 +669,28 @@ before package rules. Exact spelling, precision and flavor checks also
 apply when the publisher independently reconstructs the patch. The
 [custom Docker tests](../tests/custom_docker.rs) exercise both planning
 entry points, byte offsets, rejected partial captures and routing conflicts.
-The Docker replay compares five inputs with the pinned regex manager
-and Docker versioning API. Two reverse the order of `1.3` and `v1.03`
+The Docker replay compares five inputs with each pinned custom manager
+and the Docker versioning API. Two reverse the order of `1.3` and `v1.03`
 through all three registry page shapes to check the observed winner.
 
-Use lowercase repository paths without a port, up to 255 bytes. A tag
-capture cannot stop before a digest or inside a larger tag. Captured
+Use lowercase repository paths up to 255 bytes. A leading hostname can
+include a decimal port from 1 to 65535 without leading zeroes. Capture the
+whole name, for example `registry.example:5000/team/base`, and use the
+literal catalog key `docker:registry.example:5000/team/base`. Catalogs
+without the port or with another port cannot supply its replacements.
+A tag capture cannot stop before a digest or inside a larger tag. Captured
 datasources and versioning are disabled for this template. The dependency
-record contains no manager-instance ID, so other custom regex managers in
-the same configuration must select either the same Docker templates or
-a fixed non-Docker datasource. JSON projections keep their existing
-SemVer validation. The template adds no network permissions.
+record contains no manager-instance ID, so other custom managers of the
+same type must select either the same Docker templates or a fixed
+non-Docker datasource. The template adds no network permissions.
+
+The same two literal templates work with structural JSONata projections
+and direct dependency records. For example, use
+`images.{"depName":image,"currentValue":tag}` on
+`{"images":[{"image":"org/base","tag":"v1.2-slim"}]}`. Only the selected
+unescaped tag is editable. A second JSON key with the same text is
+untouched. The manager stays `custom.jsonata`. Docker defaults for this
+manager and `custom.regex` apply independently.
 
 ## Cross-manager grouping replay
 
@@ -1039,7 +1050,7 @@ constraint.
 The result is `[null, 1]`. The inspector models the upstream numeric
 comparator, including positive binary64 rounding, last equal candidate
 and numeric month ordering. It returns indices only. Do not use it
-to approve an image, grant a request or construct a patch. Normal
+to approve an image, grant a request or construct a patch. Default
 planning keeps exact numeric comparison, tag length and calendar checks.
 
 Send literal ASCII tags using letters, digits, periods, underscores and
@@ -1122,7 +1133,7 @@ the greater revision in both cases. Leading zeroes still produce a tie.
 entire tag within 128 ASCII bytes, including the prefix and suffix, and
 each component within 0 through 9007199254740991 (the largest safe
 JavaScript integer). This avoids the byte, integer and rounding differences.
-Renovo keeps exact integer ordering above that threshold where supported.
+The `docker` strategy keeps exact integer ordering above that threshold where supported.
 Converting to floating point could suppress a real update or let the
 order of the response select a smaller integer. An oversized candidate
 is skipped without discarding a valid alternative.
@@ -1139,6 +1150,25 @@ the numeric tail.
 These checks require the pinned comparator and the native planner to
 produce their respective expected results. They do not change the baseline
 counts above.
+
+#### Opt-in Docker rounding for migrations
+
+For a Docker package rule that needs the pinned upstream numeric tie
+behavior, set `versioning: "docker-rounded"`. This Renovo extension
+compares valid tag components as binary64 and preserves the final
+candidate on a tie. From `1.2.3.1`, the list
+`["1.2.3.18446744073709551617", "1.2.3.18446744073709551616"]` therefore
+selects the second tag. A replan from that tag suppresses the single-unit
+increment that exact `docker` ordering would find.
+
+The current tag must still advance in exact order as well as rounded order.
+For instance, going from `9007199254740993.1` to `9007199254740992.2`
+would lower the major component, even though the rounded majors tie and
+the second field increases. The planner rejects that downgrade. Version
+constraints, update kinds, precision, flavor and parser limits retain
+their ordinary Docker rules. The mode rejects other datasources.
+The replay tests the 35 precision controls and eight wide revisions again
+in this mode against the pinned winners, independently of the exact runs.
 
 #### Offline verification record
 

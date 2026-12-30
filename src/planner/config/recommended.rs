@@ -103,6 +103,7 @@ mod tests {
     #[test]
     fn pinned_selector_projection_includes_order_and_slugs() -> Result<(), String> {
         let mut resolver = Resolver {
+            inventory: None,
             recommended_groups: false,
             catalog: &BTreeMap::new(),
             active: vec![],

@@ -154,3 +154,28 @@ class PublicPerformance(unittest.TestCase):
             self.assertNotIn(__file__, output.getvalue())
             if not status:
                 self.assertIn(hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), output.getvalue())
+
+
+class ConcurrentReplay(unittest.TestCase):
+    def test_pair_then_repeat_odd_tail_and_bind_every_report(self):
+        args = ["public_performance.py", "snapshot", "--binary", __file__,
+                "--max-rss-kib", "64", "--max-median-ms", "1", "--max-total-kib", "192"]
+        cases = {str(i): {"files": {}} for i in range(3)}
+        inputs = [b"first", b"second", b"third"]
+        rows = [dict(input_bytes=len(data), snapshot_sha256=hashlib.sha256(data).hexdigest(),
+                     report_sha256=str(i), peak_rss_kib=4, median_ns=1)
+                for i, data in enumerate(inputs)]
+        with patch.object(sys, "platform", "linux"), patch.object(sys, "argv", args), \
+                patch.object(Path, "read_bytes", return_value=json.dumps(cases).encode()), \
+                patch.object(perf, "read_files", return_value=FILES), \
+                patch.object(perf, "measure", side_effect=rows), \
+                patch.object(perf, "prepare", side_effect=inputs), \
+                patch.object(perf, "concurrent_plans", side_effect=[{}, ValueError("over")]) as run, \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(perf.main(), 1)
+        self.assertEqual([call.args[1] for call in run.call_args_list],
+                         [[(b"first", "0"), (b"second", "1")], [(b"third", "2")] * 2])
+        for call in run.call_args_list:
+            self.assertEqual((call.args[2], call.kwargs), (64, {"max_total_kib": 192}))
+        with patch.object(perf, "prepare", return_value=b"other"), self.assertRaises(ValueError):
+            perf.concurrent_input("cli", FILES, rows[0])

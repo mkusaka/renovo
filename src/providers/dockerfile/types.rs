@@ -1,6 +1,6 @@
 //! Resolve Dockerfile roles in instruction order. ARG edits use declaration
 //! offsets, which need not be in the same order as the consuming FROM lines.
-use super::{IMAGE, external, stage_lines, stages, syntax};
+use super::{IMAGE, LOCAL, external, stage_lines, stages, syntax};
 use crate::providers::declaration_index::Occurrence;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -60,21 +60,15 @@ pub(in crate::providers) fn scan(content: &str) -> Result<Vec<Occurrence<'_>>, S
             } else {
                 // Neither scratch nor a reference to an earlier stage creates
                 // a registry dependency. Do not guess about other FROM forms.
-                let source = parts.next().ok_or(INVALID)?;
+                let local = LOCAL.captures(line).ok_or(INVALID)?;
+                let source = local.get(1).ok_or(INVALID)?.as_str();
                 if source != "scratch" && !aliases.contains(source) {
                     return Err(INVALID.into());
                 }
-                if let Some(keyword) = parts.next() {
-                    let alias = parts.next().ok_or(INVALID)?;
-                    if !keyword.eq_ignore_ascii_case("as")
-                        || !alias
-                            .bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
-                        || !aliases.insert(alias)
-                        || parts.next().is_some()
-                    {
-                        return Err(INVALID.into());
-                    }
+                if let Some(alias) = local.get(2)
+                    && !aliases.insert(alias.as_str())
+                {
+                    return Err(INVALID.into());
                 }
             }
             count += 1;

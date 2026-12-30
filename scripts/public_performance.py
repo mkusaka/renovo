@@ -9,6 +9,7 @@ import sys
 import tempfile
 
 from benchmark import benchmark, wait_for_plan
+from scale_gate import concurrent_plans
 from public_corpus import read_files, probes
 
 
@@ -63,6 +64,13 @@ def matched(candidate, baseline, files, runs, baseline_first):
     return current, previous
 
 
+def concurrent_input(binary, files, row):
+    data = prepare(binary, files)
+    if len(data) != row["input_bytes"] or hashlib.sha256(data).hexdigest() != row["snapshot_sha256"]:
+        raise ValueError("public snapshot changed after serial measurement")
+    return data, row["report_sha256"]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
@@ -75,7 +83,11 @@ def main():
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--max-rss-kib", type=int, required=True)
     parser.add_argument("--max-median-ms", type=int, required=True)
+    parser.add_argument("--max-total-kib", type=int,
+                        help="also repeat pairs of serial controls on four planners under this combined RSS cap")
     args = parser.parse_args()
+    if args.max_total_kib is not None and args.max_total_kib <= 0:
+        parser.error("Combined budget must be positive")
     if sys.platform != "linux" or min(args.runs, args.max_rss_kib, args.max_median_ms) < 1:
         parser.error("Linux and positive budgets required")
     growth = args.max_rss_growth_percent
@@ -91,6 +103,7 @@ def main():
             baseline, baseline_sha256 = executable(args.baseline)
     except (OSError, RuntimeError, ValueError):
         parser.exit(1, "Benchmark inputs unavailable.\n")
+    pending = []
     failed = 0
     for index, (name, case) in enumerate(cases.items()):
         try:
@@ -107,6 +120,15 @@ def main():
                     median = previous["median_ns"]
                     failed += median <= 0 or row["median_ns"] * 100 > median * (100 + latency)
             row["binary_sha256"] = binary_sha256
+            if args.max_total_kib is not None:
+                pending.append(concurrent_input(binary, files, row))
+                if len(pending) == 2 or index == len(cases) - 1:
+                    # Repeat the last input for an odd-sized inventory.
+                    batch, pending = [pending[0], pending[-1]], []
+                    row["concurrent"] = concurrent_plans(binary, batch, args.max_rss_kib,
+                                                         max_total_kib=args.max_total_kib)
+                    row["concurrent"]["input_sha256"] = [
+                        hashlib.sha256(data).hexdigest() for data, _ in batch]
             # Never compare rounded presentation values against a hard budget.
             failed += (row["peak_rss_kib"] > args.max_rss_kib
                        or row["median_ns"] > args.max_median_ms * 1_000_000)

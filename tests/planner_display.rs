@@ -75,10 +75,117 @@ fn ungrouped_updates_have_no_display_name_and_invalid_scopes_fail() -> Result<()
     assert_eq!(report.display_names, Some(BTreeMap::new()));
     for config in [
         "{groupSingleUpdates:null}",
+        "{npm:{groupSingleUpdates:null}}",
+        "{patch:{groupSingleUpdates:1}}",
+        "{digest:{groupSingleUpdates:true}}",
         "{groupSingleUpdates:'false'}",
-        "{packageRules:[{matchPackageNames:['a'],groupSingleUpdates:true}]}",
+        "{packageRules:[{matchPackageNames:['a'],groupSingleUpdates:null}]}",
+        "{packageRules:[{matchPackageNames:['a'],groupSingleUpdates:'true'}]}",
     ] {
         assert!(run(config).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn singleton_rules_override_root_in_order_for_the_winning_update() -> Result<(), String> {
+    let deps = [dep("a", "package.json"), dep("b", "package.json")];
+    let releases = BTreeMap::from([
+        ("npm:a".into(), vec!["1.1.0".into(), "2.0.0".into()]),
+        ("npm:b".into(), vec!["1.1.0".into()]),
+    ]);
+    let run = |config: &str| {
+        plan_report_with_files(
+            &[config],
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            None,
+            None,
+            None,
+        )
+    };
+    let expected = run("{groupName:'Tools {{depName}}'}")?;
+    for root in ["", "groupSingleUpdates:true,", "groupSingleUpdates:false,"] {
+        let config = format!(
+            r#"{{{root}groupName:'Tools {{{{depName}}}}',packageRules:[
+            {{matchManagers:['npm'],groupSingleUpdates:false}},
+            {{matchPackageNames:['a'],matchUpdateTypes:['major'],groupSingleUpdates:true}}
+        ]}}"#
+        );
+        let report = run(&config)?;
+        assert_eq!(report.groups, expected.groups);
+        assert_eq!(report.groups.len(), 3);
+        assert_eq!(
+            report.display_names,
+            Some(BTreeMap::from([(
+                "Tools a (major)".into(),
+                "Tools a".into()
+            )]))
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn singleton_file_rule_uses_canonical_declaration_order() -> Result<(), String> {
+    let config = "{groupName:'Tools',packageRules:[{matchFileNames:['api/package.json'],groupSingleUpdates:true}]}";
+    let mut deps = [dep("a", "web/package.json"), dep("a", "api/package.json")];
+    let releases = BTreeMap::from([("npm:a".into(), vec!["1.1.0".into()])]);
+    for _ in 0..2 {
+        let report = plan_report_with_files(
+            &[config],
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            None,
+            None,
+            None,
+        )?;
+        assert_eq!(report.groups.len(), 1);
+        assert_eq!(report.groups[0].updates.len(), 2);
+        assert_eq!(
+            report.display_names,
+            Some(BTreeMap::from([("Tools".into(), "Tools".into())]))
+        );
+        deps.reverse();
+    }
+    Ok(())
+}
+
+#[test]
+fn manager_and_kind_override_only_their_singletons() -> Result<(), String> {
+    let deps = [dep("a", "package.json")];
+    let releases = BTreeMap::from([("npm:a".into(), vec!["1.1.0".into(), "2.0.0".into()])]);
+    for (settings, minor, major) in [
+        ("npm:{groupSingleUpdates:true}", true, true),
+        ("bun:{groupSingleUpdates:true}", false, false),
+        ("minor:{groupSingleUpdates:true}", true, false),
+        (
+            "groupSingleUpdates:true,npm:{groupSingleUpdates:false},major:{groupSingleUpdates:true}",
+            false,
+            true,
+        ),
+        (
+            "groupSingleUpdates:true,major:{groupSingleUpdates:false},packageRules:[{matchUpdateTypes:['major'],groupSingleUpdates:true}]",
+            true,
+            true,
+        ),
+    ] {
+        let config = format!("{{groupName:'Tools',{settings}}}");
+        let report = plan_report_with_files(
+            &[&config],
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            None,
+            None,
+            None,
+        )?;
+        assert_eq!(report.groups.len(), 2);
+        let labels = report.display_names.ok_or("expected labels")?;
+        assert_eq!(labels.contains_key("Tools"), minor, "{settings}");
+        assert_eq!(labels.contains_key("Tools (major)"), major, "{settings}");
     }
     Ok(())
 }

@@ -103,3 +103,64 @@ fn frontend_directive_is_scoped_to_the_start_of_the_file() -> Result<(), String>
     assert!(providers::extract("Dockerfile", &conflict).is_err());
     Ok(())
 }
+
+#[test]
+fn platform_qualified_local_stages_preserve_the_last_external_role() -> Result<(), String> {
+    let config = "{versioning:'docker',groupName:'docker {{depType}}'}";
+    let releases = BTreeMap::from([("docker:node".into(), vec!["22".into()])]);
+    for instruction in [
+        "FROM --platform=$BUILDPLATFORM build AS tools",
+        "FROM --platform=${TARGETPLATFORM} scratch AS tools",
+        "FROM \\\r\n --platform=linux/arm64 build AS tools",
+    ] {
+        let text = format!(
+            "FROM node:20 AS build\r\n{instruction}\r\nFROM tools AS final\r\nCOPY --from=tools /x /y\r\n"
+        );
+        let deps = providers::extract("Dockerfile", &text)?;
+        assert_eq!(deps.len(), 1);
+        let files = BTreeMap::from([("Dockerfile".into(), text.clone())]);
+        let (groups, warnings) = planner::plan_with_files(
+            &[config],
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            None,
+            None,
+            Some(&files),
+        )?;
+        assert!(warnings.is_empty());
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].name, "docker final");
+        let patched = publish::reconstruct(&groups[0], &files)?;
+        assert_eq!(patched["Dockerfile"], text.replace("node:20", "node:22"));
+    }
+    for line in [
+        "FROM scratch AS BUILD",
+        "FROM --platform=linux/arm64 build AS Build",
+    ] {
+        let input = format!("FROM node:20 AS build\n{line}\n");
+        assert!(providers::extract("Dockerfile", &input).is_err());
+    }
+    for line in [
+        "FROM --platform=linux/arm64 unknown",
+        "FROM --platform= build",
+        "FROM --platform=linux/arm64 build AS tools extra",
+    ] {
+        let input = format!("FROM node:20 AS build\n{line}\n");
+        let deps = providers::extract("Dockerfile", &input)?;
+        let files = BTreeMap::from([("Dockerfile".into(), input)]);
+        assert!(
+            planner::plan_with_files(
+                &[config],
+                &BTreeMap::new(),
+                &deps,
+                &releases,
+                None,
+                None,
+                Some(&files)
+            )
+            .is_err()
+        );
+    }
+    Ok(())
+}

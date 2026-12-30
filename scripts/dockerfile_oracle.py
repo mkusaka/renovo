@@ -59,6 +59,9 @@ STAGES = [
     "FROM node:20.1.0 AS build\nFROM node:20.1.0\n",
     "FROM node:20.1.0 AS build\nCOPY --from=alpine:3.18 /x /y\n",
     "FROM node:20.1.0 AS build\nRUN --mount=from=alpine:3.18,target=/x echo x\n",
+    "FROM node:20.1.0 AS build\nFROM --platform=$BUILDPLATFORM build AS tools\nFROM tools\n",
+    "FROM node:20.1.0 AS build\nFROM --platform=linux/arm64 scratch AS runtime\nCOPY --from=build /x /y\n",
+    "FROM node:20.1.0 AS build\nFROM --platform=${TARGETPLATFORM} build\nFROM alpine:3.18\n",
     # Exact examples from the pinned dockerfile/extract.spec.ts.
     "# syntax=docker/dockerfile:1.1.7\nFROM alpine:3.13.5\n",
     "FROM alpine:3.13.5\n# syntax=docker/dockerfile:1.1.7\n",
@@ -74,6 +77,7 @@ STAGES = [
 ROLES = [
     ("node", "alpine"), ("node",), ("node",), ("alpine", "node"),
     ("node", "node", "alpine"), ("node", "node"), ("node", "alpine"), ("node", "alpine"),
+    ("node",), ("node",), ("node", "alpine"),
     (FRONTEND, "alpine"), ("alpine",), (FRONTEND,), (SKAFFOLD,), ("node",), ("node",),
     ("nginx",), ("node",), ("rust",),
 ]
@@ -225,7 +229,7 @@ def pinned_inputs(folder):
     require(hashlib.sha256(spec).hexdigest() ==
             "d308fc1891020135caf72ec78fba2b7b5f11aea11085e8f45e78cacfa14889f2")
     combined = spec.decode().replace("' + '", "")
-    for body in STAGES[8:]:
+    for body in STAGES[11:]:
         literal = json.dumps(body)[1:-1].replace(r'\"', '"').replace(r'\ufeff', r'\uFEFF')
         require("'" + literal + "'" in combined)
     data = (folder / "__fixtures__/1.Dockerfile").read_bytes()
@@ -286,7 +290,7 @@ def replay(root, binary):
             require(result.stderr == b"renovo: manifest parsing failed\n")
     return dict(revision=REVISION, matched_files=len(CASES), references=sum(c.references for c in CASES),
                 held_files=len(HELD), typed_cases=len(STAGES) - 1, typed_held=1,
-                fixture_edits=1, fixture_digest_holds=1, pinned_examples=len(STAGES[8:]))
+                fixture_edits=1, fixture_digest_holds=1, pinned_examples=len(STAGES[11:]))
 
 
 def main():

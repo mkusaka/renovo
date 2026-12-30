@@ -621,3 +621,14 @@ original tip. It checks the exact recovery ref, requires a retry to fail
 without output and checks both refs again. Restoration must consume the
 recovery ref and allow reuse of the original commit without recreating
 the branch. Only the disposable local repository is modified.
+
+### Contention replay
+
+The performance stage runs each consecutive pair of public inputs twice
+in a four-process batch. The ninth input fills the last batch by itself.
+The serial and parallel runs must agree on the complete input bytes and
+report digest. Each process retains the 64 MiB ceiling. The sum of their
+peak RSS readings must fit 192 MiB. See [measurement limits](benchmark.md#four-planner-memory-budget).
+Use `--max-total-kib 196608` with the standalone performance command
+to reproduce the additional checks. These offline catalog probes cover
+planning only. They do not measure package installation or private traffic.

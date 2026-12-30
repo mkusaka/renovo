@@ -35,7 +35,8 @@ def stages(binary, helper, corpus, npm_corpus, reference):
     for fmt in ("sha1", "sha256"):
         yield "branches_" + fmt, "public_branches", (corpus, *cli, "--object-format", fmt)
     yield "performance", "public_performance", (
-        corpus, *cli, "--runs", "5", "--max-rss-kib", "65536", "--max-median-ms", "2000")
+        corpus, *cli, "--runs", "5", "--max-rss-kib", "65536", "--max-median-ms", "2000",
+        "--max-total-kib", "196608")
 
 
 def digest(path):

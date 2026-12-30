@@ -1149,3 +1149,13 @@ with the local build. The packager stages both outputs before replacing
 either file. The two renames are separate operations. Always verify the
 checksum before consuming the pair. The numbers do not predict production
 compression ratios or runtime planner memory.
+
+### Four-planner memory budget
+
+The scale check rejects a four-child sum above 196,608 KiB by default
+(`--max-total-kib`). This CI regression threshold allows three full
+64 MiB child budgets across the four processes. It leaves headroom over
+the historical ARM64 sample of 128,464 KiB and catches uniform growth
+below the per-child ceiling. Both bounds are inclusive and independent.
+Shared mappings can be counted more than once and peak times may differ.
+Use overlapping PSS samples and cgroup observations to size a deployment.

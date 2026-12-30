@@ -259,23 +259,45 @@ def peer_importers(run, binary, root, registry, original):
     return count
 
 
-def shared_files(version):
+def optional_leaves(run, binary, root, registry, blobs, pairs):
+    """Compare fresh optional resolutions, then verify installation after shutdown."""
+    data = transaction(pairs[OLD], blobs)
+    result = subprocess.run([binary, "verify-pnpm", "trial", data["revision"]], cwd=root, env={},
+                            input=json.dumps(data).encode(), capture_output=True, timeout=20, check=True)
+    require(not result.stderr and json.loads(result.stdout) == pairs[NEW])
+    frozen = root / "optional-frozen"
+    frozen.mkdir()
+    for name, text in pairs[NEW].items():
+        (frozen / name).write_bytes(text.encode())
+    run(frozen, "install", "--registry=" + registry, "--offline", "--frozen-lockfile",
+        "--ignore-scripts", "--ignore-pnpmfile")
+    for package, version in [(PACKAGE, NEW), (DEV, NEW), (OTHER, OLD)]:
+        installed = frozen / "node_modules" / package / "package.json"
+        require(json.loads(installed.read_bytes()) == dict(name=package, version=version))
+    for name, text in pairs[NEW].items():
+        require((frozen / name).read_bytes() == text.encode())
+    return dict(updated=2, optional=1, frozen_offline=1)
+
+
+def shared_files(version, *, mixed=False):
     def member(name, **deps):
         return json.dumps(dict(name=name, private=True, version=OLD, **deps), indent=2) + "\n"
 
+    web = (member("web", devDependencies={OTHER: OLD}, optionalDependencies={PACKAGE: version})
+           if mixed else member("web", devDependencies={PACKAGE: version, OTHER: OLD}))
     return {
         "pnpm-workspace.yaml": "packages:\n  - 'apps/web'\n  - \"apps/idle\"\n  - apps/api\n",
         "package.json": member("root", devDependencies={DEV: version}),
         "apps/api/package.json": member("api", dependencies={PACKAGE: version}),
-        "apps/web/package.json": member("web", devDependencies={PACKAGE: version, OTHER: OLD}),
+        "apps/web/package.json": web,
         "apps/idle/package.json": member("idle"),
     }
 
 
-def shared_update(run, binary, root, registry, blobs):
+def shared_update(run, binary, root, registry, blobs, *, mixed=False):
     """Use the warmed store only. The reference and proposal use distinct directories."""
     def generate(label, files, *, frozen=False):
-        directory = root / label
+        directory = root / ("mixed-" + label if mixed else label)
         directory.mkdir()
         for path, source in files.items():
             target = directory / path
@@ -289,8 +311,8 @@ def shared_update(run, binary, root, registry, blobs):
         require(not any(directory.rglob("node_modules")))
         return dict(files, **{"pnpm-lock.yaml": (directory / "pnpm-lock.yaml").read_bytes().decode()})
 
-    before = generate("shared-base", shared_files(OLD))
-    after = generate("shared-reference", shared_files(NEW))
+    before = generate("shared-base", shared_files(OLD, mixed=mixed))
+    after = generate("shared-reference", shared_files(NEW, mixed=mixed))
     releases = {"npm:" + name: [NEW] for name in [PACKAGE, DEV]}
     releases["npm:" + OTHER] = [OLD]
     plan = dict(files=before, config="{groupName:'trial'}", releases=releases)
@@ -358,6 +380,7 @@ def replay(binary, pnpm, root):
     blobs = {p: {v: archive(p, v) for v in (OLD, NEW)} for p in (PACKAGE, DEV)}
     blobs[OTHER] = {OLD: archive(OTHER, OLD)}
     locks = {}
+    optional = {}
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Registry) as server:
         registry = f"http://127.0.0.1:{server.server_port}"
         server.routes = {}
@@ -377,6 +400,19 @@ def replay(binary, pnpm, root):
                 (warm / "package.json").write_text(manifest(version))
                 run(warm, "install", "--registry=" + registry, "--ignore-scripts", "--ignore-pnpmfile")
                 locks[version] = (warm / "pnpm-lock.yaml").read_bytes().decode()
+                # An offline lockfile-only run can omit optional packages even
+                # with a warm cache. Resolve both controls against the loopback
+                # registry and require the expected optional snapshot.
+                directory = root / ("optional-" + version)
+                directory.mkdir()
+                package = json.loads(manifest(version))
+                package["optionalDependencies"] = package.pop("dependencies")
+                source = json.dumps(package, indent=2) + "\n"
+                (directory / "package.json").write_text(source)
+                run(directory, "install", "--registry=" + registry, "--ignore-scripts", "--ignore-pnpmfile")
+                lock = (directory / "pnpm-lock.yaml").read_bytes().decode()
+                require(lock.count("    optional: true\n") == 1)
+                optional[version] = {"package.json": source, "pnpm-lock.yaml": lock}
                 require(not server.invalid.is_set())
             with server.lock:
                 require(server.reads == server.routes.keys())
@@ -413,7 +449,9 @@ def replay(binary, pnpm, root):
                 membership_cases=workspace_members(run, binary, root),
                 importer_cases=workspace_importers(run, binary, root),
                 peer_cases=peer_importers(run, binary, root, registry, locks[OLD]),
-                shared=shared_update(run, binary, root, registry, blobs))
+                optional=optional_leaves(run, binary, root, registry, blobs, optional),
+                shared=shared_update(run, binary, root, registry, blobs),
+                mixed=shared_update(run, binary, root, registry, blobs, mixed=True))
 
 
 def main():

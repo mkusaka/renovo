@@ -81,6 +81,18 @@ STABILITY = (
 CUSTOM = dict(customType="regex", managerFilePatterns=["*.env"],
               datasourceTemplate="docker", versioningTemplate="docker",
               matchStrings=["IMAGE=(?<depName>[a-z/]+):(?<currentValue>[a-zA-Z0-9._-]+)"])
+CUSTOM_PORT = dict(CUSTOM, matchStrings=[
+    "IMAGE=(?<depName>[a-z.]+:[0-9]+/[a-z/]+):(?<currentValue>[a-zA-Z0-9._-]+)"])
+PORT_IMAGE = "registry.example:5000/cimg/base"
+CUSTOM_JSON = dict(customType="jsonata", fileFormat="json", managerFilePatterns=["images.json"],
+                   datasourceTemplate="docker", versioningTemplate="docker",
+                   matchStrings=['images.{"depName":image,"currentValue":tag}'])
+
+
+def json_image(tag, image="cimg/base"):
+    return json.dumps(dict(images=[dict(image=image, tag=tag)]))
+
+
 CUSTOM_CASES = (
     ("v1.2-slim", ("1.03-slim", "1.4-full"), "1.03-slim"),
     ("1.2.3.4", ("1.2.3.5", "1.2.4"), "1.2.3.5"),
@@ -90,11 +102,14 @@ CUSTOM_CASES = (
 )
 CUSTOM_PROBE = """
 import { readFileSync } from 'node:fs';
-import { extractPackageFile } from './lib/modules/manager/custom/regex/index.ts';
+import { extractPackageFile as regex } from './lib/modules/manager/custom/regex/index.ts';
+import { extractPackageFile as jsonata } from './lib/modules/manager/custom/jsonata/index.ts';
 const { manager, sources } = JSON.parse(readFileSync(0, 'utf8'));
 const rows = [];
 for (const source of sources) {
-  const result = await extractPackageFile(source, 'images.env', manager);
+  const result = manager.customType === 'regex'
+    ? await regex(source, 'images.env', manager)
+    : await jsonata(source, 'images.json', manager);
   rows.push(result.deps.map(d => [d.depName,d.datasource,d.versioning,d.currentValue]));
 }
 console.log(JSON.stringify(rows));
@@ -247,7 +262,7 @@ BIG = REV + str(2**64)
 ADJACENT = REV + str(2**64 + 1)
 LONG = REV + "9" * (128 - len(REV))
 PADDED = REV + "000" + str(2**64)
-CASES += (
+WIDE_REVISIONS = (
     Case("revision-wide", REV + "9", (BIG,), BIG, BIG, "docker"),
     Case("revision-full", BIG, (LONG,), LONG, LONG, "docker"),
     Case("revision-padded", BIG, (PADDED,), None, None, "docker"),
@@ -257,6 +272,7 @@ CASES += (
     Case("revision-adjacent", BIG, (ADJACENT,), None, ADJACENT, "docker", "docker-precision"),
     Case("revision-rounded", REV + "1", (ADJACENT, BIG), BIG, ADJACENT, "docker", "docker-precision"),
 )
+CASES += WIDE_REVISIONS
 
 
 for name, current, candidates, selected in (
@@ -271,7 +287,7 @@ for name, current, candidates, selected in (
 
 
 # Boundary checks are independent of the historical 631-case corpus.
-# Keep fixed outcomes on both sides. Never model JS rounding in the planner.
+# Keep fixed outcomes on both sides. Native Docker ordering remains exact.
 PREFIXES = ("", "1.", "1.2.", "1.2.3.", "1.2.3.4.")
 
 
@@ -312,18 +328,25 @@ def parser_controls():
             yield Case(f"parser-{part}-{i}", current, tags, reference, bounded, "docker")
 
 
-def check(binary, case, work, **options):
-    custom = case.name == "custom"
+def check(binary, case, work, image="cimg/base", **options):
+    custom = case.name in ("custom", "custom-json")
     path = "images.env" if custom else "Dockerfile"
     prefix = "IMAGE=" if custom else "FROM "
-    image = "cimg/base"
     options.setdefault("ignoreUnstable", False)
-    if custom:
-        options["customManagers"] = [CUSTOM]
+    structural = case.name == "custom-json"
+    if structural:
+        path = "images.json"
+        options["customManagers"] = [CUSTOM_JSON]
+    elif custom:
+        options["customManagers"] = [CUSTOM_PORT if ":" in image else CUSTOM]
     else:
         options["versioning"] = case.strategy
+
+    def source(tag):
+        return json_image(tag, image) if structural else f"{prefix}{image}:{tag}\n"
+
     snapshot = dict(config=json.dumps(dict(separateMajorMinor=False, **options)),
-                    files={path: f"{prefix}{image}:{case.current}\n"},
+                    files={path: source(case.current)},
                     releases={f"docker:{image}": case.releases})
 
     def run(*args):
@@ -331,7 +354,7 @@ def check(binary, case, work, **options):
                                 input=json.dumps(snapshot).encode(), capture_output=True)
         return json.loads(result.stdout)
 
-    if "-tie" in case.name or custom:
+    if "-tie" in case.name or case.name == "custom":
         # An early duplicate must not reverse the final preference.
         # Exercise all three page shapes for built-in and custom inputs.
         tags = [case.releases[-1], *case.releases]
@@ -356,9 +379,9 @@ def check(binary, case, work, **options):
     update, = job["updates"]
     require(update["dep"]["current"] == case.current and update["next"] == case.renovo)
     if custom:
-        require(update["dep"]["manager"] == "custom.regex")
+        require(update["dep"]["manager"] == ("custom.jsonata" if structural else "custom.regex"))
     snapshot["files"] = run("patch", group["name"])
-    require(snapshot["files"] == {path: f"{prefix}{image}:{case.renovo}\n"})
+    require(snapshot["files"] == {path: source(case.renovo)})
     again = run("plan")
     require(again["dependencies"] == 1 and not again["warnings"] and not again["groups"])
 
@@ -434,15 +457,35 @@ def replay(root, binary):
     sources = [f"IMAGE=cimg/base:{c}\n" for c, _, _ in CUSTOM_CASES]
     extracted = probe(root, dict(manager=CUSTOM, sources=sources), CUSTOM_PROBE)
     require(extracted == [[["cimg/base", "docker", "docker", c]] for c, _, _ in CUSTOM_CASES])
+    documents = [json_image(c) for c, _, _ in CUSTOM_CASES]
+    require(probe(root, dict(manager=CUSTOM_JSON, sources=documents), CUSTOM_PROBE) == extracted)
+    for manager, content in (
+        (CUSTOM_PORT, f"IMAGE={PORT_IMAGE}:1.2"),
+        (CUSTOM_JSON, json_image("1.2", PORT_IMAGE)),
+    ):
+        request = dict(manager=manager, sources=[content])
+        require(probe(root, request, CUSTOM_PROBE) == [[[PORT_IMAGE, "docker", "docker", "1.2"]]])
     winners = probe(root, [(c, tags) for c, tags, _ in CUSTOM_CASES], DOCKER_PROBE)
     require(winners == [row[2] for row in CUSTOM_CASES])
     differences = {}
     with tempfile.TemporaryDirectory() as work:
         for case in precision + bounds:
             check(binary, case, work)
+        # Replay rounded selection against the already checked upstream
+        # outcomes. Keep native exact expectations independent above/below.
+        rounded = precision + WIDE_REVISIONS
+        require(len(rounded) == 43)
+        for case in rounded:
+            check(binary, case._replace(strategy="docker-rounded", renovo=case.upstream), work)
         check_calendar_policy(binary, work, strict)
         for current, tags, winner in CUSTOM_CASES:
-            check(binary, Case("custom", current, tags, winner, winner, "docker"), work)
+            for kind in ("custom", "custom-json"):
+                check(binary, Case(kind, current, tags, winner, winner, "docker"), work)
+        for kind in ("custom", "custom-json"):
+            # Reuse the same pinned winner with a port-qualified catalog key.
+            current, tags, winner = CUSTOM_CASES[-1]
+            require(current == "1.2")
+            check(binary, Case(kind, current, tags, winner, winner, "docker"), work, image=PORT_IMAGE)
         for current, tags, upstream, winner in STABILITY:
             case = Case("stability", current, tags, upstream, winner, "docker")
             check(binary, case, work, ignoreUnstable=True)
@@ -479,13 +522,14 @@ def replay(root, binary):
         equivalent = paired[case.current, case.releases]
         require(case.upstream == equivalent.upstream == equivalent.renovo)
     return dict(revision=REVISION, cases=len(CASES), expected_differences=differences,
-                reference_order_matches=inspected,
+                reference_order_matches=inspected, rounded_order_matches=len(rounded),
                 matches=sum(c.renovo == c.upstream for c in CASES),
                 ordinary_cases=len(ordinary), ordinary_matches=sum(c.renovo == c.upstream for c in ordinary),
                 calendar_inputs_with_numeric_parity=len(strict),
-                ordered_registry_pages=3 * (len(CUSTOM_CASES) + sum("-tie" in c.name for c in CASES)),
+                ordered_registry_pages=3 * (1 + len(CUSTOM_CASES) + sum("-tie" in c.name for c in CASES)),
                 quay_reference_pages=len(quay), filtered_cases=len(FILTERS),
                 current_predicates=len(CURRENT_FILTERS), custom_docker_cases=len(CUSTOM_CASES),
+                custom_json_docker_cases=len(CUSTOM_CASES), custom_registry_port_cases=2,
                 stability_cases=len(STABILITY),
                 stability_holds=sum(upstream != winner for _, _, upstream, winner in STABILITY))
 

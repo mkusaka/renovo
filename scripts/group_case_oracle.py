@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 from compare import REVISION, compare, load, require
+from dep_types_oracle import PROBE as SECTION_PROBE
 from groups_oracle import capture
 
 
@@ -126,6 +127,56 @@ def compare_conditionals(root, binary):
     return len(cases)
 
 
+def compare_rule_visibility(root, binary):
+    # Reuse real npm extraction and branch generation. Singleton labels can
+    # disappear upstream while the executable Renovo key must stay intact.
+    common, marker, _ = SECTION_PROBE.partition("const primary=")
+    require(marker)
+    snapshot = dict(files={"package.json": '{"dependencies":{"tool":"1.0.0"}}'},
+                    releases={"npm:tool": ["1.1.0"]})
+    cases = []
+    for base, visible, kind in product((False, True), (False, True), ("minor", "major")):
+        rules = [dict(matchManagers=["npm"], groupSingleUpdates=not visible),
+                 dict(matchPackageNames=["tool"], matchUpdateTypes=[kind],
+                      groupSingleUpdates=visible)]
+        config = dict(groupName="weekly", groupSingleUpdates=base, packageRules=rules)
+        cases.append((config, visible if kind == "minor" else not visible))
+    for base in (False, True):
+        config = dict(groupName="weekly", groupSingleUpdates=base,
+                      npm=dict(groupSingleUpdates=not base))
+        cases.append((config, not base))
+        config = dict(config, minor=dict(groupSingleUpdates=base))
+        cases.append((config, base))
+        config = dict(config, packageRules=[dict(matchUpdateTypes=["minor"],
+                                                 groupSingleUpdates=not base)])
+        cases.append((config, not base))
+    probe = common + """
+for (const config of """ + json.dumps([config for config, _ in cases]) + """) {
+  const result = await observe(config);
+  if (result.groups.length !== 1 || result.groups[0].updates.length !== 1)
+    throw Error("Unexpected branch membership");
+  console.log(JSON.stringify({display:result.groups[0].name ?? null}));
+}
+"""
+    proc = subprocess.run(
+        ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", probe],
+        input=json.dumps(snapshot).encode(), capture_output=True, timeout=120, check=True, cwd=root,
+        env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
+    )
+    for (config, visible), line in zip(cases, proc.stdout.splitlines(), strict=True):
+        label = load(line)["display"]
+        require(label == ("weekly" if visible else None))
+        snapshot["config"] = json.dumps(config)
+        local = subprocess.run([binary, "plan"], input=json.dumps(snapshot).encode(),
+                               env={}, capture_output=True, timeout=15, check=True)
+        report = load(local.stdout)
+        require(not report["warnings"] and len(report["groups"]) == 1)
+        group = report["groups"][0]
+        require(group["name"] == "weekly" and group["display_group_name"] == label)
+        require([u["next"] for job in group["jobs"] for u in job["updates"]] == ["1.1.0"])
+    return len(cases)
+
+
 def compare_directory_fallbacks(root, binary):
     config = dict(groupSingleUpdates=True, groupName=(
         "{{#if parentDir}}{{parentDir}}{{else}}root{{/if}}"
@@ -240,6 +291,7 @@ def run(root, binary):
     return dict(revision=REVISION, groups=len(observed), updates=len(names),
                 bucket_cases=compare_buckets(root, binary),
                 conditional_cases=compare_conditionals(root, binary),
+                rule_visibility_cases=compare_rule_visibility(root, binary),
                 directory_cases=compare_directory_fallbacks(root, binary), differences=0)
 
 

@@ -41,14 +41,19 @@ or pushing a ref. Keep the JSON input outside the repository.
   a letter or scoped names in single quotes, such as `'@scope/leaf'` and
   `'@scope/leaf@1.2.3'`. The trusted URL must bind the full package scope
   and use only the leaf name in the tarball filename.
-  Use exact stable three-part pins in `dependencies` or
-  `devDependencies`, one SHA-512 resolution per leaf and empty snapshots.
+  Use exact stable three-part pins in `dependencies`, `devDependencies` or
+  `optionalDependencies` and one SHA-512 resolution per leaf. Each package
+  must appear in exactly one section. Required and development leaves have
+  empty snapshots. Optional leaves must have just the `optional: true`
+  snapshot field and an exact resolved version. A skipped optional
+  package with no resolution cannot authorize a change.
   No ranges, aliases, scripts, workspace links, peers, transitive edges,
   patches or extra YAML fields. Noncanonical ordering or formatting fails.
 - The manifest may also have string `name`, `version`, `license` and
   `description`, boolean `private` and an exact `pnpm@X.Y.Z` package manager
   version from majors 9 through 11. Input limits are 16 MiB per transaction,
   256 KiB per manifest, 1 MiB per lock and 8 MiB per compressed archive.
+  Manifest and lock limits apply before and after reconstruction.
 - The supervisor must independently attest that the new release is a
   script-free leaf. The verifier checks a canonical npm registry tarball
   URL and hashes the supplied compressed bytes against that receipt. It
@@ -79,6 +84,12 @@ The script checks all direct versions using
 `pnpm list --lockfile-only`, then performs two `--frozen-lockfile --offline`
 installs in fresh directories. It verifies the installed manifests and
 unchanged lock bytes. Scripts and pnpm hooks are disabled throughout.
+The replay also resolves two fresh controls with an optional production
+leaf in place of the required one. An offline lockfile-only trial on
+pnpm 11.25.0 omitted an optional package despite a warm store. Both
+controls now resolve against the disposable registry before it shuts
+down. A fresh frozen offline install must contain the updated optional
+package, updated scoped development leaf and unchanged third package.
 No external registry or package code is needed. This exercises the pinned
 tool and synthetic leaves only. It does not certify arbitrary package graphs.
 
@@ -185,6 +196,10 @@ packages:
   and `private: true`. Only the root may declare a package manager.
   Member packages cannot double as external dependencies. This profile
   excludes links, catalogs, scripts, peer suffixes and transitive edges.
+  Each importer retains its declaration section. A shared snapshot must
+  contain `optional: true` exactly when all its importers use
+  `optionalDependencies`. Any production or development user requires an
+  empty snapshot. This applies to updated and unchanged leaves alike.
 - Each workspace has at most 256 direct declarations. The manifests
   together and the lock each have a 1 MiB limit, individual manifests
   have a 256 KiB limit and the marker has a 64 KiB limit.
@@ -213,7 +228,9 @@ commands remain unchanged.
 The offline test in `scripts/pnpm_oracle.py` generates independent base
 and reference workspaces from the warm synthetic store. The planner
 must retain three jobs, including two members that consume the same leaf
-in different dependency sections. Two archives cover three receipts.
+in different dependency sections. A second run replaces the development
+use of that leaf with an optional use and checks that its production
+consumer still requires the shared snapshot. Two archives cover three receipts.
 The test compares all replacement bytes and requires a fresh frozen
 lockfile-only check with scripts and hooks disabled. It also verifies
 that a partial update, a replay against the updated base, positional

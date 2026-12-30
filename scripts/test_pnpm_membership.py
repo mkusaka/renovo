@@ -193,12 +193,16 @@ class PeerImporters(unittest.TestCase):
 
 
 class SharedUpdate(unittest.TestCase):
-    def check_cases(self, defect=None):
+    def check_cases(self, defect=None, *, mixed=False):
         calls = []
         def pnpm(directory, *args):
             self.assertTrue({"--offline", "--lockfile-only", "--ignore-scripts",
                              "--ignore-pnpmfile", "--registry=local"}.issubset(args))
             version = json.loads((directory / "package.json").read_bytes())["devDependencies"][oracle.DEV]
+            web = json.loads((directory / "apps/web/package.json").read_bytes())
+            role = "optionalDependencies" if mixed else "devDependencies"
+            self.assertEqual(web[role][oracle.PACKAGE], version)
+            self.assertEqual(web["devDependencies"][oracle.OTHER], oracle.OLD)
             lock = directory / "pnpm-lock.yaml"
             if "--frozen-lockfile" in args:
                 self.assertEqual(lock.read_text(), oracle.NEW)
@@ -237,7 +241,7 @@ class SharedUpdate(unittest.TestCase):
                 if ((partial and defect != "partial") or (stale and defect != "stale")
                         or (positional and defect != "positional") or (unknown and defect != "unknown")):
                     return subprocess.CompletedProcess(args, 1, b"", b"renovo: invalid pnpm workspace transaction\n")
-                out = {k: v for k, v in oracle.shared_files(oracle.NEW).items() if k in (root, api, web)}
+                out = {k: v for k, v in oracle.shared_files(oracle.NEW, mixed=mixed).items() if k in (root, api, web)}
                 out["pnpm-lock.yaml"] = oracle.NEW
                 if defect == "idle":
                     out["apps/idle/package.json"] = files["apps/idle/package.json"]
@@ -245,12 +249,15 @@ class SharedUpdate(unittest.TestCase):
 
         blobs = {name: {oracle.NEW: b"fixture"} for name in [oracle.DEV, oracle.PACKAGE]}
         with tempfile.TemporaryDirectory() as scratch, patch.object(oracle.subprocess, "run", side_effect=cli):
-            result = oracle.shared_update(pnpm, "cli", Path(scratch), "local", blobs)
+            result = oracle.shared_update(pnpm, "cli", Path(scratch), "local", blobs, mixed=mixed)
         self.assertEqual(calls, [oracle.OLD, oracle.NEW, oracle.NEW])
         self.assertEqual(result, dict(importers=4, archives=2, updates=3, changed_files=4, negative_cases=4))
 
     def test_planner_to_frozen_workspace(self):
         self.check_cases()
+
+    def test_one_optional_and_one_required_consumer(self):
+        self.check_cases(mixed=True)
 
     def test_partial_stale_or_overbroad_transaction_fails(self):
         for defect in ("merged", "idle", "partial", "stale", "drift", "positional", "unknown"):

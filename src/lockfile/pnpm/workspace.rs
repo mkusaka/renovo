@@ -76,11 +76,14 @@ fn collect<'a>(docs: &'a Documents<'_>) -> Result<(Importers<'a>, Leaves<'a>), S
             return Err(BAD.into());
         }
         for (&name, &leaf) in &dependencies {
-            if packages
-                .insert(name, leaf)
-                .is_some_and(|old| old.version != leaf.version)
-            {
+            let record = packages.entry(name).or_insert(leaf);
+            if record.version != leaf.version {
                 return Err(BAD.into());
+            }
+            // Keep per-importer roles intact. The shared snapshot is optional
+            // only when every importer uses the optional section.
+            if record.section == super::OPTIONAL {
+                record.section = leaf.section;
             }
         }
         importers.insert(dir, dependencies);
