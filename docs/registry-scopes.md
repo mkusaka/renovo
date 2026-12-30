@@ -299,6 +299,19 @@ cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_reg
 cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized) | test(typst_preview_index_keeps)'
 ```
 
+An isolated replay of the pinned Anaconda fixture returned all 94
+distinct versions when the route and document both named
+`anaconda/pytest`. It rejected that same response for `main/pytest`.
+The replay supplied synthetic public and bearer transport results to
+the response parser. It did not contact an Anaconda server.
+
+A separate Typst check selected one version among 98,689 unrelated
+rows in a synthetic 16 MiB index. The response parser rejected one
+additional byte. The isolated debug test process peaked at 19,220 KiB
+RSS on one Linux run, including the input buffer. This measurement
+excludes network transport, the supervisor and workers. It gives no
+live index size or production memory guarantee.
+
 The typed grant matrix checks all 150 manager and datasource pairs at
 37 paths on 28 origins in both modes. Of 11,100 decisions, 427 must return
 the exact approved URL and 10,673 must return an invalid endpoint. The
