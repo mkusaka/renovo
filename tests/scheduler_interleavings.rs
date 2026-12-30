@@ -90,3 +90,77 @@ fn racing_releases_and_admission_conserve_capacity() {
         assert_eq!(scheduler.available(), 6);
     }
 }
+
+#[test]
+fn long_histories_match_independent_full_width_accounting() {
+    // The model stores only live costs. Recompute their sum in a wider type
+    // after every operation, independent of incremental debits and refunds.
+    let mut events = 0;
+    for capacity in [1, 3, 255, 1 << 32, (1 << 63) + 1, u64::MAX] {
+        for seed in 1..=16_u64 {
+            let mut state = seed;
+            let mut pending = VecDeque::<(u32, u64)>::new();
+            let mut live = Vec::new();
+            let mut scheduler = Scheduler::new(bytes(capacity));
+            let mut free = u128::from(capacity);
+            for id in 0..4096_u32 {
+                state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+                let choice = state >> 32;
+                match choice % 8 {
+                    0..=2 => {
+                        let cost = match (choice / 8) % 6 {
+                            0 => 1,
+                            1 => capacity,
+                            2 => capacity.saturating_add(1),
+                            3 => capacity.div_ceil(2),
+                            4 => u64::try_from(free).unwrap().max(1),
+                            _ => 1 + state % capacity,
+                        };
+                        let result = scheduler.enqueue(id, bytes(cost));
+                        if cost > capacity {
+                            assert_eq!(result.unwrap_err().0, id);
+                        } else {
+                            result.unwrap();
+                            pending.push_back((id, cost));
+                        }
+                    }
+                    3..=5 => {
+                        let expected = pending
+                            .front()
+                            .filter(|(_, cost)| u128::from(*cost) <= free);
+                        let actual = scheduler.dispatch();
+                        assert_eq!(actual.as_ref().map(|p| p.0), expected.map(|p| p.0));
+                        if let Some((_, permit)) = actual {
+                            let (_, cost) = pending.pop_front().unwrap();
+                            live.push((cost, permit));
+                        }
+                    }
+                    6 => {
+                        let target = (state >> 16) as u32 % 4;
+                        scheduler.cancel_pending(|id| id % 4 == target);
+                        pending.retain(|(id, _)| id % 4 != target);
+                    }
+                    _ if !live.is_empty() => {
+                        drop(live.swap_remove(state as usize % live.len()));
+                    }
+                    _ => {}
+                }
+                let held: u128 = live.iter().map(|(cost, _)| u128::from(*cost)).sum();
+                free = u128::from(capacity).checked_sub(held).unwrap();
+                assert_eq!(scheduler.pending(), pending.len());
+                assert_eq!(u128::from(scheduler.available()), free);
+                events += 1;
+            }
+            drop(live);
+            for (id, cost) in pending {
+                let (actual, permit) = scheduler.dispatch().unwrap();
+                assert_eq!(actual, id);
+                assert_eq!(scheduler.available(), capacity - cost);
+                drop(permit);
+            }
+            assert_eq!(scheduler.pending(), 0);
+            assert_eq!(scheduler.available(), capacity);
+        }
+    }
+    assert_eq!(events, 393_216);
+}
