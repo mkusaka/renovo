@@ -27,27 +27,36 @@ module "sample" {
   version = "3.0.0"
 }
 """
+QUALIFIED = TF.replace("hashicorp/aws", "registry.terraform.io/hashicorp/aws")
 POLICY = dict(groupSingleUpdates=True, packageRules=[
     dict(matchDepTypes=["module", "required_provider"], groupName="tf {{depType}}"),
     dict(matchDepNames=["cloud"], matchPackageNames=["hashicorp/aws"], groupName="{{depName}} {{depType}}"),
 ])
 PROBE = """
 import {readFileSync} from 'node:fs';
+import {init} from './lib/logger/index.ts';
 import {GlobalConfig} from './lib/config/global.ts';
 import {extractPackageFile} from './lib/modules/manager/terraform/extract.ts';
 import {normalizeDepNames} from './lib/workers/repository/extract/manager-files.ts';
 import {applyPackageRules} from './lib/util/package-rules/index.ts';
 import {compile} from './lib/util/template/index.ts';
+await init();
 GlobalConfig.set({localDir:process.env.HOME});
-const {source,packageRules}=JSON.parse(readFileSync(0,'utf8'));
-const {deps}=await extractPackageFile(source,'main.tf',{});
-const rows=[];
-for(const dep of deps) {
- normalizeDepNames(dep);
- const p=await applyPackageRules({...dep,manager:'terraform',packageFile:'main.tf',packageRules});
- rows.push([dep.depType,dep.datasource,dep.depName,dep.packageName,dep.currentValue,dep.skipReason,compile(p.groupName,p)]);
+const {sources,packageRules}=JSON.parse(readFileSync(0,'utf8'));
+const results=[];
+for (const [index,source] of sources.entries()) {
+ const {deps}=await extractPackageFile(source,'main.tf',{});
+ const rows=[];
+ for(const dep of deps) {
+  normalizeDepNames(dep);
+  if(index===1 && dep.depName==='cloud' &&
+     (dep.registryUrls?.length!==1 || dep.registryUrls[0]!=='https://registry.terraform.io'))throw Error();
+  const p=await applyPackageRules({...dep,manager:'terraform',packageFile:'main.tf',packageRules});
+  rows.push([dep.depType,dep.datasource,dep.depName,dep.packageName,dep.currentValue,dep.skipReason,compile(p.groupName,p)]);
+ }
+ results.push(rows);
 }
-console.log(JSON.stringify({rows}));
+console.log(JSON.stringify(results));
 """
 
 
@@ -57,12 +66,14 @@ def reference(root):
         result = subprocess.run(
             ["node", "--permission", "--allow-fs-read=.", f"--allow-fs-read={home}",
              "--input-type=module", "-e", PROBE], cwd=root,
-            input=json.dumps(dict(source=TF, packageRules=POLICY["packageRules"])).encode(),
+            input=json.dumps(dict(sources=[TF, QUALIFIED], packageRules=POLICY["packageRules"])).encode(),
             env={"PATH": os.environ["PATH"], "HOME": home,
                  "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
             capture_output=True, check=True, timeout=300,
         )
-    return sorted(load(result.stdout)["rows"])
+    bare, qualified = load(result.stdout)
+    require(sorted(bare) == sorted(qualified))
+    return sorted(bare)
 
 
 EXPECTED = [
@@ -72,11 +83,11 @@ EXPECTED = [
 ]
 
 
-def compare(rows, binary):
+def compare(rows, binary, manifest):
     require(rows == EXPECTED)
     targets = {"1.0.0": "1.1.0", "2.0.0": "2.1.0", "3.0.0": "3.1.0"}
     releases = {row[1] + ":" + row[3]: [targets[row[4]]] for row in rows}
-    inputs = dict(files={"main.tf": TF}, releases=releases, config=json.dumps(POLICY))
+    inputs = dict(files={"main.tf": manifest}, releases=releases, config=json.dumps(POLICY))
 
     def invoke(*args):
         result = subprocess.run([binary, *args], input=json.dumps(inputs).encode(), env={},
@@ -87,7 +98,7 @@ def compare(rows, binary):
     report = invoke("plan")
     require(report["dependencies"] == 3 and not report["warnings"])
     expected = {row[-1]: row for row in rows}
-    final = TF
+    final = manifest
     for group in report["groups"]:
         name = group["name"]
         require(group["display_group_name"] == name)
@@ -96,7 +107,7 @@ def compare(rows, binary):
         update, = job["updates"]
         require(job["manager"] == "terraform" and update["dep"]["name"] == package)
         require(update["dep"]["datasource"] == source and update["next"] == targets[old])
-        require(invoke("patch", name) == {"main.tf": TF.replace(old, targets[old])})
+        require(invoke("patch", name) == {"main.tf": manifest.replace(old, targets[old])})
         final = final.replace(old, targets[old])
     require(not expected)
     inputs["files"] = {"main.tf": final}
@@ -110,7 +121,9 @@ if __name__ == "__main__":
     parser.add_argument("--binary", type=Path, required=True)
     args = parser.parse_args()
     try:
-        compare(reference(args.root), args.binary.resolve(strict=True))
-        print(json.dumps(dict(revision=REVISION, declarations=3, groups=3, edits=3)))
+        rows = reference(args.root)
+        for manifest in (TF, QUALIFIED):
+            compare(rows, args.binary.resolve(strict=True), manifest)
+        print(json.dumps(dict(revision=REVISION, declarations=6, groups=6, edits=6)))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         sys.exit("Terraform declaration comparison failed")

@@ -84,6 +84,58 @@ fn provider_local_name_and_module_identity_use_the_source_manifest() -> Result<(
 }
 
 #[test]
+fn explicit_public_provider_keeps_the_host_and_local_key() -> Result<(), String> {
+    let body = BODY.replace("hashicorp/aws", "registry.terraform.io/hashicorp/aws");
+    for file in ["main.tf", "infra/main.tofu"] {
+        let groups = run(RULES, file, &body)?;
+        assert_eq!(groups.len(), 3);
+        let group = groups
+            .iter()
+            .find(|g| g.name == "cloud required_provider")
+            .ok_or("missing named provider")?;
+        let [update] = group.updates.as_slice() else {
+            return Err("expected one cloud dependency".into());
+        };
+        assert_eq!(update.dep.name, "hashicorp/aws");
+        assert_eq!(update.dep.datasource, "terraform-provider");
+        let files = BTreeMap::from([(file.into(), body.clone())]);
+        assert_eq!(
+            publish::reconstruct(group, &files)?[file],
+            body.replace("1.0.0", "1.1.0")
+        );
+        let stale = body.replace("registry.terraform.io", "registry.example");
+        assert!(providers::edit(&stale, update).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn unsupported_qualified_addresses_never_fall_back_to_public_providers() -> Result<(), String> {
+    for address in [
+        "registry.terraform.io.example/hashicorp/aws",
+        "private.example/hashicorp/aws",
+        "registry.terraform.io:443/hashicorp/aws",
+        "registry.terraform.io/HashiCorp/aws",
+        "registry.terraform.io/terraform-providers/aws",
+        "registry.terraform.io/hashicorp/aws/extra",
+        "registry.terraform.io/hashicorp//aws",
+        "registry.terraform.io/aws",
+        "registry.terraform.io/hashicorp/aws?query",
+        "https://registry.terraform.io/hashicorp/aws",
+    ] {
+        let deps = providers::extract("main.tf", &BODY.replace("hashicorp/aws", address))?;
+        assert_eq!(deps.len(), 2, "{address}");
+        assert!(deps.iter().all(|d| d.name != "hashicorp/aws"));
+    }
+    let body = BODY.replace(
+        "example/network/aws",
+        "registry.terraform.io/example/network/aws",
+    );
+    assert_eq!(providers::extract("main.tf", &body)?.len(), 2);
+    Ok(())
+}
+
+#[test]
 fn only_the_local_provider_key_or_complete_module_name_matches_ignores() -> Result<(), String> {
     for config in [
         "{ignoreDeps:['cloud','example/network/aws']}",

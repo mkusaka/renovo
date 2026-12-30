@@ -379,6 +379,21 @@ pub(super) fn walk_terraform<'a>(
                     continue;
                 }
                 if let (Some(name), Some(span)) = (b.source, b.version) {
+                    // Only the exact public provider origin has the same
+                    // lookup contract as an unqualified namespace/type.
+                    let name = if b.kind == "terraform-provider"
+                        && let Some(address) = name.strip_prefix("registry.terraform.io/")
+                    {
+                        // Renovate routes this legacy namespace elsewhere.
+                        if address.starts_with("terraform-providers/")
+                            || address.bytes().any(|c| c.is_ascii_uppercase())
+                        {
+                            continue;
+                        }
+                        address
+                    } else {
+                        name
+                    };
                     let parts = if b.kind == "terraform-module" { 3 } else { 2 };
                     if name.split('/').count() == parts
                         && name.split('/').all(|s| {

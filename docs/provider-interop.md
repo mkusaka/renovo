@@ -449,6 +449,20 @@ a major update, a quoted two-component label and a full pin. The
 action references. These inputs use offline release catalogs. They
 do not grant the workflow manager access to npm credentials.
 
+### Terraform public provider addresses
+
+The [Terraform comparison](../scripts/terraform_types_oracle.py) exercises
+the same local provider key with `hashicorp/aws` and
+`registry.terraform.io/hashicorp/aws`. The pinned extractor must agree
+on the package and declaration name and identify the public registry for
+the qualified form. Both patches keep the source text intact. Only the
+literal version changes.
+
+The explicit form is limited to lowercase namespace/type pairs at the
+exact hostname. Ports, alternate hosts, paths with extra components and
+the legacy `terraform-providers` namespace are outside this profile.
+Module sources and lookup permissions are unchanged.
+
 ### Pinned Dockerfile peer
 
 A read-only launcher compares two explicit image tags on distinct names
