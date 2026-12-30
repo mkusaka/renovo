@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Require both the proof obligations and the satisfiable witness queries.
+set -euo pipefail
+cd "$(dirname "$0")"
+verify_model() {
+    local name=$1 proofs=$2 witnesses=$3 actual expected
+    expected=$(
+        for ((i=0; i<proofs; i++)); do echo unsat; done
+        for ((i=0; i<witnesses; i++)); do echo sat; done
+    )
+    actual=$(z3 -T:60 -smt2 "$name.smt2")
+    if [[ "$actual" != "$expected" ]]; then
+        echo "Unexpected solver results for $name" >&2
+        exit 1
+    fi
+    echo "$name passed ($proofs proofs, $witnesses controls)"
+}
+verify_model supervisor 6 6
+verify_model refund_window 4 4
+verify_model fifo_rank 4 3

@@ -793,3 +793,20 @@ also runs [a split-write replay](encoded_frame.rs) over the
 [production writer](../src/lockfile/batch/encoded.rs). All eight
 mutations were detected, including a short return and a flush that
 restored credit. The separate Kani result requires a hosted run.
+
+### FIFO order across cancellation
+
+Run `bash verification/models.sh` with Z3 to check all three model files.
+The [rank model](fifo_rank.smt2) tracks any two pending survivors.
+Enqueue preserves their ranks. A successful dispatch shifts both ranks
+by one if neither was removed. A stable cancellation subtracts the
+number removed before each witness. Failed dispatch and permit drops
+leave ranks unchanged. The strict rank order is inductive for any finite
+sequence of those transitions, without a bound on the queue length.
+
+This statement assumes a single queue owner and stable filtering. It
+does not verify the standard library implementation or thread scheduling.
+The [runtime replay](queue_history.rs) checks each of the 28 pairs from
+eight jobs with a permit returned at each of eight predicate visits.
+An unaffordable seven-unit survivor blocks a one-unit successor until
+another permit drops. The test checks the exact refund after each drop.
