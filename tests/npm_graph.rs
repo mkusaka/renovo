@@ -665,3 +665,31 @@ fn optional_floor_held_by_a_production_chain_survives_verified_publication() {
     assert!(check(&stale).is_err());
     transaction::commit(req, expected, "verify-npm-update", "branch-npm-update");
 }
+
+#[test]
+fn bound_floor_preserves_an_independently_owned_exact_optional_pin() {
+    let mut req = request();
+    optional_root(&mut req["files"], "foundation", "1.0.0");
+    let mut expected = req["files"].clone();
+    for key in [MANIFEST, LOCK] {
+        expected[key] = expected[key]
+            .as_str()
+            .unwrap()
+            .replacen("^1.0.0", "^1.0.1", 1)
+            .into();
+    }
+    req["group"]["updates"].as_array_mut().unwrap().truncate(1);
+    req["group"]["updates"][0]["next"] = "^1.0.1".into();
+    req["trusted"] = json!([]);
+    req["locked_only"] = json!({"before":digests(&req["files"]),"after":digests(&expected)});
+    assert_eq!(check(&req).unwrap(), expected);
+    let mut drift = expected.clone();
+    optional_root(&mut drift, "foundation", "1.0.1");
+    let mut rebound = req.clone();
+    rebound["locked_only"]["after"] = digests(&drift);
+    assert!(check(&rebound).is_err());
+    let mut stale = req.clone();
+    stale["files"] = expected.clone();
+    assert!(check(&stale).is_err());
+    transaction::commit(req, expected, "verify-npm-update", "branch-npm-update");
+}

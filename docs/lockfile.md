@@ -1228,8 +1228,9 @@ The default oracle replays nine optional graphs. With `--npm-root`,
 Arborist 9.9.4 checks the edge types, destinations and errors, including
 missing children and an optional-only root. Arborist uses precedence
 when root sections overlap. Renovo holds both production and development
-overlaps. Planning and range edits still reject root optional declarations.
-Artifact checks only permit the redundant exact constraints described above.
+overlaps. Automatic lock inference still rejects root optional declarations.
+The artifact and explicitly approved floor modes only preserve the
+redundant exact constraints described above.
 
 Development pins can preserve disjoint optional declarations without
 targeting them. Four replay cases pin only the development literal in
@@ -1299,6 +1300,20 @@ receipt. The unchanged artifacts remain subject to the supervisor's
 existing trust policy. Any change to an installed version requires a
 different transaction. The archive-bearing mode still rejects nested
 installs. Both modes reject replay against stale source bytes.
+
+An approved floor may preserve an exact root optional constraint on an
+independently required production record. The verifier checks both complete
+digest maps and recomputes ordinary production paths in both graphs.
+Development, optional and peer edges cannot provide this ownership. The
+optional literal and every installed record must remain unchanged. This
+exception does not apply to automatic lock inference.
+
+The npm graph oracle binds a floor from `^1.0.0` to the installed `1.0.1`
+while separately retaining the exact `middle` and `foundation` constraints.
+All four pre- and post-edit lock-only installs with npm 11.21.3 preserved
+both files byte for byte offline. Six negative cases cover missing,
+incorrect, overlapping or ranged optionals. The native branch test also
+checks stale replay and an independently rebound but altered output digest.
 
 The two accepted historical graphs provide 7 and 8 independently planned
 floor changes. For each project, a separate npm 11.21.3 run in a disposable

@@ -359,6 +359,47 @@ def compare_optional_updates(binary):
                 and held.stderr == b"renovo: invalid or unsupported npm graph\n")
 
 
+def compare_optional_floors(binary):
+    fixture = load(FIXTURE.read_bytes())["request"]
+    command = ["verify-npm-update", "weekly", fixture["revision"]]
+
+    def bind(package, requirement, missing=False):
+        request = load(FIXTURE.read_bytes())["request"]
+        request["trusted"] = []
+        request["group"]["updates"] = request["group"]["updates"][:1]
+        request["group"]["updates"][0]["next"] = "^1.0.1"
+        approved = {}
+        for file, text in request["files"].items():
+            parsed = load(text.encode())
+            root = parsed if file == MANIFEST else parsed["packages"][""]
+            root["optionalDependencies"] = {package: requirement}
+            if file == LOCK and missing:
+                del parsed["packages"]["node_modules/middle"]
+            request["files"][file] = json.dumps(parsed, indent=2) + "\n"
+            root["dependencies"]["alpha"] = "^1.0.1"
+            approved[file] = json.dumps(parsed, indent=2) + "\n"
+
+        def hashes(files):
+            return {name: hashlib.sha256(text.encode()).hexdigest() for name, text in files.items()}
+
+        request["locked_only"] = dict(before=hashes(request["files"]), after=hashes(approved))
+        return request, approved
+
+    for name in ("middle", "foundation"):
+        req, expected = bind(name, "1.0.0")
+        require(run(binary, command, req) == expected)
+    for name, spec, missing in [
+        ("foundation", "1.0.0", True), ("missing", "1.0.0", False),
+        ("foundation", "^1.0.0", False), ("foundation", "1.0.1", False),
+        ("alpha", "1.0.1", False), ("widget", "1.0.1", False),
+    ]:
+        req, _ = bind(name, spec, missing)
+        held = subprocess.run([binary, *command], input=json.dumps(req).encode(),
+                              env={}, capture_output=True, timeout=20)
+        require(held.returncode == 1 and not held.stdout
+                and held.stderr == b"renovo: invalid or unsupported npm graph\n")
+
+
 def replay(binary):
     fixture = load(FIXTURE.read_bytes())
     req = fixture["request"]
@@ -397,6 +438,7 @@ def main():
         compare_graphs(binary)
         compare_optional_pins(binary)
         compare_optional_updates(binary)
+        compare_optional_floors(binary)
         if args.npm_root:
             compare_arborist(args.npm_root)
         if args.root:
@@ -405,6 +447,7 @@ def main():
                               peer_cases=4, root_peer_cases=9, mixed_cases=8, version_cases=8,
                               optional_cases=9, optional_overlap_holds=2,
                               optional_pin_previews=4, optional_pin_holds=5, optional_updates=2, optional_update_holds=7,
+                              optional_floors=2, optional_floor_holds=6,
                               arborist_checked=bool(args.npm_root))))
     except (OSError, KeyError, TypeError, ValueError, tarfile.TarError, subprocess.SubprocessError):
         sys.exit("npm graph comparison failed")

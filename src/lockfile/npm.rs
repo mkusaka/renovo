@@ -156,6 +156,11 @@ fn validate_routes(
             "optionalDependencies",
             "peerDependencies",
         ] {
+            // Optional or peer edges below the project cannot prove
+            // ordinary ownership, even when they install a present record.
+            if require_owner && !path.is_empty() && kind != "dependencies" {
+                continue;
+            }
             let Some(declarations) = node.get(kind) else {
                 continue;
             };
@@ -193,7 +198,12 @@ fn validate_routes(
             // No development-only intermediate can establish the required
             // production path, even when an optional also reaches it.
             let production = route & PROD != 0;
-            if (route & OPTIONAL != 0 && !production) || (production && node.get("dev").is_some()) {
+            if (route & OPTIONAL != 0 && !production)
+                || (production
+                    && ["dev", "optional", "peer"]
+                        .iter()
+                        .any(|key| node.get(*key).is_some()))
+            {
                 return None;
             }
         }
@@ -205,13 +215,14 @@ fn validate_routes(
 }
 
 // Root optionals are observable and may stay untouched by dev-only pins.
-// Artifact mode accepts only redundant constraints. Floor edits retain
-// the narrower planner contract.
+// Explicitly bound floors and artifact reviews can retain independently
+// owned exact constraints. Automatic lock inference remains narrower.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum GraphMode {
     Inspect,
     DevPins,
     Locked,
+    BoundFloor,
     Artifact,
 }
 
@@ -407,6 +418,9 @@ fn graph(manifest: &Value, lock: &Value, mode: GraphMode) -> Option<Value> {
                 continue;
             };
             let peer = section == "peerDependencies";
+            let reviewed_optional = path.is_empty()
+                && section == "optionalDependencies"
+                && matches!(mode, GraphMode::Artifact | GraphMode::BoundFloor);
             for (name, spec) in decls.as_object()? {
                 if !package_name(name)
                     || sections[..position]
@@ -419,6 +433,7 @@ fn graph(manifest: &Value, lock: &Value, mode: GraphMode) -> Option<Value> {
                 let Some(index) = resolve(&versions, &nested_names, path, name, &mut scratch)
                 else {
                     if !audit
+                        || reviewed_optional
                         || !(section == "optionalDependencies"
                             || peer && node["peerDependenciesMeta"][name]["optional"] == true)
                     {
@@ -441,14 +456,10 @@ fn graph(manifest: &Value, lock: &Value, mode: GraphMode) -> Option<Value> {
                 }) {
                     return None;
                 }
-                // An artifact update may retain an exact root optional only
-                // as an additional constraint on an ordinary production edge.
-                // It cannot make an otherwise unreachable record reachable.
-                if !audit && section == "optionalDependencies" {
-                    if !path.is_empty()
-                        || stable(spec).as_ref() != Some(version)
-                        || packages[*key].get("dev").is_some()
-                    {
+                // A retained root constraint must not make an otherwise
+                // unreachable record reachable in either approved mode.
+                if reviewed_optional {
+                    if stable(spec).as_ref() != Some(version) {
                         return None;
                     }
                     require_owner = true;
@@ -635,7 +646,7 @@ fn raise_locked_floors(req: &Request, binding: &Binding) -> Option<Files> {
     }
     let mut manifest = parse(req.files.get(MANIFEST)?).ok()?;
     let mut lock = parse(req.files.get(LOCK)?).ok()?;
-    let observed = graph(&manifest, &lock, GraphMode::Locked)?;
+    let observed = graph(&manifest, &lock, GraphMode::BoundFloor)?;
     let mut specs = BTreeMap::new();
     for update in &req.group.updates {
         let dep = &update.dep;
@@ -669,7 +680,7 @@ fn raise_locked_floors(req: &Request, binding: &Binding) -> Option<Files> {
     if !bound(&patch, &binding.after)
         || parse(patch.get(MANIFEST)?).ok()? != manifest
         || parse(patch.get(LOCK)?).ok()? != lock
-        || graph(&manifest, &lock, GraphMode::Locked)? != observed
+        || graph(&manifest, &lock, GraphMode::BoundFloor)? != observed
     {
         return None;
     }
@@ -810,7 +821,12 @@ mod observation {
         }
         let inspect = |lock: &Value| graph(&manifest, lock, GraphMode::Inspect);
         assert_eq!(inspect(&lock).unwrap()["dev_optional"], 2);
-        for mode in [GraphMode::DevPins, GraphMode::Locked, GraphMode::Artifact] {
+        for mode in [
+            GraphMode::DevPins,
+            GraphMode::Locked,
+            GraphMode::BoundFloor,
+            GraphMode::Artifact,
+        ] {
             assert!(graph(&manifest, &lock, mode).is_none());
         }
         for (field, value) in [
@@ -846,7 +862,12 @@ mod observation {
         manifest["peerDependencies"] = json!({"middle":"^1"});
         lock["packages"][""]["peerDependencies"] = manifest["peerDependencies"].clone();
         assert!(graph(&manifest, &lock, GraphMode::Inspect).is_some());
-        for mode in [GraphMode::DevPins, GraphMode::Locked, GraphMode::Artifact] {
+        for mode in [
+            GraphMode::DevPins,
+            GraphMode::Locked,
+            GraphMode::BoundFloor,
+            GraphMode::Artifact,
+        ] {
             assert!(graph(&manifest, &lock, mode).is_none());
         }
     }
@@ -901,6 +922,28 @@ mod observation {
         lock["packages"]["node_modules/alpha"]["dependencies"] = json!({});
         assert!(graph(&manifest, &lock, GraphMode::Inspect).is_some());
         assert!(graph(&manifest, &lock, GraphMode::Artifact).is_none());
+    }
+
+    #[test]
+    fn approved_floor_requires_an_ordinary_path_even_if_peer_or_optional_edges_resolve() {
+        let (manifest, lock) = inputs();
+        let mut manifest = parse(&manifest).unwrap();
+        let mut lock = parse(&lock).unwrap();
+        manifest["optionalDependencies"] = json!({"foundation":"1.0.0"});
+        lock["packages"][""]["optionalDependencies"] = manifest["optionalDependencies"].clone();
+        assert!(graph(&manifest, &lock, GraphMode::BoundFloor).is_some());
+        assert!(graph(&manifest, &lock, GraphMode::Locked).is_none());
+        for kind in ["peerDependencies", "optionalDependencies"] {
+            let mut changed = lock.clone();
+            let middle = &mut changed["packages"]["node_modules/middle"];
+            middle[kind] = middle
+                .as_object_mut()
+                .unwrap()
+                .remove("dependencies")
+                .unwrap();
+            assert!(graph(&manifest, &changed, GraphMode::Inspect).is_some());
+            assert!(graph(&manifest, &changed, GraphMode::BoundFloor).is_none());
+        }
     }
 
     #[test]
