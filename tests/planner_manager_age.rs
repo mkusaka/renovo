@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
 fn plan(config: &str, time: Option<&TimeContext>) -> Result<(Vec<String>, Vec<String>), String> {
-    let files = BTreeMap::from([
+    let files: BTreeMap<String, String> = BTreeMap::from([
         (
             "package.json".into(),
             r#"{"dependencies":{"tool":"1.0.0"}}"#.into(),

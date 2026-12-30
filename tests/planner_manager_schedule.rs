@@ -111,13 +111,19 @@ fn manager_clear_is_distinct_from_inheritance_and_preserves_migration() {
 
 #[test]
 fn schedule_requires_a_clock_and_invalid_manager_options_remain_rejected() {
-    let missing = plan("{npm:{schedule:'* 0 * * MON'}}", None);
+    let config = "{npm:{schedule:'* 0 * * MON'}}";
+    let manifest = r#"{"dependencies":{"tool":"1.0.0"}}"#;
+    let deps = renovo::providers::extract("package.json", manifest).unwrap();
+    let releases = BTreeMap::from([("npm:tool".into(), vec!["1.0.1".into()])]);
+    assert_eq!(
+        renovo::planner::plan(config, &deps, &releases).unwrap_err(),
+        "schedule requires a trusted time context"
+    );
+
+    let missing = plan(config, None);
     assert_eq!(missing.status.code(), Some(1));
     assert!(missing.stdout.is_empty());
-    assert_eq!(
-        missing.stderr,
-        b"renovo: schedule requires a trusted time context\n"
-    );
+    assert_eq!(missing.stderr, b"renovo: invalid or unsupported config\n");
     assert_eq!(
         names(plan("{npm:{schedule:null}}", None)),
         ["crate:leaf", "npm:tool"]
