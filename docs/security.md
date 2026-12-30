@@ -578,6 +578,16 @@ cannot detect incorrect labeling or excessive permissions at the registry.
 Files are checked on demand, so a later mismatch can follow successful
 earlier metadata reads. It prevents worker dispatch for the whole batch.
 
+Open a new scoped file store per approved batch. For the store's lifetime
+it remembers up to 4,096 private SHA-256 fingerprints and the manager that
+first used each token. It never emits these fingerprints. Reusing the same
+bearer for another manager fails before that manager's request, even when
+both files have valid scope headers and use the same registry. A single
+manager may reuse a token across separately approved workspace bindings.
+This also applies to offline scope inspection. It cannot detect shared
+secrets in separate stores or batches. Legacy unbound files and external
+secret stores retain their own credential separation policy.
+
 External providers can override `SecretStore::resolve_for` to check the
 approved grant as well. The default forwards the handle and original
 expiry to `resolve`. A scoped file store rejects handle-only resolution.

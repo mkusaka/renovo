@@ -53,6 +53,40 @@ mod tests {
     };
 
     #[test]
+    fn copied_bearer_cannot_cross_managers_even_with_correct_headers() {
+        let root = tempfile::tempdir().unwrap();
+        fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        let mut store = PrivateFiles::open_scoped(root.path()).unwrap();
+        let mut check = |manager: &str, workspace: &str, handle: &str, token: &str| {
+            let grant = RegistryGrant {
+                manager,
+                workspace,
+                ..crate::isolation::gateway_tests::grant()
+            };
+            let binding = json!({
+                "schema":1, "handle":handle, "repository":grant.repository,
+                "workspace":workspace, "manager":manager, "datasource":grant.datasource,
+                "package":grant.package, "endpoint":grant.endpoint
+            });
+            let path = root.path().join(handle);
+            fs::write(&path, format!("{binding}\n{token}")).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+            store.resolve_for(handle, &grant).map(drop)
+        };
+        assert_eq!(check("npm", "web", "first", "synthetic-a"), Ok(()));
+        assert_eq!(check("npm", "api", "second", "synthetic-a"), Ok(()));
+        assert_eq!(
+            check("bun", "web", "third", "synthetic-a"),
+            Err(super::Denied::InvalidCredential)
+        );
+        assert_eq!(check("bun", "web", "third", "synthetic-b"), Ok(()));
+        assert_eq!(
+            check("npm", "web", "first", "synthetic-b"),
+            Err(super::Denied::InvalidCredential)
+        );
+    }
+
+    #[test]
     fn scoped_file_needs_every_bound_field_and_never_downgrades_to_raw() {
         let root = tempfile::tempdir().unwrap();
         fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();

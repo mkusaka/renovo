@@ -357,5 +357,11 @@ fn scoped_preflight_consumes_a_distinct_approval_and_leaves_no_jobs_or_results()
     }
     fs::write(tokens.join("server"), original).unwrap();
     invoke(11, 3, current, &batch, true);
-    assert_eq!(fs::read_dir(&state).unwrap().count(), 12);
+    // The same npm token may serve separate workspaces when the operator
+    // explicitly approved a separate binding for each.
+    let client = fs::read_to_string(tokens.join("client")).unwrap();
+    let shared = client.replace("synthetic-client", "synthetic-server");
+    fs::write(tokens.join("client"), shared).unwrap();
+    invoke(12, 3, current, &batch, true);
+    assert_eq!(fs::read_dir(&state).unwrap().count(), 13);
 }

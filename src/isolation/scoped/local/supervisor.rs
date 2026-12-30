@@ -1,8 +1,9 @@
 //! One trusted batch, one approved route and credential in flight at a time.
 use super::{BAD, Denied, Purpose, RegistryGrant, Source, length, private_state, valid_handle};
 use crate::{Group, isolation, sandbox::Cancellation};
+use sha2::{Digest, Sha256};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, btree_map::Entry},
     fs::{self, File},
     os::{
         fd::AsRawFd,
@@ -11,7 +12,7 @@ use std::{
     path::{Path, PathBuf},
     time::Instant,
 };
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 /// Broker-only service. Resolve one opaque handle without logging the
 /// handle or token. Implementations must respect the supplied deadline.
@@ -35,7 +36,19 @@ pub struct PrivateFiles {
     directory: File,
     path: PathBuf,
     owner: u32,
-    scoped: bool,
+    managers: Option<BTreeMap<CredentialId, String>>,
+}
+
+// A handle and a binding header can both be correct while the operator
+// accidentally copies the same secret into another manager's file.
+// Keep no raw token for comparison, and never serialize or log the key.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct CredentialId([u8; 32]);
+
+impl Drop for CredentialId {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
 }
 
 // Ignore access time, which can advance because of our own read.
@@ -67,15 +80,16 @@ impl PrivateFiles {
             directory,
             path: path.to_owned(),
             owner,
-            scoped: false,
+            managers: None,
         })
     }
 
     /// Require a separate scope header in every credential file. A request
-    /// without grant context never opens a file in this mode.
+    /// without grant context never opens a file in this mode. Open a fresh
+    /// store per approved batch. Remember at most 4096 credential identities.
     pub fn open_scoped(path: &Path) -> Result<Self, Denied> {
         let mut store = Self::open(path)?;
-        store.scoped = true;
+        store.managers = Some(BTreeMap::new());
         Ok(store)
     }
 
@@ -137,7 +151,7 @@ mod credential;
 
 impl SecretStore for PrivateFiles {
     fn resolve(&mut self, handle: &str, expires: Instant) -> Result<Zeroizing<String>, Denied> {
-        if self.scoped {
+        if self.managers.is_some() {
             return Err(BAD);
         }
         self.read::<4096>(handle, expires, None)
@@ -148,13 +162,30 @@ impl SecretStore for PrivateFiles {
         handle: &str,
         grant: &RegistryGrant<'_>,
     ) -> Result<Zeroizing<String>, Denied> {
-        let token = if self.scoped {
+        let token = if self.managers.is_some() {
             self.read::<8192>(handle, grant.expires, Some(grant))?
         } else {
             self.resolve(handle, grant.expires)?
         };
         if !grant.permits_bearer(&token) || handle.contains(token.as_str()) {
             return Err(Denied::InvalidCredential);
+        }
+        if let Some(managers) = &mut self.managers {
+            let id = CredentialId(Sha256::digest(token.as_bytes()).into());
+            let full = managers.len() >= 4096;
+            match managers.entry(id) {
+                Entry::Occupied(entry) => {
+                    if entry.get().as_str() != grant.manager {
+                        return Err(Denied::InvalidCredential);
+                    }
+                }
+                Entry::Vacant(entry) => {
+                    if full {
+                        return Err(BAD);
+                    }
+                    entry.insert(grant.manager.to_owned());
+                }
+            }
         }
         Ok(token)
     }
@@ -245,7 +276,7 @@ impl Source {
         batch: &[u8],
         store: &mut PrivateFiles,
     ) -> Result<usize, Denied> {
-        if !store.scoped {
+        if store.managers.is_none() {
             return Err(BAD);
         }
         let (group, files) = crate::dispatch::checked_inputs(batch).map_err(|_| BAD)?;
