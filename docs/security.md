@@ -229,9 +229,10 @@ failure discards the result. The 30-second supervision budget starts after
 stdin is read. The launcher must bound its own input producer and close all
 unrelated descriptors on exec.
 
-On Linux the credential-capable `lookup-paired` supervisor checks before
-spawning, `lookup-channel` checks before consuming a grant and
-`private-artifacts` checks before reading the control line. All require
+On Linux the `lookup`, `lookup-paired` and `lookup-channel` commands check
+before reading a grant, `read-channel` checks before sending the worker's
+request and `private-artifacts` checks before reading the control line.
+The paired supervisor repeats the descriptor check before spawning. All require
 readable `/proc/self/fdinfo`, at most 256 entries including the enumeration
 descriptor, and close-on-exec on every descriptor above stderr. Only the
 numeric descriptor and a bounded prefix containing its flags are examined.
@@ -240,10 +241,12 @@ inheritable service socket, file or jobserver pipe must close it in the
 child before exec. Run these dedicated entry points single-threaded.
 The check is a point-in-time preflight, so it cannot prevent a concurrent
 thread from changing descriptors. It does not validate the origin of
-standard streams. Public planning and the reader role have no such check.
+standard streams. The public planner and public-only broker accept ordinary
+caller environments. Their spawned reader also enforces the descriptor
+check, so close unrelated inheritable files before a live lookup.
 On other Unix systems the launcher enforces the descriptor policy.
 
-Before reading control input, all three `private-artifacts` modes also
+The four metadata commands and all three `private-artifacts` modes also
 reject ambient `NPM_TOKEN`, `NODE_AUTH_TOKEN`, `BUNDLE_RUBYGEMS__ORG`,
 `CARGO_REGISTRY_TOKEN`, `CARGO_REGISTRIES_CRATES_IO_TOKEN`,
 `DOCKER_AUTH_CONFIG`, `REGISTRY_AUTH_FILE`, `GH_TOKEN`, `GITHUB_TOKEN`,
@@ -256,6 +259,9 @@ no descriptors above stderr. It never inspects descriptor targets.
 
 The ordinary nextest suite runs the descriptor regression in fresh
 processes with explicit inheritance, independent of build runner handles.
+For each metadata command it holds the peer sockets open without sending
+input and expects a fixed denial and no bytes on either socket for an
+extra descriptor, an injected credential or an empty credential variable.
 On a Linux runner with Python 3 use
 `cargo nextest run --locked -E 'test(private_preflight_excludes_ambient_fds_only)'`.
 For the complete synthetic TLS replay, run

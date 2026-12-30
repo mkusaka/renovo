@@ -57,6 +57,35 @@ pub fn require_private_descriptors() -> Result<(), Denied> {
     Ok(())
 }
 
+// Reject accidental service-wide credentials before touching the control
+// stream or consuming a pin. Only the launcher can remove inherited values.
+#[cfg(target_os = "linux")]
+pub fn require_private_process() -> Result<(), Denied> {
+    use std::os::unix::ffi::OsStringExt;
+    use zeroize::Zeroize;
+
+    require_private_descriptors()?;
+    for name in [
+        "NPM_TOKEN",
+        "NODE_AUTH_TOKEN",
+        "BUNDLE_RUBYGEMS__ORG",
+        "CARGO_REGISTRY_TOKEN",
+        "CARGO_REGISTRIES_CRATES_IO_TOKEN",
+        "DOCKER_AUTH_CONFIG",
+        "REGISTRY_AUTH_FILE",
+        "GH_TOKEN",
+        "GITHUB_TOKEN",
+        "GITLAB_TOKEN",
+        "RENOVATE_TOKEN",
+    ] {
+        if let Some(value) = std::env::var_os(name) {
+            value.into_vec().zeroize();
+            return Err(Denied::OutsideJob);
+        }
+    }
+    Ok(())
+}
+
 struct Process(Option<Child>);
 
 impl Process {

@@ -558,6 +558,8 @@ fn run() -> Result<(), String> {
     }
     #[cfg(unix)]
     if command == Some("lookup-paired") && args.len() == 1 {
+        #[cfg(target_os = "linux")]
+        isolation::paired::require_private_process().map_err(|_| "paired metadata lookup failed")?;
         let mut input = zeroize::Zeroizing::new(vec![0_u8; 64 * 1024 + 1]);
         let mut size = 0;
         while size < input.len() {
@@ -597,6 +599,8 @@ fn run() -> Result<(), String> {
     #[cfg(unix)]
     if command == Some("read-channel") && args.len() == 1 {
         use std::os::fd::AsFd;
+        #[cfg(target_os = "linux")]
+        isolation::paired::require_private_process().map_err(|_| "invalid worker channel")?;
         let fd = io::stdin()
             .as_fd()
             .try_clone_to_owned()
@@ -618,6 +622,8 @@ fn run() -> Result<(), String> {
         return sink.flush().map_err(|_| "output failed".into());
     }
     if command == Some("lookup") && args.len() == 1 {
+        #[cfg(target_os = "linux")]
+        isolation::paired::require_private_process().map_err(|_| "metadata lookup failed")?;
         return output(
             &isolation::lookup::run(io::stdin().lock()).map_err(|_| "metadata lookup failed")?,
         );

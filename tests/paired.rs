@@ -229,7 +229,7 @@ fn in_flight_curl_disconnects_on_revocation_and_supervisor_death() {
 
 #[cfg(target_os = "linux")]
 #[test]
-fn broker_rejects_ambient_socket_before_requesting_grant_bytes() {
+fn metadata_roles_reject_ambient_authority_before_reading_or_writing() {
     // Hold both channels open without sending anything. If preflight is
     // skipped, reading the first grant byte would wait until the timeout.
     let mut harness = Command::new("/usr/bin/python3");
@@ -240,21 +240,35 @@ fn broker_rejects_ambient_socket_before_requesting_grant_bytes() {
             "-c",
             r#"
 import os, socket, subprocess, sys
-owner, grant = socket.socketpair()
-reader, output = socket.socketpair()
-unrelated, ambient = socket.socketpair()
-with owner, grant, reader, output, unrelated, ambient:
-    env = {}
-    if "LLVM_PROFILE_FILE" in os.environ:
-        env["LLVM_PROFILE_FILE"] = os.environ["LLVM_PROFILE_FILE"]
-    result = subprocess.run([sys.argv[1], "lookup-channel"], env=env,
-        stdin=grant, stdout=output, stderr=subprocess.PIPE, timeout=10,
-        pass_fds=(ambient.fileno(),))
-    assert result.returncode != 0
-    assert result.stderr == b"renovo: metadata gateway failed\n"
-    output.close()
-    reader.settimeout(2)
-    assert reader.recv(1) == b""
+for role, error in (
+    ("lookup", b"metadata lookup failed"),
+    ("lookup-paired", b"paired metadata lookup failed"),
+    ("lookup-channel", b"metadata gateway failed"),
+    ("read-channel", b"invalid worker channel"),
+):
+    for authority in ("descriptor", "credential", "empty"):
+        owner, grant = socket.socketpair()
+        reader, output = socket.socketpair()
+        unrelated, ambient = socket.socketpair()
+        with owner, grant, reader, output, unrelated, ambient:
+            env = {}
+            if "LLVM_PROFILE_FILE" in os.environ:
+                env["LLVM_PROFILE_FILE"] = os.environ["LLVM_PROFILE_FILE"]
+            extra = ()
+            if authority == "descriptor":
+                extra = (ambient.fileno(),)
+            else:
+                env["DOCKER_AUTH_CONFIG"] = "" if authority == "empty" else "synthetic"
+            result = subprocess.run([sys.argv[1], role], env=env,
+                stdin=grant, stdout=output, stderr=subprocess.PIPE, timeout=5,
+                pass_fds=extra)
+            assert result.returncode == 1
+            assert result.stderr == b"renovo: " + error + b"\n"
+            grant.close()
+            output.close()
+            for peer in (reader, owner):
+                peer.settimeout(2)
+                assert peer.recv(1) == b""
 "#,
         ])
         .arg(env!("CARGO_BIN_EXE_renovo"));
@@ -263,6 +277,6 @@ with owner, grant, reader, output, unrelated, ambient:
     }
     assert!(
         harness.output().unwrap().status.success(),
-        "broker did not reject inherited descriptor"
+        "metadata role did not reject inherited authority"
     );
 }

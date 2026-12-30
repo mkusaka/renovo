@@ -1,5 +1,4 @@
 //! Audit the closed lookup policy against real extraction without network access.
-#[cfg(unix)]
 #[path = "support/clean_exec.rs"]
 mod clean_exec;
 use renovo::{
@@ -142,10 +141,7 @@ fn matching_unapproved_combinations_remain_denied() {
 #[test]
 #[ignore = "requires direct public HTTPS access to registry.npmjs.org"]
 fn live_public_picocolors_metadata() {
-    use std::{
-        io::Write,
-        process::{Command, Stdio},
-    };
+    use std::{io::Write, process::Stdio};
     let scope = json!({
         "repository":"example/sample","workspace":".","manager":"npm",
         "datasource":"npm","package":"picocolors"
@@ -154,7 +150,7 @@ fn live_public_picocolors_metadata() {
         "scope":scope,"mode":"public","ttl_seconds":30,
         "endpoint":"https://registry.npmjs.org/picocolors"
     }});
-    let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
+    let mut child = clean_exec::command()
         .env_clear()
         .arg("lookup")
         .stdin(Stdio::piped())
