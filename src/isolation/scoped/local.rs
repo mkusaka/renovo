@@ -764,7 +764,7 @@ mod tests {
             let ledger = Ledger::open(dir.path()).unwrap();
             let mut store = NoNetwork(0);
             let result = source(grant).tracked_artifacts(REPO, REV, bytes, &mut store, &ledger);
-            assert!(matches!(result, Err(reason) if reason == expected));
+            assert_eq!(result.err(), Some(expected));
             assert!(ledger.entries().unwrap().is_empty());
             store.0
         };
@@ -808,11 +808,10 @@ mod tests {
             assert_eq!(reject(&pinned, input, "invalid artifact batch"), 0);
         }
         // The administrator pinned these exact bytes. The last job has a
-        // stale declaration or invalid frame, so even the first job must
+        // stale declaration, so even the first job must
         // not open its credential. Keep this distinct from hash failures.
         for (path, content) in [
             ("web/package.json", r#"{"dependencies":{"demo":"1.0.5"}}"#),
-            ("web/package-lock.json", "invalid\0prior"),
             ("web/Gemfile", "gem 'other', '1.0.0'\n"),
         ] {
             let mut modified = batch.clone();
@@ -822,6 +821,14 @@ mod tests {
             pinned["batch_sha256"] = json!(format!("{:x}", Sha256::digest(&input)));
             assert_eq!(test(&pinned, &input), 0);
         }
+        // A malformed frame fails structural admission, before the
+        // authorization callback can consume the pinned approval.
+        let mut malformed = batch.clone();
+        malformed["files"]["web/package-lock.json"] = json!("invalid\0prior");
+        let input = serde_json::to_vec(&malformed).unwrap();
+        let mut pinned = approval.clone();
+        pinned["batch_sha256"] = json!(format!("{:x}", Sha256::digest(&input)));
+        assert_eq!(reject(&pinned, &input, "invalid artifact batch"), 0);
         let mut changed = reviewed.clone();
         changed.push(b'\n');
         assert_eq!(test(&approval, &changed), 0);

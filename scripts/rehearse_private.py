@@ -264,7 +264,12 @@ def reject_invalid_edits(control, policy, body):
                     expect_record(result.stdout, dict(schema=1, success=False, stats=stats, artifacts=None))
                 else:
                     require(not result.stdout)
-                claim_identity(used)
+                # Both paths validate frame sizes and NULs before approval.
+                # Stale declarations fail later, after the one-shot claim.
+                if path == "package-lock.json":
+                    require(not os.path.lexists(used))
+                else:
+                    claim_identity(used)
                 require(not any(Path(control["output"]).iterdir()) and not any(Path(control["launches"]).iterdir()))
                 require(not (ROOT / "unexpected-tool").exists())
                 require(not any(ROOT.glob("lookup-*")) and not any(ROOT.glob("run-*")))

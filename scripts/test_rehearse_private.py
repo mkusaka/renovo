@@ -215,7 +215,8 @@ class ScopeRecovery(unittest.TestCase):
             self.assertNotEqual(batch, body)
             self.assertNotIn(pin, seen)
             seen.add(pin)
-            (self.root / "state" / ("used-" + pin)).touch(mode=0o600, exist_ok=False)
+            if "package-lock.json" not in json.loads(batch)["files"]:
+                (self.root / "state" / ("used-" + pin)).touch(mode=0o600, exist_ok=False)
             if policy["schema"] == 2:
                 self.assertEqual(args[-1], "--stats")
                 stats = dict(queued_jobs=0, queued_mib=0, pending_jobs=0, pending_mib=0,
