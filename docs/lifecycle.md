@@ -790,3 +790,30 @@ the desired groups and independently revalidated evidence on the same
 base. Restoring a removed group or its evidence cannot restore a retired
 grant. See the [approval model](../verification/README.md#approval-retirement)
 for the assumptions behind this property.
+
+### Inspect repository PR limits
+
+`renovo inspect-best-practices --pr-limits` reads a strict JSON request
+with `schema: 1`, a JSON5 `config` string and a trusted UTC Unix second
+in `now`. Supply `open_prs` as the count of currently open managed PRs
+and `created_prs` as up to 4,096 Unix-second creation times for managed
+PRs, including PRs that have since closed. Exclude onboarding and foreign
+PRs before passing these observations. Use null or omit an observation
+when it is incomplete. Each timestamp represents one PR. Future
+timestamps invalidate the whole request.
+
+The probe resolves the two root limits for the bounded best-practices
+profile. In this profile Pi inherits 10 concurrent and two hourly PRs,
+while ESLint sets both limits to zero, which means unlimited. The pinned
+hourly count starts at the current UTC clock hour and excludes timestamps
+exactly at that boundary. This differs from supplying a rolling
+`created_last_hour` count to the lifecycle API, which continues to use
+the observation its caller supplies.
+
+The response gives the remaining slots and an outcome for one ordinary
+new PR. A null slot count means unlimited when the outcome is
+`opening_fits`, or unknown when it is `missing_usage`. The response
+preserves the policy's inspection holds. Nested quota overrides and
+unsupported bundle settings remain outside this profile. A quota
+observation does not verify completeness, reserve capacity, authorize
+a new PR, or enable planner, package-manager, or publication effects.

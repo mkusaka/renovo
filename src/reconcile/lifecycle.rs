@@ -125,7 +125,7 @@ pub(super) fn revision(value: &str) -> bool {
         && value.bytes().any(|b| b != b'0')
 }
 
-fn remaining(limit: usize, used: usize) -> usize {
+pub(crate) fn remaining(limit: usize, used: usize) -> usize {
     if limit == 0 {
         usize::MAX
     } else {

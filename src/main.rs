@@ -121,7 +121,10 @@ fn run() -> Result<(), String> {
     let npm_checks = command == Some("inspect-best-practices-ages")
         && args.len() == 2
         && args[1] == "--npm-checks";
-    if npm_checks
+    let pr_limits =
+        command == Some("inspect-best-practices") && args.len() == 2 && args[1] == "--pr-limits";
+    if pr_limits
+        || npm_checks
         || (matches!(
             command,
             Some(
@@ -141,6 +144,9 @@ fn run() -> Result<(), String> {
             .map_err(|_| error)?;
         if policy.len() > 1_048_576 {
             return Err(error.into());
+        }
+        if pr_limits {
+            return output(&planner::operations::limits::inspect(&policy).map_err(|_| error)?);
         }
         if npm_checks {
             return output(

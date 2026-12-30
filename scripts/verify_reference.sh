@@ -183,6 +183,7 @@ if [[ -n ${3:-} ]]; then
     --max-rss-kib 65536 --max-median-ms 2000 --max-total-kib 196608
   compare_stage scripts/manager_schedule_oracle.py "$work" "$work/public/corpus" --binary "$binary"
   compare_stage scripts/manager_age_oracle.py "$work" "$work/public/corpus" --binary "$binary"
+  compare_stage scripts/pr_limits_oracle.py "$work" "$work/public/corpus" --binary "$binary"
   compare_stage scripts/public_replay.py --binary "$binary" --actions-helper "$3" \
     --corpus "$work/public/corpus" --npm-corpus "$work/public/npm" --renovate-root "$work"
 fi
