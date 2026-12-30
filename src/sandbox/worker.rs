@@ -7,6 +7,10 @@ pub(super) const CHECK: &str = r#"
 set -eu
 test "$HOME" = /tmp
 test "$(pwd)" = /tmp
+# Check presence only. Never expand or print a credential value.
+test -z "${NPM_TOKEN+x}${NODE_AUTH_TOKEN+x}${BUNDLE_RUBYGEMS__ORG+x}"
+test -z "${CARGO_REGISTRY_TOKEN+x}${DOCKER_AUTH_CONFIG+x}${REGISTRY_AUTH_FILE+x}"
+test -z "${GH_TOKEN+x}${GITHUB_TOKEN+x}"
 uid=0 gid=0 caps=0 restricted=0
 while read -r key a b c d tail; do
     case "$key" in
@@ -29,7 +33,14 @@ root=0 scratch=0 unified=0
 while read -r device point kind options tail; do
     case "$point,$kind,$options," in
         /,*,ro,*) root=1 ;;
-        /tmp,tmpfs,rw,*) scratch=1 ;;
+        /tmp,tmpfs,rw,*)
+            for flag in nosuid nodev noexec; do
+                case ",$options," in
+                    *,"$flag",*) ;;
+                    *) exit 1 ;;
+                esac
+            done
+            scratch=1 ;;
         /sys/fs/cgroup,cgroup2,*) unified=1 ;;
     esac
 done < /proc/mounts
@@ -67,7 +78,7 @@ pub(super) mod tests {
     use super::*;
     use std::{fs, process::Command};
     const STATUS: &str = "Uid: 65534 65534 65534 65534\nGid: 65534 65534 65534 65534\nCapEff: 0000000000000000\nNoNewPrivs: 1\n";
-    const MOUNTS: &str = "root / overlay ro 0 0\nscratch /tmp tmpfs rw,noexec 0 0\nctrl /sys/fs/cgroup cgroup2 ro 0 0\n";
+    const MOUNTS: &str = "root / overlay ro 0 0\nscratch /tmp tmpfs rw,nosuid,nodev,noexec,relatime,size=32768k 0 0\nctrl /sys/fs/cgroup cgroup2 ro 0 0\n";
 
     pub(crate) fn install(root: &std::path::Path) -> [(&'static str, &'static str); 6] {
         let inputs = [
@@ -128,6 +139,10 @@ pub(super) mod tests {
             ),
             ("mounts", MOUNTS.replace("overlay ro", "overlay rw")),
             ("mounts", MOUNTS.replace("tmpfs", "overlay")),
+            ("mounts", MOUNTS.replace("nosuid,", "")),
+            ("mounts", MOUNTS.replace("nodev,", "")),
+            ("mounts", MOUNTS.replace("noexec", "exec")),
+            ("mounts", MOUNTS.replace("noexec", "x-noexec")),
             ("dev", "lo: 0\neth0: 0\n".into()),
             ("memory.max", "67108865\n".into()),
             ("memory.max", "max\n".into()),
@@ -151,6 +166,47 @@ pub(super) mod tests {
             fs::write(path, data).unwrap();
         }
         fs::write(root.path().join("cpu.max"), "1000 50000\n").unwrap();
+        fs::write(
+            root.path().join("mounts"),
+            MOUNTS.replace("nosuid,nodev,noexec", "noexec,nodev,nosuid"),
+        )
+        .unwrap();
         run(true);
+    }
+
+    #[test]
+    fn credential_variables_block_artifact_and_deployment_checks_without_echo() {
+        let root = tempfile::tempdir().unwrap();
+        install(root.path());
+        let command = format!("{}\nprintf entered", localize(CHECK));
+        let run = |name, value| {
+            Command::new("/bin/sh")
+                .env_clear()
+                .env("HOME", "/tmp")
+                .env(name, value)
+                .args(["-c", &command])
+                .current_dir(root.path())
+                .output()
+                .unwrap()
+        };
+        let clean = run("UNRELATED", "synthetic");
+        assert!(clean.status.success());
+        assert_eq!(clean.stdout, b"entered");
+        for name in [
+            "NPM_TOKEN",
+            "NODE_AUTH_TOKEN",
+            "BUNDLE_RUBYGEMS__ORG",
+            "CARGO_REGISTRY_TOKEN",
+            "DOCKER_AUTH_CONFIG",
+            "REGISTRY_AUTH_FILE",
+            "GH_TOKEN",
+            "GITHUB_TOKEN",
+        ] {
+            for value in ["", "synthetic"] {
+                let denied = run(name, value);
+                assert!(!denied.status.success());
+                assert!(denied.stdout.is_empty() && denied.stderr.is_empty());
+            }
+        }
     }
 }

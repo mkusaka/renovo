@@ -945,6 +945,9 @@ the scoped file and socket regression from the repository root.
 cargo test --locked --lib isolation::tls_tests::loopback_metadata_auth_and_redirect_denial_shared_registry_files -- --ignored --exact
 ```
 
+The main CI workflow selects this test with the loopback prefix. The
+Reference checks coverage run skips ignored tests.
+
 The npm and Bun grants share a repository, workspace, npm datasource,
 package and HTTPS endpoint. For each manager the broker first receives
 a complete request bound to the other manager's file handle. The file
