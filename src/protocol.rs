@@ -38,6 +38,7 @@ struct Envelope {
     min_schema: u16,
     max_schema: u16,
     id: u64,
+    #[serde(deserialize_with = "crate::unique_json::object")]
     request: Request,
 }
 
@@ -116,12 +117,24 @@ enum Reply {
     },
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq)]
-#[serde(rename_all = "snake_case")]
+// Unit enum deserialization also accepts {"rejected": null}. Protocol
+// failures are string codes, including when carried inside Result::Err.
+#[derive(Deserialize, Debug, PartialEq)]
+#[serde(variant_identifier, rename_all = "snake_case")]
 enum Failure {
     UnsupportedSchema,
     InvalidPath,
     Rejected,
+}
+
+impl Serialize for Failure {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(match self {
+            Self::UnsupportedSchema => "unsupported_schema",
+            Self::InvalidPath => "invalid_path",
+            Self::Rejected => "rejected",
+        })
+    }
 }
 
 const MAX: usize = 16 * 1024 * 1024;
@@ -246,6 +259,19 @@ fn dispatch(provider: &impl Provider, envelope: Envelope) -> Response {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn stable_failure_names_round_trip() {
+        for (failure, code) in [
+            (Failure::UnsupportedSchema, "unsupported_schema"),
+            (Failure::InvalidPath, "invalid_path"),
+            (Failure::Rejected, "rejected"),
+        ] {
+            let encoded = serde_json::to_string(&failure).unwrap();
+            assert_eq!(encoded, format!(r#""{code}""#));
+            assert_eq!(serde_json::from_str::<Failure>(&encoded).unwrap(), failure);
+        }
+    }
 
     #[test]
     fn reader_requires_one_envelope_and_clean_eof_within_the_budget() {

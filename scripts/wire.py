@@ -100,6 +100,62 @@ def extra_fields():
     yield dict(edit, update=dict(dep=dict(dep, extra=True), next="1.1.0"))
 
 
+def malformed_records():
+    # Preserve the exact field order a positional serde struct would accept.
+    # Valid values throughout make each test sensitive to its record shape.
+    dep = dict(current="1.0.0", datasource="npm", file="package.json", manager="npm", name="demo")
+    update = dict(dep=dep, next="1.1.0")
+    edit = dict(op="edit", contents='{"dependencies":{"demo":"1.0.0"}}', update=update)
+    envelope = dict(min_schema=1, max_schema=1, id=0, request=edit)
+
+    def encode(value):
+        return json.dumps(value, separators=(",", ":")).encode()
+
+    yield encode(list(envelope.values()))
+    yield encode(dict(envelope, request=["describe"]))
+    yield encode(dict(envelope, request=dict(edit, update=list(update.values()))))
+    positional = dict(update, dep=list(dep.values()))
+    yield encode(dict(envelope, request=dict(edit, update=positional)))
+    raw = encode(envelope)
+    for key, duplicate in [
+        (b'"id":', br'"i\u0064":1,'),
+        (b'"op":', br'"\u006fp":"edit",'),
+        (b'"next":', br'"ne\u0078t":"1.1.0",'),
+        (b'"name":', br'"na\u006de":"other",'),
+    ]:
+        require(raw.count(key) == 1)
+        yield raw.replace(key, duplicate + key)
+    # A schema mismatch cannot turn malformed input into a valid response.
+    yield encode(dict(envelope, min_schema=2, max_schema=2, request=["describe"]))
+    yield encode(dict(envelope, min_schema=2, max_schema=2, id=1 << 64))
+    yield encode(dict(envelope, min_schema=65536))
+    yield encode(dict(envelope, max_schema=1.0))
+    yield raw + b"{}"
+    yield raw + b"\xff"
+
+
+def verify_boundaries(binary, *, malformed_stderr=b""):
+    path = Path(binary).resolve(strict=True)
+    count = 0
+    with TemporaryDirectory() as directory:
+        for raw in malformed_records():
+            proc = exchange(path, directory, raw)
+            require(proc.returncode == 1 and not proc.stdout and proc.stderr == malformed_stderr)
+            count += 1
+        # Contrast structurally invalid frames with well-formed conflicts.
+        # Schema negotiation must take priority over domain validation.
+        request = dict(op="extract", file="../package.json", contents="{")
+        for lower, error in [(2, "unsupported_schema"), (1, "invalid_path")]:
+            frame = dict(id=0, min_schema=lower, max_schema=65535, request=request)
+            proc = exchange(path, directory, json.dumps(frame).encode())
+            require(proc.returncode == 0 and not proc.stderr)
+            reply = load(proc.stdout)
+            require(type(reply["schema"]) is int and type(reply["id"]) is int)
+            require(reply == dict(schema=1, id=0, result={"Err": error}))
+            count += 1
+    return count
+
+
 def verify(binary, *, strict=False, before=lambda _index: None):
     path = Path(binary).resolve(strict=True)
     with TemporaryDirectory() as directory:

@@ -226,6 +226,15 @@ Three more require the same rejection of unknown fields. A negative
 zero token in any of the three unsigned fields must fail before schema
 negotiation, even though Python normally decodes it as integer zero.
 
+Another sixteen exchanges per peer isolate record shape and error order.
+Fourteen malformed frames must exit with status 1 and empty stdout. They
+cover positional envelope, request, update and dependency records, duplicate
+decoded keys, invalid schema bounds, malformed requests despite a schema
+conflict, and extra input after a valid object. The launcher must be silent
+and the CLI must emit only its fixed invalid-request diagnostic. The two
+well-formed frames contrast an unsupported schema and a negotiated invalid
+path with the same malformed manifest. Neither requires manager access.
+
 Local Node 24 tests use synthetic npm and pip modules. They cover the
 wire cases, zero ID, 15 malformed frames, writable scratch scope and
 stale edits. Only the isolated reference run exercises pinned Renovate.
@@ -376,6 +385,8 @@ the npm edit comparisons. Code 74 covers the mixed npm and Cargo group.
 Code 75 compares twelve local npm page cases against the Rust CLI.
 Code 76 adds four cases each for PyPI, crates, RubyGems and NuGet.
 Code 77 compares ten Docker pages and sixteen Go lists.
+Codes 78 and 79 check the sixteen boundary cases on the launcher and
+the native CLI respectively, immediately after the strict exchanges.
 
 ### Contract runner budgets
 

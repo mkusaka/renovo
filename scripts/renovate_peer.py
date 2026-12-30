@@ -10,7 +10,7 @@ import tempfile
 from compare import load, require
 import edit_oracle
 from groups_oracle import verify
-from wire import exchange as wire_exchange, verify as verify_wire
+from wire import exchange as wire_exchange, verify as verify_wire, verify_boundaries
 
 
 # Run before loading Node or upstream modules. The Python decoder rejects
@@ -874,6 +874,11 @@ def run(root, binary, mark=lambda _code: None):
         wire_exchanges = verify_wire(peer, strict=True, before=lambda index: mark(20 + index))
         mark(40)
         require(wire_exchanges == 18 and verify_wire(binary, strict=True, before=lambda index: mark(41 + index)) == 18)
+        mark(78)
+        boundaries = verify_boundaries(peer)
+        require(boundaries == 16)
+        mark(79)
+        require(verify_boundaries(binary, malformed_stderr=b"renovo: invalid provider request\n") == boundaries)
         mark(60)
         result = subprocess.run([binary, "check-provider", peer], input=fixture.read_bytes(),
                                 env={}, cwd=directory, capture_output=True, timeout=90, check=True)
@@ -961,7 +966,7 @@ def run(root, binary, mark=lambda _code: None):
         registry_pages = check_vectors(binary, peer, directory, registry_page_vectors())
         mark(77)
         docker_go = check_vectors(binary, peer, directory, docker_go_vectors())
-        return dict(report, docker_go_cases=docker_go,
+        return dict(report, docker_go_cases=docker_go, boundary_cases=boundaries,
                     registry_page_cases=registry_pages, npm_page_cases=pages,
                     mixed_manifests=mixed, npm_edit_cases=npm_edits, wire_exchanges=wire_exchanges,
                     stale_edits_held=1, metadata_versions=2, cargo=cargo_report,

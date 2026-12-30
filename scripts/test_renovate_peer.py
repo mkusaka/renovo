@@ -11,7 +11,7 @@ from renovate_peer import (compare_mixed_steps, docker_go_vectors, dockerfile_sn
                            go_mixed_snapshot, launcher,
                            mixed_pip_snapshot, mixed_reference, npm_edit_vectors, npm_page_vectors,
                            nuget_snapshot, registry_page_vectors)
-from wire import verify
+from wire import verify, verify_boundaries
 
 
 def install_logger(root):
@@ -35,6 +35,7 @@ class PipPeer(unittest.TestCase):
             with patch("renovate_peer.shutil.which", return_value=str(root / "missing-node")):
                 launcher(root / "absent", peer)
                 launcher(root / "absent", restricted, writable="requirements.txt", pip_policy=True)
+            self.assertEqual(verify_boundaries(peer), 16)
 
             def check(program, request, expected, schema=1):
                 identifier = (1 << 64) - 1

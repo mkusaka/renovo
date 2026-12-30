@@ -89,8 +89,14 @@ enum Call<'a> {
 struct Response {
     schema: u16,
     id: u64,
-    result: Result<Reply, Failure>,
+    result: Result<ReplyObject, Failure>,
 }
+
+// Internally tagged enums also accept arrays beginning with a variant
+// tag. Only an object can represent a v1 operation.
+#[derive(Deserialize)]
+#[serde(transparent)]
+struct ReplyObject(#[serde(deserialize_with = "crate::unique_json::object")] Reply);
 
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
@@ -171,14 +177,17 @@ impl<T: Fn(&[u8], &mut Frame) -> io::Result<()>> Client<T> {
         if response.schema != 1 || response.id != id {
             return Err(INVALID.into());
         }
-        response.result.map_err(|f| {
-            match f {
-                Failure::UnsupportedSchema => "unsupported schema",
-                Failure::InvalidPath => "invalid path",
-                Failure::Rejected => "provider rejected operation",
-            }
-            .into()
-        })
+        response
+            .result
+            .map(|ReplyObject(reply)| reply)
+            .map_err(|f| {
+                match f {
+                    Failure::UnsupportedSchema => "unsupported schema",
+                    Failure::InvalidPath => "invalid path",
+                    Failure::Rejected => "provider rejected operation",
+                }
+                .into()
+            })
     }
 }
 

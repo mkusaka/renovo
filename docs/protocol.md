@@ -2,9 +2,10 @@
 
 Use `renovo provider` with one JSON request on stdin. End the message with EOF. The envelope carries inclusive minimum and maximum schema numbers plus an unsigned correlation ID. An unsupported range is rejected before dispatch. Each invocation is independent and accepts up to 16 MiB. Start with a capability query.
 
-The envelope, update and dependency records require JSON objects with
-named fields. Positional arrays are invalid, including dependency records
-inside an extraction reply. This applies to both streamed and in-memory
+The envelope, request, successful reply, update and dependency records
+require JSON objects with named fields. Positional arrays are invalid,
+including operations starting with a tag and dependency records inside
+an extraction reply. This applies to both streamed and in-memory
 requests. The arrays of dependencies, operations and versions retain
 their order. No repository snapshot format changes with this rule.
 
@@ -13,6 +14,9 @@ their order. No repository snapshot format changes with this rule.
 ```
 
 The response contains `schema`, the same `id`, and `result` with either `Ok` and the operation payload or `Err` and a stable failure code. Malformed envelopes fail the process. Domain failures are protocol responses, so callers must inspect both.
+
+Failure codes are JSON strings (`"unsupported_schema"`, `"invalid_path"`
+or `"rejected"`). An object such as `{"rejected":null}` is an invalid reply.
 
 - `extract` takes a relative `file` and UTF-8 `contents`. The response lists dependencies.
 - `edit` takes the original `contents` and one `update` from the plan. The response contains the proposed replacement.
