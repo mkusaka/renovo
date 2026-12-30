@@ -179,8 +179,10 @@ An anonymous in-memory file on stdin carries the normalized request into
 Node. The launcher represents the unsigned 64-bit ID as decimal text
 internally. Node emits the original exact JSON number without converting
 it to a floating-point value. No request data enters arguments or the
-environment. The reference driver runs the same 12 `wire.py` cases used
-for the Rust binaries, including IDs near the unsigned maximum.
+environment. The reference driver runs the same 15 `wire.py` cases used
+for the Rust binaries, including IDs near the unsigned maximum. A negative
+zero token in any of the three unsigned fields must fail before schema
+negotiation, even though Python normally decodes it as integer zero.
 
 Local Node 24 tests use synthetic npm and pip modules. They cover the
 wire cases, zero ID, 15 malformed frames, writable scratch scope and

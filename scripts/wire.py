@@ -110,6 +110,13 @@ def verify(binary):
             proc = exchange(path, directory, bad)
             require(proc.returncode != 0 and not proc.stdout)
             count += 1
+        base = b'{"id":0,"min_schema":0,"max_schema":0,"request":{"op":"describe"}}'
+        for key in (b'id', b'min_schema', b'max_schema'):
+            raw = base.replace(b'"' + key + b'":0', b'"' + key + b'":-0')
+            require(raw != base)
+            proc = exchange(path, directory, raw)
+            require(proc.returncode != 0 and not proc.stdout)
+            count += 1
         return count
 
 

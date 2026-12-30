@@ -22,6 +22,11 @@ def check(ok):
     if not ok:
         raise ValueError
 
+def unsigned(token):
+    # int("-0") loses its sign. The Rust u64 and u16 decoders reject it.
+    check(not token.startswith("-") and len(token) <= 20)
+    return int(token)
+
 def unique(pairs):
     fields = dict(pairs)
     check(len(fields) == len(pairs))
@@ -35,7 +40,7 @@ def admit():
     limit = 16 << 20
     raw = sys.stdin.buffer.read(limit + 1)
     check(0 < len(raw) <= limit)
-    data = json.loads(raw.decode('utf8'), object_pairs_hook=unique)
+    data = json.loads(raw.decode('utf8'), object_pairs_hook=unique, parse_int=unsigned)
     check(type(data) is dict and set(data) == {'id', 'min_schema', 'max_schema', 'request'})
     for key, bits in (('id', 64), ('min_schema', 16), ('max_schema', 16)):
         check(type(data[key]) is int and 0 <= data[key] < 1 << bits)
@@ -222,7 +227,7 @@ def run(root, binary):
         peer = Path(directory) / "peer"
         launcher(root, peer)
         wire_exchanges = verify_wire(peer)
-        require(wire_exchanges == 12)
+        require(wire_exchanges == 15)
         result = subprocess.run([binary, "check-provider", peer], input=fixture.read_bytes(),
                                 env={}, cwd=directory, capture_output=True, timeout=90, check=True)
         require(not result.stderr)

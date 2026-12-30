@@ -37,7 +37,7 @@ class PipPeer(unittest.TestCase):
                 }
             """)
             launcher(root, peer)
-            self.assertEqual(verify(peer), 12)
+            self.assertEqual(verify(peer), 15)
 
             def run(raw):
                 return subprocess.run([peer, "provider"], cwd=root, env={}, timeout=15,
