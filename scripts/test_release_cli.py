@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from package import assemble
+from release_checks import REQUIRED_STEPS
 
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -97,7 +98,9 @@ class ReleaseClients(unittest.TestCase):
             number = reports[name]
             calls.append(prefix + [f"repos/{REPO}/actions/runs/{number}/jobs?filter=latest&per_page=100"])
             jobs[name] = {key: number*10+i for i, key in enumerate(required)}
-            rows = [dict(name=key, id=uid, run_id=number, run_attempt=1, head_sha=sha, status="completed", conclusion="success")
+            rows = [dict(name=key, id=uid, run_id=number, run_attempt=1, head_sha=sha, status="completed", conclusion="success",
+                         steps=[dict(name=label, number=i, status="completed", conclusion="success")
+                                for i, label in enumerate(REQUIRED_STEPS[key], 1)])
                     for key, uid in jobs[name].items()]
             responses.append(dict(total_count=len(rows), jobs=rows))
         calls.extend(calls[:2])

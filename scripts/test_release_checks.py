@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from release_checks import check, query, REPO
+from release_checks import check, query, REPO, REQUIRED_STEPS
 
 
 class ReleaseChecks(unittest.TestCase):
@@ -18,9 +18,25 @@ class ReleaseChecks(unittest.TestCase):
         for run, names in [(900, ("test", "scm-observation")),
                            (901, ("verify", "compare", "coverage", "fuzz", "upstream"))]:
             rows = [dict(id=run*10+i, name=n, run_id=run, run_attempt=1, head_sha=self.sha, status="completed",
+                         steps=[dict(name=label, number=j, status="completed", conclusion="success")
+                                for j, label in enumerate(REQUIRED_STEPS.get(n, ()), 1)],
                          conclusion="skipped" if n=="upstream" else "success")
                     for i, n in enumerate(names)]
             self.jobs[run] = dict(total_count=len(rows), jobs=rows)
+
+    def test_green_jobs_cannot_substitute_for_missing_or_skipped_steps(self):
+        for group in self.jobs.values():
+            for job in group["jobs"]:
+                original = job["steps"]
+                for i, step in enumerate(original):
+                    rest = original[:i] + original[i + 1:]
+                    for replacement in (None, rest, rest + [dict(step, conclusion="skipped")],
+                                        rest + [dict(step, status="queued")], rest + [dict(step, number=True)],
+                                        original + [dict(step, number=99)], original + [dict(step, name="other")]):
+                        job["steps"] = replacement
+                        with self.assertRaises(ValueError):
+                            check(self.sha, self.fetch)
+                    job["steps"] = original
 
     def fetch(self, path):
         if path == "/git/ref/heads/main":

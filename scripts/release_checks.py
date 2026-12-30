@@ -15,6 +15,35 @@ REQUIRED = {
 }
 
 
+# Job conclusions alone cannot distinguish executed checks from skipped
+# steps. Pin the checks required for promotion independently of action SHAs.
+REQUIRED_STEPS = {
+    "test": (
+        "Run cargo fmt --all -- --check",
+        "Run cargo clippy --locked --workspace --all-targets --all-features -- -D warnings",
+        "Run cargo nextest run --locked --workspace --all-features",
+        "Build a path-remapped preview",
+        "Run python3 -B scripts/mutate_budget.py",
+        "Run python3 -B scripts/mutate_dispatch.py",
+        "Run python3 -B scripts/mutate_output.py",
+        "Verify rootless sandbox with an offline image",
+        "Verify paired broker and worker in a networkless container",
+        "Generate lockfiles in separate offline npm, Cargo and Bundler workers",
+    ),
+    "scm-observation": ("Verify remote snapshot and incomplete-group hold",),
+    "compare": (
+        "Rehearse private workers and lost publication responses with synthetic tools",
+        "Plan a public dependency from a reviewed permit",
+        "Observe two public npm dependency updates without writing",
+        "Compare trusted public npm metadata with the recorded lock",
+        "Compare pinned Renovate and replay public snapshots",
+    ),
+    "verify": ("Verify scheduler and permit accounting", "Verify the preallocated two-job dispatcher"),
+    "coverage": ("Record aggregate coverage without source paths",),
+    "fuzz": ("Run a bounded synthetic manifest campaign",),
+}
+
+
 def require(ok):
     if not ok:
         raise ValueError()
@@ -38,6 +67,22 @@ def query(endpoint):
                       parse_constant=invalid_constant)
 
 
+def check_steps(name, steps):
+    required = REQUIRED_STEPS[name]
+    require(isinstance(steps, list))
+    found = set()
+    numbers = set()
+    for step in steps:
+        require(isinstance(step, dict) and isinstance(step.get("name"), str)
+                and type(step.get("number")) is int and step["number"] > 0 and step["number"] not in numbers)
+        numbers.add(step["number"])
+        label = step["name"]
+        if label in required:
+            require(label not in found and step.get("status") == "completed" and step.get("conclusion") == "success")
+            found.add(label)
+    require(found == set(required))
+
+
 def completed_jobs(get, run_id, names, revision, seen, attempt):
     result = get(f"/actions/runs/{run_id}/jobs?filter=latest&per_page=100")
     require(isinstance(result, dict) and type(result.get("total_count")) is int)
@@ -54,6 +99,7 @@ def completed_jobs(get, run_id, names, revision, seen, attempt):
         name = row["name"]
         if name in names:
             require(name not in found and row.get("status") == "completed" and row.get("conclusion") == "success")
+            check_steps(name, row.get("steps"))
             found[name] = row["id"], row["run_attempt"]
     require(set(found) == set(names))
     return found

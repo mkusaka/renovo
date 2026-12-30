@@ -228,6 +228,14 @@ integer `id`, the selected `run_id`, the exact `head_sha` and a nonempty
 `name`. This includes skipped jobs such as `upstream`, whose success is
 optional. For each required name the checker also expects exactly one
 row with `status` set to `completed` and `conclusion` set to `success`.
+For the six required jobs, the checker also matches the twenty step
+labels in `REQUIRED_STEPS` in `scripts/release_checks.py`. Each required
+step must occur once and complete successfully. Step numbers must be
+positive integers unique within a job. Renaming a required workflow
+step needs a matching review of that list. Unrelated housekeeping steps
+can change. These checks detect missing or skipped execution in a green
+job. A label alone cannot establish what code a workflow ran, so the
+reviewed commit must include review of the workflow definitions.
 Both run and job listings must fit their respective single pages.
 Summaries that omit required fields cannot serve as receipts. The
 checker requires a positive integer run attempt on the selected workflow
