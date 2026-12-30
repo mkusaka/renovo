@@ -86,6 +86,7 @@ struct Config {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 struct ManagerOptions {
+    schedule: Option<Schedule>,
     group_single_updates: Option<bool>,
     enabled: Option<bool>,
     update_internal_deps: Option<bool>,
@@ -399,19 +400,20 @@ impl Config {
             "pinDigest" => &self.pin_digest,
             _ => &self.patch,
         };
+        let manager = self.managers.get(dep.manager.as_str());
         let mut p = Policy {
             group_single_updates: options
                 .group_single_updates
-                .or_else(|| {
-                    self.managers
-                        .get(dep.manager.as_str())
-                        .and_then(|opts| opts.group_single_updates)
-                })
+                .or_else(|| manager.and_then(|opts| opts.group_single_updates))
                 .or(self.group_single_updates)
                 .unwrap_or(false),
             enabled: options.enabled.unwrap_or(true),
             ignore_unstable: self.ignore_unstable.unwrap_or(true),
-            schedule: options.schedule.as_ref().or(self.schedule.as_ref()),
+            schedule: options
+                .schedule
+                .as_ref()
+                .or_else(|| manager.and_then(|opts| opts.schedule.as_ref()))
+                .or(self.schedule.as_ref()),
             age: options
                 .minimum_release_age
                 .or(self.minimum_release_age)

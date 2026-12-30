@@ -121,7 +121,7 @@ report_stage scripts/empty_groups_oracle.py
             self.assertEqual(result.stderr, good + "\n" if detail == good else "")
 
     def test_collects_independent_mismatches_and_refuses_success(self):
-        for failures in ["", "shadow.py", "docker_calendar_oracle.py", "group_case_oracle.py public_replay.py",
+        for failures in ["", "shadow.py", "manager_schedule_oracle.py", "docker_calendar_oracle.py", "group_case_oracle.py public_replay.py",
                          "cargo_inheritance_oracle.py python_types_oracle.py group_benchmark.py"]:
             result = self.exercise(failures)
             self.assertEqual(result.returncode, int(bool(failures)))

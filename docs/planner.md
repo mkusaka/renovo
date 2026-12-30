@@ -995,6 +995,36 @@ Tests use thresholds captured from the pinned `resolveUpdateTypeConfig` and
 `calculateMinimumReleaseAgeMs` helpers for major, minor and patch updates.
 They check the exact cutoff and the preceding second for each positive age.
 
+### Manager schedules
+
+A manager can set its own update window. The planner starts with the
+root schedule, then applies the manager schedule, the update type and
+finally matching package rules in order. Each matching schedule replaces
+the previous window. Omit a manager schedule to inherit the root.
+Within a manager block, `null`, `[]` and `"at any time"` clear that
+window. The root and update-type fields still reject `null`.
+
+```json
+{
+  "timezone": "UTC",
+  "schedule": ["* 0 * * MON"],
+  "npm": {"schedule": ["* 1 * * MON"]},
+  "packageRules": [
+    {"matchManagers": ["npm"], "matchUpdateTypes": ["patch"], "schedule": ["* 2 * * MON"]}
+  ]
+}
+```
+
+On Monday, Cargo inherits the midnight hour. npm minor and major updates
+use the 01:00 hour, and npm patches use the 02:00 hour. Supply a trusted
+clock for a restricted window. An allowed window does not bypass version
+selection, minimum release age or the approval requirements for a write.
+
+The [manager schedule comparison](../scripts/manager_schedule_oracle.py)
+uses declarations from the pinned public Pi and Lunox manifests with
+synthetic policies and proposed patches. It checks eight profiles at
+ten UTC instants, including the seconds on either side of each boundary.
+
 `schedule` accepts one schedule string or an array (OR). The examples
 below use the default UTC clock. A schedule can use five-field cron
 or one of the text forms below.

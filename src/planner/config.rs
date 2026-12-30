@@ -317,8 +317,12 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
                         "updateInternalDeps" if !npm => {
                             return Err("unsupported manager option".into());
                         }
+                        "schedule" if entry.is_null() => {
+                            // An explicit manager null clears the inherited window.
+                            previous.insert(field, json!([]));
+                        }
                         "includePaths" | "ignorePaths" | "rangeStrategy" | "updateInternalDeps"
-                        | "groupSingleUpdates" => {
+                        | "groupSingleUpdates" | "schedule" => {
                             validate_replacement(&field, &entry)?;
                             previous.insert(field, entry);
                         }
