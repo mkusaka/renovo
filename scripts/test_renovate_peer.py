@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 from renovate_peer import (ADMISSION, actions_snapshot, bun_runtime_snapshot, compare_mixed_steps, docker_external_snapshot, docker_go_vectors,
                            dockerfile_snapshot,
-                           go_mixed_snapshot, launcher, marker_snapshot,
+                           gitlab_snapshot, go_mixed_snapshot, launcher, marker_snapshot,
                            mixed_pip_snapshot, mixed_reference, npm_alias_snapshot, npm_edit_vectors, npm_page_vectors, npm_tool_snapshot,
                            nuget_assets_snapshot, nuget_snapshot, pep621_snapshot, registry_page_vectors,
                            ruby_group_snapshot, ruby_projects_snapshot)
@@ -415,6 +415,16 @@ class PipPeer(unittest.TestCase):
             """)
             module("util/cache/package/key.ts", "export const buildCacheKey=(name,path)=>name+':'+path;")
             module("modules/manager/github-actions/common.ts", "export const actionsLockFile='actions.lock';")
+            module("modules/manager/gitlabci-include/extract.ts", r"""
+                export function extractPackageFile(source) {
+                  const [,depName]=source.match(/project: ([^\n]+)/);
+                  const [replaceString,currentValue]=source.match(/ref: "([^"]+)"/);
+                  const template=currentValue==='v1.2.9'?'tag: "TARGET"':'ref: "TARGET"';
+                  return {deps:[{depName,depType:'repository',datasource:'gitlab-tags',currentValue,
+                    replaceString,autoReplaceStringTemplate:template,
+                    registryUrls:currentValue==='v1.2.8'?['https://example.invalid']:undefined}]};
+                }
+            """)
             module("modules/manager/github-actions/extract.ts", r"""
                 export async function extractPackageFile(source) {
                   if((await globalThis.lock).type!=='missing')throw Error();
@@ -475,6 +485,19 @@ class PipPeer(unittest.TestCase):
                 source = exchange(op="edit", contents=source, update=update)["Ok"]["contents"]
                 self.assertEqual(exchange(op="edit", contents=source, update=update), {"Err": "rejected"})
             self.assertEqual(source, expected)
+            for file, source in gitlab_snapshot()["files"].items():
+                expected = gitlab_snapshot(updated=True)["files"][file]
+                deps = exchange(op="extract", file=file, contents=source)["Ok"]["dependencies"]
+                self.assertEqual(len(deps), 1)
+                self.assertEqual(deps[0]["manager"], "gitlabci-include")
+                update = dict(dep=deps[0], next="v1.2.4")
+                self.assertEqual(exchange(op="edit", contents=source, update=update),
+                                 {"Ok": dict(op="edit", contents=expected)})
+                self.assertEqual(exchange(op="edit", contents=expected, update=update), {"Err": "rejected"})
+                for value in ("v1.2.8", "v1.2.9"):
+                    changed = source.replace("v1.2.3", value, 1)
+                    other = dict(dep=dict(deps[0], current=value), next="v1.3.0")
+                    self.assertEqual(exchange(op="edit", contents=changed, update=other), {"Err": "rejected"})
             self.assertEqual(list(scratch.iterdir()), [])
 
     def test_pep621_checks_group_labels_and_postimage(self):

@@ -142,11 +142,13 @@ pub(super) fn walk_go(
 struct ListEntry<'a> {
     name: Option<&'a str>,
     version: Option<Range<usize>>,
-    local: bool,
+    excluded: bool,
+    // A single GitLab include map has one depth and one literal file.
+    gitlab_map: Option<(usize, bool)>,
 }
 impl ListEntry<'_> {
     fn finish(self, file: &str, content: &str, source: Option<(&str, &str)>) -> Option<Hit> {
-        if self.local {
+        if self.excluded || matches!(self.gitlab_map, Some((_, false))) {
             return None;
         }
         let name = self.name?;
@@ -203,6 +205,7 @@ pub(super) fn dependencies(file: &str, content: &str, filename: &str) -> Result<
     let mut source = None;
     let mut depth = None;
     let mut item = ListEntry::default();
+    let mut included = false;
     let mut pos = 0;
     for line in content.split_inclusive('\n') {
         let start = pos;
@@ -219,7 +222,17 @@ pub(super) fn dependencies(file: &str, content: &str, filename: &str) -> Result<
         if indent == 0 && !code.starts_with("- ") {
             hits.extend(std::mem::take(&mut item).finish(file, content, source));
             source = match (filename, code) {
-                ("gitlab", "include:") => Some(("gitlabci-include", "gitlab-tags")),
+                ("gitlab", "---") => {
+                    included = false;
+                    None
+                }
+                ("gitlab", "include:") => {
+                    if included {
+                        return Err("duplicate GitLab include".into());
+                    }
+                    included = true;
+                    Some(("gitlabci-include", "gitlab-tags"))
+                }
                 ("Chart.yaml" | "Chart.yml", "dependencies:") => Some(("helmv3", "helm")),
                 ("helmfile.yaml" | "helmfile.yml", "releases:") => Some(("helmfile", "helm")),
                 ("requirements.yml" | "requirements.yaml", "dependencies:") => {
@@ -239,7 +252,20 @@ pub(super) fn dependencies(file: &str, content: &str, filename: &str) -> Result<
         if source.is_none() {
             continue;
         }
-        if let Some(field) = code.strip_prefix("- ") {
+        if filename == "gitlab"
+            && depth.is_none()
+            && (item.gitlab_map.is_some() || !code.starts_with("- "))
+        {
+            let (column, _) = item.gitlab_map.get_or_insert((indent, false));
+            if indent != *column
+                || raw.contains('\t')
+                || !code.contains(':')
+                || code.starts_with("- ")
+            {
+                item.excluded = true;
+                continue;
+            }
+        } else if let Some(field) = code.strip_prefix("- ") {
             if *depth.get_or_insert(indent) != indent {
                 continue;
             }
@@ -251,6 +277,12 @@ pub(super) fn dependencies(file: &str, content: &str, filename: &str) -> Result<
         let Some((key, raw_value)) = code.split_once(':') else {
             continue;
         };
+        if item.gitlab_map.is_some()
+            && (!raw_value.starts_with(' ') || line.as_bytes().get(raw.len()) == Some(&b'#'))
+        {
+            item.excluded = true;
+            continue;
+        }
         let value = raw_value.trim();
         let quoted = value.starts_with(['"', '\'']);
         let v = if quoted && value.len() >= 2 && value.as_bytes().first() == value.as_bytes().last()
@@ -263,6 +295,23 @@ pub(super) fn dependencies(file: &str, content: &str, filename: &str) -> Result<
             match key {
                 "project" => "name",
                 "ref" => "version",
+                "file" if item.gitlab_map.is_some() => {
+                    let path = v.strip_prefix('/').unwrap_or(v);
+                    if let Some((_, seen)) = &mut item.gitlab_map {
+                        item.excluded |= std::mem::replace(seen, true)
+                            || !path.split('/').all(|part| {
+                                !matches!(part, "" | "." | "..")
+                                    && part
+                                        .bytes()
+                                        .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
+                            });
+                    }
+                    continue;
+                }
+                _ if item.gitlab_map.is_some() => {
+                    item.excluded = true;
+                    continue;
+                }
                 _ => continue,
             }
         } else {
@@ -284,9 +333,9 @@ pub(super) fn dependencies(file: &str, content: &str, filename: &str) -> Result<
                 }
             }
             "src" | "source" | "type" if matches!(source, Some(("ansible-galaxy", _))) => {
-                item.local = true
+                item.excluded = true
             }
-            "repository" => item.local |= v.starts_with("file:") || v.starts_with("oci:"),
+            "repository" => item.excluded |= v.starts_with("file:") || v.starts_with("oci:"),
             _ => {}
         }
     }

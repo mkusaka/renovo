@@ -409,6 +409,21 @@ Variables, bracket ranges, version overrides and discovered lockfiles
 are rejected. A v1 frame cannot establish sibling lockfile absence in a
 real checkout. The native workspace and publication gates remain required.
 
+### Read-only GitLab CI project includes
+
+A top-level `include` may use a single block mapping with a project,
+a literal file and a full numeric ref, or the existing list form.
+A mapping with extra keys, a file list, traversal or a dynamic ref
+does not select a declaration. The native planner binds the
+`repository` role to the original `gitlabci-include` project and ref.
+
+`fixtures/gitlab-include-profile.json` enables the include manager alone
+and groups a mapping and list from two manifests by role. The pinned
+extractor supplies the project identity and replacement template. The
+bridge accepts a quoted full tag in a fixed layout, renders the ref
+only and rechecks the result. A repeated tag in a comment must stay
+unchanged. No repository or registry request is made.
+
 ### Read-only GitHub Actions peer
 
 `fixtures/actions-peer-profile.json` pairs two action steps with a reusable
@@ -600,6 +615,7 @@ Code 88 covers Bun manager selection with single-manifest npm wire identity.
 Code 89 covers npm alias registry and declaration names.
 Codes 90 and 91 cover root Yarn and nested pnpm declarations.
 Code 92 covers action and reusable workflow tag templates.
+Code 93 covers GitLab CI include mappings and lists.
 
 ### Contract runner budgets
 

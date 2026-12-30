@@ -1,4 +1,4 @@
-"""Audit pinned GitHub Actions, npm, Bun runtime, Go, Bundler, NuGet, pip, PEP 621, Dockerfile and Cargo managers as a disposable v1 peer. Synthetic data only."""
+"""Audit pinned GitLab CI, GitHub Actions, npm, Bun runtime, Go, Bundler, NuGet, pip, PEP 621, Dockerfile and Cargo managers as a disposable v1 peer. Synthetic data only."""
 import argparse
 import hashlib
 import json
@@ -349,6 +349,39 @@ async function respond(){
     pin.current=target;
     const contents=lines.join('\n');
     await confirm(contents);
+    return {op,contents};
+  }
+  if(file==='.gitlab-ci.yml' || file==='ci/.gitlab-ci.yaml'){
+    check(request.contents.length<=1024);
+    const lines=request.contents.split('\n');
+    check(lines.length===5 && lines[0]==='include:' && lines[4]==='');
+    const project=/^  (- )?project: ([a-z][a-z0-9_-]{0,62}(?:\/[a-z][a-z0-9_-]{0,62}){1,7})$/.exec(lines[1]);
+    check(project);
+    const indent=project[1]?'    ':'  ';
+    check(lines[2].startsWith(indent) && lines[3].startsWith(indent));
+    const match=/^ref: "(v[\d.]+)"(?: # [a-zA-Z0-9 .-]{1,64})?$/.exec(lines[2].slice(indent.length));
+    const version=/^v(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/;
+    check(match && version.test(match[1]) && /^file: \/[a-z][a-z0-9-]{0,47}\.ya?ml$/.test(lines[3].slice(indent.length)));
+    const pin={file,name:project[2],current:match[1],manager:'gitlabci-include',datasource:'gitlab-tags'};
+    const {extractPackageFile}=await import('./lib/modules/manager/gitlabci-include/extract.ts');
+    function confirm(source,expected){
+      const {deps}=extractPackageFile(source,file);
+      const d=deps[0];
+      check(deps.length===1 && d.depType==='repository' && d.datasource===pin.datasource
+        && d.depName===pin.name && d.currentValue===expected && !d.currentDigest && !d.skipReason
+        && !d.registryUrls && d.replaceString==='ref: "'+expected+'"');
+      return d;
+    }
+    const before=confirm(request.contents,pin.current);
+    if(op==='extract')return {op,dependencies:[pin]};
+    const {dep,next}=request.update;
+    check(Object.entries(pin).every(([k,v])=>dep[k]===v) && version.test(next) && next!==pin.current);
+    const {compile}=await import('./lib/util/template/index.ts');
+    const replacement=compile(before.autoReplaceStringTemplate,{depName:pin.name,newValue:next});
+    check(replacement==='ref: "'+next+'"');
+    lines[2]=lines[2].replace(before.replaceString,replacement);
+    const contents=lines.join('\n');
+    confirm(contents,next);
     return {op,contents};
   }
   if(file==='Dockerfile'){
@@ -1189,6 +1222,10 @@ def npm_tool_snapshot(*, nested, updated=False):
                 releases={"npm:" + registry: [target], "npm:widget": ["1.1.0"]})
 
 
+def gitlab_snapshot(*, updated=False):
+    return edit_snapshot("gitlab-include-profile.json", updated=updated)
+
+
 def actions_snapshot(*, updated=False):
     return edit_snapshot("actions-peer-profile.json", updated=updated)
 
@@ -1385,7 +1422,10 @@ def run(root, binary, mark=lambda _code: None):
         mark(92)
         actions = check_two_edits(binary, peer, directory, actions_snapshot(),
                                   actions_snapshot(updated=True), "actions", 3)
-        return dict(report, github_actions=actions, npm_tools=tools, npm_alias=npm_aliases, bun_rebound=rebound, bun_runtime=runtime,
+        mark(93)
+        gitlab = check_two_edits(binary, peer, directory, gitlab_snapshot(),
+                                 gitlab_snapshot(updated=True), "gitlab", 2)
+        return dict(report, gitlab_include=gitlab, github_actions=actions, npm_tools=tools, npm_alias=npm_aliases, bun_rebound=rebound, bun_runtime=runtime,
                     cargo_alias=aliases, pep621=project, dockerfile_external=external, nuget_assets=assets,
                     bundler_projects=projects, bundler_groups=gems, pip_markers=markers,
                     docker_go_cases=docker_go, boundary_cases=boundaries,

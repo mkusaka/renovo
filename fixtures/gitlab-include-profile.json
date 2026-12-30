@@ -1,0 +1,19 @@
+{
+  "config": "{\"enabledManagers\":[\"gitlabci-include\"],\"packageRules\":[{\"matchManagers\":[\"gitlabci-include\"],\"matchDepTypes\":[\"repository\"],\"groupName\":\"gitlab\"}]}",
+  "files": {
+    ".gitlab-ci.yml": "include:\n  project: team/ci\n  ref: \"v1.2.3\" # keep v1.2.3\n  file: /template.yml\n",
+    "ci/.gitlab-ci.yaml": "include:\n  - project: team/shared/release\n    ref: \"v1.2.3\" # keep v1.2.3\n    file: /release.yml\n"
+  },
+  "releases": {
+    "gitlab-tags:team/ci": [
+      "v1.2.4"
+    ],
+    "gitlab-tags:team/shared/release": [
+      "v1.2.4"
+    ]
+  },
+  "updated": {
+    ".gitlab-ci.yml": "include:\n  project: team/ci\n  ref: \"v1.2.4\" # keep v1.2.3\n  file: /template.yml\n",
+    "ci/.gitlab-ci.yaml": "include:\n  - project: team/shared/release\n    ref: \"v1.2.4\" # keep v1.2.3\n    file: /release.yml\n"
+  }
+}

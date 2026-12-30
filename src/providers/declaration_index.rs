@@ -80,6 +80,9 @@ impl<'a> Index<'a> {
             }
             ("dockerfile", "docker") => name.is_some_and(super::dockerfile::matches),
             ("cargo", "crate") => name == Some("Cargo.toml"),
+            ("gitlabci-include", "gitlab-tags") => {
+                matches!(name, Some(".gitlab-ci.yml" | ".gitlab-ci.yaml"))
+            }
             ("composer", "packagist") => name == Some("composer.json"),
             ("deno", "npm" | "jsr") => name == Some("deno.json"),
             ("github-actions", _) => {
@@ -103,6 +106,7 @@ impl<'a> Index<'a> {
                     }
                     "nuget" | "maven" => super::xml::declarations(&dep.file, content)?,
                     "terraform" => terraform(&dep.file, content)?,
+                    "gitlabci-include" => gitlab_includes(&dep.file, content)?,
                     "dockerfile" => super::dockerfile::types::scan(content)?,
                     "cargo" => cargo(content)?,
                     "gomod" => go(content)?,
@@ -128,6 +132,22 @@ impl<'a> Index<'a> {
             .kind
             .ok_or_else(|| "unsupported declaration type".into())
     }
+}
+
+fn gitlab_includes<'a>(file: &str, content: &'a str) -> Result<Vec<Occurrence<'a>>, String> {
+    let mut items = super::text::dependencies(file, content, "gitlab")?
+        .into_iter()
+        .map(|hit| Occurrence {
+            source: "gitlab-tags",
+            name: hit.dep.name,
+            current: &content[hit.span],
+            kind: Some("repository"),
+            alias: None,
+            promoted: false,
+        })
+        .collect::<Vec<_>>();
+    items.sort_unstable_by(|a, b| a.key().cmp(&b.key()));
+    Ok(items)
 }
 
 fn cargo(content: &str) -> Result<Vec<Occurrence<'_>>, String> {
