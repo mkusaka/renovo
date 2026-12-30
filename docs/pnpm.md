@@ -93,3 +93,26 @@ importer. All ten checks require the shared-resolution hold. The eight
 mutations also require `unverified_pnpm_importers`. The generated files
 must remain unchanged. These checks establish [ownership diagnostics](workspaces.md#pnpm-shared-importer-inventory)
 only and do not authorize shared transactions.
+
+### Pinned local comparison
+
+An isolated pnpm 11.29.1 probe under Node 24.24.0 used the npm registry
+tarball after verifying its SHA-512 integrity and SHA-1 checksum. The
+launcher ran from a temporary directory without a global installation.
+The debug CLI with SHA-256
+`0e957907e907ca38874ce4c278bada3673b32674d5929f4bb9bcf264ff35252c`
+passed the full replay. Both grouped updates, both byte comparisons,
+two lockfile lists, two frozen offline installs, eight membership cases
+and ten importer inventory cases matched.
+
+A separate offline probe read the unmodified workspace markers and locks
+of the [three pinned public snapshots](workspaces.md#pnpm-shared-importer-inventory).
+It copied only the name, version and dependency sections of each public
+manifest. Scripts and package manager selection were excluded. A synthetic
+child package tested the root-only selection. Recursive listing selected
+only the root in each case. Lockfile-only listing matched the project
+importer's direct names and base versions for all six declarations in
+yaml-dts-gen, four in json-dts-gen and eight in ts-no-unused. The last
+eight also matched when reading only the final project document.
+The probe retained the original lock bytes and performed no public
+project installation. This comparison does not validate transitive edges.
