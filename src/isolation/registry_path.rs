@@ -1,6 +1,7 @@
 //! Match package identities at known metadata origins without rewriting
 //! URLs or guessing the layout of an operator's private mirror.
 
+pub(super) const DOTNET: &str = "dotnetcli.blob.core.windows.net";
 pub(super) const CLOJARS: &str = "clojars.org";
 pub(super) const HEX_PM: &str = "hex.pm";
 pub(super) const HELM_ARCHIVE: &str = "charts.helm.sh";
@@ -54,6 +55,8 @@ pub(super) fn matches(
                     == Some(package)
         }
         HELM_ARCHIVE => source == "helm" && path == "/incubator/index.yaml" && component(package),
+        // metadata_route retains the URL's approved channel for response validation.
+        DOTNET => source == "dotnet-version" && package == "dotnet-sdk",
         ANACONDA => {
             source == "conda"
                 && path
@@ -163,6 +166,20 @@ pub(super) fn matches(
         _ => return true,
     };
     valid && origin == host && port.is_none()
+}
+
+pub(super) fn dotnet_channel(path: &str) -> Option<&str> {
+    let value = path
+        .strip_prefix("/dotnet/release-metadata/")?
+        .strip_suffix("/releases.json")?;
+    let (major, minor) = value.split_once('.')?;
+    let canonical = |part: &str| {
+        !part.is_empty()
+            && (part.len() == 1 || !part.starts_with('0'))
+            && part.bytes().all(|b| b.is_ascii_digit())
+            && part.parse::<u16>().is_ok()
+    };
+    (major != "0" && canonical(major) && canonical(minor)).then_some(value)
 }
 
 // Keep legacy mixed-case package identities case-sensitive. Do not decode

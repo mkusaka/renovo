@@ -229,6 +229,45 @@ fn runtime_and_package_catalogs_preserve_real_extraction_keys() {
 }
 
 #[test]
+fn dotnet_sdk_requests_one_public_channel_document_only() {
+    let dep = dependencies()
+        .into_iter()
+        .find(|d| d.datasource == "dotnet-version")
+        .unwrap();
+    assert_eq!(dep.name, "dotnet-sdk");
+    let mut input = request(&dep);
+    let base = "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata";
+    input["grant"]["mode"] = json!("public");
+    for channel in ["3.1", "6.0", "10.0"] {
+        input["grant"]["endpoint"] = json!(format!("{base}/{channel}/releases.json"));
+        assert_eq!(lookup::check_route(input.to_string().as_bytes()), Ok(()));
+    }
+    for invalid in [
+        "releases-index.json",
+        "6.0/sdk.json",
+        "6.0/releases.json?all=1",
+        "06.0/releases.json",
+        "0.0/releases.json",
+        "6.0.0/releases.json",
+        "6%2E0/releases.json",
+        "6.0/other/releases.json",
+        "latest/releases.json",
+    ] {
+        input["grant"]["endpoint"] = json!(format!("{base}/{invalid}"));
+        assert_eq!(
+            lookup::check_route(input.to_string().as_bytes()),
+            Err(Denied::InvalidEndpoint)
+        );
+    }
+    input["grant"]["endpoint"] = json!(format!("{base}/6.0/releases.json"));
+    input["grant"]["mode"] = json!("bearer");
+    assert_eq!(
+        lookup::check_route(input.to_string().as_bytes()),
+        Err(Denied::InvalidEndpoint)
+    );
+}
+
+#[test]
 fn helm_archive_uses_each_extracted_chart_under_a_public_grant_only() {
     let mut seen = BTreeSet::new();
     for dep in dependencies()

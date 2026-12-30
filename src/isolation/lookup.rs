@@ -563,6 +563,12 @@ mod tests {
             ("registry.npmjs.org", "/demo", "npm", "demo"),
             ("packages.typst.org", "/preview/index.json", "typst", "demo"),
             ("go.dev", "/dl/?mode=json", "golang-version", "go"),
+            (
+                "dotnetcli.blob.core.windows.net",
+                "/dotnet/release-metadata/6.0/releases.json",
+                "dotnet-version",
+                "dotnet-sdk",
+            ),
             ("charts.helm.sh", "/incubator/index.yaml", "helm", "jaeger"),
             (
                 "package.elm-lang.org",
@@ -753,8 +759,10 @@ mod tests {
                     };
                     let approved = approved_route(&grant.scope, &grant);
                     if datasource == source
-                        && (!matches!(source, "typst" | "helm" | "golang-version")
-                            || matches!(grant.mode, Mode::Public))
+                        && (!matches!(
+                            source,
+                            "typst" | "helm" | "golang-version" | "dotnet-version"
+                        ) || matches!(grant.mode, Mode::Public))
                     {
                         assert_eq!(approved.as_ref(), Ok(&url));
                     } else {
@@ -1009,6 +1017,53 @@ mod tests {
                 BTreeMap::from([("npm:demo".into(), vec!["1.0.0".into()])])
             );
         }
+    }
+
+    #[test]
+    fn sdk_channel_approvals_cannot_mix_releases_across_channels() {
+        let scope = json!({"repository":"owner/repo","workspace":".","manager":"dotnet-sdk",
+            "datasource":"dotnet-version","package":"dotnet-sdk"});
+        let endpoint =
+            "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/6.0/releases.json";
+        let mut input = json!({"job":scope,"grant":{"scope":scope,"endpoint":endpoint,
+            "mode":"public","ttl_seconds":10}});
+        let message = input.to_string();
+        let page = json!({"channel-version":"6.0","latest-sdk":"6.0.401",
+            "releases":[{"release-version":"6.0.9","sdks":[{"version":"6.0.401"},{"version":"6.0.304"}],
+                "runtime":{"version":"6.0.9"}}]});
+        let read = |value: &Value| {
+            let body = format!("{value}200");
+            execute(message.as_bytes(), |transport, url, token| {
+                assert!(token.is_none());
+                assert_eq!(
+                    transport.response(url, body.as_bytes(), Some("fixture")),
+                    Err(Denied::InvalidEndpoint)
+                );
+                transport.response(url, body.as_bytes(), token)
+            })
+        };
+        assert_eq!(
+            read(&page).unwrap()["dotnet-version:dotnet-sdk"],
+            ["6.0.304", "6.0.401"]
+        );
+        for (field, bad) in [
+            ("/channel-version", "7.0"),
+            ("/latest-sdk", "6.1.100"),
+            ("/releases/0/release-version", "6.0.0/invalid"),
+            ("/releases/0/sdks/1/version", "6.01.100"),
+            ("/releases/0/sdks/1/version", "7.0.100"),
+        ] {
+            let mut wrong = page.clone();
+            *wrong.pointer_mut(field).unwrap() = json!(bad);
+            assert_eq!(read(&wrong), Err(Denied::InvalidResponse));
+        }
+        assert_eq!(
+            read(&json!({"releases-index":[]})),
+            Err(Denied::InvalidResponse)
+        );
+        input["grant"]["mode"] = "bearer".into();
+        input["bearer"] = "fixture".into();
+        denied(input);
     }
 
     #[test]

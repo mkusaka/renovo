@@ -30,6 +30,39 @@ fn same_python_name(left: &str, right: &str) -> bool {
     parts.next().is_none()
 }
 
+// Never follow the channel's URLs. A runtime release may carry SDKs from
+// several feature bands, but they must stay in the approved major.minor.
+pub(super) fn dotnet_sdk(channel: &str, data: &Value) -> Result<(), String> {
+    let in_channel = |value: &Value| {
+        value.as_str().is_some_and(|v| {
+            v.len() <= 512
+                && v.strip_prefix(channel)
+                    .is_some_and(|tail| tail.starts_with('.'))
+                && semver::Version::parse(v).is_ok()
+        })
+    };
+    if data.get("channel-version").and_then(Value::as_str) != Some(channel)
+        || data.get("latest-sdk").is_some_and(|v| !in_channel(v))
+    {
+        return Err(MISMATCH.into());
+    }
+    for row in data
+        .get("releases")
+        .and_then(Value::as_array)
+        .ok_or(MISMATCH)?
+    {
+        if !row.get("release-version").is_some_and(in_channel) {
+            return Err(MISMATCH.into());
+        }
+        for sdk in row.get("sdks").and_then(Value::as_array).ok_or(MISMATCH)? {
+            if !sdk.get("version").is_some_and(in_channel) {
+                return Err(MISMATCH.into());
+            }
+        }
+    }
+    Ok(())
+}
+
 // Clojars assigns the same group and artifact for a single-part path.
 // Dependency coordinates belong to other artifacts and are never selected.
 pub(super) fn clojars(name: &str, data: &Value) -> Result<(), String> {

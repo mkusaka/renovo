@@ -38,13 +38,14 @@ independent review of their complete URLs and response formats.
 | nuget | `api.nuget.org` | Lowercase flat-container version index |
 | packagist | `repo.packagist.org` | One tagged or development P2 document |
 | docker | `hub.docker.com`, `registry-1.docker.io`, `quay.io` | [Image-specific tag routes](security.md#qualified-docker-image-grants) |
+| dotnet-version | `dotnetcli.blob.core.windows.net` | Public SDK release document for one approved channel |
 | golang-version | `go.dev` | Anonymous current download list for package `go` |
 | go | `proxy.golang.org` | Case-encoded module version list |
 | maven | `repo.maven.apache.org`, `repo1.maven.org` | Artifact-level Maven version metadata |
 | terraform-provider | `registry.terraform.io` | Provider namespace and type |
 | terraform-module | `registry.terraform.io` | Module namespace, name and system |
 
-This list describes origin-specific checks for 30 of 48 datasources
+This list describes origin-specific checks for 31 of 48 datasources
 in the [lookup policy](../src/isolation/lookup.rs). It does not measure
 end-to-end provider parity. The Docker gateway also validates qualified
 Distribution paths. The Quay and Go download queries remain public-only.
@@ -77,6 +78,26 @@ distribution URL does not authorize archive retrieval. On the
 checks the module component before resolution. The decoder excludes
 versions listed as yanked. Source descriptors and module files are
 outside this metadata operation.
+
+## .NET SDK release channels
+
+A `global.json` pin uses the key `dotnet-version:dotnet-sdk`. On the
+listed .NET host, an operator can approve a public request for
+`/dotnet/release-metadata/6.0/releases.json` or another explicit numeric
+`major.minor` channel. The major must be positive. Both components must
+be canonical unsigned 16-bit decimal strings without extra leading
+zeroes. The broker never sends a credential, follows a channel link or
+selects a channel from the project. A release index, a runtime key or
+an archive URL is outside this contract.
+
+The document's `channel-version`, release versions and SDK versions
+must agree with the selected channel. All SDK feature bands in the
+`sdks` lists are eligible. Runtime versions, links and payload files
+cannot contribute candidates. A mismatched row invalidates the whole
+document. The [pinned Renovate reader](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/dotnet-version/index.ts)
+also discovers channels from a release index. Renovo's grant covers
+only a single channel and does not promise completeness across channels.
+The offline SDK reader retains its prior format.
 
 ## Helm incubator archive
 
@@ -340,8 +361,8 @@ exception cannot authorize them.
 Use the local toolchain from the [build instructions](../README.md).
 
 ```sh
-cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::) | test(clojars_artifact_responses) | test(hex_metadata_binds) | test(helm_archive_grants_only) | test(dependency_tags_are_only) | test(anaconda_metadata_requires) | test(typst_public_index) | test(isolation::typst::tests::)'
-cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized) | test(helm_archive_uses_each) | test(typst_preview_index_keeps)'
+cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::) | test(sdk_channel_approvals) | test(clojars_artifact_responses) | test(hex_metadata_binds) | test(helm_archive_grants_only) | test(dependency_tags_are_only) | test(anaconda_metadata_requires) | test(typst_public_index) | test(isolation::typst::tests::)'
+cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized) | test(dotnet_sdk_requests_one) | test(helm_archive_uses_each) | test(typst_preview_index_keeps)'
 ```
 
 The [pinned Hex fixtures](https://github.com/renovatebot/renovate/tree/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/hex/__fixtures__)
@@ -375,8 +396,8 @@ excludes network transport, the supervisor and workers. It gives no
 live index size or production memory guarantee.
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-39 paths on 30 origins in both modes. Of 11,700 decisions, 440 must return
-the exact approved URL and 11,260 must return an invalid endpoint. The
+40 paths on 31 origins in both modes. Of 12,000 decisions, 441 must return
+the exact approved URL and 11,559 must return an invalid endpoint. The
 Maven integration test checks the extracted coordinates for every
 Maven-backed manager on all three hosts and in both modes. It compares
 artifact-level admission with version-level denial. The GitHub test

@@ -4,6 +4,7 @@
 #[cfg(unix)]
 pub mod channel;
 mod docker;
+mod go_downloads;
 pub mod lookup;
 #[cfg(unix)]
 pub mod paired;
@@ -103,7 +104,7 @@ fn approved_url(approved_endpoint: &str) -> Result<Url, Denied> {
     if endpoint.query().is_some()
         || matches!(
             endpoint.host_str(),
-            Some(typst::HOST | registry_path::HELM_ARCHIVE)
+            Some(typst::HOST | registry_path::HELM_ARCHIVE | registry_path::DOTNET)
         )
     {
         return Err(Denied::InvalidEndpoint);
@@ -137,6 +138,7 @@ enum MetadataRoute<'a> {
     TypstPreview,
     HexPackage,
     ClojarsArtifact,
+    DotnetSdk(&'a str),
     HelmIndex,
     Anaconda(&'a str),
 }
@@ -234,6 +236,11 @@ fn metadata_route<'a>(
             .strip_prefix("/package/")
             .ok_or(Denied::InvalidEndpoint)?;
         return Ok(MetadataRoute::Anaconda(full_name));
+    }
+    if host == registry_path::DOTNET {
+        return registry_path::dotnet_channel(endpoint.path())
+            .map(MetadataRoute::DotnetSdk)
+            .ok_or(Denied::InvalidEndpoint);
     }
     if host == registry_path::CLOJARS {
         return Ok(MetadataRoute::ClojarsArtifact);
@@ -833,10 +840,12 @@ fn parse_metadata(
         MetadataRoute::Quay if token.is_empty() => crate::registry::docker_quay_tags(body),
         MetadataRoute::TypstPreview if token.is_empty() => return typst::releases(package, body),
         MetadataRoute::HelmIndex if token.is_empty() => crate::registry::helm_index(body, package),
-        MetadataRoute::GoDownloads if token.is_empty() => {
-            crate::registry::planning_releases_for(datasource, package, body)
+        MetadataRoute::DotnetSdk(channel) if token.is_empty() => {
+            crate::registry::dotnet_sdk(channel, body)
         }
+        MetadataRoute::GoDownloads if token.is_empty() => go_downloads::releases(body),
         MetadataRoute::GoDownloads
+        | MetadataRoute::DotnetSdk(_)
         | MetadataRoute::Quay
         | MetadataRoute::TypstPreview
         | MetadataRoute::HelmIndex => {

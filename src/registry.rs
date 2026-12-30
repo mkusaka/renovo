@@ -40,6 +40,7 @@ enum Mode {
     Anaconda,
     HexPm,
     Clojars,
+    DotnetSdk,
 }
 
 fn validate_name(name: &str) -> Result<(), String> {
@@ -158,6 +159,11 @@ fn docker_rows<'a>(
 /// versions. Manual registry inspection continues to report raw version names.
 pub(crate) fn public_npm(package: &str, body: &[u8]) -> Result<Vec<String>, String> {
     parse("npm", Some(package), body, Mode::PublicNpm)
+}
+
+/// Only the exact SDK channel in the approved URL selects this decoder.
+pub(crate) fn dotnet_sdk(channel: &str, body: &[u8]) -> Result<Vec<String>, String> {
+    parse("dotnet-version", Some(channel), body, Mode::DotnetSdk)
 }
 
 /// Select the Clojars artifact API only after verifying its origin and path.
@@ -324,6 +330,7 @@ fn parse(
             Mode::Anaconda => identity::anaconda(name, &data)?,
             Mode::HexPm => identity::hexpm(name, &data)?,
             Mode::Clojars => identity::clojars(name, &data)?,
+            Mode::DotnetSdk => identity::dotnet_sdk(name, &data)?,
             _ => identity::json(datasource, name, &data)?,
         }
     }
