@@ -37,7 +37,9 @@ An empty example for a synthetic base revision:
 - Dashboard approval gates creation and changed update sets. Each approval is
   an object containing `base` and the exact `group` with its updates. Comparison
   ignores update order. A changed target version or base invalidates approval.
-  A dashboard approval never substitutes for required SCM reviews.
+  A dashboard approval never substitutes for required SCM reviews. The
+  controller must [retire approvals](#retiring-dashboard-approvals) when
+  the approved work disappears from a complete plan.
 - Only newly created PRs consume creation quota. The concurrent count includes
   all open bot-owned PRs, even those planned for closure. Missing hourly usage
   holds new PRs when a positive hourly limit applies. Zero means unlimited.
@@ -481,6 +483,36 @@ numbers, control characters and bidirectional override characters are rejected.
 Fields use code spans with backslashes and reserved characters escaped.
 Issue revisions are opaque printable identifiers of at most 256 bytes.
 The parser cannot detect replay without the adapter's durable revision store.
+
+## Retiring dashboard approvals
+
+The trusted controller owns approval lifetime. The `lifecycle` command
+receives a base and a group for each approval. It has no issue revision,
+PR identity or history of previous plans in that approval. Replaying the
+same approval after a group disappears and returns can produce an `update`
+or `create` intention if the base and updates still match. Clearing the
+dashboard alone does not revoke the approval.
+
+1. Scope each accepted edit to its installation, repository, base branch,
+   issue and revision. Keep active approvals separate from the record of
+   edits already processed.
+2. On a complete plan, retire approvals whose base or exact group is no
+   longer present. Persist that change together with the plan checkpoint
+   before processing another plan. Keep the processed revision so a retry
+   or pending inbox recovery cannot reactivate an old approval. Use the
+   desired groups even when no PR is open and no dashboard refresh occurs.
+3. On an incomplete observation, hold work and keep the previous checkpoint.
+   Missing rows in a partial scan do not establish removal. Accept no new
+   approvals while the observation is incomplete.
+4. If the identical group returns after confirmed removal, omit the retired
+   approval. Under an approval policy a new PR or changed update set then
+   requests a fresh edit. This applies whether the old PR is still open or
+   has already closed.
+
+`scripts/rehearse.py` exercises these transitions in disposable SHA-1 and
+SHA-256 repositories. It also replays a retired approval as a negative
+control to demonstrate the stateless command's limit. The rehearsal uses
+synthetic PRs and does not implement a durable controller.
 
 ## Durable approval consumption on Linux
 
