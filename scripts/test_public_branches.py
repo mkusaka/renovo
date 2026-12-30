@@ -54,6 +54,11 @@ class PublicBranches(unittest.TestCase):
             self.assertEqual(argv[2], self.base)
             self.assertEqual(argv[4], self.tip)
             self.assertFalse(options["input"])
+            if self.calls.count("stage-check") == 2 and self.mode != "held-stage":
+                reason = b"renovo: remote state differs from approval\n"
+                return subprocess.CompletedProcess(argv, 1, b"", reason)
+            if self.calls.count("stage-check") == 3 and self.mode == "restored-drift":
+                return subprocess.CompletedProcess(argv, 0, b"{}")
             response = dict(revision=self.base, tree=argv[3], commit=self.tip,
                             files=2 if self.mode == "extra-file" else 1)
         elif command in ("withdraw-local", "restore-local"):
@@ -84,7 +89,7 @@ class PublicBranches(unittest.TestCase):
                         cwd=root, env=options["env"], check=True, timeout=10)
                 return subprocess.CompletedProcess(argv, 1, b"", b"renovo: branch diverged\n")
             if self.calls.count("branch") == 4 and self.mode != "ignore-hold":
-                diagnostic = b"other failure" if self.mode == "wrong-hold" else b"renovo: git operation rejected\n"
+                diagnostic = b"other failure" if self.mode == "wrong-hold" else b"renovo: conflicting candidate or recovery ref\n"
                 return subprocess.CompletedProcess(argv, 1, b"", diagnostic)
             created = self.tip is None
             if created:
@@ -114,7 +119,8 @@ class PublicBranches(unittest.TestCase):
     def test_replay_then_compare_and_delete_rollback(self):
         self.assertEqual(branches.trial(CLI, FILES), 1)
         self.assertEqual(self.calls, ["extract", "plan", "patch", "branch", "branch", "stage-check", "branch",
-                                      "withdraw-local", "branch", "restore-local", "branch"])
+                                      "withdraw-local", "branch", "stage-check", "restore-local",
+                                      "stage-check", "branch"])
         stale, raced, actual = self.deletions
         self.assertEqual(raced[:2], ("refs/heads/renovo/demo", self.tip))
         self.assertGreater(raced[2], 0)
@@ -132,7 +138,8 @@ class PublicBranches(unittest.TestCase):
     def test_failure_discards_the_entire_disposable_repository(self):
         for mode in ("warning", "patch-failure", "second-creation", "replay-drift", "wrong-patch",
                      "stale-delete-accepted", "checkout-mutated", "extra-file",
-                     "claimed-diverged", "rewrote-diverged", "wrong-rejection", "ignore-hold", "no-move", "wrong-hold"):
+                     "claimed-diverged", "rewrote-diverged", "wrong-rejection", "ignore-hold", "no-move", "wrong-hold",
+                     "held-stage", "restored-drift"):
             with self.subTest(mode=mode):
                 self.mode, self.tip = mode, None
                 self.calls.clear()

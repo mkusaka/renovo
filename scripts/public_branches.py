@@ -95,9 +95,14 @@ def trial(binary, files, object_format="sha1"):
                     require(git("rev-parse", present) == tip)
                     require(not git("for-each-ref", "--format=%(refname)", absent))
                     if not restore:
-                        rejected_retry(name, b"git operation rejected")
+                        rejected_retry(name, b"conflicting candidate or recovery ref")
+                        held = subprocess.run((binary, "stage-check", base, tree, tip), cwd=root,
+                                              env=env, input=b"", capture_output=True, timeout=25)
+                        require(held.returncode == 1 and not held.stdout and
+                                held.stderr == b"renovo: remote state differs from approval\n")
                         require(git("rev-parse", recovery) == tip)
                         require(not git("for-each-ref", "--format=%(refname)", ref))
+                require(json.loads(run(binary, "stage-check", base, tree, tip)) == inspected)
                 reused = command("branch", name, base)
                 require(not reused["created"] and reused["commit"] == tip)
             git("update-ref", "-d", ref, tip)
@@ -132,3 +137,4 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
