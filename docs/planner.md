@@ -1109,7 +1109,9 @@ are `manager`, `datasource`, `depType`, `depName`, `depNameSanitized`, `packageN
 is `web`. Both are empty at the repository root. Expansion is bounded to
 4 KiB. Group labels remain untrusted data. Missing lookups withhold other
 updates sharing the same rendered group. Distinct rendered labels select
-candidates independently.
+candidates independently unless all effective update types have
+`separateMajorMinor: false`. In that case the latest eligible release
+determines the label for each declaration.
 
 For a single update type, Renovate sets only the matching flag. For
 example, `Updates (breaking={{isMajor}})` expands to
@@ -1578,8 +1580,9 @@ To opt in for the npm manager alone, use this configuration.
 {"npm":{"rangeStrategy":"auto"}}
 ```
 
-The only accepted field in the npm block is `rangeStrategy` with `auto`,
-`replace` or `bump`. An empty npm block inherits an earlier setting. The
+The npm block accepts `rangeStrategy` with `auto`, `replace` or `bump`,
+as well as [`ignoreDeps`, `includePaths` and `ignorePaths`](#manager-option-inventory).
+An empty npm block inherits an earlier setting. The
 manager strategy takes precedence over the root strategy even if a later
 configuration layer changes the root. Matching package rules apply last.
 The npm block leaves Bun catalogs on their own strategy, even when the
