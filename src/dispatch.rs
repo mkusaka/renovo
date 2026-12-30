@@ -10,40 +10,7 @@ use serde::Deserialize;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{collections::BTreeMap, num::NonZeroU64, sync::mpsc};
 
-// A digest pins bytes, but JSON readers can disagree about repeated keys.
-// Decode directly into the final map and reject a second name before reading
-// its value. Escaped spellings compare by the same decoded string.
-fn unique_map<'de, D, V>(reader: D) -> Result<BTreeMap<String, V>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    V: Deserialize<'de>,
-{
-    use serde::de::{Error, MapAccess, Visitor};
-    use std::{collections::btree_map::Entry, fmt, marker::PhantomData};
-
-    struct Unique<T>(PhantomData<T>);
-
-    impl<'de, T: Deserialize<'de>> Visitor<'de> for Unique<T> {
-        type Value = BTreeMap<String, T>;
-
-        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            f.write_str("an object with unique keys")
-        }
-
-        fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<Self::Value, M::Error> {
-            let mut entries = BTreeMap::new();
-            while let Some(key) = map.next_key::<String>()? {
-                let Entry::Vacant(slot) = entries.entry(key) else {
-                    return Err(M::Error::custom("duplicate artifact input key"));
-                };
-                slot.insert(map.next_value()?);
-            }
-            Ok(entries)
-        }
-    }
-
-    reader.deserialize_map(Unique::<V>(PhantomData))
-}
+use crate::unique_json::unique_map;
 
 struct Policy {
     image: String,

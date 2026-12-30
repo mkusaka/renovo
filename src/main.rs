@@ -1,45 +1,11 @@
 #![forbid(unsafe_code)]
+use renovo::snapshot::{Input, LockedInput, MAX, PublicInput, decode as snapshot};
 use renovo::{isolation, planner, providers};
 use serde::Deserialize;
 use std::{
-    collections::BTreeMap,
     io::{self, Read},
     process::ExitCode,
 };
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Input {
-    files: BTreeMap<String, String>,
-    config: String,
-    #[serde(default)]
-    revision: Option<String>,
-    #[serde(default)]
-    time: Option<planner::TimeContext>,
-    #[serde(default)]
-    presets: BTreeMap<String, String>,
-    releases: BTreeMap<String, Vec<String>>,
-    sources: Option<BTreeMap<String, Option<String>>>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PublicInput {
-    repository: String,
-    permits: Vec<isolation::public::Permit>,
-    snapshot: Input,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct LockedInput {
-    snapshot: Input,
-    candidates: Option<BTreeMap<String, String>>,
-    runtime: Option<renovo::dispatch::Runtime>,
-    trusted: Vec<renovo::lockfile::batch::Release>,
-    payloads: Option<Vec<renovo::lockfile::batch::Payload>>,
-    archives: Option<Vec<renovo::lockfile::shared::Archive>>,
-}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -89,34 +55,6 @@ fn supervised(command: &str, path: &std::path::Path) -> Result<(), String> {
         return Err("oversized artifact batch".into());
     }
     output(&renovo::dispatch::tracked_artifacts(&input, &ledger)?)
-}
-
-const MAX: u64 = 16 * 1024 * 1024;
-
-// Keep serde_json's fast slice parser for typical inputs. Larger offline
-// snapshots are parsed from a bounded reader instead of retaining a second
-// full copy of every manifest. Include the trailing bytes in the input limit.
-fn snapshot<T: serde::de::DeserializeOwned>(
-    reader: impl Read,
-    invalid: &'static str,
-) -> Result<T, &'static str> {
-    const PREFIX: u64 = 1024 * 1024;
-    let mut limited = reader.take(MAX + 1);
-    let mut prefix = Vec::new();
-    limited
-        .by_ref()
-        .take(PREFIX)
-        .read_to_end(&mut prefix)
-        .map_err(|_| "snapshot read failed")?;
-    if prefix.len() < PREFIX as usize {
-        return serde_json::from_slice(&prefix).map_err(|_| invalid);
-    }
-    let stream = io::Cursor::new(prefix).chain(&mut limited);
-    let parsed = serde_json::from_reader(io::BufReader::with_capacity(64 * 1024, stream));
-    if limited.limit() == 0 {
-        return Err("snapshot exceeds 16 MiB");
-    }
-    parsed.map_err(|_| invalid)
 }
 
 fn run() -> Result<(), String> {

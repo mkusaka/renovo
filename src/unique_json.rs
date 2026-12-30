@@ -1,7 +1,58 @@
 //! Reject duplicate decoded keys at every depth in a single pass.
 use serde::de::{Deserialize, Deserializer, Error, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value};
-use std::fmt;
+use std::{collections::BTreeMap, fmt};
+
+// A digest pins bytes, but JSON readers can disagree about repeated keys.
+// Decode directly into the final map and reject a second name before reading
+// its value. Escaped spellings compare by the same decoded string.
+pub(crate) fn unique_map<'de, D, V>(reader: D) -> Result<BTreeMap<String, V>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    V: Deserialize<'de>,
+{
+    seeded_map(reader, std::marker::PhantomData::<V>)
+}
+
+pub(crate) fn unique_times<'de, D: Deserializer<'de>>(
+    reader: D,
+) -> Result<BTreeMap<String, BTreeMap<String, u64>>, D::Error> {
+    #[derive(Clone, Copy)]
+    struct Releases;
+    impl<'de> serde::de::DeserializeSeed<'de> for Releases {
+        type Value = BTreeMap<String, u64>;
+        fn deserialize<R: Deserializer<'de>>(self, reader: R) -> Result<Self::Value, R::Error> {
+            unique_map(reader)
+        }
+    }
+    seeded_map(reader, Releases)
+}
+
+fn seeded_map<'de, D, S>(reader: D, seed: S) -> Result<BTreeMap<String, S::Value>, D::Error>
+where
+    D: Deserializer<'de>,
+    S: serde::de::DeserializeSeed<'de> + Copy,
+{
+    use std::collections::btree_map::Entry;
+    struct Entries<S>(S);
+    impl<'de, S: serde::de::DeserializeSeed<'de> + Copy> Visitor<'de> for Entries<S> {
+        type Value = BTreeMap<String, S::Value>;
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("an object with unique keys")
+        }
+        fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<Self::Value, M::Error> {
+            let mut entries = BTreeMap::new();
+            while let Some(key) = map.next_key::<String>()? {
+                let Entry::Vacant(slot) = entries.entry(key) else {
+                    return Err(M::Error::custom("duplicate input key"));
+                };
+                slot.insert(map.next_value_seed(self.0)?);
+            }
+            Ok(entries)
+        }
+    }
+    reader.deserialize_map(Entries(seed))
+}
 
 /// Derived structs accept positional arrays. Require an object while
 /// retaining the target type's own duplicate and unknown field checks.
