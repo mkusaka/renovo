@@ -122,7 +122,11 @@ def disposable_branch(binary, request, expected):
             if first:
                 commit = result["commit"]
             require(commit == result["commit"])
+            tree = run("git", "rev-parse", commit + "^{tree}").decode().strip()
+            require(result["branch"] == f"renovo/{base}/{tree}")
+            require(run("git", "rev-parse", "--verify", "refs/heads/" + result["branch"]).decode().strip() == commit)
         require(run("git", "rev-parse", commit + "^").decode().strip() == base)
+        require(run("git", "ls-tree", "-r", "--name-only", commit).decode().splitlines() == sorted(expected))
         require(run("git", "rev-parse", "HEAD").decode().strip() == base)
         require(run("git", "status", "--porcelain") == b"")
         for path, content in expected.items():
@@ -161,7 +165,8 @@ def replay(binary, snapshots, root):
     disposable_branch(binary, request, proposal_files)
     _, after = audit(actual)
     require(after == expected)
-    require(not run(["plan"], dict(snapshot, files=actual))["groups"])
+    again = run(["plan"], dict(snapshot, files=actual))
+    require(again["dependencies"] == len(targets) and not again["groups"] and not again["warnings"])
     if root:
         require(reference(root, files["Cargo.toml"], targets) == actual["Cargo.toml"])
     return dict(graphs=2, local_commits=1, idempotent_retries=1, updates=len(targets), unchanged_edges=edges,

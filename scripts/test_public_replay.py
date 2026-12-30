@@ -62,7 +62,7 @@ class PublicReplay(unittest.TestCase):
                 self.assertEqual(argv[6], "--binary")
             if Path(argv[4]).name == "public_npm_graph.py":
                 self.assertEqual(argv[argv.index("--reference") + 1], (self.root / "renovate-root").resolve())
-            if Path(argv[4]).name == "public_yarn_pins.py":
+            if Path(argv[4]).name in ("public_yarn_pins.py", "cargo_graph_oracle.py"):
                 self.assertEqual(argv[5], (self.root / "corpus").resolve())
                 self.assertEqual(argv[argv.index("--root") + 1], (self.root / "renovate-root").resolve())
             if "--helper" in argv:
@@ -74,12 +74,15 @@ class PublicReplay(unittest.TestCase):
         status, report, run = self.invoke(success)
         self.assertEqual(status, 0)
         self.assertEqual(report["binary_sha256"], hashlib.sha256(b"cli").hexdigest())
-        self.assertEqual(report["passed"], 26)
+        self.assertEqual(report["passed"], 27)
         self.assertEqual(report["failures"], {})
         self.assertEqual(run.call_count, report["passed"])
         self.assertEqual(len(report["stages"]), report["passed"])
         self.assertTrue({"yarn_pins", "pnpm_pins", "npm_both", "npm_installed", "branches_sha1", "branches_sha256",
-                         "public_grouping", "performance", "best_practices", "custom_manager"}.issubset(report["stages"]))
+                         "public_grouping", "performance", "best_practices", "custom_manager",
+                         "cargo_graph"}.issubset(report["stages"]))
+        self.assertEqual(sum(Path(call.args[0][4]).name == "cargo_graph_oracle.py"
+                             for call in run.call_args_list), 1)
         self.assertEqual([("--pnpm" in call.args[0]) for call in run.call_args_list
                           if Path(call.args[0][4]).name == "public_yarn_pins.py"], [False, True])
         self.assertEqual(len(seen), 1)
@@ -93,18 +96,21 @@ class PublicReplay(unittest.TestCase):
                 raise OSError("private diagnostic")
             if Path(argv[4]).name == "public_shadow.py":
                 return subprocess.CompletedProcess(argv, -9)
+            if Path(argv[4]).name == "cargo_graph_oracle.py":
+                return subprocess.CompletedProcess(argv, 3)
             return subprocess.CompletedProcess(argv, 0)
 
         status, report, _ = self.invoke(failed)
         self.assertEqual(status, 1)
         self.assertEqual(report["passed"], 23)
         self.assertEqual({name for name, state in report["stages"].items() if state == "failed"},
-                         {"npm_installed", "public_custom", "shadow"})
+                         {"npm_installed", "public_custom", "shadow", "cargo_graph"})
         self.assertEqual(report["stages"]["performance"], "passed")
         self.assertEqual(report["failures"], {
             "npm_installed": {"exit_code": 1},
             "public_custom": {"driver_error": True},
             "shadow": {"signal": 9},
+            "cargo_graph": {"exit_code": 3},
         })
 
     def test_child_exit_codes_do_not_change_the_driver_exit_code(self):

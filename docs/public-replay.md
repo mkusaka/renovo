@@ -76,9 +76,9 @@ approval or a mismatch stops the replay before dispatch. Omitting both
 options checks copy integrity only. Keep the staging environment private
 and use trusted executables throughout.
 
-The 26 stages include comparisons against the pinned Renovate build
+The 27 stages include comparisons against the pinned Renovate build
 for best-practices settings, regex manager edits, Yarn, pnpm and npm dev pins, both npm
-catalogs, both Git object formats, offline lifecycle controls and five-run
+catalogs, Cargo target-specific edits, both Git object formats, offline lifecycle controls and five-run
 performance checks (65,536 KiB peak and 2,000 ms median limits). All Git
 writes stay in disposable repositories. Only stage names and status go to
 stderr. The JSON report on stdout contains both build hashes and per-stage
@@ -199,12 +199,18 @@ under its own directory. The replay checks both file digests before comparison.
 
 ```sh
 python3 -B scripts/public_cargo_locks.py "$SNAPSHOTS" --binary target/release/renovo
+python3 -B scripts/cargo_graph_oracle.py "$SNAPSHOTS" --binary target/release/renovo --root "$RENOVATE"
 python3 -B scripts/public_npm_locks.py "$SNAPSHOTS" --binary target/release/renovo
 python3 -B scripts/public_ruby_lock.py "$SNAPSHOTS" --binary target/release/renovo
 python3 -B scripts/homebrew_replay.py "$SNAPSHOTS" --binary target/release/renovo
 python3 -B scripts/public_performance.py "$SNAPSHOTS" --binary target/release/renovo --runs 5 --max-rss-kib 65536 --max-median-ms 2000
 ```
 
+- The Cargo graph stage checks both Rust projects, then proposes synthetic
+  patch updates for `rustix` and `signal-hook` in lunox. Pinned Renovate checks
+  the manifest edit. The replay checks the lock bytes independently, verifies
+  one disposable branch and retries the identical request. The fixture
+  archives are synthetic and do not verify registry availability.
 - The two Rust projects produced no updates with only locked releases.
   In lunox, both direct requirements are under `cfg(unix)`. The optional
   `signal-hook` dependency and the development dependency `rustix` matched
