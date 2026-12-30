@@ -465,11 +465,12 @@ their own process boundary.
 
 For an opt-in TLS replay run `python3 -I scripts/paired_tls.py target/debug/renovo`
 on a Linux machine meeting the script's prerequisites. The loopback registry
-checks exact request counts and synthetic authorization values. Three
-concurrent npm, Dockerfile and Bundler jobs use the same repository, workspace
+checks exact request counts and synthetic authorization values. Six
+concurrent npm, Dockerfile, Bundler, Bun, NuGet and PEP 621 jobs use the same repository, workspace
 and package name. Each endpoint requires its own random marker and returns
-a distinct registry response. All six cross-manager replays must fail before
-HTTP. Three additional authenticated requests wait for the supervisor's
+a distinct registry response. All 30 cross-manager replays must fail before
+HTTP, including both directions between npm and Bun on the npm datasource.
+Six additional authenticated requests wait for the supervisor's
 grant socket to close. Each must disconnect within three seconds and return
 no worker payload. Temporary trust is visible only in the test mount
 namespace. This uses the host loopback network and does not measure egress
@@ -485,11 +486,18 @@ change the declared host, port, repository path or caller and must cause
 zero reads. The test exercises only pre-authorized metadata requests.
 Token exchange, package downloads and installation remain outside its scope.
 
-The npm and Bundler endpoints each serve valid package data with a 401
+All six private endpoints each serve valid package data with a 401
 and a 403. Both statuses must prevent worker output. Changing the caller's
 package or providing an empty bearer must fail before transport.
 
-The expanded local ohm debug replay passed 47 invocations with 31 HTTP
+Use `--private-only` to run the six-manager matrix by itself. A local
+replay with debug build `00dc5db9ab0b` passed 66 invocations with 24
+authenticated requests. These included six normal replies, 12 HTTP
+denials and six in-flight cancellations. The remaining 42 cases had
+no transport activity. The temporary registry checks the exact bearer
+for each path and counts every request.
+
+An earlier three-manager debug replay passed 47 invocations with 31 HTTP
 requests, including the explicit denials and cancellations. The earlier
 39-invocation run made 27 requests before adding the npm and Bundler
 failure cases. The harness counts process launches and compares every

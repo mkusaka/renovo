@@ -35,6 +35,10 @@ ROUTES = {
     "npm": ("npm", "1.2.3", {"name": "demo", "versions": {"1.2.3": {}}}),
     "dockerfile": ("docker", "2.3.4", {"name": "demo", "tags": ["2.3.4"]}),
     "bundler": ("rubygems", "3.4.5", [{"number": "3.4.5"}]),
+    "bun": ("npm", "4.5.6", {"name": "demo", "versions": {"4.5.6": {}}}),
+    "nuget": ("nuget", "5.6.7", {"versions": ["5.6.7"]}),
+    "pep621": ("pypi", "6.7.8", {"info": {"name": "demo"},
+                                 "releases": {"6.7.8": [{"yanked": False}]}}),
 }
 
 
@@ -45,7 +49,7 @@ DOCKER = {f"/v2/team/{case}/tags/list": case for case in (
 
 
 AUTH_DENIALS = {f"/auth/{manager}/{status}": (manager, status)
-                for manager in ("npm", "bundler") for status in (401, 403)}
+                for manager in ROUTES for status in (401, 403)}
 
 
 class Registry(http.server.BaseHTTPRequestHandler):
@@ -104,7 +108,7 @@ class Registry(http.server.BaseHTTPRequestHandler):
             "note": "discard raw metadata",
         }
         if self.path.startswith("/private/"):
-            # Hold the responses until all three credentials have been checked.
+            # Hold the responses until every credential has been checked.
             self.server.overlap.wait(timeout=10)
             metadata = ROUTES[self.path.removeprefix("/private/")][2]
         if self.path in AUTH_DENIALS:
@@ -200,7 +204,7 @@ def private_jobs(binary, cert, server):
                         child.kill()
 
     with concurrent.futures.ThreadPoolExecutor(len(ROUTES)) as pool:
-        # Each approval must work in its own job, then fail for both other jobs.
+        # Each approval must work in its own job, then fail for every other job.
         approved = [pool.submit(paired, manager, manager) for manager in ROUTES]
         for result in approved:
             result.result()
@@ -224,7 +228,7 @@ def private_jobs(binary, cert, server):
         refuse(envelope(path, manager, manager))
     with server.lock:
         before = server.seen.copy()
-    for manager in ("npm", "bundler"):
+    for manager in ROUTES:
         original = envelope(f"/auth/{manager}/401", manager, manager)
         changed = json.loads(original)
         changed["job"]["package"] = "other"
@@ -235,7 +239,8 @@ def private_jobs(binary, cert, server):
     with server.lock:
         if before != server.seen:
             raise RuntimeError("invalid package or empty bearer reached the registry")
-    print("PASS npm and Bundler, 4 HTTP denials, 4 denials before transport", flush=True)
+    print(f"PASS {len(ROUTES)} managers, {len(AUTH_DENIALS)} HTTP denials, "
+          f"{2 * len(ROUTES)} denials before transport", flush=True)
 
 
 def docker_jobs(binary, cert, server):
@@ -327,6 +332,10 @@ def exercise(binary, cert, server):
         "/metadata", "/public", "/denied", "/redirect", "/identity", "/reflect",
         "/parallel-a", "/parallel-b", "/held", "/large", "/broken",
     )
+    verify_counts(server, expected_reads)
+
+
+def verify_counts(server, expected_reads):
     with server.lock:
         if server.seen != collections.Counter((*expected_reads, *server.markers)):
             raise RuntimeError("unexpected read count, endpoint or authorization")
@@ -338,7 +347,10 @@ def exercise(binary, cert, server):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path, help="trusted Renovo executable")
-    binary = parser.parse_args().binary.resolve(strict=True)
+    parser.add_argument("--private-only", action="store_true",
+                        help="run only the concurrent private registry matrix")
+    args = parser.parse_args()
+    binary = args.binary.resolve(strict=True)
     with tempfile.TemporaryDirectory() as directory:
         cert = Path(directory) / "cert.pem"
         key = Path(directory) / "key.pem"
@@ -358,15 +370,20 @@ def main():
                                 for manager in ROUTES}
             server.markers = {prefix + manager: "synthetic-" + secrets.token_hex(16)
                               for prefix in ("/private/", "/cancel/") for manager in ROUTES}
+            endpoints = AUTH_DENIALS if args.private_only else (*DOCKER, *AUTH_DENIALS)
             server.markers.update({path: "synthetic-" + secrets.token_hex(16)
-                                   for path in (*DOCKER, *AUTH_DENIALS)})
+                                   for path in endpoints})
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.load_cert_chain(cert, key)
             server.socket = context.wrap_socket(server.socket, server_side=True)
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
-                exercise(binary, cert, server)
+                if args.private_only:
+                    private_jobs(binary, cert, server)
+                    verify_counts(server, ())
+                else:
+                    exercise(binary, cert, server)
             finally:
                 server.shutdown()
                 thread.join()

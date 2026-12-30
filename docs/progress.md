@@ -1597,3 +1597,28 @@ covers changes through `35ca82cf` only.
   marker pages selected the same tag or absence. This separate audit
   leaves 38 native planner differences on the existing 691 pages.
   The full upstream driver and integrated CLI still require hosted replay.
+
+### Scope, lock and workload follow-up
+
+- P3 and P4. The private loopback TLS matrix passed with executable
+  `00dc5db9ab0b`. Across npm, Bun, Dockerfile, Bundler, NuGet and PEP 621,
+  66 invocations produced exactly 24 registry requests. All 30 manager
+  substitutions failed before transport. Six active requests stopped
+  when their owner sockets closed. The expanded run passed 93 invocations
+  with 45 requests. This uses temporary trust, synthetic credentials
+  and the host loopback interface. The executable predates the latest
+  routing changes. Separate scoped probes rejected 17 misrouted Go
+  requests and 23 Terraform substitutions. Both swapped Terraform
+  paths failed before store access.
+- P7 and P15. An external-only single workspace can skip its secondary
+  owner map. A wider candidate-list optimization saved memory but
+  regressed sparse CPU time and was reverted. Eight isolated permit
+  projections and eight workspace tests passed. Nine compatible public
+  TLS cases ran on the earlier binary. Replay on the updated CLI remains
+  pending.
+- P8 and P9. npm 11.21.3 preserved the four optional-sibling development
+  pin examples byte for byte on canonical inputs. The isolated artifact
+  replay admitted one redundant exact optional pin and held six cases.
+  This does not authorize arbitrary optional-only installations.
+- P13. The scheduler driver detected all 18 budget, two refund window
+  and eight supervisor mutations, with a passing baseline in each campaign.
