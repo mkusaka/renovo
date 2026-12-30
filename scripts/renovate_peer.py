@@ -171,16 +171,20 @@ def admit():
                           'releases': ('op','datasource','body')}[op])
         path = request.get('file')
     # Validate all strings as UTF-8 even if the requested range is unsupported.
-    # Metadata stays in this process and needs no second serialized frame.
+    # Metadata and negotiation need no second serialized frame.
     if op == 'releases':
         request['body'].encode()
         request['datasource'].encode()
-    else:
+    elif op != 'describe':
         data['id'] = str(data['id'])
         encoded = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()
     error = None
     if not data['min_schema'] <= 1 <= data['max_schema']:
         error = 'unsupported_schema'
+    elif op == 'describe':
+        metadata = dict(op=op, operations=['describe', 'extract', 'edit', 'releases'], max_bytes=limit)
+        print(json.dumps(dict(schema=1, id=data['id'], result=dict(Ok=metadata))))
+        sys.exit(0)
     elif path is not None and (any(c in '\\:' or ord(c) < 32 or 127 <= ord(c) <= 159 for c in path)
             or any(p in ('', '.', '..') or p.rstrip('. ').lower() == '.git' for p in path.split('/'))):
         error = 'invalid_path'
@@ -225,7 +229,6 @@ if(typeof id!=='string'||min_schema>1||max_schema<1)process.exit(1);
 const {op}=request;
 function check(ok){if(!ok)throw Error('rejected')}
 async function respond(){
-  if(op==='describe')return {op,operations:['describe','extract','edit','releases'],max_bytes:limit};
   if(pipPolicy){
     check(op==='extract'||op==='edit');
     check(request.contents.startsWith('# local-tool=7.0.0\n') && !frame.includes('7.0.1'));

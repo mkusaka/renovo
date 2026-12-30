@@ -212,6 +212,8 @@ The peer is for these synthetic fixtures only.
 The Linux launcher enforces a 16 MiB envelope, unique fields and integer
 schema bounds before importing a manager. It negotiates every inclusive
 range containing v1 and replies with `unsupported_schema` otherwise.
+The launcher answers `describe` locally. Neither negotiation nor metadata
+inventory starts Node or requests manager filesystem access.
 For manager requests an anonymous in-memory file on stdin carries the
 normalized frame into Node. The launcher represents the unsigned 64-bit ID as decimal text
 internally. Node emits the original exact JSON number without converting

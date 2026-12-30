@@ -45,6 +45,11 @@ class PipPeer(unittest.TestCase):
                 self.assertEqual(json.loads(result.stdout), dict(schema=1, id=identifier, result=expected))
 
             reject = {"Err": "rejected"}
+            description = {"Ok": dict(op="describe", operations=["describe", "extract", "edit", "releases"],
+                                      max_bytes=16 << 20)}
+            for program in (peer, restricted):
+                check(program, {"op": "describe"}, description)
+                check(program, {"op": "describe"}, {"Err": "unsupported_schema"}, schema=2)
             for vectors in (npm_page_vectors(), registry_page_vectors(), docker_go_vectors()):
                 for request, expected in vectors:
                     check(peer, request, expected)
