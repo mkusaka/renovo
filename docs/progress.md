@@ -1241,3 +1241,38 @@ outputs in each trial matched the audited serial reports. The release
 checker accepted the twenty required step observations in the six jobs
 from CI run 52708682913 and reference run 52708682995. These are historical
 step records only. Final main validation and signed promotion remain open.
+
+### Offline route, policy and platform verification
+
+Local Ohm compilation of the complete library test binary was killed by
+SIGKILL even with one compiler thread. A temporary copy with unrelated
+unit tests excluded passed all 48 selected tests, including the prior
+scoped dispatch failure and the Bundler source check. The regular CI
+test selection is unchanged. The dispatch mutation run killed all 22
+mutants. An independent compile of the scheduler ran three tests including
+393,216 model steps across six capacities. The model compares FIFO order,
+selective cancellation and free bytes against a wider live-cost sum.
+These runs do not prove arbitrary histories.
+
+Restricting backend and linker threads let a subsequent debug CLI build
+finish. The following checks used the same build, before importer inventory
+diagnostics. They give no evidence of production credentials, writes or
+a completed release.
+
+- The lookup dry run passed 333 cases including all 150 supported pairs
+  in public and bearer modes. It needs no bearer or transport.
+- The extracted current value and dependency role selected the same files
+  in 108 grouped and 108 individual comparisons with JSONata 2.2.1. The
+  package bytes matched the upstream lock digest. Major/minor partitioning
+  was disabled for this comparison so the group name measures rule selection.
+  Full Renovate integration is checked separately in the reference workflow.
+- The pnpm checks refused all six mutated public peer contexts. Both
+  original locks retained their three and seven pins. Depth eight and
+  4,096 references passed. The next values failed. The eight membership
+  decisions matched local pnpm 11.25.0. CLI membership controls included
+  154 accepted and 28 rejected policy scalar cases.
+- Public Cargo and Go snapshots supplied 16 local Git transactions across
+  SHA-1 and SHA-256. Checks covered conflicting and symbolic refs, held
+  staging and restoration. The platform readers passed 37 GitLab cases,
+  eight Azure controls and 44 observations derived from two historical
+  GitHub pull requests. No remote publication was attempted.
