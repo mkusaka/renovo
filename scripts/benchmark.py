@@ -2,6 +2,7 @@
 """Measure end-to-end Linux renovo plan invocations without a registry or SCM."""
 
 import argparse
+from contextlib import ExitStack
 import hashlib
 import json
 import os
@@ -14,12 +15,25 @@ import tempfile
 import time
 
 
-def wait_for_plan(pid, timeout=60):
+def wait_for_plan(pid, timeout=60, *, capture=None):
     # pidfd becomes readable on exit without polling or losing wait4 usage.
     try:
+        deadline = time.monotonic() + timeout
+        if capture is not None:
+            reader, data, limit = capture
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not select.select([reader], [], [], remaining)[0]:
+                    raise ValueError("planner deadline exceeded")
+                chunk = os.read(reader, min(65536, limit + 1 - len(data)))
+                if not chunk:
+                    break
+                if len(data) + len(chunk) > limit:
+                    raise ValueError("planner output exceeds limit")
+                data.extend(chunk)
         fd = os.pidfd_open(pid)
         try:
-            if not select.select([fd], [], [], timeout)[0]:
+            if not select.select([fd], [], [], max(0, deadline - time.monotonic()))[0]:
                 raise ValueError("planner deadline exceeded")
         finally:
             os.close(fd)
@@ -36,37 +50,56 @@ def wait_for_plan(pid, timeout=60):
         raise
 
 
-def invoke(binary, snapshot, command="plan"):
-    with tempfile.TemporaryFile() as output, open(os.devnull, "wb") as sink:
+def run_plan(binary, snapshot, command="plan", *, output_limit=None):
+    with ExitStack() as stack, open(os.devnull, "wb") as sink:
+        capture = None
+        if output_limit is None:
+            output = stack.enter_context(tempfile.TemporaryFile())
+        else:
+            if type(output_limit) is not int or output_limit <= 0:
+                raise ValueError("invalid planner output limit")
+            reader, writer = os.pipe()
+            stack.callback(os.close, reader)
+            output = stack.enter_context(os.fdopen(writer, "wb", buffering=0))
+            data = bytearray()
+            capture = reader, data, output_limit
         snapshot.seek(0)
         redirects = [(os.POSIX_SPAWN_DUP2, file.fileno(), fd)
                      for fd, file in enumerate((snapshot, output, sink))]
         start = time.perf_counter_ns()
         pid = os.posix_spawnp(binary, [binary, command], {}, file_actions=redirects)
-        _, status, usage = wait_for_plan(pid)
+        if capture is not None:
+            output.close()
+        _, status, usage = wait_for_plan(pid, capture=capture)
         elapsed = time.perf_counter_ns() - start
         if status:
             raise ValueError("planner failed")
-        output.seek(0)
-        data = output.read()
-        report = json.loads(data)
-        if not isinstance(report, dict) or report.get("schema") != 1:
-            raise ValueError("unexpected report")
+        if capture is None:
+            output.seek(0)
+            data = output.read()
         return {
             "wall_ns": elapsed,
             "child_max_rss_kib": usage.ru_maxrss,
             "child_cpu_seconds": usage.ru_utime + usage.ru_stime,
-        }, hashlib.sha256(data).hexdigest()
+        }, data
 
 
-def benchmark(binary, data, count, *, command="plan"):
+def invoke(binary, snapshot, command="plan", *, output_limit=None):
+    metrics, data = run_plan(binary, snapshot, command, output_limit=output_limit)
+    report = json.loads(data)
+    if not isinstance(report, dict) or report.get("schema") != 1:
+        raise ValueError("unexpected report")
+    return metrics, hashlib.sha256(data).hexdigest()
+
+
+def benchmark(binary, data, count, *, command="plan", output_limit=None):
     with tempfile.TemporaryFile() as snapshot:
         snapshot.write(data)
         snapshot.flush()
-        first, digest = invoke(binary, snapshot, command)
+        first, digest = invoke(binary, snapshot, command, output_limit=output_limit)
         repeated = []
         for _ in range(count):
-            sample, current = invoke(binary, snapshot, command)
+            sample, current = invoke(binary, snapshot, command, output_limit=output_limit)
             if current != digest:
                 raise ValueError("plan output changed across invocations")
             repeated.append(sample)

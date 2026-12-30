@@ -3,23 +3,32 @@ import argparse
 import hashlib
 import json
 import sys
+import tempfile
 from pathlib import Path
 
-from benchmark import benchmark
+from benchmark import benchmark, run_plan
 from compare import load, normalize, require
 from upstream import REVISION
-import subprocess
+
+
+OUTPUT_LIMIT = 16 << 20
 
 
 def audit(data, reference, binary, runs, max_rss, max_wall_ms):
     require(reference["revision"] == REVISION)
     require(reference["snapshot_sha256"] == hashlib.sha256(data).hexdigest())
     expected = normalize(reference, reference=True)
-    proc = subprocess.run([binary, "plan"], input=data, capture_output=True, timeout=60, check=True, env={})
-    actual = normalize(load(proc.stdout), reference=False)
-    measurement = benchmark(binary, data, runs)
-    require(hashlib.sha256(proc.stdout).hexdigest() == measurement["report_sha256"])
-    rss = max(measurement["first"]["child_max_rss_kib"], measurement["repeated_peak_child_rss_kib"])
+    with tempfile.TemporaryFile() as snapshot:
+        snapshot.write(data)
+        snapshot.flush()
+        validation, output = run_plan(binary, snapshot, output_limit=OUTPUT_LIMIT)
+    actual = normalize(load(output), reference=False)
+    digest = hashlib.sha256(output).hexdigest()
+    del output
+    measurement = benchmark(binary, data, runs, output_limit=OUTPUT_LIMIT)
+    require(digest == measurement["report_sha256"])
+    rss = max(validation["child_max_rss_kib"], measurement["first"]["child_max_rss_kib"],
+              measurement["repeated_peak_child_rss_kib"])
     wall = measurement["repeated_median_wall_ns"] / 1_000_000
     return {
         "differences": sum((a-b).total() + (b-a).total() for a, b in zip(expected, actual)),
@@ -55,7 +64,7 @@ def main():
             failed += int(bool(result["differences"] or result["warnings"] or result["over_budget"]))
             print(json.dumps({"case": i, **result}, sort_keys=True))
         return int(failed > 0)
-    except (OSError, ValueError, KeyError, TypeError, RecursionError, subprocess.SubprocessError):
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
         print("Invalid shadow corpus or planner execution failed.", file=sys.stderr)
         return 2
 

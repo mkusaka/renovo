@@ -385,10 +385,17 @@ plan.
 
 The two digest passes hash files in 64 KiB chunks. Replay loads a pair
 at a time. At the maximum allowed size, each pass reads 32 GiB of corpus
-data, for up to 96 GiB across the three passes. The RSS and median time
-budgets measure planner runs. They do not cap installer memory, candidate
-output size, storage latency or total rollout time. Set resource limits
-and a deadline for the deployment job separately.
+data, for up to 96 GiB across the three passes.
+
+Each shadow planner invocation has a 16 MiB stdout limit and a 60-second
+deadline shared by output collection and exit. This applies to the
+comparison, the initial measurement and each timed repetition. The reader
+discards stderr and rejects oversized stdout before parsing JSON. Linux
+`wait4` measures each planner's CPU and peak RSS. The RSS budget applies
+to the maximum across all runs, including the comparison. The median uses
+only the timed repetitions and includes draining the stdout pipe. The RSS and median time
+budgets do not cap installer memory, storage latency or total rollout
+time. Set resource limits and a deadline for the deployment job separately.
 
 On Linux, use a directory path with no symbolic links in any component.
 The activation reader opens each component relative to a pinned directory
