@@ -212,7 +212,10 @@ python3 -B scripts/public_performance.py "$SNAPSHOTS" --binary target/release/re
   must yield identical bytes. Reversing the dependency list in either
   receipt must fail with a redacted diagnostic. A synthetic copy repeats
   version and checksum literals inside UTF-8 comments to catch unintended
-  replacements. The replay checks the lock bytes independently, verifies
+  replacements. Two generated batches exercise the 256-approval limit.
+  A reversed batch of 256 updates must reproduce both complete expected
+  files with alternating longer and shorter versions. The 257-update case
+  must fail without partial output. The replay checks the lock bytes independently, verifies
   one disposable branch and retries the identical request. The fixture
   archives are synthetic and do not verify registry availability.
 - The two Rust projects produced no updates with only locked releases.

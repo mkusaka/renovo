@@ -20,9 +20,10 @@ import tomllib
 
 from compare import load, require
 from groups_oracle import verify
-from public_cargo_locks import INVENTORY, audit
+from public_cargo_locks import INVENTORY, REGISTRY, audit
 from public_corpus import read_files
 
+MAX_APPROVALS = 256
 PROBE = """
 import {readFileSync} from 'node:fs';
 import {GlobalConfig} from './lib/config/global.ts';
@@ -95,30 +96,64 @@ def proposal(files):
     return targets, trusted, {"Cargo.toml": manifest, "Cargo.lock": lock}
 
 
+def check_proposal(binary, case, output):
+    proc = subprocess.run([binary, "verify-cargo-update", case["group"]["name"], case["revision"]],
+                          input=json.dumps(case).encode(), env={}, capture_output=True, timeout=30)
+    if output is None:
+        require(proc.returncode == 1 and not proc.stdout)
+        require(proc.stderr == b"renovo: invalid or unsupported Cargo graph\n")
+    else:
+        require(proc.returncode == 0 and not proc.stderr and load(proc.stdout) == output)
+
+
+def synthetic_batch(count):
+    """Render the two snapshots independently with alternating version length changes."""
+    require(type(count) is int and 1 <= count <= MAX_APPROVALS + 1)
+    names = [f"demo-{i:03}" for i in range(count)]
+    package = 'name = "demo"\nversion = "1.0.0"\n'
+    manifest = "[package]\n" + package + "\n[dependencies]\n"
+    lock = "version = 4\n\n[[package]]\n" + package + "dependencies = " + json.dumps(names) + "\n"
+    before = {"Cargo.toml": manifest, "Cargo.lock": lock}
+    after = before.copy()
+    updates, trusted = [], []
+    for i, name in enumerate(names):
+        old, new = ("1.0.0", "1.0.100") if i % 2 else ("0.100.0", "1.0.0")
+        digest = hashlib.sha256(name.encode()).hexdigest()
+        row = approval(dict(name=name, checksum=digest), new)
+        trusted.append(row)
+        updates.append(dict(dep=dict(file="Cargo.toml", manager="cargo", datasource="crate",
+                                     name=name, current=old), next=new))
+        for files, version, checksum in ((before, old, digest), (after, new, row["checksum"])):
+            files["Cargo.toml"] += f'{name} = "{version}"\n'
+            files["Cargo.lock"] += (f'\n[[package]]\nname = "{name}"\nversion = "{version}"\n'
+                                    f'source = "{REGISTRY}"\nchecksum = "{checksum}"\n')
+    request = dict(revision="a" * 40, files=before, trusted=trusted,
+                   group=dict(name="batch", updates=updates[::-1]))
+    return request, after
+
+
+def check_batch_limit(binary):
+    for count in (MAX_APPROVALS, MAX_APPROVALS + 1):
+        case, expected = synthetic_batch(count)
+        check_proposal(binary, case, expected if count == MAX_APPROVALS else None)
+
+
 def check_order(binary, request, expected):
     """Only the order within a resolved dependency list binds a receipt."""
     group, trusted = request["group"], request["trusted"]
     updates = group["updates"]
     require(len(updates) == len(trusted) == 2)
 
-    def check(case, output):
-        proc = subprocess.run([binary, "verify-cargo-update", group["name"], request["revision"]],
-                              input=json.dumps(case).encode(), env={}, capture_output=True, timeout=30)
-        if output is None:
-            require(proc.returncode == 1 and not proc.stdout)
-            require(proc.stderr == b"renovo: invalid or unsupported Cargo graph\n")
-        else:
-            require(proc.returncode == 0 and not proc.stderr and load(proc.stdout) == output)
-
     for reverse_updates, reverse_receipts in ((True, False), (False, True), (True, True)):
         batch = dict(group, updates=updates[::-1] if reverse_updates else updates)
-        check(dict(request, group=batch, trusted=trusted[::-1] if reverse_receipts else trusted), expected)
+        case = dict(request, group=batch, trusted=trusted[::-1] if reverse_receipts else trusted)
+        check_proposal(binary, case, expected)
     for index, row in enumerate(trusted):
         deps = row["resolved_dependencies"]
         require(deps[::-1] != deps)
         altered = trusted.copy()
         altered[index] = dict(row, resolved_dependencies=deps[::-1])
-        check(dict(request, trusted=altered), None)
+        check_proposal(binary, dict(request, trusted=altered), None)
 
     # Deliberately repeat literals outside of their spans, including before
     # the first edit. These synthetic files never reach the branch command.
@@ -127,7 +162,7 @@ def check_order(binary, request, expected):
     def annotated(files):
         return {path: marker + text + "\n" + marker for path, text in files.items()}
 
-    check(dict(request, files=annotated(request["files"])), annotated(expected))
+    check_proposal(binary, dict(request, files=annotated(request["files"])), annotated(expected))
 
 
 def disposable_branch(binary, request, expected):
@@ -198,6 +233,7 @@ def replay(binary, snapshots, root):
     actual = run(["verify-cargo-update", "trial", base], request)
     require(actual == proposal_files)
     check_order(binary, request, proposal_files)
+    check_batch_limit(binary)
     disposable_branch(binary, request, proposal_files)
     _, after = audit(actual)
     require(after == expected)

@@ -1,4 +1,6 @@
 """Exercise the Cargo graph replay against disposable Git objects and an offline CLI double."""
+import base64
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -113,3 +115,33 @@ class CargoBatchReplay(unittest.TestCase):
         for mode in ("accept", "leak", "comments", "reorder"):
             with self.subTest(mode=mode), self.assertRaises(ValueError):
                 self.exercise(mode)
+
+
+class CargoBatchLimit(unittest.TestCase):
+    def test_generated_cases_differ_only_in_approval_count_and_corresponding_files(self):
+        for count in (256, 257):
+            request, expected = oracle.synthetic_batch(count)
+            self.assertLess(len(json.dumps(request)), 256 * 1024)
+            self.assertEqual(len(request["trusted"]), count)
+            updates = request["group"]["updates"]
+            self.assertEqual([u["dep"]["name"] for u in updates],
+                             [r["package"] for r in reversed(request["trusted"])])
+            original, report = oracle.audit(request["files"])
+            changed, after = oracle.audit(expected)
+            self.assertEqual(report, after)
+            self.assertEqual(report["direct"], count)
+            self.assertFalse(original.intersection(changed))
+            for row in request["trusted"]:
+                archive = base64.b64decode(row["crate_base64"], validate=True)
+                self.assertEqual(hashlib.sha256(archive).hexdigest(), row["checksum"])
+                self.assertIn(row["checksum"], expected["Cargo.lock"])
+                self.assertNotIn(row["previous_checksum"], expected["Cargo.lock"])
+
+    def test_boundary_replay_checks_full_patch_and_redacted_denial(self):
+        with patch.object(oracle, "check_proposal") as verify:
+            oracle.check_batch_limit("offline-cli")
+        accepted, denied = verify.call_args_list
+        self.assertEqual(len(accepted.args[1]["trusted"]), 256)
+        self.assertEqual(set(accepted.args[2]), {"Cargo.toml", "Cargo.lock"})
+        self.assertEqual(len(denied.args[1]["trusted"]), 257)
+        self.assertIsNone(denied.args[2])
