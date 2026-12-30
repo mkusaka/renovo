@@ -219,6 +219,46 @@ pub fn validate_with(
     })
 }
 
+/// Validate the exact owned batch before transferring its buffers to the patch.
+/// No caller can replace the candidates between verification and publication.
+pub fn validate_owned_locks(
+    group: &Group,
+    snapshot: &Files,
+    candidates: Files,
+    trusted: &[crate::lockfile::batch::Release],
+    mut manifests: VerifiedPatch,
+    observed_revision: &str,
+    payloads: Option<&[crate::lockfile::batch::Payload]>,
+) -> Result<VerifiedPatch, String> {
+    use crate::lockfile::batch;
+    if let Some(bytes) = payloads {
+        batch::validate_archived(
+            group,
+            snapshot,
+            &candidates,
+            trusted,
+            &manifests,
+            observed_revision,
+            bytes,
+        )?;
+    } else {
+        batch::validate(
+            group,
+            snapshot,
+            &candidates,
+            trusted,
+            &manifests,
+            observed_revision,
+        )?;
+    }
+    for (path, lock) in candidates {
+        if manifests.files.insert(path, lock).is_some() {
+            return Err("artifact overlaps manifest".into());
+        }
+    }
+    Ok(manifests)
+}
+
 /// Bind validated artifacts to the precise manifest patch used during verification.
 /// The publisher must compare both kinds of original blob with the same base.
 pub fn with_locks(

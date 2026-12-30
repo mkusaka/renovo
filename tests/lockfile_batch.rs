@@ -272,3 +272,54 @@ fn resolver_checks_whole_prior_graph_and_receipt_provenance_before_dispatch() {
         reject(f);
     }
 }
+
+#[test]
+fn owned_batch_transfers_all_verified_manifest_and_lock_buffers() {
+    let f = fixture();
+    let expected = publish::with_locks(&f.check().unwrap()).unwrap();
+    let buffers: Vec<_> = f
+        .patch
+        .files()
+        .iter()
+        .chain(&f.candidates)
+        .map(|(path, body)| (path.clone(), body.as_ptr()))
+        .collect();
+    let result = publish::validate_owned_locks(
+        &f.group,
+        &f.snapshot,
+        f.candidates,
+        &f.trusted,
+        f.patch,
+        &f.revision,
+        None,
+    )
+    .unwrap();
+    assert_eq!(result.revision(), expected.revision());
+    assert_eq!(result.files(), expected.files());
+    for (path, ptr) in buffers {
+        assert_eq!(ptr, result.files()[&path].as_ptr());
+    }
+}
+
+#[test]
+fn owned_batch_rejects_substitution_and_missing_archive_evidence() {
+    for archived in [false, true] {
+        let mut f = fixture();
+        if !archived {
+            f.candidates
+                .insert("Cargo.lock".into(), f.snapshot["Cargo.lock"].clone());
+        }
+        assert!(
+            publish::validate_owned_locks(
+                &f.group,
+                &f.snapshot,
+                f.candidates,
+                &f.trusted,
+                f.patch,
+                &f.revision,
+                archived.then_some(&[]),
+            )
+            .is_err()
+        );
+    }
+}

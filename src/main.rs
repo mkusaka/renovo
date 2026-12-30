@@ -941,6 +941,8 @@ fn run() -> Result<(), String> {
     drop(data);
     let (policy, custom) = planner::prepare(&[&input.config], &input.presets)
         .map_err(|_| "invalid or unsupported config")?;
+    drop(input.config);
+    drop(input.presets);
     let mut deps = Vec::new();
     for (path, source) in &input.files {
         if !renovo::git::valid_path(path) {
@@ -976,6 +978,9 @@ fn run() -> Result<(), String> {
     };
     let (report, graph) =
         scoped.plan(&input.releases, input.time.as_ref(), input.sources.as_ref())?;
+    drop(input.releases);
+    drop(input.sources);
+    drop(input.time);
     let planner::PlanReport {
         groups,
         mut warnings,
@@ -1000,6 +1005,7 @@ fn run() -> Result<(), String> {
         let expected = input.revision.as_deref().unwrap_or(base);
         let patch =
             renovo::publish::validate_with(group, &input.files, &staged, expected, base, &custom)?;
+        drop(staged);
         let patch = if let Some((candidates, runtime, trusted, archives, payloads)) = artifacts {
             if graph.workspaces.iter().any(|workspace| {
                 workspace
@@ -1029,39 +1035,26 @@ fn run() -> Result<(), String> {
             } else {
                 candidates.ok_or("missing lock candidates")?
             };
-            let locks = if let Some(payloads) = payloads {
-                renovo::lockfile::batch::validate_archived(
-                    group,
-                    &input.files,
-                    &candidates,
-                    &trusted,
-                    &patch,
-                    base,
-                    &payloads,
-                )
-            } else {
-                renovo::lockfile::batch::validate(
-                    group,
-                    &input.files,
-                    &candidates,
-                    &trusted,
-                    &patch,
-                    base,
-                )
-            }
+            let checked = renovo::publish::validate_owned_locks(
+                group,
+                &input.files,
+                candidates,
+                &trusted,
+                patch,
+                base,
+                payloads.as_deref(),
+            )
             .map_err(|_| "artifact verification failed")?;
             if let Some(archives) = archives {
                 renovo::lockfile::shared::verify_archives(group, &trusted, &archives)
                     .map_err(|_| "npm archive verification failed")?;
             }
-            renovo::publish::with_locks(&locks)?
+            checked
         } else {
             patch
         };
         return output(&renovo::git::create_branch(&patch, &input.files)?);
     }
-    drop(input.releases);
-    drop(input.sources);
     let mut plans = Vec::with_capacity(groups.len());
     for group in &groups {
         let jobs = isolation::job_views(group)?;
