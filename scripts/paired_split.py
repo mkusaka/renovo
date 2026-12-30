@@ -39,13 +39,39 @@ def command(image, name, role, manager):
     ]
 
 
-@contextmanager
-def container(image, role, manager):
-    name = "renovo-split-" + secrets.token_hex(16)
+def runtime_env():
     env = {"PATH": "/usr/bin:/bin"}
     for key in ("HOME", "XDG_RUNTIME_DIR"):
         if key in os.environ:
             env[key] = os.environ[key]
+    return env
+
+
+def check_runtime():
+    # Ask only for the two policy fields. Never retain or print a full
+    # machine report, which may include local identities and paths.
+    template = "{{.Host.Security.Rootless}} {{.Host.CgroupsVersion}}"
+    deadline = time.monotonic() + 10
+    with subprocess.Popen([PODMAN, "info", "--format", template], cwd="/", env=runtime_env(),
+                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, bufsize=0,
+                          stderr=subprocess.DEVNULL, close_fds=True) as child:
+        try:
+            expected = b"true v2\n"
+            if receive(child.stdout, len(expected), deadline) != expected:
+                raise Rejected("rootless cgroup v2 runtime")
+            receive(child.stdout, 1, deadline, eof=True)
+            if child.wait(timeout=remaining(deadline)):
+                raise Rejected("runtime status")
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait(timeout=5)
+
+
+@contextmanager
+def container(image, role, manager):
+    name = "renovo-split-" + secrets.token_hex(16)
+    env = runtime_env()
     with subprocess.Popen(command(image, name, role, manager), cwd="/", env=env,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
                           stderr=subprocess.DEVNULL, close_fds=True) as child:
@@ -118,12 +144,15 @@ def main(args):
     if os.geteuid() == 0 or not sys.platform.startswith("linux"):
         raise Rejected("rootless Linux required")
     image = os.environ.get("RENOVO_PAIRED_IMAGE", "")
+    if not re.fullmatch(r"sha256:[a-f0-9]{64}", image):
+        raise Rejected("local image ID")
     broker_image, role = image, "split-broker"
     if args:
         broker_image = os.environ.get("RENOVO_TLS_IMAGE", "")
         if image == broker_image or not re.fullmatch(r"sha256:[a-f0-9]{64}", broker_image):
             raise Rejected("separate local broker image")
         role = "split-tls"
+    check_runtime()
     for manager in REPLIES:
         deadline = time.monotonic() + 45
         with container(image, "split-reader", manager) as reader, \
