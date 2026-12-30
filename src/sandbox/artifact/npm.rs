@@ -210,7 +210,11 @@ mod tests {
             (r#""version":"1.1.0""#, r#""link":true,"version":"1.1.0""#),
             (r#""version""#, r#""v\u0065rsion":"0.0.0","version""#),
         ] {
-            assert!(!recognizes(&good.replace(old, replacement), source, &updates));
+            assert!(!recognizes(
+                &good.replace(old, replacement),
+                source,
+                &updates
+            ));
         }
     }
 }
