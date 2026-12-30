@@ -229,6 +229,39 @@ fn runtime_and_package_catalogs_preserve_real_extraction_keys() {
 }
 
 #[test]
+fn circleci_orb_grant_accepts_only_the_encoded_v3_filter() {
+    let deps = dependencies();
+    let dep = deps.iter().find(|d| d.datasource == "orb").unwrap();
+    assert_eq!(dep.name, "example/orb");
+    let endpoint = "https://circleci.com/api/v3/orb/packages?filter%5Bname%5D=example%2Forb";
+    let mut input = request(dep);
+    input["grant"]["endpoint"] = json!(endpoint);
+    assert_eq!(lookup::check_route(input.to_string().as_bytes()), Ok(()));
+    for invalid in [
+        "filter[name]=example/orb",
+        "filter%5Bname%5D=example%2forb",
+        "filter%5Bname%5D=other%2Forb",
+        "filter%5Bname%5D=example%252Forb",
+        "filter%5Bname%5D=example%2Forb&page=2",
+        "filter%5Bname%5D=example%2Forb&filter%5Bname%5D=other%2Forb",
+    ] {
+        input["grant"]["endpoint"] = json!(format!(
+            "https://circleci.com/api/v3/orb/packages?{invalid}"
+        ));
+        assert_eq!(
+            lookup::check_route(input.to_string().as_bytes()),
+            Err(Denied::InvalidEndpoint)
+        );
+    }
+    input["grant"]["mode"] = json!("bearer");
+    input["grant"]["endpoint"] = json!(endpoint);
+    assert_eq!(
+        lookup::check_route(input.to_string().as_bytes()),
+        Err(Denied::InvalidEndpoint)
+    );
+}
+
+#[test]
 fn devbox_grant_accepts_only_the_v2_name_query() {
     let deps = dependencies();
     let dep = deps.iter().find(|d| d.datasource == "devbox").unwrap();

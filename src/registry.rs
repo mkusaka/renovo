@@ -4,12 +4,14 @@ mod galaxy;
 mod helm;
 mod identity;
 mod metadata;
+mod orb;
 mod packages;
 use crate::unique_json::{Unique, from_object};
 pub(crate) use buildpacks::releases as buildpack;
 pub(crate) use galaxy::role as galaxy_role;
 pub(crate) use helm::index as helm_index;
 pub(crate) use identity::matches_python_project;
+pub(crate) use orb::releases as public_orb;
 use serde_json::Value;
 use std::collections::BTreeSet;
 

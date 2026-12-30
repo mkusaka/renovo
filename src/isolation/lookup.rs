@@ -564,6 +564,12 @@ mod tests {
             ("packages.typst.org", "/preview/index.json", "typst", "demo"),
             ("go.dev", "/dl/?mode=json", "golang-version", "go"),
             (
+                "circleci.com",
+                "/api/v3/orb/packages?filter%5Bname%5D=example%2Forb",
+                "orb",
+                "example/orb",
+            ),
+            (
                 "www.nixsearch.com",
                 "/v2/pkg?name=nodejs",
                 "devbox",
@@ -807,6 +813,7 @@ mod tests {
                                 | "buildpacks-registry"
                                 | "glasskube-packages"
                                 | "devbox"
+                                | "orb"
                         ) || matches!(grant.mode, Mode::Public))
                     {
                         assert_eq!(approved.as_ref(), Ok(&url));
@@ -1109,6 +1116,55 @@ mod tests {
         input["grant"]["mode"] = "bearer".into();
         input["bearer"] = "fixture".into();
         denied(input);
+    }
+
+    #[test]
+    fn orb_public_search_rejects_partial_private_or_ambiguous_records() {
+        let scope = json!({"repository":"owner/repo","workspace":".","manager":"circleci",
+            "datasource":"orb","package":"example/orb"});
+        let endpoint = "https://circleci.com/api/v3/orb/packages?filter%5Bname%5D=example%2Forb";
+        let input = json!({"job":scope,"grant":{"scope":scope,"endpoint":endpoint,
+            "mode":"public","ttl_seconds":10}})
+        .to_string();
+        let page = json!({"data":[{"attributes":{"is_private":false},"references":{
+            "orb_versions":[{"attributes":{"version":"4.2.0"}},{"attributes":{"version":"3.0.0"}}]}}]});
+        let read = |value: &Value| {
+            let body = format!("{value}200");
+            execute(input.as_bytes(), |transport, url, token| {
+                assert!(token.is_none());
+                assert_eq!(url.as_str(), endpoint);
+                assert_eq!(
+                    transport.response(url, body.as_bytes(), Some("fixture")),
+                    Err(Denied::InvalidEndpoint)
+                );
+                transport.response(url, body.as_bytes(), token)
+            })
+        };
+        assert_eq!(read(&page).unwrap()["orb:example/orb"], ["3.0.0", "4.2.0"]);
+        for (pointer, wrong) in [
+            ("/data", json!([])),
+            ("/data", json!([page["data"][0], page["data"][0]])),
+            ("/data/0/attributes", json!({})),
+            (
+                "/data/0/attributes",
+                json!({"name":"other/orb","is_private":false}),
+            ),
+            ("/data/0/attributes/is_private", json!(true)),
+            ("/data/0/references/orb_versions", json!([])),
+            (
+                "/data/0/references/orb_versions/0/attributes/version",
+                json!("3.0.0"),
+            ),
+        ] {
+            let mut mixed = page.clone();
+            *mixed.pointer_mut(pointer).unwrap() = wrong;
+            assert_eq!(read(&mixed), Err(Denied::InvalidResponse));
+        }
+        for pointer in ["", "/data/0", "/data/0/references"] {
+            let mut partial = page.clone();
+            partial.pointer_mut(pointer).unwrap()["links"] = json!({"next":"page-2"});
+            assert_eq!(read(&partial), Err(Denied::InvalidResponse));
+        }
     }
 
     #[test]

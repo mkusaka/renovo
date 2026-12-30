@@ -150,6 +150,7 @@ enum MetadataRoute<'a> {
     Buildpack,
     Glasskube,
     Devbox,
+    CircleOrb,
     TypstPreview,
     HexPackage,
     ClojarsArtifact,
@@ -231,21 +232,38 @@ fn puppet_module(package: &str, endpoint: &Url) -> bool {
             .is_some_and(|(owner, name)| valid(owner) && valid(name))
 }
 
-fn galaxy_role(package: &str, endpoint: &Url) -> bool {
-    let valid = |value: &str| {
-        !value.is_empty()
-            && value
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+fn query_component(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+}
+
+fn circle_orb(package: &str, endpoint: &Url) -> bool {
+    let Some((owner, name)) = package.split_once('/') else {
+        return false;
     };
+    endpoint.host_str() == Some("circleci.com")
+        && endpoint.port().is_none()
+        && endpoint.path() == "/api/v3/orb/packages"
+        && query_component(owner)
+        && query_component(name)
+        && endpoint
+            .query()
+            .and_then(|q| q.strip_prefix("filter%5Bname%5D="))
+            .and_then(|q| q.split_once("%2F"))
+            == Some((owner, name))
+}
+
+fn galaxy_role(package: &str, endpoint: &Url) -> bool {
     let Some((owner, role)) = package.split_once('.') else {
         return false;
     };
     endpoint.host_str() == Some("galaxy.ansible.com")
         && endpoint.port().is_none()
         && endpoint.path() == "/api/v1/roles/"
-        && valid(owner)
-        && valid(role)
+        && query_component(owner)
+        && query_component(role)
         && endpoint
             .query()
             .and_then(|q| q.strip_prefix("owner__username="))
@@ -283,6 +301,13 @@ fn metadata_route<'a>(
                 Err(Denied::InvalidEndpoint)
             };
         }
+    }
+    if origin == "circleci.com" {
+        return if datasource == "orb" && circle_orb(package, endpoint) {
+            Ok(MetadataRoute::CircleOrb)
+        } else {
+            Err(Denied::InvalidEndpoint)
+        };
     }
     if origin == "www.nixsearch.com" {
         // The Devbox extractor accepts only literal letters, digits, dots,
@@ -964,7 +989,9 @@ fn parse_metadata(
         MetadataRoute::Glasskube | MetadataRoute::Devbox if token.is_empty() => {
             crate::registry::planning_releases_for(datasource, package, body)
         }
+        MetadataRoute::CircleOrb if token.is_empty() => crate::registry::public_orb(package, body),
         MetadataRoute::GoDownloads
+        | MetadataRoute::CircleOrb
         | MetadataRoute::Buildpack
         | MetadataRoute::Glasskube
         | MetadataRoute::Devbox

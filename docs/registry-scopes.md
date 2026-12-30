@@ -38,6 +38,7 @@ independent review of their complete URLs and response formats.
 | nuget | `api.nuget.org` | Lowercase flat-container version index |
 | packagist | `repo.packagist.org` | One tagged or development P2 document |
 | docker | `hub.docker.com`, `registry-1.docker.io`, `quay.io` | [Image-specific tag routes](security.md#qualified-docker-image-grants) |
+| orb | `circleci.com` | One public v3 package using an exact encoded name filter |
 | devbox | `www.nixsearch.com` | Public v2 package search by one exact name |
 | buildpacks-registry | `registry.buildpacks.io` | Public namespace and buildpack document |
 | glasskube-packages | `packages.dl.glasskube.dev` | Public versions YAML for one package |
@@ -51,10 +52,10 @@ independent review of their complete URLs and response formats.
 | terraform-provider | `registry.terraform.io` | Provider namespace and type |
 | terraform-module | `registry.terraform.io` | Module namespace, name and system |
 
-This list describes origin-specific checks for 37 of 48 datasources
+This list describes origin-specific checks for 38 of 48 datasources
 in the [lookup policy](../src/isolation/lookup.rs). It does not measure
 end-to-end provider parity. The Docker gateway also validates qualified
-Distribution paths. Devbox, Galaxy, Quay, Puppet Forge and Go download queries remain public-only.
+Distribution paths. CircleCI, Devbox, Galaxy, Quay, Puppet Forge and Go download queries remain public-only.
 
 ## Runtime and build tool indexes
 
@@ -84,6 +85,26 @@ distribution URL does not authorize archive retrieval. On the
 checks the module component before resolution. The decoder excludes
 versions listed as yanked. Source descriptors and module files are
 outside this metadata operation.
+
+## CircleCI public orbs
+
+The [pinned reader](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/orb/index.ts)
+builds a v3 package query with `URLSearchParams`. For `example/orb` the
+only approved path is
+`/api/v3/orb/packages?filter%5Bname%5D=example%2Forb`. The owner and name
+use the same ASCII letters, digits, underscores and hyphens accepted
+by the extractor. A different escape, repeated key, unencoded slash,
+additional page argument or bearer grant is rejected.
+
+The [pinned fixture](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/orb/index.spec.ts)
+does not echo the package key. Identity therefore depends on the exact
+query and trusted origin. When present, the package name must match.
+Only a single result marked explicitly public with nonempty, distinct
+semantic versions is eligible. Unknown envelope, package, package
+attribute or reference fields fail closed, including pagination links.
+The broker never requests another page. Approved mirrors retain the
+GraphQL format. This is a strict subset of the public API and does not
+establish compatibility with responses containing extra fields.
 
 ## Devbox package search
 
@@ -463,9 +484,17 @@ exception cannot authorize them.
 Use the local toolchain from the [build instructions](../README.md).
 
 ```sh
-cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::) | test(devbox_public_search) | test(public_buildpack_requires) | test(glasskube_versions_never) | test(galaxy_role_selects) | test(puppet_module_rejects) | test(flutter_linux_catalog) | test(sdk_channel_approvals) | test(clojars_artifact_responses) | test(hex_metadata_binds) | test(helm_archive_grants_only) | test(dependency_tags_are_only) | test(anaconda_metadata_requires) | test(typst_public_index) | test(isolation::typst::tests::)'
-cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized) | test(devbox_grant_accepts) | test(buildpack_and_glasskube) | test(galaxy_role_grants) | test(puppetfile_module_grant) | test(fvm_selects_only) | test(dotnet_sdk_requests_one) | test(helm_archive_uses_each) | test(typst_preview_index_keeps)'
+cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::) | test(orb_public_search) | test(devbox_public_search) | test(public_buildpack_requires) | test(glasskube_versions_never) | test(galaxy_role_selects) | test(puppet_module_rejects) | test(flutter_linux_catalog) | test(sdk_channel_approvals) | test(clojars_artifact_responses) | test(hex_metadata_binds) | test(helm_archive_grants_only) | test(dependency_tags_are_only) | test(anaconda_metadata_requires) | test(typst_public_index) | test(isolation::typst::tests::)'
+cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized) | test(circleci_orb_grant) | test(devbox_grant_accepts) | test(buildpack_and_glasskube) | test(galaxy_role_grants) | test(puppetfile_module_grant) | test(fvm_selects_only) | test(dotnet_sdk_requests_one) | test(helm_archive_uses_each) | test(typst_preview_index_keeps)'
 ```
+
+Both public Heroku Buildpacks samples in the pinned reader tests
+lacked a top-level package ID. The mirror decoder rejected both.
+Offline replay through the public route returned 0.17.0 and 0.17.1
+for `heroku/python`, and 1.0.0 and 1.1.0 for `heroku/nohomepage`.
+Swapping the package identity rejected each document. The [pinned
+Glasskube index](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/glasskube-packages/__fixtures__/versions.yaml)
+retained both `v1.22.0+1` and `v1.23.1+1`.
 
 The [pinned Galaxy responses](https://github.com/renovatebot/renovate/tree/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/galaxy/__fixtures__)
 returned three versions for `yatesr.timezone`. The same two-result
@@ -518,8 +547,8 @@ excludes network transport, the supervisor and workers. It gives no
 live index size or production memory guarantee.
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-46 paths on 37 origins in both modes. Of 13,800 decisions, 447 must return
-the exact approved URL and 13,353 must return an invalid endpoint. The
+47 paths on 38 origins in both modes. Of 14,100 decisions, 448 must return
+the exact approved URL and 13,652 must return an invalid endpoint. The
 Maven integration test checks the extracted coordinates for every
 Maven-backed manager on all three hosts and in both modes. It compares
 artifact-level admission with version-level denial. The GitHub test
