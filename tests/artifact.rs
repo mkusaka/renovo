@@ -88,6 +88,83 @@ fn npm_cannot_silently_drop_an_updated_optional_dependency() {
     assert_eq!(packages["node_modules/demo"]["version"], "1.1.0");
 }
 
+#[test]
+#[ignore = "requires rootless Podman, RENOVO_NPM_IMAGE and cgroup v2 memory.peak"]
+fn grouped_npm_worker_measures_a_thousand_direct_edits() {
+    use renovo::sandbox::{Cancellation, generate_artifact_memory};
+    use serde_json::{Value, json};
+
+    const COUNT: usize = 1024;
+    const LIMIT: usize = 512 * 1024;
+    let image = std::env::var("RENOVO_NPM_IMAGE").expect("missing npm image");
+    let mut root = json!({"name":"fixture","version":"1.0.0","dependencies":{}});
+    let mut packages = json!({});
+    for index in 0..COUNT {
+        let name = format!("leaf-{index:04}");
+        root["dependencies"][&name] = json!("1.0.0");
+        packages[format!("node_modules/{name}")] = json!({"version":"1.1.0"});
+    }
+    let manifest = root.to_string();
+    packages[""] = root;
+    let previous = json!({
+        "name":"fixture","version":"1.0.0","lockfileVersion":3,
+        "requires":true,"packages":packages
+    })
+    .to_string();
+    let updates = providers::extract("web/package.json", &manifest)
+        .unwrap()
+        .into_iter()
+        .rev()
+        .map(|dep| Update {
+            dep,
+            next: "1.1.0".into(),
+        })
+        .collect();
+    let job = Job {
+        manager: "npm".into(),
+        workspace: "web".into(),
+        updates,
+    };
+    assert_eq!(job.updates.len(), COUNT);
+    let signal = Cancellation::with_output_limit(LIMIT);
+    let (artifact, sample) = generate_artifact_memory(
+        &image,
+        &job,
+        &manifest,
+        Some(&previous),
+        Limits {
+            memory_mib: 256,
+            timeout_secs: 90,
+        },
+        &signal,
+    )
+    .expect("grouped npm worker failed");
+    assert!(sample.peak_bytes > 0);
+    assert_eq!(sample.maximum_bytes, 256 * 1024 * 1024);
+    let trailer = format!(
+        "\0RENOVO-MEMORY/1\n{}\n{}\n",
+        sample.maximum_bytes, sample.peak_bytes
+    );
+    let bytes = artifact.content.len();
+    let remaining = LIMIT - bytes - trailer.len();
+    assert_eq!(signal.remaining_output_bytes(), Some(remaining));
+    let lock: Value = serde_json::from_str(&artifact.content).unwrap();
+    let nodes = lock["packages"].as_object().unwrap();
+    let direct = nodes[""]["dependencies"].as_object().unwrap();
+    assert_eq!(nodes.len(), COUNT + 1);
+    assert_eq!(direct.len(), COUNT);
+    for update in &job.updates {
+        let name = &update.dep.name;
+        let path = format!("node_modules/{name}");
+        assert!(direct.get(name).is_some_and(|v| v == "1.1.0"));
+        assert!(nodes.get(&path).is_some_and(|v| v["version"] == "1.1.0"));
+    }
+    let evidence = json!({
+        "manager":"npm","direct_updates":COUNT,"lock_bytes":bytes,"worker":sample
+    });
+    eprintln!("Worker cgroup evidence: {evidence}");
+}
+
 #[cfg(target_os = "linux")]
 fn await_cleanup(ledger: &renovo::sandbox::inspection::Ledger, count: usize) {
     use renovo::sandbox::inspection::Observation;

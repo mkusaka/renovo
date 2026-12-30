@@ -459,6 +459,16 @@ cumulative limit. Completed workers waiting in the result channel can
 still hold payloads. The ordinary `artifacts` and `artifact-stats` commands
 do not require peak measurement support.
 
+The ignored `grouped_npm_worker_measures_a_thousand_direct_edits` probe
+requires `memory.peak` and the preloaded npm image. It sends 1,024 exact
+direct edits in reverse source order through one 256 MiB worker. Every
+target installation is already available in the prior lock. The worker
+must update the declarations, retain the corresponding nodes and charge
+the precise lock and measurement trailer bytes. The log includes only
+the manager, counts and memory sample. This measures a single synthetic
+offline resolution, without fetching archives or estimating whole-service
+RSS.
+
 The opt-in recipe checks for a unified controller mount and reads
 `memory.max` and `memory.peak` from the private cgroup namespace after
 the tool exits and its lockfile has been streamed. The shell appends a
