@@ -9,6 +9,13 @@ an extraction reply. This applies to both streamed and in-memory
 requests. The arrays of dependencies, operations and versions retain
 their order. No repository snapshot format changes with this rule.
 
+The request decoder reads typed fields in any order and checks their
+exact combination before schema negotiation. An explicit null never
+stands in for an omitted field. Tests exercise all 32 combinations of
+the five payload fields for each operation with the tag last. Malformed
+arrays fail before the decoder consumes their elements. The stream
+reader still drains input within the frame limit to detect size errors.
+
 ```json
 {"min_schema":1,"max_schema":1,"id":42,"request":{"op":"describe"}}
 ```
@@ -49,6 +56,36 @@ each release before appending it. A bad name or ordering violation stops
 JSON decoding immediately. Transport still receives a bounded complete
 frame. A reader test leaves a 10,000-row suffix undecoded after an early
 error.
+
+### Focused inventory memory comparison
+
+A local Linux debug harness compared the internally tagged client at
+revision `f316afb8dac9` and the typed client in a single ohm-rust executable.
+Each run started a fresh process, negotiated the four operations, received
+an in-memory response with the operation tag last, and verified the result.
+The figures are median process VmHWM across three runs per case. They
+include the fixture and transport buffer and exclude the launcher.
+
+| Response | Bytes | Internally tagged | Typed |
+| --- | ---: | ---: | ---: |
+| Reversed first pair followed by 262,144 copies of a one-byte name | 1,048,650 | 25,728 KiB | 3,524 KiB |
+| 131,072 sorted six-digit names starting at 000000 | 1,179,714 | 14,916 KiB | 10,692 KiB |
+
+Both clients rejected the first case and returned every name in the second.
+These measurements cover the client decoder and synthetic transport only.
+For an independent run build the [memory example](../examples/provider_memory.rs)
+in debug mode on Linux with [ohm-rust first on PATH](../README.md).
+Run it three times per mode in fresh processes
+and compare the medians using the same toolchain and profile. The example
+links only the selected checkout, so absolute process peaks may differ.
+
+~~~sh
+cargo build --locked --example provider_memory
+for trial in 1 2 3; do
+  target/debug/examples/provider_memory invalid
+  target/debug/examples/provider_memory valid
+done
+~~~
 
 These checks do not authorize proposed edits. Pass all edits through the
 independent publication validator and never grant a provider SCM access.
