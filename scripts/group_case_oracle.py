@@ -1,12 +1,61 @@
 """Compare group helpers and update flags on fixed minor updates against pinned Renovate."""
 import argparse
+from itertools import product
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 
-from compare import REVISION, compare, require
+from compare import REVISION, compare, load, require
 from groups_oracle import capture
+
+
+BUCKET_PROBE = """
+import { readFileSync } from 'node:fs';
+import semver from './lib/modules/versioning/semver/index.ts';
+import { groupReleasesIntoBuckets } from './lib/workers/repository/process/lookup/bucket.ts';
+const cases = JSON.parse(readFileSync(0, 'utf8'));
+const targets = cases.map(({config, versions}) => {
+  const releases = versions.map(version => ({ version }));
+  const buckets = groupReleasesIntoBuckets(config, '1.0.0', releases, semver);
+  return Object.values(buckets).map(bucket =>
+    bucket.map(r => r.version).sort(semver.sortVersions).at(-1)
+  ).sort();
+});
+console.log(JSON.stringify({targets}));
+"""
+
+
+def compare_buckets(root, binary):
+    # capture() verifies the checkout before this second probe.
+    cases = []
+    versions = ["1.0.1", "1.2.0", "1.1.0", "3.0.0", "2.0.0"]
+    for major, minor, patch in product((False, True), repeat=3):
+        config = dict(separateMajorMinor=False, separateMultipleMajor=major,
+                      separateMultipleMinor=minor, separateMinorPatch=patch,
+                      groupName="{{updateType}}")
+        for count in (1, 3, 5):
+            cases.append(dict(config=config, versions=versions[:count]))
+    cases.append(dict(config={**cases[-1]["config"], "separateMajorMinor": True},
+                      versions=versions))
+    probe = subprocess.run(
+        ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", BUCKET_PROBE],
+        input=json.dumps(cases).encode(), capture_output=True, timeout=120, check=True,
+        cwd=root, env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true",
+                       "LOG_LEVEL": "fatal"},
+    )
+    for case, expected in zip(cases, load(probe.stdout)["targets"], strict=True):
+        snapshot = dict(config=json.dumps(case["config"]),
+                        files={"package.json": '{"dependencies":{"tool":"1.0.0"}}'},
+                        releases={"npm:tool": case["versions"]})
+        proc = subprocess.run([binary, "plan"], input=json.dumps(snapshot).encode(),
+                              env={}, capture_output=True, timeout=15, check=True)
+        result = load(proc.stdout)
+        actual = sorted(u["next"] for g in result["groups"]
+                        for j in g["jobs"] for u in j["updates"])
+        require(not result["warnings"] and actual == expected)
+    return len(cases)
 
 
 def run(root, binary):
@@ -51,7 +100,8 @@ def run(root, binary):
                          ("tools", ["api-tools", "db-tools"]),
                          ("web", ["core-core-web", "core-web"])])
     require(not reference["warnings"] and compare(snapshot, reference, binary) == 0)
-    return dict(revision=REVISION, groups=len(observed), updates=len(names), differences=0)
+    return dict(revision=REVISION, groups=len(observed), updates=len(names),
+                bucket_cases=compare_buckets(root, binary), differences=0)
 
 
 if __name__ == "__main__":

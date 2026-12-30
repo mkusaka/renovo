@@ -60,7 +60,7 @@ slash. This change does not affect custom manager file discovery or path
 filters. Matching uses the package file supplied by the manager. It does
 not consult additional lock file paths or implement all minimatch syntax.
 Run `python3 -B scripts/matcher_oracle.py CHECKOUT --binary target/debug/renovo`
-to compare 34 selectors on eight npm dependencies with the pinned reference.
+to compare 42 selectors on 24 npm dependencies with the pinned reference.
 The same command compares five rendered dependency labels and their four
 resulting branch partitions with Renovate's `applyUpdateConfig`.
 
@@ -1007,6 +1007,17 @@ reported label to the patch or branch command. Without an explicit slug,
 existing labels are unchanged. A later rule with a fresh title and no
 slug clears an inherited slug. The opt-in [recommended grouping projection](#recommended-group-override-identity)
 has additional identity rules.
+
+With `separateMajorMinor: false` on every effective update type, each
+declaration selects one latest eligible release. For example, a dependency
+at `1.0.0` with releases `1.0.1`, `1.2.0` and `2.0.0` selects `2.0.0` even
+when `separateMultipleMinor` and `separateMinorPatch` are enabled and the
+group name contains `{{updateType}}`. The winning release determines the
+label and series. If major updates are disabled or outside their schedule,
+the same example selects `1.2.0`. Mixed separation policies retain their
+independent groups. The [group comparison](../scripts/group_case_oracle.py)
+compares 24 combined cases and one split case with the pinned
+`groupReleasesIntoBuckets` implementation.
 
 Slugs use the same bounded template fields as group names. The rendered
 value must contain 1 to 128 lowercase ASCII letters, digits and single

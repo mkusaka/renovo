@@ -1097,7 +1097,11 @@ pub fn plan_prepared(
         } else {
             current
         };
-        let mut best = BTreeMap::<(&GroupKey, Series), (Version, usize, u64, &str)>::new();
+        // Renovate's getBucket returns "latest" before checking any finer
+        // split flags. Keep one winner per declaration when every effective
+        // policy requests that mode, even if their rendered names differ.
+        let latest_only = policies.iter().all(|policy| !policy.major);
+        let mut best = BTreeMap::<_, (Version, usize, u64, &str)>::new();
         let cache_key = (identity.as_str(), current.major, current.minor);
         let mut full = versions.as_slice();
         let mut reduced = &[][..];
@@ -1202,7 +1206,7 @@ pub fn plan_prepared(
                     continue;
                 }
             }
-            let key = (&keys[index], policy.series(KINDS[index], &next));
+            let key = (!latest_only).then(|| (&keys[index], policy.series(KINDS[index], &next)));
             let observed = if extended { raw.as_str() } else { "" };
             if best.get(&key).is_none_or(|(v, _, rev, tag)| {
                 if extended {
@@ -1214,7 +1218,13 @@ pub fn plan_prepared(
                 best.insert(key, (next, policy.minimum, candidate_revision, observed));
             }
         }
-        for ((base, series), (next, minimum, _, observed)) in best {
+        for (selected, (next, minimum, _, observed)) in best {
+            // Release selection precedes branch naming. Only the winning
+            // candidate supplies the title, series and minimum group size.
+            let (base, series) = selected.unwrap_or_else(|| {
+                let index = update_index(current, &next);
+                (&keys[index], policies[index].series(KINDS[index], &next))
+            });
             let name = (base.to_owned(), series);
             let bucket = groups.entry(name).or_default();
             bucket.minimum = bucket.minimum.max(minimum);
