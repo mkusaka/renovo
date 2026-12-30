@@ -614,6 +614,30 @@ source directly. The stream claim harness uses the isolated atomic
 counter. None compiles the Cargo dispatch layer or establishes that the
 whole input admission path has been model checked.
 
+### Shared supervisor capacity
+
+Run `bash verification/retry_replay.sh` to include the
+[three-batch replay](supervisor_replay.rs). The script extracts the
+production `SupervisorBudget` state, reservation method and permit
+destructor from `src/dispatch.rs`. It fails if it cannot locate the
+dispatcher boundary. No worker, policy or registry is involved.
+
+The replay enumerates all 90 orders of three labeled reservation and
+release pairs. A refused reservation leaves its release as a no-op.
+Six cost vectors give 540 histories and 3,240 checks after individual
+events. An independent `u128` sum covers exact fills, oversubscription,
+the 32-bit boundary and requests whose combined cost exceeds `u64::MAX`.
+A second test starts three threads together for each vector. All granted
+permits stay live until the parent inspects the decisions. No rejected
+request may fit the final remainder, and dropping the permits must restore
+the full budget.
+
+Both tests passed locally with Ohm and mold. Both also rejected four
+temporary changes independently (refusing exact fills, wrapping a debit,
+truncating a cost to 32 bits and refunding one unit too little). These
+are bounded runtime checks. They do not exhaust atomic interleavings or
+establish host memory limits.
+
 ### Pending cancellation after queue rotation
 
 The scheduler unit suite advances an eight-entry queue by zero through

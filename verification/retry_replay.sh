@@ -17,3 +17,18 @@ rustc --edition 2024 --test -C link-arg=-fuse-ld=mold "$work/combined.rs" -o "$w
 # Run the same admission and refund assertions as the symbolic pair harness.
 rustc --edition 2024 --test -C link-arg=-fuse-ld=mold verification/kani.rs -o "$work/pair"
 "$work/pair" --exact concrete_permit_restoration
+
+# Isolate the real shared budget, destructor and atomic operations without
+# pulling the unrelated JSON, worker and registry dependencies into rustc.
+{
+    echo '#![forbid(unsafe_code)]'
+    awk '
+        /^pub struct SupervisorBudget / { active = 1 }
+        active && /^    pub fn generate_with_stats\(/ { print "}"; done = 1; exit }
+        active && !/^[[:space:]]*\/\/\// { print }
+        END { if (!done) exit 1 }
+    ' src/dispatch.rs
+    cat verification/supervisor_replay.rs
+} > "$work/supervisor.rs"
+rustc --edition 2024 --test -C link-arg=-fuse-ld=mold "$work/supervisor.rs" -o "$work/supervisor"
+"$work/supervisor" --test-threads=1
