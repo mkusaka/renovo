@@ -106,13 +106,20 @@ or guarantee that a manager can finish inside its limits.
 ## Checks on each artifact job
 
 Before reading the input frame or starting a resolver, the trusted shell
-in each npm, Bundler and Cargo container checks its UID and GID, effective
-capabilities, no-new-privileges flag, loopback-only network, read-only
+in each npm, Bundler and Cargo container checks its UID and GID, Linux
+capabilities, no-new-privileges flag, seccomp mode, loopback-only network, read-only
 root, writable scratch tmpfs and cgroup v2 mount. It requires a positive
 memory limit within the job reservation, at most 64 tasks and at most one
 CPU of quota. These checks also apply to measured and recorded jobs. They
 use shell builtins and read kernel files with the input frame disconnected
 from the checks. No extra container or credential is required.
+
+Both the deployment check and the artifact guard require one record
+per identity, capability set, no-new-privileges flag and seccomp mode in
+`/proc/self/status`. The inheritable, permitted, effective, bounding and
+ambient capability sets must all be empty. Seccomp must report filter
+mode (`2`). This observes that a filter is active. Operators still need
+to review the runtime's filter policy and image provenance.
 
 Both the deployment check and the artifact guard require the scratch
 mount to report `nosuid`, `nodev` and `noexec` as separate options, in any

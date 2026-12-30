@@ -11,16 +11,28 @@ test "$(pwd)" = /tmp
 test -z "${NPM_TOKEN+x}${NODE_AUTH_TOKEN+x}${BUNDLE_RUBYGEMS__ORG+x}"
 test -z "${CARGO_REGISTRY_TOKEN+x}${DOCKER_AUTH_CONFIG+x}${REGISTRY_AUTH_FILE+x}"
 test -z "${GH_TOKEN+x}${GITHUB_TOKEN+x}"
-uid=0 gid=0 caps=0 restricted=0
+uid=0 gid=0 restricted=0 filtered=0
+inh=0 prm=0 eff=0 bnd=0 amb=0
 while read -r key a b c d tail; do
     case "$key" in
-        Uid:) test "$a $b $c $d" = "65534 65534 65534 65534"; uid=1 ;;
-        Gid:) test "$a $b $c $d" = "65534 65534 65534 65534"; gid=1 ;;
-        CapEff:) test "$a" = 0000000000000000; caps=1 ;;
-        NoNewPrivs:) test "$a" = 1; restricted=1 ;;
+        Uid:) test "$uid:$a $b $c $d:$tail" = "0:65534 65534 65534 65534:"; uid=1 ;;
+        Gid:) test "$gid:$a $b $c $d:$tail" = "0:65534 65534 65534 65534:"; gid=1 ;;
+        CapInh:|CapPrm:|CapEff:|CapBnd:|CapAmb:)
+            test "$a" = 0000000000000000
+            test -z "$b"
+            case "$key" in
+                CapInh:) test "$inh" = 0; inh=1 ;;
+                CapPrm:) test "$prm" = 0; prm=1 ;;
+                CapEff:) test "$eff" = 0; eff=1 ;;
+                CapBnd:) test "$bnd" = 0; bnd=1 ;;
+                CapAmb:) test "$amb" = 0; amb=1 ;;
+            esac ;;
+        NoNewPrivs:) test "$restricted:$a:$b" = 0:1:; restricted=1 ;;
+        Seccomp:) test "$filtered:$a:$b" = 0:2:; filtered=1 ;;
     esac
 done < /proc/self/status
-test "$uid$gid$caps$restricted" = 1111
+test "$uid$gid$restricted$filtered" = 1111
+test "$inh$prm$eff$bnd$amb" = 11111
 lo=0
 while read -r iface tail; do
     case "$iface" in
@@ -99,7 +111,7 @@ bounded "${{cpu%% *}}" "$period"
 pub(super) mod tests {
     use super::*;
     use std::{fs, process::Command};
-    const STATUS: &str = "Uid: 65534 65534 65534 65534\nGid: 65534 65534 65534 65534\nCapEff: 0000000000000000\nNoNewPrivs: 1\n";
+    const STATUS: &str = "Uid: 65534 65534 65534 65534\nGid: 65534 65534 65534 65534\nCapInh: 0000000000000000\nCapPrm: 0000000000000000\nCapEff: 0000000000000000\nCapBnd: 0000000000000000\nCapAmb: 0000000000000000\nNoNewPrivs: 1\nSeccomp: 2\n";
     const MOUNTS: &str = "root / overlay ro 0 0\nscratch /tmp tmpfs rw,nosuid,nodev,noexec,relatime,size=32768k 0 0\nctrl /sys/fs/cgroup cgroup2 ro 0 0\n";
 
     pub(crate) fn install(root: &std::path::Path) -> [(&'static str, &'static str); 6] {
@@ -152,6 +164,18 @@ pub(super) mod tests {
         };
         let inputs = install(root.path());
         run(true);
+        for line in STATUS.lines() {
+            for bad in [STATUS.replace(line, ""), format!("{STATUS}{line}\n")] {
+                fs::write(root.path().join("status"), bad).unwrap();
+                run(false);
+            }
+            if line.starts_with("Cap") {
+                let changed = line.replace("0000000000000000", "0000000000000001");
+                fs::write(root.path().join("status"), STATUS.replace(line, &changed)).unwrap();
+                run(false);
+            }
+        }
+        fs::write(root.path().join("status"), STATUS).unwrap();
         for point in [
             "/",
             "/tmp",
@@ -181,6 +205,9 @@ pub(super) mod tests {
         for (name, bad) in [
             ("status", STATUS.replace("NoNewPrivs: 1", "NoNewPrivs: 0")),
             ("status", STATUS.replace("65534", "0")),
+            ("status", STATUS.replace("Seccomp: 2", "Seccomp: 0")),
+            ("status", STATUS.replace("Seccomp: 2", "Seccomp: 1")),
+            ("status", STATUS.replace("Seccomp: 2", "Seccomp: 2 0")),
             (
                 "status",
                 STATUS.replace("0000000000000000", "0000000000000001"),
