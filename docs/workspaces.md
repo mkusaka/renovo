@@ -74,6 +74,10 @@ manifests do not create a workspace implicitly.
   each traversed edge for its base and dependency path bytes plus the number
   of exclusions. Cycles and repeated edges do not requeue an existing member.
   This does not resolve symlinks or enable shared lock execution.
+- Cargo package names must be unique across the owner package, explicit
+  members and automatic path members. An excluded package or another
+  workspace may reuse a name. A missing name in a partial snapshot supplies
+  no identity. Diagnostics omit the package name.
 - Match directory paths using case-sensitive `*`, `?` and recursive `**`.
   A single star does not cross a slash. Paths are rooted at the declaring
   manifest's directory. The matcher ignores descendants of `node_modules`.

@@ -1,8 +1,24 @@
 //! Cargo follows in-tree path dependencies of workspace packages. All
 //! resolution here is lexical and restricted to the supplied manifest map.
 use super::{Selector, at, directory, missing_inheritance};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use toml_edit::{Item, TableLike};
+
+// A workspace cannot contain two packages with the same name. Keep
+// unescaped names borrowed after the member's parsed document is dropped.
+fn identity<'a>(package: &dyn TableLike, source: &'a str) -> Option<Cow<'a, str>> {
+    let field = package.get("package")?.get("name")?;
+    let name = field.as_str()?;
+    if let Some(span) = field.span()
+        && span.len() == name.len() + 2
+        && let Some(raw) = source.get(span.start + 1..span.end - 1)
+        && raw == name
+    {
+        return Some(Cow::Borrowed(raw));
+    }
+    Some(Cow::Owned(name.to_owned()))
+}
 
 fn resolve(base: &str, path: &str) -> Result<Option<String>, String> {
     if path.is_empty() || path.len() > 4096 || path.starts_with('/') {
@@ -93,6 +109,7 @@ pub(super) fn expand<'a>(
         }
     }
     let exclusions: Vec<_> = rules.iter().filter(|rule| !rule.include).collect();
+    let mut names = BTreeSet::new();
     while let Some(file) = pending.pop() {
         // Retain only the owner and the active child document.
         let child;
@@ -106,6 +123,11 @@ pub(super) fn expand<'a>(
             }
             child.as_table()
         };
+        if let Some(name) = identity(package, &files[file])
+            && !names.insert(name)
+        {
+            return Err("duplicate Cargo workspace identity".into());
+        }
         if missing_inheritance(package, Some(owner)) {
             warnings.insert(format!("{file}: unresolved Cargo workspace inheritance"));
         }

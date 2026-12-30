@@ -799,3 +799,28 @@ fn linked_lock_updates_keep_their_manager_and_group_scope() -> Result<(), String
     ensure_independent(&files, separate.into_iter())?;
     Ok(())
 }
+
+#[test]
+fn cargo_rejects_duplicate_package_names_only_within_one_owner() -> Result<(), String> {
+    let root = "[workspace]\nmembers=['cli']";
+    let cli = "[package]\nname='tool'\n[dependencies]\ncore={path='../core'}";
+    let core = r#"[package]
+name = "t\u006fol"
+version = "2.0.0"
+"#;
+    let check = |manifest: &str| {
+        graph(&[
+            ("Cargo.toml", manifest),
+            ("cli/Cargo.toml", cli),
+            ("core/Cargo.toml", core),
+            ("other/Cargo.toml", "[workspace]\n[package]\nname='tool'"),
+        ])
+    };
+    let failure = check(root).unwrap_err();
+    assert_eq!(failure, "duplicate Cargo workspace identity");
+    let excluded = format!("{root}\nexclude=['core']");
+    assert!(check(&excluded)?.warnings.is_empty());
+    let conflicting = format!("{excluded}\n[package]\nname='tool'");
+    assert!(check(&conflicting).is_err());
+    Ok(())
+}

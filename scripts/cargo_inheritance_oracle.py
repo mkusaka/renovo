@@ -63,6 +63,10 @@ dependencies = ["tool", "widget"]
 REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
 
 
+def duplicate_member():
+    return MEMBERS["apps/b/Cargo.toml"].replace('name = "beta"', 'name = "alpha"')
+
+
 def without_tool(manifest):
     # Cargo resolves inherited aliases against the owning workspace.
     return manifest.replace("tool = ", "other = ", 1)
@@ -91,6 +95,11 @@ def metadata(root_manifest, required):
         unbound = subprocess.run(result.args, cwd=work, env=env, timeout=30, capture_output=True)
         require(unbound.returncode != 0 and not unbound.stdout and b"tool" in unbound.stderr)
         (directory / "Cargo.toml").write_text(root_manifest)
+        member = directory / "apps/b/Cargo.toml"
+        member.write_text(duplicate_member())
+        duplicate = subprocess.run(result.args, cwd=work, env=env, timeout=30, capture_output=True)
+        require(duplicate.returncode != 0 and not duplicate.stdout and b"alpha" in duplicate.stderr)
+        member.write_text(MEMBERS["apps/b/Cargo.toml"])
         spare = directory / "apps/spare"
         spare.mkdir()
         (spare / "README.md").write_text("tracked directory without a manifest")
@@ -201,6 +210,12 @@ def replay(root, binary):
                            workspace_sha256=digest.hexdigest()))
     plan = run(["plan"], snapshot)
     require(not plan["warnings"] and plan["dependencies"] == 2)
+    duplicate = dict(snapshot, files={**files, "apps/b/Cargo.toml": duplicate_member()})
+    with TemporaryDirectory() as work:
+        rejected = subprocess.run([binary, "plan"], cwd=work, env={}, timeout=30,
+                                  input=json.dumps(duplicate).encode(), capture_output=True)
+        require(rejected.returncode == 1 and not rejected.stdout
+                and rejected.stderr == b"renovo: invalid workspace graph\n")
     broken = {**files, "Cargo.toml": without_tool(ROOT)}
     unbound = run(["plan"], dict(snapshot, files=broken, releases={
         **snapshot["releases"], "crate:other": ["1.0.1"]
