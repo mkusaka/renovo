@@ -26,6 +26,7 @@ fn capability(manager: &str) -> Result<String, SandboxError> {
 set -eu
 mkdir renovo-deployment-marker
 cd renovo-deployment-marker
+env -i HOME=/tmp PATH="$PATH" /bin/sh -c 'test "$HOME" = /tmp'
 {lookup}
 printf '%s' inputlock > manifest
 test "$(wc -c < manifest)" -eq 9
@@ -149,6 +150,7 @@ mod tests {
             for utility in ["mkdir", "cat", "wc", "tail", "truncate"] {
                 symlink(format!("/bin/{utility}"), bin.join(utility)).unwrap();
             }
+            symlink("/usr/bin/env", bin.join("env")).unwrap();
             let source = capability(manager).unwrap();
             let run = |expected| {
                 let scratch = tempfile::tempdir().unwrap();
@@ -169,6 +171,9 @@ mod tests {
                 symlink("/bin/touch", bin.join("touch")).unwrap();
             }
             run(true);
+            fs::remove_file(bin.join("env")).unwrap();
+            run(false);
+            symlink("/usr/bin/env", bin.join("env")).unwrap();
             fs::remove_file(bin.join("truncate")).unwrap();
             run(false);
         }

@@ -22,22 +22,24 @@ struct Recipe {
     generate: &'static str,
 }
 
+// Start each resolver with a fresh environment. Keep the image's executable
+// search path and only directory settings needed by that toolchain.
 fn recipe(manager: &str) -> Result<Recipe, SandboxError> {
     match manager {
         "npm" => Ok(Recipe {
             manifest: "package.json",
             lockfile: "package-lock.json",
-            generate: "npm install --offline --package-lock-only --ignore-scripts --no-audit --no-fund --no-update-notifier",
+            generate: r#"env -i HOME=/tmp PATH="$PATH" npm install --offline --package-lock-only --ignore-scripts --no-audit --no-fund --no-update-notifier"#,
         }),
         "bundler" => Ok(Recipe {
             manifest: "Gemfile",
             lockfile: "Gemfile.lock",
-            generate: "bundle lock --local",
+            generate: r#"env -i HOME=/tmp PATH="$PATH" ${GEM_HOME+"GEM_HOME=$GEM_HOME"} ${GEM_PATH+"GEM_PATH=$GEM_PATH"} bundle lock --local"#,
         }),
         "cargo" => Ok(Recipe {
             manifest: "Cargo.toml",
             lockfile: "Cargo.lock",
-            generate: "mkdir src && touch src/lib.rs && cargo generate-lockfile --offline",
+            generate: r#"mkdir src && touch src/lib.rs && env -i HOME=/tmp PATH="$PATH" ${CARGO_HOME+"CARGO_HOME=$CARGO_HOME"} ${RUSTUP_HOME+"RUSTUP_HOME=$RUSTUP_HOME"} cargo generate-lockfile --offline"#,
         }),
         _ => Err(SandboxError::InvalidWorkspace),
     }

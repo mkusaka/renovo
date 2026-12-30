@@ -85,8 +85,9 @@ which requires namespace root to map to the operator's service UID and
 rootless mapping. Nested namespaces and custom mappings need independent
 verification.
 
-Each manager image must provide a POSIX `/bin/sh` and an executable on
-its configured PATH. The probe looks up `npm` for npm, `bundle` for
+Each manager image must provide a POSIX `/bin/sh`, `env -i` and an
+executable on its configured PATH. The probe checks a clean shell launch
+and looks up `npm` for npm, `bundle` for
 Bundler and `cargo` for Cargo. It does not start the package manager.
 In a fresh scratch directory it splits nine fixed bytes into a five-byte
 manifest and a four-byte lock using `mkdir`, `wc -c`, `tail -c +6`,
@@ -127,6 +128,15 @@ Both checks reject the presence of `NPM_TOKEN`, `NODE_AUTH_TOKEN`,
 The checks never print their values. These names cover common accidental
 injections. Other credential names, image files and runtime configuration
 still require independent review.
+
+The artifact recipes start each resolver through `env -i`. All three
+receive `HOME=/tmp` and the trusted image's `PATH`. Bundler also receives
+`GEM_HOME` and `GEM_PATH` when configured. Cargo may receive `CARGO_HOME`
+and `RUSTUP_HOME`. npm receives no additional image variables. Registry
+settings, proxy variables and Docker configuration do not pass through
+this environment list. Keep secrets out of the image and its environment
+even with this control. The trusted entry shell and bridge utilities
+start before the resolver and share its container.
 
 An unreadable or excessive limit fails the job without an artifact.
 The supervisor can already have buffered input for that container. This

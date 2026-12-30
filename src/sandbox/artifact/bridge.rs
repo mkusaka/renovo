@@ -11,6 +11,59 @@ use std::{
 
 const OUTPUT: &[u8] = b"verified\0RENOVO-MEMORY/1\n67108864\n4194304\n";
 
+#[test]
+fn resolver_only_inherits_its_own_toolchain_directories() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    let bin = tempfile::tempdir().unwrap();
+    for command in ["env", "mkdir", "touch"] {
+        symlink(format!("/usr/bin/{command}"), bin.path().join(command)).unwrap();
+    }
+    let probe = r#"#!/bin/sh
+set -eu
+test "$HOME" = /tmp
+test -z "${DOCKER_CONFIG+x}${BUNDLE_PRIVATE__INVALID+x}${CARGO_REGISTRIES_DEMO_TOKEN+x}"
+test -z "${NPM_CONFIG_USERCONFIG+x}${UNRELATED+x}${HTTPS_PROXY+x}"
+case "${0##*/}" in
+    npm) test -z "${GEM_HOME+x}${GEM_PATH+x}${CARGO_HOME+x}${RUSTUP_HOME+x}" ;;
+    bundle)
+        test -z "${CARGO_HOME+x}${RUSTUP_HOME+x}"
+        test "$GEM_HOME:$GEM_PATH" = "gem home:gem path" ;;
+    cargo)
+        test -z "${GEM_HOME+x}${GEM_PATH+x}"
+        test "$CARGO_HOME:$RUSTUP_HOME" = "cargo home:rustup home" ;;
+    *) exit 1 ;;
+esac
+printf checked
+"#;
+    for (manager, tool) in [("npm", "npm"), ("bundler", "bundle"), ("cargo", "cargo")] {
+        let file = bin.path().join(tool);
+        fs::write(&file, probe).unwrap();
+        fs::set_permissions(file, fs::Permissions::from_mode(0o700)).unwrap();
+        let workspace = tempfile::tempdir().unwrap();
+        let result = Command::new("/bin/sh")
+            .env_clear()
+            .env("PATH", bin.path())
+            .env("HOME", "/tmp")
+            .env("DOCKER_CONFIG", "synthetic")
+            .env("NPM_CONFIG_USERCONFIG", "synthetic")
+            .env("BUNDLE_PRIVATE__INVALID", "synthetic")
+            .env("CARGO_REGISTRIES_DEMO_TOKEN", "synthetic")
+            .env("UNRELATED", "synthetic")
+            .env("HTTPS_PROXY", "synthetic")
+            .env("GEM_HOME", "gem home")
+            .env("GEM_PATH", "gem path")
+            .env("CARGO_HOME", "cargo home")
+            .env("RUSTUP_HOME", "rustup home")
+            .current_dir(workspace.path())
+            .args(["-eu", "-c", super::recipe(manager).unwrap().generate])
+            .output()
+            .unwrap();
+        assert!(result.status.success());
+        assert_eq!(result.stdout, b"checked");
+    }
+}
+
 fn run(dir: &Path, payload: &[u8], limit: usize) -> Result<Vec<u8>, SandboxError> {
     let fake = Recipe {
         manifest: "manifest",
