@@ -269,6 +269,8 @@ struct Selector<'a> {
     root: bool,
     include: bool,
     suppressed: bool,
+    recursive: bool,
+    trailing_slash: bool,
     pattern: Pattern<'a>,
 }
 
@@ -277,6 +279,20 @@ impl<'a> Selector<'a> {
         match &self.pattern {
             Pattern::Literal(text) => *text == candidate,
             Pattern::Glob(pattern) => pattern.is_match(candidate),
+        }
+    }
+
+    // npm compares the source selectors without appending a directory
+    // slash. An explicit slash matters when cancelling a trailing /**.
+    fn matches_npm_text(&self, raw: &str) -> bool {
+        let text = raw.strip_prefix("./").unwrap_or(raw);
+        if self.trailing_slash && !text.ends_with('/') {
+            return false;
+        }
+        if self.recursive {
+            self.matches(text)
+        } else {
+            self.matches(text.strip_suffix('/').unwrap_or(text))
         }
     }
 
@@ -302,6 +318,8 @@ impl<'a> Selector<'a> {
             root: path == ".",
             include,
             suppressed: false,
+            recursive: path.ends_with("/**"),
+            trailing_slash: raw.ends_with('/'),
             pattern,
         })
     }
@@ -343,7 +361,6 @@ fn selectors(spec: &Declaration, npm: bool) -> Result<Vec<Selector<'_>>, String>
             remaining = remaining
                 .checked_sub(pending.len())
                 .ok_or("workspace exclusion budget exceeded")?;
-            let text = selector_text(raw);
             // map-workspaces 5.0.3 advances its cursor after removing a
             // matching exclusion. The immediate successor stays pending.
             let mut skip = false;
@@ -351,7 +368,7 @@ fn selectors(spec: &Declaration, npm: bool) -> Result<Vec<Selector<'_>>, String>
                 if std::mem::take(&mut skip) {
                     return true;
                 }
-                skip = negatives[key].matches(text);
+                skip = negatives[key].matches_npm_text(raw);
                 !skip
             });
         }
@@ -365,8 +382,7 @@ fn selectors(spec: &Declaration, npm: bool) -> Result<Vec<Selector<'_>>, String>
         }
         for (raw, item) in &mut positives {
             // Keep suppressed positives for missing-member diagnostics.
-            let text = selector_text(raw);
-            item.suppressed = negatives.values().any(|rule| rule.matches(text));
+            item.suppressed = negatives.values().any(|rule| rule.matches_npm_text(raw));
         }
     }
     Ok(positives
@@ -441,6 +457,8 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
         };
         let selectors = selectors(spec, npm)?;
         let mut matched = vec![false; selectors.len()];
+        let recursive = npm && selectors.iter().any(|s| s.recursive);
+        let mut directory_path = String::new();
         let mut members = Vec::new();
         let mut names = BTreeSet::new();
         for &(candidate, basename) in &manifests {
@@ -460,9 +478,21 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
             if relative.split('/').any(|s| s == "node_modules") {
                 continue;
             }
+            // Filesystem globbing treats a directory itself as a match
+            // for its trailing /**. Reuse one scratch string per root.
+            if recursive {
+                directory_path.clear();
+                directory_path.push_str(relative);
+                directory_path.push('/');
+            }
             let mut include = false;
             for (selector, seen) in selectors.iter().zip(&mut matched) {
-                if selector.matches(relative) {
+                let path = if npm && selector.recursive {
+                    directory_path.as_str()
+                } else {
+                    relative
+                };
+                if selector.matches(path) {
                     if candidate == file && !selector.root {
                         continue;
                     }

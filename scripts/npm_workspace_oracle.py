@@ -27,7 +27,16 @@ const pkg = require('./package.json');
 
 # Directory, explicit package name (None uses the folder), expected members.
 TOOLING = {"packages/api": "api", "packages/web": "web", "packages/core": "core"}
+NESTED = {"packages": "root", "packages/api": "api", "packages/api/lib": "lib", "packages/web": "web"}
 CASES = [
+    (["packages/**"], NESTED, sorted(NESTED)),
+    (["packages/**", "!packages/api/**"], NESTED, ["packages", "packages/web"]),
+    (["packages/**", "!packages/api/**", "packages/api"],
+     NESTED, ["packages", "packages/web"]),
+    (["packages/**", "!packages/api/**", "packages/api/"], NESTED, sorted(NESTED)),
+    (["packages/*", "!packages/api/", "packages/api"],
+     TOOLING, ["packages/core", "packages/web"]),
+    (["packages/*", "!packages/api/", "packages/api/"], TOOLING, sorted(TOOLING)),
     (["packages/{web,api}"], TOOLING, ["packages/api", "packages/web"]),
     (["packages/{web,api}", "!packages/api"], TOOLING, ["packages/web"]),
     ({"packages": ["packages/{web,api}", "!packages/api", "packages/api"]},

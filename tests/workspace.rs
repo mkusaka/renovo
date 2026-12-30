@@ -88,6 +88,34 @@ fn npm_cancels_entire_exclusions_when_the_later_pattern_matches() -> Result<(), 
 }
 
 #[test]
+fn npm_directory_matching_distinguishes_source_and_filesystem_slashes() -> Result<(), String> {
+    let parent = "packages/package.json";
+    let nested = "packages/api/package.json";
+    let child = "packages/api/lib/package.json";
+    for exclusion in ["!packages/api/**", "!packages/api/"] {
+        for last in ["packages/api", "packages/api/"] {
+            let manifest = serde_json::json!({"workspaces":["packages/**", exclusion, last]});
+            let result = graph(&[
+                ("package.json", &manifest.to_string()),
+                (parent, "{}"),
+                (nested, "{}"),
+                (child, "{}"),
+            ])?;
+            assert!(result.warnings.is_empty());
+            let members = &result.workspaces[0].members;
+            if last.ends_with('/') {
+                assert_eq!(members, &[child, nested, parent]);
+            } else if exclusion.ends_with('/') {
+                assert_eq!(members, &[child, parent]);
+            } else {
+                assert_eq!(members, &[parent]);
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn incomplete_capture_warns_without_inventing_members() -> Result<(), String> {
     let result = graph(&[
         ("web/package.json", r#"{"workspaces":["*"]}"#),

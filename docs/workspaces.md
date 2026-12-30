@@ -43,6 +43,11 @@ manifests do not create a workspace implicitly.
   excludes `api`. When a match is removed during a scan, npm skips the
   immediate successor until the next scan. Remaining exclusions apply to
   both the positive pattern text and the final directory paths.
+  npm treats directories as having a trailing slash, so `packages/**`
+  also selects `packages/package.json`. Pattern text keeps an explicit
+  trailing slash when cancelling exclusions. For example, a final
+  `packages/api` leaves `!packages/api/**` in place, while `packages/api/`
+  cancels it.
 - Cargo uses explicit `workspace.members`, then `workspace.exclude`.
   A member's explicit `package.workspace` may point to an ancestor in the
   same snapshot using dot components. It must agree with observed ownership.
@@ -109,7 +114,7 @@ membership in `verify-workspace`, which still requires explicit paths.
 
 With Node 24 and npm 11.21.3 installed, run
 `python3 -B scripts/npm_workspace_oracle.py --capture` to verify the
-thirteen synthetic reference outcomes using npm's bundled
+nineteen synthetic reference outcomes using npm's bundled
 `@npmcli/map-workspaces` 5.0.3. Three inputs are expected to produce
 duplicate-name errors. The command reports `compared_with_renovo: 0`
 in this mode. Run the comparison with the built planner using
