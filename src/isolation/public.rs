@@ -12,6 +12,8 @@ pub struct Permit {
     package: String,
 }
 
+pub(crate) const MAX_PERMITS: usize = 32;
+
 const INVALID: &str = "public lookup not approved";
 type Releases = BTreeMap<String, Vec<String>>;
 
@@ -110,7 +112,7 @@ fn gather(
 ) -> Result<Releases, &'static str> {
     if !crate::git::valid_path(repository)
         || permits.is_empty()
-        || permits.len() > 32
+        || permits.len() > MAX_PERMITS
         || permits.len() != deps.len()
     {
         return Err(INVALID);

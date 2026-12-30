@@ -63,6 +63,9 @@ fn permits<'de, D: Deserializer<'de>>(
             struct Row(#[serde(deserialize_with = "object")] isolation::public::Permit);
             let mut result = Vec::new();
             while let Some(Row(permit)) = seq.next_element()? {
+                if result.len() == isolation::public::MAX_PERMITS {
+                    return Err(serde::de::Error::custom("too many public permits"));
+                }
                 result.push(permit);
             }
             Ok(result)
@@ -179,6 +182,33 @@ mod tests {
         let locked =
             format!(r#"{{"snapshot":{BASE},"trusted":[],"candidates":{{"a":"x","\u0061":"y"}}}}"#);
         assert!(decode::<LockedInput>(locked.as_bytes(), "invalid").is_err());
+    }
+
+    #[test]
+    fn stop_before_reading_the_rest_of_an_oversized_permit_list() {
+        let row = r#"{"file":"package.json","manager":"npm","package":"a"}"#;
+        let batch = |n| {
+            format!(
+                r#"{{"repository":"org/repo","snapshot":{BASE},"permits":[{}]}}"#,
+                vec![row; n].join(",")
+            )
+        };
+        assert_eq!(
+            decode::<PublicInput>(batch(32).as_bytes(), "invalid")
+                .unwrap()
+                .permits
+                .len(),
+            32
+        );
+        assert!(decode::<PublicInput>(batch(33).as_bytes(), "invalid").is_err());
+        let mut oversized = batch(33);
+        oversized.truncate(oversized.len() - 2);
+        oversized.push(',');
+        // The suffix is longer than the prefix and the stream buffer combined.
+        let mut stream =
+            io::Cursor::new(oversized.into_bytes()).chain(io::repeat(b' ').take(2 << 20));
+        assert!(decode::<PublicInput>(&mut stream, "invalid").is_err());
+        assert!(stream.get_ref().1.limit() >= 512 * 1024);
     }
 
     #[test]
