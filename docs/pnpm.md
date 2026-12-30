@@ -186,6 +186,16 @@ packages:
   receipt per file and package, plus one compressed archive per unique
   updated package. The receipts must agree on the new version and digest.
 
+pnpm sorts importer declarations by package name, but sorts packages
+and snapshots by the complete record key. In the pinned pnpm 11.29.1
+probe, `demo` preceded `demo-a` in the importer, while `demo-a@1.0.0`
+preceded `demo@1.0.0` in both record maps. The same distinction applied
+to scoped names. Both leaf commands bind original integrity fields and
+emit records in that order. They compare the name plus its separator
+because each package has only one version. A separate 11-importer
+offline fixture confirmed directory ordering across hyphens, dots,
+nested paths, digits and underscores.
+
 The command returns just the edited manifests and a single reconstructed
 lock. Any discrepancy rejects the entire proposal. No worker candidate,
 registry access, install, branch or shared writable directory is involved.

@@ -22,7 +22,8 @@ from compare import require
 
 PIN = "11.29.1"
 PACKAGE = "renovo-fixture-a"
-OTHER = "renovo-fixture-b"
+# Importers sort by bare name, records sort by the full name@version.
+OTHER = PACKAGE + "-extra"
 DEV = "@renovo-fixture/dev"
 OLD = "1.0.0"
 NEW = "1.1.0"

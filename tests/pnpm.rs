@@ -576,3 +576,47 @@ fn shared_pnpm_roster_budget_and_literal_order_are_exact() {
         assert!(verify(&input).is_err(), "{dir}");
     }
 }
+
+#[test]
+fn pnpm_record_order_keeps_prefix_sibling_integrity_with_the_right_importers() {
+    let base = "a".repeat(40);
+    let keep = format!("sha512-{}AA==", "B".repeat(84));
+    let old = format!("sha512-{}==", "A".repeat(86));
+    for shared in [false, true] {
+        let mut input = if shared { shared_request() } else { request() };
+        let verify = |request: &Value| {
+            let data = serde_json::to_vec(request).unwrap();
+            if shared {
+                renovo::publish::pnpm_workspace(&data, "weekly", &base)
+            } else {
+                renovo::publish::pnpm(&data, "weekly", &base, false)
+            }
+        };
+        let manifest = if shared { WEB } else { "package.json" };
+        for file in [manifest, SHARED] {
+            input["files"][file] = input["files"][file]
+                .as_str()
+                .unwrap()
+                .replace("other", "demo-extra")
+                .into();
+        }
+        assert!(verify(&input).is_err());
+        let (head, _) = input["files"][SHARED]
+            .as_str()
+            .unwrap()
+            .split_once("\npackages:")
+            .unwrap();
+        input["files"][SHARED] = format!(
+            "{head}\npackages:\n\n  demo-extra@1.0.0:\n    resolution: {{integrity: {keep}}}\n\n  demo@1.0.0:\n    resolution: {{integrity: {old}}}\n\nsnapshots:\n\n  demo-extra@1.0.0: {{}}\n\n  demo@1.0.0: {{}}\n"
+        ).into();
+        let patch = verify(&input).unwrap();
+        let lock = patch[SHARED].as_str().unwrap();
+        assert!(lock.contains(&format!(
+            "demo-extra@1.0.0:\n    resolution: {{integrity: {keep}}}"
+        )));
+        assert!(lock.contains(&format!(
+            "demo@1.1.0:\n    resolution: {{integrity: {INTEGRITY}}}"
+        )));
+        assert!(lock.ends_with("  demo-extra@1.0.0: {}\n\n  demo@1.1.0: {}\n"));
+    }
+}

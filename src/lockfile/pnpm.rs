@@ -51,6 +51,7 @@ struct Leaf<'a> {
 
 struct Graph<'a> {
     leaves: Leaves<'a>,
+    record_order: Vec<&'a str>,
     dedupe: bool,
 }
 
@@ -123,7 +124,13 @@ impl<'a> Graph<'a> {
         let mut digests = lock
             .lines()
             .filter_map(|row| row.strip_prefix(RESOLUTION)?.strip_suffix('}'));
-        for (name, leaf) in &mut leaves {
+        // Importer rows sort by bare name. Record keys include the '@'
+        // separator, so demo-extra@1 sorts before demo@1. There is only
+        // one version per name, hence the version cannot break a tie.
+        let mut record_order: Vec<_> = leaves.keys().copied().collect();
+        record_order.sort_unstable_by(|a, b| a.bytes().chain([b'@']).cmp(b.bytes().chain([b'@'])));
+        for &name in &record_order {
+            let leaf = leaves.get_mut(name).ok_or(BAD)?;
             let digest = digests.next().ok_or(BAD)?;
             let basename = name.rsplit('/').next().ok_or(BAD)?;
             let resolved = format!(
@@ -137,6 +144,7 @@ impl<'a> Graph<'a> {
         }
         let graph = Self {
             leaves,
+            record_order,
             dedupe: lock
                 .strip_prefix(PREFIX)
                 .is_some_and(|s| s.starts_with(DEDUPE)),
@@ -191,7 +199,8 @@ impl<'a> Graph<'a> {
 
     fn records(&self, mut out: String) -> String {
         out.push_str("\npackages:\n");
-        for (name, leaf) in &self.leaves {
+        for &name in &self.record_order {
+            let leaf = self.leaves[name];
             let q = quote(name);
             writeln!(
                 out,
@@ -201,7 +210,8 @@ impl<'a> Graph<'a> {
             .unwrap();
         }
         out.push_str("\nsnapshots:\n");
-        for (name, leaf) in &self.leaves {
+        for &name in &self.record_order {
+            let leaf = self.leaves[name];
             let q = quote(name);
             writeln!(out, "\n  {q}{name}@{}{q}: {{}}", leaf.version).unwrap();
         }
