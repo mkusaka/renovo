@@ -530,6 +530,24 @@ root and each member, then commits the verified manifest changes and
 candidate lock to one create-only local ref. A conflicting lock, stale
 input, unapproved release or changed target rejects the whole transaction.
 
+The controller can use [workspace_review.current](../scripts/workspace_review.py)
+for a single npm group before local branch creation and each retry. Supply a
+trusted `plan` callback that accepts a snapshot and returns the CLI JSON bytes,
+the reviewed request, approved base, configuration, release catalogue, current
+Unix time and independently verified publication timestamps. The helper sends
+only planning inputs. Archives, receipts and resolver candidates stay outside
+that call. It checks the exact updates and job partitions, checked files,
+workspace membership and shared lock diagnostics. It requires one group and
+the ordinary shared-resolution hold, with no other blockers or warnings.
+A false return or an exception stops the operation.
+
+This check does not establish the authenticity or freshness of caller inputs.
+The controller owns those checks. The standalone `branch-workspace` command
+does not consult a clock or reevaluate policy. Never reuse a previous planning
+result as approval for a later retry. The archive rehearsal exercises both
+Git object formats in separate runs, with synthetic timestamps around the
+release threshold and schedule close.
+
 ## Tracked ancestor ownership
 
 Before a locked worker starts or an independent local branch is created,

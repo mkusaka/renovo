@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import sys
 import npm_workspace_oracle
+import workspace_review
 from wire import verify as verify_protocol
 
 
@@ -95,7 +96,21 @@ def linked_publication(binary, request, object_format):
         index = (repo / ".git/index").read_bytes()
         command = (binary, "branch-workspace", "weekly", base)
         reviewed = dict(request, revision=base)
+        cutoff = 1_704_081_600  # January 1, 2024 at 04:00 UTC
+        config = json.dumps(dict(groupName="weekly", minimumGroupSize=2, schedule=["monthly"],
+                                 timezone="UTC", minimumReleaseAge="1 day",
+                                 minimumReleaseAgeBuffer="30 minutes"))
+
+        def eligible(now, missing=False):
+            return workspace_review.current(
+                lambda snapshot: run(binary, "plan", data=snapshot), reviewed, base=base, config=config,
+                releases={"npm:picocolors": ["1.1.1"]}, now=now,
+                published={} if missing else {"npm:picocolors": {"1.1.1": cutoff - 88200}})
+
         refs = git("show-ref")
+        require(not eligible(cutoff - 1))
+        require(not eligible(cutoff, missing=True))
+        require(git("show-ref") == refs)
         for drop in range(2):
             run(*command, data=dict(reviewed, trusted=[reviewed["trusted"][drop]]),
                 error="invalid workspace transaction")
@@ -106,12 +121,15 @@ def linked_publication(binary, request, object_format):
                 dict(verified=True, members=len(paths) - 2, updates=2))
         run(*command, data=stale, error="workspace publication failed")
         require(git("show-ref") == refs)
+        require(eligible(cutoff))
         first = json.loads(run(*command, data=reviewed))
         commit = first["commit"]
         tree = git("rev-parse", commit + "^{tree}")
         branch = f"renovo/{base}/{tree}"
         require(first == dict(branch=branch, commit=commit, created=True))
+        require(eligible(cutoff + 3599))
         require(json.loads(run(*command, data=reviewed)) == dict(first, created=False))
+        require(not eligible(cutoff + 3600))
         require(git("show-ref").splitlines() == [f"{base} refs/heads/main", f"{commit} refs/heads/{branch}"])
         require(git("rev-list", "--parents", "-n", "1", commit).split() == [commit, base])
         require(git("ls-tree", "-r", "--name-only", commit).splitlines() == paths)
