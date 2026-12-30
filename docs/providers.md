@@ -154,7 +154,18 @@ Most readers require a full three-component SemVer literal after removing suppor
 A package-scoped PyPI lookup requires ASCII alphanumeric endpoints with
 only letters, digits, dots, underscores and hyphens inside. Name comparison
 ignores ASCII case and folds internal separator runs. Boundary separators
-must never disappear during comparison. A scoped Dart lookup also checks
+must never disappear during comparison.
+
+On `pypi.org`, the proxy reserves `/pypi/{project}/json` for the
+`pypi` datasource. It checks the project before resolving a scoped
+credential. A request for `My__Demo` can bind an exact approved URL
+ending in `/pypi/my-demo/json`. The name comparison does not rewrite
+the URL. Version-specific documents, Simple API paths, percent-encoded
+names and nondefault ports are outside this release-index contract.
+A private mirror retains its own exact URL binding. This check does
+not grant permission to run a Python lockfile worker.
+
+A scoped Dart lookup also checks
 each supplied pubspec name and version against the package and version
 row, including retracted rows. Reduced responses without pubspecs still
 depend on the supervisor binding the correct endpoint.

@@ -564,6 +564,7 @@ mod tests {
             ("rubygems.org", "/api/v1/versions/demo.json", "rubygems"),
             ("api.rubygems.org", "/api/v1/versions/demo.json", "rubygems"),
             ("crates.io", "/api/v1/crates/demo", "crate"),
+            ("pypi.org", "/pypi/demo/json", "pypi"),
             (
                 "hub.docker.com",
                 "/v2/repositories/library/demo/tags",
@@ -625,6 +626,12 @@ mod tests {
                 "crate",
                 "demo",
                 "https://crates.io/api/v1/crates/demo",
+            ),
+            (
+                "pep621",
+                "pypi",
+                "My__Demo",
+                "https://pypi.org/pypi/my-demo/json",
             ),
             (
                 "npm",

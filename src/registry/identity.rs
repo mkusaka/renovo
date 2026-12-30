@@ -13,6 +13,12 @@ fn valid_python_name(name: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(byte))
 }
 
+// URL and response checks must agree on valid names, including both
+// boundary characters, before ignoring separator runs.
+pub(crate) fn matches_python_project(left: &str, right: &str) -> bool {
+    valid_python_name(left) && valid_python_name(right) && same_python_name(left, right)
+}
+
 // Compare normalized components directly. Neither name needs a lowercase copy.
 fn same_python_name(left: &str, right: &str) -> bool {
     let mut parts = right.split(['.', '_', '-']).filter(|s| !s.is_empty());

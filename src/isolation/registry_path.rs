@@ -24,6 +24,15 @@ pub(super) fn matches(
                     .and_then(|file| file.strip_suffix(".json"))
                     == Some(package)
         }
+        "pypi.org" => {
+            source == "pypi"
+                && path
+                    .strip_prefix("/pypi/")
+                    .and_then(|suffix| suffix.strip_suffix("/json"))
+                    .is_some_and(|project| {
+                        crate::registry::matches_python_project(project, package)
+                    })
+        }
         "crates.io" => {
             source == "crate"
                 && component(package)
@@ -103,6 +112,32 @@ mod tests {
         ] {
             assert!(!matches("npm", "@scope/demo", NPM, None, path));
         }
+    }
+
+    #[test]
+    fn python_project_grants_only_cover_the_matching_release_index() {
+        fn allows(name: &str, host: &str, port: Option<u16>, path: &str) -> bool {
+            matches("pypi", name, host, port, path)
+        }
+        for project in ["my-demo", "MY_demo", "My..Demo"] {
+            let path = format!("/pypi/{project}/json");
+            assert!(allows("My._Demo", "pypi.org", None, &path));
+            assert!(!allows("_my-demo", "pypi.org", None, &path));
+            assert!(!allows("my-demo", "pypi.org.", None, &path));
+            assert!(!allows("my-demo", "pypi.org", Some(8443), &path));
+        }
+        for path in [
+            "/pypi/other/json",
+            "/pypi/mydemo/json",
+            "/pypi/my-demo-/json",
+            "/pypi/-my-demo/json",
+            "/pypi/my%2Ddemo/json",
+            "/pypi/my-demo/1.0.0/json",
+            "/simple/my-demo/",
+        ] {
+            assert!(!allows("my-demo", "pypi.org", None, path));
+        }
+        assert!(allows("my-demo", "registry.invalid", Some(8443), "/feed"));
     }
 
     #[test]
