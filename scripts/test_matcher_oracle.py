@@ -68,6 +68,26 @@ class ManagerCases(unittest.TestCase):
                 {"ignorePaths": [], "enabled": True},
             ])
 
+    def test_presets_reopen_disabled_base_and_keep_child_override(self):
+        singles = [["npm"], ["docker-compose", "dockerfile"], ["gomod"], ["meteor"], ["pre-commit"]]
+        names = sorted(m for group in singles for m in group)
+        rows = [{"manager": name} for name in names + ["nuget"]]
+        expected = singles + [[m for m in names if m != "dockerfile"], [], names]
+        def reports():
+            for retained in expected:
+                updates = [{"dep": {"manager": name}} for name in retained]
+                yield SimpleNamespace(stdout=json.dumps(dict(
+                    dependencies=123, warnings=[], groups=[dict(jobs=[dict(updates=updates)])])).encode())
+        with patch.object(oracle.subprocess, "run", side_effect=reports()) as run:
+            oracle.compare_switches("renovo", {}, rows, expected)
+        bodies = [json.loads(call.kwargs["input"]) for call in run.call_args_list]
+        self.assertEqual(len(bodies), 8)
+        self.assertFalse(json.loads(bodies[5]["config"])["dockerfile"]["enabled"])
+        self.assertEqual(json.loads(bodies[6]["presets"]["local:base"])["ignorePaths"], ["**"])
+        self.assertEqual(json.loads(bodies[7]["config"])["extends"][-1], ":includeNodeModules")
+        with self.assertRaises(ValueError):
+            oracle.compare_switches("renovo", {}, rows, expected[:-1])
+
     def test_rejects_object_reports_and_duplicate_row_fields(self):
         for raw in (b'{"dependencies":[]}', b'[{"manager":"npm","manager":"bun"}]'):
             with self.subTest(raw=raw), patch.object(
