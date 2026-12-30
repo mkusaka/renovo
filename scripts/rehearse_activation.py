@@ -89,16 +89,19 @@ def exercise(public=False):
     from package import assemble
     import rollout_shadow
     import release_checks
-    from verify_preview import MACHINES, require
+    import verify_promotion
+    from verify_preview import MACHINES, require, verify
 
     require(Path("/usr/bin/podman").read_bytes() == SIMULATOR)
     revision = "1" * 40
 
     fixture_pairs = {}
+    fixture_receipts = {}
 
     def fixture(base, candidate):
         base.mkdir()
         hashes = {}
+        receipts = {}
         for arch, machine in MACHINES.items():
             native = arch == platform.machine()
             binary = (candidate.read_bytes() if native else
@@ -110,8 +113,13 @@ def exercise(public=False):
             hashes[arch] = digest(archive)
             (directory / "renovo.tar.gz").write_bytes(archive)
             (directory / "SHA256SUMS").write_text(digest(archive) + "  renovo.tar.gz\n")
+            # Keep native-build records outside the two archive directories.
+            receipt = verify(archive, (directory / "SHA256SUMS").read_bytes(), binary, (), arch)
+            receipts[arch] = base.with_name(f"{base.name}-{arch}.json")
+            receipts[arch].write_text(json.dumps(receipt))
             if native:
                 selected = (base, digest(archive), digest(binary))
+        fixture_receipts[base] = [receipts[arch] for arch in ("x86_64", "aarch64")]
         fixture_pairs[base] = {"revision": revision, "sha256": hashes, "signing_run": {"id": 101, "attempt": 2}}
         return selected
 
@@ -200,6 +208,23 @@ def exercise(public=False):
             else:
                 require(label != "main moved" and audits == count and current(install) == expected)
                 if promote:
+                    # Audit the emitted bytes before consuming the individual fields.
+                    # Re-read the current checks through an independent observation.
+                    raw = json.dumps(result).encode()
+                    pins = dict(revision=revision, directory=install, previous=previous,
+                                pair=approval, receipts=fixture_receipts[archives],
+                                policy=digest(policy(limit)[0]), corpus=corpus, shadow=shadow[3])
+                    with patch("verify_promotion.check", side_effect=lambda rev: gate(rev, remote)):
+                        receipt = verify_promotion.audit(raw, **pins)
+                        require(receipt == dict(schema=1, revision=revision, arch=platform.machine(),
+                                                binary_sha256=expected, cases=count))
+                        other = b if label == "initial" else a
+                        try:
+                            verify_promotion.audit(raw, **{**pins, "receipts": fixture_receipts[other[0]]})
+                        except ValueError:
+                            require(current(install) == expected)
+                        else:
+                            raise AssertionError("substituted build receipts accepted")
                     measured = result.pop("shadow")
                     require(measured["cases"] == count and measured["sha256"] == shadow[3])
                     require(0 < measured["peak_rss_kib"] <= shadow[1])
@@ -249,7 +274,7 @@ def main():
                 parser.error("each build must be a regular executable of at most 64 MiB")
             command.extend(["--ro-bind", path.resolve(), role])
         for name in ("Cargo.lock", "README.md", "LICENSE", "scripts/activate.py",
-                     "scripts/verify_candidates.py", "scripts/verify_preview.py", "scripts/abi.py",
+                     "scripts/verify_promotion.py", "scripts/verify_candidates.py", "scripts/verify_preview.py", "scripts/abi.py",
                      "scripts/package.py", "scripts/rehearse_activation.py", "scripts/release_checks.py",
                      "scripts/rollout_shadow.py", "scripts/shadow.py", "scripts/compare.py",
                      "scripts/benchmark.py", "scripts/upstream.py"):

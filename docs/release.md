@@ -468,6 +468,13 @@ a private network namespace and fails if Bubblewrap cannot create one.
 Use trusted builds only.
 The test checks the number and order of simulated profile probes and the
 active digest after each phase, without emitting file paths or digests.
+After initial activation and upgrade, the rehearsal also passes the complete
+activation record to the post-promotion auditor. It checks both archive
+receipts, the independently repeated simulated main observation, reviewed
+shadow and policy pins, and the installed binary under a shared lock.
+Substituting the other build's receipts must fail without moving the
+active link. Both receipt pairs are synthetic and remain in private
+temporary storage. This does not verify real signatures or authorize a release.
 
 ### Bind activation to reviewed shadow plans
 

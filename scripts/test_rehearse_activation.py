@@ -52,7 +52,7 @@ class PublicShadowInputs(unittest.TestCase):
                     source = Path(command[index + 1])
                     (Path(modules) / source.name).write_bytes(source.read_bytes())
             imports = ("import sys; sys.path.insert(0, sys.argv[1]); "
-                       "import activate, rollout_shadow, release_checks, rehearse_activation")
+                       "import activate, rollout_shadow, release_checks, rehearse_activation, verify_promotion")
             subprocess.run([sys.executable, "-IB", "-c", imports, modules], check=True,
                            env={}, capture_output=True, timeout=15)
 
