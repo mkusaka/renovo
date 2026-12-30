@@ -521,9 +521,9 @@ and endpoint. Handle uniqueness alone cannot verify token privileges.
 
 ### Bind a credential file to an approved route
 
-For private artifact dispatch set `scoped_credentials` to `true` in the
-trusted control record. Library callers can open `PrivateFiles::open_scoped`
-instead of `PrivateFiles::open`. Provision every file in that directory with
+Use control schema 2 for new private artifact jobs. This selects bound
+files for every lookup. Library callers can use `PrivateFiles::open_scoped`.
+Provision every file in that directory with
 a UTF-8 JSON header ending in LF, at most 4096 bytes including LF, followed
 immediately by the 1–4096 raw bearer bytes without a trailing newline.
 The file permissions and rotation rules above apply. This example shows
@@ -686,16 +686,34 @@ The directory containing the policy counts as the first of the five.
 
 | Field | Value |
 | --- | --- |
-| `schema` | Integer 1 |
+| `schema` | Integer 2 for new jobs. Integer 1 remains readable for migration. |
 | `repository` | Verified repository identity from the operator |
 | `revision` | Verified full lowercase Git object ID |
 | `policy_sha256` | Independently authenticated 64-character lowercase hex pin |
 | `policy` | Absolute path to the private schema 2 dispatch grant |
 | `secrets` | Private token directory |
-| `scoped_credentials` | Optional boolean. True requires bound files for every lookup. Omission or false uses the original raw bearer format. |
+| `scoped_credentials` | Omit for schema 2. Only an explicit `true` is also permitted. |
 | `state` | Persistent replay state shared across invocations |
 | `launches` | Empty directory reserved for this batch's launch ledger |
 | `output` | Empty directory reserved for this batch's result |
+
+The control version and approval version are independent. The trusted
+controller chooses the file format. The separately authenticated approval
+still uses policy schema 2 for execution or policy schema 3 for local
+inspection. The artifact request remains schema 1.
+
+| Control schema | `scoped_credentials` | Dispatch | Scope inspection |
+| --- | --- | --- | --- |
+| 2 | Omitted or `true` | Bound files | Bound files |
+| 2 | `false` | Reject | Reject |
+| 1 | `true` | Bound files | Bound files |
+| 1 | Omitted or `false` | Legacy raw files | Reject |
+
+Both versions reject null, non-booleans and duplicate fields. Invalid
+control modes fail before a policy is consumed. Bound mode never retries
+a credential as a raw bearer. Do not let the repository choose the control
+schema. An operator retaining schema 1 must explicitly enable scoped
+credentials to enforce file bindings.
 
 The remaining stdin bytes are the complete schema 1
 [artifact request](sandbox.md#batch-supervisor), limited to 16 MiB. Close
@@ -720,9 +738,16 @@ the private output file.
 
 ### Offline migration check for scoped credentials
 
-Run `renovo private-artifacts --check-scopes` with the normal private control
-record, `scoped_credentials` set to `true`, and the exact intended batch
-bytes. Supply a separate independently approved **schema 3** policy. Its
+When migrating from raw files, provision a separate private directory
+of bound credentials. During mixed-version operation use control schema 1
+with `scoped_credentials` explicitly set to `true` on both builds. Once all
+supervisors support control schema 2, select it and omit the flag. Rollback
+to an older supervisor requires the explicit schema 1 bound setting.
+Keep the same replay state across upgrades and rollbacks.
+
+Run `renovo private-artifacts --check-scopes` with that control record and
+the exact intended batch bytes. Supply a separate independently approved
+**schema 3** policy. Its
 fields match the schema 2 dispatch policy, including `batch_sha256`, but
 it authorizes local inspection only. Dispatch rejects schema 3 and this
 check rejects schema 2. Use distinct approval pins and retain the same
@@ -754,7 +779,7 @@ independently approved policy. Restore the correct file from the trusted
 credential source. Keep all consumed markers and obtain a new schema 3
 approval before inspecting again. Replacing the token or copying the
 same approval to another filename cannot renew the pin. An unbound raw
-bearer file is valid only for legacy dispatch with `scoped_credentials`
+bearer file is valid only for schema 1 dispatch with `scoped_credentials`
 omitted or false. Inspection requires bound files for every route and
 never falls back to raw credentials. Keep the strict setting enabled
 for the subsequent dispatch to enforce those bindings at lookup time.
@@ -815,7 +840,8 @@ denial, one replay denial and one dispatch denial. The driver also
 checks for unexpected tool calls and output or launch records during
 inspection. These counts are separate from the simulated dispatch totals.
 
-The candidate also receives four fresh approvals for invalid worker
+The candidate uses control schema 2 with the file-format flag omitted.
+It also receives four fresh approvals for invalid worker
 inputs, counted under `inspection.invalid_input_denials`. Both inspection
 and dispatch must refuse a syntactically valid but stale npm declaration
 and a prior lock containing a NUL byte. Each policy pins exactly the bytes

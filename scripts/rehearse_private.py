@@ -106,7 +106,8 @@ def inspect_scopes(control, policy, body, *, switch=False):
                 pending.replace(current)
                 for old in used:
                     probe(old, binary=str(current))
-                fresh = approval(index)
+                # Use a mutually understood scoped control during rollback.
+                fresh = dict(approval(index), schema=1, scoped_credentials=True)
                 probe(fresh, accept=True, binary=str(current))
                 used.append(fresh)
             summary["switch"] = dict(selections=3, replay_denials=3)
@@ -193,7 +194,7 @@ def exercise(*, switch=False):
         launches = ROOT / ("launches-" + attempt)
         output.mkdir()
         launches.mkdir()
-        control = dict(schema=1, scoped_credentials=True, repository=repo, revision=revision, policy_sha256=sha256(policy).hexdigest(),
+        control = dict(schema=2, repository=repo, revision=revision, policy_sha256=sha256(policy).hexdigest(),
                        policy=str(grant), secrets="/tmp/secrets", state="/tmp/state",
                        launches=str(launches), output=str(output))
         if attempt in ("mismatch", "scope"):

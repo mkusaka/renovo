@@ -246,7 +246,8 @@ fn scoped_preflight_consumes_a_distinct_approval_and_leaves_no_jobs_or_results()
             "dep":{"manager":"npm","datasource":"npm","file":file,"name":"demo","current":"1.0.0"},"next":"1.1.0"
         }));
     }
-    let invoke = |attempt: u64, schema: u8, scoped: bool, body: &Value, success: bool| {
+    type Mode = (u8, Option<bool>);
+    let invoke = |attempt: u64, schema: u8, mode: Mode, body: &Value, success: bool| {
         let input = serde_json::to_vec(body).unwrap();
         let policy = grants.join(format!("policy-{attempt}"));
         let grant = serde_json::to_vec(&json!({
@@ -256,12 +257,15 @@ fn scoped_preflight_consumes_a_distinct_approval_and_leaves_no_jobs_or_results()
         })).unwrap();
         fs::write(&policy, &grant).unwrap();
         fs::set_permissions(&policy, fs::Permissions::from_mode(0o600)).unwrap();
-        let mut request = serde_json::to_vec(&json!({
-            "schema":1,"repository":repository,"revision":rev,"scoped_credentials":scoped,
+        let mut control = json!({
+            "schema":mode.0,"repository":repository,"revision":rev,
             "policy_sha256":format!("{:x}",Sha256::digest(&grant)),"policy":policy,
             "state":state,"launches":launches,"output":output,"secrets":tokens
-        }))
-        .unwrap();
+        });
+        if let Some(scoped) = mode.1 {
+            control["scoped_credentials"] = json!(scoped);
+        }
+        let mut request = serde_json::to_vec(&control).unwrap();
         request.push(b'\n');
         request.extend(input);
         let mut child = clean_exec::command()
@@ -290,15 +294,30 @@ fn scoped_preflight_consumes_a_distinct_approval_and_leaves_no_jobs_or_results()
             assert_eq!(fs::read_dir(dir).unwrap().count(), 0);
         }
     };
-    invoke(0, 3, false, &batch, false);
+    let legacy = (1, Some(true));
+    let current = (2, None);
+    invoke(0, 3, (1, Some(false)), &batch, false);
+    invoke(0, 3, (2, Some(false)), &batch, false);
     assert_eq!(fs::read_dir(&state).unwrap().count(), 0);
-    invoke(0, 3, true, &batch, true);
-    invoke(0, 3, true, &batch, false);
-    invoke(1, 2, true, &batch, false);
+    invoke(0, 3, legacy, &batch, true);
+    invoke(0, 3, current, &batch, false);
+    invoke(1, 2, current, &batch, false);
     let mut oversized = batch.clone();
     oversized["capacity_mib"] = json!(127);
-    invoke(2, 3, true, &oversized, false);
+    invoke(2, 3, current, &oversized, false);
+    // The second job has a valid credential. A fresh digest covers the
+    // exact stale declaration or invalid lock frame seen by the binary.
+    let mut stale = batch.clone();
+    stale["files"]["server/package.json"] = json!(r#"{"dependencies":{"demo":"1.0.5"}}"#);
+    invoke(3, 3, current, &stale, false);
+    let mut invalid = batch.clone();
+    invalid["files"]["server/package-lock.json"] = json!("invalid\0prior");
+    invoke(4, 3, current, &invalid, false);
+    assert_eq!(fs::read_dir(&state).unwrap().count(), 5);
+    invoke(5, 3, current, &batch, true);
+    fs::write(tokens.join("server"), "synthetic-server").unwrap();
+    invoke(6, 3, current, &batch, false);
     fs::copy(tokens.join("client"), tokens.join("server")).unwrap();
-    invoke(3, 3, true, &batch, false);
-    assert_eq!(fs::read_dir(&state).unwrap().count(), 4);
+    invoke(7, 3, current, &batch, false);
+    assert_eq!(fs::read_dir(&state).unwrap().count(), 8);
 }

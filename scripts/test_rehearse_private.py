@@ -44,6 +44,8 @@ class ScopeRecovery(unittest.TestCase):
             fresh = pin not in seen
             seen.add(pin)
             if args[0] != "/renovo":
+                self.assertEqual(control["schema"], 1)
+                self.assertIs(control["scoped_credentials"], True)
                 selected = os.readlink(args[0])
                 selections.append((selected, fresh))
                 if not fresh and accept_replay:

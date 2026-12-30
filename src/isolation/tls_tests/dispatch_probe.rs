@@ -316,11 +316,13 @@ fn exercise(npm: &str, bundler: &str, rake: &str, cargo: Option<&str>, outcome: 
         return;
     }
     let output = directory("results");
+    // The new control format requires bound files even without the flag.
+    // Legacy jobs keep the original raw bearer control and credential files.
+    let control_schema = if scoped { 2 } else { 1 };
     let mut request = serde_json::to_vec(&json!({
-        "schema":1, "repository":"owner/repo", "revision":rev,
+        "schema":control_schema, "repository":"owner/repo", "revision":rev,
         "policy_sha256":format!("{:x}",Sha256::digest(&policy)),
-        "policy":grant,"state":state,"secrets":tokens,"launches":launches,"output":output,
-        "scoped_credentials":scoped
+        "policy":grant,"state":state,"secrets":tokens,"launches":launches,"output":output
     }))
     .unwrap();
     request.push(b'\n');

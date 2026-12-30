@@ -21,10 +21,25 @@ struct Control<'a> {
     policy: &'a Path,
     state: &'a Path,
     secrets: &'a Path,
-    #[serde(default)]
-    scoped_credentials: bool,
+    #[serde(default, deserialize_with = "explicit_scope")]
+    scoped_credentials: Option<bool>,
     launches: &'a Path,
     output: &'a Path,
+}
+
+// Only omission can select a schema default. Reject null and non-booleans.
+fn explicit_scope<'de, D: serde::Deserializer<'de>>(data: D) -> Result<Option<bool>, D::Error> {
+    bool::deserialize(data).map(Some)
+}
+
+impl Control<'_> {
+    fn scoped(&self) -> Result<bool, Denied> {
+        match self.schema {
+            1 => Ok(self.scoped_credentials.unwrap_or(false)),
+            2 if self.scoped_credentials != Some(false) => Ok(true),
+            _ => Err(BAD),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -207,7 +222,8 @@ fn prepare(mut input: impl BufRead, require_scoped: bool) -> Result<Prepared, De
         return Err(BAD);
     }
     let control: Control<'_> = serde_json::from_slice(&header).map_err(|_| BAD)?;
-    if require_scoped && !control.scoped_credentials {
+    let scoped = control.scoped()?;
+    if require_scoped && !scoped {
         return Err(BAD);
     }
     let digest = pin(control.policy_sha256)?;
@@ -216,7 +232,7 @@ fn prepare(mut input: impl BufRead, require_scoped: bool) -> Result<Prepared, De
         .take(BATCH + 1)
         .read_to_end(&mut body)
         .map_err(|_| BAD)?;
-    if control.schema != 1 || body.is_empty() || body.len() > BATCH as usize {
+    if body.is_empty() || body.len() > BATCH as usize {
         return Err(BAD);
     }
     let owner = fs::metadata("/proc/self").map_err(|_| BAD)?.uid();
@@ -226,7 +242,7 @@ fn prepare(mut input: impl BufRead, require_scoped: bool) -> Result<Prepared, De
     if !ledger.entries().map_err(|_| BAD)?.is_empty() {
         return Err(BAD);
     }
-    let store = if control.scoped_credentials {
+    let store = if scoped {
         PrivateFiles::open_scoped(control.secrets)?
     } else {
         PrivateFiles::open(control.secrets)?
@@ -280,6 +296,33 @@ fn run(
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn control_schema_selects_exactly_one_file_format() {
+        let mode = |schema: u8, field: &str| {
+            let input = format!(
+                r#"{{"schema":{schema},"repository":"org/repo","revision":"a",
+                "policy_sha256":"b","policy":"grant","state":"state","secrets":"tokens",
+                "launches":"ledger","output":"output"{field}}}"#
+            );
+            let control: Control<'_> = serde_json::from_str(&input).map_err(|_| BAD)?;
+            control.scoped()
+        };
+        let raw = r#","scoped_credentials":false"#;
+        let bound = r#","scoped_credentials":true"#;
+        assert_eq!(mode(1, ""), Ok(false));
+        assert_eq!(mode(1, raw), Ok(false));
+        assert_eq!(mode(1, bound), Ok(true));
+        assert_eq!(mode(2, ""), Ok(true));
+        assert_eq!(mode(2, bound), Ok(true));
+        assert!(mode(2, raw).is_err());
+        assert!(mode(3, bound).is_err());
+        for schema in [1, 2] {
+            assert!(mode(schema, r#","scoped_credentials":null"#).is_err());
+            assert!(mode(schema, r#","scoped_credentials":"true""#).is_err());
+            assert!(mode(schema, &format!("{bound}{bound}")).is_err());
+        }
+    }
 
     #[test]
     fn a_failed_batch_keeps_only_reservation_counts() {
