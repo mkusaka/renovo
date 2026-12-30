@@ -188,6 +188,12 @@ and CPU controllers enforce their configured limits.
 
 The trusted image must supply a shell, core utilities, the package manager and any required cached artifacts. A Job can update only one manifest in this runner. Workspaces, path dependencies and private downloads require further support. The returned artifact has manager-specific admission checks. It remains untrusted and must not be automatically published. No credential gateway is attached to these jobs.
 
+For groups of independent stable exact npm pins, workers reuse the
+publisher's single-pass manifest reconstruction. Each pin must match its
+original declaration once. Other jobs keep ordered edits, with the first
+edit reading the original input directly. Invalid paths or stale edits
+fail before the resolver starts.
+
 Private dispatch also requires each selected direct version to equal the
 release admitted by the credential proxy. This applies to Cargo, npm and
 Bundler even when editing the manifest preserves a range. A different

@@ -62,8 +62,7 @@ fn prepare(
     previous: Option<&str>,
 ) -> Result<(Recipe, String), SandboxError> {
     let recipe = recipe(&job.manager)?;
-    if job.updates.is_empty()
-        || manifest.len() > MAX_BYTES
+    if manifest.len() > MAX_BYTES
         || previous.is_some_and(|s| s.len() > MAX_BYTES || s.contains('\0'))
         || manifest.contains(['\0'])
         || job.workspace.contains([':', '\\'])
@@ -77,13 +76,29 @@ fn prepare(
         return Err(SandboxError::InvalidWorkspace);
     }
     let file = path(&job.workspace, recipe.manifest);
-    let mut edited = manifest.to_owned();
-    for update in &job.updates {
-        if update.dep.file != file || update.dep.manager != job.manager {
-            return Err(SandboxError::InvalidWorkspace);
-        }
-        edited = providers::edit(&edited, update).map_err(|_| SandboxError::InvalidWorkspace)?;
+    if job
+        .updates
+        .iter()
+        .any(|u| u.dep.file != file || u.dep.manager != job.manager)
+    {
+        return Err(SandboxError::InvalidWorkspace);
     }
+    let bad = |_| SandboxError::InvalidWorkspace;
+    let batch = providers::npm_batch::reconstruct(&file, manifest, &job.updates);
+    let edited = match batch.map_err(bad)? {
+        Some(output) => output,
+        None => {
+            let (first, rest) = job
+                .updates
+                .split_first()
+                .ok_or(SandboxError::InvalidWorkspace)?;
+            let mut output = providers::edit(manifest, first).map_err(bad)?;
+            for update in rest {
+                output = providers::edit(&output, update).map_err(bad)?;
+            }
+            output
+        }
+    };
     if edited.is_empty() || edited.len() > MAX_BYTES || edited.contains('\0') {
         return Err(SandboxError::InvalidWorkspace);
     }
@@ -294,6 +309,42 @@ mod tests {
         let invalid: Result<(), _> = admit(String::new(), &fresh, reject);
         assert_eq!(invalid, Err(SandboxError::InvalidArtifact));
         assert_eq!(admit(String::new(), &fresh, || Ok(1)), Ok(1));
+    }
+
+    #[test]
+    fn grouped_edits_keep_the_sequential_result_and_workspace_checks() {
+        for current in ["1.0.0", "^1.0.0"] {
+            let source = format!(
+                r#"{{"dependencies":{{"a":"{current}","b":"1.0.0","c":"1.0.0"}}}}"#
+            );
+            let updates = providers::extract("web/package.json", &source)
+                .unwrap()
+                .into_iter()
+                .rev()
+                .map(|dep| Update {
+                    dep,
+                    next: "1.2.0".into(),
+                })
+                .collect();
+            let mut job = Job {
+                manager: "npm".into(),
+                workspace: "web".into(),
+                updates,
+            };
+            assert_eq!(job.updates.len(), 3);
+            let mut expected = source.clone();
+            for update in &job.updates {
+                expected = providers::edit(&expected, update).unwrap();
+            }
+            assert_eq!(prepare(&job, &source, None).unwrap().1, expected);
+            job.updates[2].dep.current = "1.0.5".into();
+            assert!(prepare(&job, &source, None).is_err());
+            job.updates[2].dep.current = current.into();
+            job.updates[2].dep.file = "other/package.json".into();
+            assert!(prepare(&job, &source, None).is_err());
+            job.updates.clear();
+            assert!(prepare(&job, &source, None).is_err());
+        }
     }
 
     #[test]
