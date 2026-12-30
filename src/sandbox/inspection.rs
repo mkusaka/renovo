@@ -79,7 +79,11 @@ pub fn generate_tracked_artifact(
     )
 }
 
-pub(crate) fn generate_recorded<const PINNED: bool>(
+/// Record a normal offline launch and validate its returned direct versions.
+/// With `PINNED` set, require the exact requested release even if an edited
+/// requirement permits a range. This function cannot authorize a release or
+/// access credentials. Private callers must perform metadata admission first.
+pub fn generate_recorded<const PINNED: bool>(
     image: &str,
     job: &crate::isolation::Job,
     manifest: &str,
