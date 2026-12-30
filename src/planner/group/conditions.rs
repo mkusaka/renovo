@@ -115,10 +115,20 @@ enum Field {
 }
 
 #[derive(PartialEq, Eq)]
+enum TextTest {
+    Present,
+    Equals(Box<str>),
+    Contains(Box<str>),
+    Segment {
+        separator: Box<str>,
+        expected: Box<str>,
+    },
+}
+
+#[derive(PartialEq, Eq)]
 pub(super) struct Comparison {
     field: Field,
-    contains: bool,
-    literal: Option<Box<str>>,
+    test: TextTest,
 }
 
 pub(super) fn manager(dep: &Dependency) -> &str {
@@ -141,24 +151,30 @@ impl Comparison {
             };
             return Some(Self {
                 field,
-                contains: false,
-                literal: None,
+                test: TextTest::Present,
             });
         }
         let body = expression.strip_prefix('(')?.strip_suffix(')')?;
         let mut words = body.split_ascii_whitespace();
-        let contains = match words.next()? {
-            "containsString" => true,
-            "equals" => false,
+        let helper = words.next()?;
+        let (field, literal, separator) = match helper {
+            "includes" => {
+                let (field, separator, expected) =
+                    super::Lookup::split_args(body.trim_ascii_start().strip_prefix("includes")?)?;
+                (field, expected, Some(separator))
+            }
+            "containsString" | "equals" => {
+                let (mut field, mut literal) = (words.next()?, words.next()?);
+                if words.next().is_some() {
+                    return None;
+                }
+                if helper == "equals" && field.starts_with(['\'', '"']) {
+                    (field, literal) = (literal, field);
+                }
+                (field, literal, None)
+            }
             _ => return None,
         };
-        let (mut field, mut literal) = (words.next()?, words.next()?);
-        if words.next().is_some() {
-            return None;
-        }
-        if !contains && field.starts_with(['\'', '"']) {
-            (field, literal) = (literal, field);
-        }
         let field = match field {
             "manager" => Field::Manager,
             "datasource" => Field::Datasource,
@@ -185,8 +201,14 @@ impl Comparison {
         }
         Some(Self {
             field,
-            contains,
-            literal: Some(literal.into()),
+            test: match separator {
+                Some(separator) => TextTest::Segment {
+                    separator: separator.into(),
+                    expected: literal.into(),
+                },
+                None if helper == "equals" => TextTest::Equals(literal.into()),
+                None => TextTest::Contains(literal.into()),
+            },
         })
     }
 
@@ -216,10 +238,16 @@ impl Comparison {
             Field::Parent => directory.rsplit('/').next().unwrap_or_default(),
             Field::Current => &dep.current,
         };
-        Ok(match self.literal.as_deref() {
-            None => !value.is_empty(),
-            Some(literal) if self.contains => value.contains(literal),
-            Some(literal) => value == literal,
+        Ok(match &self.test {
+            TextTest::Present => !value.is_empty(),
+            TextTest::Contains(literal) => value.contains(literal.as_ref()),
+            TextTest::Equals(literal) => value == literal.as_ref(),
+            TextTest::Segment {
+                separator,
+                expected,
+            } => value
+                .split(separator.as_ref())
+                .any(|part| part == expected.as_ref()),
         })
     }
 }

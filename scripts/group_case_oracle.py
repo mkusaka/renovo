@@ -95,6 +95,15 @@ def compare_conditionals(root, binary):
             groupSlug="{{#unless (containsString depType 'peer')}}direct{{else}}peer{{/unless}}",
         )
         cases.append(dict(config=config, kind="minor", target="1.1.0", section=section))
+    for component in ("0", "1", "10", "01"):
+        config = dict(
+            separateMajorMinor=False, groupSingleUpdates=True,
+            groupName=("{{#if (includes (split currentValue '.') '" + component
+                       + "')}}matched{{else}}other{{/if}} version"),
+            groupSlug=("{{#unless (includes (split currentValue '.') '" + component
+                       + "')}}other{{else}}matched{{/unless}}-version"),
+        )
+        cases.append(dict(config=config, kind="minor", target="1.1.0", section="dependencies"))
     probe = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", CONDITIONAL_PROBE],
         input=json.dumps(cases).encode(), capture_output=True, timeout=120, check=True, cwd=root,

@@ -1218,6 +1218,13 @@ identity. The expression `{{#if (equals depType 'devDependencies')}}dev{{else}}o
 partitions npm declarations by section. A comparison in either a group name
 or slug requires the same manifest metadata as `{{depType}}`. Missing
 metadata fails planning instead of selecting a fallback branch.
+A literal split also supports exact segment membership. For example,
+`{{#if (includes (split packageFileDir '/') 'ui')}}frontend{{else}}other{{/if}}`
+selects `apps/ui` and excludes `apps/ui-kit`. Matching is case sensitive
+and preserves empty components. The separator follows the same nonempty
+literal grammar as the indexed split helper. The renderer compares
+borrowed segments until the first match without building an array.
+
 Other supported fields are `datasource`, `packageFile`,
 `packageFileDir`, `parentDir` and `currentValue`. Both operations are case
 sensitive. Equality also accepts the literal first. Literals allow up to

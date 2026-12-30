@@ -58,7 +58,7 @@ struct Lookup {
 impl Lookup {
     // A single documented Handlebars subexpression, with no property
     // access. The separator and index are constants, never input fields.
-    fn parse(args: &str) -> Option<(Operation, &str)> {
+    fn split_args(args: &str) -> Option<(&str, &str, &str)> {
         let args = args.trim_ascii_start().strip_prefix("(split")?;
         if !args.starts_with(|c: char| c.is_ascii_whitespace()) {
             return None;
@@ -68,10 +68,6 @@ impl Lookup {
             .split_once(|c: char| c.is_ascii_whitespace())?;
         let (quoted, index) = args.split_once(')')?;
         if !index.starts_with(|c: char| c.is_ascii_whitespace()) {
-            return None;
-        }
-        let index = index.trim_ascii();
-        if !index.bytes().all(|b| b.is_ascii_digit()) || index.len() > 1 && index.starts_with('0') {
             return None;
         }
         let quoted = quoted.trim_ascii();
@@ -86,6 +82,14 @@ impl Lookup {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b" /_-@:.".contains(&b))
         {
+            return None;
+        }
+        Some((field, separator, index.trim_ascii()))
+    }
+
+    fn parse(args: &str) -> Option<(Operation, &str)> {
+        let (field, separator, index) = Self::split_args(args)?;
+        if !index.bytes().all(|b| b.is_ascii_digit()) || index.len() > 1 && index.starts_with('0') {
             return None;
         }
         Some((
@@ -780,6 +784,26 @@ mod tests {
     }
 
     #[test]
+    fn segment_tests_match_exact_fields_and_preserve_aliases() -> Result<(), String> {
+        let manifest = r#"{"dependencies":{"@org/tool":"1.0.0"}}"#;
+        let deps = providers::extract("src/ui-kit/package.json", manifest)?;
+        let source = concat!(
+            "{{#if (includes (split packageFileDir '/') 'ui')}}partial{{else}}full{{/if}}",
+            "{{#if (includes (split packageName '/') '@org')}} team{{/if}}",
+            "{{#unless (includes (split depName '--') 'local')}} external{{/unless}}",
+            "{{#if (includes (split parentDir '-') 'kit')}} kit{{/if}}",
+        );
+        let group: super::GroupName = serde_json::from_value(serde_json::json!(source)).unwrap();
+        assert!(group.uses_dep_name());
+        assert_eq!(group.render(&deps[0], "minor")?, "full team external kit");
+        assert_eq!(
+            group.render_named(&deps[0], "minor", "local--ui", None)?,
+            "full team kit"
+        );
+        Ok(())
+    }
+
+    #[test]
     fn text_comparisons_respect_aliases_and_parent_conditions() -> Result<(), String> {
         let manifest = r#"{"dependencies":{"@org/tool":"1.0.0"}}"#;
         let deps = providers::extract("src/ui/package.json", manifest)?;
@@ -888,6 +912,11 @@ mod tests {
             "{{encodeBase64 (uppercase depName)}}",
             "{{#if (equals manager datasource)}}a{{/if}}",
             "{{#if (containsString 'npm' manager)}}a{{/if}}",
+            "{{#if (includes packageName 'x')}}a{{/if}}",
+            "{{#if (includes (split packageName '') 'x')}}a{{/if}}",
+            "{{#if (includes (split packageName '/') depName)}}a{{/if}}",
+            "{{#if (includes (split env '/') 'x')}}a{{/if}}",
+            "{{#if (includes (split depName '/') 'x' 'y')}}a{{/if}}",
             "{{#if (containsString env 'x')}}a{{/if}}",
             "{{#if (equals manager 'npm' extra)}}a{{/if}}",
             "{{#if (equals ../env 'x')}}a{{/if}}",
