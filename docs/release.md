@@ -39,6 +39,13 @@ computed lock inventory. This check assumes a trusted local checkout and
 build output. The separate signature check authenticates the downloaded
 candidate against an independently reviewed revision.
 
+On success the preview CLI emits one JSON record with `schema` set to 1,
+`arch`, `archive_sha256`, `binary_sha256` and `sbom_sha256`. The archive
+digest covers the compressed bytes checked against `SHA256SUMS`. The
+other two digests cover the exact `renovo` and `bom.cdx.json` member bytes
+read during verification. A rejected preview emits no digest record.
+An ordinary push can therefore record these measurements without
+uploading the archives. These digests alone do not authenticate the build.
 
 Download each candidate into a separate clean directory. Both artifacts
 contain the same archive basename. The artifact labels are
@@ -83,8 +90,14 @@ root of that checkout with a trusted GitHub CLI on PATH.
 python3 -B scripts/verify_candidates.py "${CANDIDATES:?}" "${REVISION:?}"
 ```
 
-The verifier refuses a dirty checkout or a different HEAD. For each target
-it verifies a private copy with GitHub CLI, then checks the checksum, ELF
+The verifier refuses a dirty checkout or a different HEAD. Use a stable,
+private input tree with no symbolic links in the directory paths or file
+names. Both `renovo.tar.gz` and `SHA256SUMS` must be nonempty regular files
+for each architecture. The compressed archive limit is 64 MiB and the
+checksum file limit is 256 bytes. Before the first attestation request
+the verifier copies both archives, reads both manifests and closes the
+source descriptors. It does not reopen the supplied artifact paths.
+For each target it verifies a private copy with GitHub CLI, then checks the checksum, ELF
 architecture, archive membership, README, license and lock inventory.
 It never runs either candidate. Only a complete pair produces a digest
 report. Compare these exact SHA-256 values to the bytes selected for
@@ -471,7 +484,7 @@ header and streams each member once, in chunks up to 64 KiB. The local
 build verifier also compares every byte against the supplied build.
 Local preview checks still accept the compressed archive in memory.
 Paired verification copies each compressed input in chunks of at most
-64 KiB to separate files in a private temporary directory. The checker
+64 KiB into its own private temporary directory. The checker
 compares the digest again after authentication and streams the verified
 copy. Activation uses that same private copy before cleanup. Allow up
 to 128 MiB of temporary disk space for the two archives. A Python test
@@ -491,7 +504,8 @@ Activation keeps the two authenticated binary digests internal to the
 checker. After matching the approved archive hash it copies the selected
 executable into a private staging file with at most 64 KiB per read.
 The byte count and digest must match before linking. A verified installed
-copy can be reused. The externally visible verification report is unchanged.
+copy can be reused. The signed-pair report still contains the reviewed
+revision and a map of archive SHA-256 digests keyed by architecture.
 
 For the same synthetic archive pair, two disposable Linux activations
 with mocked Git and attestation responses peaked at 67,284 and 67,472 KiB
