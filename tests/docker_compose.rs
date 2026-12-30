@@ -129,3 +129,52 @@ fn repeated_service_images_share_one_patch_but_skip_other_text() -> Result<(), S
     assert!(providers::edit(&expected, &group.updates[0]).is_err());
     Ok(())
 }
+
+const SHARED: &str = concat!(
+    "---\n",
+    "x-shared_setting: &shared_settings\n",
+    "  image: debian:11\n",
+    "  # Other shared properties here\n",
+    "\n",
+    "services:\n",
+    "  service-a:\n",
+    "    <<: *shared_settings\n",
+    "    environment:\n",
+    "      - SERVICE=a\n",
+    "  service-b:\n",
+    "    <<: *shared_settings\n",
+    "    environment:\n",
+    "      - SERVICE=b\n",
+);
+
+#[test]
+fn a_single_compose_fragment_is_rewritten_once_for_both_services() -> Result<(), String> {
+    let releases = BTreeMap::from([("docker:debian".into(), vec!["12".into()])]);
+    let config = "{versioning:'docker'}";
+    for source in [SHARED.to_owned(), SHARED.replace('\n', "\r\n")] {
+        let deps = providers::extract(FILE, &source)?;
+        assert_eq!(deps.len(), 1);
+        assert_eq!(deps[0].name, "debian");
+        let groups = planner::plan(config, &deps, &releases)?;
+        let update = &groups[0].updates[0];
+        let patched = providers::edit(&source, update)?;
+        assert_eq!(patched, source.replace("debian:11", "debian:12"));
+        let after = providers::extract(FILE, &patched)?;
+        assert!(planner::plan(config, &after, &releases)?.is_empty());
+        for invalid in [
+            source.replacen("*shared_settings", "*unknown", 1),
+            source.replace("service-b:", "service-a:"),
+            source.replace("debian:11", "debian:11@sha256:abcd"),
+            source.replace("debian:11", "debian:${VERSION}"),
+            source.replace("service-a:", "service-a: &other"),
+            source.replace("SERVICE=a", "SERVICE=*shared_settings"),
+            format!("{source}    image: debian:12\n"),
+            format!("{source}    build: .\n"),
+            format!("{source}volumes:\n  other: *shared_settings\n"),
+        ] {
+            assert!(providers::extract(FILE, &invalid)?.is_empty());
+            assert!(providers::edit(&invalid, update).is_err());
+        }
+    }
+    Ok(())
+}
