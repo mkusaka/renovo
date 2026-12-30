@@ -230,6 +230,9 @@ def paired_workers(body):
         path = workspace + "/" + lock
         batch["files"][path] = "previous-" + name
         expected[path] = LOCKS[lock]
+    # The launcher generates a fresh random cleanup name for each run.
+    # A fixed per-manager name would look distinct inside any one batch.
+    launches = set()
     for mode, capacity in [("files", 224), ("parallel", 224), ("serial", 128), ("excess", 128)]:
         try:
             fixture.write_bytes(encode(dict(paired=mode)))
@@ -240,7 +243,9 @@ def paired_workers(body):
                                     capture_output=True, timeout=30)
             events = calls.read_bytes()
             require(sorted(events) == sorted(b"ir+ir+"))
-            require(len({marker.read_text() for marker in markers}) == 2)
+            names = {marker.read_text() for marker in markers}
+            require(len(names) == 2 and launches.isdisjoint(names))
+            launches.update(names)
             if capacity == 128:
                 require(events == b"ir+ir+")
             if mode == "excess":
@@ -258,6 +263,28 @@ def paired_workers(body):
                        dict(maximum_bytes=128 * 1024 * 1024, peak_bytes=8192)]
             expect_record(result.stdout, dict(schema=1, stats=stats, workers=workers,
                                               largest_worker_peak_bytes=8192))
+        finally:
+            for path in [fixture, calls, *markers]:
+                path.unlink(missing_ok=True)
+
+    # Bundler sorts before npm and fits both budgets. No job should
+    # reach even Podman info when the last admission would be invalid.
+    idle = dict(queued_jobs=0, queued_mib=0, pending_jobs=0, pending_mib=0,
+                peak_reserved_mib=0, peak_outstanding_jobs=0, budget_stalls=0,
+                accepted_jobs=0, reserved_at_exit_mib=0)
+    for mode, error in [("capacity", b"invalid artifact batch"), ("image", b"artifact batch failed")]:
+        invalid = dict(batch, capacity_mib=127 if mode == "capacity" else 128)
+        if mode == "image":
+            invalid["managers"] = dict(batch["managers"], npm=dict(batch["managers"]["npm"],
+                                                                   image="fixture:latest"))
+        try:
+            fixture.write_bytes(encode(dict(paired=mode)))
+            calls.write_bytes(b"")
+            result = subprocess.run(["/renovo", "artifact-stats"], input=encode(invalid), env={},
+                                    capture_output=True, timeout=15)
+            require(not calls.read_bytes() and not any(os.path.lexists(path) for path in markers))
+            require(result.returncode == 1 and result.stderr == b"renovo: " + error + b"\n")
+            expect_record(result.stdout, dict(schema=1, success=False, stats=idle))
         finally:
             for path in [fixture, calls, *markers]:
                 path.unlink(missing_ok=True)

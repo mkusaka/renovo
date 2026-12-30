@@ -124,8 +124,9 @@ class ScopeRecovery(unittest.TestCase):
             def invoke(args, **options):
                 mode = json.loads(jobs.read_bytes())["paired"]
                 seen.append(mode)
+                denied = mode in ("capacity", "image")
                 command = "artifacts" if mode == "files" else "artifact-memory"
-                self.assertEqual(args, ["/renovo", command])
+                self.assertEqual(args, ["/renovo", "artifact-stats" if denied else command])
                 self.assertEqual(options["env"], {})
                 batch = json.loads(options["input"])
                 self.assertEqual(batch["files"], {
@@ -137,10 +138,30 @@ class ScopeRecovery(unittest.TestCase):
                 self.assertEqual(batch["workers"], 2)
                 self.assertEqual(batch["managers"]["npm"]["memory_mib"], 128)
                 self.assertEqual(batch["managers"]["bundler"]["memory_mib"], 96)
+                if denied:
+                    capacity = mode == "capacity"
+                    self.assertEqual(batch["capacity_mib"], 127 if capacity else 128)
+                    self.assertEqual(batch["managers"]["npm"]["image"],
+                                     rehearsal.IMAGES["npm"] if capacity else "fixture:latest")
+                    self.assertEqual(batch["managers"]["bundler"]["image"], rehearsal.IMAGES["bundler"])
+                    if failure == "early-" + mode:
+                        events.write_bytes(b"i")
+                    if failure == "marker":
+                        markers[0].write_text("unused")
+                    stats = dict(queued_jobs=int(failure == "admitted"), queued_mib=0, pending_jobs=0,
+                                 pending_mib=0, peak_reserved_mib=0, peak_outstanding_jobs=0,
+                                 budget_stalls=0, accepted_jobs=0, reserved_at_exit_mib=0)
+                    report = dict(schema=1, success=False, stats=stats)
+                    if failure == "details":
+                        report["manager"] = "npm"
+                    error = b"invalid artifact batch" if capacity else b"artifact batch failed"
+                    return subprocess.CompletedProcess(args, 1, rehearsal.encode(report),
+                                                       b"renovo: " + error + b"\n")
                 serial = mode in ("serial", "excess")
                 self.assertEqual(batch["capacity_mib"], 128 if serial else 224)
-                markers[0].write_text("first")
-                markers[1].write_text("first" if failure == "reuse" else "second")
+                prefix = "" if failure == "fixed" else mode
+                markers[0].write_text(prefix + "first")
+                markers[1].write_text(prefix + ("first" if failure == "reuse" else "second"))
                 events.write_bytes(b"ir+ir+" if serial and failure != "overlap" else b"iirr++")
                 if mode == "excess":
                     if failure == "incomplete":
@@ -168,8 +189,9 @@ class ScopeRecovery(unittest.TestCase):
                 rehearsal.paired_workers(body)
             return seen
 
-        self.assertEqual(exercise(), ["files", "parallel", "serial", "excess"])
-        for failure in ("reuse", "overlap", "incomplete", "leak", "cross", "reserved", "swap"):
+        self.assertEqual(exercise(), ["files", "parallel", "serial", "excess", "capacity", "image"])
+        for failure in ("reuse", "fixed", "overlap", "incomplete", "leak", "cross", "reserved", "swap",
+                        "early-capacity", "early-image", "marker", "admitted", "details"):
             with self.subTest(failure=failure), self.assertRaises(ValueError):
                 exercise(failure)
             self.assertFalse(any(path.exists() for path in [jobs, events, *markers]))

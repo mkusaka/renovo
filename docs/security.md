@@ -1061,6 +1061,18 @@ batch checks both lockfile paths. Two memory reports exercise 128 MiB
 and 96 MiB reservations together at 224 MiB and serially at 128 MiB.
 A fourth batch supplies a reported maximum one byte above the npm
 reservation after the Bundler worker finishes. It must return no samples.
+Across these four batches all eight sampled names must differ. This
+detects fixed per-manager cleanup names, without asserting global
+uniqueness of random names.
+
+Two more batches use the same workspaces with invalid npm policy. One
+limits total capacity to 127 MiB, below npm's 128 MiB reservation. The
+other substitutes a mutable image tag for the pinned npm digest. The
+Bundler job would fit either budget and comes first in the admission
+queue. Both batches must fail with all counters zero, no runtime
+preflight, no worker marker and no artifact output. Local CLI checks
+with synthetic tools observed both denials. The script also rejects
+simulated early preflight, partial admission and extra report fields.
 
 These checks exercise the CLI, admission counters and launch contract.
 The synthetic measurements do not establish kernel enforcement or actual
