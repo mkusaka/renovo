@@ -657,3 +657,41 @@ The local Ohm replay detected all 12 input mutations and all 14 output
 mutations. Each campaign first requires an unmodified successful run
 and checks the same test inventory for every variant. A build error,
 timeout or unrelated process failure cannot count as detection.
+
+### Refunds across an arbitrary check-to-debit window
+
+[The SMT-LIB model](refund_window.smt2) checks a separate arithmetic
+invariant for `Scheduler::dispatch_inner` and `Permit::drop`. It adds a
+pending debit to the sequential conservation argument. At most one
+head can have passed its availability check without a corresponding
+subtraction, because dispatch requires exclusive access to the scheduler.
+
+Let F be free capacity, H the sum held by live permits, P the amount
+checked but not yet debited, and C the configured capacity. Require
+`F + H = C` and `0 <= P <= F <= C`. A check can reserve only a head
+that fits the observed free count. A permit refund increases F by the
+same amount it removes from H and preserves P. A debit transfers P
+from F to H and clears P. Thus any finite number of genuine refunds
+between check and subtraction preserves the invariant. The model uses
+unbounded integer arithmetic with explicit unsigned 64-bit bounds, so
+an overflow cannot silently produce an admissible balance.
+
+The model assumes an observation no greater than the current free
+count, single-dispatcher access and a refund backed by a live permit.
+This corresponds to a counter with only increments since the dispatcher's
+last debit. The solver does not verify Rust atomic semantics, queue order,
+destructors, progress or the mapping from source to this model. Use the
+Kani harnesses and runtime histories above as independent checks.
+
+Run from the repository root with Z3 on PATH.
+
+```sh
+result=$(z3 -smt2 verification/refund_window.smt2) &&
+  test "$result" = "$(printf 'unsat\n%.0s' 1 2 3 4; printf 'sat\n%.0s' 1 2 3 4)"
+```
+
+Z3 4.13.3 via its local SMT-LIB API returned four unsatisfiable
+counterexample queries for initialization, check, refund and debit.
+The four satisfiable controls witnessed a real overlap in the model,
+a second dispatcher's overcommit, a repeated refund exceeding capacity
+and an observation older than the last debit admitting too much.
