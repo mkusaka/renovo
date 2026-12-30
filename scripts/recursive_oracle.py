@@ -49,7 +49,7 @@ def compare(root, binary):
     inputs = list(cases())
     annotations = Path(__file__).resolve().parents[1] / "fixtures/oracle/annotations.json"
     profiles = json.loads(annotations.read_bytes(), object_pairs_hook=unique)
-    require(len(profiles) == 12 and len({p["preset"] for p in profiles}) == 9)
+    require(len(profiles) == 14 and len({p["preset"] for p in profiles}) == 10)
     inputs.extend(profiles)
     result = subprocess.run(["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
                             cwd=root, input=json.dumps(inputs).encode(), check=True, timeout=240,

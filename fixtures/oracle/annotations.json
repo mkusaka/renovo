@@ -1,5 +1,17 @@
 [
   {
+    "preset": "customManagers:mavenPropertyVersions",
+    "file": "pom.xml",
+    "text": "<project><properties>\n<!-- renovate: depName=org.demo:tool -->\n<tool.version>1.2.3</tool.version>\n</properties></project>\n",
+    "expected": ["org.demo:tool", "maven", "1.2.3"]
+  },
+  {
+    "preset": "customManagers:mavenPropertyVersions",
+    "file": "web/pom.xml",
+    "text": "<project><properties>\r\n<!-- renovate: datasource=npm depName=demo versioning=semver -->\r\n<demo.version>1.2.3</demo.version>\r\n</properties></project>\r\n",
+    "expected": ["demo", "npm", "1.2.3"]
+  },
+  {
     "preset": "customManagers:azurePipelinesVersions",
     "file": "azure-pipelines.yml",
     "text": "# renovate: datasource=npm depName=demo\n  DEMO_VERSION: '1.2.3'\n",

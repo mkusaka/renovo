@@ -49,6 +49,20 @@ pub(super) fn lookup(key: &str) -> Option<Value> {
             true,
         ),
         "bitbucketPipelinesVersions" => (json!(["**/*-pipelines.yml"]), "bitbucket", true),
+        "mavenPropertyVersions" => {
+            let pattern = |source: &str| {
+                let property = r"[A-Za-z_][A-Za-z0-9_.-]*\.version";
+                format!(
+                    r"<!--\s?renovate:{source} depName=(?<depName>[^\s<>]+)(?: packageName=(?<packageName>\S+))?{OPTIONS}\s+-->\s+<(?<renovoProperty>{property})>{VERSION}</(?<renovoClosingProperty>{property})>"
+                )
+            };
+            return Some(json!({"customManagers":[
+                {"customType":"regex","managerFilePatterns":["**/pom.xml"],
+                 "matchStrings":[pattern("")],"datasourceTemplate":"maven"},
+                {"customType":"regex","managerFilePatterns":["**/pom.xml"],
+                 "matchStrings":[pattern(r" datasource=(?<datasource>[A-Za-z0-9_.-]+)")]}
+            ]}));
+        }
         "helmChartYamlAppVersions" => {
             let prefix = format!(
                 r"(?m)^[ \t]*#[ \t]*renovate: image=(?<depName>\S+){LINE}appVersion:[ \t]*"

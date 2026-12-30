@@ -13,7 +13,7 @@ struct Case {
 fn pinned_annotations_replace_one_literal_and_preserve_the_rest() -> Result<(), String> {
     let samples: Vec<Case> =
         serde_json::from_str(include_str!("../fixtures/oracle/annotations.json")).unwrap();
-    assert_eq!(samples.len(), 12);
+    assert_eq!(samples.len(), 14);
     for Case {
         preset,
         file,
@@ -38,6 +38,25 @@ fn pinned_annotations_replace_one_literal_and_preserve_the_rest() -> Result<(), 
         assert_eq!(result, text.replace("1.2.3", "1.3.0"));
         assert!(manager.edit(&result, &update).is_err());
     }
+    Ok(())
+}
+
+#[test]
+fn maven_annotation_requires_a_literal_and_paired_tags() -> Result<(), String> {
+    let manager = CustomManagers::parse(r#"{"extends":["customManagers:mavenPropertyVersions"]}"#)?;
+    let body = "<!-- renovate: depName=org.demo:tool -->\n<tool.version>1.2.3</tool.version>";
+    for invalid in [
+        body.replace("</tool.", "</other."),
+        body.replace(" -->", " registryUrl=https://mirror.invalid -->"),
+        body.replace(" -->", " packageName=other -->"),
+    ] {
+        assert!(manager.extract("pom.xml", &invalid).is_err());
+    }
+    assert!(
+        manager
+            .extract("pom.xml", &body.replace("1.2.3", "${parent.version}"))?
+            .is_empty()
+    );
     Ok(())
 }
 

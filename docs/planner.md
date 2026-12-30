@@ -2223,7 +2223,7 @@ python3 -B scripts/npm_ranges_oracle.py --binary "$BINARY" --mode default
 ### Custom annotation presets
 
 The read-only [annotation matrix](../fixtures/oracle/annotations.json)
-covers nine more named presets under `customManagers:`. Append the
+covers ten more named presets under `customManagers:`. Append the
 following names to that prefix in `extends`.
 
 | Preset name | Recognized declaration |
@@ -2235,6 +2235,7 @@ following names to that prefix in `extends`.
 | `tfvarsVersions` | A double-quoted variable ending in `_version` |
 | `helmChartYamlAppVersions` | An image hint and a literal SemVer `appVersion` |
 | `valeVersions` | A GitHub release URL with a literal version tag |
+| `mavenPropertyVersions` | An annotated property ending in `.version` in `pom.xml` with paired tags and a literal SemVer value. The datasource defaults to Maven. |
 
 The first five rows require an adjacent Renovate annotation with a
 datasource and dependency name. The matchers handle literal forms only.

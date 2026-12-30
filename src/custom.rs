@@ -230,6 +230,13 @@ fn regex_hit(
     // populating them. Never ignore a matched routing or
     // transformation instruction, even an empty capture.
     for captures in stack {
+        if let (Some(open), Some(close)) = (
+            captures.name("renovoProperty"),
+            captures.name("renovoClosingProperty"),
+        ) && open.as_str() != close.as_str()
+        {
+            return Err("mismatched custom property tags".into());
+        }
         if captures.name("registryUrl").is_some()
             || captures.name("extractVersion").is_some()
             || captures
