@@ -23,6 +23,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'push' }}
 jobs:
   compare:
+    permissions:
+      contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -66,6 +68,8 @@ jobs:
           toolchain_bin=$(dirname "$(rustup which cargo)")
           env -i HOME="$scratch_home" PATH="$toolchain_bin:$PATH" CI=true bash scripts/verify_reference.sh target/release/renovo target/release/examples/group_benchmark target/release/examples/provider_action_history
   fuzz:
+    permissions:
+      contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -94,6 +98,8 @@ jobs:
           cargo +nightly fuzz run locks -- -seed=99127 -max_total_time=90 -max_len=8192 -timeout=15 -rss_limit_mb=2048
           git diff --exit-code -- fuzz/Cargo.lock
   verify:
+    permissions:
+      contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -109,6 +115,8 @@ jobs:
       - name: Verify the preallocated two-job dispatcher
         run: bash verification/kani.sh --preallocate-pair permit_restoration
   coverage:
+    permissions:
+      contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -119,7 +127,7 @@ jobs:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y mold
       - run: rustup component add llvm-tools-preview
-      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: cargo-llvm-cov@0.9.4
       - name: Record aggregate coverage without source paths
