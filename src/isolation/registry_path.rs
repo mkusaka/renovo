@@ -15,6 +15,30 @@ pub(super) fn matches(
         "hub.docker.com" | "quay.io" | "registry-1.docker.io" => {
             source == "docker" && path.starts_with("/v2/")
         }
+        "nodejs.org" => {
+            source == "node-version"
+                && package == "node"
+                && matches!(path, "/dist/index.json" | "/download/release/index.json")
+        }
+        "jsr.io" => {
+            source == "jsr"
+                && package
+                    .strip_prefix('@')
+                    .and_then(|id| id.split_once('/'))
+                    .is_some_and(|(scope, name)| component(scope) && component(name))
+                && path
+                    .strip_prefix('/')
+                    .and_then(|p| p.strip_suffix("/meta.json"))
+                    == Some(package)
+        }
+        "pub.dev" => {
+            source == "dart"
+                && !package.is_empty()
+                && package
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                && path.strip_prefix("/api/packages/") == Some(package)
+        }
         "registry.npmjs.org" => source == "npm" && npm(package, path),
         "rubygems.org" | "api.rubygems.org" => {
             source == "rubygems"
@@ -344,6 +368,89 @@ mod tests {
         ] {
             assert!(!matches("npm", "@scope/demo", NPM, None, path));
         }
+    }
+
+    #[test]
+    fn node_indexes_cannot_select_other_channels_or_package_names() {
+        for path in ["/dist/index.json", "/download/release/index.json"] {
+            assert!(matches("node-version", "node", "nodejs.org", None, path));
+            assert!(!matches("node-version", "nodejs", "nodejs.org", None, path));
+            assert!(!matches("node-version", "node", "nodejs.org.", None, path));
+            assert!(!matches(
+                "node-version",
+                "node",
+                "nodejs.org",
+                Some(8443),
+                path
+            ));
+        }
+        for path in [
+            "/dist/index.tab",
+            "/download/nightly/index.json",
+            "/dist/index.json/",
+            "/dist/v24.0.0/node.exe",
+        ] {
+            assert!(!matches("node-version", "node", "nodejs.org", None, path));
+        }
+    }
+
+    #[test]
+    fn dart_and_jsr_require_one_exact_package_page() {
+        for (host, source, package, path) in [
+            ("jsr.io", "jsr", "@example/foo", "/@example/foo/meta.json"),
+            ("pub.dev", "dart", "my_pkg", "/api/packages/my_pkg"),
+        ] {
+            assert!(matches(source, package, host, None, path));
+            assert!(!matches(source, package, host, Some(8443), path));
+            assert!(!matches(
+                source,
+                &package.to_ascii_uppercase(),
+                host,
+                None,
+                path
+            ));
+            assert!(!matches(source, package, &format!("{host}."), None, path));
+            assert!(matches(source, package, "mirror.invalid", None, "/index"));
+        }
+        for path in [
+            "/@example%2Ffoo/meta.json",
+            "/@example/other/meta.json",
+            "/@other/foo/meta.json",
+            "/@example/foo/1.0.0_meta.json",
+            "/@example/foo/1.0.0/mod.ts",
+        ] {
+            assert!(!matches("jsr", "@example/foo", "jsr.io", None, path));
+        }
+        for id in [
+            "example/foo",
+            "@example",
+            "@example/foo/sub",
+            "@/foo",
+            "@example/..",
+        ] {
+            assert!(!matches(
+                "jsr",
+                id,
+                "jsr.io",
+                None,
+                &format!("/{id}/meta.json")
+            ));
+        }
+        for path in [
+            "/api/packages/other",
+            "/api/packages/my_pkg/advisories",
+            "/api/packages/my_pkg/versions/1.2.3",
+            "/api/archives/my_pkg-1.2.3.tar.gz",
+        ] {
+            assert!(!matches("dart", "my_pkg", "pub.dev", None, path));
+        }
+        assert!(!matches(
+            "dart",
+            "other/versions/1",
+            "pub.dev",
+            None,
+            "/api/packages/other/versions/1"
+        ));
     }
 
     #[test]

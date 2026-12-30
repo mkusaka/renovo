@@ -11,6 +11,9 @@ independent review of their complete URLs and response formats.
 
 | Datasource | Origin | Metadata contract |
 | --- | --- | --- |
+| node-version | `nodejs.org` | Node.js release index |
+| jsr | `jsr.io` | Scoped package metadata |
+| dart | `pub.dev` | Dart package version listing |
 | github-tags | `api.github.com` | One repository's tag list |
 | github-releases | `api.github.com` | One repository's release list |
 | gitlab-tags | `gitlab.com` | One URL-encoded project tag list |
@@ -27,10 +30,29 @@ independent review of their complete URLs and response formats.
 | terraform-provider | `registry.terraform.io` | Provider namespace and type |
 | terraform-module | `registry.terraform.io` | Module namespace, name and system |
 
-This list describes origin-specific checks for 14 of 48 datasources
+This list describes origin-specific checks for 17 of 48 datasources
 in the [lookup policy](../src/isolation/lookup.rs). It does not measure
 end-to-end provider parity. The Docker gateway also validates qualified
 Distribution paths. The special Quay query remains public-only.
+
+## Node.js, JSR and Dart
+
+The six Node.js managers share the release key `node-version:node`.
+The proxy accepts exactly `/dist/index.json` and
+`/download/release/index.json` on `nodejs.org`. Each grant selects one
+URL. It cannot read nightly builds, binary archives or other package
+indexes. An offline setup-action catalog does not acquire a live grant.
+
+For Deno imports, the [JSR package API](https://github.com/jsr-io/jsr/blob/main/frontend/docs/api.md)
+uses `/@example/foo/meta.json` for `@example/foo`. The broker checks
+the complete scope and package name and rejects per-version metadata,
+source files and npm requests on this host.
+
+For Dart dependencies, the [hosted package API](https://github.com/dart-lang/pub/blob/main/doc/repository-spec-v2.md)
+uses `/api/packages/my_pkg` for `my_pkg`. The package name follows
+the supported pubspec reader. The grant excludes advisories, archive
+downloads and individual version endpoints. It does not select a Dart
+SDK distribution or grant any access to a shared storage service.
 
 ## GitLab project and package metadata
 
@@ -140,18 +162,19 @@ Use the local toolchain from the [build instructions](../README.md).
 
 ```sh
 cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::)'
-cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories)'
+cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys)'
 ```
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-20 paths on 16 origins in both modes. Of 6,000 decisions, 330 must return
-the exact approved URL and 5,670 must return an invalid endpoint. The
+24 paths on 19 origins in both modes. Of 7,200 decisions, 358 must return
+the exact approved URL and 6,842 must return an invalid endpoint. The
 Maven integration test checks the extracted coordinates for every
 Maven-backed manager on both hosts and in both modes. It compares
 artifact-level admission with version-level denial. The GitHub test
 checks all 22 registered manager and datasource pairs with extracted
 repository names. Both grant modes must reject swapped list endpoints
-and pull-request paths.
+and pull-request paths. Eight extracted manager and datasource pairs
+exercise the Node.js, JSR and Dart contracts.
 
 A local standalone run with Ohm and mold passed
 the matrix and matched an independent case-encoding calculation on 20,480

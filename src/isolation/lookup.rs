@@ -561,6 +561,15 @@ mod tests {
     fn every_metadata_pair_respects_known_registry_ownership() {
         for (host, path, source, package) in [
             ("registry.npmjs.org", "/demo", "npm", "demo"),
+            ("jsr.io", "/@org/demo/meta.json", "jsr", "@org/demo"),
+            ("pub.dev", "/api/packages/demo", "dart", "demo"),
+            ("nodejs.org", "/dist/index.json", "node-version", "node"),
+            (
+                "nodejs.org",
+                "/download/release/index.json",
+                "node-version",
+                "node",
+            ),
             (
                 "rubygems.org",
                 "/api/v1/versions/demo.json",
@@ -728,6 +737,13 @@ mod tests {
                 "demo",
                 "https://crates.io/api/v1/crates/demo",
             ),
+            (
+                "deno",
+                "jsr",
+                "@org/demo",
+                "https://jsr.io/@org/demo/meta.json",
+            ),
+            ("pub", "dart", "demo", "https://pub.dev/api/packages/demo"),
             (
                 "gitlabci-include",
                 "gitlab-tags",

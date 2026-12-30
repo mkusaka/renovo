@@ -125,6 +125,50 @@ fn every_lookup_checks_all_five_scope_fields_even_for_public_reads() {
 }
 
 #[test]
+fn runtime_and_package_catalogs_preserve_real_extraction_keys() {
+    let mut seen = BTreeSet::new();
+    for dep in dependencies() {
+        let (endpoint, wrong) = match dep.datasource.as_str() {
+            "node-version" => {
+                assert_eq!(dep.name, "node");
+                (
+                    "https://nodejs.org/dist/index.json".to_owned(),
+                    "https://nodejs.org/download/nightly/index.json",
+                )
+            }
+            "jsr" => (
+                format!("https://jsr.io/{}/meta.json", dep.name),
+                "https://jsr.io/@example/foo/1.2.3_meta.json",
+            ),
+            "dart" => (
+                format!("https://pub.dev/api/packages/{}", dep.name),
+                "https://pub.dev/api/packages/foo/versions/1.2.3",
+            ),
+            _ => continue,
+        };
+        let mut input = request(&dep);
+        for mode in ["public", "bearer"] {
+            input["grant"]["mode"] = json!(mode);
+            input["grant"]["endpoint"] = json!(endpoint);
+            assert_eq!(lookup::check_route(input.to_string().as_bytes()), Ok(()));
+            input["grant"]["endpoint"] = json!(wrong);
+            assert_eq!(
+                lookup::check_route(input.to_string().as_bytes()),
+                Err(Denied::InvalidEndpoint)
+            );
+        }
+        seen.insert((dep.manager, dep.datasource));
+    }
+    let expected: BTreeSet<_> = lookup::PAIRS
+        .iter()
+        .filter(|(_, source)| matches!(*source, "node-version" | "jsr" | "dart"))
+        .map(|(manager, source)| (manager.to_string(), source.to_string()))
+        .collect();
+    assert!(!expected.is_empty());
+    assert_eq!(seen, expected);
+}
+
+#[test]
 fn github_list_grants_preserve_extracted_repositories_and_operation() {
     let mut seen = BTreeSet::new();
     for dep in dependencies() {
