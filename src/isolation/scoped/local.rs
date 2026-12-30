@@ -684,6 +684,21 @@ mod tests {
             *modified.pointer_mut(path).unwrap() = change;
             assert_eq!(test(&approval, &serde_json::to_vec(&modified).unwrap()), 0);
         }
+        // The administrator pinned these exact bytes. The last job has a
+        // stale declaration or invalid frame, so even the first job must
+        // not open its credential. Keep this distinct from hash failures.
+        for (path, content) in [
+            ("web/package.json", r#"{"dependencies":{"demo":"1.0.5"}}"#),
+            ("web/package-lock.json", "invalid\0prior"),
+            ("web/Gemfile", "gem 'other', '1.0.0'\n"),
+        ] {
+            let mut modified = batch.clone();
+            modified["files"][path] = json!(content);
+            let input = serde_json::to_vec(&modified).unwrap();
+            let mut pinned = approval.clone();
+            pinned["batch_sha256"] = json!(format!("{:x}", Sha256::digest(&input)));
+            assert_eq!(test(&pinned, &input), 0);
+        }
         let mut changed = reviewed.clone();
         changed.push(b'\n');
         assert_eq!(test(&approval, &changed), 0);

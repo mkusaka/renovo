@@ -220,6 +220,8 @@ pub use deployment::check_deployment;
 #[cfg(unix)]
 pub mod inspection;
 mod supervisor;
+#[cfg(target_os = "linux")]
+pub(crate) use artifact::check_worker_inputs;
 pub use artifact::{
     Artifact, WorkerMemory, generate_artifact, generate_artifact_cancellable,
     generate_artifact_memory,

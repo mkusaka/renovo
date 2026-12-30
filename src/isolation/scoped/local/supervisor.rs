@@ -201,6 +201,10 @@ impl<'a> Targets<'a> {
     }
 }
 
+// Original bytes bind the grant. The parsed files come from the same
+// request and never enter the metadata transport.
+type DispatchInput<'a> = (&'a [u8], &'a BTreeMap<String, String>);
+
 impl Source {
     /// A schema 3 policy authorizes only local file and binding inspection.
     /// Do not construct a transport or retain a token between checks.
@@ -214,11 +218,12 @@ impl Source {
         if !store.scoped {
             return Err(BAD);
         }
-        let group = crate::dispatch::checked_group(batch).map_err(|_| BAD)?;
+        let (group, files) = crate::dispatch::checked_inputs(batch).map_err(|_| BAD)?;
         Targets::new(&group)?;
         let jobs = isolation::jobs(&group).map_err(|_| BAD)?;
         let approved =
             self.preflight_bound(repository, revision, &jobs, Purpose::CheckScopes(batch))?;
+        crate::sandbox::check_worker_inputs(&jobs, &files).map_err(|_| BAD)?;
         let mut checked = 0;
         for route in approved.into_iter().flatten() {
             let binding = route.binding;
@@ -255,7 +260,7 @@ impl Source {
         group: &Group,
         store: &mut impl SecretStore,
         cancel: &Cancellation,
-        batch: Option<&[u8]>,
+        batch: Option<DispatchInput<'_>>,
     ) -> Result<Admission, Denied> {
         running(cancel)?;
         if !(1..=4096).contains(&group.updates.len()) {
@@ -264,7 +269,7 @@ impl Source {
         let jobs = isolation::jobs(group).map_err(|_| BAD)?;
         #[cfg(test)]
         let ca = self.test_ca.take();
-        let purpose = batch.map_or(Purpose::Metadata, Purpose::Dispatch);
+        let purpose = batch.map_or(Purpose::Metadata, |(raw, _)| Purpose::Dispatch(raw));
         let plan = self.preflight_bound(repository, revision, &jobs, purpose)?;
         let deadline = plan
             .iter()
@@ -275,10 +280,13 @@ impl Source {
             .grant
             .expires;
         let mut targets = match batch {
-            Some(_) => match Targets::new(group) {
-                Ok(required) => Some(required),
-                Err(_) => return Ok(Admission::Unavailable),
-            },
+            Some((_, files)) => {
+                let Ok(required) = Targets::new(group) else {
+                    return Ok(Admission::Unavailable);
+                };
+                crate::sandbox::check_worker_inputs(&jobs, files).map_err(|_| BAD)?;
+                Some(required)
+            }
             None => None,
         };
         let mut result = Vec::new();
@@ -388,8 +396,9 @@ impl Source {
         if input.len() > 16 * 1024 * 1024 {
             return Err("invalid artifact batch");
         }
-        crate::dispatch::tracked_after::<true>(input, ledger, stats, |group, signal| {
-            match self.collect_bound(repository, revision, group, store, signal, Some(input)) {
+        crate::dispatch::tracked_after::<true>(input, ledger, stats, |group, files, signal| {
+            let batch = Some((input, files));
+            match self.collect_bound(repository, revision, group, store, signal, batch) {
                 Ok(Admission::Verified) => Ok(()),
                 Ok(Admission::Unavailable) => Err("target version unavailable"),
                 _ => Err("metadata admission failed"),

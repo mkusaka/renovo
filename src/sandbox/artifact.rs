@@ -105,6 +105,25 @@ fn prepare(
     Ok((recipe, edited))
 }
 
+// Check the entire private batch before the broker opens a credential.
+// Keep only one tentative edit alive. Launch reconstructs it from the same
+// immutable inputs under the selected worker reservation.
+#[cfg(target_os = "linux")]
+pub(crate) fn check_worker_inputs(
+    jobs: &[Job],
+    files: &std::collections::BTreeMap<String, String>,
+) -> Result<(), SandboxError> {
+    for job in jobs {
+        let spec = recipe(&job.manager)?;
+        let manifest = files
+            .get(&path(&job.workspace, spec.manifest))
+            .ok_or(SandboxError::InvalidWorkspace)?;
+        let previous = files.get(&path(&job.workspace, spec.lockfile));
+        prepare(job, manifest, previous.map(String::as_str))?;
+    }
+    Ok(())
+}
+
 // The supervisor writes decimal UTF-8 byte lengths followed by two exact
 // payloads. Only fixed recipe literals and static limits reach the command.
 fn frame(mut edited: String, previous: Option<&str>) -> String {

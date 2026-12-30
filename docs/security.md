@@ -612,6 +612,15 @@ target must match a returned release in its own scope. This path accepts
 exact semantic versions, with an optional leading equals sign for Cargo.
 A range or unavailable target rejects the group before the first launch.
 
+After the byte pin and route checks, the supervisor reconstructs every
+manifest edit before the first credential lookup. It checks the worker
+input size and NUL constraints, including any previous lock. A stale npm
+declaration therefore also prevents an earlier Bundler lookup. Only one
+tentative edit is retained at a time. Each launch repeats the edit from
+the same immutable snapshot. This trades an extra edit pass for avoiding
+both unnecessary credential use and a queue of prebuilt worker frames.
+The preflight does not parse the prior lock or run a package manager.
+
 After each worker returns, the supervisor matches every changed direct
 installation against that same requested release, including build metadata.
 For example, an npm edit to `^1.1.0` with an admitted target of `1.1.0`
@@ -721,7 +730,8 @@ durable replay state. Loading a pinned policy consumes it even if a later
 check fails. Do not try a live approval as a diagnostic.
 
 The command checks directory ownership, empty output and launch directories,
-the batch hash, scheduler admission, target syntax and complete route coverage.
+the batch hash, scheduler admission, target syntax, complete route coverage
+and the same local worker input checks as dispatch.
 It opens each bound file in turn, validates its header and token format, then
 drops the credential. It makes no registry call, runs no workers and writes
 no artifacts or launch records. The replay marker is the only persistent

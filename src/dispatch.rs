@@ -163,7 +163,7 @@ pub fn tracked_artifacts(
     ledger: &crate::sandbox::inspection::Ledger,
 ) -> Result<Files, &'static str> {
     let mut stats = DispatchStats::default();
-    tracked_after::<false>(input, ledger, &mut stats, |_, _| Ok(()))
+    tracked_after::<false>(input, ledger, &mut stats, |_, _, _| Ok(()))
 }
 
 #[cfg(target_os = "linux")]
@@ -171,7 +171,7 @@ pub(crate) fn tracked_after<const PINNED: bool>(
     input: &[u8],
     ledger: &crate::sandbox::inspection::Ledger,
     stats: &mut DispatchStats,
-    authorize: impl FnOnce(&Group, &Cancellation) -> Result<(), &'static str>,
+    authorize: impl FnOnce(&Group, &Files, &Cancellation) -> Result<(), &'static str>,
 ) -> Result<Files, &'static str> {
     let (runtime, group, files) = parse_request(input)?;
     ensure_independent(&group, &files)?;
@@ -183,7 +183,7 @@ pub(crate) fn tracked_after<const PINNED: bool>(
         &group,
         &files,
         stats,
-        |signal| authorize(&group, signal),
+        |signal| authorize(&group, &files, signal),
         |w, signal| {
             crate::sandbox::inspection::generate_recorded::<PINNED>(
                 &w.policy.image,
@@ -284,11 +284,11 @@ fn run_measured(
 /// Apply the same structural and reservation checks as dispatch without
 /// admitting a credential, preparing a launcher or starting a thread.
 #[cfg(target_os = "linux")]
-pub(crate) fn checked_group(input: &[u8]) -> Result<Group, &'static str> {
+pub(crate) fn checked_inputs(input: &[u8]) -> Result<(Group, Files), &'static str> {
     let (runtime, group, files) = parse_request(input)?;
     ensure_independent(&group, &files)?;
     admission_queue(&runtime, &group, &files)?;
-    Ok(group)
+    Ok((group, files))
 }
 
 fn admission_queue<'a>(
