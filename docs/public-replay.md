@@ -632,3 +632,9 @@ peak RSS readings must fit 192 MiB. See [measurement limits](benchmark.md#four-p
 Use `--max-total-kib 196608` with the standalone performance command
 to reproduce the additional checks. These offline catalog probes cover
 planning only. They do not measure package installation or private traffic.
+
+After validating the 16 pinned npm shadow pairs, the reference driver
+also replays each pair on four planners with identical input. The
+four reports must each match the serial digest. A failed contention
+check fails reference verification while the independent public
+replay still runs. The contention result is not an activation receipt.

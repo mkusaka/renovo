@@ -168,3 +168,67 @@ fn platform_labels_never_select_authority_or_registry_policy() -> Result<(), Str
     }
     Ok(())
 }
+
+#[test]
+fn jsonata_source_patterns_are_grouping_only_and_need_explicit_evidence() -> Result<(), String> {
+    let mut input = fixture();
+    let deps = providers::extract("package.json", &input.files["package.json"])?;
+    let key = "npm:react-helper".to_string();
+    for (expression, selected) in [
+        ("sourceUrl='https://github.com/org/core'", true),
+        ("sourceUrl='https://github.com/org/Core'", false),
+        (
+            "sourceUrl in ['https://github.com/org/core','https://github.com/org/tool']",
+            true,
+        ),
+        (
+            "$matchRegexOrGlob(sourceUrl,['https://github.com/org/**','!**/core'])",
+            false,
+        ),
+        (
+            "$matchRegexOrGlob(sourceUrl,'!https://gitlab.com/**')",
+            true,
+        ),
+        (
+            "$detectPlatform(sourceUrl)='github' and $matchRegexOrGlob(sourceUrl,'**/org/**')",
+            true,
+        ),
+    ] {
+        let config = serde_json::json!({"groupName":"other","packageRules":[{"matchJsonata":[expression],"groupName":"selected"}]});
+        input.config = config.to_string();
+        for (source, expected) in [
+            (Some("https://github.com/org/core".to_owned()), selected),
+            (None, false),
+        ] {
+            input.sources.insert(key.clone(), source);
+            let groups = run(&input, &deps)?;
+            let group = groups
+                .iter()
+                .find(|g| g.updates.iter().any(|u| u.dep.name == "react-helper"))
+                .unwrap();
+            assert_eq!(group.name == "selected", expected, "{expression}");
+        }
+        input.sources.remove(&key);
+        assert!(run(&input, &deps).is_err());
+        input.sources.insert(key.clone(), None);
+        let mut invalid = config;
+        invalid["packageRules"][0]["enabled"] = false.into();
+        input.config = invalid.to_string();
+        assert!(run(&input, &deps).is_err());
+    }
+    for invalid in [
+        "$not(sourceUrl='foo')",
+        "sourceUrl!='foo'",
+        "$lowercase(sourceUrl)='foo'",
+        "$contains(sourceUrl,'foo')",
+    ] {
+        input.config =
+            serde_json::json!({"packageRules":[{"matchJsonata":[invalid],"groupName":"invalid"}]})
+                .to_string();
+        assert!(run(&input, &deps).is_err());
+    }
+    input.config =
+        r#"{packageRules:[{matchJsonata:["depName='sourceUrl'"],enabled:false}]}"#.into();
+    run(&input, &deps)?;
+    Ok(())
+}

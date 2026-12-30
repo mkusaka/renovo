@@ -281,8 +281,14 @@ def check_additional(binary, work, bodies, rows):
             result.check_returncode()
             return json.loads(result.stdout, object_pairs_hook=unique)
 
-        expected = [] if index != 4 else [dict(manager="dockerfile", name=FRONTEND,
-                                                datasource="docker", file=path, current="1")]
+        expected = []
+        if index == 3:
+            expected = [dict(manager="dockerfile", name="alpine", datasource="docker",
+                             file=path, current="3.15.4")]
+            releases["docker:alpine"] = ["3.15.5"]
+        elif index == 4:
+            expected = [dict(manager="dockerfile", name=FRONTEND, datasource="docker",
+                             file=path, current="1")]
         require(invoke("extract") == expected)
         plan = invoke("plan")
         require(plan["dependencies"] == len(expected) and not plan["warnings"])
@@ -291,8 +297,10 @@ def check_additional(binary, work, bodies, rows):
             continue
         group, = plan["groups"]
         files = invoke("patch", group["name"])
-        require(files == {path: source.replace(FRONTEND + ":1", FRONTEND + ":2", 1)})
-        require(not invoke("plan")["groups"])
+        old, new = ("alpine:3.15.4", "alpine:3.15.5") if index == 3 else (FRONTEND + ":1", FRONTEND + ":2")
+        require(files == {path: source.replace(old, new, 1)})
+        again = invoke("plan")
+        require(again["dependencies"] == 1 and not again["warnings"] and not again["groups"])
 
 
 def pinned_inputs(folder):
@@ -366,8 +374,8 @@ def replay(root, binary):
             require(result.stderr == b"renovo: manifest parsing failed\n")
     return dict(revision=REVISION, matched_files=len(CASES), references=sum(c.references for c in CASES),
                 held_files=len(HELD), typed_cases=len(STAGES) - 1, typed_held=1,
-                fixture_edits=2, fixture_digest_holds=5, pinned_examples=len(STAGES[11:]),
-                fixture_files=1 + len(extra), fixture_multiline_arg_holds=2)
+                fixture_edits=3, fixture_digest_holds=5, pinned_examples=len(STAGES[11:]),
+                fixture_files=1 + len(extra), fixture_multiline_arg_holds=1)
 
 
 def main():

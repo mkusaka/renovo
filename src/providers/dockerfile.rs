@@ -40,7 +40,7 @@ static WHOLE: LazyLock<Regex> =
     LazyLock::new(|| from_pattern(r"\$([a-z_][a-z0-9_]*|\{[a-z_][a-z0-9_]*\})"));
 
 static ARG: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"^[ \t]*(?i:ARG)[ \t]+([A-Za-z_][A-Za-z0-9_]{0,127})=(?:([A-Za-z0-9._:/-]+)|"([A-Za-z0-9._:/-]+)"|'([A-Za-z0-9._:/-]+)')[ \t]*\r?$"#)
+    Regex::new(r#"^[ \t]*(?i:ARG)[ \t]+(?:\\[ \t]*\r?\n(?:[ \t]*(?:#[^\r\n]*|\\[ \t]*)\r?\n)*[ \t]*)?([A-Za-z_][A-Za-z0-9_]{0,127})=(?:([A-Za-z0-9._:/@-]+)|"([A-Za-z0-9._:/@-]+)"|'([A-Za-z0-9._:/@-]+)')[ \t]*\r?$"#)
         .expect("Dockerfile ARG pattern")
 });
 
@@ -53,6 +53,11 @@ fn syntax(content: &str) -> Option<(&str, &str)> {
         return None;
     }
     external::pin(value.trim_matches([' ', '\t']))
+}
+
+struct Binding<'a> {
+    key: &'a str,
+    whole: bool,
 }
 
 struct Argument<'a> {
@@ -68,14 +73,14 @@ struct Argument<'a> {
 /// indirect use invalidates the binding without evaluating any instructions.
 fn arguments<'a>(
     content: &'a str,
-    visit: &mut impl FnMut(&'a str, Range<usize>) -> Result<(), String>,
+    visit: &mut impl FnMut(&'a str, Range<usize>, Option<Binding<'a>>) -> Result<(), String>,
 ) -> Result<(), String> {
     if !content.contains('$') {
         return Ok(());
     }
     let mut args = BTreeMap::new();
     let mut offset = 0;
-    for line in content.split_inclusive('\n') {
+    for line in stage_lines(content) {
         let base = offset;
         offset += line.len();
         let instruction = line.trim();
@@ -172,23 +177,30 @@ fn arguments<'a>(
 
     // Rewrite each declaration once, in source order, before literal stages.
     let mut ordered: Vec<_> = args
-        .into_values()
-        .filter(|arg| arg.references != 0)
-        .filter_map(|arg| arg.image.map(|image| (image, arg)))
+        .into_iter()
+        .filter(|(_, arg)| arg.references != 0)
+        .filter_map(|(key, arg)| arg.image.map(|image| (image, key, arg)))
         .collect();
-    ordered.sort_unstable_by_key(|(_, arg)| arg.span.start);
-    for (image, arg) in ordered {
+    ordered.sort_unstable_by_key(|(_, _, arg)| arg.span.start);
+    for (image, key, arg) in ordered {
         if continuation || arg.tokens != arg.references + 1 {
             return Err("ambiguous Dockerfile image argument".into());
         }
-        visit(image, arg.span)?;
+        visit(
+            image,
+            arg.span,
+            Some(Binding {
+                key,
+                whole: arg.whole,
+            }),
+        )?;
     }
     Ok(())
 }
 
-/// Join only an isolated FROM continuation and its complete operand.
-/// Keep a slice of the original text so regex offsets include CRLF, the
-/// backslash and all whitespace. No command or comment is unfolded.
+/// Join a FROM operand or one literal ARG assignment. Keep the original
+/// byte offsets, including CRLF and comments between the ARG and its value.
+/// Never join an arbitrary shell command or consume an unrecognized line.
 fn stage_lines(content: &str) -> impl Iterator<Item = &str> {
     let custom_escape = content
         .lines()
@@ -201,12 +213,32 @@ fn stage_lines(content: &str) -> impl Iterator<Item = &str> {
         let line = lines.next()?;
         let start = offset;
         offset += line.len();
-        if !custom_escape
-            && line
-                .trim_end()
-                .strip_suffix('\\')
-                .and_then(|op| op.split_ascii_whitespace().next())
-                .is_some_and(|op| op.eq_ignore_ascii_case("from"))
+        let Some(prefix) = line
+            .trim_end()
+            .strip_suffix('\\')
+            .filter(|_| !custom_escape)
+        else {
+            return Some(line);
+        };
+        if prefix.trim().eq_ignore_ascii_case("arg") {
+            let mut end = offset;
+            for (index, next) in lines.clone().take(8).enumerate() {
+                end += next.len();
+                if next.trim_start().starts_with('#') || next.trim() == "\\" {
+                    continue;
+                }
+                let command = &content[start..end];
+                if ARG.is_match(command.trim_end_matches('\n')) {
+                    lines.nth(index)?;
+                    offset = end;
+                    return Some(command);
+                }
+                break;
+            }
+        } else if prefix
+            .split_ascii_whitespace()
+            .next()
+            .is_some_and(|op| op.eq_ignore_ascii_case("from"))
             && let Some(next) = lines.peek()
         {
             let pair = &content[start..offset + next.len()];
@@ -222,27 +254,27 @@ fn stage_lines(content: &str) -> impl Iterator<Item = &str> {
 
 fn stages<'a>(
     content: &'a str,
-    mut visit: impl FnMut(&'a str, Range<usize>) -> Result<(), String>,
+    mut visit: impl FnMut(&'a str, Range<usize>, Option<Binding<'a>>) -> Result<(), String>,
 ) -> Result<(), String> {
     // Parse without the leading UTF-8 marker, but return byte offsets in
     // the original snapshot even for the first directive or argument.
     let body = content.strip_prefix('\u{feff}').unwrap_or(content);
     let shift = content.len() - body.len();
-    let mut visit = |name: &'a str, span: Range<usize>| {
+    let mut visit = |name: &'a str, span: Range<usize>, binding| {
         let adjusted = span.start + shift..span.end + shift;
-        visit(name, adjusted)
+        visit(name, adjusted, binding)
     };
     let content = body;
     let frontend = syntax(content);
     if let Some((name, tag)) = frontend {
         let start = tag.as_ptr().addr() - content.as_ptr().addr();
-        visit(name, start..start + tag.len())?;
+        visit(name, start..start + tag.len(), None)?;
     }
-    let mut visit = |name: &'a str, span| {
+    let mut visit = |name: &'a str, span, binding| {
         if frontend.is_some_and(|(image, _)| image == name) {
             return Err("ambiguous Dockerfile frontend and stage image".into());
         }
-        visit(name, span)
+        visit(name, span, binding)
     };
     arguments(content, &mut visit)?;
     let mut offset = 0;
@@ -291,7 +323,7 @@ fn stages<'a>(
             let name = captures.get(1).ok_or("missing image")?.as_str();
             let tag = captures.get(2).ok_or("missing tag")?;
             if image_pin(tag.as_str()) {
-                visit(name, base + tag.start()..base + tag.end())?;
+                visit(name, base + tag.start()..base + tag.end(), None)?;
             }
         } else if in_stage
             && let Ok(Some(source)) = external::reference(line)
@@ -300,7 +332,7 @@ fn stages<'a>(
             // The tag is borrowed directly from this line. Its spelling
             // may also appear in a preceding flag or the command itself.
             let start = base + (tag.as_ptr().addr() - line.as_ptr().addr());
-            visit(name, start..start + tag.len())?;
+            visit(name, start..start + tag.len(), None)?;
         }
     }
     Ok(())
@@ -309,7 +341,7 @@ fn stages<'a>(
 pub(super) fn locate(file: &str, content: &str) -> Result<Vec<Hit>, String> {
     let mut tags = BTreeMap::new();
     let mut hits = Vec::new();
-    stages(content, |name, span| {
+    stages(content, |name, span, _| {
         let tag = &content[span.clone()];
         match tags.insert(name, tag) {
             Some(previous) if previous != tag => return Err("mixed Dockerfile stage tags".into()),
@@ -332,7 +364,7 @@ pub(super) fn rewrite(
 ) -> Result<String, String> {
     let mut out = String::with_capacity(content.len());
     let mut offset = 0;
-    stages(content, |name, span| {
+    stages(content, |name, span, _| {
         if name == image && &content[span.clone()] == current {
             out.push_str(&content[offset..span.start + prefix.len()]);
             out.push_str(next);

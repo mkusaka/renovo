@@ -130,7 +130,7 @@ fn platform_qualified_local_stages_preserve_the_last_external_role() -> Result<(
         )?;
         assert!(warnings.is_empty());
         assert_eq!(groups.len(), 1);
-        assert_eq!(groups[0].name, "docker final");
+        assert_eq!(groups[0].name, "docker final (major)");
         let patched = publish::reconstruct(&groups[0], &files)?;
         assert_eq!(patched["Dockerfile"], text.replace("node:20", "node:22"));
     }

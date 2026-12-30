@@ -180,7 +180,7 @@ impl Rule {
             || self
                 .match_jsonata
                 .as_ref()
-                .is_some_and(jsonata::Expressions::uses_platform)
+                .is_some_and(jsonata::Expressions::uses_source)
     }
 
     fn accepts_type(&self, dep_type: Option<&str>) -> bool {

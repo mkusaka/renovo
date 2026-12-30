@@ -516,18 +516,23 @@ impl Resolver<'_> {
                 {
                     return Err("widen requires only peerDependencies".into());
                 }
-                // Timestamp selectors run after resolution. They cannot decide
-                // how to resolve a version or authorize an update.
-                let needs_source_label = resolved
-                    .get("matchJsonata")
-                    .and_then(Value::as_array)
-                    .is_some_and(|terms| {
-                        terms.iter().any(|entry| {
-                            entry
-                                .as_str()
-                                .is_some_and(|text| text.contains("$detectPlatform"))
-                        })
-                    });
+                // A literal such as depName='sourceUrl' needs no source
+                // metadata. Only actual field uses restrict rule effects.
+                let needs_source_label = match resolved.get("matchJsonata") {
+                    Some(raw @ Value::Array(expressions))
+                        if expressions.iter().any(|item| {
+                            item.as_str().is_some_and(|text| text.contains("sourceUrl"))
+                        }) =>
+                    {
+                        let parsed: super::jsonata::Expressions =
+                            serde::Deserialize::deserialize(raw)
+                                .map_err(|_| "invalid source expression")?;
+                        parsed.uses_source()
+                    }
+                    _ => false,
+                };
+                // These fields cannot decide how to resolve a version or
+                // authorize an update.
                 if (needs_source_label || resolved.contains_key("matchCurrentAge"))
                     && (!(resolved.contains_key("groupName") || resolved.contains_key("groupSlug"))
                         || resolved.keys().any(|key| {

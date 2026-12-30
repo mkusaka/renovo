@@ -152,6 +152,12 @@ SELECTORS = [
 
 
 SELECTORS.extend({"matchJsonata": [expr]} for expr in (
+    "sourceUrl = 'https://github.com/example/core'",
+    "sourceUrl in ['https://github.com/example/root','https://gitlab.com/example/other']",
+    "$matchRegexOrGlob(sourceUrl,'https://github.com/example/*')",
+    "$matchRegexOrGlob(sourceUrl,['https://github.com/**','!**/core'])",
+    "$matchRegexOrGlob(sourceUrl,'!https://gitlab.com/**')",
+    "$detectPlatform(sourceUrl) = 'github' and $matchRegexOrGlob(sourceUrl,'**/example/**')",
     "'js' in categories and manager = 'npm'",
     "'JS' in categories",
     "$not('js' in categories)",

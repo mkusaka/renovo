@@ -1,6 +1,6 @@
 //! Resolve Dockerfile roles in instruction order. ARG edits use declaration
 //! offsets, which need not be in the same order as the consuming FROM lines.
-use super::{ARG, IMAGE, LOCAL, WHOLE, external, stage_lines, stages, syntax};
+use super::{IMAGE, LOCAL, WHOLE, external, stage_lines, stages, syntax};
 use crate::providers::declaration_index::Occurrence;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,18 +11,13 @@ pub(in crate::providers) fn scan(content: &str) -> Result<Vec<Occurrence<'_>>, S
     let mut arguments = BTreeMap::new();
     // Apply every extraction guard, including single-use ARG validation,
     // mixed image tag refusal, duplicate stage aliases and heredocs.
-    stages(content, |name, span| {
+    stages(content, |name, span, binding| {
         let tag = &content[span.clone()];
         if pins.insert(name, tag).is_some_and(|old| old != tag) {
             return Err("mixed Dockerfile stage tags".into());
         }
-        let line = content[..span.start]
-            .rsplit_once('\n')
-            .map_or(0, |(prefix, _)| prefix.len() + 1);
-        let declaration = content[line..].split('\n').next().ok_or(INVALID)?;
-        if let Some(caps) = ARG.captures(declaration.trim_start_matches('\u{feff}')) {
-            let key = caps.get(1).ok_or(INVALID)?.as_str();
-            arguments.insert(key, (name, tag, declaration.contains(':')));
+        if let Some(binding) = binding {
+            arguments.insert(binding.key, (name, tag, binding.whole));
         }
         Ok(())
     })?;

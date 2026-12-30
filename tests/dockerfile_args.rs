@@ -258,7 +258,7 @@ fn quoted_defaults_survive_platform_continuations_and_role_matching() -> Result<
         )?;
         assert!(warnings.is_empty());
         assert_eq!(groups.len(), 1);
-        assert_eq!(groups[0].name, "docker final");
+        assert_eq!(groups[0].name, "docker final (major)");
         let patched = publish::reconstruct(&groups[0], &files)?;
         assert_eq!(patched[FILE], body.replace("'20'", "'22'"));
         let after = providers::extract(FILE, &patched[FILE])?;
@@ -356,6 +356,48 @@ fn image_and_version_aliases_require_exact_variable_spelling() -> Result<(), Str
         assert!(providers::edit(&wrong, update).is_err());
         let stale = body.replace("1.19", "1.18");
         assert!(providers::edit(&stale, update).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn continued_argument_binds_one_assignment_with_original_offsets() -> Result<(), String> {
+    let releases = BTreeMap::from([("docker:alpine".into(), vec!["3.15.5".into()])]);
+    for comments in [0, 1, 7] {
+        let padding = "  # preserve alpine:3.15.4\r\n".repeat(comments);
+        let text = format!(
+            " ARG \\\r\n{padding}  BASE_IMAGE='alpine:3.15.4'\r\nFROM \\\r\n${{BASE_IMAGE}} as build\r\n"
+        );
+        let deps = providers::extract(FILE, &text)?;
+        assert_eq!(deps.len(), 1);
+        let config = "{versioning:'docker',groupName:'docker {{depType}}'}";
+        let files = BTreeMap::from([(FILE.into(), text.clone())]);
+        let (groups, warnings) = planner::plan_with_files(
+            &[config],
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            None,
+            None,
+            Some(&files),
+        )?;
+        assert!(warnings.is_empty());
+        assert_eq!(groups[0].name, "docker final");
+        let update = &groups[0].updates[0];
+        let edited = providers::edit(&text, update)?;
+        assert_eq!(edited, text.replace("='alpine:3.15.4'", "='alpine:3.15.5'"));
+        assert!(providers::edit(&edited, update).is_err());
+        for extra in [
+            "ARG BASE_IMAGE",
+            "RUN echo $BASE_IMAGE",
+            "RUN echo \\\r\n  continued",
+        ] {
+            assert!(providers::extract(FILE, &format!("{text}{extra}\n")).is_err());
+        }
+    }
+    for padding in ["# comment\n".repeat(8), "RUN echo x\n".into(), "\n".into()] {
+        let input = format!("ARG \\\n{padding}BASE_IMAGE=alpine:3.15.4\nFROM $BASE_IMAGE\n");
+        assert!(providers::extract(FILE, &input)?.is_empty());
     }
     Ok(())
 }

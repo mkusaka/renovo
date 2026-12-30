@@ -280,7 +280,23 @@ def wildcard_peers(run, binary, root, registry, blobs, locks):
     result = subprocess.run([binary, "verify-pnpm", "trial", request["revision"]], cwd=root, env={},
                             input=json.dumps(request).encode(), capture_output=True, timeout=20, check=True)
     require(not result.stderr and json.loads(result.stdout) == pairs[NEW])
-    return dict(peers=2, frozen=2, updates=2)
+    # There is still only a single backed pin per package. A retained
+    # range must cover both the approved input and the proposed target.
+    def ranged(version, spec):
+        package = json.loads(pairs[version]["package.json"])
+        package["peerDependencies"] = {PACKAGE: spec, DEV: "^" + OLD, OTHER: "~" + OLD}
+        return dict(pairs[version], **{"package.json": json.dumps(package, indent=2) + "\n"})
+
+    for spec in ("^" + OLD, "^" + NEW, "~" + OLD):
+        request["files"] = ranged(OLD, spec)
+        result = subprocess.run([binary, "verify-pnpm", "trial", request["revision"]], cwd=root, env={},
+                                input=json.dumps(request).encode(), capture_output=True, timeout=20)
+        if spec == "^" + OLD:
+            require(not result.returncode and not result.stderr and json.loads(result.stdout) == ranged(NEW, spec))
+        else:
+            require(result.returncode == 1 and not result.stdout
+                    and result.stderr == b"renovo: invalid pnpm transaction\n")
+    return dict(peers=2, frozen=2, updates=2, range_checks=3)
 
 
 def optional_leaves(run, binary, root, registry, blobs, pairs):

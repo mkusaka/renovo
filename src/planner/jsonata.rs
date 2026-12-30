@@ -13,6 +13,7 @@ enum Field {
     DepName,
     DepType,
     Platform,
+    SourceUrl,
 }
 
 struct Term {
@@ -155,11 +156,11 @@ fn platform(source: &str) -> Option<&'static str> {
 }
 
 impl Expressions {
-    pub(super) fn uses_platform(&self) -> bool {
+    pub(super) fn uses_source(&self) -> bool {
         self.0
             .iter()
             .flatten()
-            .any(|term| term.field == Field::Platform)
+            .any(|term| matches!(term.field, Field::Platform | Field::SourceUrl))
     }
 
     pub(super) fn uses_dep_name(&self) -> bool {
@@ -200,6 +201,10 @@ impl Expressions {
                     Field::PackageFile => &dep.file,
                     Field::CurrentValue => &dep.current,
                     Field::DepName => dep_name,
+                    Field::SourceUrl => match source {
+                        Some(url) => url,
+                        None => continue 'alternatives,
+                    },
                     Field::Platform => match source.and_then(platform) {
                         Some(label) => label,
                         None => continue 'alternatives,
@@ -453,6 +458,15 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
             "depName" => Field::DepName,
             "depType" => Field::DepType,
             "$detectPlatform(sourceUrl)" => Field::Platform,
+            "sourceUrl"
+                if not.is_none()
+                    && unequal.is_none()
+                    && segment.is_none()
+                    && comparison.is_none()
+                    && contains.is_none() =>
+            {
+                Field::SourceUrl
+            }
             _ => return None,
         };
         if terms.iter().any(|term| term.field == field) {

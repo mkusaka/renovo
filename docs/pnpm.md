@@ -48,8 +48,9 @@ or pushing a ref. Keep the JSON input outside the repository.
   snapshot field and an exact resolved version. A skipped optional
   package with no resolution cannot authorize a change.
   Root `peerDependencies` may repeat a production or development
-  dependency with the literal wildcard `*`. These peers reuse an existing
-  importer row and their manifest declarations stay unchanged. Unbound
+  dependency with the literal wildcard `*` or a full stable caret or tilde
+  range such as `^1.0.0`. Both original and proposed pins must satisfy the
+  unchanged range. These peers reuse an existing importer row. Unbound
   peers, optional-only bindings and other peer constraints are held.
   No ranges on direct pins, aliases, scripts, workspace links, transitive
   edges, patches or extra YAML fields. Noncanonical ordering or formatting fails.
@@ -174,6 +175,8 @@ wildcard peer or a scoped development wildcard peer. The locks matched
 byte for byte within each release. The pinned replay checks both wildcard
 peers together using the original and proposed locks under frozen offline
 conditions and compares both resulting files with the reviewed request.
+Separate controls check a compatible caret range and hold ranges that
+exclude either the old version or its proposed replacement.
 
 The pinned replay uses the same warm metadata and a stopped loopback
 registry to compare six root-peer declarations. Each case exercises

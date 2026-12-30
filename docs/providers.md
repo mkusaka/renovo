@@ -922,6 +922,10 @@ backslash, trailing spaces, indentation, line endings and optional alias.
 A leading escape directive disables this special case. The reader does
 not unfold shell commands or arbitrary instructions. An argument binding
 allows the same single continuation in a complete `FROM` instruction.
+A backslash after `ARG` can also precede a single literal assignment within
+the next eight physical lines. Only comments and backslash-only lines
+may intervene. The reader keeps original positions for the assignment
+and never evaluates the comments.
 
 ## Dockerfile tag arguments
 
@@ -949,7 +953,7 @@ followed by `FROM ${BASE_IMAGE}`. The repository and port stay fixed.
 Only the tag can change. An untagged image, a partial tag like `${TAG}-slim`, and a
 stage-local declaration alone produce no editable argument. For a recognized
 binding, any additional matching identifier outside comments or a line
-continuation outside a supported `FROM` operand prevents an edit. This conservative check
+continuation outside a supported `FROM` or `ARG` prevents an edit. This conservative check
 can hold an unrelated occurrence of the same word. Multiple images sharing
 one argument and conflicting stage values are also held. The
 [tests](../tests/dockerfile_args.rs) check source order, stale references,
@@ -960,9 +964,9 @@ against the pinned reference tree. The script compares the reference
 Dockerfile extractor and rendered replacement templates with native
 extraction, patching and replanning for eighteen files with nineteen image
 references. The four hash-checked upstream Dockerfile fixtures exercise
-two edits, one Puppeteer tag and one frontend syntax tag. Five digest
-references and two Alpine pins in multiline argument declarations stay
-unchanged. Untagged images and local stages are never edit targets. It checks two deliberate holds where the reference extractor
+three edits, a Puppeteer tag, an Alpine tag in a multiline argument
+and a frontend syntax tag. Five digest references and the Alpine argument
+using a custom escape character stay unchanged. Untagged images and local stages are never edit targets. It checks two deliberate holds where the reference extractor
 returns dependencies for a shared argument or an additional script use.
 This comparison does not run a builder or test upstream publication.
 

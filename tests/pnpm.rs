@@ -171,7 +171,7 @@ fn root_manifest_limit_includes_pin_growth() {
 }
 
 #[test]
-fn root_wildcard_peers_must_have_a_required_direct_binding() {
+fn root_peers_must_cover_both_required_direct_pins() {
     let with_peers = |source: &str, peers: &str| {
         source.replace(
             "\"private\": true",
@@ -183,6 +183,7 @@ fn root_wildcard_peers_must_have_a_required_direct_binding() {
         r#"{"demo":"*"}"#,
         r#"{"other":"*"}"#,
         r#"{"demo":"*","other":"*"}"#,
+        r#"{"demo":"^1.0.0","other":"~1.0.0"}"#,
     ] {
         input["files"]["package.json"] = with_peers(MANIFEST, peers).into();
         let mut wanted = expected();
@@ -195,7 +196,11 @@ fn root_wildcard_peers_must_have_a_required_direct_binding() {
         "{}",
         r#"{"other":false}"#,
         r#"{"missing":"*"}"#,
-        r#"{"demo":"^1.0.0"}"#,
+        r#"{"demo":"^1.1.0"}"#,
+        r#"{"demo":"~1.0.0"}"#,
+        r#"{"demo":"^1.0"}"#,
+        r#"{"demo":"^1.0.0-beta"}"#,
+        r#"{"demo":"^1.0.0 || ^2.0.0"}"#,
         r#"{"demo":"1.0.0"}"#,
     ] {
         input["files"]["package.json"] = with_peers(MANIFEST, bad).into();

@@ -173,6 +173,8 @@ if [[ -n ${3:-} ]]; then
     printf 'Public shadow export failed (exit %d)\n' "$?" >&2
     exit 1
   }
+  compare_stage scripts/shadow.py "$work/shadow" --binary "$binary" --runs 3 \
+    --max-rss-kib 65536 --max-median-ms 2000 --max-total-kib 196608
   compare_stage scripts/public_replay.py --binary "$binary" --actions-helper "$3" \
     --corpus "$work/public/corpus" --npm-corpus "$work/public/npm" --renovate-root "$work"
 fi

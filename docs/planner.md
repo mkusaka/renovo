@@ -77,7 +77,7 @@ slash. This change does not affect custom manager file discovery or path
 filters. Matching uses the package file supplied by the manager. It does
 not consult additional lock file paths or implement all minimatch syntax.
 Run `python3 -B scripts/matcher_oracle.py CHECKOUT --binary target/debug/renovo`
-to compare 129 selectors on 24 npm dependencies with the pinned reference.
+to compare 135 selectors on 24 npm dependencies with the pinned reference.
 The same command compares five rendered dependency labels and their four
 resulting branch partitions with Renovate's `applyUpdateConfig`.
 
@@ -406,6 +406,13 @@ Both counts require a decimal integer between 0 and 65535 without leading
 zeros. These four comparisons accept equality only, with the same field
 and literal restrictions as indexed split. They cannot be nested in other
 expressions or applied to a platform classification.
+
+Use `sourceUrl = 'https://github.com/example/core'`, literal membership,
+or `$matchRegexOrGlob(sourceUrl, ['https://github.com/example/**','!**/legacy'])`
+to group by canonical source URL. These comparisons require complete source
+metadata and permit grouping effects only. An explicit null source does
+not match, even for exclusion-only patterns. Negation, inequality and text
+transformations of this field are unsupported. No URL is fetched.
 
 Source classification supports a grouping comparison such as
 `$detectPlatform(sourceUrl) = 'github'`. Labels are `github`, `gitlab`,

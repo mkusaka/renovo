@@ -5,7 +5,7 @@ pub(crate) mod workspace;
 
 use super::{batch::Release, shared::Archive};
 use crate::{Group, publish};
-use semver::Version;
+use semver::{Version, VersionReq};
 use std::{collections::BTreeMap, fmt::Write};
 
 type Files = BTreeMap<String, String>;
@@ -119,22 +119,37 @@ impl<'a> Graph<'a> {
                 }
             }
         }
-        // A peer backed by a required direct pin has no separate importer
-        // row. The wildcard remains valid across every admitted upgrade.
-        if let Some(peers) = fields.get("peerDependencies") {
-            let peers = peers.as_object().filter(|m| !m.is_empty()).ok_or(BAD)?;
-            if peers.len() > leaves.len()
-                || peers.iter().any(|(name, range)| {
-                    range != "*"
-                        || leaves
-                            .get(name.as_str())
-                            .is_none_or(|leaf| leaf.section == OPTIONAL)
-                })
-            {
-                return Err(BAD.into());
+        Ok(leaves)
+    }
+
+    // A backed peer has no separate importer row. The retained range
+    // must cover the direct pin on both sides of the transaction.
+    fn check_peers(&self, manifest: &serde_json::Value) -> Result<(), String> {
+        let Some(peers) = manifest.get("peerDependencies") else {
+            return Ok(());
+        };
+        let peers = peers
+            .as_object()
+            .filter(|m| !m.is_empty() && m.len() <= self.leaves.len())
+            .ok_or(BAD)?;
+        for (name, range) in peers {
+            let leaf = self
+                .leaves
+                .get(name.as_str())
+                .filter(|leaf| leaf.section != OPTIONAL)
+                .ok_or(BAD)?;
+            let range = range.as_str().ok_or(BAD)?;
+            if range != "*" {
+                stable(range.strip_prefix(['^', '~']).ok_or(BAD)?)?;
+                if !VersionReq::parse(range)
+                    .map_err(|_| BAD)?
+                    .matches(&stable(leaf.version)?)
+                {
+                    return Err(BAD.into());
+                }
             }
         }
-        Ok(leaves)
+        Ok(())
     }
 
     fn capture(mut leaves: Leaves<'a>, lock: &'a str) -> Result<Self, String> {
@@ -266,6 +281,7 @@ pub fn propose(
     let original = super::parse(manifest)?;
     let mut expected = original.clone();
     let mut graph = Graph::original(&original, lock)?;
+    graph.check_peers(&original)?;
     super::shared::verify_archives(group, trusted, archives).map_err(|_| BAD)?;
     for release in trusted {
         let Release::Npm {
@@ -285,6 +301,7 @@ pub fn propose(
         leaf.version = version;
         leaf.integrity = integrity;
     }
+    graph.check_peers(&expected)?;
     let mut patch = publish::reconstruct(group, snapshot).map_err(|_| BAD)?;
     let edited = patch.get(MANIFEST).ok_or(BAD)?;
     if edited.len() > MANIFEST_LIMIT || super::parse(edited)? != expected {
