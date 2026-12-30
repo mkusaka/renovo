@@ -154,6 +154,58 @@ class Pair(unittest.TestCase):
         self.assertEqual(len(copies), 2)
         self.assertFalse(any(path.exists() for path in copies))
 
+    def test_checkout_uses_the_actual_root_and_exact_regular_blobs(self):
+        from contextlib import chdir
+
+        for algorithm in ("sha1", "sha256"):
+            checkout = self.root / algorithm
+            checkout.mkdir()
+            env = {"PATH": os.environ["PATH"], "HOME": str(self.root), "GIT_CONFIG_NOSYSTEM": "1",
+                   "GIT_CONFIG_GLOBAL": os.devnull, "GH_TOKEN": "unused"}
+            with self.subTest(algorithm=algorithm), chdir(checkout), patch.dict(os.environ, env, clear=True):
+                def git(*args):
+                    return subprocess.run(["git", "-c", "user.name=Fixture",
+                                           "-c", "user.email=fixture@example.invalid", *args],
+                                          check=True, timeout=15, capture_output=True).stdout.strip()
+
+                git("init", "--template=", "-q", "-b", "main", "--object-format=" + algorithm)
+                Path("nested").mkdir()
+                Path(".gitattributes").write_bytes(b"README.md text eol=lf\n")
+                for name in ("Cargo.lock", "LICENSE", "README.md", "nested/README.md"):
+                    Path(name).write_bytes(b"fixture\n")
+                git("add", ".")
+                git("commit", "-qm", "reviewed")
+                revision = git("rev-parse", "HEAD").decode()
+                with patch("verify_candidates.subprocess.run", wraps=subprocess.run) as run:
+                    candidate.reviewed_checkout(revision)
+                    for call in run.call_args_list:
+                        self.assertNotIn("GH_TOKEN", call.kwargs["env"])
+                with chdir("nested"), self.assertRaises(ValueError):
+                    candidate.reviewed_checkout(revision)
+                with chdir(self.root), patch.dict(os.environ, {
+                        "GIT_DIR": str(checkout / ".git"), "GIT_WORK_TREE": str(checkout)}), \
+                        self.assertRaises((ValueError, subprocess.CalledProcessError)):
+                    candidate.reviewed_checkout(revision)
+                for flag in ("assume-unchanged", "skip-worktree"):
+                    git("update-index", "--" + flag, "LICENSE")
+                    Path("LICENSE").write_bytes(b"changed")
+                    self.assertFalse(git("status", "--porcelain"))
+                    with self.assertRaises(ValueError):
+                        candidate.reviewed_checkout(revision)
+                    Path("LICENSE").write_bytes(b"fixture\n")
+                    git("update-index", "--no-" + flag, "LICENSE")
+                Path("README.md").write_bytes(b"fixture\r\n")
+                git("add", "README.md")
+                self.assertFalse(git("status", "--porcelain"))
+                with self.assertRaises(ValueError):
+                    candidate.reviewed_checkout(revision)
+                Path("README.md").unlink()
+                Path("README.md").symlink_to("nested/README.md")
+                git("add", "README.md")
+                git("commit", "-qm", "tracked link")
+                with self.assertRaises((OSError, ValueError)):
+                    candidate.reviewed_checkout(git("rev-parse", "HEAD").decode())
+
     @patch("verify_candidates.authenticate")
     def test_clean_checkout_required_before_authentication(self, authenticate):
         import contextlib

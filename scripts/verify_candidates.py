@@ -114,11 +114,28 @@ def check_pair(root, revision):
 
 
 def reviewed_checkout(revision):
+    # Git must inspect the directory from which the verifier reads its
+    # reference files. Never inherit another worktree, index or GH_TOKEN.
+    env = dict(PATH=os.environ["PATH"], GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_NO_REPLACE_OBJECTS="1", GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0")
+
     def git(*args):
-        return subprocess.run(["git", *args], capture_output=True, stdin=subprocess.DEVNULL,
-                              timeout=15, check=True).stdout.strip()
-    require(git("rev-parse", "HEAD") == revision.encode())
+        return subprocess.run(["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", *args],
+                              env=env, capture_output=True, stdin=subprocess.DEVNULL,
+                              timeout=15, check=True).stdout
+
+    require(git("rev-parse", "--show-prefix", "HEAD") == b"\n" + revision.encode() + b"\n")
     require(not git("status", "--porcelain", "--untracked-files=all"))
+    # Lowercase tags mean assume-unchanged. Sparse entries carry S.
+    entries = git("ls-files", "-v", "-z").split(b"\0")
+    require(all(item.startswith(b"H ") for item in entries if item))
+    # Clean filters can hide byte changes from status. Reject symlinks
+    # and compare the actual payload inputs to the reviewed Git blobs.
+    with input_directory(Path(".")) as directory:
+        for name in ("Cargo.lock", "LICENSE", "README.md"):
+            with member(directory, name, 64 << 20) as (stream, size):
+                blob = git("cat-file", "blob", revision + ":" + name)
+                require(len(blob) == size and stream.read(size + 1) == blob)
 
 
 def main():

@@ -44,6 +44,17 @@ class PublicShadowInputs(unittest.TestCase):
         self.assertIn("--unshare-net", command)
         self.assertNotIn("--share-net", command)
         self.assertEqual(launch.call_args.kwargs["env"], {})
+        # The rehearsal imports only the modules mounted under /source.
+        # Smoke-test that import graph without running a candidate or Git.
+        with TemporaryDirectory() as modules:
+            for index, value in enumerate(command):
+                if value == "--ro-bind" and command[index + 2].startswith("/source/scripts/"):
+                    source = Path(command[index + 1])
+                    (Path(modules) / source.name).write_bytes(source.read_bytes())
+            imports = ("import sys; sys.path.insert(0, sys.argv[1]); "
+                       "import activate, rollout_shadow, release_checks, rehearse_activation")
+            subprocess.run([sys.executable, "-IB", "-c", imports, modules], check=True,
+                           env={}, capture_output=True, timeout=15)
 
     def test_only_expected_descriptor_names_in_stable_order(self):
         with ExitStack() as stack:

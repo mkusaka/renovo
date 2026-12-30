@@ -16,7 +16,6 @@ import stat
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from types import SimpleNamespace
 from unittest.mock import patch
 
 
@@ -111,11 +110,6 @@ def exercise(public=False):
                 selected = (base, digest(archive), digest(binary))
         return selected
 
-    def git(args, **options):
-        require(args[0] == "git" and args[1] in ("rev-parse", "status"))
-        data = revision.encode() if args[1] == "rev-parse" else b""
-        return subprocess.CompletedProcess(args, 0, stdout=data)
-
     def policy(limit):
         managers = {name: {"image": "sha256:" + digit * 64, "memory_mib": limit,
                            "timeout_secs": 30}
@@ -149,9 +143,8 @@ def exercise(public=False):
         raise AssertionError("unexpected query")
 
     gate = release_checks.check
-    commands = SimpleNamespace(**vars(subprocess))
-    commands.run = git
-    with TemporaryDirectory() as directory, patch("activate.subprocess", commands), \
+    with TemporaryDirectory() as directory, patch("activate.reviewed_checkout",
+            side_effect=lambda value: require(value == revision)) as checkout, \
             patch("rollout_shadow.audit", wraps=rollout_shadow.audit) as audit, \
             patch("release_checks.check", side_effect=lambda rev: gate(rev, remote)) as review, \
             patch("verify_candidates.authenticate") as authenticate:
@@ -214,7 +207,7 @@ def exercise(public=False):
             require(audit.call_count == audits)
             require(records.read_text().splitlines() == (["1"] if limit == 96 else ["1", "2", "3"]))
             print("PASS simulated " + label)
-        require(authenticate.call_count == 2 * len(scenarios))
+        require(checkout.call_count == authenticate.call_count == 2 * len(scenarios))
 
 
 def main():
@@ -243,7 +236,7 @@ def main():
                 parser.error("each build must be a regular executable of at most 64 MiB")
             command.extend(["--ro-bind", path.resolve(), role])
         for name in ("Cargo.lock", "README.md", "LICENSE", "scripts/activate.py",
-                     "scripts/verify_candidates.py", "scripts/verify_preview.py",
+                     "scripts/verify_candidates.py", "scripts/verify_preview.py", "scripts/abi.py",
                      "scripts/package.py", "scripts/rehearse_activation.py", "scripts/release_checks.py",
                      "scripts/rollout_shadow.py", "scripts/shadow.py", "scripts/compare.py",
                      "scripts/benchmark.py", "scripts/upstream.py"):

@@ -676,7 +676,15 @@ check. Keep the original archive bytes for attestation and activation.
 
 Both the pair verifier and activation CLI check the reviewed Git revision
 and a clean checkout before invoking the attestation client and after
-both archive inspections. A persistent checkout change during the external
+both archive inspections. Run from the root of a full, dedicated
+checkout. The Git checks ignore inherited worktree and index overrides,
+replacement objects and global Git configuration. They reject sparse
+entries and files marked assume-unchanged. The verifier compares the
+bytes of the regular files `Cargo.lock`, `README.md` and `LICENSE` against
+their reviewed blobs, including when Git clean filters would conceal a
+difference. It refuses symlinks for these inputs.
+
+A persistent checkout change during the external
 calls suppresses the report and blocks activation before deployment probes.
 These observations do not lock a checkout or detect a change that was
 reverted between reads. Use a dedicated immutable checkout for promotion.

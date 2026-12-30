@@ -276,11 +276,8 @@ with patch("activate.os." + sys.argv[3], side_effect=stop_after):
             if arch == "x86_64":
                 approved = digest
 
-        def git(argv, **kwargs):
-            return subprocess.CompletedProcess(argv, 0, revision.encode() if argv[1] == "rev-parse" else b"")
-
         with patch("activate.platform.machine", return_value="x86_64"), \
-             patch("activate.subprocess.run", side_effect=git), \
+             patch("activate.reviewed_checkout"), \
              patch("verify_candidates.authenticate"):
             tracing = tracemalloc.is_tracing()
             if not tracing:
@@ -306,12 +303,8 @@ with patch("activate.os." + sys.argv[3], side_effect=stop_after):
         archive = pair.root / "renovo-linux-x86_64" / "renovo.tar.gz"
         approved = hashlib.sha256(archive.read_bytes()).hexdigest()
 
-        def git(argv, **kwargs):
-            data = pair.revision.encode() if argv[1] == "rev-parse" else b""
-            return subprocess.CompletedProcess(argv, 0, stdout=data)
-
         with patch("activate.platform.machine", return_value="x86_64"), \
-             patch("activate.subprocess.run", side_effect=git), \
+             patch("activate.reviewed_checkout"), \
              patch("verify_candidates.authenticate") as authenticate:
             args = (pair.root, pair.revision, self.root, self.first, approved)
             with patch("activate.validate_deployment") as probe:
@@ -349,12 +342,8 @@ with patch("activate.os." + sys.argv[3], side_effect=stop_after):
         policy = (b"private-settings", 1, 1001)
         shadow = (self.root / "private-corpus", 1234, 567, "d" * 64)
 
-        def git(argv, **kwargs):
-            data = pair.revision.encode() if argv[1] == "rev-parse" else b""
-            return subprocess.CompletedProcess(argv, 0, stdout=data)
-
         with patch("activate.platform.machine", return_value="x86_64"), \
-             patch("activate.subprocess.run", side_effect=git), patch("verify_candidates.authenticate"), \
+             patch("activate.reviewed_checkout"), patch("verify_candidates.authenticate"), \
              patch("activate.service_uid", return_value=1001), patch("activate.validate_deployment"), \
              patch("rollout_shadow.validate", return_value={"cases": 3, "peak_rss_kib": 101}), \
              patch("release_checks.check", return_value={"revision": pair.revision}):
