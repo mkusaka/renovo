@@ -320,11 +320,23 @@ covers upstream grouping and enablement policy.
 The direct peer compares a synthetic `App.csproj` and
 `Directory.Packages.props` with a single item group each. It accepts only
 the fixture layout with an `Include` name and a literal three-part
-`Version` attribute on `PackageReference` or `PackageVersion` respectively.
+version. The original fixture uses a `Version` attribute on
+`PackageReference` or `PackageVersion` respectively.
 These are bare versions under NuGet rules. The comparison does not assert
 an exact restore constraint. The pinned extractor walks XML with a stack.
 The bridge joins by unique package name and projects declaration order.
 Case-insensitive collisions and unexpected dependencies fail the check.
+
+The [asset fixture](../fixtures/nuget-assets.json) compares child and
+attribute versions, a central
+`GlobalPackageReference` and asset metadata. The bridge accepts only
+literal private assets set to all and one fixed include-assets list.
+It does not compute transitive visibility. The bridge rejects conflicting
+version sources, conditions and variable substitutions. Both the native
+planner test and the pinned comparison require the same complete patch.
+It must preserve the retained version,
+the project CRLF bytes and the central file's absent final newline.
+The expected second-pass inventory has three dependencies and zero edits.
 
 Renovate supplies extraction and NuGet's `bump` version calculation. The
 bridge substitutes the selected literal in memory and requires a second
@@ -419,6 +431,7 @@ the native CLI respectively, immediately after the strict exchanges.
 Code 80 covers the pinned PyPI extras and markers comparison.
 Code 81 covers the read-only Bundler group comparison.
 Code 82 covers the two-project Gemfile replay and its source checks.
+Code 83 covers NuGet private assets and central references.
 
 ### Contract runner budgets
 

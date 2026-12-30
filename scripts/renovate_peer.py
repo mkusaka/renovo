@@ -367,16 +367,38 @@ async function respond(){
   }
   if(file==='App.csproj'||file==='Directory.Packages.props'){
     // Whole-document fixture grammar. No MSBuild evaluation or lock handling.
-    const lines=request.contents.split('\n');
+    const eol=request.contents.includes('\r\n')?'\r\n':'\n';
+    check(request.contents.length<=65536 && !/[\r\n]/.test(request.contents.replaceAll(eol,'')));
+    const lines=request.contents.split(eol);
     if(lines.at(-1)==='')lines.pop();
     check(lines.length>=5 && lines.length<=68 && lines[0]==='<Project>' && lines[1]==='  <ItemGroup>'
       && lines.at(-2)==='  </ItemGroup>' && lines.at(-1)==='</Project>');
-    const tag=file==='App.csproj'?'PackageReference':'PackageVersion';
-    const pins=lines.slice(2,-2).map(line=>{
-      const m=/^    <(PackageReference|PackageVersion) Include="([A-Za-z][A-Za-z0-9_.-]*)" Version="(\d+\.\d+\.\d+)" \/>$/.exec(line);
-      check(m && m[1]===tag);
-      return {file,name:m[2],current:m[3],datasource:'nuget',manager:'nuget'};
-    });
+    const assets='runtime; build; native; contentfiles; analyzers; buildtransitive';
+    const privateAssets=' PrivateAssets="all"';
+    const pins=[],locations=[];
+    for(let index=2;index<lines.length-2;index++){
+      const m=/^    <(PackageReference|PackageVersion|GlobalPackageReference) Include="([A-Za-z][A-Za-z0-9_.-]*)"(?: Version="(\d+\.\d+\.\d+)")?(.*)$/.exec(lines[index]);
+      check(m && (file==='App.csproj')===(m[1]==='PackageReference'));
+      const [,tag,name,attribute,rest]=m;
+      let current=attribute;
+      if(rest==='>'){
+        check(tag==='PackageReference');
+        if(!attribute){
+          const version=/^      <Version>(\d+\.\d+\.\d+)<\/Version>$/.exec(lines[++index]);
+          check(version);
+          current=version[1];
+        }
+        locations.push({index,prefix:attribute?'Version="':'<Version>'});
+        check(lines[++index]==='      <PrivateAssets>all</PrivateAssets>');
+        if(lines[index+1]==='      <IncludeAssets>'+assets+'</IncludeAssets>')index++;
+        check(lines[++index]==='    </PackageReference>');
+      }else{
+        check(attribute && (rest===' />' || (tag!=='PackageVersion' &&
+          (rest===privateAssets+' />' || rest===privateAssets+' IncludeAssets="'+assets+'" />'))));
+        locations.push({index,prefix:'Version="'});
+      }
+      pins.push({file,name,current,datasource:'nuget',manager:'nuget'});
+    }
     check(new Set(pins.map(p=>p.name.toLowerCase())).size===pins.length);
     const {GlobalConfig}=await import('./lib/config/global.ts');
     GlobalConfig.set({localDir:process.cwd()});
@@ -401,8 +423,9 @@ async function respond(){
     const {default:nuget}=await import('./lib/modules/versioning/nuget/index.ts');
     const target=nuget.getNewValue({currentValue:dep.current,newVersion:next,rangeStrategy:'bump'});
     check(target===next);
-    lines[pos+2]=lines[pos+2].replace('Version="'+dep.current+'"','Version="'+target+'"');
-    const contents=lines.join('\n')+(request.contents.endsWith('\n')?'\n':'');
+    const {index,prefix}=locations[pos];
+    lines[index]=lines[index].replace(prefix+dep.current,prefix+target);
+    const contents=lines.join(eol)+(request.contents.endsWith(eol)?eol:'');
     pins[pos].current=target;
     await confirm(contents,pins);
     return {op,contents};
@@ -916,6 +939,53 @@ def check_nuget(binary, peer, directory):
     return reports
 
 
+def nuget_assets_snapshot(*, updated=False):
+    fixture = Path(__file__).resolve().parents[1] / "fixtures/nuget-assets.json"
+    snapshot = load(fixture.read_bytes())
+    expected = snapshot.pop("updated")
+    if updated:
+        snapshot["files"] = expected
+    return snapshot
+
+
+def check_nuget(binary, peer, directory):
+    reports = []
+    for updated in (False, True):
+        snapshot = nuget_snapshot(updated=updated)
+        result = subprocess.run([binary, "check-provider", peer], input=json.dumps(snapshot).encode(),
+                                env={}, cwd=directory, capture_output=True, timeout=90, check=True)
+        require(not result.stderr)
+        report = load(result.stdout)
+        require(report == dict(schema=1, manifests=2, dependencies=3, groups=0 if updated else 1,
+                               edits=0 if updated else 2, custom_dependencies=0))
+        reports.append(report)
+    return reports
+
+
+def nuget_assets_snapshot(*, updated=False):
+    version = "1.0.1" if updated else "1.0.0"
+    assets = "runtime; build; native; contentfiles; analyzers; buildtransitive"
+    files = {
+        "App.csproj": (
+            '<Project>\r\n  <ItemGroup>\r\n'
+            '    <PackageReference Include="Retained" Version="1.0.0">\r\n'
+            '      <PrivateAssets>all</PrivateAssets>\r\n'
+            f'      <IncludeAssets>{assets}</IncludeAssets>\r\n'
+            '    </PackageReference>\r\n'
+            '    <PackageReference Include="Tools">\r\n'
+            f'      <Version>{version}</Version>\r\n'
+            '      <PrivateAssets>all</PrivateAssets>\r\n'
+            '    </PackageReference>\r\n'
+            '  </ItemGroup>\r\n</Project>\r\n'),
+        "Directory.Packages.props": (
+            '<Project>\n  <ItemGroup>\n'
+            f'    <GlobalPackageReference Include="Analyzers" Version="{version}" PrivateAssets="all" />\n'
+            '  </ItemGroup>\n</Project>'),
+    }
+    return dict(config='{"groupName":"dotnet"}', files=files,
+                releases={"nuget:Retained": ["1.0.0"], "nuget:Tools": ["1.0.1"], "nuget:Analyzers": ["1.0.1"]})
+
+
 def go_mixed_snapshot():
     return dict(
         config=json.dumps({"groupName": "modules", "packageRules": [
@@ -1060,7 +1130,10 @@ def run(root, binary, mark=lambda _code: None):
         mark(82)
         projects = check_two_edits(binary, peer, directory, ruby_projects_snapshot(),
                                    ruby_projects_snapshot(updated=True), "ruby", 3)
-        return dict(report, bundler_projects=projects, bundler_groups=gems, pip_markers=markers,
+        mark(83)
+        assets = check_two_edits(binary, peer, directory, nuget_assets_snapshot(),
+                                 nuget_assets_snapshot(updated=True), "dotnet", 3)
+        return dict(report, nuget_assets=assets, bundler_projects=projects, bundler_groups=gems, pip_markers=markers,
                     docker_go_cases=docker_go, boundary_cases=boundaries,
                     registry_page_cases=registry_pages, npm_page_cases=pages,
                     mixed_manifests=mixed, npm_edit_cases=npm_edits, wire_exchanges=wire_exchanges,

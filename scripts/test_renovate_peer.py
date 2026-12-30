@@ -15,7 +15,8 @@ from unittest.mock import patch
 from renovate_peer import (ADMISSION, compare_mixed_steps, docker_go_vectors, dockerfile_snapshot,
                            go_mixed_snapshot, launcher, marker_snapshot,
                            mixed_pip_snapshot, mixed_reference, npm_edit_vectors, npm_page_vectors,
-                           nuget_snapshot, registry_page_vectors, ruby_group_snapshot, ruby_projects_snapshot)
+                           nuget_assets_snapshot, nuget_snapshot, registry_page_vectors,
+                           ruby_group_snapshot, ruby_projects_snapshot)
 from wire import verify, verify_boundaries
 
 
@@ -286,7 +287,7 @@ class PipPeer(unittest.TestCase):
             module("config/global.ts", "export const GlobalConfig={set(){}};")
             module("modules/manager/nuget/extract.ts", r"""
                 export async function extractPackageFile(source) {
-                  const deps=Array.from(source.matchAll(/Include="([^"]+)" Version="([^"]+)"/g),
+                  const deps=Array.from(source.matchAll(/Include="([^"]+)"(?: Version="|>\s*<Version>)([^"<]+)/g),
                     ([,depName,currentValue])=>({depName,depType:'nuget',datasource:'nuget',
                       currentValue:currentValue==='1.0.9'?'unexpected':currentValue})).reverse();
                   return {deps,lockFiles:source.includes('Locked')?['packages.lock.json']:[]};
@@ -327,6 +328,31 @@ class PipPeer(unittest.TestCase):
                                   ("1.0.0", "[1.0.0]"), ("Version=", "VersionOverride=")]:
                 self.assertEqual(exchange(op="extract", file="App.csproj", contents=text.replace(before, after)),
                                  {"Err": "rejected"})
+            files = nuget_assets_snapshot()["files"]
+            expected = nuget_assets_snapshot(updated=True)["files"]
+            for file, names in (("App.csproj", ["Retained", "Tools"]), ("Directory.Packages.props", ["Analyzers"])):
+                reply = exchange(op="extract", file=file, contents=files[file])
+                deps = reply["Ok"]["dependencies"]
+                self.assertEqual([dep["name"] for dep in deps], names)
+                update = dict(dep=deps[-1], next="1.0.1")
+                self.assertEqual(exchange(op="edit", contents=files[file], update=update),
+                                 {"Ok": dict(op="edit", contents=expected[file])})
+            project = files["App.csproj"]
+            for before, after in [
+                ("<PrivateAssets>all", "<PrivateAssets>$(Policy)"),
+                ("runtime; build", "runtime; unknown"),
+                ('Include="Tools"', 'Include="Tools" Version="1.0.0"'),
+                ('Include="Tools"', 'Include="Tools" Condition="true"'),
+                ("<Version>", "<VersionOverride>"),
+                ("\r\n", "\n"),
+            ]:
+                changed = project.replace(before, after, 1)
+                self.assertNotEqual(project, changed)
+                self.assertEqual(exchange(op="extract", file="App.csproj", contents=changed), {"Err": "rejected"})
+            assets = "runtime; build; native; contentfiles; analyzers; buildtransitive"
+            attributes = text.replace(' />', f' PrivateAssets="all" IncludeAssets="{assets}" />', 1)
+            reply = exchange(op="extract", file="App.csproj", contents=attributes)
+            self.assertEqual(len(reply["Ok"]["dependencies"]), 2)
             self.assertEqual(list(scratch.iterdir()), [])
 
     def test_go_floor_and_indirect_pins_keep_upstream_line_numbers(self):
