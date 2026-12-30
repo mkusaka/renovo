@@ -61,10 +61,28 @@ def tool(command):
     if (ROOT / 'inspecting').exists():
         (ROOT / 'unexpected-tool').touch()
         raise ValueError('unexpected inspection tool')
+    hub = ROOT / "hub-case"
+    if hub.exists():
+        # Record even malformed attempts. A denial after invoking curl
+        # cannot count as a successful origin check.
+        with (ROOT / "hub-calls").open("ab") as calls:
+            calls.write(b"x")
     check_descriptors()
     args = sys.argv[1:]
     require(os.getcwd() == "/" and set(os.environ) <= {"LC_CTYPE", "PATH"})
     require("synthetic" not in repr(args))
+    if hub.exists():
+        require(command == "curl" and "PATH" not in os.environ)
+        fixture = json.loads(hub.read_bytes())
+        require(args[-3:] == ["--url", fixture["endpoint"], "--include"])
+        require(args[args.index("--header") + 1] == "@-")
+        require(sys.stdin.buffer.read(128) == b"Authorization: Bearer synthetic-local-only\n")
+        body = encode(fixture["page"])
+        header = f"HTTP/1.1 200 OK\r\nContent-Length: {len(body)}\r\n\r\n".encode()
+        sys.stdout.buffer.write(header + body + b"200")
+        with (ROOT / "hub-calls").open("ab") as calls:
+            calls.write(b"+")
+        return
     if command == "curl":
         require("PATH" not in os.environ and args[-2] == "--url")
         name = args[-1].split("/")[-1]
@@ -91,6 +109,50 @@ def tool(command):
 
 def encode(value):
     return json.dumps(value, separators=(",", ":")).encode()
+
+
+def hub_aliases():
+    """Only inside the private rehearsal, with the synthetic curl installed."""
+    current = "https://hub.docker.com/v2/namespaces/team/repositories/base/tags"
+    legacy = "https://hub.docker.com/v2/repositories/team/base/tags/"
+    library = "https://hub.docker.com/v2/repositories/library/base/tags"
+    complete = dict(count=1, next=None, previous=None, results=[dict(name="1.2.3")])
+    fixture = ROOT / "hub-case"
+    calls = ROOT / "hub-calls"
+
+    def verify(endpoint, package, *, allowed=True, page=None):
+        fixture.write_bytes(encode(dict(endpoint=endpoint, page=complete if page is None else page)))
+        calls.write_bytes(b"")
+        scope = dict(repository="org/project", workspace="app", manager="dockerfile",
+                     datasource="docker", package=package)
+        grant = dict(scope=scope, mode="bearer", endpoint=endpoint, ttl_seconds=30)
+        body = encode(dict(job=scope, grant=grant, bearer="synthetic-local-only"))
+        result = subprocess.run(["/renovo", "lookup-paired"], input=body, env={},
+                                capture_output=True, timeout=35)
+        require(calls.read_bytes() == (b"x+" if allowed else b""))
+        if allowed and page is None:
+            require(result.returncode == 0 and not result.stderr)
+            expect_record(result.stdout, ["1.2.3"])
+        else:
+            require(result.returncode == 1 and not result.stdout)
+            require(result.stderr == b"renovo: paired metadata lookup failed\n")
+
+    try:
+        for endpoint in (current, legacy):
+            for package in ("docker.io/team/base", "team/base"):
+                verify(endpoint, package)
+        for package in ("base", "docker.io/base", "library/base", "docker.io/library/base"):
+            verify(library, package)
+        for package in ("other/base", "team/other", "registry.invalid/team/base"):
+            verify(current, package, allowed=False)
+        for host in ("hub.docker.com:5443", "hub.docker.com.invalid"):
+            verify(current.replace("hub.docker.com", host), "team/base", allowed=False)
+        for page in (dict(complete, next="more"), dict(complete, previous="earlier"),
+                     dict(complete, count=2), dict(name="team/base", tags=["1.2.3"])):
+            verify(current, "docker.io/team/base", page=page)
+    finally:
+        fixture.unlink(missing_ok=True)
+        calls.unlink(missing_ok=True)
 
 
 def inspect_scopes(control, policy, body, *, switch=False):
@@ -316,6 +378,8 @@ if __name__ == "__main__":
             tool(Path(__file__).name)
         elif __file__ == "/exercise.py":
             require(sys.argv[1:] in (["--child"], ["--child", "--switch"]))
+            os.umask(0o077)
+            hub_aliases()
             exercise(switch="--switch" in sys.argv)
         else:
             parser = argparse.ArgumentParser(description=__doc__)

@@ -956,6 +956,17 @@ python3 -I -B scripts/rehearse_private.py --binary "$BUILD"
 ```
 
 The driver uses disposable mount, PID and network namespaces.
+Before issuing the artifact grants it checks 17 synthetic Hub lookups
+with the current binary. Eight use accepted aliases across the current
+and compatibility endpoints, including the default library namespace.
+Five incorrect namespaces, repositories, hostnames or ports must fail
+before starting curl. Four incomplete or incompatible pages must fail
+after exactly one call. The synthetic tool checks the exact endpoint
+and bearer input and records both invocation and successful validation
+in the disposable workspace. It never contacts Docker Hub. These cases
+are separate from the loopback TLS counts and do not test Hub availability,
+DNS, certificate trust or live authentication.
+
 Bubblewrap must support `--unshare-net` and the host must permit network
 namespace creation and loopback setup. A denied setup ends the rehearsal
 without retrying on the host network. Both curl and Podman are synthetic adapters and

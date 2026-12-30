@@ -32,6 +32,49 @@ class ScopeRecovery(unittest.TestCase):
         with patch.object(rehearsal.subprocess, "run", side_effect=invoke):
             return rehearsal.inspect_scopes(self.control, b'{"issued_at":1000}', b"batch", switch=switch)
 
+    def test_hub_grants_require_exact_calls_and_reject_transport_on_scope_mismatch(self):
+        def run(mode):
+            counts = [0, 0, 0]
+            calls = self.root / "hub-calls"
+            fixture = self.root / "hub-case"
+
+            def invoke(args, **options):
+                self.assertEqual(args, ["/renovo", "lookup-paired"])
+                request = json.loads(options["input"])
+                case = json.loads(fixture.read_bytes())
+                self.assertEqual(options["env"], {})
+                self.assertEqual(request["grant"]["scope"], request["job"])
+                self.assertEqual(request["grant"]["endpoint"], case["endpoint"])
+                image = request["job"]["package"].removeprefix("docker.io/")
+                if "/" not in image:
+                    image = "library/" + image
+                namespace, name = image.split("/", 1)
+                valid = case["endpoint"].rstrip("/") in (
+                    f"https://hub.docker.com/v2/repositories/{image}/tags",
+                    f"https://hub.docker.com/v2/namespaces/{namespace}/repositories/{name}/tags",
+                )
+                if valid or mode == "extra":
+                    calls.write_bytes(b"x" if mode == "partial" else b"x+")
+                page = case["page"]
+                complete = (page.get("count") == 1 and page.get("next") is None
+                            and page.get("previous") is None)
+                if valid and (complete or mode == "accept-partial"):
+                    counts[0] += 1
+                    return subprocess.CompletedProcess(args, 0, b'["1.2.3"]', b"")
+                counts[1 if valid else 2] += 1
+                return subprocess.CompletedProcess(args, 1, b"", b"renovo: paired metadata lookup failed\n")
+
+            with patch.object(rehearsal.subprocess, "run", side_effect=invoke):
+                rehearsal.hub_aliases()
+            return counts
+
+        self.assertEqual(run("normal"), [8, 4, 5])
+        for mode in ("extra", "partial", "accept-partial"):
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                run(mode)
+            self.assertFalse((self.root / "hub-case").exists())
+            self.assertFalse((self.root / "hub-calls").exists())
+
     def test_child_evidence_requires_unique_fields_and_exact_json_types(self):
         expected = dict(schema=1, stats=dict(success=True))
         rehearsal.expect_record(b'{"stats":{"success":true},"schema":1}', expected)
