@@ -2332,8 +2332,12 @@ The report includes `update_type`, `group`, `minimum_group_size`,
 `outside_schedule`, `missing_timestamp`, `too_recent` and `checks_passed`.
 Consumers must enforce group size separately. Root `digest` and `pinDigest`
 settings use the same bounded update-type options as `patch` and inherit
-independently. Matching package rules apply last. Unsupported options,
-including automatic pinning via `pinDigests: true`, fail validation.
+independently. Matching package rules apply last. A slug-only rule can
+override the slug for `group:allDigest` refreshes. A first pin stays
+ungrouped when the same rule supplies a slug and only the refresh has a
+group name. A slug with no named group for either kind fails validation.
+Unsupported options, including automatic pinning via `pinDigests: true`,
+fail validation.
 Neither kind adds automatic SHA updates to the ordinary SemVer plan.
 
 Run `python3 -B scripts/digest_oracle.py RENOVATE_ROOT --binary target/release/renovo`

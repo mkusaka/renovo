@@ -151,7 +151,15 @@ pub fn review(
     {
         return Err("unsupported digest policy context".into());
     }
-    let policy = cfg.policy(&dep, kind, Some(&current), None, Some("action"));
+    let mut policy = cfg.policy(&dep, kind, Some(&current), None, Some("action"));
+    if policy.group.is_none() && policy.slug.is_some() {
+        let other_kind = match kind {
+            "digest" => "pinDigest",
+            _ => "digest",
+        };
+        let sibling = cfg.policy(&dep, other_kind, Some(&current), None, Some("action"));
+        policy.discard_unused_slug(sibling.group.and(sibling.slug));
+    }
     if policy.range_strategy.is_some() {
         return Err("unsupported action range strategy".into());
     }

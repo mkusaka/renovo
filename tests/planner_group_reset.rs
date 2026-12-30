@@ -139,10 +139,22 @@ fn slug_only_override_leaves_release_types_outside_the_preset_ungrouped() -> Res
         .collect();
     partitions.sort();
     assert_eq!(partitions, ["a", "ab", "b"]);
-    assert_eq!(
-        plan(&format!("{{{rule}}}"), &deps, &releases).unwrap_err(),
-        "groupSlug requires a nonempty groupName"
-    );
+    for orphan in [
+        format!("{{{rule}}}"),
+        r#"{
+            extends:["group:allNonMajor"],
+            packageRules:[{
+                matchPackageNames:["a"], matchUpdateTypes:["major"],
+                groupSlug:"all-minor-patch"
+            }]
+        }"#
+        .into(),
+    ] {
+        assert_eq!(
+            plan(&orphan, &deps, &releases).unwrap_err(),
+            "groupSlug requires a nonempty groupName"
+        );
+    }
     Ok(())
 }
 

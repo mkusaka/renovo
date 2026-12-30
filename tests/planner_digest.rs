@@ -314,16 +314,33 @@ fn all_digest_preset_excludes_the_first_pin() -> Result<(), String> {
         (TAG, TAG.to_owned(), "github-tags:example/widget"),
     ] {
         let body = source(&raw);
-        let report = review(
+        for config in [
             "{extends:['group:allDigest']}",
-            &body,
-            &proposal(&body, current),
-            TAG,
-            META,
-            &clock(3600),
-        )?;
-        assert_eq!(report.status, Status::ChecksPassed);
-        assert_eq!(report.group, label);
+            "{extends:['group:allDigest'],packageRules:[{matchPackageNames:['example/widget'],groupSlug:'all-digest'}]}",
+        ] {
+            let report = review(
+                config,
+                &body,
+                &proposal(&body, current),
+                TAG,
+                META,
+                &clock(3600),
+            )?;
+            assert_eq!(report.status, Status::ChecksPassed);
+            assert_eq!(report.group, label);
+        }
+        assert_eq!(
+            review(
+                "{packageRules:[{matchPackageNames:['example/widget'],groupSlug:'all-digest'}]}",
+                &body,
+                &proposal(&body, current),
+                TAG,
+                META,
+                &clock(3600),
+            )
+            .unwrap_err(),
+            "groupSlug requires a nonempty groupName"
+        );
     }
     Ok(())
 }

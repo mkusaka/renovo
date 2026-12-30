@@ -378,18 +378,7 @@ impl Config {
             .each_ref()
             .map(|policy| policy.group.and(policy.slug));
         for policy in &mut policies {
-            // A slug-only override can share a name supplied by an
-            // update-type rule. Leave the other update types ungrouped.
-            if policy.group.is_none()
-                && policy.slug.is_some_and(|slug| {
-                    grouped_slugs
-                        .iter()
-                        .flatten()
-                        .any(|grouped| std::ptr::eq(slug, *grouped))
-                })
-            {
-                policy.slug = None;
-            }
+            policy.discard_unused_slug(grouped_slugs.into_iter().flatten());
         }
         policies
     }
@@ -521,7 +510,21 @@ impl Series {
     }
 }
 
-impl Policy<'_> {
+impl<'a> Policy<'a> {
+    fn discard_unused_slug(&mut self, grouped_slugs: impl IntoIterator<Item = &'a GroupSlug>) {
+        // An update-type rule may supply a name for only some uses of the
+        // same slug setting. The unnamed update types remain ungrouped.
+        if self.group.is_none()
+            && self.slug.is_some_and(|slug| {
+                grouped_slugs
+                    .into_iter()
+                    .any(|grouped| std::ptr::eq(slug, grouped))
+            })
+        {
+            self.slug = None;
+        }
+    }
+
     fn series(&self, kind: &str, next: &Version) -> Series {
         match kind {
             "major" if self.major && self.multi_major => Series::Major(next.major),
