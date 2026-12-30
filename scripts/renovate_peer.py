@@ -8,6 +8,7 @@ import sys
 import tempfile
 
 from compare import load, require
+import edit_oracle
 from groups_oracle import verify
 from wire import exchange as wire_exchange, verify as verify_wire
 
@@ -67,6 +68,13 @@ def admit():
     elif path is not None and (any(c in '\\:' or ord(c) < 32 or 127 <= ord(c) <= 159 for c in path)
             or any(p in ('', '.', '..') or p.rstrip('. ').lower() == '.git' for p in path.split('/'))):
         error = 'invalid_path'
+    elif op == 'edit':
+        # The two writable fixture profiles require the matching identity
+        # before Node receives any filesystem permission.
+        writers = {'Cargo.toml': ('cargo', 'crate'), 'requirements.txt': ('pip_requirements', 'pypi')}
+        dep = request['update']['dep']
+        if path in writers and writers[path] != (dep['manager'], dep['datasource']):
+            error = 'rejected'
     if error:
         print(json.dumps(dict(schema=1, id=int(data['id']), result=dict(Err=error))))
         sys.exit(0)
@@ -74,9 +82,10 @@ def admit():
         frame.write(encoded)
         frame.seek(0)
         os.dup2(frame.fileno(), 0)
+    return op, path
 
 try:
-    admit()
+    operation, manifest = admit()
 except (ValueError, TypeError, KeyError, RecursionError, OSError):
     sys.exit(1)
 """
@@ -312,16 +321,18 @@ async function respond(){
   const {extractPackageJson}=await import('./lib/modules/manager/npm/extract/common/package-file.ts');
   function observe(source){
     const parsed=JSON.parse(source);
-    check(Object.keys(parsed).every(k=>['dependencies','devDependencies'].includes(k)));
+    check(Object.keys(parsed).every(k=>['name','version','dependencies','devDependencies'].includes(k)));
+    if(Object.hasOwn(parsed,'name'))check(typeof parsed.name==='string' && /^[a-z][a-z0-9-]{0,63}$/.test(parsed.name));
+    if(Object.hasOwn(parsed,'version'))check(typeof parsed.version==='string' && /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(parsed.version));
     const {deps}=extractPackageJson(parsed,file);
     const dependencies=deps.map(d=>{
       d.packageName ??= d.depName;
       check(d.datasource==='npm' && d.packageName===d.depName && typeof d.currentValue==='string');
       return {file,name:d.packageName,current:d.currentValue,datasource:'npm',manager:'npm'};
     });
-    return {deps,dependencies};
+    return {deps,dependencies,name:parsed.name,version:parsed.version};
   }
-  const {deps,dependencies}=observe(request.contents);
+  const {deps,dependencies,name,version}=observe(request.contents);
   if(op==='extract')return {op,dependencies};
   const {dep}=request.update;
   const matches=dependencies.flatMap((d,i)=>Object.entries(d).every(([k,v])=>dep[k]===v)?[i]:[]);
@@ -331,7 +342,9 @@ async function respond(){
   const contents=updateDependency({fileContent:request.contents,packageFile:file,
       upgrade:{...deps[pos],newValue:npmValue}});
   check(typeof contents==='string');
-  const {deps:updated,dependencies:after}=observe(contents);
+  const result=observe(contents);
+  check(result.name===name && result.version===version);
+  const {deps:updated,dependencies:after}=result;
   dependencies[pos].current=npmValue;
   check(after.length===dependencies.length
     && deps.every((d,i)=>d.depType===updated[i].depType)
@@ -364,8 +377,10 @@ scratch = os.getcwd()
 os.chdir({str(root)!r})
 args = {args!r}
 writable = {writable!r}
-if writable is not None:
-    args[2:2] = ['--allow-fs-read=' + scratch, '--allow-fs-write=' + scratch + '/' + writable]
+if writable is not None and manifest == writable:
+    args[2:2] = ['--allow-fs-read=' + scratch]
+    if operation == 'edit':
+        args[2:2] = ['--allow-fs-write=' + scratch + '/' + writable]
 os.execve(args[0], args, {{'RENOVO_SCRATCH':scratch, 'RENOVATE_X_IGNORE_RE2':'true', 'LOG_LEVEL':'fatal'}})
 """)
     peer.chmod(0o500)
@@ -543,6 +558,27 @@ def check_dockerfile(binary, peer, directory, *, frontend=False):
     return reports
 
 
+def check_mixed_manifests(binary, peer, directory):
+    data = edit_oracle.SNAPSHOT.read_bytes()
+    reference = load(edit_oracle.REFERENCE.read_bytes())
+    edit_oracle.validate(data, reference)
+    reports = []
+    for updates in (4, 0):
+        result = subprocess.run([binary, "check-provider", peer], input=data,
+                                env={}, cwd=directory, capture_output=True, timeout=90, check=True)
+        require(not result.stderr)
+        report = load(result.stdout)
+        require(report == dict(schema=1, manifests=2, dependencies=4, groups=int(updates > 0),
+                               edits=updates, custom_dependencies=0))
+        reports.append(report)
+        if updates:
+            patch = subprocess.run([binary, "patch", "edits"], input=data, env={}, cwd=directory,
+                                   capture_output=True, timeout=30, check=True)
+            require(not patch.stderr and load(patch.stdout) == reference["edits"])
+            data = json.dumps(dict(load(data), files=reference["edits"])).encode()
+    return reports
+
+
 def check_bundler(binary, peer, directory):
     snapshot = dict(config="{groupName:'ruby'}", files={"Gemfile": "gem 'rack', '1.2.3'\ngem 'rake', '2.0.0'\n"},
                     releases={"rubygems:rack": ["1.2.4"], "rubygems:rake": ["2.0.1"]})
@@ -708,7 +744,9 @@ def run(root, binary, mark=lambda _code: None):
         frontend = check_dockerfile(binary, peer, directory, frontend=True)
         mark(73)
         npm_edits = check_npm_edits(binary, peer, directory)
-        return dict(report, npm_edit_cases=npm_edits, wire_exchanges=wire_exchanges, stale_edits_held=1, metadata_versions=2, cargo=cargo_report,
+        mark(74)
+        mixed = check_mixed_manifests(binary, Path(directory) / "cargo-peer", directory)
+        return dict(report, mixed_manifests=mixed, npm_edit_cases=npm_edits, wire_exchanges=wire_exchanges, stale_edits_held=1, metadata_versions=2, cargo=cargo_report,
                     gomod=go_report, gomod_mixed=go_mixed, bundler=ruby_report, nuget=nuget,
                     pip_requirements=pip_report, pip_mixed=pip_mixed, pip_order_steps=mixed_steps,
                     dockerfile=dockerfile, dockerfile_frontend=frontend, rejected_requirements=3)

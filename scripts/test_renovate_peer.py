@@ -24,6 +24,88 @@ def install_logger(root):
 
 
 class PipPeer(unittest.TestCase):
+    def test_mixed_manifest_grants_only_the_selected_writer(self):
+        node = shutil.which("node")
+        if not node or not Path("/usr/bin/python3").exists():
+            self.skipTest("requires Node and the Linux launcher")
+        if int(subprocess.check_output([node, "-p", "process.versions.node.split('.')[0]"])) < 24:
+            self.skipTest("requires Node 24")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            scratch = root / "scratch"
+            scratch.mkdir()
+            work = root / "source"
+            install_logger(work)
+
+            def module(name, text):
+                file = work / "lib" / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(text)
+
+            module("config/global.ts", "export const GlobalConfig={set(){}}")
+            module("modules/manager/cargo/extract.ts", """
+                export function extractPackageFile(source) {
+                  const path=process.env.RENOVO_SCRATCH+'/Cargo.toml';
+                  if (source.startsWith('# mislabeled')) console.error('writer invoked on wrong identity');
+                  if (!process.permission.has('fs.read',path)) throw Error();
+                  if (source.startsWith('# read') && process.permission.has('fs.write',path)) throw Error();
+                  return {deps:[{depName:'widget',datasource:'crate',currentValue:'1.0.0'}]};
+                }
+            """)
+            module("workers/repository/update/branch/auto-replace.ts", """
+                import {writeFileSync} from 'node:fs';
+                export function doAutoReplace(upgrade,source) {
+                  const dir=process.env.RENOVO_SCRATCH;
+                  if (process.permission.has('fs.write',dir+'/package.json')) throw Error();
+                  const result=source.replace(upgrade.currentValue,upgrade.newValue);
+                  writeFileSync(dir+'/Cargo.toml',result);
+                  return result;
+                }
+            """)
+            module("modules/manager/npm/extract/common/package-file.ts", """
+                export function extractPackageJson(input) {
+                  const path=process.env.RENOVO_SCRATCH+'/Cargo.toml';
+                  if (process.permission.has('fs.read',path) || process.permission.has('fs.write',path)) throw Error();
+                  return {deps:[{depName:'widget',datasource:'npm',currentValue:input.dependencies.widget}]};
+                }
+            """)
+            module("modules/manager/npm/update/dependency/index.ts", """
+                export function updateDependency({fileContent,upgrade}) {
+                  const doc=JSON.parse(fileContent);
+                  doc.dependencies.widget=upgrade.newValue;
+                  if(upgrade.newValue==='1.0.8')doc.name='renamed';
+                  if(upgrade.newValue==='1.0.9')doc.version='2.0.0';
+                  return JSON.stringify(doc);
+                }
+            """)
+            peer = root / "peer"
+            launcher(work, peer, writable="Cargo.toml")
+
+            def request(**fields):
+                data = dict(id=99, min_schema=1, max_schema=1, request=fields)
+                result = subprocess.run([peer, "provider"], env={}, cwd=scratch, check=True,
+                                        input=json.dumps(data).encode(), capture_output=True, timeout=15)
+                self.assertFalse(result.stderr)
+                return json.loads(result.stdout)["result"]
+
+            toml = '[dependencies]\nwidget="1.0.0"\n'
+            cargo = request(op="extract", file="Cargo.toml", contents="# read\n" + toml)["Ok"]["dependencies"][0]
+            for wrong in (dict(cargo, manager="npm"), dict(cargo, datasource="npm")):
+                bad = request(op="edit", contents="# mislabeled\n" + toml, update=dict(dep=wrong, next="1.1.0"))
+                self.assertEqual(bad, {"Err": "rejected"})
+            updated = request(op="edit", contents=toml, update=dict(dep=cargo, next="1.1.0"))
+            self.assertEqual(updated, {"Ok": dict(op="edit", contents=toml.replace("1.0.0", "1.1.0"))})
+            manifest = '{"name":"sample","version":"1.0.0","dependencies":{"widget":"1.0.0"}}'
+            npm = request(op="extract", file="package.json", contents=manifest)["Ok"]["dependencies"][0]
+            changed = request(op="edit", contents=manifest, update=dict(dep=npm, next="1.1.0"))
+            self.assertEqual(changed, {"Ok": dict(op="edit", contents=manifest.replace(
+                '"widget":"1.0.0"', '"widget":"1.1.0"'))})
+            for target in ("1.0.8", "1.0.9"):
+                self.assertEqual(request(op="edit", contents=manifest, update=dict(dep=npm, next=target)),
+                                 {"Err": "rejected"})
+            self.assertEqual(list(scratch.iterdir()), [scratch / "Cargo.toml"])
+            self.assertEqual((scratch / "Cargo.toml").read_text(), updated["Ok"]["contents"])
+
     def test_dockerfile_rechecks_stage_roles_and_exact_template_without_writes(self):
         node = shutil.which("node")
         if not node or not Path("/usr/bin/python3").exists():

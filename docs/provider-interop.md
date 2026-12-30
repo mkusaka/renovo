@@ -209,6 +209,22 @@ is opt-in. The Python fixture records request hashes in its disposable
 directory to verify that a lost edit is replayed unchanged. A second loss
 in another operation aborts the audit even if the first replay succeeded.
 
+### Mixed npm and Cargo comparison
+
+The mixed edit fixture puts the two native managers in one group. The
+pinned npm bridge admits the fixture's simple name and numeric version
+fields and requires both to remain unchanged after every edit. The worker
+receives no scratch grants for npm requests. A Cargo extraction can read
+the disposable project. Only an edit matching the Cargo manager and crate datasource may also
+write its Cargo.toml. The same operation and identity checks apply to
+the separate pip launcher.
+
+The peer must report four edits across two files and one group. The driver
+checks the complete offline patch against the pinned, hash-bound reference,
+then requires zero edits on those updated bytes. The synthetic launcher
+test inspects Node's file permissions in each operation and checks the Cargo
+write survives npm metadata and dependency edits unchanged.
+
 ### Direct Cargo edit check
 
 The same script starts a separate Cargo peer on a two-dependency slice of
@@ -330,7 +346,7 @@ npm release and stale edit, Cargo, Go, mixed Go, NuGet, Bundler, pip,
 mixed pip and unsupported requirements respectively. Code 70 identifies
 the separate six-step mixed-order comparison. Codes 71 and 72 cover the
 Dockerfile stage and frontend profiles respectively. Code 73 identifies
-the npm edit comparisons.
+the npm edit comparisons. Code 74 covers the mixed npm and Cargo group.
 
 ### Contract runner budgets
 
