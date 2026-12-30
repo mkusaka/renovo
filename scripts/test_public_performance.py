@@ -51,6 +51,18 @@ class PublicPerformance(unittest.TestCase):
                              hashlib.sha256(Path(perf.__file__).read_bytes()).hexdigest())
             self.assertNotIn(perf.__file__, output.getvalue())
 
+    def test_median_growth_uses_unrounded_nanoseconds_independently_of_peak(self):
+        args = ["public_performance.py", "snapshot", "--binary", __file__, "--baseline", perf.__file__,
+                "--max-rss-kib", "150", "--max-median-ms", "1", "--max-median-growth-percent", "10"]
+        for old, new, status in [(100_000, 110_000, 0), (100_000, 110_000.5, 1),
+                                 (999_999, 1_000_001, 1), (0, 1, 1)]:
+            rows = (dict(peak_rss_kib=80, median_ns=new), dict(peak_rss_kib=100, median_ns=old))
+            with patch.object(sys, "platform", "linux"), patch.object(sys, "argv", args), \
+                    patch.object(Path, "read_bytes", return_value=b'{"project":{"files":{}}}'), \
+                    patch.object(perf, "read_files", return_value=FILES), \
+                    patch.object(perf, "matched", return_value=rows), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(perf.main(), status)
+
     def test_control_input_and_peak_across_first_and_repeat_runs(self):
         for peaks in ((40, 30, 20, 10), (10, 20, 40, 30)):
             packets = []

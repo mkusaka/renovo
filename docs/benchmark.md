@@ -317,7 +317,7 @@ trusted executables on the same Linux host.
 ```sh
 python3 -B scripts/public_performance.py "$SNAPSHOTS" \
   --binary "$CANDIDATE" --baseline "$BASELINE" --runs 10 \
-  --max-rss-kib 65536 --max-median-ms 2000 --max-rss-growth-percent 10
+  --max-rss-kib 65536 --max-median-ms 2000 --max-rss-growth-percent 10 --max-median-growth-percent 15
 ```
 
 The paired run alternates which executable starts first between projects.
@@ -328,8 +328,12 @@ historical two-build example above would therefore fail on four projects.
 The candidate's absolute limits always apply. The optional growth setting
 also requires a positive baseline peak and compares raw peaks per project.
 For example, 10 allows up to 110% of the baseline RSS. Choose this limit
-from repeated observations on your deployment hardware. Omit both
-`--baseline` and `--max-rss-growth-percent` for the single-build CI check.
+from repeated observations on your deployment hardware. Omit
+`--baseline` and both growth options for the single-build CI check.
+The optional median gate compares unrounded wall times per project. A
+15 percent allowance here is an example for paired runs on an idle host.
+It is independent of the absolute latency and RSS limits. A nonpositive
+baseline fails the corresponding relative check.
 
 ## Packaged Linux planning
 

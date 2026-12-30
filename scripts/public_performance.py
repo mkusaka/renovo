@@ -70,6 +70,8 @@ def main():
     parser.add_argument("--baseline", type=Path, help="trusted build for matched comparisons")
     parser.add_argument("--max-rss-growth-percent", type=int,
                         help="maximum permitted growth over the matched baseline peak")
+    parser.add_argument("--max-median-growth-percent", type=int,
+                        help="maximum permitted growth over the matched baseline median wall time")
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--max-rss-kib", type=int, required=True)
     parser.add_argument("--max-median-ms", type=int, required=True)
@@ -77,6 +79,9 @@ def main():
     if sys.platform != "linux" or min(args.runs, args.max_rss_kib, args.max_median_ms) < 1:
         parser.error("Linux and positive budgets required")
     growth = args.max_rss_growth_percent
+    latency = args.max_median_growth_percent
+    if latency is not None and (args.baseline is None or latency < 0):
+        parser.error("Median growth needs a baseline and a nonnegative percentage")
     if growth is not None and (args.baseline is None or growth < 0):
         parser.error("RSS growth needs a baseline and a nonnegative percentage")
     try:
@@ -98,6 +103,9 @@ def main():
                 if growth is not None:
                     peak = previous["peak_rss_kib"]
                     failed += peak <= 0 or row["peak_rss_kib"] * 100 > peak * (100 + growth)
+                if latency is not None:
+                    median = previous["median_ns"]
+                    failed += median <= 0 or row["median_ns"] * 100 > median * (100 + latency)
             row["binary_sha256"] = binary_sha256
             # Never compare rounded presentation values against a hard budget.
             failed += (row["peak_rss_kib"] > args.max_rss_kib
