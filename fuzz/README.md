@@ -128,3 +128,10 @@ and mold linked the locked libFuzzer runtime. Coverage instrumentation
 applied to the callback, with the Renovo library and dependencies reused
 without it. This run had no AddressSanitizer instrumentation. The separate
 nightly workflow exercises the complete target.
+
+The manifest target also generates npm paths from up to sixteen segments.
+A direct directory model checks default dependency exclusions, lookalikes,
+root resets, npm overrides and Bun isolation. The target supplies no
+releases and uses the presence of a missing-release warning to detect
+whether the planner attempted lookup. This checks the native policy
+independently of the separate pinned Renovate comparison.

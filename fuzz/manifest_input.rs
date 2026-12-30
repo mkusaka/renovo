@@ -16,6 +16,11 @@ pub fn check(bytes: &[u8]) {
     let Ok(text) = std::str::from_utf8(bytes) else {
         return;
     };
+    if let [flags, rest @ ..] = bytes
+        && flags & 15 == 5
+    {
+        check_scope(*flags, rest);
+    }
     // Exercise multi-edit paths even when the engine has not yet produced
     // a second syntactically valid declaration in the raw JSON corpus.
     if let [a, b, rest @ ..] = bytes
@@ -94,4 +99,59 @@ fn compare_edits(text: &str, deps: &[Dependency], controls: &[u8]) {
     let expected = sequential
         .map(|content| std::collections::BTreeMap::from([("package.json".to_owned(), content)]));
     assert!(batch == expected);
+}
+
+// An independent path oracle for the default policy and explicit resets.
+// No registry response is supplied, so only eligible files produce a warning.
+fn check_scope(flags: u8, bytes: &[u8]) {
+    use std::collections::BTreeMap;
+    let mut file = String::new();
+    let mut excluded = false;
+    for byte in bytes.iter().take(16) {
+        let segment = match byte & 7 {
+            0 => "node_modules",
+            1 => "bower_components",
+            2 => ".hidden",
+            3 => "Node_Modules",
+            4 => "notnode_modules",
+            5 => "bower_components_",
+            _ => "app",
+        };
+        excluded |= byte & 7 <= 1;
+        file.push_str(segment);
+        file.push('/');
+    }
+    file.push_str("package.json");
+    let dep = Dependency {
+        file,
+        manager: "npm".into(),
+        datasource: "npm".into(),
+        name: "widget".into(),
+        current: "1.0.0".into(),
+    };
+    let root = if flags & 16 == 0 {
+        "{}"
+    } else {
+        "{ignorePaths:[]}"
+    };
+    let scope = match (flags >> 5) & 3 {
+        0 => "{}",
+        1 => "{npm:{ignorePaths:[]}}",
+        2 => "{bun:{ignorePaths:[]}}",
+        _ => "{npm:{ignorePaths:['**']}}",
+    };
+    let allowed = match (flags >> 5) & 3 {
+        1 => true,
+        3 => false,
+        _ => !excluded || flags & 16 != 0,
+    };
+    let (groups, warnings) = renovo::planner::plan_layers(
+        &[root, scope],
+        &BTreeMap::new(),
+        &[dep],
+        &BTreeMap::new(),
+    )
+    .unwrap();
+    assert!(groups.is_empty());
+    assert_eq!(!warnings.is_empty(), allowed);
 }
