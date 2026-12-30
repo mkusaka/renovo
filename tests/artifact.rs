@@ -251,6 +251,35 @@ demo = "=1.0.0"
             .as_str(),
         Some("demo")
     );
+
+    // A previous lock contains the target crate, but the declaration can
+    // still have a different local name. Cargo emits the registry identity.
+    let alias = manifest.replace(
+        "demo = \"=1.0.0\"",
+        "local = { package = 'demo', version = '=1.0.0' }",
+    );
+    let mut deps = providers::extract("app/Cargo.toml", &alias).unwrap();
+    let job = Job {
+        manager: "cargo".into(),
+        workspace: "app".into(),
+        updates: vec![Update {
+            dep: deps.remove(0),
+            next: "=1.1.0".into(),
+        }],
+    };
+    let image = std::env::var("RENOVO_CARGO_IMAGE").unwrap();
+    let replay = generate_artifact(
+        &image,
+        &job,
+        &alias,
+        Some(&content),
+        Limits {
+            memory_mib: 512,
+            timeout_secs: 60,
+        },
+    )
+    .unwrap();
+    assert_eq!(replay.content, content);
 }
 
 #[test]

@@ -6,7 +6,7 @@ use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use toml_edit::{ImDocument, Item, Table};
 
-const SOURCE: &str = "registry+https://github.com/rust-lang/crates.io-index";
+pub(crate) const SOURCE: &str = "registry+https://github.com/rust-lang/crates.io-index";
 
 use super::CheckedRelease as Release;
 
@@ -28,7 +28,7 @@ fn version(s: &str) -> Result<Version, String> {
         .ok_or_else(|| "expected stable Cargo version".into())
 }
 
-fn checksum(s: &str) -> bool {
+pub(crate) fn checksum(s: &str) -> bool {
     s.len() == 64
         && s.bytes()
             .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))

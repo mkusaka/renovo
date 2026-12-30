@@ -188,6 +188,15 @@ and CPU controllers enforce their configured limits.
 
 The trusted image must supply a shell, core utilities, the package manager and any required cached artifacts. A Job can update only one manifest in this runner. Workspaces, path dependencies and private downloads require further support. The returned artifact has manager-specific admission checks. It remains untrusted and must not be automatically published. No credential gateway is attached to these jobs.
 
+For Cargo v3/v4 locks, the reader checks the package identity and
+version against the input manifest. It requires each changed crate to
+be a direct root edge with one matching crates.io entry, a well-formed
+checksum and a compatible Cargo version. Aliases use the registry crate
+name. Version-qualified edges can disambiguate two crate versions.
+Workspace roots, mixed-source qualified edges and multiple requested
+versions of the same crate are outside this worker profile. A checksum
+with valid syntax still needs a trusted comparison before publication.
+
 The npm v2/v3 reader rejects duplicate JSON keys. Each requested package
 must occur in the expected root dependency section and have a direct
 `node_modules` entry satisfying the edited requirement. An alias keeps

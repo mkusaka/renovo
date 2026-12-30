@@ -5,6 +5,7 @@ use crate::{isolation::Job, providers};
 #[cfg(all(test, target_os = "linux"))]
 mod bridge;
 mod bundler;
+mod cargo;
 mod memory;
 mod npm;
 pub use memory::{WorkerMemory, generate_artifact_memory};
@@ -152,11 +153,7 @@ fn read_result(job: &Job, manifest: &str, bytes: Vec<u8>) -> Result<String, Sand
     let content = String::from_utf8(bytes).map_err(|_| SandboxError::InvalidArtifact)?;
     let recognized = match job.manager.as_str() {
         "npm" => npm::recognizes(&content, manifest, &job.updates),
-        "cargo" => toml_edit::ImDocument::parse(content.as_str()).is_ok_and(|doc| {
-            doc.as_table()
-                .get("package")
-                .is_some_and(toml_edit::Item::is_array_of_tables)
-        }),
+        "cargo" => cargo::recognizes(&content, manifest, &job.updates),
         "bundler" => bundler::recognizes(&content, &job.updates),
         _ => false,
     };
@@ -321,7 +318,7 @@ mod tests {
         let npm = br#"{"lockfileVersion":3,"packages":{"":{}}}"#;
         assert!(read_result("npm", npm.to_vec()).is_ok());
         assert!(read_result("bundler", npm.to_vec()).is_err());
-        assert!(read_result("cargo", b"[[package]]\nname='test'\n".to_vec()).is_ok());
+        assert!(read_result("cargo", b"[[package]]\nname='test'\n".to_vec()).is_err());
         assert!(read_result("bundler", b"PLATFORMS\n  ruby\nDEPENDENCIES\n".to_vec()).is_err());
         assert!(read_result("npm", Vec::new()).is_err());
         assert!(read_result("npm", vec![0; MAX_BYTES + 1]).is_err());
