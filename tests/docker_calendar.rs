@@ -135,3 +135,41 @@ fn registry_calendar_policy_and_numeric_docker_can_coexist() -> Result<(), Strin
     }
     Ok(())
 }
+
+#[test]
+fn docker_filters_preserve_strict_months_on_both_sides() -> Result<(), String> {
+    let month = "/^[1-9][0-9]{3}[.](0[1-9]|1[0-2])$/";
+    let portable = format!(
+        "{{versioning:'docker',ignoreUnstable:false,allowedVersions:'{month}',\
+          packageRules:[{{matchCurrentVersion:'!{month}',enabled:false}}]}}"
+    );
+    for malformed in [
+        "2022.9",
+        "2022.010",
+        "2022.13",
+        "2023.00",
+        "v2022.09",
+        "2022.09rc1",
+        "0999.12",
+        "10000.01",
+    ] {
+        for (current, tags, expected) in [
+            ("2022.08", vec![malformed], None),
+            ("2022.08", vec![malformed, "2022.09"], Some("2022.09")),
+            (malformed, vec!["2024.12"], None),
+        ] {
+            let source = format!("FROM cimg/base:{current}\n");
+            let deps = providers::extract("Dockerfile", &source)?;
+            assert_eq!(deps.len(), 1);
+            let tags = tags.into_iter().map(String::from).collect();
+            let releases = BTreeMap::from([("docker:cimg/base".into(), tags)]);
+            for config in [CONFIG, &portable] {
+                let groups = planner::plan(config, &deps, &releases)?;
+                let mut updates = groups.iter().flat_map(|group| &group.updates);
+                assert_eq!(updates.next().map(|u| u.next.as_str()), expected);
+                assert!(updates.next().is_none());
+            }
+        }
+    }
+    Ok(())
+}

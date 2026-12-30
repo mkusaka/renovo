@@ -864,6 +864,35 @@ Docker ordering globally and opt a single image into the strict rule
 above. The [mixed policy test](../tests/docker_calendar.rs) updates both
 images in one file and checks that the rewritten pins produce no work.
 
+For a shared configuration, these two rules apply the same month restrictions
+using standard Docker versioning. The first rule filters candidate tags. The
+second leaves existing non-calendar pins alone, even when the registry offers
+a newer valid month.
+
+```json
+{
+  "packageRules": [
+    {
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["cimg/base"],
+      "versioning": "docker",
+      "allowedVersions": "/^[1-9][0-9]{3}[.](0[1-9]|1[0-2])$/"
+    },
+    {
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["cimg/base"],
+      "matchCurrentVersion": "!/^[1-9][0-9]{3}[.](0[1-9]|1[0-2])$/",
+      "enabled": false
+    }
+  ]
+}
+```
+
+The Docker replay checks candidate filtering on all eleven calendar pages
+and the current-tag predicate on the valid pins and six excluded spellings.
+These policy checks are separate from the raw versioning counts. They do not
+remove the six differences against the unfiltered Docker comparator.
+
 To reproduce [three historical Circli transitions](../fixtures/public-docker-history.json),
 stage `.circleci/config.yml` from each listed revision of `mkusaka/circli`
 under `CASE-after`, and the file from its first parent under `CASE-before`.

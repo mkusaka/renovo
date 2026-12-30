@@ -54,6 +54,12 @@ console.log(JSON.stringify(rows.map(([currentValue, matchCurrentVersion]) =>
   matcher.matches({versioning: 'docker', currentValue}, {matchCurrentVersion}))));
 """
 
+# Standard Docker versioning with explicit raw-tag constraints. Compare
+# these policies separately from the unfiltered versioning API corpus.
+MONTH = "/^[1-9][0-9]{3}[.](0[1-9]|1[0-2])$/"
+INVALID_MONTHS = ("2022.9", "2022.010", "2022.13", "2023.00", "v2022.09", "2022.09rc1")
+
+
 CURRENT_FILTERS = (
     ("v1.02-slim", "/^v1[.]02-slim$/", "1.3-slim", True),
     ("v1.02-slim", "/^1[.]2[.]0$/", "1.3-slim", False),
@@ -314,16 +320,33 @@ def check(binary, case, work, **options):
     require(again["dependencies"] == 1 and not again["warnings"] and not again["groups"])
 
 
+def check_calendar_policy(binary, work, strict):
+    rules = [dict(matchCurrentVersion="!" + MONTH, enabled=False)]
+    for case in strict:
+        portable = case._replace(strategy="docker", upstream=case.renovo)
+        check(binary, portable, work, allowedVersions=MONTH, packageRules=rules)
+    for current in INVALID_MONTHS:
+        held = Case("invalid-current", current, ("2024.12",), None, None, "docker")
+        check(binary, held, work, allowedVersions=MONTH, packageRules=rules)
+
+
 def replay(root, binary):
     verify(root)
     require(len(CASES) == len({case.name for case in CASES}) == 631)
     require(len({(c.strategy, c.current, c.releases) for c in CASES}) == len(CASES))
     actual = probe(root, [(c.current, c.releases) for c in CASES], DOCKER_PROBE)
     require(actual == [case.upstream for case in CASES])
-    filtered = probe(root, [row[:3] for row in FILTERS], FILTER_PROBE)
-    require(filtered == [row[-1] for row in FILTERS])
-    matches = probe(root, [row[:2] for row in CURRENT_FILTERS], CURRENT_PROBE)
-    require(matches == [row[-1] for row in CURRENT_FILTERS])
+    strict = [c for c in CASES if c.strategy == "docker-calendar"]
+    require(tuple(c.upstream for c in strict if c.upstream != c.renovo) == INVALID_MONTHS)
+    month_pages = [(c.current, c.releases, MONTH) for c in strict]
+    filtered = probe(root, [row[:3] for row in FILTERS] + month_pages, FILTER_PROBE)
+    require(filtered[:len(FILTERS)] == [row[-1] for row in FILTERS])
+    require(filtered[len(FILTERS):] == [c.renovo for c in strict])
+    pins = [c.current for c in strict] + list(INVALID_MONTHS)
+    predicates = [(pin, "!" + MONTH) for pin in pins]
+    matches = probe(root, [row[:2] for row in CURRENT_FILTERS] + predicates, CURRENT_PROBE)
+    require(matches[:len(CURRENT_FILTERS)] == [row[-1] for row in CURRENT_FILTERS])
+    require(matches[len(CURRENT_FILTERS):] == [False] * len(strict) + [True] * len(INVALID_MONTHS))
     stability = probe(root, [(c, tags, None, True) for c, tags, _, _ in STABILITY], FILTER_PROBE)
     require(stability == [row[2] for row in STABILITY])
     sources = [f"IMAGE=cimg/base:{c}\n" for c, _, _ in CUSTOM_CASES]
@@ -333,6 +356,7 @@ def replay(root, binary):
     require(winners == [row[2] for row in CUSTOM_CASES])
     differences = {}
     with tempfile.TemporaryDirectory() as work:
+        check_calendar_policy(binary, work, strict)
         for current, tags, winner in CUSTOM_CASES:
             check(binary, Case("custom", current, tags, winner, winner, "docker"), work)
         for current, tags, upstream, winner in STABILITY:
@@ -366,7 +390,6 @@ def replay(root, binary):
         "docker-calendar": 6, "docker-bounds": 2, "docker-precision": 2,
     })
     ordinary = [c for c in CASES if c.strategy == "docker"]
-    strict = [c for c in CASES if c.strategy == "docker-calendar"]
     paired = {(c.current, c.releases): c for c in ordinary}
     for case in strict:
         equivalent = paired[case.current, case.releases]
