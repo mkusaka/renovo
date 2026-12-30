@@ -76,3 +76,107 @@ fn controller_refuses_truncation_and_accounts_for_the_entire_meter() {
         Err(SandboxError::InvalidArtifact)
     );
 }
+
+fn guarded(
+    dir: &Path,
+    manager: &str,
+    manifest: &str,
+    prior: Option<&str>,
+    measure: bool,
+) -> Result<Vec<u8>, SandboxError> {
+    use super::{Job, Limits, invocation, providers, recipe};
+    use crate::Update;
+    use crate::sandbox::worker::tests::localize;
+
+    let recipe = recipe(manager)?;
+    let name = format!("project/{}", recipe.manifest);
+    let dep = providers::extract(&name, manifest).unwrap().remove(0);
+    let next = match manager {
+        "cargo" => "=1.1.0",
+        _ => "1.1.0",
+    };
+    let job = Job {
+        manager: manager.into(),
+        workspace: "project".into(),
+        updates: vec![Update {
+            dep,
+            next: next.into(),
+        }],
+    };
+    let limits = Limits {
+        memory_mib: 64,
+        timeout_secs: 30,
+    };
+    let task = invocation(
+        &format!("sha256:{}", "a".repeat(64)),
+        &job,
+        manifest,
+        prior,
+        limits,
+        measure,
+    )?;
+    let lock = recipe.lockfile;
+    let resolver = format!("test ! -f {lock} || mv {lock} previous; printf verified > {lock}");
+    let source = localize(task.flags.last().unwrap());
+    assert_eq!(source.matches(recipe.generate).count(), 1);
+    let source = source.replace(recipe.generate, &resolver);
+    let mut command = Command::new("/bin/sh");
+    command
+        .env_clear()
+        .env("HOME", "/tmp")
+        .current_dir(dir)
+        .args(["-c", &source]);
+    supervisor::supervise(
+        command,
+        Instant::now() + Duration::from_secs(30),
+        &Cancellation::default(),
+        Some(task.input.as_bytes()),
+        OUTPUT.len(),
+    )
+}
+
+#[test]
+fn all_guarded_recipes_preserve_frame_boundaries_and_the_optional_meter() {
+    use crate::sandbox::worker::tests::install;
+
+    let npm = r#"{"name":"fixture","dependencies":{"demo":"1.0.0"}}"#;
+    let cargo = "[package]\nname='probe'\nversion='0.1.0'\n[dependencies]\ndemo='=1.0.0'\n";
+    let ruby = "source 'https://rubygems.org'\ngem 'rake', '1.0.0'\n";
+    for (manager, source) in [("npm", npm), ("cargo", cargo), ("bundler", ruby)] {
+        let name = super::recipe(manager).unwrap().manifest;
+        for prior in [None, Some(""), Some("prior\r\nλ\n$HOME")] {
+            for measure in [false, true] {
+                let root = tempfile::tempdir().unwrap();
+                let dir = root.path();
+                install(dir);
+                fs::write(dir.join("cgroup.controllers"), "memory\n").unwrap();
+                fs::write(dir.join("memory.peak"), "4194304\n").unwrap();
+                let output = guarded(dir, manager, source, prior, measure).unwrap();
+                assert_eq!(output, if measure { OUTPUT } else { b"verified" });
+                let workspace = dir.join("workspace");
+                let edited = fs::read_to_string(workspace.join(name)).unwrap();
+                assert_eq!(edited, source.replace("1.0.0", "1.1.0"));
+                let previous = workspace.join("previous");
+                if let Some(data) = prior {
+                    check_stream(&previous, data.as_bytes());
+                } else {
+                    assert!(!previous.exists());
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn invalid_guard_stops_the_combined_command_before_workspace_creation() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path();
+    crate::sandbox::worker::tests::install(dir);
+    fs::write(dir.join("memory.max"), "max\n").unwrap();
+    let npm = r#"{"name":"fixture","dependencies":{"demo":"1.0.0"}}"#;
+    assert_eq!(
+        guarded(dir, "npm", npm, Some("prior"), false),
+        Err(SandboxError::Failed)
+    );
+    assert!(!dir.join("workspace").exists());
+}

@@ -225,35 +225,28 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
             | "matchManagers" | "matchPackageNames" | "matchSourceUrls" | "matchUpdateTypes" => {
                 append(target, key, value)?
             }
-            "npm" | "bun" => {
+            "npm" | "bun" | "nuget" => {
+                let npm_like = key != "nuget";
                 let Value::Object(options) = value else {
-                    return Err("invalid npm options".into());
+                    return Err("invalid manager options".into());
                 };
                 // Retain even an empty object so Rule rejects misplaced blocks.
                 let Value::Object(previous) = target.entry(key).or_insert_with(|| json!({})) else {
-                    return Err("invalid npm options".into());
+                    return Err("invalid manager options".into());
                 };
                 for (field, entry) in options {
                     match field.as_str() {
-                        "ignoreDeps" => append(previous, field, entry)?,
-                        "rangeStrategy" => {
+                        "ignoreDeps" if npm_like => append(previous, field, entry)?,
+                        "rangeStrategy" if !npm_like => {
+                            return Err("unsupported manager range strategy".into());
+                        }
+                        "includePaths" | "ignorePaths" | "rangeStrategy" => {
                             validate_replacement(&field, &entry)?;
                             previous.insert(field, entry);
                         }
-                        _ => return Err("unsupported npm option".into()),
+                        _ => return Err("unsupported manager option".into()),
                     }
                 }
-            }
-            "nuget" => {
-                let options = value.as_object().ok_or("invalid NuGet options")?;
-                if options.is_empty() {
-                    continue;
-                }
-                if options.len() != 1 || !options.contains_key("ignorePaths") {
-                    return Err("unsupported NuGet option".into());
-                }
-                validate_replacement("ignorePaths", &options["ignorePaths"])?;
-                target.insert(key, value);
             }
             "major" | "minor" | "patch" | "digest" | "pinDigest" => {
                 let Value::Object(mut options) = value else {
@@ -505,15 +498,7 @@ fn normalize(layers: &[&str], catalog: &BTreeMap<String, String>) -> Result<(Val
             output.remove(key);
         }
     }
-    // Preserve the explicit NuGet override even when it clears the filter.
-    if let Some(Value::Object(options)) = output.get_mut("nuget")
-        && options
-            .get("ignorePaths")
-            .and_then(Value::as_array)
-            .is_some_and(Vec::is_empty)
-    {
-        options.remove("ignorePaths");
-    }
+    // Preserve manager-level empty arrays. Each clears only its own filter.
     Ok((Value::Object(output), resolver.recommended_groups))
 }
 

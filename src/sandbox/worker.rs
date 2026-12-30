@@ -63,11 +63,36 @@ bounded "${{cpu%% *}}" "$period"
 }
 
 #[cfg(all(test, target_os = "linux"))]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use std::{fs, process::Command};
     const STATUS: &str = "Uid: 65534 65534 65534 65534\nGid: 65534 65534 65534 65534\nCapEff: 0000000000000000\nNoNewPrivs: 1\n";
     const MOUNTS: &str = "root / overlay ro 0 0\nscratch /tmp tmpfs rw,noexec 0 0\nctrl /sys/fs/cgroup cgroup2 ro 0 0\n";
+
+    pub(crate) fn install(root: &std::path::Path) -> [(&'static str, &'static str); 6] {
+        let inputs = [
+            ("status", STATUS),
+            ("mounts", MOUNTS),
+            ("dev", "lo: 0\n"),
+            ("memory.max", "67108864\n"),
+            ("pids.max", "64\n"),
+            ("cpu.max", "100000 100000\n"),
+        ];
+        for (name, data) in inputs {
+            fs::write(root.join(name), data).unwrap();
+        }
+        inputs
+    }
+
+    pub(crate) fn localize(source: &str) -> String {
+        let source = source
+            .replace("/proc/self/status", "./status")
+            .replace("/proc/net/dev", "./dev")
+            .replace("/proc/mounts", "./mounts")
+            .replace("/sys/fs/cgroup/", "\"$controls\"/")
+            .replace("$(pwd)", "/tmp");
+        format!("controls=$PWD\n{source}")
+    }
 
     #[test]
     fn artifact_guard_denies_invalid_state_before_the_input_bridge() {
@@ -75,13 +100,8 @@ mod tests {
         let source = preflight(Limits {
             memory_mib: 64,
             timeout_secs: 30,
-        })
-        .replace("/proc/self/status", "./status")
-        .replace("/proc/net/dev", "./dev")
-        .replace("/proc/mounts", "./mounts")
-        .replace("/sys/fs/cgroup/", "./")
-        .replace("$(pwd)", "/tmp");
-        let command = format!("{source}\nprintf entered");
+        });
+        let command = format!("{}\nprintf entered", localize(&source));
         let run = |expected| {
             let result = Command::new("/bin/sh")
                 .env_clear()
@@ -97,17 +117,7 @@ mod tests {
                 assert!(result.stdout.is_empty());
             }
         };
-        let inputs = [
-            ("status", STATUS),
-            ("mounts", MOUNTS),
-            ("dev", "lo: 0\n"),
-            ("memory.max", "67108864\n"),
-            ("pids.max", "64\n"),
-            ("cpu.max", "100000 100000\n"),
-        ];
-        for (name, data) in inputs {
-            fs::write(root.path().join(name), data).unwrap();
-        }
+        let inputs = install(root.path());
         run(true);
         for (name, bad) in [
             ("status", STATUS.replace("NoNewPrivs: 1", "NoNewPrivs: 0")),

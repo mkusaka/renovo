@@ -22,7 +22,7 @@ pub mod migrate;
 mod time;
 mod versioning;
 pub(crate) use matching::Patterns;
-use matching::{Constraint, Current};
+use matching::{Constraint, Current, PathFilter};
 use semver::Version;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -48,11 +48,11 @@ struct Config {
     versioning: Versioning,
     range_strategy: Option<RangeStrategy>,
     ignore_deps: Vec<String>,
-    ignore_paths: Option<Patterns>,
-    npm: NpmOptions,
-    bun: NpmOptions,
-    nuget: Option<NugetPaths>,
-    include_paths: Option<Patterns>,
+    ignore_paths: Option<PathFilter<true>>,
+    npm: ManagerOptions,
+    bun: ManagerOptions,
+    nuget: ManagerOptions,
+    include_paths: Option<PathFilter<false>>,
     major: Kind,
     minor: Kind,
     patch: Kind,
@@ -81,15 +81,11 @@ struct Config {
 
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
-struct NpmOptions {
+struct ManagerOptions {
     ignore_deps: Vec<String>,
     range_strategy: Option<RangeStrategy>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
-struct NugetPaths {
-    ignore_paths: Option<Patterns>,
+    ignore_paths: Option<PathFilter<true>>,
+    include_paths: Option<PathFilter<false>>,
 }
 
 #[derive(Default, Deserialize)]
@@ -765,15 +761,20 @@ pub fn plan_prepared(
         {
             continue;
         }
-        let ignore_paths = match (&cfg.nuget, dep.manager.as_str()) {
-            (Some(paths), "nuget") => paths.ignore_paths.as_ref(),
-            _ => cfg.ignore_paths.as_ref(),
+        let options = match dep.manager.as_str() {
+            "npm" => Some(&cfg.npm),
+            "bun" => Some(&cfg.bun),
+            "nuget" => Some(&cfg.nuget),
+            _ => None,
         };
+        let ignore_paths = options
+            .and_then(|opts| opts.ignore_paths.as_ref())
+            .or(cfg.ignore_paths.as_ref());
+        let include_paths = options
+            .and_then(|opts| opts.include_paths.as_ref())
+            .or(cfg.include_paths.as_ref());
         if ignore_paths.is_some_and(|p| p.matches(&dep.file))
-            || cfg
-                .include_paths
-                .as_ref()
-                .is_some_and(|p| !p.matches(&dep.file))
+            || include_paths.is_some_and(|p| !p.matches(&dep.file))
         {
             continue;
         }

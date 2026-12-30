@@ -194,6 +194,60 @@ impl<'de, const SEGMENTS: bool> Deserialize<'de> for Patterns<SEGMENTS> {
 
 pub(super) type Selector = Patterns<true>;
 
+// Unlike package names, file lists match case-sensitive path segments.
+// A manager's explicit empty array clears that filter even when inherited.
+pub(super) enum PathFilter<const EXCLUDE: bool> {
+    Cleared,
+    Positive(GlobSet, Vec<String>),
+    Extended(Patterns),
+}
+
+impl<const EXCLUDE: bool> PathFilter<EXCLUDE> {
+    pub(super) fn matches(&self, file: &str) -> bool {
+        match self {
+            Self::Cleared => !EXCLUDE,
+            Self::Positive(globs, literals) => {
+                globs.is_match(file) || literals.iter().any(|path| file.contains(path))
+            }
+            Self::Extended(patterns) => patterns.matches(file),
+        }
+    }
+}
+
+impl<'de, const EXCLUDE: bool> Deserialize<'de> for PathFilter<EXCLUDE> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let paths = Vec::<String>::deserialize(d)?;
+        if paths.is_empty() {
+            return Ok(Self::Cleared);
+        }
+        // Preserve the existing regex and negation extension as a single
+        // list. In particular, built-in directory presets contain regexes.
+        if paths.iter().any(|p| p.starts_with(['/', '!'])) {
+            let values = serde::de::value::SeqDeserializer::<_, D::Error>::new(paths.into_iter());
+            return Patterns::deserialize(values).map(Self::Extended);
+        }
+        let mut builder = GlobSetBuilder::new();
+        for path in &paths {
+            if path.is_empty() {
+                return Err(D::Error::custom("empty path filter"));
+            }
+            builder.add(
+                GlobBuilder::new(path)
+                    .literal_separator(true)
+                    .build()
+                    .map_err(D::Error::custom)?,
+            );
+        }
+        // Renovate also tests each ignorePaths entry as a raw substring.
+        // includePaths has no such fallback.
+        let literals = if EXCLUDE { paths } else { Vec::new() };
+        Ok(Self::Positive(
+            builder.build().map_err(D::Error::custom)?,
+            literals,
+        ))
+    }
+}
+
 pub(super) struct Current(Set, bool);
 impl Current {
     pub fn matches(&self, value: &str) -> bool {
