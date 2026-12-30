@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::Read,
+    io::{BufReader, Read},
     ops::Range,
 };
 
@@ -134,28 +134,64 @@ fn input(files: &Files) -> Option<(&str, &str)> {
     (files.len() == 1).then_some((file, text))
 }
 
+// The same four-MiB wire budget covers both a single project and a shared
+// release catalog. Decode straight into the planner's sorted index without
+// materializing a second tree or silently replacing a decoded source key.
+struct Releases(BTreeMap<String, Vec<String>>);
+
+impl<'de> Deserialize<'de> for Releases {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct Catalog;
+        impl<'de> serde::de::Visitor<'de> for Catalog {
+            type Value = Releases;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a release index with distinct source keys")
+            }
+
+            fn visit_map<M: serde::de::MapAccess<'de>>(
+                self,
+                mut map: M,
+            ) -> Result<Releases, M::Error> {
+                let mut index = BTreeMap::new();
+                while let Some(key) = map.next_key::<String>()? {
+                    let std::collections::btree_map::Entry::Vacant(entry) = index.entry(key) else {
+                        return Err(serde::de::Error::custom("duplicate release source"));
+                    };
+                    entry.insert(map.next_value()?);
+                }
+                Ok(Releases(index))
+            }
+        }
+        d.deserialize_map(Catalog)
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Inventory {
     schema: u8,
+    #[serde(deserialize_with = "review::files::<1, _>")]
     files: Files,
     config: Option<String>,
-    releases: Option<BTreeMap<String, Vec<String>>>,
+    releases: Option<Releases>,
+}
+
+fn inventory(reader: impl Read) -> Result<Inventory, &'static str> {
+    let mut input = BufReader::new(reader.take(4 * MAX as u64 + 1));
+    let mut decoder = serde_json::Deserializer::from_reader(&mut input);
+    let req = crate::unique_json::object(&mut decoder).map_err(|_| BAD)?;
+    decoder.end().map_err(|_| BAD)?;
+    // The lookahead byte counts even if it was trailing JSON whitespace.
+    if input.into_inner().limit() == 0 {
+        return Err(BAD);
+    }
+    Ok(req)
 }
 
 /// Planning is optional. A supplied release index must cover the entire
 /// enabled input. A plan grants no right to edit a version independently.
 pub fn inspect(reader: impl Read) -> Result<Value, &'static str> {
-    let mut bytes = Vec::new();
-    reader
-        .take(4 * MAX as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| BAD)?;
-    if bytes.len() > 4 * MAX {
-        return Err(BAD);
-    }
-    let super::Strict(raw) = serde_json::from_slice(&bytes).map_err(|_| BAD)?;
-    let req: Inventory = serde_json::from_value(raw).map_err(|_| BAD)?;
+    let req = inventory(reader)?;
     if req.schema != 1 {
         return Err(BAD);
     }
@@ -165,7 +201,7 @@ pub fn inspect(reader: impl Read) -> Result<Value, &'static str> {
     let deps: Vec<_> = pins.into_iter().map(|p| p.dep).collect();
     let groups = match (req.config, req.releases) {
         (None, None) => None,
-        (Some(config), Some(releases)) => {
+        (Some(config), Some(Releases(releases))) => {
             let (groups, warnings) =
                 planner::plan_with_diagnostics(&config, &deps, &releases).map_err(|_| BAD)?;
             if !warnings.is_empty() {

@@ -969,7 +969,11 @@ canonical PyPI dependency identities, hash count and the SHA-256 of the
 source. Supply both a JSON5 `config` string and a complete `releases`
 index keyed by `pypi:NAME` to plan groups. Missing release evidence fails
 the request. The source is limited to 1 MiB, the inspection request to
-4 MiB and the number of pins to 4,096.
+4 MiB and the number of pins to 4,096. The request must be a named
+object. The reader decodes incrementally, rejects duplicate decoded
+file and release keys, and includes all trailing whitespace in the input
+limit. The release index may also contain entries for unrelated projects.
+The pin count applies to the requirements file only.
 
 Each normalized lowercase name appears once with a stable three-part
 equality pin. Use LF line endings, one space and a continuation backslash

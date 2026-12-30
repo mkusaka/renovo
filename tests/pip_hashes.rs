@@ -42,6 +42,51 @@ fn plan_and_review_together_without_executing_an_installer() {
 }
 
 #[test]
+fn inspection_preserves_shared_catalogs_and_counts_trailing_bytes() {
+    use std::io::Read;
+    let input = req();
+    let mut releases = json!({"pypi:widget":["1.1.0"],"pypi:sample-lib":["1.1.0"]});
+    let index = releases.as_object_mut().unwrap();
+    for n in 0..16_385 {
+        index.insert(format!("pypi:other-{n}"), json!([]));
+    }
+    index.insert("pypi:other-0".into(), json!(vec!["1.0.0"; 16_385]));
+    let raw=serde_json::to_vec(&json!({"schema":1,"files":input["files"],"config":"{groupName:'weekly'}","releases":releases})).unwrap();
+    let padding = 4 * 1024 * 1024 - raw.len() as u64;
+    let reader = |n| raw.as_slice().chain(std::io::repeat(b' ').take(n));
+    let report = pip::inspect(reader(padding)).unwrap();
+    assert_eq!(report["groups"], json!([input["group"]]));
+    assert!(pip::inspect(reader(padding + 1)).is_err());
+}
+
+#[test]
+fn inspection_rejects_positional_and_duplicate_catalogs() {
+    let files = req()["files"].take();
+    let releases = json!({"pypi:widget":["1.1.0"],"pypi:sample-lib":["1.1.0"]});
+    let named = json!({"schema":1,"files":files,"config":"{}","releases":releases}).to_string();
+    assert!(pip::inspect(named.as_bytes()).is_ok());
+    for bad in [
+        json!([1, files, "{}", releases]).to_string(),
+        named.replacen(
+            r#""files":{"#,
+            r#""files":{"requirements.tx\u0074":"shadow","#,
+            1,
+        ),
+        named.replacen(
+            r#""releases":{"#,
+            r#""releases":{"pypi:widge\u0074":[],"#,
+            1,
+        ),
+        format!("{named} null"),
+    ] {
+        assert_ne!(bad, named);
+        assert!(pip::inspect(bad.as_bytes()).is_err());
+    }
+    let optional = json!({"schema":1,"files":files,"config":null,"releases":null});
+    assert!(pip::inspect(optional.to_string().as_bytes()).is_ok());
+}
+
+#[test]
 fn generic_version_and_custom_edits_cannot_leave_old_hashes() {
     let input = req();
     let content = source(&input);
