@@ -66,6 +66,7 @@ Commands such as `plan` and `lookup` read one input from stdin. Commands such as
 - `releases-for DATASOURCE PACKAGE` checks a package-specific registry response, including a chart selected from a Helm index.
 - `releases-for-plan DATASOURCE PACKAGE` uses the same identity checks and keeps Docker release order for [equally ranked tags](docs/providers.md#docker-differential-replay).
 - [Compare provider versions](docs/protocol.md#offline-provider-comparison) or [replay public snapshots](docs/public-replay.md) offline.
+- `lookup --check-route` [validates a route offline](docs/security.md#check-one-route-before-provisioning-a-credential). Supply only the job and grant, with no bearer field. Success reports one checked route. It does not consume an approval or contact a registry.
 - `lookup` performs a single scoped metadata read. Only the trusted supervisor may assemble this private input. Never use a checked-in grant.
 - `lookup-paired` supervises a separate broker and metadata reader on Unix. Supply a single private lookup request on stdin. Only the release list is returned.
 - `lookup-channel` and `read-channel` separate the registry broker from its worker using a [one-use Unix socket pair](docs/security.md#separate-broker-and-worker-processes-on-unix).
