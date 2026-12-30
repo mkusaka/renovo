@@ -523,6 +523,37 @@ The initial total is 384 MiB and the peak is 192 MiB. With a 320 MiB budget
 and two workers, cancelling the first pair leaves npm's 64 MiB unstarted.
 Run `cargo nextest run --lib dispatch::tests` to check the examples.
 
+### Shared supervisor budget
+
+A long-running Rust service can share one `dispatch::SupervisorBudget`
+by reference or through `Arc`. Use its `generate_with_stats` or
+Linux `tracked_artifacts` method for **every** batch sharing the limit.
+
+```rust
+use renovo::dispatch::SupervisorBudget;
+use std::{num::NonZeroU64, sync::Arc};
+
+let service = Arc::new(SupervisorBudget::new(NonZeroU64::new(384).unwrap()));
+// Share the same service with each caller and keep one ledger per group.
+let files = service.tracked_artifacts(&input, &ledger)?;
+```
+
+Each call reserves the full configured `capacity_mib` atomically before
+authorization or worker startup. This conservative charge can exceed
+what a small batch actually uses. Two 192 MiB groups fit a 384 MiB pool.
+A third group receives `supervisor capacity unavailable` immediately.
+The service decides when to retry. Never fall back to an unbudgeted run.
+An admission refusal creates no launch record and leaves the supplied
+counters at zero. The reservation is returned after all scoped workers
+join, including failure and cancellation. `available_mib()` is only a
+snapshot. Do not use it as an admission check.
+
+The cap applies only to these service calls. Free dispatch functions,
+private artifact commands and other processes do not share it. Enforce
+process and host budgets separately for input snapshots, planning,
+supervisor RSS, runtime overhead and orphan recovery. Individual cgroup
+peaks cannot establish a simultaneous host peak.
+
 ### Comparing the same fixture under a tighter budget
 
 On the provisioned Linux runner with the three preloaded tool images,
@@ -866,10 +897,10 @@ record leaves the ledger available for a later dispatch. Once a launch
 is recorded, keep that directory for recovery and provision a fresh
 directory for the next group.
 
-Reservations and cancellation are per dispatch. Two simultaneous groups
-on separate ledgers with 256 MiB each can reserve 512 MiB of worker
-limits together. Budget supervisor and runtime overhead separately.
-Individual worker peaks cannot establish a simultaneous host peak.
+Without the [shared supervisor budget](#shared-supervisor-budget),
+two simultaneous groups on separate ledgers with 256 MiB each can
+reserve 512 MiB of worker limits together. Keep separate cancellation
+signals and recovery directories even when sharing a budget.
 
 Use the tracked artifact entry point with the same arguments as
 `generate_artifact_cancellable` plus a final synchronous callback.

@@ -7,6 +7,7 @@ use crate::{
     sandbox::{Artifact, Cancellation, Limits, generate_artifact_cancellable},
 };
 use serde::Deserialize;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::{collections::BTreeMap, num::NonZeroU64, sync::mpsc};
 
 // A digest pins bytes, but JSON readers can disagree about repeated keys.
@@ -129,6 +130,98 @@ const BATCH_OUTPUT_BYTES: usize = 32 * 1024 * 1024;
 const INVALID: &str = "invalid artifact batch";
 const FAILED: &str = "artifact batch failed";
 
+/// Optional process-local worker reservation ceiling. Share the same value
+/// between dispatchers, by reference or via `Arc`. Each group reserves
+/// its declared capacity until its final worker joins. Supervisor RSS and
+/// other processes require an independent service or host limit.
+pub struct SupervisorBudget {
+    available: AtomicU64,
+}
+
+const BUSY: &str = "supervisor capacity unavailable";
+
+#[must_use]
+struct BatchPermit<'a> {
+    available: &'a AtomicU64,
+    amount: u64,
+}
+
+impl Drop for BatchPermit<'_> {
+    fn drop(&mut self) {
+        // Exactly one refund for a successful checked subtraction.
+        self.available.fetch_add(self.amount, Ordering::Release);
+    }
+}
+
+impl SupervisorBudget {
+    pub const fn new(capacity_mib: NonZeroU64) -> Self {
+        Self {
+            available: AtomicU64::new(capacity_mib.get()),
+        }
+    }
+
+    /// A momentary observation, never an authorization to start work.
+    pub fn available_mib(&self) -> u64 {
+        self.available.load(Ordering::Acquire)
+    }
+
+    fn reserve(&self, capacity: NonZeroU64) -> Result<BatchPermit<'_>, &'static str> {
+        let amount = capacity.get();
+        // Unlike the per-batch FIFO there can be several admitting threads.
+        self.available
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |left| {
+                left.checked_sub(amount)
+            })
+            .map_err(|_| BUSY)?;
+        Ok(BatchPermit {
+            available: &self.available,
+            amount,
+        })
+    }
+
+    /// Like [generate_with_stats], with immediate refusal if another group
+    /// holds too much of the shared capacity. Refused groups have zero counters.
+    pub fn generate_with_stats(
+        &self,
+        runtime: &Runtime,
+        group: &Group,
+        files: &Files,
+        stats: &mut DispatchStats,
+    ) -> Result<Files, &'static str> {
+        *stats = DispatchStats::default();
+        ensure_independent(group, files)?;
+        self.run_measured(runtime, group, files, stats, execute)
+    }
+
+    fn run_measured(
+        &self,
+        runtime: &Runtime,
+        group: &Group,
+        files: &Files,
+        stats: &mut DispatchStats,
+        execute: impl Fn(&Work<'_>, &Cancellation) -> Result<Artifact, &'static str> + Sync,
+    ) -> Result<Files, &'static str> {
+        let _permit = self.reserve(runtime.capacity_mib)?;
+        run_measured(runtime, group, files, stats, execute)
+    }
+
+    /// Like [tracked_artifacts], reserving capacity before ledger admission.
+    #[cfg(target_os = "linux")]
+    pub fn tracked_artifacts(
+        &self,
+        input: &[u8],
+        ledger: &crate::sandbox::inspection::Ledger,
+    ) -> Result<Files, &'static str> {
+        tracked_with_budget::<false>(
+            input,
+            ledger,
+            &mut DispatchStats::default(),
+            Some(self),
+            |_, _, _| Ok(()),
+        )
+    }
+}
+
 pub fn artifacts(input: &[u8]) -> Result<Files, &'static str> {
     artifacts_measured(input, &mut DispatchStats::default())
 }
@@ -232,8 +325,22 @@ pub(crate) fn tracked_after<const PINNED: bool>(
     stats: &mut DispatchStats,
     authorize: impl FnOnce(&Group, &Files, &Cancellation) -> Result<(), &'static str>,
 ) -> Result<Files, &'static str> {
+    tracked_with_budget::<PINNED>(input, ledger, stats, None, authorize)
+}
+
+#[cfg(target_os = "linux")]
+fn tracked_with_budget<const PINNED: bool>(
+    input: &[u8],
+    ledger: &crate::sandbox::inspection::Ledger,
+    stats: &mut DispatchStats,
+    budget: Option<&SupervisorBudget>,
+    authorize: impl FnOnce(&Group, &Files, &Cancellation) -> Result<(), &'static str>,
+) -> Result<Files, &'static str> {
     let (runtime, group, files) = parse_request(input)?;
     ensure_independent(&group, &files)?;
+    let _permit = budget
+        .map(|cap| cap.reserve(runtime.capacity_mib))
+        .transpose()?;
     let batch = ledger.reserve_dispatch().map_err(|error| match error {
         crate::sandbox::SandboxError::Command => "launch ledger already used",
         _ => FAILED,
@@ -764,6 +871,25 @@ mod tests {
             "files":{"package.json":r#"{"dependencies":{"leaf":"1.0.0"}}"#}
         }))
         .unwrap();
+        let budget = SupervisorBudget::new(NonZeroU64::new(128).unwrap());
+        let held = budget.reserve(NonZeroU64::MIN).unwrap();
+        let mut denied = DispatchStats::default();
+        let result =
+            tracked_with_budget::<true>(&input, &ledger, &mut denied, Some(&budget), |_, _, _| {
+                panic!("unfunded dispatch entered authorization")
+            });
+        assert_eq!(result, Err(BUSY));
+        assert_eq!(denied, DispatchStats::default());
+        assert_eq!(budget.tracked_artifacts(&input, &ledger), Err(BUSY));
+        let (runtime, group, files) = parse_request(&input).unwrap();
+        denied.accepted_jobs = 1;
+        assert_eq!(
+            budget.generate_with_stats(&runtime, &group, &files, &mut denied),
+            Err(BUSY)
+        );
+        assert_eq!(denied, DispatchStats::default());
+        assert!(ledger.entries().unwrap().is_empty());
+        drop(held);
         // No launch occurred, so a fresh admission is possible after
         // the first authorization returns its denial.
         for _ in 0..2 {
@@ -922,6 +1048,93 @@ mod tests {
     }
 
     #[test]
+    fn concurrent_reservations_cannot_wrap_or_overdraw_the_budget() {
+        let budget = SupervisorBudget::new(NonZeroU64::MAX);
+        let amount = NonZeroU64::new(u64::MAX / 2 + 1).unwrap();
+        let attempts = std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..8)
+                .map(|_| scope.spawn(|| budget.reserve(amount)))
+                .collect();
+            handles
+                .into_iter()
+                .map(|task| task.join().unwrap())
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(attempts.iter().filter(|result| result.is_ok()).count(), 1);
+        assert_eq!(budget.available_mib(), u64::MAX / 2);
+        assert!(matches!(budget.reserve(NonZeroU64::MAX), Err(BUSY)));
+        drop(attempts);
+        let all = budget.reserve(NonZeroU64::MAX).unwrap();
+        assert_eq!(budget.available_mib(), 0);
+        drop(all);
+        assert_eq!(budget.available_mib(), u64::MAX);
+    }
+
+    #[cfg(panic = "unwind")]
+    #[test]
+    fn coordinator_unwind_returns_its_reservation() {
+        let budget = SupervisorBudget::new(NonZeroU64::MIN);
+        let result = std::panic::catch_unwind(|| {
+            let _held = budget.reserve(NonZeroU64::MIN).unwrap();
+            panic!("synthetic interruption");
+        });
+        assert!(result.is_err());
+        assert_eq!(budget.available_mib(), 1);
+    }
+
+    #[test]
+    fn two_live_groups_hold_capacity_until_their_own_workers_join() {
+        use std::sync::{Mutex, atomic::AtomicBool};
+        use std::time::Duration;
+        let (runtime, group, files) = weighted();
+        let budget = SupervisorBudget::new(NonZeroU64::new(384).unwrap());
+        let (started, wait) = mpsc::sync_channel(1);
+        let (resume, proceed) = mpsc::sync_channel(1);
+        let proceed = Mutex::new(proceed);
+        let first = AtomicBool::new(true);
+        let output = |work: &Work<'_>| {
+            Ok(Artifact {
+                path: work.lock.clone(),
+                content: String::new(),
+            })
+        };
+        std::thread::scope(|scope| {
+            let busy = scope.spawn(|| {
+                let mut stats = DispatchStats::default();
+                budget
+                    .run_measured(&runtime, &group, &files, &mut stats, |work, _| {
+                        if first.swap(false, Ordering::Relaxed) {
+                            started.send(()).unwrap();
+                            proceed
+                                .lock()
+                                .unwrap()
+                                .recv_timeout(Duration::from_secs(20))
+                                .unwrap();
+                        }
+                        output(work)
+                    })
+                    .unwrap();
+                stats
+            });
+            wait.recv_timeout(Duration::from_secs(20)).unwrap();
+            assert_eq!(budget.available_mib(), 192);
+            let mut stats = DispatchStats::default();
+            budget
+                .run_measured(&runtime, &group, &files, &mut stats, |work, _| {
+                    assert_eq!(budget.available_mib(), 0);
+                    assert!(matches!(budget.reserve(NonZeroU64::MIN), Err(BUSY)));
+                    output(work)
+                })
+                .unwrap();
+            assert_eq!(budget.available_mib(), 192);
+            resume.send(()).unwrap();
+            assert_eq!(busy.join().unwrap(), stats);
+            assert_eq!(stats.accepted_jobs, 3);
+        });
+        assert_eq!(budget.available_mib(), 384);
+    }
+
+    #[test]
     fn failed_resolution_cancels_an_active_peer_before_return() {
         use std::sync::atomic::{AtomicBool, Ordering};
         use std::time::{Duration, Instant};
@@ -932,14 +1145,18 @@ mod tests {
         let observed = AtomicBool::new(false);
         let (started, ready) = mpsc::sync_channel(1);
         let ready = std::sync::Mutex::new(ready);
-        let result = run_measured(&runtime, &group, &files, &mut stats, |work, signal| {
+        let budget = SupervisorBudget::new(runtime.capacity_mib);
+        let result = budget.run_measured(&runtime, &group, &files, &mut stats, |work, signal| {
             if work.job.manager == "cargo" {
                 started.send(()).map_err(|_| FAILED)?;
                 let deadline = Instant::now() + Duration::from_secs(10);
                 while !signal.is_cancelled() && Instant::now() < deadline {
                     std::thread::sleep(Duration::from_millis(5));
                 }
-                observed.store(signal.is_cancelled(), Ordering::Release);
+                observed.store(
+                    signal.is_cancelled() && budget.available_mib() == 0,
+                    Ordering::Release,
+                );
             } else {
                 ready
                     .lock()
@@ -950,6 +1167,7 @@ mod tests {
             Err(FAILED)
         });
         assert!(result.is_err());
+        assert_eq!(budget.available_mib(), 320);
         assert!(observed.load(Ordering::Acquire));
         assert_eq!((stats.pending_jobs, stats.pending_mib), (1, 64));
         assert_eq!(stats.peak_outstanding_jobs, 2);
