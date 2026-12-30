@@ -82,6 +82,11 @@ fn ambient_credential(name: &mut [u8]) -> bool {
     if name.starts_with(b"CARGO_REGISTRIES_") && name.ends_with(b"_TOKEN") {
         return true;
     }
+    // NuGet uses a source-specific suffix. Never inspect or report that
+    // suffix or the credential value, including when it is not UTF-8.
+    if name.starts_with(b"NUGETPACKAGESOURCECREDENTIALS_") {
+        return true;
+    }
     matches!(
         &*name,
         b"NPM_TOKEN"
@@ -91,13 +96,18 @@ fn ambient_credential(name: &mut [u8]) -> bool {
             | b"YARN_NPM_AUTH_IDENT"
             | b"GEM_HOST_API_KEY"
             | b"RUBYGEMS_API_KEY"
+            | b"NUGET_AUTH_TOKEN"
+            | b"COMPOSER_AUTH"
             | b"CARGO_REGISTRY_TOKEN"
             | b"DOCKER_AUTH_CONFIG"
             | b"DOCKER_CONFIG"
             | b"REGISTRY_AUTH_FILE"
             | b"GH_TOKEN"
             | b"GITHUB_TOKEN"
+            | b"GH_ENTERPRISE_TOKEN"
+            | b"GITHUB_ENTERPRISE_TOKEN"
             | b"GITLAB_TOKEN"
+            | b"RENOVATE_HOST_RULES"
             | b"RENOVATE_TOKEN"
     )
 }
@@ -398,6 +408,12 @@ mod tests {
             "npm_config_keyfile",
             "YARN_NPM_AUTH_IDENT",
             "CARGO_REGISTRIES_INTERNAL_TOKEN",
+            "NuGetPackageSourceCredentials_Company.Feed",
+            "NUGET_AUTH_TOKEN",
+            "COMPOSER_AUTH",
+            "gh_enterprise_token",
+            "GITHUB_ENTERPRISE_TOKEN",
+            "Renovate_Host_Rules",
         ] {
             assert!(check(key));
         }
@@ -408,6 +424,10 @@ mod tests {
             "BUNDLE_WITHOUT",
             "CARGO_REGISTRIES_INTERNAL_INDEX",
             "CARGO_HOME",
+            "NUGET_PACKAGES",
+            "COMPOSER_HOME",
+            "GH_HOST",
+            "RENOVATE_LOG_LEVEL",
             "LLVM_PROFILE_FILE",
         ] {
             assert!(!check(key));

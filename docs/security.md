@@ -430,9 +430,13 @@ matching ignores ASCII case, including lowercase npm settings.
   and `BUNDLE_` keys containing a double underscore, including Bundler's
   encoded registry hosts such as `BUNDLE_GEMS__EXAMPLE__INVALID`.
 - Cargo rejects `CARGO_REGISTRY_TOKEN` and `CARGO_REGISTRIES_*_TOKEN`.
+- Composer and NuGet reject `COMPOSER_AUTH`, `NUGET_AUTH_TOKEN` and
+  `NuGetPackageSourceCredentials_*`. The source suffix is opaque.
 - Container and SCM credentials include `DOCKER_AUTH_CONFIG`,
   `DOCKER_CONFIG`, `REGISTRY_AUTH_FILE`, `GH_TOKEN`, `GITHUB_TOKEN`,
-  `GITLAB_TOKEN` and `RENOVATE_TOKEN`.
+  `GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN`, `GITLAB_TOKEN`,
+  `RENOVATE_TOKEN` and `RENOVATE_HOST_RULES`. Host rules may carry
+  credentials for multiple registries.
 
 Even empty or non-UTF-8 values fail. The check clears its environment
 snapshot. A trusted launcher must still start the supervisor with a clean

@@ -188,9 +188,14 @@ with writer, control, open("/dev/null", "rb") as ambient:
                  "NPM_AUTH_TOKEN", "NPM_CONFIG_USERCONFIG", "npm_config_globalconfig",
                  "npm_config_//packages.example.invalid/:_authToken",
                  "CARGO_REGISTRIES_PRIVATE_TOKEN", "YARN_NPM_AUTH_TOKEN",
-                 "GH_TOKEN", "GITHUB_TOKEN", "GITLAB_TOKEN", "RENOVATE_TOKEN"):
+                 "GH_TOKEN", "GITHUB_TOKEN", "GITLAB_TOKEN", "RENOVATE_TOKEN",
+                 "COMPOSER_AUTH", "NuGetPackageSourceCredentials_Company.Feed",
+                 "NUGET_AUTH_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN",
+                 "renovate_host_rules"):
         reject(injected={name: "synthetic-marker"})
     reject(injected={"NPM_TOKEN": ""})
+    reject(injected={"RENOVATE_HOST_RULES": ""})
+    reject(injected={os.fsdecode(b"NuGetPackageSourceCredentials_\xff"): ""})
     reject(injected={"BUNDLE_PRIVATE__INVALID": ""})
     reject(injected={"npm_config_//packages.example.invalid/:_password": os.fsdecode(b"\xff")})
     reject(injected={"GITHUB_TOKEN": os.fsdecode(b"\xff")})
