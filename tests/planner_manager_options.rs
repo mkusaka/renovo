@@ -28,7 +28,12 @@ fn every_scoped_manager_can_filter_its_own_manifest() -> Result<(), String> {
             planner::plan_with_diagnostics(&config, std::slice::from_ref(dep), &BTreeMap::new())
         };
         assert!(!run(json!({"ignorePaths":[]}))?.1.is_empty(), "{manager}");
+        assert!(
+            !run(json!({"ignorePaths":[], "enabled":true}))?.1.is_empty(),
+            "{manager}"
+        );
         for filtered in [
+            json!({"ignorePaths":[], "enabled":false}),
             json!({"ignorePaths":[dep.file]}),
             json!({"ignorePaths":[], "includePaths":["absent/**"]}),
             json!({"ignorePaths":[], "ignoreDeps":[dep.name]}),
@@ -76,7 +81,7 @@ fn unknown_managers_and_unsupported_options_cannot_enter_through_inspection() {
     }
     for bad in [
         "{cargo:{rangeStrategy:'bump'}}",
-        "{'github-actions':{enabled:true}}",
+        "{'github-actions':{enabled:1}}",
         "{npm:{ignorePaths:null}}",
         "{cargo:{ignoreDeps:[]},cargo:{}}",
         "{nuget:{ignoreDeps:[false]}}",
