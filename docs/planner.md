@@ -323,7 +323,13 @@ Unsupported fields, operators, escaping and functions fail configuration
 validation. The parser builds fixed field comparisons without an evaluator.
 The other selectors on the same rule must also match.
 
-The one supported function form is a grouping comparison such as
+Use `$contains(packageFile, 'web/')` to match an exact, case-sensitive
+substring of a field. The second argument must be a nonempty quoted literal
+from the same alphabet. Regular expressions, field references, nested calls
+and additional arguments are rejected. Each field can still occur only once
+per conjunction. Matching uses the borrowed field value.
+
+Source classification supports a grouping comparison such as
 `$detectPlatform(sourceUrl) = 'github'`. Labels are `github`, `gitlab`,
 `gitea`, `forgejo`, `azure`, `bitbucket` or `bitbucket-server`.
 Azure DevOps includes `dev.azure.com` and subdomains of

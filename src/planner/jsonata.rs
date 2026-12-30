@@ -21,6 +21,7 @@ struct Term {
 
 enum Expected {
     Exact(Box<str>),
+    Contains(Box<str>),
     Any(Box<[Box<str>]>),
 }
 
@@ -28,6 +29,7 @@ impl Expected {
     fn accepts(&self, actual: &str) -> bool {
         match self {
             Self::Exact(value) => value.as_ref() == actual,
+            Self::Contains(value) => actual.contains(value.as_ref()),
             Self::Any(values) => values.iter().any(|value| value.as_ref() == actual),
         }
     }
@@ -148,12 +150,16 @@ fn literal(field: &Field, raw: &str) -> Option<Box<str>> {
 fn conjunction(text: &str) -> Option<Vec<Term>> {
     let mut terms = Vec::<Term>::new();
     for token in text.split(" and ") {
-        let (key, raw, membership) = match token.split_once(" in ") {
-            Some((key, raw)) => (key, raw, true),
-            None => {
-                let (key, raw) = token.split_once('=')?;
-                (key, raw, false)
-            }
+        let token = token.trim();
+        let contains = token.strip_prefix("$contains(");
+        let (key, raw, membership) = if let Some(args) = contains {
+            let (key, raw) = args.strip_suffix(')')?.split_once(',')?;
+            (key, raw, false)
+        } else if let Some((key, raw)) = token.split_once(" in ") {
+            (key, raw, true)
+        } else {
+            let (key, raw) = token.split_once('=')?;
+            (key, raw, false)
         };
         let field = match key.trim() {
             "manager" => Field::Manager,
@@ -169,7 +175,12 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
         if terms.iter().any(|term| term.field == field) {
             return None;
         }
-        let expected = if membership {
+        let expected = if contains.is_some() {
+            if field == Field::Platform {
+                return None;
+            }
+            Expected::Contains(literal(&field, raw)?)
+        } else if membership {
             let list = raw.trim().strip_prefix('[')?.strip_suffix(']')?;
             let mut values = Vec::new();
             for item in list.split(',') {

@@ -184,3 +184,28 @@ fn current_value_matches_the_extracted_pin_before_release_selection() -> Result<
     );
     Ok(())
 }
+
+#[test]
+fn contains_distinguishes_literal_substrings_roles_and_alias_targets() -> Result<(), String> {
+    let body = r#"{"devDependencies":{"client":"npm:@acme/api@1.0.0"}}"#;
+    for (expr, name) in [
+        (
+            "$contains(packageName, '@acme/') and $contains(depName, 'lie')",
+            "selected",
+        ),
+        ("$contains(depName, 'acme')", "default"),
+        ("$contains(depType, 'Dev')", "default"),
+        (
+            "$contains(depType, 'dev') and $contains(currentValue, '.0.')",
+            "selected",
+        ),
+        (
+            "$contains(packageFile, 'web/') and $contains(datasource, 'pm')",
+            "selected",
+        ),
+        ("$contains(packageName, 'ACME')", "default"),
+    ] {
+        assert_eq!(run("web/package.json", body, &[expr])?[0].name, name);
+    }
+    Ok(())
+}

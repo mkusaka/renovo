@@ -130,6 +130,10 @@ SELECTORS = [
 
 
 SELECTORS.extend({"matchJsonata": [expr]} for expr in (
+    "$contains(packageName, 'core')",
+    "$contains(packageName, 'Core')",
+    "$contains(packageFile,'web/') and $contains(currentValue,'.0.')",
+    "$contains(depType,'pend') and $contains(depName,'@scope/')",
     "currentValue = '1.0.0'",
     "currentValue = '1.1.0'",
     "currentValue in ['1.0.0','0.9.0'] and $detectPlatform(sourceUrl) = 'github'",
