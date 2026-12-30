@@ -1521,3 +1521,58 @@ revisions and are not a single clean final CI run.
   a 15 second timeout. The optional native receipt comparison binds
   both archive hashes to the reviewed pair. This comparison does not
   independently authenticate the build logs.
+
+### Integrated builds and subsequent local probes
+
+[The earlier verification branch](https://github.com/mkusaka/renovo/actions/runs/52740994039)
+passed its test job at `863a9493`. On main at `91cf5d04`, the
+[x86-64 candidate](https://github.com/mkusaka/renovo/actions/runs/52747294479/job/163255137617)
+passed Clippy, Nextest (1,167 passed and 34 skipped), 456 Python tests
+and an identical offline rebuild. The [SCM observation](https://github.com/mkusaka/renovo/actions/runs/52747294625/job/163255134165)
+also passed. These results do not include the changes below. The local
+full crate check was killed by signal 9. The
+[hosted integration run](https://github.com/mkusaka/renovo/actions/runs/52750794517)
+covers changes through `35ca82cf` only.
+
+- P2 and P6. The wire probe now sends 18 requests in both directions,
+  including three nested unknown-field controls. Twelve Rust tests used
+  the production deserializers with a substitute npm backend. Five
+  Python wire tests passed. Go and NuGet peer probes each extracted
+  three dependencies and edited two, with zero second-pass edits.
+  Supporting adapters were substituted during these pinned module probes.
+  Full import and independent runtime compatibility remain separate gates.
+- P3 and P4. A held launch ledger rejects two attempts without spending
+  the pin. Malformed requests spend their pins. The regular and switch
+  rehearsals recorded 15 and 18 claims on the previous native executable
+  with synthetic tools. All 31 focused Python tests passed. A shared
+  supervisor budget now bounds participating dispatches before file
+  access or claim. Separate processes still need an external resource cap.
+- P5 and P12. Three major-version policy projections matched the pinned
+  rules. Sixteen cases exercised equivalent explicit rules in the older
+  CLI. Ten annotation presets matched upstream expressions on 14 literal
+  names and versions. An isolated build passed nine annotation, Biome
+  and matching tests using a reduced preset dispatcher. Four Biome
+  schema values matched a JSONata 2.2.1 probe. Integrated reference
+  parity still needs the hosted replay.
+- P7 and P15. Internal dependency filtering precedes lookup, shares a
+  workspace discovery pass and retains raw extraction. In five paired
+  runs with 8,192 members and 32 dependencies, median thread CPU time
+  dropped from 442.60 to 285.75 ms and secondary rows from 8,193 to 32.
+  Mixed and sparse workloads were slower in these samples. The
+  concurrent sampler collected 67 complete sweeps with four matching
+  output digests and peak summed PSS of 30,726 KiB on an older binary
+  with synthetic internal releases. Replay the new CLI without those
+  releases before drawing performance conclusions.
+- P8 and P11. Isolated reconciliation passed nine GitHub, 26 GitLab and
+  24 GitLab status examples with external calls disabled. Six GitHub
+  tests covered parent, tree, base and actor checks. Twenty Python tests
+  and 130 synthetic response traces exercised publication rehearsal.
+  The local namespace could not open a routing socket. No live write or
+  full cross-build rehearsal is inferred.
+- P9. The read-only Go checksum inspector resolves tool ownership by
+  longest module component prefix. Six isolated Rust and nine Python
+  tests passed. The inspector accepted 4,096 tools and rejected 4,097.
+- P13 and P14. Scheduler replay exercised 540 histories, 3,240 checks
+  and six concurrent races. Four mutation controls were detected.
+  Z3 4.13.3 returned six unsatisfiable budget queries and six satisfiable
+  controls. The bit-vector model covers arithmetic only.
