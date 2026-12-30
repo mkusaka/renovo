@@ -1,4 +1,4 @@
-"""Compare root PR quotas for pinned public policies using synthetic SCM observations."""
+"""Compare pinned public PR limits and synthetic priority-ordered quota selection."""
 import argparse
 import json
 import os
@@ -22,6 +22,12 @@ OBSERVATIONS = (
     (10, (HOUR_START + 1,)),
     (12, (HOUR_START + 1, HOUR_START + 1, NOW)),
 )
+# Finalized ordinary branch rows isolate sorting from grouping and title rendering.
+PRIORITY_BRANCHES = (
+    dict(branchName="a-major", prTitle="Update alpha", updateType="major"),
+    dict(branchName="m-patch", prTitle="Update middle", updateType="patch"),
+    dict(branchName="z-priority", prTitle="Update last", updateType="major", prPriority=5),
+)
 PROBE = """
 import {readFileSync} from 'node:fs';
 import {mock} from 'node:test';
@@ -32,10 +38,11 @@ import {resolveConfigPresets} from './lib/config/presets/index.ts';
 import {mergeChildConfig} from './lib/config/utils.ts';
 import platforms from './lib/modules/platform/api.ts';
 import {setPlatformApi} from './lib/modules/platform/index.ts';
-import {calcLimit,isLimitReached,resetAllLimits,setCount} from './lib/workers/global/limits.ts';
+import {calcLimit,incCountValue,isLimitReached,resetAllLimits,setCount} from './lib/workers/global/limits.ts';
 import {getConcurrentPrsCount,getPrHourlyCount} from './lib/workers/repository/process/limits.ts';
+import {sortBranches} from './lib/workers/repository/process/sort.ts';
 
-const {sources,observations,now}=JSON.parse(readFileSync(0,'utf8'));
+const {sources,observations,now,priority_branches}=JSON.parse(readFileSync(0,'utf8'));
 const prefix='renovate/', onboarding=prefix+'configure';
 const createdAt=(seconds)=>new Date(seconds*1000).toISOString();
 let history=[];
@@ -80,7 +87,24 @@ for (const [name,raw] of Object.entries(sources)) {
                          remaining_prs:Number.isFinite(capacity)?capacity:null});
   }
 }
-console.log(JSON.stringify({projects}));
+const candidates=priority_branches.map(branch=>({
+  ...branch,
+  upgrades:[{depName:branch.branchName,prConcurrentLimit:0,prHourlyLimit:1}],
+}));
+sortBranches(candidates);
+resetAllLimits();
+const order=candidates.map(branch=>branch.branchName);
+const decisions={};
+for(const branch of candidates){
+  if(isLimitReached('ConcurrentPRs',branch)){
+    decisions[branch.branchName]='hold_quota';
+  } else {
+    decisions[branch.branchName]='create';
+    incCountValue('ConcurrentPRs');
+    incCountValue('HourlyPRs');
+  }
+}
+console.log(JSON.stringify({projects,priority:{order,decisions}}));
 """
 
 
@@ -90,18 +114,47 @@ def capture(root, sources):
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
         cwd=root, env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true",
                        "LOG_LEVEL": "fatal"},
-        input=json.dumps(dict(sources=sources, observations=OBSERVATIONS, now=NOW)).encode(),
+        input=json.dumps(dict(sources=sources, observations=OBSERVATIONS, now=NOW,
+                              priority_branches=PRIORITY_BRANCHES)).encode(),
         capture_output=True, check=True, timeout=120,
     )
-    projects = load(process.stdout)["projects"]
-    require(set(projects) == set(sources))
-    return projects
+    reference = load(process.stdout)
+    require(set(reference["projects"]) == set(sources))
+    return reference
+
+
+def compare_priority(binary, reference):
+    names = [branch["branchName"] for branch in PRIORITY_BRANCHES]
+    order = reference["order"]
+    expected = reference["decisions"]
+    require(isinstance(order, list) and sorted(order) == sorted(names)
+            and order[0] != min(names))
+    equal(expected, {name: "create" if name == order[0] else "hold_quota" for name in names})
+    desired = [
+        dict(name=name, updates=[
+            dict(dep=dict(name=name, manager="npm", datasource="npm",
+                          file="package.json", current="1.0.0"),
+                 next="1.0.1" if branch["updateType"] == "patch" else "2.0.0")
+        ]) for name, branch in zip(names, PRIORITY_BRANCHES, strict=True)
+    ]
+    snapshot = dict(base="a" * 40, complete=True, desired=desired, open=[],
+                    policy=dict(prHourlyLimit=1), created_last_hour=0, pr_creation_order=order)
+    result = subprocess.run([binary, "lifecycle"], input=json.dumps(snapshot).encode(), env={},
+                            capture_output=True, check=True, timeout=15)
+    require(not result.stderr)
+    report = load(result.stdout)
+    equal(report["decisions"], [
+        dict(group=name, action=expected[name], number=None, expected_head=None)
+        for name in sorted(names)
+    ])
 
 
 def compare(binary, sources, reference):
     probes = 0
     for project, source in sources.items():
-        for (open_prs, created_prs), expected in zip(OBSERVATIONS, reference[project], strict=True):
+        for (open_prs, created_prs), expected in zip(
+            OBSERVATIONS, reference["projects"][project], strict=True
+        ):
             request = dict(schema=1, config=source, now=NOW, open_prs=open_prs, created_prs=created_prs)
             result = subprocess.run([binary, "inspect-best-practices", "--pr-limits"],
                                     input=json.dumps(request).encode(), env={},
@@ -121,7 +174,8 @@ def compare(binary, sources, reference):
                                  env={}, capture_output=True, timeout=15)
         require(blocked.returncode == 1 and not blocked.stdout
                 and blocked.stderr == b"renovo: invalid or unsupported config\n")
-    return dict(revision=REVISION, public_configs=len(sources), observations=probes,
+    compare_priority(binary, reference["priority"])
+    return dict(revision=REVISION, public_configs=len(sources), observations=probes, priority_probes=1,
                 full_config_holds=len(sources), different=0)
 
 
