@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -I
 """Check the private CLI in a disposable namespace using synthetic tools and grants."""
 import argparse
+import errno
 from hashlib import sha256
 import json
 import os
@@ -22,10 +23,23 @@ def require(ok):
         raise ValueError("private rehearsal mismatch")
 
 
+def check_descriptors():
+    # Inspect flags only. The directory descriptor used by listdir closes
+    # before iteration, so a vanished entry is expected.
+    for entry in os.listdir("/proc/self/fdinfo"):
+        number = int(entry)
+        if number > 2:
+            try:
+                require(not os.get_inheritable(number))
+            except OSError as error:
+                require(error.errno == errno.EBADF)
+
+
 def tool(command):
     if (ROOT / 'inspecting').exists():
         (ROOT / 'unexpected-tool').touch()
         raise ValueError('unexpected inspection tool')
+    check_descriptors()
     args = sys.argv[1:]
     require(os.getcwd() == "/" and set(os.environ) <= {"LC_CTYPE", "PATH"})
     require("synthetic" not in repr(args))

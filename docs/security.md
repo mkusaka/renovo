@@ -243,6 +243,17 @@ thread from changing descriptors. It does not validate the origin of
 standard streams. Public planning and the reader role have no such check.
 On other Unix systems the launcher enforces the descriptor policy.
 
+Before reading control input, all three `private-artifacts` modes also
+reject ambient `NPM_TOKEN`, `NODE_AUTH_TOKEN`, `BUNDLE_RUBYGEMS__ORG`,
+`CARGO_REGISTRY_TOKEN`, `CARGO_REGISTRIES_CRATES_IO_TOKEN`,
+`DOCKER_AUTH_CONFIG`, `REGISTRY_AUTH_FILE`, `GH_TOKEN`, `GITHUB_TOKEN`,
+`GITLAB_TOKEN` and `RENOVATE_TOKEN`. Even empty or non-UTF-8 values fail.
+The check clears its temporary copy. A trusted launcher must still start
+the supervisor with a clean environment, since the original values remain
+in the process and custom credential names cannot be inferred. The private
+rehearsal also checks that the synthetic curl and Podman processes inherit
+no descriptors above stderr. It never inspects descriptor targets.
+
 The ordinary nextest suite runs the descriptor regression in fresh
 processes with explicit inheritance, independent of build runner handles.
 On a Linux runner with Python 3 use

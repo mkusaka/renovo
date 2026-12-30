@@ -142,7 +142,7 @@ fn private_state_is_consumed_only_after_valid_pin_and_directory_checks() {
 }
 
 #[test]
-fn private_supervisor_refuses_inherited_files_before_reading_control() {
+fn private_commands_refuse_inherited_authority_before_reading_control() {
     let mut command = Command::new("/usr/bin/python3");
     command
         .env_clear()
@@ -150,17 +150,44 @@ fn private_supervisor_refuses_inherited_files_before_reading_control() {
             "-I",
             "-c",
             r#"
-import os, socket, subprocess, sys
+import json, os, socket, subprocess, sys
 writer, control = socket.socketpair()
-with writer, control, open("/dev/null", "rb") as ambient:
-    env = {}
+def reject(extra=(), injected=None):
+    env = {} if injected is None else injected
     if "LLVM_PROFILE_FILE" in os.environ:
         env["LLVM_PROFILE_FILE"] = os.environ["LLVM_PROFILE_FILE"]
-    result = subprocess.run([sys.argv[1], "private-artifacts"], env=env,
-        stdin=control, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        pass_fds=(ambient.fileno(),), timeout=10)
-    assert result.returncode == 1
-    assert not result.stdout and result.stderr == b"renovo: private artifact batch failed\n"
+    for mode in ([], ["--check-scopes"], ["--stats"]):
+        # Keep the writer open without sending any bytes. Reading even
+        # the first line would block and fail this probe.
+        result = subprocess.run([sys.argv[1], "private-artifacts", *mode], env=env,
+            stdin=control, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            pass_fds=extra, timeout=5)
+        assert result.returncode == 1
+        assert result.stderr == b"renovo: private artifact batch failed\n"
+        if mode == ["--stats"]:
+            stats = dict(queued_jobs=0, queued_mib=0, pending_jobs=0, pending_mib=0,
+                         peak_reserved_mib=0, peak_outstanding_jobs=0, budget_stalls=0,
+                         accepted_jobs=0, reserved_at_exit_mib=0)
+            assert json.loads(result.stdout) == dict(schema=1, success=False, stats=stats, artifacts=None)
+        else:
+            assert not result.stdout
+
+with writer, control, open("/dev/null", "rb") as ambient:
+    reject((ambient.fileno(),))
+    reject((writer.fileno(),))
+    pipe = os.pipe()
+    try:
+        reject(pipe)
+    finally:
+        for fd in pipe:
+            os.close(fd)
+    for name in ("NPM_TOKEN", "NODE_AUTH_TOKEN", "BUNDLE_RUBYGEMS__ORG",
+                 "CARGO_REGISTRY_TOKEN", "CARGO_REGISTRIES_CRATES_IO_TOKEN",
+                 "DOCKER_AUTH_CONFIG", "REGISTRY_AUTH_FILE",
+                 "GH_TOKEN", "GITHUB_TOKEN", "GITLAB_TOKEN", "RENOVATE_TOKEN"):
+        reject(injected={name: "synthetic-marker"})
+    reject(injected={"NPM_TOKEN": ""})
+    reject(injected={"GITHUB_TOKEN": os.fsdecode(b"\xff")})
 "#,
         ])
         .arg(env!("CARGO_BIN_EXE_renovo"));
@@ -169,7 +196,7 @@ with writer, control, open("/dev/null", "rb") as ambient:
     }
     assert!(
         command.output().unwrap().status.success(),
-        "supervisor accepted an ambient descriptor"
+        "private command accepted ambient authority"
     );
 }
 

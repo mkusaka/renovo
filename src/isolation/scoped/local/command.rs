@@ -6,10 +6,10 @@ use std::{
     collections::BTreeMap,
     fs::{self, File},
     io::{BufRead, BufWriter, Read, Write},
-    os::{fd::AsRawFd, unix::fs::MetadataExt},
+    os::{fd::AsRawFd, unix::ffi::OsStringExt, unix::fs::MetadataExt},
     path::{Path, PathBuf},
 };
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -159,8 +159,33 @@ pub fn private_artifacts_report(input: impl BufRead) -> PrivateReport {
     PrivateReport::collect(|stats| guarded(input, stats))
 }
 
-fn guarded(input: impl BufRead, stats: &mut DispatchStats) -> Result<Summary, Denied> {
+// Reject accidental service-wide credentials before touching the control
+// stream or consuming a pin. Only the launcher can remove inherited values.
+fn private_process() -> Result<(), Denied> {
     crate::isolation::paired::require_private_descriptors()?;
+    for name in [
+        "NPM_TOKEN",
+        "NODE_AUTH_TOKEN",
+        "BUNDLE_RUBYGEMS__ORG",
+        "CARGO_REGISTRY_TOKEN",
+        "CARGO_REGISTRIES_CRATES_IO_TOKEN",
+        "DOCKER_AUTH_CONFIG",
+        "REGISTRY_AUTH_FILE",
+        "GH_TOKEN",
+        "GITHUB_TOKEN",
+        "GITLAB_TOKEN",
+        "RENOVATE_TOKEN",
+    ] {
+        if let Some(value) = std::env::var_os(name) {
+            value.into_vec().zeroize();
+            return Err(BAD);
+        }
+    }
+    Ok(())
+}
+
+fn guarded(input: impl BufRead, stats: &mut DispatchStats) -> Result<Summary, Denied> {
+    private_process()?;
     run(
         input,
         stats,
@@ -194,7 +219,7 @@ pub struct ScopeReport {
 /// Consume a separate inspection-only approval and verify bound files
 /// without creating a client, launching workers or persisting artifacts.
 pub fn check_scopes(input: impl BufRead) -> Result<ScopeReport, Denied> {
-    crate::isolation::paired::require_private_descriptors()?;
+    private_process()?;
     let mut batch = prepare(input, true)?;
     let scopes_checked = batch.source.check_files(
         &batch.repository,

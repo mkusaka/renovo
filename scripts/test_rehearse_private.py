@@ -32,6 +32,17 @@ class ScopeRecovery(unittest.TestCase):
         with patch.object(rehearsal.subprocess, "run", side_effect=invoke):
             return rehearsal.inspect_scopes(self.control, b'{"issued_at":1000}', b"batch", switch=switch)
 
+    def test_child_tools_require_only_standard_inheritable_descriptors(self):
+        with patch.object(rehearsal.os, "listdir", return_value=["0", "1", "2", "3", "4"]), \
+                patch.object(rehearsal.os, "get_inheritable") as flag:
+            flag.side_effect = [False, OSError(9, "enumerator closed")]
+            rehearsal.check_descriptors()
+            self.assertEqual([item.args[0] for item in flag.call_args_list], [3, 4])
+            for value in (True, OSError(13, "inaccessible")):
+                flag.side_effect = [value]
+                with self.assertRaisesRegex(ValueError, "^private rehearsal mismatch$"):
+                    rehearsal.check_descriptors()
+
     def test_switch_uses_same_state_for_each_selection_and_stops_on_replay(self):
         self.control["state"] = str(self.root / "state")
         seen = set()
