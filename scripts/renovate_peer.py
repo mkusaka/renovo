@@ -52,6 +52,44 @@ def validate_page(value, depth=0):
     elif type(value) is float:
         check(math.isfinite(value))
 
+def docker_names(page):
+    check(type(page) is dict)
+    shape = set(page) & {'tags', 'results', 'has_additional'}
+    if shape == {'tags'}:
+        if page['tags'] is not None:
+            check(type(page['tags']) is list)
+            yield from page['tags']
+        return
+    if shape == {'tags', 'has_additional'}:
+        check(type(page['has_additional']) is bool)
+        rows = page['tags']
+    else:
+        check(shape == {'results'})
+        rows = page['results']
+    check(type(rows) is list)
+    for row in rows:
+        yield row['name']
+
+def go_names(body):
+    import re
+    lines = body.replace('\r\n', '\n').split('\n')
+    if not lines[-1]:
+        lines.pop()
+    pattern = re.compile(r'v([0-9]{1,20})\.([0-9]{1,20})\.([0-9]{1,20})(?:-([0-9A-Za-z.-]+))?(?:\+([0-9A-Za-z.-]+))?')
+    for line in lines:
+        check(len(line) <= 512)
+        match = pattern.fullmatch(line)
+        check(match)
+        for part in match.group(1, 2, 3):
+            check((part == '0' or not part.startswith('0')) and int(part) < 1 << 64)
+        for index in (4, 5):
+            if match[index] is not None:
+                for token in match[index].split('.'):
+                    check(token)
+                    if index == 4 and token.isdigit():
+                        check(token == '0' or not token.startswith('0'))
+        yield line
+
 def release_names(source, page):
     if source == 'npm':
         versions = page['versions']
@@ -59,6 +97,8 @@ def release_names(source, page):
         for name, row in versions.items():
             check(type(row) is dict and row.get('version', name) == name)
             yield name
+    elif source == 'docker':
+        yield from docker_names(page)
     elif source == 'nuget':
         check(type(page['versions']) is list)
         yield from page['versions']
@@ -91,10 +131,14 @@ def release_names(source, page):
 def inventory(request, identifier, limit):
     # Local inventory only. No upstream HTTP datasource or manager.
     check(allow_metadata)
-    page = json.loads(request['body'], object_pairs_hook=unique, parse_int=float)
-    validate_page(page)
+    if request['datasource'] == 'go':
+        names = go_names(request['body'])
+    else:
+        page = json.loads(request['body'], object_pairs_hook=unique, parse_int=float)
+        validate_page(page)
+        names = release_names(request['datasource'], page)
     versions = set()
-    for name in release_names(request['datasource'], page):
+    for name in names:
         check(type(name) is str and 0 < len(name.encode()) <= 512)
         check(not any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in name))
         versions.add(name)
@@ -505,6 +549,34 @@ def registry_page_vectors():
         yield request, result
 
 
+def docker_go_vectors():
+    for source, body, versions in [
+        ("docker", '{"tags":null}', []),
+        ("docker", '{"tags":["2","1","2"]}', ["1", "2"]),
+        ("docker", '{"results":[{"name":"b"},{"name":"a"}]}', ["a", "b"]),
+        ("docker", '{"tags":[{"name":"x"}],"has_additional":true}', ["x"]),
+        ("docker", '{"tags":[{"name":"x"}]}', None),
+        ("docker", '{"tags":["x"],"has_additional":false}', None),
+        ("docker", '{"tags":[],"results":[]}', None),
+        ("docker", '{"tags":["ok",null]}', None),
+        ("docker", '{"results":[{"name":"ok"},{}]}', None),
+        ("docker", '{"tags":[],"has_additional":0}', None),
+        ("go", '', []),
+        ("go", 'v2.0.0+incompatible\r\nv1.0.0\nv1.0.0', ["v1.0.0", "v2.0.0+incompatible"]),
+        ("go", 'v0.1.2-rc.1+build.02\n', ["v0.1.2-rc.1+build.02"]),
+        ("go", 'v1.0.0\nv2.0.0-01\n', None),
+        ("go", 'v1.0.0\n\n', None),
+        ("go", 'v1.0.0\r', None),
+        ("go", 'v01.0.0\n', None),
+        ("go", 'v18446744073709551616.0.0\n', None),
+        ("go", 'v1.2.3+build..2', None),
+        ("go", '1.2.3', None),
+    ]:
+        request = dict(op="releases", datasource=source, body=body)
+        result = {"Err": "rejected"} if versions is None else {"Ok": dict(op="releases", versions=versions)}
+        yield request, result
+
+
 def npm_edit_vectors():
     for current, target, expected in [
         ("1.0.0", "", None), ("1.0.0", "latest", None),
@@ -869,7 +941,10 @@ def run(root, binary, mark=lambda _code: None):
         pages = check_vectors(binary, peer, directory, npm_page_vectors())
         mark(76)
         registry_pages = check_vectors(binary, peer, directory, registry_page_vectors())
-        return dict(report, registry_page_cases=registry_pages, npm_page_cases=pages,
+        mark(77)
+        docker_go = check_vectors(binary, peer, directory, docker_go_vectors())
+        return dict(report, docker_go_cases=docker_go,
+                    registry_page_cases=registry_pages, npm_page_cases=pages,
                     mixed_manifests=mixed, npm_edit_cases=npm_edits, wire_exchanges=wire_exchanges,
                     stale_edits_held=1, metadata_versions=2, cargo=cargo_report,
                     gomod=go_report, gomod_mixed=go_mixed, bundler=ruby_report, nuget=nuget,

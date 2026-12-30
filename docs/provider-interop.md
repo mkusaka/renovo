@@ -199,6 +199,13 @@ a list of version strings. A malformed row rejects the complete page.
 These probes have no registry connection and do not exercise upstream
 manager code.
 
+Docker accepts plain tag lists, Hub-style result rows and Quay-style tag
+objects with an explicit boolean pagination flag. The operation inventories
+one page. It does not infer completeness or preserve planning order. Go
+module lists accept LF or CRLF and a final unterminated version, require
+the v prefix and reject malformed SemVer identifiers or an empty line.
+All inventory responses sort and deduplicate the validated names.
+
 A stale original version must be rejected without emitting edited content.
 The peer is for these synthetic fixtures only.
 
@@ -364,6 +371,7 @@ Dockerfile stage and frontend profiles respectively. Code 73 identifies
 the npm edit comparisons. Code 74 covers the mixed npm and Cargo group.
 Code 75 compares twelve local npm page cases against the Rust CLI.
 Code 76 adds four cases each for PyPI, crates, RubyGems and NuGet.
+Code 77 compares ten Docker pages and ten Go lists.
 
 ### Contract runner budgets
 
