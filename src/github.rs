@@ -326,13 +326,10 @@ fn execute(
     {
         return Err(STALE);
     }
-    let list = api(
-        &format!(
-            "/pulls?state=all&head={owner}:{head}&base={}&per_page=2",
-            a.base
-        ),
-        None,
-    )?;
+    // A retargeted PR still owns its staged head. Filtering by base
+    // would hide it on a lost-response retry.
+    let query = format!("/pulls?state=all&head={owner}:{head}&per_page=2");
+    let list = api(&query, None)?;
     if mode == Mode::Inspect {
         let found = match list.as_array().ok_or(FAILED)?.as_slice() {
             [] => Value::Null,
@@ -583,6 +580,7 @@ mod tests {
             "changed",
             "foreign",
             "transferred",
+            "retargeted",
             "recreated",
             "wrong_tree",
             "stale_after_write",
@@ -598,10 +596,12 @@ mod tests {
                     );
                 }
                 if path.starts_with("/pulls?") {
+                    assert!(!path.contains("&base="));
                     let mut saved = pr.clone();
                     match scenario {
                         "existing" | "moved_existing" => {}
                         "ready" => saved["draft"] = json!(false),
+                        "retargeted" => saved["base"]["ref"] = json!("other"),
                         "unknown_draft" => saved["draft"] = Value::Null,
                         "closed" => saved["state"] = json!("closed"),
                         "transferred" => saved["base"]["repo"]["owner"]["id"] = json!(9),

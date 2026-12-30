@@ -158,7 +158,7 @@ def exercise(object_format):
     exchange("stage", [
         base_get, (matching, None, [ref(head, remote)]), meta, base_get, head_get, base_get,
     ], dict(commit=remote, branch=head, created=False))
-    listing = f"/pulls?state=all&head=example:{head}&base=main&per_page=2"
+    listing = f"/pulls?state=all&head=example:{head}&per_page=2"
     empty = [meta, (listing, None, []), head_get, base_get]
     status = dict(head=remote, base=base, pull_request=None)
     exchange("status", empty, status)
@@ -175,6 +175,12 @@ def exercise(object_format):
     require(posts == Counter(["/git/trees", "/git/commits", "/git/refs", "/pulls"]))
     recovery = dict(clients=len(clients), requests=len(transports), posts=dict(posts))
     posts.clear()
+
+    # A changed target can still point to the approved base commit.
+    changed_target = dict(pr, base=dict(pr["base"], ref="other"))
+    for mode in ("draft", "status"):
+        exchange(mode, [meta, (listing, None, [changed_target])], stale=True)
+    require(not posts)
 
     # A reviewer can change draft state while the writer recovers a lost response.
     ready = [meta, (listing, None, [dict(pr, draft=False)])]
