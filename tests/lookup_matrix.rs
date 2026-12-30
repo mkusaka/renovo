@@ -125,6 +125,40 @@ fn every_lookup_checks_all_five_scope_fields_even_for_public_reads() {
 }
 
 #[test]
+fn maven_coordinates_from_all_managers_select_only_artifact_metadata() {
+    let mut managers = BTreeSet::new();
+    for dep in dependencies()
+        .into_iter()
+        .filter(|dep| dep.datasource == "maven")
+    {
+        let (group, artifact) = dep.name.split_once(':').unwrap();
+        let directory = group.replace('.', "/");
+        let mut input = request(&dep);
+        for host in ["repo.maven.apache.org", "repo1.maven.org"] {
+            let root = format!("https://{host}/maven2/{directory}/{artifact}");
+            for mode in ["public", "bearer"] {
+                input["grant"]["mode"] = json!(mode);
+                input["grant"]["endpoint"] = json!(format!("{root}/maven-metadata.xml"));
+                assert_eq!(lookup::check_route(input.to_string().as_bytes()), Ok(()));
+                input["grant"]["endpoint"] = json!(format!("{root}/1.2.3/maven-metadata.xml"));
+                assert_eq!(
+                    lookup::check_route(input.to_string().as_bytes()),
+                    Err(Denied::InvalidEndpoint)
+                );
+            }
+        }
+        managers.insert(dep.manager);
+    }
+    let expected: BTreeSet<_> = lookup::PAIRS
+        .iter()
+        .filter(|(_, source)| *source == "maven")
+        .map(|(manager, _)| manager.to_string())
+        .collect();
+    assert!(!expected.is_empty());
+    assert_eq!(managers, expected);
+}
+
+#[test]
 fn terraform_job_cannot_resolve_a_credential_for_its_sibling_route() {
     use renovo::{
         Group, Update,

@@ -24,6 +24,7 @@ pub(super) fn matches(
                     .and_then(|file| file.strip_suffix(".json"))
                     == Some(package)
         }
+        "repo.maven.apache.org" | "repo1.maven.org" => source == "maven" && maven(package, path),
         "registry.terraform.io" => terraform(source, package, path),
         "proxy.golang.org" => source == "go" && go_list(package, path),
         "repo.packagist.org" => source == "packagist" && packagist(package, path),
@@ -70,6 +71,25 @@ fn component(name: &str) -> bool {
         && name
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
+// Group dots delimit directories. Dots in the artifact ID are literal.
+// Compare segments without allocating a rewritten repository path.
+fn maven(package: &str, path: &str) -> bool {
+    let Some((group, artifact)) = package.split_once(':') else {
+        return false;
+    };
+    let Some((directory, name)) = path
+        .strip_prefix("/maven2/")
+        .and_then(|p| p.strip_suffix("/maven-metadata.xml"))
+        .and_then(|p| p.rsplit_once('/'))
+    else {
+        return false;
+    };
+    artifact == name
+        && component(artifact)
+        && group.split('.').all(component)
+        && group.split('.').eq(directory.split('/'))
 }
 
 // Each protocol identifies a different object on the same registry.
@@ -218,6 +238,59 @@ mod tests {
         ] {
             assert!(!matches("npm", "@scope/demo", NPM, None, path));
         }
+    }
+
+    #[test]
+    fn maven_central_binds_group_directories_and_an_exact_artifact() {
+        const ID: &str = "org.example:My.Library";
+        const PATH: &str = "/maven2/org/example/My.Library/maven-metadata.xml";
+        for host in ["repo.maven.apache.org", "repo1.maven.org"] {
+            assert!(matches("maven", ID, host, None, PATH));
+            assert!(!matches("maven", ID, host, Some(8443), PATH));
+            assert!(!matches("maven", ID, &format!("{host}."), None, PATH));
+            assert!(matches(
+                "maven",
+                "junit:junit",
+                host,
+                None,
+                "/maven2/junit/junit/maven-metadata.xml"
+            ));
+            for path in [
+                "/maven2/org/example/maven-metadata.xml",
+                "/maven2/org.example/My.Library/maven-metadata.xml",
+                "/maven2/org%2Fexample/My.Library/maven-metadata.xml",
+                "/maven2/org/example/my.library/maven-metadata.xml",
+                "/maven2/org/example/My/Library/maven-metadata.xml",
+                "/maven2/org/example/My.Library/1.0/maven-metadata.xml",
+                "/maven2/org/example/My.Library/1.0/My.Library-1.0.pom",
+                "/maven2/org/example/My.Library/maven-metadata.xml.sha1",
+                "/maven2/org/apache/maven/apache-maven/1.0/apache-maven-1.0-bin.zip",
+            ] {
+                assert!(!matches("maven", ID, host, None, path));
+            }
+            for (id, directory) in [
+                ("org..example:demo", "org//example/demo"),
+                ("org/example:demo", "org/example/demo"),
+                ("org.example:demo:jar", "org/example/demo:jar"),
+                ("org.example:", "org/example/"),
+                ("org.example:..", "org/example/.."),
+            ] {
+                assert!(!matches(
+                    "maven",
+                    id,
+                    host,
+                    None,
+                    &format!("/maven2/{directory}/maven-metadata.xml")
+                ));
+            }
+        }
+        assert!(matches(
+            "maven",
+            ID,
+            "mirror.invalid",
+            None,
+            "/artifact-feed"
+        ));
     }
 
     #[test]

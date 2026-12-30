@@ -582,6 +582,18 @@ mod tests {
                 "demo",
             ),
             (
+                "repo.maven.apache.org",
+                "/maven2/org/example/demo/maven-metadata.xml",
+                "maven",
+                "org.example:demo",
+            ),
+            (
+                "repo1.maven.org",
+                "/maven2/org/example/demo/maven-metadata.xml",
+                "maven",
+                "org.example:demo",
+            ),
+            (
                 "registry.terraform.io",
                 "/v1/providers/hashicorp/random/versions",
                 "terraform-provider",
@@ -685,6 +697,18 @@ mod tests {
                 "crate",
                 "demo",
                 "https://crates.io/api/v1/crates/demo",
+            ),
+            (
+                "gradle",
+                "maven",
+                "org.example:demo",
+                "https://repo.maven.apache.org/maven2/org/example/demo/maven-metadata.xml",
+            ),
+            (
+                "maven",
+                "maven",
+                "org.example:demo",
+                "https://repo1.maven.org/maven2/org/example/demo/maven-metadata.xml",
             ),
             (
                 "terraform",

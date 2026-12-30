@@ -19,10 +19,11 @@ independent review of their complete URLs and response formats.
 | packagist | `repo.packagist.org` | One tagged or development P2 document |
 | docker | `hub.docker.com`, `registry-1.docker.io`, `quay.io` | [Image-specific tag routes](security.md#qualified-docker-image-grants) |
 | go | `proxy.golang.org` | Case-encoded module version list |
+| maven | `repo.maven.apache.org`, `repo1.maven.org` | Artifact-level Maven version metadata |
 | terraform-provider | `registry.terraform.io` | Provider namespace and type |
 | terraform-module | `registry.terraform.io` | Module namespace, name and system |
 
-This list describes origin-specific checks for ten of 48 datasources
+This list describes origin-specific checks for 11 of 48 datasources
 in the [lookup policy](../src/isolation/lookup.rs). It does not measure
 end-to-end provider parity. The Docker gateway also validates qualified
 Distribution paths. The special Quay query remains public-only.
@@ -64,19 +65,40 @@ response that includes a source field still needs to match the supplied
 package key exactly. Service discovery, redirects and package downloads
 are outside these approvals.
 
+## Maven Central
+
+The nine Maven-backed managers use the same `groupId:artifactId` key.
+The proxy interprets only group dots as directory separators, following
+the [repository layout](https://maven.apache.org/repositories/layout.html).
+For example, `org.example:My.Library` maps to
+`/maven2/org/example/My.Library/maven-metadata.xml` on either listed
+Central host. Case and artifact dots must match. An approval for one host
+does not permit the other.
+
+Only the [artifact-level metadata](https://maven.apache.org/repositories/metadata.html)
+can list available versions for that key. Plugin group metadata,
+version-level metadata, POM files, checksum files, JARs and wrapper
+archives fall outside this route. Extracting a Maven wrapper distribution
+URL does not grant access to its ZIP. The XML parser independently
+compares supplied group and artifact fields with the package key.
+
 ## Offline evidence
 
 Use the local toolchain from the [build instructions](../README.md).
 
 ```sh
 cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::)'
-cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route)'
+cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers)'
 ```
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-13 paths on 12 origins in both modes. Of 3,900 decisions, 210 must return
-the exact approved URL and 3,690 must return an invalid endpoint. Unit tests cover
-additional path forms. A local standalone run with Ohm and mold passed
+15 paths on 14 origins in both modes. Of 4,500 decisions, 246 must return
+the exact approved URL and 4,254 must return an invalid endpoint. The
+Maven integration test checks the extracted coordinates for every
+Maven-backed manager on both hosts and in both modes. It compares
+artifact-level admission with version-level denial.
+
+A local standalone run with Ohm and mold passed
 the matrix and matched an independent case-encoding calculation on 20,480
 Go URL cases. The check varied four characters in a module component over
 `aA0.-~_Z`, then tested the encoded name, raw spelling, lowercase spelling,
