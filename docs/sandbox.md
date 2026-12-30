@@ -122,6 +122,15 @@ guard also requires exactly one newline-terminated record in each of
 `memory.max`, `pids.max` and `cpu.max`. These checks verify configured
 limits without filling the mount or stressing a controller.
 
+Before reading manifests, the guard rejects multiple mounts at `/`,
+`/tmp` or `/sys/fs/cgroup` and any mount nested under `/tmp`. This keeps
+the workspace, home and temporary Cargo directory on one scratch mount.
+It also rejects mounts at common secret locations such as `/run/secrets`,
+`.npmrc`, `.netrc`, `.cargo`, `.bundle`, `.docker`, container registry auth
+files and Docker or Podman sockets. It inspects mount points without
+reading their contents. A custom mount at an unrelated path or credentials
+baked into an image still require review by the operator.
+
 Both checks reject the presence of `NPM_TOKEN`, `NODE_AUTH_TOKEN`,
 `BUNDLE_RUBYGEMS__ORG`, `CARGO_REGISTRY_TOKEN`, `DOCKER_AUTH_CONFIG`,
 `REGISTRY_AUTH_FILE`, `GH_TOKEN` or `GITHUB_TOKEN`, even when empty.

@@ -31,19 +31,31 @@ done < /proc/net/dev
 test "$lo" = 1
 root=0 scratch=0 unified=0
 while read -r device point kind options tail; do
-    case "$point,$kind,$options," in
-        /,*,ro,*) root=1 ;;
-        /tmp,tmpfs,rw,*)
+    case "$point" in
+        /)
+            test "$root" = 0
+            case "$options," in ro,*) root=1 ;; *) exit 1 ;; esac ;;
+        /tmp)
+            test "$scratch" = 0
+            test "$kind" = tmpfs
             # Linux reports the requested 32 MiB as a KiB count.
-            case ",$options," in *,size=*,size=*,*) exit 1 ;; esac
-            for flag in nosuid nodev noexec size=32768k; do
+            case ",$options," in *,ro,*|*,size=*,size=*,*) exit 1 ;; esac
+            for flag in rw nosuid nodev noexec size=32768k; do
                 case ",$options," in
                     *,"$flag",*) ;;
                     *) exit 1 ;;
                 esac
             done
             scratch=1 ;;
-        /sys/fs/cgroup,cgroup2,*) unified=1 ;;
+        # A separate mount can shadow a private workspace or inject
+        # credentials even when the containing filesystem is read-only.
+        /tmp/*|/run/secrets|/run/secrets/*|/var/run/secrets|/var/run/secrets/*) exit 1 ;;
+        */.npmrc|*/.netrc|*/.cargo|*/.cargo/*|*/.bundle|*/.bundle/*) exit 1 ;;
+        */.docker|*/.docker/*|*/containers/auth.json|*/docker.sock|*/podman.sock) exit 1 ;;
+        /sys/fs/cgroup)
+            test "$unified" = 0
+            test "$kind" = cgroup2
+            unified=1 ;;
     esac
 done < /proc/mounts
 test "$root$scratch$unified" = 111
@@ -140,6 +152,32 @@ pub(super) mod tests {
         };
         let inputs = install(root.path());
         run(true);
+        for point in [
+            "/",
+            "/tmp",
+            "/tmp/workspace",
+            "/tmp/.npmrc",
+            "/tmp/cargo/credentials.toml",
+            "/run/secrets",
+            "/var/run/secrets/registry",
+            "/home/user/.npmrc",
+            "/home/user/.netrc",
+            "/usr/local/.cargo",
+            "/home/user/.cargo/credentials",
+            "/home/user/.bundle/config",
+            "/home/user/.docker/config.json",
+            "/run/containers/auth.json",
+            "/var/run/docker.sock",
+            "/run/podman/podman.sock",
+            "/sys/fs/cgroup",
+        ] {
+            let extra = format!("fixture {point} tmpfs ro 0 0\n");
+            for mounts in [format!("{MOUNTS}{extra}"), format!("{extra}{MOUNTS}")] {
+                fs::write(root.path().join("mounts"), mounts).unwrap();
+                run(false);
+            }
+        }
+        fs::write(root.path().join("mounts"), MOUNTS).unwrap();
         for (name, bad) in [
             ("status", STATUS.replace("NoNewPrivs: 1", "NoNewPrivs: 0")),
             ("status", STATUS.replace("65534", "0")),
@@ -149,6 +187,9 @@ pub(super) mod tests {
             ),
             ("mounts", MOUNTS.replace("overlay ro", "overlay rw")),
             ("mounts", MOUNTS.replace("tmpfs", "overlay")),
+            ("mounts", MOUNTS.replace("tmpfs rw", "tmpfs ro")),
+            ("mounts", MOUNTS.replace("tmpfs rw", "tmpfs ro,rw")),
+            ("mounts", format!("{MOUNTS}{MOUNTS}")),
             ("mounts", MOUNTS.replace("nosuid,", "")),
             ("mounts", MOUNTS.replace("nodev,", "")),
             ("mounts", MOUNTS.replace("noexec", "exec")),
