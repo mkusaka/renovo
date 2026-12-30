@@ -250,10 +250,10 @@ impl<'de> Deserialize<'de> for GroupName {
                     .apply(key)
                     .ok_or_else(|| D::Error::custom("invalid group conditional"))?;
             } else {
-                parts.push(
-                    Part::expression(key, conditions.mask)
-                        .ok_or_else(|| D::Error::custom("unsupported group template expression"))?,
-                );
+                parts
+                    .push(Part::expression(key, conditions.mask).ok_or_else(|| {
+                        D::Error::custom("unsupported group template expression")
+                    })?);
             }
             if rest.starts_with('}') {
                 return Err(D::Error::custom("invalid group template delimiter"));
