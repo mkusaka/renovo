@@ -1,7 +1,8 @@
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
-from release_checks import check, query, REPO, REQUIRED_STEPS
+from release_checks import check, query, REPO, REQUIRED, REQUIRED_STEPS
 
 
 class ReleaseChecks(unittest.TestCase):
@@ -23,6 +24,25 @@ class ReleaseChecks(unittest.TestCase):
                          conclusion="skipped" if n=="upstream" else "success")
                     for i, n in enumerate(names)]
             self.jobs[run] = dict(total_count=len(rows), jobs=rows)
+
+    def test_required_labels_track_checked_in_workflows(self):
+        # Catch accidental display-name drift before the next signing review.
+        workflows = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+        self.assertEqual(set(REQUIRED_STEPS), {job for names in REQUIRED.values() for job in names})
+        for workflow, jobs in REQUIRED.items():
+            lines = (workflows / workflow).read_text(encoding="utf-8").splitlines()
+            for job in jobs:
+                labels = []
+                for line in lines[lines.index(f"  {job}:") + 1:]:
+                    if line.strip() and not line.startswith("    "):
+                        break
+                    if line.startswith("      - name: "):
+                        labels.append(line.removeprefix("      - name: "))
+                    elif line.startswith("      - run: "):
+                        labels.append("Run " + line.removeprefix("      - run: "))
+                for step in REQUIRED_STEPS[job]:
+                    with self.subTest(workflow=workflow, job=job, label=step):
+                        self.assertEqual(labels.count(step), 1)
 
     def test_green_jobs_cannot_substitute_for_missing_or_skipped_steps(self):
         for group in self.jobs.values():
