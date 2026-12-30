@@ -34,6 +34,19 @@ pub(crate) fn from_object<'de, T: Deserialize<'de>>(input: &'de [u8]) -> serde_j
     Ok(value)
 }
 
+/// Decode a single named record from a bounded stream. Read one extra
+/// byte so the limit applies to all input, including trailing whitespace.
+pub(crate) fn read_object<T: serde::de::DeserializeOwned>(
+    reader: impl std::io::Read,
+    limit: u64,
+) -> Option<T> {
+    let mut input = std::io::BufReader::new(reader.take(limit.checked_add(1)?));
+    let mut decoder = serde_json::Deserializer::from_reader(&mut input);
+    let record = object(&mut decoder).ok()?;
+    decoder.end().ok()?;
+    (input.into_inner().limit() > 0).then_some(record)
+}
+
 pub(crate) struct Unique<const FRACTIONS: bool>(pub(crate) Value);
 
 struct Decoder<const FRACTIONS: bool>;

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::{BufReader, Read},
+    io::Read,
     ops::Range,
 };
 
@@ -176,22 +176,10 @@ struct Inventory {
     releases: Option<Releases>,
 }
 
-fn inventory(reader: impl Read) -> Result<Inventory, &'static str> {
-    let mut input = BufReader::new(reader.take(4 * MAX as u64 + 1));
-    let mut decoder = serde_json::Deserializer::from_reader(&mut input);
-    let req = crate::unique_json::object(&mut decoder).map_err(|_| BAD)?;
-    decoder.end().map_err(|_| BAD)?;
-    // The lookahead byte counts even if it was trailing JSON whitespace.
-    if input.into_inner().limit() == 0 {
-        return Err(BAD);
-    }
-    Ok(req)
-}
-
 /// Planning is optional. A supplied release index must cover the entire
 /// enabled input. A plan grants no right to edit a version independently.
 pub fn inspect(reader: impl Read) -> Result<Value, &'static str> {
-    let req = inventory(reader)?;
+    let req: Inventory = crate::unique_json::read_object(reader, 4 * MAX as u64).ok_or(BAD)?;
     if req.schema != 1 {
         return Err(BAD);
     }

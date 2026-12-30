@@ -11,13 +11,7 @@ struct Request {
 }
 
 fn envelope<T: serde::de::DeserializeOwned>(input: impl Read) -> Option<T> {
-    const LIMIT: usize = 16 * 1024 * 1024;
-    let mut bytes = Vec::new();
-    input.take(LIMIT as u64 + 1).read_to_end(&mut bytes).ok()?;
-    if bytes.len() > LIMIT {
-        return None;
-    }
-    serde_json::from_slice(&bytes).ok()
+    crate::unique_json::read_object(input, 16 * 1024 * 1024)
 }
 
 pub(super) fn read(input: impl Read) -> Option<(String, String)> {
@@ -388,7 +382,31 @@ pub(super) fn review_branch(
 
 #[cfg(test)]
 mod tests {
-    use super::rewrite_bounded;
+    use super::{Candidate, HeadCandidate, PolicyRequest, Request, envelope, rewrite_bounded};
+
+    #[test]
+    fn all_inspection_and_candidate_envelopes_require_named_fields() {
+        assert!(envelope::<Request>(br#"[1,"a","b"]"#.as_slice()).is_none());
+        assert!(envelope::<PolicyRequest>(br#"[1,"a","b","c"]"#.as_slice()).is_none());
+        assert!(envelope::<Candidate>(br#"[1,"a","b","c","d","e"]"#.as_slice()).is_none());
+        assert!(envelope::<HeadCandidate>(br#"[1,"a","b"]"#.as_slice()).is_none());
+        for invalid in [
+            r#"{"schema":1,"manifest":"a","m\u0061nifest":"b","lock":"c"}"#,
+            r#"{"schema":1,"manifest":"a","lock":"b"} null"#,
+        ] {
+            assert!(envelope::<Request>(invalid.as_bytes()).is_none());
+        }
+    }
+
+    #[test]
+    fn wire_budget_includes_trailing_whitespace() {
+        use std::io::Read;
+        let data = br#"{"schema":1,"manifest":"m","lock":"l"}"#;
+        let limit = 16 * 1024 * 1024 - data.len() as u64;
+        let stream = |n| data.as_slice().chain(std::io::repeat(b' ').take(n));
+        assert!(envelope::<Request>(stream(limit)).is_some());
+        assert!(envelope::<Request>(stream(limit + 1)).is_none());
+    }
 
     #[test]
     fn batch_limits_apply_to_final_size_and_original_offsets() {

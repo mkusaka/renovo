@@ -495,6 +495,21 @@ equal to 1, `manifest` containing the original package.json as a string, and
 counts. The command does not run Yarn, invoke project scripts, access the
 network, edit the lockfile or authorize publication.
 
+The [shared graph reader](../src/lockfile/graph.rs) handles inspection,
+policy previews, candidate comparisons and checks against committed files.
+It reads one named JSON object from a bounded stream. The 16 MiB limit
+includes escaped input and trailing whitespace. Positional arrays, duplicate
+decoded fields, unknown fields and extra documents are rejected. Each
+manager's limits on the decoded documents still apply.
+
+A local Linux decoder experiment used an isolated Ohm Rust binary linked
+with mold. Each process read the same synthetic candidate from stdin with
+four 3 MiB unescaped ASCII document fields and an empty policy object
+encoded as a string. Peak resident memory (VmHWM) was 25,900 KiB with the
+previous whole-input buffer and 16,680 KiB with the incremental reader.
+These single runs measure envelope decoding only. Escapes, the largest
+individual string, graph processing and concurrent jobs affect actual use.
+
 The [reader](../src/lockfile/yarn.rs) supports one root with disjoint
 dependencies and devDependencies. Wildcard peer dependencies must also
 appear under devDependencies. The reader accepts only a limited set of

@@ -103,7 +103,14 @@ fn zero_caret_major_and_exact_requirements_are_checked() {
 
 #[test]
 fn cli_never_outputs_package_or_file_content() {
-    for accepted in [true, false] {
+    for (accepted, input) in [
+        (true, json!({"schema":1,"manifest":ROOT,"lock":graph()})),
+        (
+            false,
+            json!({"schema":1,"manifest":ROOT,"lock":"private-sentinel"}),
+        ),
+        (false, json!([1, ROOT, graph()])),
+    ] {
         let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
             .arg("verify-yarn-graph")
             .env_clear()
@@ -112,7 +119,6 @@ fn cli_never_outputs_package_or_file_content() {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        let input = json!({"schema":1,"manifest":ROOT,"lock":if accepted{graph()}else{"private-sentinel".to_owned()}});
         child
             .stdin
             .take()
