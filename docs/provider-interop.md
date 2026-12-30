@@ -528,6 +528,8 @@ literal version changes.
 The explicit form is limited to lowercase namespace/type pairs at the
 exact hostname. Ports, alternate hosts, paths with extra components and
 the legacy `terraform-providers` namespace are outside this profile.
+The legacy namespace uses a different upstream endpoint and is also
+excluded when the hostname is omitted.
 A module source may select a subdirectory, for example
 `example/network/aws//modules/peering/v2`. The package remains
 `example/network/aws`. Only the version literal changes in the patch.
@@ -535,6 +537,22 @@ Each subdirectory component must contain only ASCII letters, numbers,
 underscores or hyphens. Empty components, traversal, interpolation,
 queries and host-qualified module paths are outside the profile.
 Lookup permissions are unchanged.
+
+### Terraform provider lock ownership
+
+Pinned Renovate looks for `.terraform.lock.hcl` in the manifest directory
+and its ancestors. For `.tf` and `.tofu`, a possible owner blocks
+manifest-only provider changes until a lock update can be verified.
+A sibling directory cannot claim the file. Both supplied files and
+the Git base tree are checked, even if the caller omits a tracked lock.
+
+The provider lock does not directly pin the CLI or module declarations.
+For a locked file in a proposed commit, every byte outside recognized
+CLI and module version spans must remain identical. A combined update
+that also changes the provider or another field stays held. Staging and
+restoration repeat this check, and withdrawal remains available.
+The comparison is bounded to 256 independent literals per locked file.
+It does not verify a transitive module graph or execute Terraform.
 
 ### Offline Terraform CLI version
 

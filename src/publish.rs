@@ -103,6 +103,7 @@ pub fn check_plan<'a>(
         return Err("empty update group".into());
     }
     providers::mise::check(group, files)?;
+    providers::terraform::check(group, files)?;
     let mut paths = Vec::new();
     for chunk in group.updates.chunk_by(|a, b| a.dep.file == b.dep.file) {
         let path = chunk[0].dep.file.as_str();
@@ -145,6 +146,7 @@ pub(crate) fn reconstruct_observed(
         return Err("empty update group".into());
     }
     providers::mise::check(group, files)?;
+    providers::terraform::check(group, files)?;
     if files.contains_key(crate::lockfile::gradle::XML)
         && group
             .updates

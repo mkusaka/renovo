@@ -33,6 +33,7 @@ pub(crate) mod nuget;
 pub(crate) mod package_manager;
 mod runtime;
 mod sources;
+pub(crate) mod terraform;
 mod text;
 mod wrapper;
 mod xml;
