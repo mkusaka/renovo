@@ -121,7 +121,7 @@ fn image_parts(raw: &str) -> Option<(&str, &str)> {
 /// build metadata. Keep the actual spelling separately in the release map.
 pub(crate) struct ImageTag<'a> {
     pub version: Version,
-    pub revision: u64,
+    pub revision: &'a str,
     pub precision: usize,
     pub suffix: &'a str,
 }
@@ -131,24 +131,31 @@ pub(crate) fn image_tag(raw: &str, extended: bool) -> Option<ImageTag<'_>> {
         let (version, precision, suffix) = docker_pin(raw)?;
         return Some(ImageTag {
             version,
-            revision: 0,
+            revision: "",
             precision,
             suffix,
         });
     }
     let (pin, suffix) = image_parts(raw)?;
-    let mut digits = [0_u64; 4];
+    let mut digits = [0_u64; 3];
+    let mut revision = "";
     let mut precision = 0;
     for part in pin.split('.') {
         if part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()) {
             return None;
         }
-        *digits.get_mut(precision)? = part.parse().ok()?;
+        if precision == 3 {
+            // Unlike major/minor/patch, this never enters SemVer constraints
+            // or series names. Keep the significant digits in the input.
+            revision = part.trim_start_matches('0');
+        } else {
+            *digits.get_mut(precision)? = part.parse().ok()?;
+        }
         precision += 1;
     }
     Some(ImageTag {
         version: Version::new(digits[0], digits[1], digits[2]),
-        revision: digits[3],
+        revision,
         precision,
         suffix,
     })
@@ -218,11 +225,12 @@ impl PartialOrd for DockerMarker<'_> {
 /// For equal precision and flavor, all numeric parts outrank the marker.
 /// The fourth component is zero on shorter pins and never breaks a tie
 /// between differently shaped tags because callers first check precision.
-pub(crate) fn image_rank(version: &Version, revision: u64) -> impl Ord + '_ {
+pub(crate) fn image_rank<'a>(version: &'a Version, revision: &'a str) -> impl Ord + 'a {
     (
         version.major,
         version.minor,
         version.patch,
+        revision.len(),
         revision,
         DockerMarker(version.pre.as_str()),
     )

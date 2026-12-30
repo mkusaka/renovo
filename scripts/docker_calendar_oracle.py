@@ -233,6 +233,25 @@ for name, base, tag, supported in (
                    "docker", None if supported else "docker-bounds"),)
 
 
+# Docker converts each component to a JS Number. Verify the cases where
+# this rounds distinct integers to one value separately from tag limits.
+REV = "1.2.3."
+BIG = REV + str(2**64)
+ADJACENT = REV + str(2**64 + 1)
+LONG = REV + "9" * (128 - len(REV))
+PADDED = REV + "000" + str(2**64)
+CASES += (
+    Case("revision-wide", REV + "9", (BIG,), BIG, BIG, "docker"),
+    Case("revision-full", BIG, (LONG,), LONG, LONG, "docker"),
+    Case("revision-padded", BIG, (PADDED,), None, None, "docker"),
+    Case("revision-wide-tie", REV + "8", (BIG, PADDED), PADDED, PADDED, "docker"),
+    Case("revision-shorter", BIG, (REV + "9" * 19,), None, None, "docker"),
+    Case("revision-stable", BIG + "rc1", (BIG,), BIG, BIG, "docker"),
+    Case("revision-adjacent", BIG, (ADJACENT,), None, ADJACENT, "docker", "docker-precision"),
+    Case("revision-rounded", REV + "1", (ADJACENT, BIG), BIG, ADJACENT, "docker", "docker-precision"),
+)
+
+
 def check(binary, case, work, **options):
     custom = case.name == "custom"
     path = "images.env" if custom else "Dockerfile"
@@ -286,7 +305,7 @@ def check(binary, case, work, **options):
 
 def replay(root, binary):
     verify(root)
-    require(len(CASES) == len({case.name for case in CASES}) == 617)
+    require(len(CASES) == len({case.name for case in CASES}) == 625)
     require(len({(c.strategy, c.current, c.releases) for c in CASES}) == len(CASES))
     actual = probe(root, [(c.current, c.releases) for c in CASES], DOCKER_PROBE)
     require(actual == [case.upstream for case in CASES])
@@ -330,10 +349,10 @@ def replay(root, binary):
             check(binary, case, work)
             if case.renovo != case.upstream:
                 category = case.difference or case.strategy
-                require(category in ("docker-calendar", "docker-bounds"))
+                require(category in ("docker-calendar", "docker-bounds", "docker-precision"))
                 differences.setdefault(category, []).append(case.name)
     require({key: len(rows) for key, rows in differences.items()} == {
-        "docker-calendar": 6, "docker-bounds": 2,
+        "docker-calendar": 6, "docker-bounds": 2, "docker-precision": 2,
     })
     ordinary = [c for c in CASES if c.strategy == "docker"]
     strict = [c for c in CASES if c.strategy == "docker-calendar"]

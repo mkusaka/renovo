@@ -913,7 +913,7 @@ pub fn plan_prepared(
         let docker =
             !calendar && (dep.datasource == "docker" || matches!(mode, Versioning::Docker));
         let extended = dep.datasource == "docker" && matches!(mode, Versioning::Docker);
-        let mut revision = 0;
+        let mut revision = "";
         // Hosted actions runners use provider-defined calendar labels, including
         // the leading zero in Ubuntu release months. Never pad a registry tag.
         let runner = dep.manager == "github-actions" && dep.datasource == "github-runners";
@@ -1134,7 +1134,7 @@ pub fn plan_prepared(
         // split flags. Keep one winner per declaration when every effective
         // policy requests that mode, even if their rendered names differ.
         let latest_only = policies.iter().all(|policy| !policy.major);
-        let mut best = BTreeMap::<_, (Version, usize, u64, &str)>::new();
+        let mut best = BTreeMap::<_, (Version, usize, &str, &str)>::new();
         let cache_key = (identity.as_str(), current.major, current.minor);
         let mut full = versions.as_slice();
         let mut reduced = &[][..];
@@ -1155,7 +1155,7 @@ pub fn plan_prepared(
                 .as_slice();
         }
         for raw in full.iter().chain(reduced.iter().flatten().copied()) {
-            let mut candidate_revision = 0;
+            let mut candidate_revision = "";
             let candidate = if let Some(tool) = action_tool {
                 tool.candidate(raw, current, *precision)
             } else if tool_pin {
@@ -1247,7 +1247,7 @@ pub fn plan_prepared(
                 if extended {
                     // Renovate uses the last element of a stable sort.
                     // Equal spellings of the current pin were excluded above.
-                    image_rank(&next, candidate_revision) >= image_rank(v, *rev)
+                    image_rank(&next, candidate_revision) >= image_rank(v, rev)
                 } else {
                     next > *v
                 }

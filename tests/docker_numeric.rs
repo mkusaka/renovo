@@ -69,7 +69,7 @@ fn fourth_component_requires_exact_compatibility_and_uses_patch_policy() -> Resu
         "1.2.3.12-prod@sha256:bad",
         "2.0.0-prod",
         "2.0.0.0.0-prod",
-        "1.2.3.18446744073709551616-prod",
+        "1.2.18446744073709551616.4-prod",
     ];
     for candidate in invalid {
         assert!(
@@ -331,6 +331,40 @@ fn missing_catalog_entry_does_not_turn_stable_tag_into_prerelease() -> Result<()
         let releases = BTreeMap::from([("docker:org/image".into(), tags.clone())]);
         assert!(planner::plan(CONFIG, &deps, &releases)?.is_empty());
         tags.push("1.2.3.5".into());
+    }
+    Ok(())
+}
+
+#[test]
+fn long_revisions_compare_significant_digits_before_markers() -> Result<(), String> {
+    let old = "1.2.3.18446744073709551616-prod";
+    let next = "1.2.3.018446744073709551617-prod";
+    let text = format!("FROM org/image:{old}\n");
+    let deps = providers::extract("Dockerfile", &text)?;
+    assert_eq!(deps.len(), 1);
+    let tags = [
+        "1.2.3.18446744073709551617rc9-prod",
+        next,
+        "1.2.3.00018446744073709551616-prod",
+        "1.2.3.9999999999999999999-prod",
+        "1.2.3.18446744073709551618-other",
+    ];
+    let releases = BTreeMap::from([("docker:org/image".into(), tags.map(String::from).to_vec())]);
+    let cfg = "{versioning:'docker',ignoreUnstable:false}";
+    let groups = planner::plan(cfg, &deps, &releases)?;
+    let update = &groups[0].updates[0];
+    assert_eq!(update.next, next);
+    let edited = providers::edit(&text, update)?;
+    assert_eq!(edited, text.replace(old, next));
+    let after = providers::extract("Dockerfile", &edited)?;
+    assert_eq!(after.len(), 1);
+    assert!(planner::plan(CONFIG, &after, &releases)?.is_empty());
+    for tag in [old, "1.2.3.18446744073709551617-prod"] {
+        let rollback = Update {
+            dep: after[0].clone(),
+            next: tag.into(),
+        };
+        assert!(providers::edit(&edited, &rollback).is_err());
     }
     Ok(())
 }

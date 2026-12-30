@@ -648,8 +648,9 @@ handles a single top-level `x-` anchor containing only a literal image.
 At least one service must merge it. Each remaining service must merge
 that anchor once or declare a literal image of its own. Only simple
 environment lists may follow either declaration. The reader checks the
-entire document before editing each physical declaration once. Another alias, an override, a local build, a digest or
-an unrelated section holds the file. This applies only to the block
+entire document before editing each physical declaration once. Another
+alias, an override, a local build, a digest or an unrelated section holds
+the file. This applies only to the block
 layout with two-space indentation used by the pinned fragment example.
 
 Run `python3 -B scripts/docker_compose_oracle.py REFERENCE --binary target/release/renovo`
@@ -658,7 +659,8 @@ cover V1, V3 and V3 without a version field. In each, the replay compares
 the Node and PostgreSQL declarations, supplies two target tags, reconstructs
 the whole file and requires an empty second plan. The other six reference
 rows per file contain variables, opaque labels or untagged images. They
-remain byte-identical. Four controls exercise local build order and escaped or explicit keys.
+remain byte-identical. Four controls exercise local build order and
+escaped or explicit keys.
 A variant of the versionless fixture repeats the Node tag in two registry
 services and one local build. A single Node update edits both registry
 services and leaves the build output name unchanged.
@@ -666,8 +668,8 @@ The fragment example is read from the hash-checked upstream extractor
 test. It confirms one Debian declaration for two consumers. Two derived
 cases add a direct service with a different image and then the same
 image. A repeated tag edits both source declarations while preserving the
-merge keys. This replay
-supplies a numeric target using explicit Docker ordering, independent of
+merge keys. This replay supplies a numeric target using explicit Docker
+ordering, independent of
 the upstream Debian version selector.
 This replay never starts Compose or connects to a registry.
 
@@ -785,9 +787,9 @@ then uses the same Docker compatibility and ordering probe as the numeric
 tag checks. It runs the Renovo CLI on synthetic Dockerfiles containing the
 tag pairs. The separate history script above checks the actual workflow bytes.
 
-The 617 comparisons at revision `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`
+The 625 comparisons at revision `f9ee0f07010bbb1d12c10a3119d24c4d916ff114`
 include all 11 date-shaped inputs in both modes. Ordinary Docker agrees in
-604 of 606 cases, including the three Circli tag pairs. Calendar mode agrees
+610 of 614 cases, including the three Circli tag pairs. Calendar mode agrees
 in five of 11 cases. The script sets `ignoreUnstable: false` to compare
 ordering with the raw upstream versioning API. It checks each side against
 fixed expectations, applies every selected edit and requires an empty replan.
@@ -802,6 +804,7 @@ fixed expectations, applies every selected edit and requires an empty replan.
 | 10 case | Mixed-case markers, digit order, stability and suffixes | None |
 | 10 word | Arbitrary attached words, underscores and commit exclusions | None |
 | 7 bounds | Tag lengths 128 and 129 bytes, maximum and overflowing unsigned integers, and three marker forms | Two `docker-bounds` differences from parser limits |
+| 8 wide revisions | Padding, stable markers, tag length, precision and list order beyond 64 bits | Two `docker-precision` differences from JavaScript number rounding |
 
 The tie cases start at `1.2`. With candidates `v1.3` then `1.03`, both
 implementations select `1.03`. Reversing the list selects `v1.3`. This
@@ -827,10 +830,17 @@ page. The differential replay checks two Bitnami Redis pages with the
 pinned Quay schema and exercises all three page formats on each tie.
 The parser neither follows links nor authorizes another request.
 
-The bounds checks compare numeric values with `1` and make no assertion
-about upstream ordering of adjacent large integers. Renovo rejects tags
-longer than 128 bytes and values above `u64::MAX`. The pinned probe
-accepts both inputs.
+The two bounds differences are a 129-byte tag and a major above
+`u64::MAX`. Renovo keeps the 128-byte registry limit. Major, minor and
+patch feed the SemVer policy engine and must fit its unsigned fields.
+
+The fourth component is a borrowed decimal string. Comparing significant
+digit counts and then the digits gives exact ordering up to the tag limit
+without allocating a big integer. For example, the pinned implementation
+maps revisions `18446744073709551616` and `18446744073709551617` to the same
+JavaScript number. It misses the increment and can select the smaller
+revision when both are candidates in descending order. Renovo selects
+the greater revision in both cases. Leading zeroes still produce a tie.
 
 | Input | Pinned Docker versioning | Renovo |
 |---|---|---|
@@ -847,7 +857,7 @@ policies may filter candidates before selection. The six calendar differences
 follow the explicit date contract. The ordinary Docker cases exercise
 [extended numeric selection](../tests/docker_numeric.rs). Selecting
 `versioning: "docker"` for Docker images allows up to four unsigned decimal
-components, including leading zeroes. Values must fit in a Rust `u64`.
+components, including leading zeroes.
 Component count and the complete dash suffix must match. A leading `v`
 or `V` can change or disappear. On one to four components, an attached
 word of ASCII letters, digits and underscores marks a prerelease. The
