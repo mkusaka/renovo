@@ -778,8 +778,10 @@ Each also writes a harmless comment in its home configuration file
 (`.npmrc` or `.bundle/config`). Before resolution and at each sample,
 the worker verifies its own comment, absence of the sibling file and
 broker directory, and finite cgroup v2 ceilings. The npm job requests
-512 MiB and Bundler 384 MiB, with 64 tasks each. A tighter cgroup ceiling
-is accepted. A local shell test injects changed files and limits into
+512 MiB and Bundler 384 MiB, with 64 tasks and one CPU each. Both jobs
+require positive current memory and task counts. These samples establish
+active accounting. A simultaneous peak requires separate host measurements.
+A tighter ceiling is accepted. A local shell test injects changed files and limits into
 temporary directories without running either package manager.
 The supervisor requires two distinct running container IDs in one ledger
 observation and confirms both entries are absent after exit.
