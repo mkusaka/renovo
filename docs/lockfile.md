@@ -920,9 +920,25 @@ trailing `.x`, `*`, selected `>=` and upper-bound comparisons and
 space-delimited `||` alternatives. Invalid alternatives invalidate the
 entire range. Paths stop at 16 installed packages or 2,048 bytes. Install
 flags are counted without executing scripts. Root workspaces, overrides,
-optional and peer declarations at the root, package links and unsupported
+peer declarations at the root, package links and unsupported
 source types remain outside this audit. A successful inspection confers no
 authority to mutate an install.
+
+Only `verify-npm-graph` accepts root `optionalDependencies`. At most
+16,384 entries must agree exactly between the manifest and lock root.
+Every missing optional edge must have a supported name and range. It
+increments `absent_optional` instead of `direct`. A root with only missing
+optional edges can therefore have zero installed records. A present
+dependency must satisfy its range and all required children, even if
+the parent itself is optional. An orphaned nested subtree fails.
+An installed package shared with a transitive dependency counts as one
+record and can satisfy both edges.
+
+An offline Arborist 9.9.4 `loadVirtual` comparison using the npm fixture
+confirmed absent, installed, incompatible and shared optional edges.
+Arborist uses precedence when root sections overlap. Renovo conservatively
+rejects repeated package names across sections. Planning, development pin
+previews and artifact updates still reject root optional declarations.
 
 For a public historical replay, stage `package.json` and `package-lock.json`
 from each `mkusaka/<repository>` commit in the [pinned inventory](../fixtures/public-npm-graph.json)

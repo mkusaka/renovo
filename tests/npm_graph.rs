@@ -213,6 +213,88 @@ fn scoped_grandchildren_resolve_the_nearest_ancestor_sibling() {
     assert!(inspect(&req["files"]).is_err());
 }
 #[test]
+fn root_optionals_may_be_absent_but_present_subtrees_must_resolve() {
+    let mut files = request()["files"].take();
+    let mut graph = lock(&files);
+    let mut manifest: Value = serde_json::from_str(files[MANIFEST].as_str().unwrap()).unwrap();
+    manifest["optionalDependencies"] = json!({"addon":"^1", "middle":"1.0.0"});
+    graph["packages"][""]["optionalDependencies"] = manifest["optionalDependencies"].clone();
+    files[MANIFEST] = manifest.to_string().into();
+    files[LOCK] = graph.to_string().into();
+    // The shared direct/transitive package is counted once as a record.
+    assert_eq!(
+        inspect(&files).unwrap(),
+        json!({"schema":1,"records":4,"direct":3,"edges":3,"absent_optional":1})
+    );
+
+    let mut addon = graph["packages"]["node_modules/foundation"].clone();
+    addon["resolved"] = "https://registry.npmjs.org/addon/-/addon-1.0.0.tgz".into();
+    addon["optional"] = true.into();
+    addon["optionalDependencies"] = json!({"sub":"^1"});
+    graph["packages"]["node_modules/addon"] = addon;
+    files[LOCK] = graph.to_string().into();
+    assert_eq!(
+        inspect(&files).unwrap(),
+        json!({"schema":1,"records":5,"direct":4,"edges":3,"absent_optional":1})
+    );
+
+    let mut required = graph.clone();
+    required["packages"]["node_modules/addon"]["dependencies"] = json!({"missing":"^2"});
+    files[LOCK] = required.to_string().into();
+    assert!(inspect(&files).is_err());
+    let mut orphan = graph.clone();
+    orphan["packages"]
+        .as_object_mut()
+        .unwrap()
+        .remove("node_modules/addon");
+    orphan["packages"]["node_modules/addon/node_modules/foundation"] =
+        graph["packages"]["node_modules/foundation"].clone();
+    files[LOCK] = orphan.to_string().into();
+    assert!(inspect(&files).is_err());
+
+    for optional in [
+        json!({"addon":"^2"}),
+        json!({"addon":"^1","alpha":"^1.0.0"}),
+        json!({"addon":"^1","widget":"1.0.1"}),
+        json!({"addon":"^1","missing":"^1 || bogus"}),
+        Value::Null,
+    ] {
+        manifest["optionalDependencies"] = optional.clone();
+        files[MANIFEST] = manifest.to_string().into();
+        files[LOCK] = graph.to_string().into();
+        assert!(inspect(&files).is_err());
+        graph["packages"][""]["optionalDependencies"] = optional;
+        files[LOCK] = graph.to_string().into();
+        assert!(inspect(&files).is_err());
+    }
+}
+
+#[test]
+fn optional_only_root_still_requires_valid_edge_evidence() {
+    let mut files = request()["files"].take();
+    let mut graph = lock(&files);
+    let mut root = json!({"name":"probe","version":"1.0.0","optionalDependencies":{"addon":"^1"}});
+    graph["packages"] = json!({"":root});
+    files[LOCK] = graph.to_string().into();
+    files[MANIFEST] = root.to_string().into();
+    assert_eq!(
+        inspect(&files).unwrap(),
+        json!({"schema":1,"records":0,"direct":0,"edges":0,"absent_optional":1})
+    );
+    for optional in [
+        json!({}),
+        json!({"addon":"workspace:*"}),
+        json!({"addon":false}),
+    ] {
+        root["optionalDependencies"] = optional;
+        graph["packages"][""] = root.clone();
+        files[LOCK] = graph.to_string().into();
+        files[MANIFEST] = root.to_string().into();
+        assert!(inspect(&files).is_err());
+    }
+}
+
+#[test]
 fn optional_peers_are_checked_if_present_and_flags_never_authorize_edits() {
     let mut req = request();
     let mut graph = lock(&req["files"]);

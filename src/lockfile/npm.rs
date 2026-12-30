@@ -132,7 +132,28 @@ fn resolve(
     }
 }
 
-fn graph(manifest: &Value, lock: &Value, audit: bool) -> Option<Value> {
+// Root optionals are an inspection capability only. Planner projections,
+// pin previews and artifact proposals retain their narrower root contract.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GraphMode {
+    Inspect,
+    Locked,
+    Artifact,
+}
+
+fn graph(manifest: &Value, lock: &Value, mode: GraphMode) -> Option<Value> {
+    let audit = mode != GraphMode::Artifact;
+    let optional = match manifest.get("optionalDependencies") {
+        Some(value) if mode == GraphMode::Inspect => {
+            let declarations = value.as_object()?;
+            if declarations.len() > 16_384 {
+                return None;
+            }
+            Some(declarations)
+        }
+        Some(_) => return None,
+        None => None,
+    };
     if !manifest.is_object()
         || lock["lockfileVersion"] != 3
         || lock["requires"] != true
@@ -145,7 +166,6 @@ fn graph(manifest: &Value, lock: &Value, audit: bool) -> Option<Value> {
         || [
             "overrides",
             "workspaces",
-            "optionalDependencies",
             "peerDependencies",
             "peerDependenciesMeta",
             "bundleDependencies",
@@ -160,7 +180,14 @@ fn graph(manifest: &Value, lock: &Value, audit: bool) -> Option<Value> {
         return None;
     }
     let packages = lock["packages"].as_object()?;
-    if !(2..=16385).contains(&packages.len()) {
+    // An optional-only install may have just the root package. A required
+    // edge to an absent node still fails in the ordinary traversal below.
+    let minimum = if optional.is_some_and(|items| !items.is_empty()) {
+        1
+    } else {
+        2
+    };
+    if !(minimum..=16385).contains(&packages.len()) {
         return None;
     }
     let root = packages.get("")?;
@@ -173,13 +200,14 @@ fn graph(manifest: &Value, lock: &Value, audit: bool) -> Option<Value> {
                 | "engines"
                 | "dependencies"
                 | "devDependencies"
+                | "optionalDependencies"
                 | "bin"
                 | "funding"
         )
     }) || ["name", "version"]
         .iter()
         .any(|key| manifest.get(*key) != lock.get(*key) || manifest.get(*key) != root.get(*key))
-        || ["dependencies", "devDependencies"]
+        || ["dependencies", "devDependencies", "optionalDependencies"]
             .iter()
             .any(|key| manifest.get(*key) != root.get(*key))
     {
@@ -343,7 +371,7 @@ pub(crate) fn direct_lock(manifest: &str, lock: &str, package: &str) -> Option<(
     }
     let manifest = parse(manifest).ok()?;
     let lock = parse(lock).ok()?;
-    graph(&manifest, &lock, true)?;
+    graph(&manifest, &lock, GraphMode::Locked)?;
     let requirement = match (
         manifest["dependencies"].get(package),
         manifest["devDependencies"].get(package),
@@ -371,7 +399,7 @@ impl DirectRanges {
     pub(crate) fn checked(manifest: &str, lock: &str) -> Option<Self> {
         let manifest = parse(manifest).ok()?;
         let lock = parse(lock).ok()?;
-        graph(&manifest, &lock, true)?;
+        graph(&manifest, &lock, GraphMode::Locked)?;
         let mut ranges = BTreeMap::new();
         for section in ["dependencies", "devDependencies"] {
             let Some(declarations) = manifest.get(section) else {
@@ -403,7 +431,7 @@ pub fn read_report(input: impl Read) -> Result<Value, &'static str> {
     graph(
         &parse(&manifest).map_err(|_| BAD)?,
         &parse(&lock).map_err(|_| BAD)?,
-        true,
+        GraphMode::Inspect,
     )
     .ok_or(BAD)
 }
@@ -460,7 +488,7 @@ fn raise_locked_floors(req: &Request, binding: &Binding) -> Option<Files> {
     }
     let mut manifest = parse(req.files.get(MANIFEST)?).ok()?;
     let mut lock = parse(req.files.get(LOCK)?).ok()?;
-    let observed = graph(&manifest, &lock, true)?;
+    let observed = graph(&manifest, &lock, GraphMode::Locked)?;
     let mut specs = BTreeMap::new();
     for update in &req.group.updates {
         let dep = &update.dep;
@@ -494,7 +522,7 @@ fn raise_locked_floors(req: &Request, binding: &Binding) -> Option<Files> {
     if !bound(&patch, &binding.after)
         || parse(patch.get(MANIFEST)?).ok()? != manifest
         || parse(patch.get(LOCK)?).ok()? != lock
-        || graph(&manifest, &lock, true)? != observed
+        || graph(&manifest, &lock, GraphMode::Locked)? != observed
     {
         return None;
     }
@@ -507,7 +535,7 @@ fn propose(req: &Request) -> Option<Files> {
     }
     let mut old = parse(req.files.get(MANIFEST)?).ok()?;
     let mut lock = parse(req.files.get(LOCK)?).ok()?;
-    graph(&old, &lock, false)?;
+    graph(&old, &lock, GraphMode::Artifact)?;
     let mut approvals: BTreeMap<_, _> = req
         .trusted
         .iter()
@@ -573,7 +601,7 @@ fn propose(req: &Request) -> Option<Files> {
         old[section][name] = update.next.as_str().into();
         lock["packages"][""][section][name] = update.next.as_str().into();
     }
-    graph(&old, &lock, false)?;
+    graph(&old, &lock, GraphMode::Artifact)?;
     let mut patch = publish::reconstruct(&req.group, &req.files).ok()?;
     patch.extend(super::native::npm_specs(&req.files, &releases, Some(&specs)).ok()?);
     if parse(patch.get(MANIFEST)?).ok()? != old || parse(patch.get(LOCK)?).ok()? != lock {
@@ -617,6 +645,23 @@ mod observation {
             files[MANIFEST].as_str().unwrap().into(),
             files[LOCK].as_str().unwrap().into(),
         )
+    }
+
+    #[test]
+    fn root_optional_declarations_are_never_planner_or_update_evidence() {
+        let (manifest, lock) = inputs();
+        let mut manifest = parse(&manifest).unwrap();
+        let mut lock = parse(&lock).unwrap();
+        manifest["optionalDependencies"] = json!({"addon":"^1"});
+        lock["packages"][""]["optionalDependencies"] = manifest["optionalDependencies"].clone();
+        assert!(graph(&manifest, &lock, GraphMode::Inspect).is_some());
+        for mode in [GraphMode::Locked, GraphMode::Artifact] {
+            assert!(graph(&manifest, &lock, mode).is_none());
+        }
+        let manifest = manifest.to_string();
+        let lock = lock.to_string();
+        assert!(direct_lock(&manifest, &lock, "alpha").is_none());
+        assert!(DirectRanges::checked(&manifest, &lock).is_none());
     }
 
     #[test]
@@ -670,7 +715,7 @@ mod observation {
         for key in ["resolved", "version"] {
             alpha[key] = pre(alpha[key].as_str().unwrap()).into();
         }
-        assert!(graph(&beta_manifest, &beta_lock, true).is_some());
+        assert!(graph(&beta_manifest, &beta_lock, GraphMode::Locked).is_some());
         assert!(direct_lock(&beta_manifest.to_string(), &beta_lock.to_string(), "alpha").is_none());
     }
 
