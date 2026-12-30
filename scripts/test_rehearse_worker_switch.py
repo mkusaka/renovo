@@ -130,11 +130,11 @@ class WorkerSwitch(unittest.TestCase):
             policy = json.loads(grant)
             used = workspace / "state" / ("used-" + pin)
             ok = not used.exists() and policy["batch_sha256"] == sha256(raw).hexdigest()
-            if not used.exists():
+            files = json.loads(raw)["files"]
+            if not used.exists() and all("\0" not in content for content in files.values()):
                 used.touch(mode=0o600, exist_ok=False)
             inspection = args[-1] == "--check-scopes"
             ok &= policy["schema"] == (3 if inspection else 2)
-            files = json.loads(raw)["files"]
             ok &= files == {"package.json": driver.MANIFEST, "Gemfile": driver.GEMFILE}
             for route in policy["routes"]:
                 binding = (Path(control["secrets"]) / route["handle"]).read_bytes()
@@ -164,7 +164,7 @@ class WorkerSwitch(unittest.TestCase):
         with patch.object(driver, "ROOT", workspace), patch.object(driver.os, "umask"), \
                 patch.object(rehearsal.subprocess, "run", side_effect=run):
             self.assertEqual(rehearsal.private_switch(self.root, candidate), dict(selections=3, replay_denials=3))
-        self.assertEqual(len(list((workspace / "state").iterdir())), 14)
+        self.assertEqual(len(list((workspace / "state").iterdir())), 12)
 
     def test_distinct_images_and_switch_order(self):
         before, after = b"previous", b"candidate"
