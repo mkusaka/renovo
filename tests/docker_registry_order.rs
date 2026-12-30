@@ -43,6 +43,10 @@ fn ordered_registry_and_hub_ties_survive_replanning() -> Result<(), String> {
 #[test]
 fn ambiguous_or_invalid_registry_pages_fail_before_output() {
     for raw in [
+        r#"{"tags":["1.2"],"t\u0061gs":["1.3"]}"#,
+        r#"{"name":"other","name":"org/image","tags":["1.3"]}"#,
+        r#"{"results":[{"name":"wrong","n\u0061me":"1.3"}]}"#,
+        r#"{"tags":[{"name":"wrong","name":"1.3"}],"has_additional":false}"#,
         r#"{"tags":[],"results":[]}"#,
         r#"{"tags":null,"results":[]}"#,
         r#"{"name":"other","tags":["1.3"]}"#,
@@ -56,6 +60,7 @@ fn ambiguous_or_invalid_registry_pages_fail_before_output() {
         r#"{"name":"other","tags":[{"name":"1.3"}],"has_additional":false}"#,
     ] {
         assert!(registry::planning_releases_for("docker", IMAGE, raw.as_bytes()).is_err());
+        assert!(registry::releases_for("docker", IMAGE, raw.as_bytes()).is_err());
     }
 }
 

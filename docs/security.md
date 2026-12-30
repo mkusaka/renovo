@@ -157,6 +157,9 @@ use the `library` namespace. The broker rejects a nonstandard Hub port,
 a different registry, a different namespace or a different repository.
 A Hub response must carry a complete `results` array. A non-null next
 or previous page link or a count mismatch rejects the entire result.
+Distribution and Hub pages must be JSON objects. Positional arrays
+and duplicate fields, including escaped aliases of a Hub row's `name`,
+are rejected.
 
 These rules apply to both public and bearer grants. Unqualified images
 on Distribution endpoints and custom endpoints outside `/v2/` retain

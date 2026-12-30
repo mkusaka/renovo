@@ -1103,6 +1103,7 @@ mod gateway_tests {
         let empty = parse(br#"{"name":"base","tags":null}200"#).unwrap();
         assert!(empty.is_empty());
         for body in [
+            r#"["base",["1.0"]]200"#,
             r#"{"name":"library/base","tags":["1.0"]}200"#,
             r#"{"name":"other","name":"base","tags":["1.0"]}200"#,
             r#"{"tags":["1.0"]}200"#,
@@ -1159,6 +1160,9 @@ mod gateway_tests {
         }
         for body in [
             r#"{"name":"base","tags":["1.3"]}200"#,
+            r#"[1,null,null,[{"name":"1.3"}]]200"#,
+            r#"{"results":[["1.3"]]}200"#,
+            r#"{"results":[{"name":"wrong","n\u0061me":"1.3"}]}200"#,
             r#"{"count":2,"results":[{"name":"1.3"}]}200"#,
             r#"{"results":[],"next":"another-page"}200"#,
             r#"{"results":[],"previous":"another-page"}200"#,
