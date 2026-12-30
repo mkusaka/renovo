@@ -42,6 +42,7 @@ require a trusted operator to approve the exact URL and reader.
 | gitlab-tags | `gitlab.com` | One URL-encoded project tag list |
 | npm, maven | `gitlab.com` | Package-specific project, group or instance feed |
 | npm | `registry.npmjs.org` | Exact packument, including supported scoped spellings |
+| npm | `npm.pkg.github.com` | One lowercase scoped package with exact version identities |
 | rubygems | `rubygems.org`, `api.rubygems.org` | Gem versions JSON |
 | crate | `crates.io` | Crate metadata or version list |
 | pypi | `pypi.org` | Normalized project release index |
@@ -443,6 +444,25 @@ grant cannot read the repository tag endpoint. Other public GitLab
 feed types and aliases are unsupported. A self-managed instance requires
 its own independently reviewed mirror grants.
 
+## GitHub Packages npm metadata
+
+The [GitHub npm registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry)
+uses lowercase scoped package names. On `npm.pkg.github.com` a grant
+for `@example/tool-kit` can select an exact packument such as
+`https://npm.pkg.github.com/@example%2ftool-kit`. The ordinary npm path
+matcher also accepts a literal slash, uppercase `%2F` and the encoded
+scope prefix `%40`. Each grant authorizes one spelling. A tarball,
+a version endpoint, an unscoped package or a different datasource fails
+before credential resolution.
+
+Both anonymous and authenticated reads require the exact package name at
+the top level and on each version, with matching version keys and values.
+Inventory keeps deprecated releases. Public planning continues to filter
+them. The operator supplies a read-only credential for one approved
+package. This path never reads npm configuration or authenticates to the
+GitHub REST API. Synthetic route and payload checks do not establish
+live GitHub Packages access.
+
 ## GitHub repository metadata
 
 On `api.github.com`, a grant for `owner/tool` can select only
@@ -669,11 +689,11 @@ the supervisor and any worker. The Trunk control projected two version
 names and omitted a synthetic owner with a version-like name.
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-50 paths on 41 origins in both modes. Of 15,000 decisions, 451 must return
-the exact approved URL and 14,549 must return an invalid endpoint.
-The same 7,500 bearer inputs also exercise the job proxy and the gateway.
-Exactly 213 should reach a synthetic resolver that stops without issuing
-a credential. The remaining 7,287 must stop before resolution. No test
+51 paths on 42 origins in both modes. Of 15,300 decisions, 471 must return
+the exact approved URL and 14,829 must return an invalid endpoint.
+The same 7,650 bearer inputs also exercise the job proxy and the gateway.
+Exactly 223 should reach a synthetic resolver that stops without issuing
+a credential. The remaining 7,427 must stop before resolution. No test
 performs a transfer or claims network-level egress isolation.
 
 The Maven integration test checks the extracted coordinates for every

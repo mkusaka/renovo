@@ -139,6 +139,7 @@ const GO_DOWNLOADS: &str = "https://go.dev/dl/?mode=json";
 
 enum MetadataRoute<'a> {
     Generic,
+    GithubNpm,
     Distribution(&'a str),
     Hub,
     Quay,
@@ -165,6 +166,7 @@ impl MetadataRoute<'_> {
     fn require_bearer_support(&self) -> Result<(), Denied> {
         match self {
             Self::Generic
+            | Self::GithubNpm
             | Self::Distribution(_)
             | Self::Hub
             | Self::HexPackage
@@ -379,6 +381,9 @@ fn metadata_route<'a>(
         registry_path::JULIA_DOWNLOADS | registry_path::JULIAUP_DOWNLOADS
     ) {
         return Ok(MetadataRoute::JuliaVersions);
+    }
+    if host == registry_path::GITHUB_NPM {
+        return Ok(MetadataRoute::GithubNpm);
     }
     if host == registry_path::TRUNK {
         return Ok(MetadataRoute::PodOverview);
@@ -994,6 +999,7 @@ fn parse_metadata(
         route.require_bearer_support()?;
     }
     let names = match route {
+        MetadataRoute::GithubNpm => crate::registry::github_npm(package, body),
         MetadataRoute::ClojarsArtifact => crate::registry::clojars(package, body),
         MetadataRoute::HexPackage => crate::registry::hexpm(package, body),
         MetadataRoute::Anaconda(full_name) => crate::registry::anaconda(full_name, body),
@@ -1386,6 +1392,33 @@ mod gateway_tests {
         }
         assert!(!args.contains(&"--location"));
         assert!(!args.contains(&"--insecure"));
+    }
+
+    #[test]
+    fn github_npm_keeps_inventory_and_rejects_unbound_versions() {
+        let package = "@example/demo";
+        let url = query_free_https("https://npm.pkg.github.com/@example%2fdemo").unwrap();
+        let good = r#"{"name":"@example/demo","versions":{"1.2.3":{"name":"@example/demo","version":"1.2.3","deprecated":"old"}}}"#;
+        for token in ["", "fixture"] {
+            let read = |body: &str| {
+                parse_metadata(&url, "npm", package, format!("{body}200").as_bytes(), token)
+            };
+            assert_eq!(read(good).unwrap(), ["1.2.3"]);
+            for invalid in [
+                r#"{"versions":{"1.2.3":{"name":"@example/demo","version":"1.2.3"}}}"#,
+                r#"{"name":"@example/demo","versions":{"1.2.3":{"version":"1.2.3"}}}"#,
+                r#"{"name":"@example/demo","versions":{"1.2.3":{"name":"@example/demo"}}}"#,
+                r#"{"name":"@example/demo","versions":{"1.2.3":{"name":"@other/demo","version":"1.2.3"}}}"#,
+                r#"{"name":"@example/demo","versions":{"1.2.3":{"name":"@example/demo","version":"1.2.4"}}}"#,
+            ] {
+                assert_eq!(read(invalid), Err(Denied::InvalidResponse));
+            }
+        }
+        assert!(
+            crate::registry::public_npm(package, good.as_bytes())
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]

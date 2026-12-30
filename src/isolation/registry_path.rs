@@ -10,6 +10,7 @@ pub(super) const DOTNET: &str = "dotnetcli.blob.core.windows.net";
 pub(super) const CLOJARS: &str = "clojars.org";
 pub(super) const HEX_PM: &str = "hex.pm";
 pub(super) const HELM_ARCHIVE: &str = "charts.helm.sh";
+pub(super) const GITHUB_NPM: &str = "npm.pkg.github.com";
 pub(super) const ANACONDA: &str = "api.anaconda.org";
 
 pub(super) fn matches(
@@ -149,6 +150,12 @@ pub(super) fn matches(
                 && path.strip_prefix("/api/packages/") == Some(package)
         }
         "registry.npmjs.org" => source == "npm" && npm(package, path),
+        GITHUB_NPM => {
+            source == "npm"
+                && package.starts_with('@')
+                && !package.bytes().any(|b| b.is_ascii_uppercase())
+                && npm(package, path)
+        }
         "rubygems.org" | "api.rubygems.org" => {
             source == "rubygems"
                 && component(package)
@@ -474,6 +481,32 @@ mod tests {
 
     const NPM: &str = "registry.npmjs.org";
     const GEMS: &str = "rubygems.org";
+
+    #[test]
+    fn github_packages_binds_scoped_npm_names_only() {
+        let key = "@example/tool-kit";
+        for path in [
+            "/@example/tool-kit",
+            "/@example%2ftool-kit",
+            "/%40example%2Ftool-kit/",
+        ] {
+            assert!(matches("npm", key, GITHUB_NPM, None, path));
+            assert!(!matches("npm", key, GITHUB_NPM, Some(8443), path));
+            assert!(!matches("npm", key, "npm.pkg.github.com.", None, path));
+            assert!(!matches("rubygems", key, GITHUB_NPM, None, path));
+        }
+        for (name, path) in [
+            (key, "/@other%2ftool-kit"),
+            (key, "/@example%252ftool-kit"),
+            (key, "/@example/tool-kit/-/tool-kit-1.0.0.tgz"),
+            (key, "/@example/tool-kit/latest"),
+            ("tool-kit", "/tool-kit"),
+            ("@Example/demo", "/@Example%2fdemo"),
+            ("@example/Demo", "/@example%2fDemo"),
+        ] {
+            assert!(!matches("npm", name, GITHUB_NPM, None, path));
+        }
+    }
 
     #[test]
     fn packument_names_are_exact_in_both_scoped_spellings() {
