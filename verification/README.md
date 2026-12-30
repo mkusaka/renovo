@@ -834,3 +834,20 @@ survivors, cancel all jobs, or choose a smaller affordable tail when
 the head cannot fit. The last change preserves the capacity limit but
 violates the FIFO admission policy. The replay requires a failed attempt
 before the outstanding reservation is returned.
+
+## Approval retirement
+
+`approval_window.smt2` models serialized transitions within one dashboard
+window, using one bit per distinct group identity in a fixed domain of at
+most 256 identities. The sets start disjoint. The model assumes a trusted
+edit and validated inputs. The evidence mask already incorporates the
+actor, revision, update set and current authorization checks. A new edit
+starts another window.
+
+Seven counterexample queries cover exclusive membership, replay, atomic
+batch rejection, grant provenance, incomplete scans, retirement and the
+order of two complete scans on one base. Four satisfiable controls exercise
+acceptance, partial ineligibility, a paused scan and partial retirement.
+These are properties of the set transitions. The model does not prove Rust
+refinement, identity encoding, authorization, file locking or crash recovery.
+The dashboard integration tests separately exercise a reopened store.

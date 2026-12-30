@@ -19,3 +19,4 @@ verify_model supervisor 6 6
 verify_model refund_window 4 4
 verify_model fifo_rank 4 3
 verify_model fifo_progress 5 3
+verify_model approval_window 7 4

@@ -759,3 +759,10 @@ recovery and bot refresh. A rejected checkpoint cannot be advanced. Keep
 the original bytes for operator review and restore only independently
 authenticated state. The bounds are 4,096 revisions and 256 editable
 groups, with active grants sharing the group budget.
+
+An incomplete scan returns no approvals and leaves the checkpoint intact.
+For a complete scan, the supervisor intersects the existing grants with
+the desired groups and independently revalidated evidence on the same
+base. Restoring a removed group or its evidence cannot restore a retired
+grant. See the [approval model](../verification/README.md#approval-retirement)
+for the assumptions behind this property.

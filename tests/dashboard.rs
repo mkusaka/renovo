@@ -198,6 +198,57 @@ mod persistent {
     }
 
     #[test]
+    fn retirement_is_intersection_even_after_reopen() -> Result<(), Error> {
+        let base = "a".repeat(40);
+        let actors = BTreeSet::from([42]);
+        let scope = issue(&base, &actors);
+        let board = render(&base, &[entry("alpha"), entry("beta"), entry("gamma")]).unwrap();
+        let checked = board.body().replace("- [ ]", "- [x]");
+        let event = edit(board.body(), &checked);
+        let approvals = board.approvals(&scope, &event).unwrap();
+        assert_eq!(approvals.len(), 3);
+        let claims = |mask: u8| {
+            approvals
+                .iter()
+                .enumerate()
+                .map(|(i, approval)| VerifiedApproval {
+                    actor_id: if mask & (1 << i) != 0 { 42 } else { 77 },
+                    revision: event.revision,
+                    approval,
+                })
+                .collect::<Vec<_>>()
+        };
+        let groups = |mask: u8| {
+            approvals
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| mask & (1 << i) != 0)
+                .map(|(_, a)| a.group.clone())
+                .collect::<Vec<_>>()
+        };
+        for wanted in 0..8 {
+            for verified in 0..8 {
+                let dir = private();
+                let store = Store::open(dir.path(), 10, 7)?;
+                store.initialize("rev-55", &board)?;
+                store.consume(&board, &scope, &event)?;
+                assert!(store.retain_for_plan(&scope, None, &[])?.is_empty());
+                let expected = groups(wanted & verified);
+                for (plan, evidence) in [(wanted, verified), (7, 7)] {
+                    let reopened = Store::open(dir.path(), 10, 7)?;
+                    let active =
+                        reopened.retain_for_plan(&scope, Some(&groups(plan)), &claims(evidence))?;
+                    assert_eq!(
+                        active.into_iter().map(|a| a.group).collect::<Vec<_>>(),
+                        expected
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn supervisor_supplies_only_active_grants_to_the_executable() -> Result<(), Error> {
         let dir = private();
         let base = "b".repeat(64);
