@@ -133,6 +133,42 @@ mod tests {
     }
 
     #[test]
+    fn full_width_reservations_survive_partial_cancellation_and_retry() {
+        let mut scheduler = Scheduler::with_pending_capacity(size(u64::MAX), 2);
+        for (job, amount) in [
+            ("first", 1 << 63),
+            ("second", (1 << 63) - 1),
+            ("blocked", u64::MAX),
+            ("cancel", 1),
+            ("last", 1),
+        ] {
+            scheduler.enqueue(job, size(amount)).unwrap();
+        }
+        let (first, large) = scheduler.dispatch().unwrap();
+        let (second, small) = scheduler.dispatch().unwrap();
+        assert_eq!((first, second), ("first", "second"));
+        assert_eq!(scheduler.available(), 0);
+        scheduler.cancel_pending(|job| *job == "cancel");
+        assert_eq!(scheduler.pending(), 2);
+        drop(large);
+        assert_eq!(scheduler.available(), 1 << 63);
+        assert!(scheduler.dispatch().is_none());
+        drop(small);
+        assert_eq!(scheduler.available(), u64::MAX);
+        let (head, full) = scheduler.dispatch().unwrap();
+        assert_eq!(head, "blocked");
+        assert_eq!(scheduler.available(), 0);
+        assert!(scheduler.dispatch().is_none());
+        drop(full);
+        let (last, tail) = scheduler.dispatch().unwrap();
+        assert_eq!(last, "last");
+        assert_eq!(scheduler.available(), u64::MAX - 1);
+        drop(tail);
+        assert_eq!(scheduler.available(), u64::MAX);
+        assert_eq!(scheduler.pending(), 0);
+    }
+
+    #[test]
     fn small_state_space_conserves_budget_after_each_event() {
         // Enumerate every sequence of six events for capacities 1..=4.
         // Events: enqueue 1/2, dispatch, release oldest/newest, cancel queued.

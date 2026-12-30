@@ -220,8 +220,11 @@ separate module and runs its test set independently. A missing or ambiguous
 source anchor, compile error, timeout, failed baseline, missing test result
 or surviving mutation fails the command. No campaign edits production files.
 
-- The budget campaign mutates 12 scheduler decisions covering queue length,
+- The budget campaign mutates 16 scheduler decisions covering queue length,
   FIFO order, admission limits, cancellation, debit and release accounting.
+  A full-width case fills the budget with two permits, cancels the middle
+  queued request and retries a blocked maximum-size job. It checks high
+  bits in the request, debit and refund, and cancellation past the head.
   It runs the scheduler's existing production unit tests against each variant.
 - The dispatch campaign uses the checked-in Cargo.lock in an isolated copy
   of the crate and requires the dependencies to be cached locally. It builds

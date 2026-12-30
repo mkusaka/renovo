@@ -16,6 +16,11 @@ MUTATIONS = {
     "prefer_newest": ("queue.push_back", "queue.push_front"),
     "reverse_cancellation": ("!cancel(job)", "cancel(job)"),
     "refuse_last_byte": ("get() > self.available()", "get() >= self.available()"),
+    "truncate_debit": ("fetch_sub(bytes.get(),", "fetch_sub(bytes.get() & 0x7fff_ffff_ffff_ffff,"),
+    "truncate_refund": ("fetch_add(self.reserved,", "fetch_add(self.reserved & 0x7fff_ffff_ffff_ffff,"),
+    "truncate_request": ("front()?.1.get() >", "front()?.1.get() as u32 as u64 >"),
+    "cancel_prefix_only": ("self.queue.retain(|(job, _)| !cancel(job));",
+                           "while self.queue.front().is_some_and(|(job, _)| cancel(job)) { self.queue.pop_front(); }"),
     "charge_one_byte": ("fetch_sub(bytes.get(),", "fetch_sub(1,"),
     "lose_release": ("fetch_add(self.reserved,", "fetch_add(self.reserved.saturating_sub(1),"),
 }
