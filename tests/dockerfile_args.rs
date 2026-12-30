@@ -366,7 +366,7 @@ fn continued_argument_binds_one_assignment_with_original_offsets() -> Result<(),
     for comments in [0, 1, 7] {
         let padding = "  # preserve alpine:3.15.4\r\n".repeat(comments);
         let text = format!(
-            " ARG \\\r\n{padding}  BASE_IMAGE='alpine:3.15.4'\r\nFROM \\\r\n${{BASE_IMAGE}} as build\r\n"
+            " ARG \\\r\n{padding}  BASE_IMAGE='alpine:3.15.4'\r\nFROM \\\r\n{padding}${{BASE_IMAGE}} as build\r\n"
         );
         let deps = providers::extract(FILE, &text)?;
         assert_eq!(deps.len(), 1);
@@ -396,6 +396,8 @@ fn continued_argument_binds_one_assignment_with_original_offsets() -> Result<(),
         }
     }
     for padding in ["# comment\n".repeat(8), "RUN echo x\n".into(), "\n".into()] {
+        let from = format!("ARG BASE_IMAGE=alpine:3.15.4\nFROM \\\n{padding}$BASE_IMAGE\n");
+        assert!(providers::extract(FILE, &from)?.is_empty());
         let input = format!("ARG \\\n{padding}BASE_IMAGE=alpine:3.15.4\nFROM $BASE_IMAGE\n");
         assert!(providers::extract(FILE, &input)?.is_empty());
     }

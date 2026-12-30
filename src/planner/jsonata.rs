@@ -258,6 +258,121 @@ fn string_literal(raw: &str) -> Option<&str> {
     Some(literal)
 }
 
+// A pure positive update-type predicate is false until lookup has
+// classified a candidate. Lower it to the planner's existing type filter
+// rather than testing the dependency before it has a target version.
+pub(super) fn update_types(items: &[serde_json::Value]) -> Option<Vec<String>> {
+    let mut kinds = Vec::new();
+    let mut clauses = 0;
+    for item in items {
+        let text = item.as_str()?;
+        if text.len() > 512 || !text.is_ascii() || text.bytes().any(|b| b.is_ascii_control()) {
+            return None;
+        }
+        for raw in text.split(" or ") {
+            clauses += 1;
+            if clauses > 32 {
+                return None;
+            }
+            let condition = raw.trim();
+            if condition.starts_with("is") {
+                let flag = match condition.split_once('=') {
+                    None => condition,
+                    Some((field, value)) if value.trim() == "true" => field.trim_end(),
+                    _ => return None,
+                };
+                let kind = match flag {
+                    "isMajor" => "major",
+                    "isMinor" => "minor",
+                    "isPatch" => "patch",
+                    "isDigest" => "digest",
+                    "isPinDigest" => "pinDigest",
+                    _ => return None,
+                };
+                if !kinds.iter().any(|value| value == kind) {
+                    kinds.push(kind.to_owned());
+                }
+                continue;
+            }
+            let tail = condition.strip_prefix("updateType")?;
+            let list = if let Some(single) = tail.trim_start().strip_prefix('=') {
+                if single.contains(',') {
+                    return None;
+                }
+                single
+            } else {
+                tail.strip_prefix(" in ")?
+                    .trim()
+                    .strip_prefix('[')?
+                    .strip_suffix(']')?
+            };
+            for (index, entry) in list.split(',').enumerate() {
+                let value = string_literal(entry)?;
+                if index >= 32
+                    || !matches!(value, "major" | "minor" | "patch" | "digest" | "pinDigest")
+                {
+                    return None;
+                }
+                if !kinds.iter().any(|kind| kind == value) {
+                    kinds.push(value.to_owned());
+                }
+            }
+        }
+    }
+    (!kinds.is_empty()).then_some(kinds)
+}
+
+// (A and X) or (A and Y) can be evaluated as A and (X or Y).
+// Requiring identical type sets prevents a condition on one dependency
+// from applying to a different update type in another alternative.
+pub(super) fn split_update_types(
+    items: &[serde_json::Value],
+) -> Option<(Vec<String>, Vec<String>)> {
+    if let Some(kinds) = update_types(items) {
+        return Some((kinds, Vec::new()));
+    }
+    let first = items.first()?.as_str()?;
+    if !first.contains(" and ") || !(first.contains("updateType") || first.contains("is")) {
+        return None;
+    }
+    let mut common = None;
+    let mut remaining = Vec::new();
+    for item in items {
+        let text = item.as_str()?;
+        if text.len() > 512 || !text.is_ascii() || text.bytes().any(|b| b.is_ascii_control()) {
+            return None;
+        }
+        for clause in text.split(" or ") {
+            if remaining.len() == 32 {
+                return None;
+            }
+            let mut kind = None;
+            let mut terms = Vec::new();
+            for token in clause.split(" and ").map(str::trim) {
+                if token.starts_with("updateType") || token.starts_with("is") {
+                    if kind.replace(token).is_some() {
+                        return None;
+                    }
+                } else {
+                    terms.push(token);
+                }
+            }
+            if terms.is_empty() {
+                return None;
+            }
+            let mut kinds = update_types(&[serde_json::Value::String(kind?.into())])?;
+            kinds.sort_unstable();
+            match &common {
+                Some(previous) if previous != &kinds => return None,
+                None => common = Some(kinds),
+                _ => {}
+            }
+            remaining.push(terms.join(" and "));
+        }
+    }
+    Some((common?, remaining))
+}
+
 fn size_literal(raw: &str) -> Option<u16> {
     let number = raw.trim();
     if (number.len() > 1 && number.starts_with('0')) || !number.bytes().all(|b| b.is_ascii_digit())

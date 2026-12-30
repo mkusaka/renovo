@@ -49,14 +49,19 @@ or pushing a ref. Keep the JSON input outside the repository.
   package with no resolution cannot authorize a change.
   Root `peerDependencies` may repeat a production or development
   dependency with the literal wildcard `*` or a full stable caret or tilde
-  range such as `^1.0.0`. Both original and proposed pins must satisfy the
-  unchanged range. These peers reuse an existing importer row. Unbound
+  range such as `^1.0.0`. Up to 32 ordered, disjoint caret or tilde ranges
+  may be joined with ` || `. Both original and proposed pins must satisfy
+  the unchanged range, possibly through different alternatives. These peers reuse an existing importer row. Unbound
   peers, optional-only bindings and other peer constraints are held.
   No ranges on direct pins, aliases, scripts, workspace links, transitive
   edges, patches or extra YAML fields. Noncanonical ordering or formatting fails.
 - The manifest may also have string `name`, `version`, `license` and
   `description`, boolean `private` and an exact `pnpm@X.Y.Z` package manager
-  version from majors 9 through 11. Input limits are 16 MiB per transaction,
+  version from majors 9 through 11. A Corepack suffix of `+sha512.`
+  followed by exactly 128 lowercase hexadecimal digits may be preserved.
+  This is a syntax check only. No tool is installed or updated and the
+  digest is not authenticated. A separate tool importer still requires
+  an exact unhashed pin. Input limits are 16 MiB per transaction,
   256 KiB per manifest, 1 MiB per lock and 8 MiB per compressed archive.
   Manifest and lock limits apply before and after reconstruction.
 - The supervisor must independently attest that the new release is a

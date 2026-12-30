@@ -392,6 +392,24 @@ fn dedupe_peer_setting_is_preserved_only_in_the_settings_block() -> Result<(), &
 }
 
 #[test]
+fn dev_pins_keep_corepack_integrity_without_rebinding_a_tool_document() -> Result<(), &'static str>
+{
+    let digest = "ce".repeat(64);
+    let manifest = MANIFEST.replace("pnpm@12.26.0", &format!("pnpm@12.26.0+sha512.{digest}"));
+    let first = run(&manifest, &graph())?;
+    assert_eq!(first.pins, 2);
+    assert!(
+        first
+            .manifest
+            .contains(&format!("pnpm@12.26.0+sha512.{digest}"))
+    );
+    assert_eq!(run(&first.manifest, &first.lock)?.pins, 0);
+    assert!(run(&manifest.replace(&digest, &digest[..127]), &graph()).is_err());
+    assert!(run(&manifest, &format!("{TOOL}{}", graph())).is_err());
+    Ok(())
+}
+
+#[test]
 fn stale_sibling_duplicate_identity_and_malformed_peer_context_block_all_edits() {
     let (manifest, lock) = mixed();
     for replacement in [

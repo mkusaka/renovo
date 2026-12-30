@@ -303,6 +303,22 @@ excludes both a role and a registry name. Inequality requires the
 same field evidence as equality. It cannot turn missing role evidence
 into a match. It is unavailable on the platform function.
 
+For candidate-specific grouping, use `"matchJsonata": ["updateType in ['minor','patch']"]`.
+A list of positive `updateType` equalities or memberships, optionally joined
+with `or`, maps to the existing `matchUpdateTypes` filter. Accepted literals
+are `major`, `minor`, `patch`, `digest` and `pinDigest` with exact spelling.
+Single-kind updates also support the corresponding positive flags
+`isMajor`, `isMinor`, `isPatch`, `isDigest` and `isPinDigest`, either alone or
+with `= true`. For example, `isMinor or isPatch` selects both update types.
+Negative and false tests are unsupported because inactive flags can be absent.
+A conjunction such as `isMinor and packageName='tool'` tests both the
+candidate and the declaration. If there are multiple such alternatives,
+each must have exactly one type predicate covering the same set of types
+and at least one declaration test. Other conditions may also be separate
+selectors such as `matchManagers` on the same rule. Combining the type
+predicate with `matchUpdateTypes` or pre-lookup options such as
+`rangeStrategy` is unsupported.
+
 Use `$substring(packageFile, -12) = 'package.json'` to test the last
 12 Unicode code points, or `$substring(depName, 0, 3) = 'lib'` to test a
 prefix. The signed start counts from zero or, for negative values, back

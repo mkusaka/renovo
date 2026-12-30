@@ -287,16 +287,17 @@ def wildcard_peers(run, binary, root, registry, blobs, locks):
         package["peerDependencies"] = {PACKAGE: spec, DEV: "^" + OLD, OTHER: "~" + OLD}
         return dict(pairs[version], **{"package.json": json.dumps(package, indent=2) + "\n"})
 
-    for spec in ("^" + OLD, "^" + NEW, "~" + OLD):
+    alternatives = "~" + OLD + " || ~" + NEW
+    for spec in ("^" + OLD, "^" + NEW, "~" + OLD, alternatives, "~" + OLD + " || ~1.2.0"):
         request["files"] = ranged(OLD, spec)
         result = subprocess.run([binary, "verify-pnpm", "trial", request["revision"]], cwd=root, env={},
                                 input=json.dumps(request).encode(), capture_output=True, timeout=20)
-        if spec == "^" + OLD:
+        if spec in ("^" + OLD, alternatives):
             require(not result.returncode and not result.stderr and json.loads(result.stdout) == ranged(NEW, spec))
         else:
             require(result.returncode == 1 and not result.stdout
                     and result.stderr == b"renovo: invalid pnpm transaction\n")
-    return dict(peers=2, frozen=2, updates=2, range_checks=3)
+    return dict(peers=2, frozen=2, updates=2, range_checks=5)
 
 
 def optional_leaves(run, binary, root, registry, blobs, pairs):

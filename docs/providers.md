@@ -916,16 +916,13 @@ a named stage, a numeric stage, a UTF-8 byte order mark, a quoted argument
 and a continued stage declaration. The full matrix has 19 supported
 layouts and one ambiguous identity.
 
-A backslash after `FROM` or the platform selector may place the complete image operand on the
-next line. The reader borrows both physical lines and preserves the
-backslash, trailing spaces, indentation, line endings and optional alias.
+A backslash after `FROM` or the platform selector may precede a complete
+image operand. A backslash after `ARG` may precede a literal assignment.
+The operand or assignment must occur within the next eight physical lines.
+Only comments and backslash-only lines may intervene. The reader preserves
+the original offsets, comments, indentation, line endings and optional alias.
 A leading escape directive disables this special case. The reader does
-not unfold shell commands or arbitrary instructions. An argument binding
-allows the same single continuation in a complete `FROM` instruction.
-A backslash after `ARG` can also precede a single literal assignment within
-the next eight physical lines. Only comments and backslash-only lines
-may intervene. The reader keeps original positions for the assignment
-and never evaluates the comments.
+not unfold shell commands or arbitrary instructions.
 
 ## Dockerfile tag arguments
 
@@ -962,7 +959,7 @@ duplicate declarations, bounds and exact reconstruction.
 Run `python3 -B scripts/dockerfile_oracle.py REFERENCE --binary target/release/renovo`
 against the pinned reference tree. The script compares the reference
 Dockerfile extractor and rendered replacement templates with native
-extraction, patching and replanning for eighteen files with nineteen image
+extraction, patching and replanning for twenty files with twenty-one image
 references. The four hash-checked upstream Dockerfile fixtures exercise
 three edits, a Puppeteer tag, an Alpine tag in a multiline argument
 and a frontend syntax tag. Five digest references and the Alpine argument

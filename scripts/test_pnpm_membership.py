@@ -52,6 +52,49 @@ class RegistryFixtures(unittest.TestCase):
         self.assertEqual(after["devDependencies"], {updated[0]: "1.1.0", extra: "1.0.0"})
 
 
+class BackedPeers(unittest.TestCase):
+    def exercise(self, fault=None):
+        locks = {version: version for version in (oracle.OLD, oracle.NEW)}
+        checked = []
+
+        def frozen(directory, *args):
+            self.assertTrue({"--offline", "--lockfile-only", "--frozen-lockfile",
+                             "--ignore-scripts", "--ignore-pnpmfile"}.issubset(args))
+            package = json.loads((directory / "package.json").read_bytes())
+            self.assertEqual(package["peerDependencies"], {oracle.PACKAGE: "*", oracle.DEV: "*"})
+            self.assertEqual((directory / "pnpm-lock.yaml").read_text(), package["dependencies"][oracle.PACKAGE])
+
+        def cli(argv, **kwargs):
+            self.assertEqual(argv, ["cli", "verify-pnpm", "trial", "a" * 40])
+            self.assertEqual(kwargs["env"], {})
+            files = json.loads(kwargs["input"])["files"]
+            package = json.loads(files["package.json"])
+            peers = package["peerDependencies"]
+            spec = peers[oracle.PACKAGE]
+            checked.append(spec)
+            if spec in ("^1.1.0", "~1.0.0", "~1.0.0 || ~1.2.0") and fault != "ignore":
+                return subprocess.CompletedProcess(argv, 1, b"partial" if fault == "partial" else b"",
+                                                   b"renovo: invalid pnpm transaction\n")
+            package["dependencies"][oracle.PACKAGE] = oracle.NEW
+            package["devDependencies"][oracle.DEV] = oracle.NEW
+            if fault == "rewrite":
+                peers[oracle.PACKAGE] = oracle.NEW
+            output = {"package.json": json.dumps(package, indent=2) + "\n", "pnpm-lock.yaml": oracle.NEW}
+            return subprocess.CompletedProcess(argv, 0, json.dumps(output).encode(), b"")
+
+        blobs = {name: {oracle.NEW: b"fixture"} for name in (oracle.PACKAGE, oracle.DEV)}
+        with tempfile.TemporaryDirectory() as scratch, patch.object(oracle.subprocess, "run", side_effect=cli):
+            result = oracle.wildcard_peers(frozen, "cli", Path(scratch), "local", blobs, locks)
+        self.assertEqual(result, dict(peers=2, frozen=2, updates=2, range_checks=5))
+        self.assertEqual(checked, ["*", "^1.0.0", "^1.1.0", "~1.0.0", "~1.0.0 || ~1.1.0", "~1.0.0 || ~1.2.0"])
+
+    def test_old_and_new_pins_are_covered_without_rewriting_the_peer(self):
+        self.exercise()
+        for fault in ("ignore", "partial", "rewrite"):
+            with self.subTest(fault=fault), self.assertRaises(ValueError):
+                self.exercise(fault)
+
+
 class OptionalReplay(unittest.TestCase):
     def check_cases(self, fault=None):
         pairs = {}

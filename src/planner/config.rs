@@ -484,6 +484,20 @@ impl Resolver<'_> {
                 {
                     return Err("ignored presets require a remaining rule selector".into());
                 }
+                if let Some(Value::Array(expressions)) = resolved.get("matchJsonata")
+                    && let Some((kinds, remaining)) =
+                        super::jsonata::split_update_types(expressions)
+                {
+                    if resolved.contains_key("matchUpdateTypes") {
+                        return Err("ambiguous update type filters".into());
+                    }
+                    if remaining.is_empty() {
+                        resolved.remove("matchJsonata");
+                    } else {
+                        resolved.insert("matchJsonata".into(), json!(remaining));
+                    }
+                    resolved.insert("matchUpdateTypes".into(), json!(kinds));
+                }
                 if let Some(pattern) = resolved.get_mut("matchCurrentValue") {
                     file_patterns::normalize(std::slice::from_mut(pattern))
                         .map_err(|_| "unsupported matchCurrentValue extglob")?;

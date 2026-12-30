@@ -27,6 +27,25 @@ fn stable(value: &str) -> Result<Version, String> {
         .ok_or_else(|| BAD.into())
 }
 
+// Tool declarations are preserved as metadata. A Corepack digest is
+// checked for canonical spelling, never removed or used to fetch a tool.
+fn tool_version(value: &str) -> Result<Version, String> {
+    let pin = value.strip_prefix("pnpm@").ok_or(BAD)?;
+    let version = if let Some((version, digest)) = pin.split_once("+sha512.") {
+        if digest.len() != 128
+            || !digest
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        {
+            return Err(BAD.into());
+        }
+        version
+    } else {
+        pin
+    };
+    stable(version)
+}
+
 // The package grammar excludes quotes and YAML control characters. Scoped
 // names always use single quotes. Plain keys must remain unambiguous.
 fn key(name: &str) -> bool {
@@ -91,11 +110,8 @@ impl<'a> Graph<'a> {
             return Err(BAD.into());
         }
         if let Some(tool) = fields.get("packageManager") {
-            let version = tool
-                .as_str()
-                .and_then(|s| s.strip_prefix("pnpm@"))
-                .ok_or(BAD)?;
-            if !(9..=11).contains(&stable(version)?.major) {
+            let version = tool_version(tool.as_str().ok_or(BAD)?)?;
+            if !(9..=11).contains(&version.major) {
                 return Err(BAD.into());
             }
         }
@@ -140,11 +156,18 @@ impl<'a> Graph<'a> {
                 .ok_or(BAD)?;
             let range = range.as_str().ok_or(BAD)?;
             if range != "*" {
-                stable(range.strip_prefix(['^', '~']).ok_or(BAD)?)?;
-                if !VersionReq::parse(range)
-                    .map_err(|_| BAD)?
-                    .matches(&stable(leaf.version)?)
-                {
+                // Reuse the provider's ordered, non-overlapping peer grammar.
+                // Parse all arms even if the first one covers this pin.
+                crate::providers::peer_floor(range).ok_or(BAD)?;
+                let pin = stable(leaf.version)?;
+                let mut allowed = false;
+                for arm in range.split(" || ") {
+                    if !arm.starts_with(['^', '~']) {
+                        return Err(BAD.into());
+                    }
+                    allowed |= VersionReq::parse(arm).map_err(|_| BAD)?.matches(&pin);
+                }
+                if !allowed {
                     return Err(BAD.into());
                 }
             }

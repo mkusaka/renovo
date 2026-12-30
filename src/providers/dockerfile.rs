@@ -18,14 +18,24 @@ pub(super) fn matches(name: &str) -> bool {
         || name.ends_with(".Containerfile")
 }
 
+const CONTINUATION: &str = r"(?:\\[ \t]*\r?\n(?:[ \t]*(?:#[^\r\n]*|\\[ \t]*)\r?\n)*[ \t]*)?";
+
 // Keep the platform selector, optional continuation and alias syntax
 // identical when identifying registry pins and local stage references.
 fn from_pattern(source: &str) -> Regex {
-    Regex::new(&[
-        r"(?i)^[ \t]*FROM[ \t]+(?:\\[ \t]*\r?\n[ \t]*)?(?:--platform=(?:[a-z0-9_./-]+|\$[a-z_][a-z0-9_]*|\$\{[a-z_][a-z0-9_]*\})[ \t]+(?:\\[ \t]*\r?\n[ \t]*)?)?",
-        source,
-        r"(?:[ \t]+AS[ \t]+([a-z0-9_.-]+))?[ \t]*\r?$",
-    ].concat()).expect("Dockerfile FROM pattern")
+    Regex::new(
+        &[
+            r"(?i)^[ \t]*FROM[ \t]+",
+            CONTINUATION,
+            r"(?:--platform=(?:[a-z0-9_./-]+|\$[a-z_][a-z0-9_]*|\$\{[a-z_][a-z0-9_]*\})[ \t]+",
+            CONTINUATION,
+            r")?",
+            source,
+            r"(?:[ \t]+AS[ \t]+([a-z0-9_.-]+))?[ \t]*\r?$",
+        ]
+        .concat(),
+    )
+    .expect("Dockerfile FROM pattern")
 }
 
 static IMAGE: LazyLock<Regex> = LazyLock::new(|| {
@@ -40,8 +50,11 @@ static WHOLE: LazyLock<Regex> =
     LazyLock::new(|| from_pattern(r"\$([a-z_][a-z0-9_]*|\{[a-z_][a-z0-9_]*\})"));
 
 static ARG: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"^[ \t]*(?i:ARG)[ \t]+(?:\\[ \t]*\r?\n(?:[ \t]*(?:#[^\r\n]*|\\[ \t]*)\r?\n)*[ \t]*)?([A-Za-z_][A-Za-z0-9_]{0,127})=(?:([A-Za-z0-9._:/@-]+)|"([A-Za-z0-9._:/@-]+)"|'([A-Za-z0-9._:/@-]+)')[ \t]*\r?$"#)
-        .expect("Dockerfile ARG pattern")
+    Regex::new(&[
+        r"^[ \t]*(?i:ARG)[ \t]+",
+        CONTINUATION,
+        r#"([A-Za-z_][A-Za-z0-9_]{0,127})=(?:([A-Za-z0-9._:/@-]+)|"([A-Za-z0-9._:/@-]+)"|'([A-Za-z0-9._:/@-]+)')[ \t]*\r?$"#,
+    ].concat()).expect("Dockerfile ARG pattern")
 });
 
 fn syntax(content: &str) -> Option<(&str, &str)> {
@@ -151,7 +164,11 @@ fn arguments<'a>(
             continue;
         }
         continuation |= instruction.ends_with(['\\', '`']);
-        for token in line.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
+        for token in line
+            .lines()
+            .filter(|part| !part.trim_start().starts_with('#'))
+            .flat_map(|part| part.split(|c: char| !c.is_ascii_alphanumeric() && c != '_'))
+        {
             if let Some(arg) = args.get_mut(token) {
                 arg.tokens += 1;
             }
@@ -199,7 +216,7 @@ fn arguments<'a>(
 }
 
 /// Join a FROM operand or one literal ARG assignment. Keep the original
-/// byte offsets, including CRLF and comments between the ARG and its value.
+/// byte offsets, including CRLF and intervening comments.
 /// Never join an arbitrary shell command or consume an unrecognized line.
 fn stage_lines(content: &str) -> impl Iterator<Item = &str> {
     let custom_escape = content
@@ -207,7 +224,7 @@ fn stage_lines(content: &str) -> impl Iterator<Item = &str> {
         .map_while(|line| line.trim_start().strip_prefix('#'))
         .filter_map(|line| line.split_once('='))
         .any(|(key, _)| key.trim().eq_ignore_ascii_case("escape"));
-    let mut lines = content.split_inclusive('\n').peekable();
+    let mut lines = content.split_inclusive('\n');
     let mut offset = 0;
     std::iter::from_fn(move || {
         let line = lines.next()?;
@@ -220,32 +237,31 @@ fn stage_lines(content: &str) -> impl Iterator<Item = &str> {
         else {
             return Some(line);
         };
-        if prefix.trim().eq_ignore_ascii_case("arg") {
+        let arg = prefix.trim().eq_ignore_ascii_case("arg");
+        let from = prefix
+            .split_ascii_whitespace()
+            .next()
+            .is_some_and(|op| op.eq_ignore_ascii_case("from"));
+        if arg || from {
             let mut end = offset;
             for (index, next) in lines.clone().take(8).enumerate() {
                 end += next.len();
                 if next.trim_start().starts_with('#') || next.trim() == "\\" {
                     continue;
                 }
-                let command = &content[start..end];
-                if ARG.is_match(command.trim_end_matches('\n')) {
+                let joined = &content[start..end];
+                let command = joined.trim_end_matches('\n');
+                let valid = if arg {
+                    ARG.is_match(command)
+                } else {
+                    IMAGE.is_match(command) || LOCAL.is_match(command) || WHOLE.is_match(command)
+                };
+                if valid {
                     lines.nth(index)?;
                     offset = end;
-                    return Some(command);
+                    return Some(joined);
                 }
                 break;
-            }
-        } else if prefix
-            .split_ascii_whitespace()
-            .next()
-            .is_some_and(|op| op.eq_ignore_ascii_case("from"))
-            && let Some(next) = lines.peek()
-        {
-            let pair = &content[start..offset + next.len()];
-            let command = pair.trim_end_matches('\n');
-            if IMAGE.is_match(command) || LOCAL.is_match(command) || WHOLE.is_match(command) {
-                offset += lines.next()?.len();
-                return Some(pair);
             }
         }
         Some(line)

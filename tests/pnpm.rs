@@ -184,6 +184,9 @@ fn root_peers_must_cover_both_required_direct_pins() {
         r#"{"other":"*"}"#,
         r#"{"demo":"*","other":"*"}"#,
         r#"{"demo":"^1.0.0","other":"~1.0.0"}"#,
+        r#"{"demo":"^1.0.0 || ^2.0.0"}"#,
+        r#"{"demo":"~1.0.0 || ~1.1.0"}"#,
+        r#"{"demo":"^0.1.0 || ^1.0.0"}"#,
     ] {
         input["files"]["package.json"] = with_peers(MANIFEST, peers).into();
         let mut wanted = expected();
@@ -200,7 +203,11 @@ fn root_peers_must_cover_both_required_direct_pins() {
         r#"{"demo":"~1.0.0"}"#,
         r#"{"demo":"^1.0"}"#,
         r#"{"demo":"^1.0.0-beta"}"#,
-        r#"{"demo":"^1.0.0 || ^2.0.0"}"#,
+        r#"{"demo":"~1.0.0 || ~1.2.0"}"#,
+        r#"{"demo":"^1.0.0 || ~1.1.0"}"#,
+        r#"{"demo":"^1.0.0 || invalid"}"#,
+        r#"{"demo":"~1.1.0 || ~1.0.0"}"#,
+        r#"{"demo":"0.0.1 || ^1.0.0"}"#,
         r#"{"demo":"1.0.0"}"#,
     ] {
         input["files"]["package.json"] = with_peers(MANIFEST, bad).into();
@@ -214,6 +221,34 @@ fn root_peers_must_cover_both_required_direct_pins() {
         .replace("other@1.0.0: {}", "other@1.0.0:\n    optional: true")
         .into();
     assert!(proposal(&input).is_err());
+}
+
+#[test]
+fn corepack_metadata_is_preserved_without_authorizing_a_tool_edit() {
+    let digest = "a4".repeat(64);
+    let tool = format!("pnpm@10.1.2+sha512.{digest}");
+    let set_tool = |manifest: &str, pin: &str| {
+        manifest.replace(
+            "\"private\": true",
+            &format!(r#""private": true,"packageManager":"{pin}""#),
+        )
+    };
+    let mut input = request();
+    input["files"]["package.json"] = set_tool(MANIFEST, &tool).into();
+    let mut wanted = expected();
+    wanted["package.json"] = set_tool(wanted["package.json"].as_str().unwrap(), &tool).into();
+    assert_eq!(proposal(&input).unwrap(), wanted);
+    for bad in [
+        tool.replace("10.1.2", "8.1.2"),
+        tool.replace("10.1.2", "10.1.2-beta.1"),
+        tool.replace("sha512", "sha256"),
+        tool.replace(&digest, &digest.to_uppercase()),
+        tool.replace(&digest, &digest[1..]),
+        format!("{tool}0"),
+    ] {
+        input["files"]["package.json"] = set_tool(MANIFEST, &bad).into();
+        assert!(proposal(&input).is_err());
+    }
 }
 
 #[test]

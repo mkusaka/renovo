@@ -297,7 +297,7 @@ fn walk<'a>(
         .get("packageManager")
         .map(|v| v.as_str().unwrap_or_default());
     if let Some(tool) = tool {
-        stable(tool.strip_prefix("pnpm@")?).ok()?;
+        super::tool_version(tool).ok()?;
     }
     let Manifest {
         mut dev,

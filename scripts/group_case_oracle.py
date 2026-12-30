@@ -150,6 +150,22 @@ def compare_rule_visibility(root, binary):
         config = dict(config, packageRules=[dict(matchUpdateTypes=["minor"],
                                                  groupSingleUpdates=not base)])
         cases.append((config, not base))
+    for expression, visible in [
+        (["updateType = 'minor'"], True),
+        (["isMinor"], True),
+        (["isMinor and packageName='tool'"], True),
+        (["packageName='other' and isMinor"], False),
+        (["isMinor and manager='cargo' or updateType='minor' and manager='npm'"], True),
+        (["isMajor = true or isPatch"], False),
+        (["isMinor = true", "updateType='major'"], True),
+        (["updateType = 'major'"], False),
+        (["updateType in ['minor','patch']"], True),
+        (["updateType='major' or updateType='patch'"], False),
+        (["updateType='major'", "updateType='minor'"], True),
+    ]:
+        cases.append((dict(groupName="weekly", groupSingleUpdates=False, packageRules=[
+            dict(matchManagers=["npm"], matchJsonata=expression, groupSingleUpdates=True),
+        ]), visible))
     probe = common + """
 for (const config of """ + json.dumps([config for config, _ in cases]) + """) {
   const result = await observe(config);

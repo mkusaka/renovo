@@ -45,6 +45,8 @@ CASES = (
     Case("node", "TAG", "20", "22", "FROM node:$TAG", quote="'"),
     Case("node", "TAG", "20", "22", "FROM \\\n  node:$TAG", newline="\r\n"),
     Case("node", "TAG", "20", "22", "FROM --platform=$BUILDPLATFORM \\\n  node:${TAG} AS build", quote="'"),
+    Case("node", "TAG", "20", "22", "FROM \\\n  # TAG\n  \\\n  node:$TAG", newline="\r\n"),
+    Case("node", "IMAGE", "20", "22", "FROM --platform=$BUILDPLATFORM \\\n# build\n  $IMAGE AS build", whole=True),
     Case("node", "NODE_VERSION", "20.3.1", "20.4.0", "FROM node:${NODE_VERSION} AS build"),
     Case("registry.example:5000/org/app", "BASE_TAG", "2.04", "2.05",
          "FROM --platform=$BUILDPLATFORM registry.example:5000/org/app:$BASE_TAG", newline="\r\n"),
