@@ -103,13 +103,16 @@ def check_mixed_controls(binary, work, file, source):
         snapshot = dict(config="{}", files={file: "".join(retained)}, releases={})
         result = subprocess.run([binary, "extract"], input=json.dumps(snapshot).encode(), check=True,
                                 cwd=work, env={}, timeout=30, capture_output=True)
-        rows = json.loads(result.stdout)
-        require(len(rows) == 3)
-        require({(row["datasource"], row["name"], row["current"]) for row in rows} == {
+        expected = [
             ("github-tags", "pascalgn/automerge-action", "v0.13.1"),
             ("github-tags", CHECKOUT, remaining),
             ("docker", "busybox", "1.37.0-glibc"),
-        })
+        ]
+        rows = json.loads(result.stdout)
+        require(len(rows) == len(expected))
+        for datasource, name, current in expected:
+            require(dict(file=file, manager="github-actions", datasource=datasource,
+                         name=name, current=current) in rows)
 
 
 def compare(binary, fixtures, reference):

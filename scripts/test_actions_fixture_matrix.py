@@ -1,12 +1,37 @@
+import json
 import subprocess
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import actions_fixture_oracle as matrix
 
 
 class ActionsInventory(unittest.TestCase):
+    def test_mixed_controls_keep_the_pin_and_recover_each_literal_separately(self):
+        file = ".github/workflows/workflow_3.yml"
+        pin = f"- uses: actions/checkout@{'b' * 40} # renovate: tag=v2.3.5\n"
+        short = "- uses: actions/checkout@v1 # tagged\n"
+        full = '- uses: "actions/checkout@v1.1.2"\n'
+        other = '- uses: pascalgn/automerge-action@v0.13.1\n- uses: "docker://busybox:1.37.0-glibc"\n'
+        source = pin + short + full + other
+
+        def reply(tag, path=file):
+            rows = [dict(file=path, manager="github-actions", datasource=ds, name=name, current=version)
+                    for ds, name, version in (("github-tags", "pascalgn/automerge-action", "v0.13.1"),
+                                              ("github-tags", "actions/checkout", tag),
+                                              ("docker", "busybox", "1.37.0-glibc"))]
+            return subprocess.CompletedProcess([], 0, json.dumps(rows).encode())
+
+        with patch.object(matrix.subprocess, "run", side_effect=[reply("v1.1.2"), reply("v1")]) as run:
+            matrix.check_mixed_controls("unused", ".", file, source)
+            self.assertEqual([json.loads(call.kwargs["input"])["files"] for call in run.call_args_list],
+                             [{file: pin + full + other}, {file: pin + short + other}])
+        for invalid in (reply("v2.3.5"), reply("v1.1.2", "other.yml")):
+            with patch.object(matrix.subprocess, "run", return_value=invalid), self.assertRaises(ValueError):
+                matrix.check_mixed_controls("unused", ".", file, source)
+
     def test_source_drift_fails_before_any_probe(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
