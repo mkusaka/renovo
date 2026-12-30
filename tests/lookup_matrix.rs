@@ -91,6 +91,8 @@ fn compiled_routes_equal_the_extracted_matrix_and_secondary_routes() {
 fn every_lookup_checks_all_five_scope_fields_even_for_public_reads() {
     for dep in dependencies() {
         let mut message = request(&dep);
+        let route = |m: &Value| lookup::check_route(m.to_string().as_bytes());
+        assert_eq!(route(&message), Ok(()));
         assert_eq!(
             check(&message),
             Ok(()),
@@ -108,11 +110,15 @@ fn every_lookup_checks_all_five_scope_fields_even_for_public_reads() {
             let old = message["job"][field].take();
             message["job"][field] = "different-scope".into();
             assert_eq!(check(&message), Err(Denied::OutsideJob));
+            assert_eq!(route(&message), Err(Denied::OutsideJob));
             message["job"][field] = old;
         }
         message["grant"]["mode"] = "bearer".into();
+        assert_eq!(route(&message), Ok(()));
+        assert_eq!(check(&message), Err(Denied::InvalidCredential));
         message["bearer"] = "synthetic-local-value".into();
         assert_eq!(check(&message), Ok(()));
+        assert!(route(&message).is_err());
         message["grant"]["scope"]["package"] = "different-package".into();
         assert_eq!(check(&message), Err(Denied::OutsideJob));
     }
@@ -135,6 +141,98 @@ fn matching_unapproved_combinations_remain_denied() {
             message["grant"]["scope"][key] = value.into();
         }
         assert_eq!(check(&message), Err(Denied::OutsideJob));
+    }
+}
+
+#[test]
+fn offline_route_requires_one_unambiguous_envelope() {
+    let scope = json!({
+        "repository":"example/sample","workspace":".","manager":"dockerfile",
+        "datasource":"docker","package":"images.example.invalid/team/base"
+    });
+    let grant = json!({"scope":scope,"mode":"bearer","ttl_seconds":30,
+                       "endpoint":"https://images.example.invalid/v2/team/base/tags/list"});
+    let route = json!({"job":scope,"grant":grant});
+    let text = route.to_string();
+    let check = |value: &str| lookup::check_route(value.as_bytes());
+    let exact = format!("{text:<65536}");
+    assert!(check(&exact).is_ok());
+    assert!(check(&format!("{exact} ")).is_err());
+    for invalid in [
+        format!("{text}{{}}"),
+        format!("[{scope},{grant}]"),
+        format!(r#"{{"job":{scope},"j\u006fb":{scope},"grant":{grant}}}"#),
+        text.replace(r#""mode":"#, r#""m\u006fde":"bearer","mode":"#),
+        text.replace(r#""manager":"#, r#""manager":"dockerfile","manager":"#),
+        text.replace(r#""mode":"#, r#""extra":null,"mode":"#),
+        text.replace(r#""manager":"#, r#""extra":null,"manager":"#),
+        text.replace("/team/base/tags/", "/team/other/tags/"),
+        text.replace("https://", "http://"),
+    ] {
+        assert!(check(&invalid).is_err());
+    }
+    let array = json!([
+        "example/sample",
+        ".",
+        "dockerfile",
+        "docker",
+        "images.example.invalid/team/base"
+    ]);
+    for (path, value) in [
+        ("/job", array.clone()),
+        ("/grant/scope", array),
+        ("/grant", json!([scope, grant["endpoint"], 30, "bearer"])),
+        ("/grant/ttl_seconds", json!(0)),
+        ("/grant/ttl_seconds", json!(31)),
+        ("/grant/mode", json!({"bearer":null})),
+        ("/grant/mode", json!("other")),
+    ] {
+        let mut invalid = route.clone();
+        *invalid.pointer_mut(path).unwrap() = value;
+        assert!(check(&invalid.to_string()).is_err());
+    }
+}
+
+#[test]
+fn route_cli_is_count_only_and_rejects_credential_fields() {
+    use std::{io::Write, process::Stdio};
+    let mut input = request(&dependencies()[0]);
+    let invoke = |route: &Value| {
+        let mut child = clean_exec::command()
+            .env_clear()
+            .args(["lookup", "--check-route"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(route.to_string().as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    for mode in ["public", "bearer"] {
+        input["grant"]["mode"] = json!(mode);
+        let result = invoke(&input);
+        assert!(result.status.success() && result.stderr.is_empty());
+        assert_eq!(
+            serde_json::from_slice::<Value>(&result.stdout).unwrap(),
+            json!({"routes_checked":1})
+        );
+        for (field, value) in [
+            ("bearer", json!(null)),
+            ("bearer", json!("synthetic-marker")),
+            ("token", json!("synthetic-marker")),
+        ] {
+            let mut invalid = input.clone();
+            invalid[field] = value;
+            let result = invoke(&invalid);
+            assert!(!result.status.success() && result.stdout.is_empty());
+            assert_eq!(result.stderr, b"renovo: metadata route check failed\n");
+        }
     }
 }
 

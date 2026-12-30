@@ -1,6 +1,7 @@
 //! One metadata request per supervisor invocation. No worker controls the grant.
 //! Accept a private pipe only. Never log, serialize or persist its input.
 use super::{CurlTransport, Denied, approved_url, scoped_bearer};
+use crate::unique_json::object;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -20,17 +21,26 @@ struct Scope<'a> {
     package: &'a str,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
 enum Mode {
     Public,
     Bearer,
 }
 
+impl<'de> Deserialize<'de> for Mode {
+    fn deserialize<D: serde::Deserializer<'de>>(reader: D) -> Result<Self, D::Error> {
+        // Require a string. A derived enum also accepts {"bearer":null}.
+        match <&str>::deserialize(reader)? {
+            "public" => Ok(Self::Public),
+            "bearer" => Ok(Self::Bearer),
+            _ => Err(serde::de::Error::custom("invalid route mode")),
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Grant<'a> {
-    #[serde(borrow)]
+    #[serde(borrow, deserialize_with = "object")]
     scope: Scope<'a>,
     endpoint: &'a str,
     ttl_seconds: u8,
@@ -40,9 +50,9 @@ struct Grant<'a> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Request<'a> {
-    #[serde(borrow)]
+    #[serde(borrow, deserialize_with = "object")]
     job: Scope<'a>,
-    #[serde(borrow)]
+    #[serde(borrow, deserialize_with = "object")]
     grant: Grant<'a>,
     #[serde(borrow)]
     bearer: Option<&'a str>,
@@ -232,6 +242,28 @@ allow_pairs! {
 /// credential. A successful check cannot be reused to authorize a later read.
 pub fn check(input: impl Read) -> Result<(), Denied> {
     execute(input, |_, _, _| Ok(Vec::new())).map(drop)
+}
+
+/// Validate a single proposed route before a credential is provisioned.
+/// Neither mode accepts a bearer field here, including an explicit null.
+/// This is not a grant and cannot be used to authorize a later operation.
+pub fn check_route(input: impl Read) -> Result<(), Denied> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Route<'a> {
+        #[serde(borrow, deserialize_with = "object")]
+        job: Scope<'a>,
+        #[serde(borrow, deserialize_with = "object")]
+        grant: Grant<'a>,
+    }
+
+    let start = Instant::now();
+    let bytes = read_envelope(input)?;
+    let mut decoder = serde_json::Deserializer::from_slice(&bytes);
+    let Route { job, grant } = object(&mut decoder).map_err(|_| Denied::OutsideJob)?;
+    decoder.end().map_err(|_| Denied::OutsideJob)?;
+    approved_route(&job, &grant)?;
+    deadline(start, &grant).map(drop)
 }
 
 /// The supervisor must authenticate both the caller and the source of the grant.
@@ -428,11 +460,7 @@ fn npm_plan_response(package: &str, data: &[u8]) -> Result<Vec<String>, Denied> 
     crate::registry::public_npm(package, body).map_err(|_| Denied::InvalidResponse)
 }
 
-fn execute(
-    mut input: impl Read,
-    fetch: impl FnOnce(&CurlTransport, &Url, Option<&str>) -> Result<Vec<String>, Denied>,
-) -> Result<BTreeMap<String, Vec<String>>, Denied> {
-    let start = Instant::now();
+fn read_envelope(mut input: impl Read) -> Result<Zeroizing<Vec<u8>>, Denied> {
     // Preallocate the complete bound to avoid leaving old buffers after growth.
     let mut bytes = Zeroizing::new(vec![0_u8; LIMIT + 1]);
     let mut len = 0;
@@ -447,21 +475,25 @@ fn execute(
             return Err(Denied::OutsideJob);
         }
     }
-    with_grant(&bytes[..len], start, |transport, url, bearer| {
+    bytes.truncate(len);
+    Ok(bytes)
+}
+
+fn execute(
+    input: impl Read,
+    fetch: impl FnOnce(&CurlTransport, &Url, Option<&str>) -> Result<Vec<String>, Denied>,
+) -> Result<BTreeMap<String, Vec<String>>, Denied> {
+    let start = Instant::now();
+    let bytes = read_envelope(input)?;
+    with_grant(&bytes, start, |transport, url, bearer| {
         let releases = fetch(transport, url, bearer)?;
         let key = format!("{}:{}", transport.datasource, transport.package);
         Ok(BTreeMap::from([(key, releases)]))
     })
 }
 
-fn with_grant<T>(
-    bytes: &[u8],
-    start: Instant,
-    fetch: impl FnOnce(&CurlTransport, &Url, Option<&str>) -> Result<T, Denied>,
-) -> Result<T, Denied> {
-    let Request { job, grant, bearer } =
-        serde_json::from_slice(bytes).map_err(|_| Denied::OutsideJob)?;
-    if job != grant.scope
+fn approved_route(job: &Scope<'_>, grant: &Grant<'_>) -> Result<Url, Denied> {
+    if job != &grant.scope
         || !relative(job.repository)
         || (job.workspace != "." && !relative(job.workspace))
         || !supported(job.manager, job.datasource)
@@ -471,12 +503,32 @@ fn with_grant<T>(
     {
         return Err(Denied::OutsideJob);
     }
+    let url = approved_url(grant.endpoint)?;
+    super::docker_route(job.datasource, job.package, &url)?;
+    Ok(url)
+}
+
+fn deadline(start: Instant, grant: &Grant<'_>) -> Result<Instant, Denied> {
+    let expires = start + Duration::from_secs(grant.ttl_seconds.into());
+    if Instant::now() >= expires {
+        return Err(Denied::Expired);
+    }
+    Ok(expires)
+}
+
+fn with_grant<T>(
+    bytes: &[u8],
+    start: Instant,
+    fetch: impl FnOnce(&CurlTransport, &Url, Option<&str>) -> Result<T, Denied>,
+) -> Result<T, Denied> {
+    let mut decoder = serde_json::Deserializer::from_slice(bytes);
+    let Request { job, grant, bearer } = object(&mut decoder).map_err(|_| Denied::OutsideJob)?;
+    decoder.end().map_err(|_| Denied::OutsideJob)?;
+    let url = approved_route(&job, &grant)?;
     match (&grant.mode, bearer) {
         (Mode::Public, None) | (Mode::Bearer, Some(_)) => {}
         _ => return Err(Denied::InvalidCredential),
     }
-    let url = approved_url(grant.endpoint)?;
-    super::docker_route(job.datasource, job.package, &url)?;
     if bearer.is_some_and(|token| {
         !scoped_bearer(
             token,
@@ -492,10 +544,7 @@ fn with_grant<T>(
     }) {
         return Err(Denied::InvalidCredential);
     }
-    let expires = start + Duration::from_secs(grant.ttl_seconds.into());
-    if Instant::now() >= expires {
-        return Err(Denied::Expired);
-    }
+    let expires = deadline(start, &grant)?;
     let transport = CurlTransport {
         #[cfg(test)]
         test_ca: None,

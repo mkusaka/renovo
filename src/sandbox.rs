@@ -200,28 +200,7 @@ fn check_cgroup_limits(bytes: &[u8], limits: Limits) -> Result<(), SandboxError>
 }
 
 fn check_host(bytes: &[u8]) -> Result<(), SandboxError> {
-    use serde::de::{Deserialize, Deserializer, MapAccess, Visitor, value::MapAccessDeserializer};
-    use std::{fmt, marker::PhantomData};
-
-    // Derived structs also accept positional arrays. Require JSON objects
-    // at every security boundary while skipping unrelated Podman fields.
-    fn object<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<T, D::Error> {
-        struct Object<T>(PhantomData<T>);
-
-        impl<'de, T: Deserialize<'de>> Visitor<'de> for Object<T> {
-            type Value = T;
-
-            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("a Podman info object")
-            }
-
-            fn visit_map<M: MapAccess<'de>>(self, map: M) -> Result<T, M::Error> {
-                T::deserialize(MapAccessDeserializer::new(map))
-            }
-        }
-
-        d.deserialize_map(Object(PhantomData))
-    }
+    use crate::unique_json::object;
 
     #[derive(serde::Deserialize)]
     struct Info {

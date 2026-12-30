@@ -90,7 +90,7 @@ Isolated workers and resolver control
 
 Network and private channels
   github-lifecycle-live
-  lookup
+  lookup [--check-route]
   lookup-channel
   lookup-paired
   plan-public

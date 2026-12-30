@@ -119,6 +119,24 @@ also validates supported package identity fields when present in registry
 metadata. Absence of an identity field does not authenticate a response.
 The administrator must still bind every endpoint to its authorized package.
 
+### Check one route before provisioning a credential
+
+Run `renovo lookup --check-route` on a trusted private pipe containing
+only the `job` and `grant` objects shown above. Set `grant.mode` to
+`public` or `bearer`. Omit the `bearer` field altogether, including for
+bearer mode. Never provide a token, secret handle or approval file.
+The same 64 KiB envelope limit, five scope fields, manager and datasource
+pair, endpoint restrictions, Docker identity checks and TTL apply as for
+`lookup`. On Linux the same launcher checks apply before reading input.
+
+Success prints only `{"routes_checked":1}`. Failure prints a fixed error
+without a count. This path neither provisions nor consumes a grant. It
+opens no credential file, starts no child process and sends no request.
+It cannot verify token privileges, endpoint ownership or registry state.
+Use a fresh authorized request for live access. The separate
+`private-artifacts --check-scopes` command reads bound credentials and
+consumes an inspection approval.
+
 ### Qualified Docker image grants
 
 For Docker images with a registry host, Renovo reserves the `/v2/` prefix

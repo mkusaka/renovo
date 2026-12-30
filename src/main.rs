@@ -635,6 +635,13 @@ fn run() -> Result<(), String> {
         serde_json::to_writer(&mut sink, &versions).map_err(|_| "output failed")?;
         return sink.flush().map_err(|_| "output failed".into());
     }
+    if command == Some("lookup") && args.len() == 2 && args[1] == "--check-route" {
+        let error = "metadata route check failed";
+        #[cfg(target_os = "linux")]
+        isolation::paired::require_private_process().map_err(|_| error)?;
+        isolation::lookup::check_route(io::stdin().lock()).map_err(|_| error)?;
+        return output(&serde_json::json!({"routes_checked": 1}));
+    }
     if command == Some("lookup") && args.len() == 1 {
         #[cfg(target_os = "linux")]
         isolation::paired::require_private_process().map_err(|_| "metadata lookup failed")?;
