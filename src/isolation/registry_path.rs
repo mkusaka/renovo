@@ -1,6 +1,8 @@
 //! Match package identities at known metadata origins without rewriting
 //! URLs or guessing the layout of an operator's private mirror.
 
+pub(super) const ANACONDA: &str = "api.anaconda.org";
+
 pub(super) fn matches(
     source: &str,
     package: &str,
@@ -47,6 +49,15 @@ pub(super) fn matches(
                     .strip_prefix('/')
                     .and_then(|p| p.strip_suffix("/meta.json"))
                     == Some(package)
+        }
+        ANACONDA => {
+            source == "conda"
+                && path
+                    .strip_prefix("/package/")
+                    .and_then(|p| p.split_once('/'))
+                    .is_some_and(|(owner, name)| {
+                        component(owner) && component(name) && package == name
+                    })
         }
         super::typst::HOST => {
             source == "typst"
@@ -464,6 +475,27 @@ mod tests {
             assert!(!matches(source, key, HOST, None, "/repos/other/fork/tags"));
             assert!(matches(source, key, "mirror.invalid", None, "/feed"));
         }
+    }
+
+    #[test]
+    fn anaconda_routes_bind_one_owner_and_a_bare_pixi_key() {
+        for (name, path, accepted) in [
+            ("_lib-2", "/package/conda-forge/_lib-2", true),
+            ("demo", "/package/anaconda/demo", true),
+            ("demo", "/package/anaconda/Demo", false),
+            ("demo", "/package/anaconda/other", false),
+            ("demo", "/package/owner%2Fteam/demo", false),
+            ("demo", "/package//demo", false),
+            ("demo", "/package/owner/demo/files", false),
+            ("demo", "/release/owner/demo/1.0.0", false),
+            ("owner/demo", "/package/owner/demo", false),
+            ("demo", "/package/owner/label/dev/demo", false),
+        ] {
+            assert_eq!(matches("conda", name, ANACONDA, None, path), accepted);
+        }
+        let path = "/package/owner/demo";
+        assert!(!matches("conda", "demo", ANACONDA, Some(8443), path));
+        assert!(!matches("conda", "demo", "api.anaconda.org.", None, path));
     }
 
     #[test]

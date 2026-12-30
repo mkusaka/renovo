@@ -574,6 +574,12 @@ mod tests {
                 "hackage",
                 "demo",
             ),
+            (
+                "api.anaconda.org",
+                "/package/conda-forge/demo",
+                "conda",
+                "demo",
+            ),
             ("hex.pm", "/api/packages/demo", "hex", "demo"),
             ("clojars.org", "/api/artifacts/demo", "clojure", "demo"),
             (
@@ -802,6 +808,12 @@ mod tests {
                 "demo",
                 "https://hackage.haskell.org/package/demo.json",
             ),
+            (
+                "pixi",
+                "conda",
+                "demo",
+                "https://api.anaconda.org/package/conda-forge/demo",
+            ),
             ("mix", "hex", "demo", "https://hex.pm/api/packages/demo"),
             (
                 "deps-edn",
@@ -993,6 +1005,53 @@ mod tests {
                 result,
                 BTreeMap::from([("npm:demo".into(), vec!["1.0.0".into()])])
             );
+        }
+    }
+
+    #[test]
+    fn anaconda_metadata_requires_the_approved_owner_and_package_in_both_modes() {
+        let scope = json!({"repository":"owner/repo","workspace":".","manager":"pixi",
+            "datasource":"conda","package":"demo"});
+        let endpoint = "https://api.anaconda.org/package/conda-forge/demo";
+        let page = json!({"full_name":"conda-forge/demo","name":"demo","owner":{"login":"conda-forge"},
+            "package_types":["conda"],"versions":["1.2.3"],
+            "files":[{"attrs":{"name":"demo"},"distribution_type":"conda","type":"conda"}]});
+        for mode in ["public", "bearer"] {
+            let mut input = json!({"job":scope,"grant":{"scope":scope,"endpoint":endpoint,
+                "mode":mode,"ttl_seconds":10}});
+            if mode == "bearer" {
+                input["bearer"] = "fixture".into();
+            }
+            let message = input.to_string();
+            let read = |value: &Value| {
+                let body = format!("{value}200");
+                execute(message.as_bytes(), |transport, url, token| {
+                    assert_eq!(token.is_some(), mode == "bearer");
+                    transport.response(url, body.as_bytes(), token)
+                })
+            };
+            assert_eq!(read(&page).unwrap()["conda:demo"], ["1.2.3"]);
+            for (field, value) in [
+                ("/owner/login", json!("other")),
+                ("/full_name", json!("other/demo")),
+                ("/name", json!("other")),
+                ("/package_types", json!(["conda", "pypi"])),
+                ("/files/0/attrs/name", json!("other")),
+                ("/files/0/type", json!("pypi")),
+                ("/files/0/distribution_type", json!("pypi")),
+                ("/versions", json!([false])),
+            ] {
+                let mut wrong = page.clone();
+                *wrong.pointer_mut(field).unwrap() = value;
+                assert_eq!(read(&wrong), Err(Denied::InvalidResponse));
+            }
+            assert_eq!(
+                read(&json!({"name":"demo","versions":["1.2.3"]})),
+                Err(Denied::InvalidResponse)
+            );
+            input["grant"]["endpoint"] =
+                "https://api.anaconda.org/package/conda-forge/other".into();
+            denied(input);
         }
     }
 

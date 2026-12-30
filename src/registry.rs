@@ -36,6 +36,7 @@ enum Mode {
     Inventory,
     Planning,
     PublicNpm,
+    Anaconda,
 }
 
 fn validate_name(name: &str) -> Result<(), String> {
@@ -154,6 +155,12 @@ fn docker_rows<'a>(
 /// versions. Manual registry inspection continues to report raw version names.
 pub(crate) fn public_npm(package: &str, body: &[u8]) -> Result<Vec<String>, String> {
     parse("npm", Some(package), body, Mode::PublicNpm)
+}
+
+/// The broker supplies the exact owner/name from a reviewed Anaconda URL.
+/// Offline Conda mirrors keep their independent, bare package contract.
+pub(crate) fn anaconda(full_name: &str, body: &[u8]) -> Result<Vec<String>, String> {
+    parse("conda", Some(full_name), body, Mode::Anaconda)
 }
 
 fn parse(
@@ -299,7 +306,11 @@ fn parse(
     let Unique(data) =
         serde_json::from_slice::<Unique<true>>(body).map_err(|_| "invalid registry JSON")?;
     if let Some(name) = expected {
-        identity::json(datasource, name, &data)?;
+        if mode == Mode::Anaconda {
+            identity::anaconda(name, &data)?;
+        } else {
+            identity::json(datasource, name, &data)?;
+        }
     }
     let list = |field: &str| {
         data.get(field)

@@ -30,6 +30,38 @@ fn same_python_name(left: &str, right: &str) -> bool {
     parts.next().is_none()
 }
 
+// Only the exact Anaconda route can select this stronger contract. A
+// versions array alone cannot distinguish channels publishing the same key.
+pub(super) fn anaconda(full_name: &str, data: &Value) -> Result<(), String> {
+    let (owner, name) = full_name.split_once('/').ok_or(MISMATCH)?;
+    if data.get("full_name").and_then(Value::as_str) != Some(full_name)
+        || data.get("name").and_then(Value::as_str) != Some(name)
+        || data.pointer("/owner/login").and_then(Value::as_str) != Some(owner)
+        || !data
+            .get("package_types")
+            .and_then(Value::as_array)
+            .is_some_and(|types| types.len() == 1 && types[0] == "conda")
+    {
+        return Err(MISMATCH.into());
+    }
+    if let Some(files) = data.get("files") {
+        for file in files.as_array().ok_or(MISMATCH)? {
+            let fields = file.as_object().ok_or(MISMATCH)?;
+            if fields
+                .get("distribution_type")
+                .is_some_and(|kind| kind != "conda")
+                || fields.get("type").is_some_and(|kind| kind != "conda")
+                || fields.get("attrs").is_some_and(|attrs| {
+                    !attrs.is_object() || attrs.get("name").is_some_and(|id| id != name)
+                })
+            {
+                return Err(MISMATCH.into());
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn json(source: &str, expected: &str, data: &Value) -> Result<(), String> {
     if source == "pypi" && !valid_python_name(expected) {
         return Err(MISMATCH.into());

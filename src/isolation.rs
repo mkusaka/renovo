@@ -127,6 +127,7 @@ enum MetadataRoute<'a> {
     Hub,
     Quay,
     TypstPreview,
+    Anaconda(&'a str),
 }
 
 fn repository_part(part: &str) -> bool {
@@ -189,7 +190,7 @@ fn quay_tags(package: &str, endpoint: &Url) -> bool {
 fn metadata_route<'a>(
     datasource: &str,
     package: &'a str,
-    endpoint: &Url,
+    endpoint: &'a Url,
 ) -> Result<MetadataRoute<'a>, Denied> {
     use url::Position;
     if endpoint.query().is_some() {
@@ -202,6 +203,13 @@ fn metadata_route<'a>(
     let host = endpoint.host_str().ok_or(Denied::InvalidEndpoint)?;
     if !registry_path::matches(datasource, package, host, endpoint.port(), endpoint.path()) {
         return Err(Denied::InvalidEndpoint);
+    }
+    if host == registry_path::ANACONDA {
+        let full_name = endpoint
+            .path()
+            .strip_prefix("/package/")
+            .ok_or(Denied::InvalidEndpoint)?;
+        return Ok(MetadataRoute::Anaconda(full_name));
     }
     if host == typst::HOST {
         return Ok(MetadataRoute::TypstPreview);
@@ -784,6 +792,7 @@ fn parse_metadata(
         return Err(Denied::InvalidResponse);
     }
     let names = match metadata_route(datasource, package, endpoint)? {
+        MetadataRoute::Anaconda(full_name) => crate::registry::anaconda(full_name, body),
         MetadataRoute::Distribution(name) => crate::registry::docker_v2_tags(name, body),
         MetadataRoute::Hub => crate::registry::docker_hub_tags(body),
         MetadataRoute::Quay if token.is_empty() => crate::registry::docker_quay_tags(body),

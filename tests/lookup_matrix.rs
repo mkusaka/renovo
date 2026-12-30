@@ -171,6 +171,10 @@ fn runtime_and_package_catalogs_preserve_real_extraction_keys() {
                 format!("https://hackage.haskell.org/package/{}.json", dep.name),
                 "https://hackage.haskell.org/package/widget/revisions.json",
             ),
+            "conda" => (
+                format!("https://api.anaconda.org/package/conda-forge/{}", dep.name),
+                "https://api.anaconda.org/release/conda-forge/widget/1.2.3",
+            ),
             "hex" => (
                 format!("https://hex.pm/api/packages/{}", dep.name),
                 "https://hex.pm/api/packages/widget/releases/1.2.3",
@@ -208,6 +212,7 @@ fn runtime_and_package_catalogs_preserve_real_extraction_keys() {
                     | "dart"
                     | "elm-package"
                     | "hackage"
+                    | "conda"
                     | "hex"
                     | "clojure"
                     | "python-version"
