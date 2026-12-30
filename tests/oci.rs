@@ -1,4 +1,8 @@
 //! Requires a trusted, preloaded Linux image with a static /bin/busybox.
+#[cfg(target_os = "linux")]
+#[path = "support/clean_exec.rs"]
+mod clean_exec;
+
 use renovo::sandbox::Limits;
 
 #[test]
@@ -378,8 +382,8 @@ fn concurrent_offline_jobs_have_private_writes_and_no_ambient_credentials() {
 
 #[cfg(target_os = "linux")]
 fn recovery_status(directory: &std::path::Path, counts: Option<(usize, usize)>) -> bool {
-    use std::process::{Command, Stdio};
-    let mut command = Command::new(env!("CARGO_BIN_EXE_renovo"));
+    use std::process::Stdio;
+    let mut command = clean_exec::command();
     command
         .env_clear()
         .env("PATH", "/usr/bin:/bin")

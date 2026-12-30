@@ -129,6 +129,25 @@ fn run() -> Result<(), String> {
                 .map_err(|_| "output failed".into());
         }
     }
+    // Clearing a child's environment does not close a launcher socket.
+    // Check before reading a batch, opening a ledger or spawning Podman.
+    // Private artifacts and the deployment policy have dedicated guards.
+    #[cfg(target_os = "linux")]
+    if matches!(
+        command,
+        Some(
+            "artifacts"
+                | "artifact-memory"
+                | "artifact-stats"
+                | "tracked-artifacts"
+                | "sandbox-status"
+                | "resolve-locked"
+        )
+    ) || (command == Some("sandbox-check") && args.len() == 2 && args[1] != "--policy")
+    {
+        isolation::paired::require_private_descriptors()
+            .map_err(|_| "sandbox launcher rejected")?;
+    }
     #[cfg(target_os = "linux")]
     if command == Some("private-artifacts") {
         let error = "private artifact batch failed";

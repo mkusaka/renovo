@@ -1,3 +1,6 @@
+#[path = "support/clean_exec.rs"]
+mod clean_exec;
+
 use serde_json::Value;
 use std::{
     fs,
@@ -333,7 +336,14 @@ fn resolve(dir: &Path, request: &Value) -> Result<Output> {
     locked(dir, "resolve-locked", request)
 }
 fn locked(dir: &Path, command: &str, request: &Value) -> Result<Output> {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_renovo"))
+    let mut launcher = clean_exec::command();
+    for key in ["HOME", "XDG_RUNTIME_DIR", "LLVM_PROFILE_FILE"] {
+        if let Some(value) = std::env::var_os(key) {
+            launcher.env(key, value);
+        }
+    }
+    let mut cmd = launcher
+        .env("PATH", "/usr/bin:/bin")
         .current_dir(dir)
         .args([
             command,

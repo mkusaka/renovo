@@ -4,6 +4,21 @@ The supervisor supplies the complete local image ID and chooses the in-image exe
 
 Podman is invoked without image pulls, networking, HTTP proxy inheritance, image volumes or container logs. Both code paths request a read-only root, a 32 MiB private temporary directory, a nonroot UID, no capabilities, no new privileges, private namespaces, and CPU, memory, process and runtime limits. The host environment is cleared except for a fixed system command search path and the service account's home and runtime directories. There is no native fallback. The runtime timer covers the container. A separate wall-clock supervisor also covers the Podman preflight, startup, attached I/O and exit.
 
+### Linux CLI descriptor boundary
+
+Start the CLI with only the intended standard streams. Any additional
+inheritable descriptors must be closed by the launcher or marked
+close-on-exec. Clearing environment variables cannot close a socket.
+The artifact, memory, statistics, tracked dispatch, locked resolution,
+status and health commands check this before reading input, accessing
+the launch ledger or invoking Podman. The policy and private commands
+also have their own entry checks. The regression passes a synthetic
+socket and a regular descriptor to each command with stdin held open.
+
+These checks inspect descriptor flags in the single-threaded launcher.
+Library users must manage inheritance across threads and all child
+launches themselves. The worker separately checks its own descriptors.
+
 ## Status-only probe
 
 `run_offline` disables standard streams and returns only success or a coarse error. Given a preloaded local image with a static BusyBox executable, set `RENOVO_TEST_IMAGE` to its complete local image ID with the sha256 prefix. Run:

@@ -766,6 +766,44 @@ fn check_worker_memory(
 
 #[cfg(target_os = "linux")]
 #[test]
+fn sandbox_commands_reject_ambient_descriptors_before_reading_or_launching() {
+    // No batch bytes are sent. Reaching the input parser would time out.
+    let mut harness = std::process::Command::new("/usr/bin/python3");
+    harness
+        .env_clear()
+        .args([
+            "-I",
+            "-S",
+            "-c",
+            r#"
+import os, socket, subprocess, sys
+owner, stream = socket.socketpair()
+extra, other = socket.socketpair()
+with owner, stream, extra, other, open("/dev/null", "rb") as file:
+    for args in (
+        ["artifacts"], ["artifact-memory"], ["artifact-stats"],
+        ["tracked-artifacts", "unused"], ["sandbox-status", "unused"],
+        ["resolve-locked", "weekly", "a"*40], ["sandbox-check", "sha256:" + "a"*64],
+        ["sandbox-check", "--policy"],
+    ):
+        error = b"sandbox policy check failed" if args[-1] == "--policy" else b"sandbox launcher rejected"
+        for fd in (extra.fileno(), file.fileno()):
+            result = subprocess.run([sys.argv[1], *args], env=dict(os.environ),
+                stdin=stream, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                pass_fds=(fd,), timeout=5)
+            assert result.returncode == 1 and not result.stdout
+            assert result.stderr == b"renovo: " + error + b"\n"
+"#,
+            ])
+            .arg(env!("CARGO_BIN_EXE_renovo"));
+    if let Some(profile) = std::env::var_os("LLVM_PROFILE_FILE") {
+        harness.env("LLVM_PROFILE_FILE", profile);
+    }
+    assert!(harness.output().unwrap().status.success());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn invalid_deployment_policy_reports_no_operator_information() {
     let out = cli(
         "sandbox-check",
