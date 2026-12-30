@@ -90,11 +90,24 @@ fn holds_stale_sibling_requirements_and_invalid_installations() {
 
 #[test]
 fn optional_siblings_are_never_pin_targets() -> Result<(), Box<dyn std::error::Error>> {
+    preserved_siblings("optionalDependencies")
+}
+
+#[test]
+fn disjoint_root_peers_survive_pins_and_approved_local_retry()
+-> Result<(), Box<dyn std::error::Error>> {
+    preserved_siblings("peerDependencies")
+}
+
+fn preserved_siblings(section: &str) -> Result<(), Box<dyn std::error::Error>> {
     let (manifest, lock) = inputs();
     let mut manifest: Value = serde_json::from_str(&manifest)?;
     let mut lock: Value = serde_json::from_str(&lock)?;
     for root in [&mut manifest, &mut lock["packages"][""]] {
-        root["optionalDependencies"] = json!({"absent":"^1.0.0","middle":"^1.0.0"});
+        root[section] = json!({"absent":"^1.0.0","middle":"^1.0.0"});
+        if section == "peerDependencies" {
+            root["peerDependenciesMeta"] = json!({"absent":{"optional":true}});
+        }
     }
     let mut request =
         json!({"schema":1,"manifest":manifest.to_string(),"lock":lock.to_string(),"config":POLICY});
@@ -112,6 +125,16 @@ fn optional_siblings_are_never_pin_targets() -> Result<(), Box<dyn std::error::E
         verify_candidate(request.to_string().as_bytes(), true)?.repeat_pins,
         0
     );
+    if section == "peerDependencies" {
+        pin_head::check(
+            "verify-npm-dev-pins",
+            "package-lock.json",
+            &manifest.to_string(),
+            &lock.to_string(),
+            &result.manifest,
+            &result.lock,
+        )?;
+    }
     let tamper = |source: &str| source.replace(r#""absent":"^1.0.0""#, r#""absent":"1.0.1""#);
     request["candidate_manifest"] = tamper(&result.manifest).into();
     request["candidate_lock"] = tamper(&result.lock).into();
@@ -120,13 +143,18 @@ fn optional_siblings_are_never_pin_targets() -> Result<(), Box<dyn std::error::E
 }
 
 #[test]
-fn overlapping_dev_and_optional_names_hold_even_when_excluded() {
+fn overlapping_siblings_hold_even_when_excluded() {
     let (manifest, lock) = inputs();
-    for name in ["alpha", "extra"] {
+    for (name, section) in [
+        ("alpha", "optionalDependencies"),
+        ("extra", "optionalDependencies"),
+        ("alpha", "peerDependencies"),
+        ("extra", "peerDependencies"),
+    ] {
         let mut manifest: Value = serde_json::from_str(&manifest).unwrap();
         let mut lock: Value = serde_json::from_str(&lock).unwrap();
         for root in [&mut manifest, &mut lock["packages"][""]] {
-            root["optionalDependencies"] = json!({(name):"^1.0.0"});
+            root[section] = json!({(name):"^1.0.0"});
         }
         let input = json!({"schema":1,"manifest":manifest.to_string(),"lock":lock.to_string(),"config":POLICY});
         assert!(preview_selected(input.to_string().as_bytes()).is_err());

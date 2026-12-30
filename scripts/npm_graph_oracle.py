@@ -271,12 +271,12 @@ def compare_graphs(binary):
                     and held.stderr == b"renovo: invalid or unsupported npm graph\n")
 
 
-def compare_optional_pins(binary):
+def compare_sibling_pins(binary, cases):
     # Give the dev edge a range that its installed version satisfies. Only
     # this pair of literals may change, including when an optional is absent.
     command = ["preview-npm-dev-pins"]
     previews = holds = 0
-    for files, _, report in optional_cases():
+    for files, _, report in cases:
         manifest = load(files[MANIFEST].encode())
         lock = load(files[LOCK].encode())
         has_dev = "widget" in manifest.get("devDependencies", {})
@@ -436,7 +436,8 @@ def main():
         binary = args.binary.resolve(strict=True)
         replay(binary)
         compare_graphs(binary)
-        compare_optional_pins(binary)
+        compare_sibling_pins(binary, optional_cases())
+        compare_sibling_pins(binary, root_peer_cases())
         compare_optional_updates(binary)
         compare_optional_floors(binary)
         if args.npm_root:
@@ -446,7 +447,8 @@ def main():
         print(json.dumps(dict(npm9_fixture_checked=bool(args.root), npm11_updates=2, unchanged_nodes=2,
                               peer_cases=4, root_peer_cases=9, mixed_cases=8, version_cases=8,
                               optional_cases=9, optional_overlap_holds=2,
-                              optional_pin_previews=4, optional_pin_holds=5, optional_updates=2, optional_update_holds=7,
+                              optional_pin_previews=4, optional_pin_holds=5, peer_pin_previews=4, peer_pin_holds=5,
+                              optional_updates=2, optional_update_holds=7,
                               optional_floors=2, optional_floor_holds=6,
                               arborist_checked=bool(args.npm_root))))
     except (OSError, KeyError, TypeError, ValueError, tarfile.TarError, subprocess.SubprocessError):

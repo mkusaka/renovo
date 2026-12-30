@@ -1183,8 +1183,8 @@ with a transitive dependency. Present peers count toward both `direct` and
 `peer_edges`. Only missing peers explicitly marked optional count toward
 `absent_optional`. Every present version must satisfy its peer range.
 Unmatched metadata, required peers without records and overlaps with
-ordinary, dev or optional declarations hold. The planner, dev-pin preview
-and artifact replacement modes still exclude root peers.
+ordinary, dev or optional declarations hold. The planner, approved range
+floors and artifact replacement modes still exclude root peers.
 
 The five accepted cases cover required and optional shared records, an
 independent required peer, an absent optional peer and an optional-only
@@ -1193,6 +1193,19 @@ preserved every parsed lock object for these five inputs with
 `install --offline --package-lock-only --ignore-scripts --no-audit --no-fund`.
 Arborist reports ordinary and dev edges when those declarations shadow
 a root peer. Both cases remain unsupported to avoid ambiguous ownership.
+
+Development pins may preserve disjoint root peers. Every peer declaration,
+metadata field and installed package record must stay byte-identical.
+Four cases pin only the development range and yield no further changes
+on a second preview. npm 11.21.3 preserved all eight parsed lock objects
+before and after those pins in the same offline rehearsal. The other five
+cases hold, including an optional-only project without a development pin.
+The local branch path independently reconstructs both outputs from the
+committed inputs, checks convergence under the selected policy and requires
+the supervisor's digest over the base, policy and original and proposed bytes.
+A [branch regression](../tests/npm_pins.rs) covers a shared peer and a
+missing optional peer together, including rejection of stale approvals,
+retry and withdrawal.
 
 Some npm v3 locks mark packages shared by the development and optional
 dependency trees with `devOptional: true`. When any such marker occurs,
