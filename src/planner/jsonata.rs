@@ -22,6 +22,7 @@ struct Term {
 
 enum Expected {
     Exact(Box<str>),
+    Patterns(Box<super::matching::Selector>),
     Lower(Box<str>),
     Upper(Box<str>),
     Length(u16),
@@ -88,6 +89,7 @@ impl Expected {
             Self::Count(delimiter, size) => {
                 actual.split(delimiter.as_ref()).count() == usize::from(*size)
             }
+            Self::Patterns(patterns) => patterns.matches(actual),
             Self::Exact(value) => value.as_ref() == actual,
             Self::Contains(value) => actual.contains(value.as_ref()),
             Self::Any(values) => values.iter().any(|value| value.as_ref() == actual),
@@ -245,6 +247,43 @@ fn string_test<'a>(key: &'a str, raw: &str) -> Option<(&'a str, Expected)> {
     ))
 }
 
+// Renovate's helper calls the same list matcher used by package names.
+// Restrict the input to one field and a literal pattern or literal array.
+fn pattern_test(raw: &str) -> Option<Expected> {
+    let raw = raw.trim();
+    let items = if let Some(array) = raw.strip_prefix('[') {
+        array.strip_suffix(']')?
+    } else {
+        if raw.contains(',') {
+            return None;
+        }
+        raw
+    };
+    let mut values = Vec::new();
+    for item in items.split(',') {
+        let item = item.trim();
+        let quote = item.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
+        let pattern = item.strip_prefix(quote)?.strip_suffix(quote)?;
+        let matcher = pattern.strip_prefix('!').unwrap_or(pattern);
+        let regex = matcher.starts_with('/');
+        if values.len() == 32
+            || matcher.is_empty()
+            || !matcher.bytes().all(|b| {
+                b.is_ascii_alphanumeric()
+                    || b"_@./+:-*?".contains(&b)
+                    || regex && b"^$".contains(&b)
+            })
+        {
+            return None;
+        }
+        values.push(pattern.to_owned());
+    }
+    let deserializer =
+        serde::de::value::SeqDeserializer::<_, serde::de::value::Error>::new(values.into_iter());
+    let patterns = super::matching::Selector::deserialize(deserializer).ok()?;
+    Some(Expected::Patterns(Box::new(patterns)))
+}
+
 fn conjunction(text: &str) -> Option<Vec<Term>> {
     let mut terms = Vec::<Term>::new();
     for token in text.split(" and ") {
@@ -254,8 +293,10 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
             Some(inner) => inner.strip_suffix(')')?.trim(),
             None => token,
         };
+        let patterns = token.strip_prefix("$matchRegexOrGlob(");
         let contains = token.strip_prefix("$contains(");
-        let (key, raw, membership) = if let Some(args) = contains {
+        let predicate = contains.or(patterns);
+        let (key, raw, membership) = if let Some(args) = predicate {
             let (key, raw) = args.strip_suffix(')')?.split_once(',')?;
             (key, raw, false)
         } else if let Some((key, raw)) = token.split_once(" in ") {
@@ -269,7 +310,7 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
         // Select a single literal segment. No regular expressions, evaluated
         // indices, paths or conversion of absent positions to empty strings.
         let (key, segment) = if let Some(args) = key.strip_prefix("$split(") {
-            if contains.is_some() || membership || unequal.is_some() || not.is_some() {
+            if predicate.is_some() || membership || unequal.is_some() || not.is_some() {
                 return None;
             }
             let (args, index) = args.strip_suffix(']')?.split_once(")[")?;
@@ -300,7 +341,7 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
                     .map(|args| (args, Selection::After))
             })
         {
-            if contains.is_some() || membership || unequal.is_some() || not.is_some() {
+            if predicate.is_some() || membership || unequal.is_some() || not.is_some() {
                 return None;
             }
             let (name, delimiter) = args.strip_suffix(')')?.split_once(',')?;
@@ -310,7 +351,7 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
         };
         let (key, comparison) = if let Some((field, test)) = string_test(key, raw) {
             if segment.is_some()
-                || contains.is_some()
+                || predicate.is_some()
                 || membership
                 || unequal.is_some()
                 || not.is_some()
@@ -353,10 +394,15 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
                 expected: literal(&field, raw)?,
             }))
         } else if unequal.is_some() {
-            if membership || contains.is_some() || field == Field::Platform {
+            if membership || predicate.is_some() || field == Field::Platform {
                 return None;
             }
             Expected::Exact(literal(&field, raw)?)
+        } else if patterns.is_some() {
+            if field == Field::Platform {
+                return None;
+            }
+            pattern_test(raw)?
         } else if contains.is_some() {
             if field == Field::Platform {
                 return None;

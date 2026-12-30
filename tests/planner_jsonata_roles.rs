@@ -381,3 +381,52 @@ fn field_functions_keep_alias_role_and_literal_boundaries() -> Result<(), String
     }
     Ok(())
 }
+
+#[test]
+fn pattern_helper_preserves_alias_and_list_exclusion_semantics() -> Result<(), String> {
+    let body = r#"{"devDependencies":{"local":"npm:@team/library@1.0.0"}}"#;
+    for (clause, label) in [
+        (
+            "$matchRegexOrGlob(depName,'LOC*') and $matchRegexOrGlob(packageName,'@team/*')",
+            "selected",
+        ),
+        ("$matchRegexOrGlob(depName,'@team/*')", "default"),
+        (
+            "$matchRegexOrGlob(packageName,['@team/*','!**/library'])",
+            "default",
+        ),
+        (
+            "$matchRegexOrGlob(packageFile,['!api/**','!vendor/**'])",
+            "selected",
+        ),
+        ("$matchRegexOrGlob(packageFile,'*.json')", "default"),
+        ("$matchRegexOrGlob(depType,'/^DEV/i')", "selected"),
+        ("$not($matchRegexOrGlob(depType,'/^DEV/'))", "selected"),
+        ("$matchRegexOrGlob(depName,['*','!/^loc/'])", "default"),
+    ] {
+        assert_eq!(
+            run("web/package.json", body, &[clause])?[0].name,
+            label,
+            "{clause}"
+        );
+    }
+    for clause in [
+        "$matchRegexOrGlob(depName,[])",
+        "$matchRegexOrGlob(depName,['local',])",
+        "$matchRegexOrGlob(depName,'local','other')",
+        "$matchRegexOrGlob(depName,packageName)",
+        "$matchRegexOrGlob(depName,'/local/g')",
+        "$matchRegexOrGlob(depName,'!')",
+        "$matchRegexOrGlob(depName,'')",
+        "$matchRegexOrGlob($lowercase(packageName),'local')",
+        "$matchRegexOrGlob(depName,'local') and depName='local'",
+        "$matchRegexOrGlob($detectPlatform(sourceUrl),'github')",
+        &format!("$matchRegexOrGlob(depName,[{}])", ["'a'"; 33].join(",")),
+    ] {
+        assert!(
+            run("web/package.json", body, &[clause]).is_err(),
+            "{clause}"
+        );
+    }
+    Ok(())
+}

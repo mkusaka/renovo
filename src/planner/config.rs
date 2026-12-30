@@ -484,6 +484,10 @@ impl Resolver<'_> {
                 {
                     return Err("ignored presets require a remaining rule selector".into());
                 }
+                if let Some(pattern) = resolved.get_mut("matchCurrentValue") {
+                    file_patterns::normalize(std::slice::from_mut(pattern))
+                        .map_err(|_| "unsupported matchCurrentValue extglob")?;
+                }
                 if let Some(Value::Array(patterns)) = resolved.get_mut("matchFileNames") {
                     file_patterns::normalize(patterns)?;
                 }
@@ -786,8 +790,31 @@ mod tests {
     }
 
     #[test]
+    fn current_value_alternatives_match_the_declaration_before_resolution() -> Result<(), String> {
+        for (pattern, selected) in [
+            ("@(1.0.0|2.0.0)", [true, true, false]),
+            ("!@(1.0.0|2.0.0)", [false, false, true]),
+            ("1.@(0|1).0", [true, false, false]),
+            ("v@(1.0.0|2.0.0)", [false, false, true]),
+        ] {
+            let source = json!({"packageRules":[{"matchCurrentValue":pattern,"enabled":false}]});
+            let config = read(&[&source.to_string()], &BTreeMap::new())?;
+            let matcher = config.package_rules[0]
+                .match_current_value
+                .as_ref()
+                .unwrap();
+            assert_eq!(
+                ["1.0.0", "2.0.0", "v1.0.0"].map(|text| matcher.matches(text)),
+                selected
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn unsupported_selector_alternatives_fail_during_resolution() {
         for key in [
+            "matchCurrentValue",
             "matchCategories",
             "matchSourceUrls",
             "matchPackageNames",

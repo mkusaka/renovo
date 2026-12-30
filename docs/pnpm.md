@@ -144,6 +144,16 @@ snapshots and 65,536 edge and peer-list entries are accepted.
 Names in `transitivePeerDependencies` describe peer metadata and do not
 require installed records.
 
+Root optional dependency ranges are checked against the exact importer
+and left unchanged when pinning development dependencies. Dependency
+sections must have disjoint names. The walk follows required paths first,
+then optional paths, then remaining peer contexts. A snapshot reached
+solely through optional dependency paths must carry `optional: true`.
+A required path takes precedence. A peer suffix alone does not establish
+the installation role. For example, the mixed public lock lists yaml
+as an optional package despite its presence in several required packages'
+peer suffixes. The role check does not classify peer-only nodes.
+
 These checks establish internal references in the supplied graph.
 They cannot establish that a registry declared every edge or that the
 tarballs match the lock. The public pin comparison includes stale and

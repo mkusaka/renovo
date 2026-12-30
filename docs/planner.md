@@ -52,7 +52,9 @@ An escaped operator such as `\@` retains its literal meaning.
 
 The same bounded alternatives work in `matchPackageNames`, `matchDepNames`,
 `matchManagers`, `matchDatasources`, `matchDepTypes`, `matchUpdateTypes`,
-`matchCategories` and `matchSourceUrls`. A source pattern such as
+`matchCategories`, `matchSourceUrls` and the scalar `matchCurrentValue`.
+For example, `1.@(0|1).0` selects declarations of `1.0.0` and `1.1.0`
+while excluding `v1.0.0`. A source pattern such as
 `https://@(github.com|gitlab.com)/example/@(core|tools)` requires source
 metadata and does not select nested paths.
 For example, `"matchPackageNames": ["@scope/@(core|tools)", "!@scope/tools"]`
@@ -75,7 +77,7 @@ slash. This change does not affect custom manager file discovery or path
 filters. Matching uses the package file supplied by the manager. It does
 not consult additional lock file paths or implement all minimatch syntax.
 Run `python3 -B scripts/matcher_oracle.py CHECKOUT --binary target/debug/renovo`
-to compare 102 selectors on 24 npm dependencies with the pinned reference.
+to compare 116 selectors on 24 npm dependencies with the pinned reference.
 The same command compares five rendered dependency labels and their four
 resulting branch partitions with Renovate's `applyUpdateConfig`.
 
@@ -355,6 +357,17 @@ substring of a field. The second argument must be a nonempty quoted literal
 from the same alphabet. Regular expressions, field references, nested calls
 and additional arguments are rejected. Each field can still occur only once
 per conjunction. Matching uses the borrowed field value.
+
+The Renovate helper `$matchRegexOrGlob(packageName, ['@team/*','!@team/private'])`
+uses the package selector matcher on one string field. The second argument
+accepts one quoted pattern or a list of 1–32 patterns. Positive patterns
+are alternatives and exclusions win. Glob matching ignores case. A single
+`*` matches all values, while a wildcard within a name stays inside a path
+segment. Patterns accept the literal alphabet plus `*`, `?` and an optional
+leading `!`. Delimited regular expressions can also include anchors, as in
+`$matchRegexOrGlob(depType, '/^dev/i')`. Escapes, dynamic patterns, array
+inputs and platform functions are unsupported. The planner compiles the
+patterns once per configuration.
 
 To select a path component, use `$split(packageFile, '/')[0] = 'web'`.
 The delimiter and comparison value use the same nonempty literal syntax.

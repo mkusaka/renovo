@@ -337,6 +337,12 @@ def pnpm_edge_mutations(lock, mixed):
     stale = edge.replace("6.0.1" if mixed else "3.1.1", "999.999.999")
     for replacement in (stale, edge + edge):
         yield prefix + separator + snapshots.replace(edge, replacement, 1)
+    # yaml also occurs in required peer suffixes in the mixed project.
+    # The dependency path itself remains optional.
+    leaf = "yaml@2.7.0" if mixed else "'@oxfmt/binding-android-arm-eabi@0.81.0'"
+    flagged = f"  {leaf}:\n    optional: true\n"
+    require(snapshots.count(flagged) == 1)
+    yield prefix + separator + snapshots.replace(flagged, f"  {leaf}: {{}}\n")
     # An internally complete self-cycle has no incoming importer path.
     name = "unused-fixture@1.0.0"
     require(name not in lock)

@@ -276,7 +276,23 @@ def optional_leaves(run, binary, root, registry, blobs, pairs):
         require(json.loads(installed.read_bytes()) == dict(name=package, version=version))
     for name, text in pairs[NEW].items():
         require((frozen / name).read_bytes() == text.encode())
-    return dict(updated=2, optional=1, frozen_offline=1)
+    # A development pin must not absorb the optional production range.
+    source = json.loads(pairs[NEW]["package.json"])
+    source["optionalDependencies"][PACKAGE] = "^" + NEW
+    source["devDependencies"][OTHER] = "~" + OLD
+    lock = pairs[NEW]["pnpm-lock.yaml"]
+    for name, version, operator in [(PACKAGE, NEW, "^"), (OTHER, OLD, "~")]:
+        marker = f"      {name}:\n        specifier: "
+        require(lock.count(marker + version + "\n") == 1)
+        lock = lock.replace(marker + version + "\n", marker + operator + version + "\n")
+    request = dict(schema=1, manifest=json.dumps(source), lock=lock)
+    source["devDependencies"][OTHER] = OLD
+    expected = dict(schema=1, pins=1, manifest=json.dumps(source),
+                    lock=lock.replace("specifier: ~" + OLD, "specifier: " + OLD))
+    proc = subprocess.run([binary, "preview-pnpm-dev-pins"], cwd=root, env={},
+                          input=json.dumps(request).encode(), capture_output=True, timeout=20, check=True)
+    require(not proc.stderr and json.loads(proc.stdout) == expected)
+    return dict(updated=2, optional=1, frozen_offline=1, development_pins=1)
 
 
 def shared_files(version, *, mixed=False):

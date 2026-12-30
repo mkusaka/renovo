@@ -1888,3 +1888,29 @@ covers changes through `35ca82cf` only.
   isolated protocol trials peaked at 3,516 KiB for rejected inventories
   and 10,932 KiB for accepted ones. The release checks passed 18 local
   tests. These results do not complete release qualification.
+
+### Concurrent planning, dependency roles and FIFO progress
+
+- P5 and P12. The isolated configuration harness agreed with the pinned
+  matcher modules on 2,796 predicate decisions. Individual monorepo
+  selectors and group presets agreed on 958 normalized projections.
+  These probes bypass the full CLI and upstream configuration bootstrap.
+- P7 and P9. Two pinned public pnpm locks contained 590 snapshots.
+  The isolated Rust projection accepted both inputs, pinned seven and
+  three declarations respectively, and produced zero further edits on
+  repeat. Fourteen changed inputs were rejected. The production CLI,
+  complete reference comparison and wider package-manager matrix remain
+  separate checks.
+- P13 and P14. The new survivor bound was exercised for 511 masks in
+  the production scheduler replay. All five targeted mutations failed
+  their tests. Ohm and mold passed 17 scheduler, one pair and two
+  supervisor tests. Z3 4.16.0 returned the expected 19 unsatisfiable
+  and 16 satisfiable queries in four models with a local 240-second
+  per-model timeout. The supervisor model did not finish under the
+  60-second local limit on the first run. The CI timeout is unchanged.
+- P15. Public replay now compares four concurrent reports to their
+  serial controls and limits combined peak RSS. The measurement
+  threshold is a CI regression control, not production sizing.
+- P16 and P17. The release decision remains no-go. No production
+  shadow evidence, signing authorization or promotion is inferred
+  from these checks.
