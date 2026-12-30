@@ -443,3 +443,38 @@ fn oversized_replies_cancel_the_peer_and_poison_even_a_complete_prefix() {
         }
     }
 }
+
+#[test]
+fn native_preflight_precedes_negotiation_and_limits_policy_disclosure() {
+    let _fixtures = FIXTURES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    for (config, expected) in [
+        ("{}", "incomplete provider comparison"),
+        ("{schedule:'* 1 * * *'}", "invalid provider snapshot"),
+    ] {
+        let (dir, path) = peer("loss-record");
+        let data = json!({"files":{"package.json":SOURCE},"config":config,"releases":{}});
+        let output = audit_options(&path, &data, true);
+        assert!(!output.status.success() && output.stdout.is_empty());
+        assert_eq!(output.stderr, format!("renovo: {expected}\n").as_bytes());
+        assert!(!dir.path().join("calls").exists());
+    }
+    for (config, edits) in [("{enabled:false}", 0), ("{ignoreDeps:['alpha']}", 1)] {
+        let (dir, path) = peer("loss-record");
+        let data = json!({"files":{"package.json":SOURCE},"config":config,"releases":{"npm:beta":["1.2.0"]}});
+        let output = audit(&path, &data);
+        assert!(output.status.success() && output.stderr.is_empty());
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(
+            report,
+            json!({"schema":1,"manifests":1,"dependencies":2,"groups":edits,"edits":edits,"custom_dependencies":0})
+        );
+        let records = fs::read_to_string(dir.path().join("calls")).unwrap();
+        let operations: Vec<Value> = records
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap()[1].take())
+            .collect();
+        assert_eq!(operations, ["describe", "extract", "edit"][..2 + edits]);
+    }
+}

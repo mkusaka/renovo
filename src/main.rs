@@ -782,19 +782,17 @@ fn run() -> Result<(), String> {
         drop(data);
         let session = process::Session::new(executable, Duration::from_secs(60), recover)
             .map_err(|_| "provider unavailable")?;
+        let prepared = audit::prepare(audit::Snapshot {
+            files: &input.files,
+            config: &input.config,
+            presets: &input.presets,
+            releases: &input.releases,
+            time: input.time.as_ref(),
+            sources: input.sources.as_ref(),
+        })?;
         let peer = Client::connect(|request, reply| session.exchange(request, reply))
             .map_err(|_| "provider unavailable")?;
-        let report = audit::compare(
-            &peer,
-            audit::Snapshot {
-                files: &input.files,
-                config: &input.config,
-                presets: &input.presets,
-                releases: &input.releases,
-                time: input.time.as_ref(),
-                sources: input.sources.as_ref(),
-            },
-        )?;
+        let report = prepared.compare(&peer)?;
         return output(&report);
     }
     match command {

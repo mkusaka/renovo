@@ -134,8 +134,20 @@ on Linux. The absolute executable must be trusted. It receives every supplied
 file, including files with zero native matches. Use a minimal snapshot without
 secrets. This process transport is not an isolation boundary.
 
-The controller compares ordered extraction with native results, plans locally
-and compares each intermediate edit byte for byte. Local custom dependencies
+After checking the executable and starting the transport deadline, the
+controller calls `audit::prepare` before negotiation. It extracts natively,
+plans from the supplied offline catalog, rejects warnings and rehearses
+every edit locally. Invalid input, missing required metadata and native edit
+failures send no frame, including `describe`. The local pass discards
+temporary replacements after each group. A valid comparison replays those
+edits to check the peer's intermediate bytes without retaining a copy of
+each manifest version.
+
+The peer must match ordered extraction for every supplied file, even if all
+updates are disabled. A valid policy with no eligible dependencies needs no
+release entries and sends no edits. A rule re-enabling an update restores
+the offline catalog requirement. The controller never calls the peer's
+`releases` operation during this comparison. Local custom dependencies
 are counted separately. No config, presets, release index or publication policy
 are sent separately to the peer. Invalid plans, warnings, timeouts, divergence
 and budget exhaustion fail the command without emitting a partial report.
