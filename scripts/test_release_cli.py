@@ -102,7 +102,9 @@ class ReleaseClients(unittest.TestCase):
         responses.extend(responses[:2])
         calls.append(prefix + [f"repos/{REPO}/git/ref/heads/main"])
         responses.append(dict(ref="refs/heads/main", object=dict(type="commit", sha=sha)))
-        self.assertEqual(self.invoke(args, responses, calls), dict(revision=sha, runs=reports, jobs=jobs))
+        self.assertEqual(self.invoke(args, responses, calls), dict(
+            revision=sha, runs=reports, jobs=jobs, run_attempts=dict.fromkeys(reports, 1),
+            job_attempts={name: dict.fromkeys(rows, 1) for name, rows in jobs.items()}))
         # A nonzero exit must veto even a syntactically valid, successful JSON response.
         for index in range(len(calls)):
             self.invoke(args, responses, calls[:index+1], error=error, FAIL_AT=str(index))
