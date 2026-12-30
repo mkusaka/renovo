@@ -11,6 +11,9 @@ from mutate_budget import evaluate, variants
 
 ROOT = Path(__file__).resolve().parents[1]
 MUTATIONS = {
+    "ignore_previous_input": ("worker_input_bytes(manifest, previous)", "worker_input_bytes(manifest, None)"),
+    "forget_prior_inputs": ("input_left.checked_sub(bytes)", "BATCH_INPUT_BYTES.checked_sub(bytes)"),
+    "reject_exact_input": ("input_left.checked_sub(bytes)", "input_left.checked_sub(bytes).filter(|&n| n > 0)"),
     "skip_authorization": ("authorize(&signal)?;", "drop(authorize);"),
     "discard_denial": ("authorize(&signal)?;", "let _ = authorize(&signal);"),
     "erase_denial": ("authorize(&signal)?;", "authorize(&signal).map_err(|_| FAILED)?;"),

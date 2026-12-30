@@ -582,14 +582,30 @@ nor establishes behavior under arbitrary concurrent dispatch.
 
 ### Dispatch authorization boundary
 
-The extended campaign has 18 dispatch variants in addition to its
-baseline. A missing final manifest must prevent the authorization
+The authorization campaign introduced three variants, bringing its
+total to 18 in addition to the baseline. A missing final manifest must prevent the authorization
 callback. With both manifests available a denial must reach the caller
 once, preserving the error and leaving the counters and worker count at
 zero. The isolated copies exercise skipped authorization, ignored denial
 and replacement of a denial with a generic worker error. This is a check
 of callback ordering and error propagation. The private TLS integration
 tests separately cover selection and use of registry credentials.
+
+### Dispatch input accounting
+
+Three additional variants exercise previous lock accounting, cumulative
+debits across jobs and admission at the exact 16 MiB limit. The campaign
+now builds 21 mutations plus a baseline. The input fixture uses the
+production `renovo::sandbox::worker_input_bytes` helper in the isolated
+Cargo copy. Three manifests and two previous locks fill the allowance.
+A one-byte excess must fail before authorization and leave all counters
+at zero. This checks the actual dependency on the sandbox input validator
+without a stub or a Podman launch.
+
+The standalone Kani harnesses and `retry_replay.sh` use the scheduler
+source directly. The stream claim harness uses the isolated atomic
+counter. None compiles the Cargo dispatch layer or establishes that the
+whole input admission path has been model checked.
 
 ### Pending cancellation after queue rotation
 

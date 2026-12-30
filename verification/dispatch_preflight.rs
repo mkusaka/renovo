@@ -148,6 +148,32 @@ mod preflight {
     }
 
     #[test]
+    fn previous_locks_share_the_full_batch_input_limit() {
+        let (req, group, mut files) = batch(3);
+        let first = "project-0/package-lock.json";
+        let second = "project-1/package-lock.json";
+        let half = BATCH_INPUT_BYTES / 2;
+        // Three two-byte manifests and two locks fill the budget exactly.
+        files.insert(first.into(), "x".repeat(half));
+        files.insert(second.into(), "x".repeat(half - 6));
+        let bytes = renovo::sandbox::worker_input_bytes("{}", Some(&files[first])).unwrap();
+        assert_eq!(bytes, half + 2);
+        assert!(admission_queue(&req, &group, &files).is_ok());
+        files.get_mut(second).unwrap().push('x');
+        let mut stats = DispatchStats::default();
+        let result = run_admitted(
+            &req,
+            &group,
+            &files,
+            &mut stats,
+            |_| panic!("input overflow reached authorization"),
+            |_, _| panic!("input overflow launched a worker"),
+        );
+        assert_eq!(result, Err(INVALID));
+        assert_eq!(stats, DispatchStats::default());
+    }
+
+    #[test]
     fn cumulative_output_is_atomic_at_the_last_byte() {
         let (req, group, files) = batch(3);
         for overflow in [false, true] {
