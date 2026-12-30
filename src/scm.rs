@@ -149,7 +149,7 @@ fn matches_id(row: &Value, path: &str, expected: &Value) -> Result<bool> {
     }
 }
 
-fn check_gitea_repositories(row: &Value) -> Result<()> {
+fn check_branch_repository_ids(row: &Value) -> Result<()> {
     for side in ["base", "head"] {
         let tip = &row[side];
         let repository = id(tip, "/repo/id")?;
@@ -317,8 +317,8 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
             vendor::server(&row, &repository_id, &bot_id, &base, approved)?
         } else {
             let gitlab = matches!(platform, Platform::Gitlab);
-            if matches!(platform, Platform::Gitea) {
-                check_gitea_repositories(&row)?;
+            if matches!(platform, Platform::Gitea | Platform::Forgejo) {
+                check_branch_repository_ids(&row)?;
             }
             if (!cloud
                 && (row.get("merged").is_some_and(|v| v != false)

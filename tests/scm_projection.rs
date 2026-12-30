@@ -48,33 +48,35 @@ fn action(input: &Value) -> Result<Action, &'static str> {
 }
 
 #[test]
-fn gitea_redundant_repository_ids_cannot_contradict_an_observed_target_or_source() {
-    for strict in [true, false] {
-        let mut input = projected("gitea");
-        if !strict {
-            let fields = input.as_object_mut().unwrap();
-            fields.remove("base_sha");
-            fields.remove("observed_base");
-        }
-        input["desired"] = json!([]);
-        assert_eq!(action(&input), Ok(Action::Close));
-        for side in ["head", "base"] {
-            let mut evidence = input.clone();
-            evidence["pages"][0][0][side]["repo_id"] = json!(7);
-            assert_eq!(action(&evidence), Ok(Action::Close));
-            for value in [Value::Null, json!(-1), json!(0), json!(9), json!("7")] {
-                evidence["pages"][0][0][side]["repo_id"] = value;
-                assert!(action(&evidence).is_err(), "{side}");
+fn redundant_repository_ids_cannot_contradict_an_observed_target_or_source() {
+    for platform in ["gitea", "forgejo"] {
+        for strict in [true, false] {
+            let mut input = projected(platform);
+            if !strict {
+                let fields = input.as_object_mut().unwrap();
+                fields.remove("base_sha");
+                fields.remove("observed_base");
             }
-        }
+            input["desired"] = json!([]);
+            assert_eq!(action(&input), Ok(Action::Close));
+            for side in ["head", "base"] {
+                let mut evidence = input.clone();
+                evidence["pages"][0][0][side]["repo_id"] = json!(7);
+                assert_eq!(action(&evidence), Ok(Action::Close));
+                for value in [Value::Null, json!(-1), json!(0), json!(9), json!("7")] {
+                    evidence["pages"][0][0][side]["repo_id"] = value;
+                    assert!(action(&evidence).is_err(), "{side}");
+                }
+            }
 
-        let row = &mut input["pages"][0][0];
-        row["head"]["repo_id"] = json!(9);
-        row["head"]["repo"]["id"] = json!(9);
-        assert_eq!(action(&input), Ok(Action::HoldForeign));
-        input["pages"][0][0]["user"]["id"] = json!(14);
-        input["pages"][0][0]["head"]["repo"] = Value::Null;
-        assert!(action(&input).is_err());
+            let row = &mut input["pages"][0][0];
+            row["head"]["repo_id"] = json!(9);
+            row["head"]["repo"]["id"] = json!(9);
+            assert_eq!(action(&input), Ok(Action::HoldForeign));
+            input["pages"][0][0]["user"]["id"] = json!(14);
+            input["pages"][0][0]["head"]["repo"] = Value::Null;
+            assert!(action(&input).is_err());
+        }
     }
 }
 
@@ -320,6 +322,37 @@ fn transition(input: &Value, expected: &str, owned: bool, approved: bool) -> Tes
     );
     if expected == "hold_incomplete" {
         assert!(report["dashboard_update"].is_null());
+    }
+    Ok(())
+}
+
+#[test]
+fn recovered_branch_requires_consistent_repository_identity_before_update() -> TestResult {
+    for platform in ["gitea", "forgejo"] {
+        let mut input = projected(platform);
+        input["desired"][0]["updates"][0]["next"] = json!("9.9.9");
+        let rows = input["pages"].take();
+        input["pages"] = json!([[]]);
+        assert_eq!(
+            cli("scm", &input)?,
+            json!([{"group":input["desired"][0]["name"],"number":null,
+                "expected_head":null,"action":"hold_incomplete"}])
+        );
+
+        input["pages"] = rows;
+        let row = &mut input["pages"][0][0];
+        row["base"]["repo_id"] = json!(7);
+        row["head"]["repo_id"] = json!(9);
+        let rejected = invoke("scm", &serde_json::to_vec(&input)?)?;
+        assert!(!rejected.status.success() && rejected.stdout.is_empty());
+        assert_eq!(rejected.stderr, b"renovo: invalid SCM snapshot\n");
+
+        input["pages"][0][0]["head"]["repo"]["id"] = json!(9);
+        transition(&input, "hold_foreign", false, true)?;
+        input["pages"][0][0]["head"]["repo"]["id"] = json!(7);
+        input["pages"][0][0]["head"]["repo_id"] = json!(7);
+        transition(&input, "update", true, false)?;
+        transition(&input, "update", true, true)?;
     }
     Ok(())
 }

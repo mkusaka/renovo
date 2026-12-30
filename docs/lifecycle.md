@@ -351,8 +351,11 @@ either mode. SCM-Manager always requires an independent target tip.
 
 Gitea's [branch schema](https://github.com/go-gitea/gitea/blob/v1.24.6/modules/structs/pull.go#L65-L72)
 and [response builder](https://github.com/go-gitea/gitea/blob/v1.24.6/services/convert/pull.go#L107-L191)
-supply a scalar `repo_id` alongside the nested repository. Preserve it
-when capturing either branch. Basic and strict projections may omit the
+supply a scalar `repo_id` alongside the nested repository.
+The [Forgejo Go SDK v2.2.0 branch type](https://pkg.go.dev/codeberg.org/mvdkleijn/forgejo-sdk/forgejo/v2@v2.2.0#PRBranchInfo)
+also models both fields for [the PR base and head](https://pkg.go.dev/codeberg.org/mvdkleijn/forgejo-sdk/forgejo/v2@v2.2.0#PullRequest).
+This is an offline projection check for both platforms. Preserve the
+scalar when capturing either branch. Basic and strict projections may omit the
 redundant scalar. If present it must be a positive integer equal to that
 side's `repo.id`. A null, negative or inconsistent ID invalidates the
 capture. A consistent fork remains foreign.
