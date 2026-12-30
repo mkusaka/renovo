@@ -116,6 +116,10 @@ def completed_jobs(get, run_id, names, revision, seen, attempt):
             check_steps(name, row.get("steps"))
             found[name] = row["id"], row["run_attempt"]
     require(set(found) == set(names))
+    # A successful partial rerun can retain earlier passes, but a stale
+    # job listing can predate the selected attempt entirely. The optional
+    # schedule-only job cannot confirm a rerun of these push checks.
+    require(any(job_attempt == attempt for _, job_attempt in found.values()))
     return found
 
 

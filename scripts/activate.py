@@ -277,6 +277,10 @@ def activate(archives, revision, directory, expected, approved, *, policy=None, 
         }}
     with check_pair(archives, revision) as (report, binaries, copies):
         require(report["sha256"][arch] == approved)
+        if promote_main:
+            # Match the candidate verify-pair summary from the exact private
+            # copies, without reopening any operator-supplied artifact path.
+            evidence["signed_pair"] = report
         reviewed_checkout(revision)
         with copies[arch].open("rb") as source, gzip.GzipFile(fileobj=source, mode="rb") as gz, \
                 tarfile.open(fileobj=gz, mode="r|") as archive:

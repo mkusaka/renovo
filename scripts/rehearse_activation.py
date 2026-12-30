@@ -124,8 +124,10 @@ def exercise(public=False):
             tip = "2" * 40 if label == "main moved" else revision
             return {"ref": "refs/heads/main", "object": {"type": "commit", "sha": tip}}
         for run, (workflow, names) in enumerate(release_checks.REQUIRED.items(), 1):
+            attempt = 2 if label == "upgrade" and workflow == "reference.yml" else 1
             if endpoint == f"/actions/runs/{run}/jobs?filter=latest&per_page=100":
-                jobs = [{"run_id": run, "run_attempt": 1, "head_sha": revision, "id": run * 100 + index, "name": name,
+                jobs = [{"run_id": run, "run_attempt": attempt if index == 0 else 1,
+                         "head_sha": revision, "id": run * 100 + index, "name": name,
                          "steps": [dict(name=label, number=i, status="completed", conclusion="success")
                                    for i, label in enumerate(release_checks.REQUIRED_STEPS[name], 1)],
                          "status": "completed", "conclusion": "success"}
@@ -138,7 +140,7 @@ def exercise(public=False):
                     "repository": {"full_name": release_checks.REPO, "id": release_checks.REPO_ID},
                     "head_repository": {"full_name": release_checks.REPO, "id": release_checks.REPO_ID},
                     "workflow_id": release_checks.WORKFLOW_IDS[workflow], "event": "push",
-                    "path": ".github/workflows/" + workflow, "run_number": 1, "run_attempt": 1,
+                    "path": ".github/workflows/" + workflow, "run_number": 1, "run_attempt": attempt,
                     "status": "completed", "conclusion": "success"}]}
         raise AssertionError("unexpected query")
 
@@ -195,7 +197,13 @@ def exercise(public=False):
                     require(measured["cases"] == count and measured["sha256"] == shadow[3])
                     require(0 < measured["peak_rss_kib"] <= shadow[1])
                     require(0 <= measured["slowest_median_ms"] <= shadow[2])
-                    require(result.pop("checks") == gate(revision, remote))
+                    checks = result.pop("checks")
+                    require(checks == gate(revision, remote))
+                    if label == "upgrade":
+                        require(set(checks["job_attempts"]["reference.yml"].values()) == {1, 2})
+                    hashes = {arch: digest((archives / ("renovo-linux-" + arch) / "renovo.tar.gz").read_bytes())
+                              for arch in MACHINES}
+                    require(result.pop("signed_pair") == {"revision": revision, "sha256": hashes})
                     require(result.pop("evidence") == {
                         "schema": 1, "arch": platform.machine(), "archive_sha256": pin,
                         "policy_sha256": digest(policy(limit)[0]), "shadow_sha256": shadow[3],

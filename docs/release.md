@@ -238,7 +238,7 @@ integer `id`, the selected `run_id`, the exact `head_sha` and a nonempty
 `name`. This includes skipped jobs such as `upstream`, whose success is
 optional. For each required name the checker also expects exactly one
 row with `status` set to `completed` and `conclusion` set to `success`.
-For the six required jobs, the checker also matches the twenty step
+For the six required jobs, the checker also matches the required step
 labels in `REQUIRED_STEPS` in `scripts/release_checks.py`. Each required
 step must occur once and complete successfully. Step numbers must be
 positive integers unique within a job. Renaming a required workflow
@@ -250,7 +250,10 @@ Both run and job listings must fit their respective single pages.
 Summaries that omit required fields cannot serve as receipts. The
 checker requires a positive integer run attempt on the selected workflow
 and on each job. A partial retry may reuse successful jobs from earlier
-attempts. A job from a newer attempt invalidates the observation. After
+attempts. At least one required job per push workflow must belong to
+the selected attempt. A page containing only older required results
+cannot confirm a rerun, even if a skipped schedule-only job has a new
+attempt number. A job from a newer attempt invalidates the observation. After
 collecting the jobs the checker rereads both workflow lists, rejecting a
 changed selection, attempt or conclusion before its final main ref check.
 The API reads are separate and cannot prevent a retry after validation. The local activation
@@ -654,6 +657,18 @@ different cases. These are planner subprocess measurements, so do not
 use this peak to estimate total worker fleet memory. No private path,
 package name or configuration value is included in the aggregate.
 Keep the receipt alongside the independent signature verification.
+
+The top-level `signed_pair` in a successful main promotion matches the
+shape of the candidate workflow's `verify-pair` JSON. Compare its
+`revision` and both entries in `sha256` against the reviewed summary.
+The native entry must equal `evidence.archive_sha256` and the revision
+must equal `checks.revision`. The installer records both authenticated
+archive hashes from its private copies. It pins only the native archive
+against the operator's approval. The receipt does not prove that both
+attestations came from the same workflow attempt. A push build alone
+supplies neither a signed pair nor promotion evidence. Rollback without
+`--promote-main` keeps the existing response and still verifies both
+archives.
 
 The `checks` receipt records workflow IDs and required job IDs in `runs`
 and `jobs`. The parallel maps `run_attempts` and `job_attempts` identify

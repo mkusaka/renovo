@@ -324,6 +324,7 @@ with patch("activate.os." + sys.argv[3], side_effect=stop_after):
                     activate(*args[:-1], "0"*64, policy=policy)
                 self.assertEqual(current(self.root), self.first)
                 changed = activate(*args)
+                self.assertNotIn("signed_pair", changed)
                 probe.assert_not_called()
             self.assertNotEqual(changed["current"], self.first)
             self.assertEqual(current(self.root), changed["current"])
@@ -349,6 +350,11 @@ with patch("activate.os." + sys.argv[3], side_effect=stop_after):
              patch("release_checks.check", return_value={"revision": pair.revision}):
             result = activate(pair.root, pair.revision, self.root, self.first, approved,
                               policy=policy, shadow=shadow, promote_main=True)
+        expected_pair = {arch: hashlib.sha256(
+            (pair.root / ("renovo-linux-" + arch) / "renovo.tar.gz").read_bytes()).hexdigest()
+            for arch in ("x86_64", "aarch64")}
+        self.assertEqual(result["signed_pair"], {"revision": pair.revision, "sha256": expected_pair})
+        self.assertEqual(result["signed_pair"]["revision"], result["checks"]["revision"])
         self.assertEqual(result["shadow"], {"cases": 3, "peak_rss_kib": 101})
         self.assertEqual(result["evidence"], {
             "schema": 1, "arch": "x86_64", "archive_sha256": approved,

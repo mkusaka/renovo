@@ -92,6 +92,21 @@ class ReleaseChecks(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 check(self.sha, moving)
 
+    def test_previous_attempt_only_cannot_confirm_a_green_rerun(self):
+        self.changes = dict(run_attempt=2)
+        with self.assertRaises(ValueError):
+            check(self.sha, self.fetch)
+        # Even a fresh optional job does not refresh any required result.
+        optional = self.jobs[901]["jobs"][-1]
+        self.assertEqual(optional["name"], "upstream")
+        optional["run_attempt"] = 2
+        with self.assertRaises(ValueError):
+            check(self.sha, self.fetch)
+        for job in self.jobs[901]["jobs"]:
+            job["run_attempt"] = 2
+        result = check(self.sha, self.fetch)
+        self.assertEqual(set(result["job_attempts"]["reference.yml"].values()), {2})
+
     def test_attempt_identity_and_partial_retries(self):
         self.changes = dict(run_attempt=2)
         job = self.jobs[901]["jobs"][0]
