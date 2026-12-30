@@ -24,8 +24,8 @@ pub struct SharedLock {
 type Files = BTreeMap<String, String>;
 
 const NPM_LOCKS: &[&str] = &[
-    "package-lock.json",
     "npm-shrinkwrap.json",
+    "package-lock.json",
     "pnpm-lock.yaml",
     "yarn.lock",
     "bun.lock",
@@ -36,13 +36,15 @@ const PNPM_MARKERS: [&str; 2] = ["pnpm-workspace.yaml", "pnpm-workspace.yml"];
 
 // A single Yarn or Bun lock identifies a workspace artifact without
 // changing how each manifest's provider or execution manager is selected.
-// With competing formats retain the conservative npm conflict report.
+// npm reads shrinkwrap ahead of package-lock. Other formats remain
+// conflicting inputs and shared execution stays disabled.
 pub(super) fn node_lock(files: &Files, root: &str) -> (&'static str, &'static str) {
     let mut observed = NPM_LOCKS
         .iter()
         .copied()
         .filter(|name| files.contains_key(&at(root, name)));
     match (observed.next(), observed.next()) {
+        (Some("npm-shrinkwrap.json"), _) => ("npm", "npm-shrinkwrap.json"),
         (Some("yarn.lock"), None) => ("yarn", "yarn.lock"),
         (Some("bun.lock"), None) => ("bun", "bun.lock"),
         (Some("bun.lockb"), None) => ("bun", "bun.lockb"),

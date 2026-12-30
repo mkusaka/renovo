@@ -152,7 +152,7 @@ membership in `verify-workspace`, which still requires explicit paths.
 
 With Node 24 and npm 11.21.3 installed, run
 `python3 -B scripts/npm_workspace_oracle.py --capture` to verify the
-twenty-six synthetic reference outcomes using npm's bundled
+twenty-nine synthetic reference outcomes using npm's bundled
 `@npmcli/map-workspaces` 5.0.3. Three inputs are expected to produce
 duplicate-name errors. The command reports `compared_with_renovo: 0`
 in this mode. Run the comparison with the built planner using
@@ -215,6 +215,21 @@ refuse known shared manifests and snapshots with unresolved membership.
 Always include ancestor manifests and all member and lock files in the
 snapshot. A missing ancestor can hide a workspace declaration from these
 checks. A single-manifest input alone cannot establish independence.
+
+### npm shrinkwrap precedence
+
+A root `npm-shrinkwrap.json` is the diagnostic npm lock even alongside
+`package-lock.json`. Any competing root format or member lock still adds
+`conflicting_locks`. The explicit shared transaction only accepts its
+reviewed package-lock inputs. A shrinkwrap cannot authorize a new resolver
+job or a shared commit.
+
+The npm replay checks the chosen filename and virtual membership with
+npm's bundled Arborist. In separate npm 11.21.3 offline probes,
+`npm install --package-lock-only --ignore-scripts` wrote workspace records
+to shrinkwrap both alone and alongside an unchanged package-lock. With a
+Yarn lock and no shrinkwrap, npm wrote records to both the Yarn lock and
+a package-lock. A competing format therefore remains a blocker.
 
 ### Bun and Yarn workspace locks
 

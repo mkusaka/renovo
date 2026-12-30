@@ -1074,3 +1074,40 @@ fn readme_only_directories_differ_between_npm_and_cargo_wildcards() -> Result<()
     assert_eq!(mixed.workspaces[1], npm.workspaces[0]);
     Ok(())
 }
+
+#[test]
+fn npm_shrinkwrap_precedence_keeps_shared_jobs_blocked() -> Result<(), String> {
+    use renovo::workspace::{Blocker, discover_for_plan, ensure_independent};
+    let root = "web/package.json";
+    let app = "web/apps/client/package.json";
+    let shrinkwrap = "web/npm-shrinkwrap.json";
+    let secondary = "web/package-lock.json";
+    let yarn = "web/yarn.lock";
+    let mut files = BTreeMap::from([
+        (root.into(), r#"{"workspaces":["apps/*"]}"#.into()),
+        (app.into(), "{}".into()),
+        (shrinkwrap.into(), "{}".into()),
+    ]);
+    let groups = [changes("tools", &[app, shrinkwrap])];
+    for conflicts in [vec![], vec![secondary], vec![secondary, yarn]] {
+        for path in &conflicts {
+            files.insert((*path).into(), String::new());
+        }
+        let plan = discover_for_plan(&files, &groups)?;
+        let owner = &plan.workspaces[0];
+        assert_eq!(owner.manager, "npm");
+        assert_eq!(owner.lockfile, shrinkwrap);
+        let lock = owner.shared_lock.as_ref().unwrap();
+        assert_eq!(lock.affected_groups["tools"], [app, shrinkwrap]);
+        let mut expected = vec![Blocker::SharedResolutionDisabled];
+        if !conflicts.is_empty() {
+            expected.push(Blocker::ConflictingLocks);
+        }
+        assert_eq!(lock.blockers, expected);
+        assert_eq!(lock.conflicts, conflicts);
+        for path in [root, app, shrinkwrap, secondary, yarn] {
+            assert!(ensure_independent(&files, [path].into_iter()).is_err());
+        }
+    }
+    Ok(())
+}

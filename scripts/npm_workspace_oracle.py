@@ -25,6 +25,19 @@ const pkg = require('./package.json');
 })();
 """
 
+LOCK_PROBE = """
+const Arborist = require(process.argv[1]);
+const path = require('node:path');
+const arb = new Arborist({path: process.cwd(), offline: true, ignoreScripts: true});
+arb.loadVirtual().then(tree => {
+  const members = Array.from(tree.workspaces.values(), dir => path.relative(process.cwd(), dir)).sort();
+  console.log(JSON.stringify({lock: path.basename(tree.meta.filename), members}));
+});
+"""
+
+SHRINKWRAP = "npm-shrinkwrap.json"
+LOCK_CASES = [[], ["package-lock.json"], ["package-lock.json", "yarn.lock"]]
+
 # Directory, explicit package name (None uses the folder), expected members.
 TOOLING = {"packages/api": "api", "packages/web": "web", "packages/core": "core"}
 NESTED = {"packages": "root", "packages/api": "api", "packages/api/lib": "lib", "packages/web": "web"}
@@ -78,6 +91,21 @@ def fixture(declaration, names):
     return files
 
 
+def cases():
+    for declaration, names, expected in CASES:
+        yield fixture(declaration, names), expected
+    for other in LOCK_CASES:
+        files = fixture(["packages/*"], TOOLING)
+        packages = {"": load(files["package.json"])}
+        for directory, name in TOOLING.items():
+            packages[directory] = load(files[directory + "/package.json"])
+            packages["node_modules/" + name] = dict(link=True, resolved=directory)
+        files[SHRINKWRAP] = json.dumps(dict(lockfileVersion=3, packages=packages))
+        for path in other:
+            files[path] = files[SHRINKWRAP] if path == "package-lock.json" else "# yarn lockfile v1\n"
+        yield files, sorted(TOOLING)
+
+
 def compare_plan(binary, files, expected, cwd):
     snapshot = dict(files=files, config='{"groupName":"tools"}', releases={"npm:demo": ["1.1.0"]})
     proc = subprocess.run([binary, "plan"], cwd=cwd, input=json.dumps(snapshot).encode(),
@@ -95,11 +123,19 @@ def compare_plan(binary, files, expected, cwd):
     require(owner["members"] == paths and owner["manager"] == "npm")
     require(owner["shared_lock"]["affected_groups"] == {"tools": paths})
     require(len(result["groups"]) == 1 and result["groups"][0]["name"] == "tools")
-    require(owner["shared_lock"]["blockers"] == ["shared_resolution_disabled", "missing_base_lock"])
+    blockers = ["shared_resolution_disabled"]
+    if SHRINKWRAP in files:
+        other = sorted(files.keys() & {"package-lock.json", "yarn.lock"})
+        require(owner["lockfile"] == SHRINKWRAP and owner["shared_lock"]["conflicts"] == other)
+        if other:
+            blockers.append("conflicting_locks")
+    else:
+        blockers.append("missing_base_lock")
+    require(owner["shared_lock"]["blockers"] == blockers)
     jobs = result["groups"][0]["jobs"]
-    require(len(jobs) == len(files) - 1)
     # Excluded members still receive independent jobs, never a shared writable directory.
-    manifests = set(files) - {"package.json"}
+    manifests = {path for path in files if path.endswith("/package.json")}
+    require(len(jobs) == len(manifests))
     for job in jobs:
         require(job["manager"] == "npm" and len(job["updates"]) == 1)
         path = job["workspace"] + "/package.json"
@@ -116,12 +152,12 @@ def replay(binary):
     """Check a built CLI against the reviewed outcomes without running npm or Node."""
     binary = Path(binary).resolve(strict=True)
     with tempfile.TemporaryDirectory() as scratch:
-        for index, (declaration, names, expected) in enumerate(CASES, 1):
+        for index, (files, expected) in enumerate(cases(), 1):
             try:
-                compare_plan(binary, fixture(declaration, names), expected, scratch)
+                compare_plan(binary, files, expected, scratch)
             except (ValueError, TypeError, KeyError, IndexError, OSError, subprocess.SubprocessError):
                 raise ReplayMismatch(f"npm workspace replay failed at case {index}") from None
-    return dict(replayed=len(CASES), duplicate_names=sum(case[2] is None for case in CASES))
+    return dict(replayed=len(CASES) + len(LOCK_CASES), duplicate_names=sum(case[2] is None for case in CASES))
 
 
 def run(binary=None):
@@ -131,8 +167,7 @@ def run(binary=None):
     modules = Path(npm).resolve(strict=True).parents[1] / "node_modules"
     resolver = modules / "@npmcli/map-workspaces"
     require(resolver.is_dir())
-    for declaration, names, expected in CASES:
-        files = fixture(declaration, names)
+    for files, expected in cases():
         with tempfile.TemporaryDirectory() as scratch:
             for file, content in files.items():
                 path = Path(scratch) / file
@@ -144,11 +179,18 @@ def run(binary=None):
                 capture_output=True, check=True, timeout=30, env={})
             reference = load(proc.stdout)
             require(reference == dict(version="5.0.3", members=expected))
+            if SHRINKWRAP in files:
+                lock = subprocess.run(
+                    [node, "--permission", "--allow-fs-read=.", f"--allow-fs-read={modules}",
+                     "-e", LOCK_PROBE, modules / "@npmcli/arborist"], cwd=scratch,
+                    stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=30, env={})
+                require(load(lock.stdout) == dict(lock=SHRINKWRAP, members=expected))
             if binary is not None:
                 compare_plan(binary, files, reference["members"], scratch)
-    return dict(map_workspaces="5.0.3", reference_cases=len(CASES),
+    total = len(CASES) + len(LOCK_CASES)
+    return dict(map_workspaces="5.0.3", reference_cases=total,
                 duplicate_names=sum(case[2] is None for case in CASES),
-                compared_with_renovo=len(CASES) if binary else 0)
+                compared_with_renovo=total if binary else 0)
 
 
 if __name__ == "__main__":
