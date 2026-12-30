@@ -1,5 +1,59 @@
+import os
+import sys
 import unittest
 from parallel_memory import rollup
+
+
+def pipe_output(data):
+    reader, writer = os.pipe()
+    with os.fdopen(writer, "wb") as output:
+        output.write(data)
+    return os.fdopen(reader, "rb")
+
+
+@unittest.skipUnless(sys.platform == "linux", "Linux concurrent accounting")
+class RealCapture(unittest.TestCase):
+    def test_exact_limit_overproducer_and_timeout_reap_all_children(self):
+        import hashlib
+        from pathlib import Path
+        import subprocess
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from parallel_memory import NoOverlappingSample, observe
+
+        binary = Path(sys.executable).resolve()
+        limit = 4096
+        report = b"x" * limit
+        cases = [(b"input", hashlib.sha256(report).digest())] * 4
+        spawn = subprocess.Popen
+        for command, outcome in (
+            ("os.write(1, b'x' * 4096)", "pass"),
+            ("while True: os.write(1, b'x' * 4096)", "output exceeds limit"),
+            ("time.sleep(30)", "output deadline exceeded"),
+        ):
+            with self.subTest(outcome=outcome), TemporaryDirectory() as work:
+                Path(work, "plan").write_text("import os, time\n" + command + "\n")
+                launched = []
+
+                def launch(*args, **options):
+                    child = spawn(*args, cwd=work, **options)
+                    launched.append(child)
+                    return child
+
+                with patch("parallel_memory.subprocess.Popen", side_effect=launch), \
+                        patch("parallel_memory.OBSERVATION_SECONDS", 2):
+                    if outcome == "pass":
+                        try:
+                            observed = observe(binary, cases, output_limit=limit)
+                        except NoOverlappingSample:
+                            pass  # The typed result is raised only after matching every report.
+                        else:
+                            self.assertGreater(observed["complete_sweeps"], 0)
+                    else:
+                        with self.assertRaisesRegex(ValueError, outcome):
+                            observe(binary, cases, output_limit=limit)
+                self.assertEqual(len(launched), 4)
+                self.assertTrue(all(child.poll() is not None and child.stdout.closed for child in launched))
 
 
 class Rollup(unittest.TestCase):
@@ -15,10 +69,8 @@ class Rollup(unittest.TestCase):
             (ProcessLookupError(errno.ESRCH, "child exiting"), NoOverlappingSample),
             (FileNotFoundError(errno.ENOENT, "binary missing", "missing"), FileNotFoundError),
         ):
-            def spawn(*_args, stdout, **_options):
-                stdout.write(b"report")
-                stdout.flush()
-                child = Mock(pid=123)
+            def spawn(*_args, **_options):
+                child = Mock(pid=123, stdout=pipe_output(b"report"))
                 child.poll.side_effect = [None, 0]
                 child.wait.return_value = 0
                 return child
@@ -35,10 +87,8 @@ class Rollup(unittest.TestCase):
         cases = [(b"input", hashlib.sha256(b"report").digest())] * 4
         for output, status, error in ((b"report", 0, NoOverlappingSample),
                                       (b"drift", 0, ValueError), (b"report", 1, ValueError)):
-            def spawn(*_args, stdout, **_options):
-                stdout.write(output)
-                stdout.flush()
-                child = Mock()
+            def spawn(*_args, **_options):
+                child = Mock(stdout=pipe_output(output))
                 child.poll.return_value = status
                 child.wait.return_value = status
                 return child
@@ -103,7 +153,7 @@ class WorkspaceProfiles(unittest.TestCase):
         from unittest.mock import Mock, patch
         from parallel_memory import observe
 
-        child = Mock()
+        child = Mock(stdout=pipe_output(b""))
         child.poll.return_value = None
         with patch("parallel_memory.subprocess.Popen", side_effect=[child, OSError("launch failed")]), \
                 self.assertRaisesRegex(OSError, "launch failed"):

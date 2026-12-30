@@ -3,14 +3,20 @@ from contextlib import ExitStack
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
+import selectors
 import subprocess
 import tempfile
 import time
 
+from benchmark import DigestCapture
 from compare import load
 from workspace_scale import check_ownership, ownership
 from scale_gate import fixture, dense_fixture, verify, verify_dense, run_plan, OUTPUT_LIMIT
+
+
+OBSERVATION_SECONDS = 60
 
 
 def rollup(text):
@@ -117,24 +123,48 @@ class NoOverlappingSample(ValueError):
     """All four reports matched, but no complete overlap sweep was observed."""
 
 
+def drain_until(selector, deadline, limit):
+    while selector.get_map():
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return
+        for key, _ in selector.select(remaining):
+            capture = key.data
+            chunk = os.read(key.fd, min(65536, limit + 1 - len(capture)))
+            if not chunk:
+                selector.unregister(key.fileobj)
+            elif len(capture) + len(chunk) > limit:
+                raise ValueError("concurrent planner output exceeds limit")
+            else:
+                capture.extend(chunk)
+
+
 def observe(binary, cases, *, output_limit=OUTPUT_LIMIT):
     if len(cases) != 4:
         raise ValueError("expected four audited plans")
+    if type(output_limit) is not int or output_limit <= 0:
+        raise ValueError("invalid planner output limit")
     with ExitStack() as stack:
         tasks = []
         for data, digest in cases:
             source = stack.enter_context(tempfile.TemporaryFile())
             source.write(data)
             source.seek(0)
-            output = stack.enter_context(tempfile.TemporaryFile())
-            tasks.append((source, output, digest))
+            tasks.append((source, digest))
+        selector = stack.enter_context(selectors.DefaultSelector())
         children = []
-        deadline = time.monotonic() + 60
-        for source, output, _ in tasks:
-            child = subprocess.Popen([binary, "plan"], stdin=source, stdout=output,
+        captures = []
+        deadline = time.monotonic() + OBSERVATION_SECONDS
+        for source, _ in tasks:
+            child = subprocess.Popen([binary, "plan"], stdin=source, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, env={})
             stack.callback(stop, child)
+            stack.callback(child.stdout.close)
+            os.set_blocking(child.stdout.fileno(), False)
+            capture = DigestCapture()
+            selector.register(child.stdout, selectors.EVENT_READ, capture)
             children.append(child)
+            captures.append(capture)
         samples = peak_pss = peak_rss = 0
         # Do not reap during a sweep. Discard any sweep spanning a child exit.
         while time.monotonic() < deadline and all(c.poll() is None for c in children):
@@ -161,13 +191,16 @@ def observe(binary, cases, *, output_limit=OUTPUT_LIMIT):
             samples += 1
             peak_pss = max(peak_pss, sum(row[1] for row in rows))
             peak_rss = max(peak_rss, sum(row[0] for row in rows))
-            time.sleep(0.002)
-        for child, (_, output, digest) in zip(children, tasks, strict=True):
+            sweep_end = min(deadline, time.monotonic() + 0.002)
+            drain_until(selector, sweep_end, output_limit)
+            time.sleep(max(0, sweep_end - time.monotonic()))
+        drain_until(selector, deadline, output_limit)
+        if selector.get_map():
+            raise ValueError("concurrent planner output deadline exceeded")
+        for child, capture, (_, digest) in zip(children, captures, tasks, strict=True):
             if child.wait(timeout=max(0, deadline - time.monotonic())):
                 raise ValueError("planner failed")
-            output.seek(0)
-            result = output.read(output_limit + 1)
-            if len(result) > output_limit or hashlib.sha256(result).digest() != digest:
+            if capture.digest.digest() != digest:
                 raise ValueError("concurrent report drift")
         if not samples:
             raise NoOverlappingSample("no complete overlapping sample")

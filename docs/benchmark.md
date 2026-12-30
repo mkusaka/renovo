@@ -1067,15 +1067,17 @@ when provisioning a production host.
 For a simultaneous Linux observation, run
 `python3 -B scripts/parallel_memory.py --binary target/release/renovo`
 with a trusted build and readable child `smaps_rollup` entries. This
-separate diagnostic checks two serial reports first. It uses temporary
-files for output so a full pipe cannot stall a planner during sampling.
+separate diagnostic checks two serial reports first. Between sweeps it
+drains nonblocking output pipes, hashes the bytes and aborts on a report
+over 8 MiB. Sampling and report collection share a 60-second deadline.
 Each sweep reads RSS and proportional set size (PSS) for each of the four
 child processes, rejecting incomplete sweeps. PSS apportions shared
 pages among mappings. The sampler requires all four reports to match the
 audited digests and at least one complete overlapping sweep. It reports
 the highest observed sum of each metric independently. Reads are sequential
-and can miss short peaks. The 2 ms sleep follows each sweep. Kernel memory,
-temporary file storage and the driver are outside the measurement.
+and can miss short peaks. The 2 ms interval after each sweep allows for
+report collection. Kernel memory, temporary input storage and the driver
+are outside the measurement.
 
 Three local debug trials with 4,096 updates per process produced these
 observations. No production limit was inferred from these trials.

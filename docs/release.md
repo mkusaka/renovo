@@ -26,7 +26,9 @@ inputs outside the repository and publish only aggregate results.
 
 Add `--observe-overlap` to the standalone shadow command to sample RSS and
 PSS while four copies of each accepted plan run together. Each copy must
-reproduce the serial report bytes. The runner uses Linux
+reproduce the serial report bytes within 16 MiB. The sampler hashes output
+from bounded pipes and stops the batch if any report exceeds that limit.
+The runner uses Linux
 `/proc/PID/smaps_rollup` and reports the planner count, complete sweep
 count and largest sampled RSS and PSS sums inside each case's overlap record.
 Very short plans may yield no complete sweep and cause exit 2. Sampling
