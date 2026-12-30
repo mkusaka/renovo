@@ -71,6 +71,14 @@ struct Pending<'a> {
     conflicts: BTreeSet<String>,
 }
 
+fn marker_dirs(workspace: &Workspace, present: impl Fn(&str) -> bool) -> BTreeSet<&str> {
+    std::iter::once(&workspace.manifest)
+        .chain(&workspace.members)
+        .flat_map(|source| ancestors(source))
+        .filter(|dir| present(dir))
+        .collect()
+}
+
 fn marker_conflicts(
     files: &Files,
     w: &Workspace,
@@ -80,12 +88,8 @@ fn marker_conflicts(
     if w.manager == "cargo" || pnpm.is_empty() {
         return;
     }
-    let mut reported = BTreeSet::<&str>::new();
-    for source in std::iter::once(&w.manifest).chain(&w.members) {
-        reported.extend(ancestors(source).filter(|&dir| pnpm.contains(dir)));
-    }
     // Check each marker directory once, even when many members share it.
-    for dir in reported {
+    for dir in marker_dirs(w, |dir| pnpm.contains(dir)) {
         for name in PNPM_MARKERS {
             if w.manager == "pnpm" && dir == w.root && name == "pnpm-workspace.yaml" {
                 continue;
@@ -145,6 +149,7 @@ pub fn discover_for_plan(files: &Files, groups: &[Group]) -> Result<Graph, Strin
     }
     let owners = owners(&graph);
     let mut changes = BTreeMap::<usize, Pending<'_>>::new();
+    let mut markers = BTreeMap::<&str, BTreeSet<(&str, &str)>>::new();
     let mut names = BTreeSet::new();
     for group in groups {
         if group.name.trim().is_empty() || !names.insert(group.name.as_str()) {
@@ -152,7 +157,13 @@ pub fn discover_for_plan(files: &Files, groups: &[Group]) -> Result<Graph, Strin
         }
         for update in &group.updates {
             let path = update.dep.file.as_str();
-            if let Some(index) = scope(path).and_then(|key| owners.get(&key)) {
+            let name = path.rsplit('/').next().unwrap_or_default();
+            if PNPM_MARKERS.contains(&name) {
+                markers
+                    .entry(directory(path))
+                    .or_default()
+                    .insert((&group.name, path));
+            } else if let Some(index) = scope(path).and_then(|key| owners.get(&key)) {
                 changes
                     .entry(*index)
                     .or_default()
@@ -160,6 +171,30 @@ pub fn discover_for_plan(files: &Files, groups: &[Group]) -> Result<Graph, Strin
                     .entry(&group.name)
                     .or_default()
                     .insert(path);
+            }
+        }
+    }
+    // Catalog edits can affect several owners or sit between one owner
+    // and its member. Charge each distinct propagated group/path pair.
+    if !markers.is_empty() {
+        let mut remaining = 4_000_000usize;
+        for (index, workspace) in graph.workspaces.iter().enumerate() {
+            if workspace.manager == "cargo" {
+                continue;
+            }
+            for dir in marker_dirs(workspace, |key| markers.contains_key(key)) {
+                for &(group, path) in &markers[dir] {
+                    remaining = remaining
+                        .checked_sub(group.len() + path.len() + 1)
+                        .ok_or("workspace marker budget exceeded")?;
+                    changes
+                        .entry(index)
+                        .or_default()
+                        .groups
+                        .entry(group)
+                        .or_default()
+                        .insert(path);
+                }
             }
         }
     }

@@ -253,7 +253,11 @@ in the project directory or any ancestor. Either marker blocks independent
 npm lock generation and validation throughout its tree, even for excluded
 packages, empty markers and unrecognized YAML. Sibling trees and Cargo jobs
 remain independent. Competing markers above or alongside a root or member
-are reported once. Catalog extraction remains separate.
+are reported once. Catalog extraction remains separate. A direct marker
+update is associated with every JavaScript workspace containing a manifest
+at or below the marker directory. Duplicate updates and multiple members
+do not duplicate a path. Propagation charges the group and path byte lengths
+plus one per distinct association against a four-million-unit budget.
 
 Local `pnpm 11.25.0` recursive list probes covered block and inline selectors,
 an excluded directory, hidden directories, recursive parent membership

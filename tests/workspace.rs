@@ -1006,3 +1006,42 @@ fn cargo_partial_wildcard_inventory_blocks_shared_and_independent_jobs() -> Resu
     assert!(discover(&files)?.warnings.is_empty());
     Ok(())
 }
+
+#[test]
+fn pnpm_catalog_updates_reach_every_related_owner_once() -> Result<(), String> {
+    use renovo::workspace::{Blocker, discover_for_plan};
+    let marker = "app/pnpm-workspace.yaml";
+    let middle = "app/site/apps/pnpm-workspace.yml";
+    let manifest = r#"{"workspaces":["apps/*"]}"#;
+    let files = BTreeMap::from([
+        (marker.into(), "catalog:\n  widget: 1.0.0".into()),
+        (middle.into(), "catalog:\n  widget: 1.0.0".into()),
+        ("app/Cargo.toml".into(), "[workspace]".into()),
+        ("app/site/package.json".into(), manifest.into()),
+        ("app/site/apps/a/package.json".into(), "{}".into()),
+        ("app/site/apps/b/package.json".into(), "{}".into()),
+        ("app/web/package.json".into(), manifest.into()),
+        ("app/web/apps/a/package.json".into(), "{}".into()),
+        ("other/package.json".into(), manifest.into()),
+        ("other/apps/a/package.json".into(), "{}".into()),
+    ]);
+    let groups = [
+        changes("catalog", &[marker, middle, marker]),
+        changes("inner", &[middle]),
+    ];
+    let graph = discover_for_plan(&files, &groups)?;
+    let [cargo, site, web, other] = graph.workspaces.as_slice() else {
+        panic!("expected independent owners");
+    };
+    assert!(cargo.shared_lock.is_none() && other.shared_lock.is_none());
+    let site = site.shared_lock.as_ref().unwrap();
+    assert_eq!(site.affected_groups["catalog"], [marker, middle]);
+    assert_eq!(site.affected_groups["inner"], [middle]);
+    assert_eq!(site.conflicts, [marker, middle]);
+    assert!(site.blockers.contains(&Blocker::ConflictingLocks));
+    let web = web.shared_lock.as_ref().unwrap();
+    assert_eq!(web.affected_groups.len(), 1);
+    assert_eq!(web.affected_groups["catalog"], [marker]);
+    assert_eq!(web.conflicts, [marker]);
+    Ok(())
+}
