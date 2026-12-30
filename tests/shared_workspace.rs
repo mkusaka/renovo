@@ -293,7 +293,7 @@ fn exact_root_to_member_dependency_preserves_leaf_consensus_and_link() {
         assert!(f.check().is_err());
     }
     for (section, name, version) in [
-        ("devDependencies", "api", "0.1.0"),
+        ("devDependencies", "api", "0.1.2"),
         ("dependencies", "api", "0.1.1"),
         ("dependencies", "api", "^0.1.0"),
         ("dependencies", "api", "workspace:*"),
@@ -381,7 +381,7 @@ fn changed_or_ambiguous_member_links_cannot_be_approved() {
         ("dependencies", "web", "0.1.1"),
         ("dependencies", "web", "^0.1.0"),
         ("dependencies", "web", "file:../web"),
-        ("devDependencies", "web", "0.1.0"),
+        ("devDependencies", "web", "0.1.1"),
         ("dependencies", "api", "0.1.0"),
         ("dependencies", "workspace-probe", "0.1.0"),
     ] {
@@ -428,4 +428,55 @@ fn two_consumers_can_share_a_member_but_cannot_form_a_chain() {
         sibling(&mut f, "ui", "dependencies", second, "0.1.0");
         assert_eq!(f.check().is_ok(), accepted);
     }
+}
+
+#[test]
+fn development_links_preserve_their_own_roles_and_production_leaf_flags() {
+    for (root, local) in [
+        ("devDependencies", "dependencies"),
+        ("dependencies", "devDependencies"),
+        ("devDependencies", "devDependencies"),
+    ] {
+        let mut f = root_link("", root, "api", "0.1.0");
+        sibling(&mut f, "api", local, "web", "0.1.0");
+        f.check().unwrap();
+        let lock = "package-lock.json";
+        let original = f.candidates[lock].clone();
+        change(f.candidates.get_mut(lock).unwrap(), |candidate| {
+            let node = &mut candidate["packages"]["api"];
+            let role = if local == "dependencies" {
+                "devDependencies"
+            } else {
+                "dependencies"
+            };
+            node[local].as_object_mut().unwrap().remove("web");
+            node[role]["web"] = "0.1.0".into();
+        });
+        assert!(f.check().is_err());
+        f.candidates.insert(lock.into(), original);
+        change(f.candidates.get_mut(lock).unwrap(), |candidate| {
+            candidate["packages"]["node_modules/picocolors"]["dev"] = true.into();
+        });
+        assert!(f.check().is_err());
+    }
+}
+
+#[test]
+fn development_links_cannot_duplicate_an_edge_or_hide_a_cycle() {
+    for (user, target) in [("api", "web"), ("web", "api")] {
+        let mut f = fixture("");
+        sibling(&mut f, "api", "dependencies", "web", "0.1.0");
+        sibling(&mut f, user, "devDependencies", target, "0.1.0");
+        assert!(f.check().is_err());
+    }
+    let mut f = root_link("", "dependencies", "api", "0.1.0");
+    change(f.snapshot.get_mut("package.json").unwrap(), |root| {
+        root["devDependencies"] = json!({"api":"0.1.0"});
+    });
+    for files in [&mut f.snapshot, &mut f.candidates] {
+        change(files.get_mut("package-lock.json").unwrap(), |lock| {
+            lock["packages"][""]["devDependencies"] = json!({"api":"0.1.0"});
+        });
+    }
+    assert!(f.check().is_err());
 }

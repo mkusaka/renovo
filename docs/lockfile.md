@@ -233,15 +233,16 @@ peer dependencies, transitive registry dependencies and additional nodes
 are rejected.
 
 The private root or a member can list another member under `dependencies`
-with that member's exact, stable version. Each version component must fit
+or `devDependencies` with that member's exact, stable version. Each version component must fit
 a JavaScript safe integer. The validator checks names, versions and lock
 links for every declared member and matches each to its own manifest.
 Local edges must remain unchanged. They take no registry receipts and
 cannot appear in the update group. Members can share a local dependency
 but a member supplying such an edge cannot itself depend on another
 member. This rejects chains, cycles and self-links. The root can point to
-either end of a member edge. Development links, dependencies on the root,
-ranges, path specifications and redirects remain unsupported.
+either end of a member edge. The same edge cannot appear under both roles
+or switch roles during a transaction. Dependencies on the root, ranges,
+path specifications and redirects remain unsupported.
 
 An offline npm 11.21.3 replay added `"dependencies": {"api": "0.1.0"}` to
 the root in both captured projects. Running `npm install --offline
@@ -263,6 +264,13 @@ A complete review must produce one commit containing only the two
 member edits and one lock edit. The rehearsal checks its parent, every
 blob, the unchanged checkout and index, the stage report and retry.
 It never pushes the candidate.
+
+Repeating both offline snapshots with either or both local declarations
+under `devDependencies` preserved the link records and the production
+classification of `picocolors` in all six cases. The archive-backed
+rehearsal also publishes the two development links to disposable local
+branches and rejects a candidate that moves the sibling declaration
+to `dependencies` without changing its version.
 
 The validator reconstructs the manifest edits at the reviewed revision.
 For each changed leaf, every user including root and development users must

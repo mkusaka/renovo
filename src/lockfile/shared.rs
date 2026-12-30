@@ -282,8 +282,9 @@ impl Graph {
                 if let Some(Some(local)) = self.names.get(package) {
                     // An exact, unchanged local edge may resolve to an
                     // already verified link. It is never a registry pin.
-                    if section != "dependencies"
-                        || old != local
+                    // A workspace link exists independently of whether
+                    // its consumer is a production or development edge.
+                    if old != local
                         || approved.targets.contains_key(package.as_str())
                         || version.major.max(version.minor).max(version.patch) >= 1 << 53
                     {

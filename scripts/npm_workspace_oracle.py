@@ -39,7 +39,7 @@ SHRINKWRAP = "npm-shrinkwrap.json"
 LOCK_CASES = [[], ["package-lock.json"], ["package-lock.json", "yarn.lock"]]
 
 
-def linked_workspace(receipt, archives, revision, *, sibling=False):
+def linked_workspace(receipt, archives, revision, *, sibling=False, development=False):
     """Keep a local api edge while both members update one registry leaf."""
     root = Path(__file__).resolve().parents[1] / "fixtures/npm-workspace"
     members = ["api/package.json", "web/package.json"]
@@ -47,16 +47,19 @@ def linked_workspace(receipt, archives, revision, *, sibling=False):
     files = {name: (root / "before" / name).read_text() for name in ["package.json", lock, *members]}
     candidates = {lock: (root / "after" / lock).read_text()}
     edge = {"api": "0.1.0"}
-    files["package.json"] = json.dumps(dict(load(files["package.json"]), dependencies=edge))
+    section = "devDependencies" if development else "dependencies"
+    root_package = load(files["package.json"])
+    root_package[section] = edge
+    files["package.json"] = json.dumps(root_package)
     if sibling:
         api = load(files["api/package.json"])
-        api["dependencies"]["web"] = "0.1.0"
+        api.setdefault(section, {})["web"] = "0.1.0"
         files["api/package.json"] = json.dumps(api)
     for snapshot in (files, candidates):
         doc = load(snapshot[lock])
-        doc["packages"][""]["dependencies"] = edge
+        doc["packages"][""][section] = edge
         if sibling:
-            doc["packages"]["api"]["dependencies"]["web"] = "0.1.0"
+            doc["packages"]["api"].setdefault(section, {})["web"] = "0.1.0"
         snapshot[lock] = json.dumps(doc)
     updates = [dict(dep=dict(file=path, manager="npm", datasource="npm", name="picocolors", current="1.1.0"),
                     next="1.1.1") for path in members]

@@ -9,6 +9,18 @@ import npm_workspace_oracle as oracle
 
 
 class WorkspaceReplay(unittest.TestCase):
+    def test_development_links_do_not_reclassify_the_approved_leaf(self):
+        request = oracle.linked_workspace({"package": "picocolors"}, [], "a" * 40,
+                                          sibling=True, development=True)
+        for path, target in [("package.json", "api"), ("api/package.json", "web")]:
+            self.assertEqual(json.loads(request["files"][path])["devDependencies"], {target: "0.1.0"})
+        for side in ("files", "candidates"):
+            packages = json.loads(request[side]["package-lock.json"])["packages"]
+            self.assertEqual(packages[""]["devDependencies"], {"api": "0.1.0"})
+            self.assertEqual(packages["api"]["devDependencies"], {"web": "0.1.0"})
+            self.assertEqual(set(packages["api"]["dependencies"]), {"picocolors"})
+            self.assertNotIn("dev", packages["node_modules/picocolors"])
+
     def test_sibling_preserves_the_root_link_and_stays_outside_the_grants(self):
         receipt = dict(package="picocolors", file="web/package.json")
         original = oracle.linked_workspace(receipt, [], "a" * 64)

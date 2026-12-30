@@ -13,8 +13,9 @@ RUN = subprocess.run
 
 
 class LinkedPublication(unittest.TestCase):
-    def exercise(self, fmt, fault=None):
-        request = linked_workspace({"package": "picocolors"}, [], "a" * 40, sibling=True)
+    def exercise(self, fmt, fault=None, *, development=False):
+        request = linked_workspace({"package": "picocolors"}, [], "a" * 40,
+                                   sibling=True, development=development)
         original = json.dumps(request)
         calls = []
         tip = {}
@@ -61,7 +62,13 @@ class LinkedPublication(unittest.TestCase):
             for member in payload["members"]:
                 edits[member] = payload["files"][member].replace("1.1.0", "1.1.1")
             if fault == "redirect":
-                edits["api/package.json"] = edits["api/package.json"].replace("0.1.0", "0.1.1")
+                api = json.loads(edits["api/package.json"])
+                api["devDependencies" if development else "dependencies"]["web"] = "0.1.1"
+                edits["api/package.json"] = json.dumps(api)
+            if fault == "role":
+                api = json.loads(edits["api/package.json"])
+                api["dependencies"].update(api.pop("devDependencies"))
+                edits["api/package.json"] = json.dumps(api)
             private = repo / ".git" / "test-index"
             env = dict(options["env"], GIT_INDEX_FILE=str(private))
             options["env"] = env
@@ -86,8 +93,11 @@ class LinkedPublication(unittest.TestCase):
         for fmt in ("sha1", "sha256"):
             with self.subTest(fmt=fmt):
                 self.exercise(fmt)
+                self.exercise(fmt, development=True)
 
     def test_rejects_changed_link_unexpected_ref_and_ambiguous_retries(self):
         for fault in ("stale-ref", "retry", "redirect", "count"):
             with self.subTest(fault=fault), self.assertRaises(ValueError):
                 self.exercise("sha1", fault)
+        with self.assertRaises(ValueError):
+            self.exercise("sha256", "role", development=True)
