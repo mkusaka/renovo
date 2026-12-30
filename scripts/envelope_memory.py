@@ -52,7 +52,32 @@ def compare(before, after, runs):
         return reports
 
 
+def rejected_lock(padding=3 << 20):
+    # Whitespace changes byte volume without scaling the parsed package graph.
+    # The candidate changes an unrelated root field. Never reach Git.
+    integrity = "sha512-" + "A" * 86 + "=="
+
+    def url(version):
+        return f"https://example.invalid/demo-{version}.tgz"
+
+    def lock(version, extra):
+        packages = {"": {"dependencies": {"demo": version}},
+                    "node_modules/demo": dict(version=version, integrity=integrity, resolved=url(version))}
+        value = dict(lockfileVersion=3, packages=packages, marker=extra)
+        return json.dumps(value, separators=(",", ":")) + " " * padding
+
+    files = {"package.json": '{"dependencies":{"demo":"1.0.0"}}',
+             "package-lock.json": lock("1.0.0", False)}
+    snapshot = dict(files=files, revision="a" * 40, releases={"npm:demo": ["1.2.0"]},
+                    config='{"groupName":"all","groupSingleUpdates":true}')
+    receipt = dict(manager="npm", package="demo", file="package.json", version="1.2.0",
+                   integrity=integrity, resolved=url("1.2.0"))
+    return dict(snapshot=snapshot, candidates={"package-lock.json": lock("1.2.0", True)},
+                trusted=[receipt])
+
+
 CASES = {
+    "candidate": (["branch-locked", "all", "a" * 40], b"artifact verification failed"),
     "public": (["plan-public"], b"public plan requires empty releases"),
     "locked": (["branch-locked", "all", "a" * 40], b"missing snapshot revision"),
 }
@@ -75,6 +100,9 @@ def main():
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--gate", action="store_true")
     args = parser.parse_args()
+    if args.generate == "candidate":
+        json.dump(rejected_lock(), sys.stdout, separators=(",", ":"))
+        return
     if args.generate:
         meta = dict(repository="example/project", permits=[]) if args.generate == "public" else dict(trusted=[])
         json.dump(dict(snapshot=json.loads(workload()), **meta), sys.stdout, separators=(",", ":"))

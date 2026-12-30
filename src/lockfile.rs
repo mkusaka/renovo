@@ -235,17 +235,30 @@ pub fn validate_request(input: &[u8]) -> Result<Value, String> {
     }
     let request: Request<'_> =
         serde_json::from_slice(input).map_err(|_| "invalid npm validation request")?;
-    let file = request.file;
-    if file.rsplit('/').next() != Some("package.json")
-        || request.trusted.is_empty()
-        || request.trusted.len() > 256
+    validate_parts(
+        &request.file,
+        request.original_manifest,
+        &request.original_lock,
+        &request.candidate_lock,
+        &request.trusted,
+    )
+}
+
+fn validate_parts(
+    file: &str,
+    original_manifest: String,
+    original_lock: &str,
+    candidate_lock: &str,
+    trusted: &[NpmRelease<'_>],
+) -> Result<serde_json::Value, String> {
+    if file.rsplit('/').next() != Some("package.json") || trusted.is_empty() || trusted.len() > 256
     {
         return Err("expected a package.json with 1 to 256 approved upgrades".into());
     }
-    let deps = crate::providers::extract(&file, &request.original_manifest)
-        .map_err(|_| "invalid npm manifest")?;
-    let mut updates = Vec::with_capacity(request.trusted.len());
-    for release in &request.trusted {
+    let deps =
+        crate::providers::extract(file, &original_manifest).map_err(|_| "invalid npm manifest")?;
+    let mut updates = Vec::with_capacity(trusted.len());
+    for release in trusted {
         let mut matches = deps
             .iter()
             .filter(|dep| dep.manager == "npm" && dep.name == release.package);
@@ -262,16 +275,16 @@ pub fn validate_request(input: &[u8]) -> Result<Value, String> {
         name: "approved npm upgrades".into(),
         updates,
     };
-    let originals = std::collections::BTreeMap::from([(file.clone(), request.original_manifest)]);
+    let originals = std::collections::BTreeMap::from([(file.to_owned(), original_manifest)]);
     let staged = crate::publish::reconstruct(&group, &originals)
         .map_err(|_| "unsupported npm update plan")?;
-    let edited = staged.get(&file).ok_or("missing edited npm manifest")?;
+    let edited = staged.get(file).ok_or("missing edited npm manifest")?;
     validate_npm(
-        &originals[&file],
+        &originals[file],
         edited,
-        &request.original_lock,
-        &request.candidate_lock,
-        &request.trusted,
+        original_lock,
+        candidate_lock,
+        trusted,
     )?;
     Ok(serde_json::json!({"schema":1, "verified":true, "updates":group.updates.len()}))
 }

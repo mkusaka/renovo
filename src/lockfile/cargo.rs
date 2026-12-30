@@ -181,23 +181,34 @@ pub fn validate_request(input: &[u8]) -> Result<serde_json::Value, String> {
     }
     let request: Request<'_> =
         serde_json::from_slice(input).map_err(|_| "invalid Cargo validation request")?;
-    let file = &request.file;
+    validate_parts(
+        &request.file,
+        request.original_manifest,
+        &request.original_lock,
+        &request.candidate_lock,
+        &request.trusted,
+    )
+}
+
+pub(super) fn validate_parts(
+    file: &str,
+    original_manifest: String,
+    original_lock: &str,
+    candidate_lock: &str,
+    trusted: &[Release<'_>],
+) -> Result<serde_json::Value, String> {
     if file.rsplit('/').next() != Some("Cargo.toml")
-        || !(1..=256).contains(&request.trusted.len())
-        || [
-            &request.original_manifest,
-            &request.original_lock,
-            &request.candidate_lock,
-        ]
-        .iter()
-        .any(|s| s.len() > 8 * 1024 * 1024)
+        || !(1..=256).contains(&trusted.len())
+        || [original_manifest.as_str(), original_lock, candidate_lock]
+            .iter()
+            .any(|s| s.len() > 8 * 1024 * 1024)
     {
         return Err("invalid Cargo request bounds".into());
     }
-    let deps = providers::extract(file, &request.original_manifest)
-        .map_err(|_| "invalid Cargo manifest")?;
+    let deps =
+        providers::extract(file, &original_manifest).map_err(|_| "invalid Cargo manifest")?;
     let mut updates = Vec::new();
-    for release in &request.trusted {
+    for release in trusted {
         let mut matches = deps
             .iter()
             .filter(|dep| dep.manager == "cargo" && dep.name == release.package);
@@ -214,16 +225,16 @@ pub fn validate_request(input: &[u8]) -> Result<serde_json::Value, String> {
         name: "approved Cargo upgrades".into(),
         updates,
     };
-    let files = BTreeMap::from([(file.clone(), request.original_manifest.clone())]);
+    let files = BTreeMap::from([(file.to_owned(), original_manifest)]);
     let edited =
         publish::reconstruct(&group, &files).map_err(|_| "unsupported Cargo update plan")?;
     check_lock(
-        &request.original_manifest,
-        &request.original_lock,
-        &request.trusted,
+        &files[file],
+        original_lock,
+        trusted,
         Some((
             edited.get(file).ok_or("missing target Cargo manifest")?,
-            &request.candidate_lock,
+            candidate_lock,
         )),
     )?;
     Ok(serde_json::json!({"schema":1, "verified":true, "updates":group.updates.len()}))

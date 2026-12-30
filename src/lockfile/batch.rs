@@ -82,6 +82,31 @@ impl Release {
     }
 }
 
+fn check_encoded_size(value: &impl Serialize, limit: usize) -> Result<(), String> {
+    struct Budget(usize);
+    impl std::io::Write for Budget {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0 = self
+                .0
+                .checked_sub(bytes.len())
+                .ok_or_else(|| std::io::Error::other("request exceeds budget"))?;
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    serde_json::to_writer(Budget(limit), value).map_err(|_| "invalid release batch".into())
+}
+
+#[test]
+fn batch_size_includes_escaping_and_multibyte_payloads() {
+    let input = ["line\n\t\0", "é", r#"\""#];
+    let exact = serde_json::to_vec(&input).unwrap().len();
+    assert!(check_encoded_size(&input, exact).is_ok());
+    assert!(check_encoded_size(&input, exact - 1).is_err());
+}
+
 /// The checked candidate files cannot be mutated while this evidence exists.
 /// Consumers must use the associated manifests, never a second patch.
 pub struct VerifiedLocks<'a> {
@@ -308,20 +333,36 @@ pub fn validate<'a>(
         {
             return Err("oversized lockfile input".into());
         }
-        let request = serde_json::to_vec(&Envelope {
+        let envelope = Envelope {
             file,
             original_manifest: manifest,
             original_lock: original,
             candidate_lock: candidate,
             trusted: records.into_iter().map(Release::record).collect(),
-        })
-        .map_err(|_| "invalid release batch")?;
-        match manager {
-            "npm" => super::validate_request(&request)?,
-            "cargo" => super::cargo::validate_request(&request)?,
-            "bundler" => super::bundler::validate_request(&request)?,
-            _ => return Err("unsupported lockfile manager".into()),
         };
+        // Keep the same encoded request ceiling as the independent wire
+        // validator without allocating or decoding a second pair of locks.
+        check_encoded_size(&envelope, 32 * 1024 * 1024)?;
+        let approved =
+            serde_json::to_vec(&envelope.trusted).map_err(|_| "invalid release batch")?;
+        match manager {
+            "npm" => {
+                let approvals: Vec<super::NpmRelease<'_>> = serde_json::from_slice(&approved)
+                    .map_err(|_| "invalid npm validation request")?;
+                super::validate_parts(file, manifest.clone(), original, candidate, &approvals)?;
+            }
+            "cargo" | "bundler" => {
+                let approvals: Vec<super::CheckedRelease<'_>> =
+                    serde_json::from_slice(&approved).map_err(|_| "invalid release batch")?;
+                let validate = if manager == "cargo" {
+                    super::cargo::validate_parts
+                } else {
+                    super::bundler::validate_parts
+                };
+                validate(file, manifest.clone(), original, candidate, &approvals)?;
+            }
+            _ => return Err("unsupported lockfile manager".into()),
+        }
     }
     Ok(VerifiedLocks {
         manifests,

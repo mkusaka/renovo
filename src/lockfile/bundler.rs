@@ -191,22 +191,33 @@ pub fn validate_request(input: &[u8]) -> Result<serde_json::Value, String> {
     }
     let request: Request<'_> =
         serde_json::from_slice(input).map_err(|_| "invalid Bundler validation request")?;
-    let file = &request.file;
+    validate_parts(
+        &request.file,
+        request.original_manifest,
+        &request.original_lock,
+        &request.candidate_lock,
+        &request.trusted,
+    )
+}
+
+pub(super) fn validate_parts(
+    file: &str,
+    original_manifest: String,
+    original_lock: &str,
+    candidate_lock: &str,
+    trusted: &[Release<'_>],
+) -> Result<serde_json::Value, String> {
     if file.rsplit('/').next() != Some("Gemfile")
-        || !(1..=256).contains(&request.trusted.len())
-        || [
-            &request.original_manifest,
-            &request.original_lock,
-            &request.candidate_lock,
-        ]
-        .iter()
-        .any(|s| s.len() > 8 * 1024 * 1024)
+        || !(1..=256).contains(&trusted.len())
+        || [original_manifest.as_str(), original_lock, candidate_lock]
+            .iter()
+            .any(|s| s.len() > 8 * 1024 * 1024)
     {
         return Err("invalid Bundler request bounds".into());
     }
-    let base = manifest(file, &request.original_manifest)?;
+    let base = manifest(file, &original_manifest)?;
     let mut updates = Vec::new();
-    for release in &request.trusted {
+    for release in trusted {
         let dep = approved(&base, release)?;
         updates.push(Update {
             dep: dep.clone(),
@@ -217,15 +228,15 @@ pub fn validate_request(input: &[u8]) -> Result<serde_json::Value, String> {
         name: "approved gem upgrades".into(),
         updates,
     };
-    let files = BTreeMap::from([(file.clone(), request.original_manifest.clone())]);
+    let files = BTreeMap::from([(file.to_owned(), original_manifest)]);
     let edited =
         publish::reconstruct(&group, &files).map_err(|_| "unsupported Bundler update plan")?;
     let target = manifest(file, edited.get(file).ok_or("missing target Gemfile")?)?;
     check_lock(
-        &request.original_lock,
-        &request.trusted,
+        original_lock,
+        trusted,
         &base,
-        Some((&target, &request.candidate_lock)),
+        Some((&target, candidate_lock)),
     )?;
     Ok(serde_json::json!({"schema":1, "verified":true, "updates":group.updates.len()}))
 }
