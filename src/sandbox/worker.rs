@@ -100,6 +100,21 @@ while read -r device point kind options tail; do
     esac
 done < /proc/mounts
 test "$root$scratch$unified" = 111
+# A tmpfs can start with copied image files even without a nested mount.
+# The verified workdir is HOME. Check directory entries only, never file
+# contents. Check ancestors before leaves so links cannot redirect a test.
+test ! -L workspace
+test ! -e workspace
+for dir in .bundle .docker .gem .cargo cargo .config .config/git .config/containers; do
+    test ! -L "$dir"
+done
+for file in .npmrc .netrc .git-credentials .bundle/config .docker/config.json \
+    .gem/credentials .cargo/credentials .cargo/credentials.toml \
+    cargo/credentials cargo/credentials.toml .config/git/credentials \
+    .config/containers/auth.json; do
+    test ! -L "$file"
+    test ! -e "$file"
+done
 # The combined memory and swap request equals the memory reservation.
 # A kernel without swap accounting may omit memory.swap.max entirely.
 if test -e /sys/fs/cgroup/memory.swap.max; then
@@ -482,7 +497,15 @@ if test "{key}" = EXTRA_FD; then
     exec 9</dev/null
     /bin/sh -c 'test -L /proc/self/fd/9'
 fi
-if /bin/sh -c "$1"; then printf entered; else printf refused; fi
+if test "{key}" = UNRELATED; then
+    /bin/sh -c "$1"
+    # Reuse the positive control container. An empty synthetic file
+    # must turn the same check into a refusal without any extra mount.
+    set -C
+    : > .netrc
+    if /bin/sh -c "$1"; then exit 1; fi
+    printf entered
+elif /bin/sh -c "$1"; then printf entered; else printf refused; fi
 "#
                 );
                 let args = ["/bin/sh", "-c", &probe, "probe", &guard];
@@ -493,6 +516,74 @@ if /bin/sh -c "$1"; then printf entered; else printf refused; fi
                 assert!(bytes == expected.as_bytes());
             }
         }
+    }
+
+    #[test]
+    fn scratch_credentials_and_links_stop_entry_while_offline_caches_remain_usable() {
+        use std::os::unix::fs::symlink;
+        let root = tempfile::tempdir().unwrap();
+        install(root.path());
+        let command = format!("{}\nprintf entered", localize(CHECK));
+        let run = |allowed| {
+            let result = Command::new("/bin/sh")
+                .env_clear()
+                .env("HOME", "/tmp")
+                .current_dir(root.path())
+                .args(["-c", &command])
+                .output()
+                .unwrap();
+            assert_eq!(result.status.success(), allowed);
+            assert!(result.stderr.is_empty());
+            if allowed {
+                assert_eq!(result.stdout, b"entered");
+            } else {
+                assert!(result.stdout.is_empty());
+            }
+        };
+        for cache in [
+            ".npm/_cacache",
+            ".bundle/cache",
+            "cargo/registry",
+            ".cargo/git",
+        ] {
+            fs::create_dir_all(root.path().join(cache)).unwrap();
+        }
+        run(true);
+        for name in [
+            ".npmrc",
+            ".netrc",
+            ".git-credentials",
+            ".bundle/config",
+            ".docker/config.json",
+            ".gem/credentials",
+            ".cargo/credentials",
+            ".cargo/credentials.toml",
+            "cargo/credentials",
+            "cargo/credentials.toml",
+            ".config/git/credentials",
+            ".config/containers/auth.json",
+        ] {
+            let path = root.path().join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, b"").unwrap();
+            run(false);
+            fs::remove_file(&path).unwrap();
+            symlink("absent", &path).unwrap();
+            run(false);
+            fs::remove_file(path).unwrap();
+        }
+        run(true);
+        let workspace = root.path().join("workspace");
+        fs::create_dir(&workspace).unwrap();
+        run(false);
+        fs::remove_dir(&workspace).unwrap();
+        symlink("absent", &workspace).unwrap();
+        run(false);
+        fs::remove_file(workspace).unwrap();
+        run(true);
+        fs::rename(root.path().join(".bundle"), root.path().join("cache")).unwrap();
+        symlink("cache", root.path().join(".bundle")).unwrap();
+        run(false);
     }
 
     #[test]

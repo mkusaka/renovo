@@ -188,6 +188,26 @@ files and Docker or Podman sockets. It inspects mount points without
 reading their contents. A custom mount at an unrelated path or credentials
 baked into an image still require review by the operator.
 
+A fresh tmpfs can contain files copied from the image. Before consuming
+the input frame, the worker checks the following names relative to its
+verified home and working directory, `/tmp`. The deployment probe runs
+the same checks before its scratch write.
+
+- `.npmrc`, `.netrc`, `.git-credentials` and `.config/git/credentials`
+- `.bundle/config` and `.gem/credentials`
+- `.docker/config.json` and `.config/containers/auth.json`
+- `credentials` and `credentials.toml` under `.cargo` or `cargo`
+
+An entry at any of these names, even an empty configuration file or a
+dangling symlink, fails preflight. The checks reject symlinked parent
+directories before inspecting leaves and never open configuration files.
+Keep offline caches separate from these names. Cache directories such as
+`.npm/_cacache`, `.bundle/cache` and `cargo/registry` remain usable. The
+guard does not inspect arbitrary image directories or alternate tool homes.
+The preflight also requires the `workspace` entry to be absent. The
+artifact bridge then creates the directory exclusively before consuming
+a frame.
+
 Both checks require the three standard descriptors and reject any other
 open descriptor before the first workspace operation. An inherited socket
 can retain a connection outside an otherwise isolated network namespace.
@@ -215,7 +235,9 @@ credential in Bundler and a Bundler credential in Cargo. The third case
 opens a synthetic extra descriptor, confirms it survives a shell launch
 and requires the ordinary entry guard to reject it on each image. No registry
 calls, real credentials or package manifests are involved. Only the test
-launcher adds these variables.
+launcher adds these variables. In each positive control container, the
+test repeats the guard after creating an empty `.netrc` in the private
+scratch directory. The repeat must fail before the container exits.
 
 The artifact recipes start each resolver through `env -i`. All three
 receive `HOME=/tmp` and the trusted image's `PATH`. Bundler also receives
