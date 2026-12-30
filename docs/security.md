@@ -837,8 +837,10 @@ temporary storage, run the following with a trusted native build.
 python3 -I -B scripts/rehearse_private.py --binary "$BUILD"
 ```
 
-The driver uses a disposable mount and PID namespace. The host network
-namespace is shared. Both curl and Podman are synthetic adapters and
+The driver uses disposable mount, PID and network namespaces.
+Bubblewrap must support `--unshare-net` and the host must permit network
+namespace creation and loopback setup. A denied setup ends the rehearsal
+without retrying on the host network. Both curl and Podman are synthetic adapters and
 neither makes network calls. Each metadata process receives only its
 expected synthetic header over stdin. Each simulated worker launch
 must have the selected image, offline flags and its own edited manifest.
@@ -872,8 +874,8 @@ Supply two independently reviewed, byte-distinct Linux builds supporting
 schema 3 inspection policies. The previous build must accept scoped control
 schema 1 and the candidate must accept control schema 2. Both commands
 below exercise the same sequence.
-Use the first on a trusted host with Bubblewrap and the second where
-rootless Podman is available and a private network namespace is needed.
+Use the first with Bubblewrap or the second with rootless Podman.
+Both isolate the synthetic tools from the host network.
 
 ```sh
 python3 -I -B scripts/rehearse_private.py --binary "$BUILD" --previous "$PREVIOUS_BUILD"
@@ -890,8 +892,7 @@ gets schema 1 with explicit scoped credentials and the candidate gets schema
 must reject all earlier switch pins and accept a fresh one. Success
 adds `"switch":{"selections":3,"replay_denials":3}` under `inspection`.
 The run uses only synthetic credentials. Never supply private grant files
-or real tokens to this driver. The default Bubblewrap setup shares the
-host network, so use only trusted binaries. This checks replay behavior
+or real tokens to this driver. Use only trusted binaries. This checks replay behavior
 across local process changes. It cannot establish signed provenance,
 crash durability or a successful service rollout.
 

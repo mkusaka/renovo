@@ -371,8 +371,9 @@ entry limit. Only the native candidate executes. The other architecture
 uses a synthetic ELF header. The test binds only the selected builds,
 required source files, Python and system libraries read-only, and uses
 private temporary storage for the staging directory and all simulated
-state. It does not call Git, GitHub or a real Podman. The network namespace
-is shared and no network traffic is requested. Use trusted builds only.
+state. It does not call Git, GitHub or a real Podman. The rehearsal requires
+a private network namespace and fails if Bubblewrap cannot create one.
+Use trusted builds only.
 The test checks the number and order of simulated profile probes and the
 active digest after each phase, without emitting file paths or digests.
 

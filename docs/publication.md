@@ -187,7 +187,8 @@ A hold after submission is not proof that the server did not write.
 Run on Linux as a non-root user with Bubblewrap, Git, Python 3 and an
 independently reviewed binary. The harness binds a synthetic transport
 over curl in a disposable mount namespace. It uses no real credentials
-or external requests. The host network namespace remains shared.
+or external requests. Bubblewrap must create a private network namespace
+before any simulated publication runs.
 
 ```sh
 for format in sha1 sha256; do
