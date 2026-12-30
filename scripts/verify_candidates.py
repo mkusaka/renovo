@@ -100,12 +100,16 @@ def check_pair(root, revision):
                 finally:
                     os.close(directory)
         # No supplied path is reopened during either attestation check.
-        for arch, private in copies.items():
+        for private in copies.values():
             authenticate(private, revision)
-            with private.open("rb") as stream:
-                require(hashlib.file_digest(stream, "sha256").hexdigest() == results[arch])
-                stream.seek(0)
-                binaries[arch] = check_contents(stream, results[arch], manifests[arch], arch, None)
+        # Finish both external commands before reading either archive.
+        # Reject substitutions during the other architecture's check too.
+        for arch, private in copies.items():
+            with input_directory(private.parent) as directory:
+                with member(directory, private.name, 64 << 20) as (stream, _):
+                    require(hashlib.file_digest(stream, "sha256").hexdigest() == results[arch])
+                    stream.seek(0)
+                    binaries[arch] = check_contents(stream, results[arch], manifests[arch], arch, None)
         yield {"revision": revision, "sha256": results}, binaries, copies
 
 

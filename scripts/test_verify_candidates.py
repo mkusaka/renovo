@@ -123,8 +123,25 @@ class Pair(unittest.TestCase):
             candidate.check(self.root, "main")
         authenticate.assert_not_called()
         authenticate.side_effect = [None, subprocess.CalledProcessError(1, "gh")]
-        with self.assertRaises(subprocess.CalledProcessError):
+        with patch("verify_candidates.check_contents") as inspect:
+            with self.assertRaises(subprocess.CalledProcessError):
+                candidate.check(self.root, self.revision)
+            inspect.assert_not_called()
+
+    @patch("verify_candidates.authenticate")
+    def test_first_private_archive_must_survive_second_verification(self, authenticate):
+        copies = []
+
+        def change(archive, revision):
+            copies.append(archive)
+            if len(copies) == 2:
+                copies[0].write_bytes(b"changed")
+
+        authenticate.side_effect = change
+        with self.assertRaises(ValueError):
             candidate.check(self.root, self.revision)
+        self.assertEqual(len(copies), 2)
+        self.assertFalse(any(path.exists() for path in copies))
 
     @patch("verify_candidates.authenticate")
     def test_clean_checkout_required_before_authentication(self, authenticate):
