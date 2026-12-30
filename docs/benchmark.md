@@ -1382,3 +1382,33 @@ No stage installs the public projects or queries a package registry.
 
 The candidate versions are test inputs. These checks provide no evidence
 of registry availability, transitive resolution or production capacity.
+
+### Synthetic overlap and output capture checks
+
+These observations used four Python child processes that produced
+deterministic bytes on a shared Linux host. Five matched pairs alternated
+the order of the file and pipe samplers. Times cover process startup,
+sampling and output verification. Parent CPU excludes the children.
+
+| Report sizes (MiB) | Median wall time, file / pipe (ms) | Median parent CPU, file / pipe (ms) | File-backed stdout, file / pipe (MiB) |
+|---|---:|---:|---:|
+| 2, 2, 2, 2 | 293 / 338 | 100 / 128 | 8 / 0 |
+| 2, 4, 6, 8 | 359 / 699 | 151 / 163 | 20 / 0 |
+| 16, 16, 16, 16 | 448 / 503 | 201 / 283 | 64 / 0 |
+
+The pipe sampler removed file-backed output and used more parent CPU in
+these trials. Timing ranges overlapped. This experiment exercises report
+capture only and cannot establish planner speed or production capacity.
+
+To repeat the workload, compare the file-backed sampler at
+[`6c61877`](https://github.com/mkusaka/renovo/commit/6c618776d803c1cc6f79fd04ba8f7b0083e2a95a7463c7bff3e1d5f56ff2c046)
+with the pipe-backed sampler at
+[`1e5752e`](https://github.com/mkusaka/renovo/commit/1e5752e450910505c2717596d21ce599b8315eaaeb315ec9ecc676bee15cfcf3).
+Call each sampler's `observe` with the Python executable and four
+input/digest pairs. In a disposable directory use a Python script named
+`plan` as the child program. Each child reads the requested byte count,
+waits 20 ms, writes that many ASCII x bytes in chunks of at most 64 KiB,
+then waits 60 ms before exiting. Compute each expected digest over the
+entire requested output. Use an 8 MiB limit for the first two workloads
+and 16 MiB for the last. Measure elapsed time with a monotonic clock
+and parent user plus system CPU with `getrusage(RUSAGE_SELF)`.

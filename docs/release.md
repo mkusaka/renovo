@@ -864,8 +864,9 @@ job must include the retry replay, dependency review, doctests, Python
 suite, shadow and scale gates, both planner inputs, fuzz compilation,
 loopback authentication and the two networkless broker passes, including
 the separate TLS broker image. The reference comparison must include
-the live public metadata lookup and offline regeneration of the frozen
-workspace links. Each required step must occur
+the live public metadata lookup, offline regeneration of frozen workspace
+links and the final `Compare pinned Renovate and replay public snapshots`
+step. Each required step must occur
 once with a successful conclusion. Step numbers must place the required
 checks in the reviewed order within each job, so a scale check cannot
 precede the build it measures. The unit suite checks the labels

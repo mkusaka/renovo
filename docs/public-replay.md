@@ -78,8 +78,11 @@ and use trusted executables throughout.
 
 The 27 stages include comparisons against the pinned Renovate build
 for best-practices settings, regex manager edits, Yarn, pnpm and npm dev pins, both npm
-catalogs, Cargo target-specific edits, both Git object formats, offline lifecycle controls and five-run
-performance checks (65,536 KiB peak and 2,000 ms median limits). All Git
+catalogs, Cargo target-specific edits, Ruby locks and Go version selection.
+They also check both Git object formats and replay offline lifecycle decisions.
+The five-run performance checks cap peak RSS at 65,536 KiB and median wall
+time at 2,000 ms. The sum of four planner RSS peaks must stay within
+192 MiB. Individual peaks can occur at different times. All Git
 writes stay in disposable repositories. Only stage names and status go to
 stderr. The JSON report on stdout contains both build hashes and per-stage
 results. The `failures` map is empty on success. Each failed stage records
@@ -153,6 +156,15 @@ Run `python3 -B scripts/public_go_sums.py "$SNAPSHOTS"` for separate checksum
 row inspection. The snapshots contain 622 rows, with 41 requirements covered
 by both package and module rows and one by a module row alone. This does not
 authenticate the archives.
+
+With the pinned reference checkout and native binary, the `go_sums`
+stage also compares [Go pseudo-version updates](planner.md#go-pseudo-version-digest-policy).
+The five synthetic catalogs for the public trending declaration cover
+a later commit, an older candidate, an unchanged revision, a prerelease
+outside the pseudo-version grammar and a stable release. The two modi
+cases each enable a single indirect requirement. The comparison checks
+the selected group, exact manifest bytes and convergence after editing.
+No package archive is needed for this check.
 
 ## Workflow input control
 

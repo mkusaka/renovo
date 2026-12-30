@@ -2133,3 +2133,22 @@ A local Python run passed 612 tests through the bounded pipe change.
 The release decision remains on hold. No deployment budget, real
 signing evidence or production recovery observation follows from
 these fixture tests.
+
+### Public Go controls and activation inputs
+
+The local suite passed 613 Python tests through the ordinary PR quota
+comparison. The subsequent Go changes passed 17 focused Python tests.
+The full run after the Go changes was interrupted before results could
+be collected. Rust formatting passed for those changes. Native execution
+and complete reference lookup still require hosted validation.
+
+The public activation rehearsal now checks the commitment to the 16
+original public pairs before adding synthetic fixtures. A new regression
+substitutes a same-size reference and expects refusal. This test awaits
+execution. The deployment gate continues to require its independently
+reviewed corpus and operating limits.
+
+The [upstream comparison](https://github.com/renovatebot/renovate/compare/f9ee0f07010bbb1d12c10a3119d24c4d916ff114...a17c200591e4e94a9e6413a5ebe3719ee8a90aaf)
+covered 25 commits after the pin. The manager, datasource, versioning and
+platform registries remained unchanged. The previously recorded NuGet
+lock-path behavior still requires a separate compatibility decision.
