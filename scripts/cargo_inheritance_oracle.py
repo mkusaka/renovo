@@ -10,7 +10,7 @@ import tarfile
 from tempfile import TemporaryDirectory
 
 from cargo_graph_oracle import check_proposal, reference
-from cargo_resolution_oracle import approvals, resolve
+from cargo_resolution_oracle import ALTERNATE, approvals, resolve
 from compare import REVISION, load, require
 
 ROOT = """[workspace]
@@ -221,6 +221,37 @@ def default_members(binary, root, env, files, paths, command):
     return len(cases)
 
 
+def workspace_digest(files):
+    digest = hashlib.sha256(b"renovo-cargo-workspace-v1\0")
+    for item in sorted(files.items()):
+        for value in item:
+            raw = value.encode("utf-8")
+            digest.update(len(raw).to_bytes(8, "big"))
+            digest.update(raw)
+    return digest.hexdigest()
+
+
+def reject_mixed_registry(binary, request, before):
+    # Only beta uses tool. Moving its source must invalidate the entire
+    # proposal, even when beta is outside the default selection and the
+    # old and new tarball evidence is still valid.
+    mixed = ROOT.replace('tool = "1.0.0"', 'tool = { version = "1.0.0", registry = "fixture-alt" }')
+    lock, crates = resolve(mixed, MEMBERS, "1.0.0", REGISTRY, mixed=True)
+    files = request["files"]
+    require(crates == before and lock.count(ALTERNATE) == 1)
+    require(lock.replace(ALTERNATE, REGISTRY) == files["Cargo.lock"])
+    for manifest, source in [(mixed, lock), (ROOT, lock), (mixed, files["Cargo.lock"])]:
+        changed = {**files, "Cargo.toml": manifest, "Cargo.lock": source}
+        payload = json.dumps(dict(schema=1, files=changed)).encode()
+        report = subprocess.run([binary, "verify-cargo-graph"], input=payload, env={},
+                                capture_output=True, timeout=30)
+        require(report.returncode == 1 and not report.stdout
+                and report.stderr == b"renovo: invalid or unsupported Cargo graph\n")
+        binding = workspace_digest(changed)
+        trusted = [dict(row, workspace_sha256=binding) for row in request["trusted"]]
+        check_proposal(binary, dict(request, files=changed, trusted=trusted), None)
+
+
 def replay(root, binary):
     metadata(ROOT, "1.0.0")
     targets = {"tool": "1.0.1", "widget": "1.0.1"}
@@ -232,13 +263,8 @@ def replay(root, binary):
     expected_lock, after = resolve(updated, MEMBERS, "1.0.1", REGISTRY)
     require(before["support"] == after["support"])
     files = {"Cargo.toml": ROOT, "Cargo.lock": lock, **MEMBERS}
-    digest = hashlib.sha256(b"renovo-cargo-workspace-v1\0")
-    for item in sorted(files.items()):
-        for value in item:
-            raw = value.encode("utf-8")
-            digest.update(len(raw).to_bytes(8, "big"))
-            digest.update(raw)
-    trusted = approvals(before, after, "1.0.1", digest.hexdigest())
+    binding = workspace_digest(files)
+    trusted = approvals(before, after, "1.0.1", binding)
     snapshot = dict(files=files, config="{groupName:'shared'}",
                     releases={"crate:" + name: [version] for name, version in targets.items()})
 
@@ -252,7 +278,7 @@ def replay(root, binary):
     report = run(["verify-cargo-graph"], {"schema": 1, "files": files})
     require(report == dict(schema=1, direct=2, target_specific=2, optional=1, development=1,
                            transitive=1, edges=5, workspace_binding_required=True,
-                           workspace_sha256=digest.hexdigest()))
+                           workspace_sha256=binding))
     plan = run(["plan"], snapshot)
     require(not plan["warnings"] and plan["dependencies"] == 2)
     owner, = plan["workspaces"]
@@ -283,6 +309,7 @@ def replay(root, binary):
     require(len(job["updates"]) == 2 and {u["dep"]["name"]: u["next"] for u in job["updates"]} == targets)
     base = "a" * 40
     request = dict(files=files, revision=base, trusted=trusted, group=dict(name="shared", updates=job["updates"]))
+    reject_mixed_registry(binary, request, before)
     for index in range(len(trusted)):
         changed = trusted.copy()
         changed[index] = dict(changed[index], resolved_dependencies=[])
@@ -296,7 +323,7 @@ def replay(root, binary):
     again = run(["plan"], dict(snapshot, files={**files, **patch}))
     require(not again["groups"] and not again["warnings"])
     return dict(revision=REVISION, members=2, inherited_edges=3, root_updates=2, changed_files=2,
-                resolved_edges=5, generated_locks=2, missing_edge_holds=2,
+                resolved_edges=5, generated_locks=3, missing_edge_holds=2, mixed_registry_holds=3,
                 **path_members(binary))
 
 

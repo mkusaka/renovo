@@ -50,6 +50,16 @@ class CargoResolution(unittest.TestCase):
             if source:
                 lock += f'source = "registry"\nchecksum = "{oracle.digest(archives[name])}"\n'
         oracle.check(lock, metadata, versions, archives, "registry")
+        mixed = deepcopy(metadata)
+        tool = next(row for row in mixed["packages"] if row["name"] == "tool")
+        tool["source"] = oracle.ALTERNATE
+        switched = lock.replace('source = "registry"', f'source = "{oracle.ALTERNATE}"', 1)
+        oracle.check(switched, mixed, versions, archives, "registry", mixed=True)
+        for text, report in [(lock, mixed), (switched, metadata)]:
+            with self.assertRaises(ValueError):
+                oracle.check(text, report, versions, archives, "registry", mixed=True)
+        with self.assertRaises(ValueError):
+            oracle.check(switched, mixed, versions, archives, "registry")
         for field, value in [("workspace_members", ["alpha"]), ("workspace_default_members", ["beta"])]:
             with self.assertRaises(ValueError):
                 oracle.check(lock, dict(metadata, **{field: value}), versions, archives, "registry")

@@ -14,6 +14,7 @@ import tomllib
 from compare import load, require
 
 
+ALTERNATE = "sparse+https://registry.example.invalid/"
 FEATURES = {"tool": ["test-hooks"], "widget": ["shared", "fast"], "support": []}
 EDGES = {"alpha": ["widget"], "beta": ["tool", "widget"],
          "tool": ["support"], "widget": ["support"], "support": []}
@@ -46,7 +47,10 @@ def install(vendor, name, version):
     return data
 
 
-def check(lock, metadata, versions, archives, registry):
+def check(lock, metadata, versions, archives, registry, *, mixed=False):
+    def source(name):
+        return ALTERNATE if mixed and name == "tool" else registry
+
     doc = tomllib.loads(lock)
     require(doc["version"] == 4 and len(doc["package"]) == len(EDGES))
     packages = {row["name"]: row for row in doc["package"]}
@@ -54,7 +58,7 @@ def check(lock, metadata, versions, archives, registry):
     for name, row in packages.items():
         require(row["version"] == versions[name] and row.get("dependencies", []) == EDGES[name])
         if name in archives:
-            require(row["source"] == registry and row["checksum"] == digest(archives[name]))
+            require(row["source"] == source(name) and row["checksum"] == digest(archives[name]))
         else:
             require("source" not in row and "checksum" not in row)
 
@@ -62,7 +66,7 @@ def check(lock, metadata, versions, archives, registry):
     require(len(names) == len(EDGES) and set(names.values()) == set(EDGES))
     for pkg in metadata["packages"]:
         require(pkg["version"] == versions[pkg["name"]])
-        require(pkg["source"] == (registry if pkg["name"] in archives else None))
+        require(pkg["source"] == (source(pkg["name"]) if pkg["name"] in archives else None))
     require(sorted(names[i] for i in metadata["workspace_members"]) == ["alpha", "beta"])
     require([names[i] for i in metadata["workspace_default_members"]] == ["alpha"])
     nodes = metadata["resolve"]["nodes"]
@@ -74,7 +78,7 @@ def check(lock, metadata, versions, archives, registry):
             require(sorted(node["features"]) == sorted(FEATURES[name]))
 
 
-def resolve(manifest, members, version, registry):
+def resolve(manifest, members, version, registry, *, mixed=False):
     """No project inputs. Only the two fixed member manifests and their synthetic graph."""
     require(set(members) == {"apps/a/Cargo.toml", "apps/b/Cargo.toml"})
     require(version in ("1.0.0", "1.0.1"))
@@ -83,6 +87,12 @@ def resolve(manifest, members, version, registry):
         home, vendor = root / "cargo-home", root / "vendor"
         home.mkdir()
         config = '[source.crates-io]\nreplace-with = "fixture"\n[source.fixture]\ndirectory = '
+        if mixed:
+            # Both registry identities resolve entirely from the same fixed
+            # directory. The invalid URL is only a source label.
+            config = (f'[registries.fixture-alt]\nindex = "{ALTERNATE}"\n'
+                      f'[source.fixture-alt]\nregistry = "{ALTERNATE}"\n'
+                      'replace-with = "fixture"\n' + config)
         (home / "config.toml").write_text(config + json.dumps(str(vendor)) + "\n")
         (root / "Cargo.toml").write_text(manifest)
         for file, body in members.items():
@@ -104,7 +114,7 @@ def resolve(manifest, members, version, registry):
         lock = (root / "Cargo.lock").read_bytes()
         metadata = load(cargo("metadata", "--format-version", "1", "--locked", "--all-features"))
         require((root / "Cargo.lock").read_bytes() == lock)
-        check(lock.decode(), metadata, versions, archives, registry)
+        check(lock.decode(), metadata, versions, archives, registry, mixed=mixed)
         return lock.decode(), archives
 
 

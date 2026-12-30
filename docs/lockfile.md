@@ -771,6 +771,14 @@ Neither repository code nor the candidate patch is passed to the resolver.
 No project builds take place. Synthetic archive receipts do not prove
 registry provenance.
 
+A third offline resolution gives `tool` a distinct registry identity,
+using the same local crate bytes for both sources. Cargo must change
+only the registry label in the lockfile. Renovo must refuse both graph
+inspection and the approved update when the alternate registry appears
+in the manifest, the lock or both. Each refusal uses a fresh digest over
+the complete changed workspace. Identical checksums and valid approval
+bindings do not expand source authority.
+
 The [workspace regression cases](../tests/cargo_graph.rs) use synthetic
 members and check unchanged input drift, staged and unstaged worktree
 drift, hidden locks, foreign manifests, branch retries and stale approvals.
