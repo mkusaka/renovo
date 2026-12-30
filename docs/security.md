@@ -837,8 +837,13 @@ override after at least one other job has finished. The entire private
 result must be withheld and reservations returned on failure. The tests
 use a test-only certificate path and synthetic credentials.
 
-The successful three-manager case requires scoped credential files for all
-three lookups. The two-manager fixture retains raw bearer compatibility.
+A second failure case starts with a real offline npm control. It updates
+`^1.0.0` to `^1.1.0` while retaining the prior compatible `1.2.0` node.
+The same manifest and lock then go through private dispatch with only
+`1.1.0` approved. The npm launch must be recorded, no artifact map may
+escape and all memory reservations must return to zero. Both this case
+and the successful three-manager case require scoped credential files for
+all three lookups. The two-manager fixture retains raw bearer compatibility.
 
 In the successful three-manager case, Cargo receives a prior v4 lock via
 the same private stdin bridge. The supervisor independently verifies the

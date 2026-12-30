@@ -1,4 +1,4 @@
-//! Synthetic grants and HTTPS upstream. Only the positive path needs Podman.
+//! Synthetic grants and HTTPS upstream. Post-admission checks need Podman.
 mod npm_proof;
 use super::local_registry;
 use crate::{
@@ -105,11 +105,58 @@ enum Outcome {
     FirstUnavailable,
     Success,
     NpmConflict,
+    NpmDrift,
+}
+
+const RANGE_MANIFEST: &str =
+    r#"{"name":"fixture","version":"1.0.0","dependencies":{"demo":"^1.0.0"}}"#;
+
+fn drift_control(image: &str) -> String {
+    use crate::{
+        isolation::Job,
+        sandbox::{Limits, generate_artifact},
+    };
+
+    let prior = json!({
+        "name":"fixture","version":"1.0.0","lockfileVersion":3,"requires":true,
+        "packages":{"":serde_json::from_str::<serde_json::Value>(RANGE_MANIFEST).unwrap(),
+        "node_modules/demo":{"version":"1.2.0"}}
+    })
+    .to_string();
+    let dep = providers::extract(npm_proof::FILE, RANGE_MANIFEST)
+        .unwrap()
+        .remove(0);
+    let job = Job {
+        manager: "npm".into(),
+        workspace: "web".into(),
+        updates: vec![Update {
+            dep,
+            next: "1.1.0".into(),
+        }],
+    };
+    let ordinary = generate_artifact(
+        image,
+        &job,
+        RANGE_MANIFEST,
+        Some(&prior),
+        Limits {
+            memory_mib: 512,
+            timeout_secs: 90,
+        },
+    )
+    .unwrap();
+    let lock: serde_json::Value = serde_json::from_str(&ordinary.content).unwrap();
+    assert_eq!(lock["packages"][""]["dependencies"]["demo"], "^1.1.0");
+    assert_eq!(lock["packages"]["node_modules/demo"]["version"], "1.2.0");
+    prior
 }
 
 fn exercise(npm: &str, bundler: &str, rake: &str, cargo: Option<&str>, outcome: Outcome) {
     assert!(npm != bundler);
     semver::Version::parse(rake).unwrap();
+    // Run before issuing the grant. The exact same prior must be usable
+    // offline, so a resolver failure cannot stand in for private rejection.
+    let drift = (outcome == Outcome::NpmDrift).then(|| drift_control(npm));
     let server = local_registry();
     let root = tempfile::tempdir().unwrap();
     let directory = |name: &str| {
@@ -150,6 +197,8 @@ fn exercise(npm: &str, bundler: &str, rake: &str, cargo: Option<&str>, outcome: 
             if outcome == Outcome::NpmConflict {
                 // npm rejects a conflicting direct-dependency override offline.
                 r#"{"name":"fixture","version":"1.0.0","dependencies":{"demo":"1.0.0"},"overrides":{"demo":"2.0.0"}}"#
+            } else if outcome == Outcome::NpmDrift {
+                RANGE_MANIFEST
             } else {
                 r#"{"name":"fixture","version":"1.0.0","dependencies":{"demo":"1.0.0"}}"#
             },
@@ -185,7 +234,7 @@ fn exercise(npm: &str, bundler: &str, rake: &str, cargo: Option<&str>, outcome: 
         ));
     }
     let jobs = sources.len();
-    let scoped = cargo.is_some() && outcome == Outcome::Success;
+    let scoped = cargo.is_some() && matches!(outcome, Outcome::Success | Outcome::NpmDrift);
     for (file, manifest, next, image, endpoint) in sources {
         let dep = providers::extract(file, manifest).unwrap().remove(0);
         let handle = format!("only-{}", dep.manager);
@@ -218,6 +267,8 @@ fn exercise(npm: &str, bundler: &str, rake: &str, cargo: Option<&str>, outcome: 
     .into();
     if cargo.is_some() && outcome == Outcome::Success {
         files[npm_proof::LOCK] = npm_proof::prior().into();
+    } else if let Some(prior) = drift {
+        files[npm_proof::LOCK] = prior.into();
     }
     let input = serde_json::to_vec(&json!({
         "schema":1,"workers":jobs,"capacity_mib":1024,"managers":managers,
@@ -301,7 +352,7 @@ fn exercise(npm: &str, bundler: &str, rake: &str, cargo: Option<&str>, outcome: 
     let mut stats = json!({"queued_jobs":jobs,"queued_mib":jobs*512,"pending_jobs":0,"pending_mib":0,
         "peak_reserved_mib":1024,"peak_outstanding_jobs":2,"budget_stalls":jobs-2,
         "accepted_jobs":jobs,"reserved_at_exit_mib":0});
-    if outcome == Outcome::NpmConflict {
+    if matches!(outcome, Outcome::NpmConflict | Outcome::NpmDrift) {
         // npm is the third admission in manager order. At least one earlier
         // worker succeeded, and the other may finish before cancellation.
         let accepted = report["stats"]["accepted_jobs"].as_u64().unwrap();
@@ -424,4 +475,10 @@ fn pinned_registry_then_offline_workers_charge_three_images_under_two_reservatio
 #[ignore = "requires loopback TLS and three provisioned rootless images"]
 fn pinned_registry_then_offline_workers_discard_partial_success_on_late_failure() {
     provisioned_triple(Outcome::NpmConflict);
+}
+
+#[test]
+#[ignore = "requires loopback TLS and three provisioned rootless images"]
+fn pinned_registry_then_offline_workers_reject_compatible_unapproved_npm_release() {
+    provisioned_triple(Outcome::NpmDrift);
 }
