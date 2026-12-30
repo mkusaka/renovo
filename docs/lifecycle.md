@@ -9,7 +9,12 @@ branch protection immediately before any write.
 
 Required inputs are `base` (a full commit ID), `complete`, `desired` (an array of
 groups), and `open` (an array of owned or foreign PRs as in `reconcile`).
-An empty example for a synthetic base revision:
+Use the same Git object format for every open head and the base. A snapshot
+mixing 40- and 64-digit commit IDs is invalid. If an unchanged PR already
+points at the base commit, merge and rebase checks hold even when a status
+record claims the branch is mergeable or behind.
+
+An empty example uses a synthetic base revision.
 
 ```json
 {

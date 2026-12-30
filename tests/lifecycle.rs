@@ -47,6 +47,33 @@ fn only_exact_trusted_green_checks_allow_merge() -> Result<(), String> {
 }
 
 #[test]
+fn one_object_format_and_distinct_commits_for_merge_or_rebase() -> Result<(), String> {
+    for width in [40, 64] {
+        let mut state = snapshot();
+        let base = "a".repeat(width);
+        state["base"] = json!(base);
+        state["checks"][0]["base"] = json!(base);
+        for (behind, expected) in [(false, Intent::Automerge), (true, Intent::Rebase)] {
+            state["checks"][0]["behind"] = json!(behind);
+            let mut with_head = |head: &str| {
+                state["open"][0]["head"] = json!(head);
+                state["checks"][0]["head"] = json!(head);
+                run(&state)
+            };
+            assert_eq!(with_head(&"b".repeat(width))?.decisions[0].action, expected);
+            assert_eq!(with_head(&base)?.decisions[0].action, Intent::HoldChecks);
+            assert_eq!(
+                with_head(&base.to_ascii_uppercase())?.decisions[0].action,
+                Intent::HoldChecks
+            );
+            let other_width = if width == 40 { 64 } else { 40 };
+            assert!(with_head(&"b".repeat(other_width)).is_err());
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn rebase_precedes_merge_and_pending_operations_converge() -> Result<(), String> {
     let mut state = snapshot();
     state["checks"][0]["behind"] = json!(true);

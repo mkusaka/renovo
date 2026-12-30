@@ -204,7 +204,11 @@ impl Policy {
         let Some(c) = check else {
             return Intent::HoldChecks;
         };
-        if c.base != base || Some(c.head.as_str()) != head || c.draft {
+        if c.base != base
+            || Some(c.head.as_str()) != head
+            || c.head.eq_ignore_ascii_case(base)
+            || c.draft
+        {
             return Intent::HoldChecks;
         }
         if c.rebase_pending || c.auto_merge_pending {
@@ -241,7 +245,12 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
     if !policy.valid_checks() {
         return Err("invalid required checks".into());
     }
-    if !revision(&input.base) || input.open.iter().any(|pr| !revision(&pr.head)) {
+    if !revision(&input.base)
+        || input
+            .open
+            .iter()
+            .any(|pr| pr.head.len() != input.base.len() || !revision(&pr.head))
+    {
         return Err("invalid revisions or dashboard policy".into());
     }
     let decisions = reconcile(&input.desired, &input.open, input.complete)?;
