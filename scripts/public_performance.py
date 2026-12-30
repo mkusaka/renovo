@@ -47,10 +47,22 @@ def measure(binary, files, runs):
                 median_ms=round(raw["repeated_median_wall_ns"] / 1_000_000, 3))
 
 
+def executable_version(info):
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
 def executable(path):
     binary = path.resolve(strict=True)
     with binary.open("rb") as stream:
-        return binary, hashlib.file_digest(stream, "sha256").hexdigest()
+        version = executable_version(os.fstat(stream.fileno()))
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        verify_executable(binary, version)
+        return binary, digest, version
+
+
+def verify_executable(binary, version):
+    if executable_version(binary.stat()) != version:
+        raise ValueError("benchmark executable changed")
 
 
 def matched(candidate, baseline, files, runs, baseline_first):
@@ -99,9 +111,9 @@ def main():
         parser.error("RSS growth needs a baseline and a nonnegative percentage")
     try:
         cases = json.loads(Path("fixtures/public-corpus.json").read_bytes())
-        binary, binary_sha256 = executable(args.binary)
+        binary, binary_sha256, binary_version = executable(args.binary)
         if args.baseline is not None:
-            baseline, baseline_sha256 = executable(args.baseline)
+            baseline, baseline_sha256, baseline_version = executable(args.baseline)
     except (OSError, RuntimeError, ValueError):
         parser.exit(1, "Benchmark inputs unavailable.\n")
     pending = []
@@ -130,6 +142,10 @@ def main():
                                                          max_total_kib=args.max_total_kib)
                     row["concurrent"]["input_sha256"] = [
                         hashlib.sha256(data).hexdigest() for data, _ in batch]
+            # Matching report bytes do not identify the builds that ran.
+            verify_executable(binary, binary_version)
+            if args.baseline is not None:
+                verify_executable(baseline, baseline_version)
             # Never compare rounded presentation values against a hard budget.
             failed += (row["peak_rss_kib"] > args.max_rss_kib
                        or row["median_ns"] > args.max_median_ms * 1_000_000)

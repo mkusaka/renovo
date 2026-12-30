@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -18,6 +19,35 @@ DEPS = [{"name": "demo", "manager": "npm", "datasource": "npm", "current": "1.0.
 
 
 class PublicPerformance(unittest.TestCase):
+    def test_changed_build_cannot_label_matched_timings_with_stale_digest(self):
+        for changed, replacement in (("candidate", True), ("baseline", False)):
+            with self.subTest(changed=changed), TemporaryDirectory() as directory:
+                root = Path(directory)
+                candidate, baseline = root / "candidate", root / "baseline"
+                candidate.write_bytes(b"candidate")
+                baseline.write_bytes(b"baseline")
+                args = ["public_performance.py", "snapshot", "--binary", str(candidate),
+                        "--baseline", str(baseline), "--max-rss-kib", "150", "--max-median-ms", "1"]
+
+                def change_after_timing(*_):
+                    path = root / changed
+                    if replacement:
+                        other = root / "replacement"
+                        other.write_bytes(b"candidate")
+                        other.replace(path)
+                    else:
+                        path.write_bytes(b"modified")
+                    return (dict(peak_rss_kib=80, median_ns=1), dict(peak_rss_kib=100, median_ns=1))
+
+                output = io.StringIO()
+                with patch.object(sys, "platform", "linux"), patch.object(sys, "argv", args), \
+                        patch.object(Path, "read_bytes", return_value=b'{"project":{"files":{}}}'), \
+                        patch.object(perf, "read_files", return_value=FILES), \
+                        patch.object(perf, "matched", side_effect=change_after_timing), \
+                        contextlib.redirect_stdout(output):
+                    self.assertEqual(perf.main(), 1)
+                self.assertEqual(output.getvalue(), "project benchmark failed\n")
+
     def test_comparisons_require_full_input_and_report_hashes_in_both_orders(self):
         sample = dict(snapshot_sha256="a" * 64, report_sha256="b" * 64,
                       input_bytes=7, repeated_runs=3)

@@ -361,6 +361,11 @@ Renovate config and applies the same control config for all projects.
 The timed invocations use exactly the serialized snapshot whose SHA-256 and
 byte length are reported. The binary and complete plan output also have
 independent SHA-256 fields. A changed plan between samples rejects the run.
+Keep both builds in stable locations during the benchmark. Before reporting
+a project's measurements, the driver rechecks each executable's file
+identity, size, and timestamps against those observed when it hashed the
+file. A detected change discards that project's measurements and fails
+the command. The checks observe the paths at those points in time.
 
 For this observation the local Linux x86_64 host used an AMD EPYC 9V74 and
 ohm-rust 1.100.0-dev (0b3807717, ohm-1.100.0-18) with mold. The builds
