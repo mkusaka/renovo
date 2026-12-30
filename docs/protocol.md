@@ -43,8 +43,8 @@ socket for stdin and stdout. A single deadline spans writes, reads and
 exit. The transport terminates and waits for the direct child on failure.
 Select a positive deadline no greater than 60 seconds.
 
-The supervisor drains and discards at most 64 KiB of diagnostics per
-process over a separate socket. Additional bytes or a diagnostic socket
+The supervisor permits 64 KiB of diagnostics per process over a separate
+socket. It reads at most one extra byte to detect overflow. Overflow or a socket
 still open after exit invalidate the exchange, including a complete reply.
 No diagnostic text reaches the client. Request and response I/O check this
 socket at intervals of at most 50 ms within the original deadline.

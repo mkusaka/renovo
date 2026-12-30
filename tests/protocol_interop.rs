@@ -307,6 +307,13 @@ fn provider_diagnostics_are_bounded_and_never_enter_the_reply() {
     let _fixtures = FIXTURES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+    // Request and diagnostics both exceed a typical socket send buffer.
+    let (_dir, path) = peer("diagnostic-before");
+    let body = br#"{"id":1,"min_schema":1,"max_schema":1,"request":{"op":"describe"}}"#;
+    let mut request = body.to_vec();
+    request.resize(1 << 20, b' ');
+    let error = exchange(&path, TIMEOUT, &request, &mut Frame::default()).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::Other);
     let data = json!({"files":{"package.json":SOURCE},"config":"{groupName:'local-only'}",
         "releases":{"npm:alpha":["1.1.0"],"npm:beta":["1.2.0"]}});
     for mode in ["diagnostic-before", "diagnostic-after", "diagnostic-limit"] {

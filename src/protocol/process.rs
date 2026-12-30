@@ -22,18 +22,47 @@ const IO_SLICE: Duration = Duration::from_millis(50);
 
 // Drain diagnostics while both reading and writing the protocol socket.
 // A peer blocked on stderr must not stall an otherwise valid exchange.
-fn discard(mut stream: &UnixStream, budget: &mut usize, exited: bool) -> io::Result<()> {
-    let mut scratch = zeroize::Zeroizing::new([0; 4096]);
-    loop {
-        match stream.read(&mut scratch[..]) {
-            Ok(0) => return Ok(()),
-            Ok(count) => {
-                *budget = budget
-                    .checked_sub(count)
-                    .ok_or_else(|| io::Error::other("provider diagnostic limit"))?;
+struct Diagnostics {
+    socket: UnixStream,
+    deadline: Instant,
+    budget: usize,
+    scratch: zeroize::Zeroizing<[u8; 4096]>,
+}
+
+impl Diagnostics {
+    fn pair(deadline: Instant) -> io::Result<(Self, UnixStream)> {
+        let (socket, sink) = UnixStream::pair()?;
+        socket.set_nonblocking(true)?;
+        let stream = Self {
+            socket,
+            deadline,
+            budget: STDERR_LIMIT,
+            scratch: zeroize::Zeroizing::new([0; 4096]),
+        };
+        Ok((stream, sink))
+    }
+
+    fn discard(&mut self, exited: bool) -> io::Result<()> {
+        loop {
+            remaining(self.deadline)?;
+            // Consume at most one excess byte to detect an overflow.
+            let limit = self.scratch.len().min(self.budget + 1);
+            match self.socket.read(&mut self.scratch[..limit]) {
+                Ok(0) => return Ok(()),
+                Ok(count) => {
+                    self.budget = self
+                        .budget
+                        .checked_sub(count)
+                        .ok_or_else(|| io::Error::other("provider diagnostic limit"))?;
+                }
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                    if exited {
+                        return Err(io::Error::other("provider diagnostic socket still open"));
+                    }
+                    return Ok(());
+                }
+                Err(e) => return Err(e),
             }
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock && !exited => return Ok(()),
-            Err(e) => return Err(e),
         }
     }
 }
@@ -137,9 +166,7 @@ fn attempt(
 ) -> io::Result<Outcome> {
     let dir = tempfile::tempdir()?;
     let (mut socket, peer) = UnixStream::pair()?;
-    let (diagnostics, sink) = UnixStream::pair()?;
-    diagnostics.set_nonblocking(true)?;
-    let mut budget = STDERR_LIMIT;
+    let (mut diagnostics, sink) = Diagnostics::pair(deadline)?;
     let mut child = Command::new(executable)
         .arg("provider")
         .current_dir(dir.path())
@@ -150,7 +177,7 @@ fn attempt(
         .spawn()?;
     let result = (|| {
         while !request.is_empty() {
-            discard(&diagnostics, &mut budget, false)?;
+            diagnostics.discard(false)?;
             socket.set_write_timeout(Some(remaining(deadline)?.min(IO_SLICE)))?;
             let written = match socket.write(request) {
                 Err(error) if stalled(&error) => continue,
@@ -164,7 +191,7 @@ fn attempt(
         socket.shutdown(Shutdown::Write)?;
         let mut buf = [0; 8192];
         loop {
-            discard(&diagnostics, &mut budget, false)?;
+            diagnostics.discard(false)?;
             socket.set_read_timeout(Some(remaining(deadline)?.min(IO_SLICE)))?;
             let n = match socket.read(&mut buf) {
                 Err(error) if stalled(&error) => continue,
@@ -176,12 +203,15 @@ fn attempt(
             out.write_all(&buf[..n])?;
         }
         loop {
-            let left = remaining(deadline)?;
+            remaining(deadline)?;
             if let Some(status) = child.try_wait()? {
-                discard(&diagnostics, &mut budget, true)?;
+                diagnostics.discard(true)?;
                 return if status.success() {
                     Ok(Outcome::Delivered)
-                } else if status.code().is_none() && out.is_fresh() && budget == STDERR_LIMIT {
+                } else if status.code().is_none()
+                    && out.is_fresh()
+                    && diagnostics.budget == STDERR_LIMIT
+                {
                     // The complete request was sent and the socket reached EOF.
                     // try_wait already reaped this child. Never concatenate replies.
                     Ok(Outcome::Lost)
@@ -189,7 +219,8 @@ fn attempt(
                     Err(io::Error::other("provider failed"))
                 };
             }
-            discard(&diagnostics, &mut budget, false)?;
+            diagnostics.discard(false)?;
+            let left = remaining(deadline)?;
             std::thread::sleep(left.min(Duration::from_millis(2)));
         }
     })();
@@ -199,4 +230,31 @@ fn attempt(
         child.wait()?;
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn diagnostic_deadline_and_retained_writer_are_not_clean_eof() {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let (mut diagnostics, writer) = Diagnostics::pair(deadline).unwrap();
+        let mut retained = writer.try_clone().unwrap();
+        drop(writer);
+        diagnostics.discard(false).unwrap();
+        assert!(diagnostics.discard(true).is_err());
+        for _ in 0..64 {
+            retained.write_all(&[1; 1024]).unwrap();
+            diagnostics.discard(false).unwrap();
+        }
+        assert_eq!(diagnostics.budget, 0);
+        retained.write_all(&[1]).unwrap();
+        drop(retained);
+        assert!(diagnostics.discard(true).is_err());
+
+        let (mut late, _writer) = Diagnostics::pair(Instant::now()).unwrap();
+        let error = late.discard(false).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+    }
 }

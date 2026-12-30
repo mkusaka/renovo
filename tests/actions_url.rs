@@ -31,7 +31,9 @@ fn github_url_binds_action_and_tool_to_separate_catalogs() -> Result<(), String>
     assert_eq!(groups.len(), 1);
     let files = BTreeMap::from([(FILE.into(), SOURCE.into())]);
     let edited = publish::reconstruct(&groups[0], &files)?;
-    let expected = SOURCE.replace("v4.4.0", "v4.4.1").replace("23.7.0", "23.8.0");
+    let expected = SOURCE
+        .replace("v4.4.0", "v4.4.1")
+        .replace("23.7.0", "23.8.0");
     assert_eq!(edited[FILE], expected);
     let after = providers::extract(FILE, &expected)?;
     assert_eq!(after.len(), 2);

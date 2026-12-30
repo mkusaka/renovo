@@ -156,7 +156,10 @@ impl<T: RegistryTransport> ReadProxy<T> {
             return Err(Denied::OutsideJob);
         }
         let endpoint = approved_url(approved_endpoint)?;
-        if !scoped_bearer(&token, &[manager, package, approved_endpoint, &job.workspace]) {
+        if !scoped_bearer(
+            &token,
+            &[manager, package, approved_endpoint, &job.workspace],
+        ) {
             return Err(Denied::InvalidCredential);
         }
         Ok(Self {
