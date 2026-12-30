@@ -19,6 +19,11 @@ class MutationSources(unittest.TestCase):
                 self.assertEqual(cases["baseline"], source)
                 self.assertEqual(len(set(cases.values())), len(module.MUTATIONS) + 1)
 
+    def test_window_mutations_target_only_production(self):
+        source = (budget.ROOT / "src/budget.rs").read_text().partition("#[cfg(test)]")[0]
+        cases = budget.variants(source, budget.WINDOW_MUTATIONS)
+        self.assertEqual(len(set(cases.values())), 3)
+
     def test_worker_frame_mutations_are_unique(self):
         source = output.input_production()
         cases = budget.variants(source, output.INPUT_MUTATIONS)

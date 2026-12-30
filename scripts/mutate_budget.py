@@ -83,9 +83,25 @@ def evaluate(work, executable, cases, suite):
     print(f"Killed all {len(cases) - 1} targeted mutants")
 
 
-def run():
-    source = (ROOT / "src/budget.rs").read_text(encoding="utf-8")
-    cases = variants(source, MUTATIONS)
+# Each transition is legal in a single-threaded trace. Only a refund
+# inside the checked window distinguishes its balance from the baseline.
+_DEBIT = """after_check();
+        let (job, bytes) = self.queue.pop_front()?;
+        self.available.fetch_sub(bytes.get(), Ordering::AcqRel);"""
+WINDOW_MUTATIONS = {
+    "overwrite_refunds": (_DEBIT,
+        """let before = self.available();
+        after_check();
+        let (job, bytes) = self.queue.pop_front()?;
+        self.available.store(before - bytes.get(), Ordering::Release);"""),
+    "debit_before_window": (_DEBIT,
+        """let (job, bytes) = self.queue.pop_front()?;
+        self.available.fetch_sub(bytes.get(), Ordering::AcqRel);
+        after_check();"""),
+}
+
+
+def campaign(cases):
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         modules = []
@@ -101,6 +117,16 @@ def run():
             cwd=work, check=True, timeout=180,
         )
         evaluate(work, "./campaign", cases, "tests")
+
+
+def run():
+    source = (ROOT / "src/budget.rs").read_text(encoding="utf-8")
+    campaign(variants(source, MUTATIONS))
+    production = source.partition("#[cfg(test)]")[0]
+    tests = (ROOT / "verification/refund_window.rs").read_text(encoding="utf-8")
+    window = variants(production, WINDOW_MUTATIONS)
+    campaign({name: code + "\nmod tests { use super::*;\n" + tests + "}\n"
+              for name, code in window.items()})
 
 
 if __name__ == "__main__":

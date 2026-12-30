@@ -1466,3 +1466,27 @@ conditions and signer checks. Later changes require their own validation.
   Both signing and caller workflow identities must match. An approval
   for one attempt cannot authorize a different attempt. No production
   signature, publication, promotion or recovery was performed.
+
+### Expanded route and scheduling checks
+
+- P0. Locked offline Ohm metadata identified 95 registry components in
+  the product and 98 in the fuzz harness. The inventory checks common
+  declarations and records three additional fuzz dependencies separately.
+- P3. Previously ten incorrect Docker metadata routes passed the offline
+  route check at 00dc5db9. The revised router rejected them and accepted
+  nine expected plain routes plus the public Quay query. A local Ohm
+  test build including the broker, channel, registry and lookup modules
+  passed 59 cases. It excluded the full private supervisor, its file
+  binding socket test and the TLS suite.
+- P7. Sixteen offline Cargo metadata comparisons matched the isolated
+  workspace planner on default member selection. Shared lock ownership
+  still includes members outside the default selection.
+- P11. Two pinned public pull request histories passed 21 SCM and ten
+  lifecycle checks each through the prior CLI. These replay lost
+  observations and withdrawals without performing public writes.
+- P13 and P14. All 18 scheduler mutations and two additional window
+  mutations were detected on separate clean baselines. The standalone
+  retry suite passed 15 tests and the concrete pair replay passed.
+  The new threaded test exercised 512 refund subsets at two capacities.
+  A later attempt at a combined Clippy metadata run ended on signal 9.
+  Hosted checks remain necessary.
