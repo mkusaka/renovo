@@ -323,6 +323,24 @@ empty output from both `plan` and `patch` on all six held projects.
 The plain project is tested alongside unrelated locks. The probe does
 not run a restore or claim byte parity for lock generation.
 
+### Reproducing NuGet Git checks without a build
+
+With a trusted local binary, run the standalone replay from the checkout.
+
+```sh
+python3 -B scripts/nuget_lock_oracle.py --binary target/debug/renovo
+```
+
+A successful run reports seven snapshots, four SHA-1 and four SHA-256
+Git cases. In each disposable repository the replay commits the test
+files, then removes the companion files from the work tree and omits
+them from the CLI input. A plain project can still create a local
+branch and pass `stage-check`. A sibling lock, inherited props or a
+parent import blocks creation. The replay also constructs a prior
+candidate for each held case and requires `stage-check` to reject it.
+The replay needs Git with SHA-256 repository support. It does not run
+MSBuild, contact a registry, require credentials or publish a branch.
+
 ## Public metadata provenance
 
 The four [registry projections](../fixtures/registry-projections/) were reduced
