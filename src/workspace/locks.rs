@@ -23,6 +23,15 @@ pub struct SharedLock {
 
 type Files = BTreeMap<String, String>;
 
+const NPM_LOCKS: &[&str] = &[
+    "package-lock.json",
+    "npm-shrinkwrap.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "bun.lock",
+    "bun.lockb",
+];
+
 const PNPM_MARKERS: [&str; 2] = ["pnpm-workspace.yaml", "pnpm-workspace.yml"];
 
 fn pnpm_roots(files: &Files) -> BTreeSet<&str> {
@@ -49,14 +58,7 @@ fn conflicts(files: &Files, w: &Workspace, pnpm: &BTreeSet<&str>) -> Vec<String>
             if !pnpm.is_empty() {
                 reported.extend(ancestors(source).filter(|&dir| pnpm.contains(dir)));
             }
-            &[
-                "package-lock.json",
-                "npm-shrinkwrap.json",
-                "pnpm-lock.yaml",
-                "yarn.lock",
-                "bun.lock",
-                "bun.lockb",
-            ]
+            NPM_LOCKS
         } else {
             &["Cargo.lock"]
         };
@@ -79,7 +81,21 @@ fn conflicts(files: &Files, w: &Workspace, pnpm: &BTreeSet<&str>) -> Vec<String>
     conflicts.into_iter().collect()
 }
 
-fn owners(graph: &Graph) -> BTreeMap<&str, usize> {
+// Index a manager and directory once. A direct edit of a workspace
+// lock (including a competing format) affects the same owner as its
+// manifest, even when the update came from a custom manager.
+fn scope(path: &str) -> Option<(&str, &'static str)> {
+    let name = path.rsplit('/').next()?;
+    let manager = match name {
+        "Cargo.toml" | "Cargo.lock" => "cargo",
+        "package.json" => "npm",
+        name if NPM_LOCKS.contains(&name) => "npm",
+        _ => return None,
+    };
+    Some((directory(path), manager))
+}
+
+fn owners(graph: &Graph) -> BTreeMap<(&str, &'static str), usize> {
     graph
         .workspaces
         .iter()
@@ -87,12 +103,12 @@ fn owners(graph: &Graph) -> BTreeMap<&str, usize> {
         .flat_map(|(index, w)| {
             std::iter::once(&w.manifest)
                 .chain(&w.members)
-                .map(move |path| (path.as_str(), index))
+                .map(move |path| ((directory(path), w.manager), index))
         })
         .collect()
 }
 
-/// Compute a deterministic manifest list per proposed group and shared lock.
+/// Compute a deterministic input list per proposed group and shared lock.
 /// Neither the listing nor the presence of a base lock enables regeneration.
 pub fn discover_for_plan(files: &Files, groups: &[Group]) -> Result<Graph, String> {
     let mut graph = discover(files)?;
@@ -108,7 +124,7 @@ pub fn discover_for_plan(files: &Files, groups: &[Group]) -> Result<Graph, Strin
         }
         for update in &group.updates {
             let path = update.dep.file.as_str();
-            if let Some(index) = owners.get(path) {
+            if let Some(index) = scope(path).and_then(|key| owners.get(&key)) {
                 changes
                     .entry(*index)
                     .or_default()
@@ -159,13 +175,13 @@ pub fn ensure_independent<'a>(
     // parsing YAML or guessing which workspace patterns a resolver uses.
     let roots = pnpm_roots(files);
     let shared = |path: &str| {
-        if owners.contains_key(path) {
+        let Some(key) = scope(path) else {
+            return false;
+        };
+        if owners.contains_key(&key) {
             return true;
         }
-        if roots.is_empty() || path.rsplit('/').next() != Some("package.json") {
-            return false;
-        }
-        ancestors(path).any(|dir| roots.contains(dir))
+        key.1 == "npm" && !roots.is_empty() && ancestors(path).any(|dir| roots.contains(dir))
     };
     if !graph.warnings.is_empty() || paths.any(shared) {
         return Err("shared or incomplete workspace locks are unsupported".into());

@@ -74,7 +74,9 @@ fn npm_cancels_entire_exclusions_when_the_later_pattern_matches() -> Result<(), 
     let all = ["packages/api/package.json", "packages/web/package.json"];
     let members = |patterns: &str| -> Result<Vec<String>, String> {
         let manifest = format!(r#"{{"workspaces":[{patterns}]}}"#);
-        let mut result = graph(&[("package.json", &manifest), (all[0], "{}"), (all[1], "{}")])?;
+        let root = ("package.json", manifest.as_str());
+        let files = [root, (all[0], "{}"), (all[1], "{}")];
+        let mut result = graph(&files)?;
         assert!(result.warnings.is_empty());
         Ok(result.workspaces.remove(0).members)
     };
@@ -559,10 +561,10 @@ excluded = { path = "../../libs/excluded" }
     let plan = discover_for_plan(&files, &[changes("weekly", &[target])])?;
     assert!(plan.warnings.is_empty());
     let workspace = &plan.workspaces[0];
-    assert_eq!(
-        workspace.members,
-        ["web/apps/cli/Cargo.toml", "web/libs/core/Cargo.toml", target]
-    );
+    let cli = "web/apps/cli/Cargo.toml";
+    let core = "web/libs/core/Cargo.toml";
+    let expected = [cli, core, target];
+    assert_eq!(workspace.members, expected);
     let lock = workspace.shared_lock.as_ref().unwrap();
     assert_eq!(lock.affected_groups["weekly"], [target]);
     assert!(ensure_independent(&files, [target].into_iter()).is_err());
@@ -587,7 +589,8 @@ fn cargo_root_path_members_stay_in_scope_and_reject_nested_owners() -> Result<()
     assert!(result.warnings.is_empty());
     assert_eq!(result.workspaces[0].members, ["core/Cargo.toml"]);
     assert!(result.workspaces[1].members.is_empty());
-    assert!(graph(&[("Cargo.toml", project), ("core/Cargo.toml", "[workspace]")]).is_err());
+    let nested = ("core/Cargo.toml", "[workspace]");
+    assert!(graph(&[("Cargo.toml", project), nested]).is_err());
     for path in ["/absolute", "C:/invalid", ".git", "child/../.git/objects"] {
         let source = format!("[workspace]\n[dependencies]\nx={{path='{path}'}}");
         assert!(graph(&[("Cargo.toml", &source)]).is_err());
@@ -742,7 +745,10 @@ fn shared_lock_reports_intermediate_and_outer_pnpm_markers_once() -> Result<(), 
         ("pnpm-workspace.yaml".into(), String::new()),
         ("app/packages/pnpm-workspace.yaml".into(), String::new()),
         ("app/packages/pnpm-workspace.yml".into(), String::new()),
-        ("app/packages-other/pnpm-workspace.yml".into(), String::new()),
+        (
+            "app/packages-other/pnpm-workspace.yml".into(),
+            String::new(),
+        ),
         ("app-other/pnpm-workspace.yaml".into(), String::new()),
     ]);
     let graph = discover_for_plan(&files, &[changes("weekly", &[web])])?;
@@ -755,5 +761,41 @@ fn shared_lock_reports_intermediate_and_outer_pnpm_markers_once() -> Result<(), 
             "pnpm-workspace.yaml"
         ]
     );
+    Ok(())
+}
+
+#[test]
+fn linked_lock_updates_keep_their_manager_and_group_scope() -> Result<(), String> {
+    use renovo::workspace::{Blocker, discover_for_plan, ensure_independent};
+    let node = "ui/package-lock.json";
+    let rust = "ui/Cargo.lock";
+    let other = "ui/libs/tool/yarn.lock";
+    let root = r#"{"workspaces":["libs/*"]}"#;
+    let files = BTreeMap::from([
+        ("ui/Cargo.toml".into(), "[workspace]".into()),
+        ("ui/package.json".into(), root.into()),
+        ("ui/libs/tool/package.json".into(), "{}".into()),
+        (node.into(), "{}".into()),
+        (rust.into(), String::new()),
+        (other.into(), String::new()),
+    ]);
+    let groups = [
+        changes("tools", &[node, rust, node]),
+        changes("secondary", &[other]),
+    ];
+    let result = discover_for_plan(&files, &groups)?;
+    let cargo = result.workspaces[0].shared_lock.as_ref().unwrap();
+    let npm = result.workspaces[1].shared_lock.as_ref().unwrap();
+    assert_eq!(cargo.affected_groups.len(), 1);
+    assert_eq!(cargo.affected_groups["tools"], [rust]);
+    assert_eq!(npm.affected_groups["tools"], [node]);
+    assert_eq!(npm.affected_groups["secondary"], [other]);
+    assert_eq!(npm.conflicts, [other]);
+    assert!(npm.blockers.contains(&Blocker::ConflictingLocks));
+    for path in [node, rust, other, "ui/libs/tool/npm-shrinkwrap.json"] {
+        assert!(ensure_independent(&files, [path].into_iter()).is_err());
+    }
+    let separate = ["ui/libs/tool/Cargo.lock", "ui-other/yarn.lock"];
+    ensure_independent(&files, separate.into_iter())?;
     Ok(())
 }

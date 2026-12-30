@@ -162,7 +162,11 @@ validation of the full input set and the resulting shared artifact.
 For each workspace touched by a proposed group, `discover_for_plan` adds
 a `shared_lock` field. The following example has two groups affecting the
 same lock. Each group would require its own transaction against its own
-base revision. A manifest appears at most once per group.
+base revision. A path appears at most once per group. Direct edits to a
+canonical or competing lockfile at a root or member directory also appear
+in the affected group, even for custom managers. Cargo and npm scopes stay
+separate when both own the same directory. These lock paths are rejected
+by the same single-manifest guard as their owners.
 
 ```json
 {
