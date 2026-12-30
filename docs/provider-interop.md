@@ -418,6 +418,7 @@ Codes 78 and 79 check the sixteen boundary cases on the launcher and
 the native CLI respectively, immediately after the strict exchanges.
 Code 80 covers the pinned PyPI extras and markers comparison.
 Code 81 covers the read-only Bundler group comparison.
+Code 82 covers the two-project Gemfile replay and its source checks.
 
 ### Contract runner budgets
 
@@ -473,6 +474,15 @@ patch preserves CRLF and comments, including an old version in a comment.
 The updated fixture must produce no edits. This verifies declaration
 metadata and name filtering without promising group-based rule matching
 or Gemfile.lock regeneration.
+
+The multi-project probe accepts two fixed nested paths and requires the
+first line of each to declare the exact public RubyGems source. The
+extractor must return that origin before and after the edit. Additional
+sources, path-specific registries, includes and dynamic declarations fail
+the comparison. Both projects update the same package in one group.
+A filename and package rule holds a third declaration. The patch preserves
+each project's quotes, blank lines, comments and line endings. The bridge
+never passes the path to Bundler's extractor or connects to the origin.
 
 The local synthetic Node adapter and the Rust client agreed on two
 extractions, one group and two edits. A stale edit and unsupported forms

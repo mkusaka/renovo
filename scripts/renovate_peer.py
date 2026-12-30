@@ -301,18 +301,26 @@ async function respond(){
     confirm(contents);
     return {op,contents};
   }
-  if(file==='Gemfile'){
+  if(file==='Gemfile'||file==='apps/api/Gemfile'||file==='apps/web/Gemfile'){
     // The pinned extractor preserves quotes. Accept only one literal pin
     // per line, without a Ruby runtime, filesystem resolver or lock file.
     check(request.contents.length<=65536 && !/\r(?!\n)|[\u2028\u2029]/.test(request.contents));
     const lines=request.contents.split('\n');
     if(lines.at(-1)==='')lines.pop();
     check(lines.length>0 && lines.length<=64);
+    // Match the native receipt profile's sole origin, without resolving
+    // it. Never pass a repository path to the upstream extractor.
+    const origin='https://rubygems.org';
+    const first=lines[0].replace(/\r$/,'');
+    const explicit=first==="source '"+origin+"'"||first==='source "'+origin+'"';
+    check(file==='Gemfile'||explicit);
+    const registries=explicit?[origin]:[];
     const pins=[];
     const version=/^(?:0|[1-9]\d{0,17})(?:\.(?:0|[1-9]\d{0,17})){2}$/;
     let group=null, start=0;
     for(const [index,raw] of lines.entries()){
       const line=raw.replace(/\r$/,'');
+      if(explicit && (index===0 || (index===1 && line==='')))continue;
       const header=/^group :(development|test)(?:, :(development|test))? do$/.exec(line);
       if(header){
         check(group===null && header[1]!==header[2]);
@@ -330,11 +338,12 @@ async function respond(){
     check(!group && pins.length>0 && new Set(pins.map(p=>p.name)).size===pins.length);
     const {extractPackageFile}=await import('./lib/modules/manager/bundler/extract.ts');
     async function inspect(source){
-      const {deps}=await extractPackageFile(source);
-      check(deps.length===pins.length);
+      const {deps,registryUrls}=await extractPackageFile(source);
+      check(deps.length===pins.length && JSON.stringify(registryUrls)===JSON.stringify(registries));
       return deps.map((d,i)=>{
         const {index,group,name,current,quote}=pins[i];
-        check(d.depName===name && d.datasource==='rubygems' && !d.skipReason && d.currentValue===quote+current+quote
+        check(d.depName===name && d.datasource==='rubygems' && !d.skipReason && !d.registryUrls
+          && d.currentValue===quote+current+quote
           && d.managerData?.lineNumber===index && JSON.stringify(d.depTypes??null)===JSON.stringify(group));
         return {file,name,current,datasource:'rubygems',manager:'bundler'};
       });
@@ -804,7 +813,7 @@ def check_two_edits(binary, peer, directory, initial, expected, group, dependenc
                                 env={}, cwd=directory, capture_output=True, timeout=90, check=True)
         require(not result.stderr)
         report = load(result.stdout)
-        require(report == dict(schema=1, manifests=1, dependencies=dependencies,
+        require(report == dict(schema=1, manifests=len(snapshot["files"]), dependencies=dependencies,
                                groups=0 if updated else 1, edits=0 if updated else 2, custom_dependencies=0))
         reports.append(report)
         if not updated:
@@ -860,6 +869,19 @@ def ruby_group_snapshot(*, updated=False):
     config = dict(groupName="ruby", packageRules=[dict(matchPackageNames=["rack"], enabled=False)])
     return dict(config=json.dumps(config), files={"Gemfile": source},
                 releases={"rubygems:" + key: ["1.2.4"] for key in ("rack", "rake", "rspec")})
+
+
+def ruby_projects_snapshot(*, updated=False):
+    version = "1.2.4" if updated else "1.2.3"
+    files = {
+        "apps/api/Gemfile": f"source 'https://rubygems.org'\n\ngem 'rack', '{version}'\n",
+        "apps/web/Gemfile": ('source "https://rubygems.org"\r\n'
+                             f'gem "rack", "{version}"\r\n'
+                             'gem "rake", "1.2.3" # retain\r\n'),
+    }
+    rule = dict(matchFileNames=["apps/web/Gemfile"], matchPackageNames=["rake"], enabled=False)
+    return dict(config=json.dumps(dict(groupName="ruby", packageRules=[rule])), files=files,
+                releases={"rubygems:rack": ["1.2.4"], "rubygems:rake": ["1.2.4"]})
 
 
 def nuget_snapshot(*, updated=False):
@@ -1035,7 +1057,11 @@ def run(root, binary, mark=lambda _code: None):
         mark(81)
         gems = check_two_edits(binary, peer, directory, ruby_group_snapshot(),
                                ruby_group_snapshot(updated=True), "ruby", 3)
-        return dict(report, bundler_groups=gems, pip_markers=markers, docker_go_cases=docker_go, boundary_cases=boundaries,
+        mark(82)
+        projects = check_two_edits(binary, peer, directory, ruby_projects_snapshot(),
+                                   ruby_projects_snapshot(updated=True), "ruby", 3)
+        return dict(report, bundler_projects=projects, bundler_groups=gems, pip_markers=markers,
+                    docker_go_cases=docker_go, boundary_cases=boundaries,
                     registry_page_cases=registry_pages, npm_page_cases=pages,
                     mixed_manifests=mixed, npm_edit_cases=npm_edits, wire_exchanges=wire_exchanges,
                     stale_edits_held=1, metadata_versions=2, cargo=cargo_report,

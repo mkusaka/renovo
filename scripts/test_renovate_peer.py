@@ -15,7 +15,7 @@ from unittest.mock import patch
 from renovate_peer import (ADMISSION, compare_mixed_steps, docker_go_vectors, dockerfile_snapshot,
                            go_mixed_snapshot, launcher, marker_snapshot,
                            mixed_pip_snapshot, mixed_reference, npm_edit_vectors, npm_page_vectors,
-                           nuget_snapshot, registry_page_vectors, ruby_group_snapshot)
+                           nuget_snapshot, registry_page_vectors, ruby_group_snapshot, ruby_projects_snapshot)
 from wire import verify, verify_boundaries
 
 
@@ -585,12 +585,18 @@ class PipPeer(unittest.TestCase):
             self.assertEqual(exchange(**change), {"Err": "rejected"})
 
             module("modules/manager/bundler/extract.ts", r"""
-                export function extractPackageFile(text) {
+                export function extractPackageFile(text, path) {
+                  if(path!==undefined)throw Error('unexpected Gemfile path');
                   const deps=[];
+                  const registryUrls=[];
                   let depTypes;
                   for(const [lineNumber,raw] of text.split(/\r?\n/).entries()){
                     const line=raw.trim();
                     if(!line)continue;
+                    if(line.startsWith('source ')){
+                      registryUrls.push(text.includes('# drift')?'https://other.invalid':line.slice(8,-1));
+                      continue;
+                    }
                     if(line==='end'){depTypes=undefined;continue}
                     if(line.startsWith('group ')){
                       depTypes=line.slice(7,-3).split(', :');
@@ -598,9 +604,9 @@ class PipPeer(unittest.TestCase):
                     }
                     const [name,currentValue]=line.split(' #')[0].split(', ');
                     deps.push({depName:name.slice(5,-1), currentValue, datasource:'rubygems',
-                      managerData:{lineNumber}, depTypes:line.endsWith('# drift')?[]:depTypes});
+                      managerData:{lineNumber}, depTypes:line.endsWith('# drift')&&!registryUrls.length?[]:depTypes});
                   }
-                  return {deps};
+                  return {deps,registryUrls};
                 }
             """)
             module("modules/versioning/ruby/index.ts", r"""
@@ -631,4 +637,17 @@ class PipPeer(unittest.TestCase):
                 result = exchange(op="edit", contents=grouped, update=dict(dep=dep, next="1.2.4"))
                 grouped = result["Ok"]["contents"]
             self.assertEqual(grouped, ruby_group_snapshot(updated=True)["files"]["Gemfile"])
+            projects = ruby_projects_snapshot()["files"]
+            updated = ruby_projects_snapshot(updated=True)["files"]
+            for path, source in projects.items():
+                rows = exchange(op="extract", file=path, contents=source)["Ok"]["dependencies"]
+                self.assertEqual([row["file"] for row in rows], [path] * len(rows))
+                reply = exchange(op="edit", contents=source, update=dict(dep=rows[0], next="1.2.4"))
+                self.assertEqual(reply["Ok"]["contents"], updated[path])
+            path = "apps/web/Gemfile"
+            source = projects[path]
+            for invalid in (source.replace("rubygems.org", "other.invalid"),
+                            source.replace("# retain", "# drift"), source + '\nsource "https://rubygems.org"',
+                            source.split("\n", 1)[1], 'eval_gemfile "Gemfile"'):
+                self.assertEqual(exchange(op="extract", file=path, contents=invalid), {"Err": "rejected"})
             self.assertEqual(list(scratch.iterdir()), [scratch / filename])
