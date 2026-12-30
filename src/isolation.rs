@@ -4,6 +4,7 @@
 #[cfg(unix)]
 pub mod channel;
 mod docker;
+pub mod github_pages;
 mod go_downloads;
 mod julia;
 pub mod lookup;

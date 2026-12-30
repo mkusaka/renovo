@@ -53,7 +53,7 @@ enum Mode {
     PuppetModule,
 }
 
-fn validate_name(name: &str) -> Result<(), String> {
+pub(crate) fn validate_name(name: &str) -> Result<(), String> {
     if name.is_empty() || name.len() > 512 || name.chars().any(char::is_control) {
         return Err("invalid release name".into());
     }

@@ -6,7 +6,6 @@ use super::{Denied, RESPONSE_LIMIT};
 const HEADER_LIMIT: usize = 64 * 1024;
 const BAD: Denied = Denied::InvalidResponse;
 const FORBIDDEN: &[&str] = &[
-    "link",
     "content-range",
     "trailer",
     "x-next-page",
@@ -17,6 +16,15 @@ const FORBIDDEN: &[&str] = &[
 /// Keep that suffix for the shared metadata status check. Borrow the page
 /// from the zeroizing transport buffer without copying any header values.
 pub(super) fn single_page(data: &[u8]) -> Result<&[u8], Denied> {
+    let (page, link) = framed_page(data)?;
+    if link.is_some() {
+        return Err(BAD);
+    }
+    Ok(page)
+}
+
+// Only the independently pinned offline reader may consume a link.
+pub(super) fn framed_page(data: &[u8]) -> Result<(&[u8], Option<&str>), Denied> {
     if data.len() > RESPONSE_LIMIT + 3 {
         return Err(BAD);
     }
@@ -39,6 +47,7 @@ pub(super) fn single_page(data: &[u8]) -> Result<&[u8], Denied> {
         return Err(BAD);
     }
     let mut framed = false;
+    let mut link = None;
     for line in lines {
         let (name, value) = line.split_once(':').ok_or(BAD)?;
         if name.is_empty()
@@ -51,7 +60,11 @@ pub(super) fn single_page(data: &[u8]) -> Result<&[u8], Denied> {
             return Err(BAD);
         }
         let value = value.trim_ascii();
-        if name.eq_ignore_ascii_case("content-length") {
+        if name.eq_ignore_ascii_case("link") {
+            if value.is_empty() || link.replace(value).is_some() {
+                return Err(BAD);
+            }
+        } else if name.eq_ignore_ascii_case("content-length") {
             if framed
                 || !value.bytes().all(|b| b.is_ascii_digit())
                 || value.parse::<usize>().ok() != Some(size)
@@ -66,7 +79,7 @@ pub(super) fn single_page(data: &[u8]) -> Result<&[u8], Denied> {
             framed = true;
         }
     }
-    Ok(page)
+    Ok((page, link))
 }
 
 #[cfg(test)]

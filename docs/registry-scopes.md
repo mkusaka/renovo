@@ -457,20 +457,42 @@ approvals. The offline setup-action runtime catalogs still cannot enable
 `github-actions` plus `github-releases` live lookup. Other mirror origins
 retain their own response contracts.
 
-### Multiple pages remain outside a single approval
+### Importing an approved public GitHub snapshot
 
-Today a trusted operator can supply a complete reviewed offline release
-snapshot. The live route rejects query parameters and does not combine
-grants. A future paged mode would require a distinct administrator policy
-binding each numbered page, fixed page size, exact repository and list
-operation. The supervisor would construct every request from this policy
-and validate continuity against the returned links without granting
-authority to the links themselves. Every page would consume a one-shot
-grant under one aggregate byte, page and time budget. Missing, repeated
-or reordered pages, a changed snapshot or a next link past the approved
-range must discard the entire result. A consistent snapshot across pages
-would need independent evidence because page numbers can shift between
-reads. This design grants no additional live authority today.
+For a repository with multiple pages, a trusted Rust caller can use
+[`isolation::github_pages::insert`](../src/isolation/github_pages.rs)
+to populate the candidate map passed to `planner::plan_with_diagnostics`.
+This is an offline operation for `github-tags` and `github-releases`.
+Supply the ordered URL and SHA-256 manifest through a separate authenticated
+channel. Deriving the pins from untrusted receipts at import time would
+defeat the approval. No tokens, private responses or authorization headers
+belong in these fixtures.
+
+Each approved URL must use the exact owner, repository, operation and
+query order, for example
+`https://api.github.com/repos/owner/tool/tags?per_page=50&page=1`.
+Each digest covers a full response as captured with included HTTP headers
+and the three-byte final status suffix. Up to 128 numbered pages of
+1–100 items each must fit within a single 16 MiB aggregate budget.
+A nonfinal page must be full. The final page can be empty only for a
+single-page empty catalog. Draft releases count towards page size and
+are excluded from the resulting candidates.
+
+Each nonfinal page must link to its exact approved successor. Every page
+after the first must link back to the approved predecessor. Optional
+first and last links must match their approved destinations. The parser
+accepts only one Link header with comma-separated `<URL>; rel="next"`
+style entries. Numeric repository aliases, reordered query parameters,
+missing links, repeated rows, changed digests and unsolicited pages
+fail the complete import. Existing lookup keys cannot be overwritten.
+The reader verifies declared continuity. The producer still needs to
+establish consistency across collection times because numbered pages can
+shift between requests.
+
+No link induces another request. The live route still rejects query
+parameters. Future live pagination would require independent one-shot
+approval of every exact URL, one aggregate deadline and an authenticated
+snapshot identity before any complete list could be used.
 
 ## Go toolchain downloads
 
