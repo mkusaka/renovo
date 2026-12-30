@@ -1,6 +1,7 @@
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -90,6 +91,58 @@ class Shadow(unittest.TestCase):
                                  999999, 999999, max_total_kib=3999996)
             self.assertEqual(rejected["differences"], 1)
             launch.assert_not_called()
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux child accounting")
+    def test_cli_overlap_uses_only_accepted_cases_and_redacts_private_inputs(self):
+        import io
+        from shadow import main, OUTPUT_LIMIT
+
+        data = b"private fixture"
+        report = dict(schema=1, groups=[], warnings=[])
+        output = json.dumps(report).encode()
+        digest = hashlib.sha256(output).digest()
+        ref = dict(report, revision=REVISION, snapshot_sha256=hashlib.sha256(data).hexdigest())
+        counters = dict(simultaneous_plans=4, complete_sweeps=1,
+                        sampled_peak_sum_pss_kib=16, sampled_peak_sum_rss_kib=24)
+        with TemporaryDirectory() as work:
+            binary = Path(work) / "private-planner"
+            binary.write_bytes(b"")
+            for name, warnings in (("private-a", ["private warning"]), ("private-b", [])):
+                (binary.parent / f"{name}.snapshot.json").write_bytes(data)
+                (binary.parent / f"{name}.reference.json").write_text(json.dumps(dict(ref, warnings=warnings)))
+            with patch("sys.argv", ["shadow", work, "--binary", str(binary), "--observe-overlap",
+                                    "--max-rss-kib", "100", "--max-median-ms", "1"]), \
+                    patch("sys.stdout", io.StringIO()) as out, patch("sys.stderr", io.StringIO()) as err, \
+                    patch("shadow.run_plan", return_value=({"child_max_rss_kib": 10}, output)), \
+                    patch("shadow.benchmark", return_value=dict(
+                        report_sha256=digest.hex(), first={"child_max_rss_kib": 10},
+                        repeated_peak_child_rss_kib=10, repeated_median_wall_ns=100
+                    )), patch("parallel_memory.observe", return_value=counters) as observe:
+                self.assertEqual(main(), 1)
+                observe.assert_called_once_with(binary.resolve(), [(data, digest)] * 4,
+                                                output_limit=OUTPUT_LIMIT)
+                first, second = map(json.loads, out.getvalue().splitlines())
+                self.assertNotIn("overlap", first)
+                self.assertEqual(second["overlap"], counters)
+                self.assertNotIn("private", out.getvalue())
+                self.assertNotIn("sha256", out.getvalue())
+
+                for failure in (ValueError("private sampler data"), OSError("private input"),
+                                RuntimeError("private sampler state"),
+                                subprocess.TimeoutExpired("private planner path", 60)):
+                    with self.subTest(failure=type(failure).__name__):
+                        observe.side_effect = failure
+                        self.assertEqual(main(), 2)
+                        self.assertNotIn("private", err.getvalue())
+
+                # The executable can change after the serial audit succeeds.
+                # Path.resolve reports symlink loops as RuntimeError on Python 3.11.
+                observe.reset_mock()
+                binary.unlink()
+                binary.symlink_to(binary)
+                self.assertEqual(main(), 2)
+                observe.assert_not_called()
+                self.assertNotIn("private", err.getvalue())
 
     @unittest.skipUnless(sys.platform == "linux", "Linux child accounting")
     def test_cli_reports_all_rejections_and_distinguishes_missing_evidence(self):

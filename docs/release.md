@@ -14,7 +14,25 @@ Packaging, workflow and dependency changes on main run both native build and reh
 
 ## Shadow checks
 
-`python3 -B scripts/shadow.py fixtures/oracle --max-rss-kib 65536 --max-median-ms 2000` exercises the retained synthetic grouping capture on Linux. These generous budgets catch gross regressions. Set deployment budgets from production measurements. Each private corpus must pair every NAME.snapshot.json with NAME.reference.json, as described in the oracle guide. Keep the files on a trusted volume outside the checkout. Run with a read-only service identity and no credentials. The script verifies snapshot provenance, reference revision, normalized updates, diagnostics, repeatability, child RSS and median wall time. It reports only numeric case IDs, counts and measurements. Exit 1 blocks promotion on any mismatch, warning or budget breach. Exit 2 signals missing evidence or execution errors.
+`python3 -B scripts/shadow.py fixtures/oracle --max-rss-kib 65536 --max-median-ms 2000` exercises the retained synthetic grouping capture on Linux. These generous budgets catch gross regressions. Set deployment budgets from production measurements. Pair every NAME.snapshot.json with NAME.reference.json as described in the oracle guide. Keep the files on a trusted volume outside the checkout. Run with a read-only service identity and no credentials. The script verifies snapshot provenance, reference revision, normalized updates, diagnostics, repeatability, child RSS and median wall time. It reports only numeric case IDs, counts and measurements. Exit 1 blocks promotion on any mismatch, warning or budget breach. Exit 2 signals missing evidence or execution errors.
+
+A shadow corpus may use public inputs. The
+[public export](../scripts/public_shadow_export.py) captures 16 pairs
+from four public npm histories using pinned Renovate. It exercises the
+same rollout validator. Review whether the managers, repository sizes,
+release patterns and contention represent the intended deployment.
+Use independently reviewed limits for that environment. Keep sensitive
+inputs outside the repository and publish only aggregate results.
+
+Add `--observe-overlap` to the standalone shadow command to sample RSS and
+PSS while four copies of each accepted plan run together. Each copy must
+reproduce the serial report bytes. The runner uses Linux
+`/proc/PID/smaps_rollup` and reports the planner count, complete sweep
+count and largest sampled RSS and PSS sums inside each case's overlap record.
+Very short plans may yield no complete sweep and cause exit 2. Sampling
+can miss brief peaks. The optional `--max-total-kib` continues to gate
+the sum of four individual child RSS peaks. Activation uses its existing
+serial shadow gate.
 
 Each architecture verification job downloads a fresh copy on a GitHub-hosted runner
 with read-only access. It checks the signer workflow, source commit, main

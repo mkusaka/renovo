@@ -1,4 +1,4 @@
-"""Verify read-only plans against a private reference corpus. Print only counters."""
+"""Verify read-only plans against a reviewed reference corpus. Print only counters."""
 import argparse
 import hashlib
 import json
@@ -15,7 +15,8 @@ from upstream import REVISION
 OUTPUT_LIMIT = 16 << 20
 
 
-def audit(data, reference, binary, runs, max_rss, max_wall_ms, *, max_total_kib=None):
+def audit(data, reference, binary, runs, max_rss, max_wall_ms, *, max_total_kib=None,
+          observe_overlap=False):
     require(reference["revision"] == REVISION)
     require(reference["snapshot_sha256"] == hashlib.sha256(data).hexdigest())
     expected = normalize(reference, reference=True)
@@ -42,18 +43,24 @@ def audit(data, reference, binary, runs, max_rss, max_wall_ms, *, max_total_kib=
         "over_budget": rss > max_rss or wall > max_wall_ms,
     }
 
+    # The activation-only bundle leaves both standalone observations disabled.
     if max_total_kib is not None:
-        # The activation-only bundle never requests the optional scale driver.
-        from scale_gate import MemoryBudgetExceeded, concurrent_plans
         require(type(max_total_kib) is int and max_total_kib > 0)
-        if differences or warnings or result["over_budget"]:
-            return result
+    if differences or warnings or result["over_budget"]:
+        return result
+    if max_total_kib is not None:
+        from scale_gate import MemoryBudgetExceeded, concurrent_plans
         try:
             result["concurrent"] = concurrent_plans(
                 binary, [(data, digest)] * 2, max_rss, max_total_kib=max_total_kib,
                 output_limit=OUTPUT_LIMIT)
         except MemoryBudgetExceeded:
             result["over_budget"] = True
+    if observe_overlap and not result["over_budget"]:
+        from parallel_memory import observe
+        executable = Path(binary).resolve(strict=True)
+        result["overlap"] = observe(executable, [(data, bytes.fromhex(digest))] * 4,
+                                    output_limit=OUTPUT_LIMIT)
     return result
 
 
@@ -66,6 +73,8 @@ def main():
     parser.add_argument("--max-median-ms", type=int, required=True)
     parser.add_argument("--max-total-kib", type=int,
                         help="also repeat each accepted case across four simultaneous planners")
+    parser.add_argument("--observe-overlap", action="store_true",
+                        help="sample overlapping RSS and PSS for four copies of each accepted case")
     args = parser.parse_args()
     if args.max_total_kib is not None and args.max_total_kib < 1:
         parser.error("Combined budget must be positive")
@@ -83,11 +92,11 @@ def main():
             require(max(snapshot.stat().st_size, ref.stat().st_size) <= 16*1024*1024)
             result = audit(snapshot.read_bytes(), load(ref.read_bytes()), args.binary,
                            args.runs, args.max_rss_kib, args.max_median_ms,
-                           max_total_kib=args.max_total_kib)
+                           max_total_kib=args.max_total_kib, observe_overlap=args.observe_overlap)
             failed += int(bool(result["differences"] or result["warnings"] or result["over_budget"]))
             print(json.dumps({"case": i, **result}, sort_keys=True))
         return int(failed > 0)
-    except (OSError, ValueError, KeyError, TypeError, RecursionError, subprocess.SubprocessError):
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError):
         print("Invalid shadow corpus or planner execution failed.", file=sys.stderr)
         return 2
 

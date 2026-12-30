@@ -113,7 +113,7 @@ def measure_workspaces(binary):
     return dict(workload="workspace", declarations=declarations, **observe(binary, cases))
 
 
-def observe(binary, cases):
+def observe(binary, cases, *, output_limit=OUTPUT_LIMIT):
     if len(cases) != 4:
         raise ValueError("expected four audited plans")
     with ExitStack() as stack:
@@ -155,8 +155,8 @@ def observe(binary, cases):
             if child.wait(timeout=max(0, deadline - time.monotonic())):
                 raise ValueError("planner failed")
             output.seek(0)
-            result = output.read(OUTPUT_LIMIT + 1)
-            if len(result) > OUTPUT_LIMIT or hashlib.sha256(result).digest() != digest:
+            result = output.read(output_limit + 1)
+            if len(result) > output_limit or hashlib.sha256(result).digest() != digest:
                 raise ValueError("concurrent report drift")
         if not samples:
             raise ValueError("no complete overlapping sample")
