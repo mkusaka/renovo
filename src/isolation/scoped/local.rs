@@ -22,6 +22,7 @@ mod supervisor;
 pub(crate) use command::run_with_test_ca;
 pub use command::{
     PrivateReport, ScopeReport, Summary, check_scopes, private_artifacts, private_artifacts_report,
+    private_artifacts_report_with_budget,
 };
 pub use supervisor::{JobMetadata, PackageMetadata, PrivateFiles, SecretStore};
 

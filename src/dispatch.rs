@@ -141,7 +141,7 @@ pub struct SupervisorBudget {
 const BUSY: &str = "supervisor capacity unavailable";
 
 #[must_use]
-struct BatchPermit<'a> {
+pub(crate) struct BatchPermit<'a> {
     available: &'a AtomicU64,
     amount: u64,
 }
@@ -165,7 +165,7 @@ impl SupervisorBudget {
         self.available.load(Ordering::Acquire)
     }
 
-    fn reserve(&self, capacity: NonZeroU64) -> Result<BatchPermit<'_>, &'static str> {
+    pub(crate) fn reserve(&self, capacity: NonZeroU64) -> Result<BatchPermit<'_>, &'static str> {
         let amount = capacity.get();
         // Unlike the per-batch FIFO there can be several admitting threads.
         self.available

@@ -1,6 +1,9 @@
 //! Local supervisor command. Only aggregate counters may leave on stdout.
 use super::{BAD, Denied, PrivateFiles, Source, length, pin, private_state};
-use crate::{dispatch::DispatchStats, sandbox::inspection::Ledger};
+use crate::{
+    dispatch::{BatchPermit, DispatchStats, SupervisorBudget},
+    sandbox::inspection::Ledger,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -186,20 +189,35 @@ impl Output {
 /// batch from one private input stream. Return counts only. Never print
 /// source data, registry metadata, paths or nested errors.
 pub fn private_artifacts(input: impl BufRead) -> Result<Summary, Denied> {
-    guarded(input, &mut DispatchStats::default())
+    guarded(input, &mut DispatchStats::default(), None)
 }
 
 /// Execute once and return only volume and scheduler counters. On failure
 /// callers must still treat the batch as rejected, regardless of counts.
 pub fn private_artifacts_report(input: impl BufRead) -> PrivateReport {
-    PrivateReport::collect(|stats| guarded(input, stats))
+    PrivateReport::collect(|stats| guarded(input, stats, None))
 }
 
-fn guarded(input: impl BufRead, stats: &mut DispatchStats) -> Result<Summary, Denied> {
+/// Require enough shared worker capacity before consuming the policy pin.
+/// A rejected report does not distinguish capacity refusal from a later
+/// failure. Always inspect the private replay state before retrying.
+pub fn private_artifacts_report_with_budget(
+    input: impl BufRead,
+    budget: &SupervisorBudget,
+) -> PrivateReport {
+    PrivateReport::collect(|stats| guarded(input, stats, Some(budget)))
+}
+
+fn guarded(
+    input: impl BufRead,
+    stats: &mut DispatchStats,
+    budget: Option<&SupervisorBudget>,
+) -> Result<Summary, Denied> {
     crate::isolation::paired::require_private_process()?;
     run(
         input,
         stats,
+        budget,
         #[cfg(test)]
         None,
     )
@@ -207,10 +225,11 @@ fn guarded(input: impl BufRead, stats: &mut DispatchStats) -> Result<Summary, De
 
 #[cfg(test)]
 pub(crate) fn run_with_test_ca(input: impl BufRead, ca: PathBuf) -> PrivateReport {
-    PrivateReport::collect(|stats| run(input, stats, Some(ca)))
+    PrivateReport::collect(|stats| run(input, stats, None, Some(ca)))
 }
 
-struct Prepared {
+struct Prepared<'a> {
+    permit: Option<BatchPermit<'a>>,
     repository: String,
     revision: String,
     source: Source,
@@ -231,7 +250,7 @@ pub struct ScopeReport {
 /// without creating a client, launching workers or persisting artifacts.
 pub fn check_scopes(input: impl BufRead) -> Result<ScopeReport, Denied> {
     crate::isolation::paired::require_private_process()?;
-    let mut batch = prepare(input, true)?;
+    let mut batch = prepare(input, true, None)?;
     let scopes_checked = batch.source.check_files(
         &batch.repository,
         &batch.revision,
@@ -245,7 +264,23 @@ pub fn check_scopes(input: impl BufRead) -> Result<ScopeReport, Denied> {
     })
 }
 
-fn prepare(mut input: impl BufRead, require_scoped: bool) -> Result<Prepared, Denied> {
+// Charge the exact bytes that will later enter the ordinary dispatcher.
+// The projection cannot authorize work. The normal parser still checks
+// the complete batch, including the manager profiles and manifests.
+fn charge<'a>(body: &[u8], budget: &'a SupervisorBudget) -> Result<BatchPermit<'a>, Denied> {
+    #[derive(Deserialize)]
+    struct Capacity {
+        capacity_mib: std::num::NonZeroU64,
+    }
+    let request: Capacity = crate::unique_json::from_object(body).map_err(|_| BAD)?;
+    budget.reserve(request.capacity_mib).map_err(|_| BAD)
+}
+
+fn prepare(
+    mut input: impl BufRead,
+    require_scoped: bool,
+    budget: Option<&SupervisorBudget>,
+) -> Result<Prepared<'_>, Denied> {
     const HEADER: u64 = 64 * 1024;
     const BATCH: u64 = 16 * 1024 * 1024;
     let mut header = Zeroizing::new(Vec::with_capacity(HEADER as usize + 1));
@@ -271,6 +306,7 @@ fn prepare(mut input: impl BufRead, require_scoped: bool) -> Result<Prepared, De
     if body.is_empty() || body.len() > BATCH as usize {
         return Err(BAD);
     }
+    let permit = budget.map(|pool| charge(&body, pool)).transpose()?;
     let owner = fs::metadata("/proc/self").map_err(|_| BAD)?.uid();
     directories(&control, owner)?;
     let output = Output::open(control.output, owner)?;
@@ -292,6 +328,7 @@ fn prepare(mut input: impl BufRead, require_scoped: bool) -> Result<Prepared, De
     }
     let source = Source::load(policy, digest, control.state)?;
     Ok(Prepared {
+        permit,
         repository: control.repository.to_owned(),
         revision: control.revision.to_owned(),
         source,
@@ -305,9 +342,11 @@ fn prepare(mut input: impl BufRead, require_scoped: bool) -> Result<Prepared, De
 fn run(
     input: impl BufRead,
     stats: &mut DispatchStats,
+    budget: Option<&SupervisorBudget>,
     #[cfg(test)] ca: Option<PathBuf>,
 ) -> Result<Summary, Denied> {
     let Prepared {
+        permit: _permit,
         repository,
         revision,
         source,
@@ -315,7 +354,7 @@ fn run(
         body,
         ledger,
         output,
-    } = prepare(input, false)?;
+    } = prepare(input, false, budget)?;
     #[cfg(test)]
     let source = {
         let mut source = source;
@@ -332,6 +371,76 @@ fn run(
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn private_reservations_require_one_unambiguous_capacity() {
+        let pool = SupervisorBudget::new(std::num::NonZeroU64::MAX);
+        for bad in [
+            r#"{}"#,
+            r#"[64]"#,
+            r#"{"capacity_mib":null}"#,
+            r#"{"capacity_mib":0}"#,
+            r#"{"capacity_mib":128.0}"#,
+            r#"{"capacity_mib":18446744073709551616}"#,
+            r#"{"capacity_mib":128,"capacity_\u006dib":1}"#,
+            r#"{"capacity_mib":128}{}"#,
+        ] {
+            assert!(charge(bad.as_bytes(), &pool).is_err());
+            assert_eq!(pool.available_mib(), u64::MAX);
+        }
+        let exact = br#"{"files":{"capacity_mib":1},"capacity_mib":18446744073709551615}"#;
+        let held = charge(exact, &pool).unwrap();
+        assert_eq!(pool.available_mib(), 0);
+        drop(held);
+        assert_eq!(pool.available_mib(), u64::MAX);
+    }
+
+    #[test]
+    fn exhausted_supervisor_budget_leaves_the_policy_pin_unused() {
+        use sha2::{Digest, Sha256};
+        use std::num::NonZeroU64;
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path().canonicalize().unwrap();
+        for name in ["policy", "state", "secrets", "launches", "output"] {
+            let dir = root.join(name);
+            fs::create_dir(&dir).unwrap();
+            fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        // Loadable file with no usable approval or credential. A funded
+        // attempt consumes the pin but cannot authorize a real lookup.
+        let bytes = b"{}";
+        let digest = format!("{:x}", Sha256::digest(bytes));
+        let policy = root.join("policy/grant");
+        fs::write(&policy, bytes).unwrap();
+        fs::set_permissions(&policy, fs::Permissions::from_mode(0o600)).unwrap();
+        let control = serde_json::json!({
+            "schema":2,"repository":"owner/repo","revision":"a".repeat(40),
+            "policy":policy,"policy_sha256":digest,"state":root.join("state"),
+            "secrets":root.join("secrets"),"launches":root.join("launches"),
+            "output":root.join("output")
+        });
+        let input = format!("{control}\n{{\"capacity_mib\":128}}");
+        let marker = root.join("state").join(format!("used-{digest}"));
+        let pool = SupervisorBudget::new(NonZeroU64::new(128).unwrap());
+        let deny = || {
+            let mut stats = DispatchStats::default();
+            assert!(run(input.as_bytes(), &mut stats, Some(&pool), None).is_err());
+            assert_eq!(stats, DispatchStats::default());
+            for name in ["secrets", "launches", "output"] {
+                assert!(fs::read_dir(root.join(name)).unwrap().next().is_none());
+            }
+        };
+        let held = pool.reserve(NonZeroU64::MIN).unwrap();
+        deny();
+        assert!(!marker.try_exists().unwrap());
+        assert_eq!(pool.available_mib(), 127);
+        drop(held);
+        deny();
+        assert!(marker.is_file());
+        assert_eq!(pool.available_mib(), 128);
+        deny();
+        assert_eq!(pool.available_mib(), 128);
+    }
 
     #[test]
     fn positional_control_cannot_select_a_credential_format() {

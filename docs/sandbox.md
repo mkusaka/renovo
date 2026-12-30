@@ -548,11 +548,25 @@ counters at zero. The reservation is returned after all scoped workers
 join, including failure and cancellation. `available_mib()` is only a
 snapshot. Do not use it as an admission check.
 
-The cap applies only to these service calls. Free dispatch functions,
-private artifact commands and other processes do not share it. Enforce
-process and host budgets separately for input snapshots, planning,
-supervisor RSS, runtime overhead and orphan recovery. Individual cgroup
-peaks cannot establish a simultaneous host peak.
+On Linux, pass the same budget to
+`isolation::scoped::local::private_artifacts_report_with_budget` for a
+private dispatch. It requires the usual private process and
+control stream. It reads the single top-level positive `capacity_mib`
+from the bounded batch object before opening the policy or credential
+directory. A missing, duplicate, overflowing or unaffordable reservation
+leaves the replay pin untouched. Once funded, the ordinary policy load
+still consumes the pin before full batch validation. The reservation
+lasts through worker cleanup and private output persistence. Only the
+existing aggregate report is returned. A failed report with zero counts
+cannot establish whether a pin remains available. Inspect private replay
+state before retrying.
+
+These reservations apply only to callers sharing the same budget. Free
+unbudgeted functions, an already loaded `Source`, CLI invocations and
+other processes do not share it. Enforce process and host budgets
+separately for input snapshots, planning, supervisor RSS, runtime overhead
+and orphan recovery. Individual cgroup peaks cannot establish a simultaneous
+host peak.
 
 ### Comparing the same fixture under a tighter budget
 
