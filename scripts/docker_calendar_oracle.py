@@ -78,6 +78,8 @@ CUSTOM_CASES = (
     ("v1.2-slim", ("1.03-slim", "1.4-full"), "1.03-slim"),
     ("1.2.3.4", ("1.2.3.5", "1.2.4"), "1.2.3.5"),
     ("1.2rc_1", ("1.2rc_2", "1.2rc_10"), "1.2rc_2"),
+    ("1.2", ("v1.03", "1.3"), "1.3"),
+    ("1.2", ("1.3", "v1.03"), "v1.03"),
 )
 CUSTOM_PROBE = """
 import { readFileSync } from 'node:fs';
@@ -250,9 +252,9 @@ def check(binary, case, work, **options):
                                 input=json.dumps(snapshot).encode(), capture_output=True)
         return json.loads(result.stdout)
 
-    if "-tie" in case.name:
-        # An early duplicate of the winner must not reverse the final
-        # preference. Exercise all three page shapes and the CLI.
+    if "-tie" in case.name or custom:
+        # An early duplicate must not reverse the final preference.
+        # Exercise all three page shapes for built-in and custom inputs.
         tags = [case.releases[-1], *case.releases]
         rows = [{"name": tag} for tag in tags]
         for page in ({"name": image, "tags": tags},
@@ -343,7 +345,7 @@ def replay(root, binary):
                 matches=sum(c.renovo == c.upstream for c in CASES),
                 ordinary_cases=len(ordinary), ordinary_matches=sum(c.renovo == c.upstream for c in ordinary),
                 calendar_inputs_with_numeric_parity=len(strict),
-                ordered_registry_pages=3 * sum("-tie" in c.name for c in CASES),
+                ordered_registry_pages=3 * (len(CUSTOM_CASES) + sum("-tie" in c.name for c in CASES)),
                 quay_reference_pages=len(quay), filtered_cases=len(FILTERS),
                 current_predicates=len(CURRENT_FILTERS), custom_docker_cases=len(CUSTOM_CASES),
                 stability_cases=len(STABILITY),

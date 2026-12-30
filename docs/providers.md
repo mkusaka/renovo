@@ -508,8 +508,9 @@ before package rules. Exact spelling, precision and flavor checks also
 apply when the publisher independently reconstructs the patch. The
 [custom Docker tests](../tests/custom_docker.rs) exercise both planning
 entry points, byte offsets, rejected partial captures and routing conflicts.
-The Docker replay compares three inputs with the pinned regex manager
-and Docker versioning API.
+The Docker replay compares five inputs with the pinned regex manager
+and Docker versioning API. Two reverse the order of `1.3` and `v1.03`
+through all three registry page shapes to check the observed winner.
 
 Use lowercase repository paths without a port, up to 255 bytes. A tag
 capture cannot stop before a digest or inside a larger tag. Captured
