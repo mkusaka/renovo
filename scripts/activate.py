@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import io
 import json
+import math
 import os
 from pathlib import Path
 import platform
@@ -52,6 +53,19 @@ def unique_record(items):
     return record
 
 
+def finite_number(text):
+    # JSON's explicit nonfinite extensions and overflowing exponents reach
+    # different decoder hooks. Reject both at every nesting depth.
+    value = float(text)
+    require(math.isfinite(value))
+    return value
+
+
+def decode_record(data):
+    return json.loads(data, object_pairs_hook=unique_record,
+                      parse_constant=finite_number, parse_float=finite_number)
+
+
 def service_uid():
     uid = os.getuid()
     require(uid == os.geteuid() != 0 and os.getgid() == os.getegid())
@@ -61,8 +75,9 @@ def service_uid():
 def approved_policy(stream, digest):
     data = stream.read(65537)
     require(0 < len(data) <= 65536 and hashlib.sha256(data).hexdigest() == digest)
-    request = json.loads(data, object_pairs_hook=unique_record)
+    request = decode_record(data)
     require(isinstance(request, dict) and set(request) == {"schema", "service_uid", "runtime"})
+    require(type(request["schema"]) is int and request["schema"] == 1)
     uid = request["service_uid"]
     require(type(uid) is int and uid == service_uid())
     runtime = request["runtime"]
@@ -140,7 +155,7 @@ def validate_deployment(target, policy):
     output = run_probe([str(executable), "sandbox-check", "--policy"],
                        input=data, env=environment, timeout=1900)
     require(0 < len(output) <= 256)
-    report = json.loads(output, object_pairs_hook=unique_record)
+    report = decode_record(output)
     require(isinstance(report, dict) and type(report.get("schema")) is int
             and report.get("offline") is True and type(report.get("profiles_checked")) is int)
     require(report == {"schema": 1, "offline": True, "profiles_checked": count})

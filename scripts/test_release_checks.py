@@ -16,7 +16,7 @@ class ReleaseChecks(unittest.TestCase):
         self.jobs = {}
         for run, names in [(900, ("test", "scm-observation")),
                            (901, ("verify", "compare", "coverage", "fuzz", "upstream"))]:
-            rows = [dict(id=run*10+i, name=n, run_id=run, status="completed",
+            rows = [dict(id=run*10+i, name=n, run_id=run, head_sha=self.sha, status="completed",
                          conclusion="skipped" if n=="upstream" else "success")
                     for i, n in enumerate(names)]
             self.jobs[run] = dict(total_count=len(rows), jobs=rows)
@@ -52,6 +52,17 @@ class ReleaseChecks(unittest.TestCase):
         self.assertEqual(jobs["reference.yml"], {"verify": 9010, "compare": 9011,
                                                   "coverage": 9012, "fuzz": 9013})
 
+    def test_job_ids_and_revisions_are_bound_across_workflows(self):
+        row = self.jobs[901]["jobs"][0]
+        for revision in [None, "c" * 64, self.sha.upper()]:
+            row["head_sha"] = revision
+            with self.subTest(revision=revision), self.assertRaises(ValueError):
+                check(self.sha, self.fetch)
+        row["head_sha"] = self.sha
+        row["id"] = self.jobs[900]["jobs"][0]["id"]
+        with self.assertRaises(ValueError):
+            check(self.sha, self.fetch)
+
     def test_workflow_success_cannot_replace_required_job_evidence(self):
         for run, result in self.jobs.items():
             row = result["jobs"][1]
@@ -83,6 +94,9 @@ class ReleaseChecks(unittest.TestCase):
     def test_short_revision_and_failed_older_run_are_allowed(self):
         self.sha = "1a" * 20
         self.main["object"]["sha"] = self.row["head_sha"] = self.sha
+        for page in self.jobs.values():
+            for row in page["jobs"]:
+                row["head_sha"] = self.sha
         self.older = dict(conclusion="failure")
         self.assertEqual(check(self.sha, self.fetch)["runs"], {"ci.yml": 900, "reference.yml": 901})
 

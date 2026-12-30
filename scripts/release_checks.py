@@ -35,15 +35,15 @@ def query(endpoint):
                       parse_constant=invalid_constant)
 
 
-def completed_jobs(get, run_id, names):
+def completed_jobs(get, run_id, names, revision, seen):
     result = get(f"/actions/runs/{run_id}/jobs?filter=latest&per_page=100")
     require(isinstance(result, dict) and type(result.get("total_count")) is int)
     rows = result.get("jobs")
     require(isinstance(rows, list) and len(rows) == result["total_count"] <= 100)
     found = {}
-    seen = set()
     for row in rows:
         require(isinstance(row, dict) and type(row.get("run_id")) is int and row["run_id"] == run_id
+                and row.get("head_sha") == revision
                 and type(row.get("id")) is int and row["id"] > 0 and row["id"] not in seen
                 and isinstance(row.get("name"), str) and row["name"])
         seen.add(row["id"])
@@ -79,7 +79,9 @@ def check(revision, get=query):
         latest = max(runs, key=lambda r: r["run_number"])
         require(latest.get("status") == "completed" and latest.get("conclusion") == "success")
         reports[filename] = latest["id"]
-    jobs = {name: completed_jobs(get, run_id, REQUIRED[name]) for name, run_id in reports.items()}
+    job_ids = set()
+    jobs = {name: completed_jobs(get, run_id, REQUIRED[name], revision, job_ids)
+            for name, run_id in reports.items()}
     main = get("/git/ref/heads/main")
     require(isinstance(main, dict) and main.get("ref") == "refs/heads/main" and
             isinstance(main.get("object"), dict) and main["object"].get("type") == "commit" and

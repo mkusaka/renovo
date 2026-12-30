@@ -1707,8 +1707,8 @@ components, so `TESTS` and `testing` remain eligible.
 Later `ignorePaths` replaces the global list. The separate
 `nuget.ignorePaths` override takes precedence for that manager, even
 when set to an empty list. These cases were checked against the pinned
-preset resolver, manager configuration merge and file filter. Other
-NuGet options beyond `ignorePaths` and `includePaths` remain unsupported.
+preset resolver, manager configuration merge and file filter. NuGet
+also accepts `includePaths` and `ignoreDeps`.
 
 ### Cross-manager group templates
 
@@ -2036,8 +2036,8 @@ recursive regex and JSON projection cases.
 ### File filters by manager
 
 The planner applies `includePaths` and `ignorePaths` before looking up
-releases. The npm, Bun and NuGet manager blocks can override each list
-independently. A missing field inherits the root list. An empty array
+releases. Each of the 117 manager IDs shared by the native fixture suite
+and the pinned Renovate inventory can override each list independently. A missing field inherits the root list. An empty array
 clears that filter for the named manager. A later list replaces the
 corresponding earlier list, even when an intervening layer sets the
 other field.
@@ -2066,3 +2066,29 @@ paths, 16 configurations and three managers against Renovate's
 one dependency per file and an empty sibling Bun lock to distinguish Bun
 from npm. This is a planning comparison. It does not exercise filesystem
 discovery, lock generation or all minimatch features.
+
+### Manager option inventory
+
+Only exact manager names listed in the [shared manager inventory](provider-inventory.md#in-both-inventories)
+can introduce root policy objects. Use the same identifiers as the
+manifest reader, including the hyphen in `github-actions`. The repository
+option reader rejects unsupported names, a serialized `managers` object,
+unknown manager fields and manager objects inside package rules.
+The read-only inspection report counts unknown names separately.
+
+Manager `ignoreDeps` adds exact names to the root list. Clearing a path
+filter does not clear a dependency exclusion. In snapshots with Cargo
+or Terraform declaration aliases, the exclusion uses the local name.
+The registry package continues to identify version data. The GitHub
+digest review applies both the scoped manifest filters and name
+exclusions. Manager `rangeStrategy` remains limited to npm and Bun.
+This support grants no implicit registry, worker or publication access.
+
+The matcher probe compares the sorted Rust table to the intersection of
+the checked-in upstream and native fixture inventories. It rotates all
+117 managers through four cases using the real extracted fixture paths
+and dependency names. The expected result uses the pinned manager merge
+and file filter plus exact membership in the merged exclusion list.
+These 468 decisions cover path resets, nonmatching include paths and
+direct exclusions. They do not test arbitrary manifest grammars or live
+datasource behavior.

@@ -2,11 +2,13 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 
 from compare import load, require
 from groups_oracle import verify
+from provider_inventory import ROOT, fixture_ids, upstream_ids
 
 PROBE = """
 import { readFileSync } from 'node:fs';
@@ -15,10 +17,14 @@ import { applyUpdateConfig } from './lib/workers/repository/updates/flatten.ts';
 import { applyPackageRules } from './lib/util/package-rules/index.ts';
 import { getManagerConfig } from './lib/config/index.ts';
 import { getFilteredFileList } from './lib/workers/repository/extract/file-match.ts';
-const { selectors, dependencies, labels, pathCases } = JSON.parse(readFileSync(0, 'utf8'));
+const { selectors, dependencies, labels, pathCases, managerRows, scopes } = JSON.parse(readFileSync(0, 'utf8'));
 const paths = pathCases.map(({manager, files, config}) =>
   getFilteredFileList(getManagerConfig(config, manager), files).sort()
 );
+const scoped = scopes.map(config => managerRows.filter(({manager, file, name}) => {
+  const options = getManagerConfig(config, manager);
+  return getFilteredFileList(options, [file]).length > 0 && !options.ignoreDeps?.includes(name);
+}).map(row => row.manager).sort());
 const matrix = [];
 for (const selector of selectors) {
   const packageRules = [selector.matchJsonata ? {...selector,groupName:'selected'} :
@@ -39,7 +45,7 @@ const titles = labels.map(depName => {
   });
   return [update.groupName, update.branchName];
 });
-console.log(JSON.stringify({matrix, titles, paths}));
+console.log(JSON.stringify({matrix, titles, paths, scoped}));
 """
 LABELS = ["@scope/core", "@types/react", "react", "@other/lib", "plain-tool"]
 CASES = [
@@ -167,13 +173,59 @@ def compare_paths(binary, expected):
     return total
 
 
-def reference(root):
+def manager_cases(binary):
+    # The intersection is independently derived from the pinned tree and
+    # the checked-in native fixture contract. Keep it sorted for Rust lookup.
+    upstream = upstream_ids((ROOT / "docs/upstream.md").read_text(encoding="utf-8"), "Manager")
+    names = sorted(upstream & fixture_ids(ROOT)["Manager"])
+    table = (ROOT / "src/planner/config/managers.rs").read_text(encoding="utf-8")
+    require(len(names) == 117 and re.findall(r'^    "([^"]+)",$', table, re.M) == names)
+    snapshot = load((ROOT / "fixtures/provider-matrix.json").read_bytes())
+    proc = subprocess.run([binary, "extract"], input=json.dumps(snapshot).encode(),
+                          env={}, capture_output=True, timeout=20, check=True)
+    deps = load(proc.stdout)
+    rows = {d["manager"]: d for d in deps}
+    require(len(deps) == len(rows) == 123 and set(names) <= rows.keys())
+    selected = [rows[name] for name in names]
+    scopes = []
+    for offset in range(4):
+        config = {"ignorePaths": ["**"], "ignoreDeps": ["unused-root-name"]}
+        for i, row in enumerate(selected):
+            options = [
+                {"ignorePaths": []},
+                {"ignorePaths": [], "includePaths": ["absent/**"]},
+                {"ignorePaths": [], "ignoreDeps": [row["name"]]},
+                {"ignorePaths": [row["file"]]},
+            ]
+            config[row["manager"]] = options[(i + offset) % len(options)]
+        scopes.append(config)
+    return snapshot, selected, scopes
+
+
+def compare_managers(binary, snapshot, scopes, expected):
+    for config, retained in zip(scopes, expected, strict=True):
+        # This explicit Bundler strategy is part of the native matrix.
+        plan = {**config, "groupName": "matrix",
+                "packageRules": [{"matchManagers": ["bundler"], "rangeStrategy": "bump"}]}
+        body = {**snapshot, "config": json.dumps(plan)}
+        proc = subprocess.run([binary, "plan"], input=json.dumps(body).encode(),
+                              env={}, capture_output=True, timeout=20, check=True)
+        report = load(proc.stdout)
+        require(report["dependencies"] == 123 and not report["warnings"])
+        kept = [u["dep"]["manager"] for g in report["groups"] for j in g["jobs"] for u in j["updates"]]
+        require(sorted(kept) == retained)
+    require(sorted(manager for row in expected for manager in row) == sorted(
+        key for key in scopes[0] if key not in {"ignorePaths", "ignoreDeps"}))
+
+
+def reference(root, rows, scopes):
     verify(root)
     deps = [dict(packageFile=file, sourceUrl=source, packageName=name, depName=name)
             for name, file, source in CASES]
     result = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
-        cwd=root, input=json.dumps(dict(selectors=SELECTORS, dependencies=deps, labels=LABELS, pathCases=path_cases())).encode(),
+        cwd=root, input=json.dumps(dict(selectors=SELECTORS, dependencies=deps, labels=LABELS,
+                                        pathCases=path_cases(), managerRows=rows, scopes=scopes)).encode(),
         capture_output=True, check=True, timeout=300,
         env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
     )
@@ -230,7 +282,10 @@ def main():
     parser.add_argument("root", type=Path)
     parser.add_argument("--binary", type=Path, required=True)
     args = parser.parse_args()
-    report = reference(args.root)
+    snapshot, rows, scopes = manager_cases(args.binary)
+    report = reference(args.root, rows, scopes)
+    compare_managers(args.binary, snapshot, scopes, report["scoped"])
+    print(f"{len(rows) * len(scopes)} scoped manager decisions match")
     expected = report["matrix"]
     require(len(expected) == len(SELECTORS))
     mismatches = [i for i, rule in enumerate(SELECTORS) if native(args.binary, rule) != expected[i]]

@@ -268,6 +268,21 @@ with patch("activate.os." + sys.argv[3], side_effect=stop_after):
                 checked(data.replace(b"1001", b"0"))
 
     @patch("activate.service_uid", return_value=1001)
+    def test_pinned_policy_requires_integer_schema_one_and_finite_values(self, _service):
+        def validate(raw):
+            return approved_policy(io.BytesIO(raw), hashlib.sha256(raw).hexdigest())
+
+        policy = (b'{"schema":1,"service_uid":1001,"runtime":{"schema":1,'
+                  b'"managers":{"npm":{"memory_mib":128}}}}')
+        self.assertEqual(validate(policy), (policy, 1, 1001))
+        for schema in (b"true", b"false", b"null", b'"1"', b"1.0", b"1e0", b"0", b"2"):
+            with self.subTest(schema=schema), self.assertRaises(ValueError):
+                validate(policy.replace(b'"schema":1', b'"schema":' + schema, 1))
+        for invalid in (b"NaN", b"Infinity", b"-Infinity", b"1e9999", b"-1e9999"):
+            with self.subTest(nested_number=invalid), self.assertRaises(ValueError):
+                validate(policy.replace(b"128", invalid))
+
+    @patch("activate.service_uid", return_value=1001)
     def test_authenticated_candidate_is_checked_before_switch(self, _service):
         policy = (b"synthetic-policy", 2, 1001)
         output = b'{"schema":1,"offline":true,"profiles_checked":2}'

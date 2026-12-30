@@ -103,8 +103,7 @@ fn decision(
         .checked_sub(explicit.len())
         .ok_or(INVALID)?;
     let base = cfg
-        .npm
-        .range_strategy
+        .manager_range("npm")
         .or(cfg.range_strategy)
         .map_or(Strategy::Auto, Strategy::from);
     let mut configured = if dep_type == "devDependencies" {

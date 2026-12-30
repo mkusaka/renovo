@@ -95,7 +95,7 @@ class ReleaseClients(unittest.TestCase):
             number = reports[name]
             calls.append(prefix + [f"repos/{REPO}/actions/runs/{number}/jobs?filter=latest&per_page=100"])
             jobs[name] = {key: number*10+i for i, key in enumerate(required)}
-            rows = [dict(name=key, id=uid, run_id=number, status="completed", conclusion="success")
+            rows = [dict(name=key, id=uid, run_id=number, head_sha=sha, status="completed", conclusion="success")
                     for key, uid in jobs[name].items()]
             responses.append(dict(total_count=len(rows), jobs=rows))
         calls.append(prefix + [f"repos/{REPO}/git/ref/heads/main"])

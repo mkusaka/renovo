@@ -70,3 +70,12 @@ fn invalid_scopes_and_shapes_are_rejected_before_replacement() {
         assert!(retained(&[bad, reset], "npm", "package.json").is_err());
     }
 }
+
+#[test]
+fn literal_brackets_in_an_included_path_retain_the_file() -> Result<(), String> {
+    let layers = ["{includePaths:['apps/[x]/package.json']}"];
+    assert!(retained(&layers, "npm", "apps/[x]/package.json")?);
+    assert!(retained(&layers, "npm", "apps/x/package.json")?);
+    assert!(!retained(&layers, "npm", "apps/y/package.json")?);
+    Ok(())
+}

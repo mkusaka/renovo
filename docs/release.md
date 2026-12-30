@@ -196,7 +196,9 @@ run. The test, SCM observation, comparison, fuzz, coverage and verification
 jobs must each have a unique successful result. Missing or skipped required
 jobs and partial page results block signing. The scheduled upstream
 inventory job is excluded on push. The review records these six job IDs
-before the separate signing jobs receive any write permissions. The observation cannot lock the branch.
+before the separate signing jobs receive any write permissions. Every job
+record must match the reviewed SHA, with distinct job IDs across both
+workflows. The observation cannot lock the branch.
 Recheck the revision before any promotion. This gate does not publish
 a release, and ordinary pushes do not request attestations.
 
