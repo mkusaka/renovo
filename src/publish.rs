@@ -467,13 +467,12 @@ pub fn workspace(
             serde_json::json!({"verified":true,"members":members.len(),"updates":request.group.updates.len()}),
         );
     }
-    crate::git::check_workspace(base, &request.files, &members).map_err(|_| INVALID)?;
     for (path, body) in request.candidates {
         if patch.files.insert(path, body).is_some() {
             return Err(INVALID);
         }
     }
-    let published = crate::git::create_branch(&patch, &request.files)
+    let published = crate::git::create_workspace_branch(&patch, &request.files, &members)
         .map_err(|_| "workspace publication failed")?;
     serde_json::to_value(published).map_err(|_| INVALID)
 }

@@ -345,3 +345,20 @@ including unchanged members. It checks for competing lockfiles at the
 root and each member, then commits the verified manifest changes and
 candidate lock to one create-only local ref. A conflicting lock, stale
 input, unapproved release or changed target rejects the whole transaction.
+
+## Tracked ancestor ownership
+
+Before a locked worker starts or an independent local branch is created,
+Renovo checks the approved Git tree for ancestor `package.json` files even
+if the submitted snapshot omits them. It reads at most 256 ancestor blobs
+and 8 MiB of contents. The existing workspace matcher checks only whether a
+target directory belongs to a tracked declaration. Unrelated siblings and
+explicitly excluded targets stay independent. Invalid declarations, ambiguous
+membership and exceeded budgets stop the operation. The working tree cannot
+override the reviewed revision.
+
+The explicit npm workspace transaction checks its own root and every member,
+including unchanged members. Intermediate owners still cause a hold.
+Staging and restoration check ancestor declarations again. A diff changing
+the root `package-lock.json` can represent a reviewed root transaction,
+so those checks still require the operator's independent tree approval.

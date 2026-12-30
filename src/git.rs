@@ -78,8 +78,29 @@ pub fn create_branch(
     patch: &VerifiedPatch,
     files: &BTreeMap<String, String>,
 ) -> Result<Published, String> {
-    use crate::lockfile::gradle::{CATALOG, XML};
     check_npm_companions(patch)?;
+    create_checked_branch(patch, files)
+}
+
+pub(crate) fn create_workspace_branch(
+    patch: &VerifiedPatch,
+    files: &BTreeMap<String, String>,
+    members: &std::collections::BTreeSet<String>,
+) -> Result<Published, String> {
+    check_workspace(patch.revision(), files, members)?;
+    check_node_locks(
+        patch.revision(),
+        patch.files().keys().chain(members).map(String::as_str),
+        true,
+    )?;
+    create_checked_branch(patch, files)
+}
+
+fn create_checked_branch(
+    patch: &VerifiedPatch,
+    files: &BTreeMap<String, String>,
+) -> Result<Published, String> {
+    use crate::lockfile::gradle::{CATALOG, XML};
     let changes = patch.files();
     if changes.contains_key(XML) || changes.contains_key(CATALOG) {
         check_tree(patch.revision(), |path, name, _| {
@@ -339,17 +360,56 @@ pub fn valid_path(path: &str) -> bool {
 /// Check the tracked base even when a submitted snapshot omits companion
 /// locks. The locked resolver also calls this before it starts a worker.
 pub fn check_npm_companions(patch: &VerifiedPatch) -> Result<(), String> {
-    check_node_locks(patch.revision(), patch.files().keys().map(String::as_str))
+    check_node_locks(
+        patch.revision(),
+        patch.files().keys().map(String::as_str),
+        false,
+    )
 }
 
-fn check_node_locks<'a>(base: &str, paths: impl Iterator<Item = &'a str>) -> Result<(), String> {
+fn check_node_locks<'a>(
+    base: &str,
+    paths: impl Iterator<Item = &'a str>,
+    shared_root: bool,
+) -> Result<(), String> {
     let mut targets = crate::workspace::NpmTargets::new(paths);
     if targets.is_empty() {
         return Ok(());
     }
+    let mut parents = Vec::new();
     visit_tree(&["ls-tree", "-r", "-z", "--full-tree", base], |path, _| {
-        !std::str::from_utf8(path).is_ok_and(|name| targets.conflicts(name))
-    })
+        let Ok(name) = std::str::from_utf8(path) else {
+            return true;
+        };
+        if targets.conflicts(name) {
+            return false;
+        }
+        if targets.parent_manifest(name) && !(shared_root && name == "package.json") {
+            if parents.len() >= 256 || name.rsplit('/').next() != Some("package.json") {
+                return false;
+            }
+            parents.push(name.to_owned());
+        }
+        true
+    })?;
+    if !parents.is_empty() {
+        let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
+        targets.check_parents(read_blobs(index, base, &parents, 8 * 1024 * 1024)?)?;
+    }
+    Ok(())
+}
+
+// Only a transaction changing the root lock can represent an explicit
+// workspace update. Never waive checks for intermediate workspace owners.
+fn check_staged_locks<'a>(
+    base: &str,
+    paths: impl Iterator<Item = &'a str> + Clone,
+) -> Result<(), String> {
+    let shared_root = paths.clone().any(|path| path == "package-lock.json")
+        && paths.clone().all(|path| {
+            matches!(path, "package-lock.json" | "package.json") || path.ends_with("/package.json")
+        });
+    check_node_locks(base, paths, shared_root)
 }
 
 fn staged_diff(index: &Path, base: &str, commit: &str) -> Result<Vec<u8>, String> {
@@ -437,7 +497,7 @@ pub(crate) fn approved_entries(
         paths.push(path.to_owned());
         modes.push(mode);
     }
-    check_node_locks(base, paths.iter().map(String::as_str))?;
+    check_staged_locks(base, paths.iter().map(String::as_str))?;
     let mut files = read_blobs(&index, commit, &paths, 8 * 1024 * 1024)?;
     crate::planner::migrate::verify_staged(base, &files)?;
     let mut entries = Vec::with_capacity(paths.len());
@@ -584,9 +644,6 @@ pub(crate) fn check_workspace(
         return Err("workspace snapshot mismatch".into());
     }
     let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
-    if !members.is_empty() {
-        check_node_locks(base, members.iter().map(String::as_str))?;
-    }
     let mut forbidden = Vec::new();
     for manifest in std::iter::once("package.json").chain(members.iter().map(String::as_str)) {
         let dir = manifest
@@ -788,7 +845,7 @@ pub fn move_candidate(base: &str, tree: &str, commit: &str, restore: bool) -> Re
         // Withdrawal remains available for previously staged stale pairs.
         let diff = staged_diff(&index, base, commit)?;
         let text = std::str::from_utf8(&diff).map_err(|_| "unsupported path")?;
-        check_node_locks(base, text.split('\0').skip(1).step_by(2))?;
+        check_staged_locks(base, text.split('\0').skip(1).step_by(2))?;
     }
     let transaction = format!(
         "start\nverify HEAD {base}\ncreate {to} {commit}\ndelete {from} {commit}\nprepare\ncommit\n"

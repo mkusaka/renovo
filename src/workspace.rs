@@ -137,6 +137,46 @@ impl<'a> NpmTargets<'a> {
         self.0.is_empty()
     }
 
+    fn has_descendants(&self, dir: &str) -> bool {
+        if dir == "." {
+            return self.0.len() > usize::from(self.0.contains_key("."));
+        }
+        let prefix = format!("{dir}/");
+        self.0
+            .range(prefix.as_str()..)
+            .next()
+            .is_some_and(|(root, _)| root.starts_with(&prefix))
+    }
+
+    pub(crate) fn parent_manifest(&self, path: &str) -> bool {
+        path.rsplit('/')
+            .next()
+            .is_some_and(|name| name.eq_ignore_ascii_case("package.json"))
+            && self.has_descendants(directory(path))
+    }
+
+    // Evaluate the tracked declarations with the planner's exact selector
+    // semantics. Missing siblings are irrelevant to membership of a target.
+    pub(crate) fn check_parents(
+        &self,
+        mut parents: BTreeMap<String, String>,
+    ) -> Result<(), String> {
+        for root in self.0.keys() {
+            parents
+                .entry(at(root, "package.json"))
+                .or_insert_with(|| "{}".into());
+        }
+        if discover(&parents)?.workspaces.iter().any(|workspace| {
+            workspace
+                .members
+                .iter()
+                .any(|member| self.0.contains_key(directory(member)))
+        }) {
+            return Err("shared npm workspace requires a reviewed transaction".into());
+        }
+        Ok(())
+    }
+
     pub(crate) fn conflicts(&mut self, path: &str) -> bool {
         let name = path.rsplit('/').next().unwrap_or_default();
         let Some(lock) = node_lock_name(name) else {
@@ -147,15 +187,7 @@ impl<'a> NpmTargets<'a> {
                 return false;
             }
             let dir = directory(path);
-            if dir == "." || self.0.contains_key(dir) {
-                return true;
-            }
-            let prefix = format!("{dir}/");
-            return self
-                .0
-                .range(prefix.as_str()..)
-                .next()
-                .is_some_and(|(root, _)| root.starts_with(&prefix));
+            return self.0.contains_key(dir) || self.has_descendants(dir);
         };
         let Some(owner) = self.0.get_mut(directory(path)) else {
             return false;

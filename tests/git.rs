@@ -823,6 +823,12 @@ fn complete_workspace_publishes_one_local_commit_and_holds_on_conflict() -> Resu
         assert!(git(dir, &["show", &format!("{id}:{member}")])?.contains("1.1.1"));
     }
     assert_eq!(git(dir, &["rev-parse", "HEAD"])?, base);
+    let tree = git(dir, &["rev-parse", &format!("{id}^{{tree}}")])?;
+    let check = Command::new(env!("CARGO_BIN_EXE_renovo"))
+        .current_dir(dir)
+        .args(["stage-check", &base, &tree, id])
+        .output()?;
+    assert!(check.status.success());
     let retry = workspace_command(dir, &request, "branch-workspace")?;
     assert_eq!(
         serde_json::from_slice::<Value>(&retry.stdout)?["created"],
@@ -1113,5 +1119,37 @@ fn a_hidden_shrinkwrap_prevents_staging_and_restoration_but_allows_withdrawal() 
     assert!(!run("restore-local")?.status.success());
     assert_eq!(git(dir, &["rev-parse", &recovery])?, commit);
     assert_eq!(git(dir, &["rev-parse", "HEAD"])?, base);
+    Ok(())
+}
+
+#[test]
+fn tracked_ancestor_membership_cannot_be_hidden_by_a_partial_snapshot() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    git(dir, &["init", "-q", "-b", "main"])?;
+    let snapshot: Value = serde_json::from_str(include_str!("../fixtures/mixed.json"))?;
+    for (path, data) in snapshot["files"].as_object().ok_or("files")? {
+        let target = dir.join(path);
+        fs::create_dir_all(target.parent().ok_or("directory")?)?;
+        fs::write(target, data.as_str().ok_or("text")?)?;
+    }
+    for (manifest, allowed) in [
+        (r#"{"workspaces":["web-tools"]}"#, true),
+        (r#"{"workspaces":["*","!web"]}"#, true),
+        (r#"{"workspaces":["web"]}"#, false),
+        (r#"{"workspaces":{"packages":["web/**"]}}"#, false),
+        (r#"{"workspaces":null}"#, false),
+    ] {
+        fs::write(dir.join("package.json"), manifest)?;
+        git(dir, &["add", "."])?;
+        git(dir, &["commit", "-qm", "workspace owner"])?;
+        let base = git(dir, &["rev-parse", "HEAD"])?;
+        // The guard must consult the approved tree even with an edited checkout.
+        fs::write(dir.join("package.json"), "{}")?;
+        let result = branch(dir, &base, &snapshot)?;
+        assert_eq!(result.status.success(), allowed, "{manifest}");
+        let refs = format!("renovo/{base}/*");
+        assert_eq!(git(dir, &["branch", "--list", &refs])?.is_empty(), !allowed);
+    }
     Ok(())
 }
