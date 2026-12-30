@@ -111,6 +111,24 @@ also validates supported package identity fields when present in registry
 metadata. Absence of an identity field does not authenticate a response.
 The administrator must still bind every endpoint to its authorized package.
 
+### Qualified Docker image grants
+
+For Docker images with a registry host, Renovo reserves the `/v2/` prefix
+for Distribution tag lists. For example, `images.example.invalid:5443/team/base`
+requires `https://images.example.invalid:5443/v2/team/base/tags/list` on that
+route. The host, port and repository path must match before resolving a
+credential. The registry must return a single page with exactly `name`
+and `tags`. The name must be `team/base`, and the tags must be an array
+of strings or null. The planner retains the full image name and tag order.
+A bare name cannot claim a `library/` alias on this route.
+
+This rule applies to both public and bearer grants. Unqualified images
+and custom endpoints outside `/v2/` retain the existing metadata checks.
+Configure the exact approved registry. The broker does not infer Docker
+Hub aliases, follow redirects or request a token from a challenge URL.
+Supply a short-lived bearer scoped to the approved repository. A 401
+ends the attempt and consumes the lease.
+
 ### Optional public metadata check
 
 On an isolated CI runner with direct HTTPS egress to registry.npmjs.org,

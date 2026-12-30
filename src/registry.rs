@@ -54,6 +54,30 @@ fn docker_releases(data: &Value, mode: Mode) -> Result<Vec<String>, String> {
         | (None, Some(Value::Array(rows)), None) => (rows, true),
         _ => return Err("invalid Docker tag list".into()),
     };
+    docker_rows(rows, named, mode)
+}
+
+/// A qualified distribution endpoint must identify the exact repository.
+/// Do not apply the Docker Hub library alias or accept an unbound feed.
+pub(crate) fn docker_v2_tags(repository: &str, body: &[u8]) -> Result<Vec<String>, String> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Page {
+        name: String,
+        tags: Value,
+    }
+    let page: Page = serde_json::from_slice(body).map_err(|_| "invalid Docker tag list")?;
+    if page.name != repository {
+        return Err("inconsistent registry package identity".into());
+    }
+    match page.tags {
+        Value::Null => Ok(Vec::new()),
+        Value::Array(rows) => docker_rows(&rows, false, Mode::Planning),
+        _ => Err("invalid Docker tag list".into()),
+    }
+}
+
+fn docker_rows(rows: &[Value], named: bool, mode: Mode) -> Result<Vec<String>, String> {
     let mut seen = BTreeSet::new();
     let mut ordered = Vec::new();
     for row in rows.iter().rev() {

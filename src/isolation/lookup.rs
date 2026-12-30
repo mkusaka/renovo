@@ -353,6 +353,7 @@ pub fn serve_cli_channel(
                 npm_plan_response(&transport.package, &body)?
             } else {
                 super::parse_metadata(
+                    url,
                     &transport.datasource,
                     &transport.package,
                     &body,
@@ -481,6 +482,7 @@ fn with_grant<T>(
         _ => return Err(Denied::InvalidCredential),
     }
     let url = approved_url(grant.endpoint)?;
+    super::docker_v2_repository(job.datasource, job.package, &url)?;
     if bearer.is_some_and(|token| {
         !scoped_bearer(
             token,
@@ -575,6 +577,30 @@ mod tests {
                 BTreeMap::from([("npm:demo".into(), vec!["1.0.0".into()])])
             );
         }
+    }
+
+    #[test]
+    fn private_docker_lookup_binds_the_wire_name_without_changing_the_plan_key() {
+        let package = "images.example.invalid/team/base";
+        let scope = json!({"repository":"owner/repo", "workspace":"app", "manager":"dockerfile",
+            "datasource":"docker", "package":package});
+        let endpoint = "https://images.example.invalid/v2/team/base/tags/list";
+        let mut input = json!({"job":scope, "grant":{"scope":scope, "endpoint":endpoint,
+            "mode":"bearer", "ttl_seconds":10}, "bearer":"fixture"});
+        let result = execute(input.to_string().as_bytes(), |transport, url, token| {
+            assert_eq!(token, Some("fixture"));
+            super::super::parse_metadata(
+                url,
+                &transport.datasource,
+                &transport.package,
+                br#"{"name":"team/base","tags":["1.0"]}200"#,
+                token.unwrap(),
+            )
+        })
+        .unwrap();
+        assert_eq!(result[&format!("docker:{package}")], ["1.0"]);
+        input["grant"]["endpoint"] = "https://images.example.invalid/v2/base/tags/list".into();
+        denied(input);
     }
 
     fn denied(value: Value) {

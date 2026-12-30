@@ -104,6 +104,41 @@ fn approved_url(approved_endpoint: &str) -> Result<Url, Denied> {
     Ok(endpoint)
 }
 
+// Only a registry-qualified image at its exact Distribution endpoint
+// may use a repository-relative response identity. Never infer a mirror.
+fn docker_v2_repository<'a>(
+    datasource: &str,
+    package: &'a str,
+    endpoint: &Url,
+) -> Result<Option<&'a str>, Denied> {
+    use url::Position;
+    if datasource != "docker" {
+        return Ok(None);
+    }
+    let Some(path) = endpoint.path().strip_prefix("/v2/") else {
+        return Ok(None);
+    };
+    let Some((registry, repository)) = package.split_once('/') else {
+        return Ok(None);
+    };
+    if registry != "localhost" && !registry.contains(['.', ':']) {
+        return Ok(None);
+    }
+    if registry != &endpoint[Position::BeforeHost..Position::AfterPort]
+        || path.strip_suffix("/tags/list") != Some(repository)
+        || repository.split('/').any(|part| {
+            part.is_empty()
+                || matches!(part, "." | "..")
+                || !part.bytes().all(|b| {
+                    b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-')
+                })
+        })
+    {
+        return Err(Denied::InvalidEndpoint);
+    }
+    Ok(Some(repository))
+}
+
 fn valid_bearer(token: &str) -> bool {
     if token.len() > 4096 {
         return false;
@@ -369,7 +404,8 @@ impl RegistryGateway {
         if grant.expires <= Instant::now() {
             return Err(Denied::Expired);
         }
-        approved_url(grant.endpoint)?;
+        let url = approved_url(grant.endpoint)?;
+        docker_v2_repository(grant.datasource, grant.package, &url)?;
         Ok(())
     }
 
@@ -474,6 +510,7 @@ fn curl_command(endpoint: &Url, timeout: Duration) -> Command {
 }
 
 fn parse_metadata(
+    endpoint: &Url,
     datasource: &str,
     package: &str,
     data: &[u8],
@@ -483,8 +520,11 @@ fn parse_metadata(
     if body.len() > RESPONSE_LIMIT {
         return Err(Denied::InvalidResponse);
     }
-    let names = crate::registry::planning_releases_for(datasource, package, body)
-        .map_err(|_| Denied::InvalidResponse)?;
+    let names = match docker_v2_repository(datasource, package, endpoint)? {
+        Some(repository) => crate::registry::docker_v2_tags(repository, body),
+        None => crate::registry::planning_releases_for(datasource, package, body),
+    }
+    .map_err(|_| Denied::InvalidResponse)?;
     if !token.is_empty() && names.iter().any(|name| name.contains(token)) {
         return Err(Denied::InvalidResponse);
     }
@@ -508,7 +548,7 @@ impl CurlTransport {
     }
 
     fn fetch(&self, endpoint: &Url, bearer: Option<&str>) -> Result<Vec<String>, Denied> {
-        self.transfer(self.command(endpoint)?, bearer)
+        self.transfer(endpoint, self.command(endpoint)?, bearer)
     }
 
     fn download(
@@ -523,9 +563,15 @@ impl CurlTransport {
         Ok(data)
     }
 
-    fn transfer(&self, command: Command, bearer: Option<&str>) -> Result<Vec<String>, Denied> {
+    fn transfer(
+        &self,
+        endpoint: &Url,
+        command: Command,
+        bearer: Option<&str>,
+    ) -> Result<Vec<String>, Denied> {
         let data = self.download(command, bearer)?;
         parse_metadata(
+            endpoint,
             &self.datasource,
             &self.package,
             &data,
@@ -729,6 +775,7 @@ mod gateway_tests {
     fn mismatched_response_package_is_rejected() {
         assert_eq!(
             parse_metadata(
+                &approved_url(grant().endpoint).unwrap(),
                 "npm",
                 "demo",
                 br#"{"name":"other","versions":{"1.2.3":{}}}200"#,
@@ -757,21 +804,93 @@ mod gateway_tests {
 
     #[test]
     fn docker_broker_preserves_tie_order_after_binding_the_package() {
+        let url = approved_url(grant().endpoint).unwrap();
         let page = br#"{"name":"library/demo","tags":["1.3","v1.3","1.3"]}200"#;
-        let names = parse_metadata("docker", "demo", page, "fixture").unwrap();
+        let names = parse_metadata(&url, "docker", "demo", page, "fixture").unwrap();
         assert_eq!(names, ["v1.3", "1.3"]);
         for (package, token) in [("other", "fixture"), ("demo", "v1.3")] {
             assert_eq!(
-                parse_metadata("docker", package, page, token),
+                parse_metadata(&url, "docker", package, page, token),
                 Err(Denied::InvalidResponse)
             );
         }
     }
 
     #[test]
-    fn response_status_and_reflection_are_checked() {
+    fn qualified_docker_routes_are_checked_before_resolving_credentials() {
+        let package = "images.example.invalid:5443/team/base";
+        for manager in ["dockerfile", "github-actions", "docker-compose"] {
+            let mut job = job();
+            job.manager = manager.into();
+            let dep = &mut job.updates[0].dep;
+            dep.manager = manager.into();
+            dep.datasource = "docker".into();
+            dep.name = package.into();
+            dep.file = "web/Dockerfile".into();
+            let route = |endpoint| RegistryGrant {
+                manager,
+                datasource: "docker",
+                package,
+                endpoint,
+                ..grant()
+            };
+            let exact = "https://images.example.invalid:5443/v2/team/base/tags/list";
+            RegistryGateway::issue_with("owner/repo", &job, route(exact), |_| {
+                Ok(Zeroizing::new("fixture".into()))
+            })
+            .unwrap();
+            for endpoint in [
+                "https://other.example.invalid:5443/v2/team/base/tags/list",
+                "https://images.example.invalid/v2/team/base/tags/list",
+                "https://images.example.invalid:5444/v2/team/base/tags/list",
+                "https://images.example.invalid:5443/v2/other/base/tags/list",
+                "https://images.example.invalid:5443/v2/team%2Fbase/tags/list",
+                "https://images.example.invalid:5443/v2/team/base/manifests/latest",
+            ] {
+                let wrong = route(endpoint);
+                let denied = RegistryGateway::issue_with("owner/repo", &job, wrong, |_| {
+                    panic!("mismatched image route reached the credential store")
+                });
+                assert!(matches!(denied, Err(Denied::InvalidEndpoint)));
+            }
+        }
+    }
+
+    #[test]
+    fn qualified_distribution_responses_require_the_exact_repository() {
+        let package = "images.example.invalid/base";
+        let url = approved_url("https://images.example.invalid/v2/base/tags/list").unwrap();
+        let parse = |body: &[u8]| parse_metadata(&url, "docker", package, body, "fixture");
         assert_eq!(
-            parse_metadata("docker", "demo", br#"{"tags":["1.2.3"]}200"#, "fixture").unwrap(),
+            parse(br#"{"name":"base","tags":["1.3","v1.3","1.3"]}200"#).unwrap(),
+            ["v1.3", "1.3"]
+        );
+        let empty = parse(br#"{"name":"base","tags":null}200"#).unwrap();
+        assert!(empty.is_empty());
+        for body in [
+            r#"{"name":"library/base","tags":["1.0"]}200"#,
+            r#"{"name":"other","name":"base","tags":["1.0"]}200"#,
+            r#"{"tags":["1.0"]}200"#,
+            r#"{"name":"base","tags":["fixture"]}200"#,
+            r#"{"name":"base","tags":["1.0"],"results":[]}200"#,
+            r#"{"name":"base","tags":["1.0"]}401"#,
+        ] {
+            assert_eq!(parse(body.as_bytes()), Err(Denied::InvalidResponse));
+        }
+        let custom = approved_url("https://mirror.example.invalid/feed").unwrap();
+        let bare = br#"{"name":"base","tags":["1.0"]}200"#;
+        assert_eq!(
+            parse_metadata(&custom, "docker", package, bare, "fixture"),
+            Err(Denied::InvalidResponse)
+        );
+    }
+
+    #[test]
+    fn response_status_and_reflection_are_checked() {
+        let page = br#"{"tags":["1.2.3"]}200"#;
+        let url = approved_url(grant().endpoint).unwrap();
+        assert_eq!(
+            parse_metadata(&url, "docker", "demo", page, "fixture").unwrap(),
             ["1.2.3"]
         );
         for body in [
@@ -780,7 +899,7 @@ mod gateway_tests {
             "invalid200",
         ] {
             assert_eq!(
-                parse_metadata("docker", "demo", body.as_bytes(), "fixture"),
+                parse_metadata(&url, "docker", "demo", body.as_bytes(), "fixture"),
                 Err(Denied::InvalidResponse)
             );
         }
@@ -1266,7 +1385,7 @@ with http.server.HTTPServer(('127.0.0.1', 0), Registry) as httpd:
             let url = Url::parse(&format!("https://127.0.0.1:{port}/{path}")).unwrap();
             let mut cmd = curl_command(&url, Duration::from_secs(4));
             cmd.arg("--cacert").arg(server.dir.path().join("cert.pem"));
-            transport.transfer(cmd, (path != "public").then_some("fixture"))
+            transport.transfer(&url, cmd, (path != "public").then_some("fixture"))
         };
         let metadata = fetch("metadata");
         let public = fetch("public");
