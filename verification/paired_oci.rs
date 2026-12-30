@@ -221,6 +221,76 @@ mod split {
         ));
     }
 
+    // As in the production worker, check only failure counters. Memory
+    // pressure, reclaim attempts and newer event fields can be nonzero.
+    fn no_failures(memory: &str, tasks: &str) -> bool {
+        fn zero(events: &str, key: &str, required: bool) -> bool {
+            let mut counters = events.lines().filter_map(|line| {
+                let mut fields = line.split_ascii_whitespace();
+                (fields.next() == Some(key)).then_some(fields)
+            });
+            match counters.next() {
+                Some(fields) => fields.eq(["0"]) && counters.next().is_none(),
+                None => !required,
+            }
+        }
+        memory.ends_with('\n')
+            && tasks.ends_with('\n')
+            && zero(memory, "oom", true)
+            && zero(memory, "oom_kill", true)
+            && zero(memory, "oom_group_kill", false)
+            && zero(tasks, "max", true)
+    }
+
+    fn probe_alone(procs: &str) -> bool {
+        // A monitor outside the PID namespace may appear as PID zero.
+        // It never substitutes for the probe, which is always PID one.
+        procs.ends_with('\n')
+            && procs.lines().any(|pid| pid == "1")
+            && procs.lines().all(|pid| matches!(pid, "0" | "1"))
+    }
+
+    #[test]
+    fn check_all_visible_children_and_cgroup_failures_before_output() {
+        let memory = "oom 0\noom_kill 0\n";
+        let tasks = "max 0\n";
+        assert!(no_failures(memory, tasks));
+        assert!(no_failures(
+            "max 2\nhigh 3\noom 0\noom_kill 0\noom_group_kill 0\nnew_counter 5\n",
+            "max 0\nnew_counter 1\n",
+        ));
+        for invalid in [
+            "oom 1\noom_kill 0\n",
+            "oom 0\noom_kill 1\n",
+            "oom 0\noom_kill 0\noom_group_kill 1\n",
+            "oom 0\n",
+            "oom_kill 0\n",
+            "oom 0\noom_kill 0\noom 0\n",
+            "oom 0\noom_kill 0 extra\n",
+            "oom 0\noom_kill 0",
+        ] {
+            assert!(!no_failures(invalid, tasks));
+        }
+        for invalid in ["", "other 0\n", "max 1\n", "max 0\nmax 0\n", "max 0"] {
+            assert!(!no_failures(memory, invalid));
+        }
+        assert!(probe_alone("1\n"));
+        assert!(probe_alone("0\n1\n0\n"));
+        for invalid in ["", "0\n", "1", "1\n2\n", "0\n3\n1\n", "1\n2", "1 0\n"] {
+            assert!(!probe_alone(invalid));
+        }
+    }
+
+    pub(super) fn check_completion() {
+        assert!(probe_alone(
+            &fs::read_to_string("/sys/fs/cgroup/cgroup.procs").unwrap()
+        ));
+        assert!(no_failures(
+            &fs::read_to_string("/sys/fs/cgroup/memory.events").unwrap(),
+            &fs::read_to_string("/sys/fs/cgroup/pids.events").unwrap(),
+        ));
+    }
+
     pub(super) fn ready() {
         assert!(!Path::new(NONCE).try_exists().unwrap());
         for ns in ["net", "pid", "mnt"] {
@@ -255,6 +325,7 @@ mod split {
         for file in [NONCE, HIT] {
             assert!(!Path::new(file).try_exists().unwrap());
         }
+        check_completion();
         emit(&result);
     }
 
@@ -341,6 +412,7 @@ mod split {
         let body = bounded(&relay);
         assert!(child.wait().unwrap().success() && body == expected);
         assert_eq!(Path::new(HIT).try_exists().unwrap(), !tls);
+        check_completion();
         emit(&body);
     }
 
@@ -424,6 +496,7 @@ fn main() {
     assert!(approved.status.success() && approved.stderr.is_empty());
     assert!(approved.stdout == b"[\n  \"1.2.3\"\n]");
     assert!(Path::new(HIT).is_file());
+    split::check_completion();
 }
 
 #[test]

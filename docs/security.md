@@ -621,6 +621,14 @@ quota) before starting the channels. They require zero swap allowance.
 If the kernel omits `memory.swap.max`, one `SwapTotal: 0 kB` record in
 `/proc/meminfo` is required and the host must keep swap disabled. A
 permission failure cannot trigger this fallback.
+
+Before reporting success or releasing a final response, PID 1 waits for
+the channel children and checks the private cgroup. No other visible
+process may remain. The kernel must report zero memory OOM events, OOM
+kills, group OOM kills when available and task-limit denials. The
+image build runs these checks against synthetic kernel records before
+either real container profile launches.
+
 For each of the network, PID and mount namespaces, both containers must
 report different inodes from one another and from the launcher. If the
 launcher cannot read its own namespace inodes the relay stops before
