@@ -36,22 +36,29 @@ for any later staging or publication operation.
    ID, exact full name and owner ID and read the approved target tip.
 2. List [open pull requests](https://docs.github.com/en/rest/pulls/pulls)
    filtered by base, sorted by ascending creation time. Continue through
-   an empty page. Reject repeated numbers, a nonempty page after a short
-   page, stale base metadata or a different repository.
+   an empty page. Reject repeated numbers, repeated source branches in
+   the same head repository, a nonempty page after a short page, stale
+   base metadata or a different target repository. A fork cannot claim
+   the approved full repository name under a different numeric ID.
 3. Verify the [branch tip](https://docs.github.com/en/rest/branches/branches)
    of each matching ledger entry in the same repository, for the bot only.
    Only trusted branch names under `renovo/` can cause a source tip read.
    A fork cannot direct a request. A missing ledger PR or disagreement
    between a branch tip and an observed PR holds the batch.
-4. Repeat the complete list and recheck the target and repository.
-   Compare normalized identity fields. Ignore titles, descriptions and
-   other display metadata. Reject changed observations. If an approved
+4. Repeat the complete list, comparing one page at a time against the
+   original ordered rows through the empty terminal page. Reject changes
+   to the order, author, repository or ref data. Ignore titles, descriptions
+   and other display metadata. Recheck the same approved source tips, then
+   the target and repository. A source tip mismatch on either pass holds
+   the batch even if both PR lists agree. If an approved
    head has changed coherently in the PR and branch, hold that PR for
    manual review. Recheck identities and SHAs in any later writer.
 
 These reads cannot provide a transaction or detect a transient change that
 reverts between reads. The adapter accepts at most 4 MiB of input, 64
-tracked branches and 1,000 open PRs, using 50 rows per page. It permits
+tracked branches and 1,000 open PRs, using 50 rows per page. Two repository
+reads, two target reads, at most 42 page reads and at most 128 source tip
+reads share the same collection budget. It permits
 64 MiB of aggregate responses, with at most 16 MiB for each response,
 a 20-second request timeout and a 90-second limit for starting new reads.
 Exceeding a limit returns an error. Transport and parsing failures never
@@ -96,6 +103,11 @@ accepts a job token limited to contents and pull request reads and sends
 it over stdin to a child with an empty environment. The event supplies the
 approved owner ID, repository ID and revision. The actor ID is a placeholder
 for an empty ledger and cannot establish ownership of any pull request.
+Even if it matches a PR author, no source branch is read. Each successful
+collection takes 6 to 46 GETs. Across both observations and three negative
+controls this costs 16 to 96 GETs. The supervisor limits each invocation
+to 120 seconds. A stable but untracked `renovo/` source holds the batch
+and prevents the complete canary from reporting a create proposal.
 
 An intentionally incomplete synthetic plan must return exactly one
 `hold_incomplete` decision after both remote observations. A second read-only

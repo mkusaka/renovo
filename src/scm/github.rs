@@ -2,7 +2,7 @@
 //! Every network call is a GET. Neither PR content nor a worker controls the host.
 use super::{Decision, Group, Ledger, Record, Result, canonical_id, vendor::Observation};
 use serde::Deserialize;
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::io::Read;
 use std::time::{Duration, Instant};
 use url::Url;
@@ -185,19 +185,31 @@ fn tip(name: &str, width: usize, get: &mut impl FnMut(&str) -> Result<Body>) -> 
     }
     Ok(branch.commit.sha)
 }
-fn list(
+fn read_page(
     a: &Approval<'_>,
+    page: usize,
     get: &mut impl FnMut(&str) -> Result<Body>,
-) -> Result<BTreeMap<u64, Pull>> {
-    let mut result = BTreeMap::new();
+) -> Result<Vec<Pull>> {
+    let path = format!(
+        "/pulls?state=open&base={}&sort=created&direction=asc&per_page={PAGE_SIZE}&page={page}",
+        a.base
+    );
+    serde_json::from_slice(&get(&path)?).map_err(|_| FAILED)
+}
+
+fn list(a: &Approval<'_>, get: &mut impl FnMut(&str) -> Result<Body>) -> Result<Vec<Pull>> {
+    let mut result = Vec::<Pull>::new();
+    let mut numbers = BTreeSet::new();
     let mut short = false;
     for page in 1..=MAX_ROWS / PAGE_SIZE + 1 {
-        let path = format!(
-            "/pulls?state=open&base={}&sort=created&direction=asc&per_page={PAGE_SIZE}&page={page}",
-            a.base
-        );
-        let rows: Vec<Pull> = serde_json::from_slice(&get(&path)?).map_err(|_| FAILED)?;
+        let rows = read_page(a, page, get)?;
         if rows.is_empty() {
+            let mut sources = BTreeSet::new();
+            for row in &result {
+                if !sources.insert((row.head.repo.id, &row.head.branch)) {
+                    return Err(STALE);
+                }
+            }
             return Ok(result);
         }
         if short || rows.len() > PAGE_SIZE || result.len() + rows.len() > MAX_ROWS {
@@ -219,13 +231,34 @@ fn list(
                 || row.head.repo.id == 0
                 || row.head.repo.owner.id == 0
                 || (row.head.repo.id == a.repository_id && !matches(&row.head.repo, a))
-                || result.insert(row.number, row).is_some()
+                || (row.head.repo.id != a.repository_id
+                    && row.head.repo.full_name.eq_ignore_ascii_case(a.repository))
+                || !numbers.insert(row.number)
             {
                 return Err(STALE);
             }
+            result.push(row);
         }
     }
     Err(STALE)
+}
+
+fn verify_sources(
+    a: &Approval<'_>,
+    rows: &[Pull],
+    ledger: &mut Ledger,
+    get: &mut impl FnMut(&str) -> Result<Body>,
+) -> Result<()> {
+    for row in rows {
+        if let Some(record) = ledger.pending.get(&row.number)
+            && row.user.id == a.bot_id
+            && row.head.branch == record.branch
+            && matches(&row.head.repo, a)
+        {
+            ledger.complete &= tip(&record.branch, a.base_sha.len(), get)? == row.head.sha;
+        }
+    }
+    Ok(())
 }
 
 fn inspect(
@@ -244,24 +277,26 @@ fn inspect(
     if tip(a.base, a.base_sha.len(), &mut get)? != a.base_sha {
         return Err(STALE);
     }
-    let rows = list(&a, &mut get)?;
-    for record in ledger.pending.values() {
-        if let Some(row) = rows.get(&record.number)
-            && row.user.id == a.bot_id
-            && row.head.branch == record.branch
-            && matches(&row.head.repo, &a)
-        {
-            ledger.complete &= tip(&record.branch, a.base_sha.len(), &mut get)? == row.head.sha;
+    let mut rows = list(&a, &mut get)?;
+    verify_sources(&a, &rows, &mut ledger, &mut get)?;
+    // Retain one projection. Re-read each page in order, even the empty sentinel.
+    let terminal: &[Pull] = &[];
+    let pages = rows.chunks(PAGE_SIZE).chain([terminal]);
+    for (index, expected) in pages.enumerate() {
+        if read_page(&a, index + 1, &mut get)? != expected {
+            return Err(STALE);
         }
     }
-    if rows != list(&a, &mut get)? || tip(a.base, a.base_sha.len(), &mut get)? != a.base_sha {
+    verify_sources(&a, &rows, &mut ledger, &mut get)?;
+    if tip(a.base, a.base_sha.len(), &mut get)? != a.base_sha {
         return Err(STALE);
     }
     check_repo(&a, &mut get)?;
-    for (number, pull) in rows {
+    rows.sort_unstable_by_key(|row| row.number);
+    for pull in rows {
         ledger.observe(
             Observation {
-                number,
+                number: pull.number,
                 source: &pull.head.branch,
                 head: &pull.head.sha,
                 owned: pull.user.id == a.bot_id && pull.head.repo.id == a.repository_id,
@@ -378,11 +413,72 @@ mod tests {
         }
     }
 
+    // Mirror the hosted canary. Its actor is only a placeholder, even when
+    // every open PR happens to have that author.
+    fn empty_ledger(first: &[Value], second: &[Value]) -> Result<Vec<Decision>> {
+        let mut input = approval();
+        input["records"] = json!([]);
+        let data = input.to_string();
+        let mut lists = [first, second].into_iter();
+        let mut rows: &[Value] = &[];
+        let mut page = 1;
+        let mut calls = 0;
+        let result = inspect(serde_json::from_str(&data).unwrap(), |path| {
+            calls += 1;
+            let response = match path {
+                "" => repo(),
+                "/branches/main" => json!({"name":"main","commit":{"sha":"b".repeat(40)}}),
+                p if p.starts_with("/pulls?") => {
+                    assert!(p.ends_with(&format!("&per_page=50&page={page}")));
+                    if page == 1 {
+                        rows = lists.next().unwrap();
+                    }
+                    let (current, rest) = rows.split_at(rows.len().min(PAGE_SIZE));
+                    rows = rest;
+                    page = if current.is_empty() { 1 } else { page + 1 };
+                    json!(current)
+                }
+                _ => panic!("unexpected source read"),
+            };
+            Ok(Zeroizing::new(response.to_string().into_bytes()))
+        });
+        if result.is_ok() {
+            assert_eq!(calls, 6 + 2 * first.len().div_ceil(PAGE_SIZE));
+            assert!(lists.next().is_none());
+            assert_eq!(page, 1);
+        }
+        result
+    }
+
+    #[test]
+    fn empty_ledger_requires_identical_pages_before_proposing_creation() {
+        let mut open = Vec::new();
+        for i in 1..=MAX_ROWS {
+            let mut pull = row();
+            pull["number"] = json!(i);
+            pull["head"]["ref"] = json!(format!("topic-{i}"));
+            open.push(pull);
+        }
+        for n in [0, PAGE_SIZE, PAGE_SIZE + 1, MAX_ROWS] {
+            let result = empty_ledger(&open[..n], &open[..n]).unwrap();
+            assert_eq!(result[0].action, Action::Create);
+        }
+        let first = &open[..=PAGE_SIZE];
+        let mut swapped = first.to_vec();
+        swapped.swap(PAGE_SIZE - 1, PAGE_SIZE);
+        assert_eq!(empty_ledger(first, &swapped), Err(STALE));
+        assert_eq!(empty_ledger(&first[..PAGE_SIZE], first), Err(STALE));
+        assert_eq!(empty_ledger(first, &first[..PAGE_SIZE]), Err(STALE));
+        let untracked = [row()];
+        let held = empty_ledger(&untracked, &untracked).unwrap();
+        assert_eq!(held[0].action, Action::HoldIncomplete);
+    }
+
     #[test]
     fn stable_snapshot_joins_the_existing_ledger() {
         let mut calls = 0;
         let result = scan(|_, _, _| calls += 1).unwrap();
-        assert_eq!(calls, 9);
+        assert_eq!(calls, 10);
         assert_eq!(result[0].action, Action::Unchanged);
         assert_eq!(
             result[0].expected_head.as_deref(),
@@ -392,12 +488,12 @@ mod tests {
     }
     #[test]
     fn changed_or_missing_branches_and_lists_fail_closed() {
-        for index in [1, 2, 3, 6, 8, 9] {
+        for index in [1, 2, 3, 6, 9, 10] {
             assert_eq!(
                 scan(|call, _, page| if call == index {
                     match index {
-                        1 | 9 => page["owner"]["id"] = json!(44),
-                        2 | 8 => page["commit"]["sha"] = json!("c".repeat(40)),
+                        1 | 10 => page["owner"]["id"] = json!(44),
+                        2 | 9 => page["commit"]["sha"] = json!("c".repeat(40)),
                         3 => page[0]["base"]["sha"] = json!("c".repeat(40)),
                         _ => *page = json!([]),
                     }
@@ -442,6 +538,87 @@ mod tests {
             }),
             Err(STALE)
         );
+    }
+
+    #[test]
+    fn a_matching_list_cannot_hide_source_tip_drift() {
+        for index in [5, 8] {
+            let result = scan(|call, path, page| {
+                if call == index {
+                    assert_eq!(path, "/branches/renovo%2Ftest");
+                    page["commit"]["sha"] = json!("c".repeat(40));
+                }
+            })
+            .unwrap();
+            assert_eq!(result[0].action, Action::HoldIncomplete);
+        }
+    }
+
+    #[test]
+    fn second_list_checks_order_actor_and_terminal_page() {
+        for mutation in ["order", "author", "terminal", "display"] {
+            let result = scan(|call, path, page| {
+                if path.ends_with("page=1") {
+                    let mut other = row();
+                    other["number"] = json!(3);
+                    other["head"]["ref"] = json!("topic");
+                    page.as_array_mut().unwrap().push(other);
+                }
+                match (call, mutation) {
+                    (6, "order") => page.as_array_mut().unwrap().reverse(),
+                    (6, "author") => page[0]["user"]["id"] = json!(9),
+                    (6, "display") => page[0]["title"] = json!("edited"),
+                    (7, "terminal") => *page = json!([row()]),
+                    _ => {}
+                }
+            });
+            if mutation == "display" {
+                assert_eq!(result.unwrap()[0].action, Action::Unchanged);
+            } else {
+                assert_eq!(result, Err(STALE));
+            }
+        }
+    }
+
+    #[test]
+    fn ambiguous_sources_and_inconsistent_fork_identity_never_read_a_tip() {
+        for mutation in ["duplicate", "identity", "actor"] {
+            let result = scan(|_, path, page| {
+                assert!(!path.starts_with("/branches/renovo"));
+                if path.ends_with("page=1") {
+                    match mutation {
+                        "duplicate" => {
+                            let mut other = row();
+                            other["number"] = json!(3);
+                            page.as_array_mut().unwrap().push(other);
+                        }
+                        "identity" => page[0]["head"]["repo"]["id"] = json!(9),
+                        _ => page[0]["user"]["id"] = json!(55),
+                    }
+                }
+            });
+            if mutation == "actor" {
+                assert_eq!(result.unwrap()[0].action, Action::HoldForeign);
+            } else {
+                assert_eq!(result, Err(STALE));
+            }
+        }
+    }
+
+    #[test]
+    fn the_same_source_name_in_distinct_forks_is_not_a_duplicate() {
+        let result = scan(|_, path, page| {
+            if path.ends_with("page=1") {
+                let mut other = row();
+                other["number"] = json!(3);
+                let fork = json!({"id":9,"owner":{"id":5},"full_name":"fork/project"});
+                other["head"]["repo"] = fork;
+                page.as_array_mut().unwrap().push(other);
+            }
+        })
+        .unwrap();
+        // The untracked renovo/ ref still prevents creation.
+        assert_eq!(result[0].action, Action::HoldIncomplete);
     }
 
     #[test]
@@ -592,6 +769,7 @@ mod tests {
                         .map(|n| {
                             let mut p = row();
                             p["number"] = json!(n);
+                            p["head"]["ref"] = json!(format!("renovo/test-{n}"));
                             p
                         })
                         .collect::<Vec<_>>(),
