@@ -48,6 +48,55 @@ fn action(input: &Value) -> Result<Action, &'static str> {
 }
 
 #[test]
+fn basic_projection_preserves_one_object_format_across_rows_and_ledger() {
+    for (platform, target) in [
+        ("gitea", "observed_base"),
+        ("forgejo", "observed_base"),
+        ("github", "github_base"),
+        ("gitlab", "gitlab_base"),
+    ] {
+        let mut sample = projected(platform);
+        sample["desired"] = json!([]);
+        for key in ["base_sha", target] {
+            sample.as_object_mut().unwrap().remove(key);
+        }
+        assert_eq!(action(&sample), Ok(Action::Close));
+        let mut wide = sample.clone();
+        wide["records"][0]["head"] = json!("a".repeat(64));
+        assert!(action(&wide).is_err());
+        let row = &mut wide["pages"][0][0];
+        if platform == "gitlab" {
+            row["sha"] = json!("a".repeat(64));
+            row["diff_refs"]["head_sha"] = json!("a".repeat(64));
+            row["diff_refs"]["base_sha"] = json!("b".repeat(64));
+            row["diff_refs"]["start_sha"] = json!("b".repeat(64));
+        } else {
+            row["base"]["sha"] = json!("b".repeat(64));
+            let mut mixed = sample.clone();
+            mixed["pages"][0][0]["base"]["sha"] = json!("b".repeat(64));
+            assert!(action(&mixed).is_err());
+            row["head"]["sha"] = json!("a".repeat(64));
+        }
+        assert_eq!(action(&wide), Ok(Action::Close));
+        wide["records"] = json!([]);
+        let mut extra = sample["pages"][0][0].clone();
+        extra[if platform == "gitlab" {
+            "iid"
+        } else {
+            "number"
+        }] = json!(3);
+        wide["pages"].as_array_mut().unwrap().push(json!([extra]));
+        assert!(action(&wide).is_err());
+        let mut ledger = sample["records"][0].clone();
+        ledger["head"] = json!("c".repeat(64));
+        ledger["branch"] = json!("renovo/another");
+        ledger["number"] = json!(4);
+        sample["records"].as_array_mut().unwrap().push(ledger);
+        assert!(action(&sample).is_err());
+    }
+}
+
+#[test]
 fn redundant_repository_ids_cannot_contradict_an_observed_target_or_source() {
     for platform in ["gitea", "forgejo"] {
         for strict in [true, false] {

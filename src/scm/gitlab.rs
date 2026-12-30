@@ -79,37 +79,49 @@ impl Snapshot {
         }
         Ok(())
     }
+}
 
-    pub(super) fn mr_current(&self, row: &Value, approved: &str) -> Result<bool> {
-        let head = label(row, "/sha")?;
-        let diff_head = label(row, "/diff_refs/head_sha")?;
-        let merge_base = label(row, "/diff_refs/base_sha")?;
-        let start = label(row, "/diff_refs/start_sha")?;
-        if id(row, "/project_id")? != self.project_metadata.id
-            || ["closed_by", "merge_commit_sha"]
-                .iter()
-                .any(|field| row.get(field).is_some_and(|value| !value.is_null()))
-            || ![head, diff_head, merge_base, start]
-                .into_iter()
-                .all(cloud_sha)
-        {
-            return Err(BAD);
-        }
-        // The diff's common ancestor is not a current branch observation.
-        // Require both independent branch evidence and a non-diverged diff.
-        let status = match row.get("detailed_merge_status") {
-            None | Some(Value::Null) => None,
-            Some(value) => Some(value.as_str().ok_or(BAD)?),
-        };
-        let rebasing = match row.get("rebase_in_progress") {
-            Some(value) => value.as_bool().ok_or(BAD)?,
-            None => false,
-        };
-        Ok(stable_source(status, rebasing)
-            && head == diff_head
-            && start == approved
-            && merge_base == approved)
+// A list response may omit the entire diff. If supplied, it cannot
+// contradict the MR head or mix object formats, even in basic mode.
+pub(super) fn mr_current(row: &Value, approved: Option<&str>) -> Result<bool> {
+    if (approved.is_some() && row.get("project_id").is_none())
+        || ["closed_by", "merge_commit_sha"]
+            .iter()
+            .any(|field| row.get(field).is_some_and(|value| !value.is_null()))
+    {
+        return Err(BAD);
     }
+    let status = match row.get("detailed_merge_status") {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(value.as_str().ok_or(BAD)?),
+    };
+    let rebasing = match row.get("rebase_in_progress") {
+        Some(value) => value.as_bool().ok_or(BAD)?,
+        None => false,
+    };
+    let stable = stable_source(status, rebasing);
+    if approved.is_none() {
+        match row.get("diff_refs") {
+            None => return Ok(stable),
+            Some(Value::Null) => return Ok(false),
+            _ => (),
+        }
+    }
+    let head = label(row, "/sha")?;
+    let diff_head = label(row, "/diff_refs/head_sha")?;
+    let merge_base = label(row, "/diff_refs/base_sha")?;
+    let start = label(row, "/diff_refs/start_sha")?;
+    if ![head, diff_head, merge_base, start].into_iter().all(|sha| {
+        if approved.is_some() {
+            cloud_sha(sha)
+        } else {
+            super::commit(sha) && sha.len() == head.len()
+        }
+    }) {
+        return Err(BAD);
+    }
+    // A common ancestor alone does not establish a current target.
+    Ok(stable && head == diff_head && approved.is_none_or(|sha| start == sha && merge_base == sha))
 }
 
 #[cfg(test)]
@@ -123,6 +135,47 @@ mod tests {
     }
     fn action(input: &Value) -> Result<Action> {
         Ok(decisions(input.to_string().as_bytes())?.remove(0).action)
+    }
+
+    #[test]
+    fn basic_lists_still_honor_supplied_source_and_terminal_evidence() {
+        let mut input = fixture();
+        input["desired"] = json!([]);
+        for key in ["base_sha", "gitlab_base"] {
+            input.as_object_mut().unwrap().remove(key);
+        }
+        assert_eq!(action(&input), Ok(Action::Close));
+        for field in ["base_sha", "start_sha", "head_sha"] {
+            let mut wide = input.clone();
+            wide["pages"][0][0]["diff_refs"][field] = json!("a".repeat(64));
+            assert!(action(&wide).is_err());
+        }
+        let mut stale = input.clone();
+        stale["pages"][0][0]["diff_refs"]["head_sha"] = json!("c".repeat(40));
+        assert_eq!(action(&stale), Ok(Action::HoldIncomplete));
+        input["pages"][0][0]["diff_refs"] = Value::Null;
+        assert_eq!(action(&input), Ok(Action::HoldIncomplete));
+        input["pages"][0][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("diff_refs");
+        assert_eq!(action(&input), Ok(Action::Close));
+        for (key, value) in [
+            ("rebase_in_progress", json!(true)),
+            ("detailed_merge_status", json!("preparing")),
+        ] {
+            let mut changed = input.clone();
+            changed["pages"][0][0][key] = value;
+            assert_eq!(action(&changed), Ok(Action::HoldIncomplete));
+        }
+        for (key, value) in [
+            ("closed_by", json!({"id": 7})),
+            ("merge_commit_sha", json!("d".repeat(40))),
+        ] {
+            let mut changed = input.clone();
+            changed["pages"][0][0][key] = value;
+            assert!(action(&changed).is_err());
+        }
     }
 
     #[test]

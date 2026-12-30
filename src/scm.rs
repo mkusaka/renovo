@@ -313,6 +313,12 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
         return Err(BAD);
     }
     let width = exact_sha.then_some(approved.len());
+    // Unpinned inputs have no trusted target SHA to establish object format.
+    // Still require a single format across all records and observations.
+    let mut basic_width = records.first().map(|r| r.head.len());
+    if !exact_sha && records.iter().any(|r| Some(r.head.len()) != basic_width) {
+        return Err(BAD);
+    }
     let mut ledger = Ledger::new(records, width, gerrit, complete)?;
     for review::Row(row) in pages.into_iter().flatten() {
         let observation = if gerrit {
@@ -355,8 +361,8 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
                 Some(snapshot) => snapshot.pr_current(&row, approved)?,
                 None => true,
             };
-            if let Some(snapshot) = &gitlab_base {
-                current = snapshot.mr_current(&row, approved)?;
+            if gitlab {
+                current = gitlab::mr_current(&row, gitlab_base.as_ref().map(|_| approved))?;
             }
             if cloud || observed_base.is_some() {
                 let observed = label(
@@ -423,6 +429,17 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
             let head = label(&row, head)?;
             if !valid_head(head, width) {
                 return Err(BAD);
+            }
+            if !exact_sha {
+                if *basic_width.get_or_insert(head.len()) != head.len() {
+                    return Err(BAD);
+                }
+                if !gitlab && row.pointer("/base/sha").is_some() {
+                    let base_tip = label(&row, "/base/sha")?;
+                    if !commit(base_tip) || base_tip.len() != head.len() {
+                        return Err(BAD);
+                    }
+                }
             }
             let fork = azure && row.get("forkSource").is_some_and(|v| !v.is_null());
             if azure && !fork && branch == base {

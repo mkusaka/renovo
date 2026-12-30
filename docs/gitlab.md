@@ -88,8 +88,15 @@ current remote state or grant write authority.
 
 Run `renovo scm < fixtures/gitlab-replay.json` for a synthetic replay. It
 needs no credentials and makes no requests. The basic GitLab list input
-continues to work without target revision evidence. For a strict replay,
-supply both `base_sha` and `gitlab_base`. Supplying only one, null values
+continues to work without target revision evidence. A basic list can omit
+`diff_refs`. An explicit null means the diff is unavailable and holds the
+batch. If present, all three diff hashes must use the same object format
+as the row and publisher heads. A different valid diff head holds the
+batch. The diff start and ancestor cannot establish the current target.
+Basic and strict lists both reject terminal evidence on open rows and
+hold while GitLab reports an unstable source or a rebase in progress.
+
+For a strict replay, supply both `base_sha` and `gitlab_base`. Supplying only one, null values
 or evidence for a different platform is an error.
 
 - The trusted approval specifies the numeric project ID, namespace ID,

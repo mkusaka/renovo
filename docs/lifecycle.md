@@ -253,7 +253,14 @@ pages. Supply `platform` (github, gitlab, gitea or forgejo), positive numeric
 `records` array stores `number`, `group`, `branch` and the approved `head`.
 GitLab records use the project-local merge request IID. The basic form for
 these four platforms omits `base_sha` and cannot establish the current
-target commit. Verify it independently. GitHub also has a [pinned replay
+target commit. Verify it independently. The basic reader accepts one Git
+object format per snapshot. All publisher heads, observed heads and any
+supplied GitHub, Gitea or Forgejo `base.sha` must have the same width
+(40 or 64 hexadecimal digits), including across multiple pages. The
+reader also checks the widths of any GitLab diff commits. Omitting
+optional base evidence still leaves the target unverified.
+
+GitHub also has a [pinned replay
 form](github-scm.md#offline-replay) accepting both `base_sha` and
 `github_base`. GitLab has a [strict replay form](gitlab.md#offline-replay)
 requiring both `base_sha` and `gitlab_base` plus detailed MR diff references.
