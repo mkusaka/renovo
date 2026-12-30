@@ -129,11 +129,11 @@ accepts a job token limited to contents and pull request reads and sends
 it over stdin to a child with an empty environment. The supervisor removes
 the token from its own environment before validating event fields. A failed
 pipe write or timeout ends the run with no file fallback or automatic retry.
-The event supplies the approved owner ID, repository ID and revision. The actor ID is a placeholder
-for an empty ledger and cannot establish ownership of any pull request.
-Even if it matches a PR author, no source branch is read. Each successful
-collection takes 6 to 46 GETs. Across both observations and three negative
-controls this costs 16 to 96 GETs. The supervisor limits each invocation
+The event supplies the approved owner ID, repository ID and revision.
+The actor ID is a placeholder and cannot establish publication authority.
+Each successful canary collection uses 6 to 46 GETs with no matching
+source branch. Across three observations and three stale-identity
+controls this costs 22 to 142 GETs. The supervisor limits each invocation
 to 120 seconds. A stable but untracked `renovo/` source holds the batch
 and prevents the complete canary from reporting a create proposal.
 
@@ -141,14 +141,20 @@ An intentionally incomplete synthetic plan must return exactly one
 `hold_incomplete` decision after both remote observations. A second read-only
 invocation with the same empty ledger, target revision and synthetic
 group marks the plan complete. It must propose exactly one `create`
-decision without calling a writer. A moved tip or
-inconsistent response fails the job. The run cannot exercise draft creation,
+decision without calling a writer. The third observation adds one
+synthetic ledger entry for the same group to the complete plan. It
+uses the maximum unsigned 64-bit PR number and a revision-scoped branch.
+The reader must report exactly one `hold_incomplete` with both `number`
+and `expected_head` null. A matching open PR fails the control, even
+if another condition also holds the batch. This checks loss of an
+expected open PR without assuming that the chosen number is unused.
+A moved tip or inconsistent response fails the job. The run cannot exercise draft creation,
 updates or merging. Review the newest main run if an older revision moved.
 
 ### Live negative controls
 
-On a trusted main push the read-only canary performs the normal incomplete
-and complete observations. It then changes only the approved repository
+After the three observations the canary restores the empty ledger
+and complete plan. It then changes only the approved repository
 ID, only the owner ID and only the base commit in three separate requests.
 The destination URL remains the same. Each request must produce a stale
 snapshot error and no decision data. A failed transport cannot satisfy

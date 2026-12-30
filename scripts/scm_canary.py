@@ -34,14 +34,18 @@ def check(binary, env):
                     repository_id=identity(env["GITHUB_REPOSITORY_ID"], control=True),
                     bot_id=identity(env["GITHUB_ACTOR_ID"]), base="main",
                     base_sha=env["GITHUB_SHA"], desired=[group], records=[],
-                    complete=False, bearer=token)
-    # No writer is invoked for either decision.
-    for complete, action in ((False, "hold_incomplete"), (True, "create")):
-        approval["complete"] = complete
+                    complete=True, bearer=token)
+    # The reader must observe the probe as absent. A matching PR, even
+    # a foreign one, populates number and expected_head and fails the run.
+    probe = dict(number=(1 << 64) - 1, group=group,
+                 branch="renovo/read-only/" + approval["base_sha"], head=approval["base_sha"])
+    for request, action in (({**approval, "complete": False}, "hold_incomplete"),
+                            (approval, "create"),
+                            ({**approval, "records": [probe]}, "hold_incomplete")):
         result = subprocess.run([binary, "github-scm"], env={}, check=True, timeout=120,
-                                input=json.dumps(approval).encode(), capture_output=True)
-        if result.stderr or json.loads(result.stdout) != [{"group": "read-only", "number": None,
-                                         "expected_head": None, "action": action}]:
+                                input=json.dumps(request).encode(), capture_output=True)
+        expected = dict(group="read-only", number=None, expected_head=None, action=action)
+        if result.stderr or json.loads(result.stdout) != [expected]:
             raise ValueError()
 
     # Exercise the same repository and same read-only credential. Change
@@ -67,4 +71,4 @@ if __name__ == "__main__":
         sys.exit("Remote snapshot did not match or could not be read")
     except Exception:
         sys.exit("GitHub observation failed or main moved")
-    print("Verified the remote main snapshot and both read-only planning decisions")
+    print("Verified the remote main snapshot and missing-ledger hold")

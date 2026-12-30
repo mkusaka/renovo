@@ -22,33 +22,51 @@ class RemoteRead(unittest.TestCase):
             run.reset_mock()
             denied = SimpleNamespace(returncode=1, stdout=b"",
                                      stderr=b"renovo: GitHub snapshot is stale or incomplete\n")
-            run.side_effect = [report("hold_incomplete"), report("create"), denied, denied, denied]
+            run.side_effect = [report("hold_incomplete"), report("create"), report("hold_incomplete"),
+                               denied, denied, denied]
             env = {**self.env, "GITHUB_SHA": sha}
             check("renovo", env)
             self.assertNotIn("SCM_READ_TOKEN", env)
-            self.assertEqual(run.call_count, 5)
+            self.assertEqual(run.call_count, 6)
             payloads = []
             for call in run.call_args_list:
                 self.assertEqual(call.args, (["renovo", "github-scm"],))
                 self.assertEqual(call.kwargs["env"], {})
                 payload = json.loads(call.kwargs["input"])
                 self.assertEqual(len(payload["base_sha"]), len(sha))
-                self.assertEqual(payload["records"], [])
                 self.assertEqual(payload["bearer"], "synthetic")
                 payloads.append(payload)
             self.assertEqual(payloads[0]["base_sha"], sha)
-            for item, key in zip(payloads[2:], ("repository_id", "owner_id", "base_sha"), strict=True):
+            self.assertEqual(payloads[1]["records"], [])
+            probe = dict(number=(1 << 64) - 1, group=payloads[1]["desired"][0],
+                         branch="renovo/read-only/" + sha, head=sha)
+            self.assertEqual(payloads[2], {**payloads[1], "records": [probe]})
+            for item, key in zip(payloads[3:], ("repository_id", "owner_id", "base_sha"), strict=True):
                 self.assertEqual({k for k in item if item[k] != payloads[1][k]}, {key})
             self.assertEqual([p.pop("complete") for p in payloads[:2]], [False, True])
             self.assertEqual(payloads[0], payloads[1])
         for change in [dict(returncode=0), dict(stdout=b"[]"), dict(stderr=b"transport failure")]:
             bad = SimpleNamespace(**{**vars(denied), **change})
-            run.side_effect = [report("hold_incomplete"), report("create"), bad]
+            run.side_effect = [report("hold_incomplete"), report("create"), report("hold_incomplete"), bad]
             with self.assertRaises(ValueError):
                 check("renovo", dict(self.env))
         run.side_effect = [report("hold_incomplete")] * 2
         with self.assertRaises(ValueError):
             check("renovo", self.env)
+
+    @patch("scm_canary.subprocess.run")
+    def test_missing_record_requires_explicit_absence_and_hold(self, run):
+        hold = dict(group="read-only", number=None, expected_head=None, action="hold_incomplete")
+        for change in (dict(action="create"), dict(action="hold_foreign"),
+                       dict(number=(1 << 64) - 1), dict(expected_head="a" * 40)):
+            run.reset_mock()
+            run.side_effect = [
+                SimpleNamespace(stderr=b"", stdout=json.dumps([row]))
+                for row in (hold, {**hold, "action": "create"}, {**hold, **change})
+            ]
+            with self.assertRaises(ValueError):
+                check("renovo", dict(self.env))
+            self.assertEqual(run.call_count, 3)
 
     @patch("scm_canary.subprocess.run")
     def test_reject(self, run):
