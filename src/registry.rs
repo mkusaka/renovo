@@ -272,12 +272,10 @@ fn parse(
         }
         return Ok(names.into_iter().collect());
     }
-    let data: Value = if datasource == "docker" {
-        serde_json::from_slice::<Unique<true>>(body).map(|page| page.0)
-    } else {
-        serde_json::from_slice(body)
-    }
-    .map_err(|_| "invalid registry JSON")?;
+    // Identity validation and release selection must observe the same
+    // unambiguous document, including escaped keys in nested metadata.
+    let Unique(data) =
+        serde_json::from_slice::<Unique<true>>(body).map_err(|_| "invalid registry JSON")?;
     if let Some(name) = expected {
         identity::json(datasource, name, &data)?;
     }

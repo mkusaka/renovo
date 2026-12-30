@@ -355,3 +355,34 @@ fn scoped_registry_checks_validate_names_before_normalizing_or_filtering() -> Re
     }
     Ok(())
 }
+
+#[test]
+fn escaped_duplicate_fields_cannot_replace_any_object_page() {
+    let pages: BTreeMap<String, Value> =
+        serde_json::from_str(include_str!("../fixtures/registry-matrix.json")).unwrap();
+    let mut tested = 0;
+    for (source, page) in pages {
+        let Some(object) = page.as_object() else {
+            continue;
+        };
+        let key = object.keys().next().unwrap();
+        assert!(key.is_ascii());
+        let escaped = format!("\\u{:04x}{}", key.as_bytes()[0], &key[1..]);
+        let raw = page.to_string();
+        let ambiguous = format!("{{\"{escaped}\":null,{}", &raw[1..]);
+        assert!(releases(&source, raw.as_bytes()).is_ok(), "{source}");
+        assert!(releases(&source, ambiguous.as_bytes()).is_err(), "{source}");
+        tested += 1;
+    }
+    assert_eq!(tested, 53);
+}
+
+#[test]
+fn conflicting_nested_metadata_is_rejected_before_package_selection() {
+    let valid = br#"{"name":"demo","versions":{"1.0.0":{"name":"demo","score":0.25}}}"#;
+    let ambiguous =
+        br#"{"name":"demo","versions":{"1.0.0":{"name":"demo","score":0.5,"sc\u006fre":0.25}}}"#;
+    let lookup = |page: &[u8]| renovo::registry::releases_for("npm", "demo", page);
+    assert_eq!(lookup(valid).unwrap(), ["1.0.0"]);
+    assert!(lookup(ambiguous).is_err());
+}

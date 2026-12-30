@@ -84,10 +84,13 @@ impl<'de, const F: bool> Visitor<'de> for Decoder<F> {
     }
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
         let mut object = Map::new();
-        while let Some((key, Unique(value))) = map.next_entry::<String, Unique<F>>()? {
-            if object.insert(key, value).is_some() {
+        while let Some(key) = map.next_key::<String>()? {
+            // Reject ambiguity before allocating or descending into the
+            // second value. The vacant entry also avoids a second lookup.
+            let serde_json::map::Entry::Vacant(entry) = object.entry(key) else {
                 return Err(A::Error::custom("duplicate key"));
-            }
+            };
+            entry.insert(map.next_value::<Unique<F>>()?.0);
         }
         Ok(Unique(Value::Object(object)))
     }
