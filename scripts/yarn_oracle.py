@@ -143,7 +143,7 @@ def workspace_probe(run, binary, snapshot, manager):
     manifest["workspaces"] = ["modules/*"]
     files["package.json"] = json.dumps(manifest)
     child = "modules/child/package.json"
-    files[child] = json.dumps(dict(name="child", dependencies=manifest["dependencies"],
+    files[child] = json.dumps(dict(name="child", version="1.0.0", dependencies=manifest["dependencies"],
                                    devDependencies=manifest["devDependencies"]))
     report = load(run(binary, "plan", data=dict(snapshot, files=files)))
     require(not report["warnings"])
@@ -157,6 +157,18 @@ def workspace_probe(run, binary, snapshot, manager):
     jobs = [(job["manager"], job["workspace"]) for job in group["jobs"]]
     root_manager = "bun" if manager == "bun" else "npm"
     require(jobs == [(root_manager, "."), ("npm", "modules/child")])
+    if manager == "yarn":
+        profile = load(files[child])
+        del profile["version"]
+        for path, body, reason in [
+            (child, json.dumps(profile), "unverified_yarn_workspace"),
+            ("yarn.lock", HEADER, "unverified_yarn_workspace"),
+            ("yarn.lock", "__metadata:\n  version: 8\n", "unsupported_yarn_berry"),
+        ]:
+            alternate = dict(snapshot, files={**files, path: body})
+            current, = load(run(binary, "plan", data=alternate))["workspaces"]
+            require(current == dict(owner, shared_lock=dict(
+                lock, blockers=["shared_resolution_disabled", reason])))
 
 
 def run_case(binary, pairs, selected, *, manager="yarn", render=fixture):

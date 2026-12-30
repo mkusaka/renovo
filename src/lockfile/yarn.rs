@@ -2,6 +2,7 @@
 //! Registry locators and digest fields are claims, never archive verification.
 pub mod leaf;
 pub mod pins;
+pub(crate) mod workspace;
 use super::{package_name, parse};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use semver::Version;

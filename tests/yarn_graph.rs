@@ -137,3 +137,100 @@ fn cli_never_outputs_package_or_file_content() {
         }
     }
 }
+
+#[test]
+fn classic_workspace_keeps_local_links_separate_from_locked_descriptors() -> Result<(), String> {
+    use renovo::{
+        Dependency, Group, Update,
+        workspace::{Blocker, discover_for_plan, ensure_independent},
+    };
+    use std::collections::BTreeMap;
+    let app = "site/modules/app/package.json";
+    let lib = "site/modules/lib/package.json";
+    let root = "site/package.json";
+    let lock = "site/yarn.lock";
+    let group = Group {
+        name: "weekly".into(),
+        updates: vec![Update {
+            dep: Dependency {
+                current: "^1.0.0".into(),
+                datasource: "npm".into(),
+                file: app.into(),
+                manager: "npm".into(),
+                name: "alpha".into(),
+            },
+            next: "^1.1.0".into(),
+        }],
+    };
+    let mut files = BTreeMap::from([
+        (
+            root.into(),
+            r#"{"private":true,"workspaces":["modules/*"]}"#.into(),
+        ),
+        (
+            app.into(),
+            r#"{"name":"app","version":"0.1.0","dependencies":{"lib":"1.2.3","alpha":"^1.0.0"}}"#
+                .to_owned(),
+        ),
+        (
+            lib.into(),
+            r#"{"name":"lib","version":"1.2.3","devDependencies":{"@org/beta":"2"}}"#.into(),
+        ),
+        (lock.into(), graph()),
+    ]);
+    let check = |files: &BTreeMap<String, String>, hold: Option<Blocker>| -> Result<(), String> {
+        let plan = discover_for_plan(files, std::slice::from_ref(&group))?;
+        let owner = &plan.workspaces[0];
+        assert_eq!(owner.members, [app, lib]);
+        let shared = owner.shared_lock.as_ref().unwrap();
+        assert_eq!(shared.affected_groups["weekly"], [app]);
+        let mut expected = vec![Blocker::SharedResolutionDisabled];
+        expected.extend(hold);
+        assert_eq!(shared.blockers, expected);
+        assert!(ensure_independent(files, [app].into_iter()).is_err());
+        Ok(())
+    };
+    check(&files, None)?;
+    for (range, valid) in [
+        ("^1.0.0", true),
+        ("*", true),
+        ("1.2.4", false),
+        ("workspace:*", false),
+        ("~1.1.0", false),
+    ] {
+        let mut changed = files.clone();
+        changed.insert(app.into(), files[app].replace("1.2.3", range));
+        check(
+            &changed,
+            (!valid).then_some(Blocker::UnverifiedYarnWorkspace),
+        )?;
+    }
+    for (path, body) in [
+        (root, files[root].replace("true", "false")),
+        (lib, files[lib].replace(r#""version":"1.2.3","#, "")),
+        (lib, files[lib].replace("1.2.3", "1.2.3-beta")),
+        (lib, files[lib].replace("@org/beta", "unknown")),
+        (app, files[app].replace("1.2.3", &"x".repeat(257))),
+        (app, files[app].replace("alpha", "@org/beta")),
+        (lock, files[lock].replace("~1.1.0", "~1.0.0")),
+        (lock, String::new()),
+    ] {
+        let mut changed = files.clone();
+        changed.insert(path.into(), body);
+        check(&changed, Some(Blocker::UnverifiedYarnWorkspace))?;
+    }
+    files.insert(
+        lock.into(),
+        "# Generated\n\n__metadata:\n  version: 8\n".into(),
+    );
+    check(&files, Some(Blocker::UnsupportedYarnBerry))?;
+    files.insert(
+        app.into(),
+        r#"{"name":"app","version":"0.1.0","dependencies":{"lib":"1.2.3"}}"#.into(),
+    );
+    files.insert(lib.into(), r#"{"name":"lib","version":"1.2.3"}"#.into());
+    files.insert(lock.into(), HEADER.into());
+    check(&files, None)?;
+    files.insert(lock.into(), graph());
+    check(&files, Some(Blocker::UnverifiedYarnWorkspace))
+}

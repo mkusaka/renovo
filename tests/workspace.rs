@@ -972,7 +972,11 @@ fn sole_bun_or_yarn_lock_owns_package_manifest_changes() -> Result<(), String> {
         assert_eq!(owner.manager, manager);
         assert_eq!(owner.lockfile, path);
         let lock = owner.shared_lock.as_ref().unwrap();
-        assert_eq!(lock.blockers, [Blocker::SharedResolutionDisabled]);
+        let mut expected = vec![Blocker::SharedResolutionDisabled];
+        if manager == "yarn" {
+            expected.push(Blocker::UnverifiedYarnWorkspace);
+        }
+        assert_eq!(lock.blockers, expected);
         assert_eq!(lock.affected_groups["lock"], [path]);
         assert_eq!(lock.affected_groups["member"], [app]);
         assert!(ensure_independent(&files, [app].into_iter()).is_err());

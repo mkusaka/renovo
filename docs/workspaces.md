@@ -328,6 +328,39 @@ additional workspace package to exercise grouping and isolation. These
 synthetic planner checks do not establish native workspace regeneration
 or equivalent package-manager behavior.
 
+### Yarn Classic workspace diagnostics
+
+For affected Yarn owners the [read-only projection](../src/lockfile/yarn/workspace.rs)
+checks private roots with literal or immediate directory array selectors
+and explicitly named, stable-version child packages. Identical descriptors
+from several packages are combined. Direct local references must match the
+child version using the [Classic selector subset](lockfile.md#read-only-yarn-classic-graph).
+The remaining external descriptors must cover the entire Classic lock
+graph. Registry records shadowing child names remain unsupported. A
+local-only workspace can have an empty Classic lock with the v1 header.
+
+The projection checks at most 1,024 child manifests, 1 MiB per manifest,
+4 MiB of manifests in total, 4,096 declared dependency entries and an
+8 MiB lock. Divergent selectors for one name, unrecognized fields, stale
+records and mismatched versions all add `unverified_yarn_workspace`.
+A leading Berry `__metadata:` section adds `unsupported_yarn_berry`.
+These diagnostics retain the observed owners and the shared execution
+hold. They cannot establish the completeness of a partial snapshot.
+
+An offline `yarn workspaces info` comparison with Classic 1.22.22 and
+scripts disabled confirmed that a local 1.2.3 matched 1.2.3, ^1.0.0 and
+`*`. It reported mismatches for 1.2.4 and `workspace:*`, ignored a
+versionless member and rejected a non-private root. A mismatch can trigger
+a registry lookup in Classic. Renovo leaves that case unverified.
+The synthetic planner replay checks a repeated external descriptor, a
+missing child version, an empty stale lock and the Berry distinction.
+
+To repeat the seven local-link checks, supply the original npm archive
+to `python3 -B scripts/yarn_workspace_oracle.py yarn-1.22.22.tgz --binary target/release/renovo`.
+This optional comparison requires Node. It verifies the archive against
+its pinned SHA-512 digest before extraction, uses a disposable home,
+runs only `workspaces info` and checks the planner's hold reasons.
+
 ### pnpm membership and lock guards
 
 A `package.json` without npm workspace declarations can use a sibling

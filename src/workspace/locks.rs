@@ -1,6 +1,6 @@
 //! Aggregate proposed changes by lock owner without authorizing shared execution.
 use super::{Graph, Workspace, at, directory, discover};
-use crate::Group;
+use crate::{Group, lockfile::yarn::workspace as yarn};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -10,6 +10,8 @@ pub enum Blocker {
     SharedResolutionDisabled,
     MissingBaseLock,
     UnverifiedPnpmImporters,
+    UnverifiedYarnWorkspace,
+    UnsupportedYarnBerry,
     IncompleteMembership,
     ConflictingLocks,
 }
@@ -245,6 +247,13 @@ pub fn discover_for_plan(files: &Files, groups: &[Group]) -> Result<Graph, Strin
         let mut blockers = vec![Blocker::SharedResolutionDisabled];
         match files.get(&owner.lockfile) {
             None => blockers.push(Blocker::MissingBaseLock),
+            Some(lock) if owner.manager == "yarn" => {
+                if yarn::berry(lock) {
+                    blockers.push(Blocker::UnsupportedYarnBerry);
+                } else if yarn::matches(owner, files, lock).is_none() {
+                    blockers.push(Blocker::UnverifiedYarnWorkspace);
+                }
+            }
             Some(lock)
                 if owner.manager == "pnpm"
                     && !super::pnpm::importers::matches(owner, files, lock) =>
