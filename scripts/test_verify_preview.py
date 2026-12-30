@@ -9,7 +9,14 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 from package import assemble
-from verify_preview import MACHINES, main, verify
+from verify_preview import MACHINES, check_contents, main, verify
+
+
+def compressed(data):
+    output = io.BytesIO()
+    with gzip.GzipFile(fileobj=output, mode="wb", mtime=0) as gz:
+        gz.write(data)
+    return output.getvalue()
 
 
 class Candidate(unittest.TestCase):
@@ -115,12 +122,12 @@ class Candidate(unittest.TestCase):
         for field in ("uname", "gname"):
             output = io.BytesIO()
             with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as src, \
-                    tarfile.open(fileobj=output, mode="w:gz") as dst:
+                    tarfile.open(fileobj=output, mode="w") as dst:
                 for member in src:
                     if member.name == "README.md":
                         setattr(member, field, "synthetic-builder")
                     dst.addfile(member, src.extractfile(member))
-            changed = output.getvalue()
+            changed = compressed(output.getvalue())
             manifest = (hashlib.sha256(changed).hexdigest() + "  renovo.tar.gz\n").encode()
             with self.subTest(field=field), self.assertRaises(ValueError):
                 verify(changed, manifest, self.binary, ())
@@ -136,6 +143,40 @@ class Candidate(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify(data, manifest, None, ())
 
+    def test_single_gzip_member_has_no_builder_metadata_or_ignored_suffix(self):
+        archive = assemble(self.binary, Path("Cargo.lock").read_text(),
+                           Path("LICENSE").read_bytes(), Path("README.md").read_bytes())
+        empty = compressed(b"")
+        raw = gzip.decompress(archive)
+        for label, changed in [
+            ("name", archive[:3] + b"\x08" + archive[4:10] + b"builder\0" + archive[10:]),
+            ("comment", archive[:3] + b"\x10" + archive[4:10] + b"builder\0" + archive[10:]),
+            ("timestamp", archive[:4] + b"\x01" + archive[5:]),
+            ("padding", archive + b"\0"),
+            ("empty prefix", empty + archive),
+            ("empty suffix", archive + empty),
+            ("split", compressed(raw[:512]) + compressed(raw[512:])),
+        ]:
+            with self.subTest(label=label):
+                self.assertEqual(gzip.decompress(changed), raw)
+                self.run_cli("x86_64", self.binary, changed, False)
+
+    def test_suffix_after_a_short_read_is_not_lost_to_buffering(self):
+        archive = assemble(self.binary, Path("Cargo.lock").read_text(),
+                           Path("LICENSE").read_bytes(), Path("README.md").read_bytes())
+
+        class Split(io.BytesIO):
+            def read(self, n):
+                if self.tell() < len(archive):
+                    n = min(n, len(archive) - self.tell())
+                return super().read(n)
+
+        altered = archive + b"\0"
+        digest = hashlib.sha256(altered).hexdigest()
+        manifest = (digest + "  renovo.tar.gz\n").encode()
+        with self.assertRaises(ValueError):
+            check_contents(Split(altered), digest, manifest, "x86_64", None)
+
     def test_only_packaged_headers_and_exact_terminator_are_accepted(self):
         archive = assemble(self.binary, Path("Cargo.lock").read_text(),
                            Path("LICENSE").read_bytes(), Path("README.md").read_bytes())
@@ -145,9 +186,10 @@ class Candidate(unittest.TestCase):
         extension = tarfile.TarInfo("pax")
         extension.type = tarfile.XHDTYPE
         extension.size = 1 << 30
-        for altered in [gzip.compress(edited), gzip.compress(raw[:-1]), archive[:-4],
-                        archive + gzip.compress(b"extra"), gzip.compress(raw + bytes(10240)),
-                        gzip.compress(extension.tobuf() + raw)]:
+        bad_crc = archive[:-8] + bytes([archive[-8] ^ 1]) + archive[-7:]
+        for altered in [compressed(edited), compressed(raw[:-1]), archive[:-4], bad_crc,
+                        archive + compressed(b"extra"), compressed(raw + bytes(10240)),
+                        compressed(extension.tobuf() + raw)]:
             manifest = (hashlib.sha256(altered).hexdigest() + "  renovo.tar.gz\n").encode()
             with self.assertRaises(ValueError):
                 verify(altered, manifest, self.binary, ())

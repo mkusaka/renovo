@@ -1,5 +1,4 @@
 """Check the Linux preview against the reviewed build without extraction."""
-import gzip
 import argparse
 import hashlib
 import io
@@ -36,6 +35,44 @@ def check_contents(archive, checksum, manifest, arch, binary):
     return _checked_digests(archive, checksum, manifest, arch, binary)[0]
 
 
+class PreviewStream(io.RawIOBase):
+    """Read one metadata-free gzip member without following concatenated members."""
+
+    def __init__(self, archive):
+        super().__init__()
+        self.archive = archive
+        self.position = 0
+        self.pending = archive.read(10)
+        # GzipFile writes no optional fields, zero mtime and OS unknown.
+        # Accept both ordinary and maximum compression defaults.
+        require(self.pending in (b"\x1f\x8b\x08" + bytes(6) + b"\xff",
+                                 b"\x1f\x8b\x08" + bytes(5) + b"\x02\xff"))
+        self.decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
+
+    def readable(self):
+        return True
+
+    def tell(self):
+        return self.position
+
+    def readinto(self, buffer):
+        if not buffer or self.decoder.eof:
+            return 0
+        while True:
+            chunk = self.pending or self.archive.read(65536)
+            require(chunk)
+            data = self.decoder.decompress(chunk, min(len(buffer), 65536))
+            self.pending = self.decoder.unconsumed_tail
+            if self.decoder.eof:
+                # zlib checked the member CRC and size. Reject trailing data
+                # both inside the last input block and in the source stream.
+                require(not self.decoder.unused_data and not self.archive.read(1))
+            if data or self.decoder.eof:
+                buffer[:len(data)] = data
+                self.position += len(data)
+                return len(data)
+
+
 def _checked_digests(archive, checksum, manifest, arch, binary):
     require(manifest == (checksum + "  renovo.tar.gz\n").encode())
     digest = hashlib.sha256()
@@ -48,7 +85,7 @@ def _checked_digests(archive, checksum, manifest, arch, binary):
                                     indent=2, sort_keys=True) + "\n").encode(),
     }
     try:
-        with gzip.GzipFile(fileobj=archive, mode="rb") as gz:
+        with io.BufferedReader(PreviewStream(archive), buffer_size=65536) as gz:
             # The packager emits four ordered, short-name regular files.
             # Compare raw headers before any archive-controlled extension
             # (PAX, long name, sparse metadata) could allocate a buffer.
@@ -84,7 +121,7 @@ def _checked_digests(archive, checksum, manifest, arch, binary):
             tail = 2 * tarfile.BLOCKSIZE
             tail += -(gz.tell() + tail) % tarfile.RECORDSIZE
             require(gz.read(tail + 1) == bytes(tail))
-    except (tarfile.HeaderError, zlib.error, gzip.BadGzipFile, EOFError) as error:
+    except (tarfile.HeaderError, zlib.error, EOFError) as error:
         raise ValueError("invalid compressed archive") from error
     return digest.hexdigest(), sbom.hexdigest()
 

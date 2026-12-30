@@ -45,6 +45,17 @@ class Pair(unittest.TestCase):
         with self.assertRaises(ValueError):
             candidate.check(self.root, self.revision)
 
+    @patch("verify_candidates.authenticate")
+    def test_trailing_data_rejected_after_both_attestations(self, authenticate):
+        directory = self.root / "renovo-linux-aarch64"
+        path = directory / "renovo.tar.gz"
+        changed = path.read_bytes() + b"\0"
+        path.write_bytes(changed)
+        (directory / "SHA256SUMS").write_text(hashlib.sha256(changed).hexdigest() + "  renovo.tar.gz\n")
+        with self.assertRaises(ValueError):
+            candidate.check(self.root, self.revision)
+        self.assertEqual(authenticate.call_count, 2)
+
     @patch("verify_candidates.subprocess.run")
     def test_full_sha256_revision_is_forwarded_to_both_checks(self, run):
         for revision in ["0"*40, "0"*64, "a"*63, "f"*65, "B"*64, "1"*41]:

@@ -39,6 +39,15 @@ computed lock inventory. This check assumes a trusted local checkout and
 build output. The separate signature check authenticates the downloaded
 candidate against an independently reviewed revision.
 
+Both preview and paired verification accept a single gzip member with
+zero modification time, no optional fields and the packager's OS marker.
+In particular, an outer filename or comment can disclose build metadata
+even when the inner tar headers are clean. The reader checks the gzip
+checksum and size and rejects extra members and trailing padding, including
+cases where ordinary gzip decoding produces exactly the expected tar bytes.
+It bounds each decompression step to 64 KiB. A matching checksum manifest
+alone cannot override these checks.
+
 On success the preview CLI emits one JSON record with `schema` set to 1,
 `arch`, `archive_sha256`, `binary_sha256` and `sbom_sha256`. The archive
 digest covers the compressed bytes checked against `SHA256SUMS`. The
