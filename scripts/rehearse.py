@@ -16,9 +16,52 @@ def require(value):
         raise ValueError("unexpected branch state")
 
 
+def rehearse_retirement(run, binary, snapshot, head):
+    """Model a trusted supervisor withdrawing approval when an update disappears."""
+    base = snapshot["revision"]
+    planned, = json.loads(run(binary, "plan", data=snapshot))["groups"]
+    job, = planned["jobs"]
+    update, = job["updates"]
+    require(planned["name"] == "weekly" and update["next"] == "1.1.1")
+    prior = dict(name=planned["name"], updates=[update])
+    # The next target and PR are synthetic. No new artifact is produced.
+    target = dict(prior, updates=[dict(update, next="1.1.2")])
+    pr = dict(number=3, head=head, group=prior, bot_owned=True, manually_edited=False)
+    state = dict(base=base, complete=True, desired=[target], open=[pr],
+                 policy=dict(dependencyDashboard=True, dependencyDashboardApproval=True))
+
+    def observe(expected, **changes):
+        request = dict(state, **changes)
+        report = json.loads(run(binary, "lifecycle", data=request))
+        require(report["expected_base"] == base)
+        require(report["decisions"] == [dict(group=target["name"], action=expected,
+                                             number=3 if request["open"] else None,
+                                             expected_head=head if request["open"] else None)])
+        return report["dashboard_update"]
+
+    state["dashboard"] = observe("request_approval")
+    row, = state["dashboard"]
+    require(row["approval_required"] is True)
+    saved = [dict(base=base, group=target)]
+    state["approvals"] = saved
+    state["dashboard"] = observe("update")
+    row, = state["dashboard"]
+    require(row["approval_required"] is False)
+    require(observe("hold_incomplete", complete=False, desired=[]) is None)
+    require(observe("update") is None)
+    require(observe("close", desired=[]) == [])
+    state.update(dashboard=[], approvals=[])
+    for opened, action in (([pr], "update"), ([], "create")):
+        row, = observe("request_approval", open=opened)
+        require(row["approval_required"] is True)
+        # Negative control: only the controller knows this approval was retired.
+        row, = observe(action, open=opened, approvals=saved)
+        require(row["approval_required"] is False)
+
+
 def rehearse(binary, archive=None, object_format="sha1"):
     binary = str(Path(binary).resolve(strict=True))
-    require(verify_protocol(binary) == 12)
+    require(verify_protocol(binary) == 15)
     with tempfile.TemporaryDirectory() as empty:
         audit = subprocess.run([binary, "check-provider", binary], env={}, cwd=empty,
                                input=Path("fixtures/mixed.json").read_bytes(),
@@ -84,6 +127,7 @@ def rehearse(binary, archive=None, object_format="sha1"):
         ref = "refs/heads/" + first["branch"]
         commit = first["commit"]
         require(first["created"] and git("rev-parse", ref) == commit)
+        rehearse_retirement(run, binary, snapshot, commit)
         # Discard the first response and resubmit the approved request.
         retry = json.loads(run(*command, data=payload))
         require(not retry["created"] and retry["commit"] == commit)

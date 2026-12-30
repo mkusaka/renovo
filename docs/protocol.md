@@ -92,16 +92,19 @@ it. These wire limits do not bound memory inside the provider itself.
 independent client against one or more trusted, operator-provisioned
 executables. Run this on a disposable host without credentials. Each
 request has a clean environment, empty temporary working directory and
-a 15-second timeout. The twelve vectors cover all four operations,
+a 15-second timeout. The fifteen vectors cover all four operations,
 inclusive version ranges, old-only and future-only offers, reversed
 bounds, large unsigned IDs, invalid paths, malformed content and invalid
-messages. Replies are compared as parsed JSON, so whitespace can change.
+messages. Three cases reject negative zero in the unsigned request ID
+and schema bounds. Replies are compared as parsed JSON, so whitespace
+can change.
 Tests reject a partial response to an invalid envelope.
 
-The local run on 2026-12-29 passed 84 exchanges across seven development
+The local run on 2026-12-29 passed the original twelve cases
+for 84 exchanges across seven development
 builds including both pretty and compact responses. These are builds of
 schema 1. No second protocol schema or released-client population has
-been tested. The packaged binary rehearsal repeats all twelve exchanges.
+been tested. The packaged binary rehearsal repeats all fifteen exchanges.
 
 ## Process interoperability
 
