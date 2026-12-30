@@ -262,6 +262,8 @@ fn recovery_is_opt_in_and_limited_to_one_empty_signalled_exchange_per_audit() {
         ("loss-always", true, 2),
         ("loss-partial", true, 1),
         ("loss-status", true, 1),
+        ("loss-replaced", true, 1),
+        ("loss-permissions", true, 1),
         ("loss-twice", true, 3),
         ("loss-edit", true, 5),
     ] {
@@ -296,6 +298,31 @@ fn recovery_is_opt_in_and_limited_to_one_empty_signalled_exchange_per_audit() {
                 assert_eq!(calls[0], calls[1]);
             }
         }
+    }
+}
+
+#[test]
+fn session_rejects_retargeted_executables_before_the_next_request() {
+    use renovo::protocol::process::Session;
+    use std::os::unix::fs::symlink;
+
+    let _fixtures = FIXTURES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (dir, first) = peer("normal");
+    let (_second_dir, second) = install("other", b"#!/bin/sh\n: > \"${0%/*}/calls\"\nexit 1\n");
+    let active = dir.path().join("active");
+    symlink(&first, &active).unwrap();
+    let session = Session::new(&active, TIMEOUT, true).unwrap();
+    let client = Client::connect(|req, out| session.exchange(req, out)).unwrap();
+    fs::remove_file(&active).unwrap();
+    symlink(&second, &active).unwrap();
+    assert!(client.extract("package.json", SOURCE).is_err());
+    assert!(!dir.path().join("calls").exists());
+    assert!(Session::new(dir.path(), TIMEOUT, true).is_err());
+    for mode in [0o600, 0o4700, 0o2700] {
+        fs::set_permissions(&first, fs::Permissions::from_mode(mode)).unwrap();
+        assert!(Session::new(&first, TIMEOUT, false).is_err());
     }
 }
 

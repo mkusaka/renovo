@@ -67,6 +67,17 @@ def main():
         entry = [msg["id"], op, hashlib.sha256(data).hexdigest()]
         with open(record, "a", encoding="ascii") as stream:
             print(json.dumps(entry), file=stream)
+        if mode == "loss-replaced":
+            # A fresh deployment must not receive the same request, even
+            # when it contains byte-identical code and the same permissions.
+            replacement = __file__ + ".new"
+            with open(__file__, "rb") as source, open(replacement, "xb") as target:
+                target.write(source.read())
+            os.chmod(replacement, 0o700)
+            os.replace(replacement, __file__)
+            signal.raise_signal(signal.SIGTERM)
+        if mode == "loss-permissions":
+            os.chmod(__file__, 0o500)
         fail = ((mode == "loss-edit" and op == "edit" and entry not in prior
                  and not any(row[1] == "edit" for row in prior)) or
                 (mode == "loss-twice" and entry not in prior) or mode == "loss-always")

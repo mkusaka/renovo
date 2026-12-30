@@ -43,6 +43,16 @@ socket for stdin and stdout. A single deadline spans writes, reads and
 exit. The transport terminates and waits for the direct child on failure.
 Select a positive deadline no greater than 60 seconds.
 
+Use one `process::Session` for the entire comparison, including negotiation.
+It requires a regular executable without setuid or setgid bits. The session
+checks device, inode, owner, group, mode, size and change and modification
+times before and after each exchange. An observed change invalidates the
+result and prevents automatic replay across deployments. Start a fresh
+comparison after upgrading. The single-call `process::exchange` helper
+creates a new session per call and cannot detect changes between calls.
+Keep the installation and its parent directories immutable. Path checks
+cannot rule out a transient substitution during process creation.
+
 This adapter does not confine filesystem or network access, prevent
 inherited non-CLOEXEC descriptors or manage descendants. Run it within a
 provisioned sandbox when isolation is required. Never use repository

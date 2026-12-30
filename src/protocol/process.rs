@@ -4,7 +4,7 @@ use std::{
     cell::Cell,
     io::{self, Read, Write},
     net::Shutdown,
-    os::{fd::OwnedFd, unix::net::UnixStream},
+    os::{fd::OwnedFd, unix::fs::MetadataExt, unix::net::UnixStream},
     path::Path,
     process::{Command, Stdio},
     time::{Duration, Instant},
@@ -43,6 +43,7 @@ pub fn exchange(
 /// Only use recovery with side-effect-free providers.
 pub struct Session<'a> {
     executable: &'a Path,
+    identity: std::fs::Metadata,
     deadline: Instant,
     retry: Cell<bool>,
 }
@@ -52,11 +53,38 @@ impl<'a> Session<'a> {
         if !executable.is_absolute() || timeout.is_zero() || timeout > Duration::from_secs(60) {
             return Err(io::ErrorKind::InvalidInput.into());
         }
+        let deadline = Instant::now() + timeout;
+        let identity = executable.metadata()?;
+        if !identity.is_file() || identity.mode() & 0o111 == 0 || identity.mode() & 0o6000 != 0 {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
         Ok(Self {
             executable,
-            deadline: Instant::now() + timeout,
+            identity,
+            deadline,
             retry: Cell::new(recover),
         })
+    }
+
+    // Detect deployment changes across the audit, including an update
+    // between a lost request and its replay. Access time may change on exec.
+    fn check_identity(&self) -> io::Result<()> {
+        let before = &self.identity;
+        let now = self.executable.metadata()?;
+        if now.dev() != before.dev()
+            || now.ino() != before.ino()
+            || now.mode() != before.mode()
+            || now.uid() != before.uid()
+            || now.gid() != before.gid()
+            || now.len() != before.len()
+            || now.ctime() != before.ctime()
+            || now.ctime_nsec() != before.ctime_nsec()
+            || now.mtime() != before.mtime()
+            || now.mtime_nsec() != before.mtime_nsec()
+        {
+            return Err(io::Error::other("provider changed"));
+        }
+        Ok(())
     }
 
     pub fn exchange(&self, request: &[u8], out: &mut Frame) -> io::Result<()> {
@@ -65,7 +93,11 @@ impl<'a> Session<'a> {
         }
         loop {
             remaining(self.deadline)?;
-            match attempt(self.executable, self.deadline, request, out)? {
+            self.check_identity()?;
+            let result = attempt(self.executable, self.deadline, request, out)?;
+            self.check_identity()?;
+            remaining(self.deadline)?;
+            match result {
                 Outcome::Delivered => return Ok(()),
                 Outcome::Lost if self.retry.replace(false) => continue,
                 Outcome::Lost => return Err(io::Error::other("provider lost")),
