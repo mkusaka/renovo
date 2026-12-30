@@ -1167,9 +1167,10 @@ that binary, without a reproducibility or release claim.
   produced 21 direct declarations, 89 specs and 122 edges. Independently
   replacing each edge constraint with an impossible one led to 122 holds
   by both the native and Python verifiers.
-- The loopback TLS harness used synthetic credentials. Its 25 invocations
-  included 17 approved reads, six cross-manager denials and three
-  in-flight cancellations. These counts describe overlapping controls.
+- The expanded loopback TLS harness used synthetic credentials. Its 47
+  invocations produced 31 HTTP requests. Controls included cross-manager
+  denials, cancelled reads, rejected challenges and mismatched authorities.
+  The separate anonymous plan harness passed seven cases.
   The provider protocol passed 12 wire cases and 16 recovery cases.
 - Four simultaneous planner invocations returned the same bytes as the
   individually audited 4,096-update sparse and dense plans. Each reported
@@ -1185,3 +1186,22 @@ that binary, without a reproducibility or release claim.
 Both local Clippy attempts ended with SIGKILL. Formatting passed for the
 integrated verification tree. Neither observation replaces the final
 main CI result.
+
+The local integration selection ran 165 tests in 13 Nextest binaries
+with 165 passes and two environment-dependent skips. The library test
+compilation was interrupted under memory pressure. This selection includes
+the five-component Docker regression, planner roles, protocol, registry,
+Git, migration, workspace and lock graph checks. The complete workspace
+suite and isolated worker tests remain required on CI.
+
+The public lunox and remelt Cargo replay checked 15 unchanged edges and
+nine transitive packages. The generated 256-approval request succeeded
+and 257 failed. Public Yarn development pin transactions preserved the
+checkout and reused the reviewed commit for 11 pins in SHA-1 format and
+10 pins in SHA-256 format. The public Bun graphs did not supply artifact
+receipts. Their read-only audit confers no write authority.
+
+The workflow update used pinact 5.0.2 and refreshed install-action in all
+three workflows. All six unique tag resolutions and all 19 references
+were checked. The offline syntax check and full workspace formatting
+check passed before submission.
