@@ -374,10 +374,11 @@ then verifies each isolated edit and replans the updated manifest.
 
 ## Dockerfile image roles
 
-The last supported registry `FROM` has type `final`. Preceding registry
-stages have type `stage`. This follows the order of consuming instructions
-even when the image tag is stored in a global `ARG`. The native Dockerfile
-manager applies the same rules to supported Containerfile names.
+The last supported registry image in a `FROM`, `COPY --from` or
+`RUN --mount=from` instruction has type `final`. Earlier registry images
+have type `stage`. The order follows consuming instructions even when a
+`FROM` tag is stored in a global `ARG`. The same rules apply to supported
+Containerfile names.
 
 ```json
 {
@@ -388,17 +389,17 @@ manager applies the same rules to supported Containerfile names.
 }
 ```
 
-Local stage references and `scratch` do not create dependencies. Repeated
-uses of one image in build stages share one update. A type lookup rejects a
-tag used in both a build stage and the final registry stage because the
-editor cannot split those occurrences. A rule without type selectors or
-type templates retains its previous behavior.
+Local stage aliases, numeric copy indices and `scratch` do not create
+dependencies. Repeated uses of one image in earlier instructions share one
+update. A type lookup rejects a tag with both roles because the editor
+cannot split those occurrences. A rule without type selectors or type
+templates retains its previous behavior.
 
-The supported typed subset accepts numeric and local `COPY --from`
-references. External copies, mount instructions, continuation lines,
-unresolved arguments and unrecognized `FROM` expressions fail the lookup.
-The Dockerfile oracle compares five supported layouts with the pinned
-extractor and rules and verifies three additional cases stay blocked.
+See [Dockerfile external image options](providers.md#dockerfile-external-image-options)
+for supported copy and mount syntax. Continuation lines, unresolved
+arguments and unrecognized `FROM` expressions fail the lookup. The
+Dockerfile oracle compares seven supported layouts with the pinned
+extractor and rules and holds one duplicate identity.
 
 ## Go module dependency types
 
@@ -1128,7 +1129,7 @@ all four flags unset. Nesting is limited to eight blocks, with
 at most 64 tags per template. The parser checks expressions in both
 arms and assigns each part a mask of applicable update types. Rendering
 only expands the selected parts. Multiline blocks, escaped delimiters,
-dynamic conditions and alternative helpers fail during configuration
+arbitrary expressions and alternative helpers fail during configuration
 loading. Existing dependency metadata requirements still apply to both arms.
 
 Supported predicates are `(or isMinor isPatch)`, `(and isMajor isMinor)` and
@@ -1137,6 +1138,18 @@ Equality takes `updateType` and a single- or double-quoted value in either
 order. Values are `major`, `minor`, `patch`, `digest` and `pinDigest`.
 Renovo plans one update type at a time. Different flags therefore cannot
 both be true on one update. Parenthesized predicates cannot be nested.
+Text predicates accept a field and a quoted literal. For example,
+`{{#if (equals manager 'npm')}}node{{else}}other{{/if}}` chooses a manager
+label and `{{#unless (containsString depName '@team/')}}public{{/unless}}`
+checks the local dependency name. Use `packageName` to inspect the registry
+identity. Other supported fields are `datasource`, `packageFile`,
+`packageFileDir`, `parentDir` and `currentValue`. Both operations are case
+sensitive. Equality also accepts the literal first. Literals allow up to
+128 ASCII letters, digits or characters from `-_@/:.`. A template can
+contain four distinct text comparisons. Repeated tests reuse their result.
+For slugs, the parser checks all truth combinations before rendering and
+validates the selected output again with its actual values.
+
 The helper probe compares six name, slug and singleton visibility cases
 with pinned title and branch data across major, minor and patch releases.
 
@@ -1177,7 +1190,7 @@ scope. For example, `@first/widget` and `@second/widget` can then share a
 group named `widget`. Other patterns, escapes and substitution tokens such
 as `$1` are unsupported. Input and rendered
 labels are limited to 4 KiB. The [helper comparison](../scripts/group_case_oracle.py)
-checks 20 group titles and their 26 updates against pinned Renovate.
+checks 22 group titles and their 29 updates against pinned Renovate.
 
 With the original npm manifest, `depName` uses the local declaration
 key and `packageName` uses the registry package. For the declaration

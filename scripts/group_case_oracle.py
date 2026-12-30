@@ -84,7 +84,8 @@ def compare_conditionals(root, binary):
             config = dict(
                 separateMajorMinor=False, groupSingleUpdates=single,
                 groupName="{{#if (or isMinor isPatch)}}safe{{else}}breaking{{/if}} {{uppercase manager}}",
-                groupSlug="{{#unless (equals updateType 'major')}}safe-{{/unless}}{{updateType}}",
+                groupSlug=("{{#if (equals manager 'npm')}}node-{{else}}other-{{/if}}"
+                           "{{#unless (equals updateType 'major')}}safe-{{/unless}}{{updateType}}"),
             )
             cases.append(dict(config=config, kind=kind, target=target))
     probe = subprocess.run(
@@ -114,7 +115,14 @@ def run(root, binary):
     names.extend(["flag-probe", "if-probe", "unless-probe", "nested-probe", "else-probe"])
     names.extend(["@org/kit", "base-helper"])
     names.extend(["@first/widget", "@second/widget", "lib-lib-item", "old-old", "exact"])
+    names.extend(["@team/shared", "if-local", "if-directory"])
     rules = [
+        dict(matchDepNames=["@team/shared", "if-local"],
+             groupName="{{#if (containsString depName '@team/')}}owned{{else}}outside{{/if}} tools"),
+        dict(matchDepNames=["if-directory"], groupName=(
+            "{{#if (equals manager 'npm')}}"
+            "{{#unless (containsString packageFileDir 'api')}}outside{{/unless}} tools"
+            "{{else}}wrong{{/if}}")),
         dict(matchDepNames=["@first/widget", "@second/widget"],
              groupName="scope {{replace '^@[^/]+/' '' packageName}}"),
         dict(matchDepNames=["lib-lib-item"], groupName="start {{replace '^lib-' '' depName}}"),
@@ -166,6 +174,8 @@ def run(root, binary):
                          ("major 1", ["govern"]),
                          ("missing:end", ["small"]),
                          ("nested minor", ["else-probe", "nested-probe"]),
+                         ("outside tools", ["if-directory", "if-local"]),
+                         ("owned tools", ["@team/shared"]),
                          ("parent admin", ["second"]),
                          ("scope widget", ["@first/widget", "@second/widget"]),
                          ("service helper", ["@org/helper"]),

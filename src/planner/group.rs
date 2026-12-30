@@ -3,6 +3,7 @@ mod conditions;
 mod encoding;
 
 use crate::Dependency;
+use conditions::Mask;
 use encoding::Encoding;
 use serde::{Deserialize, Deserializer, de::Error};
 
@@ -29,11 +30,15 @@ impl<T> Setting<T> {
     }
 }
 
-pub(super) struct GroupName(Vec<Part>, Option<String>);
+pub(super) struct GroupName {
+    parts: Vec<Part>,
+    raw: Option<Box<str>>,
+    tests: Box<[conditions::Comparison]>,
+}
 
 enum Part {
-    Literal(String, u8),
-    Variable(Field, Operation, u8),
+    Literal(String, Mask),
+    Variable(Field, Operation, Mask),
 }
 
 enum Operation {
@@ -225,7 +230,7 @@ enum Field {
 }
 
 impl Part {
-    fn expression(key: &str, mask: u8) -> Option<Self> {
+    fn expression(key: &str, mask: Mask) -> Option<Self> {
         let mut words = key.split_ascii_whitespace();
         let (operation, field) = match words.next()? {
             "lookup" => {
@@ -250,7 +255,7 @@ impl Part {
         Self::variable(operation, field, mask)
     }
 
-    fn variable(operation: Operation, field: &str, mask: u8) -> Option<Self> {
+    fn variable(operation: Operation, field: &str, mask: Mask) -> Option<Self> {
         let raw = matches!(operation, Operation::Original);
         let field = match field {
             "manager" => Field::Manager,
@@ -325,7 +330,11 @@ impl<'de> Deserialize<'de> for GroupName {
         } else {
             None
         };
-        Ok(Self(parts, raw_slug))
+        Ok(Self {
+            parts,
+            raw: raw_slug.map(String::into_boxed_str),
+            tests: conditions.comparisons.into_boxed_slice(),
+        })
     }
 }
 
@@ -386,27 +395,30 @@ fn sanitized(input: &str, label: &mut String) -> Result<(), String> {
 }
 
 impl GroupName {
-    fn visible(&self, kind: &str) -> impl Iterator<Item = &Part> {
+    fn visible(&self, kind: &str, facts: u8) -> impl Iterator<Item = &Part> {
         let flag = conditions::bit(kind);
-        self.0.iter().filter(move |part| match part {
-            Part::Literal(_, mask) | Part::Variable(_, _, mask) => mask & flag != 0,
+        self.parts.iter().filter(move |part| match part {
+            Part::Literal(_, mask) | Part::Variable(_, _, mask) => mask.accepts(flag, facts),
         })
     }
 
     pub fn uses_dep_type(&self) -> bool {
-        self.0
+        self.parts
             .iter()
             .any(|part| matches!(part, Part::Variable(Field::DepType, ..)))
     }
 
     pub fn uses_dep_name(&self) -> bool {
-        self.0
+        if self.tests.iter().any(conditions::Comparison::needs_name) {
+            return true;
+        }
+        self.parts
             .iter()
             .any(|part| matches!(part, Part::Variable(Field::DepName | Field::Sanitized, ..)))
     }
 
     pub fn raw_slug(&self) -> Option<&str> {
-        self.1.as_deref()
+        self.raw.as_deref()
     }
 
     pub fn render(&self, dep: &Dependency, kind: &str) -> Result<String, String> {
@@ -425,18 +437,19 @@ impl GroupName {
         let directory = dep.file.rsplit_once('/').map_or("", |(dir, _)| dir);
         let mut name = String::new();
         let mut scratch = String::new();
-        for part in self.visible(kind) {
+        let mut facts = 0;
+        for (i, test) in self.tests.iter().enumerate() {
+            if test.matches(dep, dep_name, directory) {
+                facts |= 1 << i;
+            }
+        }
+        for part in self.visible(kind, facts) {
             let start = name.len();
             let (value, operation): (&str, &Operation) = match part {
                 Part::Literal(s, _) => (s, &Operation::Original),
                 Part::Variable(field, operation, _) => {
                     let value = match field {
-                        // Custom selectors use qualified names, branch templates do not.
-                        Field::Manager => match dep.manager.as_str() {
-                            crate::custom::MANAGER => "regex",
-                            crate::custom::JSON_MANAGER => "jsonata",
-                            manager => manager,
-                        },
+                        Field::Manager => conditions::manager(dep),
                         Field::Datasource => &dep.datasource,
                         Field::DepName => dep_name,
                         Field::DepType => {
@@ -538,16 +551,23 @@ impl<'de> Deserialize<'de> for GroupSlug {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let template = GroupName::deserialize(d)?;
         let mut example = String::new();
-        for kind in super::KINDS {
-            example.clear();
-            for part in template.visible(kind) {
-                example.push_str(match part {
-                    Part::Literal(value, _) => value,
-                    _ => "x",
-                });
-            }
-            if !canonical(&example) {
-                return Err(D::Error::custom("noncanonical group slug"));
+        // Four distinct text tests permit at most 16 paths per kind.
+        for facts in 0..(1 << template.tests.len()) {
+            for kind in super::KINDS {
+                example.clear();
+                for part in template.visible(kind, facts) {
+                    let piece = match part {
+                        Part::Literal(value, _) => value.as_str(),
+                        _ => "x",
+                    };
+                    if example.len() + piece.len() > 128 {
+                        return Err(D::Error::custom("noncanonical group slug"));
+                    }
+                    example.push_str(piece);
+                }
+                if !canonical(&example) {
+                    return Err(D::Error::custom("noncanonical group slug"));
+                }
             }
         }
         Ok(Self(template))
@@ -742,6 +762,45 @@ mod tests {
     }
 
     #[test]
+    fn text_comparisons_respect_aliases_and_parent_conditions() -> Result<(), String> {
+        let manifest = r#"{"dependencies":{"@org/tool":"1.0.0"}}"#;
+        let deps = providers::extract("src/ui/package.json", manifest)?;
+        let source = concat!(
+            "{{#if (equals manager 'npm')}}",
+            "{{#if (containsString packageName '@org/')}}team{{else}}public{{/if}}",
+            "{{#unless (equals 'local' depName)}} global{{/unless}}",
+            "{{#if isMajor}} breaking{{else}} regular{{/if}}",
+            "{{else}}other{{/if}}",
+            "{{#if (equals parentDir 'ui')}} front{{/if}}"
+        );
+        let value = serde_json::json!(source);
+        let group: super::GroupName = serde_json::from_value(value).unwrap();
+        assert!(group.uses_dep_name());
+        let mut dep = deps[0].clone();
+        let label = group.render_named(&dep, "major", "local", None)?;
+        assert_eq!(label, "team breaking front");
+        assert_eq!(group.render(&dep, "minor")?, "team global regular front");
+        dep.manager = "bun".into();
+        assert_eq!(group.render(&dep, "major")?, "other front");
+        let repeat = "{{#if (equals manager 'npm')}}x{{/if}}".repeat(7);
+        let group: super::GroupName = serde_json::from_value(serde_json::json!(repeat)).unwrap();
+        assert_eq!(group.tests.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn text_conditions_enforce_limits_including_inactive_slugs() {
+        let distinct: String = (0..5)
+            .map(|i| format!("{{{{#if (equals manager '{i}')}}}}x{{{{/if}}}}"))
+            .collect();
+        let config = serde_json::json!({"groupName": distinct}).to_string();
+        assert!(plan(&config, &[], &BTreeMap::new()).is_err());
+        let slug = "{{#unless (equals manager 'npm')}}Bad{{else}}ok{{/unless}}";
+        let cfg = serde_json::json!({"groupName":"tools", "groupSlug":slug});
+        assert!(plan(&cfg.to_string(), &[], &BTreeMap::new()).is_err());
+    }
+
+    #[test]
     fn reject_unbalanced_or_dynamic_group_blocks_before_scanning() {
         for body in [
             "{{#if isMajor}}",
@@ -760,6 +819,11 @@ mod tests {
             "{{encodeBase64 isMajor}}",
             "{{encodeURIComponent depName extra}}",
             "{{encodeBase64 (uppercase depName)}}",
+            "{{#if (equals manager datasource)}}a{{/if}}",
+            "{{#if (containsString 'npm' manager)}}a{{/if}}",
+            "{{#if (containsString env 'x')}}a{{/if}}",
+            "{{#if (equals manager 'npm' extra)}}a{{/if}}",
+            "{{#if (equals ../env 'x')}}a{{/if}}",
             "{{else}}",
             "{{/unless}}",
         ] {
