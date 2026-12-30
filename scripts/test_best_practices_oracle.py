@@ -1,6 +1,7 @@
 """Reject drift in scalar types, inherited effects and age calculations."""
 import contextlib
 import io
+import json
 import subprocess
 import unittest
 from unittest.mock import patch
@@ -145,3 +146,39 @@ class BestPractices(unittest.TestCase):
         self.facts["ages"].pop()
         with self.assertRaises(ValueError):
             check_effects(ESLINT, self.facts)
+
+class PublicMigration(unittest.TestCase):
+    def setUp(self):
+        self.case = dict(project=PI, raw="{automerge:false}", manifest="{}")
+        self.original = {"automerge": False}
+        self.canonical = json.dumps(self.original).encode()
+        self.inspection = b'{"unsupported_root_keys":1}'
+        self.denied = subprocess.CompletedProcess([], 1, b"", b"renovo: invalid or unsupported config\n")
+        self.invalid = subprocess.CompletedProcess([], 1, b"", b"renovo: migration failed\n")
+
+    def results(self):
+        successes = [self.canonical, self.canonical, self.inspection, self.inspection]
+        return [subprocess.CompletedProcess([], 0, data, b"") for data in successes] + [
+            self.denied, self.denied, self.invalid, self.invalid, self.invalid,
+        ]
+
+    @patch.object(oracle.subprocess, "run")
+    def test_exact_active_values_and_holds_survive_normalization(self, run):
+        run.side_effect = self.results()
+        changed = oracle.check_migration("cli", self.case, self.original)
+        self.assertEqual(changed, dict(self.case, raw=self.canonical.decode()))
+        self.assertEqual(run.call_count, 9)
+        for entry in run.call_args_list:
+            self.assertEqual(entry.kwargs["env"], {})
+            self.assertNotIn(self.case["raw"], entry.args[0])
+
+    @patch.object(oracle.subprocess, "run")
+    def test_lossy_conversion_or_changed_hold_cannot_pass(self, run):
+        for index, body in ((0, b'{"automerge":0}'), (1, self.canonical + b" "),
+                            (3, b'{"unsupported_root_keys":0}'), (4, b"{}"), (5, b"{}"),
+                            (6, b""), (7, b""), (8, b"")):
+            results = self.results()
+            results[index] = subprocess.CompletedProcess([], 0, body, b"")
+            run.side_effect = results
+            with self.subTest(index=index), self.assertRaises(ValueError):
+                oracle.check_migration("cli", self.case, self.original)

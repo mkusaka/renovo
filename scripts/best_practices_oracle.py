@@ -101,6 +101,9 @@ for (const {project,raw,workflow,manifest} of JSON.parse(readFileSync(0,'utf8'))
   output[project] = {inspection, decisions, ages, groups:groups.size,
     resolved_rules:config.packageRules.length, resolved_managers:config.customManagers.length};
   if (manifest) {
+    // Resolve presets on the other copy. Only the hash-pinned public
+    // configurations need an independent, unexpanded migration baseline.
+    output[project].original = json5.parse(raw);
     const npm = getManagerConfig(full,'npm');
     const checks = [];
     for (const updateType of ['major','minor','patch','pinDigest','pin','replacement',
@@ -273,6 +276,32 @@ def compare_inspections(binary, case, facts):
     return groups
 
 
+def check_migration(binary, case, original):
+    """These policies already use current keys. No active value may change."""
+    require(case["project"] in (ESLINT, PI))
+
+    def run(data, *args, denied=None):
+        result = subprocess.run([binary, *args], env={}, timeout=15, capture_output=True, input=data)
+        if denied is not None:
+            require(result.returncode == 1 and not result.stdout and result.stderr == denied)
+            return None
+        require(result.returncode == 0 and not result.stderr)
+        return result.stdout
+
+    raw = case["raw"].encode()
+    canonical = run(raw, "migrate")
+    equal(load(canonical), original)
+    require(run(canonical, "migrate") == canonical)
+    inspection = load(run(raw, "inspect-config"))
+    equal(load(run(canonical, "inspect-config")), inspection)
+    for source in (raw, canonical):
+        snapshot = json.dumps(dict(config=source.decode(), files={}, releases={})).encode()
+        run(snapshot, "plan", denied=b"renovo: invalid or unsupported config\n")
+    for flags in (["--npm-auto"], ["--renovate-age-buffer"], ["--npm-auto", "--renovate-age-buffer"]):
+        run(raw, "migrate", *flags, denied=b"renovo: migration failed\n")
+    return dict(case, raw=canonical.decode())
+
+
 def run(root, binary, public):
     inventory = load((ROOT / "fixtures/public-corpus.json").read_bytes())
     cases = []
@@ -288,6 +317,8 @@ def run(root, binary, public):
         check_effects(project, facts)
 
         groups = compare_inspections(binary, case, facts)
+        migrated = check_migration(binary, case, facts["original"])
+        equal(compare_inspections(binary, migrated, facts), groups)
         result[project] = dict(inspection=facts["inspection"], age_probes=len(facts["ages"]),
                                range_probes=len(facts["ranges"]), check_probes=len(facts["checks"]),
                                manifest_ranges=len(facts["manifest_ranges"]),
@@ -324,3 +355,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
