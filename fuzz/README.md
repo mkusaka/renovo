@@ -141,3 +141,19 @@ root resets, npm overrides and Bun isolation. The target supplies no
 releases and uses the presence of a missing-release warning to detect
 whether the planner attempted lookup. This checks the native policy
 independently of the separate pinned Renovate comparison.
+
+### Release series checks
+
+The manifest callback also tests stable npm candidates in one group.
+Each byte encodes a three-part release with two bits for the major
+offset and three each for minor and patch. Comparing the raw bytes
+orders the releases without using the planner's version parser.
+The oracle walks the bytes in descending order and keeps the first
+release in each requested series. It compares all resulting pins and
+rejects duplicates, missing series or a changed source dependency.
+
+The deterministic smoke test runs the 16 combinations of major, patch
+and multiple-major or multiple-minor splitting, both release orders and
+eight input sizes including 31, 32 and 33. The fuzzer can vary all 64
+candidate bytes without depending on the syntax of a package manifest.
+This models stable exact pins and does not cover ranges or release ages.

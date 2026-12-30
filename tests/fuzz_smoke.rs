@@ -53,3 +53,16 @@ fn numeric_tag_order_is_independent_of_decimal_width() {
         }
     }
 }
+
+#[test]
+fn all_series_switches_respect_order_duplicates_and_cache_thresholds() {
+    for flags in 0..16 {
+        for len in [0, 1, 2, 7, 31, 32, 33, 64] {
+            let mut sample = vec![(flags << 4) | 6];
+            sample.extend((0..len).map(|i| [1, 8, 64, 7, 99, 0, 8, 255, 17, 128, 72][i % 11]));
+            manifest_input::check(&sample);
+            sample[1..].reverse();
+            manifest_input::check(&sample);
+        }
+    }
+}

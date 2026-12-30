@@ -14,6 +14,11 @@ const FILES: [&str; 5] = [
 
 pub fn check(bytes: &[u8]) {
     if let [flags, rest @ ..] = bytes
+        && flags & 15 == 6
+    {
+        check_series(flags >> 4, rest);
+    }
+    if let [flags, rest @ ..] = bytes
         && flags & 31 == 12
         && rest.len() >= 2
     {
@@ -184,4 +189,51 @@ fn check_numeric_tags(input: &[u8]) {
     assert_eq!(dep.current, old);
     let expected = (after > before).then(|| text.replace(&old, &next));
     assert_eq!(edit(&text, &Update { dep, next }).ok(), expected);
+}
+
+// Use the byte order as an independent rank. Selecting from largest to
+// smallest avoids reimplementing the planner's running winner algorithm.
+fn check_series(flags: u8, bytes: &[u8]) {
+    use std::collections::{BTreeMap, BTreeSet};
+    let separate = flags & 1 != 0;
+    let majors = flags & 2 != 0;
+    let patch = flags & 4 != 0;
+    let minors = flags & 8 != 0;
+    let config = format!(
+        "{{groupName:'all',separateMajorMinor:{separate},separateMultipleMajor:{majors},separateMinorPatch:{patch},separateMultipleMinor:{minors}}}"
+    );
+    let tag = |n: u8| format!("{}.{}.{}", 1 + (n >> 6), (n >> 3) & 7, n & 7);
+    let input = &bytes[..bytes.len().min(64)];
+    let releases = BTreeMap::from([(
+        "npm:widget".to_owned(),
+        input.iter().copied().map(tag).collect(),
+    )]);
+    let deps = extract("package.json", r#"{"dependencies":{"widget":"1.0.0"}}"#).unwrap();
+    let groups = renovo::planner::plan(&config, &deps, &releases).unwrap();
+    let mut candidates = input.to_vec();
+    candidates.sort_unstable();
+    let mut seen = BTreeSet::new();
+    let mut expected = BTreeSet::new();
+    for n in candidates.into_iter().rev().filter(|&n| n != 0) {
+        let bucket = if !separate {
+            0
+        } else if n >= 64 {
+            if majors { n >> 6 } else { 1 }
+        } else if n >= 8 && minors {
+            4 + (n >> 3)
+        } else if n < 8 && patch {
+            4
+        } else {
+            0
+        };
+        if seen.insert(bucket) {
+            expected.insert(tag(n));
+        }
+    }
+    assert_eq!(groups.len(), expected.len());
+    for group in groups {
+        assert_eq!(group.updates.len(), 1);
+        assert_eq!(group.updates[0].dep, deps[0]);
+        assert!(expected.remove(&group.updates[0].next));
+    }
 }
