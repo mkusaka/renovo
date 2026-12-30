@@ -39,16 +39,18 @@ pub struct Report {
 // URL, file, categories, resolved currentVersion, or metadata from a manager.
 pub(super) fn supports(rule: &Map<String, Value>) -> bool {
     !(rule.contains_key("minimumReleaseAge") || rule.contains_key("minimumReleaseAgeBuffer"))
-        || ![
-            "extends",
-            "matchJsonata",
-            "matchSourceUrls",
-            "matchCategories",
-            "matchCurrentVersion",
-            "matchFileNames",
-        ]
-        .iter()
-        .any(|key| rule.contains_key(*key))
+        || (rule
+            .get("matchJsonata")
+            .is_none_or(super::super::jsonata::supports_policy_probe)
+            && ![
+                "extends",
+                "matchSourceUrls",
+                "matchCategories",
+                "matchCurrentVersion",
+                "matchFileNames",
+            ]
+            .iter()
+            .any(|key| rule.contains_key(*key)))
 }
 
 fn validated(review: &super::Review) -> Result<&Config, String> {

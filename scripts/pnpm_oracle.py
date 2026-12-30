@@ -267,6 +267,8 @@ def wildcard_peers(run, binary, root, registry, blobs, locks):
         directory.mkdir()
         package = json.loads(manifest(version))
         package["peerDependencies"] = {PACKAGE: "*", DEV: "*"}
+        package["peerDependenciesMeta"] = {PACKAGE: {"optional": True}, DEV: {"optional": False}}
+        package["optionalDependencies"] = {}
         source = json.dumps(package, indent=2) + "\n"
         pairs[version] = {"package.json": source, "pnpm-lock.yaml": locks[version]}
         for name, text in pairs[version].items():

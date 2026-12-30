@@ -62,6 +62,9 @@ class BackedPeers(unittest.TestCase):
                              "--ignore-scripts", "--ignore-pnpmfile"}.issubset(args))
             package = json.loads((directory / "package.json").read_bytes())
             self.assertEqual(package["peerDependencies"], {oracle.PACKAGE: "*", oracle.DEV: "*"})
+            self.assertEqual(package["peerDependenciesMeta"], {oracle.PACKAGE: {"optional": True},
+                                                               oracle.DEV: {"optional": False}})
+            self.assertEqual(package["optionalDependencies"], {})
             self.assertEqual((directory / "pnpm-lock.yaml").read_text(), package["dependencies"][oracle.PACKAGE])
 
         def cli(argv, **kwargs):
@@ -79,6 +82,8 @@ class BackedPeers(unittest.TestCase):
             package["devDependencies"][oracle.DEV] = oracle.NEW
             if fault == "rewrite":
                 peers[oracle.PACKAGE] = oracle.NEW
+            if fault == "metadata":
+                del package["peerDependenciesMeta"]
             output = {"package.json": json.dumps(package, indent=2) + "\n", "pnpm-lock.yaml": oracle.NEW}
             return subprocess.CompletedProcess(argv, 0, json.dumps(output).encode(), b"")
 
@@ -90,7 +95,7 @@ class BackedPeers(unittest.TestCase):
 
     def test_old_and_new_pins_are_covered_without_rewriting_the_peer(self):
         self.exercise()
-        for fault in ("ignore", "partial", "rewrite"):
+        for fault in ("ignore", "partial", "rewrite", "metadata"):
             with self.subTest(fault=fault), self.assertRaises(ValueError):
                 self.exercise(fault)
 

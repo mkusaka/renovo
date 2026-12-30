@@ -99,6 +99,20 @@ pub struct LockedInput {
 
 pub const MAX: u64 = 16 * 1024 * 1024;
 
+// Read::chain keeps its first reader alive while the second is parsed.
+// Release the buffered bytes as soon as the decoder owns the last chunk.
+struct Prefix(io::Cursor<Vec<u8>>);
+
+impl Read for Prefix {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        let n = self.0.read(out)?;
+        if self.0.position() == self.0.get_ref().len() as u64 {
+            self.0 = io::Cursor::default();
+        }
+        Ok(n)
+    }
+}
+
 // Keep serde_json's fast slice parser for typical inputs. Larger offline
 // snapshots are parsed from a bounded reader instead of retaining a second
 // full copy of every manifest. Include the trailing bytes in the input limit.
@@ -117,7 +131,7 @@ pub fn decode<T: serde::de::DeserializeOwned>(
     if prefix.len() < PREFIX as usize {
         return crate::unique_json::from_object(&prefix).map_err(|_| invalid);
     }
-    let stream = io::Cursor::new(prefix).chain(&mut limited);
+    let stream = Prefix(io::Cursor::new(prefix)).chain(&mut limited);
     let parsed = {
         let mut decoder =
             serde_json::Deserializer::from_reader(io::BufReader::with_capacity(64 * 1024, stream));
@@ -134,6 +148,33 @@ mod tests {
     use super::*;
 
     const BASE: &str = r#"{"files":{},"releases":{},"config":"{}"}"#;
+
+    #[test]
+    fn release_prefix_before_consuming_the_body() {
+        let mut stream = Prefix(io::Cursor::new(vec![7; 1 << 20])).chain(&b"tail"[..]);
+        let mut buf = [0; 4096];
+        assert_eq!(stream.read(&mut []).unwrap(), 0);
+        for _ in 0..256 {
+            stream.read_exact(&mut buf).unwrap();
+            assert_eq!(buf, [7; 4096]);
+        }
+        assert_eq!(stream.get_ref().0.0.get_ref().capacity(), 0);
+        let mut tail = String::new();
+        stream.read_to_string(&mut tail).unwrap();
+        assert_eq!(tail, "tail");
+    }
+
+    #[test]
+    fn preserve_multibyte_input_across_the_streaming_boundary() {
+        let start = r#"{"files":{},"releases":{},"config":""#;
+        for offset in 0..=4 {
+            let padding = " ".repeat((1 << 20) - start.len() - offset);
+            let wire = format!(r#"{padding}{start}🦀\\path\u0021"}}"#);
+            let decoded = decode::<Input>(wire.as_bytes(), "invalid").unwrap();
+            assert_eq!(decoded.config, r"🦀\path!");
+            assert!(decode::<Input>(format!("{wire} true").as_bytes(), "invalid").is_err());
+        }
+    }
 
     #[test]
     fn reject_duplicate_decoded_evidence_on_both_paths() {

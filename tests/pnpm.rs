@@ -252,6 +252,36 @@ fn corepack_metadata_is_preserved_without_authorizing_a_tool_edit() {
 }
 
 #[test]
+fn peer_optional_metadata_and_empty_sections_do_not_create_importer_rows() {
+    let decorate = |text: &str, meta: &str| {
+        text.replace("\"private\": true", &format!(
+            r#""optionalDependencies":{{}},"peerDependencies":{{"demo":"*"}},"peerDependenciesMeta":{meta}"#
+        ))
+    };
+    let mut input = request();
+    for meta in [
+        r#"{"demo":{"optional":true}}"#,
+        r#"{"demo":{"optional":false}}"#,
+    ] {
+        input["files"]["package.json"] = decorate(MANIFEST, meta).into();
+        let mut wanted = expected();
+        wanted["package.json"] = decorate(wanted["package.json"].as_str().unwrap(), meta).into();
+        assert_eq!(proposal(&input).unwrap(), wanted);
+    }
+    for bad in [
+        "[]",
+        "null",
+        r#"{"other":{"optional":true}}"#,
+        r#"{"demo":{}}"#,
+        r#"{"demo":{"optional":"true"}}"#,
+        r#"{"demo":{"optional":true,"extra":1}}"#,
+    ] {
+        input["files"]["package.json"] = decorate(MANIFEST, bad).into();
+        assert!(proposal(&input).is_err());
+    }
+}
+
+#[test]
 fn scoped_keys_bind_exact_owner_and_tarball_leaf() {
     const SCOPED_ARCHIVE: &str = "H4sIAAAAAAACA+3NsQrCMBCA4TxKyCxtIm0GJ18laJQqTUrSFkF8d1MdBGcRwf9b/uNuuMHtzu7o6+HZ6pRjEB+mC9s0jxbv1bptX/OyN8aurZBafMGUR5fKe/Gfriq43quNVNtDdxmn5Ou976NaSTX7lLsYlpupTKXVTQAAAAAAAAAAAAAAAAAAfsUdEHZMMgAoAAA=";
     const SCOPED_DIGEST: &str = "sha512-ZI8N1H/SWlAtcZuB+4eqztKlWGA5XQEPy2o56slwEQRjVAqMnCgfu65x8cQ/1KJnal/DvRmIqTSMn37DX/woZw==";

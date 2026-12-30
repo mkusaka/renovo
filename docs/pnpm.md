@@ -51,8 +51,12 @@ or pushing a ref. Keep the JSON input outside the repository.
   dependency with the literal wildcard `*` or a full stable caret or tilde
   range such as `^1.0.0`. Up to 32 ordered, disjoint caret or tilde ranges
   may be joined with ` || `. Both original and proposed pins must satisfy
-  the unchanged range, possibly through different alternatives. These peers reuse an existing importer row. Unbound
-  peers, optional-only bindings and other peer constraints are held.
+  the unchanged range, possibly through different alternatives. These
+  peers reuse an existing importer row. A `peerDependenciesMeta` record
+  may contain exactly one Boolean `optional` flag for a declared peer.
+  It describes consumers and does not change a direct installation's
+  role. Empty dependency maps have no importer rows. Unbound peers,
+  optional-only bindings and other peer constraints are held.
   No ranges on direct pins, aliases, scripts, workspace links, transitive
   edges, patches or extra YAML fields. Noncanonical ordering or formatting fails.
 - The manifest may also have string `name`, `version`, `license` and
@@ -345,3 +349,11 @@ literal roster handling and the final manifest span replacement.
 It did not test the planner, workspace discovery or Git publication.
 An earlier 11.25.0 run did not reproduce the required error classification
 for an unbound peer. Only the pinned version passed these controls.
+
+A separate pnpm 11.29.1 matrix used 20 fresh installations with a
+disposable registry. Each of two releases had a baseline manifest, two
+peer metadata variants, a variant with an empty optional section and
+three single-section manifests with and without the other empty maps.
+Both values of the Boolean peer flag matched the corresponding direct
+installation. Every empty map variant retained its baseline lock bytes.
+No workspace peer declarations were admitted by this comparison.

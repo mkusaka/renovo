@@ -46,6 +46,22 @@ fn tool_version(value: &str) -> Result<Version, String> {
     stable(version)
 }
 
+// The metadata describes consumer requirements. It cannot introduce
+// a peer or alter the role of a project's existing direct installation.
+fn peer_metadata(manifest: &serde_json::Value) -> Option<()> {
+    let Some(meta) = manifest.get("peerDependenciesMeta") else {
+        return Some(());
+    };
+    let peers = manifest.get("peerDependencies")?.as_object()?;
+    for (name, record) in meta.as_object()? {
+        let fields = record.as_object()?;
+        if !peers.contains_key(name) || fields.len() != 1 || !fields.get("optional")?.is_boolean() {
+            return None;
+        }
+    }
+    Some(())
+}
+
 // The package grammar excludes quotes and YAML control characters. Scoped
 // names always use single quotes. Plain keys must remain unambiguous.
 fn key(name: &str) -> bool {
@@ -101,6 +117,7 @@ impl<'a> Graph<'a> {
                     | "devDependencies"
                     | OPTIONAL
                     | "peerDependencies"
+                    | "peerDependenciesMeta"
             )
         }) || ["name", "version", "license", "description"]
             .iter()
@@ -109,6 +126,7 @@ impl<'a> Graph<'a> {
         {
             return Err(BAD.into());
         }
+        peer_metadata(manifest).ok_or(BAD)?;
         if let Some(tool) = fields.get("packageManager") {
             let version = tool_version(tool.as_str().ok_or(BAD)?)?;
             if !(9..=11).contains(&version.major) {
@@ -120,7 +138,7 @@ impl<'a> Graph<'a> {
             let Some(deps) = fields.get(section) else {
                 continue;
             };
-            let deps = deps.as_object().filter(|d| !d.is_empty()).ok_or(BAD)?;
+            let deps = deps.as_object().ok_or(BAD)?;
             for (name, raw) in deps {
                 let version = raw.as_str().ok_or(BAD)?;
                 stable(version)?;

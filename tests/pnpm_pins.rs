@@ -410,6 +410,32 @@ fn dev_pins_keep_corepack_integrity_without_rebinding_a_tool_document() -> Resul
 }
 
 #[test]
+fn optional_peer_metadata_does_not_turn_a_direct_pin_into_an_optional_install()
+-> Result<(), &'static str> {
+    let manifest = MANIFEST.replace(
+        r#""description":"^1.0.0""#,
+        r#""peerDependenciesMeta":{"@org/dev":{"optional":true}}"#,
+    );
+    let pinned = run(&manifest, &graph())?;
+    assert_eq!(pinned.pins, 2);
+    assert!(
+        pinned
+            .manifest
+            .contains(r#""peerDependenciesMeta":{"@org/dev":{"optional":true}}"#)
+    );
+    for invalid in [
+        manifest.replace(r#""optional":true"#, r#""optional":"true""#),
+        manifest.replace(
+            r#""peerDependenciesMeta":{"@org/dev""#,
+            r#""peerDependenciesMeta":{"extra""#,
+        ),
+    ] {
+        assert!(run(&invalid, &graph()).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn stale_sibling_duplicate_identity_and_malformed_peer_context_block_all_edits() {
     let (manifest, lock) = mixed();
     for replacement in [

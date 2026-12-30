@@ -293,6 +293,7 @@ fn walk<'a>(
     {
         return None;
     }
+    super::peer_metadata(&raw)?;
     let tool = fields
         .get("packageManager")
         .map(|v| v.as_str().unwrap_or_default());

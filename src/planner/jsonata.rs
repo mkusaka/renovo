@@ -261,7 +261,7 @@ fn string_literal(raw: &str) -> Option<&str> {
 // A pure positive update-type predicate is false until lookup has
 // classified a candidate. Lower it to the planner's existing type filter
 // rather than testing the dependency before it has a target version.
-pub(super) fn update_types(items: &[serde_json::Value]) -> Option<Vec<String>> {
+pub(super) fn update_types(items: &[serde_json::Value], allow_flags: bool) -> Option<Vec<String>> {
     let mut kinds = Vec::new();
     let mut clauses = 0;
     for item in items {
@@ -275,7 +275,7 @@ pub(super) fn update_types(items: &[serde_json::Value]) -> Option<Vec<String>> {
                 return None;
             }
             let condition = raw.trim();
-            if condition.starts_with("is") {
+            if allow_flags && condition.starts_with("is") {
                 let flag = match condition.split_once('=') {
                     None => condition,
                     Some((field, value)) if value.trim() == "true" => field.trim_end(),
@@ -328,7 +328,14 @@ pub(super) fn update_types(items: &[serde_json::Value]) -> Option<Vec<String>> {
 pub(super) fn split_update_types(
     items: &[serde_json::Value],
 ) -> Option<(Vec<String>, Vec<String>)> {
-    if let Some(kinds) = update_types(items) {
+    split_kinds(items, true)
+}
+
+fn split_kinds(
+    items: &[serde_json::Value],
+    allow_flags: bool,
+) -> Option<(Vec<String>, Vec<String>)> {
+    if let Some(kinds) = update_types(items, allow_flags) {
         return Some((kinds, Vec::new()));
     }
     let first = items.first()?.as_str()?;
@@ -360,7 +367,7 @@ pub(super) fn split_update_types(
             if terms.is_empty() {
                 return None;
             }
-            let mut kinds = update_types(&[serde_json::Value::String(kind?.into())])?;
+            let mut kinds = update_types(&[serde_json::Value::String(kind?.into())], allow_flags)?;
             kinds.sort_unstable();
             match &common {
                 Some(previous) if previous != &kinds => return None,
@@ -371,6 +378,34 @@ pub(super) fn split_update_types(
         }
     }
     Some((common?, remaining))
+}
+
+// The read-only best-practices probes have an updateType but no isMajor,
+// isMinor, etc. The custom regex probe also lacks a dependency type.
+pub(super) fn supports_policy_probe(value: &serde_json::Value) -> bool {
+    let Some(items) = value.as_array() else {
+        return false;
+    };
+    let residual = if let Some((_, remaining)) = split_kinds(items, false) {
+        if remaining.is_empty() {
+            return true;
+        }
+        serde_json::json!(remaining)
+    } else {
+        value.clone()
+    };
+    serde_json::from_value::<Expressions>(residual).is_ok_and(|expr| {
+        expr.0.iter().flatten().all(|term| {
+            matches!(
+                term.field,
+                Field::Manager
+                    | Field::Datasource
+                    | Field::DepName
+                    | Field::PackageName
+                    | Field::CurrentValue
+            )
+        })
+    })
 }
 
 fn size_literal(raw: &str) -> Option<u16> {
