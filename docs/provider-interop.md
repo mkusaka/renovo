@@ -162,6 +162,11 @@ tree. The supervisor supplies the synthetic grouping snapshot, without
 credentials, repository scripts, network access or a write operation.
 Each call starts a new process. No third-party code ships in the Rust CLI.
 
+Before importing a manager, the bridge awaits Renovate's logger initialization
+with `LOG_LEVEL=fatal`. The first extraction otherwise writes an initialization
+warning to stderr. Strict wire comparisons still reject any diagnostics on
+valid frames. Metadata and negotiation requests do not load the logger.
+
 The pinned npm extractor and dependency editor operate on a single
 package.json with ordinary dependency sections. The bridge maps plain
 names directly, without the repository-wide manager normalization pass.

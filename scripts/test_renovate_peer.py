@@ -10,6 +10,18 @@ from renovate_peer import go_mixed_snapshot, launcher, mixed_pip_snapshot, nuget
 from wire import verify
 
 
+def install_logger(root):
+    module = root / "lib/logger/index.ts"
+    module.parent.mkdir(parents=True, exist_ok=True)
+    module.write_text("""
+        export async function init() {
+          if (globalThis.ready || process.env.LOG_LEVEL !== 'fatal') throw Error();
+          await Promise.resolve();
+          globalThis.ready = true;
+        }
+    """)
+
+
 class PipPeer(unittest.TestCase):
     def test_nuget_uses_names_instead_of_upstream_xml_order_and_checks_postimage(self):
         node = shutil.which("node")
@@ -42,6 +54,7 @@ class PipPeer(unittest.TestCase):
                 }};
             """)
             peer = Path(directory) / "peer"
+            install_logger(work)
             launcher(work, peer)
 
             def exchange(**request):
@@ -108,6 +121,7 @@ class PipPeer(unittest.TestCase):
                 }
             """)
             peer = root / "peer"
+            install_logger(root)
             launcher(root, peer)
 
             def exchange(**request):
@@ -151,6 +165,7 @@ class PipPeer(unittest.TestCase):
             extract.parent.mkdir(parents=True)
             update.parent.mkdir(parents=True)
             extract.write_text("""
+                if (!globalThis.ready) console.error('logger must precede manager import');
                 export function extractPackageJson(input) {
                   return {deps:Object.entries(input.dependencies).map(([depName,currentValue])=>
                     ({depName,currentValue,datasource:'npm'}))};
@@ -161,6 +176,7 @@ class PipPeer(unittest.TestCase):
                   return fileContent.replace(upgrade.currentValue,upgrade.newValue);
                 }
             """)
+            install_logger(root)
             launcher(root, peer)
             positions = []
             self.assertEqual(verify(peer, strict=True, before=positions.append), 18)
@@ -237,6 +253,7 @@ class PipPeer(unittest.TestCase):
 
             with self.assertRaises(ValueError):
                 launcher(work, peer, writable="../other")
+            install_logger(work)
             launcher(work, peer, writable=filename)
             text = "alpha==1.0.0\nzulu==2.0.0\n"
             extracted = exchange(op="extract", file=filename, contents=text)

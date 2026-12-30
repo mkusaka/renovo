@@ -104,6 +104,10 @@ async function respond(){
     return {op,versions:Object.keys(versions).sort()};
   }
   check(op==='extract'||op==='edit');
+  // A manager's first trace otherwise emits an uninitialized-logger
+  // warning on stderr, even when LOG_LEVEL is fatal. Keep wire checks strict.
+  const {init}=await import('./lib/logger/index.ts');
+  await init();
   const file=op==='extract'?request.file:request.update.dep.file;
   if(file==='Gemfile'){
     // The pinned extractor preserves quotes. Accept only one literal pin
