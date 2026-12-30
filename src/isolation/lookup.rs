@@ -482,7 +482,7 @@ fn with_grant<T>(
         _ => return Err(Denied::InvalidCredential),
     }
     let url = approved_url(grant.endpoint)?;
-    super::docker_v2_repository(job.datasource, job.package, &url)?;
+    super::docker_route(job.datasource, job.package, &url)?;
     if bearer.is_some_and(|token| {
         !scoped_bearer(
             token,
@@ -600,6 +600,35 @@ mod tests {
         .unwrap();
         assert_eq!(result[&format!("docker:{package}")], ["1.0"]);
         input["grant"]["endpoint"] = "https://images.example.invalid/v2/base/tags/list".into();
+        denied(input);
+    }
+
+    #[test]
+    fn private_hub_lookup_never_reuses_a_distribution_response() {
+        let scope = json!({"repository":"owner/repo", "workspace":"app", "manager":"dockerfile",
+            "datasource":"docker", "package":"docker.io/team/base"});
+        let endpoint = "https://hub.docker.com/v2/namespaces/team/repositories/base/tags";
+        let mut input = json!({"job":scope, "grant":{"scope":scope, "endpoint":endpoint,
+            "mode":"bearer", "ttl_seconds":10}, "bearer":"fixture"});
+        let message = input.to_string();
+        let lookup = |body: &[u8]| {
+            execute(message.as_bytes(), |transport, url, token| {
+                assert_eq!(token, Some("fixture"));
+                super::super::parse_metadata(
+                    url,
+                    &transport.datasource,
+                    &transport.package,
+                    body,
+                    token.unwrap(),
+                )
+            })
+        };
+        let names = lookup(br#"{"results":[{"name":"1.2"}]}200"#).unwrap();
+        assert_eq!(names["docker:docker.io/team/base"], ["1.2"]);
+        let wrong = br#"{"name":"team/base","tags":["1.2"]}200"#;
+        assert_eq!(lookup(wrong), Err(Denied::InvalidResponse));
+        let wrong = "https://hub.docker.com/v2/repositories/other/base/tags";
+        input["grant"]["endpoint"] = wrong.into();
         denied(input);
     }
 

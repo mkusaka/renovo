@@ -104,39 +104,80 @@ fn approved_url(approved_endpoint: &str) -> Result<Url, Denied> {
     Ok(endpoint)
 }
 
+enum DockerRoute<'a> {
+    Generic,
+    Distribution(&'a str),
+    Hub,
+}
+
+fn repository_part(part: &str) -> bool {
+    !part.is_empty()
+        && !matches!(part, "." | "..")
+        && part.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-')
+        })
+}
+
+// Docker Hub exposes a separate API. It does not return a repository
+// identity in each page, so bind both path components before any read.
+fn hub_tags(package: &str, path: &str) -> bool {
+    let image = package.strip_prefix("docker.io/").unwrap_or(package);
+    let (namespace, name) = image.split_once('/').unwrap_or(("library", image));
+    if namespace == "localhost"
+        || namespace.contains('.')
+        || !repository_part(namespace)
+        || !repository_part(name)
+    {
+        return false;
+    }
+    let path = path.strip_suffix('/').unwrap_or(path);
+    let mut parts = path.split('/');
+    match parts.next() {
+        Some("repositories") => parts.eq([namespace, name, "tags"]),
+        Some("namespaces") => parts.eq([namespace, "repositories", name, "tags"]),
+        _ => false,
+    }
+}
+
 // Only a registry-qualified image at its exact Distribution endpoint
 // may use a repository-relative response identity. Never infer a mirror.
-fn docker_v2_repository<'a>(
+fn docker_route<'a>(
     datasource: &str,
     package: &'a str,
     endpoint: &Url,
-) -> Result<Option<&'a str>, Denied> {
+) -> Result<DockerRoute<'a>, Denied> {
     use url::Position;
     if datasource != "docker" {
-        return Ok(None);
+        return Ok(DockerRoute::Generic);
     }
     let Some(path) = endpoint.path().strip_prefix("/v2/") else {
-        return Ok(None);
+        return Ok(DockerRoute::Generic);
     };
-    let Some((registry, repository)) = package.split_once('/') else {
-        return Ok(None);
-    };
-    if registry != "localhost" && !registry.contains(['.', ':']) {
-        return Ok(None);
+    if endpoint.host_str() == Some("hub.docker.com") {
+        return if endpoint.port().is_none() && hub_tags(package, path) {
+            Ok(DockerRoute::Hub)
+        } else {
+            Err(Denied::InvalidEndpoint)
+        };
     }
-    if registry != &endpoint[Position::BeforeHost..Position::AfterPort]
-        || path.strip_suffix("/tags/list") != Some(repository)
-        || repository.split('/').any(|part| {
-            part.is_empty()
-                || matches!(part, "." | "..")
-                || !part.bytes().all(|b| {
-                    b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-')
-                })
-        })
+    if (path.starts_with("repositories/") || path.starts_with("namespaces/"))
+        && path.trim_end_matches('/').ends_with("/tags")
     {
         return Err(Denied::InvalidEndpoint);
     }
-    Ok(Some(repository))
+    let Some((registry, repository)) = package.split_once('/') else {
+        return Ok(DockerRoute::Generic);
+    };
+    if registry != "localhost" && !registry.contains(['.', ':']) {
+        return Ok(DockerRoute::Generic);
+    }
+    if registry != &endpoint[Position::BeforeHost..Position::AfterPort]
+        || path.strip_suffix("/tags/list") != Some(repository)
+        || !repository.split('/').all(repository_part)
+    {
+        return Err(Denied::InvalidEndpoint);
+    }
+    Ok(DockerRoute::Distribution(repository))
 }
 
 fn valid_bearer(token: &str) -> bool {
@@ -405,7 +446,7 @@ impl RegistryGateway {
             return Err(Denied::Expired);
         }
         let url = approved_url(grant.endpoint)?;
-        docker_v2_repository(grant.datasource, grant.package, &url)?;
+        docker_route(grant.datasource, grant.package, &url)?;
         Ok(())
     }
 
@@ -520,9 +561,10 @@ fn parse_metadata(
     if body.len() > RESPONSE_LIMIT {
         return Err(Denied::InvalidResponse);
     }
-    let names = match docker_v2_repository(datasource, package, endpoint)? {
-        Some(repository) => crate::registry::docker_v2_tags(repository, body),
-        None => crate::registry::planning_releases_for(datasource, package, body),
+    let names = match docker_route(datasource, package, endpoint)? {
+        DockerRoute::Distribution(name) => crate::registry::docker_v2_tags(name, body),
+        DockerRoute::Hub => crate::registry::docker_hub_tags(body),
+        DockerRoute::Generic => crate::registry::planning_releases_for(datasource, package, body),
     }
     .map_err(|_| Denied::InvalidResponse)?;
     if !token.is_empty() && names.iter().any(|name| name.contains(token)) {
@@ -883,6 +925,102 @@ mod gateway_tests {
             parse_metadata(&custom, "docker", package, bare, "fixture"),
             Err(Denied::InvalidResponse)
         );
+    }
+
+    #[test]
+    fn hub_tags_require_matching_origin_namespace_and_a_complete_page() {
+        let hub = "https://hub.docker.com/v2/repositories/library/base/tags/";
+        let url = approved_url(hub).unwrap();
+        let page = br#"{"count":2,"next":null,"previous":null,
+            "results":[{"name":"1.3","images":[]},{"name":"v1.3"}]}200"#;
+        for package in [
+            "base",
+            "library/base",
+            "docker.io/base",
+            "docker.io/library/base",
+        ] {
+            let tags = parse_metadata(&url, "docker", package, page, "fixture").unwrap();
+            assert_eq!(tags, ["1.3", "v1.3"]);
+        }
+        for package in [
+            "team/base",
+            "library/other",
+            "images.example.invalid/library/base",
+        ] {
+            assert_eq!(
+                parse_metadata(&url, "docker", package, page, "fixture"),
+                Err(Denied::InvalidEndpoint)
+            );
+        }
+        for endpoint in [
+            "https://hub.docker.com.invalid/v2/repositories/library/base/tags",
+            "https://hub.docker.com:5443/v2/repositories/library/base/tags",
+            "https://hub.docker.com/v2/repositories/library/base/tags/latest",
+            "https://hub.docker.com/v2/namespaces/team/repositories/base/tags",
+        ] {
+            let wrong = approved_url(endpoint).unwrap();
+            assert_eq!(
+                parse_metadata(&wrong, "docker", "base", page, "fixture"),
+                Err(Denied::InvalidEndpoint)
+            );
+        }
+        for body in [
+            r#"{"name":"base","tags":["1.3"]}200"#,
+            r#"{"count":2,"results":[{"name":"1.3"}]}200"#,
+            r#"{"results":[],"next":"another-page"}200"#,
+            r#"{"results":[],"previous":"another-page"}200"#,
+            r#"{"results":[{"name":"fixture"}]}200"#,
+        ] {
+            assert_eq!(
+                parse_metadata(&url, "docker", "base", body.as_bytes(), "fixture"),
+                Err(Denied::InvalidResponse)
+            );
+        }
+        let endpoint = "https://registry-1.docker.io/v2/library/base/tags/list";
+        let dist = approved_url(endpoint).unwrap();
+        let response = br#"{"name":"library/base","tags":["1.3"]}200"#;
+        assert_eq!(
+            parse_metadata(&dist, "docker", "base", response, "fixture").unwrap(),
+            ["1.3"]
+        );
+    }
+
+    #[test]
+    fn mixed_hub_and_private_images_cannot_trade_grant_origins() {
+        let public = "docker.io/team/base";
+        let private = "images.example.invalid/team/base";
+        let hub = "https://hub.docker.com/v2/namespaces/team/repositories/base/tags";
+        let registry = "https://images.example.invalid/v2/team/base/tags/list";
+        let mut job = job();
+        job.manager = "dockerfile".into();
+        job.updates.push(job.updates[0].clone());
+        for (update, package) in job.updates.iter_mut().zip([public, private]) {
+            update.dep.manager = "dockerfile".into();
+            update.dep.datasource = "docker".into();
+            update.dep.file = "web/Dockerfile".into();
+            update.dep.name = package.into();
+        }
+        let binding = |package, endpoint| scoped::Binding {
+            grant: RegistryGrant {
+                manager: "dockerfile",
+                datasource: "docker",
+                package,
+                endpoint,
+                ..grant()
+            },
+            handle: package,
+        };
+        let valid = vec![binding(public, hub), binding(private, registry)];
+        assert!(scoped::preflight("owner/repo", &job, valid).is_ok());
+        for invalid in [
+            vec![binding(public, hub), binding(private, hub)],
+            vec![binding(public, registry), binding(private, registry)],
+        ] {
+            assert!(matches!(
+                scoped::preflight("owner/repo", &job, invalid),
+                Err(Denied::InvalidEndpoint)
+            ));
+        }
     }
 
     #[test]

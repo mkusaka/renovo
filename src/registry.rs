@@ -77,6 +77,27 @@ pub(crate) fn docker_v2_tags(repository: &str, body: &[u8]) -> Result<Vec<String
     }
 }
 
+/// Hub does not authenticate the image in the tag page itself. Only use
+/// this decoder after verifying the Hub authority, namespace and image.
+pub(crate) fn docker_hub_tags(body: &[u8]) -> Result<Vec<String>, String> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Page {
+        count: Option<usize>,
+        next: Option<String>,
+        previous: Option<String>,
+        results: Vec<Value>,
+    }
+    let page: Page = serde_json::from_slice(body).map_err(|_| "invalid Hub tag list")?;
+    if page.next.is_some()
+        || page.previous.is_some()
+        || page.count.is_some_and(|count| count != page.results.len())
+    {
+        return Err("incomplete Hub tag list".into());
+    }
+    docker_rows(&page.results, true, Mode::Planning)
+}
+
 fn docker_rows(rows: &[Value], named: bool, mode: Mode) -> Result<Vec<String>, String> {
     let mut seen = BTreeSet::new();
     let mut ordered = Vec::new();

@@ -114,7 +114,8 @@ The administrator must still bind every endpoint to its authorized package.
 ### Qualified Docker image grants
 
 For Docker images with a registry host, Renovo reserves the `/v2/` prefix
-for Distribution tag lists. For example, `images.example.invalid:5443/team/base`
+for Distribution tag lists and Docker Hub's separate metadata API.
+For example, `images.example.invalid:5443/team/base`
 requires `https://images.example.invalid:5443/v2/team/base/tags/list` on that
 route. The host, port and repository path must match before resolving a
 credential. The registry must return a single page with exactly `name`
@@ -122,12 +123,21 @@ and `tags`. The name must be `team/base`, and the tags must be an array
 of strings or null. The planner retains the full image name and tag order.
 A bare name cannot claim a `library/` alias on this route.
 
-This rule applies to both public and bearer grants. Unqualified images
-and custom endpoints outside `/v2/` retain the existing metadata checks.
-Configure the exact approved registry. The broker does not infer Docker
-Hub aliases, follow redirects or request a token from a challenge URL.
-Supply a short-lived bearer scoped to the approved repository. A 401
-ends the attempt and consumes the lease.
+On `hub.docker.com` use the [Docker Hub API](https://docs.docker.com/reference/api/hub/latest/)
+route `/v2/namespaces/team/repositories/base/tags` or the compatibility
+route `/v2/repositories/team/base/tags/`. Both accept only the matching
+`docker.io/team/base` or `team/base` image. Single-component image names
+use the `library` namespace. The broker rejects a nonstandard Hub port,
+a different registry, a different namespace or a different repository.
+A Hub response must carry a complete `results` array. A non-null next
+or previous page link or a count mismatch rejects the entire result.
+
+These rules apply to both public and bearer grants. Unqualified images
+on Distribution endpoints and custom endpoints outside `/v2/` retain
+the existing metadata checks. Configure the exact approved registry.
+The broker never rewrites an endpoint, follows a redirect or requests a
+token from a challenge URL. Supply a short-lived bearer scoped to the
+approved repository. A 401 ends the attempt and consumes the lease.
 
 ### Optional public metadata check
 
