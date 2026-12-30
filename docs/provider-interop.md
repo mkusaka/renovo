@@ -182,8 +182,16 @@ native wire responses for both operators, operator changes, an empty
 target, a dist-tag and an alias replacement. The separate range and
 alias oracles continue to cover planning behavior.
 
-The separate metadata probe checks the bridge's local npm page decoder.
-It does not run Renovate's HTTP datasource. A stale original version must
+The separate metadata probe checks a local npm inventory decoder against
+the Rust CLI. The Python launcher rejects duplicate keys anywhere in the
+page, non-finite numbers, malformed rows, conflicting version fields and
+empty, oversized or control-bearing release names. It orders names by
+Unicode scalar value, matching the Rust UTF-8 ordering. Inventory retains
+deprecated entries. Public registry policy and identity checks belong to
+the separate authenticated lookup path. No HTTP datasource or manager
+module runs for this operation. The pip-only peer rejects it.
+
+A stale original version must
 be rejected without emitting edited content. The peer is for these
 synthetic fixtures only.
 
@@ -347,6 +355,7 @@ mixed pip and unsupported requirements respectively. Code 70 identifies
 the separate six-step mixed-order comparison. Codes 71 and 72 cover the
 Dockerfile stage and frontend profiles respectively. Code 73 identifies
 the npm edit comparisons. Code 74 covers the mixed npm and Cargo group.
+Code 75 compares twelve local npm page cases against the Rust CLI.
 
 ### Contract runner budgets
 

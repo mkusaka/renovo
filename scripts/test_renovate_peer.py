@@ -5,9 +5,11 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from renovate_peer import (compare_mixed_steps, dockerfile_snapshot, go_mixed_snapshot, launcher,
-                           mixed_pip_snapshot, mixed_reference, npm_edit_vectors, nuget_snapshot)
+                           mixed_pip_snapshot, mixed_reference, npm_edit_vectors, npm_page_vectors,
+                           nuget_snapshot)
 from wire import verify
 
 
@@ -24,6 +26,37 @@ def install_logger(root):
 
 
 class PipPeer(unittest.TestCase):
+    @unittest.skipUnless(Path("/usr/bin/python3").exists(), "requires the Python launcher")
+    def test_local_metadata_never_starts_node_or_returns_partial_pages(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            peer, restricted = root / "peer", root / "restricted"
+            with patch("renovate_peer.shutil.which", return_value=str(root / "missing-node")):
+                launcher(root / "absent", peer)
+                launcher(root / "absent", restricted, writable="requirements.txt", pip_policy=True)
+
+            def check(program, request, expected, schema=1):
+                identifier = (1 << 64) - 1
+                data = dict(id=identifier, min_schema=schema, max_schema=schema, request=request)
+                result = subprocess.run([program, "provider"], env={}, cwd=root, check=True, timeout=15,
+                                        input=json.dumps(data).encode(), capture_output=True)
+                self.assertFalse(result.stderr)
+                self.assertEqual(json.loads(result.stdout), dict(schema=1, id=identifier, result=expected))
+
+            for request, expected in npm_page_vectors():
+                check(peer, request, expected)
+            reject = {"Err": "rejected"}
+            good = dict(op="releases", datasource="npm", body='{"versions":{}}')
+            check(restricted, good, reject)
+            check(peer, dict(good, datasource="crate"), reject)
+            check(peer, dict(good, body="{"), {"Err": "unsupported_schema"}, schema=2)
+            key = "é" * 256
+            for name, expected in [(key, {"Ok": dict(op="releases", versions=[key])}), (key + "a", reject)]:
+                check(peer, dict(good, body=json.dumps({"versions": {name: {}}})), expected)
+            for levels, expected in [(126, {"Ok": dict(op="releases", versions=[])}), (127, reject)]:
+                body = '{"versions":{},"metadata":' + "[" * levels + "0" + "]" * levels + "}"
+                check(peer, dict(good, body=body), expected)
+
     def test_mixed_manifest_grants_only_the_selected_writer(self):
         node = shutil.which("node")
         if not node or not Path("/usr/bin/python3").exists():

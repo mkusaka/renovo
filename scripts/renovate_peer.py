@@ -17,7 +17,7 @@ from wire import exchange as wire_exchange, verify as verify_wire
 # duplicate fields and retains the full unsigned correlation ID. Keep the
 # normalized frame on stdin, never in the process arguments or environment.
 ADMISSION = r"""
-import json
+import json, math
 
 def check(ok):
     if not ok:
@@ -36,6 +36,37 @@ def unique(pairs):
 def strings(value, keys):
     check(type(value) is dict and set(value) == set(keys))
     check(all(type(field) is str for field in value.values()))
+
+def validate_page(value, depth=0):
+    if type(value) is dict:
+        check(depth < 127)
+        for key, child in value.items():
+            key.encode()
+            validate_page(child, depth + 1)
+    elif type(value) is list:
+        check(depth < 127)
+        for child in value:
+            validate_page(child, depth + 1)
+    elif type(value) is str:
+        value.encode()
+    elif type(value) is float:
+        check(math.isfinite(value))
+
+def npm_page(request, identifier, limit):
+    # Local inventory only. No upstream HTTP datasource or manager.
+    check(allow_npm_pages and request['datasource'] == 'npm')
+    page = json.loads(request['body'], object_pairs_hook=unique, parse_int=float)
+    validate_page(page)
+    versions = page['versions']
+    check(type(versions) is dict)
+    for name, row in versions.items():
+        check(0 < len(name.encode()) <= 512 and not any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in name))
+        check(type(row) is dict and row.get('version', name) == name)
+    result = dict(Ok=dict(op='releases', versions=sorted(versions)))
+    data = json.dumps(dict(schema=1, id=identifier, result=result),
+                      ensure_ascii=False, separators=(',', ':')).encode()
+    check(len(data) <= limit)
+    return data
 
 def admit():
     limit = 16 << 20
@@ -60,8 +91,13 @@ def admit():
                           'releases': ('op','datasource','body')}[op])
         path = request.get('file')
     # Validate all strings as UTF-8 even if the requested range is unsupported.
-    data['id'] = str(data['id'])
-    encoded = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()
+    # Metadata stays in this process and needs no second serialized frame.
+    if op == 'releases':
+        request['body'].encode()
+        request['datasource'].encode()
+    else:
+        data['id'] = str(data['id'])
+        encoded = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()
     error = None
     if not data['min_schema'] <= 1 <= data['max_schema']:
         error = 'unsupported_schema'
@@ -75,6 +111,14 @@ def admit():
         dep = request['update']['dep']
         if path in writers and writers[path] != (dep['manager'], dep['datasource']):
             error = 'rejected'
+    elif op == 'releases':
+        try:
+            response = npm_page(request, int(data['id']), limit)
+        except (ValueError, TypeError, KeyError, RecursionError):
+            error = 'rejected'
+        else:
+            sys.stdout.buffer.write(response)
+            sys.exit(0)
     if error:
         print(json.dumps(dict(schema=1, id=int(data['id']), result=dict(Err=error))))
         sys.exit(0)
@@ -105,12 +149,6 @@ async function respond(){
   if(pipPolicy){
     check(op==='extract'||op==='edit');
     check(request.contents.startsWith('# local-tool=7.0.0\n') && !frame.includes('7.0.1'));
-  }
-  if(op==='releases'){
-    check(request.datasource==='npm');
-    const {versions}=JSON.parse(request.body);
-    check(versions && typeof versions==='object' && !Array.isArray(versions));
-    return {op,versions:Object.keys(versions).sort()};
   }
   check(op==='extract'||op==='edit');
   const file=op==='extract'?request.file:request.update.dep.file;
@@ -372,6 +410,7 @@ def launcher(root, peer, *, writable=None, pip_policy=False):
 import os, sys
 if sys.argv[1:] != ['provider']:
     sys.exit(1)
+allow_npm_pages = {not pip_policy!r}
 {ADMISSION}
 scratch = os.getcwd()
 os.chdir({str(root)!r})
@@ -384,6 +423,26 @@ if writable is not None and manifest == writable:
 os.execve(args[0], args, {{'RENOVO_SCRATCH':scratch, 'RENOVATE_X_IGNORE_RE2':'true', 'LOG_LEVEL':'fatal'}})
 """)
     peer.chmod(0o500)
+
+
+def npm_page_vectors():
+    for body, versions in [
+        ('{"versions":{}}', []),
+        ('{"versions":{"2.0.0":{"version":"2.0.0","deprecated":"old"},"1.0.0":{}}}', ["1.0.0", "2.0.0"]),
+        (r'{"versions":{"\ud800\udc00":{},"\ue000":{}},"weight":-1.25}', ["\ue000", "\U00010000"]),
+        ('{"versions":{"1.0.0":{},"2.0.0":{"version":"3.0.0"}}}', None),
+        ('{"versions":{"1.0.0":null}}', None),
+        ('{"versions":{"1.0.0":{"version":42}}}', None),
+        ('{"versions":{"":{}}}', None),
+        (r'{"versions":{"a\u0085b":{}}}', None),
+        (r'{"versions":{"x":{},"\u0078":{}}}', None),
+        (r'{"versions":{"1.0.0":{"dist":{"a":1,"\u0061":2}}}}', None),
+        ('{"versions":{},"weight":1e9999}', None),
+        (r'{"versions":{},"note":"\ud800"}', None),
+    ]:
+        request = dict(op="releases", datasource="npm", body=body)
+        result = {"Err": "rejected"} if versions is None else {"Ok": dict(op="releases", versions=versions)}
+        yield request, result
 
 
 def npm_edit_vectors():
@@ -402,9 +461,9 @@ def npm_edit_vectors():
         yield request, result
 
 
-def check_npm_edits(binary, peer, directory):
+def check_npm_vectors(binary, peer, directory, vectors):
     count = 0
-    for request, expected in npm_edit_vectors():
+    for request, expected in vectors:
         frame = dict(id=99, min_schema=1, max_schema=1, request=request)
         for program in (binary, peer):
             proc = wire_exchange(program, directory, json.dumps(frame).encode())
@@ -743,10 +802,13 @@ def run(root, binary, mark=lambda _code: None):
         mark(72)
         frontend = check_dockerfile(binary, peer, directory, frontend=True)
         mark(73)
-        npm_edits = check_npm_edits(binary, peer, directory)
+        npm_edits = check_npm_vectors(binary, peer, directory, npm_edit_vectors())
         mark(74)
         mixed = check_mixed_manifests(binary, Path(directory) / "cargo-peer", directory)
-        return dict(report, mixed_manifests=mixed, npm_edit_cases=npm_edits, wire_exchanges=wire_exchanges, stale_edits_held=1, metadata_versions=2, cargo=cargo_report,
+        mark(75)
+        pages = check_npm_vectors(binary, peer, directory, npm_page_vectors())
+        return dict(report, npm_page_cases=pages, mixed_manifests=mixed, npm_edit_cases=npm_edits,
+                    wire_exchanges=wire_exchanges, stale_edits_held=1, metadata_versions=2, cargo=cargo_report,
                     gomod=go_report, gomod_mixed=go_mixed, bundler=ruby_report, nuget=nuget,
                     pip_requirements=pip_report, pip_mixed=pip_mixed, pip_order_steps=mixed_steps,
                     dockerfile=dockerfile, dockerfile_frontend=frontend, rejected_requirements=3)
