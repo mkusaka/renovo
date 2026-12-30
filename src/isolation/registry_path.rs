@@ -11,6 +11,8 @@ pub(super) const CLOJARS: &str = "clojars.org";
 pub(super) const HEX_PM: &str = "hex.pm";
 pub(super) const HELM_ARCHIVE: &str = "charts.helm.sh";
 pub(super) const GHCR: &str = "ghcr.io";
+pub(super) const GEMS: &str = "rubygems.org";
+pub(super) const GEMS_API: &str = "api.rubygems.org";
 pub(super) const NPM: &str = "registry.npmjs.org";
 pub(super) const GITHUB_NPM: &str = "npm.pkg.github.com";
 pub(super) const ANACONDA: &str = "api.anaconda.org";
@@ -166,7 +168,7 @@ pub(super) fn matches(
                 && !package.bytes().any(|b| b.is_ascii_uppercase())
                 && npm(package, path)
         }
-        "rubygems.org" | "api.rubygems.org" => {
+        GEMS | GEMS_API => {
             source == "rubygems"
                 && component(package)
                 && path
@@ -519,8 +521,6 @@ fn npm(package: &str, path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const GEMS: &str = "rubygems.org";
 
     #[test]
     fn github_packages_binds_scoped_npm_names_only() {

@@ -461,6 +461,24 @@ bearer for this operation. It never exchanges a user credential for a
 registry token or follows an authentication challenge. These offline
 checks do not establish that a particular credential works with GHCR.
 
+## Credentialed RubyGems metadata
+
+The [versions endpoint](https://guides.rubygems.org/rubygems-org-api/#gem-version-methods)
+returns platform-specific rows without a required gem name. The exact
+approved URL on `rubygems.org` or `api.rubygems.org` therefore remains
+the binding to the gem. An optional top-level `name` in a row must match
+the requested gem. Metadata fields such as the author's URLs never
+identify the registry package or grant another read.
+
+Authenticated responses must include a nonempty platform and a Boolean
+`prerelease` on every row, as in the [registry payload](https://github.com/rubygems/rubygems.org/blob/master/app/models/version.rb).
+The `number` must match the [registry's anchored pattern](https://github.com/rubygems/rubygems.org/blob/master/lib/patterns.rb)
+for [Gem::Version](https://github.com/ruby/ruby/blob/master/lib/rubygems/version.rb).
+Platform variants of one release collapse to one version after validation.
+This check does not select a compatible platform for the project. A
+missing or malformed field rejects the complete authenticated response.
+Anonymous inventory and approved custom mirrors keep the sparse format.
+
 ## Credentialed npm metadata
 
 For an authenticated GET on `registry.npmjs.org`, the proxy verifies

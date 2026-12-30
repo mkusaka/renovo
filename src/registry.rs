@@ -46,6 +46,7 @@ enum Mode {
     Planning,
     PublicNpm,
     CompleteNpm,
+    RubyGems,
     Anaconda,
     HexPm,
     Clojars,
@@ -175,6 +176,46 @@ pub(crate) fn public_npm(package: &str, body: &[u8]) -> Result<Vec<String>, Stri
 /// Require a complete packument without filtering inventory releases.
 pub(crate) fn complete_npm(package: &str, body: &[u8]) -> Result<Vec<String>, String> {
     parse("npm", Some(package), body, Mode::CompleteNpm)
+}
+
+pub(crate) fn authenticated_gem_versions(
+    package: &str,
+    body: &[u8],
+) -> Result<Vec<String>, String> {
+    parse("rubygems", Some(package), body, Mode::RubyGems)
+}
+
+// rubygems.org validates the complete number against Gem::Version::VERSION_PATTERN.
+// Keep this linear and avoid converting potentially long numeric components.
+fn gem_number(number: &str) -> bool {
+    let (release, suffix) = number
+        .split_once('-')
+        .map_or((number, None), |(v, s)| (v, Some(s)));
+    let mut parts = release.split('.');
+    parts
+        .next()
+        .is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+        && parts.all(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric()))
+        && suffix.is_none_or(|s| {
+            s.split('.').all(|part| {
+                !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            })
+        })
+}
+
+fn gem_row(row: &Value, number: &str, expected: Option<&str>) -> bool {
+    gem_number(number)
+        && row
+            .get("platform")
+            .and_then(Value::as_str)
+            .is_some_and(|platform| {
+                !platform.is_empty()
+                    && platform
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+            })
+        && row.get("prerelease").is_some_and(Value::is_boolean)
+        && row.get("name").is_none_or(|v| v.as_str() == expected)
 }
 
 /// Only the exact SDK channel in the approved URL selects this decoder.
@@ -820,6 +861,9 @@ fn parse(
                     .get(field)
                     .and_then(Value::as_str)
                     .ok_or("missing release name")?;
+                if mode == Mode::RubyGems && !gem_row(row, name, expected) {
+                    return Err("invalid RubyGems version entry".into());
+                }
                 let yanked = match row.get("yanked") {
                     Some(v) => v.as_bool().ok_or("invalid yanked flag")?,
                     None if datasource == "crate" => return Err("missing crate yanked flag".into()),

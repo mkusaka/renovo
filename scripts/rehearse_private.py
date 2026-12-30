@@ -97,7 +97,7 @@ def tool(command):
         require(sys.stdin.buffer.read(128) == f"Authorization: Bearer synthetic-{manager}\n".encode())
         page = ({"name": name, "versions": {version: {"name": name, "version": version}}}
                 if manager == "npm"
-                else [{"number": version}])
+                else [{"number": version, "platform": "ruby", "prerelease": False}])
         sys.stdout.buffer.write(encode(page) + b"200")
         with (ROOT / "registry-calls").open("ab") as calls:
             calls.write(b"+")

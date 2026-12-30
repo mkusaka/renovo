@@ -141,6 +141,7 @@ enum MetadataRoute<'a> {
     Generic,
     GithubNpm,
     NpmRegistry,
+    RubyGems,
     Distribution(&'a str),
     Hub,
     Quay,
@@ -167,6 +168,7 @@ impl MetadataRoute<'_> {
     fn require_bearer_support(&self) -> Result<(), Denied> {
         match self {
             Self::Generic
+            | Self::RubyGems
             | Self::NpmRegistry
             | Self::GithubNpm
             | Self::Distribution(_)
@@ -383,6 +385,9 @@ fn metadata_route<'a>(
         registry_path::JULIA_DOWNLOADS | registry_path::JULIAUP_DOWNLOADS
     ) {
         return Ok(MetadataRoute::JuliaVersions);
+    }
+    if matches!(host, registry_path::GEMS | registry_path::GEMS_API) {
+        return Ok(MetadataRoute::RubyGems);
     }
     if host == registry_path::NPM {
         return Ok(MetadataRoute::NpmRegistry);
@@ -1008,10 +1013,11 @@ fn parse_metadata(
     }
     let names = match route {
         // Keep anonymous registry inspection compatible with sparse legacy
-        // inventory. Credentialed reads require a complete package identity.
-        MetadataRoute::NpmRegistry if token.is_empty() => {
+        // inventory. Credentialed reads require the registry-specific fields.
+        MetadataRoute::NpmRegistry | MetadataRoute::RubyGems if token.is_empty() => {
             crate::registry::planning_releases_for(datasource, package, body)
         }
+        MetadataRoute::RubyGems => crate::registry::authenticated_gem_versions(package, body),
         MetadataRoute::GithubNpm | MetadataRoute::NpmRegistry => {
             crate::registry::complete_npm(package, body)
         }
@@ -1465,6 +1471,52 @@ mod gateway_tests {
                 read(&registry, bad, "fixture"),
                 Err(Denied::InvalidResponse)
             );
+        }
+    }
+
+    #[test]
+    fn credentialed_rubygems_checks_numbers_and_platform_rows_without_inventing_a_name() {
+        let read = |url: &url::Url, body: &str, token: &str| {
+            parse_metadata(
+                url,
+                "rubygems",
+                "rake",
+                format!("{body}200").as_bytes(),
+                token,
+            )
+        };
+        let sparse = r#"[{"number":"1.0.0"}]"#;
+        let mirror = query_free_https("https://mirror.invalid/rake").unwrap();
+        assert_eq!(read(&mirror, sparse, "fixture").unwrap(), ["1.0.0"]);
+        for host in ["rubygems.org", "api.rubygems.org"] {
+            let url =
+                query_free_https(&format!("https://{host}/api/v1/versions/rake.json")).unwrap();
+            assert_eq!(read(&url, sparse, "").unwrap(), ["1.0.0"]);
+            let good = r#"[
+                {"number":"1.0.0","platform":"ruby","prerelease":false},
+                {"number":"1.0.0","platform":"x86_64-linux","prerelease":false},
+                {"number":"1.0.rc1","platform":"java","prerelease":true},
+                {"number":"2-alpha-1.2","platform":"ruby","prerelease":true}
+            ]"#;
+            assert_eq!(
+                read(&url, good, "fixture").unwrap(),
+                ["1.0.0", "1.0.rc1", "2-alpha-1.2"]
+            );
+            for bad in [
+                sparse.to_owned(),
+                good.replace("x86_64-linux", "other/linux"),
+                good.replace("false", "null"),
+                good.replace("1.0.rc1", "1..rc1"),
+                good.replace("1.0.rc1", "v1.0"),
+                good.replace("1.0.rc1", "1.0-beta."),
+                good.replace("1.0.rc1", "1.0-"),
+                good.replace(
+                    r#""number":"1.0.rc1""#,
+                    r#""number":"1.0.rc1","name":"other""#,
+                ),
+            ] {
+                assert_eq!(read(&url, &bad, "fixture"), Err(Denied::InvalidResponse));
+            }
         }
     }
 
