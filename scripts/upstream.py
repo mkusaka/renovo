@@ -15,17 +15,42 @@ REPORT = Path(__file__).resolve().parents[1] / "docs" / "upstream.md"
 KINDS = ("manager", "datasource", "versioning", "platform")
 
 
+def checked_revision(value):
+    if not isinstance(value, str) or not re.fullmatch("[a-f0-9]{40}", value) or not value.strip("0"):
+        raise ValueError("expected a nonzero full lowercase commit SHA")
+    return value
+
+
+def metadata(stream):
+    def unique(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("ambiguous GitHub metadata")
+        return result
+
+    limit = 16 << 20
+    raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError("oversized GitHub metadata")
+    data = json.loads(raw, object_pairs_hook=unique)
+    if not isinstance(data, dict):
+        raise ValueError("invalid GitHub metadata")
+    return data
+
+
 def tree(revision, source=None):
-    if not re.fullmatch("[a-f0-9]{40}", revision):
-        raise ValueError("expected a full lowercase commit SHA")
+    checked_revision(revision)
     if source:
-        data = json.loads(source.read_bytes())
+        with source.open("rb") as stream:
+            data = metadata(stream)
     else:
         url = f"https://api.github.com/repos/{REPO}/git/trees/{revision}?recursive=1"
         with urlopen(url, timeout=45) as response:
-            data = json.load(response)
-    if not isinstance(data, dict) or data.get("truncated") is not False:
+            data = metadata(response)
+    if data.get("truncated") is not False:
         raise ValueError("incomplete Git tree")
+    if data.get("sha") != revision:
+        raise ValueError("Git tree does not match the requested revision")
     rows = data.get("tree")
     if not isinstance(rows, list) or not rows:
         raise ValueError("empty Git tree")
@@ -88,13 +113,18 @@ def render(entries):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tree", type=Path, help="Offline recursive GitHub tree response for the pinned revision")
+    parser.add_argument("--compare-tree", type=Path, help="Offline recursive GitHub tree for --compare")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--write", action="store_true")
     modes.add_argument("--compare", metavar="COMMIT_SHA")
     args = parser.parse_args()
+    if args.compare_tree and (not args.tree or not args.compare):
+        parser.error("--compare-tree requires --tree and --compare")
+    if args.compare is not None:
+        checked_revision(args.compare)
     before = inventory(tree(REVISION, args.tree))
     if args.compare:
-        after = inventory(tree(args.compare))
+        after = inventory(tree(args.compare, args.compare_tree))
         changed = False
         for name in sorted(before.keys() | after.keys()):
             if before.get(name) != after.get(name):

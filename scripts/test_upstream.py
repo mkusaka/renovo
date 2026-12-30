@@ -4,6 +4,8 @@ import contextlib
 import io
 import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import upstream
@@ -33,7 +35,8 @@ def response(entries, **metadata):
 
 def compare(before, after):
     out = io.StringIO()
-    replies = [response(entries, truncated=False) for entries in (before, after)]
+    replies = [response(before, truncated=False, sha=upstream.REVISION),
+               response(after, truncated=False, sha="a" * 40)]
     with patch.object(upstream, "urlopen", side_effect=replies), \
             patch("sys.argv", ["upstream.py", "--compare", "a" * 40]), \
             contextlib.redirect_stdout(out):
@@ -79,7 +82,7 @@ class InventoryTests(unittest.TestCase):
         item = dict(path="lib/modules", sha="a" * 40)
         for rows in [[item, item], [item, dict(item, sha="b" * 40)], [dict(item, sha="0" * 40)],
                      [dict(item, sha="short")], [None], [], {}]:
-            reply = io.BytesIO(json.dumps(dict(tree=rows, truncated=False)).encode())
+            reply = io.BytesIO(json.dumps(dict(tree=rows, truncated=False, sha=upstream.REVISION)).encode())
             with patch.object(upstream, "urlopen", return_value=reply), self.assertRaises(ValueError):
                 upstream.tree(upstream.REVISION)
 
@@ -100,6 +103,33 @@ class InventoryTests(unittest.TestCase):
         with patch.object(upstream, "urlopen") as fetch:
             with self.assertRaises(ValueError):
                 upstream.tree("main")
+            fetch.assert_not_called()
+
+    def test_duplicate_metadata_and_missing_or_wrong_revision_never_enter_inventory(self):
+        revision = upstream.REVISION
+        for payload in (response(fixture(), truncated=False).getvalue(),
+                        response(fixture(), truncated=False, sha="e" * 40).getvalue(),
+                        b'{"sha":"wrong","sha":"' + revision.encode() + b'","tree":[],"truncated":false}'):
+            with patch.object(upstream, "urlopen", return_value=io.BytesIO(payload)), self.assertRaises(ValueError):
+                upstream.tree(revision)
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            upstream.metadata(io.BytesIO(b'{"tree":[{"path":"x","path":"y"}]}'))
+
+    def test_offline_comparison_binds_each_tree_and_never_fetches(self):
+        with TemporaryDirectory() as work, patch.object(upstream, "urlopen") as fetch:
+            original, updated = Path(work) / "old", Path(work) / "new"
+            before = fixture()
+            after = dict(before, **{"lib/config": "9" * 40})
+            original.write_bytes(response(before, truncated=False, sha=upstream.REVISION).getvalue())
+            updated.write_bytes(response(after, truncated=False, sha="a" * 40).getvalue())
+            args = ["upstream.py", "--tree", str(original), "--compare", "a" * 40, "--compare-tree", str(updated)]
+            with patch("sys.argv", args), contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(upstream.main(), 1)
+                self.assertEqual(output.getvalue(), "modified lib/config\n")
+            with patch("sys.argv", args[:-1] + [str(original)]), self.assertRaisesRegex(ValueError, "revision"):
+                upstream.main()
+            with patch("sys.argv", ["upstream.py", "--compare", "0" * 40]), self.assertRaises(ValueError):
+                upstream.main()
             fetch.assert_not_called()
 
 

@@ -1,12 +1,10 @@
 """Report changes on Renovate main without loading or executing its source."""
 from collections import Counter
-import json
-import re
 import sys
 from urllib.request import urlopen
 
 from provider_inventory import ROOT, fixture_ids
-from upstream import REPO, REVISION, inventory, render, REPORT, tree
+from upstream import REPO, REVISION, checked_revision, inventory, metadata, render, REPORT, tree
 
 
 def summarize(before, after):
@@ -64,9 +62,7 @@ def render_exposure(before, after):
 
 def report():
     with urlopen(f"https://api.github.com/repos/{REPO}/commits/main", timeout=30) as response:
-        head = json.load(response)["sha"]
-    if not re.fullmatch("[0-9a-f]{40}", head):
-        raise ValueError("invalid revision")
+        head = checked_revision(metadata(response)["sha"])
     original = tree(REVISION)
     before = inventory(original)
     if render(before) != REPORT.read_text(encoding="utf-8"):

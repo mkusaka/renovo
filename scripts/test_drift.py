@@ -48,3 +48,11 @@ class Drift(unittest.TestCase):
         self.assertIn("| manager | no | 1 | 1 | 0 |", report)
         self.assertNotIn("hidden", report)
         self.assertNotIn("npm", report)
+
+    def test_duplicate_or_zero_head_never_fetches_a_tree(self):
+        for raw in [b'{"sha":"' + b'a' * 40 + b'","sha":"' + b'b' * 40 + b'"}',
+                    b'{"sha":"' + b'0' * 40 + b'"}']:
+            with patch.object(drift, "urlopen", return_value=io.BytesIO(raw)), \
+                    patch.object(drift, "tree") as read, self.assertRaises(ValueError):
+                drift.report()
+            read.assert_not_called()
