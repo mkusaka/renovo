@@ -89,7 +89,7 @@ pub(crate) fn create_workspace_branch(
     members: &std::collections::BTreeSet<String>,
 ) -> Result<Published, String> {
     check_workspace(patch.revision(), files, members)?;
-    check_node_locks(
+    check_companion_locks(
         patch.revision(),
         patch.files().keys().chain(members).map(String::as_str),
         true,
@@ -404,21 +404,23 @@ pub fn valid_path(path: &str) -> bool {
 
 /// Check the tracked base even when a submitted snapshot omits companion
 /// locks. The locked resolver also calls this before it starts a worker.
+/// The original npm entry point now checks mise companions as well.
 pub fn check_npm_companions(patch: &VerifiedPatch) -> Result<(), String> {
-    check_node_locks(
+    check_companion_locks(
         patch.revision(),
         patch.files().keys().map(String::as_str),
         false,
     )
 }
 
-fn check_node_locks<'a>(
+fn check_companion_locks<'a>(
     base: &str,
-    paths: impl Iterator<Item = &'a str>,
+    paths: impl Iterator<Item = &'a str> + Clone,
     shared_root: bool,
 ) -> Result<(), String> {
+    let mise = crate::providers::mise::Targets::new(paths.clone());
     let mut targets = crate::workspace::NpmTargets::new(paths);
-    if targets.is_empty() {
+    if targets.is_empty() && mise.is_empty() {
         return Ok(());
     }
     let mut parents = Vec::new();
@@ -426,7 +428,7 @@ fn check_node_locks<'a>(
         let Ok(name) = std::str::from_utf8(path) else {
             return true;
         };
-        if targets.conflicts(name) {
+        if targets.conflicts(name) || (!mise.is_empty() && mise.conflicts(name)) {
             return false;
         }
         if targets.parent_manifest(name) && !(shared_root && name == "package.json") {
@@ -454,7 +456,7 @@ fn check_staged_locks<'a>(
         && paths.clone().all(|path| {
             matches!(path, "package-lock.json" | "package.json") || path.ends_with("/package.json")
         });
-    check_node_locks(base, paths, shared_root)
+    check_companion_locks(base, paths, shared_root)
 }
 
 fn staged_diff(index: &Path, base: &str, commit: &str) -> Result<Vec<u8>, String> {

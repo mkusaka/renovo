@@ -409,6 +409,21 @@ Variables, bracket ranges, version overrides and discovered lockfiles
 are rejected. A v1 frame cannot establish sibling lockfile absence in a
 real checkout. The native workspace and publication gates remain required.
 
+### Mise manifest companion checks
+
+Mise can consult a sibling `mise.lock` or a shared ancestor lock, including
+`.config/mise.lock`. Renovo has no native verification for that graph.
+For `mise.toml` and `.mise.toml` edits, a possible owner holds the group
+before reconstructing or checking a manifest patch. The Git publisher
+also scans the approved revision for omitted companions during proposal
+creation, staging checks and restoration. Withdrawal remains available.
+
+These checks use exact directory boundaries and compare the lock basename
+case-insensitively. Without evaluating monorepo settings, a parent lock
+can conservatively hold an independent descendant. A lock in a sibling
+subtree has no such effect. Neither the worktree nor a single-file
+provider request can establish lock absence in the approved revision.
+
 ### Read-only pre-commit repository pins
 
 `fixtures/precommit-profile.json` enables pre-commit explicitly with

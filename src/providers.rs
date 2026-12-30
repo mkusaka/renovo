@@ -27,6 +27,7 @@ mod go_tools;
 pub mod hermit;
 mod json_check;
 mod literal;
+pub(crate) mod mise;
 pub(crate) mod npm_batch;
 pub(crate) mod nuget;
 pub(crate) mod package_manager;

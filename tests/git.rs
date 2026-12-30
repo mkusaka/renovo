@@ -1410,3 +1410,55 @@ fn nuget_publication_reads_lock_owners_from_the_approved_tree() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn hidden_mise_monorepo_lock_prevents_staging_and_restore() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    git(dir, &["init", "-q", "-b", "main"])?;
+    let path = "service/app/.mise.toml";
+    let source = "[tools]\nnode='22.1.0'\n";
+    let snapshot = serde_json::json!({
+        "files":{(path):source},
+        "config":"{packageRules:[{matchManagers:['mise'],groupName:'weekly'}]}",
+        "releases":{"node-version:node":["22.1.1"]}
+    });
+    fs::create_dir_all(dir.join("service/app"))?;
+    fs::write(dir.join(path), source)?;
+    fs::create_dir_all(dir.join("service/ap"))?;
+    fs::write(dir.join("service/ap/mise.lock"), "")?;
+    git(dir, &["add", "."])?;
+    git(dir, &["commit", "-qm", "separate tree"])?;
+    let original = git(dir, &["rev-parse", "HEAD"])?;
+    assert!(branch(dir, &original, &snapshot)?.status.success());
+
+    let hidden = dir.join("service/.config/mise.lock");
+    fs::create_dir_all(dir.join("service/.config"))?;
+    fs::write(&hidden, "")?;
+    git(dir, &["add", "."])?;
+    git(dir, &["commit", "-qm", "shared lock"])?;
+    let base = git(dir, &["rev-parse", "HEAD"])?;
+    fs::remove_file(hidden)?;
+    let denied = branch(dir, &base, &snapshot)?;
+    assert!(!denied.status.success() && denied.stdout.is_empty());
+
+    fs::write(dir.join(path), source.replace("22.1.0", "22.1.1"))?;
+    git(dir, &["add", path])?;
+    let tree = git(dir, &["write-tree"])?;
+    let commit = git(dir, &["commit-tree", &tree, "-p", &base, "-m", "prior"])?;
+    let proposal = format!("refs/heads/renovo/{base}/{tree}");
+    let recovery = format!("refs/renovo/recovery/{base}/{tree}");
+    git(dir, &["update-ref", &proposal, &commit])?;
+    let run = |action: &str| {
+        Command::new(env!("CARGO_BIN_EXE_renovo"))
+            .current_dir(dir)
+            .args([action, &base, &tree, &commit])
+            .output()
+    };
+    assert!(!run("stage-check")?.status.success());
+    assert!(run("withdraw-local")?.status.success());
+    assert!(!run("restore-local")?.status.success());
+    assert_eq!(git(dir, &["rev-parse", &recovery])?, commit);
+    assert_eq!(git(dir, &["rev-parse", "HEAD"])?, base);
+    Ok(())
+}
