@@ -307,6 +307,60 @@ fn brace_expansion_cannot_bypass_budgets_or_cargo_validation() {
 }
 
 #[test]
+fn npm_identity_collisions_are_scoped_to_selected_members() -> Result<(), String> {
+    let root = r#"{"workspaces":["packages/*"]}"#;
+    let first = r#"{"name":"shared"}"#;
+    let escaped = r#"{"name":"sh\u0061red"}"#;
+    let files = BTreeMap::from([
+        ("package.json".into(), root.into()),
+        ("packages/a/package.json".into(), first.into()),
+        ("packages/b/package.json".into(), escaped.into()),
+    ]);
+    let group = changes("weekly", &["packages/a/package.json"]);
+    let error = renovo::workspace::discover_for_plan(&files, &[group]).unwrap_err();
+    assert_eq!(error, "duplicate npm workspace identity");
+    let paths = ["packages/b/package.json"].into_iter();
+    assert!(renovo::workspace::ensure_independent(&files, paths).is_err());
+
+    let result = graph(&[
+        (
+            "a/package.json",
+            r#"{"workspaces":["packages/*","!packages/b"]}"#,
+        ),
+        ("a/packages/a/package.json", first),
+        ("a/packages/b/package.json", escaped),
+        ("b/package.json", root),
+        ("b/packages/c/package.json", first),
+    ])?;
+    assert!(result.warnings.is_empty());
+    assert_eq!(result.workspaces.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn npm_fallback_names_include_the_immediate_scope() -> Result<(), String> {
+    let root = r#"{"workspaces":["*/cli"]}"#;
+    for (directory, other) in [
+        ("a/cli/package.json", "{}"),
+        ("@team/cli/package.json", r#"{"name":"@team/cli"}"#),
+    ] {
+        let result = graph(&[
+            ("package.json", root),
+            (directory, "{}"),
+            ("b/cli/package.json", other),
+        ]);
+        assert!(result.is_err());
+    }
+    let result = graph(&[
+        ("package.json", root),
+        ("@team/cli/package.json", "{}"),
+        ("b/cli/package.json", "{}"),
+    ])?;
+    assert_eq!(result.workspaces[0].members.len(), 2);
+    Ok(())
+}
+
+#[test]
 fn conflicts_and_missing_workspace_inputs_are_explicit() -> Result<(), String> {
     use renovo::workspace::{Blocker, discover_for_plan};
     let files = BTreeMap::from([

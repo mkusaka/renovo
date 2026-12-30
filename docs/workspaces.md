@@ -52,6 +52,21 @@ manifests do not create a workspace implicitly.
 - Limits are 16,384 manifests, 256 roots, 4,096 patterns, 512 bytes per
   pattern and four million potential pattern/manifest pairs.
 
+### npm member identity
+
+Within one owner, two included npm members with the same package name
+fail discovery. Excluded paths and other workspaces have independent
+namespaces. For a missing or empty name, the fallback is the directory
+basename, including its immediate scope when present. For example,
+`apps/cli` becomes `cli` and `apps/@team/cli` becomes `@team/cli`.
+The workspace report and duplicate-name error omit the package names.
+
+Synthetic filesystem checks with `@npmcli/map-workspaces` 5.0.3 confirmed
+duplicate explicit names, duplicate fallback names and a scoped fallback
+colliding with an explicit name all produced `EDUPLICATEWORKSPACE`.
+The same checks allowed an excluded duplicate and distinct scoped and
+unscoped packages.
+
 ### Literal npm workspace alternatives
 
 For an npm declaration such as `["packages/{web,api}", "!packages/api"]`,

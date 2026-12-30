@@ -4,6 +4,7 @@ mod locks;
 use globset::{GlobBuilder, GlobMatcher};
 pub use locks::{Blocker, SharedLock, discover_for_plan, ensure_independent};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Default, PartialEq, Eq, Serialize)]
@@ -251,6 +252,31 @@ impl Selector {
     }
 }
 
+// Only selected members need an identity. Keep ordinary unescaped names
+// borrowed and avoid retaining package metadata for independent manifests.
+fn npm_identity<'a>(source: &'a str, dir: &'a str) -> Result<Cow<'a, str>, String> {
+    #[derive(Deserialize)]
+    struct Identity<'a> {
+        #[serde(default, borrow)]
+        name: Cow<'a, str>,
+    }
+
+    let Identity { name } =
+        serde_json::from_str(source).map_err(|_| "invalid npm workspace identity")?;
+    if !name.is_empty() {
+        return Ok(name);
+    }
+    // @npmcli/name-from-folder keeps an immediate scope directory.
+    let mut parts = dir.rsplit('/');
+    let leaf = parts.next().ok_or("invalid npm member directory")?;
+    if let Some(scope) = parts.next()
+        && scope.starts_with('@')
+    {
+        return Ok(Cow::Owned(format!("{scope}/{leaf}")));
+    }
+    Ok(Cow::Borrowed(leaf))
+}
+
 /// Resolve explicit npm and Cargo workspace patterns over manifest paths only.
 /// A partial capture can prove observed membership but cannot establish that all
 /// members are present. Claims by more than one root are always rejected.
@@ -303,6 +329,7 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
         }
         let mut matched = vec![false; selectors.len()];
         let mut members = Vec::new();
+        let mut names = BTreeSet::new();
         for &(candidate, basename) in &manifests {
             if npm != (basename == "package.json") {
                 continue;
@@ -334,6 +361,9 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
                 if declarations.contains_key(candidate) || owners.insert(candidate, file).is_some()
                 {
                     return Err("ambiguous workspace membership".into());
+                }
+                if npm && !names.insert(npm_identity(&files[candidate], dir)?) {
+                    return Err("duplicate npm workspace identity".into());
                 }
                 members.push(candidate.to_owned());
             }
