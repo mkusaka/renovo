@@ -904,6 +904,15 @@ and `* 1 * FEB MON#1` both select the first Monday in February during the
 The calendar tests use matching dates from the pinned Renovate
 `cronMatches` function across February 2024.
 
+Use `15W` for the weekday nearest the 15th, or `LW` for the last
+weekday of the month. A Saturday moves to Friday, and a Sunday moves
+to Monday, except that the resulting date must stay in the same month.
+For example, `1W` selects June 3 in 2024 and `LW` selects June 28.
+Missing dates are skipped, so `31W` cannot match June. The marker
+accepts either case and may appear in lists such as `1W,15W,LW`.
+Day-of-week filters apply to the resulting date. Ranges and steps
+cannot take this suffix.
+
 The text parser accepts these forms with lowercase keywords and single spaces.
 
 - `monthly` and `every month` mean before 05:00 UTC on the first day.
@@ -977,10 +986,10 @@ and compare its output with the checked-in JSON before replaying it.
 
 The additional command
 `python3 -B scripts/extra_schedule_oracle.py RENOVATE_ROOT --binary target/release/renovo`
-uses that prepared checkout directly. It compares 115 weekday-list, weekday-span,
+uses that prepared checkout directly. It compares 125 weekday-list, weekday-span,
 exact-time, 24-hour, ordinal-day, mixed cron and month-interval expressions at
-142 UTC instants, including adjacent seconds, every date of leap February
-and the year boundary. The 16,330
+150 UTC instants, including adjacent seconds, every date of leap February,
+month boundaries on weekends and the year boundary. The 18,750
 decisions use the pinned migration and
 schedule functions with a fixed clock.
 

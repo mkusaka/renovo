@@ -104,6 +104,40 @@ fn croner_last_weekday_aliases_keep_list_and_range_boundaries() -> Result<(), St
 }
 
 #[test]
+fn nearest_weekdays_stay_inside_the_month_and_obey_weekday_filters() -> Result<(), String> {
+    // Offsets from January 1, 2024 in a leap year.
+    let january = 1_704_067_200;
+    for (start, length, days, weekday, expected) in [
+        (31, 29, "LW", "*", &[29_u64][..]),
+        (31, 29, "31W", "*", &[]),
+        (60, 31, "31W", "*", &[29]),
+        (60, 31, "1W,15W,L", "*", &[1, 15, 31]),
+        (152, 30, "1W", "*", &[3]),
+        (152, 30, "1W", "MON", &[3]),
+        (152, 30, "1W", "SAT", &[]),
+        (152, 30, "2w", "*", &[3]),
+        (152, 30, "1W,15W,LW", "*", &[3, 14, 28]),
+        (213, 31, "lw", "*", &[30]),
+        (244, 30, "1W,15W", "*", &[2, 16]),
+    ] {
+        let config = format!("{{schedule:'* 1 {days} * {weekday}'}}");
+        let mut selected = Vec::new();
+        for day in 1..=length {
+            let now = january + (start + day - 1) * 86400 + 3600;
+            if !example(&config, Some(&clock(now)))?.0.is_empty() {
+                selected.push(day);
+            }
+        }
+        assert_eq!(selected.as_slice(), expected, "{config} at offset {start}");
+    }
+    for field in ["W", "0W", "32W", "1-5W", "*/2W", "1WW", "W15", "1W-5W"] {
+        let config = format!("{{schedule:'* 1 {field} * *'}}");
+        assert!(example(&config, Some(&clock(january))).is_err(), "{field}");
+    }
+    Ok(())
+}
+
+#[test]
 fn rule_specific_window_and_age_override() -> Result<(), String> {
     let config = "{minimumReleaseAge:'1 week',schedule:'* 7 * * *',packageRules:[{matchPackageNames:['foo'],schedule:'* 0 * * *',minimumReleaseAge:'1 hour'}]}";
     assert_eq!(example(config, Some(&clock(86400)))?.0.len(), 1);

@@ -138,6 +138,29 @@ pub(super) struct Clock {
 }
 
 impl Clock {
+    // Invert W for this local day. A Monday can be the nearest weekday
+    // for Sunday, and also Saturday when the month starts on Saturday.
+    // Friday is symmetric at the end of a month. Never cross a boundary.
+    fn nearest_weekdays(self) -> u32 {
+        if matches!(self.weekday, 0 | 6) {
+            return 0;
+        }
+        let mut mask = 1_u32 << self.day;
+        if self.weekday == 1 && self.day > 1 {
+            mask |= 1 << (self.day - 1);
+            if self.day == 3 {
+                mask |= 1 << 1;
+            }
+        } else if self.weekday == 5 && self.day < self.month_days {
+            mask |= 1 << (self.day + 1);
+            if self.day + 2 == self.month_days {
+                mask |= 1 << self.month_days;
+            }
+        }
+        // Bit zero represents LW, the nearest weekday to the last day.
+        mask | ((mask >> self.month_days) & 1)
+    }
+
     pub fn utc(now: u64) -> Self {
         let days = now / 86400;
         // The proleptic Gregorian calendar repeats after 400 years.
@@ -277,6 +300,7 @@ struct Window {
     exact_time: bool,
     hour: u32,
     day: u32,
+    nearest: u32,
     month: u32,
     weekday: u32,
 }
@@ -419,6 +443,7 @@ impl Window {
             occurrence: [u8::MAX; 7],
             exact_time,
             day: u32::MAX,
+            nearest: 0,
             month: u32::MAX,
             weekday: u32::MAX,
             // ScheduleMigration splits a crossing window into two windows
@@ -501,7 +526,17 @@ impl Window {
         }
         // Bit zero is unused by numeric days and denotes the final day.
         let mut month_days = 0;
+        let mut nearest = 0;
         for entry in day.split(',') {
+            if let Some(base) = entry.strip_suffix(['W', 'w']) {
+                nearest |= if base.eq_ignore_ascii_case("L") {
+                    1
+                } else {
+                    let n = number(base, 0, &[]).filter(|n| (1..=31).contains(n))?;
+                    1 << n
+                };
+                continue;
+            }
             month_days |= if entry.eq_ignore_ascii_case("L") {
                 1
             } else {
@@ -513,6 +548,7 @@ impl Window {
             exact_time: false,
             hour: field(hour, 0, 23, &[])?,
             day: month_days,
+            nearest,
             month: field(month, 1, 12, &MONTHS)?,
             weekday: u32::MAX,
         })
@@ -523,7 +559,8 @@ impl Window {
         self.hour & (1 << clock.hour) != 0
             && (!self.exact_time || clock.hour_start)
             && (self.day & (1 << clock.day) != 0
-                || self.day & 1 != 0 && clock.day == clock.month_days)
+                || self.day & 1 != 0 && clock.day == clock.month_days
+                || self.nearest != 0 && self.nearest & clock.nearest_weekdays() != 0)
             && self.month & (1 << clock.month) != 0
             && self.weekday & (1 << clock.weekday) != 0
             && (mask & (1 << clock.day.div_ceil(7)) != 0
