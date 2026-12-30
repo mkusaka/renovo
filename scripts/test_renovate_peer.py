@@ -1,4 +1,5 @@
 """Exercise the actual wire bridge against local synthetic manager functions."""
+import ast
 import contextlib
 import io
 import itertools
@@ -34,6 +35,11 @@ def install_logger(root):
 
 
 class PipPeer(unittest.TestCase):
+    def test_peer_helpers_are_not_shadowed(self):
+        tree = ast.parse(Path(__file__).with_name("renovate_peer.py").read_bytes())
+        names = [node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
+        self.assertEqual(len(names), len(set(names)), [name for name in set(names) if names.count(name) > 1])
+
     def test_request_shape_precedes_schema_negotiation(self):
         dep = dict(file="package.json", manager="npm", datasource="npm", name="demo", current="1.0.0")
         fields = dict(file="package.json", contents="{}", update=dict(dep=dep, next="1.1.0"),

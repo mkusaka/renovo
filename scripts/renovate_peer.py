@@ -974,44 +974,6 @@ def docker_external_snapshot(*, updated=False):
     return edit_snapshot("dockerfile-platform.json", updated=updated)
 
 
-def check_nuget(binary, peer, directory):
-    reports = []
-    for updated in (False, True):
-        snapshot = nuget_snapshot(updated=updated)
-        result = subprocess.run([binary, "check-provider", peer], input=json.dumps(snapshot).encode(),
-                                env={}, cwd=directory, capture_output=True, timeout=90, check=True)
-        require(not result.stderr)
-        report = load(result.stdout)
-        require(report == dict(schema=1, manifests=2, dependencies=3, groups=0 if updated else 1,
-                               edits=0 if updated else 2, custom_dependencies=0))
-        reports.append(report)
-    return reports
-
-
-def nuget_assets_snapshot(*, updated=False):
-    version = "1.0.1" if updated else "1.0.0"
-    assets = "runtime; build; native; contentfiles; analyzers; buildtransitive"
-    files = {
-        "App.csproj": (
-            '<Project>\r\n  <ItemGroup>\r\n'
-            '    <PackageReference Include="Retained" Version="1.0.0">\r\n'
-            '      <PrivateAssets>all</PrivateAssets>\r\n'
-            f'      <IncludeAssets>{assets}</IncludeAssets>\r\n'
-            '    </PackageReference>\r\n'
-            '    <PackageReference Include="Tools">\r\n'
-            f'      <Version>{version}</Version>\r\n'
-            '      <PrivateAssets>all</PrivateAssets>\r\n'
-            '    </PackageReference>\r\n'
-            '  </ItemGroup>\r\n</Project>\r\n'),
-        "Directory.Packages.props": (
-            '<Project>\n  <ItemGroup>\n'
-            f'    <GlobalPackageReference Include="Analyzers" Version="{version}" PrivateAssets="all" />\n'
-            '  </ItemGroup>\n</Project>'),
-    }
-    return dict(config='{"groupName":"dotnet"}', files=files,
-                releases={"nuget:Retained": ["1.0.0"], "nuget:Tools": ["1.0.1"], "nuget:Analyzers": ["1.0.1"]})
-
-
 def go_mixed_snapshot():
     return dict(
         config=json.dumps({"groupName": "modules", "packageRules": [
