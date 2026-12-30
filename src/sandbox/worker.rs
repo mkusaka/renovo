@@ -67,9 +67,11 @@ read_control() {{
     if IFS= read -r extra || test -n "$extra"; then exit 1; fi
 }}
 read_control < /sys/fs/cgroup/memory.max
-bounded "$value" {memory}
+memory=$value
+bounded "$memory" {memory}
 read_control < /sys/fs/cgroup/pids.max
-bounded "$value" {PID_LIMIT}
+tasks=$value
+bounded "$tasks" {PID_LIMIT}
 read_control < /sys/fs/cgroup/cpu.max
 cpu=$value
 case "$cpu" in *" "*) ;; *) exit 1 ;; esac

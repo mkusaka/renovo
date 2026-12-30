@@ -894,3 +894,26 @@ comparison. The rehearsal simulates the runtime, GitHub observations
 and attestation responses. Real attestations and operator-approved
 rollout evidence remain outstanding. A successful push alone does
 not authorize promotion.
+
+### Manager policy, worker admission and replay evidence
+
+The [CI run at 4c28f8f](https://github.com/mkusaka/renovo/actions/runs/52691154598),
+[reference checks](https://github.com/mkusaka/renovo/actions/runs/52691154647)
+and [preview builds](https://github.com/mkusaka/renovo/actions/runs/52691154615)
+passed. The regular Nextest selection passed 879 tests and skipped 25.
+The preview artifacts cover x86-64 and ARM64. Signing and production
+activation were not part of these runs.
+
+Subsequent changes extend manager-scoped path and dependency policy to
+117 manager names and compare 468 scoped decisions and 1,710 file decisions
+against the pinned implementation. This checks selection, not full parser
+or lockfile parity. Missing path configuration now excludes dependency
+directories while explicit empty lists remain meaningful.
+
+Worker admission checks credential variable presence, tmpfs flags and
+capacity, and cgroup controls before accepting input. A separate synthetic
+TLS case assigns distinct npm and Bun credentials on one registry host.
+The Git scale gate checks both object formats against real CLI output.
+Promotion rechecks the reviewed corpus after the last audit, in addition
+to checking each pair before execution. It still relies on trusted
+read-only storage and an independently supplied digest.
