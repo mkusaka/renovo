@@ -94,9 +94,14 @@ python3 -B scripts/public_actions_history.py "$SNAPSHOTS" \
   native extraction and runs the CLI against itself through `check-provider`.
   Supplying the two revisions' observed tags under explicit loose versioning
   yields one byte-identical workflow patch per case and empty follow-up plans.
+  Both revisions go through the peer, which must report zero edits after
+  the update.
 - Ghactivity PRs [477](https://github.com/mkusaka/ghactivity/pull/477) and
   [487](https://github.com/mkusaka/ghactivity/pull/487) each change two
-  annotated CodeQL subpaths. The helper applies the existing annotated
+  annotated CodeQL subpaths. A separate text check confines the historical
+  change to those two SHAs and labels. Even with a synthetic newer tag,
+  ordinary extraction, planning and peer comparison must return no
+  dependencies, update groups or edits on either side. The helper applies the existing annotated
   digest editor in memory to `init` and then `analyze`, rebinding the second
   edit to the intermediate bytes. It outputs only the completed workflow's
   SHA-256. Both checksums match the recorded results. Applying the original
@@ -112,6 +117,17 @@ python3 -B scripts/public_actions_history.py "$SNAPSHOTS" \
 These are historical target-assisted replays. They do not discover releases,
 authenticate upstream commits, infer a tag's target or grant publication.
 Digest substitutions use the dedicated library API outside protocol v1.
+
+## Historical Docker image checks
+
+Run `python3 -B scripts/public_docker_history.py "$SNAPSHOTS" --binary target/debug/renovo`
+with the [CircleCI image inventory](../fixtures/public-docker-history.json)
+staged using the same directory convention. Circli PRs 75, 77 and 212 each
+change one monthly image tag. Both Docker and Docker calendar policies
+must select the recorded target, reproduce the exact source bytes and
+report one edit before the update and none afterward through the peer.
+The six cases use only observed tags and cannot establish parity on
+unusual registry labels.
 
 ## Upgrade and rollback checks
 

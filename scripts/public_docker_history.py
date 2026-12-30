@@ -28,6 +28,7 @@ def check(binary, before, after, mode):
         def run(*args):
             result = subprocess.run([binary, *args], cwd=work, env={}, timeout=30, check=True,
                                     input=json.dumps(snapshot).encode(), capture_output=True)
+            require(not result.stderr)
             return json.loads(result.stdout)
 
         for text, version in ((before, old[0]), (after, new[0])):
@@ -35,14 +36,18 @@ def check(binary, before, after, mode):
             require(run("extract") == [dict(manager="circleci", datasource="docker",
                                             name="cimg/base", file=FILE, current=version)])
             plan = run("plan")
-            require(not plan["warnings"])
+            require(plan["dependencies"] == 1 and not plan["warnings"])
             if text == before:
                 group, = plan["groups"]
                 require(run("patch", group["name"]) == {FILE: after})
-                report = run("check-provider", binary)
-                require(report["edits"] == report["groups"] == report["dependencies"] == 1)
+                job, = group["jobs"]
+                update, = job["updates"]
+                require(update["dep"]["name"] == "cimg/base" and update["next"] == new[0])
             else:
                 require(not plan["groups"])
+            edits = int(text == before)
+            require(run("check-provider", binary) == dict(schema=1, manifests=1, dependencies=1,
+                                                          custom_dependencies=0, groups=edits, edits=edits))
 
 
 def main():

@@ -1,5 +1,6 @@
 """Offline comparison of numeric action tags and annotated CodeQL pins."""
 import argparse
+from functools import partial
 import json
 from pathlib import Path
 import re
@@ -20,6 +21,14 @@ def require(condition):
         raise ValueError("unexpected action history")
 
 
+def invoke(binary, work, path, text, releases, *args):
+    snapshot = {"config": "{versioning:'loose'}", "files": {path: text}, "releases": releases}
+    result = subprocess.run([binary, *args], cwd=work, env={}, timeout=30, check=True,
+                            input=json.dumps(snapshot).encode(), capture_output=True)
+    require(not result.stderr)
+    return json.loads(result.stdout)
+
+
 def tags(binary, work, path, before, after):
     old, new = [TAG.findall(text) for text in (before, after)]
     require(len(old) == len(new) == len(dict(old)) == 3)
@@ -27,18 +36,13 @@ def tags(binary, work, path, before, after):
     changed, = [name for name, value in old if dict(new)[name] != value]
     releases = {"github-tags:" + name: sorted({value, dict(new)[name]}) for name, value in old}
 
-    def run(text, *args):
-        snapshot = {"config": "{versioning:'loose'}", "files": {path: text}, "releases": releases}
-        result = subprocess.run([binary, *args], cwd=work, env={}, timeout=30, check=True,
-                                input=json.dumps(snapshot).encode(), capture_output=True)
-        return json.loads(result.stdout)
-
     for source, pins in ((before, old), (after, new)):
         expected = [dict(manager="github-actions", datasource="github-tags", file=path,
                          name=name, current=value) for name, value in pins]
-        require(run(source, "extract") == expected)
-        plan = run(source, "plan")
-        require(not plan["warnings"])
+        run = partial(invoke, binary, work, path, source, releases)
+        require(run("extract") == expected)
+        plan = run("plan")
+        require(plan["dependencies"] == len(expected) and not plan["warnings"])
         if source == after:
             require(not plan["groups"])
         else:
@@ -46,10 +50,10 @@ def tags(binary, work, path, before, after):
             job, = group["jobs"]
             update, = job["updates"]
             require(update["dep"]["name"] == changed and update["next"] == dict(new)[changed])
-            require(run(before, "patch", group["name"]) == {path: after})
-            report = run(before, "check-provider", binary)
-            require(report == dict(schema=1, manifests=1, dependencies=3, custom_dependencies=0,
-                                   groups=1, edits=1))
+            require(run("patch", group["name"]) == {path: after})
+        edits = int(source == before)
+        require(run("check-provider", binary) == dict(schema=1, manifests=1, dependencies=3,
+                                                      custom_dependencies=0, groups=edits, edits=edits))
     return 1
 
 
@@ -58,6 +62,26 @@ def pair(source):
     require([name for name, _, _ in matches] == ["init", "analyze"])
     require(matches[0][1:] == matches[1][1:])
     return matches[0][1:]
+
+
+def check_pinned(binary, work, path, before, after):
+    # Even an advertised newer tag must not authorize a SHA replacement.
+    current, old = pair(before)
+    target, new = pair(after)
+    require(current != target and old != new)
+
+    def replace(match):
+        return match.group().replace(current, target).replace(old, new)
+
+    require(PIN.sub(replace, before) == after)
+    releases = {"github-tags:github/codeql-action": [old, new, "v999.0.0"]}
+    for source in (before, after):
+        run = partial(invoke, binary, work, path, source, releases)
+        require(run("extract") == [])
+        plan = run("plan")
+        require(plan["dependencies"] == 0 and not plan["groups"] and not plan["warnings"])
+        require(run("check-provider", binary) == dict(schema=1, manifests=1, dependencies=0,
+                                                      custom_dependencies=0, groups=0, edits=0))
 
 
 def annotated(helper, work, case, before, after):
@@ -98,6 +122,7 @@ def main():
                 if key.startswith("trending-"):
                     edits = tags(binary, work, path, before, after)
                 else:
+                    check_pinned(binary, work, path, before, after)
                     edits = annotated(helper, work, case, before, after)
                     current, target = pair(before)[0], pair(after)[0]
                     require(public_action_lifecycle.replay(binary, key, case, current, target) == 10)
