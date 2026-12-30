@@ -6,6 +6,7 @@ import runpy
 import subprocess
 import sys
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -68,6 +69,26 @@ class SplitChannels(unittest.TestCase):
     def test_both_protocol_profiles(self):
         for manager in ("npm", "bundler"):
             self.replay("ok", manager)
+
+    def test_either_role_sharing_the_launcher_stops_before_the_request(self):
+        exchange = RUN["exchange"]
+        host = RUN["launcher_namespaces"]()
+        for role in range(2):
+            for field in range(3):
+                ids = [[number + offset for number in host] for offset in (1, 2)]
+                ids[role][field] = host[field]
+                headers = [RUN["HEADER"].pack(*row) for row in ids]
+                endpoint = SimpleNamespace(stdout=object())
+                with self.subTest(role=role, field=field), \
+                        patch.dict(exchange.__globals__, receive=lambda *_: headers.pop(0)), \
+                        self.assertRaisesRegex(REJECTED, "^namespace separation$"):
+                    exchange(endpoint, endpoint, "npm", time.monotonic() + 5)
+                self.assertEqual(headers, [])
+
+    def test_unreadable_launcher_identity_fails_closed(self):
+        with patch.object(os, "stat", side_effect=OSError("synthetic-marker")), \
+                self.assertRaisesRegex(REJECTED, "^launcher namespaces$"):
+            RUN["launcher_namespaces"]()
 
     def test_separation_and_exact_response_required(self):
         for case in ("net", "pid", "mount", "invalid", "short", "wrong", "extra",

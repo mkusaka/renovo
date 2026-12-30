@@ -124,12 +124,21 @@ def reply(sender, payload, expected, deadline):
     return result
 
 
+def launcher_namespaces():
+    # Read only the launcher. The child inodes come from each live probe.
+    try:
+        return tuple(os.stat("/proc/self/ns/" + ns).st_ino for ns in ("net", "pid", "mnt"))
+    except OSError:
+        raise Rejected("launcher namespaces") from None
+
+
 def exchange(reader, broker, manager, deadline):
     # Both roles must be live at once. No credential or grant crosses
     # either container's standard streams.
     headers = [HEADER.unpack(receive(c.stdout, HEADER.size, deadline))
                for c in (reader, broker)]
-    if any(not a or not b or a == b for a, b in zip(*headers)):
+    if any(not a or not b or not host or a == b or host in (a, b)
+           for a, b, host in zip(*headers, launcher_namespaces(), strict=True)):
         raise Rejected("namespace separation")
     request = receive(reader.stdout, len(REQUEST), deadline)
     if request != REQUEST:

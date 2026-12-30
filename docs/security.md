@@ -617,8 +617,10 @@ pair, excluding the host and runtime). The relay checks for a rootless
 cgroup v2 runtime before launching either role. Each role reads its own
 kernel ceilings for memory, tasks (at most 64) and CPU (at most one
 period of quota). Missing or unbounded controls fail before readiness.
-The relay checks distinct network, PID and mount namespace inodes
-before forwarding the fixed request from
+For each of the network, PID and mount namespaces, both containers must
+report different inodes from one another and from the launcher. If the
+launcher cannot read its own namespace inodes the relay stops before
+forwarding the fixed request from
 `read-channel` to `lookup-channel`. Only the broker creates the synthetic
 bearer and checks its use in the transport. The reader requires the exact
 release array and checks that neither the broker marker nor its request
