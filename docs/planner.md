@@ -984,7 +984,10 @@ that ordinary conversion retains the original zero-buffer behavior.
 Root settings are overridden per field by `major`, `minor` or `patch`, then
 by matching package rules in order. Explicit `null` clears the corresponding
 age or buffer. Only `timestamp-required` is supported. Invalid durations,
-overflow and `timestamp-optional` are rejected. These checks apply to planned
+overflow and `timestamp-optional` are rejected. The release-age comparison
+checks required and optional timestamps against three upstream age
+profiles. It reports optional-mode differences separately for undated
+releases with a positive age threshold. These checks apply to planned
 manifest releases. Renovo does not infer age rules from package manager
 settings or propagate them to external lockfile commands.
 
@@ -2349,7 +2352,9 @@ one second before eligibility, exactly on the boundary and one second
 after. Four additional synthetic cases check `:disableDigestUpdates`
 on both kinds, with and without an explicit `digest.enabled: true`
 override. The preset disables refreshes while leaving initial pin
-proposals unchanged. Eight more reviews isolate annotated upstream
+proposals unchanged. Two cases apply a slug override to a subpath action
+under `group:allDigest` and compare the branch selection for a first pin
+and a refresh. Eight more reviews isolate annotated upstream
 workflow lines and check the tag, current commit, repository identity
 and policy result. An added comment forces a hold in each local review
 even after refreshing its source hash. Upstream `pinDigests` is enabled only in the

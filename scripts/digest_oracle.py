@@ -28,6 +28,7 @@ import { getDatasourceFor } from './lib/modules/datasource/common.ts';
 import { extractPackageFile } from './lib/modules/manager/github-actions/extract.ts';
 import { normalizeDepNames } from './lib/workers/repository/extract/manager-files.ts';
 import { lookupUpdates } from './lib/workers/repository/process/lookup/index.ts';
+import { generateBranchName } from './lib/workers/repository/updates/branch-name.ts';
 import { resolveUpdateTypeConfig } from './lib/workers/repository/process/lookup/filter-checks.ts';
 import { calculateMinimumReleaseAgeMs } from './lib/util/minimum-release-age.ts';
 GlobalConfig.set({localDir:process.cwd()});
@@ -37,7 +38,8 @@ const tags=getDatasourceFor('github-tags');
 tags.getDigest=async()=>{ throw Error('Unexpected second lookup'); };
 const reports=[];
 for(const row of rows) {
-  const policy=(await resolveConfigPresets(JSON.parse(row.config))).config;
+  const input=JSON.parse(row.config);
+  const policy=(await resolveConfigPresets(input)).config;
   const options={...getConfig(),...policy,manager:'github-actions',
                  pinDigests:true,internalChecksFilter:'strict',packageFile:row.file};
   const {deps}=await extractPackageFile(row.workflow,row.file,options);
@@ -59,8 +61,23 @@ for(const row of rows) {
     throw Error('Unexpected update result');
   const [update]=val.updates;
   const resolved=await resolveUpdateTypeConfig(config,update.updateType);
+  let group=resolved.groupName;
+  if (input.extends?.includes('group:allDigest')) {
+    const branch={...resolved,...update,groupName:resolved.groupName,
+                  groupSlug:resolved.groupSlug,branchPrefix:'',branchTopic:'single',
+                  branchName:'{{branchTopic}}',group:{branchTopic:'group-{{groupSlug}}'}};
+    generateBranchName(branch);
+    if (update.updateType==='pinDigest' && branch.branchName==='single' && !branch.groupName) {
+      group=`${dep.datasource}:${dep.depName}`;
+    } else if (update.updateType==='digest' && branch.branchName===`group-${branch.groupSlug}`
+               && branch.groupName) {
+      group=`${branch.groupName} [${branch.groupSlug}]`;
+    } else {
+      throw Error('Unexpected digest grouping');
+    }
+  }
   reports.push({
-    update_type:update.updateType,group:resolved.groupName,
+    update_type:update.updateType,group,
     minimum_age_seconds:calculateMinimumReleaseAgeMs(resolved)/1000,
     minimum_group_size:resolved.minimumGroupSize,
     status:!resolved.enabled?'disabled':update.pendingChecks?
@@ -113,6 +130,17 @@ def cases():
     return rows
 
 
+def slug_overrides(pin, refresh):
+    for row in (pin, refresh):
+        policy = load(row["config"])
+        policy["extends"] = ["group:allDigest"]
+        policy["packageRules"] = [{
+            "matchPackageNames": ["/".join(row["action"].split("/")[:2])],
+            "groupSlug": "reviewed-digests",
+        }]
+        yield dict(row, config=json.dumps(policy))
+
+
 def approved_examples(root, template):
     # Exercise individual step lines in isolation. A whole upstream workflow
     # can use several tags for the same action and cannot share one approval.
@@ -146,6 +174,7 @@ def compare(root, binary):
     rows = cases()
     examples = approved_examples(root, rows[6])
     rows.extend(examples)
+    rows.extend(slug_overrides(rows[2], rows[6]))
     probe = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
         cwd=root, input=json.dumps(rows).encode(), capture_output=True, check=True, timeout=300,
@@ -164,7 +193,11 @@ def compare(root, binary):
         ("pinDigest", "checks_passed"), ("pinDigest", "checks_passed"),
         ("digest", "disabled"), ("digest", "checks_passed"),
     ])
-    require(all(r == reference[6] for r in reference[12:]))
+    require(all(r == reference[6] for r in reference[12:12 + len(examples)]))
+    require([(r["update_type"], r["group"], r["status"]) for r in reference[-2:]] == [
+        ("pinDigest", "github-tags:example/widget2", "checks_passed"),
+        ("digest", "all digest updates [reviewed-digests]", "checks_passed"),
+    ])
     # Bind each changed source again so the hold verifies annotation
     # ownership rather than merely detecting a stale content hash.
     for row in examples:

@@ -3,7 +3,8 @@
 
 The clock is synthetic. The reference computes each effective threshold and
 checks the release timestamp. Renovo runs its actual migration and plan or
-digest review commands, without invoking a registry or writing to Git.
+digest review commands, without invoking a registry or writing to Git. The timestamp-mode probe counts the known gap where
+upstream accepts an undated release and Renovo requires its timestamp.
 """
 import argparse
 from datetime import datetime
@@ -56,6 +57,8 @@ PROFILES = (
         ],
     },
 )
+TIMESTAMP_PROFILES = ({}, PROFILES[1], PROFILES[2])
+TIMESTAMP_MODES = ("timestamp-required", "timestamp-optional")
 SIZES = (
     dict(minimumGroupSize=4, patch={"minimumGroupSize": 1}, minor={"minimumGroupSize": 2}),
     dict(minimumGroupSize=1, patch={"minimumGroupSize": 3}, minor={"minimumGroupSize": 2}),
@@ -78,7 +81,7 @@ import {resolveUpdateTypeConfig} from './lib/workers/repository/process/lookup/f
 import {calculateMinimumReleaseAgeMs,checkMinimumReleaseAge} from './lib/util/minimum-release-age.ts';
 import {applyPackageRules} from './lib/util/package-rules/index.ts';
 import {fetchUpdates} from './lib/workers/repository/process/fetch.ts';
-const {now,profiles,kinds,currentRules,currentAges,skippedRules,sizes,windows}=JSON.parse(readFileSync(0,'utf8'));
+const {now,profiles,kinds,currentRules,currentAges,skippedRules,sizes,windows,timestampProfiles,timestampModes}=JSON.parse(readFileSync(0,'utf8'));
 mock.timers.enable({apis:['Date'],now:now*1000});
 const results=[];
 for (const profile of profiles) {
@@ -97,6 +100,16 @@ for (const profile of profiles) {
   }
   results.push(row);
 }
+const timestampChecks=timestampProfiles.map(profile=>{
+  const cfg=mergeChildConfig(getConfig(),profile);
+  if(cfg.minimumReleaseAgeBehaviour!=='timestamp-required') throw Error('changed timestamp default');
+  const age=calculateMinimumReleaseAgeMs(cfg)/1000;
+  return [null,-1,age?age-1:1,age].map(elapsed=>{
+    const timestamp=elapsed===null?undefined:new Date((now-elapsed)*1000).toISOString();
+    return {elapsed,age,decisions:timestampModes.map(minimumReleaseAgeBehaviour=>
+      checkMinimumReleaseAge({...cfg,minimumReleaseAgeBehaviour},timestamp).isPending)};
+  });
+});
 const installed=[];
 for(const seconds of currentAges) {
   const currentVersionTimestamp=seconds===null?undefined:new Date((now-seconds)*1000).toISOString();
@@ -135,7 +148,7 @@ for(const options of windows) {
   }
   permissions.push(row);
 }
-console.log(JSON.stringify({results,installed,skipped,minima,permissions}));
+console.log(JSON.stringify({results,timestampChecks,installed,skipped,minima,permissions}));
 """
 
 
@@ -146,17 +159,18 @@ def call(binary, command, payload):
     return load(out.stdout)
 
 
-def eligible(binary, config, kind, elapsed):
-    published = NOW - elapsed
+def eligible(binary, config, kind, elapsed, *, missing_pending=False):
+    published = None if elapsed is None else NOW - elapsed
     if kind in RELEASES:
         version = RELEASES[kind]
         plan = call(binary, ["plan"], {
             "files": {"package.json": '{"dependencies":{"demo":"1.0.0"}}'},
             "config": json.dumps(config), "releases": {"npm:demo": [version]},
-            "time": {"now": NOW, "published": {"npm:demo": {version: published}}},
+            "time": {"now": NOW, "published": {} if published is None else {"npm:demo": {version: published}}},
         })
         groups, warnings = normalize(plan, reference=False)
-        require(plan["dependencies"] == 1 and not warnings and groups.total() <= 1)
+        expected_warnings = {"npm:demo: missing release timestamp": 1} if missing_pending else {}
+        require(plan["dependencies"] == 1 and warnings == expected_warnings and groups.total() <= 1)
         for name, rows in groups:
             require(name == ("npm:demo (major)" if kind == "major" else "npm:demo"))
             require(rows == (("npm", "npm", "demo", "1.0.0", "package.json", version),))
@@ -175,6 +189,33 @@ def eligible(binary, config, kind, elapsed):
     })
     require(result["update_type"] == kind and result["status"] in ("checks_passed", "too_recent"))
     return result["status"] == "checks_passed"
+
+
+def timestamp_decisions(binary, rows):
+    required_matches = optional_gaps = optional_configs_rejected = 0
+    for profile, age, cases in zip(TIMESTAMP_PROFILES, (0, 88200, 86400), rows, strict=True):
+        config = call(binary, ["migrate", "--renovate-age-buffer"], profile)
+        required = dict(config, minimumReleaseAgeBehaviour=TIMESTAMP_MODES[0])
+        optional = dict(config, minimumReleaseAgeBehaviour=TIMESTAMP_MODES[1])
+        try:
+            eligible(binary, optional, "patch", None)
+        except subprocess.CalledProcessError as error:
+            require(error.returncode == 1 and error.stdout == b""
+                    and error.stderr == b"renovo: invalid or unsupported config\n")
+        else:
+            raise ValueError("native optional timestamp configuration unexpectedly accepted")
+        optional_configs_rejected += 1
+        for case, elapsed in zip(cases, (None, -1, age - 1 if age else 1, age), strict=True):
+            require(case["elapsed"] == elapsed and case["age"] == age)
+            upstream_required, upstream_optional = case["decisions"]
+            expected_gap = elapsed is None and age > 0
+            actual = not eligible(binary, required, "patch", elapsed, missing_pending=expected_gap)
+            require(actual is upstream_required)
+            require((actual is not upstream_optional) is expected_gap)
+            required_matches += 1
+            optional_gaps += expected_gap
+    return dict(required_matches=required_matches, optional_gaps=optional_gaps,
+                optional_configs_rejected=optional_configs_rejected)
 
 
 def current_decisions(binary, installed):
@@ -298,13 +339,15 @@ def compare(root, binary):
         cwd=root, capture_output=True, check=True, timeout=300,
         input=json.dumps(dict(now=NOW, profiles=PROFILES, kinds=KINDS,
                               currentRules=CURRENT_RULES, currentAges=CURRENT_AGES,
-                              skippedRules=SKIPPED, sizes=SIZES, windows=KIND_WINDOWS)).encode(),
+                              skippedRules=SKIPPED, sizes=SIZES, windows=KIND_WINDOWS,
+                              timestampProfiles=TIMESTAMP_PROFILES, timestampModes=TIMESTAMP_MODES)).encode(),
         env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
     )
     data = load(reference.stdout)
     windows = kind_decisions(binary, data["permissions"])
     sizes = size_decisions(binary, data["minima"])
     current = current_decisions(binary, data["installed"])
+    timestamp_modes = timestamp_decisions(binary, data["timestampChecks"])
     require(data["skipped"] == ["disabled", "disabled", "ignored", "disabled"])
     for rules in SKIPPED:
         plan = call(binary, ["plan"], {
@@ -331,7 +374,8 @@ def compare(root, binary):
     return {"revision": REVISION, "profiles": len(rows), "kinds": len(KINDS),
             "kind_windows": windows, "size_decisions": sizes, "workspace_decisions": workspace,
             "decisions": count, "current_age_decisions": current, "skipped": len(SKIPPED),
-            "different": 0, "unflagged_threshold_preserved": True}
+            "different": 0, "timestamp_modes": timestamp_modes,
+            "unflagged_threshold_preserved": True}
 
 
 if __name__ == "__main__":
