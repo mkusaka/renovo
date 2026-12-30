@@ -693,6 +693,57 @@ mod tests {
         assert!(store.resolve("approved", until).is_err());
     }
 
+    fn image(hex: &str) -> Value {
+        json!({"image":format!("sha256:{}",hex.repeat(64)),"memory_mib":128,"timeout_secs":20})
+    }
+
+    fn reviewed_batch() -> Value {
+        json!({
+            "schema":1,"workers":2,"capacity_mib":256,
+            "managers":{"npm":image("a"),"bundler":image("b")},
+            "group":group(),
+            "files":{"web/package.json":"{\"dependencies\":{\"demo\":\"1.0.0\"}}","web/Gemfile":"gem 'demo', '1.0.0'\n"}
+        })
+    }
+
+    #[test]
+    fn copied_bearer_consumes_scope_approval_even_after_atomic_repair() {
+        let batch = serde_json::to_vec(&reviewed_batch()).unwrap();
+        let state = private_dir();
+        let secrets = private_dir();
+        let mut grant = policy();
+        grant["schema"] = json!(3);
+        grant["batch_sha256"] = json!(format!("{:x}", Sha256::digest(&batch)));
+        let install = |index: usize, token: &str| {
+            let mut header = policy()["routes"][index].clone();
+            header["repository"] = json!(REPO);
+            header["schema"] = json!(1);
+            let path = secrets.path().join(header["handle"].as_str().unwrap());
+            let next = secrets.path().join("next");
+            fs::write(&next, format!("{header}\n{token}")).unwrap();
+            fs::set_permissions(&next, fs::Permissions::from_mode(0o600)).unwrap();
+            fs::rename(next, path).unwrap();
+        };
+        let inspect = |policy: &Value| {
+            let bytes = serde_json::to_vec(policy).unwrap();
+            let file = fixture(&bytes);
+            let pin = Sha256::digest(&bytes).into();
+            let mut source = Source::load(file.reopen().unwrap(), pin, state.path())?;
+            source.clock = Some((Instant::now(), UNIX_EPOCH + Duration::from_secs(1000)));
+            let mut store = PrivateFiles::open_scoped(secrets.path())?;
+            source.check_files(REPO, REV, &batch, &mut store)
+        };
+        install(0, "shared-bearer");
+        install(1, "shared-bearer");
+        assert_eq!(inspect(&grant), Err(Denied::InvalidCredential));
+        install(1, "own-bearer");
+        assert_eq!(inspect(&grant), Err(Denied::OutsideJob));
+        assert_eq!(fs::read_dir(state.path()).unwrap().count(), 1);
+        grant["expires_at"] = json!(1059);
+        assert_eq!(inspect(&grant), Ok(2));
+        assert_eq!(fs::read_dir(state.path()).unwrap().count(), 2);
+    }
+
     #[test]
     fn dispatch_binds_the_whole_reviewed_batch_before_any_secret_lookup() {
         use crate::sandbox::inspection::Ledger;
@@ -703,13 +754,7 @@ mod tests {
                 Err(Denied::InvalidCredential)
             }
         }
-        let images = |hex: &str| json!({"image":format!("sha256:{}",hex.repeat(64)),"memory_mib":128,"timeout_secs":20});
-        let batch = json!({
-            "schema":1,"workers":2,"capacity_mib":256,
-            "managers":{"npm":images("a"),"bundler":images("b")},
-            "group":group(),
-            "files":{"web/package.json":"{\"dependencies\":{\"demo\":\"1.0.0\"}}","web/Gemfile":"gem 'demo', '1.0.0'\n"}
-        });
+        let batch = reviewed_batch();
         let reviewed = serde_json::to_vec(&batch).unwrap();
         let mut approval = policy();
         approval["schema"] = json!(2);
@@ -752,7 +797,7 @@ mod tests {
         let raw = std::str::from_utf8(&reviewed).unwrap();
         for (field, extra) in [
             ("files", r#""web/pack\u0061ge.json":"stale""#.to_owned()),
-            ("managers", format!(r#""n\u0070m":{}"#, images("c"))),
+            ("managers", format!(r#""n\u0070m":{}"#, image("c"))),
         ] {
             let start = format!(r#""{field}":{{"#);
             let ambiguous = raw.replace(&start, &format!("{start}{extra},"));

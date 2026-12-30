@@ -1210,6 +1210,32 @@ with http.server.HTTPServer(('127.0.0.1', 0), Registry) as httpd:
             assert_eq!(result, Err(Denied::OutsideJob));
             assert_eq!(socket.read(&mut [0]).unwrap(), 0);
 
+            if manager == "bun" {
+                // The first request has already succeeded. Rotate only the
+                // bearer bytes, keeping every Bun header field valid.
+                let active = root.path().join(manager);
+                let original = fs::read_to_string(&active).unwrap();
+                let rotate = |contents: &str| {
+                    let next = root.path().join("next");
+                    fs::write(&next, contents).unwrap();
+                    fs::set_permissions(&next, fs::Permissions::from_mode(0o600)).unwrap();
+                    fs::rename(next, &active).unwrap();
+                };
+                rotate(&original.replace("synthetic-bun", "synthetic-npm"));
+                let (broker, worker, _lease) = channel::bind_scoped(route(manager)).unwrap();
+                let mut socket = UnixStream::from(worker.into_fd());
+                socket.write_all(b"RENOVO/1 RELEASES\n").unwrap();
+                socket.shutdown(Shutdown::Write).unwrap();
+                let result = broker.serve_scoped(|handle, grant| {
+                    let token = store.resolve_for(handle, grant);
+                    assert!(matches!(token, Err(Denied::InvalidCredential)));
+                    token
+                });
+                assert_eq!(result, Err(Denied::InvalidCredential));
+                assert_eq!(socket.read(&mut [0]).unwrap(), 0);
+                rotate(&original);
+            }
+
             // The child sees only the projected versions. Neither the
             // credential nor ignored fields may cross the socket.
             channel::exercise_scoped(

@@ -1067,6 +1067,13 @@ exists and its header matches its filename. In a store opened with
 to return `Denied::OutsideJob` before transport. The requesting socket
 must reach EOF with no bytes.
 
+After the npm read, the test replaces Bun's file atomically with the
+correct Bun header and the already-used npm bearer. Resolution must reject
+it with `Denied::InvalidCredential` before calling the transport, again
+with an empty socket response. The test then restores the distinct Bun
+credential. The separate offline inspection test checks that repairing
+the file does not restore a consumed approval.
+
 With the correct handle, a Python child sends the fixed request over a
 fresh descriptor. The loopback server checks for exactly one synthetic
 bearer header per request, first for npm and then for Bun. It includes
