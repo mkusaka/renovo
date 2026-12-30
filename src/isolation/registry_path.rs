@@ -24,6 +24,7 @@ pub(super) fn matches(
                     .and_then(|file| file.strip_suffix(".json"))
                     == Some(package)
         }
+        "proxy.golang.org" => source == "go" && go_list(package, path),
         "repo.packagist.org" => source == "packagist" && packagist(package, path),
         "api.nuget.org" => {
             // The flat-container versions response carries no package ID.
@@ -68,6 +69,41 @@ fn component(name: &str) -> bool {
         && name
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
+// Check the identity and wire spelling, not the selected major version.
+// The Go proxy returns bare version lines without a module identity.
+fn go_list(module: &str, path: &str) -> bool {
+    let Some(encoded) = path
+        .strip_prefix('/')
+        .and_then(|p| p.strip_suffix("/@v/list"))
+    else {
+        return false;
+    };
+    let domain = module.split('/').next().unwrap_or_default();
+    if !domain.contains('.')
+        || domain.starts_with('-')
+        || !domain
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b".-".contains(&b))
+        || module
+            .split('/')
+            .any(|part| part.is_empty() || part.starts_with('.') || part.ends_with('.'))
+    {
+        return false;
+    }
+    // Escape uppercase letters in a single pass. A literal exclamation
+    // mark in a grant must never masquerade as an already escaped letter.
+    let mut wire = encoded.bytes();
+    for byte in module.bytes() {
+        if !(byte.is_ascii_alphanumeric() || b"/._-~".contains(&byte))
+            || (byte.is_ascii_uppercase() && wire.next() != Some(b'!'))
+            || wire.next() != Some(byte.to_ascii_lowercase())
+        {
+            return false;
+        }
+    }
+    wire.next().is_none()
 }
 
 fn packagist(package: &str, path: &str) -> bool {
@@ -158,6 +194,67 @@ mod tests {
         ] {
             assert!(!matches("npm", "@scope/demo", NPM, None, path));
         }
+    }
+
+    #[test]
+    fn go_list_preserves_module_case_and_binds_only_the_version_list() {
+        const HOST: &str = "proxy.golang.org";
+        const MODULE: &str = "github.com/Azure/Go-Tool/v2";
+        const PATH: &str = "/github.com/!azure/!go-!tool/v2/@v/list";
+        assert!(matches("go", MODULE, HOST, None, PATH));
+        assert!(!matches("go", MODULE, HOST, Some(8443), PATH));
+        assert!(!matches("go", MODULE, "proxy.golang.org.", None, PATH));
+        assert!(!matches("golang-version", MODULE, HOST, None, PATH));
+        for (module, wire) in [
+            ("golang.org/x/mod", "golang.org/x/mod"),
+            ("example.org", "example.org"),
+            ("gopkg.in/yaml.v3", "gopkg.in/yaml.v3"),
+            ("example.org/HTTP_API/v3", "example.org/!h!t!t!p_!a!p!i/v3"),
+            ("example.org/~org/tool", "example.org/~org/tool"),
+        ] {
+            assert!(matches(
+                "go",
+                module,
+                HOST,
+                None,
+                &format!("/{wire}/@v/list")
+            ));
+        }
+        for module in [
+            "github.com/azure/Go-Tool/v2",
+            "github.com/!azure/!go-!tool/v2",
+            "github.com/Azure/Go-Tool",
+            "github.com/Azure/Go-Tool/v3",
+        ] {
+            assert!(!matches("go", module, HOST, None, PATH));
+        }
+        for module in [
+            "internal",
+            "-foo.org/pkg",
+            "foo.org//pkg",
+            "foo.org/a.",
+            "foo.org/.mod",
+            "foo.org/b@c",
+        ] {
+            assert!(!matches(
+                "go",
+                module,
+                HOST,
+                None,
+                &format!("/{module}/@v/list")
+            ));
+        }
+        for path in [
+            "/github.com/Azure/Go-Tool/v2/@v/list",
+            "/github.com/%21azure/!go-!tool/v2/@v/list",
+            "/github.com/!azure/!go-!tool/v2/@latest",
+            "/github.com/!azure/!go-!tool/v2/@v/list/",
+            "/github.com/!azure/!go-!tool/v2/@v/v2.1.0.mod",
+            "/github.com/!azure/!go-!tool/v2/@v/v2.1.0.zip",
+        ] {
+            assert!(!matches("go", MODULE, HOST, None, path));
+        }
+        assert!(matches("go", MODULE, "mirror.invalid", None, "/feed"));
     }
 
     #[test]

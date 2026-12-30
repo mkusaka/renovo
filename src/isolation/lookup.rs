@@ -582,6 +582,12 @@ mod tests {
                 "demo",
             ),
             (
+                "proxy.golang.org",
+                "/example.org/!demo/@v/list",
+                "go",
+                "example.org/Demo",
+            ),
+            (
                 "repo.packagist.org",
                 "/p2/example/demo.json",
                 "packagist",
@@ -667,6 +673,18 @@ mod tests {
                 "crate",
                 "demo",
                 "https://crates.io/api/v1/crates/demo",
+            ),
+            (
+                "gomod",
+                "go",
+                "example.org/Demo",
+                "https://proxy.golang.org/example.org/!demo/@v/list",
+            ),
+            (
+                "ocb",
+                "go",
+                "example.org/demo",
+                "https://proxy.golang.org/example.org/demo/@v/list",
             ),
             (
                 "composer",

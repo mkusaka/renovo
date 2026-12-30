@@ -316,7 +316,7 @@ in both public and bearer modes. Its 3,000 decisions include 202 matching
 routes that must preserve the original URL and 2,798 substitutions that
 must report an invalid endpoint. The ten origins cover the public npm,
 RubyGems, crates.io, PyPI, NuGet, Packagist and Docker paths in the matcher.
-They cover seven of the 48 datasources in the lookup table. Other origins,
+These seven checks are part of the [registry coverage](registry-scopes.md). Other origins,
 including private mirrors, still rely on separately reviewing the exact
 grant. The test does not check server behavior or contact the registries.
 

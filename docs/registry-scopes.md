@@ -1,0 +1,63 @@
+# Registry metadata scopes
+
+An operator approves a specific job, datasource, package and HTTPS URL.
+The proxy checks all four before issuing a credential-bearing request.
+The [origin matcher](../src/isolation/registry_path.rs) additionally binds
+known registries to their metadata contracts. A matching path never
+creates an approval. Other origins, including private mirrors, still need
+independent review of their complete URLs and response formats.
+
+## Known public origins
+
+| Datasource | Origin | Metadata contract |
+| --- | --- | --- |
+| npm | `registry.npmjs.org` | Exact packument, including supported scoped spellings |
+| rubygems | `rubygems.org`, `api.rubygems.org` | Gem versions JSON |
+| crate | `crates.io` | Crate metadata or version list |
+| pypi | `pypi.org` | Normalized project release index |
+| nuget | `api.nuget.org` | Lowercase flat-container version index |
+| packagist | `repo.packagist.org` | One tagged or development P2 document |
+| docker | `hub.docker.com`, `registry-1.docker.io`, `quay.io` | [Image-specific tag routes](security.md#qualified-docker-image-grants) |
+| go | `proxy.golang.org` | Case-encoded module version list |
+
+This list describes origin-specific checks for eight of 48 datasources
+in the [lookup policy](../src/isolation/lookup.rs). It does not measure
+end-to-end provider parity. The Docker gateway also validates qualified
+Distribution paths. The special Quay query remains public-only.
+
+## Go module version lists
+
+Both `gomod` and `ocb` can request the `go` datasource. On
+`proxy.golang.org` only the module's [GOPROXY version list](https://go.dev/ref/mod#goproxy-protocol)
+is eligible. For example, `example.org/Go-Tool/v2` requires
+`/example.org/!go-!tool/v2/@v/list`. The broker compares the approved
+module name to the URL one byte at a time. Each uppercase ASCII letter
+requires a literal exclamation mark followed by its lowercase form.
+An already escaped module name, raw uppercase path, percent-encoded
+marker or changed major suffix cannot select the same grant.
+
+A flat list of version lines carries no module name. The path check
+therefore runs before response parsing, for both public and bearer
+modes. It never selects a fallback URL. The latest-version endpoint,
+source archives, individual version files, checksum database and Go
+toolchain metadata are outside this grant. The check enforces identity,
+component boundaries and spelling. It does not implement every Go module
+naming rule or decide which release matches the requested major.
+
+## Offline evidence
+
+Use the local toolchain from the [build instructions](../README.md).
+
+```sh
+cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::)'
+```
+
+The typed grant matrix checks all 150 manager and datasource pairs at
+11 origins in both modes. Of 3,300 decisions, 206 must return the exact
+approved URL and 3,094 must return an invalid endpoint. Unit tests cover
+additional path forms. A local standalone run with Ohm and mold passed
+the matrix and matched an independent case-encoding calculation on 20,480
+Go URL cases. The check varied four characters in a module component over
+`aA0.-~_Z`, then tested the encoded name, raw spelling, lowercase spelling,
+an extra byte and percent-encoded markers. No network was involved.
+These tests do not exercise a live Go proxy or the Go toolchain.
