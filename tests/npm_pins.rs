@@ -87,3 +87,48 @@ fn holds_stale_sibling_requirements_and_invalid_installations() {
         assert!(preview(input.to_string().as_bytes()).is_err());
     }
 }
+
+#[test]
+fn optional_siblings_are_never_pin_targets() -> Result<(), Box<dyn std::error::Error>> {
+    let (manifest, lock) = inputs();
+    let mut manifest: Value = serde_json::from_str(&manifest)?;
+    let mut lock: Value = serde_json::from_str(&lock)?;
+    for root in [&mut manifest, &mut lock["packages"][""]] {
+        root["optionalDependencies"] = json!({"absent":"^1.0.0","middle":"^1.0.0"});
+    }
+    let mut request =
+        json!({"schema":1,"manifest":manifest.to_string(),"lock":lock.to_string(),"config":POLICY});
+    let result = preview_selected(request.to_string().as_bytes())?.preview;
+    assert_eq!(result.pins, 1);
+    let expected = |doc: &Value| {
+        doc.to_string()
+            .replace(r#""alpha":"^1.0.0""#, r#""alpha":"1.0.1""#)
+    };
+    assert_eq!(result.manifest, expected(&manifest));
+    assert_eq!(result.lock, expected(&lock));
+    request["candidate_manifest"] = result.manifest.clone().into();
+    request["candidate_lock"] = result.lock.clone().into();
+    assert_eq!(
+        verify_candidate(request.to_string().as_bytes(), true)?.repeat_pins,
+        0
+    );
+    let tamper = |source: &str| source.replace(r#""absent":"^1.0.0""#, r#""absent":"1.0.1""#);
+    request["candidate_manifest"] = tamper(&result.manifest).into();
+    request["candidate_lock"] = tamper(&result.lock).into();
+    assert!(verify_candidate(request.to_string().as_bytes(), true).is_err());
+    Ok(())
+}
+
+#[test]
+fn overlapping_dev_and_optional_names_hold_even_when_excluded() {
+    let (manifest, lock) = inputs();
+    for name in ["alpha", "extra"] {
+        let mut manifest: Value = serde_json::from_str(&manifest).unwrap();
+        let mut lock: Value = serde_json::from_str(&lock).unwrap();
+        for root in [&mut manifest, &mut lock["packages"][""]] {
+            root["optionalDependencies"] = json!({(name):"^1.0.0"});
+        }
+        let input = json!({"schema":1,"manifest":manifest.to_string(),"lock":lock.to_string(),"config":POLICY});
+        assert!(preview_selected(input.to_string().as_bytes()).is_err());
+    }
+}

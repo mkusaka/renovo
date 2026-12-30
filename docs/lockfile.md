@@ -924,7 +924,7 @@ peer declarations at the root, package links and unsupported
 source types remain outside this audit. A successful inspection confers no
 authority to mutate an install.
 
-Only `verify-npm-graph` accepts root `optionalDependencies`. At most
+`verify-npm-graph` and npm dev pin checks accept root `optionalDependencies`. At most
 16,384 entries must agree exactly between the manifest and lock root.
 Every missing optional edge must have a supported name and range. It
 increments `absent_optional` instead of `direct`. A root with only missing
@@ -934,11 +934,24 @@ the parent itself is optional. An orphaned nested subtree fails.
 An installed package shared with a transitive dependency counts as one
 record and can satisfy both edges.
 
-An offline Arborist 9.9.4 `loadVirtual` comparison using the npm fixture
-confirmed absent, installed, incompatible and shared optional edges.
-Arborist uses precedence when root sections overlap. Renovo conservatively
-rejects repeated package names across sections. Planning, development pin
-previews and artifact updates still reject root optional declarations.
+The default oracle replays nine optional graphs. With `--npm-root`,
+Arborist 9.9.4 checks the edge types, destinations and errors, including
+missing children and an optional-only root. Arborist uses precedence
+when root sections overlap. Renovo holds both production and development
+overlaps. Planning, range edits and artifact updates still reject root
+optional declarations.
+
+Development pins can preserve disjoint optional declarations without
+targeting them. Four replay cases pin only the development literal in
+each file and converge to zero further edits. The other five hold for
+overlap, incompatible version, missing required child or lack of a dev
+target. Selected policy evaluation still applies its separate range limits.
+A separate npm 11.21.3 check used
+`npm install --offline --ignore-scripts --no-audit --no-fund --package-lock-only`
+in disposable directories with the four synthetic inputs. All four lock
+trees matched. Two noncanonical inputs changed record order under npm.
+Starting from npm's own formatting, all four matched byte for byte after
+the dev pin. Renovo preserves the supplied formatting in both cases.
 
 For a public historical replay, stage `package.json` and `package-lock.json`
 from each `mkusaka/<repository>` commit in the [pinned inventory](../fixtures/public-npm-graph.json)

@@ -132,11 +132,12 @@ fn resolve(
     }
 }
 
-// Root optionals are an inspection capability only. Planner projections,
-// pin previews and artifact proposals retain their narrower root contract.
+// Root optionals may be observed or preserved by dev-only pins. Planner
+// projections, range edits and artifact proposals retain narrower roots.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum GraphMode {
     Inspect,
+    DevPins,
     Locked,
     Artifact,
 }
@@ -144,7 +145,7 @@ enum GraphMode {
 fn graph(manifest: &Value, lock: &Value, mode: GraphMode) -> Option<Value> {
     let audit = mode != GraphMode::Artifact;
     let optional = match manifest.get("optionalDependencies") {
-        Some(value) if mode == GraphMode::Inspect => {
+        Some(value) if matches!(mode, GraphMode::Inspect | GraphMode::DevPins) => {
             let declarations = value.as_object()?;
             if declarations.len() > 16_384 {
                 return None;
@@ -648,13 +649,15 @@ mod observation {
     }
 
     #[test]
-    fn root_optional_declarations_are_never_planner_or_update_evidence() {
+    fn root_optional_declarations_are_never_planner_or_artifact_evidence() {
         let (manifest, lock) = inputs();
         let mut manifest = parse(&manifest).unwrap();
         let mut lock = parse(&lock).unwrap();
         manifest["optionalDependencies"] = json!({"addon":"^1"});
         lock["packages"][""]["optionalDependencies"] = manifest["optionalDependencies"].clone();
-        assert!(graph(&manifest, &lock, GraphMode::Inspect).is_some());
+        for mode in [GraphMode::Inspect, GraphMode::DevPins] {
+            assert!(graph(&manifest, &lock, mode).is_some());
+        }
         for mode in [GraphMode::Locked, GraphMode::Artifact] {
             assert!(graph(&manifest, &lock, mode).is_none());
         }

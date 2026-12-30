@@ -56,7 +56,7 @@ fn exact_lock(source: &str, candidate: &str, specs: &BTreeMap<&str, &str>) -> Op
 fn project(manifest: &str, lock: &str, excluded: &BTreeSet<String>) -> Option<Preview> {
     let mut expected_manifest = parse(manifest).ok()?;
     let expected_lock = parse(lock).ok()?;
-    let original = graph(&expected_manifest, &expected_lock, GraphMode::Locked)?;
+    let original = graph(&expected_manifest, &expected_lock, GraphMode::DevPins)?;
     let Manifest { dev } = serde_json::from_str(manifest).ok()?;
     if !(1..=256).contains(&dev.len()) {
         return None;
@@ -92,7 +92,7 @@ fn project(manifest: &str, lock: &str, excluded: &BTreeSet<String>) -> Option<Pr
     let actual_manifest = parse(&manifest).ok()?;
     let actual_lock = parse(&lock).ok()?;
     if expected_manifest != actual_manifest
-        || graph(&actual_manifest, &actual_lock, GraphMode::Locked)? != original
+        || graph(&actual_manifest, &actual_lock, GraphMode::DevPins)? != original
     {
         return None;
     }

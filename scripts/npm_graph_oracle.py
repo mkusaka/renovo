@@ -30,6 +30,18 @@ const semver = require(process.argv[1]);
 const labels = JSON.parse(process.argv[2]);
 console.log(JSON.stringify({results:labels.map(([v, range]) => semver.satisfies(v, range))}));
 """
+OPTIONAL_PROBE = """
+const Arborist = require(process.argv[1]);
+const pkg = JSON.parse(require('node:fs').readFileSync('package.json','utf8'));
+const [name] = Object.keys(pkg.optionalDependencies);
+const arb = new Arborist({path:process.cwd(), offline:true, ignoreScripts:true});
+arb.loadVirtual().then(tree => {
+  const edge = tree.edgesOut.get(name);
+  const row = e => [e.name, e.type, e.error, e.to?.location ?? null];
+  const child = edge.to?.edgesOut.get('child');
+  console.log(JSON.stringify({edge:[row(edge), ...(child ? [row(child)] : [])]}));
+});
+"""
 
 
 def labels():
@@ -79,6 +91,43 @@ def peer_cases():
     yield snapshot(), [None, "node_modules/foundation"], dict(base, records=5, nested=1, edges=5, peer_edges=1)
 
 
+def optional_cases():
+    """The two overlaps have npm precedence rules that Renovo deliberately holds."""
+    files = load(FIXTURE.read_bytes())["request"]["files"]
+    base = dict(schema=1, direct=2, edges=3, records=4)
+    for kind, name, spec, expected in [
+        ("absent", "addon", "^1", dict(base, absent_optional=1)),
+        ("only", "addon", "^1", dict(schema=1, direct=0, edges=0, records=0, absent_optional=1)),
+        ("present", "addon", "^1", dict(base, direct=3, records=5)),
+        ("incompatible", "addon", "^2", None),
+        ("optional_child", "addon", "^1", dict(base, direct=3, records=5, absent_optional=1)),
+        ("required_child", "addon", "^1", None),
+        ("shared", "middle", "^1", dict(base, direct=3)),
+        ("dependency_overlap", "alpha", "^1", None),
+        ("dev_overlap", "widget", "^1", None),
+    ]:
+        manifest = load(files[MANIFEST].encode())
+        lock = load(files[LOCK].encode())
+        records = lock["packages"]
+        if kind == "only":
+            for section in ("dependencies", "devDependencies"):
+                del manifest[section], records[""][section]
+            lock["packages"] = {"": records[""]}
+        manifest["optionalDependencies"] = records[""]["optionalDependencies"] = {name: spec}
+        location = None if kind in ("absent", "only") else "node_modules/" + name
+        edges = [[name, "dev" if kind == "dev_overlap" else "optional",
+                  "INVALID" if kind == "incompatible" else None, location]]
+        if name == "addon" and location:
+            addon = dict(records["node_modules/foundation"], optional=True,
+                         resolved="https://registry.npmjs.org/addon/-/addon-1.0.0.tgz")
+            if kind in ("optional_child", "required_child"):
+                optional = kind == "optional_child"
+                addon["optionalDependencies" if optional else "dependencies"] = {"child": "^1"}
+                edges.append(["child", "optional" if optional else "prod", None if optional else "MISSING", None])
+            records[location] = addon
+        yield {MANIFEST: json.dumps(manifest), LOCK: json.dumps(lock)}, edges, expected
+
+
 def compare_arborist(npm_root):
     node = shutil.which("node")
     require(node)
@@ -95,20 +144,21 @@ def compare_arborist(npm_root):
          json.dumps([(v, spec) for v, spec, _ in labels()])], stdin=subprocess.DEVNULL,
         capture_output=True, timeout=30, check=True, env={})
     require(load(result.stdout) == dict(results=[expected for _, _, expected in labels()]))
-    for files, expected_edge, _ in peer_cases():
-        with tempfile.TemporaryDirectory() as scratch:
-            for name, text in files.items():
-                (Path(scratch) / name).write_text(text, encoding="utf-8")
-            result = subprocess.run(
-                [node, "--permission", "--allow-fs-read=.", f"--allow-fs-read={modules}",
-                 "-e", PEER_PROBE, arborist], cwd=scratch, stdin=subprocess.DEVNULL,
-                capture_output=True, timeout=30, check=True, env={})
-            require(load(result.stdout) == dict(edge=expected_edge))
+    for probe, cases in [(PEER_PROBE, peer_cases()), (OPTIONAL_PROBE, optional_cases())]:
+        for files, expected_edge, _ in cases:
+            with tempfile.TemporaryDirectory() as scratch:
+                for name, text in files.items():
+                    (Path(scratch) / name).write_text(text, encoding="utf-8")
+                result = subprocess.run(
+                    [node, "--permission", "--allow-fs-read=.", f"--allow-fs-read={modules}",
+                     "-e", probe, arborist], cwd=scratch, stdin=subprocess.DEVNULL,
+                    capture_output=True, timeout=30, check=True, env={})
+                require(load(result.stdout) == dict(edge=expected_edge))
 
 
 def compare_graphs(binary):
-    peers = [(files, report) for files, _, report in peer_cases()]
-    for files, expected_graph in [*peers, *version_cases()]:
+    cases = [(files, report) for files, _, report in (*peer_cases(), *optional_cases())]
+    for files, expected_graph in [*cases, *version_cases()]:
         if expected_graph is not None:
             require(graph(binary, files) == expected_graph)
         else:
@@ -117,6 +167,38 @@ def compare_graphs(binary):
                                   env={}, capture_output=True, timeout=20)
             require(held.returncode == 1 and not held.stdout
                     and held.stderr == b"renovo: invalid or unsupported npm graph\n")
+
+
+def compare_optional_pins(binary):
+    # Give the dev edge a range that its installed version satisfies. Only
+    # this pair of literals may change, including when an optional is absent.
+    command = ["preview-npm-dev-pins"]
+    previews = holds = 0
+    for files, _, report in optional_cases():
+        manifest = load(files[MANIFEST].encode())
+        lock = load(files[LOCK].encode())
+        has_dev = "widget" in manifest.get("devDependencies", {})
+        if has_dev:
+            for root in (manifest, lock["packages"][""]):
+                root["devDependencies"]["widget"] = "~1.0.0"
+        request = dict(schema=1, manifest=json.dumps(manifest, indent=2) + "\n",
+                       lock=json.dumps(lock, indent=2) + "\n")
+        if not has_dev or report is None:
+            held = subprocess.run([binary, *command], input=json.dumps(request).encode(),
+                                  env={}, capture_output=True, timeout=20)
+            require(held.returncode == 1 and not held.stdout
+                    and held.stderr == b"renovo: invalid or unsupported npm development pin preview\n")
+            holds += 1
+            continue
+        expected = request.copy()
+        for key in ("manifest", "lock"):
+            old = '"widget": "~1.0.0"'
+            require(expected[key].count(old) == 1)
+            expected[key] = expected[key].replace(old, '"widget": "1.0.1"')
+        require(run(binary, command, request) == dict(expected, pins=1))
+        require(run(binary, command, expected) == dict(expected, pins=0))
+        previews += 1
+    require((previews, holds) == (4, 5))
 
 
 def run(binary, args, request):
@@ -180,12 +262,15 @@ def main():
         binary = args.binary.resolve(strict=True)
         replay(binary)
         compare_graphs(binary)
+        compare_optional_pins(binary)
         if args.npm_root:
             compare_arborist(args.npm_root)
         if args.root:
             pinned(binary, args.root)
         print(json.dumps(dict(npm9_fixture_checked=bool(args.root), npm11_updates=2, unchanged_nodes=2,
-                              peer_cases=4, version_cases=8, arborist_checked=bool(args.npm_root))))
+                              peer_cases=4, version_cases=8, optional_cases=9, optional_overlap_holds=2,
+                              optional_pin_previews=4, optional_pin_holds=5,
+                              arborist_checked=bool(args.npm_root))))
     except (OSError, KeyError, TypeError, ValueError, tarfile.TarError, subprocess.SubprocessError):
         sys.exit("npm graph comparison failed")
 
