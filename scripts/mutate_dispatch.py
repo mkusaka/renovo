@@ -11,6 +11,8 @@ from mutate_budget import evaluate, variants
 
 ROOT = Path(__file__).resolve().parents[1]
 MUTATIONS = {
+    "accept_malformed_frame": ("worker_input_bytes(manifest, previous).map_err(|_| INVALID)?",
+                               "worker_input_bytes(manifest, previous).unwrap_or_default()"),
     "ignore_previous_input": ("worker_input_bytes(manifest, previous)", "worker_input_bytes(manifest, None)"),
     "forget_prior_inputs": ("input_left.checked_sub(bytes)", "BATCH_INPUT_BYTES.checked_sub(bytes)"),
     "reject_exact_input": ("input_left.checked_sub(bytes)", "input_left.checked_sub(bytes).filter(|&n| n > 0)"),

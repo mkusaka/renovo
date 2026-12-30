@@ -148,6 +148,29 @@ mod preflight {
     }
 
     #[test]
+    fn malformed_final_frame_never_consumes_authorization() {
+        for (path, value) in [
+            ("project-1/package.json", ""),
+            ("project-1/package.json", "{}\0"),
+            ("project-1/package-lock.json", "lock\0"),
+        ] {
+            let (req, group, mut files) = batch(2);
+            files.insert(path.into(), value.into());
+            let mut stats = DispatchStats::default();
+            let result = run_admitted(
+                &req,
+                &group,
+                &files,
+                &mut stats,
+                |_| panic!("malformed frame consumed authorization"),
+                |_, _| panic!("malformed frame launched a worker"),
+            );
+            assert_eq!(result, Err(INVALID));
+            assert_eq!(stats, DispatchStats::default());
+        }
+    }
+
+    #[test]
     fn previous_locks_share_the_full_batch_input_limit() {
         let (req, group, mut files) = batch(3);
         let first = "project-0/package-lock.json";
