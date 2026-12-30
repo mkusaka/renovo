@@ -502,8 +502,14 @@ in-flight cancellations. This measures fixture reliability under contention.
 To exercise public planning locally run
 `python3 -I scripts/public_plan_tls.py target/debug/renovo`. Inside a
 disposable mount namespace the fixture adapter validates the exact anonymous
-curl operation and forwards it to a loopback TLS registry. This does not
-test resolution or TLS identity of the public registry.
+curl operation and forwards it to a loopback TLS registry. Two manifests
+share one registry name. The harness requires one read for an external
+sibling when a direct dependency or alias key is local, and two reads
+when only the alias target is local or internal updates are enabled.
+A stale permit, a permit for the wrong owner or alias key, or a missing
+opt-in permit must result in zero reads. Successful plans retain the full
+inventory and check only the affected files. The fixture does not test
+resolution or TLS identity of the public registry.
 
 ## Lazy per-job credentials
 

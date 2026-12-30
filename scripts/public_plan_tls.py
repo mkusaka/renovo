@@ -30,8 +30,14 @@ import threading
 
 HERE = Path(__file__).resolve().parent
 FIXTURE = HERE.parent / "fixtures" / "public-plan.json"
+APP = "project/pkgs/app"
+APP_FILE = f"{APP}/package.json"
+LIB_FILE = "project/pkgs/lib/package.json"
+DENIED = {"invalid", "workspace_extra", "workspace_wrong_owner",
+          "workspace_missing", "workspace_alias_permit"}
+DUAL = {"dual", "inconsistent", "workspace_external_alias", "workspace_optin"}
 ERRORS = {
-    "invalid": "public lookup not approved",
+    **dict.fromkeys(sorted(DENIED), "public lookup not approved"),
     "inconsistent": "inconsistent public registry reads",
     "incomplete": "public lookup failed",
     "mismatch": "public lookup failed",
@@ -93,9 +99,7 @@ class PublicRegistry(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def trial(command, server, mode):
-    server.mode = mode
-    server.reads = []
+def request_for(mode):
     request = json.loads(FIXTURE.read_text(encoding="utf-8"))
     if mode in ("dual", "inconsistent", "invalid"):
         request["permits"].append({
@@ -106,10 +110,56 @@ def trial(command, server, mode):
         files = request["snapshot"]["files"]
         files["api/package.json"] = files["web/package.json"]
 
+    if mode.startswith("workspace_"):
+        snapshot = request["snapshot"]
+        # The same registry target appears outside the owner. Suppression
+        # follows the declaration key and owner, never the global registry key.
+        direct = mode == "workspace_direct"
+        member = "picocolors" if direct or mode == "workspace_external_alias" else "paint"
+        deps = {"picocolors": "1.0.0"} if direct else {"paint": "npm:picocolors@1.0.0"}
+        snapshot["files"].update({
+            "project/package.json": '{"private":true,"workspaces":["pkgs/*"]}',
+            APP_FILE: json.dumps({"name": "app", "version": "1.0.0", "dependencies": deps}),
+            LIB_FILE: json.dumps({"name": member, "version": "3.0.0"}),
+        })
+        if mode in ("workspace_optin", "workspace_missing"):
+            snapshot["config"] = "{groupName:'weekly',npm:{updateInternalDeps:true}}"
+        permit = {"file": APP_FILE, "manager": "npm", "package": "picocolors"}
+        if mode == "workspace_wrong_owner":
+            request["permits"] = [permit]
+        elif mode == "workspace_alias_permit":
+            request["permits"].append({**permit, "package": "paint"})
+            snapshot["config"] = "{groupName:'weekly',updateInternalDeps:true}"
+        elif mode in ("workspace_external_alias", "workspace_optin", "workspace_extra"):
+            request["permits"].append(permit)
+    return request
+
+
+def check_inventory(report, mode, expected):
+    if report["dependencies"] != 2 or report["warnings"] or len(report["workspaces"]) != 1:
+        raise RuntimeError(f"{mode}: incomplete inventory")
+    owner = report["workspaces"][0]
+    if (owner["root"], owner["manager"], owner["members"]) != (
+        "project", "npm", [APP_FILE, LIB_FILE],
+    ):
+        raise RuntimeError(f"{mode}: incorrect workspace owner")
+    affected = owner.get("shared_lock", {}).get("affected_groups", {})
+    if affected != ({"weekly": [APP_FILE]} if APP in expected else {}):
+        raise RuntimeError(f"{mode}: incorrect shared lock impact")
+    if len(report["groups"]) != 1 or report["groups"][0]["checked_files"] != sorted(
+        f"{workspace}/package.json" for workspace in expected
+    ):
+        raise RuntimeError(f"{mode}: wrong checked files")
+
+
+def trial(command, server, mode):
+    server.mode = mode
+    server.reads = []
+    request = request_for(mode)
     response = subprocess.run(
         command, input=json.dumps(request).encode(), env={}, capture_output=True, timeout=30,
     )
-    count = 0 if mode == "invalid" else len(request["permits"])
+    count = 0 if mode in DENIED else 2 if mode in DUAL else 1
     if server.reads != [("/picocolors", True)] * count:
         raise RuntimeError(f"{mode}: unexpected route, authorization or read count")
     if mode in ERRORS:
@@ -119,18 +169,29 @@ def trial(command, server, mode):
     else:
         if response.returncode != 0 or response.stderr:
             raise RuntimeError(f"{mode}: planning failed")
-        groups = json.loads(response.stdout)["groups"]
+        report = json.loads(response.stdout)
+        groups = report["groups"]
         if mode == "all_deprecated":
             if groups:
                 raise RuntimeError("deprecated releases survived filtering")
         else:
             jobs = [job for group in groups for job in group["jobs"]]
             expected = {"web", "api"} if mode == "dual" else {"web"}
+            if mode.startswith("workspace_"):
+                if mode in DUAL:
+                    expected.add(APP)
+                check_inventory(report, mode, expected)
             if len(jobs) != count or {job["workspace"] for job in jobs} != expected:
                 raise RuntimeError(f"{mode}: incorrect workspace partition")
             for job in jobs:
                 if [update["next"] for update in job["updates"]] != ["1.1.1"]:
                     raise RuntimeError(f"{mode}: incorrect release selection")
+                dep = job["updates"][0]["dep"]
+                if job["manager"] != "npm" or dep != {
+                    "name": "picocolors", "current": "1.0.0", "manager": "npm",
+                    "datasource": "npm", "file": f'{job["workspace"]}/package.json',
+                }:
+                    raise RuntimeError(f"{mode}: incorrect registry identity or owner")
     print(f"PASS {mode} (anonymous reads = {count})", flush=True)
 
 
@@ -164,7 +225,11 @@ def main():
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
-                for mode in ("normal", "dual", *ERRORS, "all_deprecated"):
+                for mode in (
+                    "normal", "dual", *ERRORS, "all_deprecated",
+                    "workspace_direct", "workspace_alias", "workspace_external_alias",
+                    "workspace_optin",
+                ):
                     trial(command, server, mode)
             finally:
                 server.shutdown()
