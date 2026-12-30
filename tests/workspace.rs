@@ -415,6 +415,49 @@ fn unresolved_cargo_inheritance_and_ambiguous_roots_fail_closed() -> Result<(), 
 }
 
 #[test]
+fn pnpm_markers_block_nested_npm_lock_jobs_only_within_their_tree() -> Result<(), String> {
+    use renovo::workspace::ensure_independent;
+    let root = "app/package.json";
+    let member = "app/packages/web/package.json";
+    let sibling = "app-other/package.json";
+    let cargo = "app/packages/web/Cargo.toml";
+    for marker in ["pnpm-workspace.yaml", "pnpm-workspace.yml"] {
+        let mut files = BTreeMap::from([
+            (format!("app/{marker}"), "packages: ['packages/*']".into()),
+            (root.into(), "{}".into()),
+            (member.into(), "{}".into()),
+            (sibling.into(), "{}".into()),
+            (cargo.into(), "[package]".into()),
+        ]);
+        for file in [root, member] {
+            assert!(ensure_independent(&files, [file].into_iter()).is_err());
+        }
+        ensure_independent(&files, [sibling, cargo].into_iter())?;
+        files.insert(marker.into(), String::new());
+        assert!(ensure_independent(&files, [sibling].into_iter()).is_err());
+        ensure_independent(&files, [cargo].into_iter())?;
+    }
+    Ok(())
+}
+
+#[test]
+fn competing_pnpm_marker_is_a_shared_lock_conflict() -> Result<(), String> {
+    use renovo::workspace::{Blocker, discover_for_plan};
+    let files = BTreeMap::from([
+        ("package.json".into(), r#"{"workspaces":["web"]}"#.into()),
+        ("web/package.json".into(), "{}".into()),
+        ("package-lock.json".into(), "{}".into()),
+        ("web/pnpm-workspace.yml".into(), String::new()),
+    ]);
+    let group = changes("weekly", &["web/package.json"]);
+    let graph = discover_for_plan(&files, &[group])?;
+    let lock = graph.workspaces[0].shared_lock.as_ref().unwrap();
+    assert!(lock.blockers.contains(&Blocker::ConflictingLocks));
+    assert_eq!(lock.conflicts, ["web/pnpm-workspace.yml"]);
+    Ok(())
+}
+
+#[test]
 fn shared_member_never_receives_a_direct_lock_candidate() {
     use renovo::lockfile::{batch::Release, native};
     let release: Release =

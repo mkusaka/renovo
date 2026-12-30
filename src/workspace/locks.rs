@@ -32,6 +32,8 @@ fn conflicts(files: &Files, w: &Workspace) -> Vec<String> {
                 "package-lock.json",
                 "npm-shrinkwrap.json",
                 "pnpm-lock.yaml",
+                "pnpm-workspace.yaml",
+                "pnpm-workspace.yml",
                 "yarn.lock",
                 "bun.lock",
                 "bun.lockb",
@@ -123,7 +125,32 @@ pub fn ensure_independent<'a>(
 ) -> Result<(), String> {
     let graph = discover(files)?;
     let owners = owners(&graph);
-    if !graph.warnings.is_empty() || paths.any(|path| owners.contains_key(path)) {
+    // Git leaf verification rejects pnpm workspace files. Apply the same
+    // restriction to in-memory jobs, including nested packages, without
+    // parsing YAML or guessing which workspace patterns a resolver uses.
+    let roots: BTreeSet<_> = files
+        .keys()
+        .filter(|file| {
+            matches!(
+                file.rsplit('/').next(),
+                Some("pnpm-workspace.yaml" | "pnpm-workspace.yml")
+            )
+        })
+        .map(|file| directory(file))
+        .collect();
+    let shared = |path: &str| {
+        if owners.contains_key(path) {
+            return true;
+        }
+        if roots.is_empty() || path.rsplit('/').next() != Some("package.json") {
+            return false;
+        }
+        roots.contains(".")
+            || path
+                .match_indices('/')
+                .any(|(i, _)| roots.contains(&path[..i]))
+    };
+    if !graph.warnings.is_empty() || paths.any(shared) {
         return Err("shared or incomplete workspace locks are unsupported".into());
     }
     Ok(())

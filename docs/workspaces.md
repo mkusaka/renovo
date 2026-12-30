@@ -127,6 +127,15 @@ Always include ancestor manifests and all member and lock files in the
 snapshot. A missing ancestor can hide a workspace declaration from these
 checks. A single-manifest input alone cannot establish independence.
 
+For npm lock jobs, include any `pnpm-workspace.yaml` or
+`pnpm-workspace.yml` in the project directory or its ancestors. Either
+marker prevents single-manifest lock generation and validation for
+`package.json` in that directory tree. Sibling trees and Cargo jobs
+remain independent of this check. An npm workspace with a marker at
+its root or an observed member reports that file in `conflicts`.
+Presence alone is sufficient, even for an empty file. This check does
+not parse pnpm membership or disable catalog extraction.
+
 ## Explicit npm workspace review
 
 The ordinary single-manifest commands continue to reject shared ownership.
