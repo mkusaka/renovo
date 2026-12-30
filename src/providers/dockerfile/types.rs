@@ -1,6 +1,6 @@
 //! Resolve Dockerfile roles in instruction order. ARG edits use declaration
 //! offsets, which need not be in the same order as the consuming FROM lines.
-use super::{IMAGE, external, stages};
+use super::{IMAGE, external, stages, syntax};
 use crate::providers::declaration_index::Occurrence;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -89,8 +89,12 @@ pub(in crate::providers) fn scan(content: &str) -> Result<Vec<Occurrence<'_>>, S
             order.push(name);
         }
     }
-    let final_name = order.pop().ok_or(INVALID)?;
-    if order.contains(&final_name) {
+    let frontend = syntax(content).map(|(name, _)| name);
+    let final_name = order.pop();
+    if final_name.is_none() && frontend.is_none() {
+        return Err(INVALID.into());
+    }
+    if final_name.is_some_and(|name| order.contains(&name)) {
         // A single native update would rewrite occurrences in two roles.
         return Err("ambiguous Dockerfile image role".into());
     }
@@ -100,7 +104,13 @@ pub(in crate::providers) fn scan(content: &str) -> Result<Vec<Occurrence<'_>>, S
             source: "docker",
             name: name.into(),
             current,
-            kind: Some(if name == final_name { "final" } else { "stage" }),
+            kind: Some(if Some(name) == frontend {
+                "syntax"
+            } else if Some(name) == final_name {
+                "final"
+            } else {
+                "stage"
+            }),
             alias: None,
             promoted: false,
         })

@@ -41,6 +41,9 @@ HELD = (
     ('ARG TAG=1.2\nFROM foo:$TAG\nRUN echo "$TAG"\n', ["foo"]),
 )
 
+FRONTEND = "docker/dockerfile"
+SKAFFOLD = "gcr.io/k8s-skaffold/skaffold"
+
 STAGES = [
     "FROM node:20.1.0 AS build\nFROM alpine:3.18\nCOPY --from=build /output /target\n",
     "FROM node:20.1.0 AS build\nFROM scratch\nCOPY --from=build /output /target\n",
@@ -50,15 +53,27 @@ STAGES = [
     "FROM node:20.1.0 AS build\nFROM node:20.1.0\n",
     "FROM node:20.1.0 AS build\nCOPY --from=alpine:3.18 /x /y\n",
     "FROM node:20.1.0 AS build\nRUN --mount=from=alpine:3.18,target=/x echo x\n",
+    # Exact examples from the pinned dockerfile/extract.spec.ts.
+    "# syntax=docker/dockerfile:1.1.7\nFROM alpine:3.13.5\n",
+    "FROM alpine:3.13.5\n# syntax=docker/dockerfile:1.1.7\n",
+    "# syntax=docker/dockerfile:1.9.0\n",
+    "FROM scratch\nCOPY --from=gcr.io/k8s-skaffold/skaffold:v0.11.0 /usr/bin/skaffold /usr/bin/skaffold\n",
+    "FROM node:6.12.3 as frontend\n\n# comment\nENV foo=bar\nCOPY --from=frontend /usr/bin/node /usr/bin/node\n",
+    "FROM node:6.12.3 as frontend\n\n# comment\nENV foo=bar\nCOPY --from=0 /usr/bin/node /usr/bin/node\n",
 ]
 
 ROLES = [
     ("node", "alpine"), ("node",), ("node",), ("alpine", "node"),
     ("node", "node", "alpine"), ("node", "node"), ("node", "alpine"), ("node", "alpine"),
+    (FRONTEND, "alpine"), ("alpine",), (FRONTEND,), (SKAFFOLD,), ("node",), ("node",),
 ]
-CURRENT = {"node": "20.1.0", "alpine": "3.18"}
-NEXT = {"node": "20.2.0", "alpine": "3.19"}
-RULES = [dict(matchDepTypes=["stage", "final"], groupName="docker {{depType}}")]
+PINS = {
+    "node": {"20.1.0": "20.2.0", "6.12.3": "6.12.4"},
+    "alpine": {"3.18": "3.19", "3.13.5": "3.13.6"},
+    FRONTEND: {"1.1.7": "1.1.8", "1.9.0": "1.9.1"},
+    SKAFFOLD: {"v0.11.0": "v0.11.1"},
+}
+RULES = [dict(matchDepTypes=["stage", "final", "syntax"], groupName="docker {{depType}}")]
 PROBE = """
 import { readFileSync } from 'node:fs';
 import { extractPackageFile } from './lib/modules/manager/dockerfile/extract.ts';
@@ -106,14 +121,21 @@ def run(binary, work, files, releases, *args, typed=False):
 def check_roles(binary, work, roles):
     for index, (source, ordered, rows) in enumerate(zip(STAGES, ROLES, roles, strict=True)):
         groups = {}
+        current, targets = {}, {}
+        for image in ordered:
+            pin, = [tag for tag in PINS[image] if f"{image}:{tag}" in source or f"={tag}\n" in source]
+            current[image] = pin
+            targets[image] = PINS[image][pin]
         require(len(rows) == len(ordered))
         for i, (name, row) in enumerate(zip(ordered, rows, strict=True)):
             kind = "final" if i == len(ordered) - 1 else "stage"
+            if name == FRONTEND:
+                kind = "syntax"
             label = "docker " + kind
-            require(row == [name, CURRENT[name], kind, label])
+            require(row == [name, current[name], kind, label])
             groups.setdefault(label, set()).add(name)
         files = {"Dockerfile": source}
-        releases = {"docker:" + name: [NEXT[name]] for name in ordered}
+        releases = {"docker:" + name: [targets[name]] for name in ordered}
 
         def invoke(*args):
             return run(binary, work, files, releases, *args, typed=True)
@@ -131,13 +153,13 @@ def check_roles(binary, work, roles):
             name = group["name"]
             expected = source
             for image in groups.pop(name):
-                expected = expected.replace(CURRENT[image], NEXT[image])
+                expected = expected.replace(current[image], targets[image])
             patch = invoke("patch", name)
             patch.check_returncode()
             require(load(patch.stdout) == {"Dockerfile": expected})
         require(not groups)
         for image in ordered:
-            source = source.replace(CURRENT[image], NEXT[image])
+            source = source.replace(current[image], targets[image])
         files["Dockerfile"] = source
         again = invoke("plan")
         again.check_returncode()
@@ -192,7 +214,7 @@ def replay(root, binary):
             result = run(binary, work, {path: source}, {}, "extract")
             require(result.returncode == 1 and not result.stdout)
     return dict(revision=REVISION, matched_files=len(CASES), references=sum(c.references for c in CASES),
-                held_files=len(HELD), typed_cases=7, typed_held=1)
+                held_files=len(HELD), typed_cases=len(STAGES) - 1, typed_held=1)
 
 
 def main():

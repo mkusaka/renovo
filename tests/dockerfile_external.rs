@@ -53,3 +53,41 @@ fn unsupported_references_never_create_an_editable_pin() -> Result<(), String> {
     assert!(providers::extract("Dockerfile", conflict).is_err());
     Ok(())
 }
+
+#[test]
+fn frontend_directive_is_scoped_to_the_start_of_the_file() -> Result<(), String> {
+    let first = "# SyNtAx = docker/dockerfile:1.1.7\r\n";
+    let body = format!("{first}FROM scratch\r\n{first}");
+    let deps = providers::extract("Dockerfile", &body)?;
+    assert_eq!(deps.len(), 1);
+    let releases = BTreeMap::from([("docker:docker/dockerfile".into(), vec!["1.1.8".into()])]);
+    let files = BTreeMap::from([("Dockerfile".into(), body.clone())]);
+    let config = "{versioning:'docker',groupName:'docker {{depType}}'}";
+    let (groups, warnings) = planner::plan_with_files(
+        &[config],
+        &BTreeMap::new(),
+        &deps,
+        &releases,
+        None,
+        None,
+        Some(&files),
+    )?;
+    assert!(warnings.is_empty());
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].name, "docker syntax");
+    let patched = publish::reconstruct(&groups[0], &files)?;
+    assert_eq!(patched["Dockerfile"], body.replacen("1.1.7", "1.1.8", 1));
+    for line in [
+        "\n# syntax=docker/dockerfile:1.1.7",
+        "# other\n# syntax=docker/dockerfile:1.1.7",
+        "# syntax=docker/dockerfile:1.1.7@sha256:bad",
+        "# syntax=docker/dockerfile:$TAG",
+        "# syntax=docker/dockerfile:1.1.7 trailing",
+    ] {
+        assert!(providers::extract("Dockerfile", line)?.is_empty());
+        assert!(providers::edit(line, &groups[0].updates[0]).is_err());
+    }
+    let conflict = format!("{first}FROM docker/dockerfile:1.1.7");
+    assert!(providers::extract("Dockerfile", &conflict).is_err());
+    Ok(())
+}

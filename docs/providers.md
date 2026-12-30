@@ -6,7 +6,7 @@ The extraction API accepts a repository-relative path and UTF-8 text. The caller
 | --- | --- | --- | --- |
 | npm | package.json | `npm:@org/widget` | Top-level dependencies, devDependencies, optionalDependencies, peerDependencies. Literal npm aliases and [unhashed tool pins](#npm-package-manager-declarations) are also recognized. JSON is validated and byte offsets preserve surrounding formatting. |
 | bundler | Gemfile | `rubygems:rack` | A single quoted gem name and one quoted version or [supported range](#bundler-requirements) on a line. No Ruby evaluation. |
-| dockerfile | Dockerfile or Containerfile and dotted variants | `docker:example/app` | Literal FROM, COPY and RUN mount tags and [global tag defaults](#dockerfile-tag-arguments), optional registry port, platform selector and stage alias. |
+| dockerfile | Dockerfile or Containerfile and dotted variants | `docker:example/app` | First-line syntax directive, literal FROM, COPY and RUN mount tags and [global tag defaults](#dockerfile-tag-arguments), optional registry port, platform selector and stage alias. |
 | cargo | Cargo.toml | `crate:widget` | Normal, dev and build dependency tables at the top level, under workspace or under target selectors. Renamed packages use the package field. |
 | github-actions | .github/workflows/*.yml or *.yaml, root or .github/actions/ action.yml or action.yaml | `github-tags:org/tool`, `github-runners:ubuntu` | Block-style job or step uses entries pointing to a remote repository. The repository key excludes the action subdirectory. Literal job container, service and `uses: docker://…` step images use Docker lookups. Numeric hosted runner labels use an approved family catalog. |
 | composer | composer.json | `packagist:org/widget` | Top-level require and require-dev entries for vendor/package names. |
@@ -591,6 +591,13 @@ Run `python3 -B scripts/actions_docker_oracle.py REFERENCE --binary BINARY` with
 
 ## Dockerfile external image options
 
+On the first line only, a frontend directive such as
+`# syntax=docker/dockerfile:1.1.7` supplies an independent image with
+dependency type `syntax`. It can be updated without a `FROM` instruction
+and never changes the choice of final stage. A frontend and stage sharing
+the same registry image are held to avoid combining two roles. Digest
+pins, variables, trailing arguments and later comments stay untouched.
+
 The Dockerfile reader accepts a literal numeric tag on a single leading
 `COPY --from=IMAGE:TAG` or `RUN --mount=type=bind,from=IMAGE:TAG,target=...`
 after the first stage. A registry port may be present. The editor changes
@@ -604,8 +611,11 @@ command text after the leading options. Quoting, duplicate source flags,
 digest combinations and variable substitution are outside this subset.
 The [external image tests](../tests/dockerfile_external.rs) cover exact
 reconstruction, isolated edits and an empty second plan. The pinned
-Dockerfile comparison checks external images with `stage` and `final`
-rules in instruction order.
+Dockerfile comparison checks `syntax`, `stage` and `final` rules in
+instruction order. Six inputs come from the pinned Renovate Dockerfile
+extractor tests and cover frontend placement, a Skaffold registry copy,
+a named stage and a numeric stage. The full matrix has 13 supported
+layouts and one ambiguous identity.
 
 ## Dockerfile tag arguments
 

@@ -28,6 +28,17 @@ static ARG: LazyLock<Regex> = LazyLock::new(|| {
         .expect("Dockerfile ARG pattern")
 });
 
+fn syntax(content: &str) -> Option<(&str, &str)> {
+    // The frontend directive is recognized only on the first physical
+    // line. Other comments must never become editable registry references.
+    let line = content.lines().next()?.strip_prefix('#')?;
+    let (key, value) = line.split_once('=')?;
+    if !key.trim_matches([' ', '\t']).eq_ignore_ascii_case("syntax") {
+        return None;
+    }
+    external::pin(value.trim_matches([' ', '\t']))
+}
+
 struct Argument<'a> {
     span: Range<usize>,
     image: Option<&'a str>,
@@ -132,6 +143,17 @@ fn stages<'a>(
     content: &'a str,
     mut visit: impl FnMut(&'a str, Range<usize>) -> Result<(), String>,
 ) -> Result<(), String> {
+    let frontend = syntax(content);
+    if let Some((name, tag)) = frontend {
+        let start = tag.as_ptr().addr() - content.as_ptr().addr();
+        visit(name, start..start + tag.len())?;
+    }
+    let mut visit = |name: &'a str, span| {
+        if frontend.is_some_and(|(image, _)| image == name) {
+            return Err("ambiguous Dockerfile frontend and stage image".into());
+        }
+        visit(name, span)
+    };
     arguments(content, &mut visit)?;
     let mut offset = 0;
     let mut continued = false;
