@@ -47,9 +47,12 @@ specs and transitive edges (including requirements on Bundler itself).
 No gems are installed, no Ruby is evaluated and the result grants no edit
 or publication authority.
 
-The reader accepts one RubyGems.org source, an explicit Ruby release and
-a single GEM section with PLATFORMS, DEPENDENCIES, RUBY VERSION and
-BUNDLED WITH. It checks both direct and transitive constraints against
+The reader accepts one RubyGems.org source and a single GEM section
+with PLATFORMS, DEPENDENCIES and BUNDLED WITH. A literal Ruby release
+and RUBY VERSION must either agree or both be absent. This follows
+[Bundler's runtime selection](https://ruby-doc.org/3.4.1/stdlibs/bundler/Bundler/Definition.html#method-i-locked_ruby_version)
+and [lock section ordering](https://ruby-doc.org/3.4.1/stdlibs/bundler/Bundler/LockfileGenerator.html#method-i-generate-21).
+It checks both direct and transitive constraints against
 three-part numeric selections. Up to two bounds may use `=`, `!=`, `>`, `>=`,
 `<`, `<=` or `~>` with one to three numeric components. The reader
 normalizes a plain numeric Gemfile requirement such as `5.2.6` to `= 5.2.6`
@@ -63,10 +66,22 @@ or proving the lock lists every edge published by the registry.
 The supported layouts include the pinned Rails control's literal groups,
 require option, default GitHub shorthand and two explicit platform lists.
 A Windows/JRuby-only declaration can lack a spec on the supported native
-MRI platforms. Only `x86_64-linux`, `x86_64-darwin-19` and portable `ruby`
-single-platform locks are accepted. The portable case excludes those
-platform lists. Dynamic declarations, Git dependencies, path sources,
-multiple platforms and checksum sections are held. Inputs use LF and
+MRI platforms (`x86_64-linux` or `x86_64-darwin-19` alone). Portable
+specs without platform conditions can also use `ruby` and Linux labels
+for a single architecture (`x86_64` or `aarch64`), including a generic
+Linux label and at most one libc suffix (`-gnu` or `-musl`). Duplicate
+labels, mixed architectures, dynamic declarations, Git dependencies
+and path sources are held.
+
+For Bundler 2.6 through 4.x, a CHECKSUMS section may list portable
+specs. Rows must match every selected gem and version exactly once
+in sorted order. Installed gems may have no cached digest. Any supplied
+SHA-256 must be 64 lowercase hexadecimal digits. This checks inventory
+and syntax only. The write path still requires trusted archive hashes.
+The artifact lane checks the offline installed Rake lock against an
+inert equivalent Gemfile and rejects a stale pin.
+
+Inputs use LF and
 at most 4,096 bytes per line, 1 MiB per manifest, 8 MiB per lock and
 16 MiB per JSON envelope. Limits are 4,096 direct declarations, 16,384
 specs and 65,536 edges.

@@ -503,6 +503,13 @@ fn bundler_lockfile_uses_installed_gem() {
     assert!(content.lines().any(|line| line == spec));
     assert!(content.lines().any(|line| line == edge));
     assert!(!content.contains("12.0.0"));
+    // Audit the exact lock against inert declarations for the same gem.
+    // The read-only inspector must never evaluate the environment probe.
+    let inert = format!("source 'https://rubygems.org'\ngem 'rake', '{version}'\n");
+    let verify = renovo::lockfile::bundler::graph::verify;
+    assert!(verify(&inert, &content).is_ok());
+    assert!(verify(&inert.replace(&version, "12.0.0"), &content).is_err());
+    assert!(verify(&manifest, &content).is_err());
 }
 
 #[cfg(target_os = "linux")]

@@ -1,4 +1,4 @@
-//! Read-only checks for one resolved RubyGems platform. No Ruby evaluation.
+//! Read-only checks for one unambiguous RubyGems graph. No Ruby evaluation.
 use crate::planner::numeric_pin;
 use semver::Version;
 use std::{
@@ -90,7 +90,11 @@ fn quoted(raw: &str) -> Option<(&str, &str)> {
     raw[1..].split_once(quote)
 }
 
-fn declarations(text: &str, ruby: &str, platform: &str) -> Option<BTreeMap<String, Direct>> {
+fn declarations(
+    text: &str,
+    ruby: Option<&str>,
+    platform: &str,
+) -> Option<BTreeMap<String, Direct>> {
     let mut direct = BTreeMap::new();
     let (mut registry, mut runtime, mut github, mut group) = (false, false, false, false);
     for raw in text.lines() {
@@ -116,7 +120,7 @@ fn declarations(text: &str, ruby: &str, platform: &str) -> Option<BTreeMap<Strin
             }
             registry = true;
         } else if let Some(marker) = line.strip_prefix("ruby ") {
-            if group || runtime || quoted(marker)? != (ruby, "") {
+            if group || runtime || quoted(marker)? != (ruby?, "") {
                 return None;
             }
             runtime = true;
@@ -171,7 +175,7 @@ fn declarations(text: &str, ruby: &str, platform: &str) -> Option<BTreeMap<Strin
             }
         }
     }
-    (registry && runtime && !group && !direct.is_empty()).then_some(direct)
+    (registry && runtime == ruby.is_some() && !group && !direct.is_empty()).then_some(direct)
 }
 
 fn row(line: &str) -> Option<(&str, &str)> {
@@ -189,28 +193,82 @@ struct Spec<'a> {
     children: BTreeMap<&'a str, &'a str>,
 }
 
+// A portable graph must have no native specs or conditional declarations.
+// On Linux Bundler can list both a generic target and a libc-qualified one.
+fn platform_scope(platforms: &str) -> Option<&'static str> {
+    match platforms {
+        "x86_64-darwin-19" => return Some("x86_64-darwin"),
+        "x86_64-linux" => return Some("x86_64-linux"),
+        _ => {}
+    }
+    let mut linux = None;
+    let mut seen = 0u8;
+    for label in platforms.split("\n  ") {
+        let flag = if label == "ruby" {
+            1
+        } else {
+            let target = label
+                .strip_suffix("-gnu")
+                .or_else(|| label.strip_suffix("-musl"))
+                .unwrap_or(label);
+            if !matches!(target, "x86_64-linux" | "aarch64-linux")
+                || linux.replace(target).is_some_and(|other| other != target)
+            {
+                return None;
+            }
+            if target == label { 2 } else { 4 }
+        };
+        if seen & flag != 0 {
+            return None;
+        }
+        seen |= flag;
+    }
+    Some("ruby")
+}
+
+// Installed gems can lack an archive digest. Check that all identities
+// are present exactly once in sorted order, without granting trust.
+fn checksum_inventory(body: &str, specs: &BTreeMap<&str, Spec<'_>>) -> Option<()> {
+    let mut lines = body.split('\n');
+    for (&name, spec) in specs {
+        let line = lines.next()?.strip_prefix("  ")?;
+        let identity = if let Some((key, digest)) = line.split_once(" sha256=") {
+            super::checksum(digest).then_some(key)?
+        } else {
+            line
+        };
+        let (key, raw) = row(identity)?;
+        if key != name || version(raw)? != spec.selected {
+            return None;
+        }
+    }
+    lines.next().is_none().then_some(())
+}
+
 fn audit(manifest: &str, lock: &str) -> Option<Report> {
     let mut sections = lock.strip_suffix('\n')?.split("\n\n");
     let gems = sections
         .next()?
         .strip_prefix("GEM\n  remote: https://rubygems.org/\n  specs:\n")?;
-    let platform = sections.next()?.strip_prefix("PLATFORMS\n  ")?;
-    let suffix = match platform {
-        "x86_64-darwin-19" => "x86_64-darwin",
-        "x86_64-linux" => "x86_64-linux",
-        "ruby" => "ruby",
-        _ => return None,
-    };
+    let platform = platform_scope(sections.next()?.strip_prefix("PLATFORMS\n  ")?)?;
     let dependencies = sections.next()?.strip_prefix("DEPENDENCIES\n")?;
-    let (ruby, patch) = sections
-        .next()?
-        .strip_prefix("RUBY VERSION\n   ruby ")?
-        .split_once('p')?;
-    version(ruby)?;
-    if patch.is_empty() || !patch.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
+    let mut trailer = sections.next()?;
+    let checksums = trailer.strip_prefix("CHECKSUMS\n");
+    if checksums.is_some() {
+        trailer = sections.next()?;
     }
-    let bundler = version(sections.next()?.strip_prefix("BUNDLED WITH\n   ")?)?;
+    let ruby = if let Some(runtime) = trailer.strip_prefix("RUBY VERSION\n   ruby ") {
+        let (ruby, patch) = runtime.split_once('p')?;
+        version(ruby)?;
+        if patch.is_empty() || !patch.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        trailer = sections.next()?;
+        Some(ruby)
+    } else {
+        None
+    };
+    let bundler = version(trailer.strip_prefix("BUNDLED WITH\n   ")?)?;
     if sections.next().is_some() {
         return None;
     }
@@ -234,7 +292,9 @@ fn audit(manifest: &str, lock: &str) -> Option<Report> {
             let (key, raw) = row(line.strip_prefix("    ")?)?;
             let key = name(key)?;
             let selected = match raw.split_once('-') {
-                Some((v, tag)) if tag == suffix && platform != "ruby" => version(v)?,
+                Some((v, tag)) if tag == platform && platform != "ruby" && checksums.is_none() => {
+                    version(v)?
+                }
                 Some(_) => return None,
                 None => version(raw)?,
             };
@@ -253,6 +313,12 @@ fn audit(manifest: &str, lock: &str) -> Option<Report> {
             }
             parent = Some(key);
         }
+    }
+    if let Some(body) = checksums {
+        if bundler < Version::new(2, 6, 0) || bundler.major > 4 {
+            return None;
+        }
+        checksum_inventory(body, &specs)?;
     }
     let mut report = Report {
         schema: 1,
