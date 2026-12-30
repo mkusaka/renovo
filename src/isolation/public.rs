@@ -17,6 +17,9 @@ type Releases = BTreeMap<String, Vec<String>>;
 
 fn endpoint(manager: &str, name: &str) -> Result<(&'static str, String), &'static str> {
     if manager == "gomod" {
+        if name == "go" {
+            return Ok(("golang-version", super::GO_DOWNLOADS.to_owned()));
+        }
         return go_endpoint(name).map(|url| ("go", url));
     }
     if !crate::lockfile::package_name(name) {
@@ -371,12 +374,32 @@ mod go_tests {
         assert!(
             gather(
                 "owner/repo",
-                vec![module_permit, tool],
+                vec![module_permit],
                 scoped.dependencies(),
                 |_, _| panic!()
             )
             .is_err()
         );
+        let (module_permit, _) = request(module, file, "go");
+        let releases = gather(
+            "owner/repo",
+            vec![module_permit, tool],
+            scoped.dependencies(),
+            |bytes, key| {
+                let msg: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+                assert_eq!(msg["grant"]["mode"], "public");
+                assert!(msg.get("bearer").is_none());
+                let version = if key == "golang-version:go" {
+                    assert_eq!(msg["grant"]["endpoint"], super::super::GO_DOWNLOADS);
+                    "1.24.3"
+                } else {
+                    assert_eq!(key, "go:example.org/SDK/Client");
+                    "v1.0.0"
+                };
+                Ok(BTreeMap::from([(key, vec![version.into()])]))
+            },
+        )?;
+        assert_eq!(releases.len(), 2);
         let (policy, _) =
             crate::planner::prepare(&["{gomod:{ignoreDeps:['go']}}"], &BTreeMap::new())?;
         let scoped = policy.workspace(deps, &files)?.public_scope(None, None)?;
@@ -393,7 +416,7 @@ mod go_tests {
             ("example.org/sdk?version", "go.mod", "go"),
             ("EXAMPLE.org/sdk", "go.mod", "go"),
             ("example.org/sdk", "go.sum", "go"),
-            ("go", "go.mod", "golang-version"),
+            ("go", "go.mod", "go"),
             ("example.org/sdk", "go.mod", "golang-version"),
             ("example.org/sdk", "go.mod", "npm"),
             ("example.org/%2Fsecret", "go.mod", "go"),

@@ -126,11 +126,14 @@ fn canonical_https(approved_endpoint: &str) -> Result<Url, Denied> {
     Ok(endpoint)
 }
 
+const GO_DOWNLOADS: &str = "https://go.dev/dl/?mode=json";
+
 enum MetadataRoute<'a> {
     Generic,
     Distribution(&'a str),
     Hub,
     Quay,
+    GoDownloads,
     TypstPreview,
     HexPackage,
     HelmIndex,
@@ -200,6 +203,19 @@ fn metadata_route<'a>(
     endpoint: &'a Url,
 ) -> Result<MetadataRoute<'a>, Denied> {
     use url::Position;
+    if endpoint
+        .host_str()
+        .is_some_and(|host| host.trim_end_matches('.') == "go.dev")
+    {
+        return if datasource == "golang-version"
+            && package == "go"
+            && endpoint.as_str() == GO_DOWNLOADS
+        {
+            Ok(MetadataRoute::GoDownloads)
+        } else {
+            Err(Denied::InvalidEndpoint)
+        };
+    }
     if endpoint.query().is_some() {
         return if datasource == "docker" && quay_tags(package, endpoint) {
             Ok(MetadataRoute::Quay)
@@ -812,7 +828,13 @@ fn parse_metadata(
         MetadataRoute::Quay if token.is_empty() => crate::registry::docker_quay_tags(body),
         MetadataRoute::TypstPreview if token.is_empty() => return typst::releases(package, body),
         MetadataRoute::HelmIndex if token.is_empty() => crate::registry::helm_index(body, package),
-        MetadataRoute::Quay | MetadataRoute::TypstPreview | MetadataRoute::HelmIndex => {
+        MetadataRoute::GoDownloads if token.is_empty() => {
+            crate::registry::planning_releases_for(datasource, package, body)
+        }
+        MetadataRoute::GoDownloads
+        | MetadataRoute::Quay
+        | MetadataRoute::TypstPreview
+        | MetadataRoute::HelmIndex => {
             return Err(Denied::InvalidEndpoint);
         }
         MetadataRoute::Generic => crate::registry::planning_releases_for(datasource, package, body),

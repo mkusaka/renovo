@@ -698,3 +698,30 @@ fn public_quay_lookup_requires_the_exact_image_and_first_active_page() {
     message["bearer"] = "synthetic-local-value".into();
     assert_eq!(check(&message), Err(Denied::InvalidEndpoint));
 }
+
+#[test]
+fn go_downloads_accepts_only_the_anonymous_runtime_list() {
+    let dep = providers::extract("go.mod", "go 1.25\ntoolchain go1.25.3\n").unwrap();
+    let mut msg = request(&dep[0]);
+    let endpoint = "https://go.dev/dl/?mode=json";
+    msg["grant"]["endpoint"] = json!(endpoint);
+    assert_eq!(check(&msg), Ok(()));
+    for other in [
+        "https://go.dev/dl/",
+        "https://go.dev/dl/?mode=json&include=all",
+        "https://go.dev/dl/?mode=json&mode=json",
+        "https://go.dev:8443/dl/?mode=json",
+        "https://go.dev./dl/?mode=json",
+        "https://go.dev/download/?mode=json",
+    ] {
+        msg["grant"]["endpoint"] = json!(other);
+        assert!(check(&msg).is_err());
+    }
+    msg["grant"]["endpoint"] = json!(endpoint);
+    msg["grant"]["mode"] = json!("bearer");
+    assert!(check(&msg).is_err());
+    msg["grant"]["mode"] = json!("public");
+    msg["job"]["package"] = json!("other");
+    msg["grant"]["scope"] = msg["job"].clone();
+    assert!(check(&msg).is_err());
+}
