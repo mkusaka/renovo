@@ -144,6 +144,22 @@ def campaign(cases):
         evaluate(work, "./campaign", cases, "tests")
 
 
+def dispatch_bound_cases():
+    source = (ROOT / "src/budget.rs").read_text().partition("#[cfg(test)]")[0]
+    tests = (ROOT / "verification/dispatch_bound.rs").read_text()
+    faults = {name: MUTATIONS[name] for name in
+              ("dispatch_last", "prefer_newest", "rotate_survivors", "cancel_all")}
+    faults["bypass_expensive_head"] = (
+        "if self.queue.front()?.1.get() > self.available() {",
+        """if self.queue.front()?.1.get() > self.available() {
+            if self.queue.back()?.1.get() <= self.available() {
+                self.queue.rotate_right(1);
+                return self.dispatch();
+            }""")
+    return {name: code + "\nmod tests { use super::*;\n" + tests + "}\n"
+            for name, code in variants(source, faults).items()}
+
+
 def run():
     source = (ROOT / "src/budget.rs").read_text(encoding="utf-8")
     campaign(variants(source, MUTATIONS))
@@ -153,6 +169,7 @@ def run():
     campaign({name: code + "\nmod tests { use super::*;\n" + tests + "}\n"
               for name, code in window.items()})
     campaign(supervisor_cases())
+    campaign(dispatch_bound_cases())
 
 
 if __name__ == "__main__":

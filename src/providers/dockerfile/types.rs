@@ -1,6 +1,6 @@
 //! Resolve Dockerfile roles in instruction order. ARG edits use declaration
 //! offsets, which need not be in the same order as the consuming FROM lines.
-use super::{IMAGE, LOCAL, external, stage_lines, stages, syntax};
+use super::{ARG, IMAGE, LOCAL, WHOLE, external, stage_lines, stages, syntax};
 use crate::providers::declaration_index::Occurrence;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,14 +16,13 @@ pub(in crate::providers) fn scan(content: &str) -> Result<Vec<Occurrence<'_>>, S
         if pins.insert(name, tag).is_some_and(|old| old != tag) {
             return Err("mixed Dockerfile stage tags".into());
         }
-        let before = &content[..span.start];
-        if let Some(prefix) = before
-            .strip_suffix(['"', '\''])
-            .unwrap_or(before)
-            .strip_suffix('=')
-        {
-            let key = prefix.split_ascii_whitespace().next_back().ok_or(INVALID)?;
-            arguments.insert(key, (name, tag));
+        let line = content[..span.start]
+            .rsplit_once('\n')
+            .map_or(0, |(prefix, _)| prefix.len() + 1);
+        let declaration = content[line..].split('\n').next().ok_or(INVALID)?;
+        if let Some(caps) = ARG.captures(declaration.trim_start_matches('\u{feff}')) {
+            let key = caps.get(1).ok_or(INVALID)?.as_str();
+            arguments.insert(key, (name, tag, key == "IMAGE" || key.ends_with("_IMAGE")));
         }
         Ok(())
     })?;
@@ -49,7 +48,7 @@ pub(in crate::providers) fn scan(content: &str) -> Result<Vec<Occurrence<'_>>, S
                 let current = *pins.get(name).ok_or(INVALID)?;
                 if let Some(key) = tag.strip_prefix('$') {
                     let key = key.trim_matches(['{', '}']);
-                    if arguments.get(key) != Some(&(name, current)) {
+                    if arguments.get(key) != Some(&(name, current, false)) {
                         return Err(INVALID.into());
                     }
                 } else if tag != current {
@@ -57,6 +56,17 @@ pub(in crate::providers) fn scan(content: &str) -> Result<Vec<Occurrence<'_>>, S
                 }
                 order.push(name);
                 if let Some(alias) = caps.get(3)
+                    && !aliases.insert(alias.as_str())
+                {
+                    return Err(INVALID.into());
+                }
+            } else if let Some(caps) = WHOLE.captures(line) {
+                let key = caps[1].trim_matches(['{', '}']);
+                let Some(&(name, _, true)) = arguments.get(key) else {
+                    return Err(INVALID.into());
+                };
+                order.push(name);
+                if let Some(alias) = caps.get(2)
                     && !aliases.insert(alias.as_str())
                 {
                     return Err(INVALID.into());

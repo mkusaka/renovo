@@ -817,13 +817,20 @@ The [progress model](fifo_progress.smt2) counts successful dispatches
 ahead of an accepted job. Its initial zero-based rank always equals the
 sum of its current rank, dispatched predecessors and cancelled predecessors.
 Consequently at most the initial rank of other jobs can be dispatched
-while the job stays queued. When all permits return, any accepted head
+while the job stays queued. When the dispatcher observes all refunds, any accepted head
 fits on the next attempt. Repeated failed polls have no bound if a permit
 is retained. The argument assumes a single owner, stable cancellation and
 append-only admission. It gives no elapsed-time or thread fairness guarantee.
 
-The concrete replay runs all 511 cancellation masks for queues with zero
+The [concrete replay](dispatch_bound.rs) runs all 511 cancellation masks for queues with zero
 through eight predecessors. It adds a smaller job at each attempt, removes
 at most one selected predecessor per pass, holds an outstanding permit
 until a failed attempt, then refunds and retries. It checks the accounting
 identity at dispatch, the number of waiting successors and final capacity.
+
+The dispatch-bound mutation campaign checks five faults against that
+single replay. They dispatch the last job, prepend new arrivals, rotate
+survivors, cancel all jobs, or choose a smaller affordable tail when
+the head cannot fit. The last change preserves the capacity limit but
+violates the FIFO admission policy. The replay requires a failed attempt
+before the outstanding reservation is returned.

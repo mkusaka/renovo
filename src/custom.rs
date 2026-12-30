@@ -321,7 +321,7 @@ fn parsed(value: &str) -> Result<(&str, Version), String> {
 
 // Preserve the complete repository spelling as the catalog key. A port
 // is legal only on the leading registry host, never a path component.
-fn docker_repository(name: &str) -> bool {
+pub(crate) fn docker_repository(name: &str) -> bool {
     if name.len() > 255 {
         return false;
     }

@@ -30,6 +30,9 @@ VARIANT = Case("rust", "VARIANT", "1.60.0-bullseye", "1.61.0-bullseye",
 
 CASES = (
     VARIANT,
+    Case("node", "IMAGE", "20", "22", "FROM $IMAGE"),
+    Case("registry.example:5000/org/app", "BASE_IMAGE", "2.04", "2.05",
+         "FROM --platform=$BUILDPLATFORM ${BASE_IMAGE} AS tools", quote="'"),
     Case("node", "TAG", "20", "22", "FROM node:$TAG", quote="'"),
     Case("node", "TAG", "20", "22", "FROM \\\n  node:$TAG", newline="\r\n"),
     Case("node", "TAG", "20", "22", "FROM --platform=$BUILDPLATFORM \\\n  node:${TAG} AS build", quote="'"),
@@ -125,12 +128,13 @@ console.log(JSON.stringify({rows,roles,pinned}));
 
 
 def snapshot(case):
+    value = case.image + ":" + case.current if case.declaration.endswith("IMAGE") else case.current
     if case.quote == "'":
-        declaration = f"ARG {case.declaration}='{case.current}'{case.newline}"
+        declaration = f"ARG {case.declaration}='{value}'{case.newline}"
     elif case.quote:
-        declaration = f'ARG\t{case.declaration}="{case.current}" {case.newline}'
+        declaration = f'ARG\t{case.declaration}="{value}" {case.newline}'
     else:
-        declaration = f"ARG {case.declaration}={case.current}{case.newline}"
+        declaration = f"ARG {case.declaration}={value}{case.newline}"
     body = declaration + (case.stages + "\n").replace("\n", case.newline)
     return body, declaration
 

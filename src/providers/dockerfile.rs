@@ -36,8 +36,11 @@ static IMAGE: LazyLock<Regex> = LazyLock::new(|| {
 
 static LOCAL: LazyLock<Regex> = LazyLock::new(|| from_pattern(r"([a-z0-9_.-]+)"));
 
+static WHOLE: LazyLock<Regex> =
+    LazyLock::new(|| from_pattern(r"\$([a-z_][a-z0-9_]*|\{[a-z_][a-z0-9_]*\})"));
+
 static ARG: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"^[ \t]*(?i:ARG)[ \t]+([A-Z_][A-Z0-9_]{0,127})=(?:([A-Za-z0-9._-]+)|"([A-Za-z0-9._-]+)"|'([A-Za-z0-9._-]+)')[ \t]*\r?$"#)
+    Regex::new(r#"^[ \t]*(?i:ARG)[ \t]+([A-Z_][A-Z0-9_]{0,127})=(?:([A-Za-z0-9._:/-]+)|"([A-Za-z0-9._:/-]+)"|'([A-Za-z0-9._:/-]+)')[ \t]*\r?$"#)
         .expect("Dockerfile ARG pattern")
 });
 
@@ -55,6 +58,7 @@ fn syntax(content: &str) -> Option<(&str, &str)> {
 struct Argument<'a> {
     span: Range<usize>,
     image: Option<&'a str>,
+    whole: bool,
     references: usize,
     tokens: usize,
 }
@@ -66,7 +70,7 @@ fn arguments<'a>(
     content: &'a str,
     visit: &mut impl FnMut(&'a str, Range<usize>) -> Result<(), String>,
 ) -> Result<(), String> {
-    if !content.contains(":$") {
+    if !content.contains('$') {
         return Ok(());
     }
     let mut args = BTreeMap::new();
@@ -93,24 +97,36 @@ fn arguments<'a>(
                 .or_else(|| captures.get(4))
                 .ok_or("missing argument value")?;
             // Never infer an image version from proxy or platform build args.
-            if (matches!(key, "VERSION" | "TAG" | "VARIANT")
+            let (image, start) = if key == "IMAGE" || key.ends_with("_IMAGE") {
+                let Some((name, version)) = external::pin(tag.as_str()) else {
+                    continue;
+                };
+                if !crate::custom::docker_repository(name) {
+                    continue;
+                }
+                (Some(name), tag.end() - version.len())
+            } else if (matches!(key, "VERSION" | "TAG" | "VARIANT")
                 || key.ends_with("_VERSION")
                 || key.ends_with("_TAG"))
                 && image_pin(tag.as_str())
             {
-                if args.len() >= 64 {
-                    return Err("too many Dockerfile image arguments".into());
-                }
-                args.insert(
-                    key,
-                    Argument {
-                        span: base + tag.start()..base + tag.end(),
-                        image: None,
-                        references: 0,
-                        tokens: 0,
-                    },
-                );
+                (None, tag.start())
+            } else {
+                continue;
+            };
+            if args.len() >= 64 {
+                return Err("too many Dockerfile image arguments".into());
             }
+            args.insert(
+                key,
+                Argument {
+                    span: base + start..base + tag.end(),
+                    image,
+                    whole: image.is_some(),
+                    references: 0,
+                    tokens: 0,
+                },
+            );
         }
     }
     if args.is_empty() {
@@ -135,9 +151,15 @@ fn arguments<'a>(
             && let Some(arg) = args.get_mut(key.trim_matches(['{', '}']))
         {
             let image = captures.get(1).ok_or("missing image")?.as_str();
-            if arg.image.replace(image).is_some_and(|old| old != image) {
+            if arg.whole || arg.image.replace(image).is_some_and(|old| old != image) {
                 return Err("shared Dockerfile image argument".into());
             }
+            arg.references += 1;
+        } else if line.contains('$')
+            && let Some(caps) = WHOLE.captures(line)
+            && let Some(arg) = args.get_mut(caps[1].trim_matches(['{', '}']))
+            && arg.whole
+        {
             arg.references += 1;
         }
     }
@@ -145,6 +167,7 @@ fn arguments<'a>(
     // Rewrite each declaration once, in source order, before literal stages.
     let mut ordered: Vec<_> = args
         .into_values()
+        .filter(|arg| arg.references != 0)
         .filter_map(|arg| arg.image.map(|image| (image, arg)))
         .collect();
     ordered.sort_unstable_by_key(|(_, arg)| arg.span.start);
@@ -182,7 +205,7 @@ fn stage_lines(content: &str) -> impl Iterator<Item = &str> {
         {
             let pair = &content[start..offset + next.len()];
             let command = pair.trim_end_matches('\n');
-            if IMAGE.is_match(command) || LOCAL.is_match(command) {
+            if IMAGE.is_match(command) || LOCAL.is_match(command) || WHOLE.is_match(command) {
                 offset += lines.next()?.len();
                 return Some(pair);
             }
@@ -243,7 +266,8 @@ fn stages<'a>(
             .is_some_and(|op| op.eq_ignore_ascii_case("from"))
         {
             in_stage = true;
-            if let Some(local) = LOCAL.captures(line.trim_end_matches('\n')) {
+            let command = line.trim_end_matches('\n');
+            if let Some(local) = LOCAL.captures(command).or_else(|| WHOLE.captures(command)) {
                 if let Some(alias) = local.get(2)
                     && !aliases.insert(alias.as_str().to_ascii_lowercase())
                 {

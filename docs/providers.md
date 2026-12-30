@@ -941,7 +941,10 @@ any build-time overrides to the caller. It never evaluates the Dockerfile.
 The [reader](../src/providers/dockerfile.rs) considers up to 64 bare,
 single-quoted or double-quoted numeric defaults with uppercase ASCII identifier names of
 at most 128 bytes. Names must be `TAG`, `VERSION`, `VARIANT`, or end in
-`_TAG` or `_VERSION`. An image-name argument, a partial tag like `${TAG}-slim`, and a
+`_TAG` or `_VERSION`. The names `IMAGE` and `*_IMAGE` may instead bind
+a complete tagged image such as `ARG BASE_IMAGE=registry.example:5000/team/app:1.2`
+followed by `FROM ${BASE_IMAGE}`. The repository and port stay fixed.
+Only the tag can change. An untagged image, a partial tag like `${TAG}-slim`, and a
 stage-local declaration alone produce no editable argument. For a recognized
 binding, any additional matching identifier outside comments or a line
 continuation outside a supported `FROM` operand prevents an edit. This conservative check
@@ -953,7 +956,7 @@ duplicate declarations, bounds and exact reconstruction.
 Run `python3 -B scripts/dockerfile_oracle.py REFERENCE --binary target/release/renovo`
 against the pinned reference tree. The script compares the reference
 Dockerfile extractor and rendered replacement templates with native
-extraction, patching and replanning for nine files with ten image
+extraction, patching and replanning for eleven files with twelve image
 references. It also replays the hash-checked first upstream Dockerfile
 fixture. The Node digest stays fixed while the Puppeteer tag advances
 and every local stage name remains intact. It checks two deliberate holds where the reference extractor

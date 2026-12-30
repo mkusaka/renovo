@@ -337,6 +337,12 @@ def pnpm_edge_mutations(lock, mixed):
     stale = edge.replace("6.0.1" if mixed else "3.1.1", "999.999.999")
     for replacement in (stale, edge + edge):
         yield prefix + separator + snapshots.replace(edge, replacement, 1)
+    # An internally complete self-cycle has no incoming importer path.
+    name = "unused-fixture@1.0.0"
+    require(name not in lock)
+    package = "  " + name + ":\n    resolution: {integrity: sha512-" + "A" * 86 + "==}\n"
+    snapshot = "  " + name + ":\n    dependencies:\n      unused-fixture: 1.0.0\n"
+    yield prefix + "\n" + package + separator + snapshots + "\n" + snapshot
 
 
 def compare(root, binary, corpus, *, pnpm=False, mixed=False):

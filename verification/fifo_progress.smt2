@@ -33,7 +33,7 @@
 (check-sat)
 (pop)
 
-; With all outstanding permits returned the next attempt must succeed.
+; With all outstanding refunds observed the next attempt must succeed.
 ; Every accepted charge fits the original capacity.
 (declare-const capacity Int)
 (declare-const charge Int)

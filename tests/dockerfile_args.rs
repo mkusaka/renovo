@@ -87,7 +87,11 @@ fn dynamic_unrelated_and_local_arguments_do_not_grant_updates() -> Result<(), St
         "ARG TAG=20\nFROM node:${TAG}-alpine",
         "ARG TAG=20\nFROM node:$TAG@sha256:abc",
         "FROM scratch\nARG TAG=20\nFROM node:${TAG}",
-        "ARG IMAGE=node:20\nFROM $IMAGE",
+        "ARG IMAGE=node:20\nFROM ${IMAGE}-alpine",
+        "ARG IMAGE=node:20@sha256:abc\nFROM $IMAGE",
+        "ARG IMAGE=node:$TAG\nFROM $IMAGE",
+        "ARG IMAGE=node:20\nFROM scratch",
+        "ARG IMAGE=registry:65536/team/app:1.2\nFROM $IMAGE",
         "ARG HTTP_PROXY=20\nFROM node:$HTTP_PROXY",
         "ARG TARGETARCH=20\nFROM node:$TARGETARCH",
         "ARG TAG='20\nFROM node:$TAG",
@@ -261,6 +265,52 @@ fn quoted_defaults_survive_platform_continuations_and_role_matching() -> Result<
         assert!(planner::plan(CONFIG, &after, &releases)?.is_empty());
         for extra in ["RUN echo $TAG", "FROM other:$TAG", "ARG TAG=21"] {
             assert!(providers::extract(FILE, &format!("{body}{extra}\n")).is_err());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn whole_image_arguments_keep_the_repository_and_role() -> Result<(), String> {
+    let image = "registry.example:5000/team/base";
+    let config = "{versioning:'docker',groupName:'docker {{depType}}'}";
+    let releases = BTreeMap::from([(format!("docker:{image}"), vec!["1.3-slim".into()])]);
+    for quote in ["", "'", "\""] {
+        let text = format!(
+            "\u{feff}ARG BASE_IMAGE={quote}{image}:1.2-slim{quote}\r\nFROM --platform=$BUILDPLATFORM ${{BASE_IMAGE}} AS build\r\nFROM scratch\r\nCOPY --from=build /a /b\r\n"
+        );
+        let deps = providers::extract(FILE, &text)?;
+        assert_eq!(deps.len(), 1);
+        assert_eq!(deps[0].name, image);
+        assert_eq!(deps[0].current, "1.2-slim");
+        let files = BTreeMap::from([(FILE.into(), text.clone())]);
+        let (groups, warnings) = planner::plan_with_files(
+            &[config],
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            None,
+            None,
+            Some(&files),
+        )?;
+        assert!(warnings.is_empty());
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].name, "docker final");
+        let patch = publish::reconstruct(&groups[0], &files)?;
+        assert_eq!(patch[FILE], text.replace(":1.2-slim", ":1.3-slim"));
+        let after = providers::extract(FILE, &patch[FILE])?;
+        assert!(planner::plan(CONFIG, &after, &releases)?.is_empty());
+        let update = &groups[0].updates[0];
+        assert!(providers::edit(&text.replace(":5000/", ":5001/"), update).is_err());
+        for line in [
+            "ARG BASE_IMAGE",
+            "RUN echo $BASE_IMAGE",
+            "FROM other:$BASE_IMAGE",
+            "FROM ${BASE_IMAGE}-other",
+        ] {
+            let bad = format!("{text}{line}\n");
+            assert!(providers::extract(FILE, &bad).is_err());
+            assert!(providers::edit(&bad, update).is_err());
         }
     }
     Ok(())

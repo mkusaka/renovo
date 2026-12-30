@@ -5,7 +5,11 @@ use super::super::{graph, parse, sha512_integrity};
 use super::{RESOLUTION, key, stable};
 use semver::VersionReq;
 use serde::Deserialize;
-use std::{borrow::Cow, collections::BTreeSet, io::Read};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet},
+    io::Read,
+};
 
 const BAD: &str = "invalid or unsupported pnpm development pin preview";
 const HEADER: &str = "lockfileVersion: '9.0'\n\nsettings:\n  autoInstallPeers: true\n  excludeLinksFromLockfile: false\n\nimporters:\n\n  .:\n";
@@ -15,9 +19,11 @@ const TOOL: &str = "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    configDepe
 #[derive(Deserialize)]
 struct Manifest<'a> {
     #[serde(rename = "dependencies", default, borrow)]
-    prod: std::collections::BTreeMap<&'a str, &'a str>,
+    prod: BTreeMap<&'a str, &'a str>,
+    #[serde(rename = "optionalDependencies", default, borrow)]
+    optional: BTreeMap<&'a str, &'a str>,
     #[serde(rename = "devDependencies", borrow)]
-    dev: std::collections::BTreeMap<&'a str, &'a str>,
+    dev: BTreeMap<&'a str, &'a str>,
 }
 
 // Renovate reads the last document. Only a separate, exact pnpm tool
@@ -61,12 +67,23 @@ fn unquote(raw: &str) -> Option<&str> {
     }
 }
 
-// Only direct importer identities need joining. Each peer identity is
+// Follow actual dependency paths before checking peer-only identities.
+// A peer context does not by itself make an optional package required.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum PathKind {
+    Required,
+    Optional,
+    Peer,
+}
+
+// Importer and dependency edges need joined identities. Each peer is
 // already a contiguous slice of the lock, even for nested contexts.
 #[derive(Default)]
 struct Bindings<'a> {
     packages: BTreeSet<Cow<'a, str>>,
-    snapshots: BTreeSet<Cow<'a, str>>,
+    // Required paths sort before optional ones. An optional ancestor
+    // cannot introduce a required child, so the first visit is final.
+    snapshots: BTreeSet<(PathKind, Cow<'a, str>)>,
     peers: usize,
 }
 
@@ -88,13 +105,14 @@ impl<'a> Bindings<'a> {
             self.packages.insert(Cow::Borrowed(package));
             let tail = self.contexts(input.get(end..)?, depth + 1)?;
             let context = input.get(..input.len() - tail.len())?;
-            self.snapshots.insert(Cow::Borrowed(context));
+            self.snapshots
+                .insert((PathKind::Peer, Cow::Borrowed(context)));
             rest = tail.strip_prefix(')')?;
         }
         Some(rest)
     }
 
-    fn bind(&mut self, name: &str, resolved: &'a str) -> Option<&'a str> {
+    fn bind(&mut self, name: &str, resolved: &'a str, kind: PathKind) -> Option<&'a str> {
         let (base, rest) = resolved.split_at(resolved.find('(').unwrap_or(resolved.len()));
         stable(base).ok()?;
         if !self.contexts(rest, 1)?.is_empty() {
@@ -102,21 +120,19 @@ impl<'a> Bindings<'a> {
         }
         self.packages.insert(Cow::Owned(format!("{name}@{base}")));
         self.snapshots
-            .insert(Cow::Owned(format!("{name}@{resolved}")));
+            .insert((kind, Cow::Owned(format!("{name}@{resolved}"))));
         Some(base)
     }
 }
 
-// Index the two-space record identities. Package metadata other than
-// integrity is not interpreted.
-fn records(text: &str, mut required: BTreeSet<Cow<'_, str>>, packages: bool) -> Option<()> {
-    let mut seen = BTreeSet::new();
-    let mut direct = false;
-    let mut integrity = false;
+// The reachable snapshot graph determines the entire set of package
+// identities. A second record or an unrelated package cannot consume one.
+fn package_records(text: &str, mut required: BTreeSet<Cow<'_, str>>) -> Option<()> {
+    let mut integrity = true;
     let mut rows = text.lines().filter(|line| !line.is_empty());
     while let Some(row) = rows.next() {
         if row.starts_with("    ") {
-            if direct && packages && row.starts_with("    resolution:") {
+            if row.starts_with("    resolution:") {
                 let digest = if row == "    resolution:" {
                     if rows.next()? != "      {" {
                         return None;
@@ -139,30 +155,13 @@ fn records(text: &str, mut required: BTreeSet<Cow<'_, str>>, packages: bool) -> 
             }
             continue;
         }
-        if packages && direct && !integrity {
+        let name = unquote(row.strip_prefix("  ")?.strip_suffix(':')?)?;
+        if !integrity || !required.remove(name) {
             return None;
         }
-        let record = row.strip_prefix("  ")?;
-        let name = unquote(record.strip_suffix(':').or_else(|| {
-            if packages {
-                None
-            } else {
-                record.strip_suffix(": {}")
-            }
-        })?)?;
-        if !name.contains('@')
-            || !name
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"@/._-+()".contains(&b))
-            || seen.len() >= 65536
-            || !seen.insert(name)
-        {
-            return None;
-        }
-        direct = required.remove(name);
         integrity = false;
     }
-    (required.is_empty() && (!packages || !direct || integrity)).then_some(())
+    (required.is_empty() && integrity).then_some(())
 }
 
 // A lock alias uses the destination identity as its value. Only split
@@ -175,13 +174,16 @@ fn target<'a>(key_name: &'a str, value: &'a str) -> Option<(&'a str, &'a str)> {
     Some((key_name, value))
 }
 
-// Check all edge destinations as a set, rather than traversing from each
-// importer. This handles cycles and shared subgraphs without recursion.
-// Peer list metadata names are not resolved edges.
-fn snapshot_edges<'a>(text: &'a str, bindings: &mut Bindings<'a>) -> Option<()> {
-    let mut rows = text.lines().filter(|line| !line.is_empty()).peekable();
-    let mut edges = 0;
-    while let Some(row) = rows.next() {
+// Index borrowed record bodies, without allocating adjacency lists or
+// cloning the YAML. A visited node keeps its key but releases its body.
+fn snapshot_index(mut text: &str) -> Option<BTreeMap<&str, Option<&str>>> {
+    let mut index = BTreeMap::new();
+    while !text.is_empty() {
+        let (row, rest) = text.split_once('\n').unwrap_or((text, ""));
+        text = rest;
+        if row.is_empty() {
+            continue;
+        }
         let record = row.strip_prefix("  ")?;
         let empty = record.ends_with(": {}");
         let identity = unquote(if empty {
@@ -189,16 +191,37 @@ fn snapshot_edges<'a>(text: &'a str, bindings: &mut Bindings<'a>) -> Option<()> 
         } else {
             record.strip_suffix(':')?
         })?;
-        let (name, version) = target("", identity)?;
-        if name.is_empty() {
+        while text.starts_with("    ") || text.starts_with('\n') {
+            text = text.split_once('\n').map_or("", |(_, tail)| tail);
+        }
+        let body = rest.get(..rest.len() - text.len())?.trim_matches('\n');
+        if empty != body.is_empty()
+            || index.len() >= 65_536
+            || index.insert(identity, Some(body)).is_some()
+        {
             return None;
         }
-        bindings.bind(name, version)?;
+    }
+    Some(index)
+}
+
+// Start with importer identities and their explicit peer contexts. Each
+// newly discovered edge queues an exact snapshot and any nested peers.
+// Cycles and shared nodes consume their record only once. Peer list
+// metadata names are not resolved edges.
+fn snapshot_edges<'a>(text: &'a str, bindings: &mut Bindings<'a>) -> Option<()> {
+    let mut index = snapshot_index(text)?;
+    let mut edges = 0;
+    while let Some((kind, identity)) = bindings.snapshots.pop_first() {
+        let Some(body) = index.get_mut(identity.as_ref())?.take() else {
+            continue;
+        };
+        let mut rows = body.lines().filter(|line| !line.is_empty()).peekable();
         let mut fields = BTreeSet::new();
         let mut dependencies = BTreeSet::new();
         let mut peers = BTreeSet::new();
-        while let Some(field) = rows.next_if(|line| line.starts_with("    ")) {
-            if empty || !fields.insert(field) {
+        while let Some(field) = rows.next() {
+            if !fields.insert(field) {
                 return None;
             }
             if field == "    optional: true" {
@@ -228,17 +251,24 @@ fn snapshot_edges<'a>(text: &'a str, bindings: &mut Bindings<'a>) -> Option<()> 
                     return None;
                 }
                 let (name, version) = target(name, unquote(value)?)?;
-                bindings.bind(name, version)?;
+                let child = if field == "    optionalDependencies:" {
+                    PathKind::Optional
+                } else {
+                    kind
+                };
+                bindings.bind(name, version, child)?;
             }
             if edges == start {
                 return None;
             }
         }
-        if !empty && fields.is_empty() {
+        if kind != PathKind::Peer
+            && fields.contains("    optional: true") != (kind == PathKind::Optional)
+        {
             return None;
         }
     }
-    Some(())
+    index.values().all(Option::is_none).then_some(())
 }
 
 // Validate all direct importer rows, including exact peer contexts. No
@@ -251,7 +281,6 @@ fn walk<'a>(
     let raw = parse(manifest).ok()?;
     let fields = raw.as_object()?;
     if [
-        "optionalDependencies",
         "overrides",
         "pnpm",
         "workspaces",
@@ -270,9 +299,16 @@ fn walk<'a>(
     if let Some(tool) = tool {
         stable(tool.strip_prefix("pnpm@")?).ok()?;
     }
-    let Manifest { mut dev, mut prod } = serde_json::from_str(manifest).ok()?;
+    let Manifest {
+        mut dev,
+        mut prod,
+        mut optional,
+    } = serde_json::from_str(manifest).ok()?;
     if dev.is_empty()
-        || dev.len() + prod.len() > 256
+        || dev.len() + prod.len() + optional.len() > 256
+        || optional
+            .keys()
+            .any(|name| prod.contains_key(name) || dev.contains_key(name))
         || prod.keys().any(|name| dev.contains_key(name))
     {
         return None;
@@ -300,6 +336,11 @@ fn walk<'a>(
     let (importer, graph) = raw.split_once("\n\npackages:")?;
     let (packages, snapshots) = graph.strip_prefix(sep)?.split_once("\n\nsnapshots:")?;
     let snapshots = snapshots.strip_prefix(sep)?;
+    let (importer, opt) = if optional.is_empty() {
+        (importer, "")
+    } else {
+        importer.split_once("\n    optionalDependencies:\n")?
+    };
     let (runtime, development) = if prod.is_empty() {
         ("", importer.strip_prefix("    devDependencies:\n")?)
     } else {
@@ -308,9 +349,11 @@ fn walk<'a>(
             .split_once("\n    devDependencies:\n")?
     };
     let mut bindings = Bindings::default();
-    for (section, declarations, edit) in
-        [(runtime, &mut prod, false), (development, &mut dev, true)]
-    {
+    for (section, declarations, edit, kind) in [
+        (runtime, &mut prod, false, PathKind::Required),
+        (development, &mut dev, true, PathKind::Required),
+        (opt, &mut optional, false, PathKind::Optional),
+    ] {
         let mut entries = section.lines();
         while let Some(row) = entries.next() {
             let name = unquote(row.strip_prefix("      ")?.strip_suffix(':')?)?;
@@ -320,7 +363,7 @@ fn walk<'a>(
             if !key(name) || old != spec {
                 return None;
             }
-            let base = bindings.bind(name, resolved)?;
+            let base = bindings.bind(name, resolved, kind)?;
             if let Some(floor) = spec.strip_prefix(['^', '~']) {
                 stable(floor).ok()?;
                 if !VersionReq::parse(spec).ok()?.matches(&stable(base).ok()?) {
@@ -336,8 +379,7 @@ fn walk<'a>(
         }
     }
     snapshot_edges(snapshots, &mut bindings)?;
-    records(packages, bindings.packages, true)?;
-    records(snapshots, bindings.snapshots, false)
+    package_records(packages, bindings.packages)
 }
 
 pub(in crate::lockfile) fn direct_ranges(

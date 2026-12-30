@@ -280,6 +280,101 @@ fn snapshot_edges_bind_nested_aliases_and_optional_leaves_before_pinning()
 }
 
 #[test]
+fn unreachable_cycles_and_surplus_packages_are_not_part_of_the_importer() -> Result<(), &'static str>
+{
+    let digest = STANDARD.encode([23; 64]);
+    let package = format!("  loopback@2.0.0:\n    resolution: {{integrity: sha512-{digest}}}\n\n");
+    let isolated = graph().replace("snapshots:", &format!("{package}snapshots:"));
+    assert!(run(MANIFEST, &isolated).is_err());
+    for body in [" {}", "\n    dependencies:\n      loopback: 2.0.0"] {
+        let lock = format!("{isolated}\n  loopback@2.0.0:{body}\n");
+        assert!(run(MANIFEST, &lock).is_err());
+        let reachable = lock.replace(
+            "  fixed@0.9.2: {}",
+            "  fixed@0.9.2:\n    dependencies:\n      loopback: 2.0.0",
+        );
+        assert_eq!(run(MANIFEST, &reachable)?.pins, 2);
+    }
+    Ok(())
+}
+
+#[test]
+fn optional_importer_and_descendants_keep_ranges_and_require_correct_flags()
+-> Result<(), &'static str> {
+    let manifest = MANIFEST.replace(
+        r#","fixed":"0.9.2""#,
+        r#"},"optionalDependencies":{"fixed":"^0.9.0""#,
+    );
+    let lock = graph()
+        .replace(
+            "      fixed:\n        specifier: 0.9.2",
+            "    optionalDependencies:\n      fixed:\n        specifier: ^0.9.0",
+        )
+        .replace("  fixed@0.9.2: {}", "  fixed@0.9.2:\n    optional: true");
+    let result = run(&manifest, &lock)?;
+    assert_eq!(result.pins, 2);
+    assert_eq!(
+        result.manifest,
+        manifest
+            .replace(r#""@org/dev":"^1.0.0""#, r#""@org/dev":"1.2.3""#)
+            .replace("~0.1.0", "0.1.3")
+    );
+    assert_eq!(
+        result.lock,
+        lock.replace("^1.0.0", "1.2.3").replace("~0.1.0", "0.1.3")
+    );
+    let optional_peer = lock.replace("(extra@0.1.3)", "(extra@0.1.3)(fixed@0.9.2)");
+    assert_eq!(run(&manifest, &optional_peer)?.pins, 2);
+    assert!(
+        run(
+            &manifest,
+            &optional_peer.replace(":\n    optional: true", ": {}")
+        )
+        .is_err()
+    );
+    let required = lock.replace(
+        "      extra: 0.1.3",
+        "      extra: 0.1.3\n      fixed: 0.9.2",
+    );
+    for bad in [
+        lock.replace(":\n    optional: true", ": {}"),
+        lock.replace("specifier: ^0.9.0", "specifier: ^0.9.1"),
+        lock.replace("optionalDependencies:", "dependencies:"),
+        required.clone(),
+    ] {
+        assert!(run(&manifest, &bad).is_err());
+    }
+    assert_eq!(
+        run(
+            &manifest,
+            &required.replace(":\n    optional: true", ": {}")
+        )?
+        .pins,
+        2
+    );
+    let child = format!(
+        "  child@1.0.0:\n    resolution: {{integrity: sha512-{}}}\n\n",
+        STANDARD.encode([11; 64])
+    );
+    let nested = lock
+        .replace("snapshots:", &format!("{child}snapshots:"))
+        .replace(
+            "    optional: true",
+            "    dependencies:\n      child: 1.0.0\n    optional: true",
+        );
+    assert_eq!(
+        run(
+            &manifest,
+            &format!("{nested}\n  child@1.0.0:\n    optional: true\n")
+        )?
+        .pins,
+        2
+    );
+    assert!(run(&manifest, &format!("{nested}\n  child@1.0.0: {{}}\n")).is_err());
+    Ok(())
+}
+
+#[test]
 fn stale_sibling_duplicate_identity_and_malformed_peer_context_block_all_edits() {
     let (manifest, lock) = mixed();
     for replacement in [
