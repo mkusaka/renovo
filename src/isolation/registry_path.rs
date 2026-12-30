@@ -48,6 +48,25 @@ pub(super) fn matches(
                     .and_then(|p| p.strip_suffix("/meta.json"))
                     == Some(package)
         }
+        "hex.pm" => {
+            source == "hex"
+                && component(package)
+                && path.strip_prefix("/api/packages/") == Some(package)
+        }
+        "clojars.org" => {
+            source == "clojure"
+                && (component(package)
+                    || package
+                        .split_once('/')
+                        .is_some_and(|(group, artifact)| component(group) && component(artifact)))
+                && path.strip_prefix("/api/artifacts/") == Some(package)
+        }
+        "repo.clojars.org" => {
+            source == "maven"
+                && path
+                    .strip_prefix('/')
+                    .is_some_and(|p| maven_metadata(package, p))
+        }
         "pub.dev" => {
             source == "dart"
                 && !package.is_empty()
@@ -416,6 +435,73 @@ mod tests {
             assert!(!matches(source, key, HOST, None, "/repos/other/fork/tags"));
             assert!(matches(source, key, "mirror.invalid", None, "/feed"));
         }
+    }
+
+    #[test]
+    fn hex_and_clojars_bind_whole_package_keys_and_separate_feed_types() {
+        for (source, host, key, path) in [
+            ("hex", "hex.pm", "sample_pkg", "/api/packages/sample_pkg"),
+            ("clojure", "clojars.org", "demo", "/api/artifacts/demo"),
+            (
+                "clojure",
+                "clojars.org",
+                "org.sample/lib",
+                "/api/artifacts/org.sample/lib",
+            ),
+            (
+                "maven",
+                "repo.clojars.org",
+                "org.sample:lib",
+                "/org/sample/lib/maven-metadata.xml",
+            ),
+        ] {
+            assert!(matches(source, key, host, None, path));
+            assert!(!matches(source, key, host, Some(8443), path));
+            assert!(!matches(source, key, &format!("{host}."), None, path));
+            assert!(!matches(
+                source,
+                key,
+                host,
+                None,
+                &format!("{path}/releases")
+            ));
+            assert!(!matches(source, "other", host, None, path));
+        }
+        for (key, path) in [
+            ("lib", "/api/artifacts/group/lib"),
+            ("group/lib", "/api/artifacts/lib"),
+            ("group/lib", "/api/artifacts/group%2Flib"),
+            ("group/lib", "/api/artifacts/Group/lib"),
+            ("group", "/api/groups/group"),
+            ("group/sub/lib", "/api/artifacts/group/sub/lib"),
+            ("group/", "/api/artifacts/group/"),
+            ("group/lib", "/group/lib/maven-metadata.xml"),
+        ] {
+            assert!(!matches("clojure", key, "clojars.org", None, path));
+        }
+        for key in ["group/lib", "demo/releases/1.2.3", "group%2Flib"] {
+            assert!(!matches(
+                "hex",
+                key,
+                "hex.pm",
+                None,
+                &format!("/api/packages/{key}")
+            ));
+        }
+        assert!(!matches(
+            "hex",
+            "demo",
+            "hex.pm",
+            None,
+            "/api/repos/org/packages/demo"
+        ));
+        assert!(!matches(
+            "maven",
+            "org.sample:lib",
+            "repo.clojars.org",
+            None,
+            "/maven2/org/sample/lib/maven-metadata.xml"
+        ));
     }
 
     #[test]

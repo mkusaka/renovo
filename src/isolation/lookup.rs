@@ -561,6 +561,20 @@ mod tests {
     fn every_metadata_pair_respects_known_registry_ownership() {
         for (host, path, source, package) in [
             ("registry.npmjs.org", "/demo", "npm", "demo"),
+            ("hex.pm", "/api/packages/demo", "hex", "demo"),
+            ("clojars.org", "/api/artifacts/demo", "clojure", "demo"),
+            (
+                "clojars.org",
+                "/api/artifacts/org.demo/lib",
+                "clojure",
+                "org.demo/lib",
+            ),
+            (
+                "repo.clojars.org",
+                "/org/demo/lib/maven-metadata.xml",
+                "maven",
+                "org.demo:lib",
+            ),
             (
                 "api.github.com",
                 "/repos/python/cpython/tags",
@@ -761,6 +775,25 @@ mod tests {
     #[test]
     fn route_preflight_binds_known_metadata_paths_in_both_modes() {
         for (manager, datasource, package, endpoint) in [
+            ("mix", "hex", "demo", "https://hex.pm/api/packages/demo"),
+            (
+                "deps-edn",
+                "clojure",
+                "org.demo/lib",
+                "https://clojars.org/api/artifacts/org.demo/lib",
+            ),
+            (
+                "leiningen",
+                "clojure",
+                "demo",
+                "https://clojars.org/api/artifacts/demo",
+            ),
+            (
+                "sbt",
+                "maven",
+                "org.demo:lib",
+                "https://repo.clojars.org/org/demo/lib/maven-metadata.xml",
+            ),
             (
                 "cargo",
                 "crate",

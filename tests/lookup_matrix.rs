@@ -160,6 +160,14 @@ fn runtime_and_package_catalogs_preserve_real_extraction_keys() {
                 format!("https://jsr.io/{}/meta.json", dep.name),
                 "https://jsr.io/@example/foo/1.2.3_meta.json",
             ),
+            "hex" => (
+                format!("https://hex.pm/api/packages/{}", dep.name),
+                "https://hex.pm/api/packages/widget/releases/1.2.3",
+            ),
+            "clojure" => (
+                format!("https://clojars.org/api/artifacts/{}", dep.name),
+                "https://clojars.org/api/groups/example",
+            ),
             "dart" => (
                 format!("https://pub.dev/api/packages/{}", dep.name),
                 "https://pub.dev/api/packages/foo/versions/1.2.3",
@@ -187,6 +195,8 @@ fn runtime_and_package_catalogs_preserve_real_extraction_keys() {
                 "node-version"
                     | "jsr"
                     | "dart"
+                    | "hex"
+                    | "clojure"
                     | "python-version"
                     | "ruby-version"
                     | "rust"
@@ -261,8 +271,12 @@ fn maven_coordinates_from_all_managers_select_only_artifact_metadata() {
         let (group, artifact) = dep.name.split_once(':').unwrap();
         let directory = group.replace('.', "/");
         let mut input = request(&dep);
-        for host in ["repo.maven.apache.org", "repo1.maven.org"] {
-            let root = format!("https://{host}/maven2/{directory}/{artifact}");
+        for repository in [
+            "https://repo.maven.apache.org/maven2",
+            "https://repo1.maven.org/maven2",
+            "https://repo.clojars.org",
+        ] {
+            let root = format!("{repository}/{directory}/{artifact}");
             for mode in ["public", "bearer"] {
                 input["grant"]["mode"] = json!(mode);
                 input["grant"]["endpoint"] = json!(format!("{root}/maven-metadata.xml"));

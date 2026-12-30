@@ -18,6 +18,9 @@ independent review of their complete URLs and response formats.
 | bazel | `bcr.bazel.build` | Module metadata |
 | node-version | `nodejs.org` | Node.js release index |
 | jsr | `jsr.io` | Scoped package metadata |
+| hex | `hex.pm` | Public package JSON |
+| clojure | `clojars.org` | Artifact JSON for the exact Leiningen or EDN key |
+| maven | `repo.clojars.org` | Artifact-level Maven metadata from the repository root |
 | dart | `pub.dev` | Dart package version listing |
 | github-tags | `api.github.com` | One repository's tag list |
 | github-releases | `api.github.com` | One repository's release list |
@@ -35,7 +38,7 @@ independent review of their complete URLs and response formats.
 | terraform-provider | `registry.terraform.io` | Provider namespace and type |
 | terraform-module | `registry.terraform.io` | Module namespace, name and system |
 
-This list describes origin-specific checks for 22 of 48 datasources
+This list describes origin-specific checks for 24 of 48 datasources
 in the [lookup policy](../src/isolation/lookup.rs). It does not measure
 end-to-end provider parity. The Docker gateway also validates qualified
 Distribution paths. The special Quay query remains public-only.
@@ -68,6 +71,25 @@ distribution URL does not authorize archive retrieval. On the
 checks the module component before resolution. The decoder excludes
 versions listed as yanked. Source descriptors and module files are
 outside this metadata operation.
+
+## Hex and Clojars
+
+Mix, Rebar and Gleam share the public [Hex HTTP API](https://hexpm.github.io/hexpm/).
+The proxy compares the complete package component of
+`/api/packages/sample_pkg` to the extracted name. A private repository
+would also require a repository identity. The package key alone cannot
+select that route, an individual release or a tarball.
+
+Leiningen and deps.edn can supply either a bare key or a qualified
+coordinate. At the [Clojars API](https://github.com/clojars/clojars-web/wiki/Data)
+`demo` selects `/api/artifacts/demo` and `org.sample/lib` selects
+`/api/artifacts/org.sample/lib`. The proxy never adds or drops a group.
+The recent version list does not establish artifact identity on its own.
+
+The separate Maven repository at `repo.clojars.org` uses
+`/org/sample/lib/maven-metadata.xml` for `org.sample:lib`. It has no
+`/maven2/` prefix. A JSON artifact grant cannot read this XML feed or a
+group listing. An XML grant cannot read the JSON API.
 
 ## Node.js, JSR and Dart
 
@@ -190,6 +212,20 @@ archives fall outside this route. Extracting a Maven wrapper distribution
 URL does not grant access to its ZIP. The XML parser independently
 compares supplied group and artifact fields with the package key.
 
+## Limits of origin matching
+
+A chart name alone cannot identify a Helm repository. Many independent
+repositories can each serve an index containing that name. Similarly,
+a shared object store can serve several SDK channels and unrelated
+content under one hostname. These routes still require individual
+operator review of the full URL, source and package. A future check
+needs an explicit repository or bucket and channel binding before
+matching a path on a shared host.
+
+The metadata request remains a GET. APIs requiring a GraphQL body or a
+new query string need a separate bounded request contract. The Quay
+exception cannot authorize them.
+
 ## Offline evidence
 
 Use the local toolchain from the [build instructions](../README.md).
@@ -200,16 +236,16 @@ cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_re
 ```
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-29 paths on 21 origins in both modes. Of 8,700 decisions, 388 must return
-the exact approved URL and 8,312 must return an invalid endpoint. The
+33 paths on 24 origins in both modes. Of 9,900 decisions, 420 must return
+the exact approved URL and 9,480 must return an invalid endpoint. The
 Maven integration test checks the extracted coordinates for every
-Maven-backed manager on both hosts and in both modes. It compares
+Maven-backed manager on all three hosts and in both modes. It compares
 artifact-level admission with version-level denial. The GitHub test
 checks all 22 registered manager and datasource pairs with extracted
 repository names. Both grant modes must reject swapped list endpoints
 and pull-request paths. The runtime and package tests check
-23 extracted manager and datasource pairs covering Node.js, JSR, Dart,
-Python, Ruby, Rust, Gradle and Bazel.
+28 extracted manager and datasource pairs covering Node.js, JSR, Dart,
+Python, Ruby, Rust, Gradle, Bazel, Hex and Clojars.
 
 A local standalone run with Ohm and mold passed
 the matrix and matched an independent case-encoding calculation on 20,480
