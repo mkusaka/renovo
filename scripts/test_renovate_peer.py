@@ -74,6 +74,12 @@ class PipPeer(unittest.TestCase):
             peer, restricted = root / "peer", root / "restricted"
             with patch("renovate_peer.shutil.which", return_value=str(root / "missing-node")):
                 launcher(root / "absent", peer)
+                bun = root / "bun"
+                marker = '{"lockfileVersion": 2}\n'
+                launcher(root / "absent", bun, bun_locks=(marker,))
+                self.assertNotIn("lockfileVersion", bun.read_text())
+                with self.assertRaises(ValueError):
+                    launcher(root / "absent", bun, writable="Cargo.toml", bun_locks=(marker,))
                 launcher(root / "absent", restricted, writable="requirements.txt", pip_policy=True)
             self.assertEqual(verify_boundaries(peer), 16)
 
@@ -86,6 +92,14 @@ class PipPeer(unittest.TestCase):
                 self.assertEqual(json.loads(result.stdout), dict(schema=1, id=identifier, result=expected))
 
             reject = {"Err": "rejected"}
+            lock = dict(op="extract", file="bun.lock", contents=marker)
+            check(bun, lock, {"Ok": dict(op="extract", dependencies=[])})
+            check(bun, lock, {"Err": "unsupported_schema"}, schema=2)
+            check(bun, dict(lock, contents=marker.rstrip()), reject)
+            check(peer, lock, reject)
+            check(restricted, lock, reject)
+            dep = dict(file="bun.lock", manager="bun", datasource="npm", name="demo", current="1.0.0")
+            check(bun, dict(op="edit", contents=marker, update=dict(dep=dep, next="1.1.0")), reject)
             description = {"Ok": dict(op="describe", operations=["describe", "extract", "edit", "releases"],
                                       max_bytes=16 << 20)}
             for program in (peer, restricted):
@@ -174,6 +188,7 @@ class PipPeer(unittest.TestCase):
                 export function updateDependency({fileContent,upgrade}) {
                   const doc=JSON.parse(fileContent);
                   doc.dependencies.widget=upgrade.newValue;
+                  if(upgrade.newValue==='1.0.7')doc.private=false;
                   if(upgrade.newValue==='1.0.8')doc.name='renamed';
                   if(upgrade.newValue==='1.0.9')doc.version='2.0.0';
                   return JSON.stringify(doc);
@@ -214,6 +229,11 @@ class PipPeer(unittest.TestCase):
             changed = request(op="edit", contents=manifest, update=dict(dep=npm, next="1.1.0"))
             self.assertEqual(changed, {"Ok": dict(op="edit", contents=manifest.replace(
                 '"widget":"1.0.0"', '"widget":"1.1.0"'))})
+            private = manifest.replace('{"name"', '{"private":true,"name"')
+            self.assertEqual(request(op="edit", contents=private, update=dict(dep=npm, next="1.0.7")),
+                             {"Err": "rejected"})
+            self.assertEqual(request(op="extract", file="package.json", contents=private.replace("true", '"true"')),
+                             {"Err": "rejected"})
             for target in ("1.0.8", "1.0.9"):
                 self.assertEqual(request(op="edit", contents=manifest, update=dict(dep=npm, next=target)),
                                  {"Err": "rejected"})

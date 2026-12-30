@@ -296,6 +296,22 @@ stay unchanged. The repeat pass emits no edits. No lock is present in
 this fixture. Bun lock-aware package manager checks run independently
 in `scripts/bun_oracle.py`.
 
+### Bun manager selection across the wire
+
+A second comparison uses the two-package lock fixtures and verified
+synthetic receipts from `scripts/bun_oracle.py`. The supervisor enables
+only Bun, identifies its sibling lock, then restores the original npm
+identity for the single-manifest peer. The peer checks that the package's
+boolean `private` field stays unchanged. The grouped manifest must equal
+the pinned Bun manager's captured output. The caller supplies the updated
+lock independently for the zero-edit repeat.
+
+The read-only launcher accepts up to two operator-approved lock digests.
+An exact `bun.lock` match returns an empty declaration list before Node
+starts. Unapproved bytes and lock edit requests fail. No lock contents
+are embedded in the launcher. This checks manager selection and manifest
+edits. The single-file peer does not parse, regenerate or authorize locks.
+
 ### Direct Cargo edit check
 
 The same script starts a separate Cargo peer on a two-dependency slice of
@@ -487,6 +503,7 @@ Code 84 covers Dockerfile platform selectors and external image roles.
 Code 85 covers static Python project pins and the optional dependency hold.
 Code 86 covers Cargo aliases, build and target edits and a dev dependency hold.
 Code 87 covers a Bun runtime pin and npm development dependency.
+Code 88 covers Bun manager selection with single-manifest npm wire identity.
 
 ### Contract runner budgets
 

@@ -1,5 +1,6 @@
 """Audit pinned npm, Bun runtime, Go, Bundler, NuGet, pip, PEP 621, Dockerfile and Cargo managers as a disposable v1 peer. Synthetic data only."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -197,6 +198,15 @@ def admit():
     elif path is not None and (any(c in '\\:' or ord(c) < 32 or 127 <= ord(c) <= 159 for c in path)
             or any(p in ('', '.', '..') or p.rstrip('. ').lower() == '.git' for p in path.split('/'))):
         error = 'invalid_path'
+    elif path == 'bun.lock':
+        # The single-file wire does not model lock declarations. Only
+        # acknowledge bytes approved independently by the comparison runner.
+        import hashlib
+        if op == 'extract' and hashlib.sha256(request['contents'].encode()).hexdigest() in bun_locks:
+            result = dict(Ok=dict(op=op, dependencies=[]))
+            print(json.dumps(dict(schema=1, id=int(data['id']), result=result)))
+            sys.exit(0)
+        error = 'rejected'
     elif op == 'edit':
         # The two writable fixture profiles require the matching identity
         # before Node receives any filesystem permission.
@@ -614,7 +624,8 @@ async function respond(){
   const {extractPackageJson}=await import('./lib/modules/manager/npm/extract/common/package-file.ts');
   function observe(source){
     const parsed=JSON.parse(source);
-    check(Object.keys(parsed).every(k=>['name','version','dependencies','devDependencies'].includes(k)));
+    check(Object.keys(parsed).every(k=>['name','private','version','dependencies','devDependencies'].includes(k)));
+    if(Object.hasOwn(parsed,'private'))check(typeof parsed.private==='boolean');
     if(Object.hasOwn(parsed,'name'))check(typeof parsed.name==='string' && /^[a-z][a-z0-9-]{0,63}$/.test(parsed.name));
     if(Object.hasOwn(parsed,'version'))check(typeof parsed.version==='string' && /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(parsed.version));
     const {deps}=extractPackageJson(parsed,file);
@@ -623,9 +634,9 @@ async function respond(){
       check(d.datasource==='npm' && d.packageName===d.depName && typeof d.currentValue==='string');
       return {file,name:d.packageName,current:d.currentValue,datasource:'npm',manager:'npm'};
     });
-    return {deps,dependencies,name:parsed.name,version:parsed.version};
+    return {deps,dependencies,name:parsed.name,version:parsed.version,isPrivate:parsed.private};
   }
-  const {deps,dependencies,name,version}=observe(request.contents);
+  const {deps,dependencies,name,version,isPrivate}=observe(request.contents);
   if(op==='extract')return {op,dependencies};
   const {dep}=request.update;
   const matches=dependencies.flatMap((d,i)=>Object.entries(d).every(([k,v])=>dep[k]===v)?[i]:[]);
@@ -636,7 +647,7 @@ async function respond(){
       upgrade:{...deps[pos],newValue:npmValue}});
   check(typeof contents==='string');
   const result=observe(contents);
-  check(result.name===name && result.version===version);
+  check(result.name===name && result.version===version && result.isPrivate===isPrivate);
   const {deps:updated,dependencies:after}=result;
   dependencies[pos].current=npmValue;
   check(after.length===dependencies.length
@@ -653,7 +664,9 @@ writeFileSync(1,out);
 """
 
 
-def launcher(root, peer, *, writable=None, pip_policy=False):
+def launcher(root, peer, *, writable=None, pip_policy=False, bun_locks=()):
+    require(len(bun_locks) <= 2 and (not bun_locks or writable is None))
+    approved = [hashlib.sha256(body.encode()).hexdigest() for body in bun_locks]
     require(not pip_policy or writable == "requirements.txt")
     require(writable in (None, "Cargo.toml", "requirements.txt"))
     node = shutil.which("node")
@@ -666,6 +679,7 @@ import os, sys
 if sys.argv[1:] != ['provider']:
     sys.exit(1)
 allow_metadata = {not pip_policy!r}
+bun_locks = {approved!r}
 {ADMISSION}
 scratch = os.getcwd()
 os.chdir({str(root)!r})
@@ -921,7 +935,7 @@ def marker_snapshot(*, updated=False):
                 releases={"pypi:alpha": ["1.2.4"], "pypi:widget": ["2.0.1"]})
 
 
-def check_two_edits(binary, peer, directory, initial, expected, group, dependencies):
+def check_two_edits(binary, peer, directory, initial, expected, group, dependencies, *, patch_files=None):
     reports = []
     for updated, snapshot in enumerate((initial, expected)):
         data = json.dumps(snapshot).encode()
@@ -935,7 +949,8 @@ def check_two_edits(binary, peer, directory, initial, expected, group, dependenc
         if not updated:
             patch = subprocess.run([binary, "patch", group], input=data, env={}, cwd=directory,
                                    capture_output=True, timeout=30, check=True)
-            require(not patch.stderr and load(patch.stdout) == expected["files"])
+            target = expected["files"] if patch_files is None else patch_files
+            require(not patch.stderr and load(patch.stdout) == target)
     return reports
 
 
@@ -1043,6 +1058,24 @@ def edit_snapshot(name, *, updated=False):
 
 def nuget_assets_snapshot(*, updated=False):
     return edit_snapshot("nuget-assets.json", updated=updated)
+
+
+def check_bun_rebound(binary, root, directory):
+    import bun_oracle
+
+    pairs = bun_oracle.evidence()
+    initial, updated = (bun_oracle.fixture(pairs, ids) for ids in ((), (0, 1)))
+    reference = load(bun_oracle.CAPTURE.read_bytes())
+    require(reference["revision"] == bun_oracle.REVISION)
+    require(reference["evidence_sha256"] == hashlib.sha256(bun_oracle.RECEIPTS.read_bytes()).hexdigest())
+    row = reference["results"][bun_oracle.CASES.index((0, 1))]
+    require(row["lockFiles"] == ["bun.lock"] and row["manifest"] == updated["package.json"])
+    peer = Path(directory) / "bun-peer"
+    launcher(root, peer, bun_locks=(initial["bun.lock"], updated["bun.lock"]))
+    common = dict(config='{"groupName":"weekly","enabledManagers":["bun"]}',
+                  releases={"npm:" + name: ["1.1.0"] for name in bun_oracle.NAMES})
+    return check_two_edits(binary, peer, directory, dict(files=initial, **common), dict(files=updated, **common),
+                           "weekly", 2, patch_files={"package.json": row["manifest"]})
 
 
 def bun_runtime_snapshot(*, updated=False):
@@ -1220,7 +1253,9 @@ def run(root, binary, mark=lambda _code: None):
         mark(87)
         runtime = check_two_edits(binary, peer, directory, bun_runtime_snapshot(),
                                   bun_runtime_snapshot(updated=True), "bun-toolchain", 3)
-        return dict(report, bun_runtime=runtime, cargo_alias=aliases, pep621=project, dockerfile_external=external, nuget_assets=assets,
+        mark(88)
+        rebound = check_bun_rebound(binary, root, directory)
+        return dict(report, bun_rebound=rebound, bun_runtime=runtime, cargo_alias=aliases, pep621=project, dockerfile_external=external, nuget_assets=assets,
                     bundler_projects=projects, bundler_groups=gems, pip_markers=markers,
                     docker_go_cases=docker_go, boundary_cases=boundaries,
                     registry_page_cases=registry_pages, npm_page_cases=pages,
