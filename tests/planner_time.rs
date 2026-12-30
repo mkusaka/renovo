@@ -211,6 +211,37 @@ fn month_intervals_restart_in_january_and_do_not_imply_a_first_day() -> Result<(
 }
 
 #[test]
+fn exact_weekday_times_use_the_local_second() -> Result<(), String> {
+    // Friday, January 5, 2024 at 05:00:00 UTC.
+    let friday = 1_704_067_200 + 4 * 86400 + 5 * 3600;
+    for text in [
+        "at 5am on friday",
+        "on fri at 5am",
+        "at 05:00 every weekday",
+    ] {
+        let cfg = format!("{{schedule:'{text}'}}");
+        assert!(example(&cfg, None).is_err());
+        for instant in [
+            friday - 1,
+            friday,
+            friday + 1,
+            friday + 3599,
+            friday + 86400,
+        ] {
+            let permitted = !example(&cfg, Some(&clock(instant)))?.0.is_empty();
+            assert_eq!(permitted, instant == friday, "{text} {instant}");
+        }
+    }
+    let tokyo = "{timezone:'Asia/Tokyo',schedule:'on fri at 5am'}";
+    let shifted = friday - 9 * 3600;
+    assert!(!example(tokyo, Some(&clock(shifted)))?.0.is_empty());
+    assert!(example(tokyo, Some(&clock(shifted + 1)))?.0.is_empty());
+    let cron = "{schedule:'* 5 * * FRI'}";
+    assert!(!example(cron, Some(&clock(friday + 3599)))?.0.is_empty());
+    Ok(())
+}
+
+#[test]
 fn malformed_month_or_day_lists_fail_closed() {
     for expr in [
         "on",
@@ -228,7 +259,11 @@ fn malformed_month_or_day_lists_fail_closed() {
         "on mon-fri after 4:30am",
         "on mon before 4am ignored",
         "on fri before 4am and before 5am",
-        "on fri at 5am",
+        "on fri at 5:30am",
+        "on fri at 5am extra",
+        "at 5am",
+        "at 5am every day",
+        "at 25:00 on monday",
         "on the last day of the month",
         "on friday or sunday",
         "every friday and saturday",

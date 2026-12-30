@@ -129,7 +129,8 @@ impl Zone {
 
 #[derive(Clone, Copy)]
 pub(super) struct Clock {
-    hour: u32,
+    hour: u8,
+    hour_start: bool,
     day: u32,
     month_days: u32,
     month: u32,
@@ -175,7 +176,8 @@ impl Clock {
             month += 1;
         }
         Self {
-            hour: ((now / 3600) % 24) as u32,
+            hour: ((now / 3600) % 24) as u8,
+            hour_start: now.is_multiple_of(3600),
             day: remaining + 1,
             month_days: spans[month as usize - 1],
             month,
@@ -267,6 +269,7 @@ fn occurrences(text: &str) -> Option<[u8; 7]> {
 
 struct Window {
     occurrence: [u8; 7],
+    exact_time: bool,
     hour: u32,
     day: u32,
     month: u32,
@@ -382,6 +385,19 @@ impl Window {
     /// Compile a bounded subset of Renovate's migrated Later expressions into
     /// the same masks as cron. Nothing is parsed on the per-release path.
     fn text(words: &[&str]) -> Option<Self> {
+        // Later compares an "at" time to the local second of day.
+        // Require an explicit weekday selector as a time alone does not
+        // pass Renovate's schedule validator.
+        if let ["at", hour, days @ ..] | [days @ .., "at", hour] = words {
+            return Some(Self {
+                occurrence: [u8::MAX; 7],
+                exact_time: true,
+                hour: 1 << short_hour(hour)?,
+                day: u32::MAX,
+                month: u32::MAX,
+                weekday: weekdays(days)?,
+            });
+        }
         let (start, end, days) = match words {
             ["monthly"] | ["every", "month"] => (0, 5, words),
             ["after", a, "and", "before", b, rest @ ..]
@@ -401,6 +417,7 @@ impl Window {
         };
         let mut window = Self {
             occurrence: [u8::MAX; 7],
+            exact_time: false,
             day: u32::MAX,
             month: u32::MAX,
             weekday: u32::MAX,
@@ -477,6 +494,7 @@ impl Window {
         }
         Some(Self {
             occurrence: occurrences(weekday)?,
+            exact_time: false,
             hour: field(hour, 0, 23, &[])?,
             day: month_days,
             month: field(month, 1, 12, &MONTHS)?,
@@ -487,6 +505,7 @@ impl Window {
     fn covers(&self, clock: Clock) -> bool {
         let mask = self.occurrence[clock.weekday as usize];
         self.hour & (1 << clock.hour) != 0
+            && (!self.exact_time || clock.hour_start)
             && (self.day & (1 << clock.day) != 0
                 || self.day & 1 != 0 && clock.day == clock.month_days)
             && self.month & (1 << clock.month) != 0

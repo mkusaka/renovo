@@ -27,6 +27,8 @@ SCHEDULES = (
     "after 09:00pm on sun through thu", "on monday through friday",
     "on Tuesday to Friday", "on wednesday through wednesday", "on sun to thu",
     "after 9:00 and before 11:00 on monday", "after 17:00 on Monday through Friday",
+    "at 5am on friday", "on fri at 5am", "at 05:00 every weekday",
+    "at 22:00 every weekday", "every weekend at 04:00",
     "on friday and saturday",
     "on friday after 9pm", "on friday before 5am", "on fri after 10pm and before 5am",
     "on Friday before 05:00 and after 22:00", "on monday through friday before 5am",
@@ -68,6 +70,8 @@ INSTANTS = [
     *(f"2024-02-{day:02}T01:59:59Z" for day in range(1, 30)),
     "2024-01-11T01:00:00Z", "2024-01-15T03:59:59Z", "2024-01-15T04:00:00Z",
     "2024-01-30T01:00:00Z", "2024-01-31T01:00:00Z", "2024-02-29T23:59:59Z",
+    "2024-01-05T05:00:01Z", "2024-01-05T05:59:59Z",
+    "2024-01-05T22:00:01Z", "2024-01-06T04:00:01Z",
     "2024-12-31T23:59:59Z", "2025-01-01T00:00:00Z",
 ]
 
