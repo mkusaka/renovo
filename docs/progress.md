@@ -2067,3 +2067,23 @@ covers changes through `35ca82cf` only.
   Python suite ran 546 tests with two 15-second peer timeouts. Both passed
   on a separate replay at the same deadline. No production or signed
   release claim follows from these runs.
+
+## Public shadow evidence and grouping follow-up
+
+The [comparison job for cee552d](https://github.com/mkusaka/renovo/actions/runs/52796809546/job/163423908700)
+reported 27 successful public replay stages. Its separate 16-case public
+npm shadow run produced zero differences, warnings or budget violations.
+Peak child RSS reached 23,328 KiB and the highest per-case median was
+3.216 ms. The largest sum of four child peaks was 69,184 KiB. That sum
+does not measure simultaneous memory use.
+
+The overall comparison job failed at the empty-group probe. The native
+planner also rejected a slug supplied across update types when only minor
+and patch updates had a preset group name. The follow-up keeps the major
+update separate and tests that an unrelated setting with identical text
+does not inherit a name. The reference matrix now includes major updates.
+
+Public data is eligible for shadow validation. These four npm histories
+do not establish the workload mix or resource limits of a deployment.
+The optional overlap sampler needs Linux and sufficiently long-running
+plans. The release remains on hold pending the phase gates above.

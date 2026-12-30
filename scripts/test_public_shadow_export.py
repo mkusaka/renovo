@@ -46,6 +46,35 @@ class Export(unittest.TestCase):
             with self.assertRaises(ValueError):
                 export(None, None, Path(work))
 
+    def test_failed_binary_validation_leaves_destination_available_for_retry(self):
+        approved = dict(cases=16, sha256=PIN)
+        inventory = {f"case-{i}": {"files": self.files} for i in range(4)}
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            destination = root / "shadow"
+
+            def replay(binary, staging, report):
+                self.assertEqual((binary, report), ("build", approved))
+                self.assertEqual(len(list(staging.glob("*.snapshot.json"))), 16)
+                self.assertFalse(destination.exists())
+                if replay_count == 0:
+                    raise ValueError("budget exceeded")
+
+            with patch("public_shadow_export.INVENTORY") as source, \
+                    patch("public_shadow_export.read_files", return_value=self.files), \
+                    patch("public_shadow_export.capture", return_value=[self.ref] * 4), \
+                    patch("public_shadow_export.pair", return_value=(b"snapshot", b"reference")), \
+                    patch("public_shadow_export.rollout_shadow.inspect", return_value=approved), \
+                    patch("public_shadow_export.validate_export", side_effect=replay):
+                source.read_bytes.return_value = json.dumps(inventory).encode()
+                replay_count = 0
+                with self.assertRaisesRegex(ValueError, "budget exceeded"):
+                    export(root, root, destination, binary="build")
+                self.assertEqual(list(root.iterdir()), [])
+                replay_count = 1
+                self.assertEqual(export(root, root, destination, binary="build"), approved)
+                self.assertEqual(len(list(destination.iterdir())), 32)
+
     @patch("public_shadow_export.rollout_shadow.validate")
     def test_validation_preserves_export_identity_and_checks_metrics(self, validate):
         report = dict(cases=16, sha256=PIN)

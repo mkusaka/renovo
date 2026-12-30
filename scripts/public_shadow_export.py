@@ -43,7 +43,7 @@ def pair(files, result, mode, locked_only):
     return data, encode(reference)
 
 
-def export(root, corpus, destination):
+def export(root, corpus, destination, *, binary=None):
     require(not os.path.lexists(destination))
     inventory = load(INVENTORY.read_bytes())
     require(len(inventory) == 4)
@@ -66,8 +66,10 @@ def export(root, corpus, destination):
                     (staging / (stem + ".reference.json")).write_bytes(expected)
                     index += 1
         report = rollout_shadow.inspect(staging, *LIMITS)
-        require(report["sha256"] == PIN)
-        require(report["cases"] == 16 and not os.path.lexists(destination))
+        require(report == {"cases": 16, "sha256": PIN})
+        if binary is not None:
+            validate_export(binary, staging, report)
+        require(not os.path.lexists(destination))
         staging.rename(destination)
         return report
 
@@ -88,9 +90,7 @@ if __name__ == "__main__":
     parser.add_argument("--binary", type=Path, help="Also validate the pinned pairs with this trusted build")
     args = parser.parse_args()
     try:
-        report = export(args.root.resolve(strict=True), args.corpus, args.destination)
-        if args.binary:
-            validate_export(args.binary, args.destination, report)
+        report = export(args.root.resolve(strict=True), args.corpus, args.destination, binary=args.binary)
         print(json.dumps(report))
     except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError):
         parser.exit(1, "Public shadow capture failed\n")
