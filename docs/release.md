@@ -552,3 +552,15 @@ manifest, control characters and Git metadata paths. A reference capture
 continues to describe updates without requiring Renovo-specific fields.
 This verifies the consistency of a plan. Execution and publication still
 need independent review of the actual files.
+
+### Signed pair input handling
+
+The Linux verifier opens the artifact root one directory at a time and
+rejects symbolic links in the input path. Each architecture must supply a
+regular, nonempty archive and checksum file. The verifier opens files
+without following links or waiting on a FIFO. It bounds the archive at
+64 MiB and the manifest at 256 bytes and checks metadata before and after
+reading. Both architectures are copied before the first attestation
+request. Later changes to the source paths cannot select different bytes.
+Authentication still checks the private copies against the exact approved
+revision. Use trusted private scratch storage throughout verification.

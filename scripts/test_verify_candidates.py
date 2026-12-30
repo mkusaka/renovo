@@ -1,4 +1,5 @@
 import hashlib
+import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -69,6 +70,42 @@ class Pair(unittest.TestCase):
                     self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(),
                                      report["sha256"][arch])
             self.assertFalse(any(path.exists() for path in copies.values()))
+
+    @patch("verify_candidates.authenticate")
+    def test_both_inputs_are_frozen_before_first_authentication(self, authenticate):
+        other = self.root / "renovo-linux-aarch64"
+
+        def replace(*_):
+            if authenticate.call_count == 1:
+                (other / "SHA256SUMS").unlink()
+                (other / "renovo.tar.gz").unlink()
+
+        authenticate.side_effect = replace
+        report = candidate.check(self.root, self.revision)
+        self.assertEqual(set(report["sha256"]), set(candidate.MACHINES))
+        self.assertEqual(authenticate.call_count, 2)
+
+    @patch("verify_candidates.authenticate")
+    def test_invalid_second_input_never_starts_authentication(self, authenticate):
+        link = self.root / "indirect"
+        link.symlink_to(self.root, target_is_directory=True)
+        with self.assertRaises(OSError):
+            candidate.check(link, self.revision)
+        other = self.root / "renovo-linux-aarch64"
+        for name in ("SHA256SUMS", "renovo.tar.gz"):
+            item = other / name
+            saved = other / "original"
+            item.rename(saved)
+            item.symlink_to(saved)
+            with self.assertRaises(OSError):
+                candidate.check(self.root, self.revision)
+            item.unlink()
+            os.mkfifo(item)
+            with self.assertRaises(ValueError):
+                candidate.check(self.root, self.revision)
+            item.unlink()
+            saved.rename(item)
+        authenticate.assert_not_called()
 
     @patch("verify_candidates.authenticate")
     def test_no_partial_verification(self, authenticate):

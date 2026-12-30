@@ -3,6 +3,8 @@ import argparse
 from contextlib import ExitStack, contextmanager
 import hashlib
 import json
+import os
+import stat
 from pathlib import Path
 import re
 import subprocess
@@ -31,11 +33,34 @@ def check(root, revision):
         return report
 
 
-def copy_archive(source, target):
+@contextmanager
+def input_directory(root):
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_NONBLOCK
+    directory = os.open(root.anchor or ".", flags)
+    try:
+        for part in (root.parts[1:] if root.anchor else root.parts):
+            child = os.open(part, flags, dir_fd=directory)
+            os.close(directory)
+            directory = child
+        yield directory
+    finally:
+        os.close(directory)
+
+
+@contextmanager
+def member(directory, name, limit):
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY
+    with os.fdopen(os.open(name, flags, dir_fd=directory), "rb") as stream:
+        before = os.fstat(stream.fileno())
+        require(stat.S_ISREG(before.st_mode) and 0 < before.st_size <= limit)
+        yield stream, before.st_size
+        after = os.fstat(stream.fileno())
+        require(before.st_size == after.st_size and before.st_ctime_ns == after.st_ctime_ns)
+
+
+def copy_archive(stream, size, target):
     digest = hashlib.sha256()
-    size = source.stat().st_size
-    require(0 < size <= 64 << 20)
-    with source.open("rb") as stream, target.open("xb") as out:
+    with target.open("xb") as out:
         remaining = size
         while remaining:
             chunk = stream.read(min(remaining, 65536))
@@ -55,21 +80,28 @@ def check_pair(root, revision):
     with ExitStack() as stack:
         # Verify the same private copy that will be inspected. No artifact code runs.
         copies = {}
-        for arch in MACHINES:
-            private = Path(stack.enter_context(TemporaryDirectory())) / "renovo.tar.gz"
-            source = root / ("renovo-linux-" + arch)
-            archive = source / private.name
-            manifest = source / "SHA256SUMS"
-            require(not source.is_symlink() and source.is_dir())
-            for file, limit in ((archive, 64 << 20), (manifest, 256)):
-                require(not file.is_symlink() and file.is_file() and 0 < file.stat().st_size <= limit)
-            results[arch] = copy_archive(archive, private)
+        manifests = {}
+        with input_directory(root) as base:
+            for arch in MACHINES:
+                private = Path(stack.enter_context(TemporaryDirectory())) / "renovo.tar.gz"
+                flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY | os.O_NONBLOCK
+                directory = os.open("renovo-linux-" + arch, flags, dir_fd=base)
+                try:
+                    with member(directory, private.name, 64 << 20) as (stream, size):
+                        results[arch] = copy_archive(stream, size, private)
+                    with member(directory, "SHA256SUMS", 256) as (stream, size):
+                        manifests[arch] = stream.read(257)
+                        require(len(manifests[arch]) == size)
+                    copies[arch] = private
+                finally:
+                    os.close(directory)
+        # No supplied path is reopened during either attestation check.
+        for arch, private in copies.items():
             authenticate(private, revision)
-            with private.open("rb") as stream, manifest.open("rb") as checksums:
+            with private.open("rb") as stream:
                 require(hashlib.file_digest(stream, "sha256").hexdigest() == results[arch])
                 stream.seek(0)
-                binaries[arch] = check_contents(stream, results[arch], checksums.read(257), arch, None)
-            copies[arch] = private
+                binaries[arch] = check_contents(stream, results[arch], manifests[arch], arch, None)
         yield {"revision": revision, "sha256": results}, binaries, copies
 
 
