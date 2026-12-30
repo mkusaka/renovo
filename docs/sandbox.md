@@ -139,8 +139,18 @@ with no delegated control fails this check. On hosts without per-job
 swap accounting the operator must keep swap disabled for the entire
 run. The guard observes the kernel state only at entry.
 
-After the resolver exits and before emitting any lock bytes, every
-artifact job checks its fresh cgroup for failed allocations or forks.
+After the resolver exits and before emitting any lock bytes, the bridge
+reads `cgroup.procs` directly with shell builtins. The private cgroup must
+report the bridge itself and no other visible process. A surviving resolver
+helper could otherwise modify the lock while the bridge streams it. Use a
+dedicated cgroup with no additional init process or delegated subgroups.
+This is a point-in-time observation. A trusted image and private process
+namespace are still required. The ignored
+`pinned_registry_then_offline_workers_detect_a_surviving_helper` test
+runs the guard before, during and after a background helper on each of
+the three pinned resolver images.
+
+Every artifact job checks its fresh cgroup for failed allocations or forks.
 `memory.events` must report zero for `oom`, `oom_kill` and, if present,
 `oom_group_kill`. The `max` counter in `pids.events` must also be zero.
 A missing required counter, duplicate, truncated record or failed event

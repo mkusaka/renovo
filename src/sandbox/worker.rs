@@ -124,6 +124,17 @@ fi
 // A resolver may exit successfully despite losing a subprocess. Each job
 // owns a fresh cgroup, so all failure counters must still be zero.
 pub(super) const VERIFY: &str = r#"
+# A surviving helper could still modify the proposed lock. Read the
+# private cgroup from this shell without spawning an observer process.
+bridge_alone() {
+    found=0
+    while IFS= read -r pid; do
+        test "$pid" = "$$" || return 1
+        found=1
+    done < /sys/fs/cgroup/cgroup.procs || return 1
+    test "$found:$pid" = 1:
+}
+bridge_alone
 oom=0 killed=0 group_killed=0 denied=0
 while read -r key count extra; do
     case "$key" in
@@ -191,6 +202,7 @@ pub(super) mod tests {
     pub(crate) fn install(root: &std::path::Path) -> [(&'static str, &'static str); 7] {
         fs::create_dir(root.join("fd")).unwrap();
         fs::write(root.join("memory.swap.max"), "0\n").unwrap();
+        fs::write(root.join("cgroup.procs"), "1\n").unwrap();
         fs::write(root.join("memory.events"), "oom 0\noom_kill 0\n").unwrap();
         fs::write(root.join("pids.events"), "max 0\n").unwrap();
         for number in ["0", "1", "2"] {
@@ -221,6 +233,7 @@ pub(super) mod tests {
             .replace("/proc/net/dev", "./dev")
             .replace("/proc/mounts", "./mounts")
             .replace("/sys/fs/cgroup/", "\"$controls\"/")
+            .replace("$$", "1")
             .replace("$(pwd)", "/tmp");
         format!("controls=$PWD\n{source}")
     }
@@ -392,6 +405,41 @@ pub(super) mod tests {
         )
         .unwrap();
         run(true);
+    }
+
+    #[test]
+    #[ignore = "requires rootless Podman and all three provisioned resolver images"]
+    fn pinned_registry_then_offline_workers_detect_a_surviving_helper() {
+        use crate::sandbox::{Cancellation, spec, supervisor};
+
+        let limits = Limits {
+            memory_mib: 256,
+            timeout_secs: 30,
+        };
+        let mut probe = preflight(limits);
+        probe.push_str(VERIFY);
+        probe.push_str(
+            r#"
+sleep 20 &
+helper=$!
+if bridge_alone; then exit 1; fi
+kill "$helper"
+wait "$helper" 2>/dev/null || :
+bridge_alone
+printf isolated
+"#,
+        );
+        for profile in [
+            "RENOVO_NPM_IMAGE",
+            "RENOVO_BUNDLER_IMAGE",
+            "RENOVO_CARGO_IMAGE",
+        ] {
+            let image = std::env::var(profile).expect("missing resolver image");
+            let flags = spec(&image, &["/bin/sh", "-c", &probe], limits).unwrap();
+            let bytes = supervisor::run(flags, limits, &Cancellation::default(), None, 16)
+                .expect("worker process check failed");
+            assert!(bytes == b"isolated");
+        }
     }
 
     #[test]
