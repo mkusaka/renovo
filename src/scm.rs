@@ -269,6 +269,7 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
     }
     if let Some(snapshot) = &gitlab_base {
         complete &= snapshot.check(id(&repository_id, "")?, &base, approved)?;
+        snapshot.check_sources(&pages)?;
     }
     if let Some(observation) = &observed_base {
         if observation.repository_id != repository_id

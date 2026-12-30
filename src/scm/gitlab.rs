@@ -3,6 +3,7 @@ use super::{BAD, Result, cloud_sha, id, label};
 use crate::gitlab::path_safe;
 use serde::Deserialize;
 use serde_json::Value;
+use std::collections::BTreeSet;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -58,6 +59,27 @@ impl Snapshot {
         Ok(self.branch.commit.id == approved)
     }
 
+    pub(super) fn check_sources(&self, pages: &[Vec<super::review::Row>]) -> Result<()> {
+        let mut sources = BTreeSet::new();
+        let mut global_ids = BTreeSet::new();
+        for (index, rows) in pages.iter().enumerate() {
+            if rows.is_empty() && index + 1 < pages.len() {
+                return Err(BAD);
+            }
+            for super::review::Row(row) in rows {
+                let project = id(row, "/source_project_id")?;
+                let branch = label(row, "/source_branch")?;
+                if (project == self.project_metadata.id && branch == self.branch.name)
+                    || !sources.insert((project, branch))
+                    || (row.get("id").is_some() && !global_ids.insert(id(row, "/id")?))
+                {
+                    return Err(BAD);
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn mr_current(&self, row: &Value, approved: &str) -> Result<bool> {
         let head = label(row, "/sha")?;
         let diff_head = label(row, "/diff_refs/head_sha")?;
@@ -111,6 +133,38 @@ mod tests {
         empty["pages"] = json!([[]]);
         empty["gitlab_base"]["branch"]["commit"]["id"] = json!("f".repeat(40));
         assert_eq!(action(&empty), Ok(Action::HoldIncomplete));
+    }
+
+    #[test]
+    fn source_identities_are_unique_across_pages_and_scoped_to_their_project() {
+        let mut input = fixture();
+        input["pages"][0][0]["id"] = json!(100);
+        let mut other = input["pages"][0][0].clone();
+        other["iid"] = json!(3);
+        other["id"] = json!(101);
+        input["pages"].as_array_mut().unwrap().push(json!([other]));
+        assert!(action(&input).is_err());
+        input["pages"][1][0]["source_project_id"] = json!(12);
+        assert_eq!(action(&input), Ok(Action::HoldIncomplete));
+        input["pages"][1][0]["source_branch"] = json!("topic");
+        assert_eq!(action(&input), Ok(Action::Unchanged));
+        input["pages"][1][0]["id"] = json!(100);
+        assert!(action(&input).is_err());
+    }
+
+    #[test]
+    fn malformed_source_is_not_hidden_by_a_foreign_actor() {
+        let mut input = fixture();
+        input["pages"][0][0]["author"]["id"] = json!(12);
+        assert_eq!(action(&input), Ok(Action::HoldForeign));
+        input["pages"][0][0]["source_project_id"] = Value::Null;
+        assert!(action(&input).is_err());
+        let mut input = fixture();
+        input["pages"][0][0]["source_branch"] = json!("main");
+        assert!(action(&input).is_err());
+        let mut input = fixture();
+        input["pages"] = json!([[], input["pages"][0]]);
+        assert!(action(&input).is_err());
     }
 
     #[test]

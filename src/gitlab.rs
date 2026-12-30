@@ -2,6 +2,7 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::io::Read;
+use std::time::{Duration, Instant};
 use url::Url;
 use zeroize::Zeroizing;
 
@@ -25,12 +26,17 @@ struct Approval<'a> {
 struct Project {
     id: u64,
     path_with_namespace: String,
-    #[serde(default)]
     archived: bool,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq, Eq)]
+struct Author {
+    id: u64,
+}
+#[derive(Deserialize, PartialEq, Eq)]
 struct MergeRequest {
+    id: u64,
     iid: u64,
+    author: Author,
     state: String,
     draft: bool,
     merged_at: Option<String>,
@@ -94,6 +100,19 @@ fn inspect(
     {
         return Err(FAILED);
     }
+    let first = observe(a, &head, &mut get)?;
+    if first != observe(a, &head, &mut get)? {
+        return Err(STALE);
+    }
+    let mr = first.map(|mr| json!({"iid":mr.iid,"draft":mr.draft}));
+    Ok(json!({"merge_request":mr,"head":a.commit,"base":a.revision}))
+}
+
+fn observe(
+    a: &Approval<'_>,
+    head: &str,
+    get: &mut impl FnMut(&str) -> Result<Zeroizing<Vec<u8>>>,
+) -> Result<Option<MergeRequest>> {
     let project: Project =
         serde_json::from_slice(&get(&a.repository.replace('/', "%2F"))?).map_err(|_| FAILED)?;
     let id = project.id;
@@ -106,25 +125,33 @@ fn inspect(
         head.replace('/', "%2F"),
         a.base.replace('/', "%2F")
     );
-    let list: Vec<MergeRequest> = serde_json::from_slice(&get(&query)?).map_err(|_| FAILED)?;
-    let mr = match list.as_slice() {
-        [] => Value::Null,
-        [mr] if mr.iid > 0
-            && mr.project_id == id
-            && mr.source_project_id == id
-            && mr.target_project_id == id
-            && mr.state == "opened"
-            && mr.closed_at.is_none()
-            && mr.merged_at.is_none()
-            && mr.source_branch == head
-            && mr.target_branch == a.base
-            && mr.sha == a.commit =>
-        {
-            json!({"iid":mr.iid,"draft":mr.draft})
-        }
-        _ => return Err(STALE),
-    };
-    for (branch, sha) in [(head.as_str(), a.commit), (a.base, a.revision)] {
+    let mut list: Vec<MergeRequest> = serde_json::from_slice(&get(&query)?).map_err(|_| FAILED)?;
+    if list.len() > 1 {
+        return Err(STALE);
+    }
+    let mr = list.pop();
+    if let Some(row) = &mr
+        && (row.id == 0
+            || row.iid == 0
+            || row.author.id == 0
+            || row.project_id != id
+            || row.source_project_id != id
+            || row.target_project_id != id
+            || row.state != "opened"
+            || row.closed_at.is_some()
+            || row.merged_at.is_some()
+            || row.source_branch != head
+            || row.target_branch != a.base
+            || row.sha != a.commit)
+    {
+        return Err(STALE);
+    }
+    let end: Vec<serde::de::IgnoredAny> =
+        serde_json::from_slice(&get(&format!("{query}&page=2"))?).map_err(|_| FAILED)?;
+    if !end.is_empty() {
+        return Err(STALE);
+    }
+    for (branch, sha) in [(head, a.commit), (a.base, a.revision)] {
         let query = format!("{id}/repository/branches/{}", branch.replace('/', "%2F"));
         let current: Branch = serde_json::from_slice(&get(&query)?).map_err(|_| FAILED)?;
         if current.name != branch
@@ -134,7 +161,7 @@ fn inspect(
             return Err(STALE);
         }
     }
-    Ok(json!({"merge_request":mr,"head":a.commit,"base":a.revision}))
+    Ok(mr)
 }
 
 /// Read one supervisor-owned approval. Never pass repository configuration here.
@@ -149,10 +176,17 @@ pub fn status(input: impl Read) -> Result<Value> {
         return Err(FAILED);
     }
     let a: Approval<'_> = serde_json::from_slice(&data).map_err(|_| FAILED)?;
+    let start = Instant::now();
+    let mut remaining = 64 * 1024 * 1024usize;
     inspect(&a, |path| {
+        if start.elapsed() >= Duration::from_secs(90) {
+            return Err(STALE);
+        }
         let url = Url::parse(&format!("https://gitlab.com/api/v4/projects/{path}"))
             .map_err(|_| FAILED)?;
-        crate::isolation::gitlab_get(&url, a.bearer).map_err(|_| FAILED)
+        let bytes = crate::isolation::gitlab_get(&url, a.bearer).map_err(|_| FAILED)?;
+        remaining = remaining.checked_sub(bytes.len()).ok_or(STALE)?;
+        Ok(bytes)
     })
 }
 
@@ -174,13 +208,16 @@ mod tests {
         let a = approval();
         let branch = format!("renovo/{}/{}", a.revision, a.tree);
         [
-            json!({"id":7,"path_with_namespace":a.repository}),
-            json!([{"iid":42,"state":"opened","draft":true,"project_id":7,"source_project_id":7,"target_project_id":7,"source_branch":branch,"target_branch":a.base,"sha":a.commit,"description":"private"}]),
+            json!({"id":7,"path_with_namespace":a.repository,"archived":false}),
+            json!([{"id":121,"iid":42,"author":{"id":6},"state":"opened","draft":true,"project_id":7,"source_project_id":7,"target_project_id":7,"source_branch":branch,"target_branch":a.base,"sha":a.commit,"description":"private"}]),
             json!({"name":branch,"commit":{"id":a.commit,"parent_ids":[a.revision]}}),
             json!({"name":a.base,"commit":{"id":a.revision,"parent_ids":[]}}),
         ]
     }
     fn simulate(pages: [Value; 4]) -> Result<Value> {
+        repeat(pages, |_, _| {})
+    }
+    fn repeat(pages: [Value; 4], mut change: impl FnMut(usize, &mut Value)) -> Result<Value> {
         let a = approval();
         let branch = format!("renovo%2F{}%2F{}", a.revision, a.tree);
         let id = a.project_id;
@@ -192,13 +229,22 @@ mod tests {
             format!("{id}/repository/branches/{branch}"),
             format!("{id}/repository/branches/release%2Fmain"),
         ];
-        let mut requests = paths.into_iter().zip(pages);
+        let mut count = 0;
         let value = inspect(&a, |path| {
-            let (expected, page) = requests.next().ok_or(FAILED)?;
-            assert_eq!(path, expected);
+            let index = count % 5;
+            count += 1;
+            let mut page = if index == 2 {
+                assert_eq!(path, format!("{}&page=2", paths[1]));
+                json!([])
+            } else {
+                let slot = if index < 2 { index } else { index - 1 };
+                assert_eq!(path, paths[slot]);
+                pages[slot].clone()
+            };
+            change(count, &mut page);
             Ok(Zeroizing::new(page.to_string().into_bytes()))
         })?;
-        assert!(requests.next().is_none());
+        assert_eq!(count, 10);
         Ok(value)
     }
 
@@ -225,6 +271,43 @@ mod tests {
     }
 
     #[test]
+    fn repeated_observation_rejects_drift_and_nonempty_terminal_pages() {
+        for (step, path, value) in [
+            (3, "", json!([{}])),
+            (6, "/id", json!(9)),
+            (7, "", json!([])),
+            (7, "/0/id", json!(122)),
+            (7, "/0/iid", json!(44)),
+            (7, "/0/author/id", json!(8)),
+            (7, "/0/draft", json!(false)),
+            (8, "", json!([{}])),
+            (9, "/commit/id", json!(approval().tree)),
+            (10, "/commit/id", json!(approval().tree)),
+        ] {
+            let result = repeat(pages(), |i, page| {
+                if i == step {
+                    *page.pointer_mut(path).unwrap() = value.clone();
+                }
+            });
+            assert_eq!(result, Err(STALE));
+        }
+        let description = repeat(pages(), |i, page| {
+            if i == 7 {
+                page[0]["description"] = json!("edited");
+            }
+        });
+        assert_eq!(description, simulate(pages()));
+        let mut empty = pages();
+        empty[1] = json!([]);
+        let appeared = repeat(empty, |i, page| {
+            if i == 7 {
+                *page = pages()[1].clone();
+            }
+        });
+        assert_eq!(appeared, Err(STALE));
+    }
+
+    #[test]
     fn foreign_ambiguous_closed_and_stale_states_are_held() {
         for (page, pointer, value) in [
             (0, "/path_with_namespace", json!("other/nested/project")),
@@ -233,7 +316,9 @@ mod tests {
             (1, "/0/source_project_id", json!(8)),
             (1, "/0/target_project_id", json!(8)),
             (1, "/0/sha", json!(approval().revision)),
+            (1, "/0/id", json!(0)),
             (1, "/0/iid", json!(0)),
+            (1, "/0/author/id", json!(0)),
             (1, "/0/state", json!("closed")),
             (1, "/0/state", json!("merged")),
             (1, "/0/source_branch", json!("other")),
@@ -292,9 +377,14 @@ mod tests {
             pages[index] = Value::Null;
             assert_eq!(simulate(pages), Err(FAILED));
         }
-        let mut pages = pages();
-        pages[1][0]["source_project_id"] = Value::Null;
-        assert_eq!(simulate(pages), Err(FAILED));
+        let mut unknown = pages();
+        unknown[0].as_object_mut().unwrap().remove("archived");
+        assert_eq!(simulate(unknown), Err(FAILED));
+        for field in ["source_project_id", "author", "id"] {
+            let mut data = pages();
+            data[1][0].as_object_mut().unwrap().remove(field);
+            assert_eq!(simulate(data), Err(FAILED));
+        }
         assert_eq!(inspect(&approval(), |_| Err(FAILED)), Err(FAILED));
     }
 

@@ -16,9 +16,15 @@ Object IDs must be lowercase, nonzero, 40-digit hexadecimal values. Path compone
 
 ## Observation
 
-1. Resolve the [project](https://docs.gitlab.com/api/projects/) by the encoded path and compare both the returned path and numeric ID to the approval. Use the approved numeric ID for subsequent requests.
-2. List [merge requests](https://docs.gitlab.com/api/merge_requests/) in all states for the source branch `renovo/{revision}/{tree}` and target branch, with a two-row limit. Accept either no result or one open result with matching project, source and target project IDs, branches and source SHA. Hold ambiguous, closed, merged, stale and forked results.
+1. Resolve the [project](https://docs.gitlab.com/api/projects/) by the encoded path and compare both the returned path and numeric ID to the approval. Require an explicit `archived: false`. Use the approved numeric ID for subsequent requests.
+2. List [merge requests](https://docs.gitlab.com/api/merge_requests/) in all states for the source branch `renovo/{revision}/{tree}` and target branch, with a two-row limit. Accept either no result or one open result with matching project, source and target project IDs, branches and source SHA. Require positive global MR, project-local MR and author IDs, and an empty second page. Hold ambiguous, closed, merged, stale and forked results.
 3. Check both [branches](https://docs.gitlab.com/api/branches/) even for an empty list. Require exact branch names and tips and the single approved parent on the source commit.
+4. Repeat all three steps. Both passes must agree on MR presence, identity,
+   author, draft status and the approved refs. Descriptions and titles do
+   not affect this comparison. The ten GETs share a 64 MiB response budget
+   and the adapter starts no new request after 90 seconds. The stable
+   author ID establishes consistency only. The supervisor still needs
+   independent evidence of bot ownership.
 
 Success returns only `head`, `base` and `merge_request`. The last value is either null or an object with a positive `iid` and a Boolean `draft`. Missing branches, invalid payloads, transport errors and mismatches return an error. Treat every failure as a hold. These reads are sequential, so the result is a point-in-time observation and grants no write authority.
 
@@ -42,6 +48,11 @@ or evidence for a different platform is an error.
 - Each row in `pages` needs a detailed merge request with `project_id` and
   populated `diff_refs`. Use the project-local IID for the ledger. A list
   response alone can omit the diff. Missing evidence is an error.
+  Source project IDs must be positive even for other authors. The same
+  source project and branch cannot occur twice or equal the target.
+  Distinct forks can use the same branch name. If supplied, global MR
+  IDs must be positive and unique across pages. Only the last page can
+  be empty.
   The source SHA must agree with `diff_refs.head_sha`. Both the diff start
   and common ancestor must equal the approved base. This conservative
   rule holds diverged or outdated diffs, including otherwise valid merges.
