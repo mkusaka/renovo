@@ -79,6 +79,9 @@ work=private-work
 binary=private-binary
 python3() {
   printf '%s\n' "${2##*/}"
+  if [[ ${2##*/} == shadow.py ]]; then
+    [[ " $* " == *" --observe-overlap-if-available "* || " $* " != *" --max-total-kib "* ]] || return 8
+  fi
   if [[ " $failures " == *" ${2##*/} "* ]]; then
     printf 'private-stdout\n'
     printf 'failure in %s\n' "$*" >&2

@@ -95,6 +95,7 @@ class Shadow(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "linux", "Linux child accounting")
     def test_cli_overlap_uses_only_accepted_cases_and_redacts_private_inputs(self):
         import io
+        from parallel_memory import NoOverlappingSample
         from shadow import main, OUTPUT_LIMIT
 
         data = b"private fixture"
@@ -126,6 +127,16 @@ class Shadow(unittest.TestCase):
                 self.assertEqual(second["overlap"], counters)
                 self.assertNotIn("private", out.getvalue())
                 self.assertNotIn("sha256", out.getvalue())
+
+                observe.side_effect = NoOverlappingSample("no sweep")
+                self.assertEqual(main(), 2)
+                sys.argv[sys.argv.index("--observe-overlap")] = "--observe-overlap-if-available"
+                out.seek(0)
+                out.truncate()
+                self.assertEqual(main(), 1)  # The first case still has a reference mismatch.
+                first, second = map(json.loads, out.getvalue().splitlines())
+                self.assertNotIn("overlap", first)
+                self.assertEqual(second["overlap"], {"complete_sweeps": 0})
 
                 for failure in (ValueError("private sampler data"), OSError("private input"),
                                 RuntimeError("private sampler state"),

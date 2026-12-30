@@ -30,7 +30,11 @@ reproduce the serial report bytes. The runner uses Linux
 `/proc/PID/smaps_rollup` and reports the planner count, complete sweep
 count and largest sampled RSS and PSS sums inside each case's overlap record.
 Very short plans may yield no complete sweep and cause exit 2. Sampling
-can miss brief peaks. The optional `--max-total-kib` continues to gate
+can miss brief peaks. The hosted reference run uses
+`--observe-overlap-if-available` on its reviewed public pairs. When all four
+reports match but no sweep completes, it records `complete_sweeps: 0`
+without RSS or PSS estimates. Report drift and execution failures still
+fail the comparison. The optional `--max-total-kib` continues to gate
 the sum of four individual child RSS peaks. Activation uses its existing
 serial shadow gate.
 

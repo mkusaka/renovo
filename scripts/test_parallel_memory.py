@@ -3,6 +3,50 @@ from parallel_memory import rollup
 
 
 class Rollup(unittest.TestCase):
+    def test_procfs_exit_race_does_not_hide_a_missing_executable(self):
+        import errno
+        import hashlib
+        from unittest.mock import Mock, patch
+        from parallel_memory import NoOverlappingSample, observe
+
+        cases = [(b"input", hashlib.sha256(b"report").digest())] * 4
+        for error, expected in (
+            (FileNotFoundError(errno.ENOENT, "entry missing", "/proc/123/exe"), NoOverlappingSample),
+            (ProcessLookupError(errno.ESRCH, "child exiting"), NoOverlappingSample),
+            (FileNotFoundError(errno.ENOENT, "binary missing", "missing"), FileNotFoundError),
+        ):
+            def spawn(*_args, stdout, **_options):
+                stdout.write(b"report")
+                stdout.flush()
+                child = Mock(pid=123)
+                child.poll.side_effect = [None, 0]
+                child.wait.return_value = 0
+                return child
+
+            with patch("parallel_memory.subprocess.Popen", side_effect=spawn), \
+                    patch("parallel_memory.Path.samefile", side_effect=error), self.assertRaises(expected):
+                observe("missing", cases)
+
+    def test_no_samples_is_reported_only_after_matched_successful_plans(self):
+        import hashlib
+        from unittest.mock import Mock, patch
+        from parallel_memory import NoOverlappingSample, observe
+
+        cases = [(b"input", hashlib.sha256(b"report").digest())] * 4
+        for output, status, error in ((b"report", 0, NoOverlappingSample),
+                                      (b"drift", 0, ValueError), (b"report", 1, ValueError)):
+            def spawn(*_args, stdout, **_options):
+                stdout.write(output)
+                stdout.flush()
+                child = Mock()
+                child.poll.return_value = status
+                child.wait.return_value = status
+                return child
+
+            with patch("parallel_memory.subprocess.Popen", side_effect=spawn), self.assertRaises(error) as failure:
+                observe("unused", cases)
+            self.assertIs(type(failure.exception), error)
+
     def test_counts_only_full_rss_and_proportional_totals(self):
         data = "abc [rollup]\nRss: 20 kB\nPss: 12 kB\nPss_Anon: 10 kB\nPss_File: 2 kB\n"
         self.assertEqual(rollup(data), (20, 12))

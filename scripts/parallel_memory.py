@@ -113,6 +113,10 @@ def measure_workspaces(binary):
     return dict(workload="workspace", declarations=declarations, **observe(binary, cases))
 
 
+class NoOverlappingSample(ValueError):
+    """All four reports matched, but no complete overlap sweep was observed."""
+
+
 def observe(binary, cases, *, output_limit=OUTPUT_LIMIT):
     if len(cases) != 4:
         raise ValueError("expected four audited plans")
@@ -141,6 +145,13 @@ def observe(binary, cases, *, output_limit=OUTPUT_LIMIT):
                     if not (proc / "exe").samefile(binary):
                         raise ValueError("unexpected process image")
                     rows.append(rollup((proc / "smaps_rollup").read_text()))
+            except (FileNotFoundError, ProcessLookupError) as error:
+                # Procfs can lose an exiting child's entries before poll
+                # observes the exit. Check every exit status and report below.
+                reading_proc = error.filename in (str(proc / "exe"), str(proc / "smaps_rollup"))
+                if not reading_proc and not (isinstance(error, ProcessLookupError) and error.filename is None):
+                    raise
+                break
             except (OSError, ValueError):
                 if any(c.poll() is not None for c in children):
                     break
@@ -159,7 +170,7 @@ def observe(binary, cases, *, output_limit=OUTPUT_LIMIT):
             if len(result) > output_limit or hashlib.sha256(result).digest() != digest:
                 raise ValueError("concurrent report drift")
         if not samples:
-            raise ValueError("no complete overlapping sample")
+            raise NoOverlappingSample("no complete overlapping sample")
         return dict(simultaneous_plans=4, complete_sweeps=samples,
                     sampled_peak_sum_pss_kib=peak_pss, sampled_peak_sum_rss_kib=peak_rss)
 

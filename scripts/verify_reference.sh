@@ -180,7 +180,7 @@ if [[ -n ${3:-} ]]; then
     exit 1
   }
   compare_stage scripts/shadow.py "$work/shadow" --binary "$binary" --runs 3 \
-    --max-rss-kib 65536 --max-median-ms 2000 --max-total-kib 196608
+    --max-rss-kib 65536 --max-median-ms 2000 --max-total-kib 196608 --observe-overlap-if-available
   compare_stage scripts/manager_schedule_oracle.py "$work" "$work/public/corpus" --binary "$binary"
   compare_stage scripts/manager_age_oracle.py "$work" "$work/public/corpus" --binary "$binary"
   compare_stage scripts/pr_limits_oracle.py "$work" "$work/public/corpus" --binary "$binary"

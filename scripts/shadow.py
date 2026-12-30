@@ -16,7 +16,7 @@ OUTPUT_LIMIT = 16 << 20
 
 
 def audit(data, reference, binary, runs, max_rss, max_wall_ms, *, max_total_kib=None,
-          observe_overlap=False):
+          observe_overlap=False, allow_missing_overlap=False):
     require(reference["revision"] == REVISION)
     require(reference["snapshot_sha256"] == hashlib.sha256(data).hexdigest())
     expected = normalize(reference, reference=True)
@@ -57,10 +57,15 @@ def audit(data, reference, binary, runs, max_rss, max_wall_ms, *, max_total_kib=
         except MemoryBudgetExceeded:
             result["over_budget"] = True
     if observe_overlap and not result["over_budget"]:
-        from parallel_memory import observe
+        from parallel_memory import NoOverlappingSample, observe
         executable = Path(binary).resolve(strict=True)
-        result["overlap"] = observe(executable, [(data, bytes.fromhex(digest))] * 4,
-                                    output_limit=OUTPUT_LIMIT)
+        try:
+            result["overlap"] = observe(executable, [(data, bytes.fromhex(digest))] * 4,
+                                        output_limit=OUTPUT_LIMIT)
+        except NoOverlappingSample:
+            if not allow_missing_overlap:
+                raise
+            result["overlap"] = {"complete_sweeps": 0}
     return result
 
 
@@ -73,8 +78,11 @@ def main():
     parser.add_argument("--max-median-ms", type=int, required=True)
     parser.add_argument("--max-total-kib", type=int,
                         help="also repeat each accepted case across four simultaneous planners")
-    parser.add_argument("--observe-overlap", action="store_true",
-                        help="sample overlapping RSS and PSS for four copies of each accepted case")
+    overlap = parser.add_mutually_exclusive_group()
+    overlap.add_argument("--observe-overlap", action="store_true",
+                         help="require overlapping RSS and PSS samples for four copies of each accepted case")
+    overlap.add_argument("--observe-overlap-if-available", action="store_true",
+                         help="sample overlap but accept matching reports with no complete sweep")
     args = parser.parse_args()
     if args.max_total_kib is not None and args.max_total_kib < 1:
         parser.error("Combined budget must be positive")
@@ -92,7 +100,9 @@ def main():
             require(max(snapshot.stat().st_size, ref.stat().st_size) <= 16*1024*1024)
             result = audit(snapshot.read_bytes(), load(ref.read_bytes()), args.binary,
                            args.runs, args.max_rss_kib, args.max_median_ms,
-                           max_total_kib=args.max_total_kib, observe_overlap=args.observe_overlap)
+                           max_total_kib=args.max_total_kib,
+                           observe_overlap=args.observe_overlap or args.observe_overlap_if_available,
+                           allow_missing_overlap=args.observe_overlap_if_available)
             failed += int(bool(result["differences"] or result["warnings"] or result["over_budget"]))
             print(json.dumps({"case": i, **result}, sort_keys=True))
         return int(failed > 0)
