@@ -424,6 +424,54 @@ fn status_process_requires_the_supervisor_to_release_the_ledger() {
     assert!(recovery_status(dir.path(), Some((0, 0))));
 }
 
+#[cfg(all(target_os = "linux", panic = "unwind"))]
+#[test]
+fn interrupted_dispatch_keeps_recovery_reads_but_no_writer() {
+    use renovo::sandbox::{
+        SandboxError,
+        inspection::{Ledger, Tracked},
+    };
+    use std::{fs, os::unix::fs::PermissionsExt};
+
+    let dir = tempfile::tempdir().unwrap();
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let ledger = Ledger::open(dir.path()).unwrap();
+    let image = format!("sha256:{}", "7".repeat(64));
+    let entry = Tracked {
+        name: "renovo-aabbccddeeff001122334455",
+        image: &image,
+        id: None,
+    };
+    let interrupted = std::panic::catch_unwind(|| {
+        let batch = ledger.reserve_dispatch().unwrap();
+        batch.record(entry).unwrap();
+        panic!("synthetic coordinator interruption");
+    });
+    assert!(interrupted.is_err());
+    let saved = ledger.entries().unwrap();
+    assert!(saved.len() == 1 && saved.get(entry.name) == Some(&image));
+    assert!(matches!(
+        ledger.reserve_dispatch(),
+        Err(SandboxError::Unavailable)
+    ));
+    assert_eq!(
+        ledger.record(Tracked {
+            name: "renovo-bbccddeeff00112233445566",
+            ..entry
+        }),
+        Err(SandboxError::Unavailable)
+    );
+    drop(ledger);
+
+    // Reopening clears the process-local poison, not the durable evidence.
+    let reopened = Ledger::open(dir.path()).unwrap();
+    assert!(matches!(
+        reopened.reserve_dispatch(),
+        Err(SandboxError::Command)
+    ));
+    assert!(reopened.entries().unwrap() == saved);
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "requires rootless Podman, GNU timeout and RENOVO_TEST_IMAGE"]
@@ -450,7 +498,7 @@ fn interrupted_supervisor_leaves_a_readable_record_until_runtime_cleanup() {
 
     if let Some(path) = std::env::var_os(CHILD) {
         let ledger = Ledger::open(Path::new(&path)).unwrap();
-        assert!(ledger.entries().unwrap().is_empty());
+        let batch = ledger.reserve_dispatch().unwrap();
         let limits = Limits {
             memory_mib: 128,
             timeout_secs: 75,
@@ -458,7 +506,7 @@ fn interrupted_supervisor_leaves_a_readable_record_until_runtime_cleanup() {
         let job = ["/bin/busybox", "true"];
         if std::env::var_os(RETRY).is_some() {
             run_tracked_offline(&image, &job, limits, &Cancellation::default(), |entry| {
-                ledger.record(entry)
+                batch.record(entry)
             })
             .unwrap();
             return;
@@ -467,7 +515,7 @@ fn interrupted_supervisor_leaves_a_readable_record_until_runtime_cleanup() {
         let cancelled = Cancellation::default();
         assert_eq!(
             run_tracked_offline(&image, &job, limits, &cancelled, |entry| {
-                ledger.record(entry)?;
+                batch.record(entry)?;
                 cancelled.cancel();
                 Ok(())
             }),
@@ -486,7 +534,7 @@ fn interrupted_supervisor_leaves_a_readable_record_until_runtime_cleanup() {
             ],
             limits,
             &Cancellation::default(),
-            |entry| ledger.record(entry),
+            |entry| batch.record(entry),
         )
         .unwrap();
         return;
@@ -592,6 +640,10 @@ fn interrupted_supervisor_leaves_a_readable_record_until_runtime_cleanup() {
     );
     let saved = inspected.expect("reopened ledger did not identify the surviving job");
     let reopened = Ledger::open(ledger_dir.path()).unwrap();
+    assert!(matches!(
+        reopened.reserve_dispatch(),
+        Err(renovo::sandbox::SandboxError::Command)
+    ));
     assert!(
         reopened.entries().unwrap() == saved,
         "inspection modified the private record"
