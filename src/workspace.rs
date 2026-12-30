@@ -271,6 +271,7 @@ struct Selector<'a> {
     suppressed: bool,
     recursive: bool,
     trailing_slash: bool,
+    hidden: usize,
     pattern: Pattern<'a>,
 }
 
@@ -284,7 +285,10 @@ impl<'a> Selector<'a> {
 
     // npm compares the source selectors without appending a directory
     // slash. An explicit slash matters when cancelling a trailing /**.
-    fn matches_npm_text(&self, raw: &str) -> bool {
+    fn matches_npm_text(&self, raw: &str, hidden: usize) -> bool {
+        if self.hidden != hidden {
+            return false;
+        }
         let text = raw.strip_prefix("./").unwrap_or(raw);
         if self.trailing_slash && !text.ends_with('/') {
             return false;
@@ -320,9 +324,17 @@ impl<'a> Selector<'a> {
             suppressed: false,
             recursive: path.ends_with("/**"),
             trailing_slash: raw.ends_with('/'),
+            hidden: hidden_segments(path),
             pattern,
         })
     }
+}
+
+// Each explicit dot segment necessarily consumes a hidden directory.
+// Equal counts therefore ensure no wildcard silently entered another
+// hidden segment, even with several recursive stars in the same glob.
+fn hidden_segments(path: &str) -> usize {
+    path.split('/').filter(|part| part.starts_with('.')).count()
 }
 
 fn selector_text(raw: &str) -> &str {
@@ -353,6 +365,11 @@ fn selectors(spec: &Declaration, npm: bool) -> Result<Vec<Selector<'_>>, String>
             &mut negatives
         };
         if let Entry::Vacant(slot) = target.entry(raw) {
+            // npm's partial sorting matcher can disagree with the
+            // filesystem glob for a dot segment directly after **.
+            if npm && include && (raw.starts_with("**/.") || raw.contains("/**/.")) {
+                return Err("ambiguous npm workspace glob".into());
+            }
             slot.insert(Selector::parse(raw, include)?);
         }
         if !include {
@@ -363,12 +380,13 @@ fn selectors(spec: &Declaration, npm: bool) -> Result<Vec<Selector<'_>>, String>
                 .ok_or("workspace exclusion budget exceeded")?;
             // map-workspaces 5.0.3 advances its cursor after removing a
             // matching exclusion. The immediate successor stays pending.
+            let hidden = positives[raw].hidden;
             let mut skip = false;
             pending.retain(|&key| {
                 if std::mem::take(&mut skip) {
                     return true;
                 }
-                skip = negatives[key].matches_npm_text(raw);
+                skip = negatives[key].matches_npm_text(raw, hidden);
                 !skip
             });
         }
@@ -382,7 +400,9 @@ fn selectors(spec: &Declaration, npm: bool) -> Result<Vec<Selector<'_>>, String>
         }
         for (raw, item) in &mut positives {
             // Keep suppressed positives for missing-member diagnostics.
-            item.suppressed = negatives.values().any(|rule| rule.matches_npm_text(raw));
+            item.suppressed = negatives
+                .values()
+                .any(|rule| rule.matches_npm_text(raw, item.hidden));
         }
     }
     Ok(positives
@@ -485,8 +505,13 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
                 directory_path.push_str(relative);
                 directory_path.push('/');
             }
+            let hidden = if npm { hidden_segments(relative) } else { 0 };
             let mut include = false;
             for (selector, seen) in selectors.iter().zip(&mut matched) {
+                // npm's filesystem ignore list also matches dot directories.
+                if npm && selector.include && selector.hidden != hidden {
+                    continue;
+                }
                 let path = if npm && selector.recursive {
                     directory_path.as_str()
                 } else {

@@ -48,6 +48,12 @@ manifests do not create a workspace implicitly.
   trailing slash when cancelling exclusions. For example, a final
   `packages/api` leaves `!packages/api/**` in place, while `packages/api/`
   cancels it.
+- npm wildcard traversal skips hidden directories unless the corresponding
+  selector segment starts with a literal dot. For instance, `packages/**`
+  skips `packages/.hidden/b` and `packages/.hidden/**` includes it.
+  npm's ignore list can still exclude hidden directories. A positive dot
+  segment immediately after `**` is rejected because npm's filesystem glob
+  and partial ordering matcher can disagree about those paths.
 - Cargo uses explicit `workspace.members`, then `workspace.exclude`.
   A member's explicit `package.workspace` may point to an ancestor in the
   same snapshot using dot components. It must agree with observed ownership.
@@ -114,7 +120,7 @@ membership in `verify-workspace`, which still requires explicit paths.
 
 With Node 24 and npm 11.21.3 installed, run
 `python3 -B scripts/npm_workspace_oracle.py --capture` to verify the
-nineteen synthetic reference outcomes using npm's bundled
+twenty-six synthetic reference outcomes using npm's bundled
 `@npmcli/map-workspaces` 5.0.3. Three inputs are expected to produce
 duplicate-name errors. The command reports `compared_with_renovo: 0`
 in this mode. Run the comparison with the built planner using

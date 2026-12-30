@@ -116,6 +116,35 @@ fn npm_directory_matching_distinguishes_source_and_filesystem_slashes() -> Resul
 }
 
 #[test]
+fn npm_globs_only_enter_explicit_dot_segments() -> Result<(), String> {
+    let paths = [
+        "packages/.hidden/b/package.json",
+        "packages/.hidden/package.json",
+        "packages/api/package.json",
+        "packages/ui/.tools/package.json",
+    ];
+    for (patterns, expected) in [
+        (vec!["packages/**"], vec![paths[2]]),
+        (vec!["packages/.hidden/**"], vec![paths[0], paths[1]]),
+        (vec!["packages/*/.*"], vec![paths[3]]),
+        (
+            vec!["packages/api", "packages/.hidden/b", "!packages/*/*"],
+            vec![paths[2]],
+        ),
+    ] {
+        let manifest = serde_json::json!({"workspaces":patterns}).to_string();
+        let mut files = vec![("package.json", manifest.as_str())];
+        files.extend(paths.map(|path| (path, "{}")));
+        let result = graph(&files)?;
+        assert!(result.warnings.is_empty());
+        assert_eq!(result.workspaces[0].members, expected);
+    }
+    let ambiguous = r#"{"workspaces":["packages/**/.tools"]}"#;
+    assert!(graph(&[("package.json", ambiguous)]).is_err());
+    Ok(())
+}
+
+#[test]
 fn incomplete_capture_warns_without_inventing_members() -> Result<(), String> {
     let result = graph(&[
         ("web/package.json", r#"{"workspaces":["*"]}"#),
