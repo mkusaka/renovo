@@ -37,8 +37,11 @@ reply even if a transport ignores the write error. The frame writer caps
 geometric growth at the wire limit even when chunks have irregular sizes.
 Allocation failures and overflows release the buffered prefix. The client rejects
 wrong IDs, schema mismatches, unrelated operations, cross-file extraction
-results and unordered or duplicate releases. Transport details never
-appear in domain errors.
+results and unordered or duplicate releases. Both endpoints require each
+release name to contain a non-whitespace character, have no controls and
+occupy at most 512 UTF-8 bytes. They preserve internal spaces. The contract
+applies to inventories, independently of planning order. Transport details
+never appear in domain errors.
 
 These checks do not authorize proposed edits. Pass all edits through the
 independent publication validator and never grant a provider SCM access.

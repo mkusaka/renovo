@@ -229,11 +229,7 @@ impl<T: Fn(&[u8], &mut Frame) -> io::Result<()>> Provider for Client<T> {
         let Reply::Releases { versions } = self.call(Call::Releases { datasource, body })? else {
             return Err(INVALID.into());
         };
-        if !versions.windows(2).all(|w| w[0] < w[1])
-            || versions
-                .iter()
-                .any(|v| v.trim().is_empty() || v.chars().any(char::is_control))
-        {
+        if !super::valid_versions(&versions) {
             return Err(INVALID.into());
         }
         Ok(versions)

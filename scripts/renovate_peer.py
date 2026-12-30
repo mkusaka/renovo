@@ -148,7 +148,7 @@ def inventory(request, identifier, limit):
         names = release_names(request['datasource'], page)
     versions = set()
     for name in names:
-        check(type(name) is str and 0 < len(name.encode()) <= 512)
+        check(type(name) is str and len(name.encode()) <= 512 and name.strip())
         check(not any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in name))
         versions.add(name)
     result = dict(Ok=dict(op='releases', versions=sorted(versions)))
@@ -532,6 +532,8 @@ def npm_page_vectors():
         ('{"versions":{"1.0.0":null}}', None),
         ('{"versions":{"1.0.0":{"version":42}}}', None),
         ('{"versions":{"":{}}}', None),
+        (r'{"versions":{"\u00a0":{}}}', None),
+        ('{"versions":{"a b":{}}}', ["a b"]),
         (r'{"versions":{"a\u0085b":{}}}', None),
         (r'{"versions":{"x":{},"\u0078":{}}}', None),
         (r'{"versions":{"1.0.0":{"dist":{"a":1,"\u0061":2}}}}', None),

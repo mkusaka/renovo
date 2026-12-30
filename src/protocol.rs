@@ -139,6 +139,15 @@ impl Serialize for Failure {
 
 const MAX: usize = 16 * 1024 * 1024;
 
+// The v1 releases operation exposes a sorted inventory. Planner-specific
+// ordering and selection remain outside the provider protocol.
+fn valid_versions(versions: &[String]) -> bool {
+    versions.windows(2).all(|w| w[0] < w[1])
+        && versions.iter().all(|name| {
+            name.len() <= 512 && !name.trim().is_empty() && !name.chars().any(char::is_control)
+        })
+}
+
 fn serve(provider: &impl Provider, envelope: Envelope) -> Result<Reply, Failure> {
     if !(envelope.min_schema..=envelope.max_schema).contains(&1) {
         return Err(Failure::UnsupportedSchema);
@@ -179,6 +188,9 @@ fn serve(provider: &impl Provider, envelope: Envelope) -> Result<Reply, Failure>
             let versions = provider
                 .releases(&datasource, body.as_bytes())
                 .map_err(|_| Failure::Rejected)?;
+            if !valid_versions(&versions) {
+                return Err(Failure::Rejected);
+            }
             Ok(Reply::Releases { versions })
         }
     }

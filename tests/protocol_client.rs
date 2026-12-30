@@ -78,6 +78,49 @@ fn rejects_stale_reply_unexpected_operation_and_overflow() {
 }
 
 #[test]
+fn release_inventory_bounds_apply_to_both_peers() {
+    let limit = "é".repeat(256);
+    for (name, valid) in [
+        (limit.clone(), true),
+        (format!("{limit}x"), false),
+        ("a b".into(), true),
+        ("\u{00a0}".into(), false),
+        ("a\u{85}b".into(), false),
+    ] {
+        let body = json!({"versions":{(name.clone()):{}}}).to_string();
+        let request = json!({"id":2,"min_schema":1,"max_schema":1,"request":{
+            "op":"releases","datasource":"npm","body":body
+        }});
+        let result = json!({"Ok":{"op":"releases","versions":[name]}});
+        let native = handle(&Native, &serde_json::to_vec(&request).unwrap()).unwrap();
+        let expected = if valid {
+            result.clone()
+        } else {
+            json!({"Err":"rejected"})
+        };
+        assert_eq!(serde_json::to_value(native).unwrap()["result"], expected);
+
+        // An independent peer can return an invalid name even when the
+        // native server would have rejected the original page.
+        let client = Client::connect(|bytes, out| {
+            let request: Value = serde_json::from_slice(bytes)?;
+            if request["id"] == 1 {
+                return peer(bytes, out);
+            }
+            serde_json::to_writer(out, &json!({"schema":1,"id":2,"result":result}))?;
+            Ok(())
+        })
+        .unwrap();
+        let versions = client.releases("npm", body.as_bytes());
+        if valid {
+            assert_eq!(versions.unwrap(), [name]);
+        } else {
+            assert_eq!(versions.unwrap_err(), "invalid provider response");
+        }
+    }
+}
+
+#[test]
 fn expanded_frame_is_rejected_before_any_output() {
     struct Large;
     impl Provider for Large {
@@ -88,7 +131,10 @@ fn expanded_frame_is_rejected_before_any_output() {
             unreachable!()
         }
         fn releases(&self, _: &str, _: &[u8]) -> Result<Vec<String>, String> {
-            Ok(vec!["x".repeat(1 << 20); 16])
+            // Valid sorted, distinct 512-byte names expand beyond the
+            // frame budget only when the JSON writer escapes backslashes.
+            let suffix = "\\".repeat(507);
+            Ok((0..17_000).map(|i| format!("{i:05}{suffix}")).collect())
         }
     }
     let mut bytes = Vec::new();
