@@ -87,6 +87,7 @@
       }
     },
     "before": {
+      "id": 87,
       "number": 2,
       "state": "open",
       "user": {
@@ -120,11 +121,15 @@
       },
       "draft": false,
       "merged": false,
+      "closed_at": null,
+      "merged_at": null,
+      "merged_by": null,
       "auto_merge": null,
       "mergeable": true,
       "mergeable_state": "clean"
     },
     "after": {
+      "id": 87,
       "number": 2,
       "state": "open",
       "user": {
@@ -158,6 +163,9 @@
       },
       "draft": false,
       "merged": false,
+      "closed_at": null,
+      "merged_at": null,
+      "merged_by": null,
       "auto_merge": null,
       "mergeable": true,
       "mergeable_state": "clean"
@@ -183,7 +191,8 @@
         {
           "id": 56,
           "user": {
-            "id": 11
+            "id": 11,
+            "type": "User"
           },
           "commit_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "state": "APPROVED"

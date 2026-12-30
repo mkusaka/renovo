@@ -122,13 +122,19 @@ A trusted supervisor supplies the following inputs independently of the PR.
   previously approved group into a new scope after a rebase.
 * Capture the GitHub pull request detail twice, before and after collecting
   reviews and runs. The selected fields must remain identical, including
-  author, same-repository refs, SHAs and merge state. Require a clean, open,
-  non-draft PR with no pending auto-merge.
+  the numeric PR object ID, author, same-repository refs, SHAs and merge
+  state. Require a clean, open, non-draft PR with no pending auto-merge.
+  A non-null `closed_at`, `merged_at` or `merged_by` conflicts with an
+  open PR. A `merge_commit_sha` alone can describe GitHub's test merge
+  for an open PR and does not establish a completed merge.
 * Supply the complete check run list for this head, preserving total count
   and unique app/name pairs. Every required app/name must have succeeded.
   Capture reviews in pages of 100 through a final empty page, up to 1,000
   reviews. All must refer to this head. Only comments and one approval per
   non-bot reviewer are accepted. Every required reviewer must approve.
+  An approval with a reported account type must have `user.type` equal
+  to `User`, even when the numeric ID is on the required reviewer list.
+  This excludes marked bot accounts but cannot establish human control.
   Historical dismissals, stale comments and repeated approvals also hold
   this conservative inspection.
 * Authenticate endpoints, actors, policy and collection completeness before
@@ -156,10 +162,19 @@ check runs for the ledger head with 100 entries per page through a final
 empty page, up to 1,000 entries each. It repeats both collections in
 the same order, comparing one page at a time with the first pass. Both
 terminal pages must still be empty. Check totals must remain constant.
-Review IDs, authors, commits and states must match in order, as must
-check IDs, apps, names, heads, statuses and conclusions. A dismissal
+Review IDs, authors, account types, commits and states must match in
+order, as must check IDs, apps, names, heads, statuses and conclusions. A dismissal
 or rerun can therefore invalidate the observation even if the PR head
 stays fixed. Unused fields such as review text are ignored.
+
+The live reader requires a positive object `id` on both
+[PR responses](https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request)
+and an explicit user type on each approving
+[review](https://docs.github.com/en/rest/pulls/reviews#list-reviews-for-a-pull-request).
+Older reduced offline snapshots can omit these fields. Explicit nulls
+are invalid, and an ID present on only one PR observation holds the result.
+The object ID comparison detects changes during collection. The expected
+ledger still identifies the PR by repository and number.
 
 It then rereads the PR, repository and both branches. Malformed responses,
 pagination discrepancies, identity or branch drift and transport failures

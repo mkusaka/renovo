@@ -55,7 +55,7 @@ def controls(data, path, current, target):
 
     # A synthetic approval isolates the check gate. No reviewer identity
     # is taken from the public responses.
-    review = dict(id=1, user=dict(id=request["required_reviewers"][0]),
+    review = dict(id=1, user=dict(id=request["required_reviewers"][0], type="User"),
                   commit_id=scope["head"], state="APPROVED")
     observed["review_pages"] = [[review], []]
     yield deepcopy(request), "checks_passed"

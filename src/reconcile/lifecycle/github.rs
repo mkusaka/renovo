@@ -45,11 +45,16 @@ struct Tip {
 // Accept unrelated GitHub fields; never echo the response or use its URLs.
 #[derive(Deserialize, PartialEq, Eq)]
 struct Pull {
+    #[serde(default, deserialize_with = "super::presets::present")]
+    id: Option<u64>,
     number: u64,
     state: String,
     user: Identity,
     draft: bool,
     merged: bool,
+    closed_at: Option<String>,
+    merged_at: Option<String>,
+    merged_by: Option<Identity>,
     mergeable: Option<bool>,
     mergeable_state: String,
     auto_merge: serde_json::Value,
@@ -58,9 +63,16 @@ struct Pull {
 }
 
 #[derive(Deserialize, PartialEq, Eq)]
+struct Reviewer {
+    id: u64,
+    #[serde(default, rename = "type", deserialize_with = "super::presets::present")]
+    kind: Option<String>,
+}
+
+#[derive(Deserialize, PartialEq, Eq)]
 struct Review {
     id: u64,
-    user: Identity,
+    user: Reviewer,
     commit_id: String,
     state: String,
 }
@@ -187,7 +199,14 @@ impl Observed {
                 }
                 match review.state.as_str() {
                     "COMMENTED" => {}
-                    "APPROVED" if review.user.id != bot && approvals.insert(review.user.id) => {}
+                    "APPROVED"
+                        if review.user.id != bot
+                            && review
+                                .user
+                                .kind
+                                .as_deref()
+                                .is_none_or(|kind| kind == "User")
+                            && approvals.insert(review.user.id) => {}
                     _ => return false,
                 }
             }
@@ -251,6 +270,7 @@ fn check(input: Input) -> Result<Report, &'static str> {
         Status::HoldIncomplete
     } else if !expected.matches(&observed.scope)
         || observed.before != observed.after
+        || pull.id == Some(0)
         || pull.number != expected.number
         || pull.user.id != bot_id
         || pull.head.repo.id != expected.repository_id
@@ -268,6 +288,9 @@ fn check(input: Input) -> Result<Report, &'static str> {
     } else if pull.state != "open"
         || pull.draft
         || pull.merged
+        || pull.closed_at.is_some()
+        || pull.merged_at.is_some()
+        || pull.merged_by.is_some()
         || pull.mergeable != Some(true)
         || pull.mergeable_state != "clean"
         || !pull.auto_merge.is_null()

@@ -34,6 +34,8 @@ class ActionLifecycle(unittest.TestCase):
             self.assertEqual(first["review_pages"], [[]])
             self.assertEqual(controls[2][0]["observed"]["review_pages"], [[]])
             self.assertEqual(controls[3][0]["observed"]["runs"], data["runs"])
+            review = controls[3][0]["observed"]["review_pages"][0][0]
+            self.assertEqual(review["user"]["type"], "User")
             missing = controls[7][0]["observed"]["runs"]
             self.assertEqual(missing["total_count"], len(missing["check_runs"]))
             self.assertEqual(missing["total_count"], len(history.REQUIRED) - 1)

@@ -57,7 +57,19 @@ fn exact_scope_includes_the_full_update_set_in_any_order() {
 #[test]
 fn independent_pull_observations_hold_on_forks_changed_identity_or_uncertain_merge_state() {
     for (field, value, expected) in [
+        ("/id", json!(0), Status::HoldChanged),
         ("/user/id", json!(99), Status::HoldChanged),
+        (
+            "/closed_at",
+            json!("2025-01-01T00:00:00Z"),
+            Status::HoldPullRequest,
+        ),
+        (
+            "/merged_at",
+            json!("2025-01-01T00:00:00Z"),
+            Status::HoldPullRequest,
+        ),
+        ("/merged_by", json!({"id": 11}), Status::HoldPullRequest),
         ("/head/repo/id", json!(100), Status::HoldChanged),
         ("/base/repo/id", json!(100), Status::HoldChanged),
         ("/head/ref", json!("renovo/fork"), Status::HoldChanged),
@@ -81,6 +93,36 @@ fn independent_pull_observations_hold_on_forks_changed_identity_or_uncertain_mer
         assert_eq!(state(&v), Status::HoldChanged);
         *v.pointer_mut(&format!("/observed/before{field}")).unwrap() = value;
         assert_eq!(state(&v), expected);
+    }
+}
+
+#[test]
+fn projected_metadata_distinguishes_omissions_from_conflicting_values() {
+    let mut input = fixture();
+    for side in ["before", "after"] {
+        let row = input["observed"][side].as_object_mut().unwrap();
+        row.remove("id");
+        row.insert("merge_commit_sha".into(), json!("d".repeat(40)));
+    }
+    let reviewer = &mut input["observed"]["review_pages"][0][0]["user"];
+    reviewer.as_object_mut().unwrap().remove("type");
+    assert_eq!(state(&input), Status::ChecksPassed);
+    input["observed"]["before"]["id"] = json!(87);
+    assert_eq!(state(&input), Status::HoldChanged);
+    input["observed"]["after"]["id"] = json!(88);
+    assert_eq!(state(&input), Status::HoldChanged);
+    for path in [
+        "/observed/before/id",
+        "/observed/review_pages/0/0/user/type",
+    ] {
+        let mut invalid = fixture();
+        *invalid.pointer_mut(path).unwrap() = Value::Null;
+        assert!(inspect(invalid.to_string().as_bytes()).is_err());
+    }
+    for kind in ["Bot", "Organization", "", "user"] {
+        let mut changed = fixture();
+        changed["observed"]["review_pages"][0][0]["user"]["type"] = json!(kind);
+        assert_eq!(state(&changed), Status::HoldReviews);
     }
 }
 

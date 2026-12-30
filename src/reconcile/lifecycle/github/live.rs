@@ -107,8 +107,25 @@ fn pages<T>(
     Err(STALE)
 }
 
+// Reduced offline projections may omit these fields. Live GETs must
+// establish the PR object and the account type of each approving user.
+fn pull(body: Body) -> Result<Pull> {
+    let pull: Pull = decode(body)?;
+    if pull.id.is_none_or(|id| id == 0) {
+        return Err(STALE);
+    }
+    Ok(pull)
+}
+
 fn reviews(body: Body) -> Result<(Vec<Review>, Option<usize>)> {
-    Ok((decode(body)?, None))
+    let rows: Vec<Review> = decode(body)?;
+    if rows
+        .iter()
+        .any(|r| r.state == "APPROVED" && r.user.kind.is_none())
+    {
+        return Err(STALE);
+    }
+    Ok((rows, None))
 }
 
 fn checks(body: Body) -> Result<(Vec<super::super::Run>, Option<usize>)> {
@@ -159,7 +176,7 @@ fn scan(mut a: Request<'_>, mut get: impl FnMut(&str) -> Result<Body>) -> Result
     )?;
     recheck(&a, &mut get)?;
     let path = format!("/pulls/{}", a.expected.number);
-    let before: Pull = decode(get(&path)?)?;
+    let before = pull(get(&path)?)?;
     let review_path = |page| format!("{path}/reviews?per_page=100&page={page}");
     let check_path = |page| {
         format!(
@@ -172,7 +189,7 @@ fn scan(mut a: Request<'_>, mut get: impl FnMut(&str) -> Result<Body>) -> Result
     confirm(&review_pages, |page| reviews(get(&review_path(page))?))?;
     confirm(&runs, |page| checks(get(&check_path(page))?))?;
     let check_runs: Vec<_> = runs.into_iter().flatten().collect();
-    let after = decode(get(&path)?)?;
+    let after = pull(get(&path)?)?;
     recheck(&a, &mut get)?;
     let observed = Observed {
         scope: a.expected.clone(),
@@ -334,12 +351,43 @@ mod tests {
     }
 
     #[test]
+    fn live_identity_and_approver_account_type_must_be_known() {
+        for step in [4, 13] {
+            let missing = replay(|i, row| {
+                if i == step {
+                    row.as_object_mut().unwrap().remove("id");
+                }
+            });
+            assert_eq!(missing.unwrap_err(), STALE);
+        }
+        let moved = replay(|i, row| {
+            if i == 13 {
+                row["id"] = json!(88);
+            }
+        });
+        assert_eq!(moved.unwrap().status, Status::HoldChanged);
+        let missing = replay(|i, row| {
+            if i == 5 {
+                row[0]["user"].as_object_mut().unwrap().remove("type");
+            }
+        });
+        assert_eq!(missing.unwrap_err(), STALE);
+        let bot = replay(|i, row| {
+            if matches!(i, 5 | 9) {
+                row[0]["user"]["type"] = json!("Bot");
+            }
+        });
+        assert_eq!(bot.unwrap().status, Status::HoldReviews);
+    }
+
+    #[test]
     fn second_pass_detects_dismissal_rerun_and_page_drift() {
         let (_, snapshot) = fixture();
         for (step, path, value) in [
             (9, "/0/state", json!("DISMISSED")),
             (9, "/0/id", json!(57)),
             (9, "/0/user/id", json!(12)),
+            (9, "/0/user/type", json!("Bot")),
             (9, "/0/commit_id", json!("b".repeat(40))),
             (9, "", json!([])),
             (10, "", snapshot["review_pages"][0].clone()),
