@@ -1,17 +1,17 @@
 # Implementation ledger
 
-The release decision is **no-go**. Each row records a delivered slice and remaining acceptance work. A passing unit test only covers its stated boundary.
+The release decision is **no-go**. Each row records a delivered slice and remaining acceptance work. A passing unit test only covers its stated boundary. The table includes work awaiting hosted validation. See revision-specific observations below for tested builds.
 
 | Phase | Present | Remaining release gate |
 |---|---|---|
 | P0 | Rust 2024, unsafe forbidden, locked dependency inventory, pinned CI and LLVM coverage floors | Sustain coverage over successive releases and review dependency changes |
-| P1 | Pinned inventory, six SemVer and six Docker comparisons, nine grouping captures, pinned schedule and package replays and nine public controls | Expand real reference corpus and baseline |
-| P2 | Versioned provider messages, offline edit comparison and opt-in single replay after process loss | Broader protocol language coverage and compatibility testing |
-| P3 | Pinned complete private batches, one-shot job grants, durable replay markers and TLS broker tests | Deployment of private Unix channels, worker egress policy and registry-specific auth flows |
-| P4 | FIFO admission, offline Podman workers, target validation and private artifact output | Broader resolver matrix and production resource tests |
+| P1 | Pinned inventory, six SemVer and six Docker controls plus the [extended Docker matrix](providers.md#docker-differential-replay), nine grouping captures, pinned schedule and package replays and nine public controls | Expand real reference corpus and baseline |
+| P2 | Versioned provider messages, [full-width wire contracts](provider-interop.md), peer identity checks and one optional replay | Broader protocol language coverage and compatibility testing |
+| P3 | Pinned complete private batches, one-shot job grants, manager-specific credentials, durable replay markers and TLS proxy tests | Deployment of private Unix channels, worker egress policy and registry-specific auth flows |
+| P4 | FIFO admission, offline Podman workers, cgroup preflight, post-resolution event checks and private artifact output | Broader resolver matrix and production resource tests |
 | P5 | JSON5 subset, ordered rules, preset snapshots, recursive regex and structural JSON managers and opt-in npm and release-age migration | Templates, JSONata and matching parity |
 | P6 | Static provider trait, bounded v1 Rust client and Unix process transport | External runtime adapters and version compatibility |
-| P7 | SemVer series, group selection, time zone aware cron, selected text schedules and release age | General workspace resolution, scheduling parity |
+| P7 | SemVer series, grouping, zoned cron, release age and [npm, pnpm and Cargo ownership controls](workspaces.md) | Shared-lock resolution, workspace edge cases and scheduling parity |
 | P8 | Verified local branches including shared npm leaf updates, GitHub staging, read-only recovery and drafts | Artifact checks and conditional SCM writes |
 | P9 | [Native literal readers and editors](providers.md), Yarn Classic and Bun verified leaf branches, Cargo graph edits and checked pip hashes | Broader native lock graphs and remaining priority managers |
 | P10 | 117 matching manager names plus seven specialized adapters, 88 registry fixtures and scoped SCM snapshots | Broader real grammars, authentication, platform operations and behavioral parity |
@@ -19,9 +19,9 @@ The release decision is **no-go**. Each row records a delivered slice and remain
 | P12 | Upstream tree diff, normalized comparison and checked migration branches | Broader automated reference coverage and migration PRs |
 | P13 | Bounded libFuzzer campaign, properties and targeted scheduler, dispatch and output budget mutations | Longer sanitizer runs and broader mutation campaigns |
 | P14 | Bounded scheduler interleavings, cancellation tests and Kani checks for admission under load, stream accounting and arbitrary two-permit refunds | Unrestricted concurrent queue histories and runtime checks |
-| P15 | Repeatable planning RSS, latency gates and optional per-worker cgroup measurements | Comparative performance and memory budgets |
+| P15 | Planning RSS, [paired upstream grouping](benchmark.md#paired-grouping-worker-observations), latency gates and measured worker cgroups | Validate representative production workloads and aggregate memory under contention |
 | P16 | Operator CLI, redacted inspection, shadow comparison and 160 local Git rollback trials | Live recovery rehearsal, production shadow runs and operational evidence |
-| P17 | Linux offline rebuild comparison, lockfile SBOM, pre-signing review and reversible activation | Verify real signed artifacts, promotion and release |
+| P17 | Linux offline rebuild comparison, lockfile SBOM, pre-signing review and reversible activation | [Verify real signed artifacts](release.md#review-a-signed-pair), production authorization, promotion and release |
 
 ## Decisions and experiments
 
