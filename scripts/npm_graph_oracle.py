@@ -226,6 +226,35 @@ def pinned(binary, root):
     require(graph(binary, files) == dict(schema=1, direct=1, edges=6, records=7))
 
 
+def compare_optional_updates(binary):
+    def declare(files, name, spec, missing):
+        manifest = load(files[MANIFEST].encode())
+        lock = load(files[LOCK].encode())
+        for root in (manifest, lock["packages"][""]):
+            root["optionalDependencies"] = {name: spec}
+        if missing:
+            del lock["packages"]["node_modules/middle"]
+        return {MANIFEST: json.dumps(manifest, indent=2) + "\n", LOCK: json.dumps(lock, indent=2) + "\n"}
+
+    fixture = load(FIXTURE.read_bytes())
+    request = fixture["request"]
+    source = request["files"]
+    command = ["verify-npm-update", "weekly", request["revision"]]
+    request["files"] = declare(source, "middle", "1.0.0", False)
+    require(run(binary, command, request) == declare(fixture["expected"], "middle", "1.0.0", False))
+    # Both versions of the graph must contain middle independently of
+    # the optional declaration. A deeper or dev-only owner is insufficient.
+    for name, spec, missing in [
+        ("middle", "1.0.0", True), ("missing", "1.0.0", False), ("middle", "^1.0.0", False),
+        ("foundation", "1.0.0", False), ("alpha", "1.0.1", False), ("widget", "1.0.1", False),
+    ]:
+        request["files"] = declare(source, name, spec, missing)
+        held = subprocess.run([binary, *command], input=json.dumps(request).encode(),
+                              env={}, capture_output=True, timeout=20)
+        require(held.returncode == 1 and not held.stdout
+                and held.stderr == b"renovo: invalid or unsupported npm graph\n")
+
+
 def replay(binary):
     fixture = load(FIXTURE.read_bytes())
     req = fixture["request"]
@@ -263,13 +292,14 @@ def main():
         replay(binary)
         compare_graphs(binary)
         compare_optional_pins(binary)
+        compare_optional_updates(binary)
         if args.npm_root:
             compare_arborist(args.npm_root)
         if args.root:
             pinned(binary, args.root)
         print(json.dumps(dict(npm9_fixture_checked=bool(args.root), npm11_updates=2, unchanged_nodes=2,
                               peer_cases=4, version_cases=8, optional_cases=9, optional_overlap_holds=2,
-                              optional_pin_previews=4, optional_pin_holds=5,
+                              optional_pin_previews=4, optional_pin_holds=5, optional_update_holds=6,
                               arborist_checked=bool(args.npm_root))))
     except (OSError, KeyError, TypeError, ValueError, tarfile.TarError, subprocess.SubprocessError):
         sys.exit("npm graph comparison failed")

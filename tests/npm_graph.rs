@@ -509,3 +509,51 @@ fn maximum_depth_keeps_local_shadows_and_hoisted_peers_distinct() {
     files[LOCK] = graph.to_string().into();
     assert!(inspect(&files).is_err());
 }
+
+fn optional_root(files: &mut Value, name: &str, spec: &str) {
+    let mut manifest: Value = serde_json::from_str(files[MANIFEST].as_str().unwrap()).unwrap();
+    let mut graph = lock(files);
+    manifest["optionalDependencies"] = json!({(name):spec});
+    graph["packages"][""]["optionalDependencies"] = manifest["optionalDependencies"].clone();
+    files[MANIFEST] = manifest.to_string().into();
+    files[LOCK] = graph.to_string().into();
+}
+
+#[test]
+fn artifact_replay_requires_independent_production_ownership_of_optional_nodes() {
+    let mut req = request();
+    optional_root(&mut req["files"], "middle", "1.0.0");
+    let mut expected = sample()["expected"].take();
+    optional_root(&mut expected, "middle", "1.0.0");
+    assert_eq!(check(&req).unwrap(), expected);
+
+    for (name, spec) in [
+        ("missing", "1.0.0"),
+        ("middle", "^1.0.0"),
+        ("middle", "1.0.1"),
+        ("foundation", "1.0.0"),
+        ("alpha", "1.0.1"),
+        ("widget", "1.0.1"),
+    ] {
+        let mut bad = req.clone();
+        optional_root(&mut bad["files"], name, spec);
+        assert!(check(&bad).is_err(), "{name} {spec}");
+    }
+    for field in ["dev", "optional", "hasInstallScript"] {
+        let mut bad = req.clone();
+        let mut graph = lock(&req["files"]);
+        graph["packages"]["node_modules/middle"][field] = true.into();
+        bad["files"][LOCK] = graph.to_string().into();
+        assert!(check(&bad).is_err(), "{field}");
+    }
+    let mut bad = req.clone();
+    bad["trusted"][0]["new"]["script_free"] = false.into();
+    assert!(check(&bad).is_err());
+    let mut graph = lock(&req["files"]);
+    graph["packages"]
+        .as_object_mut()
+        .unwrap()
+        .remove("node_modules/middle");
+    req["files"][LOCK] = graph.to_string().into();
+    assert!(check(&req).is_err());
+}

@@ -132,8 +132,9 @@ fn resolve(
     }
 }
 
-// Root optionals may be observed or preserved by dev-only pins. Planner
-// projections, range edits and artifact proposals retain narrower roots.
+// Root optionals are observable and may stay untouched by dev-only pins.
+// Artifact mode accepts only redundant constraints. Floor edits retain
+// the narrower planner contract.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum GraphMode {
     Inspect,
@@ -145,7 +146,7 @@ enum GraphMode {
 fn graph(manifest: &Value, lock: &Value, mode: GraphMode) -> Option<Value> {
     let audit = mode != GraphMode::Artifact;
     let optional = match manifest.get("optionalDependencies") {
-        Some(value) if matches!(mode, GraphMode::Inspect | GraphMode::DevPins) => {
+        Some(value) if mode != GraphMode::Locked => {
             let declarations = value.as_object()?;
             if declarations.len() > 16_384 {
                 return None;
@@ -270,6 +271,7 @@ fn graph(manifest: &Value, lock: &Value, mode: GraphMode) -> Option<Value> {
     let mut visited = vec![false; versions.len()];
     let mut scratch = String::new();
     let mut queue = vec![""];
+    let mut pending_optional = std::collections::BTreeSet::new();
     let mut edges = 0;
     let mut direct = 0;
     let mut peers = 0;
@@ -332,6 +334,28 @@ fn graph(manifest: &Value, lock: &Value, mode: GraphMode) -> Option<Value> {
                 }) {
                     return None;
                 }
+                // An artifact update may retain an exact root optional only
+                // as an additional constraint on an ordinary production edge.
+                // It cannot make an otherwise unreachable record reachable.
+                if !audit && section == "optionalDependencies" {
+                    if !path.is_empty()
+                        || stable(spec).as_ref() != Some(version)
+                        || packages[*key].get("dev").is_some()
+                    {
+                        return None;
+                    }
+                    pending_optional.insert(name);
+                    continue;
+                }
+                if !pending_optional.is_empty()
+                    && !path.is_empty()
+                    && node.get("dev").is_none()
+                    && root["dependencies"]
+                        .get(path.strip_prefix("node_modules/")?)
+                        .is_some()
+                {
+                    pending_optional.remove(name);
+                }
                 if path.is_empty() {
                     direct += 1;
                 } else {
@@ -347,7 +371,7 @@ fn graph(manifest: &Value, lock: &Value, mode: GraphMode) -> Option<Value> {
             }
         }
     }
-    if visited.contains(&false) {
+    if !pending_optional.is_empty() || visited.contains(&false) {
         return None;
     }
     let mut report = json!({"schema":1,"records":versions.len(),"direct":direct,"edges":edges});
@@ -649,7 +673,7 @@ mod observation {
     }
 
     #[test]
-    fn root_optional_declarations_are_never_planner_or_artifact_evidence() {
+    fn missing_root_optionals_are_never_planner_or_artifact_evidence() {
         let (manifest, lock) = inputs();
         let mut manifest = parse(&manifest).unwrap();
         let mut lock = parse(&lock).unwrap();
@@ -665,6 +689,25 @@ mod observation {
         let lock = lock.to_string();
         assert!(direct_lock(&manifest, &lock, "alpha").is_none());
         assert!(DirectRanges::checked(&manifest, &lock).is_none());
+    }
+
+    #[test]
+    fn optional_constraints_cannot_supply_ownership_for_artifact_updates() {
+        let (manifest, lock) = inputs();
+        let mut manifest = parse(&manifest).unwrap();
+        let mut lock = parse(&lock).unwrap();
+        manifest["optionalDependencies"] = json!({"middle":"1.0.0"});
+        lock["packages"][""]["optionalDependencies"] = manifest["optionalDependencies"].clone();
+        assert!(graph(&manifest, &lock, GraphMode::Artifact).is_some());
+        assert!(graph(&manifest, &lock, GraphMode::Locked).is_none());
+
+        // The installed development package still depends on middle. Its
+        // requirement cannot stand in for a production owner's constraint.
+        for owner in ["alpha", "widget"] {
+            lock["packages"][format!("node_modules/{owner}")]["dependencies"] = json!({});
+            assert!(graph(&manifest, &lock, GraphMode::Inspect).is_some());
+            assert!(graph(&manifest, &lock, GraphMode::Artifact).is_none());
+        }
     }
 
     #[test]
