@@ -101,6 +101,27 @@ pub(crate) fn docker_hub_tags(body: &[u8]) -> Result<Vec<String>, String> {
     docker_rows(page.results.iter().map(|row| &row.0), true, Mode::Planning)
 }
 
+/// The public Quay operation permits only the first hundred active tags.
+/// Never return a partial page or authorize continuation from the response.
+pub(crate) fn docker_quay_tags(body: &[u8]) -> Result<Vec<String>, String> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Page {
+        #[serde(default = "first")]
+        page: usize,
+        has_additional: bool,
+        tags: Vec<Unique<true>>,
+    }
+    fn first() -> usize {
+        1
+    }
+    let page: Page = from_object(body).map_err(|_| "invalid Quay tag list")?;
+    if page.page != 1 || page.has_additional || page.tags.len() > 100 {
+        return Err("incomplete Quay tag list".into());
+    }
+    docker_rows(page.tags.iter().map(|row| &row.0), true, Mode::Planning)
+}
+
 fn docker_rows<'a>(
     rows: impl DoubleEndedIterator<Item = &'a Value>,
     named: bool,

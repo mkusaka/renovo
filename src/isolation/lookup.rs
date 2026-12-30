@@ -502,7 +502,10 @@ fn approved_route(job: &Scope<'_>, grant: &Grant<'_>) -> Result<Url, Denied> {
     {
         return Err(Denied::OutsideJob);
     }
-    let url = approved_url(grant.endpoint)?;
+    let url = match grant.mode {
+        Mode::Public => super::canonical_https(grant.endpoint)?,
+        Mode::Bearer => approved_url(grant.endpoint)?,
+    };
     super::docker_route(job.datasource, job.package, &url)?;
     Ok(url)
 }

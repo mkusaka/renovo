@@ -90,12 +90,19 @@ pub enum Denied {
 }
 
 fn approved_url(approved_endpoint: &str) -> Result<Url, Denied> {
+    let endpoint = canonical_https(approved_endpoint)?;
+    if endpoint.query().is_some() {
+        return Err(Denied::InvalidEndpoint);
+    }
+    Ok(endpoint)
+}
+
+fn canonical_https(approved_endpoint: &str) -> Result<Url, Denied> {
     let endpoint = Url::parse(approved_endpoint).map_err(|_| Denied::InvalidEndpoint)?;
     if endpoint.scheme() != "https"
         || endpoint.host_str().is_none()
         || !endpoint.username().is_empty()
         || endpoint.password().is_some()
-        || endpoint.query().is_some()
         || endpoint.fragment().is_some()
         || endpoint.path() == "/"
         || endpoint.as_str() != approved_endpoint
@@ -109,6 +116,7 @@ enum DockerRoute<'a> {
     Generic,
     Distribution(&'a str),
     Hub,
+    Quay,
 }
 
 fn repository_part(part: &str) -> bool {
@@ -140,6 +148,32 @@ fn hub_tags(package: &str, path: &str) -> bool {
     }
 }
 
+// One named first-page operation. Private grants always pass approved_url,
+// which rejects every query string before reaching the registry matcher.
+fn quay_tags(package: &str, endpoint: &Url) -> bool {
+    let Some((namespace, image)) = package
+        .strip_prefix("quay.io/")
+        .and_then(|repo| repo.split_once('/'))
+    else {
+        return false;
+    };
+    endpoint.host_str() == Some("quay.io")
+        && endpoint.port().is_none()
+        && endpoint.query() == Some("limit=100&page=1&onlyActiveTags=true")
+        && repository_part(namespace)
+        && repository_part(image)
+        && endpoint.path().split('/').eq([
+            "",
+            "api",
+            "v1",
+            "repository",
+            namespace,
+            image,
+            "tag",
+            "",
+        ])
+}
+
 // Only a registry-qualified image at its exact Distribution endpoint
 // may use a repository-relative response identity. Never infer a mirror.
 fn docker_route<'a>(
@@ -148,8 +182,18 @@ fn docker_route<'a>(
     endpoint: &Url,
 ) -> Result<DockerRoute<'a>, Denied> {
     use url::Position;
+    if endpoint.query().is_some() {
+        return if datasource == "docker" && quay_tags(package, endpoint) {
+            Ok(DockerRoute::Quay)
+        } else {
+            Err(Denied::InvalidEndpoint)
+        };
+    }
     if datasource != "docker" {
         return Ok(DockerRoute::Generic);
+    }
+    if endpoint.host_str() == Some("quay.io") && endpoint.path().starts_with("/api/") {
+        return Err(Denied::InvalidEndpoint);
     }
     let Some(path) = endpoint.path().strip_prefix("/v2/") else {
         return Ok(DockerRoute::Generic);
@@ -715,6 +759,8 @@ fn parse_metadata(
     let names = match docker_route(datasource, package, endpoint)? {
         DockerRoute::Distribution(name) => crate::registry::docker_v2_tags(name, body),
         DockerRoute::Hub => crate::registry::docker_hub_tags(body),
+        DockerRoute::Quay if token.is_empty() => crate::registry::docker_quay_tags(body),
+        DockerRoute::Quay => return Err(Denied::InvalidEndpoint),
         DockerRoute::Generic => crate::registry::planning_releases_for(datasource, package, body),
     }
     .map_err(|_| Denied::InvalidResponse)?;
@@ -1047,6 +1093,44 @@ mod gateway_tests {
             assert_eq!(
                 parse_metadata(&url, "docker", package, page, token),
                 Err(Denied::InvalidResponse)
+            );
+        }
+    }
+
+    #[test]
+    fn quay_page_is_complete_public_and_ordered() {
+        let endpoint =
+            "https://quay.io/api/v1/repository/team/base/tag/?limit=100&page=1&onlyActiveTags=true";
+        assert_eq!(approved_url(endpoint), Err(Denied::InvalidEndpoint));
+        let url = canonical_https(endpoint).unwrap();
+        let parse =
+            |body: &[u8], token| parse_metadata(&url, "docker", "quay.io/team/base", body, token);
+        let valid = br#"{"page":1,"has_additional":false,"tags":[{"name":"1.3"},{"name":"v1.3","weight":0.5},{"name":"1.3"}]}200"#;
+        assert_eq!(parse(valid, "").unwrap(), ["v1.3", "1.3"]);
+        assert_eq!(parse(valid, "fixture"), Err(Denied::InvalidEndpoint));
+        assert!(
+            parse(br#"{"tags":[],"has_additional":false}200"#, "")
+                .unwrap()
+                .is_empty()
+        );
+        for raw in [
+            r#"{"tags":[{"name":"1.3"}],"has_additional":true}200"#,
+            r#"{"tags":[],"page":2,"has_additional":false}200"#,
+            r#"{"tags":[],"page":null,"has_additional":false}200"#,
+            r#"{"tags":[],"next":"other","has_additional":false}200"#,
+            r#"{"tags":["1.3"],"has_additional":false}200"#,
+            r#"{"tags":[{"name":"1.3","n\u0061me":"1.4"}],"has_additional":false}200"#,
+            r#"{"tags":[]}200"#,
+            r#"[1,false,[]]200"#,
+        ] {
+            assert_eq!(parse(raw.as_bytes(), ""), Err(Denied::InvalidResponse));
+        }
+        for count in [100, 101] {
+            let rows = vec![serde_json::json!({"name":"1.3"}); count];
+            let page = serde_json::json!({"tags":rows,"has_additional":false});
+            assert_eq!(
+                parse(format!("{page}200").as_bytes(), "").is_ok(),
+                count == 100
             );
         }
     }

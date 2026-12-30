@@ -168,6 +168,24 @@ The broker never rewrites an endpoint, follows a redirect or requests a
 token from a challenge URL. Supply a short-lived bearer scoped to the
 approved repository. A 401 ends the attempt and consumes the lease.
 
+### Public Quay tag lookup
+
+The only query string permitted by one-shot lookup is the exact active
+first-page operation for an approved public Quay image. For example,
+`quay.io/team/base` requires this endpoint.
+
+```text
+https://quay.io/api/v1/repository/team/base/tag/?limit=100&page=1&onlyActiveTags=true
+```
+
+The grant must name that URL exactly. The supervisor checks the Docker
+datasource, registry, namespace, repository, path, query order and values.
+Bearer grants and private proxy leases reject all query strings. The public
+route sends no credential and permits no second request. A response needs
+an explicit `has_additional: false`, at most 100 tag rows, and page 1 if
+the page number is present. A partial page fails the lookup. The offline
+inventory parser still accepts individual pages for caller-managed replay.
+
 ### Docker response headers and authentication challenges
 
 The broker asks curl to include Docker response headers in its private

@@ -348,3 +348,51 @@ fn live_public_picocolors_metadata_supervised_pair() {
     assert!(versions.iter().any(|version| version == "1.1.1"));
     assert!(versions.windows(2).all(|pair| pair[0] < pair[1]));
 }
+
+#[test]
+fn public_quay_lookup_requires_the_exact_image_and_first_active_page() {
+    let url =
+        "https://quay.io/api/v1/repository/team/base/tag/?limit=100&page=1&onlyActiveTags=true";
+    let dep = providers::extract("Dockerfile", "FROM quay.io/team/base:1.2\n").unwrap();
+    let mut message = request(&dep[0]);
+    message["grant"]["endpoint"] = url.into();
+    let route = |m: &Value| lookup::check_route(m.to_string().as_bytes());
+    assert_eq!(route(&message), Ok(()));
+    assert_eq!(check(&message), Ok(()));
+    for endpoint in [
+        url.replace("quay.io", "quay.io.invalid"),
+        url.replace("quay.io", "quay.io:5443"),
+        url.replace("team/base", "other/base"),
+        url.replace("team/base", "team/other"),
+        url.replace("team/base", "team%2Fbase"),
+        url.replace("tag/", "tag"),
+        url.replace("page=1", "page=2"),
+        url.replace("limit=100", "limit=101"),
+        url.replace("true", "false"),
+        url.replace("limit=100&page=1", "page=1&limit=100"),
+        format!("{url}&page=1"),
+        format!("{url}#extra"),
+        url.split_once('?').unwrap().0.to_owned(),
+    ] {
+        let mut invalid = message.clone();
+        invalid["grant"]["endpoint"] = endpoint.into();
+        assert_eq!(route(&invalid), Err(Denied::InvalidEndpoint));
+        assert_eq!(check(&invalid), Err(Denied::InvalidEndpoint));
+    }
+    for package in ["team/base", "docker.io/team/base", "quay.io/other/base"] {
+        let mut wrong = message.clone();
+        wrong["job"]["package"] = package.into();
+        wrong["grant"]["scope"]["package"] = package.into();
+        assert_eq!(check(&wrong), Err(Denied::InvalidEndpoint));
+    }
+    let mut npm = message.clone();
+    for key in ["manager", "datasource"] {
+        npm["job"][key] = "npm".into();
+        npm["grant"]["scope"][key] = "npm".into();
+    }
+    assert_eq!(check(&npm), Err(Denied::InvalidEndpoint));
+    message["grant"]["mode"] = "bearer".into();
+    assert_eq!(route(&message), Err(Denied::InvalidEndpoint));
+    message["bearer"] = "synthetic-local-value".into();
+    assert_eq!(check(&message), Err(Denied::InvalidEndpoint));
+}
