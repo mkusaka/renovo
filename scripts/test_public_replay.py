@@ -65,7 +65,11 @@ class PublicReplay(unittest.TestCase):
             if Path(argv[4]).name in ("public_yarn_pins.py", "cargo_graph_oracle.py"):
                 self.assertEqual(argv[5], (self.root / "corpus").resolve())
                 self.assertEqual(argv[argv.index("--root") + 1], (self.root / "renovate-root").resolve())
+            self.assertEqual("--helper" in argv, Path(argv[4]).name == "public_actions_history.py")
+            if Path(argv[4]).name == "public_lifecycle.py":
+                self.assertEqual(argv[5:], ["--binary", copied])
             if "--helper" in argv:
+                self.assertEqual(argv[5:9], [(self.root / "corpus").resolve(), "--binary", copied, "--helper"])
                 helper = argv[argv.index("--helper") + 1]
                 self.assertNotEqual(helper, self.helper)
                 self.assertEqual(helper.read_bytes(), b"helper")
@@ -74,19 +78,46 @@ class PublicReplay(unittest.TestCase):
         status, report, run = self.invoke(success)
         self.assertEqual(status, 0)
         self.assertEqual(report["binary_sha256"], hashlib.sha256(b"cli").hexdigest())
+        self.assertEqual(set(report), {"schema", "binary_sha256", "helper_sha256", "stages", "failures", "passed"})
+        self.assertEqual(report["schema"], 1)
         self.assertEqual(report["passed"], 27)
         self.assertEqual(report["failures"], {})
         self.assertEqual(run.call_count, report["passed"])
         self.assertEqual(len(report["stages"]), report["passed"])
-        self.assertTrue({"yarn_pins", "pnpm_pins", "npm_both", "npm_installed", "branches_sha1", "branches_sha256",
-                         "public_grouping", "performance", "best_practices", "custom_manager",
-                         "cargo_graph"}.issubset(report["stages"]))
+        self.assertEqual(set(report["stages"]), {
+            "public_corpus", "public_grouping", "public_custom", "public_history", "public_history_npm",
+            "public_docker_history", "public_cargo_locks", "public_ruby_lock", "public_npm_locks",
+            "public_bun_graph", "public_yarn_graph", "homebrew_replay", "go_sums", "actions", "shadow",
+            "best_practices", "custom_manager", "yarn_pins", "pnpm_pins", "lifecycle", "cargo_graph",
+            "npm_graph", "npm_both", "npm_installed", "branches_sha1", "branches_sha256", "performance",
+        })
         self.assertEqual(sum(Path(call.args[0][4]).name == "cargo_graph_oracle.py"
                              for call in run.call_args_list), 1)
         self.assertEqual([("--pnpm" in call.args[0]) for call in run.call_args_list
                           if Path(call.args[0][4]).name == "public_yarn_pins.py"], [False, True])
         self.assertEqual(len(seen), 1)
         self.assertFalse(seen.pop().exists())
+
+    def test_empty_or_duplicate_plans_never_dispatch(self):
+        for plan in ([], [("actions", "public_actions_history", ()), ("actions", "public_lifecycle", ())]):
+            with patch.object(replay, "stages", return_value=plan):
+                status, report, run = self.invoke(None)
+                self.assertEqual(status, 2)
+                self.assertIsNone(report)
+                run.assert_not_called()
+
+    def test_historical_action_and_lifecycle_failures_are_distinguishable(self):
+        for label, script in (("actions", "public_actions_history.py"), ("lifecycle", "public_lifecycle.py")):
+            def failed(argv, **options):
+                code = 1 if Path(argv[4]).name == script else 0
+                return subprocess.CompletedProcess(argv, code, stderr=b"private diagnostic")
+
+            status, report, _ = self.invoke(failed)
+            self.assertEqual(status, 1)
+            self.assertEqual(report["failures"], {label: {"exit_code": 1}})
+            self.assertEqual(report["stages"][label], "failed")
+            self.assertEqual(report["stages"]["performance"], "passed")
+            self.assertEqual(report["passed"], 26)
 
     def test_stage_errors_do_not_hide_later_results(self):
         def failed(argv, **options):

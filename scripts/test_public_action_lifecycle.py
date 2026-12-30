@@ -1,5 +1,7 @@
 """Offline provenance and negative controls for the historical Actions PR projection."""
 from copy import deepcopy
+import json
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -31,6 +33,12 @@ class ActionLifecycle(unittest.TestCase):
             self.assertEqual(first["review_pages"], [[]])
             self.assertEqual(controls[2][0]["observed"]["review_pages"], [[]])
             self.assertEqual(controls[3][0]["observed"]["runs"], data["runs"])
+            missing = controls[7][0]["observed"]["runs"]
+            self.assertEqual(missing["total_count"], len(missing["check_runs"]))
+            self.assertEqual(missing["total_count"], len(history.REQUIRED) - 1)
+            stale = controls[8][0]["approval"]["scope"]["group"]["updates"]
+            self.assertEqual(len({update["next"] for update in stale}), 1)
+            self.assertNotIn(stale[0]["next"], ("a" * 40, "c" * 40))
             self.assertEqual(data, original)
             for request, _ in controls:
                 self.assertNotIn("bearer", request)
@@ -47,6 +55,30 @@ class ActionLifecycle(unittest.TestCase):
             with patch.object(history, "DIGEST", "0" * 64), self.assertRaises(ValueError):
                 history.replay("unused", key, case, "a" * 40, "b" * 40)
             run.assert_not_called()
+
+    def test_replay_requires_exact_head_bound_cli_report(self):
+        for key, case in self.cases.items():
+            data = history.evidence(key, case)
+            snapshot, status = next(history.controls(data, case["path"], "a" * 40, "b" * 40))
+            pull = data["pull"]
+            expected = dict(repository_id=pull["base"]["repo"]["id"], number=pull["number"],
+                            expected_base=pull["base"]["sha"], expected_head=pull["head"]["sha"],
+                            status="hold_changed")
+            argv = ["renovo", "github-lifecycle"]
+            with patch("public_lifecycle.subprocess.run") as cli:
+                cli.return_value = subprocess.CompletedProcess(argv, 0, json.dumps(expected).encode(), b"")
+                history.check("renovo", snapshot, status)
+                cli.assert_called_once_with(argv, env={}, timeout=10, check=True,
+                                            input=json.dumps(snapshot).encode(), capture_output=True)
+                for changes in ({"status": "checks_passed"}, {"expected_head": "f" * 40},
+                                {"number": 1}, {"unexpected": True}):
+                    cli.return_value.stdout = json.dumps(dict(expected, **changes)).encode()
+                    with self.assertRaises(ValueError):
+                        history.check("renovo", snapshot, status)
+                cli.return_value.stdout = json.dumps(expected).encode()
+                cli.return_value.stderr = b"private diagnostic"
+                with self.assertRaises(ValueError):
+                    history.check("renovo", snapshot, status)
 
     def test_replay_dispatches_every_control(self):
         with patch.object(history, "check") as run:

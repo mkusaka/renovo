@@ -65,9 +65,12 @@ def controls(data, path, current, target):
         yield changed, "hold_checks"
     missing = deepcopy(request)
     missing["observed"]["runs"]["check_runs"].pop()
+    missing["observed"]["runs"]["total_count"] -= 1
     yield missing, "hold_checks"
     stale = deepcopy(request)
-    stale["approval"]["scope"]["group"]["updates"][0]["next"] = current
+    other = next(c * 40 for c in "abc" if c * 40 not in (current, target))
+    for update in stale["approval"]["scope"]["group"]["updates"]:
+        update["next"] = other
     yield stale, "hold_approval"
     observed["complete"] = False
     yield request, "hold_incomplete"

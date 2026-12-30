@@ -66,7 +66,10 @@ def execute(binary, helper, corpus, npm_corpus, reference, *, approved=None):
                "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}
         results = {}
         failures = {}
-        for label, script, args in stages(cli, action, corpus, npm_corpus, reference):
+        plan = tuple(stages(cli, action, corpus, npm_corpus, reference))
+        if not plan or len({name for name, _, _ in plan}) != len(plan):
+            raise ValueError("empty replay plan or duplicate stage")
+        for label, script, args in plan:
             # Only trusted local drivers run. Each driver owns its child timeouts.
             argv = [sys.executable, "-B", "-E", "-s", ROOT / "scripts" / (script + ".py"), *args]
             try:
