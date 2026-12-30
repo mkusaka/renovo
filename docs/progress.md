@@ -2103,3 +2103,33 @@ compares output hashes across builds before accepting resource observations.
 A layout test alone cannot establish peak memory savings. The local Python
 suite passed 593 tests. Hosted Rust tests, pinned reference execution and
 deployment measurements remain separate checks.
+
+### Public history, operational checks and pending evidence
+
+The four npm major proposals each matched one declaration replacement
+in the staged ESLint manifest. Reconstructing the two recorded Yarn
+leaf replacements also matched both complete head files. The Go history
+driver uses the observed indirect updates from modi PR 102. These local
+checks compare pinned source bytes. Hosted jobs still need to exercise
+the native planner, graph verifier and patcher against those inputs.
+
+The offline plan-evidence command identifies closed update windows,
+unusable catalogs and diagnostics before reconciliation. The caller must
+still verify inventory scope, lookup coverage, SCM pagination and artifact
+results. PR limit inspection uses UTC hour boundaries. A trusted adapter
+can supply the explicit order for selecting ordinary PRs when capacity is
+limited. The default remains group name order. A synthetic one-slot
+comparison uses the pinned branch sorter.
+
+The sampler now bounds each concurrent report as it arrives. Linux
+experiments with four Python children accepted four matching 16 MiB
+reports without spooling stdout. They also rejected an overproducing
+child and reaped the batch on timeout. Parent CPU use rose in the
+synthetic trials. These controls establish output handling only.
+Fast public cases can finish with no overlapping memory sample. A zero
+sweep count supplies no memory estimate.
+
+A local Python run passed 612 tests through the bounded pipe change.
+The release decision remains on hold. No deployment budget, real
+signing evidence or production recovery observation follows from
+these fixture tests.

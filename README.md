@@ -52,13 +52,15 @@ Only a subset of Renovate rules and simple version literals are implemented. Con
 
 Commands such as `plan` and `lookup` read one input from stdin. Commands such as `snapshot`, `migrate-check`, `migrate-branch`, `sandbox-check` and `stage-check` take their inputs from arguments and local state. Keep private metadata, configuration and credentials out of logs.
 
+- [`plan-evidence`](docs/lifecycle.md#carry-plan-completeness-to-lifecycle) adds schedule and release catalog coverage to the offline plan. Check for missing lookup, SCM and artifact evidence before deciding to close any PR.
 - `migrate` converts selected legacy JSON5 settings to JSON. Review changes before committing. Comments are discarded. Use `migrate --npm-auto` to make implicit npm range handling explicit. Existing global and npm strategies take precedence.
 - `inspect-maintenance UNIX_SECONDS` evaluates the maintenance schedule for the configuration on stdin without updating a lockfile.
 - `verify-bun-graph` checks the supplied text lockfile graph offline, including nested dependencies.
 - `migrate-check PATH BASE_SHA` reports whether migration can proceed. `migrate-branch PATH BASE_SHA` creates a local branch for a checked configuration change.
 - `sandbox-check IMAGE_ID` probes two disposable offline containers with the operator-approved BusyBox image.
 - `inspect-best-practices` reads one JSON5 policy on stdin. It reports operational overrides and [publication holds](docs/compatibility.md#best-practices-inspection) without changing settings.
-- `inspect-best-practices-ages` reports how 20 fixed read-only queries inherit or override release age and buffer values.
+- [`inspect-best-practices --pr-limits`](docs/lifecycle.md#inspect-repository-pr-limits) checks whether an ordinary PR would fit the supplied concurrent and hourly usage. It cannot reserve or create a PR.
+- `inspect-best-practices-ages` reports how 20 fixed read-only queries inherit or override release age and buffer values. Use [`--npm-checks`](docs/planner.md#inspecting-optional-npm-release-timestamps) to inspect missing publication times.
 - `inspect-best-practices-groups` reports group membership and merge flags for these same probes without executing them.
 - `inspect-npm-lock` checks whether an approved, in-range release catalog offers a lock-only npm update for a verified direct declaration. It cannot write a lock.
 - `inspect-config` reads a JSON5 document and prints counts of unknown options, unresolved presets and validation failures. It does not print the supplied values or authorize updates.
