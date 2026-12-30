@@ -277,3 +277,27 @@ fn docker_ties_use_last_eligible_observation_without_changing_equal_pins() -> Re
     }
     Ok(())
 }
+
+#[test]
+fn allowed_patterns_filter_raw_tags_before_ranking() -> Result<(), String> {
+    for (pin, first, second, pattern) in [
+        ("1.2", "v1.03", "1.4", "/^v1[.]03$/"),
+        ("1.2", "v1.03", "1.4", "!/^1[.]4$/"),
+        ("1.2-slim", "1.3-slim", "1.4-slim", "/^1[.]3-slim$/"),
+        ("1.2.3.4", "1.2.3.5", "1.2.3.6", "/[.]5$/"),
+        ("1.2rc_1", "1.2rc_2", "1.2rc_3", "/RC_2$/i"),
+    ] {
+        let body = format!("FROM org/image:{pin}\n");
+        let deps = providers::extract("Dockerfile", &body)?;
+        let tags = vec![first.to_owned(), second.to_owned()];
+        let releases = BTreeMap::from([("docker:org/image".into(), tags)]);
+        let config = format!("{{versioning:'docker',allowedVersions:'{pattern}'}}");
+        let groups = planner::plan(&config, &deps, &releases)?;
+        let update = &groups[0].updates[0];
+        assert_eq!(update.next, first);
+        let edited = providers::edit(&body, update)?;
+        let deps = providers::extract("Dockerfile", &edited)?;
+        assert!(planner::plan(&config, &deps, &releases)?.is_empty());
+    }
+    Ok(())
+}

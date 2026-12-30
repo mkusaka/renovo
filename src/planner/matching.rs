@@ -29,6 +29,14 @@ pub(super) enum Constraint {
 }
 
 impl Constraint {
+    pub(super) fn matches_docker(&self, raw: &str, version: &Version) -> bool {
+        match self {
+            Self::Pattern(re, invert) => re.is_match(raw) != *invert,
+            // Underscores projected internally as dashes are not SemVer.
+            Self::Ranges(_) => !version.pre.as_str().contains('-') && self.matches(version),
+        }
+    }
+
     pub fn matches(&self, version: &Version) -> bool {
         match self {
             Self::Ranges(reqs) => reqs.iter().any(|req| req.matches(version)),

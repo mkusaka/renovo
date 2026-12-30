@@ -22,6 +22,29 @@ console.log(JSON.stringify(pages.map(page => {
 })));
 """
 
+FILTER_PROBE = """
+import { readFileSync } from 'node:fs';
+import docker from './lib/modules/versioning/docker/index.ts';
+import { filterVersions } from './lib/workers/repository/process/lookup/filter.ts';
+const cases = JSON.parse(readFileSync(0, 'utf8'));
+const winners = cases.map(([current, tags, allowedVersions]) => {
+  const rows = tags.filter(tag => docker.isCompatible(tag, current)).map(version => ({ version }));
+  const config = {versioning: 'docker', ignoreUnstable: false, allowedVersions};
+  return filterVersions(config, current, '', rows, docker).map(r => r.version)
+    .sort((a,b) => docker.sortVersions(a,b)).at(-1) ?? null;
+});
+console.log(JSON.stringify(winners));
+"""
+
+FILTERS = (
+    ("1.2", ("v1.03", "1.4"), "/^v1[.]03$/", "v1.03"),
+    ("1.2", ("v1.03", "1.4"), "!/^1[.]4$/", "v1.03"),
+    ("1.2-slim", ("1.3-slim", "1.4-slim"), "/^1[.]3-slim$/", "1.3-slim"),
+    ("1.2", ("1.3", "1.4"), "/^1[.]3[.]0$/", None),
+    ("1.2.3.4", ("1.2.3.5", "1.2.3.6"), "/[.]5$/", "1.2.3.5"),
+    ("1.2rc_1", ("1.2rc_2", "1.2rc_3"), "/RC_2$/i", "1.2rc_2"),
+)
+
 
 class Case(NamedTuple):
     name: str
@@ -162,11 +185,11 @@ for name, base, tag, supported in (
                    "docker", None if supported else "docker-bounds"),)
 
 
-def check(binary, case, work):
+def check(binary, case, work, **options):
     path = "Dockerfile"
     image = "cimg/base"
     snapshot = dict(config=json.dumps(dict(versioning=case.strategy, separateMajorMinor=False,
-                                           ignoreUnstable=False)),
+                                           ignoreUnstable=False, **options)),
                     files={path: f"FROM {image}:{case.current}\n"},
                     releases={f"docker:{image}": case.releases})
 
@@ -211,8 +234,13 @@ def replay(root, binary):
     require(len({(c.strategy, c.current, c.releases) for c in CASES}) == len(CASES))
     actual = probe(root, [(c.current, c.releases) for c in CASES], DOCKER_PROBE)
     require(actual == [case.upstream for case in CASES])
+    filtered = probe(root, [row[:3] for row in FILTERS], FILTER_PROBE)
+    require(filtered == [row[-1] for row in FILTERS])
     differences = {}
     with tempfile.TemporaryDirectory() as work:
+        for current, tags, pattern, winner in FILTERS:
+            case = Case("filtered", current, tags, winner, winner, "docker")
+            check(binary, case, work, allowedVersions=pattern)
         # The Quay v1 response pair from the pinned Bitnami Redis test.
         pages = [{"tags": [{"name": "5.0.12"}], "has_additional": True},
                  {"tags": [], "has_additional": False}]
@@ -243,7 +271,7 @@ def replay(root, binary):
                 ordinary_cases=len(ordinary), ordinary_matches=sum(c.renovo == c.upstream for c in ordinary),
                 calendar_inputs_with_numeric_parity=len(strict),
                 ordered_registry_pages=3 * sum("-tie" in c.name for c in CASES),
-                quay_reference_pages=len(quay))
+                quay_reference_pages=len(quay), filtered_cases=len(FILTERS))
 
 
 def main():

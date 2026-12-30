@@ -1013,7 +1013,9 @@ pub fn plan_prepared(
             continue;
         }
         if matches!(current, Some((_, 4)))
-            && (policies.iter().any(|p| p.allowed.is_some())
+            && (policies
+                .iter()
+                .any(|p| matches!(p.allowed, Some(Constraint::Ranges(_))))
                 || applicable.iter().any(|r| r.match_current_version.is_some()))
         {
             return Err("four-part Docker tags cannot use SemVer constraints".into());
@@ -1184,7 +1186,11 @@ pub fn plan_prepared(
             let policy = &policies[index];
             if !policy.enabled
                 || policy.allowed.is_some_and(|r| {
-                    (extended && next.pre.as_str().contains('-')) || !r.matches(&next)
+                    if extended {
+                        !r.matches_docker(raw, &next)
+                    } else {
+                        !r.matches(&next)
+                    }
                 })
                 || (policy.ignore_unstable
                     && !next.pre.is_empty()

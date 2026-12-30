@@ -787,9 +787,14 @@ patch policy. A four-component pin with SemVer constraints is rejected.
 Only the planner enforces calendar and prefix selection rules. The generic
 editor receives the complete approved replacement and checks advancement,
 precision and flavor. It cannot infer a versioning policy from an update.
+With explicit Docker versioning, `allowedVersions` regular expressions
+match the entire observed tag before ranking. For example,
+`/^v1[.]03$/` accepts `v1.03` and excludes `1.3`. Six additional cases
+exercise the pinned release filter with prefixes, padding, suffixes,
+negation, four components and case-insensitive underscore markers.
 Markers containing underscores have no SemVer spelling. A current marker
 of this kind rejects `matchCurrentVersion`, and candidates of this kind
-are skipped under `allowedVersions`. Use the calendar rule for strict
+are skipped under SemVer range constraints. Use the calendar rule for strict
 YYYY.MM selection. Dotted markers and arbitrary nonnumeric tags are unsupported.
 
 ## Offline Docker image digest review
