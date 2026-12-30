@@ -24,6 +24,7 @@ Planning, provider and SCM data
   lifecycle
   patch GROUP
   plan
+  plan-evidence
   provider
   receipt
   reconcile
@@ -34,7 +35,7 @@ Planning, provider and SCM data
   snapshot PATH...
 
 Configuration and inspection
-  inspect-best-practices
+  inspect-best-practices [--pr-limits]
   inspect-best-practices-ages [--npm-checks]
   inspect-best-practices-groups
   inspect-best-practices-ranges [--manifest]

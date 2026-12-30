@@ -241,6 +241,7 @@ pub(super) enum CatalogBase {
     Published(Version),
     Empty,
     Unsatisfied,
+    Unusable,
 }
 
 /// With an npm lock snapshot, the releases are a catalog rather than
@@ -253,7 +254,7 @@ pub(super) fn npm_bump_base(
     floor: &Version,
     mode: Versioning,
 ) -> CatalogBase {
-    use CatalogBase::{Declared, Empty, Published, Unsatisfied};
+    use CatalogBase::{Declared, Empty, Published, Unsatisfied, Unusable};
     let Some(files) = files else { return Declared };
     let Some(prefix) = dep.file.strip_suffix("package.json") else {
         return Declared;
@@ -277,10 +278,12 @@ pub(super) fn npm_bump_base(
     }
     let lower = line.lower_bound(floor);
     let mut minimum = None;
+    let mut usable = false;
     for release in versions {
         let Some((candidate, _)) = mode.current(release) else {
             continue;
         };
+        usable = true;
         if candidate == *floor {
             return Declared;
         }
@@ -293,7 +296,7 @@ pub(super) fn npm_bump_base(
             minimum = Some(candidate);
         }
     }
-    minimum.map_or(Unsatisfied, Published)
+    minimum.map_or(if usable { Unsatisfied } else { Unusable }, Published)
 }
 
 #[cfg(test)]

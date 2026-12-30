@@ -817,3 +817,23 @@ preserves the policy's inspection holds. Nested quota overrides and
 unsupported bundle settings remain outside this profile. A quota
 observation does not verify completeness, reserve capacity, authorize
 a new PR, or enable planner, package-manager, or publication effects.
+
+### Carry plan completeness to lifecycle
+
+`renovo plan-evidence` takes the same offline snapshot as `plan` and
+returns the same plan fields plus `complete`, `schedule_filtered` and
+`unusable_catalog`.
+An enabled policy with a closed schedule sets `schedule_filtered` even
+when no candidate has been looked up. An empty catalog or one containing
+only versions the selected provider cannot decode sets `unusable_catalog`.
+A valid current, older or policy-excluded version still provides coverage.
+Diagnostics also make the plan incomplete. The original `plan` report format remains available.
+
+Pass a false plan completeness bit through to `lifecycle`. A true bit
+only covers the recorded checks in this planner pass. Combine it with
+independently verified lookup coverage, SCM pagination and artifact
+results before pruning any PR. A manager exclusion or an explicitly
+disabled policy keeps its ordinary planning behavior. Match the scope
+of the managed PR inventory to the plan before using it for pruning.
+The new command uses only the supplied offline snapshot and performs
+read-only planning.

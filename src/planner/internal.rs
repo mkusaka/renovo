@@ -1,8 +1,8 @@
 //! Resolve npm workspace identities before registry collection. A member
 //! name has meaning only inside its declaring package.json workspace.
 use super::{
-    PlanReport, PreparedPlan, Resolution, TimeContext, package_manager, plan_eligible,
-    ranges::Sections,
+    EvaluatedPlan, PlanCompleteness, PlanReport, PreparedPlan, Resolution, TimeContext,
+    package_manager, plan_eligible, ranges::Sections,
 };
 use crate::{
     Dependency,
@@ -91,6 +91,7 @@ pub(super) fn discover(files: &Files, deps: &[Dependency]) -> Result<(Graph, Vec
 pub struct WorkspacePlan<'a> {
     bound: BoundPlan<'a>,
     deps: Vec<Dependency>,
+    schedule_filtered: bool,
 }
 
 struct BoundPlan<'a> {
@@ -139,7 +140,11 @@ impl PreparedPlan {
             let mut flags = skipped.into_iter();
             deps.retain(|_| flags.next() == Some(false));
         }
-        Ok(WorkspacePlan { bound, deps })
+        Ok(WorkspacePlan {
+            bound,
+            deps,
+            schedule_filtered: false,
+        })
     }
 
     // Provider rehearsal must preserve the original extraction positions
@@ -155,7 +160,9 @@ impl PreparedPlan {
         let (bound, skipped) = self
             .bind(deps, files)
             .map_err(|_| "invalid workspace graph")?;
-        bound.evaluate(deps, &skipped, releases, time, sources)
+        bound
+            .evaluate(deps, &skipped, releases, time, sources)
+            .map(|(evaluation, graph)| (evaluation.report, graph))
     }
 }
 
@@ -169,7 +176,7 @@ impl WorkspacePlan<'_> {
         sources: Option<&BTreeMap<String, Option<String>>>,
     ) -> Result<Self, &'static str> {
         let mut selected = vec![false; self.deps.len()];
-        plan_eligible(
+        let evaluation = plan_eligible(
             &self.bound.policy,
             &self.deps,
             Resolution::Preflight(&mut selected),
@@ -179,6 +186,7 @@ impl WorkspacePlan<'_> {
             &[],
         )
         .map_err(|_| "invalid or unsupported config")?;
+        self.schedule_filtered |= evaluation.schedule_filtered;
         let mut flags = selected.into_iter();
         self.deps.retain(|_| flags.next() == Some(true));
         Ok(self)
@@ -196,8 +204,36 @@ impl WorkspacePlan<'_> {
         time: Option<&TimeContext>,
         sources: Option<&BTreeMap<String, Option<String>>>,
     ) -> Result<(PlanReport, Graph), &'static str> {
-        self.bound
-            .evaluate(&self.deps, &[], releases, time, sources)
+        self.plan_with_completeness(releases, time, sources)
+            .map(|(report, graph, _)| (report, graph))
+    }
+
+    /// Plan with evidence that a closed schedule or diagnostics may have
+    /// suppressed desired updates. Callers must also check their own SCM
+    /// and artifact observations before treating the snapshot as complete.
+    pub fn plan_with_completeness(
+        self,
+        releases: &BTreeMap<String, Vec<String>>,
+        time: Option<&TimeContext>,
+        sources: Option<&BTreeMap<String, Option<String>>>,
+    ) -> Result<(PlanReport, Graph, PlanCompleteness), &'static str> {
+        let (evaluation, graph) = self
+            .bound
+            .evaluate(&self.deps, &[], releases, time, sources)?;
+        let schedule_filtered = self.schedule_filtered || evaluation.schedule_filtered;
+        let complete = !schedule_filtered
+            && !evaluation.unusable_catalog
+            && evaluation.report.warnings.is_empty()
+            && graph.warnings.is_empty();
+        Ok((
+            evaluation.report,
+            graph,
+            PlanCompleteness {
+                complete,
+                schedule_filtered,
+                unusable_catalog: evaluation.unusable_catalog,
+            },
+        ))
     }
 }
 
@@ -209,8 +245,8 @@ impl BoundPlan<'_> {
         releases: &BTreeMap<String, Vec<String>>,
         time: Option<&TimeContext>,
         sources: Option<&BTreeMap<String, Option<String>>>,
-    ) -> Result<(PlanReport, Graph), &'static str> {
-        let report = plan_eligible(
+    ) -> Result<(EvaluatedPlan, Graph), &'static str> {
+        let evaluation = plan_eligible(
             &self.policy,
             deps,
             Resolution::Catalog(releases),
@@ -220,8 +256,8 @@ impl BoundPlan<'_> {
             skipped,
         )
         .map_err(|_| "invalid or unsupported config")?;
-        let graph = workspace::attach(self.graph, self.files, &report.groups)
+        let graph = workspace::attach(self.graph, self.files, &evaluation.report.groups)
             .map_err(|_| "invalid workspace graph")?;
-        Ok((report, graph))
+        Ok((evaluation, graph))
     }
 }

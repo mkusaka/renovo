@@ -637,6 +637,7 @@ fn run() -> Result<(), String> {
             (
                 Some(
                     "plan"
+                        | "plan-evidence"
                         | "plan-public"
                         | "extract"
                         | "migrate"
@@ -703,7 +704,15 @@ fn run() -> Result<(), String> {
     if !locked
         && !matches!(
             command,
-            Some("plan" | "extract" | "patch" | "branch" | "plan-public" | "check-provider")
+            Some(
+                "plan"
+                    | "plan-evidence"
+                    | "extract"
+                    | "patch"
+                    | "branch"
+                    | "plan-public"
+                    | "check-provider"
+            )
         )
     {
         io::stdin()
@@ -920,8 +929,11 @@ fn run() -> Result<(), String> {
     } else {
         scoped
     };
-    let (report, graph) =
-        scoped.plan(&input.releases, input.time.as_ref(), input.sources.as_ref())?;
+    let (report, graph, completeness) = scoped.plan_with_completeness(
+        &input.releases,
+        input.time.as_ref(),
+        input.sources.as_ref(),
+    )?;
     drop(input.releases);
     drop(input.sources);
     drop(input.time);
@@ -1013,13 +1025,20 @@ fn run() -> Result<(), String> {
         });
     }
     drop(input.files);
-    output(&Report {
+    let report = Report {
         dependencies,
         groups: plans,
         schema: 1,
         warnings,
         workspaces: graph.workspaces,
-    })
+    };
+    if command == Some("plan-evidence") {
+        return output(&ReportWithEvidence {
+            report,
+            completeness,
+        });
+    }
+    output(&report)
 }
 
 #[derive(serde::Serialize)]
@@ -1039,6 +1058,14 @@ struct Report<'a> {
     warnings: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     workspaces: Vec<renovo::workspace::Workspace>,
+}
+
+#[derive(serde::Serialize)]
+struct ReportWithEvidence<'a> {
+    #[serde(flatten)]
+    report: Report<'a>,
+    #[serde(flatten)]
+    completeness: planner::PlanCompleteness,
 }
 
 fn output(report: &impl serde::Serialize) -> Result<(), String> {

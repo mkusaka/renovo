@@ -668,12 +668,19 @@ fn update_index(current: &Version, next: &Version) -> usize {
 // With stable pins and no candidate filters, only the largest stable SemVer of
 // each kind can win. Classification depends on current major and minor only.
 // The ordinary loop still applies precedence, grouping and per-file policies.
-fn stable_maxima<'a>(versions: &'a [String], current: &Version) -> [Option<&'a String>; 3] {
+struct ReleaseMaxima<'a> {
+    winners: [Option<&'a String>; 3],
+    usable: bool,
+}
+
+fn stable_maxima<'a>(versions: &'a [String], current: &Version) -> ReleaseMaxima<'a> {
     let mut winners: [Option<(Version, &String)>; 3] = [None, None, None];
+    let mut usable = false;
     for raw in versions {
         let Some(v) = Versioning::Semver.candidate(raw, "", 3) else {
             continue;
         };
+        usable = true;
         if !v.pre.is_empty() {
             continue;
         }
@@ -682,7 +689,10 @@ fn stable_maxima<'a>(versions: &'a [String], current: &Version) -> [Option<&'a S
             *slot = Some((v, raw));
         }
     }
-    winners.map(|slot| slot.map(|(_, raw)| raw))
+    ReleaseMaxima {
+        winners: winners.map(|slot| slot.map(|(_, raw)| raw)),
+        usable,
+    }
 }
 
 fn can_reuse_maxima(manager: &str, current: &Version, policies: &[Policy<'_>; 3]) -> bool {
@@ -777,6 +787,21 @@ pub struct PlanReport {
     pub display_names: Option<BTreeMap<String, String>>,
 }
 
+/// Completeness signals from this planning pass. The caller supplies
+/// independent SCM, artifact and other lifecycle completeness evidence.
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+pub struct PlanCompleteness {
+    pub complete: bool,
+    pub schedule_filtered: bool,
+    pub unusable_catalog: bool,
+}
+
+struct EvaluatedPlan {
+    report: PlanReport,
+    schedule_filtered: bool,
+    unusable_catalog: bool,
+}
+
 // Keep candidates tied to the input until the full group is accepted.
 // Held, duplicate and below-minimum candidates never need owned dependencies.
 struct Candidate<'a> {
@@ -851,6 +876,7 @@ pub fn plan_prepared(
         files,
         &skipped,
     )
+    .map(|evaluation| evaluation.report)
 }
 
 enum Resolution<'a> {
@@ -866,7 +892,7 @@ fn plan_eligible(
     sources: Option<&BTreeMap<String, Option<String>>>,
     files: Option<&BTreeMap<String, String>>,
     skipped: &[bool],
-) -> Result<PlanReport, String> {
+) -> Result<EvaluatedPlan, String> {
     let cfg = &prepared.cfg;
     let docker_template = prepared.docker_template;
     let empty = BTreeMap::new();
@@ -923,9 +949,13 @@ fn plan_eligible(
     let mut display_names =
         (cfg.group_single_updates.is_some() || cfg.scoped_display()).then(BTreeMap::new);
     if cfg.enabled == Some(false) {
-        return Ok(PlanReport {
-            display_names,
-            ..Default::default()
+        return Ok(EvaluatedPlan {
+            report: PlanReport {
+                display_names,
+                ..Default::default()
+            },
+            schedule_filtered: false,
+            unusable_catalog: false,
         });
     }
     let rule_index = rule_index::RuleIndex::new(&cfg.package_rules, deps.len());
@@ -935,6 +965,8 @@ fn plan_eligible(
     let mut maxima = BTreeMap::new();
     let mut blocked = BTreeSet::new();
     let mut warnings = BTreeSet::new();
+    let mut schedule_filtered = false;
+    let mut unusable_catalog = false;
     for (i, dep) in deps.iter().enumerate() {
         if skipped.get(i) == Some(&true) {
             continue;
@@ -1168,6 +1200,9 @@ fn plan_eligible(
                 && let Some(schedule) = policy.schedule
             {
                 policy.enabled = schedule.permits(clock)?;
+                // This window may suppress a desired update before lookup.
+                // That absence alone cannot establish that an open PR is stale.
+                schedule_filtered |= !policy.enabled;
             }
             if policy.enabled && policy.age.0 > 0 {
                 policy.age.0 = policy
@@ -1265,6 +1300,9 @@ fn plan_eligible(
             policies[1].named_key(dep, KINDS[1], dep_name, dep_type)?,
             policies[2].named_key(dep, KINDS[2], dep_name, dep_type)?,
         ];
+        // Reuse decoding that selection already performs. A parsed release
+        // need not advance the version to establish catalog coverage.
+        let mut usable = false;
         let catalog_base;
         let current = if dep.manager == "npm"
             && matches!(policies[0].range_strategy, Some(RangeStrategy::Bump))
@@ -1273,10 +1311,18 @@ fn plan_eligible(
             use ranges::CatalogBase;
             catalog_base = ranges::npm_bump_base(dep, files, versions, current, mode);
             match &catalog_base {
-                CatalogBase::Published(version) => version,
+                CatalogBase::Published(version) => {
+                    usable = true;
+                    version
+                }
                 CatalogBase::Declared => current,
                 CatalogBase::Unsatisfied => continue,
+                CatalogBase::Unusable => {
+                    unusable_catalog = true;
+                    continue;
+                }
                 CatalogBase::Empty => {
+                    unusable_catalog = true;
                     warnings.insert(format!("{lookup}: missing releases"));
                     for (key, policy) in keys.into_iter().zip(&policies) {
                         if policy.enabled {
@@ -1322,10 +1368,11 @@ fn plan_eligible(
             && (maxima.len() < 64 || maxima.contains_key(&cache_key))
         {
             full = &[];
-            reduced = maxima
+            let summary = maxima
                 .entry(cache_key)
-                .or_insert_with(|| stable_maxima(versions, current))
-                .as_slice();
+                .or_insert_with(|| stable_maxima(versions, current));
+            reduced = summary.winners.as_slice();
+            usable = summary.usable;
         }
         for raw in full.iter().chain(reduced.iter().flatten().copied()) {
             let mut candidate_numbers = versioning::ImageNumbers::default();
@@ -1339,7 +1386,9 @@ fn plan_eligible(
             } else if ruby_range {
                 numeric_pin(raw).map(|(v, _)| v)
             } else if cargo_requirement {
-                Version::parse(raw).ok().filter(|v| {
+                let parsed = Version::parse(raw).ok();
+                usable |= parsed.is_some();
+                parsed.filter(|v| {
                     // A bare Cargo requirement is a caret range. Compatible
                     // releases can change a lock, but never this manifest.
                     v.pre.is_empty()
@@ -1357,6 +1406,7 @@ fn plan_eligible(
                 } else {
                     image_tag(raw.strip_prefix('v').unwrap_or(raw), false)
                 };
+                usable |= tag.is_some();
                 tag.filter(|tag| {
                     tag.suffix == flavor
                         && tag.precision == *precision
@@ -1372,6 +1422,7 @@ fn plan_eligible(
             let Some(next) = candidate else {
                 continue;
             };
+            usable = true;
             if projection.is_some_and(|range| !range.changes(raw, current, &next)) {
                 continue;
             }
@@ -1448,6 +1499,7 @@ fn plan_eligible(
                 },
             );
         }
+        unusable_catalog |= !usable;
         for (selected, (next, minimum, candidate_numbers, observed)) in best.ordered() {
             // Release selection precedes branch naming. Only the winning
             // candidate supplies the title, series and minimum group size.
@@ -1634,10 +1686,14 @@ fn plan_eligible(
     if result.windows(2).any(|pair| pair[0].name == pair[1].name) {
         return Err("ambiguous group labels".into());
     }
-    Ok(PlanReport {
-        groups: result,
-        warnings: warnings.into_iter().collect(),
-        display_names,
+    Ok(EvaluatedPlan {
+        report: PlanReport {
+            groups: result,
+            warnings: warnings.into_iter().collect(),
+            display_names,
+        },
+        schedule_filtered,
+        unusable_catalog,
     })
 }
 
