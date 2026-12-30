@@ -226,10 +226,13 @@ fn number(text: &str, min: u32, names: &[&str]) -> Option<u32> {
 
 fn field(text: &str, min: u32, max: u32, names: &[&str]) -> Option<u32> {
     let mut bits = 0;
+    // Croner bounds steps by the field's cardinality. The two Sunday
+    // labels (0 and 7) count only once.
+    let max_step = if max == 7 { 7 } else { max - min + 1 };
     for entry in text.split(',') {
         let (range, step) = if let Some((base, n)) = entry.split_once('/') {
             let increment = number(n, 0, &[])?;
-            if increment == 0 || increment > max + 1 || !(base == "*" || base.contains('-')) {
+            if increment == 0 || increment > max_step || !(base == "*" || base.contains('-')) {
                 return None;
             }
             (base, increment)
@@ -273,7 +276,7 @@ fn occurrences(text: &str) -> Option<[u8; 7]> {
             .split_once('#')
             .or_else(|| entry.strip_suffix(['L', 'l']).map(|days| (days, "L")));
         let (days, mask) = if let Some((days, n)) = ordinal {
-            if days.contains(['*', '/']) {
+            if days == "*" {
                 return None;
             }
             let mask = match n {
@@ -742,6 +745,41 @@ mod tests {
                 .collect();
             assert_eq!(actual, expected, "{expr}");
             assert!(!window.covers(Clock::utc(start + 1)));
+        }
+    }
+
+    #[test]
+    fn nearest_weekday_matches_forward_selection_in_all_month_shapes() {
+        for month_days in 28..=31 {
+            for first in 0..7 {
+                // Move each requested date to its nearest working day,
+                // independently of the reverse lookup used by the planner.
+                let weekday = |day: u32| (first + day - 1) % 7;
+                let mut targets = [0_u32; 32];
+                for day in 1..=month_days {
+                    let selected = match weekday(day) {
+                        0 if day == month_days => day - 2,
+                        0 => day + 1,
+                        6 if day == 1 => 3,
+                        6 => day - 1,
+                        _ => day,
+                    };
+                    let mask = &mut targets[selected as usize];
+                    *mask |= 1 << day;
+                    if day == month_days {
+                        *mask |= 1;
+                    }
+                }
+                for day in 1..=month_days {
+                    let clock = Clock {
+                        day,
+                        month_days,
+                        weekday: weekday(day),
+                        ..Clock::utc(0)
+                    };
+                    assert_eq!(clock.nearest_weekdays(), targets[day as usize]);
+                }
+            }
         }
     }
 

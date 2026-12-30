@@ -83,6 +83,9 @@ fn croner_last_weekday_aliases_keep_list_and_range_boundaries() -> Result<(), St
         ("* 1 * * Fri#l", &[23]),
         ("* 1 * * 0L,7L", &[25]),
         ("* 1 * * MON-FRIL", &[23, 26, 27, 28, 29]),
+        ("* 1 * * MON-FRI/2L", &[23, 26, 28]),
+        ("* 1 * * 1-5/2#3", &[16, 19, 21]),
+        ("* 1 * * */2#L", &[24, 25, 27, 29]),
         ("* 1 * * MON#1,FRIL", &[5, 23]),
         ("* 1 1,l * *", &[1, 29]),
     ] {
@@ -96,7 +99,7 @@ fn croner_last_weekday_aliases_keep_list_and_range_boundaries() -> Result<(), St
         }
         assert_eq!(days, expected, "{expr}");
     }
-    for expr in ["L", "*L", "5LL", "5#1L", "1-5/2L", "FRI#L#L"] {
+    for expr in ["L", "*L", "5LL", "5#1L", "1-5/8L", "1/2#L", "FRI#L#L"] {
         let config = format!("{{schedule:'* 1 * * {expr}'}}");
         assert!(example(&config, Some(&clock(february))).is_err(), "{expr}");
     }
@@ -171,6 +174,10 @@ fn unsupported_clock_inputs_fail_closed() {
         "{schedule:'0 1 * * *'}",
         "{schedule:'* 24 * * *'}",
         "{schedule:'* */0 * * *'}",
+        "{schedule:'* */25 * * *'}",
+        "{schedule:'* * */32 * *'}",
+        "{schedule:'* * * */13 *'}",
+        "{schedule:'* * * * */8'}",
         "{timezone:'Unknown/Zone'}",
         "{minimumReleaseAge:'-1 day'}",
         "{minimumReleaseAge:'18446744073709551615 weeks'}",
