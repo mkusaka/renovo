@@ -54,6 +54,7 @@ def run():
         modules = test_dir / "variants"
         modules.mkdir(parents=True)
         driver = ["#![forbid(unsafe_code)]", '#[path = "../src/budget.rs"] pub mod budget;',
+                  '#[path = "../src/unique_json.rs"] mod unique_json;',
                   "pub use renovo::{Group, git, isolation, sandbox, workspace};"]
         for name, code in cases.items():
             (modules / f"{name}.rs").write_text(code + tests, encoding="utf-8")
