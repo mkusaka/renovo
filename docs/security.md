@@ -315,7 +315,11 @@ under manager `gomod`. Only the `go` datasource is eligible. For example,
 name remains in the permit, job and lookup key. The supervisor never
 contacts the module host, invokes Go, consults GOPROXY or fetches a
 module archive. Never approve a private module for this public service.
-An unapproved toolchain or other datasource stops the entire batch.
+A plain `go 1.24.0` directive does not add another package. An explicit
+`toolchain go1.24.2` yields a separate `golang-version` dependency. Its
+lookup is unsupported in this command and stops the batch before any
+request. To intentionally review modules alone, configure
+`{"gomod":{"ignoreDeps":["go"]}}` and omit the toolchain permit.
 The preflight requires a lowercase dotted domain, at least one path
 segment and at most 512 bytes. List entries require a v-prefixed semantic
 version. The planner still enforces module path major compatibility.

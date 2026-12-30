@@ -324,7 +324,7 @@ mod go_tests {
         let module = "example.org/SDK/Client";
         let files = BTreeMap::from([(
             file.to_owned(),
-            format!("module example.org/service\n\nrequire {module} v1.0.0\n"),
+            format!("module example.org/service\n\ngo 1.24.0\n\nrequire {module} v1.0.0\n"),
         )]);
         let deps = crate::providers::extract_in_snapshot(file, &files)?;
         let (policy, _) = crate::planner::prepare(&["{}"], &BTreeMap::new())?;
@@ -347,6 +347,41 @@ mod go_tests {
         assert_eq!(updates.len(), 1);
         assert_eq!(updates[0].dep.name, module);
         assert_eq!(updates[0].next, "v1.1.0");
+        Ok(())
+    }
+
+    #[test]
+    fn toolchain_is_a_separate_source_even_in_an_approved_go_manifest() -> Result<(), String> {
+        let file = "go.mod";
+        let module = "example.org/SDK/Client";
+        let files = BTreeMap::from([(
+            file.to_owned(),
+            format!(
+                "module example.org/service\n\ngo 1.24.0\ntoolchain go1.24.2\n\nrequire {module} v1.0.0\n"
+            ),
+        )]);
+        let deps = crate::providers::extract_in_snapshot(file, &files)?;
+        assert_eq!(deps.len(), 2);
+        let (policy, _) = crate::planner::prepare(&["{}"], &BTreeMap::new())?;
+        let scoped = policy
+            .workspace(deps.clone(), &files)?
+            .public_scope(None, None)?;
+        let (module_permit, _) = request(module, file, "go");
+        let (tool, _) = request("go", file, "golang-version");
+        assert!(
+            gather(
+                "owner/repo",
+                vec![module_permit, tool],
+                scoped.dependencies(),
+                |_, _| panic!()
+            )
+            .is_err()
+        );
+        let (policy, _) =
+            crate::planner::prepare(&["{gomod:{ignoreDeps:['go']}}"], &BTreeMap::new())?;
+        let scoped = policy.workspace(deps, &files)?.public_scope(None, None)?;
+        assert_eq!(scoped.dependencies().len(), 1);
+        assert_eq!(scoped.dependencies()[0].name, module);
         Ok(())
     }
 
