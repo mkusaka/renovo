@@ -257,6 +257,20 @@ Variables, bracket ranges, version overrides and discovered lockfiles
 are rejected. A v1 frame cannot establish sibling lockfile absence in a
 real checkout. The native workspace and publication gates remain required.
 
+### Pinned Dockerfile peer
+
+A read-only launcher compares two explicit image tags on distinct names
+with identical initial versions. The first image defines the build stage,
+the second defines the final stage, and a fixed COPY instruction references
+the build stage. The pinned extractor must agree on the roles, image names,
+tags and replacement spans. The bridge renders the upstream template and
+requires exact re-extraction of both stages after each in-memory edit.
+
+The first comparison expects two dependencies, one group and two edits.
+The updated input must have no groups or edits. Arguments, digests,
+duplicate names and external COPY sources fall outside this fixture.
+No build, image lookup or filesystem write is involved.
+
 ### Pinned pip requirements peer
 
 A separate executable permits writes only to the disposable
@@ -298,7 +312,7 @@ vector positions in `scripts/wire.py` for the pinned peer and native binary.
 Code 40 checks the pinned exchange count. Codes 60–69 identify npm groups,
 npm release and stale edit, Cargo, Go, mixed Go, NuGet, Bundler, pip,
 mixed pip and unsupported requirements respectively. Code 70 identifies
-the separate six-step mixed-order comparison.
+the separate six-step mixed-order comparison. Code 71 covers both Dockerfile\npasses.
 
 ### Contract runner budgets
 

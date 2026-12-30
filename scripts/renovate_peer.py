@@ -1,4 +1,4 @@
-"""Audit pinned npm, Go, Bundler, NuGet, pip and Cargo managers as a disposable v1 peer. Synthetic data only."""
+"""Audit pinned npm, Go, Bundler, NuGet, pip, Dockerfile and Cargo managers as a disposable v1 peer. Synthetic data only."""
 import argparse
 import json
 from pathlib import Path
@@ -109,6 +109,42 @@ async function respond(){
   const {init}=await import('./lib/logger/index.ts');
   await init();
   const file=op==='extract'?request.file:request.update.dep.file;
+  if(file==='Dockerfile'){
+    // Fixed multistage grammar. Never expand arguments or run the build.
+    const lines=request.contents.split('\n');
+    check(lines.length===4 && lines[2]==='COPY --from=build /output /target' && lines[3]==='');
+    const pins=lines.slice(0,2).map((line,i)=>{
+      const m=/^FROM ([a-z][a-z0-9-]{0,30}\/[a-z][a-z0-9-]{0,30}):(\d{1,6}\.\d{1,6}\.\d{1,6})( AS build)?$/.exec(line);
+      check(m && Boolean(m[3])===(i===0));
+      return {file,name:m[1],current:m[2],datasource:'docker',manager:'dockerfile'};
+    });
+    check(pins[0].name!==pins[1].name);
+    const {extractPackageFile}=await import('./lib/modules/manager/dockerfile/extract.ts');
+    function confirm(source){
+      const {deps}=extractPackageFile(source,file,{});
+      check(deps.length===pins.length);
+      for(const [i,pin] of pins.entries()){
+        const d=deps[i];
+        check(d.depName===pin.name && d.packageName===pin.name && d.datasource===pin.datasource
+          && d.depType===(i===0?'stage':'final') && d.currentValue===pin.current
+          && d.replaceString===pin.name+':'+pin.current && !d.skipReason && !d.currentDigest);
+      }
+      return deps;
+    }
+    const deps=confirm(request.contents);
+    if(op==='extract')return {op,dependencies:pins};
+    const {dep,next}=request.update;
+    const pos=pins.findIndex(row=>Object.entries(row).every(([k,v])=>dep[k]===v));
+    check(pos>=0 && /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(next) && next!==dep.current);
+    const {compile}=await import('./lib/util/template/index.ts');
+    const image=compile(deps[pos].autoReplaceStringTemplate,{depName:dep.name,newValue:next});
+    check(image===dep.name+':'+next);
+    lines[pos]=lines[pos].replace(deps[pos].replaceString,image);
+    pins[pos].current=next;
+    const contents=lines.join('\n');
+    confirm(contents);
+    return {op,contents};
+  }
   if(file==='Gemfile'){
     // The pinned extractor preserves quotes. Accept only one literal pin
     // per line, without a Ruby runtime, filesystem resolver or lock file.
@@ -418,6 +454,28 @@ def check_mixed_pip(binary, peer, directory):
     return report
 
 
+def dockerfile_snapshot(*, updated=False):
+    tag = "1.2.4" if updated else "1.2.3"
+    source = (f"FROM example/build:{tag} AS build\nFROM example/app:{tag}\n"
+              "COPY --from=build /output /target\n")
+    return dict(config='{"groupName":"images"}', files={"Dockerfile": source},
+                releases={"docker:example/build": ["1.2.4"], "docker:example/app": ["1.2.4"]})
+
+
+def check_dockerfile(binary, peer, directory):
+    reports = []
+    for updated in (False, True):
+        snapshot = dockerfile_snapshot(updated=updated)
+        result = subprocess.run([binary, "check-provider", peer], input=json.dumps(snapshot).encode(),
+                                env={}, cwd=directory, capture_output=True, timeout=90, check=True)
+        require(not result.stderr)
+        report = load(result.stdout)
+        require(report == dict(schema=1, manifests=1, dependencies=2, groups=0 if updated else 1,
+                               edits=0 if updated else 2, custom_dependencies=0))
+        reports.append(report)
+    return reports
+
+
 def check_bundler(binary, peer, directory):
     snapshot = dict(config="{groupName:'ruby'}", files={"Gemfile": "gem 'rack', '1.2.3'\ngem 'rake', '2.0.0'\n"},
                     releases={"rubygems:rack": ["1.2.4"], "rubygems:rake": ["2.0.1"]})
@@ -577,10 +635,12 @@ def run(root, binary, mark=lambda _code: None):
                     == {"Err": "rejected"})
         mark(70)
         mixed_steps = check_mixed_orders(root, binary, directory)
+        mark(71)
+        dockerfile = check_dockerfile(binary, peer, directory)
         return dict(report, wire_exchanges=wire_exchanges, stale_edits_held=1, metadata_versions=2, cargo=cargo_report,
                     gomod=go_report, gomod_mixed=go_mixed, bundler=ruby_report, nuget=nuget,
                     pip_requirements=pip_report, pip_mixed=pip_mixed, pip_order_steps=mixed_steps,
-                    rejected_requirements=3)
+                    dockerfile=dockerfile, rejected_requirements=3)
 
 
 def main():

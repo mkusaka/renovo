@@ -6,8 +6,8 @@ import subprocess
 import tempfile
 import unittest
 
-from renovate_peer import (compare_mixed_steps, go_mixed_snapshot, launcher, mixed_pip_snapshot,
-                           mixed_reference, nuget_snapshot)
+from renovate_peer import (compare_mixed_steps, dockerfile_snapshot, go_mixed_snapshot, launcher,
+                           mixed_pip_snapshot, mixed_reference, nuget_snapshot)
 from wire import verify
 
 
@@ -24,6 +24,73 @@ def install_logger(root):
 
 
 class PipPeer(unittest.TestCase):
+    def test_dockerfile_rechecks_stage_roles_and_exact_template_without_writes(self):
+        node = shutil.which("node")
+        if not node or not Path("/usr/bin/python3").exists():
+            self.skipTest("requires Node and the Linux launcher")
+        if int(subprocess.check_output([node, "-p", "process.versions.node.split('.')[0]"])) < 24:
+            self.skipTest("requires Node 24")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            scratch = root / "scratch"
+            scratch.mkdir()
+            work = root / "source"
+            install_logger(work)
+            manager = work / "lib/modules/manager/dockerfile/extract.ts"
+            template = work / "lib/util/template/index.ts"
+            for file in (manager, template):
+                file.parent.mkdir(parents=True)
+            manager.write_text(r"""
+                export function extractPackageFile(source) {
+                  const deps=source.split('\n').slice(0,2).map((line,i)=>{
+                    const image=line.split(' ')[1];
+                    const [name,currentValue]=image.split(':');
+                    return {depName:name,packageName:name,currentValue,replaceString:image,
+                      datasource:'docker',depType:i===0 || currentValue==='1.2.9'?'stage':'final',
+                      autoReplaceStringTemplate:'image-tag'};
+                  });
+                  return {deps};
+                }
+            """)
+            template.write_text("""
+                export function compile(template,{depName,newValue}) {
+                  return template==='image-tag' && newValue!=='1.2.8' ? depName+':'+newValue : 'wrong';
+                }
+            """)
+            peer = root / "peer"
+            launcher(work, peer)
+
+            def exchange(**request):
+                frame = dict(min_schema=1, max_schema=1, id=51, request=request)
+                proc = subprocess.run([peer, "provider"], cwd=scratch, env={}, check=True,
+                                      timeout=15, capture_output=True, input=json.dumps(frame).encode())
+                self.assertFalse(proc.stderr)
+                reply = json.loads(proc.stdout)
+                self.assertEqual((reply["id"], reply["schema"]), (51, 1))
+                return reply["result"]
+
+            text = dockerfile_snapshot()["files"]["Dockerfile"]
+            rows = exchange(op="extract", file="Dockerfile", contents=text)["Ok"]["dependencies"]
+            self.assertEqual(rows, [dict(file="Dockerfile", name="example/" + name, current="1.2.3",
+                                         manager="dockerfile", datasource="docker") for name in ("build", "app")])
+            for version in ("1.2.3", "1.2.8", "1.2.9", "latest"):
+                self.assertEqual(exchange(op="edit", contents=text, update=dict(dep=rows[1], next=version)),
+                                 {"Err": "rejected"})
+            for row in reversed(rows):
+                edit = dict(op="edit", update=dict(dep=row, next="1.2.4"))
+                expected = text.replace(row["name"] + ":1.2.3", row["name"] + ":1.2.4")
+                self.assertEqual(exchange(contents=text, **edit), {"Ok": dict(op="edit", contents=expected)})
+                self.assertEqual(exchange(contents=expected, **edit), {"Err": "rejected"})
+                text = expected
+            self.assertEqual(text, dockerfile_snapshot(updated=True)["files"]["Dockerfile"])
+            for source in (text.replace("app:", "build:"), text.replace("1.2.4", "$TAG"),
+                           text.replace("1.2.4", "1.2.4@sha256:" + "a" * 64),
+                           text.replace(" AS build", ""), text.replace("--from=build", "--from=example/app"),
+                           text + "RUN true\n"):
+                self.assertEqual(exchange(op="extract", file="Dockerfile", contents=source),
+                                 {"Err": "rejected"})
+            self.assertEqual(list(scratch.iterdir()), [])
+
     def test_nuget_uses_names_instead_of_upstream_xml_order_and_checks_postimage(self):
         node = shutil.which("node")
         if not node or not Path("/usr/bin/python3").exists():
