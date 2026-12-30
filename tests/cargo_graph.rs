@@ -986,7 +986,7 @@ fn default_members_require_a_distinct_literal_subset_after_expansion() {
 }
 
 #[test]
-fn split_direct_records_need_exact_qualified_edges_and_remain_read_only() {
+fn single_split_direct_records_need_exact_qualified_edges_and_remain_read_only() {
     let manifest = format!("{MANIFEST}\n[dependencies]\nsupport = \"1.0.0\"\n");
     // Both versions remain reachable through independent edges even if
     // the local package takes the wrong one.
@@ -1018,5 +1018,88 @@ fn split_direct_records_need_exact_qualified_edges_and_remain_read_only() {
         .unwrap()
         .retain(|row| row["dep"]["name"] == "tool");
     assert_eq!(input["trusted"].as_array().unwrap().len(), 1);
+    assert!(proposal(&input).is_err());
+}
+
+fn split_workspace() -> Value {
+    let mut input = workspace();
+    for (path, line) in [
+        ("Cargo.toml", "support = \"1.0.0\""),
+        ("apps/a/Cargo.toml", "support.workspace = true"),
+    ] {
+        input["files"][path] = format!("{}{line}\n", input["files"][path].as_str().unwrap()).into();
+    }
+    input["files"]["Cargo.lock"] = input["files"]["Cargo.lock"]
+        .as_str()
+        .unwrap()
+        .replacen(
+            r#"dependencies = ["widget"]"#,
+            r#"dependencies = ["support 1.0.0", "widget"]"#,
+            1,
+        )
+        .into();
+    input
+}
+
+#[test]
+fn split_workspace_binds_unique_targets_and_preserves_both_references() {
+    let mut input = split_workspace();
+    assert!(proposal(&input).is_err());
+    let report = renovo::lockfile::cargo::graph::read_report(
+        json!({"schema":1,"files":input["files"]})
+            .to_string()
+            .as_bytes(),
+    )
+    .unwrap();
+    assert_eq!(report.workspace_binding_required, Some(true));
+    bind_workspace(&mut input);
+    let patch = proposal(&input).unwrap();
+    let expected = proposal(&workspace()).unwrap();
+    assert_eq!(
+        patch["Cargo.toml"],
+        format!(
+            "{}support = \"1.0.0\"\n",
+            expected["Cargo.toml"].as_str().unwrap()
+        )
+    );
+    assert_eq!(
+        patch["Cargo.lock"],
+        expected["Cargo.lock"].as_str().unwrap().replacen(
+            r#"dependencies = ["widget"]"#,
+            r#"dependencies = ["support 1.0.0", "widget"]"#,
+            1
+        )
+    );
+    for index in 0..2 {
+        let mut incomplete = input.clone();
+        incomplete["trusted"][index]
+            .as_object_mut()
+            .unwrap()
+            .remove("workspace_sha256");
+        assert!(proposal(&incomplete).is_err());
+        let mut swapped = input.clone();
+        swapped["trusted"][index]["resolved_dependencies"] =
+            input["trusted"][1 - index]["resolved_dependencies"].clone();
+        assert!(proposal(&swapped).is_err());
+    }
+    transaction::commit(input, patch, "verify-cargo-update", "branch-cargo-update");
+}
+
+#[test]
+fn reapproval_cannot_allow_incoming_edges_on_selected_workspace_targets() {
+    let mut input = split_workspace();
+    input["files"]["Cargo.lock"] = format!(
+        "{}dependencies = [\"widget\"]\n",
+        input["files"]["Cargo.lock"].as_str().unwrap()
+    )
+    .into();
+    bind_workspace(&mut input);
+    let report = renovo::lockfile::cargo::graph::read_report(
+        json!({"schema":1,"files":input["files"]})
+            .to_string()
+            .as_bytes(),
+    )
+    .unwrap();
+    assert_eq!(report.edges, 7);
     assert!(proposal(&input).is_err());
 }

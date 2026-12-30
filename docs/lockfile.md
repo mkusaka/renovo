@@ -573,9 +573,14 @@ have a stable version, a lowercase SHA-256 field and the canonical crates.io
 source. Multiple versions require version-qualified edges. Inspection
 accepts a direct crate that also occurs at another transitive version
 only if every local edge names the exact declared version. A missing
-qualifier or a reference to the other installed version fails. Updates
-on this graph are held even for unrelated packages. The editor cannot
-rewrite version-qualified incoming references.
+qualifier or a reference to the other installed version fails. A single
+package with a split direct identity remains read-only. A virtual workspace
+with this layout requires the complete `workspace_sha256` on every approval.
+Only uniquely named direct packages with no incoming registry edges may
+change. A selected split package is held because changing it would require
+rewriting version-qualified incoming references. A name-only approval
+cannot authorize these edits, and the lock editor only changes version
+and checksum spans.
 Unreachable records, ambiguous edges, self-references and alternate sources
 fail. A reference to another locked version of the same crate remains a
 distinct edge. The audit checks each array against the remaining edge count
@@ -738,7 +743,8 @@ before and after the edit, including disambiguating version strings.
 When any member supplies either option, every independently approved
 release row must contain the same lowercase hex `workspace_sha256`. This
 also applies to explicit `optional = false`. Existing approvals without
-these member options, wildcards or `default-members` need no new field. If any row supplies the digest,
+these member options, wildcards, `default-members` or split direct
+identities need no new field. If any row supplies the digest,
 all rows must match it. Use `lockfile::cargo::graph::workspace_sha256`
 on the original `files` map, or compute it as follows.
 
@@ -788,7 +794,9 @@ Two further offline resolutions keep both `support 1.0.0` and
 `support 2.0.0` reachable through `widget` and `tool`, respectively.
 The local package `alpha` requires `support 1.0.0` directly as well.
 The oracle checks both six-edge graphs, refuses missing and incorrect
-local edge versions and holds the fully bound update proposal.
+local edge versions and requires exact Cargo output for a fully bound
+`widget` and `tool` update. It also holds stale bindings, swapped outgoing
+versions and an attempted update of `support` itself.
 
 The [workspace regression cases](../tests/cargo_graph.rs) use synthetic
 members and check unchanged input drift, staged and unstaged worktree

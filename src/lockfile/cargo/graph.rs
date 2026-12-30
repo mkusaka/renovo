@@ -43,7 +43,6 @@ fn valid(name: &str) -> bool {
 struct Graph<'a> {
     report: Report,
     binding_required: bool,
-    split_direct: bool,
     entries: BTreeMap<String, &'a Table>,
     direct: BTreeMap<String, String>,
     incoming: BTreeSet<&'a str>,
@@ -157,7 +156,6 @@ fn audit<'a>(manifest: &Table, lock: &'a Table, files: Option<&Files>) -> Option
     }
     let mut graph = Graph {
         binding_required: false,
-        split_direct: false,
         report: Report {
             schema: 1,
             direct: 0,
@@ -211,7 +209,9 @@ fn audit<'a>(manifest: &Table, lock: &'a Table, files: Option<&Files>) -> Option
             qualified.insert(name.as_str(), format!("{name} {pin}"));
         }
     }
-    graph.split_direct = !qualified.is_empty();
+    // A split direct identity requires an authenticated workspace. A
+    // single-package manifest cannot supply this evidence and stays read-only.
+    graph.binding_required |= !qualified.is_empty();
     let mut adjacency = BTreeMap::new();
     for entry in packages {
         let name = field(entry, "name").ok()?;
@@ -290,7 +290,7 @@ pub struct Approval {
     pub package: String,
     pub version: String,
     pub previous_checksum: String,
-    /// Required on all approvals for member wildcards, default-members, features or optional flags.
+    /// Required for wildcards, default-members, inherited options or split direct names.
     #[serde(default)]
     pub workspace_sha256: Option<String>,
     pub checksum: String,
@@ -364,11 +364,6 @@ pub fn propose(group: &Group, files: &Files, trusted: &[Approval]) -> Result<Fil
     let manifest = parse(manifest)?;
     let lock = parse(source)?;
     let graph = audit(manifest.as_table(), lock.as_table(), Some(files)).ok_or(BAD)?;
-    // The editor changes version and checksum spans only. It cannot
-    // approve even a partial batch on a split direct package identity.
-    if graph.split_direct {
-        return Err(BAD.into());
-    }
     if graph.binding_required || trusted.iter().any(|row| row.workspace_sha256.is_some()) {
         if !manifest.contains_key("workspace") {
             return Err(BAD.into());
@@ -389,6 +384,9 @@ pub fn propose(group: &Group, files: &Files, trusted: &[Approval]) -> Result<Fil
         let name = d.name.as_str();
         let receipt = pending.remove(name).ok_or(BAD)?;
         let old = graph.direct.get(name).ok_or(BAD)?;
+        // Only unique names have unqualified entries. Changing a split
+        // target would require rewriting qualified incoming references.
+        // Neither the name-only approval nor this span editor covers them.
         let entry = graph.entries.get(name).ok_or(BAD)?;
         let expected_edges = receipt.resolved_dependencies.iter().map(String::as_str);
         if d.manager != "cargo"

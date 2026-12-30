@@ -9,7 +9,7 @@ import sys
 import tarfile
 from tempfile import TemporaryDirectory
 
-from cargo_graph_oracle import check_proposal, reference
+from cargo_graph_oracle import approval, check_proposal, reference
 from cargo_resolution_oracle import ALTERNATE, approvals, resolve
 from compare import REVISION, load, require
 
@@ -271,7 +271,23 @@ def split_direct(binary, request, updated):
             transitive=1, edges=6, workspace_binding_required=True, workspace_sha256=workspace_digest(files)))
     files = {"Cargo.toml": manifest, "Cargo.lock": lock, **members}
     trusted = approvals(before, after, "1.0.1", workspace_digest(files), split=True)
-    check_proposal(binary, dict(request, files=files, trusted=trusted), None)
+    candidate = dict(request, files=files, trusted=trusted)
+    check_proposal(binary, candidate, {"Cargo.toml": updated + declaration, "Cargo.lock": next_lock})
+    # Version-qualified outgoing references are ordered, approved evidence.
+    for index in range(len(trusted)):
+        changed = trusted.copy()
+        changed[index] = dict(changed[index], resolved_dependencies=trusted[1 - index]["resolved_dependencies"])
+        check_proposal(binary, dict(candidate, trusted=changed), None)
+        changed[index] = dict(trusted[index], workspace_sha256=request["trusted"][index]["workspace_sha256"])
+        check_proposal(binary, dict(candidate, trusted=changed), None)
+    # A name-only receipt cannot authorize changing incoming references
+    # to support 1.0.0, even with the right old checksum and output archive.
+    previous = hashlib.sha256(before["support 1.0.0"]).hexdigest()
+    receipt = approval(dict(name="support", checksum=previous), "1.0.1")
+    receipt["workspace_sha256"] = workspace_digest(files)
+    dep = dict(manager="cargo", datasource="crate", file="Cargo.toml", name="support", current="1.0.0")
+    group = dict(name=request["group"]["name"], updates=[dict(dep=dep, next="1.0.1")])
+    check_proposal(binary, dict(candidate, group=group, trusted=[receipt]), None)
     # Both versions stay independently reachable. Reachability alone would
     # miss a root edge incorrectly pointing to the other installed version.
     for ref in ("support", "support 2.0.0"):
