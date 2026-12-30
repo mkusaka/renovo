@@ -42,7 +42,7 @@ struct Snapshot {
 }
 
 /// Scope the exact group and base to one trusted repository in the SCM adapter.
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Approval {
     pub base: String,
