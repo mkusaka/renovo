@@ -257,7 +257,7 @@ fn prepare(mut input: impl BufRead, require_scoped: bool) -> Result<Prepared, De
     if count > HEADER as usize || header.last() != Some(&b'\n') {
         return Err(BAD);
     }
-    let control: Control<'_> = serde_json::from_slice(&header).map_err(|_| BAD)?;
+    let control: Control<'_> = crate::unique_json::from_object(&header).map_err(|_| BAD)?;
     let scoped = control.scoped()?;
     if require_scoped && !scoped {
         return Err(BAD);
@@ -334,6 +334,12 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     #[test]
+    fn positional_control_cannot_select_a_credential_format() {
+        let input = br#"[2,"org/repo","a","b","grant","state","tokens",true,"ledger","output"]"#;
+        assert!(crate::unique_json::from_object::<Control<'_>>(input).is_err());
+    }
+
+    #[test]
     fn control_schema_selects_exactly_one_file_format() {
         let mode = |schema: u8, field: &str| {
             let input = format!(
@@ -341,7 +347,8 @@ mod tests {
                 "policy_sha256":"b","policy":"grant","state":"state","secrets":"tokens",
                 "launches":"ledger","output":"output"{field}}}"#
             );
-            let control: Control<'_> = serde_json::from_str(&input).map_err(|_| BAD)?;
+            let control: Control<'_> =
+                crate::unique_json::from_object(input.as_bytes()).map_err(|_| BAD)?;
             control.scoped()
         };
         let raw = r#","scoped_credentials":false"#;

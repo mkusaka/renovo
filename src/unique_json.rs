@@ -26,6 +26,14 @@ pub(crate) fn object<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Re
     d.deserialize_map(Object(PhantomData))
 }
 
+/// Parse exactly one object, including a check for trailing input.
+pub(crate) fn from_object<'de, T: Deserialize<'de>>(input: &'de [u8]) -> serde_json::Result<T> {
+    let mut decoder = serde_json::Deserializer::from_slice(input);
+    let value = object(&mut decoder)?;
+    decoder.end()?;
+    Ok(value)
+}
+
 pub(crate) struct Unique<const FRACTIONS: bool>(pub(crate) Value);
 
 struct Decoder<const FRACTIONS: bool>;

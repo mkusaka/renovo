@@ -71,8 +71,12 @@ struct Policy<'a> {
     issued_at: u64,
     expires_at: u64,
     #[serde(borrow)]
-    routes: Vec<Route<'a>>,
+    routes: Vec<RouteRecord<'a>>,
 }
+
+// The routes list is an array. Its elements must be named records.
+#[derive(Deserialize)]
+struct RouteRecord<'a>(#[serde(borrow, deserialize_with = "crate::unique_json::object")] Route<'a>);
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -204,7 +208,7 @@ impl Source {
         purpose: Purpose<'_>,
     ) -> Result<Vec<Vec<Approved<'a, &'a str>>>, Denied> {
         let (start, wall) = self.clock.take().ok_or(BAD)?;
-        let policy: Policy<'_> = serde_json::from_slice(&self.body).map_err(|_| BAD)?;
+        let policy: Policy<'_> = crate::unique_json::from_object(&self.body).map_err(|_| BAD)?;
         // The expected pin comes exclusively from the authenticated grant.
         // Hash exactly the immutable bytes also consumed by the dispatcher.
         match (policy.schema, policy.batch_sha256, purpose) {
@@ -239,7 +243,7 @@ impl Source {
         let expires = start.checked_add(remaining).ok_or(Denied::Expired)?;
         let mut handles = BTreeSet::new();
         let mut bindings = Vec::with_capacity(policy.routes.len());
-        for route in policy.routes {
+        for RouteRecord(route) in policy.routes {
             if !valid_handle(route.handle) || !handles.insert(route.handle) {
                 return Err(BAD);
             }
@@ -343,6 +347,39 @@ mod tests {
         );
         drop(plans);
         assert!(src.preflight(REPO, REV, &jobs).is_err());
+    }
+
+    #[test]
+    fn positional_approvals_and_routes_consume_the_pin_without_authorizing() {
+        let batch = b"reviewed";
+        let mut data = policy();
+        data["schema"] = json!(3);
+        data["batch_sha256"] = json!(format!("{:x}", Sha256::digest(batch)));
+        let positional = json!([
+            3,
+            data["batch_sha256"],
+            REPO,
+            REV,
+            1000,
+            1060,
+            data["routes"]
+        ]);
+        let mut route = data.clone();
+        route["routes"][0] = json!([
+            "web",
+            "bundler",
+            "rubygems",
+            "demo",
+            "https://ruby.example.invalid/demo",
+            "ruby-1"
+        ]);
+        for (input, allowed) in [(data, true), (positional, false), (route, false)] {
+            let mut src = source(&input);
+            let jobs = jobs();
+            let result = src.preflight_bound(REPO, REV, &jobs, Purpose::CheckScopes(batch));
+            assert_eq!(result.is_ok(), allowed);
+            assert!(src.clock.is_none());
+        }
     }
 
     #[test]

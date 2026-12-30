@@ -26,7 +26,7 @@ pub(super) fn bound<'a>(
         .take(4096)
         .position(|b| *b == b'\n')
         .ok_or(BAD)?;
-    let binding: Binding<'_> = serde_json::from_slice(&input[..split]).map_err(|_| BAD)?;
+    let binding: Binding<'_> = crate::unique_json::from_object(&input[..split]).map_err(|_| BAD)?;
     if binding.schema != 1
         || binding.handle != handle
         || binding.repository != grant.repository
@@ -126,7 +126,18 @@ mod tests {
             fs::write(&file, format!("{bad}\nsynthetic")).unwrap();
             assert!(store.resolve_for("only-npm", &grant).is_err());
         }
+        let positional = json!([
+            1,
+            "only-npm",
+            grant.repository,
+            grant.workspace,
+            grant.manager,
+            grant.datasource,
+            grant.package,
+            grant.endpoint
+        ]);
         for invalid in [
+            format!("{positional}\nsynthetic"),
             format!("{binding}\n"),
             format!("{binding}\na=b"),
             format!("{binding}\nonly-npm"),

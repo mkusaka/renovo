@@ -259,9 +259,8 @@ pub fn check_route(input: impl Read) -> Result<(), Denied> {
 
     let start = Instant::now();
     let bytes = read_envelope(input)?;
-    let mut decoder = serde_json::Deserializer::from_slice(&bytes);
-    let Route { job, grant } = object(&mut decoder).map_err(|_| Denied::OutsideJob)?;
-    decoder.end().map_err(|_| Denied::OutsideJob)?;
+    let Route { job, grant } =
+        crate::unique_json::from_object(&bytes).map_err(|_| Denied::OutsideJob)?;
     approved_route(&job, &grant)?;
     deadline(start, &grant).map(drop)
 }
@@ -521,9 +520,8 @@ fn with_grant<T>(
     start: Instant,
     fetch: impl FnOnce(&CurlTransport, &Url, Option<&str>) -> Result<T, Denied>,
 ) -> Result<T, Denied> {
-    let mut decoder = serde_json::Deserializer::from_slice(bytes);
-    let Request { job, grant, bearer } = object(&mut decoder).map_err(|_| Denied::OutsideJob)?;
-    decoder.end().map_err(|_| Denied::OutsideJob)?;
+    let Request { job, grant, bearer } =
+        crate::unique_json::from_object(bytes).map_err(|_| Denied::OutsideJob)?;
     let url = approved_route(&job, &grant)?;
     match (&grant.mode, bearer) {
         (Mode::Public, None) | (Mode::Bearer, Some(_)) => {}

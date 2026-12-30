@@ -859,10 +859,13 @@ inspection. The artifact request remains schema 1.
 | 1 | `true` | Bound files | Bound files |
 | 1 | Omitted or `false` | Legacy raw files | Reject |
 
-Both versions reject null, non-booleans and duplicate fields. Invalid
-control modes fail before a policy is consumed. Bound mode never retries
-a credential as a raw bearer. Do not let the repository choose the control
-schema. An operator retaining schema 1 must explicitly enable scoped
+The control, pinned policy, each route and each binding header must be
+JSON objects. Positional arrays are rejected even with the expected values.
+An invalid control fails before a pin is consumed. A malformed policy,
+route or binding encountered after claiming a pin leaves it consumed.
+Both control versions reject null or non-boolean scope flags and duplicate
+fields. Bound mode never retries a credential as a raw bearer. Do not let
+the repository choose the control schema. An operator retaining schema 1 must explicitly enable scoped
 credentials to enforce file bindings.
 
 The remaining stdin bytes are the complete schema 1
