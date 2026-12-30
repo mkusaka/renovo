@@ -140,6 +140,7 @@ enum MetadataRoute<'a> {
     GoDownloads,
     FlutterReleases,
     PuppetModule,
+    GalaxyRole,
     TypstPreview,
     HexPackage,
     ClojarsArtifact,
@@ -221,6 +222,28 @@ fn puppet_module(package: &str, endpoint: &Url) -> bool {
             .is_some_and(|(owner, name)| valid(owner) && valid(name))
 }
 
+fn galaxy_role(package: &str, endpoint: &Url) -> bool {
+    let valid = |value: &str| {
+        !value.is_empty()
+            && value
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+    };
+    let Some((owner, role)) = package.split_once('.') else {
+        return false;
+    };
+    endpoint.host_str() == Some("galaxy.ansible.com")
+        && endpoint.port().is_none()
+        && endpoint.path() == "/api/v1/roles/"
+        && valid(owner)
+        && valid(role)
+        && endpoint
+            .query()
+            .and_then(|q| q.strip_prefix("owner__username="))
+            .and_then(|q| q.split_once("&name="))
+            == Some((owner, role))
+}
+
 // Reserve known package registry hosts before selecting a response
 // parser. Only exact Distribution routes may shorten an image identity.
 fn metadata_route<'a>(
@@ -251,6 +274,13 @@ fn metadata_route<'a>(
                 Err(Denied::InvalidEndpoint)
             };
         }
+    }
+    if origin == "galaxy.ansible.com" {
+        return if datasource == "galaxy" && galaxy_role(package, endpoint) {
+            Ok(MetadataRoute::GalaxyRole)
+        } else {
+            Err(Denied::InvalidEndpoint)
+        };
     }
     if origin == "forgeapi.puppet.com" {
         return if datasource == "puppet-forge" && puppet_module(package, endpoint) {
@@ -897,7 +927,11 @@ fn parse_metadata(
         MetadataRoute::PuppetModule if token.is_empty() => {
             crate::registry::puppet_module(package, body)
         }
+        MetadataRoute::GalaxyRole if token.is_empty() => {
+            crate::registry::galaxy_role(package, body)
+        }
         MetadataRoute::GoDownloads
+        | MetadataRoute::GalaxyRole
         | MetadataRoute::PuppetModule
         | MetadataRoute::FlutterReleases
         | MetadataRoute::DotnetSdk(_)

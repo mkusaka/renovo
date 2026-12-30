@@ -229,6 +229,50 @@ fn runtime_and_package_catalogs_preserve_real_extraction_keys() {
 }
 
 #[test]
+fn galaxy_role_grants_keep_case_and_exclude_collection_routes() {
+    let deps = dependencies();
+    let dep = deps.iter().find(|d| d.datasource == "galaxy").unwrap();
+    assert_eq!(dep.name, "org.role");
+    let base = "https://galaxy.ansible.com/api/v1/roles/";
+    let query = "owner__username=org&name=role";
+    let mut input = request(dep);
+    input["grant"]["endpoint"] = json!(format!("{base}?{query}"));
+    assert_eq!(lookup::check_route(input.to_string().as_bytes()), Ok(()));
+    for invalid in [
+        "owner__username=Org&name=role",
+        "owner__username=org&name=other",
+        "owner__username=%6Frg&name=role",
+        "owner__username=org&name=role&page=2",
+        "owner__username=org&name=role&name=other",
+        "name=role&owner__username=org",
+    ] {
+        input["grant"]["endpoint"] = json!(format!("{base}?{invalid}"));
+        assert_eq!(
+            lookup::check_route(input.to_string().as_bytes()),
+            Err(Denied::InvalidEndpoint)
+        );
+    }
+    input["grant"]["mode"] = json!("bearer");
+    input["grant"]["endpoint"] = json!(format!("{base}?{query}"));
+    assert_eq!(
+        lookup::check_route(input.to_string().as_bytes()),
+        Err(Denied::InvalidEndpoint)
+    );
+    let mut collection = request(
+        deps.iter()
+            .find(|d| d.datasource == "galaxy-collection")
+            .unwrap(),
+    );
+    collection["grant"]["endpoint"] = json!(
+        "https://galaxy.ansible.com/api/v3/plugin/ansible/content/published/collections/index/example/widget/versions/"
+    );
+    assert_eq!(
+        lookup::check_route(collection.to_string().as_bytes()),
+        Err(Denied::InvalidEndpoint)
+    );
+}
+
+#[test]
 fn puppetfile_module_grant_requires_exact_owner_and_projection() {
     let dep = dependencies()
         .into_iter()

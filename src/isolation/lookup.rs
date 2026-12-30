@@ -564,6 +564,12 @@ mod tests {
             ("packages.typst.org", "/preview/index.json", "typst", "demo"),
             ("go.dev", "/dl/?mode=json", "golang-version", "go"),
             (
+                "galaxy.ansible.com",
+                "/api/v1/roles/?owner__username=org&name=role",
+                "galaxy",
+                "org.role",
+            ),
+            (
                 "forgeapi.puppet.com",
                 "/v3/modules/org-widget?exclude_fields=current_release",
                 "puppet-forge",
@@ -779,6 +785,7 @@ mod tests {
                                 | "dotnet-version"
                                 | "flutter-version"
                                 | "puppet-forge"
+                                | "galaxy"
                         ) || matches!(grant.mode, Mode::Public))
                     {
                         assert_eq!(approved.as_ref(), Ok(&url));
@@ -1081,6 +1088,51 @@ mod tests {
         input["grant"]["mode"] = "bearer".into();
         input["bearer"] = "fixture".into();
         denied(input);
+    }
+
+    #[test]
+    fn galaxy_role_selects_only_one_exact_case_owner_on_a_complete_page() {
+        let scope = json!({"repository":"owner/repo","workspace":".","manager":"ansible-galaxy",
+            "datasource":"galaxy","package":"org.role"});
+        let endpoint = "https://galaxy.ansible.com/api/v1/roles/?owner__username=org&name=role";
+        let input = json!({"job":scope,"grant":{"scope":scope,"endpoint":endpoint,
+            "mode":"public","ttl_seconds":10}})
+        .to_string();
+        let row = |owner: &str, version: &str| {
+            json!({"name":"role","username":owner,
+            "github_user":owner,"summary_fields":{"namespace":{"name":owner},
+            "versions":[{"name":version}]}})
+        };
+        let page = json!({"count":2, "next":null, "previous":null,
+            "results":[row("Org", "3.0.0"),row("org", "1.2.3")]});
+        let read = |value: &Value| {
+            let body = format!("{value}200");
+            execute(input.as_bytes(), |transport, url, token| {
+                assert!(token.is_none());
+                assert_eq!(
+                    transport.response(url, body.as_bytes(), Some("fixture")),
+                    Err(Denied::InvalidEndpoint)
+                );
+                transport.response(url, body.as_bytes(), token)
+            })
+        };
+        assert_eq!(read(&page).unwrap()["galaxy:org.role"], ["1.2.3"]);
+        for (pointer, wrong) in [
+            ("/count", json!(3)),
+            ("/next", json!("page-2")),
+            ("/previous", json!("page-1")),
+            ("/results/0", row("org", "2.0.0")),
+            ("/results/1", row("ORG", "1.0.0")),
+            ("/results/1/name", json!("other")),
+            ("/results/1/github_user", json!("Org")),
+            ("/results/1/summary_fields/namespace/name", json!("other")),
+            ("/results/1/summary_fields/versions", json!([])),
+            ("/results/1/summary_fields/versions/0", json!(["1.2.3"])),
+        ] {
+            let mut mixed = page.clone();
+            *mixed.pointer_mut(pointer).unwrap() = wrong;
+            assert_eq!(read(&mixed), Err(Denied::InvalidResponse));
+        }
     }
 
     #[test]

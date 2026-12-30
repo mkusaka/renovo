@@ -38,6 +38,7 @@ independent review of their complete URLs and response formats.
 | nuget | `api.nuget.org` | Lowercase flat-container version index |
 | packagist | `repo.packagist.org` | One tagged or development P2 document |
 | docker | `hub.docker.com`, `registry-1.docker.io`, `quay.io` | [Image-specific tag routes](security.md#qualified-docker-image-grants) |
+| galaxy | `galaxy.ansible.com` | Public v1 role search with exact owner and name |
 | puppet-forge | `forgeapi.puppet.com` | Public module document with a fixed field projection |
 | flutter-version | `storage.googleapis.com` | Linux release catalog under the public Flutter bucket |
 | dotnet-version | `dotnetcli.blob.core.windows.net` | Public SDK release document for one approved channel |
@@ -47,10 +48,10 @@ independent review of their complete URLs and response formats.
 | terraform-provider | `registry.terraform.io` | Provider namespace and type |
 | terraform-module | `registry.terraform.io` | Module namespace, name and system |
 
-This list describes origin-specific checks for 33 of 48 datasources
+This list describes origin-specific checks for 34 of 48 datasources
 in the [lookup policy](../src/isolation/lookup.rs). It does not measure
 end-to-end provider parity. The Docker gateway also validates qualified
-Distribution paths. Quay, Puppet Forge and Go download queries remain public-only.
+Distribution paths. Galaxy, Quay, Puppet Forge and Go download queries remain public-only.
 
 ## Runtime and build tool indexes
 
@@ -80,6 +81,27 @@ distribution URL does not authorize archive retrieval. On the
 checks the module component before resolution. The decoder excludes
 versions listed as yanked. Source descriptors and module files are
 outside this metadata operation.
+
+## Galaxy v1 roles
+
+A role in `requirements.yml` such as `org.role` can use exactly
+`/api/v1/roles/?owner__username=org&name=role`. No bearer, extra
+parameters or implicit alternate owner is eligible. The broker reads
+only role headers and version names. The returned count must equal
+the number of results and both pagination links must be null.
+
+The [upstream v1 search](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/galaxy/index.ts)
+can return multiple spellings of the owner. Exactly one result must
+have the requested case. Username, GitHub user and namespace must
+agree within each row, and the role name must match exactly.
+A case variant cannot supply any candidate versions.
+
+This public origin does not yet accept v3 collections. The [pinned
+collection page](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/galaxy-collection/__fixtures__/community_kubernetes_versions.json)
+has a next link even though the reported count equals the number of
+rows. Following that link would exceed a one-request grant. The role
+route cannot authorize it. Separately approved mirrors still use their
+existing flat role or collection formats.
 
 ## Puppet Forge module releases
 
@@ -408,9 +430,13 @@ exception cannot authorize them.
 Use the local toolchain from the [build instructions](../README.md).
 
 ```sh
-cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::) | test(puppet_module_rejects) | test(flutter_linux_catalog) | test(sdk_channel_approvals) | test(clojars_artifact_responses) | test(hex_metadata_binds) | test(helm_archive_grants_only) | test(dependency_tags_are_only) | test(anaconda_metadata_requires) | test(typst_public_index) | test(isolation::typst::tests::)'
-cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized) | test(puppetfile_module_grant) | test(fvm_selects_only) | test(dotnet_sdk_requests_one) | test(helm_archive_uses_each) | test(typst_preview_index_keeps)'
+cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::) | test(galaxy_role_selects) | test(puppet_module_rejects) | test(flutter_linux_catalog) | test(sdk_channel_approvals) | test(clojars_artifact_responses) | test(hex_metadata_binds) | test(helm_archive_grants_only) | test(dependency_tags_are_only) | test(anaconda_metadata_requires) | test(typst_public_index) | test(isolation::typst::tests::)'
+cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized) | test(galaxy_role_grants) | test(puppetfile_module_grant) | test(fvm_selects_only) | test(dotnet_sdk_requests_one) | test(helm_archive_uses_each) | test(typst_preview_index_keeps)'
 ```
+
+The [pinned Puppet Forge document](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/puppet-forge/__fixtures__/puppetforge-response.json)
+returned four versions for `puppetlabs-apache` in offline replay.
+The same page failed under a different owner with the same module name.
 
 An isolated replay of the [pinned Flutter Linux index](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/flutter-version/__fixtures__/index.json)
 returned all ten stable versions. No preview rows entered the result.
@@ -453,8 +479,8 @@ excludes network transport, the supervisor and workers. It gives no
 live index size or production memory guarantee.
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-42 paths on 33 origins in both modes. Of 12,600 decisions, 443 must return
-the exact approved URL and 12,157 must return an invalid endpoint. The
+43 paths on 34 origins in both modes. Of 12,900 decisions, 444 must return
+the exact approved URL and 12,456 must return an invalid endpoint. The
 Maven integration test checks the extracted coordinates for every
 Maven-backed manager on all three hosts and in both modes. It compares
 artifact-level admission with version-level denial. The GitHub test
