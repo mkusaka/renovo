@@ -43,6 +43,7 @@ fn valid(name: &str) -> bool {
 struct Graph<'a> {
     report: Report,
     binding_required: bool,
+    split_direct: bool,
     entries: BTreeMap<String, &'a Table>,
     direct: BTreeMap<String, String>,
     incoming: BTreeSet<&'a str>,
@@ -156,6 +157,7 @@ fn audit<'a>(manifest: &Table, lock: &'a Table, files: Option<&Files>) -> Option
     }
     let mut graph = Graph {
         binding_required: false,
+        split_direct: false,
         report: Report {
             schema: 1,
             direct: 0,
@@ -200,6 +202,16 @@ fn audit<'a>(manifest: &Table, lock: &'a Table, files: Option<&Files>) -> Option
     {
         return None;
     }
+    // Cargo qualifies references whenever a registry name resolves to
+    // multiple versions. A local edge must identify the exact declared
+    // version, even if another package also needs a compatible release.
+    let mut qualified = BTreeMap::new();
+    for (name, pin) in &graph.direct {
+        if multiple.contains(name.as_str()) {
+            qualified.insert(name.as_str(), format!("{name} {pin}"));
+        }
+    }
+    graph.split_direct = !qualified.is_empty();
     let mut adjacency = BTreeMap::new();
     for entry in packages {
         let name = field(entry, "name").ok()?;
@@ -217,10 +229,10 @@ fn audit<'a>(manifest: &Table, lock: &'a Table, files: Option<&Files>) -> Option
         if let Some((number, expected)) = roots.get(name) {
             if base_fields != 2
                 || v != number
-                || children
-                    .iter()
-                    .copied()
-                    .ne(expected.iter().map(String::as_str))
+                || children.len() != expected.len()
+                || expected.iter().any(|name| {
+                    !children.contains(qualified.get(name.as_str()).unwrap_or(name).as_str())
+                })
             {
                 return None;
             }
@@ -239,7 +251,8 @@ fn audit<'a>(manifest: &Table, lock: &'a Table, files: Option<&Files>) -> Option
         adjacency.insert((name, v), children);
     }
     for (name, pin) in &graph.direct {
-        if field(graph.entries.get(name)?, "version").ok()? != pin {
+        let key = qualified.get(name.as_str()).unwrap_or(name);
+        if field(graph.entries.get(key)?, "version").ok()? != pin {
             return None;
         }
     }
@@ -351,6 +364,11 @@ pub fn propose(group: &Group, files: &Files, trusted: &[Approval]) -> Result<Fil
     let manifest = parse(manifest)?;
     let lock = parse(source)?;
     let graph = audit(manifest.as_table(), lock.as_table(), Some(files)).ok_or(BAD)?;
+    // The editor changes version and checksum spans only. It cannot
+    // approve even a partial batch on a split direct package identity.
+    if graph.split_direct {
+        return Err(BAD.into());
+    }
     if graph.binding_required || trusted.iter().any(|row| row.workspace_sha256.is_some()) {
         if !manifest.contains_key("workspace") {
             return Err(BAD.into());

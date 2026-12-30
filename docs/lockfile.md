@@ -570,7 +570,12 @@ The input is limited to 16 MiB, the manifest to 1 MiB and the lock to
 8 MiB. The graph supports 4,096 direct declarations, 16,384 packages and
 65,536 edges. A single local package owns the lock. All other entries must
 have a stable version, a lowercase SHA-256 field and the canonical crates.io
-source. Multiple transitive versions require version-qualified edges.
+source. Multiple versions require version-qualified edges. Inspection
+accepts a direct crate that also occurs at another transitive version
+only if every local edge names the exact declared version. A missing
+qualifier or a reference to the other installed version fails. Updates
+on this graph are held even for unrelated packages. The editor cannot
+rewrite version-qualified incoming references.
 Unreachable records, ambiguous edges, self-references and alternate sources
 fail. A reference to another locked version of the same crate remains a
 distinct edge. The audit checks each array against the remaining edge count
@@ -778,6 +783,12 @@ inspection and the approved update when the alternate registry appears
 in the manifest, the lock or both. Each refusal uses a fresh digest over
 the complete changed workspace. Identical checksums and valid approval
 bindings do not expand source authority.
+
+Two further offline resolutions keep both `support 1.0.0` and
+`support 2.0.0` reachable through `widget` and `tool`, respectively.
+The local package `alpha` requires `support 1.0.0` directly as well.
+The oracle checks both six-edge graphs, refuses missing and incorrect
+local edge versions and holds the fully bound update proposal.
 
 The [workspace regression cases](../tests/cargo_graph.rs) use synthetic
 members and check unchanged input drift, staged and unstaged worktree

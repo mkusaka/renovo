@@ -984,3 +984,39 @@ fn default_members_require_a_distinct_literal_subset_after_expansion() {
         assert!(proposal(&invalid).is_err(), "{selectors}");
     }
 }
+
+#[test]
+fn split_direct_records_need_exact_qualified_edges_and_remain_read_only() {
+    let manifest = format!("{MANIFEST}\n[dependencies]\nsupport = \"1.0.0\"\n");
+    // Both versions remain reachable through independent edges even if
+    // the local package takes the wrong one.
+    let source = lock().replace(
+        r#"["tool", "widget"]"#,
+        r#"["support 1.0.0", "tool", "widget"]"#,
+    );
+    let report = verify(&manifest, &source).unwrap();
+    assert_eq!((report.direct, report.transitive, report.edges), (3, 1, 5));
+    for reference in [
+        "support",
+        "support 2.0.0",
+        "support 3.0.0",
+        "support  1.0.0",
+    ] {
+        assert!(verify(&manifest, &source.replacen("support 1.0.0", reference, 1)).is_err());
+    }
+    // tool has unchanged, independently approved outgoing edges. Even
+    // this unrelated update must stay held while the graph is read-only.
+    let mut input = request();
+    input["files"]["Cargo.toml"] = manifest.into();
+    input["files"]["Cargo.lock"] = source.into();
+    input["trusted"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|row| row["package"] == "tool");
+    input["group"]["updates"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|row| row["dep"]["name"] == "tool");
+    assert_eq!(input["trusted"].as_array().unwrap().len(), 1);
+    assert!(proposal(&input).is_err());
+}

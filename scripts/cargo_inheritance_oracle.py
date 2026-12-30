@@ -252,6 +252,38 @@ def reject_mixed_registry(binary, request, before):
         check_proposal(binary, dict(request, files=changed, trusted=trusted), None)
 
 
+def split_direct(binary, request, updated):
+    members = MEMBERS.copy()
+    members["apps/a/Cargo.toml"] += "[dependencies]\nsupport.workspace = true\n"
+    declaration = 'support = "1.0.0"\n'
+    manifest = ROOT + declaration
+    lock, before = resolve(manifest, members, "1.0.0", REGISTRY, split=True)
+    next_lock, after = resolve(updated + declaration, members, "1.0.1", REGISTRY, split=True)
+    for version in ("1.0.0", "2.0.0"):
+        name = "support " + version
+        require(before[name] == after[name])
+    for root, source in ((manifest, lock), (updated + declaration, next_lock)):
+        files = {"Cargo.toml": root, "Cargo.lock": source, **members}
+        report = subprocess.run([binary, "verify-cargo-graph"], env={}, capture_output=True,
+                                input=json.dumps(dict(schema=1, files=files)).encode(), check=True, timeout=30)
+        require(not report.stderr and load(report.stdout) == dict(
+            schema=1, direct=3, target_specific=2, optional=1, development=1,
+            transitive=1, edges=6, workspace_binding_required=True, workspace_sha256=workspace_digest(files)))
+    files = {"Cargo.toml": manifest, "Cargo.lock": lock, **members}
+    trusted = approvals(before, after, "1.0.1", workspace_digest(files), split=True)
+    check_proposal(binary, dict(request, files=files, trusted=trusted), None)
+    # Both versions stay independently reachable. Reachability alone would
+    # miss a root edge incorrectly pointing to the other installed version.
+    for ref in ("support", "support 2.0.0"):
+        changed = lock.replace('"support 1.0.0"', json.dumps(ref), 1)
+        require(changed != lock)
+        payload = dict(schema=1, files={**files, "Cargo.lock": changed})
+        report = subprocess.run([binary, "verify-cargo-graph"], env={}, capture_output=True,
+                                input=json.dumps(payload).encode(), timeout=30)
+        require(report.returncode == 1 and not report.stdout
+                and report.stderr == b"renovo: invalid or unsupported Cargo graph\n")
+
+
 def replay(root, binary):
     metadata(ROOT, "1.0.0")
     targets = {"tool": "1.0.1", "widget": "1.0.1"}
@@ -310,6 +342,7 @@ def replay(root, binary):
     base = "a" * 40
     request = dict(files=files, revision=base, trusted=trusted, group=dict(name="shared", updates=job["updates"]))
     reject_mixed_registry(binary, request, before)
+    split_direct(binary, request, updated)
     for index in range(len(trusted)):
         changed = trusted.copy()
         changed[index] = dict(changed[index], resolved_dependencies=[])
@@ -323,7 +356,7 @@ def replay(root, binary):
     again = run(["plan"], dict(snapshot, files={**files, **patch}))
     require(not again["groups"] and not again["warnings"])
     return dict(revision=REVISION, members=2, inherited_edges=3, root_updates=2, changed_files=2,
-                resolved_edges=5, generated_locks=3, missing_edge_holds=2, mixed_registry_holds=3,
+                resolved_edges=5, generated_locks=5, split_direct_graphs=2, missing_edge_holds=2, mixed_registry_holds=3,
                 **path_members(binary))
 
 

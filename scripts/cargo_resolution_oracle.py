@@ -19,17 +19,22 @@ FEATURES = {"tool": ["test-hooks"], "widget": ["shared", "fast"], "support": []}
 EDGES = {"alpha": ["widget"], "beta": ["tool", "widget"],
          "tool": ["support"], "widget": ["support"], "support": []}
 
+SPLIT_EDGES = {"alpha": ["support 1.0.0", "widget"], "beta": ["tool", "widget"],
+               "tool": ["support 2.0.0"], "widget": ["support 1.0.0"],
+               "support 1.0.0": [], "support 2.0.0": []}
+
 
 def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def install(vendor, name, version):
+def install(vendor, name, version, *, split=False):
     # The directory source and the approved archive have identical bytes.
     package = f"{name}-{version}"
     body = f'[package]\nname = "{name}"\nversion = "{version}"\nedition = "2021"\n'
     if FEATURES[name]:
-        body += '[dependencies]\nsupport = "=1.0.0"\n[features]\n'
+        support = "2.0.0" if split and name == "tool" else "1.0.0"
+        body += f'[dependencies]\nsupport = "={support}"\n[features]\n'
         body += "".join(f"{feature} = []\n" for feature in FEATURES[name])
     files = {"Cargo.toml": body.encode(), "src/lib.rs": b""}
     stream = io.BytesIO()
@@ -47,38 +52,45 @@ def install(vendor, name, version):
     return data
 
 
-def check(lock, metadata, versions, archives, registry, *, mixed=False):
+def check(lock, metadata, versions, archives, registry, *, mixed=False, split=False):
+    edges = SPLIT_EDGES if split else EDGES
+
+    def key(row):
+        if split and row["name"] == "support":
+            return "support " + row["version"]
+        return row["name"]
+
     def source(name):
         return ALTERNATE if mixed and name == "tool" else registry
 
     doc = tomllib.loads(lock)
-    require(doc["version"] == 4 and len(doc["package"]) == len(EDGES))
-    packages = {row["name"]: row for row in doc["package"]}
-    require(set(packages) == set(EDGES))
+    require(doc["version"] == 4 and len(doc["package"]) == len(edges))
+    packages = {key(row): row for row in doc["package"]}
+    require(set(packages) == set(edges))
     for name, row in packages.items():
-        require(row["version"] == versions[name] and row.get("dependencies", []) == EDGES[name])
+        require(row["version"] == versions[name] and row.get("dependencies", []) == edges[name])
         if name in archives:
             require(row["source"] == source(name) and row["checksum"] == digest(archives[name]))
         else:
             require("source" not in row and "checksum" not in row)
 
-    names = {p["id"]: p["name"] for p in metadata["packages"]}
-    require(len(names) == len(EDGES) and set(names.values()) == set(EDGES))
+    names = {p["id"]: key(p) for p in metadata["packages"]}
+    require(len(names) == len(edges) and set(names.values()) == set(edges))
     for pkg in metadata["packages"]:
-        require(pkg["version"] == versions[pkg["name"]])
-        require(pkg["source"] == (source(pkg["name"]) if pkg["name"] in archives else None))
+        require(pkg["version"] == versions[key(pkg)])
+        require(pkg["source"] == (source(key(pkg)) if key(pkg) in archives else None))
     require(sorted(names[i] for i in metadata["workspace_members"]) == ["alpha", "beta"])
     require([names[i] for i in metadata["workspace_default_members"]] == ["alpha"])
     nodes = metadata["resolve"]["nodes"]
     require(len(nodes) == len(names) and {n["id"] for n in nodes} == set(names))
     for node in nodes:
         name = names[node["id"]]
-        require(sorted(names[i] for i in node["dependencies"]) == EDGES[name])
+        require(sorted(names[i] for i in node["dependencies"]) == edges[name])
         if name in FEATURES:
             require(sorted(node["features"]) == sorted(FEATURES[name]))
 
 
-def resolve(manifest, members, version, registry, *, mixed=False):
+def resolve(manifest, members, version, registry, *, mixed=False, split=False):
     """No project inputs. Only the two fixed member manifests and their synthetic graph."""
     require(set(members) == {"apps/a/Cargo.toml", "apps/b/Cargo.toml"})
     require(version in ("1.0.0", "1.0.1"))
@@ -101,7 +113,12 @@ def resolve(manifest, members, version, registry, *, mixed=False):
             (path.parent / "src/lib.rs").write_bytes(b"")
             path.write_text(body)
         versions = {name: version if name in ("widget", "tool") else "1.0.0" for name in EDGES}
-        archives = {name: install(vendor, name, versions[name]) for name in FEATURES}
+        archives = {name: install(vendor, name, versions[name], split=split) for name in FEATURES}
+        if split:
+            versions["support 1.0.0"] = versions.pop("support")
+            archives["support 1.0.0"] = archives.pop("support")
+            versions["support 2.0.0"] = "2.0.0"
+            archives["support 2.0.0"] = install(vendor, "support", "2.0.0")
         env = {key: os.environ[key] for key in ("PATH", "HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN",
                                                  "LD_LIBRARY_PATH") if key in os.environ}
         env.update(CARGO_HOME=str(home), CARGO_NET_OFFLINE="true")
@@ -114,12 +131,13 @@ def resolve(manifest, members, version, registry, *, mixed=False):
         lock = (root / "Cargo.lock").read_bytes()
         metadata = load(cargo("metadata", "--format-version", "1", "--locked", "--all-features"))
         require((root / "Cargo.lock").read_bytes() == lock)
-        check(lock.decode(), metadata, versions, archives, registry, mixed=mixed)
+        check(lock.decode(), metadata, versions, archives, registry, mixed=mixed, split=split)
         return lock.decode(), archives
 
 
-def approvals(before, after, version, binding):
+def approvals(before, after, version, binding, *, split=False):
+    edges = SPLIT_EDGES if split else EDGES
     return [dict(package=name, version=version, workspace_sha256=binding,
                  previous_checksum=digest(before[name]), checksum=digest(after[name]),
-                 resolved_dependencies=EDGES[name], yanked=False,
+                 resolved_dependencies=edges[name], yanked=False,
                  crate_base64=base64.b64encode(after[name]).decode()) for name in ("tool", "widget")]
