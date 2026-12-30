@@ -1425,3 +1425,44 @@ post-change registry matrix and latest platform checks remain pending.
   registry, JSON and versioning modules passed all 17 tests. The npm
   ordering oracle agreed with the prior binary on 256 combinations
   of policies, history sizes and input orders.
+
+### Follow-up on isolation, compatibility and release evidence
+
+At 14f1fc32 the [CI](https://github.com/mkusaka/renovo/actions/runs/52743177082),
+[reference](https://github.com/mkusaka/renovo/actions/runs/52743177213) and
+[preview](https://github.com/mkusaka/renovo/actions/runs/52743177078) runs
+were queued. The local Python suite passed 448 cases at that stage.
+The [verification branch](https://github.com/mkusaka/renovo/actions/runs/52744000628)
+at 73d0582 adds concurrent cgroup observations, pnpm controls, split
+conditions and signer checks. Later changes require their own validation.
+
+- P3 and P4. The known npm, RubyGems and crates.io origins now require
+  matching identities before credential resolution. A local Ohm build
+  of the route and grant validators exercised 600 combinations. The
+  private fixture additionally checks eight sampled cleanup identities
+  and two batch-wide preflight refusals. Both native child rehearsals
+  passed on the older binaries using synthetic runtimes. Actual concurrent
+  cgroup placement still requires hosted observation.
+- P5. Isolated Ohm group tests covered exact split components, aliases
+  and invalid calls. The bounded negation path matched JSONata 2.2.1
+  on 180 cases across roles, aliases and current values. Four more
+  pinned branch-template cases and four matcher selectors await the
+  complete Renovate replay.
+- P7 and P9. The [pnpm exercise](pnpm.md) used pinned pnpm 11.29.1,
+  previous CLI planning and the current isolated Rust approval code.
+  Two frozen installs passed. Six workspace checks exercised the member
+  path, manifest and aggregate limits. The same historical public npm
+  lock validated 164 records and 226 edges with its original manifest,
+  while the renamed manifest remained held. Six peer and identity
+  controls and a stale digest were refused.
+- P13 and P14. Local workspace formatting passed. Full all-target
+  Clippy was killed by signal 9. A direct Ohm Clippy metadata run for
+  the library passed. The [refund model](../verification/README.md#refunds-across-an-arbitrary-check-to-debit-window)
+  passed four invariant queries and four controls in Z3 4.13.3. It
+  concerns arithmetic under stated ownership assumptions.
+- P16 and P17. The [recovery rehearsal](recovery.md) passed with
+  temporary revisions and synthetic attestation responses. A later
+  selection passed 48 tests with a required pair approval on promotion.
+  Both signing and caller workflow identities must match. An approval
+  for one attempt cannot authorize a different attempt. No production
+  signature, publication, promotion or recovery was performed.
