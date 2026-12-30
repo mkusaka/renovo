@@ -262,3 +262,32 @@ fn split_lookup_does_not_evaluate_expressions_or_object_properties() {
         );
     }
 }
+
+#[test]
+fn case_after_segment_selection_groups_distinct_names_without_changing_targets()
+-> Result<(), String> {
+    let deps = [dep("Api-Core"), dep("Db-CORE")];
+    let releases = BTreeMap::from([
+        ("npm:Api-Core".into(), vec!["1.1.0".into()]),
+        ("npm:Db-CORE".into(), vec!["1.1.0".into()]),
+    ]);
+    let config = r#"{groupName:"Tools {{lowercase (lookup (split packageName '-') 1)}} {{{uppercase (lookup (split packageFileDir '/') 0)}}}",groupSlug:"{{lowercase (lookup (split packageName '-') 1)}}"}"#;
+    let groups = plan(config, &deps, &releases)?;
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].name, "Tools core CLIENTS [core]");
+    assert_eq!(groups[0].updates.len(), 2);
+    for (update, original) in groups[0].updates.iter().zip(&deps) {
+        assert_eq!(&update.dep, original);
+    }
+    for expr in [
+        "lowercase (lookup (split depName '-') 1",
+        "uppercase (lookup (split depName '-') 01)",
+        "uppercase (lookup (split env '-') 1)",
+        "lowercase (lookup (split depName '-') 1) 2",
+        "lowercase (lookup (split depName '-') 1) extra",
+    ] {
+        let config = serde_json::json!({"groupName":format!("Tools {{{{{expr}}}}}")});
+        assert!(plan(&config.to_string(), &deps, &releases).is_err());
+    }
+    Ok(())
+}

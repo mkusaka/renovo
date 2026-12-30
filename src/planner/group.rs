@@ -43,14 +43,20 @@ enum Part {
 
 enum Operation {
     Original,
-    Lower,
-    Upper,
+    Case(LetterCase),
     Encode(Encoding),
     Replace(Box<Replacement>),
     Lookup(Box<Lookup>),
 }
 
+#[derive(Clone, Copy)]
+enum LetterCase {
+    Lower,
+    Upper,
+}
+
 struct Lookup {
+    case: Option<LetterCase>,
     separator: Box<str>,
     index: u8,
 }
@@ -87,13 +93,14 @@ impl Lookup {
         Some((field, separator, index.trim_ascii()))
     }
 
-    fn parse(args: &str) -> Option<(Operation, &str)> {
+    fn parse(args: &str, case: Option<LetterCase>) -> Option<(Operation, &str)> {
         let (field, separator, index) = Self::split_args(args)?;
         if !index.bytes().all(|b| b.is_ascii_digit()) || index.len() > 1 && index.starts_with('0') {
             return None;
         }
         Some((
             Operation::Lookup(Box::new(Self {
+                case,
                 separator: separator.into(),
                 index: index.parse().ok()?,
             })),
@@ -239,7 +246,7 @@ impl Part {
         let (operation, field) = match words.next()? {
             "lookup" => {
                 let (_, args) = key.split_once(|c: char| c.is_ascii_whitespace())?;
-                let (op, field) = Lookup::parse(args)?;
+                let (op, field) = Lookup::parse(args, None)?;
                 return Self::variable(op, field, mask);
             }
             "replace" => {
@@ -249,8 +256,24 @@ impl Part {
             }
             "encodeURIComponent" => (Operation::Encode(Encoding::Component), words.next()?),
             "encodeBase64" => (Operation::Encode(Encoding::Base64), words.next()?),
-            "lowercase" => (Operation::Lower, words.next()?),
-            "uppercase" => (Operation::Upper, words.next()?),
+            helper @ ("lowercase" | "uppercase") => {
+                let case = if helper == "lowercase" {
+                    LetterCase::Lower
+                } else {
+                    LetterCase::Upper
+                };
+                let field = words.next()?;
+                if field == "(lookup" {
+                    let args = key
+                        .strip_prefix(helper)?
+                        .trim_ascii_start()
+                        .strip_prefix("(lookup")?
+                        .strip_suffix(')')?;
+                    let (op, field) = Lookup::parse(args, Some(case))?;
+                    return Self::variable(op, field, mask);
+                }
+                (Operation::Case(case), field)
+            }
             field => (Operation::Original, field),
         };
         if words.next().is_some() {
@@ -508,16 +531,18 @@ impl GroupName {
             name.push_str(value);
             // Modify only this field, in place. Reject Unicode case mappings
             // which may change output length or differ across runtimes.
-            match operation {
-                Operation::Original
-                | Operation::Replace(_)
-                | Operation::Lookup(_)
-                | Operation::Encode(_) => {}
-                _ if !name[start..].is_ascii() => {
+            let case = match operation {
+                Operation::Case(case) => Some(*case),
+                Operation::Lookup(lookup) => lookup.case,
+                _ => None,
+            };
+            match case {
+                None => {}
+                Some(_) if !name[start..].is_ascii() => {
                     return Err("unsupported non-ASCII case conversion".into());
                 }
-                Operation::Lower => name[start..].make_ascii_lowercase(),
-                Operation::Upper => name[start..].make_ascii_uppercase(),
+                Some(LetterCase::Lower) => name[start..].make_ascii_lowercase(),
+                Some(LetterCase::Upper) => name[start..].make_ascii_uppercase(),
             }
         }
         Ok(name)

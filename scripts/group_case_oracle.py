@@ -147,6 +147,7 @@ def run(root, binary):
     names = ["Alpha-Core", "Beta-Thing", "other", "two", "core-core-web", "core-web", "api-ui-kit"]
     names.extend(["api-tools", "db-tools", "@org/helper", "small", "govern", "first", "second"])
     names.extend(["flag-probe", "if-probe", "unless-probe", "nested-probe", "else-probe"])
+    names.extend(["Api-Core", "Db-CORE", "nested-dir"])
     names.extend(["@org/kit", "base-helper"])
     names.extend(["@first/widget", "@second/widget", "lib-lib-item", "old-old", "exact"])
     names.extend(["@team/shared", "if-local", "if-directory"])
@@ -176,6 +177,10 @@ def run(root, binary):
              groupName="flags major={{isMajor}} minor={{{isMinor}}} patch={{isPatch}}"),
         dict(matchDepNames=["flag-probe"], matchUpdateTypes=["!@(minor|patch)"],
              groupName="unexpected update type"),
+        dict(matchDepNames=["Api-Core", "Db-CORE"],
+             groupName="shared {{lowercase (lookup (split packageName '-') 1)}}"),
+        dict(matchDepNames=["nested-dir"],
+             groupName="ui {{{uppercase (lookup (split parentDir '-') 1)}}}"),
         dict(matchDepNames=["api-tools", "db-tools"], groupName="{{lookup (split packageName '-') 1}}"),
         dict(matchDepNames=["@org/helper"], groupName='service {{{lookup (split depName "/") 1}}}'),
         dict(matchDepNames=["small"], groupName="missing:{{lookup (split packageName '-') 9}}end"),
@@ -213,8 +218,10 @@ def run(root, binary):
                          ("parent admin", ["second"]),
                          ("scope widget", ["@first/widget", "@second/widget"]),
                          ("service helper", ["@org/helper"]),
+                         ("shared core", ["Api-Core", "Db-CORE"]),
                          ("start lib-item", ["lib-lib-item"]),
                          ("tools", ["api-tools", "db-tools"]),
+                         ("ui ADMIN", ["nested-dir"]),
                          ("uri %40org%2Fkit", ["@org/kit"]),
                          ("web", ["core-core-web", "core-web"]),
                          ("whole all", ["exact"])])

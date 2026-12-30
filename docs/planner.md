@@ -1262,7 +1262,7 @@ These operations encode UTF-8 bytes and do not redact secrets or confer
 trust. Decoding and nested helper calls are unsupported. Explicit slugs
 must remain canonical even when the encoded value contains punctuation.
 
-One supported subexpression is `{{lookup (split packageFileDir '/') 0}}`.
+A supported subexpression is `{{lookup (split packageFileDir '/') 0}}`.
 For `app/front-admin/package.json`, this returns `app` and
 `{{lookup (split parentDir '-') 1}}` returns `admin`. The split accepts a
 single supported field, a quoted literal separator of 1–128 ASCII bytes
@@ -1271,6 +1271,14 @@ decimal index from 0 to 255. Leading zeros, dynamic keys and property
 access are rejected. An absent segment expands to empty text, so use a
 literal prefix or suffix if a segment might be missing. The renderer
 borrows one segment and never builds a list of the other segments.
+
+A single case helper may wrap the complete constant-index lookup.
+For example, `{{lowercase (lookup (split packageName '-') 1)}}` maps
+`Api-Core` and `Db-CORE` to the label `core` while preserving both
+original lookup keys. Only the selected segment undergoes ASCII case
+conversion. Missing segments render as empty strings. Fields, separators,
+indices and output limits follow the rules above. Recursive expressions
+and computed keys remain unsupported.
 
 `{{replace 'core-' '' depName}}` removes every literal `core-` from a
 dependency name. The search string must be nonempty. Both quoted strings
@@ -1283,7 +1291,7 @@ scope. For example, `@first/widget` and `@second/widget` can then share a
 group named `widget`. Other patterns, escapes and substitution tokens such
 as `$1` are unsupported. Input and rendered
 labels are limited to 4 KiB. The [helper comparison](../scripts/group_case_oracle.py)
-checks 22 group titles and their 29 updates against pinned Renovate.
+checks 24 group titles and their 32 updates against pinned Renovate.
 
 With the original npm manifest, `depName` uses the local declaration
 key and `packageName` uses the registry package. For the declaration
