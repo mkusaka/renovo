@@ -34,6 +34,52 @@ def parse(text):
     return json.loads(text, object_pairs_hook=unique)
 
 
+def unsigned(text):
+    # int("-0") would silently erase the sign of a malformed integer.
+    require(not text.startswith("-") and len(text) <= 20)
+    return int(text)
+
+
+def string(value):
+    require(type(value) is str)
+    value.encode("utf-8")
+
+
+def decode(data):
+    require(0 < len(data) <= LIMIT)
+    message = json.loads(data.decode("utf-8"), object_pairs_hook=unique, parse_int=unsigned)
+    require(type(message) is dict and set(message) == {"id", "min_schema", "max_schema", "request"})
+    for key, bits in (("id", 64), ("min_schema", 16), ("max_schema", 16)):
+        require(type(message[key]) is int and 0 <= message[key] < 2**bits)
+
+    request = message["request"]
+    require(type(request) is dict)
+    require(set(request) == FIELDS[request["op"]])
+    for key, value in request.items():
+        if key != "update":
+            string(value)
+    if request["op"] == "edit":
+        update = request["update"]
+        require(type(update) is dict and set(update) == {"dep", "next"})
+        string(update["next"])
+        target = update["dep"]
+        require(type(target) is dict and set(target) == {"file", "manager", "datasource", "name", "current"})
+        for value in target.values():
+            string(value)
+    return message
+
+
+def valid_path(request):
+    if request["op"] == "edit":
+        file = request["update"]["dep"]["file"]
+    elif request["op"] == "extract":
+        file = request["file"]
+    else:
+        return True
+    return not (any(c in "\\:" or ord(c) < 32 or 127 <= ord(c) <= 159 for c in file)
+                or any(p in ("", ".", "..") or p.rstrip(". ").lower() == ".git" for p in file.split("/")))
+
+
 def version(value):
     require(VERSION.fullmatch(value))
     return tuple(map(int, value.split(".")))
@@ -82,7 +128,6 @@ def releases(body):
 
 def answer(request):
     op = request["op"]
-    require(set(request) == FIELDS[op])
     if op == "describe":
         return dict(op=op, operations=sorted(FIELDS), max_bytes=LIMIT)
     if op == "releases":
@@ -92,7 +137,6 @@ def answer(request):
     if op == "extract":
         return dict(op=op, dependencies=[dep for dep, _, _ in pins(request["file"], text)])
     update = request["update"]
-    require(set(update) == {"dep", "next"})
     target, new = update["dep"], update["next"]
     require(version(new) > version(target["current"]))
     (start, end), = [(a, b) for dep, a, b in pins(target["file"], text) if dep == target]
@@ -101,29 +145,26 @@ def answer(request):
 
 def main():
     require(sys.argv[1:] == ["provider"])
-    data = sys.stdin.buffer.read(LIMIT + 1)
-    require(len(data) <= LIMIT)
-    message = parse(data.decode("utf-8"))
-    require(set(message) == {"id", "min_schema", "max_schema", "request"})
-    for key, bits in (("id", 64), ("min_schema", 16), ("max_schema", 16)):
-        require(type(message[key]) is int and 0 <= message[key] < 2**bits)
+    message = decode(sys.stdin.buffer.read(LIMIT + 1))
 
     def encode(result):
         return json.dumps(dict(schema=1, id=message["id"], result=result)).encode()
 
     rejected = encode({"Err": "rejected"})
-    if message["min_schema"] <= 1 <= message["max_schema"]:
+    if not message["min_schema"] <= 1 <= message["max_schema"]:
+        frame = encode({"Err": "unsupported_schema"})
+    elif not valid_path(message["request"]):
+        frame = encode({"Err": "invalid_path"})
+    else:
         try:
             frame = encode({"Ok": answer(message["request"])})
         except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
             frame = rejected
-    else:
-        frame = encode({"Err": "unsupported_schema"})
     sys.stdout.buffer.write(frame if len(frame) <= LIMIT else rejected)
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, TypeError, OSError, RecursionError):
+    except (ValueError, TypeError, KeyError, OSError, RecursionError):
         sys.exit(1)

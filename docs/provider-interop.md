@@ -73,6 +73,14 @@ to 1,048,576 characters. It limits manifests to 16,384 newline characters
 and 4,096 pins. No interpreter is selected by an incoming request. It
 does not install dependencies, access registries or authorize edits.
 
+The independent decoder rejects malformed envelopes, duplicate names,
+negative zero in unsigned fields and incorrect nested shapes before schema
+negotiation. After negotiation the peer checks the common v1 path rules
+before applying its stricter requirements filename policy. The Python
+suite checks the same 128 field combinations as the Rust decoder. It
+also runs the sixteen process boundary cases and checks full-width IDs
+on invalid edit paths.
+
 ## Historical GitHub Actions checks
 
 Use the [hash inventory](../fixtures/public-actions-history.json) to stage
