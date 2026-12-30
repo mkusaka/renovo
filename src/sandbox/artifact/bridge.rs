@@ -241,14 +241,23 @@ fn controller_failure_after_a_successful_resolver_discards_the_lock() {
 
 #[test]
 fn invalid_guard_stops_the_combined_command_before_workspace_creation() {
-    let root = tempfile::tempdir().unwrap();
-    let dir = root.path();
-    crate::sandbox::worker::tests::install(dir);
-    fs::write(dir.join("memory.max"), "max\n").unwrap();
     let npm = r#"{"name":"fixture","dependencies":{"demo":"1.0.0"}}"#;
-    assert_eq!(
-        guarded(dir, "npm", npm, Some("prior"), false),
-        Err(SandboxError::Failed)
-    );
-    assert!(!dir.join("workspace").exists());
+    for (name, contents, measure) in [
+        ("memory.max", "max\n", false),
+        (".netrc", "", false),
+        (".bundle/config", "", true),
+        ("cargo/credentials.toml", "", false),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path();
+        crate::sandbox::worker::tests::install(dir);
+        let path = dir.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, contents).unwrap();
+        assert_eq!(
+            guarded(dir, "npm", npm, Some("prior"), measure),
+            Err(SandboxError::Failed)
+        );
+        assert!(!dir.join("workspace").exists());
+    }
 }

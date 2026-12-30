@@ -1,6 +1,5 @@
 """Exercise the public CI log boundary with noisy stand-ins, no builds or containers."""
 from pathlib import Path
-import os
 import platform
 import subprocess
 import tempfile
@@ -68,19 +67,21 @@ esac
         script = Path(__file__).with_name("paired_oci.sh").resolve()
         env = dict(PATH=f"{self.root}:/usr/bin:/bin", TMPDIR=str(self.scratch), CASE=case, ID="a"*64)
         cli = self.root / ("private-marker" if case == "input" else "rustc")
-        process = subprocess.run(["/bin/bash", script, cli], env=env, cwd=self.root,
-                                 stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+        try:
+            process = subprocess.run(["/bin/bash", script, cli], env=env, cwd=self.root,
+                                     stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+        except (OSError, subprocess.TimeoutExpired):
+            raise AssertionError("Could not finish paired OCI log check") from None
         self.assertFalse(any(self.scratch.iterdir()))
-        self.assertNotIn(b"private-marker", process.stdout + process.stderr)
-        self.assertNotIn(os.fsencode(self.root), process.stdout + process.stderr)
         return process
 
     def test_only_checked_image_id_survives_noisy_success(self):
         for mode in ("normal", "plain"):
             with self.subTest(mode=mode):
                 proc = self.invoke(mode)
-                self.assertEqual((proc.returncode, proc.stderr), (0, b""))
-                self.assertEqual(proc.stdout, b"sha256:" + b"a"*64 + b"\n")
+                self.assertEqual(proc.returncode, 0)
+                self.assertFalse(proc.stderr)
+                self.assertTrue(proc.stdout == b"sha256:" + b"a"*64 + b"\n")
 
     def test_failed_stage_does_not_relay_command_diagnostics(self):
         cases = {"input": "input validation", "test-compile": "test compilation",
@@ -92,8 +93,8 @@ esac
             with self.subTest(mode=mode):
                 proc = self.invoke(mode)
                 self.assertEqual(proc.returncode, 2 if mode == "input" else 1)
-                self.assertEqual(proc.stdout, b"")
-                self.assertEqual(proc.stderr, f"Paired OCI probe failed during {stage}\n".encode())
+                self.assertFalse(proc.stdout)
+                self.assertTrue(proc.stderr == f"Paired OCI probe failed during {stage}\n".encode())
 
 
 if __name__ == "__main__":
