@@ -110,6 +110,7 @@ def run(binary: Path, source: Path, tools: tuple[str, ...], child_args: list[str
                         73: "worker source validation",
                         74: "paired worker accounting",
                         75: "private approval and dispatch",
+                        76: "npm and Bundler registry routes",
                     }.get(error.returncode, category)
                 print(f"Rehearsal failed during {category}", file=sys.stderr)
             raise

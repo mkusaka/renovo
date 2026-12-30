@@ -57,6 +57,14 @@ def check_descriptors():
                 require(error.errno == errno.EBADF)
 
 
+# These URLs describe an isolated curl contract. The rehearsal mounts
+# only the local stand-in and never resolves either hostname.
+REGISTRY_PAIR = {
+    "npm": ("npm", "demo", "https://registry.npmjs.org/demo", "1.1.0"),
+    "bundler": ("rubygems", "rake", "https://rubygems.org/api/v1/versions/rake.json", "13.2.1"),
+}
+
+
 def tool(command):
     if (ROOT / 'inspecting').exists():
         (ROOT / 'unexpected-tool').touch()
@@ -66,6 +74,10 @@ def tool(command):
         with (ROOT / "worker-calls").open("ab") as calls:
             calls.write(b"i" if sys.argv[1:2] == ["info"] else b"r")
         require(command == "podman")
+    registry = ROOT / "registry-case"
+    if registry.exists():
+        with (ROOT / "registry-calls").open("ab") as calls:
+            calls.write(b"x")
     hub = ROOT / "hub-case"
     if hub.exists():
         # Record even malformed attempts. A denial after invoking curl
@@ -76,6 +88,19 @@ def tool(command):
     args = sys.argv[1:]
     require(os.getcwd() == "/" and set(os.environ) <= {"LC_CTYPE", "PATH"})
     require("synthetic" not in repr(args))
+    if registry.exists():
+        require(command == "curl" and "PATH" not in os.environ)
+        manager = registry.read_text()
+        _, name, endpoint, version = REGISTRY_PAIR[manager]
+        require(args[-2:] == ["--url", endpoint] and args.count("--url") == 1)
+        require(args[args.index("--header") + 1] == "@-" and args.count("--header") == 1)
+        require(sys.stdin.buffer.read(128) == f"Authorization: Bearer synthetic-{manager}\n".encode())
+        page = ({"name": name, "versions": {version: {}}} if manager == "npm"
+                else [{"number": version}])
+        sys.stdout.buffer.write(encode(page) + b"200")
+        with (ROOT / "registry-calls").open("ab") as calls:
+            calls.write(b"+")
+        return
     if hub.exists():
         require(command == "curl" and "PATH" not in os.environ)
         fixture = json.loads(hub.read_bytes())
@@ -344,6 +369,36 @@ def worker_sources(body):
         verify("bundler", "Gemfile.lock", lock, accepted=True)
         for source in ("PATH", "GIT", "PLUGIN SOURCE"):
             verify("bundler", "Gemfile.lock", lock.replace("GEM", source, 1), accepted=False)
+    finally:
+        fixture.unlink(missing_ok=True)
+        calls.unlink(missing_ok=True)
+
+
+def registry_pairs():
+    """Matching scopes must still reject another feed or a sibling package."""
+    fixture = ROOT / "registry-case"
+    calls = ROOT / "registry-calls"
+    try:
+        for manager, (source, package, endpoint, version) in REGISTRY_PAIR.items():
+            fixture.write_text(manager)
+            scope = dict(repository="org/project", workspace=PAIR[manager][0], manager=manager,
+                         datasource=source, package=package)
+            other, = [row[2] for key, row in REGISTRY_PAIR.items() if key != manager]
+            for target in (endpoint, other, endpoint.replace(package, "sibling")):
+                calls.write_bytes(b"")
+                grant = dict(scope=scope, mode="bearer", endpoint=target, ttl_seconds=30)
+                body = encode(dict(job=scope, grant=grant, bearer=f"synthetic-{manager}"))
+                result = subprocess.run(["/renovo", "lookup-paired"], input=body, env={},
+                                        capture_output=True, timeout=35, close_fds=True)
+                if target == endpoint:
+                    require(calls.read_bytes() == b"x+")
+                    require(result.returncode == 0 and not result.stderr)
+                    expect_record(result.stdout, [version])
+                else:
+                    # A failed HTTP exchange or response decode is too late.
+                    require(calls.read_bytes() == b"")
+                    require(result.returncode == 1 and not result.stdout)
+                    require(result.stderr == b"renovo: paired metadata lookup failed\n")
     finally:
         fixture.unlink(missing_ok=True)
         calls.unlink(missing_ok=True)
@@ -704,6 +759,8 @@ if __name__ == "__main__":
             route_checks()
             stage = 72
             hub_aliases()
+            stage = 76
+            registry_pairs()
             stage = 73
             worker_sources(workload()[1])
             stage = 74

@@ -236,7 +236,8 @@ class RehearsalNamespace(unittest.TestCase):
     def test_private_exit_codes_report_a_fixed_phase_without_runtime_output(self):
         os.environ["RENOVO_REHEARSAL"] = "podman"
         stages = ["offline route checks", "Docker Hub aliases", "worker source validation",
-                  "paired worker accounting", "private approval and dispatch", "fixture execution"]
+                  "paired worker accounting", "private approval and dispatch",
+                  "npm and Bundler registry routes", "fixture execution"]
         for code, name in enumerate(stages, 71):
             self.launch.side_effect = subprocess.CalledProcessError(
                 code, "untrusted arguments", output=b"unexpected content", stderr=b"private")

@@ -75,6 +75,57 @@ class ScopeRecovery(unittest.TestCase):
             self.assertFalse((self.root / "hub-case").exists())
             self.assertFalse((self.root / "hub-calls").exists())
 
+    def test_registry_pairs_deny_cross_manager_and_sibling_urls_before_transport(self):
+        npm = "https://registry.npmjs.org/demo"
+        gems = "https://rubygems.org/api/v1/versions/rake.json"
+        fixture = self.root / "registry-case"
+        calls = self.root / "registry-calls"
+
+        def exercise(failure=None):
+            seen = []
+
+            def invoke(args, **options):
+                self.assertEqual(args, ["/renovo", "lookup-paired"])
+                self.assertEqual(options["env"], {})
+                self.assertTrue(options["close_fds"] and options["capture_output"])
+                request = json.loads(options["input"])
+                manager = fixture.read_text()
+                job = request["job"]
+                endpoint = request["grant"]["endpoint"]
+                self.assertEqual(job, request["grant"]["scope"])
+                self.assertEqual(job["manager"], manager)
+                self.assertEqual(request["bearer"], "synthetic-" + manager)
+                self.assertEqual(request["grant"]["mode"], "bearer")
+                source, package, url, version = {
+                    "npm": ("npm", "demo", npm, "1.1.0"),
+                    "bundler": ("rubygems", "rake", gems, "13.2.1"),
+                }[manager]
+                self.assertEqual((job["datasource"], job["package"]), (source, package))
+                self.assertEqual(calls.read_bytes(), b"")
+                seen.append((manager, endpoint))
+                if endpoint == url:
+                    calls.write_bytes(b"x" if failure == "partial" else b"x+")
+                    data = ["wrong"] if failure == "response" else [version]
+                    return subprocess.CompletedProcess(args, 0, json.dumps(data).encode(), b"")
+                if failure == "late":
+                    calls.write_bytes(b"x")
+                err = b"marker" if failure == "details" else b"renovo: paired metadata lookup failed\n"
+                return subprocess.CompletedProcess(args, 1, b"", err)
+
+            with patch.object(rehearsal.subprocess, "run", side_effect=invoke):
+                rehearsal.registry_pairs()
+            return seen
+
+        self.assertEqual(exercise(), [
+            ("npm", npm), ("npm", gems), ("npm", "https://registry.npmjs.org/sibling"),
+            ("bundler", gems), ("bundler", npm),
+            ("bundler", "https://rubygems.org/api/v1/versions/sibling.json"),
+        ])
+        for failure in ("partial", "response", "late", "details"):
+            with self.subTest(failure=failure), self.assertRaises(ValueError):
+                exercise(failure)
+            self.assertFalse(fixture.exists() or calls.exists())
+
     def test_route_checks_fail_on_tool_start_or_ambiguous_diagnostics(self):
         marker = self.root / "inspecting"
         unexpected = self.root / "unexpected-tool"
