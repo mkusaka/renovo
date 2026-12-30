@@ -1,7 +1,7 @@
 //! Supervisor for one trusted Renovo executable and one metadata grant.
 //! Linux checks inherited descriptors on credential-capable entry points.
 //! This separates data flow. It does not isolate OS users or networks.
-use super::{Denied, RESPONSE_LIMIT};
+use super::{Denied, RESPONSE_LIMIT, ResponseBuffer};
 use crate::sandbox::Cancellation;
 use std::{
     io::{ErrorKind, Read, Write},
@@ -334,7 +334,7 @@ fn exchange(
     reader
         .set_nonblocking(true)
         .map_err(|_| Denied::Transport)?;
-    let mut bytes = Zeroizing::new(Vec::new());
+    let mut body = ResponseBuffer::new(limit);
     let mut chunk = Zeroizing::new([0u8; 16 * 1024]);
     let mut eof = false;
     loop {
@@ -358,13 +358,12 @@ fn exchange(
             close_after_write = false;
         }
         if !eof {
-            match reader.read(&mut chunk[..]) {
+            let end = body.window(chunk.len());
+            match reader.read(&mut chunk[..end]) {
                 Ok(0) => eof = true,
                 Ok(n) => {
-                    if n > limit - bytes.len() {
-                        return Err(Denied::InvalidResponse);
-                    }
-                    bytes.extend_from_slice(&chunk[..n]);
+                    body.write_all(&chunk[..n])
+                        .map_err(|_| Denied::InvalidResponse)?;
                     progress = true;
                 }
                 Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => {}
@@ -376,7 +375,7 @@ fn exchange(
                 return Err(Denied::Transport);
             }
             active()?;
-            return Ok(bytes);
+            return Ok(body.bytes);
         }
         if !progress {
             std::thread::sleep(Duration::from_millis(5));

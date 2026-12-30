@@ -597,6 +597,69 @@ struct CurlTransport {
 
 const RESPONSE_LIMIT: usize = 16 * 1024 * 1024;
 
+// Subprocess responses include curl's three-byte status. Appending it to
+// a full 16 MiB body must not trigger another geometric doubling.
+struct ResponseBuffer {
+    bytes: Zeroizing<Vec<u8>>,
+    limit: usize,
+}
+
+impl ResponseBuffer {
+    fn new(limit: usize) -> Self {
+        Self {
+            bytes: Zeroizing::new(Vec::new()),
+            limit,
+        }
+    }
+
+    fn window(&self, size: usize) -> usize {
+        size.min(self.limit - self.bytes.len() + 1)
+    }
+
+    fn receive(mut input: impl Read, limit: usize) -> std::io::Result<Zeroizing<Vec<u8>>> {
+        let mut body = Self::new(limit);
+        let mut scratch = Zeroizing::new([0; 16 * 1024]);
+        loop {
+            let end = body.window(scratch.len());
+            match input.read(&mut scratch[..end]) {
+                Ok(0) => return Ok(body.bytes),
+                Ok(n) => body.write_all(&scratch[..n])?,
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(error),
+            }
+        }
+    }
+}
+
+impl Write for ResponseBuffer {
+    fn write(&mut self, chunk: &[u8]) -> std::io::Result<usize> {
+        let len = self.bytes.len();
+        if chunk.len() > self.limit - len {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        }
+        let capacity = self.bytes.capacity();
+        let required = len + chunk.len();
+        if required > capacity {
+            let growth = (capacity * 2).max(8).max(required);
+            // Avoid reallocating the entire body just for the status.
+            let target = if growth >= self.limit.saturating_sub(3) {
+                self.limit
+            } else {
+                growth
+            };
+            self.bytes
+                .try_reserve_exact(target - len)
+                .map_err(|_| std::io::ErrorKind::OutOfMemory)?;
+        }
+        self.bytes.extend_from_slice(chunk);
+        Ok(chunk.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 fn curl_command(endpoint: &Url, timeout: Duration) -> Command {
     // The credential travels over a private pipe. Disable curlrc, ambient
     // proxies, expansion, redirect protocols and user-defined request headers.
@@ -727,8 +790,7 @@ impl CurlTransport {
 
 fn receive(mut command: Command, bearer: Option<&str>) -> Result<Zeroizing<Vec<u8>>, Denied> {
     let mut child = command.spawn().map_err(|_| Denied::Transport)?;
-    let mut data = Zeroizing::new(Vec::new());
-    let transfer = (|| -> std::io::Result<()> {
+    let transfer = (|| {
         let mut input = child
             .stdin
             .take()
@@ -739,15 +801,13 @@ fn receive(mut command: Command, bearer: Option<&str>) -> Result<Zeroizing<Vec<u
             input.write_all(b"\n")?;
         }
         drop(input);
-        child
+        let stdout = child
             .stdout
             .take()
-            .ok_or_else(|| std::io::Error::other("stdout"))?
-            .take((RESPONSE_LIMIT + 4) as u64)
-            .read_to_end(&mut data)?;
-        Ok(())
+            .ok_or_else(|| std::io::Error::other("stdout"))?;
+        ResponseBuffer::receive(stdout, RESPONSE_LIMIT + 3)
     })();
-    if transfer.is_err() || data.len() > RESPONSE_LIMIT + 3 {
+    if transfer.is_err() {
         let _ = child.kill();
     }
     let status = child.wait().map_err(|_| Denied::Transport)?;
@@ -755,10 +815,10 @@ fn receive(mut command: Command, bearer: Option<&str>) -> Result<Zeroizing<Vec<u
     if !status.success() {
         eprintln!("metadata client exit code {:?}", status.code());
     }
-    if transfer.is_err() || !status.success() {
+    if !status.success() {
         return Err(Denied::Transport);
     }
-    Ok(data)
+    transfer.map_err(|_| Denied::Transport)
 }
 
 /// Only the read-only SCM inspector can derive these requests from an approval.
@@ -819,6 +879,36 @@ impl RegistryTransport for CurlTransport {
 mod gateway_tests {
     use super::*;
     use crate::Dependency;
+
+    #[test]
+    fn status_suffix_and_json_escaping_obey_the_response_budget() {
+        use std::io::{self, ErrorKind};
+
+        let limit = RESPONSE_LIMIT + 3;
+        let exact = io::repeat(b'a')
+            .take(RESPONSE_LIMIT as u64)
+            .chain(b"200".as_slice());
+        let body = ResponseBuffer::receive(exact, limit).unwrap();
+        assert!(body.ends_with(b"200"));
+        assert_eq!(body.len(), limit);
+        assert_eq!(body.capacity(), limit);
+        drop(body);
+
+        let mut suffix = ResponseBuffer::new(35);
+        suffix.write_all(&[0; 32]).unwrap();
+        assert_eq!(suffix.bytes.capacity(), 35);
+        suffix.write_all(b"200").unwrap();
+        assert!(suffix.write_all(b"x").is_err());
+
+        let mut excess = io::repeat(0).take(100);
+        let error = ResponseBuffer::receive(&mut excess, 67).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::InvalidData);
+        assert_eq!(excess.limit(), 32);
+
+        let mut frame = ResponseBuffer::new(16);
+        assert!(serde_json::to_writer(&mut frame, &["\n".repeat(8)]).is_err());
+        assert!(frame.bytes.capacity() <= 16);
+    }
 
     pub(super) fn job() -> Job {
         Job {

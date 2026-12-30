@@ -1,6 +1,6 @@
 //! A private, one-use Unix socket pair. The supervisor provisions one per
 //! pre-authorized package. The worker gets one endpoint, never the grant.
-use super::{Denied, RESPONSE_LIMIT, RegistryGateway};
+use super::{Denied, RESPONSE_LIMIT, RegistryGateway, ResponseBuffer};
 use std::io::{Read, Write};
 use std::net::Shutdown;
 use std::os::fd::OwnedFd;
@@ -153,11 +153,10 @@ pub(super) fn serve(
         }
         remaining(deadline)?;
         let versions = fetch()?;
-        let body = serde_json::to_vec(&versions).map_err(|_| Denied::InvalidResponse)?;
-        if body.len() > RESPONSE_LIMIT {
-            return Err(Denied::InvalidResponse);
-        }
-        let mut bytes = body.as_slice();
+        let mut body = ResponseBuffer::new(RESPONSE_LIMIT);
+        serde_json::to_writer(&mut body, &versions).map_err(|_| Denied::InvalidResponse)?;
+        drop(versions);
+        let mut bytes = body.bytes.as_slice();
         while !bytes.is_empty() {
             socket
                 .set_write_timeout(Some(remaining(deadline)?))
@@ -207,23 +206,22 @@ impl Worker {
         self.0
             .shutdown(Shutdown::Write)
             .map_err(|_| Denied::Transport)?;
-        let mut data = Vec::new();
-        let mut chunk = [0; 8192];
+        let mut data = ResponseBuffer::new(RESPONSE_LIMIT);
+        let mut chunk = zeroize::Zeroizing::new([0; 8192]);
         loop {
             self.0
                 .set_read_timeout(Some(budget()?))
                 .map_err(|_| Denied::Transport)?;
-            let size = self.0.read(&mut chunk).map_err(socket_error)?;
+            let end = data.window(chunk.len());
+            let size = self.0.read(&mut chunk[..end]).map_err(socket_error)?;
             if size == 0 {
                 break;
             }
-            if size > RESPONSE_LIMIT - data.len() {
-                return Err(Denied::InvalidResponse);
-            }
-            data.extend_from_slice(&chunk[..size]);
+            data.write_all(&chunk[..size])
+                .map_err(|_| Denied::InvalidResponse)?;
         }
         budget()?;
-        let versions = serde_json::from_slice(&data).map_err(|_| Denied::InvalidResponse)?;
+        let versions = serde_json::from_slice(&data.bytes).map_err(|_| Denied::InvalidResponse)?;
         budget()?;
         Ok(versions)
     }

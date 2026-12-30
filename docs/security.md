@@ -1097,6 +1097,16 @@ renews the timeout. A worker with no budget sends no bytes. The existing
 checked before and after parsing. It cannot preempt the parser. The
 broker still enforces its own potentially shorter grant lifetime.
 
+The registry client and worker channel cap response buffer growth as well
+as logical length. The curl subprocess has three additional bytes for its
+HTTP status. Ordinary and paired readers consume at most one excess byte
+and reject overflow even after a successful process exit. A full 16 MiB
+body followed by a status previously permitted a 32 MiB vector allocation.
+The capped writer reserves the status in the final growth step. The broker
+also bounds JSON escaping before sending any release names, then drops
+the version list before waiting for the worker. These limits apply to wire
+buffers. Decoded strings and provider-specific parsing still need memory.
+
 ### Request-time resolution for private sockets
 
 When handing a socket to a worker, call `channel::bind_scoped` on one
