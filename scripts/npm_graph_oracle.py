@@ -5,9 +5,11 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 
 from compare import load, require
 from groups_oracle import verify
@@ -15,6 +17,70 @@ from groups_oracle import verify
 MANIFEST = "package.json"
 LOCK = "package-lock.json"
 FIXTURE = Path(__file__).resolve().parents[1] / "tests/support/npm_graph.json"
+PEER_PROBE = """
+const Arborist = require(process.argv[1]);
+const arb = new Arborist({path: process.cwd(), offline:true, ignoreScripts:true});
+arb.loadVirtual().then(tree => {
+  const edge = tree.inventory.get('node_modules/alpha').edgesOut.get('foundation');
+  console.log(JSON.stringify({edge: edge ? [edge.error, edge.to.location] : null}));
+});
+"""
+
+
+def peer_cases():
+    files = load(FIXTURE.read_bytes())["request"]["files"]
+    lock = load(files[LOCK].encode())
+    records = lock["packages"]
+    owner = records["node_modules/alpha"]
+    local = "node_modules/alpha/node_modules/foundation"
+    # Both copies are independently needed by middle. A simple orphan
+    # check cannot catch a misplaced peer in this graph.
+    records["node_modules/alpha/node_modules/middle"] = records["node_modules/middle"]
+    records[local] = records["node_modules/foundation"]
+
+    def snapshot():
+        return {MANIFEST: files[MANIFEST], LOCK: json.dumps(lock)}
+
+    base = dict(schema=1, direct=2, edges=4, records=6, nested=2)
+    yield snapshot(), None, base
+    owner["peerDependencies"] = {"foundation": "^1"}
+    yield snapshot(), ["PEER LOCAL", local], None
+    owner["peerDependenciesMeta"] = {"foundation": {"optional": True}}
+    yield snapshot(), ["PEER LOCAL", local], None
+    del records[local]
+    yield snapshot(), [None, "node_modules/foundation"], dict(base, records=5, nested=1, edges=5, peer_edges=1)
+
+
+def compare_arborist(npm_root):
+    node = shutil.which("node")
+    require(node)
+    root = npm_root.resolve(strict=True)
+    modules = root / "node_modules"
+    arborist = modules / "@npmcli/arborist"
+    for directory, name, version in [(root, "npm", "11.21.3"), (arborist, "@npmcli/arborist", "9.9.4")]:
+        pkg = load((directory / "package.json").read_bytes())
+        require((pkg["name"], pkg["version"]) == (name, version))
+    for files, expected_edge, _ in peer_cases():
+        with tempfile.TemporaryDirectory() as scratch:
+            for name, text in files.items():
+                (Path(scratch) / name).write_text(text, encoding="utf-8")
+            result = subprocess.run(
+                [node, "--permission", "--allow-fs-read=.", f"--allow-fs-read={modules}",
+                 "-e", PEER_PROBE, arborist], cwd=scratch, stdin=subprocess.DEVNULL,
+                capture_output=True, timeout=30, check=True, env={})
+            require(load(result.stdout) == dict(edge=expected_edge))
+
+
+def compare_peers(binary):
+    for files, _, expected_graph in peer_cases():
+        if expected_graph is not None:
+            require(graph(binary, files) == expected_graph)
+        else:
+            payload = dict(schema=1, manifest=files[MANIFEST], lock=files[LOCK])
+            held = subprocess.run([binary, "verify-npm-graph"], input=json.dumps(payload).encode(),
+                                  env={}, capture_output=True, timeout=20)
+            require(held.returncode == 1 and not held.stdout
+                    and held.stderr == b"renovo: invalid or unsupported npm graph\n")
 
 
 def run(binary, args, request):
@@ -72,13 +138,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--root", type=Path, help="prepared pinned Renovate checkout")
+    parser.add_argument("--npm-root", type=Path, help="trusted npm 11.21.3 distribution for offline Arborist")
     args = parser.parse_args()
     try:
         binary = args.binary.resolve(strict=True)
         replay(binary)
+        compare_peers(binary)
+        if args.npm_root:
+            compare_arborist(args.npm_root)
         if args.root:
             pinned(binary, args.root)
-        print(json.dumps(dict(npm9_fixture_checked=bool(args.root), npm11_updates=2, unchanged_nodes=2)))
+        print(json.dumps(dict(npm9_fixture_checked=bool(args.root), npm11_updates=2, unchanged_nodes=2,
+                              peer_cases=4, arborist_checked=bool(args.npm_root))))
     except (OSError, KeyError, TypeError, ValueError, tarfile.TarError, subprocess.SubprocessError):
         sys.exit("npm graph comparison failed")
 

@@ -893,6 +893,16 @@ compare the exact outputs and inspect all four synthetic archives. Add
 fixture separately (one direct declaration, seven records, six edges).
 This checks the fixture structure without running Renovate or npm.
 
+The default replay also checks four synthetic peer placements without
+Node. The same nested copy remains reachable through a normal dependency
+while both required and optional peers are rejected for `PEER LOCAL`.
+Removing that copy lets the optional peer resolve at the root. To compare
+these outcomes with Arborist 9.9.4, add `--npm-root NPM_ROOT` pointing
+to a trusted unpacked npm 11.21.3 distribution containing `package.json`
+and `node_modules`. This optional probe uses Node 24 with read permission
+for synthetic files and npm's bundled modules. It calls `loadVirtual`
+offline with lifecycle scripts disabled and never looks up a global npm.
+
 Read-only graph inspection supports a bounded subset of npm range syntax,
 including three-part exact pins, partial numeric versions, caret, tilde,
 trailing `.x`, `*`, selected `>=` and upper-bound comparisons and
