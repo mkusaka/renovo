@@ -102,12 +102,7 @@ fn binds(content: &str, manifest: &str, updates: &[Update], pinned: bool) -> Opt
     targets.values().all(|target| target.resolved).then_some(())
 }
 
-pub(super) fn recognizes(
-    content: &str,
-    manifest: &str,
-    updates: &[Update],
-    pinned: bool,
-) -> bool {
+pub(super) fn recognizes(content: &str, manifest: &str, updates: &[Update], pinned: bool) -> bool {
     !updates.is_empty() && binds(content, manifest, updates, pinned).is_some()
 }
 

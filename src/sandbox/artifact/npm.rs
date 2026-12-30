@@ -120,12 +120,7 @@ fn binds(packages: &Value, targets: &[Target<'_>], pinned: bool) -> Option<()> {
     Some(())
 }
 
-pub(super) fn recognizes(
-    content: &str,
-    manifest: &str,
-    updates: &[Update],
-    pinned: bool,
-) -> bool {
+pub(super) fn recognizes(content: &str, manifest: &str, updates: &[Update], pinned: bool) -> bool {
     let Some(targets) = select(manifest, updates) else {
         return false;
     };

@@ -1382,12 +1382,15 @@ and flavor constraints and requires canonical unsigned decimal components.
 Explicit `docker` versioning on Docker images additionally supports
 [leading zeroes and four components](providers.md#docker-differential-replay).
 It accepts optional `v` or `V` on either side and emits the exact observed
-tag. On one to four components, attached lowercase alpha, beta, pre and rc
-markers with optional digits are subject to `ignoreUnstable`.
-Use `docker-calendar` for strict zero-padded year and month tags.
-The optional dash must be followed by one or more ASCII letters, digits,
-periods, underscores or hyphens. The full tag is bounded to 128 bytes.
-Digest references, other attached markers and
+tag. On one to four components, an attached word of ASCII letters, digits
+and underscores marks a prerelease subject to `ignoreUnstable`. Initial
+digits belong to the last numeric component. For example, `1.2RC1` and
+`1.2preview_2` have markers. `1.2-RC1` has a compatibility suffix. Whole
+tags of 7 to 40 lowercase hexadecimal characters with at least one letter
+are excluded as possible commits. Use `docker-calendar` for strict
+zero-padded year and month tags. An optional dash must be followed by
+one or more ASCII letters, digits, periods, underscores or hyphens. The
+full tag is bounded to 128 bytes. Digest references, dotted markers and
 aliases such as `latest` remain outside this parser.
 
 ## Source URL selectors
