@@ -17,11 +17,13 @@ from verify_preview import MACHINES, check_contents, require
 
 
 WORKFLOW = REPOSITORY + "/.github/workflows/candidate.yml"
+WORKFLOW_REF = WORKFLOW + "@refs/heads/main"
+WORKFLOW_URI = "https://github.com/" + WORKFLOW_REF
 INVOCATION = re.compile(re.escape(f"https://github.com/{REPOSITORY}/actions/runs/")
                         + r"([1-9][0-9]{0,19})/attempts/([1-9][0-9]{0,19})")
 
 
-def invocations(data):
+def invocations(data, revision):
     """Read certified invocation identities from successful gh verification only."""
     require(0 < len(data) <= 8 << 20)
     rows = json.loads(data.decode("utf-8"), object_pairs_hook=unique_object, parse_constant=invalid_constant)
@@ -35,6 +37,10 @@ def invocations(data):
             cert = cert.get(key)
         require(isinstance(cert, dict) and cert.get("sourceRepositoryIdentifier") == str(REPO_ID)
                 and cert.get("buildTrigger") == "workflow_dispatch")
+        # The dispatch workflow and the signing job can have distinct
+        # identities in a reusable workflow. Only direct builds are reviewed.
+        for role in ("buildConfig", "buildSigner"):
+            require(cert.get(role + "URI") == WORKFLOW_URI and cert.get(role + "Digest") == revision)
         uri = cert.get("runInvocationURI")
         require(isinstance(uri, str))
         match = INVOCATION.fullmatch(uri)
@@ -46,7 +52,7 @@ def invocations(data):
 def candidate_run():
     if os.environ.get("GITHUB_ACTIONS") != "true":
         return None
-    require(os.environ.get("GITHUB_WORKFLOW_REF") == WORKFLOW + "@refs/heads/main"
+    require(os.environ.get("GITHUB_WORKFLOW_REF") == WORKFLOW_REF
             and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch")
     run = os.environ.get("GITHUB_RUN_ID", "")
     attempt = os.environ.get("GITHUB_RUN_ATTEMPT", "")
@@ -62,7 +68,7 @@ def authenticate(file, revision):
         "--predicate-type", "https://slsa.dev/provenance/v1",
         "--deny-self-hosted-runners", "--format", "json",
     ], stdin=subprocess.DEVNULL, capture_output=True, timeout=90, check=True)
-    return invocations(proc.stdout)
+    return invocations(proc.stdout, revision)
 
 
 def check(root, revision, *, run=None):

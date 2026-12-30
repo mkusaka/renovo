@@ -11,8 +11,10 @@ from package import assemble
 import verify_candidates as candidate
 
 
-def verified(run=101, attempt=2, **fields):
+def verified(run=101, attempt=2, revision="a" * 40, **fields):
+    workflow = "https://github.com/mkusaka/renovo/.github/workflows/candidate.yml@refs/heads/main"
     cert = dict(sourceRepositoryIdentifier="1516288288", buildTrigger="workflow_dispatch",
+                buildConfigURI=workflow, buildSignerURI=workflow, buildConfigDigest=revision, buildSignerDigest=revision,
                 runInvocationURI=f"https://github.com/mkusaka/renovo/actions/runs/{run}/attempts/{attempt}")
     cert.update(fields)
     return dict(verificationResult=dict(signature=dict(certificate=cert)))
@@ -72,8 +74,8 @@ class Pair(unittest.TestCase):
             with self.assertRaises(ValueError):
                 candidate.check(self.root, revision)
         run.assert_not_called()
-        run.return_value.stdout = json.dumps([verified()]).encode()
         revision = "bc"*32
+        run.return_value.stdout = json.dumps([verified(revision=revision)]).encode()
         report = candidate.check(self.root, revision)
         self.assertEqual(report["revision"], revision)
         self.assertEqual(run.call_count, 2)
@@ -92,13 +94,35 @@ class Pair(unittest.TestCase):
                     verified(runInvocationURI=original + "/"), verified(runInvocationURI=original + "?q"),
                     verified(runInvocationURI=original.replace("https:", "http:"))]:
             with self.assertRaises(ValueError):
-                candidate.invocations(json.dumps([verified(), row]).encode())
+                candidate.invocations(json.dumps([verified(), row]).encode(), self.revision)
         for raw in (b"", b"[]", b"{}", b"[NaN]", b'{"x":1,"x":2}', b"[" * 8388609,
                     json.dumps([verified()] * 101).encode(),
                     json.dumps([verified()]).replace('"signature":', '"signature": {}, "signature":').encode()):
             with self.assertRaises(ValueError):
-                candidate.invocations(raw)
-        self.assertEqual(candidate.invocations(json.dumps([verified(), verified()]).encode()), {(101, 2)})
+                candidate.invocations(raw, self.revision)
+        self.assertEqual(candidate.invocations(json.dumps([verified(), verified()]).encode(), self.revision), {(101, 2)})
+
+    def test_direct_dispatch_binds_both_workflow_identities(self):
+        # The public gh direct and reusable workflow fixtures have different
+        # relationships between these four certificate fields.
+        row = verified()
+        result = row["verificationResult"]
+        cert = result["signature"]["certificate"]
+        row["attestation"] = {"bundle": {}}
+        result["statement"] = {"predicate": {"buildConfigURI": "ignored"}}
+        self.assertEqual(candidate.invocations(json.dumps([row]).encode(), self.revision), {(101, 2)})
+        for role in ("buildConfig", "buildSigner"):
+            for suffix, mismatch in (("URI", candidate.WORKFLOW_URI.replace("candidate.yml", "other.yml")),
+                                     ("URI", candidate.WORKFLOW_URI.replace("heads/main", "heads/next")),
+                                     ("Digest", "b" * 40)):
+                key = role + suffix
+                expected = cert.pop(key)
+                for value in (None, mismatch):
+                    with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                        if value is not None:
+                            cert[key] = value
+                        candidate.invocations(json.dumps([row]).encode(), self.revision)
+                cert[key] = expected
 
     @patch("verify_candidates.subprocess.run")
     def test_common_attempt_is_required_before_archive_processing(self, run):

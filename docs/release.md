@@ -193,6 +193,33 @@ derives `runInvocationURI` from repository, run ID and attempt claims.
 The verifier checks this certificate field, `sourceRepositoryIdentifier`
 and `buildTrigger`. It ignores invocation IDs in workflow-supplied predicates.
 
+The candidate workflow runs directly. Both `buildConfigURI` and
+`buildSignerURI` must identify the reviewed candidate workflow at
+`refs/heads/main`. Both `buildConfigDigest` and `buildSignerDigest` must
+equal the approved commit. GitHub CLI's [signer workflow filter](https://github.com/cli/cli/blob/v2.106.0/pkg/cmd/attestation/verify/policy.go)
+checks the signer identity. A reusable workflow can have a different
+caller. The pair verifier rejects that configuration until separately
+reviewed.
+
+The GitHub CLI [direct dispatch](https://github.com/cli/cli/blob/960767c64680acbbe65c36e9c5bc742ef035048f/pkg/cmd/attestation/test/data/github_provenance_demo-0.0.12-py3-none-any-bundle.jsonl)
+and [reusable workflow](https://github.com/cli/cli/blob/960767c64680acbbe65c36e9c5bc742ef035048f/pkg/cmd/attestation/test/data/reusable-workflow-attestation.sigstore.json)
+fixtures illustrate both cases. An offline parser check decoded the public
+certificate extension values and substituted each example's caller and
+repository as the expected identity. The direct example passed and the
+reusable one failed. This check tests the claim format. It cannot verify
+a Renovo signature.
+
+The [observed push](https://github.com/mkusaka/renovo/actions/runs/52740286382)
+used runner images listing GitHub CLI
+[2.106.0 on x86-64](https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md)
+and [2.107.0 on AArch64](https://github.com/actions/runner-images/blob/ubuntu24-arm64/20261213.212/images/ubuntu/Ubuntu2404-Arm64-Readme.md).
+The corresponding [2.106.0 dependencies](https://github.com/cli/cli/blob/v2.106.0/go.mod)
+and [2.107.0 dependencies](https://github.com/cli/cli/blob/v2.107.0/go.mod)
+use Sigstore Go 1.4.0 and 1.4.1 respectively. Both expose all seven
+certificate fields checked here. The push skipped signing and pair
+verification. On a new runner confirm that `gh attestation verify --help`
+supports `--format json` and the required policy flags.
+
 Both architectures must have a verified certificate for the same manual
 dispatch run and signing attempt. The standalone CLI inside GitHub Actions
 requires the main candidate workflow and restricts the result to that run.

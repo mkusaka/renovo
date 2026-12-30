@@ -908,6 +908,12 @@ Eight graph cases compare locked versions against the bundled node-semver
 version label can occupy at most 256 ASCII characters, including any
 prerelease identifiers. The replay checks both sides of every boundary.
 
+An isolated Ohm Rust executable using the graph envelope, strict parser
+and npm verifier matched all four peer and eight version outcomes.
+It also reproduced all four pinned public graph results below, including
+both stale-name holds. This exercise only called the read-only graph
+reader. It did not test planner integration or authorize lock changes.
+
 Read-only graph inspection supports a bounded subset of npm range syntax,
 including three-part exact pins, partial numeric versions, caret, tilde,
 trailing `.x`, `*`, selected `>=` and upper-bound comparisons and

@@ -146,8 +146,10 @@ class ReleaseClients(unittest.TestCase):
         args = ["-B", SCRIPTS / "verify_candidates.py", archives, sha]
         def verified(run):
             uri = f"https://github.com/{REPO}/actions/runs/{run}/attempts/2"
+            workflow = f"https://github.com/{REPO}/.github/workflows/candidate.yml@refs/heads/main"
             cert = dict(buildTrigger="workflow_dispatch", sourceRepositoryIdentifier="1516288288",
-                        runInvocationURI=uri)
+                        buildConfigURI=workflow, buildSignerURI=workflow, buildConfigDigest=sha,
+                        buildSignerDigest=sha, runInvocationURI=uri)
             return [dict(verificationResult=dict(signature=dict(certificate=cert)))]
 
         responses = [verified(101), verified(101)]
