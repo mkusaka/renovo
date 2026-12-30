@@ -526,3 +526,32 @@ fn shared_member_never_receives_a_direct_lock_candidate() {
     ]);
     assert!(native::npm(&files, &[release]).is_err());
 }
+
+#[test]
+fn shared_lock_reports_intermediate_and_outer_pnpm_markers_once() -> Result<(), String> {
+    use renovo::workspace::discover_for_plan;
+
+    let source = r#"{"workspaces":["packages/*"]}"#;
+    let web = "app/packages/web/package.json";
+    let files = BTreeMap::from([
+        ("app/package.json".into(), source.into()),
+        ("app/packages/api/package.json".into(), "{}".into()),
+        (web.into(), "{}".into()),
+        ("pnpm-workspace.yaml".into(), String::new()),
+        ("app/packages/pnpm-workspace.yaml".into(), String::new()),
+        ("app/packages/pnpm-workspace.yml".into(), String::new()),
+        ("app/packages-other/pnpm-workspace.yml".into(), String::new()),
+        ("app-other/pnpm-workspace.yaml".into(), String::new()),
+    ]);
+    let graph = discover_for_plan(&files, &[changes("weekly", &[web])])?;
+    let lock = graph.workspaces[0].shared_lock.as_ref().unwrap();
+    assert_eq!(
+        lock.conflicts,
+        [
+            "app/packages/pnpm-workspace.yaml",
+            "app/packages/pnpm-workspace.yml",
+            "pnpm-workspace.yaml"
+        ]
+    );
+    Ok(())
+}

@@ -503,6 +503,12 @@ the manager, counts and memory sample. This measures a single synthetic
 offline resolution, without fetching archives or estimating whole-service
 RSS.
 
+[CI job 163116116145](https://github.com/mkusaka/renovo/actions/runs/52705893608/job/163116116145)
+at `26fe43d5` returned a 96,465-byte npm lock for all 1,024 edits. The
+worker reported a 45,064,192-byte cgroup peak under a 268,435,456-byte
+limit. This is one hosted sample and does not include the supervisor or
+network transfers.
+
 The opt-in recipe checks for a unified controller mount and reads
 `memory.max` and `memory.peak` from the private cgroup namespace after
 the tool exits and its lockfile has been streamed. The shell appends a

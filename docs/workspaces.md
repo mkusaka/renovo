@@ -153,8 +153,9 @@ For npm lock jobs, include any `pnpm-workspace.yaml` or
 `pnpm-workspace.yml` in the project directory or its ancestors. Either
 marker prevents single-manifest lock generation and validation for
 `package.json` in that directory tree. Sibling trees and Cargo jobs
-remain independent of this check. An npm workspace with a marker at
-its root or an observed member reports that file in `conflicts`.
+remain independent of this check. An npm workspace reports all markers
+above or alongside its root and observed members in `conflicts`. A
+shared marker appears once, even when it applies to many members.
 Presence alone is sufficient, even for an empty file. This check does
 not parse pnpm membership or disable catalog extraction.
 
