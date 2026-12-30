@@ -453,7 +453,7 @@ def reject_invalid_edits(control, policy, body):
                 approval.write_bytes(data)
                 request = dict(control, policy=str(approval), policy_sha256=digest)
                 used = Path(control["state"]) / ("used-" + digest)
-                require(not used.exists())
+                require(not os.path.lexists(used))
                 result = subprocess.run(["/renovo", "private-artifacts", option], env={}, capture_output=True,
                                         input=encode(request)+b"\n"+raw, timeout=15)
                 require(result.returncode == 1 and result.stderr == b"renovo: private artifact batch failed\n")
@@ -464,12 +464,9 @@ def reject_invalid_edits(control, policy, body):
                     expect_record(result.stdout, dict(schema=1, success=False, stats=stats, artifacts=None))
                 else:
                     require(not result.stdout)
-                # Both paths validate frame sizes and NULs before approval.
-                # Stale declarations fail later, after the one-shot claim.
-                if path == "package-lock.json":
-                    require(not os.path.lexists(used))
-                else:
-                    claim_identity(used)
+                # Source::load consumes the pinned policy before worker
+                # frame validation. Neither rejected batch may reuse it.
+                claim_identity(used)
                 require(not any(Path(control["output"]).iterdir()) and not any(Path(control["launches"]).iterdir()))
                 require(not (ROOT / "unexpected-tool").exists())
                 require(not any(ROOT.glob("lookup-*")) and not any(ROOT.glob("run-*")))
@@ -594,16 +591,22 @@ def checked_summary(raw, *, switch):
 
 
 if __name__ == "__main__":
+    stage = None
     try:
         if __file__ in ("/usr/bin/curl", "/usr/bin/podman"):
             tool(Path(__file__).name)
         elif __file__ == "/exercise.py":
             require(sys.argv[1:] in (["--child"], ["--child", "--switch"]))
             os.umask(0o077)
+            stage = 71
             route_checks()
+            stage = 72
             hub_aliases()
+            stage = 73
             worker_sources(workload()[1])
+            stage = 74
             paired_workers(workload()[1])
+            stage = 75
             exercise(switch="--switch" in sys.argv)
         else:
             parser = argparse.ArgumentParser(description=__doc__)
@@ -618,4 +621,8 @@ if __name__ == "__main__":
                       ["--switch"] if switch else [], previous=args.previous)
             print(json.dumps(checked_summary(raw, switch=switch)))
     except (OSError, ValueError, TypeError, KeyError, RecursionError, subprocess.SubprocessError):
+        # Only the child communicates a fixed stage number. Never print an
+        # exception containing a path, command line, tool output or grant.
+        if stage is not None:
+            raise SystemExit(stage) from None
         raise SystemExit("Private CLI rehearsal failed") from None

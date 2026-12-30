@@ -103,6 +103,14 @@ def run(binary: Path, source: Path, tools: tuple[str, ...], child_args: list[str
             if backend == "podman":
                 category = {125: "runtime setup", 126: "command permission",
                             127: "missing executable"}.get(error.returncode, "fixture execution")
+                if tools == ("curl", "podman"):
+                    category = {
+                        71: "offline route checks",
+                        72: "Docker Hub aliases",
+                        73: "worker source validation",
+                        74: "paired worker accounting",
+                        75: "private approval and dispatch",
+                    }.get(error.returncode, category)
                 print(f"Rehearsal failed during {category}", file=sys.stderr)
             raise
         # The runtime may return arbitrary text even with status zero.

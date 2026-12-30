@@ -131,7 +131,7 @@ class WorkerSwitch(unittest.TestCase):
             used = workspace / "state" / ("used-" + pin)
             ok = not used.exists() and policy["batch_sha256"] == sha256(raw).hexdigest()
             files = json.loads(raw)["files"]
-            if not used.exists() and all("\0" not in content for content in files.values()):
+            if not used.exists():
                 used.touch(mode=0o600, exist_ok=False)
             inspection = args[-1] == "--check-scopes"
             ok &= policy["schema"] == (3 if inspection else 2)
@@ -164,7 +164,7 @@ class WorkerSwitch(unittest.TestCase):
         with patch.object(driver, "ROOT", workspace), patch.object(driver.os, "umask"), \
                 patch.object(rehearsal.subprocess, "run", side_effect=run):
             self.assertEqual(rehearsal.private_switch(self.root, candidate), dict(selections=3, replay_denials=3))
-        self.assertEqual(len(list((workspace / "state").iterdir())), 12)
+        self.assertEqual(len(list((workspace / "state").iterdir())), 14)
 
     def test_distinct_images_and_switch_order(self):
         before, after = b"previous", b"candidate"

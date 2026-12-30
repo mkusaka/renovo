@@ -1210,14 +1210,11 @@ check passed before submission.
 
 The verification runs [52719797162](https://github.com/mkusaka/renovo/actions/runs/52719797162)
 and [52720435308](https://github.com/mkusaka/renovo/actions/runs/52720435308)
-stopped at the scoped batch assertion. A prior lock containing a NUL
-fails structural admission before the policy callback. A stale dependency
-declaration still consumes its one-shot approval before denial. Both
-must leave the credential resolver and launch ledger untouched. The Rust
-expectations, isolated rehearsal and upgrade simulation distinguish
-these paths. The simulated switch now retains twelve claims across both
-builds, excluding two malformed frames. The dispatch campaign also
-injects a zero byte charge on invalid frames.
+stopped at the scoped batch assertion. The initial simulation
+incorrectly inferred twelve switch claims from the dispatch callback
+count. The CLI persists its one-shot marker earlier. See the hosted
+follow-up below. The dispatch campaign also injects a zero byte charge
+on invalid frames.
 
 The local script suite passed 397 tests after correcting the switch
 simulation. Workspace formatting passed. Hosted verification of the Rust
@@ -1345,8 +1342,8 @@ post-change registry matrix and latest platform checks remain pending.
   next compilation was killed by signal 9. Keep this regression open
   pending a consistent rebuild. An earlier verification branch at
   6403246c failed the simulated approval marker check for invalid input.
-  The current driver distinguishes pre-claim NUL rejection from stale
-  declarations that consume approval.
+  The first attempted repair incorrectly treated NUL
+  rejection as occurring before the claim. See the correction below.
 - P17. All 19 release-focused Python tests passed. The step validator
   accepted the 34 required steps from the six successful jobs of
   CI run 52708682913 and Reference checks run 52708682995 at 1c109628.
@@ -1405,3 +1402,26 @@ post-change registry matrix and latest platform checks remain pending.
 - The synthetic Node Bundler peer matched the Rust comparison client on
   two sequential edits. Both Python bridge tests passed. The full
   upstream import and comparison remain part of reference verification.
+
+### Hosted preview and private rehearsal correction
+
+- At 13d28e1f, [preview run 52740286382](https://github.com/mkusaka/renovo/actions/runs/52740286382)
+  passed stable Clippy and 1,138 Nextest cases on each Linux architecture
+  with 34 skipped per architecture. The OCI descriptor and escaped duplicate
+  field regressions passed. ARM64 passed 433 Python tests. Both native
+  rebuilds reproduced their respective outputs offline. Both reports
+  agreed on 21 baseline cases and the lockfile-derived CycloneDX digest.
+  The jobs skipped upload and signing.
+- Reference job 163231513535 failed in the private rehearsal. The CLI
+  consumes an approval immediately after policy matching, before the
+  dispatch input check rejects a NUL in the lock. A rejected frame can
+  therefore leave a durable marker without reaching the dispatch
+  callback, resolving credentials or launching a worker. The rehearsal
+  checks that marker and reports fixed failure categories only.
+- Local fixture runs with 00dc5db9 and 09c44f0f confirmed 11 normal
+  and 14 switch claims, four invalid inputs and three switch replay
+  denials. These are prior binaries with synthetic services. Thirty
+  targeted script tests passed. A separate isolated Ohm test build of
+  registry, JSON and versioning modules passed all 17 tests. The npm
+  ordering oracle agreed with the prior binary on 256 combinations
+  of policies, history sizes and input orders.

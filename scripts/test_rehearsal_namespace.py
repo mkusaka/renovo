@@ -228,6 +228,19 @@ class RehearsalNamespace(unittest.TestCase):
                 cmd = self.launch.call_args.args[0]
                 self.assertFalse(cmd[cmd.index("--rootfs") + 1].exists())
 
+    def test_private_exit_codes_report_a_fixed_phase_without_runtime_output(self):
+        os.environ["RENOVO_REHEARSAL"] = "podman"
+        stages = ["offline route checks", "Docker Hub aliases", "worker source validation",
+                  "paired worker accounting", "private approval and dispatch", "fixture execution"]
+        for code, name in enumerate(stages, 71):
+            self.launch.side_effect = subprocess.CalledProcessError(
+                code, "untrusted arguments", output=b"unexpected content", stderr=b"private")
+            with self.subTest(code=code), patch.object(namespace.sys, "stderr", io.StringIO()) as errors:
+                with self.assertRaises(subprocess.CalledProcessError):
+                    namespace.run(self.binary, self.source, ("curl", "podman"), [])
+                self.assertEqual(errors.getvalue(), f"Rehearsal failed during {name}\n")
+                self.assertEqual(self.stdout.getvalue(), b"")
+
     def test_previous_requires_distinct_bounded_files(self):
         other = self.binary.with_name("other")
         for data in (b"", self.binary.read_bytes()):
