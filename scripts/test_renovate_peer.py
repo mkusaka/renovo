@@ -15,7 +15,7 @@ from unittest.mock import patch
 from renovate_peer import (ADMISSION, compare_mixed_steps, docker_go_vectors, dockerfile_snapshot,
                            go_mixed_snapshot, launcher, marker_snapshot,
                            mixed_pip_snapshot, mixed_reference, npm_edit_vectors, npm_page_vectors,
-                           nuget_snapshot, registry_page_vectors)
+                           nuget_snapshot, registry_page_vectors, ruby_group_snapshot)
 from wire import verify, verify_boundaries
 
 
@@ -586,16 +586,27 @@ class PipPeer(unittest.TestCase):
 
             module("modules/manager/bundler/extract.ts", r"""
                 export function extractPackageFile(text) {
-                  return {deps:text.trim().split('\n').map(line=>{
-                    const [,depName,,currentValue] = line.split("'");
-                    return {depName, currentValue:"'"+currentValue+"'", datasource:'rubygems'};
-                  })};
+                  const deps=[];
+                  let depTypes;
+                  for(const [lineNumber,raw] of text.split(/\r?\n/).entries()){
+                    const line=raw.trim();
+                    if(!line)continue;
+                    if(line==='end'){depTypes=undefined;continue}
+                    if(line.startsWith('group ')){
+                      depTypes=line.slice(7,-3).split(', :');
+                      continue;
+                    }
+                    const [name,currentValue]=line.split(' #')[0].split(', ');
+                    deps.push({depName:name.slice(5,-1), currentValue, datasource:'rubygems',
+                      managerData:{lineNumber}, depTypes:line.endsWith('# drift')?[]:depTypes});
+                  }
+                  return {deps};
                 }
             """)
             module("modules/versioning/ruby/index.ts", r"""
                 export default {
-                  matches: (version, pin) => pin === "'"+version+"'",
-                  getNewValue: ({newVersion}) => "'"+newVersion+"'"
+                  matches: (version, pin) => pin === pin[0]+version+pin[0],
+                  getNewValue: ({currentValue,newVersion}) => currentValue[0]+newVersion+currentValue[0]
                 };
             """)
             gems = "gem 'rack', '1.2.3'\ngem 'rake', '2.0.0'"
@@ -609,4 +620,15 @@ class PipPeer(unittest.TestCase):
             self.assertEqual(exchange(**dict(edit, contents=expected)), {"Err": "rejected"})
             for bad in (gems + "\n" + gems, "gemspec", "gem 'rack', '~> 1.0'", "gem name, version"):
                 self.assertEqual(exchange(op="extract", file="Gemfile", contents=bad), {"Err": "rejected"})
+            grouped = ruby_group_snapshot()["files"]["Gemfile"]
+            deps = exchange(op="extract", file="Gemfile", contents=grouped)["Ok"]["dependencies"]
+            self.assertEqual([d["name"] for d in deps], ["rack", "rake", "rspec"])
+            for bad in (grouped.removesuffix("end\r\n"), grouped.replace("# keep 1.2.3", "# drift"),
+                        grouped.replace("group :development, :test do", "group :test, :test do"),
+                        grouped.replace('"rake"', '"rake\'')):
+                self.assertEqual(exchange(op="extract", file="Gemfile", contents=bad), {"Err": "rejected"})
+            for dep in deps[1:]:
+                result = exchange(op="edit", contents=grouped, update=dict(dep=dep, next="1.2.4"))
+                grouped = result["Ok"]["contents"]
+            self.assertEqual(grouped, ruby_group_snapshot(updated=True)["files"]["Gemfile"])
             self.assertEqual(list(scratch.iterdir()), [scratch / filename])

@@ -417,6 +417,7 @@ Code 77 compares ten Docker pages and sixteen Go lists.
 Codes 78 and 79 check the sixteen boundary cases on the launcher and
 the native CLI respectively, immediately after the strict exchanges.
 Code 80 covers the pinned PyPI extras and markers comparison.
+Code 81 covers the read-only Bundler group comparison.
 
 ### Contract runner budgets
 
@@ -454,14 +455,24 @@ do not measure complete provider jobs or establish a latency threshold.
 ### Read-only Bundler peer
 
 The same reference driver runs a separate two-pin Gemfile comparison.
-The bridge accepts one single-quoted literal gem and three-part version
-per line. It rejects duplicate names, Ruby expressions, includes, ranges
+The bridge accepts one quoted literal gem and three-part version
+per declaration. It rejects duplicate names, Ruby expressions, includes, ranges
 and options before importing a manager. The pinned Bundler extractor
 receives text without a file path, so it does not read a sibling lock.
 The bridge checks names, order, quoted values and datasource, then
 obtains the replacement from Renovate's Ruby versioning API. The bridge
 splices that literal into the checked line and preserves the final newline.
 No write permission, Ruby process or credential is needed.
+
+The additional grouped Gemfile profile permits flat development and test
+groups with two-space indentation. It compares line numbers, group labels
+and both quote styles against the pinned extractor before and after each
+edit. All three gems start at the same version. A package rule holds the
+ungrouped gem by name while the other two change together. The expected
+patch preserves CRLF and comments, including an old version in a comment.
+The updated fixture must produce no edits. This verifies declaration
+metadata and name filtering without promising group-based rule matching
+or Gemfile.lock regeneration.
 
 The local synthetic Node adapter and the Rust client agreed on two
 extractions, one group and two edits. A stale edit and unsupported forms

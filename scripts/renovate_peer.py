@@ -304,30 +304,57 @@ async function respond(){
   if(file==='Gemfile'){
     // The pinned extractor preserves quotes. Accept only one literal pin
     // per line, without a Ruby runtime, filesystem resolver or lock file.
+    check(request.contents.length<=65536 && !/\r(?!\n)|[\u2028\u2029]/.test(request.contents));
     const lines=request.contents.split('\n');
     if(lines.at(-1)==='')lines.pop();
     check(lines.length>0 && lines.length<=64);
-    const pins=lines.map(line=>/^gem '([a-z][a-z0-9_-]*)', '(\d+\.\d+\.\d+)'$/.exec(line));
-    check(pins.every(Boolean) && new Set(pins.map(p=>p[1])).size===pins.length);
+    const pins=[];
+    const version=/^(?:0|[1-9]\d{0,17})(?:\.(?:0|[1-9]\d{0,17})){2}$/;
+    let group=null, start=0;
+    for(const [index,raw] of lines.entries()){
+      const line=raw.replace(/\r$/,'');
+      const header=/^group :(development|test)(?:, :(development|test))? do$/.exec(line);
+      if(header){
+        check(group===null && header[1]!==header[2]);
+        group=header.slice(1).filter(Boolean);
+        start=pins.length;
+      }else if(line==='end'){
+        check(group && pins.length>start);
+        group=null;
+      }else{
+        const match=/^(  )?gem (['"])([a-z][a-z0-9_-]*)\2, (['"])([0-9.]+)\4(?: #[a-zA-Z0-9 ._-]+)?$/.exec(line);
+        check(match && Boolean(match[1])===Boolean(group) && version.test(match[5]));
+        pins.push({index,group,name:match[3],quote:match[4],current:match[5],offset:line.indexOf(', ')+2});
+      }
+    }
+    check(!group && pins.length>0 && new Set(pins.map(p=>p.name)).size===pins.length);
     const {extractPackageFile}=await import('./lib/modules/manager/bundler/extract.ts');
-    const {deps}=await extractPackageFile(request.contents);
-    check(deps.length===pins.length);
-    const dependencies=deps.map((d,i)=>{
-      const [,name,current]=pins[i];
-      check(d.depName===name && d.datasource==='rubygems' && !d.skipReason && d.currentValue==="'"+current+"'");
-      return {file,name,current,datasource:'rubygems',manager:'bundler'};
-    });
+    async function inspect(source){
+      const {deps}=await extractPackageFile(source);
+      check(deps.length===pins.length);
+      return deps.map((d,i)=>{
+        const {index,group,name,current,quote}=pins[i];
+        check(d.depName===name && d.datasource==='rubygems' && !d.skipReason && d.currentValue===quote+current+quote
+          && d.managerData?.lineNumber===index && JSON.stringify(d.depTypes??null)===JSON.stringify(group));
+        return {file,name,current,datasource:'rubygems',manager:'bundler'};
+      });
+    }
+    const dependencies=await inspect(request.contents);
     if(op==='extract')return {op,dependencies};
     const {dep,next}=request.update;
     const pos=dependencies.findIndex(row=>Object.entries(row).every(([k,v])=>dep[k]===v));
-    check(pos>=0 && /^\d+\.\d+\.\d+$/.test(next) && next!==dep.current);
+    check(pos>=0 && version.test(next) && next!==dep.current);
     const {default:ruby}=await import('./lib/modules/versioning/ruby/index.ts');
-    const currentValue=deps[pos].currentValue;
+    const {index,quote,offset}=pins[pos];
+    const currentValue=quote+dep.current+quote;
     check(ruby.matches(dep.current,currentValue));
     const target=ruby.getNewValue({currentValue,currentVersion:dep.current,newVersion:next,rangeStrategy:'auto'});
-    check(target==="'"+next+"'");
-    lines[pos]=lines[pos].slice(0,-currentValue.length)+target;
-    return {op,contents:lines.join('\n')+(request.contents.endsWith('\n')?'\n':'')};
+    check(target===quote+next+quote);
+    lines[index]=lines[index].slice(0,offset)+target+lines[index].slice(offset+currentValue.length);
+    const contents=lines.join('\n')+(request.contents.endsWith('\n')?'\n':'');
+    pins[pos].current=next;
+    await inspect(contents);
+    return {op,contents};
   }
   if(file==='App.csproj'||file==='Directory.Packages.props'){
     // Whole-document fixture grammar. No MSBuild evaluation or lock handling.
@@ -824,6 +851,17 @@ def check_bundler(binary, peer, directory):
     return report
 
 
+def ruby_group_snapshot(*, updated=False):
+    version = "1.2.4" if updated else "1.2.3"
+    source = ("gem 'rack', '1.2.3' # retain\r\n"
+              "group :development, :test do\r\n"
+              f'  gem "rake", "{version}" # keep 1.2.3\r\n'
+              f"  gem 'rspec', '{version}'\r\nend\r\n")
+    config = dict(groupName="ruby", packageRules=[dict(matchPackageNames=["rack"], enabled=False)])
+    return dict(config=json.dumps(config), files={"Gemfile": source},
+                releases={"rubygems:" + key: ["1.2.4"] for key in ("rack", "rake", "rspec")})
+
+
 def nuget_snapshot(*, updated=False):
     version = "1.0.1" if updated else "1.0.0"
     return dict(
@@ -994,7 +1032,10 @@ def run(root, binary, mark=lambda _code: None):
         mark(80)
         markers = check_two_edits(binary, pip_peer, directory, marker_snapshot(),
                                   marker_snapshot(updated=True), "python", 2)
-        return dict(report, pip_markers=markers, docker_go_cases=docker_go, boundary_cases=boundaries,
+        mark(81)
+        gems = check_two_edits(binary, peer, directory, ruby_group_snapshot(),
+                               ruby_group_snapshot(updated=True), "ruby", 3)
+        return dict(report, bundler_groups=gems, pip_markers=markers, docker_go_cases=docker_go, boundary_cases=boundaries,
                     registry_page_cases=registry_pages, npm_page_cases=pages,
                     mixed_manifests=mixed, npm_edit_cases=npm_edits, wire_exchanges=wire_exchanges,
                     stale_edits_held=1, metadata_versions=2, cargo=cargo_report,
