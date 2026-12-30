@@ -109,17 +109,21 @@ def check_target_pair(metadata):
     require(all(kind["kind"] is None for kind in edge["dep_kinds"]))
 
 
+ROLE_PAIRS = {"dev": (None, "dev"), "build": (None, "build"), "dev-build": ("dev", "build")}
+
+
 def check_role_pair(metadata, role):
-    require(role in {"dev", "build"})
+    require(role in ROLE_PAIRS)
+    expected = set(ROLE_PAIRS[role])
     beta, = [pkg for pkg in metadata["packages"] if pkg["name"] == "beta"]
     declarations = [dep for dep in beta["dependencies"] if dep["name"] == "widget"]
-    require(len(declarations) == 2 and {dep["kind"] for dep in declarations} == {None, role})
+    require(len(declarations) == 2 and {dep["kind"] for dep in declarations} == expected)
     require(all(dep["target"] is None and not dep["optional"]
                 and dep["features"] == ["shared"] for dep in declarations))
     node, = [item for item in metadata["resolve"]["nodes"] if item["id"] == beta["id"]]
     edge, = [edge for edge in node["deps"] if edge["name"] == "widget"]
     kinds = edge["dep_kinds"]
-    require(len(kinds) == 2 and {kind["kind"] for kind in kinds} == {None, role})
+    require(len(kinds) == 2 and {kind["kind"] for kind in kinds} == expected)
     require(all(kind["target"] is None for kind in kinds))
 
 
@@ -146,7 +150,7 @@ def check_rename(metadata):
 
 def resolve(manifest, members, version, registry, *, case="plain"):
     """No project inputs. Only the two fixed member manifests and their synthetic graph."""
-    require(case in {"plain", "mixed", "split", "paired", "build", "dev", "disabled", "renamed", "owner", "package-only"})
+    require(case in ROLE_PAIRS or case in {"plain", "mixed", "split", "paired", "disabled", "renamed", "owner", "package-only"})
     mixed = case == "mixed"
     split = case == "split"
     require(set(members) == {"apps/a/Cargo.toml", "apps/b/Cargo.toml"})
@@ -193,7 +197,7 @@ def resolve(manifest, members, version, registry, *, case="plain"):
               mixed=mixed, split=split, package_only=case == "package-only")
         if case == "paired":
             check_target_pair(metadata)
-        elif case in {"build", "dev"}:
+        elif case in ROLE_PAIRS:
             check_role_pair(metadata, case)
         elif case == "disabled":
             check_disabled(metadata)

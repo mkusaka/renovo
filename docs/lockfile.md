@@ -808,10 +808,10 @@ without invoking a compiler. Two plain inherited normal declarations
 for the same dependency under `cfg(unix)` and `cfg(windows)` count as two
 target declarations and one lock edge. Both must specify only
 `workspace = true` and each approval must bind the entire workspace.
-An unconditional normal declaration can also share one edge with either
-an unconditional build or development declaration of the same key. The
-development count includes each development declaration. Both must
-be plain and each receipt must bind all member manifests. The audit
+Two unconditional declarations for the same key may also share one
+edge across any two distinct roles (normal, development or build).
+Both must be plain and each receipt must bind all member manifests.
+The development count includes each development declaration. The audit
 rejects other repeated names, including any third declaration, mixed
 conditional and unconditional roles and per-declaration options. It also
 rejects local package edges, nested workspaces, unreferenced shared
@@ -963,15 +963,15 @@ from `alpha`. The planner must retain both members and both updates.
 The verifier rejects a missing member and an extra lock edge even after
 rebinding the approvals.
 
-Separate before/after comparisons make beta use the same inherited
-widget in normal and build dependencies, then in normal and development
-dependencies. Cargo reports one resolved edge with two dependency kinds
+Separate before/after comparisons make `beta` use the inherited
+`widget` in normal and build, normal and development, then development
+and build dependencies. Cargo reports one resolved edge with two dependency kinds
 in each run. The lock bytes are identical to those with only a normal
 declaration. The verifier requires a fresh
 workspace binding despite the identical lock and rejects an added feature
-or third role even after rebinding. The full replay generates 19 locks.
+or third role even after rebinding. The full replay generates 21 locks.
 
-The nine successful Cargo comparisons also run through the local
+The ten successful Cargo comparisons also run through the local
 `branch-cargo-update` command in disposable repositories. Each first
 tracks a different `beta` manifest outside the default selection.
 Publication must fail without changing any refs. After restoring the
@@ -979,7 +979,8 @@ approved bytes in a new base commit, the replay checks the candidate's
 parent, branch name, complete file inventory and contents, including the
 excluded documentation and unchanged members. Retrying must return the
 same commit without changing HEAD or the checkout. The paired-target,
-paired development, renamed and explicit-owner fixtures use SHA-256
+normal with development, development with build, renamed and
+explicit-owner fixtures use SHA-256
 repositories. The others use SHA-1.
 These checks use synthetic approvals and no remote.
 

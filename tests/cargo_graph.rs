@@ -1156,11 +1156,15 @@ widget = {{ workspace = true }}
 fn paired_inherited_roles_share_one_lock_edge_with_full_binding() {
     let path = "apps/a/Cargo.toml";
     let expected = proposal(&workspace()).unwrap();
-    for (role, other, development) in [
-        ("build-dependencies", "dev-dependencies", 1),
-        ("dev-dependencies", "build-dependencies", 2),
+    let normal = "dependencies";
+    let dev = "dev-dependencies";
+    let build = "build-dependencies";
+    for (left, right, other, development) in [
+        (normal, build, dev, 1),
+        (normal, dev, build, 2),
+        (dev, build, normal, 2),
     ] {
-        for (first, second) in [("dependencies", role), (role, "dependencies")] {
+        for (first, second) in [(left, right), (right, left)] {
             let mut input = workspace();
             let source = format!(
                 "[package]\nname = \"alpha\"\nversion = \"1.0.0\"\n[{first}]\nwidget.workspace = true\n[{second}]\nwidget = {{ workspace = true }}\n"
@@ -1192,7 +1196,6 @@ fn paired_inherited_roles_share_one_lock_edge_with_full_binding() {
                     "workspace = true }",
                     "workspace = true, features = ['fast'] }",
                 ),
-                source.replace("[dependencies]", &format!("[{other}]")),
                 format!("{source}[{other}]\nwidget.workspace = true\n"),
                 format!("{source}[target.'cfg(unix)'.dependencies]\nwidget.workspace = true\n"),
             ] {

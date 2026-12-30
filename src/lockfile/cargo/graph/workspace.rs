@@ -34,38 +34,32 @@ fn target_key(key: &str) -> bool {
     key.len() <= 128 && (3..=5).contains(&key.split('-').count()) && key.split('-').all(valid)
 }
 
-// A plain normal dependency owns the lock edge for each supported pair.
-// SECTIONS visits it before dev and build declarations. Windows can
+// SECTIONS visits normal, dev and build declarations in that order.
+// The first declaration in a pair owns the lock edge. Windows can
 // precede Unix in the document, so consult the complete target table.
-fn shares_normal_edge(
+fn shares_plain_edge(
     parent: &Table,
     section: &str,
     target: Option<(&str, &Table)>,
     dep: &str,
 ) -> bool {
+    let declaration = |role: &str| parent.get(role).and_then(|deps| deps.get(dep));
     let owner = match (section, target) {
-        ("dev-dependencies", None) => Some(parent),
-        // Sharing with a third declaration is deliberately unsupported.
-        ("build-dependencies", None)
-            if parent
-                .get("dev-dependencies")
-                .and_then(|deps| deps.get(dep))
-                .is_none() =>
-        {
-            Some(parent)
+        ("dev-dependencies", None) => declaration("dependencies"),
+        // Exactly one earlier role may own the same edge.
+        ("build-dependencies", None) => {
+            declaration("dependencies").xor(declaration("dev-dependencies"))
         }
-        ("dependencies", Some(("cfg(windows)", targets))) => {
-            targets.get("cfg(unix)").and_then(Item::as_table)
-        }
+        ("dependencies", Some(("cfg(windows)", targets))) => targets
+            .get("cfg(unix)")
+            .and_then(Item::as_table)
+            .and_then(|fields| fields.get("dependencies"))
+            .and_then(|deps| deps.get(dep)),
         _ => None,
     };
-    owner
-        .and_then(|fields| fields.get("dependencies"))
-        .and_then(|deps| deps.get(dep))
-        .and_then(Item::as_table_like)
-        .is_some_and(|fields| {
-            fields.len() == 1 && fields.get("workspace").and_then(Item::as_bool) == Some(true)
-        })
+    owner.and_then(Item::as_table_like).is_some_and(|fields| {
+        fields.len() == 1 && fields.get("workspace").and_then(Item::as_bool) == Some(true)
+    })
 }
 
 fn inherited(
@@ -99,7 +93,7 @@ fn inherited(
                 return None;
             }
             graph.report.target_specific += usize::from(target.is_some());
-            if fields.len() == 1 && shares_normal_edge(parent, section, target, dep) {
+            if fields.len() == 1 && shares_plain_edge(parent, section, target, dep) {
                 graph.report.development += usize::from(section == "dev-dependencies");
                 graph.binding_required = true;
                 continue;

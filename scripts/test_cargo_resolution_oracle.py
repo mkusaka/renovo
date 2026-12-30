@@ -64,9 +64,12 @@ class CargoResolution(unittest.TestCase):
         with self.assertRaises(ValueError):
             oracle.check_disabled(metadata)
 
-    def test_normal_plus_one_role_needs_both_resolved_kinds(self):
-        for role, other in [("dev", "build"), ("build", "dev")]:
-            kinds = [dict(kind=kind, target=None) for kind in (role, None)]
+    def test_paired_roles_need_both_resolved_kinds(self):
+        for role, expected_kinds, other in [
+            ("dev", ("dev", None), "build"), ("build", ("build", None), "dev"),
+            ("dev-build", ("build", "dev"), None),
+        ]:
+            kinds = [dict(kind=kind, target=None) for kind in expected_kinds]
             beta = dict(id="beta", name="beta", dependencies=[
                 dict(kind, name="widget", optional=False, features=["shared"]) for kind in kinds])
             node = dict(id="beta", deps=[dict(name="widget", dep_kinds=kinds)])
