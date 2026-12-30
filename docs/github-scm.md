@@ -96,6 +96,9 @@ approved owner ID, repository ID and revision. The actor ID is a placeholder
 for an empty ledger and cannot establish ownership of any pull request.
 
 An intentionally incomplete synthetic plan must return exactly one
-`hold_incomplete` decision after both remote observations. A moved tip or
+`hold_incomplete` decision after both remote observations. A second read-only
+invocation with the same empty ledger, target revision and synthetic
+group marks the plan complete. It must propose exactly one `create`
+decision without calling a writer. A moved tip or
 inconsistent response fails the job. The run cannot exercise draft creation,
 updates or merging. Review the newest main run if an older revision moved.

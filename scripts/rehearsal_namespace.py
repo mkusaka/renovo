@@ -4,6 +4,7 @@ The default Bubblewrap backend shares the host network namespace.
 The CI Podman backend requests a private network with no egress. Use only independently reviewed
 builds and synthetic fixtures. The helper never installs a host command.
 """
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -12,7 +13,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 
-def podman(root, binary, mock, tools):
+def podman(root, binary, mock, tools, previous=None):
     # A standalone root filesystem, with no image pull, repository mount
     # or inherited runtime environment. Only trusted local files enter it.
     root.mkdir(mode=0o755)
@@ -24,8 +25,11 @@ def podman(root, binary, mock, tools):
         (root / "usr/lib64").mkdir(mode=0o755)
         (root / "lib64").symlink_to("usr/lib64")
         libs.append("--volume=/usr/lib64:/usr/lib64:ro")
-    for source, name in [(binary, "renovo"), (mock, "exercise.py"),
-                         ("/usr/bin/git", "usr/bin/git"), ("/usr/bin/python3", "usr/bin/python3")]:
+    files = [(binary, "renovo"), (mock, "exercise.py"),
+             ("/usr/bin/git", "usr/bin/git"), ("/usr/bin/python3", "usr/bin/python3")]
+    if previous is not None:
+        files.append((previous, "previous"))
+    for source, name in files:
         shutil.copyfile(source, root / name)
         (root / name).chmod(0o555)
     for tool in tools:
@@ -42,14 +46,28 @@ def podman(root, binary, mock, tools):
             "--tmpfs=/tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777", *libs, "--rootfs", root]
 
 
-def run(binary: Path, source: Path, tools: tuple[str, ...], child_args: list[str]) -> None:
+def build(path):
+    path = path.resolve(strict=True)
+    if not path.is_file() or not 0 < path.stat().st_size <= 64 << 20:
+        raise ValueError("invalid rehearsal build")
+    return path
+
+
+def fingerprint(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").digest()
+
+
+def run(binary: Path, source: Path, tools: tuple[str, ...], child_args: list[str], *, previous=None) -> None:
     if sys.platform != "linux" or os.getuid() == 0:
         raise ValueError("run as an unprivileged Linux user")
     if not tools or len(set(tools)) != len(tools) or not set(tools) <= {"curl", "podman"}:
         raise ValueError("invalid rehearsal tools")
-    binary = binary.resolve(strict=True)
-    if not binary.is_file() or not 0 < binary.stat().st_size <= 64 << 20:
-        raise ValueError("invalid rehearsal build")
+    binary = build(binary)
+    if previous is not None:
+        previous = build(previous)
+        if fingerprint(binary) == fingerprint(previous):
+            raise ValueError("expected distinct rehearsal builds")
     with TemporaryDirectory() as work:
         # Use one immutable copy for both the driver and every mock command.
         mock = Path(work) / "exercise.py"
@@ -61,6 +79,8 @@ def run(binary: Path, source: Path, tools: tuple[str, ...], child_args: list[str
                "--symlink", "usr/lib", "/lib", "--dev", "/dev", "--proc", "/proc",
                "--tmpfs", "/tmp", "--ro-bind", binary, "/renovo",
                "--ro-bind", mock, "/exercise.py"]
+        if previous is not None:
+            cmd.extend(["--ro-bind", previous, "/previous"])
         for tool in tools:
             cmd.extend(["--ro-bind", mock, "/usr/bin/" + tool])
         if Path("/usr/lib64").is_dir():
@@ -68,7 +88,7 @@ def run(binary: Path, source: Path, tools: tuple[str, ...], child_args: list[str
         env = {}
         backend = os.environ.get("RENOVO_REHEARSAL", "bubblewrap")
         if backend == "podman":
-            cmd = podman(Path(work) / "root", binary, mock, tools)
+            cmd = podman(Path(work) / "root", binary, mock, tools, previous)
             env = {"PATH": "/usr/bin:/bin"}
             for name in ("HOME", "XDG_RUNTIME_DIR"):
                 if name in os.environ:

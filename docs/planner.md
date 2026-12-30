@@ -1708,7 +1708,7 @@ Later `ignorePaths` replaces the global list. The separate
 `nuget.ignorePaths` override takes precedence for that manager, even
 when set to an empty list. These cases were checked against the pinned
 preset resolver, manager configuration merge and file filter. Other
-NuGet-specific configuration keys remain unsupported.
+NuGet options beyond `ignorePaths` and `includePaths` remain unsupported.
 
 ### Cross-manager group templates
 
@@ -2032,3 +2032,37 @@ elements, ambiguous fields and unwritable version spans reject the
 extraction. The implementation borrows the original nodes to retain exact
 byte ranges. The pinned combined probe matched 34 dependencies in 25
 recursive regex and JSON projection cases.
+
+### File filters by manager
+
+The planner applies `includePaths` and `ignorePaths` before looking up
+releases. The npm, Bun and NuGet manager blocks can override each list
+independently. A missing field inherits the root list. An empty array
+clears that filter for the named manager. A later list replaces the
+corresponding earlier list, even when an intervening layer sets the
+other field.
+
+```json
+{
+  "includePaths": ["apps/**"],
+  "ignorePaths": ["vendor/"],
+  "npm": { "ignorePaths": [] },
+  "bun": { "includePaths": ["tools/**"] }
+}
+```
+
+In this example an npm file under `apps/vendor/` remains eligible.
+Bun files must be under `tools/`, where the root exclusion still applies.
+Literal exclusions check case-sensitive substrings, so `vendor/` also
+excludes `notvendor/`. Use `**/vendor/**` to select directory components.
+A positive `*` stays within a segment and can match leading dots.
+The selector grammar for package rules is separate. File lists containing
+slash-delimited regular expressions or leading negations keep the previous
+extended matcher, including the internal directory presets.
+
+The pinned matcher probe compares the selected manifest paths for 25
+paths, 16 configurations and three managers against Renovate's
+`getManagerConfig` and `getFilteredFileList`. The synthetic inputs use
+one dependency per file and an empty sibling Bun lock to distinguish Bun
+from npm. This is a planning comparison. It does not exercise filesystem
+discovery, lock generation or all minimatch features.

@@ -13,7 +13,12 @@ import { readFileSync } from 'node:fs';
 import { getConfig } from './lib/config/defaults.ts';
 import { applyUpdateConfig } from './lib/workers/repository/updates/flatten.ts';
 import { applyPackageRules } from './lib/util/package-rules/index.ts';
-const { selectors, dependencies, labels } = JSON.parse(readFileSync(0, 'utf8'));
+import { getManagerConfig } from './lib/config/index.ts';
+import { getFilteredFileList } from './lib/workers/repository/extract/file-match.ts';
+const { selectors, dependencies, labels, pathCases } = JSON.parse(readFileSync(0, 'utf8'));
+const paths = pathCases.map(({manager, files, config}) =>
+  getFilteredFileList(getManagerConfig(config, manager), files).sort()
+);
 const matrix = [];
 for (const selector of selectors) {
   const packageRules = [selector.matchJsonata ? {...selector,groupName:'selected'} :
@@ -34,7 +39,7 @@ const titles = labels.map(depName => {
   });
   return [update.groupName, update.branchName];
 });
-console.log(JSON.stringify({matrix, titles}));
+console.log(JSON.stringify({matrix, titles, paths}));
 """
 LABELS = ["@scope/core", "@types/react", "react", "@other/lib", "plain-tool"]
 CASES = [
@@ -102,13 +107,73 @@ SELECTORS.append({"matchJsonata": [
 ]})
 
 
+DIRECTORIES = [
+    "", "apps/", "apps/tools/", "apps/.hidden/", "apps/vendor/", "apps/vendor/src/",
+    "apps/.cache/", "apps/dev/", "apps/.ci/vendor/", "Apps/", "src/", "src/vendor/",
+    "vendor/", "vendor/.dir/", "vendor/src/", "Vendor/", "notvendor/", ".cache/",
+    ".hidden/vendor/", ".dir/vendor/.nested/", ".ci/", ".ci/tools/", "other/",
+    "other/.cache/", "other/vendor/",
+]
+
+
+def path_cases():
+    cases = []
+    for manager, sibling in [("npm", "bun"), ("bun", "nuget"), ("nuget", "npm")]:
+        filename = "App.csproj" if manager == "nuget" else "package.json"
+        files = [directory + filename for directory in DIRECTORIES]
+        root = {"includePaths": ["apps/**"], "ignorePaths": ["vendor/"]}
+        for config in [
+            {}, {"ignorePaths": ["vendor/"]}, {"ignorePaths": ["vendor/*"]},
+            {"ignorePaths": ["**/vendor/**"]}, {"ignorePaths": ["**/.cache/**", "tools/"]},
+            {"includePaths": [filename]}, {"includePaths": [filename.upper()]},
+            {"includePaths": ["apps/*"]}, {"includePaths": ["**/" + filename]},
+            root, {**root, manager: {"ignorePaths": []}},
+            {**root, manager: {"includePaths": []}},
+            {**root, manager: {"includePaths": [], "ignorePaths": []}},
+            {**root, manager: {"ignorePaths": [".cache/"]}},
+            {**root, manager: {"includePaths": ["other/**"]}},
+            {**root, sibling: {"includePaths": [], "ignorePaths": []}},
+        ]:
+            cases.append(dict(manager=manager, files=files, config=config))
+    return cases
+
+
+def compare_paths(binary, expected):
+    total = 0
+    for case, retained in zip(path_cases(), expected, strict=True):
+        manager = case["manager"]
+        snapshot = {"config": json.dumps(case["config"]), "files": {}, "releases": {}}
+        for i, path in enumerate(case["files"]):
+            package = f"widget{i}"
+            if manager == "nuget":
+                body = (f'<Project><ItemGroup><PackageReference Include="{package}" '
+                        'Version="1.0.0"/></ItemGroup></Project>')
+                datasource = "nuget"
+            else:
+                body = json.dumps({"dependencies": {package: "1.0.0"}})
+                datasource = "npm"
+                if manager == "bun":
+                    snapshot["files"][path.removesuffix("package.json") + "bun.lock"] = ""
+            snapshot["files"][path] = body
+            snapshot["releases"][f"{datasource}:{package}"] = ["1.1.0"]
+        proc = subprocess.run([binary, "plan"], input=json.dumps(snapshot).encode(),
+                              env={}, capture_output=True, timeout=15, check=True)
+        report = load(proc.stdout)
+        require(not report["warnings"] and report["dependencies"] == len(case["files"]))
+        deps = [u["dep"] for g in report["groups"] for j in g["jobs"] for u in j["updates"]]
+        require(all(dep["manager"] == manager for dep in deps))
+        require(sorted(dep["file"] for dep in deps) == retained)
+        total += len(case["files"])
+    return total
+
+
 def reference(root):
     verify(root)
     deps = [dict(packageFile=file, sourceUrl=source, packageName=name, depName=name)
             for name, file, source in CASES]
     result = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
-        cwd=root, input=json.dumps(dict(selectors=SELECTORS, dependencies=deps, labels=LABELS)).encode(),
+        cwd=root, input=json.dumps(dict(selectors=SELECTORS, dependencies=deps, labels=LABELS, pathCases=path_cases())).encode(),
         capture_output=True, check=True, timeout=300,
         env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
     )
@@ -173,6 +238,7 @@ def main():
         print("mismatched selector indexes", mismatches)
         return 1
     compare_labels(args.binary, report["titles"])
+    print(f'{compare_paths(args.binary, report["paths"])} file filter decisions match')
     print(f"{len(CASES) * len(SELECTORS)} package-rule decisions and {len(LABELS)} labels match")
     return 0
 

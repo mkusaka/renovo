@@ -170,3 +170,36 @@ class RehearsalNamespace(unittest.TestCase):
                 self.assertEqual(self.stdout.getvalue(), b"")
                 cmd = self.launch.call_args.args[0]
                 self.assertFalse(cmd[cmd.index("--rootfs") + 1].exists())
+
+    def test_previous_requires_distinct_bounded_files(self):
+        other = self.binary.with_name("other")
+        for data in (b"", self.binary.read_bytes()):
+            other.write_bytes(data)
+            with self.assertRaises(ValueError):
+                namespace.run(self.binary, self.source, ("curl",), ["--switch"], previous=other)
+        with self.assertRaises(ValueError):
+            namespace.run(self.binary, self.source, ("curl",), ["--switch"], previous=self.binary)
+        self.launch.assert_not_called()
+
+    def test_previous_read_only_in_both_backends(self):
+        other = self.binary.with_name("other")
+        other.write_bytes(b"previous fixture")
+
+        def inspect(command, **options):
+            self.assertEqual(command[-2:], ["--child", "--switch"])
+            if "--rootfs" in command:
+                root = command[command.index("--rootfs") + 1]
+                self.assertIn("--read-only", command)
+                self.assertEqual((root / "previous").read_bytes(), other.read_bytes())
+                self.assertEqual((root / "previous").stat().st_mode & 0o777, 0o555)
+                self.assertNotIn(other, command)
+            else:
+                i = command.index("/previous")
+                self.assertEqual(command[i-2:i], ["--ro-bind", other.resolve()])
+            return subprocess.CompletedProcess(command, 0, stdout=b"ok")
+
+        self.launch.side_effect = inspect
+        for backend in ("bubblewrap", "podman"):
+            os.environ["RENOVO_REHEARSAL"] = backend
+            namespace.run(self.binary, self.source, ("curl", "podman"), ["--switch"], previous=other)
+        self.assertEqual(self.stdout.getvalue(), b"okok")

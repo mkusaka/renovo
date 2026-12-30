@@ -1,5 +1,6 @@
 import json
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 from scm_canary import check
 
@@ -13,18 +14,30 @@ class RemoteRead(unittest.TestCase):
 
     @patch("scm_canary.subprocess.run")
     def test_scoped(self, run):
-        run.return_value.stdout = json.dumps([dict(group="read-only", number=None,
-                                                   expected_head=None, action="hold_incomplete")])
-        check("renovo", {**self.env, "GITHUB_SHA": "b"*64})
-        self.assertEqual(json.loads(run.call_args.kwargs["input"])["base_sha"], "b"*64)
-        check("renovo", self.env)
-        self.assertEqual(run.call_args.args, (["renovo", "github-scm"],))
-        self.assertEqual(run.call_args.kwargs["env"], {})
-        self.assertNotIn("SCM_READ_TOKEN", self.env)
-        payload = json.loads(run.call_args.kwargs["input"])
-        self.assertFalse(payload["complete"])
-        self.assertEqual(payload["records"], [])
-        self.assertEqual(payload["bearer"], "synthetic")
+        def report(action):
+            return SimpleNamespace(stdout=json.dumps([dict(group="read-only", number=None,
+                expected_head=None, action=action)]))
+        for sha in ["b" * 64, "a" * 40]:
+            run.reset_mock()
+            run.side_effect = [report("hold_incomplete"), report("create")]
+            env = {**self.env, "GITHUB_SHA": sha}
+            check("renovo", env)
+            self.assertNotIn("SCM_READ_TOKEN", env)
+            self.assertEqual(run.call_count, 2)
+            payloads = []
+            for call in run.call_args_list:
+                self.assertEqual(call.args, (["renovo", "github-scm"],))
+                self.assertEqual(call.kwargs["env"], {})
+                payload = json.loads(call.kwargs["input"])
+                self.assertEqual(payload["base_sha"], sha)
+                self.assertEqual(payload["records"], [])
+                self.assertEqual(payload["bearer"], "synthetic")
+                payloads.append(payload)
+            self.assertEqual([p.pop("complete") for p in payloads], [False, True])
+            self.assertEqual(payloads[0], payloads[1])
+        run.side_effect = [report("hold_incomplete")] * 2
+        with self.assertRaises(ValueError):
+            check("renovo", self.env)
 
     @patch("scm_canary.subprocess.run")
     def test_reject(self, run):

@@ -725,6 +725,24 @@ partial count. This does not establish registry token privileges, available
 versions, image readiness or subsequent file contents. Obtain a fresh
 schema 2 approval for the actual run.
 
+For example, a trusted operator can feed an already assembled, private
+two-record stream to the reviewed executable. Keep the control record,
+batch, approval files and credential directory outside the checkout.
+
+```sh
+"$BUILD" private-artifacts --check-scopes < "$INSPECTION_INPUT"
+```
+
+If inspection rejects a stale binding, compare its route with the
+independently approved policy. Restore the correct file from the trusted
+credential source. Keep all consumed markers and obtain a new schema 3
+approval before inspecting again. Replacing the token or copying the
+same approval to another filename cannot renew the pin. An unbound raw
+bearer file is valid only for legacy dispatch with `scoped_credentials`
+omitted or false. Inspection requires bound files for every route and
+never falls back to raw credentials. Keep the strict setting enabled
+for the subsequent dispatch to enforce those bindings at lookup time.
+
 ### Aggregate private dispatch metrics
 
 Use `renovo private-artifacts --stats` with the identical private stdin
@@ -772,6 +790,38 @@ grant. A replay uses fresh output and launch directories with the original
 replay state. All three denials must finish before any transport or worker
 launch in these cases. The rehearsal also tests the offline inspection
 and verifies that a fresh inspection-only policy cannot start dispatch.
+
+The fixture deliberately puts the synthetic npm binding in the Bundler
+slot. It expects a refusal, repairs the file and expects the consumed
+policy to fail again. A new inspection pin must verify both routes.
+The `inspection` summary counts two checked scopes, one stale binding
+denial, one replay denial and one dispatch denial. The driver also
+checks for unexpected tool calls and output or launch records during
+inspection. These counts are separate from the simulated dispatch totals.
+
+#### Rehearse an upgrade and rollback
+
+Supply two independently reviewed, byte-distinct Linux builds supporting
+schema 3 inspection. Both commands below exercise the same sequence.
+Use the first on a trusted host with Bubblewrap and the second where
+rootless Podman is available and a private network namespace is needed.
+
+```sh
+python3 -I -B scripts/rehearse_private.py --binary "$BUILD" --previous "$PREVIOUS_BUILD"
+RENOVO_REHEARSAL=podman python3 -I -B scripts/rehearse_private.py \
+  --binary "$BUILD" --previous "$PREVIOUS_BUILD"
+```
+
+The driver exposes both executables read-only and replaces a temporary
+symlink to select the previous build, the candidate, then the previous
+build again. All three selections use the same disposable replay state.
+Each must reject all earlier switch pins and accept a fresh one. Success
+adds `"switch":{"selections":3,"replay_denials":3}` under `inspection`.
+The run uses only synthetic credentials. Never supply private grant files
+or real tokens to this driver. The default Bubblewrap setup shares the
+host network, so use only trusted binaries. This checks replay behavior
+across local process changes. It cannot establish signed provenance,
+crash durability or a successful service rollout.
 
 The separate ignored tests selected by `pinned_registry_then_offline_workers`
 use real loopback TLS and provisioned rootless images. The three-manager
@@ -824,7 +874,7 @@ publisher receipt. Stale versions and additional dependencies are rejected.
 ### Networkless CI rehearsal
 
 The reference job selects `RENOVO_REHEARSAL=podman` for both synthetic
-CLI drivers. A private root filesystem contains only the tested binary,
+CLI drivers. A private root filesystem contains only the tested build or builds,
 the Python and Git programs and the synthetic tools. System library
 directories are read-only. The outer rootless runtime requests no network,
 no proxy forwarding, no capabilities, a read-only root, a bounded tmpfs

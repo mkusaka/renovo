@@ -872,3 +872,25 @@ SHA-1 were 10.71 s before and 0.24 s after, and for SHA-256 10.72 s
 and 0.16 s. The host was shared, builds were unoptimized and the
 benchmark excludes network and publication. A 257th file, NUL data
 and a mode change each blocked approval.
+
+### Hosted worker recovery, scoped approvals and promotion
+
+[Hosted CI at 78c5bdc](https://github.com/mkusaka/renovo/actions/runs/52596725755)
+passed after the single-drain bridge change. All six artifact cases and
+three pinned registry and worker tests passed, including late failure.
+Both native builds and the comparison, coverage, fuzz and verification
+jobs succeeded. The successful rerun does not isolate the cause of the
+earlier npm failure.
+
+The offline inspection rehearsal exercises a stale credential binding,
+denial after repair with a spent approval, and recovery using a newly
+issued approval. A separate switch between two development binaries
+and back denied all three replays. The tests use a disposable root and
+synthetic data. They provide no evidence about production credentials.
+
+Eight activation scenarios with 25 shadow pairs passed locally on
+development builds, including a moved main ref after the final shadow
+comparison. The rehearsal simulates the runtime, GitHub observations
+and attestation responses. Real attestations and operator-approved
+rollout evidence remain outstanding. A successful push alone does
+not authorize promotion.

@@ -20,11 +20,14 @@ def check(binary, env):
                     bot_id=int(env["GITHUB_ACTOR_ID"]), base="main",
                     base_sha=env["GITHUB_SHA"], desired=[group], records=[],
                     complete=False, bearer=env.pop("SCM_READ_TOKEN"))
-    result = subprocess.run([binary, "github-scm"], env={}, check=True, timeout=120,
-                            input=json.dumps(approval).encode(), capture_output=True)
-    if json.loads(result.stdout) != [{"group": "read-only", "number": None,
-                                     "expected_head": None, "action": "hold_incomplete"}]:
-        raise ValueError()
+    # No writer is invoked for either decision.
+    for complete, action in ((False, "hold_incomplete"), (True, "create")):
+        approval["complete"] = complete
+        result = subprocess.run([binary, "github-scm"], env={}, check=True, timeout=120,
+                                input=json.dumps(approval).encode(), capture_output=True)
+        if json.loads(result.stdout) != [{"group": "read-only", "number": None,
+                                         "expected_head": None, "action": action}]:
+            raise ValueError()
 
 
 if __name__ == "__main__":
@@ -36,4 +39,4 @@ if __name__ == "__main__":
         sys.exit("Remote snapshot did not match or could not be read")
     except Exception:
         sys.exit("GitHub observation failed or main moved")
-    print("Verified the remote main snapshot and incomplete-group hold")
+    print("Verified the remote main snapshot and both read-only planning decisions")

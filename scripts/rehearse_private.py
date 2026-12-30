@@ -23,6 +23,9 @@ def require(ok):
 
 
 def tool(command):
+    if (ROOT / 'inspecting').exists():
+        (ROOT / 'unexpected-tool').touch()
+        raise ValueError('unexpected inspection tool')
     args = sys.argv[1:]
     require(os.getcwd() == "/" and set(os.environ) <= {"LC_CTYPE", "PATH"})
     require("synthetic" not in repr(args))
@@ -54,7 +57,66 @@ def encode(value):
     return json.dumps(value, separators=(",", ":")).encode()
 
 
-def exercise():
+def inspect_scopes(control, policy, body, *, switch=False):
+    """A stale binding consumes its approval. Repair alone must not permit a retry."""
+    base = json.loads(policy)
+    issued = base["issued_at"]
+
+    def approval(index):
+        path = Path(control["policy"]).with_name(f"inspect-{index}")
+        data = encode(dict(base, schema=3, issued_at=issued-index, expires_at=issued+60-index))
+        path.write_bytes(data)
+        return dict(control, policy=str(path), policy_sha256=sha256(data).hexdigest())
+
+    def probe(request, *, accept=False, dispatch=False, binary="/renovo"):
+        args = [] if dispatch else ["--check-scopes"]
+        result = subprocess.run([binary, "private-artifacts", *args], env={}, capture_output=True,
+                                input=encode(request)+b"\n"+body, timeout=15)
+        if accept:
+            require(result.returncode == 0 and not result.stderr)
+            require(json.loads(result.stdout) == dict(schema=1, offline=True, scopes_checked=2))
+        else:
+            require(result.returncode == 1 and not result.stdout)
+            require(result.stderr == b"renovo: private artifact batch failed\n")
+        require(not any(Path(request["output"]).iterdir()) and not any(Path(request["launches"]).iterdir()))
+        require(not (ROOT / "unexpected-tool").exists())
+        require(not any(ROOT.glob("lookup-*")) and not any(ROOT.glob("run-*")))
+
+    indicator = ROOT / "inspecting"
+    indicator.touch(exist_ok=False)
+    binding = Path(control["secrets"]) / "only-bundler"
+    original = binding.read_bytes()
+    summary = dict(scopes_checked=2, stale_denials=1, replay_denials=1, dispatch_denials=1)
+    try:
+        stale = approval(0)
+        binding.write_bytes((binding.parent / "only-npm").read_bytes())
+        probe(stale)
+        binding.write_bytes(original)
+        probe(stale)
+        probe(approval(1), accept=True)
+        probe(approval(2), dispatch=True)
+        if switch:
+            # Each selected build must reject every earlier inspection pin,
+            # including the first build's own pin when it is selected again.
+            current = ROOT / "current"
+            pending = ROOT / "pending"
+            used = []
+            for index, target in enumerate(("/previous", "/renovo", "/previous"), start=3):
+                pending.symlink_to(target)
+                pending.replace(current)
+                for old in used:
+                    probe(old, binary=str(current))
+                fresh = approval(index)
+                probe(fresh, accept=True, binary=str(current))
+                used.append(fresh)
+            summary["switch"] = dict(selections=3, replay_denials=3)
+    finally:
+        binding.write_bytes(original)
+        indicator.unlink()
+    return summary
+
+
+def exercise(*, switch=False):
     os.umask(0o077)
     revision = "d"*40
     repo = "example/fixture"
@@ -79,6 +141,7 @@ def exercise():
                          repository=repo, revision=revision, routes=routes))
     grant = ROOT / "grants" / "policy"
     grant.write_bytes(policy)
+    inspection = None
     for attempt in ("mismatch", "scope", "approved", "replay"):
         for route in routes:
             header = dict(route, schema=1, repository=repo)
@@ -100,21 +163,7 @@ def exercise():
             stale.write_bytes(encode(dict(json.loads(policy), issued_at=now-offset, expires_at=now+60-offset)))
             control.update(policy=str(stale), policy_sha256=sha256(stale.read_bytes()).hexdigest())
         if attempt == "approved":
-            for index, args in enumerate((["--check-scopes"], [])):
-                inspection = grant.with_name(f"inspect-{index}")
-                inspection.write_bytes(encode(dict(json.loads(policy), schema=3, issued_at=now-index,
-                                                   expires_at=now+60-index)))
-                probe = dict(control, policy=str(inspection), policy_sha256=sha256(inspection.read_bytes()).hexdigest())
-                result = subprocess.run(["/renovo", "private-artifacts", *args], env={}, capture_output=True,
-                                        input=encode(probe)+b"\n"+body, timeout=15)
-                if index == 0:
-                    require(result.returncode == 0 and not result.stderr)
-                    require(json.loads(result.stdout) == dict(schema=1, offline=True, scopes_checked=2))
-                else:
-                    require(result.returncode == 1 and not result.stdout)
-                    require(result.stderr == b"renovo: private artifact batch failed\n")
-                require(not any(output.iterdir()) and not any(launches.iterdir()))
-                require(not any(ROOT.glob("lookup-*")) and not any(ROOT.glob("run-*")))
+            inspection = inspect_scopes(control, policy, body, switch=switch)
         data = body + (b" " if attempt == "mismatch" else b"")
         proc = subprocess.run(["/renovo", "private-artifacts", "--stats"], env={}, capture_output=True,
                               input=encode(control)+b"\n"+data, timeout=45)
@@ -137,20 +186,26 @@ def exercise():
         else:
             require(not any(output.iterdir()) and not any(launches.iterdir()))
             require(not any(ROOT.glob("lookup-*")) and not any(ROOT.glob("run-*")))
-    print(json.dumps(dict(simulated=True, workers=2, denied=3, accepted=1)))
+    require(inspection is not None)
+    print(json.dumps(dict(simulated=True, workers=2, denied=3, accepted=1, inspection=inspection)))
 
 
 if __name__ == "__main__":
     try:
         if __file__ in ("/usr/bin/curl", "/usr/bin/podman"):
             tool(Path(__file__).name)
-        elif __file__ == "/exercise.py" and sys.argv[1:] == ["--child"]:
-            exercise()
+        elif __file__ == "/exercise.py":
+            require(sys.argv[1:] in (["--child"], ["--child", "--switch"]))
+            exercise(switch="--switch" in sys.argv)
         else:
             parser = argparse.ArgumentParser(description=__doc__)
             parser.add_argument("--binary", type=Path, required=True)
+            parser.add_argument("--previous", type=Path,
+                                help="exercise inspection pin reuse across upgrade and rollback")
             sys.path.insert(0, str(Path(__file__).resolve().parent))
             from rehearsal_namespace import run
-            run(parser.parse_args().binary, Path(__file__), ("curl", "podman"), [])
+            args = parser.parse_args()
+            run(args.binary, Path(__file__), ("curl", "podman"),
+                ["--switch"] if args.previous is not None else [], previous=args.previous)
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
         raise SystemExit("Private CLI rehearsal failed") from None

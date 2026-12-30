@@ -89,6 +89,7 @@ def exercise(public=False):
     from activate import activate, approved_policy, current
     from package import assemble
     import rollout_shadow
+    import release_checks
     from verify_preview import MACHINES, require
 
     require(Path("/usr/bin/podman").read_bytes() == SIMULATOR)
@@ -123,12 +124,32 @@ def exercise(public=False):
             "schema": 1, "workers": 2, "capacity_mib": 256, "managers": managers}}).encode()
         return approved_policy(io.BytesIO(data), digest(data))
 
-    # Replace only the installer Git command. The staged binary must
-    # actually run every shadow comparison and timed repetition.
+    # Pass synthetic read-only observations through the actual decision code.
+    def remote(endpoint):
+        if endpoint == "/git/ref/heads/main":
+            tip = "2" * 40 if label == "main moved" else revision
+            return {"ref": "refs/heads/main", "object": {"type": "commit", "sha": tip}}
+        for run, (workflow, names) in enumerate(release_checks.REQUIRED.items(), 1):
+            if endpoint == f"/actions/runs/{run}/jobs?filter=latest&per_page=100":
+                jobs = [{"run_id": run, "id": run * 100 + index, "name": name,
+                         "status": "completed", "conclusion": "success"}
+                        for index, name in enumerate(names)]
+                return {"total_count": len(jobs), "jobs": jobs}
+            if endpoint == (f"/actions/workflows/{workflow}/runs?branch=main&event=push"
+                            f"&head_sha={revision}&per_page=100"):
+                return {"total_count": 1, "workflow_runs": [{
+                    "id": run, "head_sha": revision, "head_branch": "main",
+                    "repository": {"full_name": release_checks.REPO}, "event": "push",
+                    "path": ".github/workflows/" + workflow, "run_number": 1,
+                    "status": "completed", "conclusion": "success"}]}
+        raise AssertionError("unexpected query")
+
+    gate = release_checks.check
     commands = SimpleNamespace(**vars(subprocess))
     commands.run = git
     with TemporaryDirectory() as directory, patch("activate.subprocess", commands), \
             patch("rollout_shadow.audit", wraps=rollout_shadow.audit) as audit, \
+            patch("release_checks.check", side_effect=lambda rev: gate(rev, remote)) as review, \
             patch("verify_candidates.authenticate") as authenticate:
         root = Path(directory)
         install = root / "install"
@@ -154,6 +175,7 @@ def exercise(public=False):
             ("resource denial", b, 96, approved, 0),
             ("shadow pin denial", b, 128, wrong, 0),
             ("shadow RSS denial", b, 128, over_budget, 1),
+            ("main moved", b, 128, approved, count),
             ("upgrade", b, 128, approved, count),
             ("rollback", a, 128, approved, count),
             ("idempotence", a, 128, approved, count),
@@ -161,16 +183,21 @@ def exercise(public=False):
         for label, (archives, pin, expected), limit, shadow, audits in scenarios:
             records.write_bytes(b"")
             audit.reset_mock()
+            review.reset_mock()
+            promote = label not in ("rollback", "idempotence")
             try:
                 result = activate(archives, revision, install, previous, pin,
-                                  policy=policy(limit), shadow=shadow)
+                                  policy=policy(limit), shadow=shadow, promote_main=promote)
             except ValueError:
-                require(audits < count and current(install) == previous)
+                require((audits < count or label == "main moved") and current(install) == previous)
                 require(not list(install.glob("pending-*")))
             else:
-                require(audits == count and current(install) == expected)
+                require(label != "main moved" and audits == count and current(install) == expected)
+                if promote:
+                    require(result.pop("checks") == gate(revision, remote))
                 require(result == {"previous": previous, "current": expected})
                 previous = expected
+            require(review.call_count == int(promote and audits == count))
             require(audit.call_count == audits)
             require(records.read_text().splitlines() == (["1"] if limit == 96 else ["1", "2", "3"]))
             print("PASS simulated " + label)
@@ -204,7 +231,7 @@ def main():
             command.extend(["--ro-bind", path.resolve(), role])
         for name in ("Cargo.lock", "README.md", "LICENSE", "scripts/activate.py",
                      "scripts/verify_candidates.py", "scripts/verify_preview.py",
-                     "scripts/package.py", "scripts/rehearse_activation.py",
+                     "scripts/package.py", "scripts/rehearse_activation.py", "scripts/release_checks.py",
                      "scripts/rollout_shadow.py", "scripts/shadow.py", "scripts/compare.py",
                      "scripts/benchmark.py", "scripts/upstream.py"):
             command.extend(["--ro-bind", ROOT / name, "/source/" + name])
