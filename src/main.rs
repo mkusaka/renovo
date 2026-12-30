@@ -559,7 +559,8 @@ fn run() -> Result<(), String> {
     #[cfg(unix)]
     if command == Some("lookup-paired") && args.len() == 1 {
         #[cfg(target_os = "linux")]
-        isolation::paired::require_private_process().map_err(|_| "paired metadata lookup failed")?;
+        isolation::paired::require_private_process()
+            .map_err(|_| "paired metadata lookup failed")?;
         let mut input = zeroize::Zeroizing::new(vec![0_u8; 64 * 1024 + 1]);
         let mut size = 0;
         while size < input.len() {

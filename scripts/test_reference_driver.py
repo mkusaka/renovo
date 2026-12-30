@@ -3,8 +3,21 @@ from pathlib import Path
 import subprocess
 import unittest
 
+from groups_oracle import ARCHIVE_SHA256, REVISION
+import upstream
+
 
 class ReferenceDriver(unittest.TestCase):
+    def test_inventory_and_archive_use_the_same_upstream_revision(self):
+        root = Path(__file__).resolve().parents[1]
+        driver = (root / "scripts/verify_reference.sh").read_text()
+        self.assertEqual(REVISION, upstream.REVISION)
+        self.assertEqual([line.strip() for line in driver.splitlines() if line.strip().startswith("rev=")],
+                         [f"rev={REVISION}"])
+        self.assertIn(f"'{ARCHIVE_SHA256}  renovate.tgz' | sha256sum -c -", driver)
+        self.assertIn(f"/renovatebot/renovate/commit/{REVISION})", (root / "docs/upstream.md").read_text())
+        self.assertIn(f"(upstream.md) at `{REVISION}`.", (root / "docs/provider-inventory.md").read_text())
+
     def exercise(self, failures):
         path = Path(__file__).with_name("verify_reference.sh")
         script = path.read_text()
@@ -41,3 +54,18 @@ python3() {
             result = self.exercise(stage)
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(result.stdout.splitlines()[-1], stage)
+
+    def test_container_and_action_reference_checks_all_gate_success(self):
+        providers = (
+            "docker_calendar", "dockerfile", "docker_compose", "digest", "actions_docker",
+            "actions_manifest", "actions_services", "actions_pnpm", "actions_runtime", "actions_lts",
+        )
+        stages = [f"{provider}_oracle.py" for provider in providers]
+        result = self.exercise(" ".join(stages))
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout.splitlines()[-1], "public_replay.py")
+        self.assertNotIn("private-", result.stderr)
+        for stage in stages:
+            with self.subTest(stage=stage):
+                self.assertEqual(result.stdout.splitlines().count(stage), 1)
+                self.assertEqual(result.stderr.count(f"{stage} (exit 7)"), 1)

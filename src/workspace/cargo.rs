@@ -147,7 +147,9 @@ pub(super) fn expand<'a>(
                 return Ok(());
             }
             let Some((key, _)) = files.get_key_value(&candidate) else {
-                warnings.insert(format!("{file}: unresolved Cargo workspace path dependency"));
+                warnings.insert(format!(
+                    "{file}: unresolved Cargo workspace path dependency"
+                ));
                 return Ok(());
             };
             if let Some(previous) = owners.insert(key, root) {
