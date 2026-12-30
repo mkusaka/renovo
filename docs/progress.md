@@ -937,3 +937,23 @@ of a nonblocking pipe. Both matcher and release bucket probes now consume
 JSON asynchronously. The regression uses the actual input statements
 with a payload above one MiB and no repository imports. This checks
 transport separately from agreement with the pinned implementation.
+
+### Pinned comparison at e8813d9e
+
+The [hosted comparison](https://github.com/mkusaka/renovo/actions/runs/52694731792/job/163079804366)
+passed after switching the two Node probes to asynchronous stdin reads.
+It matched 468 manager decisions, 1,710 file filters, 1,008 package rule
+decisions and five labels against Renovate at
+`f9ee0f07010bbb1d12c10a3119d24c4d916ff114`. Group replay checked 15
+updates across 12 groups and 25 release bucket scenarios, with zero
+differences. When all effective policies disable major separation,
+candidate selection now retains one eligible winner before applying its
+rendered name and slug. These results cover the selected cases only.
+
+Follow-up tests cover manifest receipts, GitHub object ID width in offline
+replay, locked worker scratch mounts and structural Bundler output checks.
+An invalid input directory used in place of an archive previously leaked
+one descriptor per request in a development build. Thirty attempts left
+zero additional descriptors after the fix. Candidate checks report only
+digests and architecture after validating archive contents. These checks
+do not grant release approval or establish a production rollout.
