@@ -1116,16 +1116,25 @@ determines the label for each declaration.
 For a single update type, Renovate sets only the matching flag. For
 example, `Updates (breaking={{isMajor}})` expands to
 `Updates (breaking=true)` on a major update and `Updates (breaking=)`
-on a minor update. Inactive flags expand to empty text. These fields support
-direct interpolation only. Text helpers and conditional blocks on flags
-are rejected. An explicit slug must still be valid after expansion.
+on a minor update. Inactive flags expand to empty text. Text helpers
+on flags are rejected. An explicit slug must still be valid after expansion.
+
+Single-line group names and slugs accept `{{#if isMajor}}breaking{{else}}safe{{/if}}`
+and `{{#unless isPatch}}review{{/unless}}`. Both helpers take exactly one
+of the three update flags and allow an optional `{{else}}`. Digest updates
+leave all three flags unset. Nesting is limited to eight blocks, with
+at most 64 tags per template. The parser checks expressions in both
+arms and assigns each part a mask of applicable update types. Rendering
+only expands the selected parts. Multiline blocks, escaped delimiters,
+dynamic conditions and alternative helpers fail during configuration
+loading. Existing dependency metadata requirements still apply to both arms.
 
 The `lowercase` and `uppercase` helpers accept one field with an ASCII
 value. For example, `{{lowercase parentDir}} {{uppercase manager}}`
 gives both `clients/Api/package.json` and `clients/API/package.json`
 the label `api NPM` for npm updates. Only the interpolated value changes.
 Explicit slugs still require canonical output. Unsupported helpers, unknown
-fields, blocks, arbitrary nested expressions and non-ASCII case conversions
+fields, arbitrary nested expressions and non-ASCII case conversions
 fail planning.
 
 One supported subexpression is `{{lookup (split packageFileDir '/') 0}}`.
@@ -1144,7 +1153,7 @@ allow ASCII letters, digits, spaces, `/`, `_`, `-`, `@` and `:` up to
 128 bytes each. The replacement also accepts periods. Patterns, escapes
 and substitution tokens such as `$1` are unsupported. Input and rendered
 labels are limited to 4 KiB. The [helper comparison](../scripts/group_case_oracle.py)
-checks 12 group titles and their 15 updates against pinned Renovate.
+checks 14 group titles and their 19 updates against pinned Renovate.
 
 With the original npm manifest, `depName` uses the local declaration
 key and `packageName` uses the registry package. For the declaration

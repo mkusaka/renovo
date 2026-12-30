@@ -61,8 +61,16 @@ def compare_buckets(root, binary):
 def run(root, binary):
     names = ["Alpha-Core", "Beta-Thing", "other", "two", "core-core-web", "core-web", "api-ui-kit"]
     names.extend(["api-tools", "db-tools", "@org/helper", "small", "govern", "first", "second"])
-    names.append("flag-probe")
+    names.extend(["flag-probe", "if-probe", "unless-probe", "nested-probe", "else-probe"])
     rules = [
+        dict(matchDepNames=["if-probe"],
+             groupName="{{#if isMinor}}conditional {{uppercase manager}}{{else}}wrong{{/if}}"),
+        dict(matchDepNames=["unless-probe"],
+             groupName="{{#unless isMajor}}conditional NPM{{/unless}}"),
+        dict(matchDepNames=["nested-probe"],
+             groupName="{{#if isMajor}}wrong{{else}}{{#unless isPatch}}nested {{updateType}}{{/unless}}{{/if}}"),
+        dict(matchDepNames=["else-probe"],
+             groupName="{{#unless isMinor}}wrong{{else}}nested minor{{/unless}}"),
         dict(matchDepNames=["flag-probe"], matchUpdateTypes=["@(MINOR|patch)"],
              groupName="flags major={{isMajor}} minor={{{isMinor}}} patch={{isPatch}}"),
         dict(matchDepNames=["flag-probe"], matchUpdateTypes=["!@(minor|patch)"],
@@ -91,10 +99,12 @@ def run(root, binary):
                          ("MINOR app/front-admin/package.json", ["other", "two"]),
                          ("alpha-core NPM", ["Alpha-Core"]),
                          ("api ui kit", ["api-ui-kit"]),
+                         ("conditional NPM", ["if-probe", "unless-probe"]),
                          ("flags major= minor=true patch=", ["flag-probe"]),
                          ("folder app", ["first"]),
                          ("major 1", ["govern"]),
                          ("missing:end", ["small"]),
+                         ("nested minor", ["else-probe", "nested-probe"]),
                          ("parent admin", ["second"]),
                          ("service helper", ["@org/helper"]),
                          ("tools", ["api-tools", "db-tools"]),

@@ -1,4 +1,6 @@
 //! A bounded interpolation subset. Repository data is never evaluated as template code.
+mod conditions;
+
 use crate::Dependency;
 use serde::{Deserialize, Deserializer, de::Error};
 
@@ -28,8 +30,8 @@ impl<T> Setting<T> {
 pub(super) struct GroupName(Vec<Part>, Option<String>);
 
 enum Part {
-    Literal(String),
-    Variable(Field, Operation),
+    Literal(String, u8),
+    Variable(Field, Operation, u8),
 }
 
 enum Operation {
@@ -171,16 +173,18 @@ enum Field {
 }
 
 impl Part {
-    fn expression(key: &str) -> Option<Self> {
+    fn expression(key: &str, mask: u8) -> Option<Self> {
         let mut words = key.split_ascii_whitespace();
         let (operation, field) = match words.next()? {
             "lookup" => {
                 let (_, args) = key.split_once(|c: char| c.is_ascii_whitespace())?;
-                return Lookup::parse(args).and_then(|(op, field)| Self::variable(op, field));
+                let (op, field) = Lookup::parse(args)?;
+                return Self::variable(op, field, mask);
             }
             "replace" => {
                 let (_, args) = key.split_once(|c: char| c.is_ascii_whitespace())?;
-                return Replacement::parse(args).and_then(|(op, field)| Self::variable(op, field));
+                let (op, field) = Replacement::parse(args)?;
+                return Self::variable(op, field, mask);
             }
             "lowercase" => (Operation::Lower, words.next()?),
             "uppercase" => (Operation::Upper, words.next()?),
@@ -189,10 +193,10 @@ impl Part {
         if words.next().is_some() {
             return None;
         }
-        Self::variable(operation, field)
+        Self::variable(operation, field, mask)
     }
 
-    fn variable(operation: Operation, field: &str) -> Option<Self> {
+    fn variable(operation: Operation, field: &str, mask: u8) -> Option<Self> {
         let raw = matches!(operation, Operation::Original);
         let field = match field {
             "manager" => Field::Manager,
@@ -211,7 +215,7 @@ impl Part {
             "parentDir" => Field::Parent,
             _ => return None,
         };
-        Some(Self::Variable(field, operation))
+        Some(Self::Variable(field, operation, mask))
     }
 }
 
@@ -220,31 +224,46 @@ impl<'de> Deserialize<'de> for GroupName {
         let source = String::deserialize(d)?;
         let mut text = source.as_str();
         let mut parts = Vec::new();
+        let mut conditions = conditions::Conditions::new();
+        let mut tags = 0;
         while let Some((literal, expr)) = text.split_once("{{") {
-            if literal.contains("}}") || parts.len() >= 64 {
+            tags += 1;
+            if literal.contains("}}") || tags > 64 || parts.len() >= 64 {
                 return Err(D::Error::custom("invalid group template"));
             }
             if !literal.is_empty() {
-                parts.push(Part::Literal(literal.into()));
+                parts.push(Part::Literal(literal.into(), conditions.mask));
             }
             let (body, end) = expr.strip_prefix('{').map_or((expr, "}}"), |s| (s, "}}}"));
             let (key, rest) = body
                 .split_once(end)
                 .ok_or_else(|| D::Error::custom("unterminated group template"))?;
-            parts.push(
-                Part::expression(key.trim())
-                    .ok_or_else(|| D::Error::custom("unsupported group template expression"))?,
-            );
+            let key = key.trim();
+            if key.starts_with(['#', '/']) || key == "else" {
+                // Handlebars removes standalone block lines and handles
+                // escaped openings specially. Do not approximate either.
+                if end != "}}" || source.contains(['\n', '\r', '\\']) {
+                    return Err(D::Error::custom("unsupported group block delimiter"));
+                }
+                conditions
+                    .apply(key)
+                    .ok_or_else(|| D::Error::custom("invalid group conditional"))?;
+            } else {
+                parts.push(
+                    Part::expression(key, conditions.mask)
+                        .ok_or_else(|| D::Error::custom("unsupported group template expression"))?,
+                );
+            }
             if rest.starts_with('}') {
                 return Err(D::Error::custom("invalid group template delimiter"));
             }
             text = rest;
         }
-        if text.contains("}}") {
+        if text.contains("}}") || !conditions.finished() {
             return Err(D::Error::custom("invalid group template"));
         }
         if !text.is_empty() {
-            parts.push(Part::Literal(text.into()));
+            parts.push(Part::Literal(text.into(), conditions.mask));
         }
         // applyPackageRules may derive a slug before template expansion
         // when replacing a slugged group. Only model unambiguous ASCII.
@@ -261,10 +280,10 @@ impl<'de> Deserialize<'de> for GroupName {
 // Inferred identities may retain quotes. Never accept them as explicit slugs.
 fn replacement_identity(raw: &str, parts: &[Part]) -> Option<String> {
     match parts {
-        [Part::Variable(_, Operation::Replace(_))] => {}
+        [Part::Variable(_, Operation::Replace(_), _)] => {}
         [
-            Part::Literal(prefix),
-            Part::Variable(_, Operation::Replace(_)),
+            Part::Literal(prefix, _),
+            Part::Variable(_, Operation::Replace(_), _),
         ] if simple_slug(prefix).is_some() => {}
         _ => return None,
     }
@@ -315,16 +334,23 @@ fn sanitized(input: &str, label: &mut String) -> Result<(), String> {
 }
 
 impl GroupName {
+    fn visible(&self, kind: &str) -> impl Iterator<Item = &Part> {
+        let flag = conditions::bit(kind);
+        self.0.iter().filter(move |part| match part {
+            Part::Literal(_, mask) | Part::Variable(_, _, mask) => mask & flag != 0,
+        })
+    }
+
     pub fn uses_dep_type(&self) -> bool {
         self.0
             .iter()
-            .any(|part| matches!(part, Part::Variable(Field::DepType, _)))
+            .any(|part| matches!(part, Part::Variable(Field::DepType, ..)))
     }
 
     pub fn uses_dep_name(&self) -> bool {
         self.0
             .iter()
-            .any(|part| matches!(part, Part::Variable(Field::DepName | Field::Sanitized, _)))
+            .any(|part| matches!(part, Part::Variable(Field::DepName | Field::Sanitized, ..)))
     }
 
     pub fn raw_slug(&self) -> Option<&str> {
@@ -347,11 +373,11 @@ impl GroupName {
         let directory = dep.file.rsplit_once('/').map_or("", |(dir, _)| dir);
         let mut name = String::new();
         let mut scratch = String::new();
-        for part in &self.0 {
+        for part in self.visible(kind) {
             let start = name.len();
             let (value, operation): (&str, &Operation) = match part {
-                Part::Literal(s) => (s, &Operation::Original),
-                Part::Variable(field, operation) => {
+                Part::Literal(s, _) => (s, &Operation::Original),
+                Part::Variable(field, operation, _) => {
                     let value = match field {
                         // Custom selectors use qualified names, branch templates do not.
                         Field::Manager => match dep.manager.as_str() {
@@ -455,14 +481,17 @@ impl<'de> Deserialize<'de> for GroupSlug {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let template = GroupName::deserialize(d)?;
         let mut example = String::new();
-        for part in &template.0 {
-            example.push_str(match part {
-                Part::Literal(value) => value,
-                _ => "x",
-            });
-        }
-        if !canonical(&example) {
-            return Err(D::Error::custom("noncanonical group slug"));
+        for kind in super::KINDS {
+            example.clear();
+            for part in template.visible(kind) {
+                example.push_str(match part {
+                    Part::Literal(value, _) => value,
+                    _ => "x",
+                });
+            }
+            if !canonical(&example) {
+                return Err(D::Error::custom("noncanonical group slug"));
+            }
         }
         Ok(Self(template))
     }
@@ -552,11 +581,66 @@ mod tests {
         for unsupported in [
             "{groupName:'{{uppercase isMajor}}'}",
             "{groupSlug:'{{lowercase isPatch}}'}",
-            "{groupName:'{{#if isMinor}}minor{{/if}}'}",
+            "{groupName:'{{#if unknown}}minor{{/if}}'}",
         ] {
             assert!(plan(unsupported, &deps, &BTreeMap::new()).is_err());
         }
         Ok(())
+    }
+
+    #[test]
+    fn update_conditionals_do_not_evaluate_other_branches() -> Result<(), String> {
+        let deps = providers::extract("package.json", r#"{"dependencies":{"widget":"1.0.0"}}"#)?;
+        let dep = &deps[0];
+        let template = concat!(
+            "{{#if isMajor}}breaking {{uppercase depName}}",
+            "{{else}}{{#unless isPatch}}{{updateType}} item",
+            "{{else}}fix{{/unless}}{{/if}} end"
+        );
+        let group: super::GroupName = serde_json::from_value(serde_json::json!(template)).unwrap();
+        assert_eq!(group.render(dep, "major")?, "breaking WIDGET end");
+        assert_eq!(group.render(dep, "minor")?, "minor item end");
+        assert_eq!(group.render(dep, "patch")?, "fix end");
+        assert_eq!(group.render(dep, "digest")?, "digest item end");
+        let config = r#"{
+            groupName:'{{#if isMajor}}breaking{{else}}stable{{/if}}',
+            groupSlug:'{{#unless isMajor}}safe-{{/unless}}{{updateType}}'
+        }"#;
+        for (version, expected) in [
+            ("2.0.0", "breaking [major] (major)"),
+            ("1.1.0", "stable [safe-minor]"),
+            ("1.0.1", "stable [safe-patch]"),
+        ] {
+            let releases = BTreeMap::from([("npm:widget".into(), vec![version.into()])]);
+            let groups = plan(config, &deps, &releases)?;
+            assert_eq!(groups.len(), 1);
+            assert_eq!(groups[0].name, expected);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn reject_unbalanced_or_dynamic_group_blocks_before_scanning() {
+        for body in [
+            "{{#if isMajor}}",
+            "{{#unless isMajor}}a{{/if}}",
+            "{{#if isMinor}}a{{else}}b{{else}}c{{/if}}",
+            "{{#if isPatch}}ok{{else}}{{unknown}}{{/if}}",
+            "{{#if isMajor extra}}a{{/if}}",
+            "{{#if (equals updateType major)}}a{{/if}}",
+            "{{{#if isMajor}}}a{{/if}}",
+            "{{else}}",
+            "{{/unless}}",
+        ] {
+            let config = serde_json::json!({"groupName":body}).to_string();
+            assert!(plan(&config, &[], &BTreeMap::new()).is_err(), "{body}");
+        }
+        let depth = |n| format!("{}a{}", "{{#if isMinor}}".repeat(n), "{{/if}}".repeat(n));
+        let parse = |body| serde_json::from_value::<super::GroupName>(serde_json::json!(body));
+        assert!(parse(depth(8)).is_ok());
+        assert!(parse(depth(9)).is_err());
+        let invalid = "{groupName:'ok',groupSlug:'{{#if isMajor}}good{{else}}Bad{{/if}}'}";
+        assert!(plan(invalid, &[], &BTreeMap::new()).is_err());
     }
 
     #[test]
