@@ -1276,3 +1276,32 @@ a completed release.
   staging and restoration. The platform readers passed 37 GitLab cases,
   eight Azure controls and 44 observations derived from two historical
   GitHub pull requests. No remote publication was attempted.
+
+### Admission, artifact and release regression checks
+
+- The local CLI accepted 65,535 and 65,536 bytes of route input and
+  refused 65,537 with no stdout. The original Rust test's literal width
+  exceeded the formatting limit. A dynamic width compiled but panicked
+  in a standalone reproduction. The test now constructs the frame with
+  byte-vector resizing. Earlier Clippy checks do not cover that final test.
+- A refreshed build passed 17 private scope controls and their 17
+  replays. Positional controls failed without consuming a claim. Invalid
+  policies, routes and bindings consumed one claim. Neither path started
+  a worker. All 333 route checks passed again. A driver timeout was
+  increased from ten to fifty seconds for the repeat during compiler
+  contention. Production deadlines did not change.
+- npm 11.21.3 preserved a relative file locator in a synthetic updated
+  lock. The new validator rejected that output. The offline trials used
+  a synthetic container transport. They covered eight real npm resolver
+  trials, nine locator fixtures and eighteen mixed-manager cases.
+- Local pnpm 11.25.0 generated two offline workspace locks. The CLI
+  accepted both inventories and flagged eight mutations. Three public
+  snapshots and nine more stale importer controls kept shared lock writes
+  disabled. The shallow and deep 1,000-member report digests did not
+  change after reusing common marker ancestors. Timing was too variable
+  to support a speedup claim.
+- Both the Rust provider and the synthetic Node launcher passed fifteen
+  wire checks including signed zero rejection. The isolated upgrade tests
+  now cover a failed directory sync and retry. An unremapped debug build
+  was deliberately refused by the preview path check. No preview archive
+  was published, no signature requested and no production switch made.
