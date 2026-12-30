@@ -28,7 +28,7 @@ def stages(binary, helper, corpus, npm_corpus, reference):
     yield "pnpm_pins", "public_yarn_pins", (corpus, "--root", reference, *cli, "--pnpm")
     yield "lifecycle", "public_lifecycle", cli
     yield "cargo_graph", "cargo_graph_oracle", (corpus, *cli, "--root", reference)
-    yield "npm_graph", "public_npm_graph", (npm_corpus, *cli, "--branches", "--reference", reference)
+    yield "npm_graph", "public_npm_graph", (npm_corpus, *cli, "--branches", "--peer-history", "--reference", reference)
     oracle = (npm_corpus, *cli, "--root", reference)
     yield "npm_both", "public_npm_oracle", oracle
     yield "npm_installed", "public_npm_oracle", (*oracle, "--locked-only")

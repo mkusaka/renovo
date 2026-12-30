@@ -947,6 +947,19 @@ reported no graph problems on all four. Renovo additionally requires the
 root identity in both lock locations to match the manifest. The historical replay also checks the range-only transaction below for
 the two matching projects. No public project files were updated.
 
+Add `--peer-history` to replay the independently pinned
+[pre-rename revision](https://github.com/mkusaka/currdir-mcp-server/commit/066369bc9aa4cb1d58021e9278d4e334aef69080).
+Stage its manifest under `ROOT/currdir-mcp-server-before-rename/`.
+The lock has the same SHA-256 at both revisions. The earlier manifest
+matches both lock identities. It yields 164 records, 226 transitive
+edges and two peer edges. Four range floors can increase to the
+installed versions without changing any package node. The later
+manifest remains held. Changing either lock identity independently or
+making either peer incompatible, including after marking it optional,
+must fail. These six negative cases and the historical range replay
+use only in-memory changes. The extra revision does not enter shadow
+comparisons or branch tests.
+
 #### Raising a range floor to the existing lock
 
 `verify-npm-update` and `branch-npm-update` accept an explicit

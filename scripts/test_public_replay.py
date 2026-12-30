@@ -61,6 +61,7 @@ class PublicReplay(unittest.TestCase):
                 self.assertEqual(argv[5], (self.root / "corpus").resolve())
                 self.assertEqual(argv[6], "--binary")
             if Path(argv[4]).name == "public_npm_graph.py":
+                self.assertIn("--peer-history", argv)
                 self.assertEqual(argv[argv.index("--reference") + 1], (self.root / "renovate-root").resolve())
             if Path(argv[4]).name in ("public_yarn_pins.py", "cargo_graph_oracle.py"):
                 self.assertEqual(argv[5], (self.root / "corpus").resolve())

@@ -7,7 +7,29 @@
     },
     "direct": 6,
     "bump_groups": 4,
-    "graph": null
+    "graph": null,
+    "before_rename": {
+      "commit": "066369bc9aa4cb1d58021e9278d4e334aef69080",
+      "files": {
+        "package.json": "bb4b2beea6583fc3402c6b487a6d2bdd7a88d24f4069718f31c38b0ec54d3c51",
+        "package-lock.json": "77ab665057c819e5cde266873d08bfd2fb21639c8d9280e204d2b8c2ccfa59e1"
+      },
+      "direct": 6,
+      "bump_groups": 4,
+      "graph": {
+        "schema": 1,
+        "records": 164,
+        "direct": 6,
+        "edges": 226,
+        "nested": 6,
+        "peer_edges": 2,
+        "install_script_flags": 2
+      },
+      "locked_only": {
+        "package.json": "817fb7084d1eebe945f2d143ce251926ecfdb80c86d5097c65c2efe406b1e8a8",
+        "package-lock.json": "5e5e30e1cd939a1f50395280fa1da06be5c696310b2dcbfc53edd59bdf0ff91d"
+      }
+    }
   },
   "linear-mcp": {
     "commit": "58a95c9e4095c62be882f3a0ed2ced0c0b4861da",

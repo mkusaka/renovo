@@ -52,6 +52,11 @@ def plan(refs):
         add(project, project, case["ref"], case["files"])
     for project, case in inventory("npm-graph").items():
         add(project, project, case["commit"], case["files"], npm=True)
+        if "before_rename" in case:
+            before = case["before_rename"]
+            require(before["files"]["package-lock.json"] == case["files"]["package-lock.json"])
+            add(project + "-before-rename", project, before["commit"],
+                {"package.json": before["files"]["package.json"]}, npm=True)
     for directory, commit, digest, _ in SNAPSHOTS:
         add(directory, "homebrew-tap", commit, {FORMULA: digest})
     for project, (merge, before, after) in CASES.items():

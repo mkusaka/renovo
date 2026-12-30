@@ -26,7 +26,7 @@ export SNAPSHOTS="$DESTINATION/corpus"
 export NPM_SNAPSHOTS="$DESTINATION/npm"
 ```
 
-This downloads 60 data files anonymously from immutable revisions under
+This downloads 61 data files anonymously from immutable revisions under
 `mkusaka`. Four threads perform bounded HTTPS GETs without following
 redirects. The [revision map](../fixtures/public-refs.json) supplies
 the base project commits and eleven first parents. The other inventories
@@ -460,7 +460,7 @@ stay untouched. An exact declaration remains unchanged. The command
 does not invoke npm or grant the existing floor-raising publisher any
 new authority.
 
-Run `python3 scripts/public_npm_graph.py "$NPM_CORPUS" --binary "$RENOVO" --reference "$REFERENCE" --branches`
+Run `python3 scripts/public_npm_graph.py "$NPM_CORPUS" --binary "$RENOVO" --reference "$REFERENCE" --branches --peer-history`
 to include the hash-bound public cases. This applies a synthetic
 `:pinDevDependencies` policy to the staged manifests. The pinned
 Renovate npm lock reader and updater provide the reference manifest.

@@ -82,7 +82,7 @@ def trial(binary, request, expected, object_format):
         require(all((root / name).read_bytes() == body.encode() for name, body in files.items()))
 
 
-def check(binary, files, case, branches=False):
+def check(binary, files, case, branches=False, *, peer_controls=False):
     def run(command, data, *args, held=False):
         with tempfile.TemporaryDirectory() as work:
             proc = subprocess.run([binary, command, *args], input=json.dumps(data).encode(),
@@ -110,6 +110,27 @@ def check(binary, files, case, branches=False):
     if report:
         require(report["records"] == len(nodes) - 1)
         require(report["nested"] == sum(path.count("node_modules/") > 1 for path in nodes))
+    if peer_controls:
+        # Keep the matching manifest constant. Changing either project
+        # identity or either peer constraint must independently veto it.
+        require(report and report["peer_edges"] == 2)
+
+        def reject(altered):
+            run("verify-npm-graph", dict(schema=1, manifest=files[MANIFEST], lock=json.dumps(altered)), held=True)
+
+        for key in ("header", "root"):
+            altered = json.loads(files[LOCK])
+            target = altered if key == "header" else altered["packages"][""]
+            target["name"] = "@mkusaka/currdir-mcp-server"
+            reject(altered)
+        for package, peer in (("express-rate-limit", "express"), ("zod-to-json-schema", "zod")):
+            altered = json.loads(files[LOCK])
+            declaring = altered["packages"]["node_modules/" + package]
+            require(set(declaring["peerDependencies"]) == {peer})
+            declaring["peerDependencies"][peer] = "999.0.0"
+            reject(altered)
+            declaring["peerDependenciesMeta"] = {peer: {"optional": True}}
+            reject(altered)
     releases = {}
     for name, requirement in declarations.items():
         floor = requirement.removeprefix("^")
@@ -154,6 +175,7 @@ def main():
     parser.add_argument("root", type=Path)
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--branches", action="store_true", help="rehearse local SHA-1 and SHA-256 Git branches")
+    parser.add_argument("--peer-history", action="store_true", help="also check the pre-rename manifest")
     parser.add_argument("--reference", type=Path, help="compare dev pins with the pinned Renovate tree")
     args = parser.parse_args()
     try:
@@ -175,6 +197,15 @@ def main():
             if args.branches and case["graph"]:
                 status = "verified with SHA-1 and SHA-256 recovery"
             print(name, case["commit"], case["direct"], status)
+        if args.peer_history:
+            name = "currdir-mcp-server"
+            before = cases[name]["before_rename"]
+            require(cases[name]["graph"] is None and set(before["files"]) == {MANIFEST, LOCK})
+            require(before["files"][LOCK] == cases[name]["files"][LOCK])
+            prior = read_files(args.root / (name + "-before-rename"), {MANIFEST: before["files"][MANIFEST]})
+            prior.update(read_files(args.root / name, {LOCK: before["files"][LOCK]}))
+            check(binary, prior, before, peer_controls=True)
+            print(name, before["commit"], "verified before rename, 6 negative controls")
         if args.reference:
             from public_npm_pins import compare
             print("Verified npm development pins", compare(args.reference, binary, pin_cases))
@@ -186,3 +217,4 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
