@@ -1,6 +1,6 @@
 use renovo::reconcile::{
     dashboard::{TrustedIssue, VerifiedEdit, render},
-    lifecycle::{Entry, Intent, evaluate},
+    lifecycle::{DashboardHold, Entry, Intent, evaluate},
 };
 use serde_json::json;
 use std::collections::BTreeSet;
@@ -11,6 +11,7 @@ fn entry(name: &str) -> Entry {
         number: None,
         approval_required: true,
         waiting_for_quota: false,
+        hold: None,
         versions: vec![
             [
                 "package.json",
@@ -661,4 +662,76 @@ fn cli_proposes_only_complete_dashboard_changes() {
             .dashboard_update
     );
     assert!(invoke("dashboard", &state)["proposal"].is_null());
+}
+
+#[test]
+fn cli_refreshes_ownership_holds_without_changing_the_update_group() {
+    let group = json!({"name":"tools","updates":[{"dep":{"file":"package.json",
+        "manager":"npm","datasource":"npm","name":"demo","current":"1.0.0"},"next":"1.1.0"}]});
+    let mut state = json!({"base":"a".repeat(40),"complete":true,"desired":[group],
+        "open":[{"number":17,"head":"b".repeat(40),"group":group,"bot_owned":true,"manually_edited":false}],
+        "policy":{"dependencyDashboard":true,"dependencyDashboardApproval":true}});
+    let legacy = invoke("lifecycle", &state)["dashboard_update"].clone();
+    assert!(legacy[0].get("hold").is_none());
+    state["dashboard"] = legacy.clone();
+    assert!(invoke("dashboard", &state)["proposal"].is_null());
+
+    for (owned, edited, hold, marker) in [
+        (false, false, "foreign", "Held for foreign PR `#17`"),
+        (true, true, "manual", "Held for manual edits on PR #17"),
+    ] {
+        state["open"][0]["bot_owned"] = owned.into();
+        state["open"][0]["manually_edited"] = edited.into();
+        let report = invoke("lifecycle", &state);
+        assert_eq!(report["decisions"][0]["action"], format!("hold_{hold}"));
+        let row = &report["dashboard_update"][0];
+        assert_eq!(row["hold"], hold);
+        assert_eq!(row["number"], 17);
+        assert_eq!(row["approval_required"], false);
+        assert_eq!(row["waiting_for_quota"], false);
+        let response = invoke("dashboard", &state);
+        let body = response["proposal"]["body"].as_str().unwrap();
+        assert!(body.contains(marker) && !body.contains("- [ ]"));
+        state["dashboard"] = report["dashboard_update"].clone();
+        assert!(invoke("dashboard", &state)["proposal"].is_null());
+    }
+    state["open"][0]["manually_edited"] = false.into();
+    state["complete"] = false.into();
+    assert!(invoke("dashboard", &state)["proposal"].is_null());
+    state["complete"] = true.into();
+    assert_eq!(invoke("lifecycle", &state)["dashboard_update"], legacy);
+    let response = invoke("dashboard", &state);
+    assert!(
+        response["proposal"]["body"]
+            .as_str()
+            .unwrap()
+            .contains(" · PR #17")
+    );
+
+    for (field, value) in [("merged", json!(true)), ("state", json!("closed"))] {
+        let mut invalid = state.clone();
+        invalid["open"][0][field] = value;
+        assert!(evaluate(&serde_json::to_vec(&invalid).unwrap()).is_err());
+    }
+}
+
+#[test]
+fn ownership_holds_require_an_existing_pr_and_cannot_offer_approval_or_quota() {
+    let base = "c".repeat(40);
+    for hold in [DashboardHold::Manual, DashboardHold::Foreign] {
+        for (number, approval_required, waiting_for_quota) in [
+            (None, false, false),
+            (Some(17), true, false),
+            (Some(17), false, true),
+        ] {
+            let row = Entry {
+                number,
+                approval_required,
+                waiting_for_quota,
+                hold: Some(hold),
+                ..entry("sample")
+            };
+            assert!(render(&base, &[row]).is_err());
+        }
+    }
 }

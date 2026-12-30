@@ -92,6 +92,13 @@ pub struct Item {
     pub action: Intent,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DashboardHold {
+    Manual,
+    Foreign,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Entry {
@@ -99,6 +106,8 @@ pub struct Entry {
     pub number: Option<u64>,
     pub approval_required: bool,
     pub waiting_for_quota: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold: Option<DashboardHold>,
     pub versions: Vec<[String; 6]>,
 }
 
@@ -317,6 +326,11 @@ pub fn evaluate(data: &[u8]) -> Result<Report, String> {
                 number: decision.number,
                 approval_required: action == Intent::RequestApproval,
                 waiting_for_quota: action == Intent::HoldQuota,
+                hold: match action {
+                    Intent::HoldManual => Some(DashboardHold::Manual),
+                    Intent::HoldForeign => Some(DashboardHold::Foreign),
+                    _ => None,
+                },
                 versions,
             });
         }

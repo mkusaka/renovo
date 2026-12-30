@@ -3,7 +3,7 @@
 //! consuming issue revisions. No repository text can supply actor identity.
 #[cfg(target_os = "linux")]
 pub mod store;
-use super::lifecycle::{Approval, Entry, revision};
+use super::lifecycle::{Approval, DashboardHold, Entry, revision};
 use crate::{Dependency, Group, Update};
 use std::{collections::BTreeSet, fmt::Write};
 
@@ -101,6 +101,8 @@ pub fn render(base: &str, entries: &[Entry]) -> Result<Dashboard, String> {
             || entry.versions.is_empty()
             || entry.versions.len() > 1024 - count
             || (entry.approval_required && entry.waiting_for_quota)
+            || (entry.hold.is_some()
+                && (entry.approval_required || entry.waiting_for_quota || entry.number.is_none()))
             || entry.number.is_some_and(|n| n == 0 || !numbers.insert(n))
         {
             return Err(INVALID.into());
@@ -117,7 +119,14 @@ pub fn render(base: &str, entries: &[Entry]) -> Result<Dashboard, String> {
         };
         field(&mut body, &entry.name)?;
         if let Some(number) = entry.number {
-            write!(body, " · PR #{number}").map_err(|_| INVALID)?;
+            match entry.hold {
+                None => write!(body, " · PR #{number}"),
+                Some(DashboardHold::Manual) => {
+                    write!(body, " · Held for manual edits on PR #{number}")
+                }
+                Some(DashboardHold::Foreign) => write!(body, " · Held for foreign PR `#{number}`"),
+            }
+            .map_err(|_| INVALID)?;
         }
         if entry.waiting_for_quota {
             body.push_str(" · Waiting for quota");

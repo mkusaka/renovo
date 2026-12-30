@@ -708,6 +708,18 @@ match. Otherwise the proposal contains an escaped Markdown body and the
 lowercase SHA-256 of the exact UTF-8 bytes. The body can contain private
 dependency names. Never log it in a public build.
 
+Only supply verified open pull requests in `open`. Reconcile closed and
+merged records in the controller before marking the observation complete.
+Extra state fields such as `merged` on an open row are rejected.
+
+For a desired group blocked by manual edits or a foreign PR, the structured
+entry includes `hold` set to `manual` or `foreign`. Both rows are read-only.
+Foreign PR numbers appear in a code span to avoid linking them as managed
+updates. Changing or clearing the hold refreshes the proposal even when the
+number and versions are unchanged. Ordinary rows omit `hold`, so existing
+snapshots remain readable. Rust callers constructing an ordinary `Entry`
+set `hold` to `None`. A displayed hold grants no approval or write authority.
+
 This command cannot post an issue or authenticate a checkbox edit.
 Keep the trusted issue ID, actor policy and revision in the supervisor.
 Compare the observed body and revision before attempting an update and
