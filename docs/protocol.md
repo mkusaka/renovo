@@ -2,6 +2,12 @@
 
 Use `renovo provider` with one JSON request on stdin. End the message with EOF. The envelope carries inclusive minimum and maximum schema numbers plus an unsigned correlation ID. An unsupported range is rejected before dispatch. Each invocation is independent and accepts up to 16 MiB. Start with a capability query.
 
+The envelope, update and dependency records require JSON objects with
+named fields. Positional arrays are invalid, including dependency records
+inside an extraction reply. This applies to both streamed and in-memory
+requests. The arrays of dependencies, operations and versions retain
+their order. No repository snapshot format changes with this rule.
+
 ```json
 {"min_schema":1,"max_schema":1,"id":42,"request":{"op":"describe"}}
 ```

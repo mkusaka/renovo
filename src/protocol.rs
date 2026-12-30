@@ -26,6 +26,12 @@ impl Provider for Native {
     }
 }
 
+// Serde struct derives also accept positional arrays. The v1 contract
+// requires named fields at each record boundary on both transports.
+#[derive(Deserialize)]
+#[serde(transparent)]
+struct Input(#[serde(deserialize_with = "crate::unique_json::object")] Envelope);
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Envelope {
@@ -45,8 +51,8 @@ enum Request {
     },
     Edit {
         contents: String,
-        #[serde(deserialize_with = "WireUpdate::deserialize")]
-        update: Update,
+        #[serde(deserialize_with = "crate::unique_json::object")]
+        update: WireEdit,
     },
     Releases {
         datasource: String,
@@ -66,10 +72,21 @@ struct WireDependency {
     name: String,
 }
 
+fn dependency_object<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Dependency, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(transparent)]
+    struct Record(#[serde(deserialize_with = "WireDependency::deserialize")] Dependency);
+    crate::unique_json::object(d).map(|Record(dep)| dep)
+}
+
+#[derive(Deserialize)]
+#[serde(transparent)]
+struct WireEdit(#[serde(deserialize_with = "WireUpdate::deserialize")] Update);
+
 #[derive(Deserialize)]
 #[serde(remote = "Update", deny_unknown_fields)]
 struct WireUpdate {
-    #[serde(deserialize_with = "WireDependency::deserialize")]
+    #[serde(deserialize_with = "dependency_object")]
     dep: Dependency,
     next: String,
 }
@@ -130,7 +147,10 @@ fn serve(provider: &impl Provider, envelope: Envelope) -> Result<Reply, Failure>
             }
             Ok(Reply::Extract { dependencies })
         }
-        Request::Edit { contents, update } => {
+        Request::Edit {
+            contents,
+            update: WireEdit(update),
+        } => {
             if !crate::git::valid_path(&update.dep.file) {
                 return Err(Failure::InvalidPath);
             }
@@ -183,7 +203,7 @@ pub fn respond_reader(
         return Err("snapshot exceeds 16 MiB");
     }
     drop(limited);
-    let envelope = parsed.map_err(|_| "invalid provider request")?;
+    let Input(envelope) = parsed.map_err(|_| "invalid provider request")?;
     encode(dispatch(provider, envelope), out)
 }
 
@@ -210,8 +230,7 @@ pub fn handle(provider: &impl Provider, bytes: &[u8]) -> Result<Response, &'stat
     if bytes.len() > MAX {
         return Err("provider input too large");
     }
-    let envelope: Envelope =
-        serde_json::from_slice(bytes).map_err(|_| "invalid provider request")?;
+    let Input(envelope) = serde_json::from_slice(bytes).map_err(|_| "invalid provider request")?;
     Ok(dispatch(provider, envelope))
 }
 

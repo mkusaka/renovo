@@ -112,7 +112,7 @@ enum Reply {
 
 #[derive(Deserialize)]
 #[serde(transparent)]
-struct Extracted(#[serde(deserialize_with = "super::WireDependency::deserialize")] Dependency);
+struct Extracted(#[serde(deserialize_with = "super::dependency_object")] Dependency);
 
 /// One client per transport session. Uses static dispatch and never launches a process.
 pub struct Client<T> {
@@ -166,7 +166,8 @@ impl<T: Fn(&[u8], &mut Frame) -> io::Result<()>> Client<T> {
         if reply.rejected {
             return Err(INVALID.into());
         }
-        let response: Response = serde_json::from_slice(&reply.bytes).map_err(|_| INVALID)?;
+        let response: Response =
+            crate::unique_json::from_object(&reply.bytes).map_err(|_| INVALID)?;
         if response.schema != 1 || response.id != id {
             return Err(INVALID.into());
         }

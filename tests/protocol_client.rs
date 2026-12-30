@@ -128,3 +128,60 @@ fn extra_fields_fail_before_negotiation_without_a_reply() {
         }
     }
 }
+
+#[test]
+fn positional_records_do_not_enter_v1() {
+    use renovo::protocol::respond_reader;
+    let dep =
+        json!({"current":"1","datasource":"npm","file":"package.json","manager":"npm","name":"a"});
+    let bad = json!(["1", "npm", "package.json", "npm", "a"]);
+    let frame = |update: Value| {
+        json!({"id":1,"min_schema":1,"max_schema":1,"request":{
+            "op":"edit","contents":"{}","update":update
+        }})
+    };
+    let valid = frame(json!({"dep":dep,"next":"2"}));
+    assert!(handle(&Native, &serde_json::to_vec(&valid).unwrap()).is_ok());
+    for request in [
+        json!([1,1,1,{"op":"describe"}]),
+        frame(json!([dep, "2"])),
+        frame(json!({"dep":bad,"next":"2"})),
+    ] {
+        let bytes = serde_json::to_vec(&request).unwrap();
+        assert!(matches!(
+            handle(&Native, &bytes),
+            Err("invalid provider request")
+        ));
+        let mut out = Vec::new();
+        assert_eq!(
+            respond_reader(&Native, &bytes[..], &mut out),
+            Err("invalid provider request")
+        );
+        assert!(out.is_empty());
+    }
+
+    let hello = json!({"Ok":{"op":"describe","operations":["describe","extract","edit","releases"],"max_bytes":16777216}});
+    assert!(
+        Client::connect(|_, out| {
+            serde_json::to_writer(out, &json!([1, 1, hello]))?;
+            Ok(())
+        })
+        .is_err()
+    );
+    let client = Client::connect(|bytes, out| {
+        let request: Value = serde_json::from_slice(bytes)?;
+        if request["id"] == 1 {
+            return peer(bytes, out);
+        }
+        serde_json::to_writer(
+            out,
+            &json!({"schema":1,"id":2,"result":{"Ok":{"op":"extract","dependencies":[bad]}}}),
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(
+        client.extract("package.json", "{}").unwrap_err(),
+        "invalid provider response"
+    );
+}
