@@ -1,4 +1,5 @@
 import json
+import subprocess
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -59,3 +60,39 @@ class RemoteRead(unittest.TestCase):
         with self.assertRaises(ValueError):
             check("renovo", {**self.env, "GITHUB_SHA": "b"*64})
         self.assertEqual(json.loads(run.call_args.kwargs["input"])["base_sha"], "b"*64)
+
+    @patch("scm_canary.subprocess.run")
+    def test_preflight_consumes_token_on_all_rejections(self, run):
+        for key, invalid in (
+            ("GITHUB_REF", ("refs/heads/other",)),
+            ("GITHUB_SHA", ("0" * 40, "0" * 64)),
+            ("GITHUB_ACTOR_ID", ("0", "+1", "01", " 1", str(2 ** 64))),
+            ("GITHUB_REPOSITORY_ID", ("0", str(2 ** 64 - 1))),
+            ("GITHUB_REPOSITORY_OWNER_ID", ("-1", str(2 ** 64 - 1))),
+            ("SCM_READ_TOKEN", ("", "a" * 4097, "header\n", "value key")),
+        ):
+            for value in invalid:
+                env = {**self.env, key: value}
+                with self.assertRaises(ValueError):
+                    check("renovo", env)
+                self.assertNotIn("SCM_READ_TOKEN", env)
+        missing = dict(self.env)
+        del missing["GITHUB_SHA"]
+        with self.assertRaises(KeyError):
+            check("renovo", missing)
+        self.assertNotIn("SCM_READ_TOKEN", missing)
+        run.assert_not_called()
+
+    @patch("scm_canary.subprocess.run")
+    def test_pipe_failure_does_not_trigger_a_second_invocation(self, run):
+        for error in (BrokenPipeError(), subprocess.TimeoutExpired("renovo", 120),
+                      subprocess.CalledProcessError(1, "renovo")):
+            run.reset_mock()
+            run.side_effect = error
+            env = dict(self.env)
+            with self.assertRaises(type(error)):
+                check("renovo", env)
+            self.assertNotIn("SCM_READ_TOKEN", env)
+            run.assert_called_once()
+            self.assertEqual(run.call_args.kwargs["env"], {})
+            self.assertEqual(run.call_args.args, (["renovo", "github-scm"],))

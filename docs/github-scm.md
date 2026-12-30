@@ -126,8 +126,10 @@ was read. Never copy the credential into either the snapshot or its output.
 Only a push to the upstream main branch runs the isolated read-only job.
 It builds with checkout persistence disabled. The final supervisor step
 accepts a job token limited to contents and pull request reads and sends
-it over stdin to a child with an empty environment. The event supplies the
-approved owner ID, repository ID and revision. The actor ID is a placeholder
+it over stdin to a child with an empty environment. The supervisor removes
+the token from its own environment before validating event fields. A failed
+pipe write or timeout ends the run with no file fallback or automatic retry.
+The event supplies the approved owner ID, repository ID and revision. The actor ID is a placeholder
 for an empty ledger and cannot establish ownership of any pull request.
 Even if it matches a PR author, no source branch is read. Each successful
 collection takes 6 to 46 GETs. Across both observations and three negative

@@ -6,20 +6,35 @@ import subprocess
 import sys
 
 
+def identity(value, *, control=False):
+    if not re.fullmatch("[1-9][0-9]{0,19}", value):
+        raise ValueError()
+    number = int(value)
+    # Negative controls must remain representable by the Rust reader.
+    if number + int(control) >= 1 << 64:
+        raise ValueError()
+    return number
+
+
 def check(binary, env):
-    if (env["GITHUB_EVENT_NAME"] != "push" or env["GITHUB_REF"] != "refs/heads/main"
+    # Consume the inherited credential even if event validation or a pipe
+    # write fails. Never create a temporary credential file for retries.
+    token = env.pop("SCM_READ_TOKEN")
+    if (not re.fullmatch(r"[A-Za-z0-9._~+/=-]{1,4096}", token)
+            or env["GITHUB_EVENT_NAME"] != "push" or env["GITHUB_REF"] != "refs/heads/main"
             or env["GITHUB_REPOSITORY"] != "mkusaka/renovo"
-            or not re.fullmatch("(?:[a-f0-9]{40}|[a-f0-9]{64})", env["GITHUB_SHA"])):
+            or not re.fullmatch("(?:[a-f0-9]{40}|[a-f0-9]{64})", env["GITHUB_SHA"])
+            or not env["GITHUB_SHA"].strip("0")):
         raise ValueError()
     group = {"name": "read-only", "updates": [{"dep": {
         "manager": "npm", "datasource": "npm", "name": "sample",
         "file": "package.json", "current": "1.0.0"}, "next": "1.0.1"}]}
     approval = dict(repository=env["GITHUB_REPOSITORY"],
-                    owner_id=int(env["GITHUB_REPOSITORY_OWNER_ID"]),
-                    repository_id=int(env["GITHUB_REPOSITORY_ID"]),
-                    bot_id=int(env["GITHUB_ACTOR_ID"]), base="main",
+                    owner_id=identity(env["GITHUB_REPOSITORY_OWNER_ID"], control=True),
+                    repository_id=identity(env["GITHUB_REPOSITORY_ID"], control=True),
+                    bot_id=identity(env["GITHUB_ACTOR_ID"]), base="main",
                     base_sha=env["GITHUB_SHA"], desired=[group], records=[],
-                    complete=False, bearer=env.pop("SCM_READ_TOKEN"))
+                    complete=False, bearer=token)
     # No writer is invoked for either decision.
     for complete, action in ((False, "hold_incomplete"), (True, "create")):
         approval["complete"] = complete
