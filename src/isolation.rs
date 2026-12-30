@@ -196,26 +196,18 @@ fn metadata_route<'a>(
             Err(Denied::InvalidEndpoint)
         };
     }
-    if !registry_path::matches(
-        datasource,
-        package,
-        endpoint.host_str().ok_or(Denied::InvalidEndpoint)?,
-        endpoint.port(),
-        endpoint.path(),
-    ) {
+    let host = endpoint.host_str().ok_or(Denied::InvalidEndpoint)?;
+    if !registry_path::matches(datasource, package, host, endpoint.port(), endpoint.path()) {
         return Err(Denied::InvalidEndpoint);
     }
     if datasource != "docker" {
         return Ok(DockerRoute::Generic);
     }
-    if endpoint.host_str() == Some("quay.io") && endpoint.path().starts_with("/api/") {
-        return Err(Denied::InvalidEndpoint);
-    }
     let Some(path) = endpoint.path().strip_prefix("/v2/") else {
         return Ok(DockerRoute::Generic);
     };
-    if endpoint.host_str() == Some("hub.docker.com") {
-        return if endpoint.port().is_none() && hub_tags(package, path) {
+    if host == "hub.docker.com" {
+        return if hub_tags(package, path) {
             Ok(DockerRoute::Hub)
         } else {
             Err(Denied::InvalidEndpoint)
@@ -226,12 +218,25 @@ fn metadata_route<'a>(
     {
         return Err(Denied::InvalidEndpoint);
     }
-    let Some((registry, repository)) = package.split_once('/') else {
+    let qualified = package
+        .split_once('/')
+        .filter(|(registry, _)| *registry == "localhost" || registry.contains(['.', ':']));
+    let Some((registry, repository)) = qualified else {
+        // These two Distribution origins also serve unqualified names.
+        // Preserve the existing response identity check for those names.
+        if matches!(host, "quay.io" | "registry-1.docker.io") {
+            let repo = path
+                .strip_suffix("/tags/list")
+                .ok_or(Denied::InvalidEndpoint)?;
+            let library = host == "registry-1.docker.io"
+                && !package.contains('/')
+                && repo.strip_prefix("library/") == Some(package);
+            if !repo.split('/').all(repository_part) || (repo != package && !library) {
+                return Err(Denied::InvalidEndpoint);
+            }
+        }
         return Ok(DockerRoute::Generic);
     };
-    if registry != "localhost" && !registry.contains(['.', ':']) {
-        return Ok(DockerRoute::Generic);
-    }
     if registry != &endpoint[Position::BeforeHost..Position::AfterPort]
         || path.strip_suffix("/tags/list") != Some(repository)
         || !repository.split('/').all(repository_part)
@@ -1189,6 +1194,21 @@ mod gateway_tests {
         for (manager, datasource, endpoint) in [
             ("cargo", "crate", "https://crates.io/api/v1/crates/other"),
             ("dockerfile", "docker", "https://registry.npmjs.org/demo"),
+            (
+                "npm",
+                "npm",
+                "https://hub.docker.com/v2/repositories/library/demo/tags",
+            ),
+            (
+                "bundler",
+                "rubygems",
+                "https://quay.io/v2/team/demo/tags/list",
+            ),
+            (
+                "cargo",
+                "crate",
+                "https://registry-1.docker.io/v2/library/demo/tags/list",
+            ),
             ("npm", "npm", "https://registry.npmjs.org/another"),
             (
                 "npm",

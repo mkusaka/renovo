@@ -564,6 +564,17 @@ mod tests {
             ("rubygems.org", "/api/v1/versions/demo.json", "rubygems"),
             ("api.rubygems.org", "/api/v1/versions/demo.json", "rubygems"),
             ("crates.io", "/api/v1/crates/demo", "crate"),
+            (
+                "hub.docker.com",
+                "/v2/repositories/library/demo/tags",
+                "docker",
+            ),
+            ("quay.io", "/v2/demo/tags/list", "docker"),
+            (
+                "registry-1.docker.io",
+                "/v2/library/demo/tags/list",
+                "docker",
+            ),
         ] {
             let url = Url::parse(&format!("https://{host}{path}")).unwrap();
             for &(_, candidate) in PAIRS {
@@ -573,6 +584,37 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn recognized_docker_hosts_do_not_fall_back_to_custom_feeds() {
+        let route = |package: &str, endpoint: &str| {
+            let url = Url::parse(endpoint).unwrap();
+            super::super::metadata_route("docker", package, &url).is_ok()
+        };
+        for package in ["quay.io/team/demo", "team/demo"] {
+            assert!(route(package, "https://quay.io/v2/team/demo/tags/list"));
+            for path in [
+                "https://quay.io/v2/team/other/tags/list",
+                "https://quay.io/v2/team/demo/manifests/latest",
+                "https://quay.io:5443/v2/team/demo/tags/list",
+                "https://quay.io./v2/team/demo/tags/list",
+                "https://quay.io/feed",
+                "https://hub.docker.com/feed",
+            ] {
+                assert!(!route(package, path));
+            }
+        }
+        assert!(route(
+            "demo",
+            "https://registry-1.docker.io/v2/library/demo/tags/list"
+        ));
+        assert!(!route(
+            "demo",
+            "https://registry-1.docker.io/v2/library/other/tags/list"
+        ));
+        assert!(!route("demo", "https://quay.io/v2/library/demo/tags/list"));
+        assert!(route("demo", "https://mirror.example.invalid/feed"));
     }
 
     #[test]

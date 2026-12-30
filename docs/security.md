@@ -190,9 +190,18 @@ Distribution and Hub pages must be JSON objects. Positional arrays
 and duplicate fields, including escaped aliases of a Hub row's `name`,
 are rejected.
 
-These rules apply to both public and bearer grants. Unqualified images
-on Distribution endpoints and custom endpoints outside `/v2/` retain
-the existing metadata checks. Configure the exact approved registry.
+These rules apply to both public and bearer grants. Only the Docker
+datasource may use `hub.docker.com`, `registry-1.docker.io` or `quay.io`.
+Use HTTPS on the default port and the exact hostname. On these origins
+an unrecognized path cannot act as a custom metadata feed.
+
+For Distribution lookups on `quay.io` and `registry-1.docker.io`, even
+an unqualified image must match the repository in
+`/v2/<repository>/tags/list`. For example, `team/demo` matches
+`/v2/team/demo/tags/list`. Docker Hub's Distribution host also accepts
+`/v2/library/demo/tags/list` for `demo`. The existing response identity
+checks remain in force. Explicitly approved custom mirrors on other hosts
+retain their own paths. Configure the exact approved registry.
 The broker never rewrites an endpoint, follows a redirect or requests a
 token from a challenge URL. Supply a short-lived bearer scoped to the
 approved repository. A 401 ends the attempt and consumes the lease.

@@ -10,6 +10,11 @@ pub(super) fn matches(
 ) -> bool {
     let origin = host.trim_end_matches('.');
     let valid = match origin {
+        // The public Quay query is checked separately before this guard.
+        // For plain URLs, only Docker metadata can use these hosts.
+        "hub.docker.com" | "quay.io" | "registry-1.docker.io" => {
+            source == "docker" && path.starts_with("/v2/")
+        }
         "registry.npmjs.org" => source == "npm" && npm(package, path),
         "rubygems.org" | "api.rubygems.org" => {
             source == "rubygems"
