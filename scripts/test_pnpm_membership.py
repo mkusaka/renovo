@@ -59,3 +59,42 @@ class Membership(unittest.TestCase):
     def test_missing_marker_from_affected_paths_is_a_failure(self):
         with self.assertRaises(ValueError):
             self.check_cases(True)
+
+
+class Importers(unittest.TestCase):
+    def check_cases(self, ignore_stale):
+        def generate(directory, *args):
+            self.assertEqual(args, ("install", "--offline", "--lockfile-only",
+                                    "--ignore-scripts", "--ignore-pnpmfile"))
+            prefix = "  .: {}\n" if (directory / "package.json").is_file() else ""
+            lock = ("lockfileVersion: '9.0'\n\nimporters:\n\n" + prefix +
+                    "  apps/cli:\n    dependencies:\n      lib:\n"
+                    "        specifier: workspace:*\n        version: link:../lib\n\n"
+                    "  apps/lib: {}\n")
+            (directory / "pnpm-lock.yaml").write_text(lock)
+
+        def plan(argv, **options):
+            self.assertEqual(argv, ["offline-cli", "plan"])
+            self.assertEqual(options["env"], {})
+            request = json.loads(options["input"])
+            marker, lock = "pnpm-workspace.yaml", "pnpm-lock.yaml"
+            self.assertEqual(request["releases"], {"npm:" + oracle.PACKAGE: [oracle.NEW]})
+            original = (options["cwd"] / lock).read_text()
+            blockers = ["shared_resolution_disabled"]
+            if not ignore_stale and request["files"][lock] != original:
+                blockers.append("unverified_pnpm_importers")
+            shared = dict(affected_groups={"tools": [marker]}, conflicts=[], blockers=blockers)
+            owner = dict(manager="pnpm", members=["apps/cli/package.json", "apps/lib/package.json"],
+                         manifest="package.json" if "package.json" in request["files"] else marker,
+                         lockfile=lock, shared_lock=shared)
+            return subprocess.CompletedProcess(argv, 0, json.dumps(dict(workspaces=[owner])).encode(), b"")
+
+        with tempfile.TemporaryDirectory() as scratch, patch.object(oracle.subprocess, "run", side_effect=plan):
+            self.assertEqual(oracle.workspace_importers(generate, "offline-cli", Path(scratch)), 10)
+
+    def test_generated_lock_and_four_stale_variants_for_each_root(self):
+        self.check_cases(False)
+
+    def test_undetected_stale_importer_is_a_failure(self):
+        with self.assertRaises(ValueError):
+            self.check_cases(True)

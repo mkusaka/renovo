@@ -156,6 +156,65 @@ def workspace_members(run, binary, root):
     return len(cases)
 
 
+def workspace_importers(run, binary, root):
+    """Generate local workspace links after the temporary registry has stopped."""
+    marker = "pnpm-workspace.yaml"
+    lockfile = "pnpm-lock.yaml"
+    cases = 0
+    for with_root in (False, True):
+        directory = root / ("package-root" if with_root else "virtual-root")
+        directory.mkdir()
+        # The unused catalog entry gives the planner one proposed update.
+        # pnpm resolves only the local link. No remote packages are needed.
+        files = {
+            marker: f"packages: ['apps/*']\ncatalog:\n  {PACKAGE}: {OLD}\n",
+            "apps/cli/package.json": json.dumps(dict(
+                name="cli", private=True, version=OLD, dependencies={"lib": "workspace:*"})),
+            "apps/lib/package.json": json.dumps(dict(name="lib", private=True, version=OLD)),
+        }
+        if with_root:
+            files["package.json"] = json.dumps(dict(name="root", private=True, version=OLD))
+        for path, source in files.items():
+            target = directory / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(source)
+        run(directory, "install", "--offline", "--lockfile-only", "--ignore-scripts", "--ignore-pnpmfile")
+        original = (directory / lockfile).read_bytes()
+        lock = original.decode()
+        dot = "  .: {}\n"
+        leaf = "  apps/lib: {}\n"
+        require(lock.count(dot) == int(with_root) and lock.count(leaf) == 1)
+        require(lock.count("  apps/cli:\n") == 1 and "version: link:../lib\n" in lock)
+        variants = [
+            lock,
+            lock.replace(leaf, ""),
+            lock.replace(leaf, "  extra: {}\n"),
+            lock.replace(leaf, leaf + "  'apps/lib': {}\n"),
+            lock.replace(dot, "") if with_root else lock.replace(leaf, dot + leaf),
+        ]
+        require(len(set(variants)) == len(variants))
+        for index, variant in enumerate(variants):
+            files[lockfile] = variant
+            config = "{packageRules:[{matchDepNames:['" + PACKAGE + "'],groupName:'tools'}]}"
+            snapshot = dict(files=files, config=config, releases={"npm:" + PACKAGE: [NEW]})
+            proc = subprocess.run([binary, "plan"], cwd=directory, env={}, check=True, timeout=30,
+                                  input=json.dumps(snapshot).encode(), capture_output=True)
+            require(not proc.stderr)
+            report = json.loads(proc.stdout)
+            owner, = report["workspaces"]
+            require(owner["manager"] == "pnpm" and owner["lockfile"] == lockfile)
+            require(owner["manifest"] == ("package.json" if with_root else marker))
+            require(owner["members"] == ["apps/cli/package.json", "apps/lib/package.json"])
+            blockers = ["shared_resolution_disabled"]
+            if index:
+                blockers.append("unverified_pnpm_importers")
+            require(owner["shared_lock"] == dict(
+                affected_groups={"tools": [marker]}, conflicts=[], blockers=blockers))
+            cases += 1
+        require((directory / lockfile).read_bytes() == original)
+    return cases
+
+
 def replay(binary, pnpm, root):
     home = root / "home"
     home.mkdir()
@@ -221,7 +280,8 @@ def replay(binary, pnpm, root):
         for name, content in pair.items():
             require((work / name).read_bytes() == content.encode())
     return dict(pnpm=PIN, grouped_updates=2, lists=2, frozen_offline=2, byte_matches=2,
-                membership_cases=workspace_members(run, binary, root))
+                membership_cases=workspace_members(run, binary, root),
+                importer_cases=workspace_importers(run, binary, root))
 
 
 def main():

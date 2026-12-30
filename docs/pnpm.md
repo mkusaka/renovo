@@ -81,3 +81,15 @@ installs in fresh directories. It verifies the installed manifests and
 unchanged lock bytes. Scripts and pnpm hooks are disabled throughout.
 No external registry or package code is needed. This exercises the pinned
 tool and synthetic leaves only. It does not certify arbitrary package graphs.
+
+After shutdown, the same replay generates two more v9 locks using
+`--offline --lockfile-only --ignore-scripts --ignore-pnpmfile`. Each
+workspace has a CLI linked to a local library. One workspace has a root
+package and the other has only a root marker. An unused catalog entry
+provides a proposed update without asking pnpm for an external package.
+For each workspace the planner checks the generated inventory and four
+in-memory variants with a missing, replaced, duplicate or incorrect root
+importer. All ten checks require the shared-resolution hold. The eight
+mutations also require `unverified_pnpm_importers`. The generated files
+must remain unchanged. These checks establish [ownership diagnostics](workspaces.md#pnpm-shared-importer-inventory)
+only and do not authorize shared transactions.
