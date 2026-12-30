@@ -224,7 +224,7 @@ mod supervisor;
 pub(crate) use artifact::check_worker_inputs;
 pub use artifact::{
     Artifact, WorkerMemory, generate_artifact, generate_artifact_cancellable,
-    generate_artifact_memory,
+    generate_artifact_memory, worker_input_bytes,
 };
 pub use supervisor::Cancellation;
 

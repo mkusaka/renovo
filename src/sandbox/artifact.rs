@@ -56,16 +56,29 @@ fn path(workspace: &str, name: &str) -> String {
     }
 }
 
+/// Bound both unedited input files before admitting a job. The supervisor
+/// charges their UTF-8 bytes, excluding the small decimal framing header.
+pub fn worker_input_bytes(manifest: &str, previous: Option<&str>) -> Result<usize, SandboxError> {
+    let lock = previous.unwrap_or_default();
+    if manifest.is_empty()
+        || manifest.len() > MAX_BYTES
+        || lock.len() > MAX_BYTES
+        || manifest.contains('\0')
+        || lock.contains('\0')
+    {
+        return Err(SandboxError::InvalidWorkspace);
+    }
+    Ok(manifest.len() + lock.len())
+}
+
 fn prepare(
     job: &Job,
     manifest: &str,
     previous: Option<&str>,
 ) -> Result<(Recipe, String), SandboxError> {
     let recipe = recipe(&job.manager)?;
-    if manifest.len() > MAX_BYTES
-        || previous.is_some_and(|s| s.len() > MAX_BYTES || s.contains('\0'))
-        || manifest.contains(['\0'])
-        || job.workspace.contains([':', '\\'])
+    worker_input_bytes(manifest, previous)?;
+    if job.workspace.contains([':', '\\'])
         || job.workspace.chars().any(char::is_control)
         || (job.workspace != "."
             && job

@@ -124,6 +124,7 @@ struct Work<'a> {
 }
 
 type Files = BTreeMap<String, String>;
+const BATCH_INPUT_BYTES: usize = 16 * 1024 * 1024;
 const BATCH_OUTPUT_BYTES: usize = 32 * 1024 * 1024;
 const INVALID: &str = "invalid artifact batch";
 const FAILED: &str = "artifact batch failed";
@@ -201,6 +202,9 @@ pub fn artifact_memory(input: &[u8]) -> Result<MemoryReport, &'static str> {
 }
 
 fn parse_request(input: &[u8]) -> Result<(Runtime, Group, Files), &'static str> {
+    if input.len() > BATCH_INPUT_BYTES {
+        return Err(INVALID);
+    }
     let request: Request = serde_json::from_slice(input).map_err(|_| INVALID)?;
     let runtime = Runtime {
         schema: request.schema,
@@ -361,6 +365,7 @@ fn admission_queue<'a>(
     }
     let mut queue = Scheduler::with_pending_capacity(req.capacity_mib, partitions.len());
     let mut queued_mib = 0;
+    let mut input_left = BATCH_INPUT_BYTES;
     for job in partitions {
         let policy = req.managers.get(&job.manager).ok_or(INVALID)?;
         let memory = NonZeroU64::new(policy.memory_mib.into()).ok_or(INVALID)?;
@@ -387,6 +392,10 @@ fn admission_queue<'a>(
         };
         let previous = originals.get(&lock).map(String::as_str);
         let manifest = originals.get(file).ok_or(INVALID)?;
+        // Typed callers can bypass the serialized request limit. Charge
+        // each selected manifest and prior lock once, before authorization.
+        let bytes = crate::sandbox::worker_input_bytes(manifest, previous).map_err(|_| INVALID)?;
+        input_left = input_left.checked_sub(bytes).ok_or(INVALID)?;
         queue
             .enqueue(
                 Work {
@@ -673,6 +682,48 @@ mod tests {
             assert_eq!(result, Err(FAILED));
             assert_eq!(stats, DispatchStats::default());
         }
+    }
+
+    #[test]
+    fn selected_input_budget_is_atomic_across_managers_and_previous_locks() {
+        let (runtime, group, mut files) = weighted();
+        let max = BATCH_INPUT_BYTES / 2;
+        let reject = |files: &Files| {
+            let mut stats = DispatchStats::default();
+            let result = run_admitted(
+                &runtime,
+                &group,
+                files,
+                &mut stats,
+                |_| panic!("oversized batch reached authorization"),
+                |_, _| panic!("oversized batch launched a worker"),
+            );
+            assert_eq!(result, Err(INVALID));
+            assert_eq!(stats.queued_jobs, 0);
+            assert_eq!(stats.peak_reserved_mib, 0);
+        };
+        for file in ["web/package.json", "web/package-lock.json"] {
+            let old = files.insert(file.into(), "x".repeat(max + 1)).unwrap();
+            reject(&files);
+            files.insert(file.into(), old);
+        }
+        files.insert("api/Gemfile".into(), "x".repeat(max));
+        files.insert("web/package-lock.json".into(), "x".repeat(max - 7));
+        files.insert("other/package-lock.json".into(), "unselected".into());
+        // The remaining two manifests are "web" and "tool".
+        assert!(admission_queue(&runtime, &group, &files).is_ok());
+        files.get_mut("web/package-lock.json").unwrap().push('x');
+        reject(&files);
+    }
+
+    #[test]
+    fn serialized_input_budget_includes_the_entire_envelope() {
+        let body = br#"{"schema":1,"workers":1,"capacity_mib":64,"managers":{},
+            "group":{"name":"test","updates":[]},"files":{}}"#;
+        let mut request = body.to_vec();
+        request.resize(BATCH_INPUT_BYTES + 1, b' ');
+        assert!(parse_request(&request[..BATCH_INPUT_BYTES]).is_ok());
+        assert!(matches!(parse_request(&request), Err(INVALID)));
     }
 
     #[test]

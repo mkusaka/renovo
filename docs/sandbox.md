@@ -347,6 +347,16 @@ policy, no worker starts and no reservation or launch record is created.
 The launcher repeats the checks. This validates syntax and bounds only.
 Image availability, provenance and host support remain deployment checks.
 
+The dispatch library checks the same 16 MiB serialized batch limit as
+the CLI before deserialization. For callers supplying typed inputs, the
+coordinator also charges the original manifest and optional previous lock
+once per selected job. No file may exceed 8 MiB and their combined input
+must fit 16 MiB across all managers. Unselected files do not consume this
+job input allowance. A late job exceeding either limit stops admission
+before metadata authorization or launch. Edited manifests still undergo
+their own worker-side size check. These limits cover input payloads and
+do not measure allocator overhead or total process RSS.
+
 FIFO reservations cover active worker memory limits. Each invocation sends just one manifest and optional old lock to each disposable container. A batch has at most 128 jobs. Results are ordered by path and capped at 32 MiB in total. Errors discard the group and signal active peers to cancel. The process still needs memory for the snapshot, pending work, I/O and Podman itself. Use an external service budget for those costs. The returned content is untrusted and must pass independent validation before publication.
 
 ### Streaming output budget
