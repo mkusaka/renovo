@@ -25,8 +25,21 @@ def check(binary, env):
         approval["complete"] = complete
         result = subprocess.run([binary, "github-scm"], env={}, check=True, timeout=120,
                                 input=json.dumps(approval).encode(), capture_output=True)
-        if json.loads(result.stdout) != [{"group": "read-only", "number": None,
+        if result.stderr or json.loads(result.stdout) != [{"group": "read-only", "number": None,
                                          "expected_head": None, "action": action}]:
+            raise ValueError()
+
+    # Exercise the same repository and same read-only credential. Change
+    # exactly one approval field per control. A transport error or a
+    # partial decision on stdout must not count as a successful denial.
+    tip = approval["base_sha"]
+    wrong_tip = ("a" if tip[0] != "a" else "b") + tip[1:]
+    for name, value in (("repository_id", approval["repository_id"] + 1),
+                        ("owner_id", approval["owner_id"] + 1), ("base_sha", wrong_tip)):
+        data = json.dumps({**approval, name: value}).encode()
+        result = subprocess.run([binary, "github-scm"], env={}, input=data, timeout=120, capture_output=True)
+        if (result.returncode != 1 or result.stdout
+                or result.stderr != b"renovo: GitHub snapshot is stale or incomplete\n"):
             raise ValueError()
 
 

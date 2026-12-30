@@ -15,26 +15,36 @@ class RemoteRead(unittest.TestCase):
     @patch("scm_canary.subprocess.run")
     def test_scoped(self, run):
         def report(action):
-            return SimpleNamespace(stdout=json.dumps([dict(group="read-only", number=None,
+            return SimpleNamespace(stderr=b"", stdout=json.dumps([dict(group="read-only", number=None,
                 expected_head=None, action=action)]))
         for sha in ["b" * 64, "a" * 40]:
             run.reset_mock()
-            run.side_effect = [report("hold_incomplete"), report("create")]
+            denied = SimpleNamespace(returncode=1, stdout=b"",
+                                     stderr=b"renovo: GitHub snapshot is stale or incomplete\n")
+            run.side_effect = [report("hold_incomplete"), report("create"), denied, denied, denied]
             env = {**self.env, "GITHUB_SHA": sha}
             check("renovo", env)
             self.assertNotIn("SCM_READ_TOKEN", env)
-            self.assertEqual(run.call_count, 2)
+            self.assertEqual(run.call_count, 5)
             payloads = []
             for call in run.call_args_list:
                 self.assertEqual(call.args, (["renovo", "github-scm"],))
                 self.assertEqual(call.kwargs["env"], {})
                 payload = json.loads(call.kwargs["input"])
-                self.assertEqual(payload["base_sha"], sha)
+                self.assertEqual(len(payload["base_sha"]), len(sha))
                 self.assertEqual(payload["records"], [])
                 self.assertEqual(payload["bearer"], "synthetic")
                 payloads.append(payload)
-            self.assertEqual([p.pop("complete") for p in payloads], [False, True])
+            self.assertEqual(payloads[0]["base_sha"], sha)
+            for item, key in zip(payloads[2:], ("repository_id", "owner_id", "base_sha"), strict=True):
+                self.assertEqual({k for k in item if item[k] != payloads[1][k]}, {key})
+            self.assertEqual([p.pop("complete") for p in payloads[:2]], [False, True])
             self.assertEqual(payloads[0], payloads[1])
+        for change in [dict(returncode=0), dict(stdout=b"[]"), dict(stderr=b"transport failure")]:
+            bad = SimpleNamespace(**{**vars(denied), **change})
+            run.side_effect = [report("hold_incomplete"), report("create"), bad]
+            with self.assertRaises(ValueError):
+                check("renovo", dict(self.env))
         run.side_effect = [report("hold_incomplete")] * 2
         with self.assertRaises(ValueError):
             check("renovo", self.env)

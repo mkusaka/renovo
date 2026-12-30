@@ -104,3 +104,12 @@ group marks the plan complete. It must propose exactly one `create`
 decision without calling a writer. A moved tip or
 inconsistent response fails the job. The run cannot exercise draft creation,
 updates or merging. Review the newest main run if an older revision moved.
+
+### Live negative controls
+
+On a trusted main push the read-only canary performs the normal incomplete
+and complete observations. It then changes only the approved repository
+ID, only the owner ID and only the base commit in three separate requests.
+The destination URL remains the same. Each request must produce a stale
+snapshot error and no decision data. A failed transport cannot satisfy
+the check. No staging, PR or merge command runs in this job.
