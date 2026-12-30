@@ -957,3 +957,16 @@ one descriptor per request in a development build. Thirty attempts left
 zero additional descriptors after the fix. Candidate checks report only
 digests and architecture after validating archive contents. These checks
 do not grant release approval or establish a production rollout.
+
+[Main CI](https://github.com/mkusaka/renovo/actions/runs/52694731754),
+[reference checks](https://github.com/mkusaka/renovo/actions/runs/52694731792)
+and [both previews](https://github.com/mkusaka/renovo/actions/runs/52694731753)
+completed successfully at e8813d9e. Nextest passed 899 tests and skipped
+27 in its ordinary selection. CI separately passed seven TLS cases,
+four rootless cases and seven artifact cases including the Bundler
+environment probe and retry. The largest individual worker peak across
+the three test budgets was 37,015,552 bytes. This is a cgroup reading
+for one worker, not the aggregate peak. The manifest, registry and lock
+fuzz campaigns completed 527,332, 1,290,041 and 387,265 runs respectively.
+The offline release checker accepted the required job identities and
+revision from GitHub. No production deployment or signing was performed.
