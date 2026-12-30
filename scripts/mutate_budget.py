@@ -1,5 +1,6 @@
 """Run targeted scheduler mutations against production unit tests in one build."""
 
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -35,20 +36,40 @@ def variants(source, mutations):
     return cases
 
 
+def evidence(output, name, suite):
+    """Require one complete libtest result for the requested variant."""
+    starts = re.findall(r"^running (\d+) tests?$", output, re.M)
+    summaries = re.findall(
+        r"^test result: (ok|FAILED)\. (\d+) passed; (\d+) failed; 0 ignored; 0 measured; ",
+        output, re.M)
+    prefix = re.escape(f"{name}::{suite}::")
+    tests = re.findall(rf"^test {prefix}(\S+) \.\.\. (ok|FAILED)$", output, re.M)
+    names = {key for key, _ in tests}
+    failed = sum(status == "FAILED" for _, status in tests)
+    expected = ("FAILED" if failed else "ok", str(len(tests) - failed), str(failed))
+    if (not names or len(tests) != len(names) or starts != [str(len(tests))]
+            or summaries != [expected]):
+        raise SystemExit(f"Missing test evidence for {name}")
+    return names, failed
+
+
 def evaluate(work, executable, cases, suite):
     survivors = []
+    baseline = None
     for name in cases:
         result = subprocess.run(
-            [executable, "--test-threads=1", f"{name}::{suite}::"],
+            [executable, "--color=never", "--format=pretty", "--test-threads=1", f"{name}::{suite}::"],
             cwd=work, capture_output=True, text=True, timeout=60, check=False,
         )
-        if "running 0 tests" in result.stdout or "test result:" not in result.stdout:
-            raise SystemExit(f"Missing test evidence for {name}")
+        tests, failed = evidence(result.stdout, name, suite)
         if name == "baseline":
-            if result.returncode != 0:
+            baseline = tests
+            if result.returncode != 0 or failed:
                 raise SystemExit("Baseline failed")
             print("Baseline passed")
-        elif result.returncode == 101 and "test result: FAILED" in result.stdout:
+        elif tests != baseline:
+            raise SystemExit(f"Test inventory changed for {name}")
+        elif result.returncode == 101 and failed:
             print(f"Killed {name}")
         elif result.returncode == 0:
             survivors.append(name)

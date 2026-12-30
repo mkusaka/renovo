@@ -23,3 +23,30 @@ class MutationSources(unittest.TestCase):
         for source in ("absent", "anchor anchor"):
             with self.subTest(source=source), self.assertRaises(SystemExit):
                 budget.variants(source, {"case": ("anchor", "replacement")})
+
+    def test_partial_or_unrelated_failure_is_not_a_kill(self):
+        output = (
+            "running 2 tests\ntest change::tests::first ... ok\n"
+            "test change::tests::last ... FAILED\n"
+            "test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out\n"
+        )
+        self.assertEqual(budget.evidence(output, "change", "tests"), ({"first", "last"}, 1))
+        for old, new in (("last", "first"), ("last", "other name"), ("2 tests", "1 test"),
+                         ("1 failed", "2 failed"), ("0 ignored", "1 ignored"),
+                         ("change::tests::last", "other::tests::last")):
+            with self.assertRaises(SystemExit):
+                budget.evidence(output.replace(old, new), "change", "tests")
+
+    def test_mutant_must_run_the_baseline_test_inventory(self):
+        from unittest.mock import patch
+        from subprocess import CompletedProcess
+
+        baseline = CompletedProcess([], 0,
+            "running 1 test\ntest baseline::tests::one ... ok\n"
+            "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out\n")
+        mutant = CompletedProcess([], 101,
+            "running 1 test\ntest change::tests::two ... FAILED\n"
+            "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out\n")
+        with patch("mutate_budget.subprocess.run", side_effect=[baseline, mutant]), \
+                patch("builtins.print"), self.assertRaisesRegex(SystemExit, "inventory changed"):
+            budget.evaluate(".", "runner", ["baseline", "change"], "tests")
