@@ -635,6 +635,15 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
             warnings.insert(format!("{file}: unmatched workspace member pattern"));
         }
         if !npm {
+            if cargo::missing_manifest(
+                files,
+                root,
+                &spec.members,
+                &matcher.rules,
+                &mut path_budget,
+            )? {
+                warnings.insert(format!("{file}: missing Cargo workspace member manifest"));
+            }
             cargo::expand(
                 files,
                 file,

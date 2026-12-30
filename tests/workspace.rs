@@ -271,7 +271,7 @@ fn distinct_groups_share_a_lock_plan_without_sharing_jobs() -> Result<(), String
         ("package-lock.json".into(), "{}".into()),
         (
             "Cargo.toml".into(),
-            "[workspace]\nmembers=['app/*']\n[workspace.dependencies]\nserde='1'".into(),
+            "[workspace]\nmembers=['app/a']\n[workspace.dependencies]\nserde='1'".into(),
         ),
         (
             "app/a/Cargo.toml".into(),
@@ -974,5 +974,35 @@ fn member_lock_combinations_preserve_conflict_order_and_scope() -> Result<(), St
         let blocked = lock.blockers.contains(&Blocker::ConflictingLocks);
         assert_eq!(blocked, bits != 0);
     }
+    Ok(())
+}
+
+#[test]
+fn cargo_partial_wildcard_inventory_blocks_shared_and_independent_jobs() -> Result<(), String> {
+    use renovo::workspace::{Blocker, discover_for_plan, ensure_independent};
+    let member = "web/apps/a/Cargo.toml";
+    let source = "[workspace]\nmembers=['./apps/*/']\nexclude=['apps/docs']";
+    let mut files = BTreeMap::from([
+        ("web/Cargo.toml".into(), source.into()),
+        (member.into(), "[package]".into()),
+        ("web/apps/a/src/lib.rs".into(), String::new()),
+        ("web/apps/docs/README.md".into(), String::new()),
+        ("web/apps/README.md".into(), String::new()),
+        ("web/apps-other/spare/README.md".into(), String::new()),
+    ]);
+    let groups = [changes("tooling", &[member])];
+    assert!(discover_for_plan(&files, &groups)?.warnings.is_empty());
+    files.insert("web/apps/spare/src/lib.rs".into(), String::new());
+    let plan = discover_for_plan(&files, &groups)?;
+    let missing = "web/Cargo.toml: missing Cargo workspace member manifest";
+    assert_eq!(plan.warnings, [missing]);
+    let owner = &plan.workspaces[0];
+    assert_eq!(owner.members, [member]);
+    let lock = owner.shared_lock.as_ref().unwrap();
+    assert!(lock.blockers.contains(&Blocker::IncompleteMembership));
+    let paths = ["independent/Cargo.toml"].into_iter();
+    assert!(ensure_independent(&files, paths).is_err());
+    files.insert("web/apps/spare/Cargo.toml".into(), "[package]".into());
+    assert!(discover(&files)?.warnings.is_empty());
     Ok(())
 }

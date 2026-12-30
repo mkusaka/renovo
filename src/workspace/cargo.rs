@@ -85,6 +85,67 @@ fn paths(
     Ok(())
 }
 
+// Cargo treats an immediate directory matched by prefix/* as a package
+// even when the only observed file below it is documentation. A regular
+// file at the wildcard level is not a directory. Never inspect the host.
+pub(super) fn missing_manifest(
+    files: &BTreeMap<String, String>,
+    root: &str,
+    patterns: &[String],
+    rules: &[Selector<'_>],
+    remaining: &mut usize,
+) -> Result<bool, String> {
+    let mut prefixes = BTreeSet::new();
+    let mut manifest = String::new();
+    for raw in patterns {
+        if !raw.contains('*') {
+            continue;
+        }
+        let text = super::selector_text(raw)?;
+        let Some(parent) = text.strip_suffix('*') else {
+            continue;
+        };
+        if (!parent.is_empty() && !parent.ends_with('/'))
+            || parent.contains(['*', '?'])
+            || !prefixes.insert(parent)
+        {
+            continue;
+        }
+        let prefix = at(root, parent);
+        let mut last = None;
+        for (path, _) in files.range(prefix.clone()..) {
+            let Some(tail) = path.strip_prefix(&prefix) else {
+                break;
+            };
+            *remaining = remaining
+                .checked_sub(1)
+                .ok_or("Cargo workspace path budget exceeded")?;
+            let Some((child, _)) = tail.split_once('/') else {
+                continue;
+            };
+            if last == Some(child) {
+                continue;
+            }
+            last = Some(child);
+            manifest.clear();
+            manifest.push_str(&prefix);
+            manifest.push_str(child);
+            manifest.push_str("/Cargo.toml");
+            if files.contains_key(&manifest) {
+                continue;
+            }
+            *remaining = remaining
+                .checked_sub(rules.len())
+                .ok_or("Cargo workspace path budget exceeded")?;
+            let dir = format!("{parent}{child}");
+            if !rules.iter().any(|rule| !rule.include && rule.matches(&dir)) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
 pub(super) fn expand<'a>(
     files: &'a BTreeMap<String, String>,
     root: &'a str,

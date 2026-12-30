@@ -223,6 +223,13 @@ def replay(root, binary):
     require(unbound["warnings"] == ["apps/b/Cargo.toml: unresolved Cargo workspace inheritance"])
     owner, = unbound["workspaces"]
     require("incomplete_membership" in owner["shared_lock"]["blockers"])
+    directories = {**files, "apps/README.md": "regular file", "apps/docs/README.md": "excluded"}
+    require(not run(["plan"], dict(snapshot, files=directories))["warnings"])
+    directories["apps/spare/README.md"] = "directory without a manifest"
+    incomplete = run(["plan"], dict(snapshot, files=directories))
+    require(incomplete["warnings"] == ["Cargo.toml: missing Cargo workspace member manifest"])
+    workspace, = incomplete["workspaces"]
+    require("incomplete_membership" in workspace["shared_lock"]["blockers"])
     group, = plan["groups"]
     job, = group["jobs"]
     require(job["manager"] == "cargo" and group["checked_files"] == ["Cargo.toml"])

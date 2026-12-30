@@ -86,7 +86,13 @@ manifests do not create a workspace implicitly.
 - A positive selector matching no observed manifest or an unresolved
   explicit Cargo parent generates a warning. Capturing only some of a
   wildcard's matches can still leave a partial graph without warnings.
-  A complete source snapshot is essential before acting on membership.
+  For Cargo `*` and literal-prefix `apps/*` patterns, observed child
+  directories without a Cargo.toml also produce a warning. Regular files
+  at the wildcard level and explicitly excluded directories are ignored.
+  This inventory scan charges the shared Cargo path budget for each
+  observed file and any additional exclusion checks. Empty directories
+  and omitted trees remain invisible. A complete source snapshot is
+  essential before acting on membership.
 - Limits are 16,384 manifests, 256 roots, 4,096 patterns, 512 bytes per
   normalized pattern and four million potential pattern/manifest pairs.
   npm arrays and object-form `packages` lists stop decoding at the first
