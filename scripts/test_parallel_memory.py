@@ -52,3 +52,64 @@ class Mixed(unittest.TestCase):
         for count in (0, 3, 5):
             with self.assertRaises(ValueError):
                 mixed_case(count, True)
+
+
+class WorkspaceProfiles(unittest.TestCase):
+    def test_all_four_serial_audits_precede_the_shared_sweep(self):
+        import hashlib
+        import json
+        import sys
+        from unittest.mock import patch
+        import parallel_memory as memory
+
+        profiles = ("mixed-internal", "wide", "unnamed", "dense")
+        rows = {name: (name.encode(), i, i * 3) for i, name in enumerate(profiles, 1)}
+
+        def run(binary, source, *, output_limit):
+            self.assertEqual(output_limit, memory.OUTPUT_LIMIT)
+            source.seek(0)
+            name = source.read().decode()
+            return {}, json.dumps({"profile": name}).encode()
+
+        def digest(name):
+            return hashlib.sha256(json.dumps({"profile": name}).encode()).digest()
+
+        with patch.object(memory, "ownership", side_effect=rows.__getitem__), \
+                patch.object(memory, "run_plan", side_effect=run), \
+                patch.object(memory, "check_ownership") as check, \
+                patch.object(memory, "observe", return_value={"simultaneous_plans": 4}) as observe:
+            result = memory.measure_workspaces(sys.executable)
+            self.assertEqual(result, {"workload": "workspace", "simultaneous_plans": 4,
+                                      "declarations": {name: rows[name][2] for name in profiles}})
+            self.assertEqual([call.args[1:] for call in check.call_args_list],
+                             [(name, *rows[name][1:]) for name in profiles])
+            self.assertEqual(observe.call_args.args[1], [(name.encode(), digest(name)) for name in profiles])
+            observe.reset_mock()
+            check.side_effect = [None, None, None, ValueError("drift")]
+            with self.assertRaises(ValueError):
+                memory.measure_workspaces(sys.executable)
+            observe.assert_not_called()
+
+    def test_incomplete_cases_cannot_spawn(self):
+        from parallel_memory import audited, observe
+        from unittest.mock import patch
+        with patch("parallel_memory.subprocess.Popen") as spawn:
+            for size in (0, 3, 5):
+                with self.assertRaises(ValueError):
+                    observe("unused", [(b"", b"")] * size)
+            with self.assertRaises(ValueError):
+                audited("unused", b"", lambda _: None)
+            spawn.assert_not_called()
+
+    def test_existing_workloads_preserve_order_and_count(self):
+        import sys
+        from unittest.mock import patch
+        import parallel_memory as memory
+
+        for mixed in (False, True):
+            with patch.object(memory, "audited", side_effect=[("first", 1), ("second", 2)]) as audit, \
+                    patch.object(memory, "observe", return_value={"simultaneous_plans": 4}) as observe:
+                result = memory.measure(sys.executable, 4, mixed=mixed)
+                self.assertEqual(result, {"updates_per_plan": 4, "simultaneous_plans": 4})
+                self.assertEqual(audit.call_count, 2)
+                self.assertEqual(observe.call_args.args[1], [("first", 1), ("second", 2)] * 2)

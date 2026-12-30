@@ -899,6 +899,19 @@ observations. No production limit was inferred from these trials.
 | 2 | 38 | 30,127 | 74,196 |
 | 3 | 82 | 33,371 | 78,244 |
 
+### Workspace contention
+
+Run `python3 -B scripts/parallel_memory.py --binary target/release/renovo --workspace`
+for a concurrent observation of four distinct [ownership profiles](#internal-npm-ownership-profiles).
+The command audits `mixed-internal`, `wide`, `unnamed` and `dense`
+serially, then launches one planner per snapshot. It checks the byte
+digest of every concurrent report against its own serial result.
+The result identifies declaration counts by profile. Only the mixed plan
+expects edits. The same complete-sweep, timeout and memory-accounting
+limits apply. Very fast no-update plans may finish before an overlapping
+sample is available. Such runs produce an error and no measurement.
+This optional workload leaves the serial scale gate unchanged.
+
 ### Mixed manager contention
 
 Add `--mixed` to the parallel memory command to run four simultaneous

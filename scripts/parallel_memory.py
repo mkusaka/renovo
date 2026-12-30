@@ -9,6 +9,7 @@ import tempfile
 import time
 
 from compare import load
+from workspace_scale import check_ownership, ownership
 from scale_gate import fixture, dense_fixture, verify, verify_dense, run_plan, OUTPUT_LIMIT
 
 
@@ -86,16 +87,38 @@ def measure(binary, count, *, mixed=False):
             data, audit = mixed_case(count, colocated)
         else:
             data = make(count)
-        with tempfile.TemporaryFile() as source:
-            source.write(data)
-            source.flush()
-            _, report = run_plan(str(binary), source, output_limit=OUTPUT_LIMIT)
-        audit(report, count)
-        cases.append((data, hashlib.sha256(report).digest()))
+        cases.append(audited(binary, data, audit, count))
+    return dict(updates_per_plan=count, **observe(binary, cases * 2))
 
+
+def audited(binary, data, audit, *args):
+    if not 0 < len(data) <= 16 << 20:
+        raise ValueError("invalid snapshot size")
+    with tempfile.TemporaryFile() as source:
+        source.write(data)
+        source.flush()
+        _, report = run_plan(str(binary), source, output_limit=OUTPUT_LIMIT)
+    audit(report, *args)
+    return data, hashlib.sha256(report).digest()
+
+
+def measure_workspaces(binary):
+    binary = Path(binary).resolve(strict=True)
+    cases = []
+    declarations = {}
+    for profile in ("mixed-internal", "wide", "unnamed", "dense"):
+        data, count, total = ownership(profile)
+        cases.append(audited(binary, data, check_ownership, profile, count, total))
+        declarations[profile] = total
+    return dict(workload="workspace", declarations=declarations, **observe(binary, cases))
+
+
+def observe(binary, cases):
+    if len(cases) != 4:
+        raise ValueError("expected four audited plans")
     with ExitStack() as stack:
         tasks = []
-        for data, digest in cases * 2:
+        for data, digest in cases:
             source = stack.enter_context(tempfile.TemporaryFile())
             source.write(data)
             source.seek(0)
@@ -137,17 +160,19 @@ def measure(binary, count, *, mixed=False):
                 raise ValueError("concurrent report drift")
         if not samples:
             raise ValueError("no complete overlapping sample")
-        return dict(updates_per_plan=count, simultaneous_plans=4, complete_sweeps=samples,
+        return dict(simultaneous_plans=4, complete_sweeps=samples,
                     sampled_peak_sum_pss_kib=peak_pss, sampled_peak_sum_rss_kib=peak_rss)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", default="target/release/renovo")
-    parser.add_argument("--mixed", action="store_true", help="compare colocated and separated manager inputs")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--mixed", action="store_true", help="compare colocated and separated manager inputs")
+    mode.add_argument("--workspace", action="store_true", help="sample four distinct workspace ownership profiles")
     args = parser.parse_args()
     try:
-        result = measure(args.binary, 4096, mixed=args.mixed)
+        result = measure_workspaces(args.binary) if args.workspace else measure(args.binary, 4096, mixed=args.mixed)
         if args.mixed:
             result["workload"] = "mixed"
         print(json.dumps(result))
