@@ -18,21 +18,24 @@ def audit(data, reference, binary, runs, max_rss, max_wall_ms):
     require(reference["revision"] == REVISION)
     require(reference["snapshot_sha256"] == hashlib.sha256(data).hexdigest())
     expected = normalize(reference, reference=True)
+    del reference
     with tempfile.TemporaryFile() as snapshot:
         snapshot.write(data)
         snapshot.flush()
         validation, output = run_plan(binary, snapshot, output_limit=OUTPUT_LIMIT)
     actual = normalize(load(output), reference=False, require_checked_files=True)
     digest = hashlib.sha256(output).hexdigest()
-    del output
+    differences = sum((a-b).total() + (b-a).total() for a, b in zip(expected, actual))
+    warnings = actual[1].total()
+    del output, expected, actual
     measurement = benchmark(binary, data, runs, output_limit=OUTPUT_LIMIT)
     require(digest == measurement["report_sha256"])
     rss = max(validation["child_max_rss_kib"], measurement["first"]["child_max_rss_kib"],
               measurement["repeated_peak_child_rss_kib"])
     wall = measurement["repeated_median_wall_ns"] / 1_000_000
     return {
-        "differences": sum((a-b).total() + (b-a).total() for a, b in zip(expected, actual)),
-        "warnings": actual[1].total(),
+        "differences": differences,
+        "warnings": warnings,
         "peak_rss_kib": rss,
         "median_ms": round(wall, 3),
         "over_budget": rss > max_rss or wall > max_wall_ms,
