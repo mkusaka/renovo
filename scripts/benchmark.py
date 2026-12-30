@@ -70,7 +70,9 @@ def run_plan(binary, snapshot, command="plan", *, output_limit=None):
         pid = os.posix_spawnp(binary, [binary, command], {}, file_actions=redirects)
         if capture is not None:
             output.close()
-        _, status, usage = wait_for_plan(pid, capture=capture)
+            _, status, usage = wait_for_plan(pid, capture=capture)
+        else:
+            _, status, usage = wait_for_plan(pid)
         elapsed = time.perf_counter_ns() - start
         if status:
             raise ValueError("planner failed")
@@ -93,13 +95,14 @@ def invoke(binary, snapshot, command="plan", *, output_limit=None):
 
 
 def benchmark(binary, data, count, *, command="plan", output_limit=None):
+    options = {} if output_limit is None else {"output_limit": output_limit}
     with tempfile.TemporaryFile() as snapshot:
         snapshot.write(data)
         snapshot.flush()
-        first, digest = invoke(binary, snapshot, command, output_limit=output_limit)
+        first, digest = invoke(binary, snapshot, command, **options)
         repeated = []
         for _ in range(count):
-            sample, current = invoke(binary, snapshot, command, output_limit=output_limit)
+            sample, current = invoke(binary, snapshot, command, **options)
             if current != digest:
                 raise ValueError("plan output changed across invocations")
             repeated.append(sample)

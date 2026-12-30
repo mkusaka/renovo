@@ -43,7 +43,7 @@ def updates(rows):
     return result
 
 
-def normalize(report, *, reference):
+def normalize(report, *, reference, require_checked_files=False):
     require(type(report["schema"]) is int and report["schema"] == 1)
     require(isinstance(report["groups"], list))
     require(isinstance(report["warnings"], list))
@@ -70,6 +70,13 @@ def normalize(report, *, reference):
                     require(not any(c in file for c in ("\\", ":")))
                     require(key == (row[0], file.rpartition("/")[0] or "."))
                     rows.append(row)
+            if require_checked_files:
+                paths = sorted({row[4] for row in rows})
+                require(group.get("checked_files") == paths)
+                require(len({(row[4], row[0], row[2]) for row in rows}) == len(rows))
+                for path in paths:
+                    require(not any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in path))
+                    require(all(part.rstrip(". ").lower() != ".git" for part in path.split("/")))
         groups.append((group["name"], tuple(sorted(rows))))
     return Counter(groups), Counter(report["warnings"])
 

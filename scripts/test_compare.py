@@ -57,6 +57,32 @@ class CompareTests(unittest.TestCase):
         jobs[1]["updates"][0]["dep"]["file"] = "ui/package.json"
         self.assertTrue(self.diff())
 
+    def test_shadow_requires_exact_manifest_receipts(self):
+        group = self.actual["groups"][0]
+
+        def validate():
+            return compare.normalize(self.actual, reference=False, require_checked_files=True)
+
+        with self.assertRaises(ValueError):
+            validate()
+        for invalid in ([], ["x"], ["package.json"] * 2, ["package.json", "x"]):
+            group["checked_files"] = invalid
+            with self.assertRaises(ValueError):
+                validate()
+        group["checked_files"] = ["package.json"]
+        self.assertEqual(validate(), compare.normalize(self.ref, reference=True))
+        rows = group["jobs"][0]["updates"]
+        rows.append(rows[0])
+        with self.assertRaises(ValueError):
+            validate()
+        rows.pop()
+        for path in (".Git. ", "bad\nname", "bad\x80name"):
+            for row in rows:
+                row["dep"]["file"] = path
+            group["checked_files"] = [path]
+            with self.assertRaises(ValueError):
+                validate()
+
     def test_exact_update(self):
         self.ref["groups"][0]["updates"][0]["next"] = "1.1.0"
         self.assertTrue(self.diff())

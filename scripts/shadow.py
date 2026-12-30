@@ -22,7 +22,7 @@ def audit(data, reference, binary, runs, max_rss, max_wall_ms):
         snapshot.write(data)
         snapshot.flush()
         validation, output = run_plan(binary, snapshot, output_limit=OUTPUT_LIMIT)
-    actual = normalize(load(output), reference=False)
+    actual = normalize(load(output), reference=False, require_checked_files=True)
     digest = hashlib.sha256(output).hexdigest()
     del output
     measurement = benchmark(binary, data, runs, output_limit=OUTPUT_LIMIT)

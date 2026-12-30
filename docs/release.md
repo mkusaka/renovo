@@ -542,3 +542,13 @@ its own approval and configuration. Omit `--promote-main` when the
 rollback revision no longer heads main. Retain the runtime and shadow
 options to exercise the previous binary against the corresponding
 reviewed policy and corpus.
+
+### Manifest receipts in shadow runs
+
+For each candidate group the shadow reader derives a sorted, unique
+manifest list from job updates and requires an identical `checked_files`
+receipt. It rejects duplicate manager and dependency pairs within a
+manifest, control characters and Git metadata paths. A reference capture
+continues to describe updates without requiring Renovo-specific fields.
+This verifies the consistency of a plan. Execution and publication still
+need independent review of the actual files.
