@@ -252,9 +252,13 @@ may create a PR. The harness compares exact JSON types and rejects
 duplicate fields. Per-invocation write counts include lost responses.
 
 The test loses the ref and draft creation responses, retries with the
-original approvals and checks the read-only recovery path. The normal
-sequence requires exactly one tree, commit, ref and draft POST. Separate
-controls exercise wrong names, object types, author changes, closed
+original approvals and checks the read-only recovery path. The top-level
+counts describe this lost-response sequence. A separate `acknowledged`
+sequence delivers both creation responses and requires `created: true`
+from both writers. The stage must reread both refs. The draft must reread
+both refs and observe the same PR followed by an empty terminal page.
+Each sequence requires exactly one tree, commit, ref and draft POST.
+The `held` controls exercise wrong names, object types, author changes, closed
 or merged evidence, pagination drift and movement after draft submission.
 A missing author or a bot profile without a numeric ID blocks recovery.
 The harness substitutes another ID with the same login in both the creation

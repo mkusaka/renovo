@@ -77,6 +77,23 @@ def transport():
     print(json.dumps(reply), end="201" if body is not None else "200")
 
 
+def confirmed_creates(stage, draft, head_get, base_get, pull, listing):
+    """Replay the two lost writes with acknowledgments and fresh observations."""
+    ref_path, ref_body, lost_ref = stage[-1]
+    pr_path, pr_body, lost_pr = draft[-1]
+    require(ref_path == "/git/refs" and lost_ref is None)
+    require(pr_path == "/pulls" and lost_pr is None)
+    require(ref_body == {"ref": head_get[2]["ref"], "sha": head_get[2]["object"]["sha"]})
+    require(pull["head"]["ref"] == pr_body["head"] and pull["base"]["ref"] == pr_body["base"])
+    require(pull["head"]["sha"] == ref_body["sha"] and pull["base"]["sha"] == base_get[2]["object"]["sha"])
+    require(pull["draft"] is True and pr_body["draft"] is True and pr_body["maintainer_can_modify"] is False)
+    require(valid_actor(pull["id"]) and valid_actor(pull["number"]) and valid_actor(pull["user"]["id"]))
+    require(listing == [(listing[0][0], None, [pull]), (listing[0][0] + "&page=2", None, [])])
+    confirmed_stage = [*stage[:-1], (ref_path, ref_body, head_get[2]), head_get, base_get]
+    confirmed_draft = [*draft[:-1], (pr_path, pr_body, dict(pull, merged=False)), head_get, base_get, *listing]
+    return confirmed_stage, confirmed_draft
+
+
 def exercise(object_format):
     require(CURL.read_bytes() == Path(__file__).read_bytes())
     repo = Path("/tmp/repo")
@@ -175,13 +192,14 @@ def exercise(object_format):
             dict(sha=remote, tree=dict(sha=tree), parents=[dict(sha=base)]))
     title = "Update dependency manifests"
     entries = [dict(path="package.json", mode="100644", type="blob", content=changed)]
-    exchange("stage", [
+    lost_stage = [
         base_get, (matching, None, []),
         ("/git/commits/" + base, None, dict(sha=base, tree=dict(sha=root))),
         ("/git/trees", dict(base_tree=root, tree=entries), dict(sha=tree)),
         ("/git/commits", dict(message=title, tree=tree, parents=[base]), dict(sha=remote)),
         meta, base_get, ("/git/refs", dict(ref="refs/heads/" + head, sha=remote), None),
-    ], None)
+    ]
+    exchange("stage", lost_stage)
     exchange("stage", [
         base_get, (matching, None, [ref(head, remote)]), meta, base_get, head_get, base_get,
     ], dict(commit=remote, branch=head, created=False))
@@ -195,7 +213,8 @@ def exercise(object_format):
     status = dict(head=remote, base=base, pull_request=None)
     exchange("status", empty, status)
     draft = dict(title=title, head=head, base="main", draft=True, maintainer_can_modify=False)
-    exchange("draft", [*empty, ("/pulls", draft, None)], None)
+    lost_draft = [*empty, ("/pulls", draft, None)]
+    exchange("draft", lost_draft)
     pr = dict(id=101, number=7, user=dict(id=4, login="fixture[bot]", type="Bot"), state="open", draft=True,
               closed_at=None, merged_at=None,
               base=dict(ref="main", sha=base, user=dict(id=3), repo=identity),
@@ -205,9 +224,21 @@ def exercise(object_format):
     exchange("status", found, status)
     exchange("draft", found, dict(number=7, created=False))
     exchange("status", found, status)
-    require(posts == Counter(["/git/trees", "/git/commits", "/git/refs", "/pulls"]))
+    one_creation = Counter(["/git/trees", "/git/commits", "/git/refs", "/pulls"])
+    require(posts == one_creation)
     recovery = dict(clients=len(clients), requests=len(transports), posts=dict(posts))
     posts.clear()
+
+    # Independent baseline. A writer that always fails after a successful
+    # POST must not pass merely because lost-response recovery works.
+    stage_ok, draft_ok = confirmed_creates(lost_stage, lost_draft, head_get, base_get, pr, seen(pr))
+    exchange("stage", stage_ok, dict(commit=remote, branch=head, created=True))
+    exchange("draft", draft_ok, dict(number=pr["number"], created=True))
+    require(posts == one_creation)
+    acknowledged = dict(clients=len(clients) - recovery["clients"],
+                        requests=len(transports) - recovery["requests"], posts=dict(posts))
+    posts.clear()
+    completed_clients, completed_requests = len(clients), len(transports)
 
     # All malformed actor IDs must be rejected before the first GET.
     for mode in ("draft", "status"):
@@ -299,9 +330,9 @@ def exercise(object_format):
     require(git("rev-parse", "HEAD") == base and manifest.read_text() == original)
     require(not git("status", "--porcelain"))
     print(json.dumps(dict(simulated=True, object_format=object_format, **recovery,
-                          lost_responses=2, recovered=True, held=dict(
-                              clients=len(clients) - recovery["clients"],
-                              requests=len(transports) - recovery["requests"], posts=dict(posts)))))
+                          lost_responses=2, recovered=True, acknowledged=acknowledged, held=dict(
+                              clients=len(clients) - completed_clients,
+                              requests=len(transports) - completed_requests, posts=dict(posts)))))
 
 
 def main():

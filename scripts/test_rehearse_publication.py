@@ -81,3 +81,37 @@ class Publication(unittest.TestCase):
         self.call("status", "/pulls?state=all", None, env={"LC_CTYPE": "C.UTF-8"})
         self.assertEqual(self.evidence([])["pending"], [])
         self.assertEqual(self.output.getvalue(), '{"id": 101}200')
+
+    def test_acknowledged_creations_recheck_both_refs_and_terminal_page(self):
+        for width in (40, 64):
+            base, tree, remote = (value * width for value in "abc")
+            branch = f"renovo/{base}/{tree}"
+
+            def observed(name, sha):
+                return ("/git/ref/heads/" + name, None,
+                        {"ref": "refs/heads/" + name, "object": {"type": "commit", "sha": sha}})
+
+            head_get, base_get = observed(branch, remote), observed("main", base)
+            ref = dict(ref="refs/heads/" + branch, sha=remote)
+            body = dict(head=branch, base="main", draft=True, maintainer_can_modify=False)
+            pull = dict(id=101, number=7, user=dict(id=4), draft=True,
+                        head=dict(ref=branch, sha=remote), base=dict(ref="main", sha=base))
+            route = "/pulls?state=all&head=example:" + branch + "&per_page=2"
+            listing = [(route, None, [pull]), (route + "&page=2", None, [])]
+            stage = [base_get, ("/git/refs", ref, None)]
+            draft = [head_get, base_get, ("/pulls", body, None)]
+            created, opened = rehearsal.confirmed_creates(stage, draft, head_get, base_get, pull, listing)
+            self.assertEqual(created, [base_get, ("/git/refs", ref, head_get[2]), head_get, base_get])
+            self.assertEqual(opened, [head_get, base_get, ("/pulls", body, dict(pull, merged=False)),
+                                      head_get, base_get, *listing])
+            self.assertIsNone(stage[-1][2])
+            self.assertIsNone(draft[-1][2])
+            self.assertNotIn("merged", pull)
+            for wrong in (dict(pull, id=True), dict(pull, user={"id": 0}), dict(pull, draft=False),
+                          dict(pull, head=dict(ref=branch, sha=tree))):
+                with self.assertRaises(ValueError):
+                    rehearsal.confirmed_creates(stage, draft, head_get, base_get, wrong,
+                                                [(route, None, [wrong]), listing[1]])
+            with self.assertRaises(ValueError):
+                rehearsal.confirmed_creates(stage, draft, head_get, base_get, pull,
+                                            [listing[0], (listing[1][0], None, [pull])])
