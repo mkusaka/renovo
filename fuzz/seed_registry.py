@@ -16,7 +16,17 @@ def main():
     for number, (source, page) in enumerate(sorted(pages.items())):
         body = page if isinstance(page, str) else json.dumps(page, separators=(",", ":"))
         (output / f"seed-{number}").write_bytes(f"{source}\nwidget\n{body}".encode())
-    print(f"Wrote {len(pages)} synthetic registry pages")
+    for manager, source, package, endpoint in [
+        ("npm", "npm", "widget", "https://registry.example.invalid/widget"),
+        ("dockerfile", "docker", "images.example.invalid/team/base",
+         "https://images.example.invalid/v2/team/base/tags/list"),
+    ]:
+        scope = dict(repository="example/sample", workspace=".", manager=manager, datasource=source, package=package)
+        for mode in ("public", "bearer"):
+            grant = dict(scope=scope, mode=mode, ttl_seconds=30, endpoint=endpoint)
+            frame = json.dumps(dict(job=scope, grant=grant), separators=(",", ":"))
+            (output / f"route-{source}-{mode}").write_bytes(b"@route\n" + frame.encode())
+    print(f"Wrote {len(pages)} synthetic registry pages and four credential-free routes")
 
 
 if __name__ == "__main__":

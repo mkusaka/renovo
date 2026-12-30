@@ -26,3 +26,25 @@ fn registry_seeds_and_mutations_preserve_normalization() {
         }
     }
 }
+
+#[test]
+fn route_mutations_never_enable_credentials_in_a_dry_run() {
+    use serde_json::json;
+    let scope = json!({"repository":"example/sample","workspace":".",
+                       "manager":"npm","datasource":"npm","package":"widget"});
+    for mode in ["public", "bearer"] {
+        let grant = json!({"scope":scope,"mode":mode,"ttl_seconds":30,
+                           "endpoint":"https://registry.example.invalid/widget"});
+        let frame = json!({"job":scope,"grant":grant}).to_string();
+        renovo::isolation::lookup::check_route(frame.as_bytes()).unwrap();
+        let mut input = format!("@route\n{frame}").into_bytes();
+        registry_input::check(&input);
+        for i in 7..input.len() {
+            registry_input::check(&input[..i]);
+            let prior = input[i];
+            input[i] = 0xff;
+            registry_input::check(&input);
+            input[i] = prior;
+        }
+    }
+}

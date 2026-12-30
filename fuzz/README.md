@@ -34,6 +34,12 @@ checks release ordering, deduplication, string bounds and deterministic
 scoped replay. Inputs larger than 64 KiB are skipped. The callback has
 no network or credential dependency.
 
+A first line of `@route` selects the credential-free route validator.
+For every accepted frame the callback inserts a bearer field, a duplicate
+job key with an escaped spelling and trailing data in separate trials.
+Each must fail. The generator includes npm and Docker routes in both
+authorization modes. It never supplies a token or opens a transport.
+
 Seed a new corpus from the checked-in synthetic pages. The script refuses
 to overwrite an existing directory. From the repository root, run the
 following with nightly Rust and cargo-fuzz available.
