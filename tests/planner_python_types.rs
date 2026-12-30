@@ -2,6 +2,19 @@
 use renovo::{Group, planner::plan_with_files, providers, publish};
 use std::collections::BTreeMap;
 
+#[path = "support/provider_fixture.rs"]
+mod provider_fixture;
+
+#[test]
+fn project_group_edits_keep_optional_and_project_versions() -> Result<(), String> {
+    provider_fixture::verify(
+        include_str!("../fixtures/pep621-profile.json"),
+        "python",
+        3,
+        2,
+    )
+}
+
 fn run(file: &str, body: &str, config: &str) -> Result<Vec<Group>, String> {
     let deps = providers::extract(file, body)?;
     assert!(!deps.is_empty());

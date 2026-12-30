@@ -17,7 +17,7 @@ from renovate_peer import (ADMISSION, compare_mixed_steps, docker_external_snaps
                            dockerfile_snapshot,
                            go_mixed_snapshot, launcher, marker_snapshot,
                            mixed_pip_snapshot, mixed_reference, npm_edit_vectors, npm_page_vectors,
-                           nuget_assets_snapshot, nuget_snapshot, registry_page_vectors,
+                           nuget_assets_snapshot, nuget_snapshot, pep621_snapshot, registry_page_vectors,
                            ruby_group_snapshot, ruby_projects_snapshot)
 from wire import verify, verify_boundaries
 
@@ -288,6 +288,74 @@ class PipPeer(unittest.TestCase):
             for row in reversed(rows[2:]):
                 text = exchange(op="edit", contents=text, update=dict(dep=row, next="1.2.4"))["Ok"]["contents"]
             self.assertEqual(text, docker_external_snapshot(updated=True)["files"]["Dockerfile"])
+            self.assertEqual(list(scratch.iterdir()), [])
+
+    def test_pep621_checks_group_labels_and_postimage(self):
+        node = shutil.which("node")
+        if not node or not Path("/usr/bin/python3").exists():
+            self.skipTest("requires Node and the Linux launcher")
+        if int(subprocess.check_output([node, "-p", "process.versions.node.split('.')[0]"])) < 24:
+            self.skipTest("requires Node 24")
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory) / "source"
+            scratch = Path(directory) / "scratch"
+            scratch.mkdir()
+
+            def module(name, text):
+                path = work / "lib" / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+
+            module("util/toml.ts", "export function parse(s){return s} export const massage=parse;")
+            module("modules/manager/pep621/schema.ts", r"""
+                export const PyProject={parse(source){
+                  const rows=Array.from(source.matchAll(/"([a-z]+)==([0-9.]+)"/g),
+                    ([,depName,currentVersion],i)=>[{depName,packageName:depName,datasource:'pypi',
+                      currentVersion,currentValue:'=='+currentVersion,
+                      depType:['project.dependencies','project.optional-dependencies','dependency-groups'][i],
+                      managerData:{depGroup:currentVersion==='1.0.9'?'wrong':[undefined,'docs','qa'][i]}}]);
+                  return {project:{dependencies:rows[0],'optional-dependencies':rows[1]},
+                          'dependency-groups':rows[2]};
+                }};
+            """)
+            module("modules/versioning/pep440/index.ts", r"""
+                export const api={getNewValue({currentValue,currentVersion,newVersion,rangeStrategy}){
+                  return currentValue==='=='+currentVersion && rangeStrategy==='bump' && newVersion!=='1.0.8'
+                    ? '=='+newVersion : null;
+                }};
+            """)
+            peer = Path(directory) / "peer"
+            install_logger(work)
+            launcher(work, peer)
+
+            def exchange(**request):
+                frame = dict(min_schema=1, max_schema=1, id=43, request=request)
+                proc = subprocess.run([peer, "provider"], cwd=scratch, env={}, check=True,
+                                      timeout=15, capture_output=True, input=json.dumps(frame).encode())
+                reply = json.loads(proc.stdout)
+                self.assertEqual((reply["id"], reply["schema"]), (43, 1))
+                return reply["result"]
+
+            file = "pyproject.toml"
+            source = pep621_snapshot()["files"][file]
+            expected = pep621_snapshot(updated=True)["files"][file]
+            deps = exchange(op="extract", file=file, contents=source)["Ok"]["dependencies"]
+            self.assertEqual(deps, [dict(file=file, name=name, manager="pep621", datasource="pypi", current="1.0.0")
+                                    for name in ("requests", "click", "pytest")])
+            for before, after in [("click", "requests"), ("==", ">="), ("docs=", "test="),
+                                  ("pytest==1.0.0", "pytest==1.0.9"), ("requests", "requests[security]")]:
+                changed = source.replace(before, after)
+                self.assertNotEqual(source, changed)
+                self.assertEqual(exchange(op="extract", file=file, contents=changed), {"Err": "rejected"})
+            for dep, target in [(deps[0], "1.0.8"), (deps[2], "1.0.9"), (deps[2], "1.0.0"),
+                                (dict(deps[0], manager="pip_requirements"), "1.0.1")]:
+                self.assertEqual(exchange(op="edit", contents=source, update=dict(dep=dep, next=target)),
+                                 {"Err": "rejected"})
+            for dep in [deps[0], deps[2]]:
+                update = dict(dep=dep, next="1.0.1")
+                source = exchange(op="edit", contents=source, update=update)["Ok"]["contents"]
+                self.assertEqual(exchange(op="edit", contents=source, update=update), {"Err": "rejected"})
+            self.assertEqual(source, expected)
             self.assertEqual(list(scratch.iterdir()), [])
 
     def test_nuget_uses_names_instead_of_upstream_xml_order_and_checks_postimage(self):

@@ -1,0 +1,20 @@
+{
+  "config": "{\"groupName\":\"python\",\"packageRules\":[{\"matchDepTypes\":[\"project.optional-dependencies\"],\"enabled\":false}]}",
+  "files": {
+    "pyproject.toml": "[project]\nname=\"demo\"\nversion=\"1.0.0\"\ndependencies=[\"requests==1.0.0\"]\n[project.optional-dependencies]\ndocs=[\"click==1.0.0\"]\n[dependency-groups]\nqa=[\"pytest==1.0.0\"]\n"
+  },
+  "releases": {
+    "pypi:requests": [
+      "1.0.1"
+    ],
+    "pypi:click": [
+      "1.0.1"
+    ],
+    "pypi:pytest": [
+      "1.0.1"
+    ]
+  },
+  "updated": {
+    "pyproject.toml": "[project]\nname=\"demo\"\nversion=\"1.0.0\"\ndependencies=[\"requests==1.0.1\"]\n[project.optional-dependencies]\ndocs=[\"click==1.0.0\"]\n[dependency-groups]\nqa=[\"pytest==1.0.1\"]\n"
+  }
+}

@@ -1,4 +1,4 @@
-"""Audit pinned npm, Go, Bundler, NuGet, pip, Dockerfile and Cargo managers as a disposable v1 peer. Synthetic data only."""
+"""Audit pinned npm, Go, Bundler, NuGet, pip, PEP 621, Dockerfile and Cargo managers as a disposable v1 peer. Synthetic data only."""
 import argparse
 import json
 from pathlib import Path
@@ -472,6 +472,52 @@ async function respond(){
     const contents=updateDependency({fileContent:request.contents,packageFile:file,
       upgrade:{...deps[matches[0]],newValue:next,updateType:'patch'}});
     check(typeof contents==='string' && contents!==request.contents);
+    return {op,contents};
+  }
+  if(file==='pyproject.toml'){
+    // Static three-section PEP 621 fixture. Run the manager's schema and
+    // PEP 440 versioner without invoking project processors or lock discovery.
+    check(request.contents.length<=1024);
+    const lines=request.contents.split('\n');
+    check(lines.length===9 && lines[0]==='[project]' && lines[1]==='name="demo"'
+      && lines[2]==='version="1.0.0"' && lines[4]==='[project.optional-dependencies]'
+      && lines[6]==='[dependency-groups]' && lines[8]==='');
+    const version=/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/;
+    const indexes=[3,5,7];
+    const pins=indexes.map((index,i)=>{
+      const m=/^(dependencies|docs|qa)=\["([a-z][a-z0-9]{0,47})==([\d.]+)"\]$/.exec(lines[index]);
+      check(m && m[1]===['dependencies','docs','qa'][i] && version.test(m[3]));
+      return {file,name:m[2],current:m[3],manager:'pep621',datasource:'pypi'};
+    });
+    check(new Set(pins.map(d=>d.name)).size===3);
+    const {parse,massage}=await import('./lib/util/toml.ts');
+    const {PyProject}=await import('./lib/modules/manager/pep621/schema.ts');
+    const {api}=await import('./lib/modules/versioning/pep440/index.ts');
+    function confirm(source){
+      const data=PyProject.parse(parse(massage(source)));
+      const rows=[data.project.dependencies,data.project['optional-dependencies'],data['dependency-groups']];
+      for(const [i,row] of rows.entries()){
+        check(row.length===1);
+        const d=row[0], pin=pins[i];
+        check(d.packageName===pin.name && d.depName===pin.name && d.datasource===pin.datasource
+          && d.currentVersion===pin.current && d.currentValue==='=='+pin.current && !d.skipReason
+          && d.depType===['project.dependencies','project.optional-dependencies','dependency-groups'][i]
+          && d.managerData?.depGroup===[undefined,'docs','qa'][i]);
+      }
+    }
+    confirm(request.contents);
+    if(op==='extract')return {op,dependencies:pins};
+    const {dep,next}=request.update;
+    const pos=pins.findIndex(row=>Object.entries(row).every(([k,v])=>dep[k]===v));
+    check(pos>=0 && version.test(next) && next!==dep.current);
+    const target=api.getNewValue({currentValue:'=='+dep.current,currentVersion:dep.current,
+                                  newVersion:next,rangeStrategy:'bump'});
+    check(target==='=='+next);
+    const index=indexes[pos];
+    lines[index]=lines[index].replace('=='+dep.current,target);
+    const contents=lines.join('\n');
+    pins[pos].current=next;
+    confirm(contents);
     return {op,contents};
   }
   if(file==='requirements.txt'){
@@ -970,6 +1016,10 @@ def nuget_assets_snapshot(*, updated=False):
     return edit_snapshot("nuget-assets.json", updated=updated)
 
 
+def pep621_snapshot(*, updated=False):
+    return edit_snapshot("pep621-profile.json", updated=updated)
+
+
 def docker_external_snapshot(*, updated=False):
     return edit_snapshot("dockerfile-platform.json", updated=updated)
 
@@ -1124,7 +1174,10 @@ def run(root, binary, mark=lambda _code: None):
         mark(84)
         external = check_two_edits(binary, peer, directory, docker_external_snapshot(),
                                    docker_external_snapshot(updated=True), "images", 4)
-        return dict(report, dockerfile_external=external, nuget_assets=assets,
+        mark(85)
+        project = check_two_edits(binary, peer, directory, pep621_snapshot(),
+                                  pep621_snapshot(updated=True), "python", 3)
+        return dict(report, pep621=project, dockerfile_external=external, nuget_assets=assets,
                     bundler_projects=projects, bundler_groups=gems, pip_markers=markers,
                     docker_go_cases=docker_go, boundary_cases=boundaries,
                     registry_page_cases=registry_pages, npm_page_cases=pages,

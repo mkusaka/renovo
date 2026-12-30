@@ -379,6 +379,24 @@ tags change. The local alias, platform tokens, version-like path and
 command text remain identical. The bridge treats the known platform token
 as literal text and never expands variables or executes instructions.
 
+### Read-only Python project peer
+
+The static `pyproject.toml` profile compares one literal PyPI pin per section
+in `project.dependencies`, `project.optional-dependencies.docs` and
+`dependency-groups.qa`. The pinned manager's TOML parser and PyProject
+schema validate names, versions, roles and group labels before and after
+each edit. The PEP 440 versioner computes the replacement. The bridge
+limits the input to the fixture layout, selects the declaration line and
+substitutes only its exact pin. Other sections, duplicate names and
+nonliteral requirements are outside this profile. It does not invoke
+project processors, lock discovery or a resolver.
+
+Both the native test and the process comparison use
+`fixtures/pep621-profile.json`. All three packages have newer releases.
+A role rule holds the optional dependency. The expected grouped patch
+updates the direct and QA pins, preserves the project's own version and
+the held pin, and yields no further edits on the second pass.
+
 ### Pinned pip requirements peer
 
 A separate executable permits writes only to the disposable
@@ -442,6 +460,7 @@ Code 81 covers the read-only Bundler group comparison.
 Code 82 covers the two-project Gemfile replay and its source checks.
 Code 83 covers NuGet private assets and central references.
 Code 84 covers Dockerfile platform selectors and external image roles.
+Code 85 covers static Python project pins and the optional dependency hold.
 
 ### Contract runner budgets
 
