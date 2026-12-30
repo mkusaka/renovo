@@ -190,6 +190,11 @@ fn project_workflows_accept_only_exact_in_memory_commit_and_tag_transitions() ->
             else {
                 continue;
             };
+            if let Some(local) = value.strip_prefix("./") {
+                assert!(!local.contains('@'));
+                assert!(local.split('/').all(|p| !matches!(p, "" | "." | "..")));
+                continue;
+            }
             let (reference, tag) = value.split_once(" # ").ok_or("missing pinact comment")?;
             let (action, current) = reference
                 .split_once('@')
