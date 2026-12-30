@@ -132,6 +132,67 @@ fn resolve(
     }
 }
 
+// Arborist marks a package devOptional when independent dev and optional
+// routes reach it, with no production-only route. Walk only marked graphs
+// after structural verification. Each route visits a record at most once.
+fn mixed_routes(
+    packages: &serde_json::Map<String, Value>,
+    records: &[(&str, Version)],
+    nested_names: &[&str],
+    scratch: &mut String,
+) -> Option<()> {
+    const PROD: u8 = 1;
+    const DEV: u8 = 2;
+    const OPTIONAL: u8 = 4;
+    let mut routes = vec![0u8; records.len()];
+    let mut pending = vec![("", PROD)];
+    while let Some((path, route)) = pending.pop() {
+        let node = packages.get(path)?;
+        for kind in [
+            "dependencies",
+            "devDependencies",
+            "optionalDependencies",
+            "peerDependencies",
+        ] {
+            let Some(declarations) = node.get(kind) else {
+                continue;
+            };
+            for name in declarations.as_object()?.keys() {
+                let optional = kind == "optionalDependencies"
+                    || (kind == "peerDependencies"
+                        && node["peerDependenciesMeta"][name]["optional"] == true);
+                let next = if optional {
+                    // A path that requires both dev and optional installations
+                    // proves neither of the two independent routes.
+                    if route == DEV {
+                        continue;
+                    }
+                    OPTIONAL
+                } else if kind == "devDependencies" {
+                    DEV
+                } else {
+                    route
+                };
+                let Some(index) = resolve(records, nested_names, path, name, scratch) else {
+                    // The structural pass already checked optional absences.
+                    continue;
+                };
+                if routes[index] & next == 0 {
+                    routes[index] |= next;
+                    pending.push((records[index].0, next));
+                }
+            }
+        }
+    }
+    for ((path, _), route) in records.iter().zip(routes) {
+        let marked = packages.get(*path)?.get("devOptional").is_some();
+        if marked != (route == (DEV | OPTIONAL)) {
+            return None;
+        }
+    }
+    Some(())
+}
+
 // Root optionals are observable and may stay untouched by dev-only pins.
 // Artifact mode accepts only redundant constraints. Floor edits retain
 // the narrower planner contract.
@@ -244,6 +305,7 @@ fn graph(manifest: &Value, lock: &Value, mode: GraphMode) -> Option<Value> {
     let mut versions = Vec::with_capacity(packages.len() - 1);
     let mut nested_names = Vec::new();
     let mut scripts = 0;
+    let mut mixed = 0;
     for (path, node) in packages {
         if path.is_empty() {
             continue;
@@ -274,6 +336,14 @@ fn graph(manifest: &Value, lock: &Value, mode: GraphMode) -> Option<Value> {
                 "version" | "resolved" | "integrity" | "license" | "engines" | "dependencies"
                 | "funding" | "bin" => (),
                 "dev" if value == true => (),
+                "devOptional"
+                    if mode == GraphMode::Inspect
+                        && value == true
+                        && node.get("dev").is_none()
+                        && node.get("optional").is_none() =>
+                {
+                    mixed += 1
+                }
                 "optionalDependencies" | "peerDependencies" | "peerDependenciesMeta" if audit => (),
                 "optional" | "peer" if audit && value == true => (),
                 "os" | "cpu" if audit && value.as_array()?.iter().all(Value::is_string) => (),
@@ -400,9 +470,13 @@ fn graph(manifest: &Value, lock: &Value, mode: GraphMode) -> Option<Value> {
     if !pending_optional.is_empty() || visited.contains(&false) {
         return None;
     }
+    if mixed != 0 {
+        mixed_routes(packages, &versions, &nested_names, &mut scratch)?;
+    }
     let mut report = json!({"schema":1,"records":versions.len(),"direct":direct,"edges":edges});
     for (field, n) in [
         ("nested", nested),
+        ("dev_optional", mixed),
         ("install_script_flags", scripts),
         ("peer_edges", peers),
         ("absent_optional", absent),
@@ -709,6 +783,51 @@ mod observation {
             files[MANIFEST].as_str().unwrap().into(),
             files[LOCK].as_str().unwrap().into(),
         )
+    }
+
+    #[test]
+    fn dev_optional_requires_both_routes_and_never_approves_an_edit() {
+        let (manifest, lock) = inputs();
+        let manifest = parse(&manifest).unwrap();
+        let mut lock = parse(&lock).unwrap();
+        let packages = &mut lock["packages"];
+        let alpha = &mut packages["node_modules/alpha"];
+        alpha["optionalDependencies"] = alpha
+            .as_object_mut()
+            .unwrap()
+            .remove("dependencies")
+            .unwrap();
+        for name in ["middle", "foundation"] {
+            packages[format!("node_modules/{name}")]["devOptional"] = true.into();
+        }
+        let inspect = |lock: &Value| graph(&manifest, lock, GraphMode::Inspect);
+        assert_eq!(inspect(&lock).unwrap()["dev_optional"], 2);
+        for mode in [GraphMode::DevPins, GraphMode::Locked, GraphMode::Artifact] {
+            assert!(graph(&manifest, &lock, mode).is_none());
+        }
+        for (field, value) in [
+            ("dev", json!(true)),
+            ("optional", json!(true)),
+            ("devOptional", json!(false)),
+            ("devOptional", json!("true")),
+        ] {
+            let mut bad = lock.clone();
+            bad["packages"]["node_modules/middle"][field] = value;
+            assert!(inspect(&bad).is_none());
+        }
+        let mut chained = lock.clone();
+        chained["packages"]["node_modules/foundation"]["dependencies"] = json!({"middle":"1"});
+        assert_eq!(inspect(&chained).unwrap()["dev_optional"], 2);
+        // A production-only route dominates, even if it is discovered last.
+        chained["packages"]["node_modules/alpha"]["dependencies"] = json!({"foundation":"1"});
+        assert!(inspect(&chained).is_none());
+        let node = &mut lock["packages"]["node_modules/widget"];
+        node["optionalDependencies"] = node
+            .as_object_mut()
+            .unwrap()
+            .remove("dependencies")
+            .unwrap();
+        assert!(inspect(&lock).is_none());
     }
 
     #[test]

@@ -44,6 +44,59 @@ arb.loadVirtual().then(tree => {
 """
 
 
+DEV_OPTIONAL_PROBE = """
+const Arborist = require(process.argv[1]);
+const recalculate = require(process.argv[1] + '/lib/calc-dep-flags.js');
+const arb = new Arborist({path:process.cwd(), offline:true, ignoreScripts:true});
+arb.loadVirtual().then(tree => {
+  for (const node of tree.inventory.values()) node.resetDepFlags();
+  recalculate(tree);
+  const mixed = [...tree.inventory.values()].filter(n => n.devOptional).map(n => n.location);
+  console.log(JSON.stringify({edge:mixed.sort()}));
+});
+"""
+
+
+def mixed_cases():
+    files = load(FIXTURE.read_bytes())["request"]["files"]
+    base = dict(schema=1, direct=2, records=4, edges=3)
+    mixed = dict(base, dev_optional=2)
+    both = ["node_modules/foundation", "node_modules/middle"]
+    for kind, expected, report in [
+        ("transitive", both, mixed),
+        ("root", both, dict(mixed, direct=3, edges=2)),
+        ("cycle", both, dict(mixed, edges=4)),
+        ("dev_only", [], dict(base, edges=2)),
+        ("optional_only", [], dict(base, edges=2)),
+        ("missing_marker", both, None),
+        ("production", [both[1]], None),
+        ("double_requirement", [], None),
+    ]:
+        manifest = load(files[MANIFEST].encode())
+        lock = load(files[LOCK].encode())
+        records = lock["packages"]
+        prod, dev = records["node_modules/alpha"], records["node_modules/widget"]
+        declarations = prod.pop("dependencies")
+        if kind == "root":
+            manifest["optionalDependencies"] = records[""]["optionalDependencies"] = declarations
+        elif kind != "dev_only":
+            prod["optionalDependencies"] = declarations
+        if kind == "cycle":
+            records[both[0]]["dependencies"] = {"middle": "1"}
+        elif kind == "optional_only":
+            del dev["dependencies"]
+        elif kind == "double_requirement":
+            dev["optionalDependencies"] = dev.pop("dependencies")
+        elif kind == "production":
+            prod["dependencies"] = {"foundation": "1"}
+        marker = {"dev_only": "dev", "optional_only": "optional"}.get(kind, "devOptional")
+        for path in both:
+            records[path][marker] = True
+        if kind == "missing_marker":
+            del records[both[0]][marker]
+        yield {MANIFEST: json.dumps(manifest), LOCK: json.dumps(lock)}, expected, report
+
+
 ROOT_PEER_PROBE = """
 const Arborist = require(process.argv[1]);
 const pkg = JSON.parse(require('node:fs').readFileSync('package.json','utf8'));
@@ -192,7 +245,7 @@ def compare_arborist(npm_root):
         capture_output=True, timeout=30, check=True, env={})
     require(load(result.stdout) == dict(results=[expected for _, _, expected in labels()]))
     for probe, cases in [(PEER_PROBE, peer_cases()), (OPTIONAL_PROBE, optional_cases()),
-                         (ROOT_PEER_PROBE, root_peer_cases())]:
+                         (ROOT_PEER_PROBE, root_peer_cases()), (DEV_OPTIONAL_PROBE, mixed_cases())]:
         for files, expected_edge, _ in cases:
             with tempfile.TemporaryDirectory() as scratch:
                 for name, text in files.items():
@@ -205,7 +258,8 @@ def compare_arborist(npm_root):
 
 
 def compare_graphs(binary):
-    cases = [(files, report) for files, _, report in (*peer_cases(), *optional_cases(), *root_peer_cases())]
+    graphs = (*peer_cases(), *optional_cases(), *root_peer_cases(), *mixed_cases())
+    cases = [(files, report) for files, _, report in graphs]
     for files, expected_graph in [*cases, *version_cases()]:
         if expected_graph is not None:
             require(graph(binary, files) == expected_graph)
@@ -346,7 +400,8 @@ def main():
         if args.root:
             pinned(binary, args.root)
         print(json.dumps(dict(npm9_fixture_checked=bool(args.root), npm11_updates=2, unchanged_nodes=2,
-                              peer_cases=4, root_peer_cases=9, version_cases=8, optional_cases=9, optional_overlap_holds=2,
+                              peer_cases=4, root_peer_cases=9, mixed_cases=8, version_cases=8,
+                              optional_cases=9, optional_overlap_holds=2,
                               optional_pin_previews=4, optional_pin_holds=5, optional_update_holds=6,
                               arborist_checked=bool(args.npm_root))))
     except (OSError, KeyError, TypeError, ValueError, tarfile.TarError, subprocess.SubprocessError):

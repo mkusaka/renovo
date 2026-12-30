@@ -1170,6 +1170,25 @@ preserved every parsed lock object for these five inputs with
 Arborist reports ordinary and dev edges when those declarations shadow
 a root peer. Both cases remain unsupported to avoid ambiguous ownership.
 
+Some npm v3 locks mark packages shared by the development and optional
+dependency trees with `devOptional: true`. When any such marker occurs,
+read-only inspection validates the complete marked set. Each marked record
+needs a development route and a separate optional route, without a
+production-only route. A development dependency that is itself optional
+cannot supply both routes. The verifier reuses the existing nearest-package
+lookup and tracks three bits per record in a byte vector. Each route visits
+a record at most once, including in a cycle. The `dev_optional` count appears
+only for validated marked graphs. Graphs without these markers keep the
+existing checks. Planning, pin previews and updates exclude marked graphs.
+
+In four synthetic offline npm 11.21.3 solves, root and transitive optional
+edges both produced the mixed flag on `middle` and its child `foundation`.
+Removing one route produced only the corresponding `dev` or `optional`
+flags. The eight-case comparison in `npm_graph_oracle.py` independently
+resets and recalculates Arborist's flags from the virtual tree. It covers
+these four outcomes, a cycle, a missing child marker, a production shortcut
+and a dependency requiring development and optional installation together.
+
 Eight graph cases compare locked versions against the bundled node-semver
 7.8.6. Each core number must be at most 9,007,199,254,740,991. The complete
 version label can occupy at most 256 ASCII characters, including any
