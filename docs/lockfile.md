@@ -1110,20 +1110,24 @@ The artifact replacement subset excludes workspaces, nested installs,
 optional-only packages, transitive optional declarations, peer edges,
 links, aliases, overrides, install-script flags and unrecognized node fields.
 A root optional declaration can stay unchanged as a redundant exact stable
-pin on a flat, non-dev package also required by a direct production
-dependency. The optional edge cannot establish reachability. Both graphs
-must have an independent direct production owner, even when the package
-also serves a development dependency. Missing, ranged, overlapping,
-dev-only and deeper-only cases hold. Optional declarations cannot be
-update targets. Archive checks, branch ownership and approval requirements
-apply unchanged.
+pin on a flat, non-dev package also required through ordinary production
+dependencies. The optional edge cannot establish reachability. Both
+graphs must have a path from a root production dependency through ordinary
+dependencies to the package, even when it also serves development users.
+Development-only paths and cycles with no production owner cannot justify
+an edit. A dev flag on a production path also blocks this mode. Missing,
+ranged and overlapping declarations hold. Optional declarations cannot
+be update targets. Archive checks, branch ownership and approval
+requirements apply unchanged.
 
 The offline oracle adds an optional exact pin for `middle`, required by
-`alpha` and `widget` in the synthetic update. It compares both complete
-output files and exercises six holds, including a missing required
-transitive record. Separate npm 11.21.3 offline lock-only installs
-preserved both input and output lockfiles byte for byte. npm also
-preserved the deeper `foundation` case, which Renovo deliberately holds.
+`alpha` and `widget`, and separately for `foundation`, reached through
+`middle`. It compares both complete output files and exercises seven
+holds, including a missing required intermediary. Separate npm 11.21.3
+offline lock-only installs preserved both the input and output files
+byte for byte in all four runs. The [branch regression](../tests/npm_graph.rs)
+checks a single local commit, unchanged checkout and idempotent retry
+for the deeper pin.
 Unchanged constraints may also use a wildcard or bare major. Graphs are
 limited to 16,384 package records. Transactions accept up to 256 updates,
 16 MiB of input and 12 MiB of encoded evidence, with an 8 MiB decoded limit

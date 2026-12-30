@@ -133,13 +133,15 @@ fn resolve(
 }
 
 // Arborist marks a package devOptional when independent dev and optional
-// routes reach it, with no production-only route. Walk only marked graphs
-// after structural verification. Each route visits a record at most once.
-fn mixed_routes(
+// routes reach it, with no production-only route. Artifact reviews use the
+// same traversal to prove that exact optional pins have an ordinary owner.
+// Each route visits a record at most once after structural verification.
+fn validate_routes(
     packages: &serde_json::Map<String, Value>,
     records: &[(&str, Version)],
     nested_names: &[&str],
     scratch: &mut String,
+    require_owner: bool,
 ) -> Option<()> {
     const PROD: u8 = 1;
     const DEV: u8 = 2;
@@ -185,7 +187,16 @@ fn mixed_routes(
         }
     }
     for ((path, _), route) in records.iter().zip(routes) {
-        let marked = packages.get(*path)?.get("devOptional").is_some();
+        let node = packages.get(*path)?;
+        let marked = node.get("devOptional").is_some();
+        if require_owner {
+            // No development-only intermediate can establish the required
+            // production path, even when an optional also reaches it.
+            let production = route & PROD != 0;
+            if (route & OPTIONAL != 0 && !production) || (production && node.get("dev").is_some()) {
+                return None;
+            }
+        }
         if marked != (route == (DEV | OPTIONAL)) {
             return None;
         }
@@ -367,7 +378,7 @@ fn graph(manifest: &Value, lock: &Value, mode: GraphMode) -> Option<Value> {
     let mut visited = vec![false; versions.len()];
     let mut scratch = String::new();
     let mut queue = vec![""];
-    let mut pending_optional = std::collections::BTreeSet::new();
+    let mut require_owner = false;
     let mut edges = 0;
     let mut direct = 0;
     let mut peers = 0;
@@ -440,17 +451,8 @@ fn graph(manifest: &Value, lock: &Value, mode: GraphMode) -> Option<Value> {
                     {
                         return None;
                     }
-                    pending_optional.insert(name);
+                    require_owner = true;
                     continue;
-                }
-                if !pending_optional.is_empty()
-                    && !path.is_empty()
-                    && node.get("dev").is_none()
-                    && root["dependencies"]
-                        .get(path.strip_prefix("node_modules/")?)
-                        .is_some()
-                {
-                    pending_optional.remove(name);
                 }
                 if path.is_empty() {
                     direct += 1;
@@ -467,11 +469,17 @@ fn graph(manifest: &Value, lock: &Value, mode: GraphMode) -> Option<Value> {
             }
         }
     }
-    if !pending_optional.is_empty() || visited.contains(&false) {
+    if visited.contains(&false) {
         return None;
     }
-    if mixed != 0 {
-        mixed_routes(packages, &versions, &nested_names, &mut scratch)?;
+    if mixed != 0 || require_owner {
+        validate_routes(
+            packages,
+            &versions,
+            &nested_names,
+            &mut scratch,
+            require_owner,
+        )?;
     }
     let mut report = json!({"schema":1,"records":versions.len(),"direct":direct,"edges":edges});
     for (field, n) in [
@@ -879,6 +887,20 @@ mod observation {
             assert!(graph(&manifest, &lock, GraphMode::Inspect).is_some());
             assert!(graph(&manifest, &lock, GraphMode::Artifact).is_none());
         }
+    }
+
+    #[test]
+    fn optional_transitive_cycles_cannot_authorize_themselves_through_dev_edges() {
+        let (manifest, lock) = inputs();
+        let mut manifest = parse(&manifest).unwrap();
+        let mut lock = parse(&lock).unwrap();
+        manifest["optionalDependencies"] = json!({"middle":"1.0.0","foundation":"1.0.0"});
+        lock["packages"][""]["optionalDependencies"] = manifest["optionalDependencies"].clone();
+        lock["packages"]["node_modules/foundation"]["dependencies"] = json!({"middle":"1"});
+        assert!(graph(&manifest, &lock, GraphMode::Artifact).is_some());
+        lock["packages"]["node_modules/alpha"]["dependencies"] = json!({});
+        assert!(graph(&manifest, &lock, GraphMode::Inspect).is_some());
+        assert!(graph(&manifest, &lock, GraphMode::Artifact).is_none());
     }
 
     #[test]

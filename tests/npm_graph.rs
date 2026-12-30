@@ -619,7 +619,7 @@ fn artifact_replay_requires_independent_production_ownership_of_optional_nodes()
         ("missing", "1.0.0"),
         ("middle", "^1.0.0"),
         ("middle", "1.0.1"),
-        ("foundation", "1.0.0"),
+        ("foundation", "1.0.1"),
         ("alpha", "1.0.1"),
         ("widget", "1.0.1"),
     ] {
@@ -644,4 +644,24 @@ fn artifact_replay_requires_independent_production_ownership_of_optional_nodes()
         .remove("node_modules/middle");
     req["files"][LOCK] = graph.to_string().into();
     assert!(check(&req).is_err());
+}
+
+#[test]
+fn optional_floor_held_by_a_production_chain_survives_verified_publication() {
+    let mut req = request();
+    optional_root(&mut req["files"], "foundation", "1.0.0");
+    let mut expected = sample()["expected"].take();
+    optional_root(&mut expected, "foundation", "1.0.0");
+    assert_eq!(check(&req).unwrap(), expected);
+    for name in ["middle", "foundation"] {
+        let mut altered = req.clone();
+        let mut graph = lock(&req["files"]);
+        graph["packages"][format!("node_modules/{name}")]["dev"] = true.into();
+        altered["files"][LOCK] = graph.to_string().into();
+        assert!(check(&altered).is_err());
+    }
+    let mut stale = req.clone();
+    stale["files"] = expected.clone();
+    assert!(check(&stale).is_err());
+    transaction::commit(req, expected, "verify-npm-update", "branch-npm-update");
 }

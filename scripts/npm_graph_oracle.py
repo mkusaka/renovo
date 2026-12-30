@@ -342,13 +342,15 @@ def compare_optional_updates(binary):
     request = fixture["request"]
     source = request["files"]
     command = ["verify-npm-update", "weekly", request["revision"]]
-    request["files"] = declare(source, "middle", "1.0.0", False)
-    require(run(binary, command, request) == declare(fixture["expected"], "middle", "1.0.0", False))
-    # Both versions of the graph must contain middle independently of
-    # the optional declaration. A deeper or dev-only owner is insufficient.
+    for package in ("middle", "foundation"):
+        request["files"] = declare(source, package, "1.0.0", False)
+        require(run(binary, command, request) == declare(fixture["expected"], package, "1.0.0", False))
+    # Both versions must resolve through an independent production path.
+    # Removing middle also disconnects the deeper foundation declaration.
     for name, spec, missing in [
         ("middle", "1.0.0", True), ("missing", "1.0.0", False), ("middle", "^1.0.0", False),
-        ("foundation", "1.0.0", False), ("alpha", "1.0.1", False), ("widget", "1.0.1", False),
+        ("foundation", "1.0.0", True), ("foundation", "1.0.1", False),
+        ("alpha", "1.0.1", False), ("widget", "1.0.1", False),
     ]:
         request["files"] = declare(source, name, spec, missing)
         held = subprocess.run([binary, *command], input=json.dumps(request).encode(),
@@ -402,7 +404,7 @@ def main():
         print(json.dumps(dict(npm9_fixture_checked=bool(args.root), npm11_updates=2, unchanged_nodes=2,
                               peer_cases=4, root_peer_cases=9, mixed_cases=8, version_cases=8,
                               optional_cases=9, optional_overlap_holds=2,
-                              optional_pin_previews=4, optional_pin_holds=5, optional_update_holds=6,
+                              optional_pin_previews=4, optional_pin_holds=5, optional_updates=2, optional_update_holds=7,
                               arborist_checked=bool(args.npm_root))))
     except (OSError, KeyError, TypeError, ValueError, tarfile.TarError, subprocess.SubprocessError):
         sys.exit("npm graph comparison failed")
