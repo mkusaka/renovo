@@ -126,6 +126,12 @@ identify which code the linker retained in a particular binary.
 Run `python3 -B scripts/dependency_review.py` at the workspace root.
 For an intentional upgrade, compare the output of the same command with
 `--print` against the [snapshot](../fixtures/dependency-licenses.json).
+The same check reads the separate locked fuzz workspace. Use
+`--print-fuzz` to review its [delta](../fixtures/fuzz-dependency-licenses.json).
+A shared crate version must have identical checksums and declarations
+in both workspaces. The delta records both additional and absent versions.
+The production SBOM continues to use only the product lockfile.
+
 Review new registry identities, crate checksums and declared license changes
 before replacing the snapshot. This check excludes local metadata paths and
 does not establish license compliance or the trustworthiness of a dependency.
