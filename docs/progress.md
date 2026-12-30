@@ -1622,3 +1622,47 @@ covers changes through `35ca82cf` only.
   This does not authorize arbitrary optional-only installations.
 - P13. The scheduler driver detected all 18 budget, two refund window
   and eight supervisor mutations, with a passing baseline in each campaign.
+
+### Hosted verification and release audit
+
+- [Verification at 73d0582d](https://github.com/mkusaka/renovo/actions/runs/52744000628)
+  passed 1,152 Nextest cases (34 skipped) and 449 Python tests.
+  [Verification at 35ca82cf](https://github.com/mkusaka/renovo/actions/runs/52750794517)
+  passed 1,186 Nextest cases (34 skipped), 464 Python tests and the
+  separate offline worker step. These pushes did not run all main checks.
+- [The comparison at 74b35f0f](https://github.com/mkusaka/renovo/actions/runs/52752288590/job/163271998155)
+  passed the private worker and publication rehearsal and all three
+  live npm lookup tests. The direct public plan invocation then failed.
+  In a disposable Linux mount namespace with synthetic loopback TLS,
+  one inherited descriptor reproduced the same failure. Direct, inherited
+  and cleaned calls made one, zero and one anonymous request respectively.
+  The two successful plans were byte-identical. No descriptor target
+  was inspected on the hosted runner, so the original cause is unconfirmed.
+  The corrected launcher landed at `6a6f168f`. Four isolated supervisor
+  tests passed after also moving the public descriptor gate before spawn.
+- P3 and P10. The GitHub and GitLab path probes rejected 25 and 36
+  substitutions respectively. With the Node.js, JSR and Dart registries,
+  the typed tests covered 24 paths on 19 origins. Of 7,200 decisions,
+  358 authorized the intended route and 6,842 rejected a substitution.
+  This covered 17 of 48 sources. The checks used synthetic requests.
+- P5 and P7. An isolated configuration build checked 702 explicit
+  manager cases and six preset projections. All five matcher driver
+  tests passed after retrying a Node help command timeout. The native
+  planner and pinned matcher still need the current full replay.
+  Nine internal package identities across five policies matched 45
+  upstream skip decisions with helper adapters. Two compatible public
+  TLS policy examples made two anonymous requests each on the old CLI.
+- P9. Cargo generated five offline lockfiles including a second version
+  of the same transitive package. The graph inspector rejected unqualified
+  and wrong qualified edges. The canonical five-package update matched
+  Cargo output byte for byte. Changing the manifest registry, the lockfile
+  registry or both failed even after regenerating approval digests.
+  The Rust checks used the isolated graph driver. NuGet snapshot holds
+  passed 15 cases plus eight checks at each Git object width.
+- P17. The [installation audit](release.md#recheck-the-installation-after-main-promotion)
+  compares an installed binary with the reviewed build receipts and
+  rechecks main without running the installed program. All 65 release,
+  archive and activation tests passed with synthetic approvals. Two
+  fixture client processes previously exceeded 15 seconds. Their parent
+  test now allows 90 seconds. Production request deadlines are unchanged.
+  This is not a signature verification or production deployment record.
