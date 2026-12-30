@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -13,16 +14,56 @@ from parallel_memory import observe
 from scale_gate import concurrent_plans
 from workspace_scale import OUTPUT_LIMIT
 from public_corpus import read_files, probes
+from compare import load
+
+
+def snapshot_input(files, releases):
+    return {"config": "{packageRules:[{matchManagers:['github-actions'],versioning:'loose'}]}",
+            "files": {k: v for k, v in files.items() if k != "renovate.json5"}, "releases": releases}
 
 
 def prepare(binary, files):
-    snapshot = {"config": "{packageRules:[{matchManagers:['github-actions'],versioning:'loose'}]}",
-                "files": {k: v for k, v in files.items() if k != "renovate.json5"}, "releases": {}}
+    snapshot = snapshot_input(files, {})
     with tempfile.TemporaryDirectory() as work:
         deps = subprocess.run([binary, "extract"], cwd=work, capture_output=True, env={},
                               input=json.dumps(snapshot).encode(), timeout=30, check=True)
     snapshot["releases"] = probes(json.loads(deps.stdout))
     return json.dumps(snapshot, sort_keys=True).encode()
+
+
+def read_catalog(path, cases):
+    limit = 16 << 20
+    with path.open("rb") as stream:
+        raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError("frozen catalog exceeds limit")
+    catalog = load(raw)
+    if set(catalog) != {"schema", "projects"} or type(catalog["schema"]) is not int or catalog["schema"] != 1:
+        raise ValueError("invalid frozen catalog schema")
+    projects = catalog["projects"]
+    if not isinstance(projects, dict) or projects.keys() != cases.keys():
+        raise ValueError("frozen catalog project coverage mismatch")
+    for entry in projects.values():
+        if (not isinstance(entry, dict) or set(entry) != {"snapshot_sha256", "releases"}
+                or not isinstance(entry["snapshot_sha256"], str)
+                or not re.fullmatch(r"[0-9a-f]{64}", entry["snapshot_sha256"])):
+            raise ValueError("invalid frozen catalog entry")
+        releases = entry["releases"]
+        if not isinstance(releases, dict):
+            raise ValueError("invalid frozen releases")
+        for key, versions in releases.items():
+            datasource, _, package = key.partition(":")
+            if (not datasource or not package or not isinstance(versions, list) or not versions
+                    or any(not isinstance(version, str) or not version for version in versions)):
+                raise ValueError("invalid frozen release entry")
+    return projects
+
+
+def frozen_snapshot(files, entry):
+    data = json.dumps(snapshot_input(files, entry["releases"]), sort_keys=True).encode()
+    if hashlib.sha256(data).hexdigest() != entry["snapshot_sha256"]:
+        raise ValueError("frozen snapshot digest mismatch")
+    return data
 
 
 def launch_control():
@@ -36,7 +77,10 @@ def launch_control():
 
 
 def measure(binary, files, runs):
-    data = prepare(binary, files)
+    return measure_snapshot(binary, prepare(binary, files), runs)
+
+
+def measure_snapshot(binary, data, runs):
     control = launch_control()
     raw = benchmark(str(binary), data, runs, output_limit=OUTPUT_LIMIT)
     if raw["snapshot_sha256"] != hashlib.sha256(data).hexdigest() or len(raw["repeated"]) != runs:
@@ -66,11 +110,14 @@ def verify_executable(binary, version):
         raise ValueError("benchmark executable changed")
 
 
-def matched(candidate, baseline, files, runs, baseline_first):
+def matched(candidate, baseline, files, runs, baseline_first, *, frozen=None):
     # Alternate order across projects. Let both builds perform extraction
     # so different release catalogs cannot pass as comparable workloads.
     builds = (baseline, candidate) if baseline_first else (candidate, baseline)
-    rows = [measure(binary, files, runs) for binary in builds]
+    if frozen is None:
+        rows = [measure(binary, files, runs) for binary in builds]
+    else:
+        rows = [measure_snapshot(binary, frozen, runs) for binary in builds]
     current, previous = reversed(rows) if baseline_first else rows
     for key in ("snapshot_sha256", "report_sha256", "input_bytes", "repeated_runs"):
         if current[key] != previous[key]:
@@ -90,6 +137,8 @@ def main():
     parser.add_argument("root", type=Path)
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--baseline", type=Path, help="trusted build for matched comparisons")
+    parser.add_argument("--frozen-catalog", type=Path,
+                        help="reviewed release catalogs and snapshot digests for every public project")
     parser.add_argument("--max-rss-growth-percent", type=int,
                         help="maximum permitted growth over the matched baseline peak")
     parser.add_argument("--max-median-growth-percent", type=int,
@@ -114,6 +163,7 @@ def main():
         parser.error("RSS growth needs a baseline and a nonnegative percentage")
     try:
         cases = json.loads(Path("fixtures/public-corpus.json").read_bytes())
+        catalog = read_catalog(args.frozen_catalog, cases) if args.frozen_catalog is not None else None
         binary, binary_sha256, binary_version = executable(args.binary)
         if args.baseline is not None:
             baseline, baseline_sha256, baseline_version = executable(args.baseline)
@@ -124,10 +174,12 @@ def main():
     for index, (name, case) in enumerate(cases.items()):
         try:
             files = read_files(args.root / name, case["files"])
+            data = frozen_snapshot(files, catalog[name]) if catalog is not None else None
             if args.baseline is None:
-                row = measure(binary, files, args.runs)
+                row = measure(binary, files, args.runs) if data is None else measure_snapshot(binary, data, args.runs)
             else:
-                row, previous = matched(binary, baseline, files, args.runs, index % 2 == 0)
+                options = {} if data is None else {"frozen": data}
+                row, previous = matched(binary, baseline, files, args.runs, index % 2 == 0, **options)
                 row["baseline"] = dict(previous, binary_sha256=baseline_sha256)
                 if growth is not None:
                     peak = previous["peak_rss_kib"]
@@ -137,7 +189,7 @@ def main():
                     failed += median <= 0 or row["median_ns"] * 100 > median * (100 + latency)
             row["binary_sha256"] = binary_sha256
             if args.max_total_kib is not None or args.observe_overlap:
-                sample = concurrent_input(binary, files, row)
+                sample = concurrent_input(binary, files, row) if data is None else (data, row["report_sha256"])
                 first_in_pair = index % 2 == 0
                 if first_in_pair:
                     pending = sample

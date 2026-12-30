@@ -269,3 +269,69 @@ class ConcurrentReplay(unittest.TestCase):
             self.assertEqual((call.args[2], call.kwargs), (64, {"max_total_kib": 192}))
         with patch.object(perf, "prepare", return_value=b"other"), self.assertRaises(ValueError):
             perf.concurrent_input("cli", FILES, rows[0])
+
+
+class FrozenCatalog(unittest.TestCase):
+    def test_duplicate_invalid_and_incomplete_catalogs_fail(self):
+        snapshot = json.dumps(perf.snapshot_input(FILES, {}), sort_keys=True).encode()
+        entry = dict(snapshot_sha256=hashlib.sha256(snapshot).hexdigest(), releases={})
+        catalog = dict(schema=1, projects={"project": entry})
+        with TemporaryDirectory() as directory:
+            path = Path(directory, "catalog.json")
+            path.write_text(json.dumps(catalog))
+            self.assertEqual(perf.read_catalog(path, {"project": {}}), catalog["projects"])
+            invalid = [
+                '{"schema":1,"schema":1,"projects":{}}',
+                json.dumps(dict(catalog, schema=True)),
+                json.dumps(dict(catalog, projects={})),
+                json.dumps(dict(catalog, projects={"project": entry, "extra": entry})),
+                json.dumps(dict(catalog, projects={"project": dict(entry, snapshot_sha256="a")})),
+                json.dumps(dict(catalog, projects={"project": dict(entry, releases={"go:x": [1]})})),
+            ]
+            for raw in invalid:
+                with self.subTest(raw=raw):
+                    path.write_text(raw)
+                    with self.assertRaises(ValueError):
+                        perf.read_catalog(path, {"project": {}})
+
+    def test_same_frozen_bytes_reach_both_builds_and_overlap_without_extract(self):
+        project = {"project": {"files": {}}}
+        releases = {"npm:demo": ["1.0.0", "1.0.1"]}
+        expected = json.dumps(perf.snapshot_input(FILES, releases), sort_keys=True).encode()
+        digest = hashlib.sha256(expected).hexdigest()
+        report = hashlib.sha256(b"report").hexdigest()
+        sample = dict(snapshot_sha256=digest, report_sha256=report, input_bytes=len(expected),
+                      repeated_runs=5, peak_rss_kib=30, median_ns=1)
+        with TemporaryDirectory() as directory:
+            catalog = Path(directory, "catalog.json")
+            catalog.write_text(json.dumps({
+                "schema": 1, "projects": {"project": {"snapshot_sha256": digest, "releases": releases}},
+            }))
+            args = ["public_performance.py", "snapshot", "--binary", __file__, "--baseline", perf.__file__,
+                    "--frozen-catalog", str(catalog), "--max-rss-kib", "150", "--max-median-ms", "1",
+                    "--observe-overlap"]
+            output = io.StringIO()
+            with patch.object(sys, "platform", "linux"), patch.object(sys, "argv", args), \
+                    patch.object(Path, "read_bytes", return_value=json.dumps(project).encode()), \
+                    patch.object(perf, "read_files", return_value=FILES), \
+                    patch.object(perf, "frozen_snapshot", wraps=perf.frozen_snapshot) as freeze, \
+                    patch.object(perf, "prepare") as prepare, \
+                    patch.object(perf, "measure_snapshot", side_effect=[dict(sample), dict(sample)]) as measure, \
+                    patch.object(perf, "observe", return_value={}) as observe, contextlib.redirect_stdout(output):
+                self.assertEqual(perf.main(), 0)
+                freeze.assert_called_once()
+                prepare.assert_not_called()
+                self.assertEqual([call.args for call in measure.call_args_list],
+                                 [(Path(perf.__file__).resolve(), expected, 5),
+                                  (Path(__file__).resolve(), expected, 5)])
+                self.assertEqual(observe.call_args.args[1], [(expected, bytes.fromhex(report))] * 4)
+            self.assertEqual(json.loads(output.getvalue().split(" ", 1)[1])["snapshot_sha256"], digest)
+
+    def test_changed_frozen_catalog_or_manifest_fails_snapshot_pin(self):
+        entry = dict(snapshot_sha256=hashlib.sha256(
+            json.dumps(perf.snapshot_input(FILES, {}), sort_keys=True).encode()
+        ).hexdigest(), releases={})
+        with self.assertRaisesRegex(ValueError, "snapshot digest mismatch"):
+            perf.frozen_snapshot({**FILES, "package.json": "{}"}, entry)
+        with self.assertRaisesRegex(ValueError, "snapshot digest mismatch"):
+            perf.frozen_snapshot(FILES, dict(entry, releases={"npm:demo": ["9.0.0"]}))

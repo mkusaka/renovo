@@ -440,6 +440,55 @@ with no overlap result. These sampled totals are a separate observation
 from the sum-of-peaks gate enabled by `--max-total-kib` and may miss
 short peaks between sweeps.
 
+### Matched public controls with a frozen catalog
+
+Use `--frozen-catalog` when you want to time planning on the same input
+even if extraction differs between builds. The driver checks the public
+manifest hashes, applies the reviewed releases, and checks the SHA-256 of
+the complete serialized snapshot. Both timed builds and the optional
+concurrent replay use those same bytes. The plan reports still have to
+match byte-for-byte in a paired run.
+
+To draft a catalog for all nine staged projects, use a separately chosen
+trusted build to extract the dependencies once. This uses synthetic
+release probes and makes no registry requests. Review the catalogs and
+keep the exact draft as the approved input if it fits the comparison.
+
+```sh
+PYTHONPATH=scripts python3 -B - "$SNAPSHOTS" "$REVIEWED_BUILD" "$DRAFT_CATALOG" <<'PY'
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+from public_corpus import read_files
+from public_performance import executable, prepare, verify_executable
+
+root, build, output = map(Path, sys.argv[1:])
+inventory = json.loads(Path("fixtures/public-corpus.json").read_bytes())
+binary, _, version = executable(build)
+projects = {}
+for name, case in inventory.items():
+    data = prepare(binary, read_files(root / name, case["files"]))
+    projects[name] = {
+        "snapshot_sha256": hashlib.sha256(data).hexdigest(),
+        "releases": json.loads(data)["releases"],
+    }
+verify_executable(binary, version)
+with output.open("x") as stream:
+    json.dump({"schema": 1, "projects": projects}, stream, indent=2, sort_keys=True)
+    stream.write("\n")
+PY
+
+python3 -B scripts/public_performance.py "$SNAPSHOTS" \
+  --binary "$CANDIDATE" --baseline "$BASELINE" --frozen-catalog "$APPROVED_CATALOG" \
+  --runs 10 --max-rss-kib 65536 --max-median-ms 2000
+```
+
+Prepare and review a new commitment if the release map changes. A fixed
+catalog makes the planner inputs equal, but an observed plan difference
+still fails the comparison for that project.
+
 ## Packaged Linux planning
 
 The [candidate run](https://github.com/mkusaka/renovo/actions/runs/52530782084)
