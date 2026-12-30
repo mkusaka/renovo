@@ -31,6 +31,27 @@ and unique paths with nonzero object IDs. Duplicate JSON fields and
 responses over 16 MiB are rejected. The revision check catches accidentally
 swapped captures. It cannot establish the authenticity of a supplied file.
 
+### Checking the reviewed baseline
+
+Both `--compare` and `scripts/drift.py` verify the reviewed inventory
+before inspecting a candidate tree or printing a delta. The recorded
+SHA-256 covers every recursive path and its Git object ID, including
+non-module files and shared logic outside the four enumerated roots.
+Reordering the GitHub response has no effect. A missing path, an added
+path or an unexpected object ID makes the baseline invalid even if all
+module names still match. Two captures claiming the reviewed revision
+must have identical path maps. The candidate comparison still reports
+module roots, while the scheduled summary also counts TypeScript paths.
+
+The fingerprint hashes the ASCII bytes of
+`json.dumps(sorted(paths.items()), ensure_ascii=True, separators=(",", ":"))`,
+where `paths` maps exact path strings to object IDs. The encoded value
+has no trailing newline. It excludes response ordering, transport metadata
+and individual file modes. It detects drift against a trusted copy of the
+report. It does not verify a Git object graph, authenticate the candidate
+or approve changes to the pin. Review the source and revision independently
+before regenerating the baseline with `--write`.
+
 ## Observed comparison
 
 The [comparison](https://github.com/renovatebot/renovate/compare/f9ee0f07010bbb1d12c10a3119d24c4d916ff114...d20d23f28f297b4ff3308e6bb60e7effc05e2a58)

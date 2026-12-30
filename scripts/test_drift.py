@@ -21,6 +21,17 @@ class Drift(unittest.TestCase):
             read.assert_not_called()
             self.assertEqual(output.getvalue(), "")
 
+    def test_invalid_baseline_never_reaches_head_tree_or_summary(self):
+        head = io.BytesIO(b'{"sha":"' + b'e' * 40 + b'"}')
+        with patch.object(drift, "urlopen", return_value=head), \
+                patch.object(drift, "tree", return_value={"lib": "1" * 40}) as read, \
+                patch.object(drift, "reviewed", side_effect=ValueError) as checked, \
+                contextlib.redirect_stdout(io.StringIO()) as output, self.assertRaises(ValueError):
+            drift.report()
+        read.assert_called_once_with(drift.REVISION)
+        checked.assert_called_once_with(read.return_value)
+        self.assertEqual(output.getvalue(), "")
+
     def test_counts_paths_separately_from_nested_tree_changes(self):
         old = {"lib/modules": "1", "lib/modules/private/index.ts": "1",
                "lib/__tests__/helper.ts": "1", "README.md": "1"}

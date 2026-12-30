@@ -2,6 +2,8 @@
 
 Reference commit [f9ee0f07010bbb1d12c10a3119d24c4d916ff114](https://github.com/renovatebot/renovate/commit/f9ee0f07010bbb1d12c10a3119d24c4d916ff114).
 
+Reviewed recursive inventory of 4,865 paths. SHA-256 `3f57b86cf2ef2f3318dde5520f48fbbdeada790800f7c4d0de921f2d35d6cddc`.
+
 These are upstream source modules, not Renovo support claims. Count one direct
 `index.ts` per module directory, expand custom managers, and exclude platform
 utilities. Names reflect directory names and may differ from public aliases.

@@ -37,9 +37,10 @@ def compare(before, after):
     out = io.StringIO()
     replies = [response(before, truncated=False, sha=upstream.REVISION),
                response(after, truncated=False, sha="a" * 40)]
-    with patch.object(upstream, "urlopen", side_effect=replies), \
+    with patch.object(upstream, "REPORT") as report, patch.object(upstream, "urlopen", side_effect=replies), \
             patch("sys.argv", ["upstream.py", "--compare", "a" * 40]), \
             contextlib.redirect_stdout(out):
+        report.read_text.return_value = upstream.render(upstream.inventory(before), before)
         result = upstream.main()
     return result, out.getvalue().splitlines()
 
@@ -52,6 +53,35 @@ class InventoryTests(unittest.TestCase):
             {"manager/custom.regex", "manager/example", "datasource/example",
              "platform/example", "versioning/example"},
         )
+
+    def test_same_module_names_do_not_hide_a_changed_baseline(self):
+        entries = fixture()
+        recorded = upstream.render(upstream.inventory(entries), entries)
+        self.assertEqual(recorded, upstream.render(upstream.inventory(entries), dict(reversed(entries.items()))))
+        for path in ["lib/config", "lib/modules/manager/example", "lib/modules/manager/example/index.ts",
+                     "lib/internal/unlisted.ts", "README.md"]:
+            changed = {**entries, path: "e" * 40}
+            reply = response(changed, truncated=False, sha=upstream.REVISION)
+            with self.subTest(path=path), patch.object(upstream, "REPORT") as report, \
+                    patch.object(upstream, "urlopen", return_value=reply) as fetch, \
+                    patch("sys.argv", ["upstream.py", "--compare", "b" * 40]), \
+                    contextlib.redirect_stdout(io.StringIO()) as output:
+                report.read_text.return_value = recorded
+                with self.assertRaisesRegex(ValueError, "reviewed inventory"):
+                    upstream.main()
+                fetch.assert_called_once()
+                report.write_text.assert_not_called()
+                self.assertEqual(output.getvalue(), "")
+
+    def test_same_revision_cannot_have_two_path_sets(self):
+        before = fixture()
+        after = {**before, "README.md": "c" * 40}
+        replies = [response(paths, truncated=False, sha=upstream.REVISION) for paths in (before, after)]
+        with patch.object(upstream, "REPORT") as report, patch.object(upstream, "urlopen", side_effect=replies), \
+                patch("sys.argv", ["upstream.py", "--compare", upstream.REVISION]):
+            report.read_text.return_value = upstream.render(upstream.inventory(before), before)
+            with self.assertRaisesRegex(ValueError, "same-revision"):
+                upstream.main()
 
     def test_reordering_is_not_a_change(self):
         entries = fixture()
@@ -116,9 +146,11 @@ class InventoryTests(unittest.TestCase):
             upstream.metadata(io.BytesIO(b'{"tree":[{"path":"x","path":"y"}]}'))
 
     def test_offline_comparison_binds_each_tree_and_never_fetches(self):
-        with TemporaryDirectory() as work, patch.object(upstream, "urlopen") as fetch:
+        with TemporaryDirectory() as work, patch.object(upstream, "urlopen") as fetch, \
+                patch.object(upstream, "REPORT") as report:
             original, updated = Path(work) / "old", Path(work) / "new"
             before = fixture()
+            report.read_text.return_value = upstream.render(upstream.inventory(before), before)
             after = dict(before, **{"lib/config": "9" * 40})
             original.write_bytes(response(before, truncated=False, sha=upstream.REVISION).getvalue())
             updated.write_bytes(response(after, truncated=False, sha="a" * 40).getvalue())

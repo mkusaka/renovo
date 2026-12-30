@@ -3,6 +3,7 @@
 
 import argparse
 import difflib
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -91,10 +92,15 @@ def inventory(entries):
     return result
 
 
-def render(entries):
+def render(entries, paths):
+    # Hash every recursive path, including files outside provider directories.
+    # JSON pairs frame names and IDs unambiguously and preserve path spelling.
+    encoded = json.dumps(sorted(paths.items()), ensure_ascii=True, separators=(",", ":")).encode("ascii")
+    digest = hashlib.sha256(encoded).hexdigest()
     lines = [
         "# Renovate source inventory", "",
         f"Reference commit [{REVISION}](https://github.com/{REPO}/commit/{REVISION}).", "",
+        f"Reviewed recursive inventory of {len(paths):,} paths. SHA-256 `{digest}`.", "",
         "These are upstream source modules, not Renovo support claims. Count one direct",
         "`index.ts` per module directory, expand custom managers, and exclude platform",
         "utilities. Names reflect directory names and may differ from public aliases.", "",
@@ -110,6 +116,13 @@ def render(entries):
     return "\n".join(lines)
 
 
+def reviewed(paths):
+    baseline = inventory(paths)
+    if render(baseline, paths) != REPORT.read_text(encoding="utf-8"):
+        raise ValueError("reviewed inventory mismatch")
+    return baseline
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tree", type=Path, help="Offline recursive GitHub tree response for the pinned revision")
@@ -122,9 +135,13 @@ def main():
         parser.error("--compare-tree requires --tree and --compare")
     if args.compare is not None:
         checked_revision(args.compare)
-    before = inventory(tree(REVISION, args.tree))
+    original = tree(REVISION, args.tree)
     if args.compare:
-        after = inventory(tree(args.compare, args.compare_tree))
+        before = reviewed(original)
+        candidate = tree(args.compare, args.compare_tree)
+        if args.compare == REVISION and candidate != original:
+            raise ValueError("inconsistent same-revision captures")
+        after = inventory(candidate)
         changed = False
         for name in sorted(before.keys() | after.keys()):
             if before.get(name) != after.get(name):
@@ -132,7 +149,7 @@ def main():
                 print(status, name)
                 changed = True
         return int(changed)
-    report = render(before)
+    report = render(inventory(original), original)
     if args.write:
         REPORT.write_text(report, encoding="utf-8")
         return 0
