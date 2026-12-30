@@ -632,11 +632,16 @@ permits stay live until the parent inspects the decisions. No rejected
 request may fit the final remainder, and dropping the permits must restore
 the full budget.
 
-Both tests passed locally with Ohm and mold. Both also rejected four
-temporary changes independently (refusing exact fills, wrapping a debit,
-truncating a cost to 32 bits and refunding one unit too little). These
-are bounded runtime checks. They do not exhaust atomic interleavings or
-establish host memory limits.
+Both tests passed locally with Ohm and mold. Run
+`python3 -B scripts/mutate_budget.py` to exercise the same production
+fragment in a separate campaign. The eight variants refuse an exact
+fill, wrap or saturate an overdraw, narrow the request or initial
+capacity to 32 bits, refund one unit too few or too many, or overwrite
+the remaining balance on return. All eight were detected locally.
+The driver requires a passing baseline, an identical inventory for
+each variant and at least one failed test for each change. A compiler
+error or process termination cannot satisfy the gate. These checks
+do not exhaust atomic interleavings or establish host memory limits.
 
 #### Symbolic supervisor arithmetic
 

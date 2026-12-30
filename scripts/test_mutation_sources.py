@@ -8,6 +8,15 @@ import mutate_output as output
 
 
 class MutationSources(unittest.TestCase):
+    def test_supervisor_mutations_keep_the_same_replay(self):
+        cases = budget.supervisor_cases()
+        self.assertEqual(len(set(cases.values())), 9)
+        replay = (budget.ROOT / "verification/supervisor_replay.rs").read_text()
+        for body in cases.values():
+            self.assertTrue(body.endswith(replay + "\n}\n"))
+            self.assertNotIn("generate_with_stats", body)
+            self.assertIn("impl Drop for BatchPermit", body)
+
     def test_all_campaigns_target_current_production_code(self):
         for module, source in [
             (budget, (budget.ROOT / "src/budget.rs").read_text(encoding="utf-8")),

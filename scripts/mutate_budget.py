@@ -101,6 +101,31 @@ WINDOW_MUTATIONS = {
 }
 
 
+SUPERVISOR_MUTATIONS = {
+    "refuse_equal": ("left.checked_sub(amount)", "left.checked_sub(amount).filter(|&n| n != 0)"),
+    "wrap_overdraw": ("left.checked_sub(amount)", "Some(left.wrapping_sub(amount))"),
+    "saturate_overdraw": ("left.checked_sub(amount)", "Some(left.saturating_sub(amount))"),
+    "narrow_request": ("let amount = capacity.get();", "let amount = u64::from(capacity.get() as u32);"),
+    "narrow_pool": ("AtomicU64::new(capacity_mib.get())",
+                    "AtomicU64::new(capacity_mib.get() as u32 as u64)"),
+    "partial_return": ("fetch_add(self.amount,", "fetch_add(self.amount - 1,"),
+    "excess_return": ("fetch_add(self.amount,", "fetch_add(self.amount.wrapping_add(1),"),
+    "overwrite_return": ("fetch_add(self.amount,", "store(self.amount,"),
+}
+
+
+def supervisor_cases():
+    source = (ROOT / "src/dispatch.rs").read_text(encoding="utf-8")
+    start, stop = "pub struct SupervisorBudget {", "    pub fn generate_with_stats("
+    if source.count(start) != 1 or source.count(stop) != 1:
+        raise SystemExit("Review the supervisor extraction boundary")
+    block = source[source.index(start):source.index(stop)]
+    code = "\n".join(line for line in block.splitlines() if not line.lstrip().startswith("///"))
+    production = variants(code + "\n}\n", SUPERVISOR_MUTATIONS)
+    replay = (ROOT / "verification/supervisor_replay.rs").read_text(encoding="utf-8")
+    return {name: "mod tests {\n" + body + replay + "\n}\n" for name, body in production.items()}
+
+
 def campaign(cases):
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
@@ -127,6 +152,7 @@ def run():
     window = variants(production, WINDOW_MUTATIONS)
     campaign({name: code + "\nmod tests { use super::*;\n" + tests + "}\n"
               for name, code in window.items()})
+    campaign(supervisor_cases())
 
 
 if __name__ == "__main__":
