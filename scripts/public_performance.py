@@ -45,27 +45,59 @@ def measure(binary, files, runs):
                 median_ms=round(raw["repeated_median_wall_ns"] / 1_000_000, 3))
 
 
+def executable(path):
+    binary = path.resolve(strict=True)
+    with binary.open("rb") as stream:
+        return binary, hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def matched(candidate, baseline, files, runs, baseline_first):
+    # Alternate order across projects. Let both builds perform extraction
+    # so different release catalogs cannot pass as comparable workloads.
+    builds = (baseline, candidate) if baseline_first else (candidate, baseline)
+    rows = [measure(binary, files, runs) for binary in builds]
+    current, previous = reversed(rows) if baseline_first else rows
+    for key in ("snapshot_sha256", "report_sha256", "input_bytes", "repeated_runs"):
+        if current[key] != previous[key]:
+            raise ValueError("unmatched public controls")
+    return current, previous
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--binary", type=Path, required=True)
+    parser.add_argument("--baseline", type=Path, help="trusted build for matched comparisons")
+    parser.add_argument("--max-rss-growth-percent", type=int,
+                        help="maximum permitted growth over the matched baseline peak")
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--max-rss-kib", type=int, required=True)
     parser.add_argument("--max-median-ms", type=int, required=True)
     args = parser.parse_args()
     if sys.platform != "linux" or min(args.runs, args.max_rss_kib, args.max_median_ms) < 1:
         parser.error("Linux and positive budgets required")
+    growth = args.max_rss_growth_percent
+    if growth is not None and (args.baseline is None or growth < 0):
+        parser.error("RSS growth needs a baseline and a nonnegative percentage")
     try:
         cases = json.loads(Path("fixtures/public-corpus.json").read_bytes())
-        binary = args.binary.resolve(strict=True)
-        with binary.open("rb") as stream:
-            binary_sha256 = hashlib.file_digest(stream, "sha256").hexdigest()
+        binary, binary_sha256 = executable(args.binary)
+        if args.baseline is not None:
+            baseline, baseline_sha256 = executable(args.baseline)
     except (OSError, RuntimeError, ValueError):
         parser.exit(1, "Benchmark inputs unavailable.\n")
     failed = 0
-    for name, case in cases.items():
+    for index, (name, case) in enumerate(cases.items()):
         try:
-            row = measure(binary, read_files(args.root / name, case["files"]), args.runs)
+            files = read_files(args.root / name, case["files"])
+            if args.baseline is None:
+                row = measure(binary, files, args.runs)
+            else:
+                row, previous = matched(binary, baseline, files, args.runs, index % 2 == 0)
+                row["baseline"] = dict(previous, binary_sha256=baseline_sha256)
+                if growth is not None:
+                    peak = previous["peak_rss_kib"]
+                    failed += peak <= 0 or row["peak_rss_kib"] * 100 > peak * (100 + growth)
             row["binary_sha256"] = binary_sha256
             # Never compare rounded presentation values against a hard budget.
             failed += (row["peak_rss_kib"] > args.max_rss_kib

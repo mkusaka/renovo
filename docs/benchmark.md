@@ -311,12 +311,25 @@ checks each child PID and its actual `wait4` peak against the report.
 
 These observations do not establish a speedup or a memory improvement.
 The machine was shared with other work, and timing includes process startup.
-To reproduce the controls with separately retained local builds, repeat the
-following for each trusted binary and match both full digests before comparing.
+To reproduce the controls with separately retained local builds, use two
+trusted executables on the same Linux host.
 
 ```sh
-python3 -B scripts/public_performance.py "$SNAPSHOTS" --binary "$BINARY" --runs 10 --max-rss-kib 65536 --max-median-ms 2000
+python3 -B scripts/public_performance.py "$SNAPSHOTS" \
+  --binary "$CANDIDATE" --baseline "$BASELINE" --runs 10 \
+  --max-rss-kib 65536 --max-median-ms 2000 --max-rss-growth-percent 10
 ```
+
+The paired run alternates which executable starts first between projects.
+It requires equal prepared byte counts, repeated run counts and both full
+SHA-256 digests for the snapshot and plan. An unmatched project fails the
+command and emits no comparative measurements for that project. The
+historical two-build example above would therefore fail on four projects.
+The candidate's absolute limits always apply. The optional growth setting
+also requires a positive baseline peak and compares raw peaks per project.
+For example, 10 allows up to 110% of the baseline RSS. Choose this limit
+from repeated observations on your deployment hardware. Omit both
+`--baseline` and `--max-rss-growth-percent` for the single-build CI check.
 
 ## Packaged Linux planning
 

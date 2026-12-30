@@ -18,6 +18,39 @@ DEPS = [{"name": "demo", "manager": "npm", "datasource": "npm", "current": "1.0.
 
 
 class PublicPerformance(unittest.TestCase):
+    def test_comparisons_require_full_input_and_report_hashes_in_both_orders(self):
+        sample = dict(snapshot_sha256="a" * 64, report_sha256="b" * 64,
+                      input_bytes=7, repeated_runs=3)
+        for first in (True, False):
+            with patch.object(perf, "measure", side_effect=[dict(sample, peak_rss_kib=n)
+                                                           for n in (11, 12)]) as measure:
+                current, previous = perf.matched("new", "old", FILES, 3, first)
+            self.assertEqual([call.args[0] for call in measure.call_args_list],
+                             ["old", "new"] if first else ["new", "old"])
+            self.assertEqual(current["peak_rss_kib"], 12 if first else 11)
+            self.assertEqual(previous["peak_rss_kib"], 11 if first else 12)
+            for key in ("snapshot_sha256", "report_sha256"):
+                changed = {**sample, key: sample[key][:-1] + "c"}
+                with patch.object(perf, "measure", side_effect=[sample, changed]), \
+                        self.assertRaisesRegex(ValueError, "unmatched"):
+                    perf.matched("new", "old", FILES, 3, first)
+
+    def test_optional_growth_gate_uses_raw_peaks_and_keeps_absolute_limit(self):
+        args = ["public_performance.py", "snapshot", "--binary", __file__, "--baseline", perf.__file__,
+                "--max-rss-kib", "150", "--max-median-ms", "1", "--max-rss-growth-percent", "10"]
+        for old, new, status in [(100, 110, 0), (100, 111, 1), (150, 151, 1), (0, 0, 1)]:
+            output = io.StringIO()
+            rows = (dict(peak_rss_kib=new, median_ns=1), dict(peak_rss_kib=old, median_ns=1))
+            with patch.object(sys, "platform", "linux"), patch.object(sys, "argv", args), \
+                    patch.object(Path, "read_bytes", return_value=b'{"project":{"files":{}}}'), \
+                    patch.object(perf, "read_files", return_value=FILES), \
+                    patch.object(perf, "matched", return_value=rows), contextlib.redirect_stdout(output):
+                self.assertEqual(perf.main(), status)
+            result = json.loads(output.getvalue().split(" ", 1)[1])
+            self.assertEqual(result["baseline"]["binary_sha256"],
+                             hashlib.sha256(Path(perf.__file__).read_bytes()).hexdigest())
+            self.assertNotIn(perf.__file__, output.getvalue())
+
     def test_control_input_and_peak_across_first_and_repeat_runs(self):
         for peaks in ((40, 30, 20, 10), (10, 20, 40, 30)):
             packets = []
