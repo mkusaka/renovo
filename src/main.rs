@@ -704,6 +704,14 @@ fn run() -> Result<(), String> {
     {
         return Err("usage: renovo COMMAND [ARGUMENTS] (see renovo --help)".into());
     }
+    if command == Some("provider") {
+        return renovo::protocol::respond_reader(
+            &renovo::protocol::Native,
+            io::stdin().lock(),
+            io::stdout().lock(),
+        )
+        .map_err(String::from);
+    }
     let mut data = Vec::new();
     let locked = matches!(
         command,
@@ -768,14 +776,6 @@ fn run() -> Result<(), String> {
                 renovo::registry::releases_for(source, package, &data)
             };
             return output(&names.map_err(|_| "invalid metadata")?);
-        }
-        Some("provider") => {
-            return renovo::protocol::respond(
-                &renovo::protocol::Native,
-                &data,
-                io::stdout().lock(),
-            )
-            .map_err(String::from);
         }
         Some("artifact-memory") => return output(&renovo::dispatch::artifact_memory(&data)?),
         Some("artifact-stats") => {

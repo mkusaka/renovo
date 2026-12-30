@@ -70,6 +70,15 @@ provisioned sandbox when isolation is required. Never use repository
 configuration to select the executable. The integration test exercises
 negotiation and frames larger than a typical socket buffer.
 
+The CLI uses `protocol::respond_reader` to decode directly from a bounded
+64 KiB reader. It does not retain a second raw copy of the input during
+dispatch. Each process handles one message. Before invoking a provider,
+the decoder requires clean EOF after any trailing JSON whitespace. It
+counts that whitespace toward the 16 MiB limit and reads at most one
+extra byte. A second JSON value or a late input failure produces no reply.
+The supervisor still supplies the deadline for a peer that never closes
+its write side.
+
 The CLI and `protocol::respond` encode replies into a bounded compact
 frame. When escaping or repeated metadata would make the wire response
 larger than 16 MiB, the transport receives a single correlated rejection.

@@ -64,3 +64,27 @@ fn rejects_untrusted_path_timeout_and_nonzero_exit() {
     assert!(start.elapsed() < Duration::from_secs(10));
     assert!(run(Path::new("/bin/false"), short).is_err());
 }
+
+#[test]
+fn provider_process_never_answers_the_first_of_two_messages() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let message = br#"{"id":7,"min_schema":1,"max_schema":1,"request":{"op":"describe"}}"#;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
+        .arg("provider")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    input.write_all(message).unwrap();
+    input.write_all(&[b' '; 8192]).unwrap();
+    input.write_all(message).unwrap();
+    drop(input);
+    let result = child.wait_with_output().unwrap();
+    assert!(!result.status.success());
+    assert!(result.stdout.is_empty());
+    assert_eq!(result.stderr, b"renovo: invalid provider request\n");
+}

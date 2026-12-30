@@ -126,9 +126,38 @@ fn serve(provider: &impl Provider, envelope: Envelope) -> Result<Reply, Failure>
 pub fn respond(
     provider: &impl Provider,
     bytes: &[u8],
-    mut out: impl std::io::Write,
+    out: impl std::io::Write,
 ) -> Result<(), &'static str> {
-    let response = handle(provider, bytes)?;
+    encode(handle(provider, bytes)?, out)
+}
+
+/// Read exactly one EOF-delimited v1 request. A second message, a read error
+/// after valid JSON or excess trailing whitespace must prevent dispatch.
+pub fn respond_reader(
+    provider: &impl Provider,
+    input: impl std::io::Read,
+    out: impl std::io::Write,
+) -> Result<(), &'static str> {
+    use std::io::{self, BufReader};
+
+    let mut limited = input.take(MAX as u64 + 1);
+    let parsed = serde_json::from_reader(BufReader::with_capacity(64 * 1024, &mut limited));
+    if let Err(error) = &parsed {
+        if error.is_io() {
+            return Err("snapshot read failed");
+        }
+        // Preserve the size error even when parsing failed near the start.
+        io::copy(&mut limited, &mut io::sink()).map_err(|_| "snapshot read failed")?;
+    }
+    if limited.limit() == 0 {
+        return Err("snapshot exceeds 16 MiB");
+    }
+    drop(limited);
+    let envelope = parsed.map_err(|_| "invalid provider request")?;
+    encode(dispatch(provider, envelope), out)
+}
+
+fn encode(response: Response, mut out: impl std::io::Write) -> Result<(), &'static str> {
     let mut frame = client::Frame::default();
     if serde_json::to_writer(&mut frame, &response).is_err() {
         let rejected = Response {
@@ -153,17 +182,58 @@ pub fn handle(provider: &impl Provider, bytes: &[u8]) -> Result<Response, &'stat
     }
     let envelope: Envelope =
         serde_json::from_slice(bytes).map_err(|_| "invalid provider request")?;
-    Ok(Response {
+    Ok(dispatch(provider, envelope))
+}
+
+fn dispatch(provider: &impl Provider, envelope: Envelope) -> Response {
+    Response {
         schema: 1,
         id: envelope.id,
         result: serve(provider, envelope),
-    })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn reader_requires_one_envelope_and_clean_eof_within_the_budget() {
+        use std::io::{self, Read};
+
+        struct Failed;
+        impl Read for Failed {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::Error::other("private"))
+            }
+        }
+        let request = br#"{"id":7,"min_schema":1,"max_schema":1,"request":{"op":"describe"}}"#;
+        let input = request.as_slice();
+        let padding = MAX as u64 - input.len() as u64;
+        let padded = |n| input.chain(io::repeat(b' ').take(n));
+        let mut out = Vec::new();
+        respond_reader(&Native, padded(padding), &mut out).unwrap();
+        let mut expected = Vec::new();
+        respond(&Native, input, &mut expected).unwrap();
+        assert_eq!(out, expected);
+        out.clear();
+        let mut oversized = padded(padding + 10);
+        assert_eq!(
+            respond_reader(&Native, &mut oversized, &mut out),
+            Err("snapshot exceeds 16 MiB")
+        );
+        assert_eq!(oversized.into_inner().1.limit(), 9);
+        assert_eq!(
+            respond_reader(&Native, input.chain(Failed), &mut out),
+            Err("snapshot read failed")
+        );
+        assert_eq!(
+            respond_reader(&Native, input.chain(input), &mut out),
+            Err("invalid provider request")
+        );
+        assert!(out.is_empty());
+    }
 
     #[test]
     fn negotiation_precedes_extraction_and_errors_are_opaque() {
