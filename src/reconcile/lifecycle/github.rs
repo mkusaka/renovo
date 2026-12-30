@@ -15,6 +15,8 @@ const LIMIT: u64 = 4 * 1024 * 1024;
 struct Scope {
     repository_id: u64,
     number: u64,
+    #[serde(default, deserialize_with = "super::presets::present")]
+    pull_id: Option<std::num::NonZeroU64>,
     base: String,
     base_sha: String,
     branch: String,
@@ -165,6 +167,7 @@ impl Scope {
     fn matches(&self, other: &Self) -> bool {
         self.repository_id == other.repository_id
             && self.number == other.number
+            && self.pull_id == other.pull_id
             && self.base == other.base
             && self.base_sha == other.base_sha
             && self.branch == other.branch
@@ -271,6 +274,7 @@ fn check(input: Input) -> Result<Report, &'static str> {
     } else if !expected.matches(&observed.scope)
         || observed.before != observed.after
         || pull.id == Some(0)
+        || expected.pull_id.is_some_and(|id| pull.id != Some(id.get()))
         || pull.number != expected.number
         || pull.user.id != bot_id
         || pull.head.repo.id != expected.repository_id

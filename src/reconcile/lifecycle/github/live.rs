@@ -177,6 +177,12 @@ fn scan(mut a: Request<'_>, mut get: impl FnMut(&str) -> Result<Body>) -> Result
     recheck(&a, &mut get)?;
     let path = format!("/pulls/{}", a.expected.number);
     let before = pull(get(&path)?)?;
+    if a.expected
+        .pull_id
+        .is_some_and(|id| before.id != Some(id.get()))
+    {
+        return Err(STALE);
+    }
     let review_path = |page| format!("{path}/reviews?per_page=100&page={page}");
     let check_path = |page| {
         format!(
@@ -262,8 +268,20 @@ mod tests {
         replay_width(40, change)
     }
 
-    fn replay_width(width: usize, mut change: impl FnMut(usize, &mut Value)) -> Result<Report> {
-        let (a, snapshot) = fixture();
+    fn replay_width(width: usize, change: impl FnMut(usize, &mut Value)) -> Result<Report> {
+        replay_request(width, None, change)
+    }
+
+    fn replay_request(
+        width: usize,
+        receipt: Option<u64>,
+        mut change: impl FnMut(usize, &mut Value),
+    ) -> Result<Report> {
+        let (mut a, snapshot) = fixture();
+        if let Some(id) = receipt {
+            a["expected"]["pull_id"] = json!(id);
+            a["approval"]["scope"]["pull_id"] = json!(id);
+        }
         let expand = |value: Value| {
             value
                 .to_string()
@@ -304,6 +322,18 @@ mod tests {
             assert_eq!(i, 16);
         }
         result
+    }
+
+    #[test]
+    fn stale_receipt_aborts_before_review_or_check_reads() {
+        let (_, snapshot) = fixture();
+        let id = snapshot["before"]["id"].as_u64().unwrap();
+        assert_eq!(
+            replay_request(40, Some(id), |_, _| {}).unwrap().status,
+            Status::ChecksPassed
+        );
+        let result = replay_request(40, Some(id + 1), |step, _| assert!(step <= 4));
+        assert_eq!(result.unwrap_err(), STALE);
     }
 
     #[test]

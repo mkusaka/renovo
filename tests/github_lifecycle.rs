@@ -11,6 +11,49 @@ fn state(v: &Value) -> Status {
 }
 
 #[test]
+fn approval_cannot_cross_pull_receipts_even_when_both_reads_agree() {
+    let mut input = fixture();
+    for scope in ["/expected", "/observed/scope", "/approval/scope"] {
+        input.pointer_mut(scope).unwrap()["pull_id"] = json!(87);
+    }
+    for side in ["before", "after"] {
+        input["observed"][side]["id"] = json!(87);
+    }
+    assert_eq!(state(&input), Status::ChecksPassed);
+    let mut changed = input.clone();
+    for side in ["before", "after"] {
+        changed["observed"][side]["id"] = json!(88);
+    }
+    assert_eq!(state(&changed), Status::HoldChanged);
+    for side in ["before", "after"] {
+        changed["observed"][side]
+            .as_object_mut()
+            .unwrap()
+            .remove("id");
+    }
+    assert_eq!(state(&changed), Status::HoldChanged);
+    for (path, hold) in [
+        ("/approval/scope", Status::HoldApproval),
+        ("/observed/scope", Status::HoldChanged),
+    ] {
+        let mut stale = input.clone();
+        stale.pointer_mut(path).unwrap()["pull_id"] = json!(88);
+        assert_eq!(state(&stale), hold);
+        stale
+            .pointer_mut(path)
+            .unwrap()
+            .as_object_mut()
+            .unwrap()
+            .remove("pull_id");
+        assert_eq!(state(&stale), hold);
+    }
+    for invalid in [Value::Null, json!(0), json!("87")] {
+        input["expected"]["pull_id"] = invalid;
+        assert!(inspect(input.to_string().as_bytes()).is_err());
+    }
+}
+
+#[test]
 fn exact_scope_includes_the_full_update_set_in_any_order() {
     let mut v = fixture();
     assert_eq!(state(&v), Status::ChecksPassed);

@@ -107,6 +107,14 @@ service is contacted and no approval or quota is granted by the replay.
 
 ## Inspecting one GitHub approval and its check evidence
 
+When a trusted publication receipt exists, include its numeric GitHub
+REST pull ID as `pull_id` in the expected, observed and approval scopes.
+Both PR observations must carry that same `id`. A changed or omitted
+identity holds the decision even when the two reads agree with each
+other. The live collector constructs the observed scope from the expected
+scope and checks the returned objects. Older offline captures may omit
+the optional scope field consistently. Null and zero are invalid.
+
 Run `renovo github-lifecycle < fixtures/github-lifecycle.json` to inspect the
 [synthetic example](../fixtures/github-lifecycle.json). The command reads a
 version 1 JSON envelope of at most 4 MiB. It has no network or mutation path.

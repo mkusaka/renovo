@@ -2034,3 +2034,36 @@ covers changes through `35ca82cf` only.
   and [SCM observation](https://github.com/mkusaka/renovo/actions/runs/52792204650/job/163408081822)
   passed at 373e687. They predate the new profiles. Production evidence,
   signed artifacts and release authorization are still outstanding.
+
+### Cross-workspace and recovery checks after 99ef890
+
+- P3 and P4. File-backed scoped credentials bind to the first manager and
+  HTTPS authority. The optional workspace control restricts reuse further.
+  Six focused control and credential tests passed under Ohm with Clippy.
+  Registry tests included 16,200 route decisions and 8,100 resolver
+  checks plus dedicated Unity and RubyGems cases. The six standalone
+  cgroup probe tests passed locally. The installed image still needs
+  validation with its actual kernel controls.
+- P7. The regional probe compares exact seconds around DST boundaries.
+  An earlier native CLI matched 600 transition samples and eight grouped
+  controls against the local time-zone oracle. The peer probe exercised
+  24 plans and 16 patches. The expanded hosted lane remains pending.
+- P8 and P11. A publisher receipt can bind the numeric GitHub PR ID and
+  number across retries. The live SCM reader checks the entire supplied
+  ledger before checking source tips. Focused Ohm suites passed eight
+  publication tests and 52 SCM tests. The latter excluded the network
+  transport check. Scope validation cannot grant write access.
+- P9 and P12. The integrated Docker comparator matched all 9,706 outcomes
+  from an isolated pinned class, including 15 crossover cases. A separate
+  migration probe checked 680 inputs with 11 overlong winners and 441
+  edits. Ordering evidence does not imply full manager parity. The pinned
+  HCL subset replay added two legacy registry and three lock cases.
+- P15. In the [Git selector experiment](benchmark.md), the median for
+  49,920 paths and 256 targets decreased from 36.21 to 18.09 ms on a
+  shared host. This measures only companion selection.
+- P16 and P17. The [c976516 run](https://github.com/mkusaka/renovo/actions/runs/52794228331)
+  was superseded. A [fixed verification branch](https://github.com/mkusaka/renovo/actions/runs/52795298315)
+  retains the integrated 9e0f7ed test request. The earlier c3a7de2 local
+  Python suite ran 546 tests with two 15-second peer timeouts. Both passed
+  on a separate replay at the same deadline. No production or signed
+  release claim follows from these runs.
