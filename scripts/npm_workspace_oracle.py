@@ -69,13 +69,15 @@ def linked_workspace(receipt, archives, revision, *, sibling=False, development=
                 archives=archives)
 
 
-def chained_workspace(receipt, archives, revision):
+def chained_workspace(receipt, archives, revision, *, packages_object=False):
     """The unchanged ui member connects api to web without a registry grant."""
     request = linked_workspace(receipt, archives, revision)
     request["members"].insert(1, "ui/package.json")
     files = request["files"]
     root = load(files["package.json"])
     root["workspaces"].append("ui")
+    if packages_object:
+        root["workspaces"] = {"packages": root["workspaces"]}
     files["package.json"] = json.dumps(root)
     api = load(files["api/package.json"])
     api["devDependencies"] = {"ui": "0.1.0"}
@@ -97,7 +99,12 @@ def check_member_chain():
     """Generate only the new local links, with each registry version frozen."""
     npm = shutil.which("npm")
     require(npm)
-    request = chained_workspace({}, [], "a" * 40)
+    for packages_object in (False, True):
+        generate_chain(npm, chained_workspace({}, [], "a" * 40, packages_object=packages_object))
+    return dict(generated_locks=8, members=3, local_edges=3)
+
+
+def generate_chain(npm, request):
     fixtures = Path(__file__).resolve().parents[1] / "fixtures/npm-workspace"
     lock = "package-lock.json"
     for side, version in (("before", "1.1.0"), ("after", "1.1.1")):
@@ -121,7 +128,6 @@ def check_member_chain():
                                cwd=project, stdin=subprocess.DEVNULL, env=env, capture_output=True,
                                timeout=45, check=True)
                 require(load((project / lock).read_bytes()) == load(expected))
-    return dict(generated_locks=4, members=3, local_edges=3)
 
 
 # Directory, explicit package name (None uses the folder), expected members.

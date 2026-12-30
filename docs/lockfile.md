@@ -237,7 +237,11 @@ the root, and a snapshot containing exactly those manifests and one adjacent
 root `package-lock.json`. The candidate map holds only that lock. Snapshot
 size is limited to 32 MiB and each parsed JSON document to 8 MiB.
 
-The private root must list 1–128 literal workspace directories in an array.
+The private root must list 1–128 literal workspace directories in an array
+or a `workspaces` object with only a `packages` array. For instance,
+`"workspaces": {"packages": ["web", "api"]}` is supported. The original
+manifest and both locks must preserve the same shape, paths and order.
+Additional workspace options such as `nohoist` remain unsupported.
 Directory components start with a lowercase ASCII letter or digit, may
 also contain dots, underscores and hyphens, and cannot end in a dot.
 Globs, overlapping members, nested workspaces and `node_modules` paths fail
@@ -294,7 +298,8 @@ trusted npm installation. The fixture adds `ui` between `api` and `web`.
 The root depends on `api`, `api` declares `ui` for development and `ui`
 depends on `web`. Starting with each original two-member lock, npm
 11.21.3 generated the expected three-member lock under both default
-selection and `--omit=dev`. All four runs used empty caches, offline
+selection and `--omit=dev` for both the array and the packages object.
+All eight runs used empty caches, offline
 mode, lockfile-only output and disabled scripts. Each run retains
 its captured registry version. An empty cache cannot resolve a new
 registry version from the older lock. The archive-backed rehearsal

@@ -182,6 +182,35 @@ fn detects_missing_review_members_implicit_paths_and_competing_locks() {
 }
 
 #[test]
+fn explicit_packages_object_must_match_both_locks_and_all_members() {
+    for prefix in ["", "backend/"] {
+        for (paths, accepted) in [
+            (json!({"packages":["web","api"]}), true),
+            (json!({"packages":["web"]}), false),
+            (json!({"packages":["web","api"],"nohoist":[]}), false),
+            (json!({"workspaces":["web","api"]}), false),
+            (json!({"packages":["*","api"]}), false),
+            (json!({"packages":["web","web"]}), false),
+        ] {
+            let mut f = fixture(prefix);
+            let lock = format!("{prefix}package-lock.json");
+            change(f.snapshot.get_mut(&f.root).unwrap(), |root| {
+                root["workspaces"] = paths.clone()
+            });
+            change(f.snapshot.get_mut(&lock).unwrap(), |base| {
+                base["packages"][""]["workspaces"] = paths.clone()
+            });
+            // A resolver cannot convert an object declaration back to a list.
+            assert!(f.check().is_err());
+            change(f.candidates.get_mut(&lock).unwrap(), |next| {
+                next["packages"][""]["workspaces"] = paths
+            });
+            assert_eq!(f.check().is_ok(), accepted);
+        }
+    }
+}
+
+#[test]
 fn requires_consensus_across_every_user_and_receipt() {
     let mut f = fixture("");
     f.group.updates.pop();

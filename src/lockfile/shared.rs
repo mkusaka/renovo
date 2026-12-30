@@ -135,7 +135,12 @@ fn membership(
     prefix: &str,
     root: &Value,
 ) -> Result<BTreeMap<String, String>, String> {
-    let paths = root["workspaces"].as_array().ok_or(INVALID)?;
+    let declaration = &root["workspaces"];
+    let paths = match declaration {
+        Value::Object(fields) if fields.len() == 1 => declaration["packages"].as_array(),
+        _ => declaration.as_array(),
+    }
+    .ok_or(INVALID)?;
     if root["private"] != true
         || !(1..=MAX_MEMBERS).contains(&paths.len())
         || paths.len() != review.members.len()

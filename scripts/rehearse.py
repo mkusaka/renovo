@@ -233,7 +233,12 @@ def rehearse(binary, archive=None, object_format="sha1"):
             api["dependencies"].update(api.pop("devDependencies"))
             development["candidates"]["package-lock.json"] = json.dumps(candidate)
             require(not run(*verify, data=development, ok=False))
+            wrapped = npm_workspace_oracle.chained_workspace(
+                receipt, payload["archives"], revision, packages_object=True)
+            linked_publication(binary, wrapped, object_format)
             chained = npm_workspace_oracle.chained_workspace(receipt, payload["archives"], revision)
+            # A resolver may not collapse the approved packages object to its array.
+            require(not run(*verify, data=dict(wrapped, candidates=chained["candidates"]), ok=False))
             linked_publication(binary, chained, object_format)
             # The unedited intermediary has no grant to change a local link.
             candidate = json.loads(chained["candidates"]["package-lock.json"])
