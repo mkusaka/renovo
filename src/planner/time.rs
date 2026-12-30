@@ -473,14 +473,27 @@ impl Window {
 
     fn compile(text: &str) -> Option<Self> {
         if !text.trim_start().starts_with('*') {
-            // A two-bound window and seven weekdays use 19 words. Keep one extra
-            // so a valid prefix followed by garbage cannot be accepted.
-            return Self::text(&text.split(' ').take(20).collect::<Vec<_>>());
+            // A two-bound window and seven weekdays use at most 19 words.
+            // Reject overflow before evaluating a possibly valid prefix.
+            let mut words = [""; 19];
+            let mut count = 0;
+            for (index, word) in text.split(' ').enumerate() {
+                *words.get_mut(index)? = word;
+                count = index + 1;
+            }
+            return Self::text(&words[..count]);
         }
-        let parts: Vec<_> = text.split_whitespace().take(6).collect();
-        let ["*", hour, day, month, weekday] = parts.as_slice() else {
+        let mut parts = text.split_whitespace();
+        if parts.next()? != "*" {
             return None;
-        };
+        }
+        let hour = parts.next()?;
+        let day = parts.next()?;
+        let month = parts.next()?;
+        let weekday = parts.next()?;
+        if parts.next().is_some() {
+            return None;
+        }
         // Bit zero is unused by numeric days and denotes the final day.
         let mut month_days = 0;
         for entry in day.split(',') {
@@ -553,6 +566,19 @@ impl<'de> Deserialize<'de> for Schedule {
 #[cfg(test)]
 mod tests {
     use super::{Clock, Schedule, Window};
+
+    #[test]
+    fn complete_schedule_must_fit_before_compilation() {
+        let longest = concat!(
+            "after 10pm and before 5am on sunday and monday and tuesday ",
+            "and wednesday and thursday and friday and saturday"
+        );
+        assert!(Window::compile(longest).is_some());
+        assert!(Window::compile(&format!("{longest} extra")).is_none());
+        assert!(Window::compile("* 1 * * MON 2").is_none());
+        assert!(Window::compile("* 1 * *").is_none());
+        assert!(Window::compile("* 1\t*  * MON").is_some());
+    }
 
     #[test]
     fn pinned_text_windows_match_the_first_week_of_2024() {
