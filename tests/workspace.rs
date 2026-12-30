@@ -914,3 +914,26 @@ fn sole_bun_or_yarn_lock_owns_package_manifest_changes() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[test]
+fn pnpm_virtual_roots_do_not_invent_a_package_manifest() -> Result<(), String> {
+    use renovo::workspace::{Blocker, discover_for_plan};
+    let marker = "projects/pnpm-workspace.yaml";
+    let app = "projects/apps/cli/package.json";
+    let manifest = "packages:\n- 'apps/*'\n";
+    let files = BTreeMap::from([
+        (marker.into(), manifest.into()),
+        (app.into(), "{}".into()),
+        ("other/package.json".into(), "{}".into()),
+    ]);
+    let plan = discover_for_plan(&files, &[changes("all", &[app, marker])])?;
+    assert!(plan.warnings.is_empty());
+    let owner = &plan.workspaces[0];
+    assert_eq!(owner.manifest, marker);
+    assert_eq!(owner.members, [app]);
+    assert_eq!(owner.lockfile, "projects/pnpm-lock.yaml");
+    let shared = owner.shared_lock.as_ref().unwrap();
+    assert!(shared.blockers.contains(&Blocker::MissingBaseLock));
+    assert_eq!(shared.affected_groups["all"], [app, marker]);
+    Ok(())
+}

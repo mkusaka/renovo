@@ -60,8 +60,16 @@ pub(super) fn read(source: &str) -> Result<Option<Declaration>, String> {
         return Ok(None);
     };
     if value.is_empty() {
-        let items = lines.map(|line| line.strip_prefix("  - ").unwrap_or_default());
+        let mut lines = lines.peekable();
+        let prefix = match lines.peek() {
+            Some(line) if line.starts_with("- ") => "- ",
+            _ => "  - ",
+        };
+        let items = lines.map(|line| line.strip_prefix(prefix).unwrap_or_default());
         return patterns(items);
+    }
+    if !value.starts_with(' ') {
+        return Ok(None);
     }
     let Some(list) = value.trim().strip_prefix('[') else {
         return Ok(None);

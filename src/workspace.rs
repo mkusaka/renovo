@@ -450,7 +450,7 @@ fn npm_identity<'a>(source: &'a str, dir: &'a str) -> Result<Cow<'a, str>, Strin
     Ok(Cow::Borrowed(leaf))
 }
 
-/// Resolve explicit npm and Cargo workspace patterns over manifest paths only.
+/// Resolve JavaScript and Cargo workspace membership over snapshot paths only.
 /// A partial capture can prove observed membership but cannot establish that all
 /// members are present. Claims by more than one root are always rejected.
 pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
@@ -458,34 +458,38 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
     let mut declarations = BTreeMap::new();
     let mut references = BTreeMap::new();
     let mut manifests = Vec::new();
-    let pnpm_roots: BTreeMap<_, _> = files
-        .iter()
-        .filter(|(path, _)| path.rsplit('/').next() == Some("pnpm-workspace.yaml"))
-        .map(|(path, yaml)| (directory(path), yaml.as_str()))
-        .collect();
     let mut patterns = 0usize;
+    let mut inputs = 0usize;
     for (file, source) in files {
         let basename = file.rsplit('/').next().unwrap_or_default();
-        if !matches!(basename, "package.json" | "Cargo.toml") {
+        let marker = basename == "pnpm-workspace.yaml";
+        if !marker && !matches!(basename, "package.json" | "Cargo.toml") {
             continue;
         }
-        if !crate::git::valid_path(file) || file.len() > 4096 || manifests.len() >= 16384 {
+        inputs += 1;
+        if !crate::git::valid_path(file) || file.len() > 4096 || inputs > 16384 {
             return Err("invalid or excessive workspace manifests".into());
         }
-        manifests.push((file.as_str(), basename));
-        let mut spec = declaration(file, source, &mut references)?;
-        if spec.is_none()
-            && basename == "package.json"
-            && let Some(yaml) = pnpm_roots.get(directory(file))
-        {
-            spec = pnpm::read(yaml)?;
-        }
+        let (owner, spec) = if marker {
+            // The sorted snapshot visits package.json before its sibling
+            // pnpm marker. Keep a competing npm declaration intact. With
+            // no package manifest the marker owns a virtual workspace.
+            let name = at(directory(file), "package.json");
+            let owner = files.get_key_value(&name).map_or(file, |(key, _)| key);
+            if declarations.contains_key(owner.as_str()) {
+                continue;
+            }
+            (owner.as_str(), pnpm::read(source)?)
+        } else {
+            manifests.push((file.as_str(), basename));
+            (file.as_str(), declaration(file, source, &mut references)?)
+        };
         if let Some(spec) = spec {
             patterns += spec.members.len() + spec.exclude.len();
             if patterns > MAX_PATTERNS || declarations.len() >= 256 {
                 return Err("workspace declaration limit exceeded".into());
             }
-            declarations.insert(file.as_str(), spec);
+            declarations.insert(owner, spec);
         }
     }
     if patterns * manifests.len() > 4_000_000 {
@@ -496,7 +500,7 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
     let mut path_budget = 4_000_000usize;
     for (&file, spec) in &declarations {
         let root = directory(file);
-        let npm = file.ends_with("package.json");
+        let npm = spec.pnpm || file.ends_with("package.json");
         let (manager, lock) = if spec.pnpm {
             ("pnpm", "pnpm-lock.yaml")
         } else if npm {

@@ -103,15 +103,18 @@ def transaction(files, blobs):
 
 def workspace_members(run, binary, root):
     cases = [
-        ("packages:\n  - 'apps/*'\n  - '!apps/docs'\n", ["apps/a"]),
-        ("packages: ['apps/*', '!apps/docs']\n", ["apps/a"]),
-        ("packages: ['apps/**']\n", ["apps", "apps/a", "apps/a/sub", "apps/docs"]),
+        ("packages:\n  - 'apps/*'\n  - '!apps/docs'\n", True, ["apps/a"]),
+        ("packages: ['apps/*', '!apps/docs']\n", True, ["apps/a"]),
+        ("packages: ['apps/**']\n", True, ["apps", "apps/a", "apps/a/sub", "apps/docs"]),
+        ("packages:\n- 'apps/*'\n", False, ["apps/a", "apps/docs"]),
     ]
-    for number, (yaml, expected) in enumerate(cases):
+    for number, (yaml, with_root, expected) in enumerate(cases):
         directory = root / f"membership-{number}"
         directory.mkdir()
         files = {"pnpm-workspace.yaml": yaml}
         for i, folder in enumerate([".", "apps", "apps/a", "apps/a/sub", "apps/docs", "apps/.hidden"]):
+            if folder == "." and not with_root:
+                continue
             path = (Path(folder) / "package.json").as_posix()
             body = dict(name=f"child-{i}", version=OLD, private=True, dependencies={PACKAGE: OLD})
             files[path] = json.dumps(body)
@@ -121,7 +124,7 @@ def workspace_members(run, binary, root):
             file.write_text(content)
         rows = json.loads(run(directory, "-r", "list", "--depth=-1", "--json"))
         paths = sorted(Path(row["path"]).relative_to(directory).as_posix() for row in rows)
-        require(paths == [".", *expected])
+        require(paths == ([".", *expected] if with_root else expected))
         if binary is None:
             continue
         snapshot = dict(files=files, config="{groupName:'tools'}", releases={"npm:" + PACKAGE: [NEW]})
@@ -134,7 +137,9 @@ def workspace_members(run, binary, root):
         require(owner["manager"] == "pnpm" and owner["members"] == members)
         require(owner["lockfile"] == "pnpm-lock.yaml")
         lock = owner["shared_lock"]
-        require(lock["affected_groups"] == {"tools": sorted(["package.json", *members])})
+        require(owner["manifest"] == ("package.json" if with_root else "pnpm-workspace.yaml"))
+        affected = sorted((Path(path) / "package.json").as_posix() for path in paths)
+        require(lock["affected_groups"] == {"tools": affected})
         require(lock["blockers"] == ["shared_resolution_disabled", "missing_base_lock"])
     return len(cases)
 

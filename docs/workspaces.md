@@ -215,7 +215,9 @@ or equivalent package-manager behavior.
 A `package.json` without npm workspace declarations can use a sibling
 `pnpm-workspace.yaml` containing only a literal `packages` list. The
 diagnostic owner is `pnpm`, its root manifest is `package.json`, and the
-shared lock path is `pnpm-lock.yaml`. For example:
+shared lock path is `pnpm-lock.yaml`. A directory without a root
+`package.json` uses the marker itself as the declaring manifest. No
+synthetic package or extra job is created. For example:
 
 ```yaml
 packages:
@@ -223,7 +225,7 @@ packages:
   - '!apps/docs'
 ```
 
-The reader accepts this two-space block form or a single inline list.
+The reader accepts this block form, an unindented list or a single inline list.
 Use positive literal or wildcard patterns before quoted exclusions. YAML
 aliases, complex scalars, extra settings, a `.yml` spelling and unsupported
 forms remain conservative lock guards. Explicit npm declarations retain
@@ -237,7 +239,8 @@ remain independent. Competing markers above or alongside a root or member
 are reported once. Catalog extraction remains separate.
 
 Local `pnpm 11.25.0` recursive list probes covered block and inline selectors,
-an excluded directory, hidden directories and recursive parent membership.
+an excluded directory, hidden directories, recursive parent membership
+and a virtual root.
 The pinned `scripts/pnpm_oracle.py` replay compares the same synthetic inputs
 with the Rust planner in the reference lane.
 
