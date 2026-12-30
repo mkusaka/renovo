@@ -57,7 +57,14 @@ manifests do not create a workspace implicitly.
 - Cargo uses explicit `workspace.members`, then `workspace.exclude`.
   A member's explicit `package.workspace` may point to an ancestor in the
   same snapshot using dot components. It must agree with observed ownership.
-  Implicit path-dependency membership is outside the current model.
+  Renovo checks inherited package fields, lints and dependency keys against
+  that owner's tables, including root packages and target-specific build,
+  development and normal dependencies. A renamed dependency must use its
+  workspace alias. A matching key in a sibling workspace cannot satisfy it.
+  Missing keys produce one warning per manifest and block lock generation.
+  This checks the presence of defaults only. Cargo still validates values,
+  feature combinations and edition constraints. Implicit path-dependency
+  membership is outside the current model.
 - Match directory paths using case-sensitive `*`, `?` and recursive `**`.
   A single star does not cross a slash. Paths are rooted at the declaring
   manifest's directory. The matcher ignores descendants of `node_modules`.

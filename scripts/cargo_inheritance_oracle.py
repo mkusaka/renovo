@@ -63,6 +63,11 @@ dependencies = ["tool", "widget"]
 REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
 
 
+def without_tool(manifest):
+    # Cargo resolves inherited aliases against the owning workspace.
+    return manifest.replace("tool = ", "other = ", 1)
+
+
 def metadata(root_manifest, required):
     # Only synthetic empty crates are visible to this call. No resolution,
     # external downloads, project scripts or repository Cargo configuration.
@@ -82,6 +87,10 @@ def metadata(root_manifest, required):
         env.update(CARGO_HOME=str(directory / "cargo-home"), CARGO_NET_OFFLINE="true")
         result = subprocess.run(["cargo", "metadata", "--format-version", "1", "--no-deps", "--offline"],
                                 cwd=work, env=env, check=True, timeout=30, capture_output=True)
+        (directory / "Cargo.toml").write_text(without_tool(root_manifest))
+        unbound = subprocess.run(result.args, cwd=work, env=env, timeout=30, capture_output=True)
+        require(unbound.returncode != 0 and not unbound.stdout and b"tool" in unbound.stderr)
+        (directory / "Cargo.toml").write_text(root_manifest)
         spare = directory / "apps/spare"
         spare.mkdir()
         (spare / "README.md").write_text("tracked directory without a manifest")
@@ -141,6 +150,13 @@ def replay(root, binary):
                            workspace_sha256=digest.hexdigest()))
     plan = run(["plan"], snapshot)
     require(not plan["warnings"] and plan["dependencies"] == 2)
+    broken = {**files, "Cargo.toml": without_tool(ROOT)}
+    unbound = run(["plan"], dict(snapshot, files=broken, releases={
+        **snapshot["releases"], "crate:other": ["1.0.1"]
+    }))
+    require(unbound["warnings"] == ["apps/b/Cargo.toml: unresolved Cargo workspace inheritance"])
+    owner, = unbound["workspaces"]
+    require("incomplete_membership" in owner["shared_lock"]["blockers"])
     group, = plan["groups"]
     job, = group["jobs"]
     require(job["manager"] == "cargo" and group["checked_files"] == ["Cargo.toml"])

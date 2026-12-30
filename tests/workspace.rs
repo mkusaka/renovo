@@ -267,7 +267,10 @@ fn distinct_groups_share_a_lock_plan_without_sharing_jobs() -> Result<(), String
         ("app/a/package.json".into(), "{}".into()),
         ("app/b/package.json".into(), "{}".into()),
         ("package-lock.json".into(), "{}".into()),
-        ("Cargo.toml".into(), "[workspace]\nmembers=['app/*']".into()),
+        (
+            "Cargo.toml".into(),
+            "[workspace]\nmembers=['app/*']\n[workspace.dependencies]\nserde='1'".into(),
+        ),
         (
             "app/a/Cargo.toml".into(),
             "[dependencies]\nserde.workspace=true".into(),
@@ -524,6 +527,64 @@ fn conflicts_and_missing_workspace_inputs_are_explicit() -> Result<(), String> {
             .shared_lock
             .is_none()
     );
+    Ok(())
+}
+
+#[test]
+fn cargo_inheritance_uses_the_owning_workspace_and_dependency_alias() -> Result<(), String> {
+    use renovo::workspace::{Blocker, discover_for_plan, ensure_independent};
+    let root = "[workspace]\nmembers=['member']\n[workspace.dependencies]\n";
+    let path = "app/member/Cargo.toml";
+    let group = changes("weekly", &[path]);
+    for section in [
+        "dependencies",
+        "build-dependencies",
+        "dev-dependencies",
+        "target.'cfg(unix)'.dev-dependencies",
+    ] {
+        let child = format!("[package]\nworkspace='..'\n[{section}]\napi.workspace=true");
+        let mut files = BTreeMap::from([
+            ("app/Cargo.toml".into(), format!("{root}widget='1'")),
+            ("app/Cargo.lock".into(), String::new()),
+            (path.into(), child),
+            (
+                "other/Cargo.toml".into(),
+                "[workspace.dependencies]\napi='1'".into(),
+            ),
+        ]);
+        let plan = discover_for_plan(&files, std::slice::from_ref(&group))?;
+        assert_eq!(
+            plan.warnings,
+            ["app/member/Cargo.toml: unresolved Cargo workspace inheritance"]
+        );
+        let lock = plan.workspaces[0].shared_lock.as_ref().unwrap();
+        assert!(lock.blockers.contains(&Blocker::IncompleteMembership));
+        assert!(ensure_independent(&files, ["standalone/Cargo.toml"].into_iter()).is_err());
+        let owner = format!("{root}api={{package='widget',version='1'}}");
+        files.insert("app/Cargo.toml".into(), owner);
+        let plan = discover_for_plan(&files, std::slice::from_ref(&group))?;
+        assert!(plan.warnings.is_empty());
+        let lock = plan.workspaces[0].shared_lock.as_ref().unwrap();
+        assert_eq!(lock.blockers, [Blocker::SharedResolutionDisabled]);
+    }
+    Ok(())
+}
+
+#[test]
+fn cargo_root_and_member_require_their_inherited_fields() -> Result<(), String> {
+    let root = "[workspace]\nmembers=['child']\n[package]\nversion.workspace=true";
+    let child = "[package]\nedition.workspace=true\n[lints]\nworkspace=true";
+    let check = |owner: &str| graph(&[("Cargo.toml", owner), ("child/Cargo.toml", child)]);
+    assert_eq!(check(root)?.warnings.len(), 2);
+    let supplied = format!("{root}\n[workspace.package]\nversion='1.0.0'\nedition='2021'");
+    assert_eq!(
+        check(&supplied)?.warnings,
+        ["child/Cargo.toml: unresolved Cargo workspace inheritance"]
+    );
+    let owner = format!("{supplied}\n[workspace.lints.rust]\nunsafe_code='forbid'");
+    assert!(check(&owner)?.warnings.is_empty());
+    let metadata = "[package.metadata]\nworkspace=true";
+    assert!(graph(&[("Cargo.toml", metadata)])?.warnings.is_empty());
     Ok(())
 }
 

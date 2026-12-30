@@ -131,32 +131,52 @@ fn cargo_parent(file: &str, reference: &str) -> Result<String, String> {
     Ok(at(dir, "Cargo.toml"))
 }
 
-fn inherits(table: &dyn toml_edit::TableLike) -> bool {
-    table.iter().any(|(_, value)| {
-        value.as_table_like().is_some_and(|fields| {
-            fields.get("workspace").and_then(toml_edit::Item::as_bool) == Some(true)
+// With no owner this locates manifests requiring a workspace. Once
+// membership is known, check the exact keys supplied by that owner.
+fn missing_inheritance(
+    table: &dyn toml_edit::TableLike,
+    owner: Option<&dyn toml_edit::TableLike>,
+) -> bool {
+    let missing = |parent: &dyn toml_edit::TableLike, section: &str, source: &str| {
+        let Some(fields) = parent.get(section).and_then(toml_edit::Item::as_table_like) else {
+            return false;
+        };
+        let defaults = owner
+            .and_then(|workspace| workspace.get(source))
+            .and_then(toml_edit::Item::as_table_like);
+        fields.iter().any(|(key, value)| {
+            if section == "package" && key == "metadata" {
+                return false;
+            }
+            let inherited = value
+                .as_table_like()
+                .and_then(|item| item.get("workspace"))
+                .and_then(toml_edit::Item::as_bool);
+            inherited == Some(true) && !defaults.is_some_and(|items| items.contains_key(key))
         })
-    })
-}
-
-fn inherits_from_workspace(table: &dyn toml_edit::TableLike) -> bool {
-    [
-        "package",
-        "dependencies",
-        "dev-dependencies",
-        "build-dependencies",
-    ]
-    .iter()
-    .any(|section| {
-        table
-            .get(section)
+    };
+    let dependencies = |parent: &dyn toml_edit::TableLike| {
+        ["dependencies", "dev-dependencies", "build-dependencies"]
+            .iter()
+            .any(|section| missing(parent, section, "dependencies"))
+    };
+    missing(table, "package", "package")
+        || dependencies(table)
+        || table
+            .get("target")
             .and_then(toml_edit::Item::as_table_like)
-            .is_some_and(inherits)
-    }) || table
-        .get("lints")
-        .and_then(|l| l.get("workspace"))
-        .and_then(toml_edit::Item::as_bool)
-        == Some(true)
+            .is_some_and(|targets| {
+                targets
+                    .iter()
+                    .filter_map(|(_, item)| item.as_table_like())
+                    .any(dependencies)
+            })
+        || (table
+            .get("lints")
+            .and_then(|l| l.get("workspace"))
+            .and_then(toml_edit::Item::as_bool)
+            == Some(true)
+            && !owner.is_some_and(|w| w.contains_key("lints")))
 }
 
 // Keep unexpanded declarations on their original path. npm can cancel
@@ -209,10 +229,11 @@ fn npm_members(members: Vec<String>) -> Result<Vec<String>, String> {
     Ok(expanded)
 }
 
-fn declaration(
-    file: &str,
+fn declaration<'a>(
+    file: &'a str,
     source: &str,
-    references: &mut BTreeMap<String, Option<String>>,
+    references: &mut BTreeMap<&'a str, Option<String>>,
+    warnings: &mut BTreeSet<String>,
 ) -> Result<Option<Declaration>, String> {
     if file.ends_with("package.json") {
         let manifest: Npm =
@@ -236,24 +257,17 @@ fn declaration(
         if table.contains_key("workspace") || parent == file {
             return Err("conflicting Cargo workspace roots".into());
         }
-        references.insert(file.into(), Some(parent));
-    } else if !table.contains_key("workspace")
-        && (inherits_from_workspace(table)
-            || table
-                .get("target")
-                .and_then(toml_edit::Item::as_table_like)
-                .is_some_and(|targets| {
-                    targets.iter().any(|(_, target)| {
-                        target.as_table_like().is_some_and(inherits_from_workspace)
-                    })
-                }))
-    {
-        references.insert(file.into(), None);
+        references.insert(file, Some(parent));
+    } else if !table.contains_key("workspace") && missing_inheritance(table, None) {
+        references.insert(file, None);
     }
     let Some(workspace) = table.get("workspace") else {
         return Ok(None);
     };
     let workspace = workspace.as_table_like().ok_or("invalid Cargo workspace")?;
+    if missing_inheritance(table, Some(workspace)) {
+        warnings.insert(format!("{file}: unresolved Cargo workspace inheritance"));
+    }
     Ok(Some(Declaration {
         members: cargo_list(workspace.get("members"))?,
         exclude: cargo_list(workspace.get("exclude"))?,
@@ -440,6 +454,7 @@ fn npm_identity<'a>(source: &'a str, dir: &'a str) -> Result<Cow<'a, str>, Strin
 /// A partial capture can prove observed membership but cannot establish that all
 /// members are present. Claims by more than one root are always rejected.
 pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
+    let mut warnings = BTreeSet::new();
     let mut declarations = BTreeMap::new();
     let mut references = BTreeMap::new();
     let mut manifests = Vec::new();
@@ -453,7 +468,7 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
             return Err("invalid or excessive workspace manifests".into());
         }
         manifests.push((file.as_str(), basename));
-        if let Some(spec) = declaration(file, source, &mut references)? {
+        if let Some(spec) = declaration(file, source, &mut references, &mut warnings)? {
             patterns += spec.members.len() + spec.exclude.len();
             if patterns > MAX_PATTERNS || declarations.len() >= 256 {
                 return Err("workspace declaration limit exceeded".into());
@@ -466,7 +481,6 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
     }
     let mut graph = Graph::default();
     let mut owners = BTreeMap::new();
-    let mut warnings = BTreeSet::new();
     for (&file, spec) in &declarations {
         let root = directory(file);
         let npm = file.ends_with("package.json");
@@ -541,6 +555,26 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
         if selectors.iter().zip(matched).any(|(s, m)| s.include && !m) {
             warnings.insert(format!("{file}: unmatched workspace member pattern"));
         }
+        // Keep only the referenced paths in memory during discovery.
+        // Reparse one owner and one inherited member at a time.
+        if !npm && members.iter().any(|m| references.contains_key(m.as_str())) {
+            let doc = toml_edit::ImDocument::parse(files[file].as_str())
+                .map_err(|_| "invalid Cargo workspace declaration")?;
+            let owner = doc
+                .as_table()
+                .get("workspace")
+                .and_then(toml_edit::Item::as_table_like);
+            for member in &members {
+                if !references.contains_key(member.as_str()) {
+                    continue;
+                }
+                let child = toml_edit::ImDocument::parse(files[member].as_str())
+                    .map_err(|_| "invalid Cargo workspace member")?;
+                if missing_inheritance(child.as_table(), owner) {
+                    warnings.insert(format!("{member}: unresolved Cargo workspace inheritance"));
+                }
+            }
+        }
         graph.workspaces.push(Workspace {
             manager,
             root: root.into(),
@@ -551,7 +585,7 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
         });
     }
     for (file, parent) in references {
-        if let Some(owner) = owners.get(file.as_str()) {
+        if let Some(owner) = owners.get(file) {
             if parent.is_some_and(|path| *owner != path) {
                 return Err("inconsistent Cargo workspace reference".into());
             }
