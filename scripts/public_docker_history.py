@@ -10,7 +10,7 @@ from public_corpus import read_files
 
 FILE = ".circleci/config.yml"
 RULE = {"matchManagers": ["circleci"], "matchDatasources": ["docker"],
-        "matchPackageNames": ["cimg/base"], "versioning": "docker-calendar"}
+        "matchPackageNames": ["cimg/base"]}
 
 
 def require(condition):
@@ -18,11 +18,11 @@ def require(condition):
         raise ValueError("unexpected calendar result")
 
 
-def check(binary, before, after):
+def check(binary, before, after, mode):
     old, new = [re.findall(r"(?m)^ *- image: cimg/base:([0-9]{4}\.[0-9]{2})\s*$", text)
                 for text in (before, after)]
     require(len(old) == len(new) == 1 and old < new)
-    snapshot = {"config": json.dumps({"packageRules": [RULE]}),
+    snapshot = {"config": json.dumps({"packageRules": [{**RULE, "versioning": mode}]}),
                 "releases": {"docker:cimg/base": old + new}}
     with tempfile.TemporaryDirectory() as work:
         def run(*args):
@@ -59,8 +59,9 @@ def main():
             require(case["path"] == FILE and re.fullmatch("[a-f0-9]{40}", case["merge"]))
             old, new = [read_files(args.root / f"{key}-{side}", {FILE: case[side]})[FILE]
                         for side in ("before", "after")]
-            check(binary, old, new)
-            print(key, case["merge"], "identical")
+            for mode in ("docker", "docker-calendar"):
+                check(binary, old, new, mode)
+                print(key, case["merge"], mode, "identical")
     except (KeyError, IndexError, TypeError, ValueError, OSError, subprocess.SubprocessError):
         print("image history mismatch")
         return 1
@@ -69,3 +70,4 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

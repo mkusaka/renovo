@@ -95,3 +95,43 @@ fn no_implicit_padding_or_unrelated_calendar_modes() -> Result<(), String> {
     assert!(planner::plan("{versioning:'docker-calendar'}", &npm, &BTreeMap::new()).is_err());
     Ok(())
 }
+
+#[test]
+fn registry_calendar_policy_and_numeric_docker_can_coexist() -> Result<(), String> {
+    let input = "FROM cimg/base:2022.08 AS builder\nFROM org/base:2022.08\n";
+    let config = r#"{
+        versioning:'docker', ignoreUnstable:false, separateMajorMinor:false,
+        packageRules:[{
+            matchDatasources:['docker'], matchPackageNames:['cimg/base'],
+            versioning:'docker-calendar'
+        }]
+    }"#;
+    let deps = providers::extract("Dockerfile", input)?;
+    for tag in [
+        "2022.9",
+        "2022.010",
+        "2022.13",
+        "2023.00",
+        "v2022.09",
+        "2022.10rc1",
+    ] {
+        let tags = vec!["2022.09".to_owned(), tag.to_owned()];
+        let releases = BTreeMap::from([
+            ("docker:cimg/base".into(), tags.clone()),
+            ("docker:org/base".into(), tags),
+        ]);
+        let (groups, warnings) = planner::plan_with_diagnostics(config, &deps, &releases)?;
+        assert!(warnings.is_empty());
+        assert_eq!(groups.len(), 2);
+        let mut patched = input.to_owned();
+        for group in groups {
+            assert_eq!(group.updates.len(), 1);
+            patched = providers::edit(&patched, &group.updates[0])?;
+        }
+        let expected = format!("FROM cimg/base:2022.09 AS builder\nFROM org/base:{tag}\n");
+        assert_eq!(patched, expected);
+        let after = providers::extract("Dockerfile", &patched)?;
+        assert!(planner::plan(config, &after, &releases)?.is_empty());
+    }
+    Ok(())
+}

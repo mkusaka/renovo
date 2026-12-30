@@ -648,13 +648,22 @@ mode. Extraction sees padded pins even without a rule. The default mode
 reports unsupported short versions. Ordinary Docker versioning treats every
 month as a number, so use the explicit calendar rule to enforce valid dates.
 
+The pinned Renovate versioning API registers `docker` and has no
+`docker-calendar` alias. Use `"versioning": "docker"` to reproduce its
+numeric comparison on these inputs. To reproduce the raw ordering probe
+including prereleases, also set `"ignoreUnstable": false`. The ordinary
+prerelease filter remains enabled by default. One repository can use
+Docker ordering globally and opt a single image into the strict rule
+above. The [mixed policy test](../tests/docker_calendar.rs) updates both
+images in one file and checks that the rewritten pins produce no work.
+
 To reproduce [three historical Circli transitions](../fixtures/public-docker-history.json),
 stage `.circleci/config.yml` from each listed revision of `mkusaka/circli`
 under `CASE-after`, and the file from its first parent under `CASE-before`.
 Use `python3 -B scripts/public_docker_history.py SNAPSHOTS --binary target/release/renovo`.
 The script verifies hashes, supplies only the observed pair of tags, compares
 the CLI with its provider subprocess, checks the entire resulting file and
-expects no further updates. PRs 75, 77 and 212 reproduce 2022.08 to 2022.09,
+expects no further updates in both `docker` and `docker-calendar` modes. PRs 75, 77 and 212 reproduce 2022.08 to 2022.09,
 2022.09 to 2022.10 and 2023.03 to 2025.02. No image is pulled or run.
 
 ### Docker differential replay

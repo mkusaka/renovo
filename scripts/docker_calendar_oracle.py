@@ -189,8 +189,16 @@ def replay(root, binary):
     require({key: len(rows) for key, rows in differences.items()} == {
         "docker-calendar": 6, "docker-bounds": 2,
     })
+    ordinary = [c for c in CASES if c.strategy == "docker"]
+    strict = [c for c in CASES if c.strategy == "docker-calendar"]
+    paired = {(c.current, c.releases): c for c in ordinary}
+    for case in strict:
+        equivalent = paired[case.current, case.releases]
+        require(case.upstream == equivalent.upstream == equivalent.renovo)
     return dict(revision=REVISION, cases=len(CASES), expected_differences=differences,
-                matches=sum(c.renovo == c.upstream for c in CASES))
+                matches=sum(c.renovo == c.upstream for c in CASES),
+                ordinary_cases=len(ordinary), ordinary_matches=sum(c.renovo == c.upstream for c in ordinary),
+                calendar_inputs_with_numeric_parity=len(strict))
 
 
 def main():
