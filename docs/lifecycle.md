@@ -724,3 +724,28 @@ This command cannot post an issue or authenticate a checkbox edit.
 Keep the trusted issue ID, actor policy and revision in the supervisor.
 Compare the observed body and revision before attempting an update and
 use the approval store for authenticated edit processing.
+
+### Join a GitHub App edit with a fresh issue read
+
+On Linux, the supervisor can use
+`reconcile::dashboard::github::Binding::consume_edit` on the original
+authenticated [issues event](https://docs.github.com/en/webhooks/webhook-events-and-payloads#issues)
+and a fresh issue response. Pin the installation ID and issue database
+ID when provisioning the store. Pin the repository ID, issue number,
+publisher, approvers and base separately in `TrustedIssue`.
+
+Authenticate the exact delivery bytes before parsing. Bind the delivery
+and fresh read to an independently established transition between two
+unique revisions of this issue. Read through the configured repository,
+never a URL in the payload. A delivery ID alone cannot prove which issue
+revision preceded the edit. If the controller cannot establish that
+transition, leave the edit pending for manual review. Body equality
+alone cannot detect an intervening change followed by a revert.
+
+The adapter accepts a body-only edit by a user on an open, bot-authored
+issue in an unarchived repository. It rejects pull requests, mismatched
+identities, duplicate decoded keys, changed bodies and responses over
+one MiB each. The ledger checks the previous canonical body, actor and
+exact checkbox positions before consuming the revision under lock.
+Use the existing recovery protocol for an interrupted acknowledgement.
+The adapter has no network access, webhook secret or write authority.

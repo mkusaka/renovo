@@ -2,6 +2,8 @@
 //! adapter is responsible for verifying event provenance and atomically
 //! consuming issue revisions. No repository text can supply actor identity.
 #[cfg(target_os = "linux")]
+pub mod github;
+#[cfg(target_os = "linux")]
 pub mod store;
 use super::lifecycle::{Approval, DashboardHold, Entry, revision};
 use crate::{Dependency, Group, Update};
