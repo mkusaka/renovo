@@ -1020,6 +1020,11 @@ use the 01:00 hour, and npm patches use the 02:00 hour. Supply a trusted
 clock for a restricted window. An allowed window does not bypass version
 selection, minimum release age or the approval requirements for a write.
 
+The specialized npm, Yarn and pnpm development pin previews have no
+trusted clock. They reject manager schedules, path filters, exclusions
+and disabled npm configuration. They still accept the reviewed
+`npm.rangeStrategy` override.
+
 The [manager schedule comparison](../scripts/manager_schedule_oracle.py)
 uses declarations from the pinned public Pi and Lunox manifests with
 synthetic policies and proposed patches. It checks eight profiles at

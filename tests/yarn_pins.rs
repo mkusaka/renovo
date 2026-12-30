@@ -156,6 +156,10 @@ fn optional_policy_requires_all_dev_declarations_and_never_changes_the_graph_res
     for (config, source) in [
         ("{extends:[':pinDevDependencies']}", "pin_dev_dependencies"),
         (
+            "{extends:['config:best-practices'],npm:{enabled:true,groupSingleUpdates:true}}",
+            "best_practices",
+        ),
+        (
             "{extends:['config:best-practices'],npm:{rangeStrategy:'replace'},packageRules:[{matchDepTypes:['dependencies'],rangeStrategy:'bump'},{matchDepNames:['prod'],rangeStrategy:'replace'}]}",
             "best_practices",
         ),
@@ -202,6 +206,11 @@ fn policy_rejects_missing_fields_conflicting_overrides_and_unrelated_rules() {
         "{extends:['config:best-practices'],schedule:'on monday'}",
         "{extends:['config:best-practices'],npm:{schedule:'* 1 * * MON'}}",
         "{extends:['config:best-practices'],npm:{schedule:null}}",
+        "{extends:['config:best-practices'],npm:{enabled:false}}",
+        "{extends:['config:best-practices'],npm:{ignoreDeps:['extra']}}",
+        "{extends:['config:best-practices'],npm:{ignorePaths:['package.json']}}",
+        "{extends:['config:best-practices'],npm:{includePaths:['nested/**']}}",
+        "{extends:['config:best-practices'],npm:{updateInternalDeps:false}}",
         "{extends:['config:best-practices'],unknown:true}",
         "{extends:[':pinDevDependencies'],extends:[':pinDevDependencies']}",
         "{packageRules:[{matchDepTypes:['devDependencies'],matchPackageNames:['extra'],rangeStrategy:'pin'}]}",

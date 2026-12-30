@@ -171,12 +171,16 @@ pub enum DevPinSource {
 }
 
 fn preview_strategy(root: &Map<String, Value>) -> Option<Vec<bool>> {
-    // This policy preview has no trusted clock to evaluate manager windows.
-    if root
-        .get("npm")
-        .is_some_and(|options| options.get("schedule").is_some())
-    {
-        return None;
+    // A clockless pin preview cannot evaluate manager windows, path
+    // filters or exclusions. Never silently discard a selection policy.
+    if let Some(options) = root.get("npm") {
+        for (key, value) in options.as_object()? {
+            match key.as_str() {
+                "rangeStrategy" | "groupSingleUpdates" => {}
+                "enabled" if value.as_bool() == Some(true) => {}
+                _ => return None,
+            }
+        }
     }
     // Accept only reviewed companion presets and fields that cannot change
     // which declarations are selected. In particular a repository bump
