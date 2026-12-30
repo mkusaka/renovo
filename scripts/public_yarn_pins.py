@@ -315,6 +315,18 @@ def verify_range_ages(binary, manifest, lock, rows, *, pnpm, mixed):
     require(not expected)
 
 
+def pnpm_peer_mutations(lock, identity):
+    """Leave the direct importer and its own snapshot unchanged."""
+    header = "\n  " + identity + ":"
+    require(lock.count(header) == 2 and "(" + identity + ")" in lock)
+    before, between, after = lock.split(header)
+    replacement = "\n  replacement@0.0.0:"
+    require(replacement not in lock and "sha512-" in between.split("\n\n", 1)[0])
+    yield before + replacement + between + header + after
+    yield before + header + between + replacement + after
+    yield before + header + between.replace("sha512-", "sha256-", 1) + header + after
+
+
 def compare(root, binary, corpus, *, pnpm=False, mixed=False):
     verify(root)
     inventory = load((Path(__file__).resolve().parents[1] / "fixtures/public-corpus.json").read_bytes())
@@ -346,6 +358,16 @@ def compare(root, binary, corpus, *, pnpm=False, mixed=False):
 
     result = preview(manifest, lock)
     require(result["schema"] == 1 and result["pins"] == pins)
+    if pnpm:
+        identity = "yaml@2.7.0" if mixed else "ws@8.23.4"
+        for changed in pnpm_peer_mutations(lock, identity):
+            try:
+                preview(manifest, changed)
+            except subprocess.CalledProcessError as error:
+                require(error.returncode == 1 and not error.stdout
+                        and error.stderr == b"renovo: invalid or unsupported pnpm development pin preview\n")
+            else:
+                raise ValueError("unbound pnpm peer context accepted")
     source = "package_rule" if mixed else "best_practices"
     scoped, conflict = override_policies(manifest)
     try:

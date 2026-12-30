@@ -396,7 +396,11 @@ document, dependency graph and peer declarations retain their original bytes.
 The check covers direct bindings only. It does not validate arbitrary YAML,
 transitive dependency resolution, archive contents or workspace policy.
 Peer suffixes can contain stable versions with up to eight levels of
-nesting. Runtime ranges must match their original locked versions and
+nesting and 4,096 total peer occurrences across the importer. Each named
+peer must resolve to its own package with SHA-512 integrity syntax and an
+exact snapshot including its nested suffix. Sibling peer names must be
+unique. This applies to development and runtime declarations, including
+those excluded from pinning. Runtime ranges must match their original locked versions and
 remain untouched. Names shared by runtime and development sections,
 additional importer sections, overrides, missing direct records and
 conflicting selectors block the preview. The output has no
@@ -421,6 +425,11 @@ The pinned upstream manager and native preview agreed on all seven
 development pins, including a nested peer context. All five runtime
 ranges and the package and snapshot records retained their original
 bytes. The second preview made zero changes.
+
+The pnpm replay also mutates the `ws` peer in pi-speed-mode and the
+`yaml` peer in mcp-shell-server. For each, replacing only its package
+identity, replacing only its snapshot identity or changing its integrity
+algorithm must reject the entire preview without emitting partial edits.
 
 ### npm v3 development pins
 

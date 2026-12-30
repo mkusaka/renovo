@@ -5,7 +5,7 @@ use super::super::{graph, parse, sha512_integrity};
 use super::{RESOLUTION, key, stable};
 use semver::VersionReq;
 use serde::Deserialize;
-use std::{collections::BTreeSet, io::Read};
+use std::{borrow::Cow, collections::BTreeSet, io::Read};
 
 const BAD: &str = "invalid or unsupported pnpm development pin preview";
 const HEADER: &str = "lockfileVersion: '9.0'\n\nsettings:\n  autoInstallPeers: true\n  excludeLinksFromLockfile: false\n\nimporters:\n\n  .:\n";
@@ -58,37 +58,55 @@ fn unquote(raw: &str) -> Option<&str> {
     }
 }
 
-// Parse adjacent and nested peer identities with a fixed depth bound. Keep
-// the full identity for snapshot lookup, even when the base version is equal.
-fn peer(mut input: &str, depth: u8) -> Option<&str> {
-    if depth > 8 {
-        return None;
-    }
-    let end = input.find(['(', ')'])?;
-    let (name, version) = input.get(..end)?.rsplit_once('@')?;
-    if !key(name) {
-        return None;
-    }
-    stable(version).ok()?;
-    input = input.get(end..)?;
-    while let Some(nested) = input.strip_prefix('(') {
-        input = peer(nested, depth + 1)?;
-    }
-    input.strip_prefix(')')
+// Only direct importer identities need joining. Each peer identity is
+// already a contiguous slice of the lock, even for nested contexts.
+#[derive(Default)]
+struct Bindings<'a> {
+    packages: BTreeSet<Cow<'a, str>>,
+    snapshots: BTreeSet<Cow<'a, str>>,
+    peers: usize,
 }
 
-fn base_version(raw: &str) -> Option<&str> {
-    let (base, mut rest) = raw.split_at(raw.find('(').unwrap_or(raw.len()));
-    stable(base).ok()?;
-    while let Some(input) = rest.strip_prefix('(') {
-        rest = peer(input, 1)?;
+impl<'a> Bindings<'a> {
+    fn contexts(&mut self, mut rest: &'a str, depth: u8) -> Option<&'a str> {
+        let mut siblings = BTreeSet::new();
+        while let Some(input) = rest.strip_prefix('(') {
+            if depth > 8 || self.peers >= 4096 {
+                return None;
+            }
+            self.peers += 1;
+            let end = input.find(['(', ')'])?;
+            let package = input.get(..end)?;
+            let (name, version) = package.rsplit_once('@')?;
+            if !key(name) || !siblings.insert(name) {
+                return None;
+            }
+            stable(version).ok()?;
+            self.packages.insert(Cow::Borrowed(package));
+            let tail = self.contexts(input.get(end..)?, depth + 1)?;
+            let context = input.get(..input.len() - tail.len())?;
+            self.snapshots.insert(Cow::Borrowed(context));
+            rest = tail.strip_prefix(')')?;
+        }
+        Some(rest)
     }
-    rest.is_empty().then_some(base)
+
+    fn bind(&mut self, name: &str, resolved: &'a str) -> Option<&'a str> {
+        let (base, rest) = resolved.split_at(resolved.find('(').unwrap_or(resolved.len()));
+        stable(base).ok()?;
+        if !self.contexts(rest, 1)?.is_empty() {
+            return None;
+        }
+        self.packages.insert(Cow::Owned(format!("{name}@{base}")));
+        self.snapshots
+            .insert(Cow::Owned(format!("{name}@{resolved}")));
+        Some(base)
+    }
 }
 
 // Only index the two-space record identities. Deeper transitive metadata
-// stays opaque. Each direct package needs exactly one integrity record.
-fn records(text: &str, mut required: BTreeSet<String>, packages: bool) -> Option<()> {
+// stays opaque. Direct packages and their named peers require integrity.
+fn records(text: &str, mut required: BTreeSet<Cow<'_, str>>, packages: bool) -> Option<()> {
     let mut seen = BTreeSet::new();
     let mut direct = false;
     let mut integrity = false;
@@ -196,8 +214,7 @@ fn walk<'a>(
             .strip_prefix("    dependencies:\n")?
             .split_once("\n    devDependencies:\n")?
     };
-    let mut wanted = BTreeSet::new();
-    let mut contexts = BTreeSet::new();
+    let mut bindings = Bindings::default();
     for (section, declarations, edit) in
         [(runtime, &mut prod, false), (development, &mut dev, true)]
     {
@@ -207,10 +224,10 @@ fn walk<'a>(
             let old = declarations.remove(name)?;
             let spec = entries.next()?.strip_prefix("        specifier: ")?;
             let resolved = entries.next()?.strip_prefix("        version: ")?;
-            let base = base_version(resolved)?;
             if !key(name) || old != spec {
                 return None;
             }
+            let base = bindings.bind(name, resolved)?;
             if let Some(floor) = spec.strip_prefix(['^', '~']) {
                 stable(floor).ok()?;
                 if !VersionReq::parse(spec).ok()?.matches(&stable(base).ok()?) {
@@ -220,15 +237,13 @@ fn walk<'a>(
             } else if spec != base {
                 return None;
             }
-            wanted.insert(format!("{name}@{base}"));
-            contexts.insert(format!("{name}@{resolved}"));
         }
         if !declarations.is_empty() {
             return None;
         }
     }
-    records(packages, wanted, true)?;
-    records(snapshots, contexts, false)
+    records(packages, bindings.packages, true)?;
+    records(snapshots, bindings.snapshots, false)
 }
 
 pub(in crate::lockfile) fn direct_ranges(

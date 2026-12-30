@@ -148,7 +148,11 @@ fn mixed() -> (String, String) {
             "      extra:\n        specifier:",
             "    devDependencies:\n      extra:\n        specifier:",
         )
-        .replace("(extra@0.1.3)", "(extra@0.1.3(fixed@0.9.2))");
+        .replace("(extra@0.1.3)", "(extra@0.1.3(fixed@0.9.2))")
+        .replace(
+            "  extra@0.1.3: {}",
+            "  extra@0.1.3: {}\n\n  extra@0.1.3(fixed@0.9.2): {}",
+        );
     (manifest, lock)
 }
 
@@ -172,6 +176,36 @@ fn mixed_importer_keeps_ranged_runtime_peers_and_nested_contexts() -> Result<(),
         assert_eq!(result.lock, lock.replace("~0.1.0", "0.1.3"));
         assert_eq!(run(&result.manifest, &result.lock)?.pins, 0);
     }
+    Ok(())
+}
+
+#[test]
+fn every_importer_peer_requires_its_own_package_and_exact_snapshot() -> Result<(), &'static str> {
+    let (manifest, lock) = mixed();
+    let context = "  extra@0.1.3(fixed@0.9.2): {}";
+    // The bare extra@0.1.3 record is valid for the independent dev
+    // dependency, but cannot stand in for the nested peer resolution.
+    for missing in ["", "  extra@0.1.3(fixed@0.9.3): {}"] {
+        assert!(run(&manifest, &lock.replace(context, missing)).is_err());
+    }
+
+    // The nested peer need not itself be a direct dependency.
+    let peer_only = lock.replace("fixed@0.9.2)", "peer@0.9.2)");
+    let snapshot = format!("{peer_only}\n  peer@0.9.2: {{}}\n");
+    let record = format!(
+        "  peer@0.9.2:\n    resolution: {{integrity: sha512-{}}}\n\n",
+        STANDARD.encode([7; 64])
+    );
+    let complete = snapshot.replace("snapshots:", &format!("{record}snapshots:"));
+    assert_eq!(run(&manifest, &complete)?.pins, 1);
+    assert!(run(&manifest, &snapshot).is_err());
+    assert!(run(&manifest, &complete.replace("  peer@0.9.2: {}", "")).is_err());
+    let corrupt = complete.replace(&record, &record.replace("sha512-", "sha256-"));
+    assert!(run(&manifest, &corrupt).is_err());
+
+    // Sibling names are unique per peer context, not per lockfile.
+    let duplicate = graph().replace("(extra@0.1.3)", "(extra@0.1.3)(extra@0.1.3)");
+    assert!(run(MANIFEST, &duplicate).is_err());
     Ok(())
 }
 
@@ -389,6 +423,7 @@ fn pnpm_current_age_uses_a_verified_root_and_full_peer_context() -> Result<(), S
     }
     for stale in [
         graph().replacen("extra@0.1.3", "extra@0.1.4", 1),
+        graph().replace("(extra@0.1.3)", "(ghost@0.1.3)"),
         graph().replace("specifier: ^1.0.0", "specifier: ~1.0.0"),
         graph().replace("sha512-", "sha256-"),
     ] {
