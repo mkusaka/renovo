@@ -1,5 +1,6 @@
 """Detect stale anchors without running the compiler."""
 
+import re
 import unittest
 
 import mutate_budget as budget
@@ -8,6 +9,16 @@ import mutate_output as output
 
 
 class MutationSources(unittest.TestCase):
+    def test_dispatch_driver_includes_all_referenced_crate_roots(self):
+        production = (dispatch.ROOT / "src/dispatch.rs").read_text().partition("#[cfg(test)]")[0]
+        driver = "\n".join(dispatch.DRIVER)
+        roots = set(re.findall(r"crate::([a-zA-Z_]\w*)", production))
+        self.assertIn("unique_json", roots)
+        for name in roots:
+            self.assertRegex(driver, rf"\b{name}\b")
+        for source in re.findall(r'path = "\.\./(src/[^"]+)"', driver):
+            self.assertTrue((dispatch.ROOT / source).is_file())
+
     def test_supervisor_mutations_keep_the_same_replay(self):
         cases = budget.supervisor_cases()
         self.assertEqual(len(set(cases.values())), 9)

@@ -10,6 +10,14 @@ import tempfile
 from mutate_budget import evaluate, variants
 
 ROOT = Path(__file__).resolve().parents[1]
+# Each generated variant is a module in an independent integration crate.
+# Include production-private helpers once so their visibility stays unchanged.
+DRIVER = (
+    "#![forbid(unsafe_code)]",
+    '#[path = "../src/budget.rs"] pub mod budget;',
+    '#[path = "../src/unique_json.rs"] #[allow(dead_code)] mod unique_json;',
+    "pub use renovo::{Group, git, isolation, sandbox, workspace};",
+)
 MUTATIONS = {
     "accept_malformed_frame": ("worker_input_bytes(manifest, previous).map_err(|_| INVALID)?",
                                "worker_input_bytes(manifest, previous).unwrap_or_default()"),
@@ -53,8 +61,7 @@ def run():
         test_dir = work / "tests"
         modules = test_dir / "variants"
         modules.mkdir(parents=True)
-        driver = ["#![forbid(unsafe_code)]", '#[path = "../src/budget.rs"] pub mod budget;',
-                  "pub use renovo::{Group, git, isolation, sandbox, workspace};"]
+        driver = list(DRIVER)
         for name, code in cases.items():
             (modules / f"{name}.rs").write_text(code + tests, encoding="utf-8")
             driver.append(f'#[path = "variants/{name}.rs"] #[allow(dead_code, unused_variables)] mod {name};')
