@@ -967,6 +967,28 @@ JavaScript number. It misses the increment and can select the smaller
 revision when both are candidates in descending order. Renovo selects
 the greater revision in both cases. Leading zeroes still produce a tie.
 
+**Decision on compatible numeric inputs.** For portable ordering, keep the
+entire tag within 128 ASCII bytes, including the prefix and suffix, and
+each component within 0 through 9007199254740991 (the largest safe
+JavaScript integer). This avoids the byte, integer and rounding differences.
+Renovo keeps exact integer ordering above that threshold where supported.
+Converting to floating point could suppress a real update or let the
+order of the response select a smaller integer. An oversized candidate
+is skipped without discarding a valid alternative.
+
+Two independent boundary checks supplement the 631-case baseline. They
+exercise positions one through five, covering both the SemVer fields and
+the numeric tail.
+
+| Additional controls | Expected differences |
+|---|---|
+| 35 near 2^53 | 15 rounding differences, including reversed release order and padded spellings |
+| 25 at parser limits | 10 overlong tags and 3 overflows in the first three fields |
+
+These checks require the pinned comparator and the native planner to
+produce their respective expected results. They do not change the baseline
+counts above.
+
 | Input | Pinned Docker versioning | Renovo |
 |---|---|---|
 | 2022.08 with 2022.9, tested alone | 2022.9 | Calendar requires two month digits |
@@ -981,8 +1003,9 @@ The upstream comparison uses the versioning API alone. Full Renovate release
 policies may filter candidates before selection. The six calendar differences
 follow the explicit date contract. The ordinary Docker cases exercise
 [extended numeric selection](../tests/docker_numeric.rs). Selecting
-`versioning: "docker"` for Docker images allows up to four unsigned decimal
-components, including leading zeroes.
+`versioning: "docker"` for Docker images allows unsigned decimal
+components, including leading zeroes and additional fields beyond the
+third, within the tag length limit.
 Component count and the complete dash suffix must match. A leading `v`
 or `V` can change or disappear. After the final component, an attached
 word of ASCII letters, digits and underscores marks a prerelease. The

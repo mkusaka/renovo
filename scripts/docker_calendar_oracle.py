@@ -269,6 +269,48 @@ for name, current, candidates, selected in (
     CASES += (Case(name, current, candidates, selected, selected, "docker"),)
 
 
+# Boundary checks are independent of the historical 631-case corpus.
+# Keep fixed outcomes on both sides. Never model JS rounding in the planner.
+PREFIXES = ("", "1.", "1.2.", "1.2.3.", "1.2.3.4.")
+
+
+def precision_controls():
+    for part, prefix in enumerate(PREFIXES, 1):
+        before, low, high, after = (prefix + str(2**53 + i) for i in (-1, 0, 1, 2))
+        padded = prefix + "0" + str(2**53 + 1)
+        for i, (current, tags, reference, exact) in enumerate((
+            (before, (low,), low, low),
+            (low, (high,), None, high),
+            (before, (high, low), low, high),
+            (before, (low, high), high, high),
+            (high, (after,), after, after),
+            (low, (high, padded), None, padded),
+            (high, (low, padded), None, None),
+        )):
+            yield Case(f"integer-{part}-{i}", current, tags, reference, exact, "docker")
+
+
+def parser_controls():
+    for part, prefix in enumerate(PREFIXES, 1):
+        current = prefix + "1-prod"
+        fallback = prefix + "2-prod"
+        maximum = prefix + str(2**64 - 1) + "-prod"
+        overflow = prefix + str(2**64) + "-prod"
+        # The prefix and compatibility suffix count towards the byte budget.
+        width = 128 - len("v" + prefix + "-prod")
+        limit = "v" + prefix + "2".zfill(width) + "-prod"
+        excess = "v" + prefix + "3".zfill(width + 1) + "-prod"
+        require(len(limit) == 128 and len(excess) == 129)
+        for i, (tags, reference, bounded) in enumerate((
+            ((maximum,), maximum, maximum),
+            ((fallback, overflow), overflow, fallback if part <= 3 else overflow),
+            ((limit,), limit, limit),
+            ((excess,), excess, None),
+            ((excess, limit), excess, limit),
+        )):
+            yield Case(f"parser-{part}-{i}", current, tags, reference, bounded, "docker")
+
+
 def check(binary, case, work, **options):
     custom = case.name == "custom"
     path = "images.env" if custom else "Dockerfile"
@@ -334,8 +376,12 @@ def replay(root, binary):
     verify(root)
     require(len(CASES) == len({case.name for case in CASES}) == 631)
     require(len({(c.strategy, c.current, c.releases) for c in CASES}) == len(CASES))
-    actual = probe(root, [(c.current, c.releases) for c in CASES], DOCKER_PROBE)
-    require(actual == [case.upstream for case in CASES])
+    precision, bounds = tuple(precision_controls()), tuple(parser_controls())
+    require(len(precision) == 35 and sum(c.upstream != c.renovo for c in precision) == 15)
+    require(len(bounds) == 25 and sum(c.upstream != c.renovo for c in bounds) == 13)
+    corpus = CASES + precision + bounds
+    actual = probe(root, [(c.current, c.releases) for c in corpus], DOCKER_PROBE)
+    require(actual == [case.upstream for case in corpus])
     strict = [c for c in CASES if c.strategy == "docker-calendar"]
     require(tuple(c.upstream for c in strict if c.upstream != c.renovo) == INVALID_MONTHS)
     month_pages = [(c.current, c.releases, MONTH) for c in strict]
@@ -356,6 +402,8 @@ def replay(root, binary):
     require(winners == [row[2] for row in CUSTOM_CASES])
     differences = {}
     with tempfile.TemporaryDirectory() as work:
+        for case in precision + bounds:
+            check(binary, case, work)
         check_calendar_policy(binary, work, strict)
         for current, tags, winner in CUSTOM_CASES:
             check(binary, Case("custom", current, tags, winner, winner, "docker"), work)

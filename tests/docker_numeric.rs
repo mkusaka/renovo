@@ -393,3 +393,76 @@ fn extended_tail_precedence_is_numeric_and_requires_each_component() -> Result<(
     assert_eq!(groups[0].updates[0].next, "1.2.3.4.010-prod");
     Ok(())
 }
+
+#[test]
+fn adjacent_integers_around_the_binary64_boundary_remain_distinct() -> Result<(), String> {
+    // The first three fields use SemVer integers. Every later field uses
+    // borrowed digits. None may lose the low bit at 2^53 + 1.
+    for prefix in ["", "1.", "1.2.", "1.2.3.", "1.2.3.4."] {
+        let boundary = 1_u64 << 53;
+        let [before, low, high, after] =
+            [boundary - 1, boundary, boundary + 1, boundary + 2].map(|n| format!("{prefix}{n}"));
+        let padded = format!("{prefix}0{}", boundary + 1);
+        for (current, tags, winner) in [
+            (&before, vec![&low], Some(&low)),
+            (&low, vec![&high], Some(&high)),
+            (&before, vec![&high, &low], Some(&high)),
+            (&before, vec![&low, &high], Some(&high)),
+            (&high, vec![&after], Some(&after)),
+            (&low, vec![&high, &padded], Some(&padded)),
+            (&high, vec![&low, &padded], None),
+        ] {
+            let text = format!("FROM org/image:{current}\n");
+            let deps = providers::extract("Dockerfile", &text)?;
+            assert_eq!(deps.len(), 1);
+            let tags = tags.into_iter().cloned().collect();
+            let releases = BTreeMap::from([("docker:org/image".into(), tags)]);
+            let groups = planner::plan(CONFIG, &deps, &releases)?;
+            let Some(expected) = winner else {
+                assert!(groups.is_empty());
+                continue;
+            };
+            let update = &groups[0].updates[0];
+            assert_eq!(&update.next, expected);
+            let patched = providers::edit(&text, update)?;
+            assert_eq!(patched, format!("FROM org/image:{expected}\n"));
+            let after = providers::extract("Dockerfile", &patched)?;
+            assert!(planner::plan(CONFIG, &after, &releases)?.is_empty());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn overflowing_components_and_overlong_tags_do_not_hide_valid_releases() -> Result<(), String> {
+    for (i, prefix) in ["", "1.", "1.2.", "1.2.3.", "1.2.3.4."].iter().enumerate() {
+        let text = format!("FROM org/image:{prefix}1-prod\n");
+        let deps = providers::extract("Dockerfile", &text)?;
+        assert_eq!(deps.len(), 1);
+        let fallback = format!("{prefix}2-prod");
+        let maximum = format!("{prefix}{}-prod", u64::MAX);
+        let overflow = format!("{prefix}18446744073709551616-prod");
+        let zeros = "0".repeat(128 - "v2-prod".len() - prefix.len());
+        let limit = format!("v{prefix}{zeros}2-prod");
+        let excess = format!("v{prefix}{zeros}03-prod");
+        assert_eq!((limit.len(), excess.len()), (128, 129));
+        for (tags, expected) in [
+            (vec![&maximum], Some(&maximum)),
+            (
+                vec![&fallback, &overflow],
+                Some(if i < 3 { &fallback } else { &overflow }),
+            ),
+            (vec![&limit], Some(&limit)),
+            (vec![&excess], None),
+            (vec![&excess, &limit], Some(&limit)),
+        ] {
+            let tags = tags.into_iter().cloned().collect();
+            let releases = BTreeMap::from([("docker:org/image".into(), tags)]);
+            let groups = planner::plan(CONFIG, &deps, &releases)?;
+            let mut updates = groups.iter().flat_map(|group| &group.updates);
+            assert_eq!(updates.next().map(|u| &u.next), expected);
+            assert!(updates.next().is_none());
+        }
+    }
+    Ok(())
+}
