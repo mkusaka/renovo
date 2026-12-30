@@ -11,13 +11,32 @@ Use `renovo gitlab-status` in the trusted supervisor with a private input pipe. 
 | tree | Approved tree used in the source branch name |
 | commit | Approved source commit with revision as its only parent |
 | bearer | Short-lived project credential with read API access |
+| expectation | Optional MR precondition from the authenticated publisher ledger |
 
 Object IDs must be lowercase, nonzero, 40-digit hexadecimal values. Path components accept ASCII letters, digits, hyphens, underscores and dots with conservative length and punctuation checks. Run `renovo stage-check BASE TREE COMMIT` in the trusted local repository before invoking the inspector. It verifies the branch, tree and parent against the approved local commit. The GitLab [Commits API](https://docs.gitlab.com/api/commits/) and branch API report the commit and its parents without a documented root tree ID. The observer uses the tree in the branch name and compares the full approved commit ID. It cannot verify a remote Git tree independently.
+
+## Binding a retry to the ledger
+
+Omit `expectation` for descriptive inspection. The inspector then compares
+the MR across observations without claiming the author is the approved bot.
+To enforce a publication precondition, supply one of these objects in
+`expectation` on the same private pipe.
+
+- `{"mode":"absent"}` requires no matching MR across all target branches
+  and states, including prior closed requests.
+- `{"mode":"existing","id":121,"iid":42,"author_id":6,"draft":true}`
+  requires a specific global MR ID, project-local IID, approved bot user
+  ID and draft status. Supply all four independently from the ledger.
+  A missing MR, different author, replacement or draft promotion stops
+  the retry even if the approved source SHA remains unchanged.
+
+Both modes are read-only. A successful check cannot reserve the branch
+or authorize a subsequent write.
 
 ## Observation
 
 1. Resolve the [project](https://docs.gitlab.com/api/projects/) by the encoded path and compare both the returned path and numeric ID to the approval. Require an explicit `archived: false`. Use the approved numeric ID for subsequent requests.
-2. List [merge requests](https://docs.gitlab.com/api/merge_requests/) in all states for the source branch `renovo/{revision}/{tree}` and target branch, with a two-row limit. Accept either no result or one open result with matching project, source and target project IDs, branches and source SHA. Require positive global MR, project-local MR and author IDs, and an empty second page. Hold ambiguous, closed, merged, stale and forked results.
+2. List [merge requests](https://docs.gitlab.com/api/merge_requests/) in all states for the source branch `renovo/{revision}/{tree}` across all target branches, with a two-row limit. A retargeted MR must remain visible even when both targets point to the same commit. Accept either no result or one open result with matching project, source and target project IDs, branches and source SHA. Require positive global MR, project-local MR and author IDs, and an empty second page. Hold ambiguous, closed, merged, stale and forked results.
 3. Check both [branches](https://docs.gitlab.com/api/branches/) even for an empty list. Require exact branch names and tips and the single approved parent on the source commit.
 4. Repeat all three steps. Both passes must agree on MR presence, identity,
    author, draft status and the approved refs. Descriptions and titles do

@@ -2,6 +2,7 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::io::Read;
+use std::num::NonZeroU64;
 use std::time::{Duration, Instant};
 use url::Url;
 use zeroize::Zeroizing;
@@ -20,6 +21,43 @@ struct Approval<'a> {
     tree: &'a str,
     commit: &'a str,
     bearer: &'a str,
+    #[serde(default)]
+    expectation: Expectation,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
+enum Expectation {
+    #[default]
+    #[serde(skip_deserializing)]
+    Observe,
+    Absent {},
+    Existing {
+        id: NonZeroU64,
+        iid: NonZeroU64,
+        author_id: NonZeroU64,
+        draft: bool,
+    },
+}
+
+impl Expectation {
+    fn accepts(&self, observed: Option<&MergeRequest>) -> bool {
+        match *self {
+            Self::Observe => true,
+            Self::Absent {} => observed.is_none(),
+            Self::Existing {
+                id,
+                iid,
+                author_id,
+                draft,
+            } => observed.is_some_and(|row| {
+                row.id == id.get()
+                    && row.iid == iid.get()
+                    && row.author.id == author_id.get()
+                    && row.draft == draft
+            }),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -119,17 +157,20 @@ fn observe(
     if project.archived || id != a.project_id || project.path_with_namespace != a.repository {
         return Err(STALE);
     }
-    // Bind subsequent requests to the same numeric project, including after a rename.
+    // Search the staged source across all targets. Filtering by the approved
+    // base would make a retargeted MR look absent on a publication retry.
     let query = format!(
-        "{id}/merge_requests?state=all&scope=all&source_branch={}&target_branch={}&per_page=2",
-        head.replace('/', "%2F"),
-        a.base.replace('/', "%2F")
+        "{id}/merge_requests?state=all&scope=all&source_branch={}&per_page=2",
+        head.replace('/', "%2F")
     );
     let mut list: Vec<MergeRequest> = serde_json::from_slice(&get(&query)?).map_err(|_| FAILED)?;
     if list.len() > 1 {
         return Err(STALE);
     }
     let mr = list.pop();
+    if !a.expectation.accepts(mr.as_ref()) {
+        return Err(STALE);
+    }
     if let Some(row) = &mr
         && (row.id == 0
             || row.iid == 0
@@ -202,6 +243,7 @@ mod tests {
             tree: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             commit: "cccccccccccccccccccccccccccccccccccccccc",
             bearer: "fixture",
+            expectation: Expectation::Observe,
         }
     }
     fn pages() -> [Value; 4] {
@@ -217,15 +259,19 @@ mod tests {
     fn simulate(pages: [Value; 4]) -> Result<Value> {
         repeat(pages, |_, _| {})
     }
-    fn repeat(pages: [Value; 4], mut change: impl FnMut(usize, &mut Value)) -> Result<Value> {
-        let a = approval();
+    fn repeat(pages: [Value; 4], change: impl FnMut(usize, &mut Value)) -> Result<Value> {
+        simulate_with(approval(), pages, change)
+    }
+    fn simulate_with(
+        a: Approval<'_>,
+        pages: [Value; 4],
+        mut change: impl FnMut(usize, &mut Value),
+    ) -> Result<Value> {
         let branch = format!("renovo%2F{}%2F{}", a.revision, a.tree);
         let id = a.project_id;
         let paths = [
             "example%2Fnested%2Fproject".to_string(),
-            format!(
-                "{id}/merge_requests?state=all&scope=all&source_branch={branch}&target_branch=release%2Fmain&per_page=2"
-            ),
+            format!("{id}/merge_requests?state=all&scope=all&source_branch={branch}&per_page=2"),
             format!("{id}/repository/branches/{branch}"),
             format!("{id}/repository/branches/release%2Fmain"),
         ];
@@ -305,6 +351,76 @@ mod tests {
             }
         });
         assert_eq!(appeared, Err(STALE));
+    }
+
+    #[test]
+    fn a_retargeted_request_never_looks_absent_or_reusable() {
+        for step in [2, 7] {
+            let result = repeat(pages(), |i, page| {
+                if i == step {
+                    page[0]["target_branch"] = json!("release/other");
+                }
+            });
+            assert_eq!(result, Err(STALE));
+        }
+        let mut data = pages();
+        let mut other = data[1][0].clone();
+        other["target_branch"] = json!("release/other");
+        data[1].as_array_mut().unwrap().push(other);
+        assert_eq!(simulate(data), Err(STALE));
+    }
+
+    #[test]
+    fn ledger_preconditions_hold_on_disappearance_replacement_or_promotion() {
+        let check = |expectation, data| {
+            let mut a = approval();
+            a.expectation = expectation;
+            simulate_with(a, data, |_, _| {})
+        };
+        let expected = || {
+            serde_json::from_value(json!({
+                "mode":"existing","id":121,"iid":42,"author_id":6,"draft":true
+            }))
+            .unwrap()
+        };
+        assert_eq!(check(expected(), pages()), simulate(pages()));
+        assert_eq!(check(Expectation::Absent {}, pages()), Err(STALE));
+        let mut empty = pages();
+        empty[1] = json!([]);
+        assert_eq!(check(expected(), empty.clone()), Err(STALE));
+        let absent = serde_json::from_value(json!({"mode":"absent"})).unwrap();
+        assert_eq!(check(absent, empty.clone()), simulate(empty));
+        for (path, value) in [
+            ("/0/id", json!(222)),
+            ("/0/iid", json!(44)),
+            ("/0/author/id", json!(8)),
+            ("/0/draft", json!(false)),
+        ] {
+            let mut data = pages();
+            *data[1].pointer_mut(path).unwrap() = value;
+            assert_eq!(check(expected(), data), Err(STALE));
+        }
+    }
+
+    #[test]
+    fn invalid_ledger_identity_never_starts_a_read() {
+        let a = approval();
+        let mut request = json!({
+            "project_id":a.project_id,"repository":a.repository,"base":a.base,
+            "revision":a.revision,"tree":a.tree,"commit":a.commit,"bearer":a.bearer
+        });
+        for invalid in [
+            Value::Null,
+            json!({}),
+            json!({"mode":"existing","id":121}),
+            json!({"mode":"existing","id":121,"iid":42,"author_id":0,"draft":true}),
+            json!({"mode":"absent","iid":42}),
+            json!({"mode":"observe"}),
+        ] {
+            request["expectation"] = invalid;
+            let bytes = request.to_string();
+            assert!(serde_json::from_str::<Approval<'_>>(&bytes).is_err());
+        }
     }
 
     #[test]
