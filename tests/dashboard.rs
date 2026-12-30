@@ -821,3 +821,49 @@ fn github_edit_joins_two_observations_before_consuming_the_revision() {
         approved
     );
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn ambiguous_dashboard_history_cannot_authorize_a_transition() {
+    use renovo::reconcile::dashboard::store::{Error, Store};
+    use std::{fs, os::unix::fs::PermissionsExt};
+    let root = tempfile::tempdir().unwrap();
+    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let store = Store::open(&root.path().canonicalize().unwrap(), 10, 7).unwrap();
+    let dashboard = render(&"b".repeat(40), &[entry("frontend")]).unwrap();
+    store.initialize("rev-55", &dashboard).unwrap();
+    let path = root.path().join("dashboard-v1.json");
+    let original = fs::read_to_string(&path).unwrap();
+    let record: serde_json::Value = serde_json::from_str(&original).unwrap();
+    let fingerprint = &record["scope"]["editable"][0];
+    let mut repeated = record.clone();
+    repeated["scope"]["editable"] = json!([fingerprint, fingerprint]);
+    let positional = [
+        "schema",
+        "repository_id",
+        "issue_number",
+        "base",
+        "canonical",
+        "current",
+        "seen",
+        "pending",
+        "scope",
+    ]
+    .map(|key| &record[key]);
+    for bad in [
+        repeated.to_string(),
+        original.replace(r#"["rev-55"]"#, r#"["rev-55","rev-\u00355"]"#),
+        serde_json::to_string(&positional).unwrap(),
+    ] {
+        fs::write(&path, &bad).unwrap();
+        assert_eq!(store.checkpoint(), Err(Error::InvalidState));
+        assert_eq!(
+            store.advance("rev-55", "rev-56", &dashboard),
+            Err(Error::InvalidState)
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), bad);
+    }
+    fs::write(path, original).unwrap();
+    store.advance("rev-55", "rev-56", &dashboard).unwrap();
+    assert_eq!(store.checkpoint().unwrap().revision, "rev-56");
+}

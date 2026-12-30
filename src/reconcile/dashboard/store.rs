@@ -3,7 +3,10 @@
 //! must control the directory and all ancestors for the store's lifetime.
 use super::{Approval, Dashboard, MAX_BODY, TrustedIssue, VerifiedEdit, issue_revision, revision};
 use crate::{Group, reconcile::key};
-use serde::{Deserialize, Serialize};
+use serde::{
+    Deserialize, Deserializer, Serialize,
+    de::{Error as _, SeqAccess, Visitor},
+};
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeSet,
@@ -17,6 +20,32 @@ use tempfile::NamedTempFile;
 const FILE: &str = "dashboard-v1.json";
 const LIMIT: u64 = 4 * 1024 * 1024;
 const MAX_REVISIONS: usize = 4096;
+
+// A set on disk represents one observation per value. Reject repeated
+// entries before collection can silently collapse the stored history.
+fn distinct<'de, T: Deserialize<'de> + Ord, D: Deserializer<'de>, const N: usize>(
+    reader: D,
+) -> Result<BTreeSet<T>, D::Error> {
+    struct Entries<T, const N: usize>(std::marker::PhantomData<T>);
+    impl<'de, T: Deserialize<'de> + Ord, const N: usize> Visitor<'de> for Entries<T, N> {
+        type Value = BTreeSet<T>;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a bounded set of unique observations")
+        }
+
+        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+            let mut set = BTreeSet::new();
+            while let Some(value) = seq.next_element()? {
+                if set.len() == N || !set.insert(value) {
+                    return Err(A::Error::custom("invalid dashboard set"));
+                }
+            }
+            Ok(set)
+        }
+    }
+    reader.deserialize_seq(Entries::<T, N>(std::marker::PhantomData))
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
@@ -84,6 +113,7 @@ struct Grant {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Scope {
+    #[serde(deserialize_with = "distinct::<_, _, 256>")]
     editable: BTreeSet<Fingerprint>,
     active: Vec<Grant>,
 }
@@ -125,6 +155,7 @@ struct State {
     base: String,
     canonical: String,
     current: String,
+    #[serde(deserialize_with = "distinct::<_, _, MAX_REVISIONS>")]
     seen: BTreeSet<String>,
     pending: Option<Pending>,
     // Older inboxes have no trusted grant history. Require a bot refresh.
@@ -205,7 +236,8 @@ impl Store {
         if bytes.len() as u64 > LIMIT {
             return Err(Error::InvalidState);
         }
-        let state: State = serde_json::from_slice(&bytes).map_err(|_| Error::InvalidState)?;
+        let state: State =
+            crate::unique_json::from_object(&bytes).map_err(|_| Error::InvalidState)?;
         if state.schema != 1
             || state.repository_id != self.repository_id
             || state.issue_number != self.issue_number

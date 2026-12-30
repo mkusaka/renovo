@@ -749,3 +749,13 @@ one MiB each. The ledger checks the previous canonical body, actor and
 exact checkbox positions before consuming the revision under lock.
 Use the existing recovery protocol for an interrupted acknowledgement.
 The adapter has no network access, webhook secret or write authority.
+
+### Reading an approval checkpoint
+
+The Linux store requires a named JSON record and rejects duplicate revision
+IDs and duplicate editable fingerprints during decoding. Escaped JSON
+spellings refer to the same decoded ID. This applies on every read, including
+recovery and bot refresh. A rejected checkpoint cannot be advanced. Keep
+the original bytes for operator review and restore only independently
+authenticated state. The bounds are 4,096 revisions and 256 editable
+groups, with active grants sharing the group budget.
