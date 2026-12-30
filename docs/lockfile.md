@@ -563,7 +563,9 @@ Unreachable records, ambiguous edges, self-references and alternate sources
 fail. A reference to another locked version of the same crate remains a
 distinct edge. The audit checks each array against the remaining edge count
 before building adjacency. Approval checks reuse the exact original reference
-order without copying the lock's edge array.
+order without copying the lock's edge array. The writer sorts the verified
+literal spans, checks the final size against the 8 MiB lock limit and copies
+the unchanged bytes once, even for a batch of different-length versions.
 
 Supported declarations use unique package names and three-component
 versions equal to the locked value, optionally prefixed by `=`. Root and

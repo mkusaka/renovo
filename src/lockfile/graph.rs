@@ -70,9 +70,24 @@ pub struct Preview {
 
 /// The old literals must be borrowed directly from the verified input. Bind
 /// by byte position so identical values in unrelated fields are untouched.
-pub(super) fn rewrite(source: &str, mut edits: Vec<(&str, &str)>) -> Option<String> {
+pub(super) fn rewrite(source: &str, edits: Vec<(&str, &str)>) -> Option<String> {
+    rewrite_bounded(source, edits, usize::MAX)
+}
+
+pub(super) fn rewrite_bounded(
+    source: &str,
+    mut edits: Vec<(&str, &str)>,
+    limit: usize,
+) -> Option<String> {
     edits.sort_unstable_by_key(|(old, _)| old.as_ptr());
-    let mut output = String::with_capacity(source.len());
+    let mut size = source.len();
+    for (old, new) in &edits {
+        size = size.checked_sub(old.len())?.checked_add(new.len())?;
+    }
+    if size > limit {
+        return None;
+    }
+    let mut output = String::with_capacity(size);
     let mut cursor = 0;
     for (old, new) in edits {
         let start = (old.as_ptr() as usize).checked_sub(source.as_ptr() as usize)?;
@@ -369,4 +384,21 @@ pub(super) fn review_branch(
         candidates: files(pair.candidate_manifest, pair.candidate_lock),
     };
     crate::git::create_pin_branch(&proof).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rewrite_bounded;
+
+    #[test]
+    fn batch_limits_apply_to_final_size_and_original_offsets() {
+        let source = "a -- aaa -- a";
+        let edits = || vec![(&source[5..8], "b"), (&source[..1], "ccccc")];
+        let expected = "ccccc -- b -- a";
+        let output = rewrite_bounded(source, edits(), expected.len()).unwrap();
+        assert_eq!(output, expected);
+        assert!(rewrite_bounded(source, edits(), expected.len() - 1).is_none());
+        let overlap = vec![(&source[5..8], "a"), (&source[6..7], "b")];
+        assert!(rewrite_bounded(source, overlap, source.len()).is_none());
+    }
 }

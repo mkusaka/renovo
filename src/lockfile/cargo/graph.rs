@@ -3,6 +3,7 @@
 mod inspection;
 mod workspace;
 use super::{SOURCE, checksum, field, parse, version};
+use crate::lockfile::graph::rewrite_bounded;
 use crate::{Group, publish};
 pub use inspection::read_report;
 use serde::{Deserialize, Serialize};
@@ -393,18 +394,14 @@ pub fn propose(group: &Group, files: &Files, trusted: &[Approval]) -> Result<Fil
             if source.get(span.clone()) != Some(&format!("\"{}\"", field(entry, key)?)) {
                 return Err(BAD.into());
             }
-            changes.push((span, new));
+            let old = source.get(span.start + 1..span.end - 1).ok_or(BAD)?;
+            changes.push((old, new.as_str()));
         }
     }
     let mut patch = publish::reconstruct(group, files).map_err(|_| BAD)?;
-    changes.sort_unstable_by_key(|(span, _)| span.start);
-    let mut edited = source.clone();
-    for (span, new) in changes.into_iter().rev() {
-        edited.replace_range(span.start + 1..span.end - 1, new);
-    }
+    let edited = rewrite_bounded(source, changes, 8 * 1024 * 1024).ok_or(BAD)?;
     let next = patch.get(MANIFEST).ok_or(BAD)?;
     if next.len() > 1024 * 1024
-        || edited.len() > 8 * 1024 * 1024
         || !same_edges(
             &graph,
             &audit(

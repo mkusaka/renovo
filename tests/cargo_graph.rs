@@ -872,3 +872,20 @@ fn self_edges_are_rejected_before_inspection_or_approval() {
         assert!(proposal(&req).is_err());
     }
 }
+
+#[test]
+fn reordered_batch_with_shorter_versions_preserves_unrelated_literals() {
+    let mut req = request();
+    let expected = proposal(&req).unwrap();
+    let before = MANIFEST.replace("1.0.0\",", "0.1000.0\",");
+    let mut original = lock();
+    for update in req["group"]["updates"].as_array_mut().unwrap() {
+        let old = format!("name = {}\nversion = \"1.0.0\"", update["dep"]["name"]);
+        original = original.replace(&old, &old.replace("1.0.0", "0.1000.0"));
+        update["dep"]["current"] = "0.1000.0".into();
+    }
+    req["group"]["updates"].as_array_mut().unwrap().reverse();
+    req["files"]["Cargo.toml"] = before.into();
+    req["files"]["Cargo.lock"] = original.into();
+    assert_eq!(proposal(&req).unwrap(), expected);
+}
