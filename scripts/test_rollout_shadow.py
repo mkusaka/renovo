@@ -54,3 +54,75 @@ class RolloutShadow(unittest.TestCase):
         result = switch(self.root, self.before, b"candidate", shadow=self.spec)
         self.assertNotEqual(self.before, result["current"])
         self.assertTrue(os.path.samefile(self.root / "current", audit.call_args.args[2]))
+
+    def test_reject_linked_parent_and_linked_root(self):
+        corpus_link = self.root / "alias"
+        corpus_link.symlink_to(self.data, target_is_directory=True)
+        parent_link = self.root / "parent-alias"
+        parent_link.symlink_to(self.root, target_is_directory=True)
+        for path in (corpus_link, parent_link / self.data.name):
+            with self.subTest(path=path.name), self.assertRaises((OSError, ValueError)):
+                inspect(path, 2000, 2)
+
+    def test_reject_non_regular_empty_and_oversized_members_before_read(self):
+        with patch("rollout_shadow.read_member") as read:
+            for size in (0, (16 << 20) + 1):
+                with self.ref.open("wb") as output:
+                    output.truncate(size)
+                with self.subTest(size=size), self.assertRaises(ValueError):
+                    inspect(self.data, 2000, 2)
+            self.ref.unlink()
+            os.mkfifo(self.ref)
+            with self.assertRaises(ValueError):
+                inspect(self.data, 2000, 2)
+            read.assert_not_called()
+
+    def test_substituted_member_cannot_redirect_or_block_inspection(self):
+        original = self.ref.read_bytes()
+        replacement = self.root / "replacement"
+        replacement.write_bytes(original)
+        real_open = os.open
+
+        def substitute(path, flags, **kwargs):
+            if path == self.ref.name:
+                self.assertTrue(flags & os.O_NOFOLLOW)
+                self.assertTrue(flags & os.O_NONBLOCK)
+                self.assertIn("dir_fd", kwargs)
+                self.ref.unlink()
+                if mode == "fifo":
+                    os.mkfifo(self.ref)
+                elif mode == "link":
+                    self.ref.symlink_to(replacement)
+                else:
+                    os.link(replacement, self.ref)
+            return real_open(path, flags, **kwargs)
+
+        for mode in ("fifo", "link", "same bytes"):
+            with self.subTest(mode=mode), patch("rollout_shadow.os.open", side_effect=substitute), \
+                    self.assertRaises((OSError, ValueError)):
+                inspect(self.data, 2000, 2)
+            self.ref.unlink()
+            self.ref.write_bytes(original)
+
+    @patch("activate.service_uid", return_value=1001)
+    @patch("rollout_shadow.audit")
+    def test_shadow_swap_on_second_pass_leaves_previous_binary_active(self, audit, _uid):
+        real_open = os.open
+        substitute = self.root / "identical"
+        substitute.write_bytes(self.snapshot.read_bytes())
+        observed = 0
+
+        def change(path, flags, **kwargs):
+            nonlocal observed
+            if path == self.snapshot.name:
+                observed += 1
+                if observed == 2:
+                    self.snapshot.unlink()
+                    self.snapshot.symlink_to(substitute)
+            return real_open(path, flags, **kwargs)
+
+        with patch("rollout_shadow.os.open", side_effect=change), self.assertRaises((OSError, ValueError)):
+            switch(self.root, self.before, b"candidate", shadow=self.spec)
+        self.assertEqual(observed, 2)
+        self.assertEqual(current(self.root), self.before)
+        audit.assert_not_called()

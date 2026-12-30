@@ -246,17 +246,20 @@ pub(super) fn exercise_child(gateway: RegistryGateway, cancel: bool) {
 }
 
 #[cfg(all(test, target_os = "linux"))]
+use super::RegistryGrant;
+
+#[cfg(all(test, target_os = "linux"))]
 pub(super) fn exercise_scoped<H>(
     route: super::scoped::Approved<'_, H>,
     ca: std::path::PathBuf,
-    resolve: impl FnOnce(H) -> Result<zeroize::Zeroizing<String>, Denied>,
+    resolve: impl FnOnce(H, &RegistryGrant<'_>) -> Result<zeroize::Zeroizing<String>, Denied>,
     cancel: bool,
 ) {
     let (broker, worker, lease) = bind_scoped(route).unwrap();
     let deadline = broker.gateway.expires();
     check_child(worker, lease, cancel, || {
         broker.respond(deadline, |grant| {
-            let mut gateway = grant.issue(resolve)?;
+            let mut gateway = grant.issue_scoped(resolve)?;
             gateway.proxy.transport.test_ca = Some(ca);
             Ok(gateway)
         })

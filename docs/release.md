@@ -202,6 +202,21 @@ workflows. The observation cannot lock the branch.
 Recheck the revision before any promotion. This gate does not publish
 a release, and ordinary pushes do not request attestations.
 
+Both checks use the GitHub CLI to fetch the full REST records for the
+highest matching run number per workflow. The
+[workflow jobs endpoint](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run)
+uses `filter=latest` and `per_page=100`. Each row must include a positive
+integer `id`, the selected `run_id`, the exact `head_sha` and a nonempty
+`name`. This includes skipped jobs such as `upstream`, whose success is
+optional. For each required name the checker also expects exactly one
+row with `status` set to `completed` and `conclusion` set to `success`.
+Both run and job listings must fit their respective single pages.
+Summaries that omit required fields cannot serve as receipts. The
+checker relies on GitHub's latest-job filter for attempt selection.
+It does not independently compare attempt numbers. The local activation
+rehearsal simulates these responses, including a moved main ref. It does
+not query GitHub.
+
 ## Activate and roll back a Linux executable
 
 Use an existing private directory (mode 0700) on a durable local Linux
@@ -254,6 +269,22 @@ cgroups and no available registry or publication credentials. Do not use
 a privileged installer. The policy contains service and runtime settings
 only. Stdin is limited to 64 KiB. Both archive attestations, the archive
 digest and expected current binary must pass before execution.
+
+Use a UTF-8 JSON object with exactly three fields. The installer rejects
+duplicate keys, nonfinite numbers and floating-point overflow throughout
+the input. The authenticated executable checks the full runtime policy
+before launching any profile.
+
+| Field | Required value |
+| --- | --- |
+| `schema` | Integer `1`. Booleans, floats and strings are rejected. |
+| `service_uid` | Integer matching the service's nonzero real and effective UID. |
+| `runtime` | Object with integer `schema` equal to `1`, positive integer `capacity_mib`, integer `workers` from 1 to 16 and a nonempty `managers` object. |
+
+Each manager key must be `npm`, `cargo` or `bundler`. Its profile contains
+`image` (the preloaded image ID with a `sha256:` prefix and 64 lowercase
+hexadecimal digits), `memory_mib` (64–4096, within `capacity_mib`) and
+`timeout_secs` (1–600). The probe covers only the listed profiles.
 
 While holding the activation lock, the installer starts the staged binary
 with `sandbox-check --policy` in the filesystem root, closes ambient
@@ -349,6 +380,22 @@ The command verifies each pair again before replay. A mismatch, diagnostic,
 non-repeatable output or budget overrun stops the switch. Keep this directory
 stable during the operation. Reserve the deployment lock for the duration
 of the check, including three timed repetitions per plan.
+
+On Linux, use a directory path with no symbolic links in any component.
+The activation reader opens each component relative to a pinned directory
+descriptor. It pairs `NAME.snapshot.json` with `NAME.reference.json` in
+sorted snapshot name order. Other names are ignored. Each member must
+be a nonempty regular file. Nonblocking, no-follow opens prevent waiting
+for a writer on a substituted FIFO or reading through a symlink. The
+reader compares device, inode, length, ctime and mtime
+at enumeration and before and after the bounded read.
+
+The digest commits to the ordered contents and budgets. It does not
+authenticate names, ownership or filesystem identities. Each pass opens
+the directory afresh. A byte-identical replacement between passes may
+therefore be accepted. The reader does not lock the filesystem, reject
+hard links or prevent concurrent writes. Use an immutable, private
+snapshot on trusted storage for the full operation.
 
 The nine checked-in oracle pairs exercise this path with synthetic plans.
 They cannot supply production evidence. The operator still needs actual

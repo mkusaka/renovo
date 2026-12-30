@@ -33,7 +33,7 @@ cargo test --locked --lib loopback_metadata_auth_and_redirect_denial -- --ignore
 
 Each test starts a temporary loopback server with a disposable certificate.
 One checks anonymous and synthetic authenticated requests plus redirect denial.
-The second transfers the worker socket to a real child with a cleared
+Another transfers the worker socket to a real child with a cleared
 environment. It sends the fixed request line and accepts only the exact
 version array. The server requires the synthetic bearer header and includes
 an extra field that the child must never receive. The custom CA is scoped
@@ -45,7 +45,7 @@ no bytes. A subsequent authorized request to the same fixture fails if the
 cancelled path was reached. This checks pre-admission revocation. An
 in-flight upstream request can still complete after revocation.
 
-The third test holds the synthetic TLS response after the server has
+A separate test holds the synthetic TLS response after the server has
 accepted its bearer header. It releases that response only after explicit
 revocation or expiration of the grant. Both broker attempts must fail and
 the worker socket must reach EOF without delivering even a partial JSON
@@ -928,10 +928,35 @@ deadline in the secret store as well. The existing `bind` API accepts a
 previously issued gateway and therefore acquires credentials earlier.
 The direct private batch collector has no worker request socket.
 
-The Linux TLS test now binds both approved routes for each of npm,
-Docker and Bundler before resolution. One child completes its socket
+The Linux TLS test ending in `_lazy_scope` preflights two routes per
+manager (npm, Dockerfile and Bundler). One child completes its socket
 request before the supervisor cancels the grant. That path must not
 touch a handle. A separate child gets the approved package's versions
 through its own descriptor. The loopback registry checks the distinct
 synthetic authorization value per route. The test trust anchor is
 injected only in the test build after resolution.
+
+#### Shared registry, different manager credentials
+
+On Linux with system curl, OpenSSL, Python 3 and loopback networking, run
+the scoped file and socket regression from the repository root.
+
+```sh
+cargo test --locked --lib isolation::tls_tests::loopback_metadata_auth_and_redirect_denial_shared_registry_files -- --ignored --exact
+```
+
+The npm and Bun grants share a repository, workspace, npm datasource,
+package and HTTPS endpoint. For each manager the broker first receives
+a complete request bound to the other manager's file handle. The file
+exists and its header matches its filename. In a store opened with
+`PrivateFiles::open_scoped`, the manager mismatch must cause `resolve_for`
+to return `Denied::OutsideJob` before transport. The requesting socket
+must reach EOF with no bytes.
+
+With the correct handle, a Python child sends the fixed request over a
+fresh descriptor. The loopback server checks for exactly one synthetic
+bearer header per request, first for npm and then for Bun. It includes
+both synthetic values in an unrelated metadata field. Each child must
+receive exactly `["1.2.3"]`. This checks broker authorization and response
+projection. The test runs no package manager and produces no lockfile or
+publication receipt.

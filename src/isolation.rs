@@ -787,6 +787,8 @@ class Registry(http.server.BaseHTTPRequestHandler):
         expected = None if self.path == '/public' else ['Bearer fixture']
         if self.path.startswith('/scoped/'):
             expected = ['Bearer synthetic-' + self.path.split('/')[-1]]
+        if self.path == '/scoped/shared':
+            expected = ['Bearer synthetic-' + next(self.server.managers)]
         if self.headers.get_all('Authorization') != expected:
             self.send_error(403)
             return
@@ -807,6 +809,8 @@ class Registry(http.server.BaseHTTPRequestHandler):
             self.send_error(403)
             return
         body = b'{"name":"demo","versions":{"1.2.3":{}},"ignored":"fixture"}'
+        if self.path == '/scoped/shared':
+            body = b'{"name":"demo","versions":{"1.2.3":{}},"ignored":"synthetic-npm synthetic-bun"}'
         if self.path == '/scoped/job-npm':
             body = b'{"name":"demo","versions":{"1.1.0":{}},"ignored":"synthetic-job-npm"}'
         if self.path == '/scoped/job-cargo':
@@ -832,6 +836,7 @@ with http.server.HTTPServer(('127.0.0.1', 0), Registry) as httpd:
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain('cert.pem', 'key.pem')
     httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
+    httpd.managers = iter(('npm', 'bun'))
     print(httpd.server_port, flush=True)
     for _ in range(3):
         httpd.handle_request()
@@ -1074,13 +1079,14 @@ with http.server.HTTPServer(('127.0.0.1', 0), Registry) as httpd:
             channel::exercise_scoped(
                 approved.pop().unwrap(),
                 ca.clone(),
-                |_| panic!("cancelled route resolved a credential"),
+                |_, _| panic!("cancelled route resolved a credential"),
                 true,
             );
             channel::exercise_scoped(
                 selected,
                 ca,
-                |handle| {
+                |handle, grant| {
+                    assert_eq!(grant.manager, manager);
                     assert_eq!(handle, manager);
                     reads.push(handle);
                     Ok(Zeroizing::new(format!("synthetic-{handle}")))
@@ -1089,6 +1095,77 @@ with http.server.HTTPServer(('127.0.0.1', 0), Registry) as httpd:
             );
         }
         assert_eq!(reads, ["npm", "dockerfile", "bundler"]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "requires loopback networking, system curl, openssl and python3"]
+    fn loopback_metadata_auth_and_redirect_denial_shared_registry_files() {
+        use scoped::local::{PrivateFiles, SecretStore};
+        use serde_json::json;
+        use std::fs;
+        use std::net::Shutdown;
+        use std::os::unix::{fs::PermissionsExt, net::UnixStream};
+
+        let server = local_registry();
+        let endpoint = format!("https://127.0.0.1:{}/scoped/shared", server.port);
+        let root = tempfile::tempdir().unwrap();
+        fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        for manager in ["npm", "bun"] {
+            let header = json!({
+                "schema":1, "handle":manager, "manager":manager, "datasource":"npm",
+                "repository":"owner/repo", "workspace":"web", "package":"demo",
+                "endpoint":endpoint
+            });
+            let file = root.path().join(manager);
+            fs::write(&file, format!("{header}\nsynthetic-{manager}")).unwrap();
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        let mut store = PrivateFiles::open_scoped(root.path()).unwrap();
+        // The two grants differ only in manager. Both handles name real
+        // files and the registry expects the two tokens in request order.
+        for (manager, sibling) in [("npm", "bun"), ("bun", "npm")] {
+            let mut job = gateway_tests::job();
+            job.manager = manager.into();
+            job.updates[0].dep.manager = manager.into();
+            let route = |handle| {
+                let binding = scoped::Binding {
+                    grant: RegistryGrant {
+                        manager,
+                        endpoint: &endpoint,
+                        ..gateway_tests::grant()
+                    },
+                    handle,
+                };
+                scoped::preflight("owner/repo", &job, vec![binding])
+                    .unwrap()
+                    .pop()
+                    .unwrap()
+            };
+            let (broker, worker, _lease) = channel::bind_scoped(route(sibling)).unwrap();
+            let mut socket = UnixStream::from(worker.into_fd());
+            socket.write_all(b"RENOVO/1 RELEASES\n").unwrap();
+            socket.shutdown(Shutdown::Write).unwrap();
+            let mut attempted = false;
+            let result = broker.serve_scoped(|handle, grant| {
+                attempted = true;
+                let token = store.resolve_for(handle, grant);
+                assert!(token.is_err());
+                token
+            });
+            assert!(attempted);
+            assert_eq!(result, Err(Denied::OutsideJob));
+            assert_eq!(socket.read(&mut [0]).unwrap(), 0);
+
+            // The child sees only the projected versions. Neither the
+            // credential nor ignored fields may cross the socket.
+            channel::exercise_scoped(
+                route(manager),
+                server.dir.path().join("cert.pem"),
+                |handle, grant| store.resolve_for(handle, grant),
+                false,
+            );
+        }
     }
 
     #[test]

@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 import subprocess
 
-from compare import load, require
+from compare import load, require, unique
 from groups_oracle import verify
 from provider_inventory import ROOT, fixture_ids, upstream_ids
 
@@ -183,7 +183,9 @@ def manager_cases(binary):
     snapshot = load((ROOT / "fixtures/provider-matrix.json").read_bytes())
     proc = subprocess.run([binary, "extract"], input=json.dumps(snapshot).encode(),
                           env={}, capture_output=True, timeout=20, check=True)
-    deps = load(proc.stdout)
+    # Unlike plan and the reference probe, extract returns a bare array.
+    deps = json.loads(proc.stdout, object_pairs_hook=unique)
+    require(isinstance(deps, list) and all(isinstance(dep, dict) for dep in deps))
     rows = {d["manager"]: d for d in deps}
     require(len(deps) == len(rows) == 123 and set(names) <= rows.keys())
     selected = [rows[name] for name in names]

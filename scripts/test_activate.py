@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import tempfile
 import unittest
@@ -13,6 +14,29 @@ from activate import approved_policy, current, run_probe, switch
 
 
 class Activation(unittest.TestCase):
+
+    def test_main_cli_rejects_incomplete_evidence_before_any_probe(self):
+        script = Path(__file__).with_name("activate.py")
+        base = [str(script), "private-archive", "a" * 40, str(self.root), "--promote-main",
+                "--expected-binary", self.first, "--approved-archive", "b" * 64]
+        options = {"--approved-sandbox-policy": "c" * 64, "--shadow-directory": "private-plans",
+                   "--max-rss-kib": "65536", "--max-median-ms": "2000", "--approved-shadow": "d" * 64}
+        before = set(self.root.iterdir())
+        for included in (set(), {"--approved-sandbox-policy"}, *(set(options) - {k} for k in options)):
+            argv = base + [arg for name in included for arg in (name, options[name])]
+            source = io.BytesIO(b"private input")
+            with self.subTest(options=included), patch("sys.argv", argv), patch("sys.stdin", buffer=source), \
+                    patch("sys.stdout", io.StringIO()) as out, patch("sys.stderr", io.StringIO()) as err, \
+                    patch("subprocess.Popen", side_effect=AssertionError("unexpected process")), \
+                    patch("verify_candidates.check_pair", side_effect=AssertionError("archive access")), \
+                    self.assertRaises(SystemExit) as exit_status:
+                runpy.run_path(str(script), run_name="__main__")
+            self.assertEqual(exit_status.exception.code, 1)
+            self.assertEqual(out.getvalue(), "")
+            self.assertEqual(err.getvalue(), "Activation unconfirmed. Inspect current before retrying.\n")
+            self.assertEqual(source.tell(), 0)
+            self.assertEqual(set(self.root.iterdir()), before)
+            self.assertEqual(current(self.root), self.first)
 
     def test_main_promotion_rechecks_after_both_probes_under_lock(self):
         from activate import switch_stream
