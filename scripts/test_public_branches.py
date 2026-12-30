@@ -22,6 +22,7 @@ class PublicBranches(unittest.TestCase):
         self.calls = []
         self.deletions = []
         self.tip = None
+        self.link = None
         self.workdir = None
         self.runner = patch.object(branches.subprocess, "run", side_effect=self.dispatch)
         self.runner.start()
@@ -33,6 +34,11 @@ class PublicBranches(unittest.TestCase):
         if argv[0] == "git":
             self.assertNotIn(argv[1], ("fetch", "clone", "push", "pull"))
             result = RUN(argv, **options)
+            if argv[1] == "symbolic-ref":
+                if argv[2] == "--delete":
+                    self.link = None
+                elif argv[2] != "--no-recurse":
+                    self.link = (argv[2], argv[3])
             if argv[1:3] == ("update-ref", "-d"):
                 self.deletions.append((argv[3], argv[4], result.returncode))
                 if self.mode == "stale-delete-accepted":
@@ -54,7 +60,8 @@ class PublicBranches(unittest.TestCase):
             self.assertEqual(argv[2], self.base)
             self.assertEqual(argv[4], self.tip)
             self.assertFalse(options["input"])
-            if self.calls.count("stage-check") == 2 and self.mode != "held-stage":
+            if ((self.calls.count("stage-check") == 2 and self.mode != "held-stage")
+                    or (self.link and self.mode != "symbolic-stage")):
                 reason = b"renovo: remote state differs from approval\n"
                 return subprocess.CompletedProcess(argv, 1, b"", reason)
             if self.calls.count("stage-check") == 3 and self.mode == "restored-drift":
@@ -91,6 +98,17 @@ class PublicBranches(unittest.TestCase):
             if self.calls.count("branch") == 4 and self.mode != "ignore-hold":
                 diagnostic = b"other failure" if self.mode == "wrong-hold" else b"renovo: conflicting candidate or recovery ref\n"
                 return subprocess.CompletedProcess(argv, 1, b"", diagnostic)
+            if self.link:
+                slot, target = self.link
+                kind = "candidate" if slot.startswith("refs/heads/") else "recovery"
+                if self.mode == "forwarded" and kind == "candidate":
+                    RUN(["git", "update-ref", target, self.tip], cwd=root, env=options["env"], check=True)
+                if self.mode == "retargeted":
+                    RUN(["git", "symbolic-ref", slot, "refs/heads/other"],
+                        cwd=root, env=options["env"], check=True)
+                if self.mode != "ignore-" + kind:
+                    diagnostic = b"renovo: symbolic or unreadable candidate ref\n"
+                    return subprocess.CompletedProcess(argv, 1, b"", diagnostic)
             created = self.tip is None
             if created:
                 self.base = base
@@ -120,7 +138,7 @@ class PublicBranches(unittest.TestCase):
         self.assertEqual(branches.trial(CLI, FILES), 1)
         self.assertEqual(self.calls, ["extract", "plan", "patch", "branch", "branch", "stage-check", "branch",
                                       "withdraw-local", "branch", "stage-check", "restore-local",
-                                      "stage-check", "branch"])
+                                      "stage-check", "branch", "branch", "stage-check", "branch"])
         stale, raced, actual = self.deletions
         self.assertEqual(raced[:2], ("refs/heads/renovo/demo", self.tip))
         self.assertGreater(raced[2], 0)
@@ -128,6 +146,21 @@ class PublicBranches(unittest.TestCase):
         self.assertGreater(stale[2], 0)
         self.assertEqual(actual, ("refs/heads/renovo/demo", self.tip, 0))
         self.assertFalse(self.workdir.exists())
+
+    def test_symbolic_retries_are_rejected_without_retargeting_or_writing(self):
+        self.assertEqual(branches.trial(CLI, FILES, "sha256"), 1)
+        self.assertEqual(len(self.tip), 64)
+        self.assertEqual(self.calls[-3:], ["branch", "stage-check", "branch"])
+        self.assertIsNone(self.link)
+        self.assertFalse(self.workdir.exists())
+        for mode in ("ignore-recovery", "ignore-candidate", "symbolic-stage", "retargeted", "forwarded"):
+            with self.subTest(mode=mode):
+                self.mode, self.tip, self.link = mode, None, None
+                self.calls.clear()
+                with self.assertRaises(ValueError):
+                    branches.trial(CLI, FILES, "sha256")
+                self.assertIsNotNone(self.link)
+                self.assertFalse(self.workdir.exists())
 
     def test_no_groups_do_not_publish_or_delete(self):
         self.mode = "idle"

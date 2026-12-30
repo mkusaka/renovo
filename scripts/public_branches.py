@@ -36,6 +36,24 @@ def trial(binary, files, object_format="sha1"):
         def git(*args):
             return run("git", *args).decode().strip()
 
+        def rejected_stage(tree, tip):
+            held = subprocess.run((binary, "stage-check", base, tree, tip), cwd=root,
+                                  env=env, input=b"", capture_output=True, timeout=25)
+            require(held.returncode == 1 and not held.stdout and
+                    held.stderr == b"renovo: remote state differs from approval\n")
+
+        def symbolic_retry(name, slot, *, stage=None):
+            # A dangling symbolic ref is invisible to for-each-ref. Check
+            # the link itself and rule out a write through it to its target.
+            target = "refs/heads/rehearsal-missing"
+            git("symbolic-ref", slot, target)
+            rejected_retry(name, b"symbolic or unreadable candidate ref")
+            if stage is not None:
+                rejected_stage(*stage)
+            require(git("symbolic-ref", "--no-recurse", slot) == target)
+            require(not git("for-each-ref", "--format=%(refname)", target))
+            git("symbolic-ref", "--delete", slot)
+
         git("init", "-q", "--template=", "--object-format=" + object_format, "-b", "main")
         for name, content in files.items():
             path = (root / name).resolve()
@@ -96,16 +114,17 @@ def trial(binary, files, object_format="sha1"):
                     require(not git("for-each-ref", "--format=%(refname)", absent))
                     if not restore:
                         rejected_retry(name, b"conflicting candidate or recovery ref")
-                        held = subprocess.run((binary, "stage-check", base, tree, tip), cwd=root,
-                                              env=env, input=b"", capture_output=True, timeout=25)
-                        require(held.returncode == 1 and not held.stdout and
-                                held.stderr == b"renovo: remote state differs from approval\n")
+                        rejected_stage(tree, tip)
                         require(git("rev-parse", recovery) == tip)
                         require(not git("for-each-ref", "--format=%(refname)", ref))
                 require(json.loads(run(binary, "stage-check", base, tree, tip)) == inspected)
                 reused = command("branch", name, base)
                 require(not reused["created"] and reused["commit"] == tip)
+                symbolic_retry(name, recovery, stage=(tree, tip))
+                require(git("rev-parse", ref) == tip)
             git("update-ref", "-d", ref, tip)
+            if position == 0:
+                symbolic_retry(name, ref)
         require(not git("remote") and git("branch", "--format=%(refname)") == "refs/heads/main")
         require(git("rev-parse", "HEAD") == base and index == (root / ".git/index").read_bytes())
         require(all((root / key).read_bytes() == value.encode() for key, value in files.items()))

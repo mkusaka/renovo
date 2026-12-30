@@ -161,6 +161,14 @@ object ID must fail before a conditional delete of the observed tip. The
 original branch, index and working files must remain unchanged. All 82
 first-expansion groups passed. This checks manifest changes only.
 
+For the first planned group in each nonempty snapshot, the current
+rehearsal also installs a dangling symbolic recovery ref while the
+proposal exists. Both retry and staging must refuse it. After rollback,
+the same control places a dangling symbolic ref at the candidate name.
+A branch retry must leave the link and its missing target untouched.
+These controls run inside the disposable repositories for both Git
+object formats. They do not change the historical counts above.
+
 ## Historical changes
 
 Stage each project's `go.mod` at the indicated commit as
