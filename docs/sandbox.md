@@ -138,19 +138,32 @@ files and Docker or Podman sockets. It inspects mount points without
 reading their contents. A custom mount at an unrelated path or credentials
 baked into an image still require review by the operator.
 
+Both checks require the three standard descriptors and reject any other
+open descriptor before the first workspace operation. An inherited socket
+can retain a connection outside an otherwise isolated network namespace.
+The guard reads the two kernel interface headers followed by exactly one
+loopback row. IPv4 routes and any available IPv6 routes must name only
+loopback. These checks send no network requests. Keep Podman's separate
+network namespace and host egress controls in place.
+
 Both checks reject the presence of `NPM_TOKEN`, `NODE_AUTH_TOKEN`,
 `BUNDLE_RUBYGEMS__ORG`, `CARGO_REGISTRY_TOKEN`, `DOCKER_AUTH_CONFIG`,
-`REGISTRY_AUTH_FILE`, `GH_TOKEN` or `GITHUB_TOKEN`, even when empty.
+`CARGO_REGISTRIES_CRATES_IO_TOKEN`, `REGISTRY_AUTH_FILE`, `GH_TOKEN`,
+`GITHUB_TOKEN`, `GITLAB_TOKEN` or `RENOVATE_TOKEN`, even when empty.
+They also reject both upper- and lowercase forms of `HTTP_PROXY`,
+`HTTPS_PROXY` and `ALL_PROXY`.
 The checks never print their values. These names cover common accidental
 injections. Other credential names, image files and runtime configuration
 still require independent review.
 
 The ignored `pinned_registry_then_offline_workers_reject_foreign_credentials_at_entry`
-test launches two disposable containers per resolver image. Its fixed
+test launches three disposable containers per resolver image. Its fixed
 probe first checks that only standard descriptors remain open and that
 the injected variable reached the shell. The regular guard must accept an
 unrelated marker and reject a synthetic Docker credential in npm, an npm
-credential in Bundler and a Bundler credential in Cargo. No registry
+credential in Bundler and a Bundler credential in Cargo. The third case
+opens a synthetic extra descriptor, confirms it survives a shell launch
+and requires the ordinary entry guard to reject it on each image. No registry
 calls, real credentials or package manifests are involved. Only the test
 launcher adds these variables.
 

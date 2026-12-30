@@ -10,7 +10,17 @@ test "$(pwd)" = /tmp
 # Check presence only. Never expand or print a credential value.
 test -z "${NPM_TOKEN+x}${NODE_AUTH_TOKEN+x}${BUNDLE_RUBYGEMS__ORG+x}"
 test -z "${CARGO_REGISTRY_TOKEN+x}${DOCKER_AUTH_CONFIG+x}${REGISTRY_AUTH_FILE+x}"
-test -z "${GH_TOKEN+x}${GITHUB_TOKEN+x}"
+test -z "${GH_TOKEN+x}${GITHUB_TOKEN+x}${GITLAB_TOKEN+x}${RENOVATE_TOKEN+x}"
+test -z "${CARGO_REGISTRIES_CRATES_IO_TOKEN+x}"
+test -z "${HTTP_PROXY+x}${HTTPS_PROXY+x}${ALL_PROXY+x}"
+test -z "${http_proxy+x}${https_proxy+x}${all_proxy+x}"
+# A connected socket can carry authority across a network namespace.
+# The glob may include its own directory descriptor, closed before the loop.
+for fd in 0 1 2; do test -L "/proc/self/fd/$fd"; done
+for fd in /proc/self/fd/*; do
+    case "$fd" in /proc/self/fd/[012]) continue ;; esac
+    test ! -L "$fd"
+done
 uid=0 gid=0 restricted=0 filtered=0
 inh=0 prm=0 eff=0 bnd=0 amb=0
 while read -r key a b c d tail; do
@@ -33,14 +43,30 @@ while read -r key a b c d tail; do
 done < /proc/self/status
 test "$uid$gid$restricted$filtered" = 1111
 test "$inh$prm$eff$bnd$amb" = 11111
-lo=0
-while read -r iface tail; do
-    case "$iface" in
-        lo:) lo=1 ;;
-        *:) exit 1 ;;
-    esac
-done < /proc/net/dev
-test "$lo" = 1
+# Check every row, including names with whitespace and truncated records.
+(
+    read -r heading rest
+    test "$heading" = 'Inter-|'
+    read -r heading rest
+    test "$heading" = face
+    read -r iface rest
+    test "$iface" = lo:
+    extra=
+    if IFS= read -r extra || test -n "$extra"; then exit 1; fi
+) < /proc/net/dev
+(
+    read -r heading rest
+    test "$heading" = Iface
+    while read -r iface rest; do test "$iface" = lo; done
+    test -z "$iface$rest"
+) < /proc/net/route
+if test -e /proc/net/ipv6_route; then
+    while read -r a b c d e f g h i iface extra; do
+        test "$iface" = lo
+        test -z "$extra"
+    done < /proc/net/ipv6_route
+    test -z "$a$b$c$d$e$f$g$h$i$iface$extra"
+fi
 root=0 scratch=0 unified=0
 while read -r device point kind options tail; do
     case "$point" in
@@ -114,11 +140,19 @@ pub(super) mod tests {
     const STATUS: &str = "Uid: 65534 65534 65534 65534\nGid: 65534 65534 65534 65534\nCapInh: 0000000000000000\nCapPrm: 0000000000000000\nCapEff: 0000000000000000\nCapBnd: 0000000000000000\nCapAmb: 0000000000000000\nNoNewPrivs: 1\nSeccomp: 2\n";
     const MOUNTS: &str = "root / overlay ro 0 0\nscratch /tmp tmpfs rw,nosuid,nodev,noexec,relatime,size=32768k 0 0\nctrl /sys/fs/cgroup cgroup2 ro 0 0\n";
 
-    pub(crate) fn install(root: &std::path::Path) -> [(&'static str, &'static str); 6] {
+    const DEV: &str = "Inter-| Receive | Transmit\n face |bytes\n lo: 0\n";
+    const ROUTE: &str = "Iface Destination Gateway\n";
+
+    pub(crate) fn install(root: &std::path::Path) -> [(&'static str, &'static str); 7] {
+        fs::create_dir(root.join("fd")).unwrap();
+        for number in ["0", "1", "2"] {
+            std::os::unix::fs::symlink("/dev/null", root.join("fd").join(number)).unwrap();
+        }
         let inputs = [
             ("status", STATUS),
             ("mounts", MOUNTS),
-            ("dev", "lo: 0\n"),
+            ("dev", DEV),
+            ("route", ROUTE),
             ("memory.max", "67108864\n"),
             ("pids.max", "64\n"),
             ("cpu.max", "100000 100000\n"),
@@ -131,6 +165,9 @@ pub(super) mod tests {
 
     pub(crate) fn localize(source: &str) -> String {
         let source = source
+            .replace("/proc/self/fd", "./fd")
+            .replace("/proc/net/route", "./route")
+            .replace("/proc/net/ipv6_route", "./ipv6_route")
             .replace("/proc/self/status", "./status")
             .replace("/proc/net/dev", "./dev")
             .replace("/proc/mounts", "./mounts")
@@ -164,6 +201,16 @@ pub(super) mod tests {
         };
         let inputs = install(root.path());
         run(true);
+        let extra = root.path().join("fd/9");
+        std::os::unix::fs::symlink("/dev/null", &extra).unwrap();
+        run(false);
+        fs::remove_file(extra).unwrap();
+        let ipv6 = root.path().join("ipv6_route");
+        for interface in ["eth0", "lo eth0", "lo", ""] {
+            fs::write(&ipv6, format!("0 0 0 0 0 0 0 0 0 {interface}\n")).unwrap();
+            run(interface == "lo");
+        }
+        fs::remove_file(ipv6).unwrap();
         for line in STATUS.lines() {
             for bad in [STATUS.replace(line, ""), format!("{STATUS}{line}\n")] {
                 fs::write(root.path().join("status"), bad).unwrap();
@@ -225,7 +272,14 @@ pub(super) mod tests {
             ("mounts", MOUNTS.replace("32768k", "32769k")),
             ("mounts", MOUNTS.replace("32768k", "32768k,size=65536k")),
             ("mounts", MOUNTS.replace("size=", "nr_inodes=")),
-            ("dev", "lo: 0\neth0: 0\n".into()),
+            ("dev", format!("{DEV}eth0: 0\n")),
+            ("dev", format!("{DEV}lo: 0\n")),
+            ("dev", format!("{DEV}other iface: 0\n")),
+            ("dev", format!("{DEV}extra")),
+            ("dev", "lo: 0\n".into()),
+            ("route", "".into()),
+            ("route", format!("{ROUTE}eth0 0 0\n")),
+            ("route", format!("{ROUTE}eth0")),
             ("memory.max", "67108865\n".into()),
             ("memory.max", "max\n".into()),
             ("memory.max", "67108864\nmax\n".into()),
@@ -281,7 +335,11 @@ pub(super) mod tests {
             ("RENOVO_CARGO_IMAGE", "BUNDLE_RUBYGEMS__ORG"),
         ] {
             let image = std::env::var(source).expect("missing resolver image");
-            for (key, expected) in [("UNRELATED", "entered"), (foreign, "refused")] {
+            for (key, expected) in [
+                ("UNRELATED", "entered"),
+                (foreign, "refused"),
+                ("EXTRA_FD", "refused"),
+            ] {
                 let probe = format!(
                     r#"set -eu
 test "${{{key}+x}}" = x
@@ -289,6 +347,10 @@ for fd in /proc/self/fd/*; do
     case "$fd" in /proc/self/fd/[012]) continue ;; esac
     test ! -L "$fd"
 done
+if test "{key}" = EXTRA_FD; then
+    exec 9</dev/null
+    /bin/sh -c 'test -L /proc/self/fd/9'
+fi
 if /bin/sh -c "$1"; then printf entered; else printf refused; fi
 "#
                 );
@@ -329,6 +391,15 @@ if /bin/sh -c "$1"; then printf entered; else printf refused; fi
             "REGISTRY_AUTH_FILE",
             "GH_TOKEN",
             "GITHUB_TOKEN",
+            "GITLAB_TOKEN",
+            "RENOVATE_TOKEN",
+            "CARGO_REGISTRIES_CRATES_IO_TOKEN",
+            "HTTP_PROXY",
+            "HTTPS_PROXY",
+            "ALL_PROXY",
+            "http_proxy",
+            "https_proxy",
+            "all_proxy",
         ] {
             for value in ["", "synthetic"] {
                 let denied = run(name, value);
