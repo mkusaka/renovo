@@ -1,6 +1,6 @@
 //! Opt-in cgroup v2 diagnostics from a trusted offline worker image.
 use super::{
-    Artifact, Cancellation, Job, Limits, MAX_BYTES, SandboxError, invocation, read_result,
+    Artifact, Cancellation, Job, Limits, MAX_BYTES, SandboxError, admit, invocation, read_result,
     supervisor,
 };
 
@@ -69,13 +69,14 @@ pub fn generate_artifact_memory(
         Some(task.input.as_bytes()),
         MAX_BYTES,
     )?;
-    cancellation.check()?;
-    let measurement = split(&mut bytes, limits)?;
-    let artifact = Artifact {
-        path: task.path,
-        content: read_result(job, manifest, bytes)?,
-    };
-    Ok((artifact, measurement))
+    admit(task.input, cancellation, || {
+        let measurement = split(&mut bytes, limits)?;
+        let artifact = Artifact {
+            path: task.path,
+            content: read_result(job, manifest, bytes)?,
+        };
+        Ok((artifact, measurement))
+    })
 }
 
 #[cfg(test)]

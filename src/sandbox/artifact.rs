@@ -217,11 +217,26 @@ pub(super) fn generate_with(
     cancellation.check()?;
     let task = invocation(image, job, manifest, previous_lock, limits, false)?;
     let bytes = launch(task.flags, task.input.as_bytes(), MAX_BYTES)?;
-    cancellation.check()?;
-    Ok(Artifact {
-        path: task.path,
-        content: read_result(job, manifest, bytes)?,
+    admit(task.input, cancellation, || {
+        Ok(Artifact {
+            path: task.path,
+            content: read_result(job, manifest, bytes)?,
+        })
     })
+}
+
+// The resolver is finished. Release the frame before allocating any parse
+// trees and discard a completed result if a sibling failed during validation.
+fn admit<T>(
+    input: String,
+    cancellation: &Cancellation,
+    validate: impl FnOnce() -> Result<T, SandboxError>,
+) -> Result<T, SandboxError> {
+    drop(input);
+    cancellation.check()?;
+    let result = validate()?;
+    cancellation.check()?;
+    Ok(result)
 }
 
 struct Invocation {
@@ -257,6 +272,25 @@ fn invocation(
 mod tests {
     use super::*;
     use crate::Update;
+
+    #[test]
+    fn admission_checks_cancellation_before_and_after_parsing() {
+        let signal = Cancellation::default();
+        let sibling = signal.clone();
+        let candidate = admit(String::new(), &signal, || {
+            sibling.cancel();
+            Ok("parsed")
+        });
+        assert_eq!(candidate, Err(SandboxError::Cancelled));
+        let denied: Result<(), _> = admit(String::new(), &signal, || panic!("unexpected parse"));
+        assert_eq!(denied, Err(SandboxError::Cancelled));
+
+        let fresh = Cancellation::default();
+        let reject = || Err(SandboxError::InvalidArtifact);
+        let invalid: Result<(), _> = admit(String::new(), &fresh, reject);
+        assert_eq!(invalid, Err(SandboxError::InvalidArtifact));
+        assert_eq!(admit(String::new(), &fresh, || Ok(1)), Ok(1));
+    }
 
     #[test]
     fn only_trusted_literals_enter_the_command() {

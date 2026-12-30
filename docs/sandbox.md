@@ -228,6 +228,18 @@ For an additional integration test, preload a trusted Node.js image with npm, sh
 cargo test --locked --test artifact npm_lockfile_uses_an_offline_private_workspace -- --ignored
 ```
 
+## Supervisor memory during admission
+
+After the attached process returns, ordinary, tracked and measured paths
+release the combined worker input frame before decoding output. This
+removes the lifetime overlap between up to two 8 MiB input payloads
+(plus the length header) and parser allocations. The caller still owns
+its original manifest and previous lock. Releasing a buffer does not
+guarantee an immediate RSS decrease. Each result is decoded once per
+job, with an index for its updates. The supervisor checks the shared
+cancellation signal before validation and again before handing back a
+successful result. Cancellation does not interrupt the parser itself.
+
 ## Deadlines and cancellation
 
 `run_offline_cancellable` and `generate_artifact_cancellable` accept a final shared `&Cancellation` parameter. Create a new `Cancellation::default()` for each job, clone it for the controlling thread, and call `cancel()` to signal termination. The original entry points use the same supervisor with a fresh unsignaled token. An expired or cancelled job cannot return an artifact.
