@@ -1,4 +1,4 @@
-"""Audit the pinned npm, Go and Cargo managers as a disposable v1 peer. Synthetic data only."""
+"""Audit the pinned npm, Go, pip and Cargo managers as a disposable v1 peer. Synthetic data only."""
 import argparse
 import json
 from pathlib import Path
@@ -46,6 +46,33 @@ async function respond(){
     const contents=updateDependency({fileContent:request.contents,packageFile:file,
       upgrade:{...deps[matches[0]],newValue:next,updateType:'patch'}});
     check(typeof contents==='string' && contents!==request.contents);
+    return {op,contents};
+  }
+  if(file==='requirements.txt'){
+    // Only unambiguous literal PyPI pins. Never invoke a resolver, import a
+    // requirements file or attempt to regenerate a hash.
+    const lines=request.contents.split(/\r?\n/).filter(line=>line && !line.startsWith('#'));
+    check(lines.length>0 && lines.every(line=>/^[a-z][a-z0-9-]*==\d+\.\d+\.\d+$/.test(line)));
+    const {GlobalConfig}=await import('./lib/config/global.ts');
+    GlobalConfig.set({localDir:process.env.RENOVO_SCRATCH});
+    const {extractPackageFile}=await import('./lib/modules/manager/pip_requirements/extract.ts');
+    const {deps}=extractPackageFile(request.contents);
+    check(deps.length===lines.length && new Set(deps.map(d=>d.packageName)).size===lines.length);
+    const dependencies=deps.map((d,i)=>{
+      check(d.datasource==='pypi' && d.packageName===d.depName && !d.skipReason &&
+        d.currentValue==='=='+d.currentVersion && lines[i]===d.depName+d.currentValue);
+      return {file,name:d.packageName,current:d.currentVersion,datasource:'pypi',manager:'pip_requirements'};
+    });
+    if(op==='extract')return {op,dependencies};
+    const {dep,next}=request.update;
+    const depIndex=dependencies.findIndex(row=>Object.entries(row).every(([k,v])=>dep[k]===v));
+    check(depIndex>=0 && typeof next==='string' && /^\d+\.\d+\.\d+$/.test(next) && dep.current!==next);
+    const {doAutoReplace}=await import('./lib/workers/repository/update/branch/auto-replace.ts');
+    const upgrade={...deps[depIndex],depIndex,manager:'pip_requirements',packageFile:file,
+      newValue:'=='+next,newVersion:next};
+    const contents=await doAutoReplace(upgrade,request.contents,false);
+    check(typeof contents==='string' && contents!==request.contents);
+    check(readFileSync(process.env.RENOVO_SCRATCH+'/requirements.txt','utf8')===contents);
     return {op,contents};
   }
   if(file==='Cargo.toml'){
@@ -99,7 +126,8 @@ writeFileSync(1,out);
 """
 
 
-def launcher(root, peer, *, cargo=False):
+def launcher(root, peer, *, writable=None):
+    require(writable in (None, "Cargo.toml", "requirements.txt"))
     node = shutil.which("node")
     require(node and Path(node).is_absolute())
     # All paths are selected by the operator. No shell or repository settings.
@@ -111,8 +139,9 @@ if sys.argv[1:] != ['provider']:
 scratch = os.getcwd()
 os.chdir({str(root)!r})
 args = {args!r}
-if {cargo!r}:
-    args[2:2] = ['--allow-fs-read=' + scratch, '--allow-fs-write=' + scratch + '/Cargo.toml']
+writable = {writable!r}
+if writable is not None:
+    args[2:2] = ['--allow-fs-read=' + scratch, '--allow-fs-write=' + scratch + '/' + writable]
 os.execve(args[0], args, {{'RENOVO_SCRATCH':scratch, 'RENOVATE_X_IGNORE_RE2':'true', 'LOG_LEVEL':'fatal'}})
 """)
     peer.chmod(0o500)
@@ -145,7 +174,7 @@ def run(root, binary):
         original = load(fixture.read_bytes())["files"]["package.json"]
         require(exchange(dict(op="edit", contents=original, update=dict(dep=dep, next="1.1.0")))
                 == {"Err": "rejected"})
-        launcher(root, Path(directory) / "cargo-peer", cargo=True)
+        launcher(root, Path(directory) / "cargo-peer", writable="Cargo.toml")
         cargo = load((fixture.parents[1] / "edits/mixed.snapshot.json").read_bytes())
         del cargo["files"]["package.json"]
         cargo["releases"] = {k: v for k, v in cargo["releases"].items() if k.startswith("crate:")}
@@ -166,7 +195,21 @@ def run(root, binary):
         go_report = load(result.stdout)
         require(go_report == dict(schema=1, manifests=1, dependencies=2, groups=1, edits=2,
                                   custom_dependencies=0))
-        return dict(report, stale_edits_held=1, metadata_versions=2, cargo=cargo_report, gomod=go_report)
+        pip_peer = Path(directory) / "pip-peer"
+        launcher(root, pip_peer, writable="requirements.txt")
+        requirements = "# pinned dependencies\nalpha==1.2.3\nwidget==2.0.0\n"
+        pip = dict(config='{"groupName":"python"}', files={"requirements.txt": requirements},
+                   releases={"pypi:alpha": ["1.2.4"], "pypi:widget": ["2.0.1"]})
+        result = subprocess.run([binary, "check-provider", pip_peer], input=json.dumps(pip).encode(),
+                                env={}, cwd=directory, capture_output=True, timeout=90, check=True)
+        require(not result.stderr)
+        pip_report = load(result.stdout)
+        require(pip_report == go_report)
+        for unsupported in ("-r more.txt", "alpha>=1.0", "alpha==1.2.3 --hash=sha256:00"):
+            require(exchange(dict(op="extract", file="requirements.txt", contents=unsupported))
+                    == {"Err": "rejected"})
+        return dict(report, stale_edits_held=1, metadata_versions=2, cargo=cargo_report,
+                    gomod=go_report, pip_requirements=pip_report, rejected_requirements=3)
 
 
 def main():

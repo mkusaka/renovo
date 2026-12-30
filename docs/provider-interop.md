@@ -171,3 +171,18 @@ on each request and applies two patch updates in planner order. Renovo
 compares the complete text, including indentation and a retained comment.
 The probe grants no filesystem writes and runs neither Go nor a resolver.
 It covers neither module path changes nor go.sum authentication.
+
+### Pinned pip requirements peer
+
+A separate executable permits writes only to the disposable
+`requirements.txt` file. The test projects two exact PyPI pins to
+the native version fields, then sends each edit through the pinned
+manager and the upstream replacement engine. The Rust supervisor
+compares the proposed bytes with its own edits. The peer also checks
+that the replacement engine wrote those same bytes in scratch.
+It rejects include directives, ranges, hashed requirements and
+duplicate names. No package installation is involved.
+
+The independent launcher test uses synthetic functions to check wire
+projection, stale input, path restrictions and denial without write
+permission. Only the hosted reference job tests upstream code.
