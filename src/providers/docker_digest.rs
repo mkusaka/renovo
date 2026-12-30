@@ -2,6 +2,7 @@
 //! registry observations independently. No operation here authorizes a push.
 mod compose;
 use crate::planner::{docker_month, image_rank, image_tag};
+use crate::unique_json::{from_object, object};
 pub use compose::compose_history_matches;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -45,6 +46,11 @@ struct Descriptor<'a> {
     size: u64,
 }
 
+// Descriptors may include OCI extensions. Their three required fields
+// must be named even when the descriptor is inside a list.
+#[derive(Deserialize)]
+struct DescriptorRecord<'a>(#[serde(borrow, deserialize_with = "object")] Descriptor<'a>);
+
 #[derive(Deserialize)]
 #[serde(tag = "mediaType")]
 enum Document<'a> {
@@ -55,10 +61,10 @@ enum Document<'a> {
     Image {
         #[serde(rename = "schemaVersion")]
         schema: u8,
-        #[serde(borrow)]
+        #[serde(borrow, deserialize_with = "object")]
         config: Descriptor<'a>,
         #[serde(borrow)]
-        layers: Vec<Descriptor<'a>>,
+        layers: Vec<DescriptorRecord<'a>>,
     },
     #[serde(
         rename = "application/vnd.oci.image.index.v1+json",
@@ -68,7 +74,7 @@ enum Document<'a> {
         #[serde(rename = "schemaVersion")]
         schema: u8,
         #[serde(borrow)]
-        manifests: Vec<Descriptor<'a>>,
+        manifests: Vec<DescriptorRecord<'a>>,
     },
 }
 
@@ -88,7 +94,7 @@ fn document(text: &str) -> bool {
     if text.len() > 1024 * 1024 {
         return false;
     }
-    match serde_json::from_str::<Document<'_>>(text) {
+    match from_object::<Document<'_>>(text.as_bytes()) {
         Ok(Document::Image {
             schema: 2,
             config,
@@ -100,16 +106,16 @@ fn document(text: &str) -> bool {
                     "application/vnd.oci.image.config.v1+json"
                         | "application/vnd.docker.container.image.v1+json"
                 )
-                && layers.iter().all(descriptor)
+                && layers.iter().all(|record| descriptor(&record.0))
         }
         Ok(Document::Index {
             schema: 2,
             manifests,
         }) => {
             !manifests.is_empty()
-                && manifests
-                    .iter()
-                    .all(|m| descriptor(m) && matches!(m.media_type, MANIFEST | DOCKER_MANIFEST))
+                && manifests.iter().all(|DescriptorRecord(m)| {
+                    descriptor(m) && matches!(m.media_type, MANIFEST | DOCKER_MANIFEST)
+                })
         }
         _ => false,
     }
@@ -247,9 +253,9 @@ struct Request<'a> {
     schema: u8,
     file: &'a str,
     source: String,
-    #[serde(borrow)]
+    #[serde(borrow, deserialize_with = "object")]
     approval: Approval<'a>,
-    #[serde(borrow)]
+    #[serde(borrow, deserialize_with = "object")]
     evidence: Evidence<'a>,
 }
 #[derive(Serialize)]
@@ -269,7 +275,7 @@ pub fn read_review(reader: impl Read) -> Result<Review, &'static str> {
     if data.len() > LIMIT {
         return Err(INVALID);
     }
-    let req: Request<'_> = serde_json::from_slice(&data).map_err(|_| INVALID)?;
+    let req: Request<'_> = from_object(&data).map_err(|_| INVALID)?;
     if req.schema != 1 {
         return Err(INVALID);
     }

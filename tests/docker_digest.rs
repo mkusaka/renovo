@@ -109,6 +109,51 @@ fn review_and_compose_history_rank_each_revision_numerically() {
 }
 
 #[test]
+fn digest_review_requires_named_records_including_oci_descriptors() {
+    let mut doc = manifest();
+    doc["config"]["annotations"] = json!({"org.example.flag":"enabled"});
+    let digest = format!("sha256:{}", "d".repeat(64));
+    let layer = "application/vnd.oci.image.layer.v1.tar+gzip";
+    doc["layers"] =
+        json!([{"digest":digest,"mediaType":layer,"size":100,"urls":["https://example.invalid/"]}]);
+    let (req, _) = input("1.3-alpine", doc.clone());
+    assert!(review(&req).is_ok());
+    let mut bad = req.clone();
+    let a = &req["approval"];
+    bad["approval"] = json!([
+        a["file"],
+        a["source_sha256"],
+        a["image"],
+        a["current_tag"],
+        a["next_tag"],
+        a["current_digest"],
+        a["next_digest"],
+        a["occurrences"]
+    ]);
+    assert!(review(&bad).is_err());
+    let mut bad = req.clone();
+    let e = &req["evidence"];
+    bad["evidence"] = json!([e["image"], e["tag"], e["content_digest"], e["manifest"]]);
+    assert!(review(&bad).is_err());
+    assert!(review(&json!([1, req["file"], req["source"], a, e])).is_err());
+
+    // Recompute evidence for each body so only the object shape is wrong.
+    let mut bad_config = doc.clone();
+    let c = &doc["config"];
+    bad_config["config"] = json!([c["digest"], c["mediaType"], c["size"]]);
+    let mut bad_layer = doc.clone();
+    bad_layer["layers"] = json!([[digest, layer, 100]]);
+    let mut index = json!({"schemaVersion":2,"mediaType":"application/vnd.oci.image.index.v1+json",
+        "manifests":[{"digest":digest,"mediaType":doc["mediaType"],"size":200,
+            "platform":{"architecture":"amd64","os":"linux"}}]});
+    assert!(review(&input("1.3-alpine", index.clone()).0).is_ok());
+    index["manifests"] = json!([[digest, doc["mediaType"], 200]]);
+    for malformed in [bad_config, bad_layer, index] {
+        assert!(review(&input("1.3-alpine", malformed).0).is_err());
+    }
+}
+
+#[test]
 fn stale_conflicting_or_ambiguous_references_fail_closed() {
     let (base, _) = input("1.3-alpine", manifest());
     for (key, value) in [

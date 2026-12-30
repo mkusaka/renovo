@@ -1014,7 +1014,10 @@ of repository input from an authenticated registry response for the exact
 target image and tag. Preserve the response body as a UTF-8 string, including
 all whitespace. The response digest and SHA-256 of that body must both match
 the approved next digest. The command checks selected descriptor fields
-on schema 2 OCI and Docker image manifests or indexes. It does not verify
+on schema 2 OCI and Docker image manifests or indexes. The request, approval,
+evidence, manifest and each descriptor must be JSON objects with named
+fields. Additional OCI metadata such as annotations and platform
+information is accepted but not used for authorization. The command does not verify
 platform availability, pull layers, authenticate registry provenance or
 prove that a tag still resolves to a given digest. Keep the approval and
 registry observation under trusted supervisor control.
