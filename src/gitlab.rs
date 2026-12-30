@@ -80,7 +80,10 @@ struct MergeRequest {
     author: Author,
     state: String,
     draft: bool,
+    // A missing timestamp is incomplete evidence, not an explicit null.
+    #[serde(deserialize_with = "Deserialize::deserialize")]
     merged_at: Option<String>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
     closed_at: Option<String>,
     closed_by: Option<Author>,
     merge_commit_sha: Option<String>,
@@ -303,7 +306,7 @@ mod tests {
         let branch = format!("renovo/{}/{}", a.revision, a.tree);
         [
             json!({"id":7,"path_with_namespace":a.repository,"archived":false}),
-            json!([{"id":121,"iid":42,"author":{"id":6},"state":"opened","draft":true,"project_id":7,"source_project_id":7,"target_project_id":7,"source_branch":branch,"target_branch":a.base,"sha":a.commit,"description":"private"}]),
+            json!([{"id":121,"iid":42,"author":{"id":6},"state":"opened","merged_at":null,"closed_at":null,"draft":true,"project_id":7,"source_project_id":7,"target_project_id":7,"source_branch":branch,"target_branch":a.base,"sha":a.commit,"description":"private"}]),
             json!({"name":branch,"commit":{"id":a.commit,"parent_ids":[a.revision]}}),
             json!({"name":a.base,"commit":{"id":a.revision,"parent_ids":[]}}),
         ]
@@ -526,6 +529,23 @@ mod tests {
         let mut pages = pages();
         pages[1] = json!([pages[1][0], pages[1][0]]);
         assert_eq!(simulate(pages), Err(STALE));
+    }
+
+    #[test]
+    fn both_reads_require_explicit_terminal_timestamps() {
+        for step in [2, 7] {
+            for field in ["merged_at", "closed_at"] {
+                let result = repeat(pages(), |i, page| {
+                    if i == step {
+                        assert_eq!(
+                            page[0].as_object_mut().unwrap().remove(field),
+                            Some(Value::Null)
+                        );
+                    }
+                });
+                assert_eq!(result, Err(FAILED));
+            }
+        }
     }
 
     #[test]

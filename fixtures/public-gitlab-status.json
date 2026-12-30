@@ -31,6 +31,8 @@
           "id": 121,
           "iid": 42,
           "state": "opened",
+          "closed_at": null,
+          "merged_at": null,
           "author": {
             "id": 6
           },
@@ -85,6 +87,8 @@
           "id": 121,
           "iid": 42,
           "state": "opened",
+          "closed_at": null,
+          "merged_at": null,
           "author": {
             "id": 6
           },
