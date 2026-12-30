@@ -5,7 +5,19 @@ import sys
 
 FLOORS = {"lines": 85, "functions": 85, "regions": 80}
 REQUIRED = ("planner", "main", "budget", "isolation", "dispatch", "lockfile",
-            "workspace", "providers", "publish", "scm")
+            "workspace", "providers", "publish", "scm", "protocol", "protocol/client",
+            "isolation/channel", "isolation/paired", "registry/identity", "sandbox/worker")
+
+
+def unique(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate coverage field")
+    return fields
+
+
+def read_report(path):
+    return json.loads(path.read_bytes(), object_pairs_hook=unique)
 
 
 def measure(report, source_root):
@@ -48,7 +60,7 @@ def summarize(totals):
 
 def main():
     try:
-        summary, passed = summarize(measure(json.loads(Path(sys.argv[1]).read_bytes()), Path("src")))
+        summary, passed = summarize(measure(read_report(Path(sys.argv[1])), Path("src")))
     except (IndexError, OSError, TypeError, ValueError, KeyError, OverflowError, RuntimeError):
         sys.exit("Invalid or incomplete LLVM coverage report")
     print(summary, flush=True)

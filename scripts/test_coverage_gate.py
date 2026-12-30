@@ -1,6 +1,6 @@
 from pathlib import Path
 import unittest
-from coverage_gate import FLOORS, REQUIRED, measure, summarize
+from coverage_gate import FLOORS, REQUIRED, measure, read_report, summarize
 
 
 def entry(name, multiplier=1):
@@ -35,3 +35,15 @@ class Coverage(unittest.TestCase):
             complete[0]["summary"]["functions"]["covered"] = invalid
             with self.assertRaises(ValueError):
                 measure({"data": [{"files": complete}]}, Path("src"))
+
+    def test_rejects_ambiguous_totals_before_aggregation(self):
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as folder:
+            report = Path(folder) / "coverage.json"
+            for raw in [b'{"data": [], "data": []}',
+                        b'{"data":[{"files":[{"summary":{"lines":{"covered":0,"covered":10}}}]}]}']:
+                report.write_bytes(raw)
+                with self.assertRaises(ValueError):
+                    read_report(report)
+            report.write_bytes(b'{"data":[{"files":[]}]}')
+            self.assertEqual(read_report(report), {"data": [{"files": []}]})
