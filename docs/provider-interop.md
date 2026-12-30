@@ -449,7 +449,7 @@ a major update, a quoted two-component label and a full pin. The
 action references. These inputs use offline release catalogs. They
 do not grant the workflow manager access to npm credentials.
 
-### Terraform public provider addresses
+### Terraform public registry addresses
 
 The [Terraform comparison](../scripts/terraform_types_oracle.py) exercises
 the same local provider key with `hashicorp/aws` and
@@ -461,7 +461,13 @@ literal version changes.
 The explicit form is limited to lowercase namespace/type pairs at the
 exact hostname. Ports, alternate hosts, paths with extra components and
 the legacy `terraform-providers` namespace are outside this profile.
-Module sources and lookup permissions are unchanged.
+A module source may select a subdirectory, for example
+`example/network/aws//modules/peering/v2`. The package remains
+`example/network/aws`. Only the version literal changes in the patch.
+Each subdirectory component must contain only ASCII letters, numbers,
+underscores or hyphens. Empty components, traversal, interpolation,
+queries and host-qualified module paths are outside the profile.
+Lookup permissions are unchanged.
 
 ### Pinned Dockerfile peer
 

@@ -378,33 +378,11 @@ pub(super) fn walk_terraform<'a>(
                 if !matches!(b.kind, "terraform-provider" | "terraform-module") {
                     continue;
                 }
-                if let (Some(name), Some(span)) = (b.source, b.version) {
-                    // Only the exact public provider origin has the same
-                    // lookup contract as an unqualified namespace/type.
-                    let name = if b.kind == "terraform-provider"
-                        && let Some(address) = name.strip_prefix("registry.terraform.io/")
-                    {
-                        // Renovate routes this legacy namespace elsewhere.
-                        if address.starts_with("terraform-providers/")
-                            || address.bytes().any(|c| c.is_ascii_uppercase())
-                        {
-                            continue;
-                        }
-                        address
-                    } else {
-                        name
-                    };
-                    let parts = if b.kind == "terraform-module" { 3 } else { 2 };
-                    if name.split('/').count() == parts
-                        && name.split('/').all(|s| {
-                            !s.is_empty()
-                                && s.bytes()
-                                    .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))
-                        })
-                        && Version::parse(&content[span.clone()]).is_ok()
-                    {
-                        visit(b.kind, name, b.local, span)?;
-                    }
+                if let (Some(name), Some(span)) = (b.source, b.version)
+                    && let Some(name) = terraform_address(b.kind, name)
+                    && Version::parse(&content[span.clone()]).is_ok()
+                {
+                    visit(b.kind, name, b.local, span)?;
                 }
             }
             _ if word.starts_with('"') && word.len() >= 2 && prev == "=" && earlier != "." => {
@@ -439,6 +417,43 @@ pub(super) fn walk_terraform<'a>(
         return Err("unclosed HCL block".into());
     }
     Ok(())
+}
+
+fn terraform_address<'a>(kind: &str, raw: &'a str) -> Option<&'a str> {
+    fn component(part: &str) -> bool {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))
+    }
+    let (name, fields) = match kind {
+        "terraform-module" => {
+            // A registry module's subdirectory belongs to the source text,
+            // never to the package queried for available versions.
+            let name = match raw.split_once("//") {
+                Some((name, path)) if path.split('/').all(component) => name,
+                Some(_) => return None,
+                None => raw,
+            };
+            (name, 3)
+        }
+        "terraform-provider" => {
+            let name = if let Some(address) = raw.strip_prefix("registry.terraform.io/") {
+                // Renovate routes this legacy namespace elsewhere.
+                if address.starts_with("terraform-providers/")
+                    || address.bytes().any(|c| c.is_ascii_uppercase())
+                {
+                    return None;
+                }
+                address
+            } else {
+                raw
+            };
+            (name, 2)
+        }
+        _ => return None,
+    };
+    (name.split('/').count() == fields && name.split('/').all(component)).then_some(name)
 }
 
 pub(super) static COMPOSE_IMAGE: LazyLock<Regex> = LazyLock::new(|| {

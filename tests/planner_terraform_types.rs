@@ -136,6 +136,45 @@ fn unsupported_qualified_addresses_never_fall_back_to_public_providers() -> Resu
 }
 
 #[test]
+fn module_subdirectory_preserves_source_and_uses_the_registry_root() -> Result<(), String> {
+    let module = "example/network/aws";
+    for path in ["private-endpoint", "modules/peering/v2"] {
+        let body = BODY.replace(module, &format!("{module}//{path}"));
+        let groups = run(RULES, "main.tf", &body)?;
+        let group = groups
+            .iter()
+            .find(|g| g.name == "tf module")
+            .ok_or("missing module")?;
+        assert_eq!(group.updates.len(), 1);
+        let update = &group.updates[0];
+        assert_eq!(update.dep.name, module);
+        assert_eq!(update.dep.datasource, "terraform-module");
+        assert_eq!(
+            providers::edit(&body, update)?,
+            body.replace("3.0.0", "3.1.0")
+        );
+        assert!(providers::edit(&body.replace(module, "other/network/aws"), update).is_err());
+    }
+    for path in [
+        "",
+        "/absolute",
+        "sub/",
+        "a//b",
+        ".",
+        "..",
+        "a/../b",
+        "a?ref=v2",
+        "${var.path}",
+    ] {
+        let body = BODY.replace(module, &format!("{module}//{path}"));
+        assert_eq!(providers::extract("main.tf", &body)?.len(), 2, "{path}");
+    }
+    let provider = BODY.replace("hashicorp/aws", "hashicorp/aws//modules/v2");
+    assert_eq!(providers::extract("main.tf", &provider)?.len(), 2);
+    Ok(())
+}
+
+#[test]
 fn only_the_local_provider_key_or_complete_module_name_matches_ignores() -> Result<(), String> {
     for config in [
         "{ignoreDeps:['cloud','example/network/aws']}",

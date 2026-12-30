@@ -28,6 +28,8 @@ module "sample" {
 }
 """
 QUALIFIED = TF.replace("hashicorp/aws", "registry.terraform.io/hashicorp/aws")
+SUBDIRECTORY = TF.replace("example/network/aws", "example/network/aws//modules/peering/v2")
+SOURCES = (TF, QUALIFIED, SUBDIRECTORY)
 POLICY = dict(groupSingleUpdates=True, packageRules=[
     dict(matchDepTypes=["module", "required_provider"], groupName="tf {{depType}}"),
     dict(matchDepNames=["cloud"], matchPackageNames=["hashicorp/aws"], groupName="{{depName}} {{depType}}"),
@@ -66,13 +68,13 @@ def reference(root):
         result = subprocess.run(
             ["node", "--permission", "--allow-fs-read=.", f"--allow-fs-read={home}",
              "--input-type=module", "-e", PROBE], cwd=root,
-            input=json.dumps(dict(sources=[TF, QUALIFIED], packageRules=POLICY["packageRules"])).encode(),
+            input=json.dumps(dict(sources=SOURCES, packageRules=POLICY["packageRules"])).encode(),
             env={"PATH": os.environ["PATH"], "HOME": home,
                  "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
             capture_output=True, check=True, timeout=300,
         )
-    bare, qualified = load(result.stdout)
-    require(sorted(bare) == sorted(qualified))
+    bare, qualified, subdirectory = load(result.stdout)
+    require(sorted(bare) == sorted(qualified) == sorted(subdirectory))
     return sorted(bare)
 
 
@@ -122,8 +124,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         rows = reference(args.root)
-        for manifest in (TF, QUALIFIED):
+        for manifest in SOURCES:
             compare(rows, args.binary.resolve(strict=True), manifest)
-        print(json.dumps(dict(revision=REVISION, declarations=6, groups=6, edits=6)))
+        print(json.dumps(dict(revision=REVISION, declarations=9, groups=9, edits=9)))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         sys.exit("Terraform declaration comparison failed")
