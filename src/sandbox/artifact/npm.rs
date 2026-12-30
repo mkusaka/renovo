@@ -91,7 +91,13 @@ fn binds(packages: &Value, targets: &[Target<'_>], pinned: bool) -> Option<()> {
         path.push_str("node_modules/");
         path.push_str(local);
         let node = packages.get(path.as_str())?;
-        if node.get("link").is_some() {
+        // npm can omit registry locators. If supplied, the projection
+        // must have validated this target's archive URL.
+        if node.get("link").is_some()
+            || node
+                .get("resolved")
+                .is_some_and(|valid| valid.as_bool() != Some(true))
+        {
             return None;
         }
         let raw = root.get(item.section)?.get(local)?.as_str()?;
@@ -184,6 +190,47 @@ mod tests {
     }
 
     #[test]
+    fn updated_registry_nodes_refuse_source_substitution_but_allow_omitted_locators() {
+        let source = r#"{"dependencies":{"demo":"1.0.0"}}"#;
+        let updates = [planned(source, "1.1.0")];
+        let mut lock = json!({"lockfileVersion":3,"packages":{
+            "":{"dependencies":{"demo":"1.1.0"}},
+            "node_modules/demo":{"version":"1.1.0"},
+            "node_modules/local":{"resolved":"file:../local","link":true}
+        }});
+        let check = |lock: &Value, expected| {
+            let raw = lock.to_string();
+            for pinned in [false, true] {
+                assert_eq!(super::recognizes(&raw, source, &updates, pinned), expected);
+            }
+        };
+        check(&lock, true);
+        for (locator, expected) in [
+            (
+                json!("https://registry.npmjs.org/demo/-/demo-1.1.0.tgz"),
+                true,
+            ),
+            (
+                json!("https://mirror.invalid:8443/npm/demo-1.1.0.tgz"),
+                true,
+            ),
+            (json!("file:../demo"), false),
+            (json!("workspace:*"), false),
+            (json!("git+https://mirror.invalid/demo.git"), false),
+            (json!("https://user@mirror.invalid/demo.tgz"), false),
+            (json!("https://mirror.invalid/demo.tgz?marker=1"), false),
+            (json!("https://mirror.invalid/demo.tgz#ref"), false),
+            (json!("http://mirror.invalid/demo.tgz"), false),
+            (json!(null), false),
+            (json!(true), false),
+            (json!({}), false),
+        ] {
+            lock["packages"]["node_modules/demo"]["resolved"] = locator;
+            check(&lock, expected);
+        }
+    }
+
+    #[test]
     fn registry_alias_requires_both_identities_and_a_compatible_installation() {
         let source = r#"{"devDependencies":{"alias":"npm:@org/demo@^1.0.0"}}"#;
         let updates = [planned(source, "1.1.0")];
@@ -196,6 +243,9 @@ mod tests {
         assert!(!super::recognizes(&lock, source, &updates, true));
         let exact = lock.replace("1.2.0", "1.1.0");
         assert!(super::recognizes(&exact, source, &updates, true));
+        let mut local = good.clone();
+        local["packages"]["node_modules/alias"]["resolved"] = json!("file:../alias.tgz");
+        assert!(!recognizes(&local.to_string(), source, &updates));
         for (path, value) in [
             ("/packages//devDependencies/alias", "npm:@org/demo@^1.0.0"),
             ("/packages//devDependencies/alias", "npm:@org/other@^1.1.0"),

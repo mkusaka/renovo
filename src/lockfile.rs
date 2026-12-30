@@ -77,7 +77,8 @@ pub(crate) fn package_name(name: &str) -> bool {
         }
 }
 
-fn provenance(resolved: &str, integrity: &str) -> bool {
+/// A canonical HTTPS locator alone does not authenticate the archive.
+pub(crate) fn archive_url(resolved: &str) -> bool {
     Url::parse(resolved).is_ok_and(|url| {
         url.scheme() == "https"
             && url.username().is_empty()
@@ -86,7 +87,11 @@ fn provenance(resolved: &str, integrity: &str) -> bool {
             && url.query().is_none()
             && url.fragment().is_none()
             && url.as_str() == resolved
-    }) && sha512_integrity(integrity)
+    })
+}
+
+fn provenance(resolved: &str, integrity: &str) -> bool {
+    archive_url(resolved) && sha512_integrity(integrity)
 }
 
 fn sha512_integrity(integrity: &str) -> bool {

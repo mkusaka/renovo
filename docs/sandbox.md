@@ -293,9 +293,14 @@ must occur in the expected root dependency section and have a direct
 `node_modules` entry satisfying the edited requirement. An alias keeps
 the local installation name and must identify the requested registry
 package. Links and missing installations are refused even for optional
-dependencies. The offline npm integration test supplies a stale optional
-dependency, checks that its omission is rejected, then retries with a
-matching installation. The direct check does not establish integrity,
+dependencies. npm may omit registry locators. A requested node's
+`resolved` field, when present, must be a canonical HTTPS archive URL
+without user information, query or fragment. This allows HTTPS mirrors
+and excludes Git, local file and workspace substitutions. Unrelated
+workspace links do not change the decision. The offline npm integration
+test supplies a stale optional dependency, checks that its omission is
+rejected, then retries with a matching installation. The direct check
+does not establish integrity,
 source identity, v2 legacy map consistency or transitive correctness.
 
 For a nonempty Bundler update, the reader requires source sections with

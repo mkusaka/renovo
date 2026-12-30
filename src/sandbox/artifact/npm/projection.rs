@@ -12,6 +12,7 @@ enum Shape {
     Root,
     Section,
     Node,
+    Archive,
     Scalar,
     Skip,
 }
@@ -38,6 +39,7 @@ impl Projection<'_> {
             (Root, name) if super::section(name) => Section,
             (Section, name) if wanted(name) => Scalar,
             (Node, "name" | "version" | "link") => Scalar,
+            (Node, "resolved") => Archive,
             _ => Skip,
         }
     }
@@ -96,10 +98,11 @@ impl<'de> Visitor<'de> for Projection<'_> {
     }
 
     fn visit_str<E>(self, value: &str) -> Result<Value, E> {
-        Ok(if matches!(self.shape, Shape::Scalar) {
-            value.into()
-        } else {
-            Value::Null
+        Ok(match self.shape {
+            Shape::Scalar => value.into(),
+            // Keep only the verdict, never a second copy of the locator.
+            Shape::Archive => Value::Bool(crate::lockfile::archive_url(value)),
+            _ => Value::Null,
         })
     }
 
