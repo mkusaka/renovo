@@ -27,6 +27,37 @@ fn input() -> (Vec<Dependency>, BTreeMap<String, Vec<String>>) {
 }
 
 #[test]
+fn grouped_kinds_apply_the_highest_selected_minimum_after_rules() -> Result<(), String> {
+    let (mut deps, mut releases) = input();
+    deps.truncate(2);
+    releases.insert("npm:widget".into(), vec!["1.0.1".into()]);
+    releases.insert("npm:widget-old".into(), vec!["1.1.0".into()]);
+    let base = "{groupName:'shared',minimumGroupSize:4,patch:{minimumGroupSize:3},minor:{minimumGroupSize:2}}";
+    assert!(plan(base, &deps, &releases)?.is_empty());
+    for layer in [
+        "{patch:{minimumGroupSize:1}}",
+        "{packageRules:[{matchUpdateTypes:['patch'],minimumGroupSize:2}]}",
+    ] {
+        let (groups, warnings) = plan_layers(&[base, layer], &BTreeMap::new(), &deps, &releases)?;
+        assert!(warnings.is_empty());
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].updates.len(), 2);
+    }
+    releases.insert("npm:widget".into(), vec!["2.0.0".into()]);
+    assert!(plan("{major:{minimumGroupSize:2}}", &deps[..1], &releases)?.is_empty());
+    for invalid in [
+        "{patch:{minimumGroupSize:null}}",
+        "{minor:{minimumGroupSize:-1}}",
+        "{major:{minimumGroupSize:'2'}}",
+        "{pinDigest:{minimumGroupSize:1}}",
+        "{digest:{minimumGroupSize:1}}",
+    ] {
+        assert!(plan(invalid, &deps, &releases).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn presets_expand_in_order_and_local_rules_override() -> Result<(), String> {
     let (deps, releases) = input();
     let presets = BTreeMap::from([

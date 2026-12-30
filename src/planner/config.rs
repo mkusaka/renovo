@@ -285,12 +285,15 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
                 let Value::Object(mut options) = value else {
                     return Err("expected update-type options".into());
                 };
-                let has_display = matches!(key.as_str(), "major" | "minor" | "patch");
+                let semver_kind = matches!(key.as_str(), "major" | "minor" | "patch");
                 let Value::Object(previous) = target.entry(key).or_insert_with(|| json!({})) else {
                     return Err("invalid update-type options".into());
                 };
                 for (field, entry) in &mut options {
-                    if field == "groupSingleUpdates" && has_display {
+                    if semver_kind
+                        && (field == "groupSingleUpdates"
+                            || (field == "minimumGroupSize" && entry.is_u64()))
+                    {
                         validate_replacement(field, entry)?;
                         continue;
                     }

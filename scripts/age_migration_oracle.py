@@ -56,6 +56,12 @@ PROFILES = (
         ],
     },
 )
+SIZES = (
+    dict(minimumGroupSize=4, patch={"minimumGroupSize": 1}, minor={"minimumGroupSize": 2}),
+    dict(minimumGroupSize=1, patch={"minimumGroupSize": 3}, minor={"minimumGroupSize": 2}),
+    dict(minimumGroupSize=1, patch={"minimumGroupSize": 3}, minor={"minimumGroupSize": 2},
+         packageRules=[dict(matchUpdateTypes=["patch"], minimumGroupSize=2)]),
+)
 PROBE = r"""
 import {readFileSync} from 'node:fs';
 import {mock} from 'node:test';
@@ -65,7 +71,7 @@ import {resolveUpdateTypeConfig} from './lib/workers/repository/process/lookup/f
 import {calculateMinimumReleaseAgeMs,checkMinimumReleaseAge} from './lib/util/minimum-release-age.ts';
 import {applyPackageRules} from './lib/util/package-rules/index.ts';
 import {fetchUpdates} from './lib/workers/repository/process/fetch.ts';
-const {now,profiles,kinds,currentRules,currentAges,skippedRules}=JSON.parse(readFileSync(0,'utf8'));
+const {now,profiles,kinds,currentRules,currentAges,skippedRules,sizes}=JSON.parse(readFileSync(0,'utf8'));
 mock.timers.enable({apis:['Date'],now:now*1000});
 const results=[];
 for (const profile of profiles) {
@@ -104,7 +110,16 @@ for(const packageRules of skippedRules) {
   await fetchUpdates({...getConfig(),baseBranch:'main',packageRules},{npm:[item]});
   skipped.push(item.deps[0].skipReason);
 }
-console.log(JSON.stringify({results,installed,skipped}));
+const minima=[];
+for(const options of sizes) {
+  const row=[];
+  for(const kind of ['patch','minor']) {
+    const cfg=mergeChildConfig({...getConfig(),manager:'npm',datasource:'npm',depName:'picocolors'},options);
+    row.push((await resolveUpdateTypeConfig(cfg,kind)).minimumGroupSize);
+  }
+  minima.push(row);
+}
+console.log(JSON.stringify({results,installed,skipped,minima}));
 """
 
 
@@ -223,16 +238,39 @@ def workspace_decisions(binary, patch):
     return len(windows) + 4
 
 
+def size_decisions(binary, minima):
+    # Renovate's getMinimumGroupSize takes the highest effective upgrade minimum.
+    require(minima == [[1, 2], [3, 2], [2, 2]])
+    files = {f"{member}/package.json": json.dumps(dict(name=member, dependencies=dict(picocolors=version)))
+             for member, version in [("api", "1.1.0"), ("web", "1.0.0")]}
+    files["package.json"] = json.dumps(dict(private=True, workspaces=["api", "web"]))
+    for options, limits in zip(SIZES, minima, strict=True):
+        request = dict(files=files, releases={"npm:picocolors": ["1.1.1"]},
+                       config=json.dumps(dict(options, groupName="weekly")))
+        plan = call(binary, ["plan"], request)
+        require(plan["dependencies"] == 2 and not plan["warnings"])
+        if max(limits) > 2:
+            require(not plan["groups"])
+            continue
+        group, = plan["groups"]
+        require(group["name"] == "weekly" and group["checked_files"] == ["api/package.json", "web/package.json"])
+        require([(job["workspace"], update["dep"]["current"], update["next"])
+                 for job in group["jobs"] for update in job["updates"]] ==
+                [("api", "1.1.0", "1.1.1"), ("web", "1.0.0", "1.1.1")])
+    return len(minima)
+
+
 def compare(root, binary):
     verify(root)
     reference = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
         cwd=root, capture_output=True, check=True, timeout=300,
         input=json.dumps(dict(now=NOW, profiles=PROFILES, kinds=KINDS,
-                              currentRules=CURRENT_RULES, currentAges=CURRENT_AGES, skippedRules=SKIPPED)).encode(),
+                              currentRules=CURRENT_RULES, currentAges=CURRENT_AGES, skippedRules=SKIPPED, sizes=SIZES)).encode(),
         env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
     )
     data = load(reference.stdout)
+    sizes = size_decisions(binary, data["minima"])
     current = current_decisions(binary, data["installed"])
     require(data["skipped"] == ["disabled", "disabled", "ignored", "disabled"])
     for rules in SKIPPED:
@@ -258,7 +296,7 @@ def compare(root, binary):
     require(eligible(binary, PROFILES[1], "patch", 86400))
     require(not eligible(binary, call(binary, migrate, PROFILES[1]), "patch", 86400))
     return {"revision": REVISION, "profiles": len(rows), "kinds": len(KINDS),
-            "workspace_decisions": workspace, "decisions": count, "current_age_decisions": current, "skipped": len(SKIPPED), "different": 0, "unflagged_threshold_preserved": True}
+            "size_decisions": sizes, "workspace_decisions": workspace, "decisions": count, "current_age_decisions": current, "skipped": len(SKIPPED), "different": 0, "unflagged_threshold_preserved": True}
 
 
 if __name__ == "__main__":

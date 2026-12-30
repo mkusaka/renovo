@@ -98,6 +98,7 @@ struct ManagerOptions {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 struct Kind {
+    minimum_group_size: Option<usize>,
     group_single_updates: Option<bool>,
     #[serde(default, deserialize_with = "time::age_override")]
     minimum_release_age: Option<Age>,
@@ -418,7 +419,10 @@ impl Config {
                     .as_ref()
                     .filter(|_| matches!(options.group_name, Setting::Inherit)),
             ),
-            minimum: self.minimum_group_size.unwrap_or(1),
+            minimum: options
+                .minimum_group_size
+                .or(self.minimum_group_size)
+                .unwrap_or(1),
             major: self.separate_major_minor.unwrap_or(true),
             multi_major: self.separate_multiple_major.unwrap_or(false),
             multi_minor: self.separate_multiple_minor.unwrap_or(false),

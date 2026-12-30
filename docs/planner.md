@@ -220,7 +220,7 @@ the npm datasource and appends package name patterns in order.
 | `ignoreDeps`, `packageRules`, `customManagers`, `description` | Append in order, including duplicates. An empty child list keeps the inherited entries. |
 | `matchCategories`, `matchDatasources`, `matchDepNames`, `matchDepTypes`, `matchManagers`, `matchPackageNames`, `matchSourceUrls`, `matchUpdateTypes` | Append selectors. A single string is normalized to a list first. |
 | `matchFileNames`, `enabledManagers`, `ignorePaths`, `includePaths`, `schedule` | Replace. Empty path filter lists clear inherited path filters. |
-| `major`, `minor`, `patch` | Merge `enabled`, `groupSlug`, `groupName`, `groupSingleUpdates` and the supported release age fields individually. |
+| `major`, `minor`, `patch` | Merge `enabled`, `groupSlug`, `groupName`, `groupSingleUpdates`, `minimumGroupSize` and the supported release age fields individually. |
 | `matchCurrentVersion`, `matchCurrentValue` | Declare each once in a rule and its inheritance chain. Conflicting inherited strings are rejected. |
 
 A repository or rule description accepts a string or list of strings.
@@ -289,7 +289,12 @@ checks fetch a remote preset.
   `ignoreUnstable`, `separateMultipleMajor` and `separateMultipleMinor`.
   When splitting release lines the planner picks the highest eligible candidate
   in each line. Missing lookups block every affected line. Root `major`, `minor`, and `patch` accept `enabled`,
-  `groupSlug`, `groupName`, `groupSingleUpdates` and release-age settings, merged field by field. A rule can override defaults for the matching update type.
+  `groupSlug`, `groupName`, `groupSingleUpdates`, `minimumGroupSize` and release-age settings,
+  merged field by field. A rule can override defaults for the matching update type.
+  An update-type minimum must be a nonnegative integer. The highest effective
+  minimum among the selected updates applies to the entire group. For example,
+  a patch with a minimum of three and a minor with a minimum of two cannot
+  form a two-update group. Digest blocks do not accept this option.
 - Go major updates to v2 or later require an import path migration and are skipped.
 
 ## Literal JSONata package rules
