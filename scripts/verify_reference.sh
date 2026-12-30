@@ -39,37 +39,16 @@ for fixture in identity slug slug-manager; do
 done
 python3 -B scripts/edit_oracle.py --capture "$work" > "$work/mixed.edits.json"
 cmp fixtures/edits/mixed.reference.json "$work/mixed.edits.json"
-python3 -B scripts/edit_oracle.py --reference "$work/mixed.edits.json" --binary "$binary"
 python3 -B scripts/cargo_oracle.py --capture "$work" > "$work/cargo-ranges.capture.json"
 cmp fixtures/cargo-ranges/self.reference.json "$work/cargo-ranges.capture.json"
-python3 -B scripts/cargo_oracle.py --reference "$work/cargo-ranges.capture.json" --binary "$binary"
-python3 -B scripts/cargo_inheritance_oracle.py "$work" --binary "$binary"
-python3 -B scripts/cargo_types_oracle.py "$work" --binary "$binary"
-python3 -B scripts/json_types_oracle.py "$work" --binary "$binary"
-python3 -B scripts/terraform_types_oracle.py "$work" --binary "$binary"
-python3 -B scripts/xml_types_oracle.py "$work" --binary "$binary"
-python3 -B scripts/python_types_oracle.py "$work" --binary "$binary"
-if [[ $# -ge 2 ]]; then
-  python3 -B scripts/group_benchmark.py "$work" --binary "$2" --runs 20 --check-rss-kib 65536 --max-upstream-percent 25
-  python3 -B scripts/group_benchmark.py "$work" --binary "$2" --dense --runs 4 --check-rss-kib 65536 --max-upstream-percent 25
-fi
 python3 -B scripts/presets_oracle.py --capture "$work" > "$work/recommended.capture.json"
 cmp fixtures/presets/recommended.reference.json "$work/recommended.capture.json"
-python3 -B scripts/presets_oracle.py --reference "$work/recommended.capture.json" --binary "$binary"
-python3 -B scripts/helm_oracle.py "$work" --binary "$binary"
 python3 -B scripts/schedule_oracle.py --capture "$work" > "$work/utc.capture.json"
 cmp fixtures/schedules/utc.reference.json "$work/utc.capture.json"
-python3 -B scripts/schedule_oracle.py --reference "$work/utc.capture.json" --binary "$binary"
-python3 -B scripts/gomod_oracle.py "$work" --binary "$binary"
-python3 -B scripts/gomod_types_oracle.py "$work" --binary "$binary"
-python3 -B scripts/ruby_oracle.py "$work" --binary "$binary"
 python3 -B scripts/dep_types_oracle.py --capture "$work" > "$work/dep-types.capture.json"
 cmp fixtures/dep-types/npm.reference.json "$work/dep-types.capture.json"
-python3 -B scripts/dep_types_oracle.py --reference "$work/dep-types.capture.json" --binary "$binary"
 python3 -B scripts/npm_ranges_oracle.py --capture "$work" > "$work/npm-ranges.capture.json"
 cmp fixtures/npm-ranges/selection.reference.json "$work/npm-ranges.capture.json"
-python3 -B scripts/npm_ranges_oracle.py --reference "$work/npm-ranges.capture.json" --binary "$binary"
-python3 -B scripts/npm_ranges_oracle.py --reference "$work/npm-ranges.capture.json" --binary "$binary" --mode bump
 # Independent comparisons all consume verified inputs. Keep collecting
 # failures after a mismatch. Never use output from a failed comparison.
 failed=()
@@ -84,6 +63,27 @@ compare_stage() {
     failed+=("$label")
   fi
 }
+compare_stage scripts/edit_oracle.py --reference "$work/mixed.edits.json" --binary "$binary"
+compare_stage scripts/cargo_oracle.py --reference "$work/cargo-ranges.capture.json" --binary "$binary"
+compare_stage scripts/cargo_inheritance_oracle.py "$work" --binary "$binary"
+compare_stage scripts/cargo_types_oracle.py "$work" --binary "$binary"
+compare_stage scripts/json_types_oracle.py "$work" --binary "$binary"
+compare_stage scripts/terraform_types_oracle.py "$work" --binary "$binary"
+compare_stage scripts/xml_types_oracle.py "$work" --binary "$binary"
+compare_stage scripts/python_types_oracle.py "$work" --binary "$binary"
+if [[ $# -ge 2 ]]; then
+  compare_stage scripts/group_benchmark.py "$work" --binary "$2" --runs 20 --check-rss-kib 65536 --max-upstream-percent 25
+  compare_stage scripts/group_benchmark.py "$work" --binary "$2" --dense --runs 4 --check-rss-kib 65536 --max-upstream-percent 25
+fi
+compare_stage scripts/presets_oracle.py --reference "$work/recommended.capture.json" --binary "$binary"
+compare_stage scripts/helm_oracle.py "$work" --binary "$binary"
+compare_stage scripts/schedule_oracle.py --reference "$work/utc.capture.json" --binary "$binary"
+compare_stage scripts/gomod_oracle.py "$work" --binary "$binary"
+compare_stage scripts/gomod_types_oracle.py "$work" --binary "$binary"
+compare_stage scripts/ruby_oracle.py "$work" --binary "$binary"
+compare_stage scripts/dep_types_oracle.py --reference "$work/dep-types.capture.json" --binary "$binary"
+compare_stage scripts/npm_ranges_oracle.py --reference "$work/npm-ranges.capture.json" --binary "$binary"
+compare_stage scripts/npm_ranges_oracle.py --reference "$work/npm-ranges.capture.json" --binary "$binary" --mode bump
 compare_stage scripts/policy_projection.py "$work" --binary "$binary"
 compare_stage scripts/digest_oracle.py "$work" --binary "$binary"
 compare_stage scripts/pnpm_oracle.py --binary "$binary"
