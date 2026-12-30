@@ -45,6 +45,22 @@ FILTERS = (
     ("1.2rc_1", ("1.2rc_2", "1.2rc_3"), "/RC_2$/i", "1.2rc_2"),
 )
 
+CURRENT_PROBE = """
+import { readFileSync } from 'node:fs';
+import { CurrentVersionMatcher } from './lib/util/package-rules/current-version.ts';
+const matcher = new CurrentVersionMatcher();
+const rows = JSON.parse(readFileSync(0, 'utf8'));
+console.log(JSON.stringify(rows.map(([currentValue, matchCurrentVersion]) =>
+  matcher.matches({versioning: 'docker', currentValue}, {matchCurrentVersion}))));
+"""
+
+CURRENT_FILTERS = (
+    ("v1.02-slim", "/^v1[.]02-slim$/", "1.3-slim", True),
+    ("v1.02-slim", "/^1[.]2[.]0$/", "1.3-slim", False),
+    ("1.2.3.4", "/[.]4$/", "1.2.3.5", True),
+    ("1.2rc_1", "!/RC_1$/i", "1.2rc_2", False),
+)
+
 
 class Case(NamedTuple):
     name: str
@@ -236,8 +252,15 @@ def replay(root, binary):
     require(actual == [case.upstream for case in CASES])
     filtered = probe(root, [row[:3] for row in FILTERS], FILTER_PROBE)
     require(filtered == [row[-1] for row in FILTERS])
+    matches = probe(root, [row[:2] for row in CURRENT_FILTERS], CURRENT_PROBE)
+    require(matches == [row[-1] for row in CURRENT_FILTERS])
     differences = {}
     with tempfile.TemporaryDirectory() as work:
+        for current, pattern, tag, disabled in CURRENT_FILTERS:
+            winner = None if disabled else tag
+            case = Case("current", current, (tag,), winner, winner, "docker")
+            rule = dict(matchCurrentVersion=pattern, enabled=False)
+            check(binary, case, work, packageRules=[rule])
         for current, tags, pattern, winner in FILTERS:
             case = Case("filtered", current, tags, winner, winner, "docker")
             check(binary, case, work, allowedVersions=pattern)
@@ -271,7 +294,8 @@ def replay(root, binary):
                 ordinary_cases=len(ordinary), ordinary_matches=sum(c.renovo == c.upstream for c in ordinary),
                 calendar_inputs_with_numeric_parity=len(strict),
                 ordered_registry_pages=3 * sum("-tie" in c.name for c in CASES),
-                quay_reference_pages=len(quay), filtered_cases=len(FILTERS))
+                quay_reference_pages=len(quay), filtered_cases=len(FILTERS),
+                current_predicates=len(CURRENT_FILTERS))
 
 
 def main():

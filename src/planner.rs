@@ -160,6 +160,10 @@ struct Policy<'a> {
 }
 
 impl Rule {
+    fn has_current_range(&self) -> bool {
+        matches!(self.match_current_version, Some(Constraint::Ranges(_)))
+    }
+
     fn uses_source(&self) -> bool {
         self.match_source_urls.is_some()
             || self
@@ -325,7 +329,7 @@ impl Config {
             .package_rules
             .iter()
             .filter(|rule| rule.matches(dep, source, &dep.name, dep_type));
-        self.policy_for_rules(dep, &dep.name, kind, current, rules)
+        self.policy_for_rules(dep, &dep.name, kind, current, None, rules)
     }
 
     fn update_policies<'a>(
@@ -333,9 +337,12 @@ impl Config {
         dep: &Dependency,
         dep_name: &str,
         current: Option<&Version>,
+        tag: Option<&str>,
         rules: &[&'a Rule],
     ) -> [Policy<'a>; 3] {
-        KINDS.map(|kind| self.policy_for_rules(dep, dep_name, kind, current, rules.iter().copied()))
+        KINDS.map(|kind| {
+            self.policy_for_rules(dep, dep_name, kind, current, tag, rules.iter().copied())
+        })
     }
 
     fn policy_for_rules<'a>(
@@ -344,6 +351,7 @@ impl Config {
         dep_name: &str,
         kind: &str,
         current: Option<&Version>,
+        tag: Option<&str>,
         rules: impl Iterator<Item = &'a Rule>,
     ) -> Policy<'a> {
         let options = match kind {
@@ -384,7 +392,7 @@ impl Config {
             if rule
                 .match_current_version
                 .as_ref()
-                .is_none_or(|v| current.is_some_and(|c| v.matches(c)))
+                .is_none_or(|v| current.is_some_and(|c| v.matches_observed(c, tag)))
                 && rule
                     .match_update_types
                     .as_ref()
@@ -930,13 +938,14 @@ pub fn plan_prepared(
             (mode.current(raw), "")
         };
         let installed = current.as_ref().map(|(v, _)| v);
+        let current_tag = extended.then_some(dep.current.as_str());
         if extended
             && installed.is_some_and(|v| v.pre.as_str().contains('-'))
-            && applicable.iter().any(|r| r.match_current_version.is_some())
+            && applicable.iter().any(|rule| rule.has_current_range())
         {
-            return Err("Docker underscore markers cannot use matchCurrentVersion".into());
+            return Err("Docker underscore markers cannot use SemVer constraints".into());
         }
-        let mut policies = cfg.update_policies(dep, dep_name, installed, &applicable);
+        let mut policies = cfg.update_policies(dep, dep_name, installed, current_tag, &applicable);
         let needs_age = applicable
             .iter()
             .any(|rule| rule.match_current_age.is_some());
@@ -989,7 +998,7 @@ pub fn plan_prepared(
                 } else {
                     &dep.name
                 };
-                policies = cfg.update_policies(dep, dep_name, installed, &applicable);
+                policies = cfg.update_policies(dep, dep_name, installed, current_tag, &applicable);
             }
         }
         for policy in &mut policies {
@@ -1016,7 +1025,7 @@ pub fn plan_prepared(
             && (policies
                 .iter()
                 .any(|p| matches!(p.allowed, Some(Constraint::Ranges(_))))
-                || applicable.iter().any(|r| r.match_current_version.is_some()))
+                || applicable.iter().any(|rule| rule.has_current_range()))
         {
             return Err("four-part Docker tags cannot use SemVer constraints".into());
         }
@@ -1184,14 +1193,11 @@ pub fn plan_prepared(
             }
             let index = update_index(current, &next);
             let policy = &policies[index];
+            let candidate_tag = extended.then_some(raw.as_str());
             if !policy.enabled
-                || policy.allowed.is_some_and(|r| {
-                    if extended {
-                        !r.matches_docker(raw, &next)
-                    } else {
-                        !r.matches(&next)
-                    }
-                })
+                || policy
+                    .allowed
+                    .is_some_and(|r| !r.matches_observed(&next, candidate_tag))
                 || (policy.ignore_unstable
                     && !next.pre.is_empty()
                     && (current.pre.is_empty()

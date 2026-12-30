@@ -301,3 +301,23 @@ fn allowed_patterns_filter_raw_tags_before_ranking() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[test]
+fn current_tag_patterns_distinguish_observed_and_normalized_values() -> Result<(), String> {
+    for (pin, pattern, target, disabled) in [
+        ("v1.02-slim", "/^v1[.]02-slim$/", "1.3-slim", true),
+        ("v1.02-slim", "/^1[.]2[.]0$/", "1.3-slim", false),
+        ("1.2.3.4", "/[.]4$/", "1.2.3.5", true),
+        ("1.2rc_1", "!/RC_1$/i", "1.2rc_2", false),
+    ] {
+        let body = format!("FROM org/image:{pin}\n");
+        let deps = providers::extract("Dockerfile", &body)?;
+        let releases = BTreeMap::from([("docker:org/image".into(), vec![target.into()])]);
+        let config = format!(
+            "{{versioning:'docker',packageRules:[{{matchCurrentVersion:'{pattern}',enabled:false}}]}}"
+        );
+        let groups = planner::plan(&config, &deps, &releases)?;
+        assert_eq!(groups.is_empty(), disabled);
+    }
+    Ok(())
+}

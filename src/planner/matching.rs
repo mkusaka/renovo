@@ -29,7 +29,10 @@ pub(super) enum Constraint {
 }
 
 impl Constraint {
-    pub(super) fn matches_docker(&self, raw: &str, version: &Version) -> bool {
+    pub(super) fn matches_observed(&self, version: &Version, tag: Option<&str>) -> bool {
+        let Some(raw) = tag else {
+            return self.matches(version);
+        };
         match self {
             Self::Pattern(re, invert) => re.is_match(raw) != *invert,
             // Underscores projected internally as dashes are not SemVer.
