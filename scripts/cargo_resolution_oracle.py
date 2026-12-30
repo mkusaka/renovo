@@ -54,8 +54,11 @@ def install(vendor, name, version, *, split=False, with_default=False):
     return data
 
 
-def check(lock, metadata, versions, archives, registry, *, mixed=False, split=False):
+def check(lock, metadata, versions, archives, registry, *, mixed=False, split=False, package_only=False):
     edges = SPLIT_EDGES if split else EDGES
+    if package_only:
+        require(not split and not mixed)
+        edges = dict(EDGES, alpha=[])
 
     def key(row):
         if split and row["name"] == "support":
@@ -81,6 +84,8 @@ def check(lock, metadata, versions, archives, registry, *, mixed=False, split=Fa
     for pkg in metadata["packages"]:
         require(pkg["version"] == versions[key(pkg)])
         require(pkg["source"] == (source(key(pkg)) if key(pkg) in archives else None))
+        if package_only and pkg["name"] == "alpha":
+            require(pkg["dependencies"] == [])
     require(sorted(names[i] for i in metadata["workspace_members"]) == ["alpha", "beta"])
     require([names[i] for i in metadata["workspace_default_members"]] == ["alpha"])
     nodes = metadata["resolve"]["nodes"]
@@ -127,7 +132,7 @@ def check_rename(metadata):
 
 def resolve(manifest, members, version, registry, *, case="plain"):
     """No project inputs. Only the two fixed member manifests and their synthetic graph."""
-    require(case in {"plain", "mixed", "split", "paired", "disabled", "renamed", "owner"})
+    require(case in {"plain", "mixed", "split", "paired", "disabled", "renamed", "owner", "package-only"})
     mixed = case == "mixed"
     split = case == "split"
     require(set(members) == {"apps/a/Cargo.toml", "apps/b/Cargo.toml"})
@@ -170,7 +175,8 @@ def resolve(manifest, members, version, registry, *, case="plain"):
         lock = (root / "Cargo.lock").read_bytes()
         metadata = load(cargo("metadata", "--format-version", "1", "--locked", "--all-features"))
         require((root / "Cargo.lock").read_bytes() == lock)
-        check(lock.decode(), metadata, versions, archives, registry, mixed=mixed, split=split)
+        check(lock.decode(), metadata, versions, archives, registry,
+              mixed=mixed, split=split, package_only=case == "package-only")
         if case == "paired":
             check_target_pair(metadata)
         elif case == "disabled":

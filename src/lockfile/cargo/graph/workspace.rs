@@ -372,10 +372,17 @@ pub(super) fn members(manifest: &Table, files: &Files, graph: &mut Graph<'_>) ->
                 )?;
             }
         }
-        if edges.is_empty()
-            || roots
-                .insert(name.to_owned(), (v.to_owned(), edges))
-                .is_some()
+        if edges.is_empty() {
+            // A package-only manifest is still a lock root. Do not
+            // silently discard an unrecognized dependency declaration.
+            if doc.as_table().len() != 1 {
+                return None;
+            }
+            graph.binding_required = true;
+        }
+        if roots
+            .insert(name.to_owned(), (v.to_owned(), edges))
+            .is_some()
         {
             return None;
         }

@@ -399,6 +399,34 @@ def explicit_owner(binary, request, updated, expected_lock):
     return files
 
 
+def package_only_default(binary, request, updated):
+    # The sole default package contributes no edges. The second member
+    # alone consumes both shared pins and requests the fast feature.
+    alpha, beta = "apps/a/Cargo.toml", "apps/b/Cargo.toml"
+    members = {alpha: MEMBERS[alpha].split("[target.", 1)[0],
+               beta: MEMBERS[beta].replace("widget = { workspace = true }",
+                                           'widget = { workspace = true, features = ["fast"] }')}
+    lock, before = resolve(ROOT, members, "1.0.0", REGISTRY, case="package-only")
+    next_lock, after = resolve(updated, members, "1.0.1", REGISTRY, case="package-only")
+    files = {"Cargo.toml": ROOT, "Cargo.lock": lock, **members}
+    binding = workspace_digest(files)
+    report = subprocess.run([binary, "verify-cargo-graph"], env={}, capture_output=True,
+                            input=json.dumps(dict(schema=1, files=files)).encode(), check=True, timeout=30)
+    require(not report.stderr and load(report.stdout) == dict(
+        schema=1, direct=2, target_specific=1, optional=0, development=1,
+        transitive=1, edges=4, workspace_binding_required=True, workspace_sha256=binding))
+    trusted = approvals(before, after, "1.0.1", binding)
+    publish_workspace(binary, dict(request, files=files, trusted=trusted),
+                      {"Cargo.toml": updated, "Cargo.lock": next_lock}, "sha1")
+    # A valid approval cannot supply a missing member. The old lock also
+    # contains an extra edge from alpha, despite identical registry pins.
+    for changed in [{k: v for k, v in files.items() if k != alpha},
+                    {**files, "Cargo.lock": request["files"]["Cargo.lock"]}]:
+        rows = approvals(before, after, "1.0.1", workspace_digest(changed))
+        check_proposal(binary, dict(request, files=changed, trusted=rows), None)
+    return files
+
+
 def replay(root, binary):
     metadata(ROOT, "1.0.0")
     targets = {"tool": "1.0.1", "widget": "1.0.1"}
@@ -461,10 +489,11 @@ def replay(root, binary):
     paired_targets(binary, request, updated, expected_lock)
     disabled_defaults(binary, request, updated)
     renamed_dependency(binary, request, updated, expected_lock)
-    owned = explicit_owner(binary, request, updated, expected_lock)
-    confirmed = run(["plan"], dict(snapshot, files=owned))
-    require(not confirmed["warnings"] and confirmed["workspaces"] == plan["workspaces"])
-    require(confirmed["groups"] == plan["groups"])
+    for variant in (explicit_owner(binary, request, updated, expected_lock),
+                    package_only_default(binary, request, updated)):
+        confirmed = run(["plan"], dict(snapshot, files=variant))
+        require(not confirmed["warnings"] and confirmed["workspaces"] == plan["workspaces"])
+        require(confirmed["groups"] == plan["groups"])
     for index in range(len(trusted)):
         changed = trusted.copy()
         changed[index] = dict(changed[index], resolved_dependencies=[])
@@ -479,8 +508,9 @@ def replay(root, binary):
     again = run(["plan"], dict(snapshot, files={**files, **patch}))
     require(not again["groups"] and not again["warnings"])
     return dict(revision=REVISION, members=2, inherited_edges=3, root_updates=2, changed_files=2,
-                resolved_edges=5, generated_locks=13, rename_holds=3, disabled_default_holds=3,
-                local_commits=6, idempotent_retries=6, stale_member_holds=6, owner_holds=4,
+                resolved_edges=5, generated_locks=15, rename_holds=3, disabled_default_holds=3,
+                local_commits=7, idempotent_retries=7, stale_member_holds=7, owner_holds=4,
+                package_only_holds=2,
                 split_direct_graphs=2, paired_targets=2, missing_edge_holds=2, mixed_registry_holds=3,
                 **path_members(binary))
 

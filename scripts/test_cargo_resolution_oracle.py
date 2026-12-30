@@ -95,6 +95,20 @@ class CargoResolution(unittest.TestCase):
             if source:
                 lock += f'source = "registry"\nchecksum = "{oracle.digest(archives[name])}"\n'
         oracle.check(lock, metadata, versions, archives, "registry")
+        package_only = deepcopy(metadata)
+        alpha = next(row for row in package_only["packages"] if row["name"] == "alpha")
+        node = next(row for row in package_only["resolve"]["nodes"] if row["id"] == "alpha")
+        alpha["dependencies"] = []
+        node["dependencies"] = []
+        no_edge = lock.replace('dependencies = ["widget"]\n', "", 1)
+        oracle.check(no_edge, package_only, versions, archives, "registry", package_only=True)
+        with self.assertRaises(ValueError):
+            oracle.check(lock, package_only, versions, archives, "registry", package_only=True)
+        for row in (alpha, node):
+            row["dependencies"] = ["widget"]
+            with self.assertRaises(ValueError):
+                oracle.check(no_edge, package_only, versions, archives, "registry", package_only=True)
+            row["dependencies"] = []
         mixed = deepcopy(metadata)
         tool = next(row for row in mixed["packages"] if row["name"] == "tool")
         tool["source"] = oracle.ALTERNATE

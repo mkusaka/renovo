@@ -688,6 +688,13 @@ cannot add a member or redirect inheritance to another workspace.
 Branch creation still requires a regular tracked member blob, even when
 a symlink would have the same blob ID.
 
+A member with no dependencies can participate when its only top-level
+table is `[package]`. Every receipt must bind the complete workspace.
+The member still requires a matching local lock record with zero outgoing
+edges and cannot be the destination of a dependency. Every shared pin
+must be consumed by at least one other member, even when the default
+selection contains only the package without dependencies.
+
 A virtual workspace can rename a registry dependency once, for example
 `local_widget = { package = "widget", version = "1.0.0" }`. Members must
 inherit `local_widget`. The lock, update group and authenticated approvals
@@ -771,8 +778,9 @@ before and after the edit, including disambiguating version strings.
 When any member supplies one of these options, every independently approved
 release row must contain the same lowercase hex `workspace_sha256`. This
 also applies to explicit `optional = false`. Existing approvals without
-these member options, explicit owners, wildcards, `default-members`, paired targets,
-workspace aliases or split direct identities need no new field. If any row supplies the digest,
+these member options, explicit owners, package-only members, wildcards,
+`default-members`, paired targets, workspace aliases or split direct
+identities need no new field. If any row supplies the digest,
 all rows must match it. Use `lockfile::cargo::graph::workspace_sha256`
 on the original `files` map, or compute it as follows.
 
@@ -844,13 +852,20 @@ canonical package ID on both renamed member edges. The verifier compares
 the exact outputs and holds an approval for the local name, a stale digest
 and an incorrectly inherited registry name even with a fresh digest.
 
-The last pair gives `beta` an explicit `package.workspace`. Invoking
+An additional pair gives `beta` an explicit `package.workspace`. Invoking
 locked metadata from that member must select `beta` while retaining
 the same root and both workspace members. Both generated lockfiles must
 match their implicit-owner counterparts. The verifier holds stale
 approvals and three invalid owner paths with fresh approvals.
 
-The six successful Cargo comparisons also run through the local
+The last pair removes all dependencies from the default member `alpha`.
+`beta` requests both dependencies and the same features. The metadata
+declarations, resolved graph and lock must independently show no edges
+from `alpha`. The planner must retain both members and both updates.
+The verifier rejects a missing member and an extra lock edge even after
+rebinding the approvals.
+
+The seven successful Cargo comparisons also run through the local
 `branch-cargo-update` command in disposable repositories. Each first
 tracks a different `beta` manifest outside the default selection.
 Publication must fail without changing any refs. After restoring the

@@ -1417,3 +1417,96 @@ fn explicit_owner_requires_a_regular_member_even_for_identical_blob_bytes() {
     );
     assert_eq!(git(path, &["show-ref"]), before);
 }
+
+fn package_only_workspace() -> Value {
+    let mut input = workspace();
+    let member = &mut input["files"]["apps/a/Cargo.toml"];
+    *member = member
+        .as_str()
+        .unwrap()
+        .split_once("[dependencies]")
+        .unwrap()
+        .0
+        .into();
+    let lock = &mut input["files"]["Cargo.lock"];
+    *lock = lock
+        .as_str()
+        .unwrap()
+        .replacen("dependencies = [\"widget\"]\n", "", 1)
+        .into();
+    input
+}
+
+#[test]
+fn package_only_member_is_a_bound_root_even_when_it_is_the_sole_default() {
+    let mut input = package_only_workspace();
+    assert!(proposal(&input).is_err());
+    bind_workspace(&mut input);
+    let patch = proposal(&input).unwrap();
+    let mut defaults = with_defaults(input.clone(), r#"["apps/a"]"#);
+    assert!(proposal(&defaults).is_err());
+    bind_workspace(&mut defaults);
+    let changed = proposal(&defaults).unwrap();
+    assert_eq!(changed["Cargo.lock"], patch["Cargo.lock"]);
+    let report = renovo::lockfile::cargo::graph::read_report(
+        json!({"schema":1,"files":defaults["files"]})
+            .to_string()
+            .as_bytes(),
+    )
+    .unwrap();
+    assert_eq!(report.workspace_binding_required, Some(true));
+    assert_eq!((report.direct, report.edges, report.transitive), (2, 4, 2));
+    transaction::commit(
+        defaults,
+        changed,
+        "verify-cargo-update",
+        "branch-cargo-update",
+    );
+}
+
+#[test]
+fn package_only_member_must_still_match_the_manifest_and_lock_inventory() {
+    let input = package_only_workspace();
+    let member = "apps/a/Cargo.toml";
+    let lock = input["files"]["Cargo.lock"].as_str().unwrap();
+    let (_, beta) = lock.split_once("name = \"beta\"").unwrap();
+    let mut missing = input.clone();
+    missing["files"].as_object_mut().unwrap().remove(member);
+    bind_workspace(&mut missing);
+    assert!(proposal(&missing).is_err());
+    for (path, value) in [
+        (
+            "Cargo.lock",
+            format!("version = 4\n\n[[package]]\nname = \"beta\"{beta}"),
+        ),
+        (
+            "Cargo.lock",
+            workspace()["files"]["Cargo.lock"].as_str().unwrap().into(),
+        ),
+        ("Cargo.lock", lock.replacen("1.0.0", "1.0.1", 1)),
+        (
+            member,
+            format!(
+                "{}[dependencies]\n",
+                input["files"][member].as_str().unwrap()
+            ),
+        ),
+        (
+            member,
+            input["files"][member]
+                .as_str()
+                .unwrap()
+                .replace("alpha", "beta"),
+        ),
+        // No remaining member consumes tool or widget.
+        (
+            "apps/b/Cargo.toml",
+            "[package]\nname = \"beta\"\nversion = \"1.0.0\"\n".into(),
+        ),
+    ] {
+        let mut changed = input.clone();
+        changed["files"][path] = value.into();
+        bind_workspace(&mut changed);
+        assert!(proposal(&changed).is_err(), "{path}");
+    }
+}
