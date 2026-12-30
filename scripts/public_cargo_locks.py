@@ -75,7 +75,7 @@ def audit(files):
         deps = entry.get("dependencies", [])
         require(isinstance(deps, list))
         graph[key] = {resolve(edge) for edge in deps}
-        require(len(graph[key]) == len(deps))
+        require(key not in graph[key] and len(graph[key]) == len(deps))
     pins = declarations(doc)
     require(graph[root] == {(name, version) for _, _, name, version, _ in pins})
     seen = set()
@@ -135,3 +135,4 @@ if __name__ == "__main__":
         print(json.dumps(replay(args.root, args.binary), sort_keys=True))
     except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError, subprocess.SubprocessError):
         sys.exit("Cargo lock coverage verification failed")
+

@@ -54,6 +54,19 @@ class CargoLockCoverage(unittest.TestCase):
             with self.assertRaises(ValueError):
                 cargo.audit(files(MANIFEST.replace("optional=true", field)))
 
+    def test_self_edges_use_full_resolved_identity(self):
+        for edge in ["shared 0.1.0", "shared 0.2.0"]:
+            # The final record in the fixture is shared 0.2.0.
+            altered = LOCK.removesuffix("dependencies=[]\n") + f'dependencies=["{edge}"]\n'
+            if edge == "shared 0.1.0":
+                cargo.audit(files(lock=altered))
+            else:
+                with self.assertRaises(ValueError):
+                    cargo.audit(files(lock=altered))
+        loop = LOCK.replace('["shared 0.1.0"]', '["shared 0.1.0", "lib"]')
+        with self.assertRaises(ValueError):
+            cargo.audit(files(lock=loop))
+
     def test_locked_only_cli_cannot_promote_transitive_rows(self):
         pins, _ = cargo.audit(files())
         deps = [dict(file="Cargo.toml", manager="cargo", datasource="crate", name=n, current=v)

@@ -853,3 +853,22 @@ fn tracked_excludes_must_be_real_directories_without_other_cargo_inputs() {
         false,
     );
 }
+
+#[test]
+fn self_edges_are_rejected_before_inspection_or_approval() {
+    let other_version = format!("{}dependencies = [\"support 1.0.0\"]\n", lock());
+    assert_eq!(verify(MANIFEST, &other_version).unwrap().edges, 5);
+    let direct = lock().replace("\"support 2.0.0\"", "\"support 2.0.0\", \"tool\"");
+    let transitive = format!("{}dependencies = [\"support 2.0.0\"]\n", lock());
+    for invalid in [direct, transitive] {
+        assert!(verify(MANIFEST, &invalid).is_err());
+        let input = json!({"schema":1,"manifest":MANIFEST,"lock":invalid});
+        let output = inspect_graph(&input.to_string());
+        assert!(!output.status.success() && output.stdout.is_empty());
+        let expected = b"renovo: invalid or unsupported Cargo graph\n";
+        assert_eq!(output.stderr.as_slice(), expected);
+        let mut req = request();
+        req["files"]["Cargo.lock"] = invalid.into();
+        assert!(proposal(&req).is_err());
+    }
+}

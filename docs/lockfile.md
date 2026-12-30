@@ -559,7 +559,11 @@ The input is limited to 16 MiB, the manifest to 1 MiB and the lock to
 65,536 edges. A single local package owns the lock. All other entries must
 have a stable version, a lowercase SHA-256 field and the canonical crates.io
 source. Multiple transitive versions require version-qualified edges.
-Unreachable records, ambiguous edges and alternate sources fail.
+Unreachable records, ambiguous edges, self-references and alternate sources
+fail. A reference to another locked version of the same crate remains a
+distinct edge. The audit checks each array against the remaining edge count
+before building adjacency. Approval checks reuse the exact original reference
+order without copying the lock's edge array.
 
 Supported declarations use unique package names and three-component
 versions equal to the locked value, optionally prefixed by `=`. Root and

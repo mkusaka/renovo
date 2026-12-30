@@ -13,6 +13,7 @@ pub(crate) use workspace::wildcard_inventory;
 type Files = BTreeMap<String, String>;
 const BAD: &str = "invalid or unsupported Cargo graph";
 const MANIFEST: &str = "Cargo.toml";
+const MAX_EDGES: usize = 65_536;
 const LOCK: &str = "Cargo.lock";
 const SECTIONS: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
 
@@ -85,11 +86,29 @@ fn declarations(parent: &Table, target: bool, graph: &mut Graph<'_>) -> Option<(
     Some(())
 }
 
-fn edges(entry: &Table) -> Option<Vec<&str>> {
-    match entry.get("dependencies") {
-        None => Some(Vec::new()),
-        Some(values) => values.as_array()?.iter().map(|s| s.as_str()).collect(),
+// Preflight the full list before allocating adjacency entries. Reference
+// identity includes the version when multiple records have the same name.
+fn children<'a>(
+    entry: &'a Table,
+    key: &str,
+    roots: &workspace::Roots,
+    total: &mut usize,
+) -> Option<BTreeSet<&'a str>> {
+    let mut children = BTreeSet::new();
+    if let Some(value) = entry.get("dependencies") {
+        let edges = value.as_array()?;
+        if edges.len() > MAX_EDGES.checked_sub(*total)? {
+            return None;
+        }
+        for edge in edges {
+            let child = edge.as_str()?;
+            if child == key || roots.contains_key(child) || !children.insert(child) {
+                return None;
+            }
+        }
+        *total += edges.len();
     }
+    Some(children)
 }
 
 fn single(manifest: &Table, graph: &mut Graph<'_>) -> Option<workspace::Roots> {
@@ -185,16 +204,12 @@ fn audit<'a>(manifest: &Table, lock: &'a Table, files: Option<&Files>) -> Option
         let name = field(entry, "name").ok()?;
         let v = field(entry, "version").ok()?;
         version(v).ok()?;
-        let mut children = BTreeSet::new();
-        let count = edges(entry)?;
-        graph.report.edges += count.len();
-        if graph.report.edges > 65536
-            || count
-                .iter()
-                .any(|&child| roots.contains_key(child) || !children.insert(child))
-        {
-            return None;
-        }
+        let key = if multiple.contains(name) {
+            format!("{name} {v}")
+        } else {
+            name.into()
+        };
+        let children = children(entry, &key, &roots, &mut graph.report.edges)?;
         let base_fields = entry
             .len()
             .checked_sub(usize::from(entry.contains_key("dependencies")))?;
@@ -217,11 +232,6 @@ fn audit<'a>(manifest: &Table, lock: &'a Table, files: Option<&Files>) -> Option
             }
             graph.incoming.extend(children.iter().copied());
         }
-        let key = if multiple.contains(name) {
-            format!("{name} {v}")
-        } else {
-            name.into()
-        };
         if graph.entries.insert(key, entry).is_some() {
             return None;
         }
@@ -303,14 +313,15 @@ pub fn workspace_sha256(files: &BTreeMap<String, String>) -> String {
 
 // Each audited entry already has a valid array of strings or no edges.
 // Compare their exact lock references, including disambiguating versions.
+fn references(entry: &Table) -> impl Iterator<Item = &str> {
+    entry
+        .get("dependencies")
+        .and_then(toml_edit::Item::as_array)
+        .into_iter()
+        .flat_map(|items| items.iter().filter_map(toml_edit::Value::as_str))
+}
+
 fn same_edges(before: &Graph<'_>, after: &Graph<'_>) -> bool {
-    fn references(entry: &Table) -> impl Iterator<Item = &str> {
-        entry
-            .get("dependencies")
-            .and_then(toml_edit::Item::as_array)
-            .into_iter()
-            .flat_map(|items| items.iter().filter_map(toml_edit::Value::as_str))
-    }
     before.report == after.report
         && before.binding_required == after.binding_required
         && before.entries.len() == after.entries.len()
@@ -360,6 +371,7 @@ pub fn propose(group: &Group, files: &Files, trusted: &[Approval]) -> Result<Fil
         let receipt = pending.remove(name).ok_or(BAD)?;
         let old = graph.direct.get(name).ok_or(BAD)?;
         let entry = graph.entries.get(name).ok_or(BAD)?;
+        let expected_edges = receipt.resolved_dependencies.iter().map(String::as_str);
         if d.manager != "cargo"
             || d.datasource != "crate"
             || d.file != MANIFEST
@@ -368,11 +380,7 @@ pub fn propose(group: &Group, files: &Files, trusted: &[Approval]) -> Result<Fil
             || version(&receipt.version)? <= version(old)?
             || graph.incoming.contains(name)
             || field(entry, "checksum")? != receipt.previous_checksum
-            || edges(entry)
-                .ok_or(BAD)?
-                .iter()
-                .copied()
-                .ne(receipt.resolved_dependencies.iter().map(String::as_str))
+            || references(entry).ne(expected_edges)
         {
             return Err(BAD.into());
         }
@@ -454,4 +462,23 @@ fn checksum_like(value: &str) -> bool {
         .bytes()
         .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
         && value.bytes().any(|b| b != b'0')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_EDGES, children, parse, workspace::Roots};
+
+    #[test]
+    fn edge_budget_is_cumulative_and_refuses_partial_admission() {
+        let doc = parse(r#"dependencies = ["first", "second"]"#).unwrap();
+        let entry = doc.as_table();
+        let roots = Roots::new();
+        let mut total = MAX_EDGES - 2;
+        let edges = children(entry, "root", &roots, &mut total).unwrap();
+        assert_eq!(edges.len(), 2);
+        assert_eq!(total, MAX_EDGES);
+        let mut used = MAX_EDGES - 1;
+        assert!(children(entry, "root", &roots, &mut used).is_none());
+        assert_eq!(used, MAX_EDGES - 1);
+    }
 }
