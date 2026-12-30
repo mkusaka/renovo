@@ -460,12 +460,14 @@ successful stages replay all nine read-only oracle pairs using the staged
 native executable. Their 512 MiB and 10 second planner thresholds are
 generous test bounds for debug builds.
 
-A separate refusal case simulates main moving after shadow validation. The
-real release checker processes synthetic workflow and ref responses. It must
-preserve the previous binary. Initial activation and upgrade validate the
-receipt, while rollback uses the prior independently reviewed revision.
+A late refusal simulates main moving after shadow validation. Another
+returns a successful reference job with its required public replay step
+skipped. The release checker must preserve the previous binary in each
+case. The upgrade retries the same candidate and approved corpus once
+the synthetic responses report every required step. Initial activation
+and upgrade validate the receipt, and rollback restores the prior build.
 
-To replay all eight cases without real signing identities or deployments,
+To replay all nine cases without real signing identities or deployments,
 provide two distinct, locally reviewed Linux binaries of the native
 architecture that support `plan` and `sandbox-check --policy`. An unstripped build
 and a locally stripped copy exercise the same revision at distinct digests.

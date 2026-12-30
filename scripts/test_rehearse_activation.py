@@ -1,6 +1,7 @@
 """Public rehearsal input checks, without a container runtime or candidate builds."""
 from contextlib import ExitStack
 import errno
+import io
 import os
 from pathlib import Path
 import subprocess
@@ -12,6 +13,49 @@ from unittest.mock import patch
 import rehearse_activation
 
 from rehearse_activation import public_inputs
+
+
+@unittest.skipUnless(sys.platform == "linux", "Linux activation")
+class ReleaseRecovery(unittest.TestCase):
+    def test_skipped_public_replay_preserves_install_and_can_retry(self):
+        from activate import current, switch, switch_stream
+        from release_checks import REQUIRED_STEPS, check_steps
+
+        required = REQUIRED_STEPS["compare"]
+        revision = "1" * 40
+        candidate = b"candidate"
+        digest = rehearse_activation.digest(candidate)
+        observations = []
+        skip_public = True
+
+        def shadow(_target, _approval):
+            observations.append("shadow")
+            return {"cases": 16}
+
+        def review(rev):
+            observations.append("review")
+            self.assertEqual(rev, revision)
+            check_steps("compare", rehearse_activation.rehearsal_steps(required, skip_public_replay=skip_public))
+            return {"revision": rev}
+
+        with TemporaryDirectory() as directory:
+            install = Path(directory)
+            previous = switch(install, "empty", b"previous")["current"]
+            with patch("activate.validate_deployment"), patch("activate.service_uid"), \
+                    patch("rollout_shadow.validate", side_effect=shadow), patch("release_checks.check", side_effect=review):
+                with self.assertRaises(ValueError):
+                    switch_stream(install, previous, io.BytesIO(candidate), len(candidate), digest,
+                                  policy=object(), shadow=object(), promote=revision)
+                self.assertEqual(current(install), previous)
+                self.assertEqual((install / digest).read_bytes(), candidate)
+                self.assertEqual(list(install.glob("pending-*")), [])
+                skip_public = False
+                receipt = switch_stream(install, previous, io.BytesIO(candidate), len(candidate), digest,
+                                        policy=object(), shadow=object(), promote=revision)
+                self.assertEqual(receipt["shadow"], {"cases": 16})
+                self.assertEqual(receipt["checks"], {"revision": revision})
+                self.assertEqual(current(install), digest)
+        self.assertEqual(observations, ["shadow", "review", "shadow", "review"])
 
 
 @unittest.skipUnless(sys.platform == "linux", "Linux descriptor-based rehearsal")

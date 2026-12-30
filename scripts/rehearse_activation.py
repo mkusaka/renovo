@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BASE_CASES = ("ecosystems", "groups", "identity", "monorepos", "presets",
               "slug-manager", "slug", "sources", "templates")
 PUBLIC_CASES = tuple(f"public-{i:02}" for i in range(16))
+PUBLIC_REPLAY_STEP = "Compare pinned Renovate and replay public snapshots"
 # Mounted only at the diagnostic path inside a disposable mount namespace.
 # Do not run the shell payload. Only its caller and report parser are tested.
 SIMULATOR = b'''#!/usr/bin/python3 -I
@@ -80,6 +81,16 @@ def public_inputs(directory, stack):
             raise ValueError("invalid public shadow file")
         inputs[name] = fd
     return inputs
+
+
+def rehearsal_steps(required, *, skip_public_replay=False):
+    if skip_public_replay and PUBLIC_REPLAY_STEP not in required:
+        raise AssertionError("public replay step missing from required checks")
+    return [
+        dict(name=name, number=index, status="completed",
+             conclusion="skipped" if skip_public_replay and name == PUBLIC_REPLAY_STEP else "success")
+        for index, name in enumerate(required, 1)
+    ]
 
 
 def exercise(public=False):
@@ -141,8 +152,9 @@ def exercise(public=False):
             if endpoint == f"/actions/runs/{run}/jobs?filter=latest&per_page=100":
                 jobs = [{"run_id": run, "run_attempt": attempt if index == 0 else 1,
                          "head_sha": revision, "id": run * 100 + index, "name": name,
-                         "steps": [dict(name=label, number=i, status="completed", conclusion="success")
-                                   for i, label in enumerate(release_checks.REQUIRED_STEPS[name], 1)],
+                         "steps": rehearsal_steps(release_checks.REQUIRED_STEPS[name],
+                                                  skip_public_replay=(label == "public replay skipped"
+                                                                      and name == "compare")),
                          "status": "completed", "conclusion": "success"}
                         for index, name in enumerate(names)]
                 return {"total_count": len(jobs), "jobs": jobs}
@@ -158,10 +170,16 @@ def exercise(public=False):
         raise AssertionError("unexpected query")
 
     gate = release_checks.check
+
+    def review_after_shadow(rev):
+        if audit.call_count != count:
+            raise AssertionError("release checks started before all shadow comparisons")
+        return gate(rev, remote)
+
     with TemporaryDirectory() as directory, patch("activate.reviewed_checkout",
             side_effect=lambda value: require(value == revision)) as checkout, \
             patch("rollout_shadow.audit", wraps=rollout_shadow.audit) as audit, \
-            patch("release_checks.check", side_effect=lambda rev: gate(rev, remote)) as review, \
+            patch("release_checks.check", side_effect=review_after_shadow) as review, \
             patch("verify_candidates.authenticate", return_value={(101, 2)}) as authenticate:
         root = Path(directory)
         install = root / "install"
@@ -188,10 +206,12 @@ def exercise(public=False):
             ("shadow pin denial", b, 128, wrong, 0),
             ("shadow RSS denial", b, 128, over_budget, 1),
             ("main moved", b, 128, approved, count),
+            ("public replay skipped", b, 128, approved, count),
             ("upgrade", b, 128, approved, count),
             ("rollback", a, 128, approved, count),
             ("idempotence", a, 128, approved, count),
         ]
+        late_denials = {"main moved", "public replay skipped"}
         for label, (archives, pin, expected), limit, shadow, audits in scenarios:
             records.write_bytes(b"")
             audit.reset_mock()
@@ -203,10 +223,10 @@ def exercise(public=False):
                 result = activate(archives, revision, install, previous, pin, approved_pair=approval if promote else None,
                                   policy=policy(limit), shadow=shadow, promote_main=promote)
             except ValueError:
-                require((audits < count or label == "main moved") and current(install) == previous)
+                require((audits < count or label in late_denials) and current(install) == previous)
                 require(not list(install.glob("pending-*")))
             else:
-                require(label != "main moved" and audits == count and current(install) == expected)
+                require(label not in late_denials and audits == count and current(install) == expected)
                 if promote:
                     # Audit the emitted bytes before consuming the individual fields.
                     # Re-read the current checks through an independent observation.
