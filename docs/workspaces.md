@@ -126,7 +126,11 @@ duplicate-name errors. The command reports `compared_with_renovo: 0`
 in this mode. Run the comparison with the built planner using
 `python3 -B scripts/npm_workspace_oracle.py --binary target/release/renovo`.
 The accepted cases compare member paths, the shared lock's affected
-group and the number of isolated jobs. The probe reads disposable
+group, lock blockers and each job's update-to-directory assignment.
+The standard, reference and candidate lanes call the offline comparison
+from `scripts/rehearse.py` once per binary. Reproduce it without npm or
+Node using `python3 -B scripts/npm_workspace_oracle.py --replay target/release/renovo`.
+The live probe reads disposable
 synthetic files and does not install packages or execute project code.
 
 ## Execution boundary

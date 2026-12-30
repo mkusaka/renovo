@@ -90,11 +90,38 @@ def compare_plan(binary, files, expected, cwd):
     result = load(proc.stdout)
     require(not result["warnings"] and len(result["workspaces"]) == 1)
     owner = result["workspaces"][0]
-    paths = [directory + "/package.json" for directory in expected]
+    # Directory order is not manifest order when one member contains another.
+    paths = sorted(directory + "/package.json" for directory in expected)
     require(owner["members"] == paths and owner["manager"] == "npm")
     require(owner["shared_lock"]["affected_groups"] == {"tools": paths})
     require(len(result["groups"]) == 1 and result["groups"][0]["name"] == "tools")
-    require(len(result["groups"][0]["jobs"]) == len(files) - 1)
+    require(owner["shared_lock"]["blockers"] == ["shared_resolution_disabled", "missing_base_lock"])
+    jobs = result["groups"][0]["jobs"]
+    require(len(jobs) == len(files) - 1)
+    # Excluded members still receive independent jobs, never a shared writable directory.
+    manifests = set(files) - {"package.json"}
+    for job in jobs:
+        require(job["manager"] == "npm" and len(job["updates"]) == 1)
+        path = job["workspace"] + "/package.json"
+        require(path in manifests and job["updates"][0]["dep"]["file"] == path)
+        manifests.remove(path)
+    require(not manifests)
+
+
+class ReplayMismatch(ValueError):
+    """Contains only a synthetic case number, never process output."""
+
+
+def replay(binary):
+    """Check a built CLI against the reviewed outcomes without running npm or Node."""
+    binary = Path(binary).resolve(strict=True)
+    with tempfile.TemporaryDirectory() as scratch:
+        for index, (declaration, names, expected) in enumerate(CASES, 1):
+            try:
+                compare_plan(binary, fixture(declaration, names), expected, scratch)
+            except (ValueError, TypeError, KeyError, IndexError, OSError, subprocess.SubprocessError):
+                raise ReplayMismatch(f"npm workspace replay failed at case {index}") from None
+    return dict(replayed=len(CASES), duplicate_names=sum(case[2] is None for case in CASES))
 
 
 def run(binary=None):
@@ -129,8 +156,14 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--capture", action="store_true", help="Check the reference outcomes alone")
     mode.add_argument("--binary", type=Path)
+    mode.add_argument("--replay", type=Path, help="Check only the CLI against frozen outcomes")
     args = parser.parse_args()
     try:
-        print(json.dumps(run(args.binary.resolve(strict=True) if args.binary else None)))
+        if args.replay:
+            print(json.dumps(replay(args.replay)))
+        else:
+            print(json.dumps(run(args.binary.resolve(strict=True) if args.binary else None)))
+    except ReplayMismatch as error:
+        parser.exit(1, f"{error}\n")
     except (ValueError, TypeError, KeyError, IndexError, OSError, subprocess.SubprocessError):
         parser.exit(1, "npm workspace comparison failed or reference unavailable\n")

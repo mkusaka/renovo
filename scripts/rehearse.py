@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import sys
+import npm_workspace_oracle
 from wire import verify as verify_protocol
 
 
@@ -111,6 +112,12 @@ if __name__ == "__main__":
     parser.add_argument("--binary", default="target/release/renovo")
     parser.add_argument("--archive", type=Path)
     args = parser.parse_args()
+    try:
+        print(json.dumps(npm_workspace_oracle.replay(args.binary)))
+    except npm_workspace_oracle.ReplayMismatch as error:
+        parser.exit(1, f"{error}\n")
+    except (OSError, ValueError):
+        parser.exit(1, "npm workspace replay failed\n")
     try:
         for object_format in ("sha1", "sha256"):
             rehearse(args.binary, args.archive, object_format)
