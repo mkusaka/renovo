@@ -44,6 +44,25 @@ class ReleaseChecks(unittest.TestCase):
                     with self.subTest(workflow=workflow, job=job, label=step):
                         self.assertEqual(labels.count(step), 1)
 
+    def test_review_inventory_and_isolation_receipt_match_the_checked_in_commands(self):
+        root = Path(__file__).resolve().parents[1]
+        count = sum(map(len, REQUIRED_STEPS.values()))
+        self.assertIn(f"checks {count} named steps", (root / "docs/release.md").read_text())
+        labels = [name for name in REQUIRED_STEPS["test"] if "loopback TLS brokers" in name]
+        label, = labels
+        workflow = (root / ".github/workflows/ci.yml").read_text()
+        step = workflow.split(f"      - name: {label}\n", 1)[1].split("\n      - ", 1)[0]
+        self.assertEqual([line.strip() for line in step.splitlines() if line.strip()], [
+            "run: |",
+            "RENOVO_PAIRED_IMAGE=$(bash scripts/paired_oci.sh target/release/renovo)",
+            "export RENOVO_PAIRED_IMAGE",
+            "cargo test --locked --test paired_oci -- --ignored",
+            "python3 -IB scripts/paired_split.py",
+            "RENOVO_TLS_IMAGE=$(bash scripts/paired_oci.sh target/release/renovo --tls-broker)",
+            "export RENOVO_TLS_IMAGE",
+            "python3 -IB scripts/paired_split.py --tls-broker",
+        ])
+
     def test_green_jobs_cannot_substitute_for_missing_or_skipped_steps(self):
         for group in self.jobs.values():
             for job in group["jobs"]:

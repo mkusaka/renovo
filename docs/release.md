@@ -832,11 +832,13 @@ reverted between reads. Use a dedicated immutable checkout for promotion.
 
 ### Required step coverage
 
-The main push review checks 34 named steps across six jobs. The CI test
+The main push review checks 37 named steps across six jobs. The CI test
 job must include the retry replay, dependency review, doctests, Python
 suite, shadow and scale gates, both planner inputs, fuzz compilation,
-loopback authentication and paired tests. The reference comparison must
-include the live public metadata lookup. Each required step must occur
+loopback authentication and the two networkless broker passes, including
+the separate TLS broker image. The reference comparison must include
+the live public metadata lookup and offline regeneration of the frozen
+workspace links. Each required step must occur
 once with a successful conclusion. The unit suite checks the labels
 against the committed workflows and simulates each omission and skip.
 

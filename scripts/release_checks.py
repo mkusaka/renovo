@@ -40,7 +40,7 @@ REQUIRED_STEPS = {
         "Run cargo test --locked --lib loopback_metadata_auth_and_redirect_denial -- --ignored",
         "Run cargo test --locked --test paired -- --ignored",
         "Verify rootless sandbox with an offline image",
-        "Verify paired broker and worker in a networkless container",
+        "Verify networkless worker separation with fixture and loopback TLS brokers",
         "Generate lockfiles in separate offline npm, Cargo and Bundler workers",
     ),
     "scm-observation": ("Verify remote snapshot and incomplete-group hold",),
@@ -51,6 +51,7 @@ REQUIRED_STEPS = {
         "Plan a public dependency from a reviewed permit",
         "Observe two public npm dependency updates without writing",
         "Compare trusted public npm metadata with the recorded lock",
+        "Regenerate frozen npm workspace links offline",
         "Compare pinned Renovate and replay public snapshots",
     ),
     "verify": (
