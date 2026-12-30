@@ -611,11 +611,18 @@ The [runtime reader](../src/providers/actions_inputs.rs) connects these exact wo
 | `actions/setup-go` | `go-version` | `github-releases:actions/go-versions` |
 | `actions/setup-python` | `python-version` | `github-releases:actions/python-versions` |
 
+Workflow tags may also use the exact `https://github.com/` prefix.
+The [URL tests](../tests/actions_url.rs) exercise an action and runtime
+update together. The prefix stays in the source. Both catalog selection
+and rule matching use the bare repository name, while Renovate retains
+the URL in its display name. The reader accepts no alternate hosts, ports
+or URL-based SHA bindings. No URL from the workflow becomes a request.
+
 The same block structure and numeric input restrictions as the pnpm reader apply. A setup action may use a numeric tag or a full lowercase commit ID. A runtime release must be a decimal triple, optionally followed by a dash and a decimal build number. An approved `1.24.3-7` release changes `go-version: '1.23'` to `go-version: '1.24'`. Build numbers are omitted from the manifest. Minimum release age uses the exact original tag as its timestamp key. Two releases on the same requested line cannot cause a partial line to expand into a full version.
 
 Supply preapproved release catalogs. Code names, version files, matrices, multiline lists and range expressions are outside this reader. Matching uses the complete catalog package name such as `actions/node-versions`. Live lookup grants for these manager and datasource pairs remain denied. To update only action tags without a runtime catalog, use a disabling rule with `matchManagers: ["github-actions"]`, `matchDatasources: ["github-releases"]` and `enabled: false`.
 
-The [runtime tests](../tests/actions_runtime.rs) use synthetic releases against the repository's pinned reference workflow and confirm that only the numeric input changes. The [pinned comparison](../scripts/actions_runtime_oracle.py) checks extraction, build suffix removal and the upstream Node or npm replace strategy for six synthetic cases, with byte-exact edits and idempotent replans for the four advancing inputs.
+The [runtime tests](../tests/actions_runtime.rs) use synthetic releases against the repository's pinned reference workflow and confirm that only the numeric input changes. The [pinned comparison](../scripts/actions_runtime_oracle.py) checks extraction, build suffix removal and the upstream Node or npm replace strategy for six synthetic cases and the pinned setup-node URL example, with byte-exact edits and idempotent replans for the five advancing inputs.
 
 ### Node.js LTS selection with a supplied clock
 

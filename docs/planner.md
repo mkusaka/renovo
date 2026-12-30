@@ -1992,8 +1992,8 @@ submitted as a publication approval.
 The supported action is a block-style `uses:` in a top-level workflow
 file. Supply an exact `vMAJOR.MINOR.PATCH` tag. A bare tag represents a
 hypothetical `pinDigest`. An existing lowercase 40-character SHA must
-have the same tag in a trailing `# vMAJOR.MINOR.PATCH` comment and represents
-a `digest` refresh. Changing a version annotation or evaluating an
+have the same tag in an exact [reviewed annotation](providers.md#reviewed-action-commit-substitution)
+such as `# vMAJOR.MINOR.PATCH` and represents a `digest` refresh. Changing a version annotation or evaluating an
 unversioned ref is outside this command. The complete action path and
 occurrence count bind the review. Package rules see the owner and repository
 as the dependency name, `github-actions` as manager, `github-tags` as
@@ -2045,7 +2045,10 @@ one second before eligibility, exactly on the boundary and one second
 after. Four additional synthetic cases check `:disableDigestUpdates`
 on both kinds, with and without an explicit `digest.enabled: true`
 override. The preset disables refreshes while leaving initial pin
-proposals unchanged. Upstream `pinDigests` is enabled only in the
+proposals unchanged. Eight more reviews isolate annotated upstream
+workflow lines and check the tag, current commit, repository identity
+and policy result. An added comment forces a hold in each local review
+even after refreshing its source hash. Upstream `pinDigests` is enabled only in the
 reference process to produce the hypothetical candidate.
 
 ### Converting the omitted npm strategy

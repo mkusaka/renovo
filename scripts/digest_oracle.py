@@ -47,6 +47,9 @@ for(const row of rows) {
   if (row.current!==row.tag && dep.currentDigest!==row.current)
     throw Error('Action commit mismatch');
   normalizeDepNames(dep);
+  const repository=row.action.split('/').slice(0,2).join('/');
+  if (dep.depType!=='action' || dep.depName!==repository || dep.packageName!==repository)
+    throw Error('Action lookup identity mismatch');
   const release={version:row.tag,newDigest:row.metadata.sha};
   if(row.published!==null) release.releaseTimestamp=new Date(row.published*1000).toISOString();
   tags.getReleases=async()=>({releases:[release]});
@@ -162,7 +165,16 @@ def compare(root, binary):
         ("digest", "disabled"), ("digest", "checks_passed"),
     ])
     require(all(r == reference[6] for r in reference[12:]))
-    return {"revision": REVISION, "cases": len(rows), "fixture_lines": len(examples), "different": 0}
+    # Bind each changed source again so the hold verifies annotation
+    # ownership rather than merely detecting a stale content hash.
+    for row in examples:
+        workflow = row["workflow"].rstrip("\n") + " # extra\n"
+        changed = dict(row, workflow=workflow, source_sha256=hashlib.sha256(workflow.encode()).hexdigest())
+        result = subprocess.run([binary, "review-digest"], input=json.dumps(changed).encode(),
+                                capture_output=True, timeout=30, env={})
+        require(result.returncode == 1 and not result.stdout)
+    return {"revision": REVISION, "cases": len(rows), "fixture_lines": len(examples),
+            "annotation_holds": len(examples), "different": 0}
 
 
 def main():

@@ -470,7 +470,7 @@ fn runner(text: &str, base: usize) -> Option<(&str, &str, Range<usize>)> {
 }
 
 static ACTION: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r##"^uses: +(['"]?)([A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*)(?:/[A-Za-z0-9_./-]+)?@([^'"#\s]+)(['"]?)(?: +#.*)?$"##)
+    Regex::new(r##"^uses: +(['"]?)(?:https://github\.com/)?([A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*)(?:/[A-Za-z0-9_./-]+)?@([^'"#\s]+)(['"]?)(?: +#.*)?$"##)
         .expect("GitHub Actions pattern")
 });
 
@@ -527,7 +527,7 @@ impl<'a> ActionRef<'a> {
     }
 
     fn tag(name: &'a str, reference: &str) -> Self {
-        let path = reference
+        let path = action_path(reference)
             .strip_prefix(name)
             .and_then(|s| s.strip_prefix("/.github/workflows/"));
         let workflow = path.is_some_and(|s| {
@@ -597,6 +597,11 @@ pub(crate) enum WorkflowLiteral<'a> {
     },
 }
 
+fn action_path(reference: &str) -> &str {
+    const GITHUB: &str = "https://github.com/";
+    reference.strip_prefix(GITHUB).unwrap_or(reference)
+}
+
 fn action_reference(value: &str, base: usize) -> Option<(WorkflowLiteral<'_>, &str, Range<usize>)> {
     let caps = ACTION.captures(value)?;
     if caps[1] != caps[4] {
@@ -604,7 +609,17 @@ fn action_reference(value: &str, base: usize) -> Option<(WorkflowLiteral<'_>, &s
     }
     let repository = caps.get(2)?;
     let version = caps.get(3)?;
-    let reference = &value[repository.start()..version.start() - 1];
+    // Keep the origin in the literal reference. A bare action approval
+    // cannot authorize a commit change in an absolute URL.
+    let reference = &value[caps.get(1)?.end()..version.start() - 1];
+    if reference.starts_with("https://")
+        && (!action_pin(version.as_str())
+            || action_path(reference)
+                .split('/')
+                .any(|part| matches!(part, "" | "." | "..")))
+    {
+        return None;
+    }
     Some((
         WorkflowLiteral::Action {
             repository: repository.as_str(),

@@ -39,6 +39,7 @@ const TOOLS: [Tool; 4] = [
 
 impl Tool {
     pub(super) fn reference(reference: &str) -> Option<&'static Self> {
+        let reference = super::action_path(reference);
         TOOLS.iter().find(|tool| tool.reference == reference)
     }
 

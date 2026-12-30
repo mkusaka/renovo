@@ -12,6 +12,7 @@ from groups_oracle import verify
 
 FILE = ".github/workflows/runtime.yml"
 CASES = (
+    ("node", "23.7.0", "23.7.0", "23.8.0-1", "23.8.0"),
     ("node", "20.0.0", "20.0.0", "20.11.0-1", "20.11.0"),
     ("node", "20", "20.11.0", "22.15.0", "22"),
     ("go", "1.23", "1.23.0", "1.24.1-123", "1.24"),
@@ -39,13 +40,22 @@ for (const [file,source,currentVersion,tag] of JSON.parse(readFileSync(0,'utf8')
   const api = {node,npm}[versioning];
   const next = api.getNewValue({currentValue,currentVersion,newVersion,rangeStrategy:'replace'});
   rows.push([action.depName,action.datasource,action.currentValue,depName,datasource,packageName,
-             depType,currentValue,newVersion,next]);
+             depType,currentValue,newVersion,next,action.packageName ?? action.depName]);
 }
 console.log(JSON.stringify({rows}));
 """
 
 
+# Exact setup-node URL and input from the pinned manager extractor test.
 def workflow(runtime, value):
+    if runtime == "node" and value.startswith("23."):
+        return f"""jobs:
+  build:
+    steps:
+      - uses: https://github.com/actions/setup-node@v4.4.0
+        with:
+          node-version: '{value}'
+"""
     return f"""jobs:
   test:
     steps:
@@ -71,9 +81,12 @@ def compare(rows, binary):
         for row, (name, label, current, target, expected) in zip(rows, CASES, strict=True):
             action_name = f"actions/setup-{name}"
             package = f"actions/{name}-versions"
-            require(row == [action_name, "github-tags", "v5", name, "github-releases", package,
-                            "uses-with", label, target.split("-")[0], expected])
-            releases = {"github-tags:" + action_name: ["v5"], "github-releases:" + package: [current, target]}
+            qualified = "https://github.com/" in workflow(name, label)
+            display = "https://github.com/" + action_name if qualified else action_name
+            tag = "v4.4.0" if qualified else "v5"
+            require(row == [display, "github-tags", tag, name, "github-releases", package,
+                            "uses-with", label, target.split("-")[0], expected, action_name])
+            releases = {"github-tags:" + action_name: [tag], "github-releases:" + package: [current, target]}
             inputs = dict(files={FILE: workflow(name, label)}, config="{versioning:'loose'}", releases=releases)
 
             def invoke(*args):
@@ -106,7 +119,7 @@ def main():
     args = parser.parse_args()
     try:
         compare(reference(args.root), args.binary.resolve(strict=True))
-        print(json.dumps(dict(revision=REVISION, runtime_edits=4, same_line=2), sort_keys=True))
+        print(json.dumps(dict(revision=REVISION, runtime_edits=5, same_line=2, qualified_actions=1), sort_keys=True))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         sys.exit("Workflow runtime input comparison failed")
 
