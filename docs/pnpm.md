@@ -116,3 +116,22 @@ yaml-dts-gen, four in json-dts-gen and eight in ts-no-unused. The last
 eight also matched when reading only the final project document.
 The probe retained the original lock bytes and performed no public
 project installation. This comparison does not validate transitive edges.
+
+### Root peer freshness
+
+The pinned replay uses the same warm metadata and a stopped loopback
+registry to compare six root-peer declarations. Each case exercises
+`--offline --frozen-lockfile --lockfile-only` with scripts and pnpm hooks
+disabled. A peer with `*`, `catalog:` or `workspace:*` repeats the name
+of a development dependency in three cases. The preview must restore
+the original exact lock and edit just the development range. The other
+three cases use an absent name and must produce
+`ERR_PNPM_OUTDATED_LOCKFILE` in pnpm and a complete hold in Renovo.
+A cache miss is inconclusive and fails the comparison. No case may
+create a node_modules directory or alter either input.
+
+Listing a lock alone cannot establish that it is fresh. For example, a
+synthetic unmatched peer in the yaml-dts-gen projection left the six
+listed direct versions unchanged. An offline frozen comparison of that
+public input lacked cached metadata, so only the warmed synthetic test
+is used to classify the peer mismatch.

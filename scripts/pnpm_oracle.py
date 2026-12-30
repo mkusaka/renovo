@@ -215,6 +215,49 @@ def workspace_importers(run, binary, root):
     return cases
 
 
+def peer_importers(run, binary, root, registry, original):
+    """Ask pnpm's offline frozen checker about root peers before any edit."""
+    token = f"      {OTHER}:\n        specifier: "
+    require(original.count(token + OLD + "\n") == 1)
+    lock = original.replace(token + OLD + "\n", token + "^" + OLD + "\n")
+    count = 0
+    for name in (OTHER, "unbound-fixture-peer"):
+        bound = name == OTHER
+        for spec in ("*", "catalog:", "workspace:*"):
+            directory = root / f"peer-{count}"
+            directory.mkdir()
+            package = json.loads(manifest(OLD))
+            package["devDependencies"][OTHER] = "^" + OLD
+            package["peerDependencies"] = {name: spec}
+            source = json.dumps(package)
+            (directory / "package.json").write_text(source)
+            (directory / "pnpm-lock.yaml").write_text(lock)
+            try:
+                run(directory, "install", "--registry=" + registry, "--offline", "--lockfile-only",
+                    "--frozen-lockfile", "--ignore-scripts", "--ignore-pnpmfile")
+            except subprocess.CalledProcessError as error:
+                require(not bound and error.returncode == 1)
+                require(b"ERR_PNPM_OUTDATED_LOCKFILE" in (error.stdout or b"") + (error.stderr or b""))
+            else:
+                require(bound)
+            require(not (directory / "node_modules").exists())
+            require((directory / "pnpm-lock.yaml").read_text() == lock)
+            require((directory / "package.json").read_text() == source)
+            payload = json.dumps(dict(schema=1, manifest=source, lock=lock)).encode()
+            proc = subprocess.run([binary, "preview-pnpm-dev-pins"], env={}, cwd=directory,
+                                  input=payload, capture_output=True, timeout=30)
+            if bound:
+                require(not proc.returncode and not proc.stderr)
+                package["devDependencies"][OTHER] = OLD
+                require(json.loads(proc.stdout) == dict(schema=1, pins=1, manifest=json.dumps(package),
+                                                       lock=original))
+            else:
+                require(proc.returncode == 1 and not proc.stdout
+                        and proc.stderr == b"renovo: invalid or unsupported pnpm development pin preview\n")
+            count += 1
+    return count
+
+
 def replay(binary, pnpm, root):
     home = root / "home"
     home.mkdir()
@@ -281,7 +324,8 @@ def replay(binary, pnpm, root):
             require((work / name).read_bytes() == content.encode())
     return dict(pnpm=PIN, grouped_updates=2, lists=2, frozen_offline=2, byte_matches=2,
                 membership_cases=workspace_members(run, binary, root),
-                importer_cases=workspace_importers(run, binary, root))
+                importer_cases=workspace_importers(run, binary, root),
+                peer_cases=peer_importers(run, binary, root, registry, locks[OLD]))
 
 
 def main():

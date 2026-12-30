@@ -401,6 +401,15 @@ development caret and tilde literals in package.json and the corresponding
 importer specifiers. Existing exact pins stay unchanged. The tool
 document, dependency graph and peer declarations retain their original bytes.
 
+A root `peerDependencies` entry must have a nonempty string value and
+repeat a name from the runtime or development dependencies. The repeated
+name uses that direct importer entry. The peer specifier is preserved,
+including `*`, `catalog:` and `workspace:*`. An unmatched peer can
+require another resolution under `autoInstallPeers`, so the entire
+preview is held. This restriction also applies to unmatched optional
+peers. Repeating a name does not prove its peer range is satisfied or
+resolve a catalog or workspace link independently.
+
 The check covers direct bindings only. It does not validate arbitrary YAML,
 transitive dependency resolution, archive contents or workspace policy.
 Peer suffixes can contain stable versions with up to eight levels of

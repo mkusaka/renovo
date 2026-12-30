@@ -98,3 +98,45 @@ class Importers(unittest.TestCase):
     def test_undetected_stale_importer_is_a_failure(self):
         with self.assertRaises(ValueError):
             self.check_cases(True)
+
+
+class PeerImporters(unittest.TestCase):
+    def check_cases(self, error_code=b"ERR_PNPM_OUTDATED_LOCKFILE", leak=False):
+        name = oracle.OTHER
+        original = f"      {name}:\n        specifier: {oracle.OLD}\n"
+        specs = []
+
+        def frozen(directory, *args):
+            self.assertEqual(args, ("install", "--registry=local", "--offline", "--lockfile-only",
+                                    "--frozen-lockfile", "--ignore-scripts", "--ignore-pnpmfile"))
+            package = json.loads((directory / "package.json").read_text())
+            key, = package["peerDependencies"]
+            specs.append(package["peerDependencies"][key])
+            if key != name:
+                raise subprocess.CalledProcessError(1, args, stderr=error_code)
+
+        def preview(argv, **options):
+            self.assertEqual(argv, ["offline-cli", "preview-pnpm-dev-pins"])
+            self.assertEqual(options["env"], {})
+            request = json.loads(options["input"])
+            package = json.loads(request["manifest"])
+            self.assertEqual(request["lock"], original.replace("specifier: ", "specifier: ^"))
+            if name not in package["peerDependencies"]:
+                error = b"renovo: invalid or unsupported pnpm development pin preview\n"
+                return subprocess.CompletedProcess(argv, 1, b"partial" if leak else b"", error)
+            package["devDependencies"][name] = oracle.OLD
+            result = dict(schema=1, pins=1, lock=original, manifest=json.dumps(package))
+            return subprocess.CompletedProcess(argv, 0, json.dumps(result).encode(), b"")
+
+        with tempfile.TemporaryDirectory() as scratch, patch.object(oracle.subprocess, "run", side_effect=preview):
+            self.assertEqual(oracle.peer_importers(frozen, "offline-cli", Path(scratch), "local", original), 6)
+        self.assertEqual(specs, ["*", "catalog:", "workspace:*"] * 2)
+
+    def test_bound_and_unbound_peer_importers(self):
+        self.check_cases()
+
+    def test_cache_miss_or_partial_preview_is_not_a_successful_hold(self):
+        with self.assertRaises(ValueError):
+            self.check_cases(error_code=b"ERR_PNPM_NO_OFFLINE_META")
+        with self.assertRaises(ValueError):
+            self.check_cases(leak=True)
