@@ -436,3 +436,36 @@ fn self_default_is_limited_to_one_complete_literal_image() -> Result<(), String>
     assert!(providers::extract(FILE, "ARG TAG=${TAG:-20}\nFROM node:$TAG\n")?.is_empty());
     Ok(())
 }
+
+#[test]
+fn escape_directives_apply_only_to_complete_arguments_and_stages() -> Result<(), String> {
+    for marker in ["\\", "`"] {
+        let body = format!(
+            "# EsCaPe = {marker}\r\nARG {marker}\r\n # keep\r\n TAG=20\r\nFROM --platform=$BUILDPLATFORM {marker}\r\n node:$TAG as build\r\n"
+        );
+        let deps = providers::extract(FILE, &body)?;
+        assert_eq!(deps.len(), 1);
+        let update = Update {
+            dep: deps[0].clone(),
+            next: "22".into(),
+        };
+        let patch = providers::edit(&body, &update)?;
+        assert_eq!(patch, body.replace("TAG=20", "TAG=22"));
+        assert!(providers::edit(&patch, &update).is_err());
+        let frontend = format!("# syntax=docker/dockerfile:1\n{body}");
+        assert_eq!(providers::extract(FILE, &frontend)?.len(), 2);
+        for header in ["# ordinary comment\n", "# escape=\\\n"] {
+            assert!(providers::extract(FILE, &format!("{header}{body}"))?.is_empty());
+        }
+    }
+    for source in [
+        "# escape=\\\nFROM `\n node:20\n",
+        "# escape=`\nFROM \\\n node:20\n",
+        "# escape=/\nFROM \\\n node:20\n",
+        "# escape=`\nRUN echo `\nFROM `\n node:20\n",
+        "# escape=`\nFROM `\n node:20 extra\n",
+    ] {
+        assert!(providers::extract(FILE, source)?.is_empty(), "{source}");
+    }
+    Ok(())
+}

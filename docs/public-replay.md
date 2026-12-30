@@ -395,7 +395,10 @@ envelope. It accepts a single root importer with development dependencies
 and any production and optional dependencies in the supported pnpm v9
 serializations. A separate pnpm tool document may precede the project
 when it uses the exact package manager version from the manifest.
-Each declaration must match its importer specifier, stable locked version,
+The tool version must identify a package and snapshot in that document.
+The verifier walks tool dependencies separately and checks the complete
+set of tool package identities without authenticating tool metadata.
+Each project declaration must match its importer specifier, stable locked version,
 direct package record with SHA-512 integrity syntax and snapshot key
 including any supported peer suffixes. The preview replaces only the
 development caret and tilde literals in package.json and the corresponding
@@ -427,8 +430,8 @@ without resolving versions from a registry or validating archives.
 Production and optional ranges must match their original locked versions
 and remain untouched. Names shared across direct sections, unsupported
 importer sections, overrides and conflicting selectors block the preview.
-The output has no
-write authority and cannot replace a verified pnpm publication transaction.
+The output has no write authority and cannot replace a verified pnpm
+publication transaction.
 
 ```sh
 python3 -B scripts/public_yarn_pins.py "$SNAPSHOTS" --root "$RENOVATE_ROOT" --binary target/release/renovo --pnpm
@@ -456,7 +459,9 @@ identity, replacing only its snapshot identity or changing its integrity
 algorithm must reject the entire preview without emitting partial edits.
 Each lock also has four controls for a stale transitive destination,
 a duplicate edge, a missing optional flag and an unreachable self-cycle.
-Together the two projects supply fourteen invalid lock variants.
+The pi-speed-mode fixture adds three independent mutations in the tool
+document, changing only the package key, the snapshot key or a platform
+edge. Together the two projects supply seventeen invalid lock variants.
 
 ### npm v3 development pins
 
@@ -648,3 +653,19 @@ also replays each pair on four planners with identical input. The
 four reports must each match the serial digest. A failed contention
 check fails reference verification while the independent public
 replay still runs. The contention result is not an activation receipt.
+
+### Concurrent local recovery
+
+For the first changed group of each public trial, four local CLI
+processes request the same withdrawal and then four request the same
+restoration. A barrier releases the callers together. They need not be
+scheduled simultaneously. Each wave must produce one acknowledgement
+and three recognized rejections with empty stdout. The driver rechecks
+both refs, the proposed tree, the original index and working files.
+Unrelated errors, signals and partial replies fail the trial.
+
+A local isolated replay of the production Git move, with the companion
+check restricted to a single Dockerfile, ran eight withdrawal/restore
+pairs per object format. All 32 waves had one winner and the expected
+ref state. This covers local Git transactions. The integrated CLI and
+remote recovery require independent evidence.

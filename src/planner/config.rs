@@ -153,12 +153,23 @@ fn definition(name: &str) -> Option<Value> {
             "matchPackageNames":["actions/download-artifact","actions/upload-artifact"],
             "matchUpdateTypes":["major"],"groupName":"GitHub Artifact Actions"
         }]}),
-        // Upstream file matching uses case-sensitive directory components,
-        // while normal package selector globs are case-insensitive.
         ":ignoreModulesAndTests" => {
-            let modules = r"/(?:^|/)(?:node_modules|bower_components|vendor|examples|__fixtures__|\.mise/locks|\.config/mise/locks)//";
-            let tests = r"/(?:^|/)(?:__tests__|tests?)//";
-            json!({"ignorePaths":[modules,tests],"nuget":{"ignorePaths":[modules]}})
+            // Keep the pinned path lists in order. NuGet retains test folders.
+            let common = [
+                "**/node_modules/**",
+                "**/bower_components/**",
+                "**/vendor/**",
+                "**/examples/**",
+            ];
+            let tests = ["**/__tests__/**", "**/test/**", "**/tests/**"];
+            let fixtures = [
+                "**/__fixtures__/**",
+                "**/.mise/locks/**",
+                "**/.config/mise/locks/**",
+            ];
+            let paths = [common.as_slice(), &tests, &fixtures].concat();
+            let nuget = [common.as_slice(), &fixtures].concat();
+            json!({"ignorePaths":paths,"nuget":{"ignorePaths":nuget}})
         }
         ":preserveSemverRanges" => {
             json!({"packageRules":[{"matchPackageNames":["*"],"rangeStrategy":"replace"}]})
@@ -462,6 +473,17 @@ impl Resolver<'_> {
                     return Err("too many preset expansions".into());
                 }
                 self.remaining -= 1;
+                // The pinned parent contributes only a commit message topic.
+                // Count its edge in this grouping projection without exposing
+                // an empty standalone preset or opening a catalog lookup.
+                if name == "group:nodeJs"
+                    && self
+                        .active
+                        .last()
+                        .is_some_and(|id| id == "group:nodeJsWithTypes")
+                {
+                    continue;
+                }
                 if ignored.contains(&name) {
                     if !self.catalog.contains_key(&name) && self.builtin(&name)?.is_none() {
                         return Err("unknown offline preset".into());
@@ -823,6 +845,26 @@ mod tests {
             assert_eq!(policy.managers["circleci"].ignore_deps, ["internal"]);
             assert_eq!(policy.managers["npm"].enabled, Some(true));
         }
+        Ok(())
+    }
+
+    #[test]
+    fn node_group_keeps_its_parent_edge_within_the_projection() -> Result<(), String> {
+        let parent = "group:nodeJs";
+        let child = "group:nodeJsWithTypes";
+        let catalog = BTreeMap::new();
+        assert!(read(&["{extends:['group:nodeJs']}"], &catalog).is_err());
+        for ignored in [vec![], vec![parent]] {
+            let policy = json!({"extends":[child], "ignorePresets":ignored}).to_string();
+            assert_eq!(read(&[&policy], &catalog)?.package_rules.len(), 2);
+        }
+        let scoped = BTreeMap::from([(parent.into(), "{enabled:false}".into())]);
+        let source = "{extends:['group:nodeJsWithTypes']}";
+        assert_eq!(read(&[source], &scoped)?.enabled, None);
+        let at_limit = json!({"extends":vec![child;64]}).to_string();
+        assert_eq!(normalize(&[&at_limit], &catalog)?.2.len(), 128);
+        let over = json!({"extends":vec![child;65]}).to_string();
+        assert!(normalize(&[&over], &catalog).is_err());
         Ok(())
     }
 

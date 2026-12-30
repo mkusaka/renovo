@@ -796,7 +796,7 @@ restored credit. The separate Kani result requires a hosted run.
 
 ### FIFO order across cancellation
 
-Run `bash verification/models.sh` with Z3 to check all six model files.
+Run `bash verification/models.sh` with Z3 to check all seven model files.
 The [rank model](fifo_rank.smt2) tracks any two pending survivors.
 Enqueue preserves their ranks. A successful dispatch shifts both ranks
 by one if neither was removed. A stable cancellation subtracts the
@@ -870,3 +870,18 @@ acceptance, partial ineligibility, a paused scan and partial retirement.
 These are properties of the set transitions. The model does not prove Rust
 refinement, identity encoding, authorization, file locking or crash recovery.
 The dashboard integration tests separately exercise a reopened store.
+
+### Directional retries of a local Git move
+
+The [recovery model](recovery_move.smt2) checks a single direct ref pair
+against the conditions sent to Git by `move_candidate`. Exactly one ref
+owns the approved commit before and after each successful move. Arbitrarily
+many same-direction attempts can succeed at most once until another
+writer changes that pair. An exact inverse restores eligibility. The
+protocol does not identify a delayed request from an earlier cycle.
+
+The model assumes serialized transactions on this pair and compares
+only pre- and post-states. It gives no guarantee about crashes, symbolic
+refs, visibility during a write or concurrent worktree administration.
+The [public replay](../scripts/public_branches.py) checks the final ref
+state after competing CLI requests in both directions.

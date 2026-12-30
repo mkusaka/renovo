@@ -48,14 +48,19 @@ pub(crate) fn project_document<'a, 'm>(
         .strip_prefix(pin)?
         .strip_prefix("\n\npackages:\n\n")?;
     let (packages, snapshots) = prefix.split_once("\n\nsnapshots:\n\n")?;
-    for block in [packages, snapshots] {
-        if block.is_empty()
-            || block
-                .lines()
-                .any(|line| !line.is_empty() && !line.starts_with("  "))
-        {
-            return None;
-        }
+    // The prefix is preserved, but it still has to describe the declared
+    // tool. Resolve its graph separately so project records cannot fill a
+    // missing platform dependency. Tool metadata need not include an SRI.
+    let mut bindings = Bindings::default();
+    bindings.bind("pnpm", pin, PathKind::Required)?;
+    snapshot_edges(snapshots, &mut bindings)?;
+    let records = record_index(packages)?;
+    if records.len() != bindings.packages.len()
+        || records.iter().any(|(&name, body)| {
+            !bindings.packages.contains(name) || body.is_none_or(str::is_empty)
+        })
+    {
+        return None;
     }
     Some(project)
 }
@@ -176,7 +181,7 @@ fn target<'a>(key_name: &'a str, value: &'a str) -> Option<(&'a str, &'a str)> {
 
 // Index borrowed record bodies, without allocating adjacency lists or
 // cloning the YAML. A visited node keeps its key but releases its body.
-fn snapshot_index(mut text: &str) -> Option<BTreeMap<&str, Option<&str>>> {
+fn record_index(mut text: &str) -> Option<BTreeMap<&str, Option<&str>>> {
     let mut index = BTreeMap::new();
     while !text.is_empty() {
         let (row, rest) = text.split_once('\n').unwrap_or((text, ""));
@@ -210,7 +215,7 @@ fn snapshot_index(mut text: &str) -> Option<BTreeMap<&str, Option<&str>>> {
 // Cycles and shared nodes consume their record only once. Peer list
 // metadata names are not resolved edges.
 fn snapshot_edges<'a>(text: &'a str, bindings: &mut Bindings<'a>) -> Option<()> {
-    let mut index = snapshot_index(text)?;
+    let mut index = record_index(text)?;
     let mut edges = 0;
     while let Some((kind, identity)) = bindings.snapshots.pop_first() {
         let Some(body) = index.get_mut(identity.as_ref())?.take() else {

@@ -83,6 +83,51 @@ mod tests {
     use std::collections::BTreeMap;
 
     #[test]
+    fn supported_static_groups_match_the_pinned_catalog_before_expansion() -> Result<(), String> {
+        // The other 26 supported static groups are outside group:recommended.
+        let extra = [
+            "group:all",
+            "group:allDigest",
+            "group:allNonMajor",
+            "group:atlaskit",
+            "group:commander",
+            "group:definitelyTyped",
+            "group:dotNetCore",
+            "group:drupal-core",
+            "group:googleapis",
+            "group:jsTest",
+            "group:jsTestNonMajor",
+            "group:jsUnitTest",
+            "group:jsUnitTestNonMajor",
+            "group:linters",
+            "group:nodeJsWithTypes",
+            "group:pnpm",
+            "group:postcss",
+            "group:primer",
+            "group:pulumi",
+            "group:stylelint",
+            "group:test",
+            "group:testNonMajor",
+            "group:unitTest",
+            "group:unitTestNonMajor",
+            "group:vite",
+            "group:vitePlus",
+        ];
+        let mut entries = BTreeMap::new();
+        for &name in MEMBERS.iter().chain(&extra) {
+            let group = super::super::preset(name).ok_or("missing static group")?;
+            assert!(entries.insert(name, group).is_none());
+        }
+        assert_eq!(entries.len(), 80);
+        let data = serde_json::to_vec(&entries).map_err(|_| "invalid group")?;
+        assert_eq!(
+            format!("{:x}", Sha256::digest(data)),
+            "e11c644ca861503c6151f922ca94408c857e924eb7f3eb0463bdff51f6dd05a6"
+        );
+        Ok(())
+    }
+
+    #[test]
     fn pinned_selector_projection_includes_order_and_slugs() -> Result<(), String> {
         let mut resolver = Resolver {
             inventory: None,

@@ -331,6 +331,18 @@ def pnpm_edge_mutations(lock, mixed):
     """Corrupt a transitive destination without modifying any importer or record key."""
     prefix, separator, snapshots = lock.rpartition("\nsnapshots:\n")
     require(separator)
+    if not mixed:
+        # Only the pi-speed-mode fixture has a separate pnpm tool document.
+        # Keep its importer and the entire project document intact.
+        tool, boundary, project = lock.rpartition("\n---\n")
+        key = "  pnpm@12.26.0:\n"
+        platform = "      '@pnpm/exe.linux-x64': 12.26.0\n"
+        require(boundary and tool.count(key) == 2 and tool.count(platform) == 1)
+        first, middle, last = tool.split(key)
+        wrong = "  pnpm@12.26.1:\n"
+        yield first + wrong + middle + key + last + boundary + project
+        yield first + key + middle + wrong + last + boundary + project
+        yield tool.replace(platform, platform.replace("12.26.0", "12.26.1")) + boundary + project
     edge = ("      strip-ansi-cjs: strip-ansi@6.0.1\n" if mixed
             else "      json-schema-to-ts: 3.1.1\n")
     require(edge in snapshots and "999.999.999" not in snapshots)

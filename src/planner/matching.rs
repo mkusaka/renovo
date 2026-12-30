@@ -244,8 +244,7 @@ impl<'de, const EXCLUDE: bool> Deserialize<'de> for PathFilter<EXCLUDE> {
         if paths.is_empty() {
             return Ok(Self::Cleared);
         }
-        // Preserve the existing regex and negation extension as a single
-        // list. In particular, built-in directory presets contain regexes.
+        // Preserve the existing regex and negation extension as a single list.
         if paths.iter().any(|p| p.starts_with(['/', '!'])) {
             let values = serde::de::value::SeqDeserializer::<_, D::Error>::new(paths.into_iter());
             return Patterns::deserialize(values).map(Self::Extended);

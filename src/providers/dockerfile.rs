@@ -18,7 +18,7 @@ pub(super) fn matches(name: &str) -> bool {
         || name.ends_with(".Containerfile")
 }
 
-const CONTINUATION: &str = r"(?:\\[ \t]*\r?\n(?:[ \t]*(?:#[^\r\n]*|\\[ \t]*)\r?\n)*[ \t]*)?";
+const CONTINUATION: &str = r"(?:[\\`][ \t]*\r?\n(?:[ \t]*(?:#[^\r\n]*|[\\`][ \t]*)\r?\n)*[ \t]*)?";
 
 // Keep the platform selector, optional continuation and alias syntax
 // identical when identifying registry pins and local stage references.
@@ -229,26 +229,61 @@ fn arguments<'a>(
     Ok(())
 }
 
+// A custom escape is valid only first or directly after syntax.
+// Preserve the previous hold for duplicate or malformed directives.
+fn escape_marker(content: &str) -> Option<&'static str> {
+    let mut allowed = true;
+    let mut marker = "\\";
+    for (i, line) in content
+        .lines()
+        .map_while(|s| s.trim_start().strip_prefix('#'))
+        .enumerate()
+    {
+        let (key, value) = line.split_once('=').unwrap_or(("", ""));
+        let key = key.trim();
+        if key.eq_ignore_ascii_case("escape") {
+            if !allowed {
+                return None;
+            }
+            marker = match value.trim() {
+                "`" => "`",
+                "\\" => "\\",
+                _ => return None,
+            };
+        }
+        allowed = i == 0 && key.eq_ignore_ascii_case("syntax") && !value.trim().is_empty();
+    }
+    Some(marker)
+}
+
+fn stage_lines(content: &str) -> impl Iterator<Item = &str> {
+    let mut marker = escape_marker(content);
+    // Do not partially interpret a custom-escaped file if other commands
+    // also need unfolding. An independent syntax directive remains eligible.
+    if marker == Some("`")
+        && joined_lines(content, marker).any(|line| {
+            !line.trim_start().starts_with('#') && line.trim_end().ends_with(['\\', '`'])
+        })
+    {
+        marker = None;
+    }
+    joined_lines(content, marker)
+}
+
 /// Join a FROM operand or one literal ARG assignment. Keep the original
 /// byte offsets, including CRLF and intervening comments.
 /// Never join an arbitrary shell command or consume an unrecognized line.
-fn stage_lines(content: &str) -> impl Iterator<Item = &str> {
-    let custom_escape = content
-        .lines()
-        .map_while(|line| line.trim_start().strip_prefix('#'))
-        .filter_map(|line| line.split_once('='))
-        .any(|(key, _)| key.trim().eq_ignore_ascii_case("escape"));
+fn joined_lines<'a>(
+    content: &'a str,
+    marker: Option<&'static str>,
+) -> impl Iterator<Item = &'a str> {
     let mut lines = content.split_inclusive('\n');
     let mut offset = 0;
     std::iter::from_fn(move || {
         let line = lines.next()?;
         let start = offset;
         offset += line.len();
-        let Some(prefix) = line
-            .trim_end()
-            .strip_suffix('\\')
-            .filter(|_| !custom_escape)
-        else {
+        let Some(prefix) = marker.and_then(|m| line.trim_end().strip_suffix(m)) else {
             return Some(line);
         };
         let arg = prefix.trim().eq_ignore_ascii_case("arg");
@@ -260,7 +295,7 @@ fn stage_lines(content: &str) -> impl Iterator<Item = &str> {
             let mut end = offset;
             for (index, next) in lines.clone().take(8).enumerate() {
                 end += next.len();
-                if next.trim_start().starts_with('#') || next.trim() == "\\" {
+                if next.trim_start().starts_with('#') || Some(next.trim()) == marker {
                     continue;
                 }
                 let joined = &content[start..end];

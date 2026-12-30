@@ -1416,6 +1416,12 @@ fn pnpm_importer_inventory_distinguishes_virtual_and_package_roots() -> Result<(
         format!("{}{header}{root}{apps}", tool.replace("12.30.1", "12.30.2")),
         false,
     )?;
+    for stale in [
+        tool.replacen("pnpm@12.30.1:", "pnpm@12.30.2:", 1),
+        tool.replace("pnpm@12.30.1: {}", "pnpm@12.30.2: {}"),
+    ] {
+        check(true, format!("{stale}{header}{root}{apps}"), false)?;
+    }
     let good = format!("{header}{root}{apps}");
     check(true, good.replace("apps/lib:", "'apps/lib':"), true)?;
     for stale in [

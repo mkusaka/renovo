@@ -485,6 +485,41 @@ def check_calendar_policy(binary, work, strict):
         check(binary, held, work, allowedVersions=MONTH, packageRules=rules)
 
 
+def rounded_batch(binary, work, cases, winners):
+    """Compare exact jobs, edits and second plans in one grouped Docker snapshot."""
+    files, releases, edits, updates = {}, {}, {}, {}
+    label = "Docker migration"
+    for i, (case, winner) in enumerate(zip(cases, winners, strict=True)):
+        path, image = f"Dockerfile.case{i}", f"example/case{i}"
+        files[path] = f"FROM {image}:{case.current}\n"
+        releases["docker:" + image] = case.releases
+        if winner is not None:
+            require(winner in case.releases and len(winner) <= 128)
+            edits[path] = f"FROM {image}:{winner}\n"
+            dep = dict(manager="dockerfile", datasource="docker", name=image, current=case.current, file=path)
+            updates[path] = dict(dep=dep, next=winner)
+    options = dict(versioning="docker-rounded", separateMajorMinor=False, ignoreUnstable=False,
+                   groupName=label, groupSingleUpdates=True)
+    snapshot = dict(files=files, releases=releases, config=json.dumps(options))
+
+    def invoke(*args):
+        proc = subprocess.run([binary, *args], input=json.dumps(snapshot).encode(), env={}, cwd=work,
+                              timeout=30, check=True, capture_output=True)
+        return json.loads(proc.stdout)
+
+    report = invoke("plan")
+    require(report["dependencies"] == len(files) and not report["warnings"])
+    group, = report["groups"]
+    require(group["name"] == label)
+    actual = [row for job in group["jobs"] for row in job["updates"]]
+    require(len(actual) == len(updates) and {row["dep"]["file"]: row for row in actual} == updates)
+    require(invoke("patch", label) == edits)
+    files.update(edits)
+    again = invoke("plan")
+    require(again["dependencies"] == len(files) and not again["groups"] and not again["warnings"])
+    return len(edits)
+
+
 def check_order(binary, corpus, expected):
     pairs = [(c.current, c.releases) for c in corpus]
     proc = subprocess.run([binary, "inspect-docker-order"], env={}, timeout=30,
@@ -566,6 +601,16 @@ def replay(root, binary):
         require(len(rounded) == 58)
         for case in rounded:
             check(binary, case._replace(strategy="docker-rounded", renovo=case.upstream), work)
+        # Preserve the original page for the CLI. Ask the pinned versioning
+        # API separately for the best registry-valid tag on that same page.
+        migration = [case for case in corpus if case.strategy == "docker"]
+        pages = [(c.current, [tag for tag in c.releases if len(tag) <= 128]) for c in migration]
+        winners = probe(root, pages, DOCKER_PROBE)
+        omitted = [c for c, tag in zip(migration, winners, strict=True) if c.upstream != tag]
+        require(len(migration) == 680 and len(omitted) == 11)
+        require(all(c.upstream and len(c.upstream) == 129 for c in omitted))
+        migration_edits = rounded_batch(binary, work, migration, winners)
+        require(migration_edits == 441)
         yaml_edits = check_yaml(root, binary, work)
         name_edits = check_names(root, binary, work)
         check_calendar_policy(binary, work, strict)
@@ -614,7 +659,9 @@ def replay(root, binary):
         require(case.upstream == equivalent.upstream == equivalent.renovo)
     return dict(revision=REVISION, cases=len(CASES), expected_differences=differences,
                 reference_order_matches=inspected, rounded_order_matches=len(rounded), yaml_edits=yaml_edits,
-                image_name_checks=name_edits,
+                image_name_checks=name_edits, migration_edits=migration_edits,
+                migration_cases=len(migration), migration_raw_matches=len(migration) - len(omitted),
+                migration_overlong_winners=len(omitted),
                 matches=sum(c.renovo == c.upstream for c in CASES),
                 ordinary_cases=len(ordinary), ordinary_matches=sum(c.renovo == c.upstream for c in ordinary),
                 calendar_inputs_with_numeric_parity=len(strict),

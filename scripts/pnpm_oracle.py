@@ -364,8 +364,10 @@ def shared_files(version, *, mixed=False, virtual=False):
         "apps/idle/package.json": member("idle"),
     }
     if virtual:
-        files["pnpm-workspace.yaml"] += "  - apps/worker\n"
+        files["pnpm-workspace.yaml"] = "packages:\n- apps/web\n- apps/idle\n- apps/api\n- apps/worker\n"
         files["apps/worker/package.json"] = files.pop("package.json")
+    elif mixed:
+        files["pnpm-workspace.yaml"] = "packages: [apps/web, 'apps/idle', apps/api,]\n"
     return files
 
 

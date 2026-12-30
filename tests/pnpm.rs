@@ -416,13 +416,21 @@ fn git(dir: &Path, args: &[&str]) -> String {
 }
 
 fn cli(dir: &Path, command: &str, group: &str, request: &Value) -> Output {
+    invoke(
+        dir,
+        &[command, group, request["revision"].as_str().unwrap()],
+        request,
+    )
+}
+
+fn invoke(dir: &Path, args: &[&str], request: &Value) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
         .current_dir(dir)
         .env_clear()
         // Keep instrumented child output out of the disposable repository.
         .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|file| ("LLVM_PROFILE_FILE", file)))
         .env("PATH", "/usr/bin:/bin")
-        .args([command, group, request["revision"].as_str().unwrap()])
+        .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -592,6 +600,68 @@ fn shared_pnpm_roster_updates_all_users_and_one_lock_without_publication() {
     for command in ["verify-pnpm", "branch-pnpm"] {
         assert!(!cli(dir.path(), command, "weekly", &data).status.success());
     }
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn local_workspace_links_survive_native_plan_verification_and_replan() {
+    let dir = tempfile::tempdir().unwrap();
+    let plan = |files: &Value| {
+        let input = json!({
+            "files": files,
+            "config": "{groupName:'weekly'}",
+            "releases": {"npm:demo":["1.1.0"],"npm:other":["1.0.0"],"npm:member-2":["9.9.9"]},
+        });
+        let output = invoke(dir.path(), &["plan"], &input);
+        assert!(output.status.success() && output.stderr.is_empty());
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["dependencies"], 3);
+        assert_eq!(report["warnings"], json!([]));
+        report
+    };
+    let mut data = shared_request();
+    add_empty_member(&mut data, "apps/idle", 2);
+    let files = &mut data["files"];
+    files[ROSTER] = "packages: [apps/web, 'apps/idle', apps/api,]\n".into();
+    files[API] = files[API]
+        .as_str()
+        .unwrap()
+        .replace(
+            r#""demo":"1.0.0""#,
+            r#""demo":"1.0.0","member-2":"workspace:^1.0.0""#,
+        )
+        .into();
+    files[SHARED] = files[SHARED].as_str().unwrap().replace(
+        "\n\n  apps/idle:",
+        "\n      member-2:\n        specifier: workspace:^1.0.0\n        version: link:../idle\n\n  apps/idle:",
+    ).into();
+    let report = plan(files);
+    assert_eq!(
+        report["workspaces"][0]["shared_lock"],
+        json!({
+            "affected_groups":{"weekly":[API,WEB]},
+            "blockers":["shared_resolution_disabled"],
+            "conflicts":[],
+        })
+    );
+    let group = &report["groups"][0];
+    assert_eq!(group["name"], "weekly");
+    assert_eq!(group["checked_files"], json!([API, WEB]));
+    let jobs = group["jobs"].as_array().unwrap();
+    assert_eq!(jobs.len(), 2);
+    assert_eq!(jobs[0]["workspace"], "apps/api");
+    assert_eq!(jobs[1]["workspace"], "apps/web");
+    data["group"]["updates"] = json!([jobs[0]["updates"][0], jobs[1]["updates"][0]]);
+    let out = cli(dir.path(), WORKSPACE, "weekly", &data);
+    assert!(out.status.success());
+    let patch: BTreeMap<String, String> = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(patch.len(), 3);
+    assert!(patch[API].contains("workspace:^1.0.0"));
+    assert!(patch[SHARED].contains("version: link:../idle\n"));
+    for (path, text) in patch {
+        data["files"][path] = text.into();
+    }
+    assert_eq!(plan(&data["files"])["groups"], json!([]));
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
 }
 
@@ -1015,6 +1085,31 @@ fn shared_pnpm_roster_matches_only_unescaped_literal_rows() {
     };
     let mut data = shared_request();
     let expected = verify(&data).unwrap();
+    for marker in [
+        "packages:\n- apps/web\n- apps/api",
+        "packages:\n- 'apps/api'\n- \"apps/web\"\n",
+        "packages: [apps/api, apps/web]",
+        "packages: ['apps/web', \"apps/api\",]\n",
+    ] {
+        data["files"][ROSTER] = marker.into();
+        assert_eq!(verify(&data).unwrap(), expected);
+    }
+    for marker in [
+        "packages:\n  - apps/web\n- apps/api\n",
+        "packages:\n- apps/web\n  - apps/api\n",
+        "packages: [apps/api, apps/web, apps/api]",
+        "packages: [apps/api, 'apps/web]",
+        "packages: [apps/api,  apps/web]",
+        "packages: [apps/api, apps/web, ,]",
+        "packages: [apps/api, apps/web] # extra",
+        "packages: [apps/api, apps/web]\ncatalog: {}",
+        "packages: ['apps/*']",
+        "packages: [apps/api, apps/web]\npackages: []",
+        "packages: [apps/api, apps/web]\n\n",
+    ] {
+        data["files"][ROSTER] = marker.into();
+        assert!(verify(&data).is_err(), "{marker}");
+    }
     for row in ["apps/api", "'apps/api'", "\"apps/api\""] {
         data["files"][ROSTER] = format!("packages:\n  - apps/web\n  - {row}\n").into();
         assert_eq!(verify(&data).unwrap(), expected);

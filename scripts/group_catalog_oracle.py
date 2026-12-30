@@ -55,7 +55,14 @@ for (const id of names) {
 }
 const packageSelectors = Object.fromEntries(Object.entries(selectors).map(
   ([id,{description,overrideDescription,...rule}]) => ['packages:'+id,rule]));
-console.log(JSON.stringify({available,selections,packageSelectors}));
+const groups = Object.fromEntries(names.map(name => ['group:'+name,presets[name]]));
+const message = presets.nodeJs.packageRules;
+if (message.length !== 1 || message[0].commitMessageTopic !== 'Node.js' ||
+    Object.keys(message[0]).some(key => !key.startsWith('match') && key !== 'commitMessageTopic')) {
+  throw Error('Unexpected Node.js parent');
+}
+console.log(JSON.stringify({available,selections,packageSelectors,groups},
+  (key,value) => ['description','overrideDescription'].includes(key) ? undefined : value));
 """
 
 
@@ -108,6 +115,9 @@ def compare(root, binary):
     data = json.dumps(reference["packageSelectors"], sort_keys=True, separators=(",", ":")).encode()
     require(hashlib.sha256(data).hexdigest() ==
             "98f86661b3276c899bb1bb7af2c0035c0e5857f6296015ea146b8b8b7e2e9fd0")
+    groups = json.dumps(reference["groups"], sort_keys=True, separators=(",", ":")).encode()
+    require(hashlib.sha256(groups).hexdigest() ==
+            "e11c644ca861503c6151f922ca94408c857e924eb7f3eb0463bdff51f6dd05a6")
     require(sorted(reference["available"]) == sorted(NAMES))
     require(sorted(reference["selections"]) == names)
     positives = set()

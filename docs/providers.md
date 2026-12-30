@@ -921,8 +921,10 @@ image operand. A backslash after `ARG` may precede a literal assignment.
 The operand or assignment must occur within the next eight physical lines.
 Only comments and backslash-only lines may intervene. The reader preserves
 the original offsets, comments, indentation, line endings and optional alias.
-A leading escape directive disables this special case. The reader does
-not unfold shell commands or arbitrary instructions.
+A leading escape directive may select a backslash or backtick, either
+on the first line or immediately after a syntax directive. The reader
+holds backtick continuations if another command would need unfolding.
+It never unfolds shell commands or arbitrary instructions.
 
 ## Dockerfile tag arguments
 
@@ -962,15 +964,15 @@ duplicate declarations, bounds and exact reconstruction.
 Run `python3 -B scripts/dockerfile_oracle.py REFERENCE --binary target/release/renovo`
 against the pinned reference tree. The script compares the reference
 Dockerfile extractor and rendered replacement templates with native
-extraction, patching and replanning for twenty-two files with twenty-three image
+extraction, patching and replanning for twenty-four files with twenty-five image
 references. In the bare `IMAGE_VERSION` fallback the pinned template
 ends with three braces. The reference check requires its exact raw template
 and Handlebars parse error. It verifies the native edit separately. Every
 other template must render the expected replacement. The four hash-checked
 upstream Dockerfile fixtures exercise
 three edits, a Puppeteer tag, an Alpine tag in a multiline argument
-and a frontend syntax tag. Five digest references and the Alpine argument
-using a custom escape character stay unchanged. Untagged images and local stages are never edit targets. It checks two deliberate holds where the reference extractor
+and a frontend syntax tag. Five digest references stay unchanged. The fourth fixture retains its
+Alpine argument because other commands also use backtick continuations. Untagged images and local stages are never edit targets. It checks two deliberate holds where the reference extractor
 returns dependencies for a shared argument or an additional script use.
 This comparison does not run a builder or test upstream publication.
 
@@ -1188,6 +1190,15 @@ their ordinary Docker rules. The mode rejects other datasources.
 The replay tests 35 precision controls, eight wide revisions and 15
 within-limit parser controls in this mode against the pinned winners,
 independently of the exact runs.
+
+A separate grouped replay exercises all 680 ordinary Docker cases with
+`docker-rounded`. The pinned reader selects the same winner with and
+without the registry length limit in 669 cases. In the other 11 its
+unfiltered winner is 129 bytes long. The replay passes the full release
+pages to Renovo and compares the plan to the pinned reader's selection
+among tags up to 128 bytes long. It verifies all 441 edits and checks
+that a second plan is empty. These results do not change the default
+Docker compatibility counts.
 
 Dockerfile, Docker Compose and GitHub Actions use the pinned Docker
 reader's display names. It strips a leading `amd64/`, `arm64/` or

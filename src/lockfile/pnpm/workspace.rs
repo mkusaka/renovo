@@ -13,6 +13,22 @@ const LIMIT: usize = 1024 * 1024;
 type Documents<'a> = BTreeMap<&'a str, (&'a str, Value)>;
 type Importers<'a> = BTreeMap<&'a str, Leaves<'a>>;
 
+// Accept the same three literal list layouts observed during workspace
+// discovery. Split only on exact separators. The shared literal parser
+// rejects embedded newlines, commas, escapes and surrounding whitespace.
+fn roster(marker: &str) -> Option<impl Iterator<Item = &str>> {
+    let marker = marker.strip_suffix('\n').unwrap_or(marker);
+    let (items, separator) = if let Some(items) = marker.strip_prefix("packages:\n  - ") {
+        (items, "\n  - ")
+    } else if let Some(items) = marker.strip_prefix("packages:\n- ") {
+        (items, "\n- ")
+    } else {
+        let items = marker.strip_prefix("packages: [")?.strip_suffix(']')?;
+        (items.strip_suffix(',').unwrap_or(items), ", ")
+    };
+    Some(items.split(separator))
+}
+
 fn documents(files: &Files) -> Result<Documents<'_>, String> {
     let marker = files.get(MARKER).ok_or(BAD)?;
     if marker.len() > 64 * 1024 || marker.contains('\r') {
@@ -32,11 +48,8 @@ fn documents(files: &Files) -> Result<Documents<'_>, String> {
         docs.insert(".", (MANIFEST, read(MANIFEST)?));
     }
     let roots = docs.len();
-    for line in marker.strip_prefix("packages:\n").ok_or(BAD)?.lines() {
-        let dir = line
-            .strip_prefix("  - ")
-            .and_then(crate::workspace::pnpm_member_literal)
-            .ok_or(BAD)?;
+    for item in roster(marker).ok_or(BAD)? {
+        let dir = crate::workspace::pnpm_member_literal(item).ok_or(BAD)?;
         if docs.len() - roots >= 64
             || dir.len() > 499
             || dir

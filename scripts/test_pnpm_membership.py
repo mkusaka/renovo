@@ -301,6 +301,9 @@ class SharedUpdate(unittest.TestCase):
             self.assertTrue({"--offline", "--lockfile-only", "--ignore-scripts",
                              "--ignore-pnpmfile", "--registry=local"}.issubset(args))
             self.assertEqual((directory / "package.json").is_file(), not virtual)
+            marker = (directory / "pnpm-workspace.yaml").read_text()
+            prefix = "packages:\n- " if virtual else "packages: [" if mixed else "packages:\n  - "
+            self.assertTrue(marker.startswith(prefix))
             worker = json.loads((directory / third).read_bytes())
             version = worker["devDependencies"][oracle.DEV]
             self.assertEqual(worker.get("optionalDependencies"), {"idle": "workspace:~"} if virtual else None)

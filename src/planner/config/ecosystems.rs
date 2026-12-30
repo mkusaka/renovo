@@ -50,7 +50,7 @@ pub(super) fn lookup(id: &str) -> Option<Value> {
             return Some(json!({"packageRules":rules}));
         }
         "nodeJsWithTypes" => {
-            return Some(json!({"packageRules":[
+            return Some(json!({"extends":["group:nodeJs"],"packageRules":[
                 {"matchDatasources":["docker","node-version"],"groupName":"Node.js",
                  "matchPackageNames":["/(?:^|/)node$/","!calico/node","!docker.io/calico/node",
                     "!ghcr.io/devcontainers/features/node","!kindest/node","!docker.io/kindest/node"]},

@@ -20,9 +20,11 @@ import { getManagerConfig, mergeChildConfig } from './lib/config/index.ts';
 import { getFilteredFileList } from './lib/workers/repository/extract/file-match.ts';
 const { selectors, dependencies, labels, pathCases, managerRows, scopes, switches, valueCases, predicates } = await json(process.stdin);
 const defaults = getConfig();
-const paths = pathCases.map(({manager, files, config}) =>
-  getFilteredFileList(getManagerConfig(mergeChildConfig(defaults, config), manager), files).sort()
-);
+const paths = [];
+for (const {manager, files, config} of pathCases) {
+  const policy = config.extends ? (await resolveConfigPresets(config)).config : config;
+  paths.push(getFilteredFileList(getManagerConfig(mergeChildConfig(defaults, policy), manager), files).sort());
+}
 const scoped = scopes.map(config => {
   const merged = mergeChildConfig(defaults, config);
   return managerRows.filter(({manager, file, name}) => {
@@ -276,6 +278,15 @@ def path_cases():
             {**root, sibling: {"includePaths": [], "ignorePaths": []}},
         ]:
             cases.append(dict(manager=manager, files=files, config=config))
+        directories = [
+            "node_modules", "nested/bower_components", "vendor", "examples", "__fixtures__",
+            ".mise/locks", "nested/.config/mise/locks", "__tests__", "test", ".hidden/tests",
+            "Test", "TESTS", "testing", "notvendor", "src", "src/.mise/locker",
+        ]
+        for override in [{}, {"ignorePaths": []}, {manager: {"ignorePaths": []}},
+                         {sibling: {"ignorePaths": []}}]:
+            cases.append(dict(manager=manager, files=[f"{d}/{filename}" for d in directories],
+                              config={"extends": [":ignoreModulesAndTests"], **override}))
     return cases
 
 

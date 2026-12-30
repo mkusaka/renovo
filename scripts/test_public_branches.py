@@ -200,3 +200,24 @@ class PublicBranches(unittest.TestCase):
             self.assertEqual(branches.main(), 1)
         self.assertEqual(output.getvalue().splitlines(),
                          ["failed rehearsal failed", "drift rehearsal failed", "timeout rehearsal timeout", "ok 1"])
+
+
+class ContestedMove(unittest.TestCase):
+    def test_exactly_one_winner_and_three_recognized_conflicts(self):
+        reply = subprocess.CompletedProcess
+        ok = reply([], 0, b'{"commit":"tip","restored":false}', b"")
+        lost = reply([], 1, b"", b"renovo: git operation rejected\n")
+        def move():
+            return branches.contested_move(CLI, ".", {}, "withdraw-local", "base", "tree", "tip")
+
+        for last in [lost, ok, reply([], -9, b"", lost.stderr),
+                     reply([], 1, b"partial", lost.stderr), reply([], 1, b"", b"other")]:
+            with patch.object(branches.subprocess, "run", side_effect=[ok, lost, lost, last]) as run:
+                if last is lost:
+                    self.assertEqual(move(), {"commit": "tip", "restored": False})
+                else:
+                    with self.assertRaises(ValueError):
+                        move()
+                self.assertEqual(run.call_count, 4)
+        with patch.object(branches.subprocess, "run", return_value=lost), self.assertRaises(ValueError):
+            move()

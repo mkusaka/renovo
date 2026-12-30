@@ -1823,7 +1823,9 @@ platform slugs and release discovery behavior are outside that projection.
 - `nodeJsWithTypes` joins the Node.js runtime and Docker image selectors
   with npm `@types/node`. Calico, kindest and the devcontainer feature are
   excluded. The npm package named `node` is outside the runtime selector.
-  `nodeJs` alone only sets an upstream message topic and remains unsupported.
+  The parent `nodeJs` counts toward the expansion limit. It sets only
+  a message topic, which this grouping projection omits. The standalone
+  `group:nodeJs` preset remains unsupported.
 - `dotNetCore`, `java` and `goOpenapi` scope their matches to Docker,
   java-version and Go respectively.
 - `flyway`, `micrometer`, `resilience4j`, `hibernateCommons`,
@@ -2494,10 +2496,11 @@ excludes `notvendor/`. Use `**/vendor/**` to select directory components.
 A positive `*` stays within a segment and can match leading dots.
 The selector grammar for package rules is separate. File lists containing
 slash-delimited regular expressions or leading negations keep the previous
-extended matcher, including the internal directory presets.
+extended matcher. The built-in directory preset uses the positive path matcher.
 
-The pinned matcher probe checks 30 paths, 19 configurations and three
-managers (1,710 decisions). It merges each configuration with Renovate's
+The pinned matcher probe checks 30 paths under 19 configurations and
+16 preset paths under four configurations for three managers
+(1,902 decisions). It merges each configuration with Renovate's
 `getConfig()` defaults before calling `getManagerConfig` and
 `getFilteredFileList`. The synthetic inputs use
 one dependency per file and an empty sibling Bun lock to distinguish Bun
@@ -2547,7 +2550,9 @@ These presets do not supply registry permissions or install tools.
 
 The [catalog comparison](../scripts/group_catalog_oracle.py) checks the
 83 static names from the pinned group module separately from generated
-monorepo presets. For each of the 80 accepted names it compares 27 npm
+monorepo presets. It compares all 80 accepted definitions before expansion,
+including ordered lists and parent names, with descriptions removed.
+For each accepted name it also compares 27 npm
 minor updates with the result of the upstream package rules. It supplies
 one explicit null source per package. A missing source is a different
 case and can block planning.

@@ -148,8 +148,11 @@ The development pin preview, candidate checks and local review path
 bind each project's literal snapshot dependencies and optional dependencies
 to the destination package and exact snapshot, including scoped aliases
 and nested peer versions. The final project document is checked separately
-from an optional package manager document. Each snapshot needs a package
-with a SHA-512 integrity field. The reader rejects duplicate declarations,
+from an optional package manager document. The tool document uses its
+own walk from the declared pnpm version, including platform packages.
+Tool metadata need not include archive integrity. A record in one document
+cannot supply a missing identity in the other. Each project snapshot
+needs a package with a SHA-512 integrity field. The reader rejects duplicate declarations,
 unsupported resolutions and dangling edges before returning any pins.
 An iterative walk starts at the importer and follows edges and named peer
 contexts. It indexes borrowed record bodies, visits each snapshot once and
@@ -238,9 +241,12 @@ In this mode `files` must contain the root `pnpm-lock.yaml`,
 has neither that file nor a dot importer. Supplying just one of those
 inputs rejects the proposal.
 The reviewed marker is the complete membership list. Use a `packages:`
-line followed by one literal directory per line, indented by two spaces.
-The same restricted path works unquoted, single-quoted or double-quoted.
-Escapes, comments and surrounding whitespace are rejected. For example,
+line followed by one literal directory per line. Indent every dash by
+two spaces or put every dash in the first column. A single-line list
+such as `packages: [apps/api, 'apps/web']` uses a comma and one space
+between items and may include a trailing comma. The same restricted
+path works unquoted, single-quoted or double-quoted. Escapes, comments
+and surrounding whitespace are rejected. A block list looks like this.
 
 ```yaml
 packages:
@@ -307,6 +313,9 @@ and from the root to idle.
 A third run omits the root manifest, moves its dependency to a fourth
 member and preserves three links to the idle member. Production,
 development and optional entries exercise different workspace shorthands.
+Each run checks the four external declarations, the three manifest
+paths checked by the planner, the lock owner and the per-directory jobs.
+The runs use indented, inline and unindented lists respectively.
 Two archives cover three receipts in each run.
 The test compares all replacement bytes and requires a fresh frozen
 lockfile-only check with scripts and hooks disabled. It also verifies

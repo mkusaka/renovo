@@ -1,5 +1,7 @@
 """Rehearse manifest branch creation and conditional rollback without remotes."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier, BrokenBarrierError
 import json
 from pathlib import Path
 import subprocess
@@ -13,7 +15,31 @@ def require(condition):
         raise ValueError("unexpected local Git state")
 
 
-def trial(binary, files, object_format="sha1"):
+def contested_move(binary, root, env, action, base, tree, tip):
+    """Check one winner for four clients replaying the same approved transition."""
+    gate = Barrier(4, timeout=25)
+
+    def attempt():
+        gate.wait()
+        return subprocess.run((binary, action, base, tree, tip), cwd=root, env=env,
+                              input=b"", capture_output=True, timeout=25)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        clients = [pool.submit(attempt) for _ in range(4)]
+        replies = [client.result() for client in clients]
+    winner, = [reply for reply in replies if reply.returncode == 0]
+    require(not winner.stderr)
+    for reply in replies:
+        if reply is not winner:
+            require(reply.returncode == 1 and not reply.stdout and reply.stderr in (
+                b"renovo: candidate unavailable or changed\n",
+                b"renovo: conflicting candidate or recovery ref\n",
+                b"renovo: git operation rejected\n",
+            ))
+    return json.loads(winner.stdout)
+
+
+def trial(binary, files, object_format="sha1", *, contested=False):
     files = {name: value for name, value in files.items() if name != "renovate.json5"}
     with tempfile.TemporaryDirectory() as home:
         root = Path(home) / "trial"
@@ -107,7 +133,10 @@ def trial(binary, files, object_format="sha1"):
                 git("update-ref", ref, tip, advanced)
                 recovery = f"refs/renovo/recovery/{base}/{tree}"
                 for restore, action in enumerate(("withdraw-local", "restore-local")):
-                    result = json.loads(run(binary, action, base, tree, tip))
+                    if contested:
+                        result = contested_move(binary, root, env, action, base, tree, tip)
+                    else:
+                        result = json.loads(run(binary, action, base, tree, tip))
                     require(result == {"restored": bool(restore), "commit": tip})
                     present, absent = (ref, recovery) if restore else (recovery, ref)
                     require(git("rev-parse", present) == tip)
@@ -142,13 +171,14 @@ def main():
     failed = 0
     for name, case in cases.items():
         try:
-            count = trial(binary, read_files(args.root / name, case["files"]), args.object_format)
+            count = trial(binary, read_files(args.root / name, case["files"]), args.object_format,
+                          contested=True)
             require(count == case["expected"]["patched"])
             print(name, count, flush=True)
         except subprocess.TimeoutExpired:
             failed += 1
             print(name, "rehearsal timeout", flush=True)
-        except (OSError, KeyError, ValueError, subprocess.SubprocessError):
+        except (OSError, KeyError, ValueError, BrokenBarrierError, subprocess.SubprocessError):
             failed += 1
             print(name, "rehearsal failed", flush=True)
     return int(not cases or bool(failed))

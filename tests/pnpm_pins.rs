@@ -115,6 +115,33 @@ fn malformed_ambiguous_or_stale_inputs_never_yield_partial_pins() {
 }
 
 #[test]
+fn tool_graph_cannot_borrow_missing_records_from_the_project() -> Result<(), &'static str> {
+    let tool = TOOL
+        .replace("packages:\n\n", "packages:\n\n  fixed@0.9.2:\n    hasBin: true\n\n")
+        .replace("  pnpm@12.26.0: {}", "  fixed@0.9.2:\n    optional: true\n\n  pnpm@12.26.0:\n    optionalDependencies:\n      fixed: 0.9.2");
+    let valid = format!("{tool}{}", graph());
+    assert!(run(MANIFEST, &valid)?.lock.starts_with(&tool));
+    for changed in [
+        tool.replacen("pnpm@12.26.0:", "pnpm@12.26.1:", 1),
+        tool.replace(
+            "pnpm@12.26.0:\n    optionalDependencies",
+            "pnpm@12.26.1:\n    optionalDependencies",
+        ),
+        tool.replace("      fixed: 0.9.2", "      fixed: 0.9.3"),
+        tool.replace("  fixed@0.9.2:\n    hasBin: true\n\n", ""),
+        tool.replace("  fixed@0.9.2:\n    optional: true\n\n", ""),
+        tool.replace("  fixed@0.9.2:\n    optional: true", "  fixed@0.9.2: {}"),
+        tool.replace(
+            "  fixed@0.9.2:\n    hasBin: true",
+            "  fixed@0.9.2:\n    hasBin: true\n\n  fixed@0.9.2:\n    hasBin: true",
+        ),
+    ] {
+        assert!(run(MANIFEST, &format!("{changed}{}", graph())).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn cli_rejects_extra_fields_without_disclosing_input() -> Result<(), Box<dyn std::error::Error>> {
     let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
         .arg("preview-pnpm-dev-pins")
