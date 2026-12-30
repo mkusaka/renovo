@@ -1,7 +1,7 @@
 from copy import deepcopy
 import unittest
 
-from peer_matrix import release
+from peer_matrix import handshake, release
 from public_shadow import CURRENT, inspect, request
 
 
@@ -14,6 +14,26 @@ class Exchange(unittest.TestCase):
                 release(bad, "npm", 3)
         with self.assertRaises(ValueError):
             release(reply, "github-digest", 3)
+
+    def test_negotiation_requires_exact_integer_fields_and_complete_capabilities(self):
+        last = (1 << 64) - 1
+        operations = ["edit", "describe", "releases", "extract"]
+        body = dict(op="describe", operations=operations, max_bytes=16 << 20)
+        reply = dict(id=last, schema=1, result={"Ok": body})
+        handshake(reply, last)
+        for bad in (dict(reply, schema=True), dict(reply, id=last - 1),
+                    dict(reply, schema=1.0), dict(reply, extra=True)):
+            with self.assertRaises(ValueError):
+                handshake(bad, last)
+        for change in (dict(max_bytes=float(16 << 20)), dict(max_bytes=1024),
+                       dict(operations=operations[:-1] + ["edit"]),
+                       dict(operations=operations + ["unknown"])):
+            with self.assertRaises(ValueError):
+                handshake(dict(reply, result={"Ok": dict(body, **change)}), last)
+        for wrong in (True, 1.0):
+            result = {"Ok": dict(op="releases", versions=["1.4.5"])}
+            with self.assertRaises(ValueError):
+                release(dict(id=wrong, schema=1, result=result), "npm", 1)
 
     def test_live_input_is_a_projection(self):
         data = request()

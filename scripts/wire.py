@@ -34,18 +34,27 @@ def vectors():
 
 
 def exchange(path, directory, data, timeout=15):
-    # These contract requests are much smaller than an empty POSIX pipe.
-    # The protocol's 16 MiB production limit is unnecessary for this corpus.
     require(0 < len(data) <= 512)
+    return _bounded([str(path), "provider"], directory, data, timeout)
+
+
+def check_provider(client, peer, directory, snapshot, timeout=90):
+    require(0 < len(snapshot) <= 16 << 20)
+    return _bounded([str(client), "check-provider", str(peer)], directory, snapshot, timeout)
+
+
+def _bounded(command, directory, data, timeout):
     deadline = time.monotonic() + timeout
-    command = [str(path), "provider"]
     with subprocess.Popen(command, env={}, cwd=directory, bufsize=0, start_new_session=True,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
         try:
-            require(child.stdin.write(data) == len(data))
-            child.stdin.close()
+            # Matrix snapshots exceed pipe capacity on some runners. Drain
+            # early output while sending input under the same deadline.
+            pending = memoryview(data)
+            os.set_blocking(child.stdin.fileno(), False)
             outputs = {child.stdout: bytearray(), child.stderr: bytearray()}
             with selectors.DefaultSelector() as poll:
+                poll.register(child.stdin, selectors.EVENT_WRITE)
                 for stream in outputs:
                     poll.register(stream, selectors.EVENT_READ)
                 while poll.get_map():
@@ -54,11 +63,23 @@ def exchange(path, directory, data, timeout=15):
                         raise ValueError("provider timed out")
                     for key, _ in events:
                         stream = key.fileobj
-                        chunk = os.read(stream.fileno(), 4096)
+                        if stream is child.stdin:
+                            try:
+                                written = os.write(stream.fileno(), pending[:16384])
+                            except BlockingIOError:
+                                continue
+                            require(written > 0)
+                            pending = pending[written:]
+                            if not pending:
+                                poll.unregister(stream)
+                                stream.close()
+                            continue
+                        budget = 65536 - len(outputs[stream])
+                        chunk = os.read(stream.fileno(), min(4096, budget + 1))
                         if not chunk:
                             poll.unregister(stream)
                             continue
-                        require(len(outputs[stream]) + len(chunk) <= 65536)
+                        require(len(chunk) <= budget)
                         outputs[stream].extend(chunk)
             status = child.wait(timeout=max(0, deadline - time.monotonic()))
             return subprocess.CompletedProcess(command, status, bytes(outputs[child.stdout]),

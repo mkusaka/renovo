@@ -100,7 +100,12 @@ python3 -B scripts/public_actions_history.py "$SNAPSHOTS" \
   digest editor in memory to `init` and then `analyze`, rebinding the second
   edit to the intermediate bytes. It outputs only the completed workflow's
   SHA-256. Both checksums match the recorded results. Applying the original
-  approval to the new source must fail without output.
+  approval to the new source must fail without output. The same command
+  replays ten [lifecycle controls](lifecycle.md#historical-github-actions-checks)
+  per Ghactivity PR against the CLI, binding the observed check runs to
+  each head. Only simulated open and approved inputs can pass. In the
+  aggregate replay these controls belong to `actions`. The `lifecycle`
+  stage separately checks synthetic GitHub and offline GitLab inputs.
 
 These are historical target-assisted replays. They do not discover releases,
 authenticate upstream commits, infer a tag's target or grant publication.
@@ -110,10 +115,15 @@ Digest substitutions use the dedicated library API outside protocol v1.
 
 Run `python3 -B scripts/peer_matrix.py "$OLD" "$NEW"` on two independently
 trusted executables. The script uses the current mixed and provider fixtures
-to compare extraction and intermediate edits in each direction. It also sends
-all registry fixtures to each provider with a schema range of 1 through 2,
-requires schema 1 and the original request ID, and compares exact version
-strings. It records both executable digests. Any error stops the check.
+to compare extraction and intermediate edits in each direction. Each
+provider first receives a capability request with the maximum unsigned
+64-bit ID, followed by a future-only schema offer that must be rejected
+with its own ID. Capability order can differ. Missing, extra or duplicate
+operations and a different frame limit fail negotiation. The script sends
+all registry fixtures with a schema range of 1 through 2 and distinct
+high IDs. It requires integer correlation fields, schema 1 and matching
+version strings. It records both executable digests. Any error stops the
+check.
 
 Local builds at revisions `54d380b` and `20fca13` agreed on 125 edits and
 88 registry responses per direction. CI checks debug against the extracted
@@ -205,6 +215,9 @@ permission. Only the hosted reference job tests upstream code.
 The Linux contract runner sends one of twelve fixed requests with at most
 512 bytes. It drains stdout and stderr concurrently up to 64 KiB each and
 requires the process and both pipes to finish within 15 seconds. Timeouts
-and overflows terminate the fixture process group. Production provider
-frames retain the separate 16 MiB limit. A process group does not provide
+and overflows terminate the fixture process group. The peer matrix uses
+the same reader for direct requests. Its larger `check-provider` inputs
+are capped at 16 MiB with a 90-second outer timeout. Nonblocking input
+progress shares the deadline with both output streams and process exit.
+Production provider frames retain the separate 16 MiB limit. A process group does not provide
 a sandbox for arbitrary executables.
