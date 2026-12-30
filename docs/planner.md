@@ -295,6 +295,13 @@ excludes both a role and a registry name. Inequality requires the
 same field evidence as equality. It cannot turn missing role evidence
 into a match. It is unavailable on the platform function.
 
+Use `$substringBefore(packageFile, '/') = 'web'` to test a leading
+directory or `$substringAfter(packageName, '/') = 'core'` to test the
+remainder of a scoped name. Both functions split at the first literal
+delimiter and keep the entire input if the delimiter is absent. For
+example, the second rule also matches the unscoped name `core`. Both
+support equality only with a nonempty literal delimiter and result.
+
 Wrap one string comparison, membership test or literal substring test
 in `$not(...)` to invert its result. For example,
 `$not($contains(packageFile,'vendor/')) and $not(depType in ['devDependencies','peerDependencies'])`

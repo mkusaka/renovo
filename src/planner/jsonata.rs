@@ -27,9 +27,15 @@ enum Expected {
     Segment(Box<Segment>),
 }
 
+enum Selection {
+    Index(u8),
+    Before,
+    After,
+}
+
 struct Segment {
     delimiter: Box<str>,
-    index: u8,
+    selection: Selection,
     expected: Box<str>,
 }
 
@@ -37,10 +43,21 @@ impl Expected {
     fn accepts(&self, actual: &str) -> bool {
         match self {
             Self::Segment(part) => {
-                actual
-                    .split(part.delimiter.as_ref())
-                    .nth(usize::from(part.index))
-                    == Some(part.expected.as_ref())
+                let delimiter = part.delimiter.as_ref();
+                let selected = match part.selection {
+                    Selection::Index(index) => actual.split(delimiter).nth(usize::from(index)),
+                    Selection::Before => Some(
+                        actual
+                            .split_once(delimiter)
+                            .map_or(actual, |(head, _)| head),
+                    ),
+                    Selection::After => Some(
+                        actual
+                            .split_once(delimiter)
+                            .map_or(actual, |(_, tail)| tail),
+                    ),
+                };
+                selected == Some(part.expected.as_ref())
             }
             Self::Exact(value) => value.as_ref() == actual,
             Self::Contains(value) => actual.contains(value.as_ref()),
@@ -197,7 +214,23 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
             {
                 return None;
             }
-            (name.trim(), Some((delimiter, index.parse::<u8>().ok()?)))
+            (
+                name.trim(),
+                Some((delimiter, Selection::Index(index.parse::<u8>().ok()?))),
+            )
+        } else if let Some((args, selection)) = key
+            .strip_prefix("$substringBefore(")
+            .map(|args| (args, Selection::Before))
+            .or_else(|| {
+                key.strip_prefix("$substringAfter(")
+                    .map(|args| (args, Selection::After))
+            })
+        {
+            if contains.is_some() || membership || unequal.is_some() || not.is_some() {
+                return None;
+            }
+            let (name, delimiter) = args.strip_suffix(')')?.split_once(',')?;
+            (name.trim(), Some((delimiter, selection)))
         } else {
             (key, None)
         };
@@ -218,13 +251,13 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
         if not.is_some() && field == Field::Platform {
             return None;
         }
-        let expected = if let Some((delimiter, index)) = segment {
+        let expected = if let Some((delimiter, selection)) = segment {
             if field == Field::Platform {
                 return None;
             }
             Expected::Segment(Box::new(Segment {
                 delimiter: literal(&field, delimiter)?,
-                index,
+                selection,
                 expected: literal(&field, raw)?,
             }))
         } else if unequal.is_some() {

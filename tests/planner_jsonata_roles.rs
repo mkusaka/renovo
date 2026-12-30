@@ -263,6 +263,15 @@ fn not_is_local_to_one_resolved_string_comparison() -> Result<(), String> {
 fn indexed_strings_use_the_selected_field_and_skip_absent_positions() -> Result<(), String> {
     let body = r#"{"dependencies":{"local":"npm:library@1.0.0"}}"#;
     for (clause, label) in [
+        ("$substringBefore(packageFile, '/') = 'web'", "selected"),
+        (
+            "$substringAfter(packageFile, '/') = 'package.json'",
+            "selected",
+        ),
+        ("$substringAfter(currentValue, '.') = '0.0'", "selected"),
+        ("$substringAfter(depName, '/') = 'local'", "selected"),
+        ("$substringBefore(packageName, '/') = 'local'", "default"),
+        ("$substringAfter(depType, 'pend') = 'encies'", "selected"),
         ("$split(packageFile, '/')[0] = 'web'", "selected"),
         ("$split(packageFile, '/')[2] = 'package.json'", "default"),
         (
@@ -280,6 +289,12 @@ fn indexed_strings_use_the_selected_field_and_skip_absent_positions() -> Result<
         );
     }
     for clause in [
+        "$substringBefore(depName, '') = 'foo'",
+        "$substringAfter(depName, /x/) = 'foo'",
+        "$substringAfter(depName, packageName) = 'foo'",
+        "$substringAfter(depName,'-') != 'foo'",
+        "$substringBefore($detectPlatform(sourceUrl),'-')='git'",
+        "$substringAfter(depName,'-')='foo' and depName='foo'",
         "$split(depName, '')[0] = 'foo'",
         "$split(depName, /x/)[0] = 'foo'",
         "$split(depName, '-')[01] = 'foo'",

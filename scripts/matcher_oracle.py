@@ -141,6 +141,12 @@ SELECTORS = [
 
 
 SELECTORS.extend({"matchJsonata": [expr]} for expr in (
+    "$substringBefore(packageFile, '/') = 'web'",
+    "$substringAfter(packageFile, '/') = 'package.json'",
+    "$substringBefore(depName, '/') = '@scope'",
+    "$substringAfter(packageName, '/') = 'core'",
+    "$substringAfter(currentValue, '.') = '0.0'",
+    "$substringAfter(depType, 'pend') = 'encies'",
     "$split(packageFile, '/')[0] = 'web'",
     "$split(depName, '/')[1] = 'core'",
     "$split(packageName, '-')[0] = 'foo'",
