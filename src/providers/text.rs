@@ -456,10 +456,14 @@ fn compose_code(line: &str) -> &str {
     }
 }
 
-fn service_name(text: &str) -> Option<&str> {
-    let (name, _) = scalar(text.strip_suffix(':')?)?;
+fn compose_key(text: &str) -> Option<&str> {
+    let (name, _) = scalar(text)?;
     let valid = |c: u8| c.is_ascii_alphanumeric() || b"._-".contains(&c);
     (!name.is_empty() && name.bytes().all(valid)).then_some(name)
+}
+
+fn service_name(text: &str) -> Option<&str> {
+    compose_key(text.strip_suffix(':')?)
 }
 
 // V1 puts services at the root. Require a block of plain service mappings
@@ -495,6 +499,8 @@ pub(super) fn compose(file: &str, content: &str) -> Vec<Hit> {
     let mut start = 0;
     let mut blocked = true;
     let mut seen_image = false;
+    let mut seen_services = false;
+    let mut started = false;
     for line in content.split_inclusive('\n') {
         let raw = compose_code(line);
         let text = raw.trim_start();
@@ -503,6 +509,18 @@ pub(super) fn compose(file: &str, content: &str) -> Vec<Hit> {
         offset += line.len();
         if text.is_empty() {
             continue;
+        }
+        if indent == 0 {
+            if started && text == "---" {
+                return Vec::new();
+            }
+            started = true;
+            if service_name(text) == Some("services") {
+                if seen_services || text != "services:" {
+                    return Vec::new();
+                }
+                seen_services = true;
+            }
         }
         while stack.last().is_some_and(|&(depth, _)| depth >= indent) {
             stack.pop();
@@ -527,9 +545,11 @@ pub(super) fn compose(file: &str, content: &str) -> Vec<Hit> {
             seen_image = false;
         } else if direct && !blocked {
             let (field, value) = text.split_once(':').unwrap_or((text, ""));
-            let key = scalar(field.trim_end()).map(|(key, _)| key);
+            // A nonliteral key can resolve to build, image or a merge.
+            // Keep any earlier declaration in this service out of edits.
+            let key = compose_key(field.trim_end());
             let held_image = seen_image || field != "image" || !value.starts_with([' ', '\t']);
-            if matches!(key, Some("build" | "<<")) || key == Some("image") && held_image {
+            if matches!(key, None | Some("build")) || key == Some("image") && held_image {
                 hits.truncate(start);
                 blocked = true;
             } else if key == Some("image") {

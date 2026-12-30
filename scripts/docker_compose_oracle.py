@@ -22,6 +22,8 @@ PINS = {"node": ("10.0.0", "10.1.0"), "postgres": ("9.4.0", "9.4.1")}
 CONTROLS = [
     "services:\n  local:\n    build: .\n    image: node:10.0.0\n",
     "local:\n  image: node:10.0.0\n  build:\n    context: .\n",
+    'services:\n  local:\n    image: node:10.0.0\n    "bu\\u0069ld": ./local\n',
+    "services:\n  local:\n    ? build\n    : ./local\n    image: node:10.0.0\n",
 ]
 PROBE = """
 import { readFileSync } from 'node:fs';

@@ -57,6 +57,10 @@ fn untrusted_or_local_image_bindings_are_never_edit_targets() -> Result<(), Stri
     for input in [
         "services:\n  web:\n    image: app:1.0\n    build: .",
         "services:\n  web:\n    'build': ./web\n    image: app:1.0",
+        "services:\n  web:\n    image: app:1.0\n    \"bu\\u0069ld\": ./web",
+        "services:\n  web:\n    ? build\n    : ./web\n    image: app:1.0",
+        "services:\n  web:\n    image: app:1.0\nservices:\n  db:\n    build: .",
+        "services:\n  web:\n    image: app:1.0\n---\nservices:\n  db:\n    build: .",
         "web:\n  image: app:1.0\n  build:\n    context: .",
         "web:\n  <<: *defaults\n  image: app:1.0",
         "web:\n  image: app:1.0\n  image: app:other",

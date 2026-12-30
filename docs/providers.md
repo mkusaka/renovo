@@ -636,7 +636,10 @@ field. For Compose V1 it requires a root of plain service mappings.
 Reserved modern sections and extension keys suppress the V1 fallback.
 Only a service's own `image:` field contributes a version. A `build`
 property before or after it, a merge key or a repeated image field
-excludes that service. Duplicate service names hold the file.
+excludes that service. Nonliteral property names also hold the service
+because escaped and explicit YAML keys can hide a local build.
+Duplicate service names, repeated service maps and multiple documents
+hold the file.
 The [Compose tests](../tests/docker_compose.rs) cover local builds,
 script bodies, nested environment keys, digest pins, quotes and CRLF.
 
@@ -654,7 +657,7 @@ cover V1, V3 and V3 without a version field. In each, the replay compares
 the Node and PostgreSQL declarations, supplies two target tags, reconstructs
 the whole file and requires an empty second plan. The other six reference
 rows per file contain variables, opaque labels or untagged images. They
-remain byte-identical. Two synthetic controls exercise local build order.
+remain byte-identical. Four controls exercise local build order and escaped or explicit keys.
 A variant of the versionless fixture repeats the Node tag in two registry
 services and one local build. A single Node update edits both registry
 services and leaves the build output name unchanged.
