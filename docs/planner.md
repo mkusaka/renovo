@@ -1307,7 +1307,13 @@ scope. For example, `@first/widget` and `@second/widget` can then share a
 group named `widget`. Other patterns, escapes and substitution tokens such
 as `$1` are unsupported. Input and rendered
 labels are limited to 4 KiB. The [helper comparison](../scripts/group_case_oracle.py)
-checks 26 group titles and their 35 updates against pinned Renovate.
+checks 28 group titles and their 38 updates against pinned Renovate.
+
+One case helper can also wrap a replacement. For example,
+`Ui {{lowercase (replace '^@[^/]+/' '' depName)}}` maps both
+`@left/Box` and `@right/BOX` to `Ui box`. Renovo matches first, then
+changes ASCII case in the new segment of the output buffer. Prefixes
+remain unchanged. A non-ASCII result in that segment rejects the plan.
 
 With the original npm manifest, `depName` uses the local declaration
 key and `packageName` uses the registry package. For the declaration

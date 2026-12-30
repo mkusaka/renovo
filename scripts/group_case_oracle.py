@@ -152,7 +152,11 @@ def run(root, binary):
     names.extend(["@org/kit", "base-helper"])
     names.extend(["@first/widget", "@second/widget", "lib-lib-item", "old-old", "exact"])
     names.extend(["@team/shared", "if-local", "if-directory"])
+    names.extend(["@left/Box", "@right/BOX", "top-ui"])
     rules = [
+        dict(matchDepNames=["@left/Box", "@right/BOX"],
+             groupName="Ui {{lowercase (replace '^@[^/]+/' '' depName)}}"),
+        dict(matchDepNames=["top-ui"], groupName="Ui {{uppercase (replace '-' ' ' packageName)}}"),
         dict(matchDepNames=["@team/shared", "if-local"],
              groupName="{{#if (containsString depName '@team/')}}owned{{else}}outside{{/if}} tools"),
         dict(matchDepNames=["if-directory"], groupName=(
@@ -206,6 +210,8 @@ def run(root, binary):
                       for g in reference["groups"])
     require(observed == [("BETA-THING npm", ["Beta-Thing"]),
                          ("MINOR app/front-admin/package.json", ["other", "two"]),
+                         ("Ui TOP UI", ["top-ui"]),
+                         ("Ui box", ["@left/Box", "@right/BOX"]),
                          ("alpha-core NPM", ["Alpha-Core"]),
                          ("api ui kit", ["api-ui-kit"]),
                          ("base YXBwL2Zyb250LWFkbWlu", ["base-helper"]),

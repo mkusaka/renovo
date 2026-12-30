@@ -133,6 +133,7 @@ enum Location {
 }
 
 struct Replacement {
+    case: Option<LetterCase>,
     location: Location,
     find: Box<str>,
     with: Box<str>,
@@ -153,7 +154,7 @@ fn argument(text: &str) -> Option<(&str, &str)> {
 }
 
 impl Replacement {
-    fn parse(args: &str) -> Option<(Operation, &str)> {
+    fn parse(args: &str, case: Option<LetterCase>) -> Option<(Operation, &str)> {
         let (find, rest) = argument(args.trim_ascii_start())?;
         let (with, field) = argument(rest)?;
         let plain = |b: u8| b.is_ascii_alphanumeric() || b" /_-@:".contains(&b);
@@ -180,6 +181,7 @@ impl Replacement {
         }
         Some((
             Operation::Replace(Box::new(Self {
+                case,
                 location,
                 find: find.into(),
                 with: with.into(),
@@ -256,7 +258,7 @@ impl Part {
             }
             "replace" => {
                 let (_, args) = key.split_once(|c: char| c.is_ascii_whitespace())?;
-                let (op, field) = Replacement::parse(args)?;
+                let (op, field) = Replacement::parse(args, None)?;
                 return Self::variable(op, field, mask);
             }
             "encodeURIComponent" => (Operation::Encode(Encoding::Component), words.next()?),
@@ -268,6 +270,15 @@ impl Part {
                     LetterCase::Upper
                 };
                 let field = words.next()?;
+                if field == "(replace" {
+                    let args = key
+                        .strip_prefix(helper)?
+                        .trim_ascii_start()
+                        .strip_prefix("(replace")?
+                        .strip_suffix(')')?;
+                    let (op, field) = Replacement::parse(args, Some(case))?;
+                    return Self::variable(op, field, mask);
+                }
                 if field == "(lookup" {
                     let args = key
                         .strip_prefix(helper)?
@@ -521,7 +532,7 @@ impl GroupName {
             let value = match operation {
                 Operation::Replace(replacement) => {
                     replacement.append(value, &mut name)?;
-                    continue;
+                    ""
                 }
                 Operation::Encode(encoder) => {
                     encoder.append(value, &mut name)?;
@@ -539,6 +550,7 @@ impl GroupName {
             let case = match operation {
                 Operation::Case(case) => Some(*case),
                 Operation::Lookup(lookup) => lookup.case,
+                Operation::Replace(replacement) => replacement.case,
                 _ => None,
             };
             match case {
@@ -769,6 +781,32 @@ mod tests {
     }
 
     #[test]
+    fn case_after_replacement_only_changes_the_inserted_field() {
+        let dep = crate::Dependency {
+            manager: "npm".into(),
+            datasource: "npm".into(),
+            file: "package.json".into(),
+            name: "@org/Box".into(),
+            current: "1.0.0".into(),
+        };
+        let parse =
+            |body: &str| serde_json::from_value::<super::GroupName>(serde_json::json!(body));
+        let group=parse("Ui {{lowercase (replace '^@[^/]+/' '' depName)}} {{uppercase (replace '/' '-' packageName)}}").unwrap();
+        assert_eq!(
+            group.render_named(&dep, "minor", &dep.name, None).unwrap(),
+            "Ui box @ORG-BOX"
+        );
+        assert!(group.render_named(&dep, "minor", "@org/é", None).is_err());
+        for bad in [
+            "{{uppercase (replace '/' '-' depName}}",
+            "{{lowercase (replace '/' '-' (uppercase depName))}}",
+            "{{uppercase (replace '.*' '' depName)}}",
+        ] {
+            assert!(parse(bad).is_err());
+        }
+    }
+
+    #[test]
     fn encoded_values_use_the_requested_identity() -> Result<(), String> {
         let deps = providers::extract("package.json", r#"{"dependencies":{"@org/kit":"1.0.0"}}"#)?;
         let source = concat!(
@@ -799,7 +837,8 @@ mod tests {
             ("^@[^/]+/", "other@org/tool", "other@org/tool"),
         ] {
             let args = format!("'{pattern}' 'x' depName");
-            let Some((super::Operation::Replace(op), _)) = super::Replacement::parse(&args) else {
+            let Some((super::Operation::Replace(op), _)) = super::Replacement::parse(&args, None)
+            else {
                 panic!("unexpected rejection of {pattern}");
             };
             let mut rendered = String::new();
@@ -808,7 +847,7 @@ mod tests {
         }
         for pattern in ["^", "$", "^$", "a^b", "a$b", "^^a", "a$$", "^@.*/"] {
             let args = format!("'{pattern}' 'x' depName");
-            assert!(super::Replacement::parse(&args).is_none());
+            assert!(super::Replacement::parse(&args, None).is_none());
         }
         Ok(())
     }
