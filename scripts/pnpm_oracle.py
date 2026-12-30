@@ -101,6 +101,44 @@ def transaction(files, blobs):
     }
 
 
+def workspace_members(run, binary, root):
+    cases = [
+        ("packages:\n  - 'apps/*'\n  - '!apps/docs'\n", ["apps/a"]),
+        ("packages: ['apps/*', '!apps/docs']\n", ["apps/a"]),
+        ("packages: ['apps/**']\n", ["apps", "apps/a", "apps/a/sub", "apps/docs"]),
+    ]
+    for number, (yaml, expected) in enumerate(cases):
+        directory = root / f"membership-{number}"
+        directory.mkdir()
+        files = {"pnpm-workspace.yaml": yaml}
+        for i, folder in enumerate([".", "apps", "apps/a", "apps/a/sub", "apps/docs", "apps/.hidden"]):
+            path = (Path(folder) / "package.json").as_posix()
+            body = dict(name=f"child-{i}", version=OLD, private=True, dependencies={PACKAGE: OLD})
+            files[path] = json.dumps(body)
+        for path, content in files.items():
+            file = directory / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(content)
+        rows = json.loads(run(directory, "-r", "list", "--depth=-1", "--json"))
+        paths = sorted(Path(row["path"]).relative_to(directory).as_posix() for row in rows)
+        require(paths == [".", *expected])
+        if binary is None:
+            continue
+        snapshot = dict(files=files, config="{groupName:'tools'}", releases={"npm:" + PACKAGE: [NEW]})
+        proc = subprocess.run([binary, "plan"], cwd=directory, env={}, check=True, timeout=30,
+                              input=json.dumps(snapshot).encode(), capture_output=True)
+        report = json.loads(proc.stdout)
+        require(not proc.stderr and not report["warnings"])
+        owner, = report["workspaces"]
+        members = sorted(path + "/package.json" for path in paths if path != ".")
+        require(owner["manager"] == "pnpm" and owner["members"] == members)
+        require(owner["lockfile"] == "pnpm-lock.yaml")
+        lock = owner["shared_lock"]
+        require(lock["affected_groups"] == {"tools": sorted(["package.json", *members])})
+        require(lock["blockers"] == ["shared_resolution_disabled", "missing_base_lock"])
+    return len(cases)
+
+
 def replay(binary, pnpm, root):
     home = root / "home"
     home.mkdir()
@@ -165,7 +203,8 @@ def replay(binary, pnpm, root):
             require(json.loads(installed.read_bytes()) == dict(name=package, version=expected))
         for name, content in pair.items():
             require((work / name).read_bytes() == content.encode())
-    return dict(pnpm=PIN, grouped_updates=2, lists=2, frozen_offline=2, byte_matches=2)
+    return dict(pnpm=PIN, grouped_updates=2, lists=2, frozen_offline=2, byte_matches=2,
+                membership_cases=workspace_members(run, binary, root))
 
 
 def main():

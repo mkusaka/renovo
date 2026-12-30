@@ -54,7 +54,7 @@ fn conflicts(files: &Files, w: &Workspace, pnpm: &BTreeSet<&str>) -> Vec<String>
     let mut reported = BTreeSet::<&str>::new();
     for source in std::iter::once(&w.manifest).chain(&w.members) {
         let dir = directory(source);
-        let names: &[&str] = if w.manager == "npm" {
+        let names: &[&str] = if w.manager != "cargo" {
             if !pnpm.is_empty() {
                 reported.extend(ancestors(source).filter(|&dir| pnpm.contains(dir)));
             }
@@ -72,6 +72,9 @@ fn conflicts(files: &Files, w: &Workspace, pnpm: &BTreeSet<&str>) -> Vec<String>
     // Check each marker directory once, even when many members share it.
     for dir in reported {
         for name in PNPM_MARKERS {
+            if w.manager == "pnpm" && dir == w.root && name == "pnpm-workspace.yaml" {
+                continue;
+            }
             let marker = at(dir, name);
             if files.contains_key(&marker) {
                 conflicts.insert(marker);
@@ -88,7 +91,7 @@ fn scope(path: &str) -> Option<(&str, &'static str)> {
     let name = path.rsplit('/').next()?;
     let manager = match name {
         "Cargo.toml" | "Cargo.lock" => "cargo",
-        "package.json" => "npm",
+        "package.json" | "pnpm-workspace.yaml" | "pnpm-workspace.yml" => "npm",
         name if NPM_LOCKS.contains(&name) => "npm",
         _ => return None,
     };
@@ -101,9 +104,13 @@ fn owners(graph: &Graph) -> BTreeMap<(&str, &'static str), usize> {
         .iter()
         .enumerate()
         .flat_map(|(index, w)| {
+            let manager = match w.manager {
+                "cargo" => "cargo",
+                _ => "npm",
+            };
             std::iter::once(&w.manifest)
                 .chain(&w.members)
-                .map(move |path| ((directory(path), w.manager), index))
+                .map(move |path| ((directory(path), manager), index))
         })
         .collect()
 }

@@ -824,3 +824,57 @@ version = "2.0.0"
     assert!(check(&conflicting).is_err());
     Ok(())
 }
+
+#[test]
+fn pnpm_package_lists_route_members_and_root_to_one_lock() -> Result<(), String> {
+    use renovo::workspace::{Blocker, discover_for_plan, ensure_independent};
+    let root = "site/package.json";
+    let marker = "site/pnpm-workspace.yaml";
+    let lock = "site/pnpm-lock.yaml";
+    let app = "site/apps/web/package.json";
+    let docs = "site/apps/docs/package.json";
+    for yaml in [
+        "packages:\n  - 'apps/*'\n  - '!apps/docs'\n",
+        "packages: ['apps/*', '!apps/docs']",
+    ] {
+        let files = BTreeMap::from([
+            (marker.into(), yaml.into()),
+            (root.into(), "{}".into()),
+            (lock.into(), String::new()),
+            (app.into(), "{}".into()),
+            (docs.into(), "{}".into()),
+        ]);
+        let updates = changes("all", &[root, app, docs, marker, lock]);
+        let plan = discover_for_plan(&files, &[updates])?;
+        assert!(plan.warnings.is_empty());
+        let owner = &plan.workspaces[0];
+        assert_eq!(owner.manager, "pnpm");
+        assert_eq!(owner.lockfile, lock);
+        assert_eq!(owner.members, [app]);
+        let shared = owner.shared_lock.as_ref().unwrap();
+        assert_eq!(shared.blockers, [Blocker::SharedResolutionDisabled]);
+        assert_eq!(shared.affected_groups["all"], [app, root, lock, marker]);
+        assert!(ensure_independent(&files, [docs].into_iter()).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn unsupported_pnpm_yaml_remains_a_lock_guard() -> Result<(), String> {
+    for source in [
+        "packages: *external",
+        "packages: ['apps/*']\nsharedWorkspaceLockfile: false",
+        "packages: ['apps/*', '!apps/*', 'apps/web']",
+        "packages:\n  - !unquoted\n",
+    ] {
+        let files = BTreeMap::from([
+            ("pnpm-workspace.yaml".into(), source.into()),
+            ("package.json".into(), "{}".into()),
+            ("apps/web/package.json".into(), "{}".into()),
+        ]);
+        assert!(discover(&files)?.workspaces.is_empty());
+        let paths = ["apps/web/package.json"].into_iter();
+        assert!(renovo::workspace::ensure_independent(&files, paths).is_err());
+    }
+    Ok(())
+}

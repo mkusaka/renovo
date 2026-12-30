@@ -2,6 +2,7 @@
 //! the filesystem from repository-provided roots, selectors or package metadata.
 mod cargo;
 mod locks;
+mod pnpm;
 use globset::{GlobBuilder, GlobMatcher};
 pub use locks::{Blocker, SharedLock, discover_for_plan, ensure_independent};
 use serde::de::{Error as _, MapAccess, SeqAccess, Visitor, value::MapAccessDeserializer};
@@ -86,6 +87,7 @@ impl<'de> Visitor<'de> for Members {
 struct Declaration {
     members: Vec<String>,
     exclude: Vec<String>,
+    pnpm: bool,
 }
 
 fn directory(path: &str) -> &str {
@@ -268,6 +270,7 @@ fn declaration<'a>(
     Ok(Some(Declaration {
         members: cargo_list(workspace.get("members"))?,
         exclude: cargo_list(workspace.get("exclude"))?,
+        pnpm: false,
     }))
 }
 
@@ -455,6 +458,11 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
     let mut declarations = BTreeMap::new();
     let mut references = BTreeMap::new();
     let mut manifests = Vec::new();
+    let pnpm_roots: BTreeMap<_, _> = files
+        .iter()
+        .filter(|(path, _)| path.rsplit('/').next() == Some("pnpm-workspace.yaml"))
+        .map(|(path, yaml)| (directory(path), yaml.as_str()))
+        .collect();
     let mut patterns = 0usize;
     for (file, source) in files {
         let basename = file.rsplit('/').next().unwrap_or_default();
@@ -465,7 +473,14 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
             return Err("invalid or excessive workspace manifests".into());
         }
         manifests.push((file.as_str(), basename));
-        if let Some(spec) = declaration(file, source, &mut references)? {
+        let mut spec = declaration(file, source, &mut references)?;
+        if spec.is_none()
+            && basename == "package.json"
+            && let Some(yaml) = pnpm_roots.get(directory(file))
+        {
+            spec = pnpm::read(yaml)?;
+        }
+        if let Some(spec) = spec {
             patterns += spec.members.len() + spec.exclude.len();
             if patterns > MAX_PATTERNS || declarations.len() >= 256 {
                 return Err("workspace declaration limit exceeded".into());
@@ -482,7 +497,9 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
     for (&file, spec) in &declarations {
         let root = directory(file);
         let npm = file.ends_with("package.json");
-        let (manager, lock) = if npm {
+        let (manager, lock) = if spec.pnpm {
+            ("pnpm", "pnpm-lock.yaml")
+        } else if npm {
             ("npm", "package-lock.json")
         } else {
             ("cargo", "Cargo.lock")
@@ -611,6 +628,7 @@ mod tests {
         let mut spec = super::Declaration {
             members: vec!["apps/*".into(); MAX_PATTERNS - 4],
             exclude: Vec::new(),
+            pnpm: false,
         };
         spec.members.push("!apps/*".into());
         spec.members.push("!apps/*".into());
@@ -631,6 +649,7 @@ mod tests {
         let mut spec = super::Declaration {
             members: vec!["!apps/a".into(); MAX_PATTERNS / 2],
             exclude: Vec::new(),
+            pnpm: false,
         };
         spec.members.resize(MAX_PATTERNS, "apps/b".into());
         let result = super::selectors(&spec, true);

@@ -1,7 +1,7 @@
 # Workspace diagnostics
 
-`renovo plan` reports a `workspaces` array when a snapshot declares an npm
-or Cargo workspace. The graph uses only the supplied manifest strings. It does
+`renovo plan` reports a `workspaces` array when a snapshot declares an npm,
+pnpm or Cargo workspace. The graph uses only the supplied manifest strings. It does
 not read directories, resolve symlinks, run a package manager, or fetch
 metadata. A checkout adapter must supply validated regular files.
 
@@ -196,15 +196,36 @@ Always include ancestor manifests and all member and lock files in the
 snapshot. A missing ancestor can hide a workspace declaration from these
 checks. A single-manifest input alone cannot establish independence.
 
-For npm lock jobs, include any `pnpm-workspace.yaml` or
-`pnpm-workspace.yml` in the project directory or its ancestors. Either
-marker prevents single-manifest lock generation and validation for
-`package.json` in that directory tree. Sibling trees and Cargo jobs
-remain independent of this check. An npm workspace reports all markers
-above or alongside its root and observed members in `conflicts`. A
-shared marker appears once, even when it applies to many members.
-Presence alone is sufficient, even for an empty file. This check does
-not parse pnpm membership or disable catalog extraction.
+### pnpm membership and lock guards
+
+A `package.json` without npm workspace declarations can use a sibling
+`pnpm-workspace.yaml` containing only a literal `packages` list. The
+diagnostic owner is `pnpm`, its root manifest is `package.json`, and the
+shared lock path is `pnpm-lock.yaml`. For example:
+
+```yaml
+packages:
+  - 'apps/*'
+  - '!apps/docs'
+```
+
+The reader accepts this two-space block form or a single inline list.
+Use positive literal or wildcard patterns before quoted exclusions. YAML
+aliases, complex scalars, extra settings, a `.yml` spelling and unsupported
+forms remain conservative lock guards. Explicit npm declarations retain
+their own owner and report a competing pnpm marker.
+
+Always supply both `pnpm-workspace.yaml` and `pnpm-workspace.yml` when present
+in the project directory or any ancestor. Either marker blocks independent
+npm lock generation and validation throughout its tree, even for excluded
+packages, empty markers and unrecognized YAML. Sibling trees and Cargo jobs
+remain independent. Competing markers above or alongside a root or member
+are reported once. Catalog extraction remains separate.
+
+Local `pnpm 11.25.0` recursive list probes covered block and inline selectors,
+an excluded directory, hidden directories and recursive parent membership.
+The pinned `scripts/pnpm_oracle.py` replay compares the same synthetic inputs
+with the Rust planner in the reference lane.
 
 ## Explicit npm workspace review
 
