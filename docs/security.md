@@ -815,6 +815,13 @@ denial, one replay denial and one dispatch denial. The driver also
 checks for unexpected tool calls and output or launch records during
 inspection. These counts are separate from the simulated dispatch totals.
 
+The candidate also receives four fresh approvals for invalid worker
+inputs, counted under `inspection.invalid_input_denials`. Both inspection
+and dispatch must refuse a syntactically valid but stale npm declaration
+and a prior lock containing a NUL byte. Each policy pins exactly the bytes
+under test. The driver checks that the replay marker was created, dispatch
+statistics remained zero, and no launch, tool call or output appeared.
+
 #### Rehearse an upgrade and rollback
 
 Supply two independently reviewed, byte-distinct Linux builds supporting

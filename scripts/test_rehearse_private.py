@@ -92,6 +92,46 @@ class ScopeRecovery(unittest.TestCase):
                                  (True, True, True), (True, True, False)])
         self.assertFalse((self.root / "inspecting").exists())
 
+    def test_invalid_worker_inputs_are_reapproved_and_denied_before_launch(self):
+        self.control["state"] = str(self.root / "state")
+        Path(self.control["state"]).mkdir()
+        body = rehearsal.encode(dict(files={"package.json": rehearsal.MANIFEST}))
+        seen = set()
+
+        def invoke(args, **options):
+            header, batch = options["input"].split(b"\n", 1)
+            request = json.loads(header)
+            grant = Path(request["policy"]).read_bytes()
+            policy = json.loads(grant)
+            pin = rehearsal.sha256(grant).hexdigest()
+            self.assertEqual(pin, request["policy_sha256"])
+            self.assertEqual(policy["batch_sha256"], rehearsal.sha256(batch).hexdigest())
+            self.assertNotEqual(batch, body)
+            self.assertNotIn(pin, seen)
+            seen.add(pin)
+            (self.root / "state" / ("used-" + pin)).touch(exist_ok=False)
+            if policy["schema"] == 2:
+                self.assertEqual(args[-1], "--stats")
+                stats = dict(queued_jobs=0, queued_mib=0, pending_jobs=0, pending_mib=0,
+                             peak_reserved_mib=0, peak_outstanding_jobs=0, budget_stalls=0,
+                             accepted_jobs=0, reserved_at_exit_mib=0)
+                output = rehearsal.encode(dict(schema=1, success=False, stats=stats, artifacts=None))
+            else:
+                self.assertEqual((policy["schema"], args[-1]), (3, "--check-scopes"))
+                output = b""
+            return subprocess.CompletedProcess(args, 1, output, b"renovo: private artifact batch failed\n")
+
+        with patch.object(rehearsal.subprocess, "run", side_effect=invoke):
+            self.assertEqual(rehearsal.reject_invalid_edits(self.control, b"{}", body), 4)
+        self.assertEqual(len(seen), 4)
+        self.assertFalse((self.root / "inspecting").exists())
+
+        with patch.object(rehearsal.subprocess, "run") as retry:
+            with self.assertRaisesRegex(ValueError, "^private rehearsal mismatch$"):
+                rehearsal.reject_invalid_edits(self.control, b"{}", body)
+            retry.assert_not_called()
+        self.assertFalse((self.root / "inspecting").exists())
+
     def test_unexpected_tool_or_private_output_stops_the_rehearsal(self):
         for failure in ("tool", "stdout", "stderr", "artifact", "launch"):
             def invoke(args, **options):

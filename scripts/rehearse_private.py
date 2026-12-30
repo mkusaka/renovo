@@ -116,6 +116,45 @@ def inspect_scopes(control, policy, body, *, switch=False):
     return summary
 
 
+def reject_invalid_edits(control, policy, body):
+    """Pin invalid worker inputs exactly so a digest mismatch cannot explain denial."""
+    denied = 0
+    marker = ROOT / "inspecting"
+    marker.touch(exist_ok=False)
+    try:
+        for path, value in (("package.json", MANIFEST.replace("1.0.0", "1.0.5")),
+                            ("package-lock.json", "invalid\0prior")):
+            batch = json.loads(body)
+            batch["files"][path] = value
+            raw = encode(batch)
+            for schema, option in ((2, "--stats"), (3, "--check-scopes")):
+                data = encode(dict(json.loads(policy), schema=schema, batch_sha256=sha256(raw).hexdigest()))
+                digest = sha256(data).hexdigest()
+                approval = Path(control["policy"]).with_name(f"invalid-edit-{denied}")
+                approval.write_bytes(data)
+                request = dict(control, policy=str(approval), policy_sha256=digest)
+                used = Path(control["state"]) / ("used-" + digest)
+                require(not used.exists())
+                result = subprocess.run(["/renovo", "private-artifacts", option], env={}, capture_output=True,
+                                        input=encode(request)+b"\n"+raw, timeout=15)
+                require(result.returncode == 1 and result.stderr == b"renovo: private artifact batch failed\n")
+                if schema == 2:
+                    stats = dict(queued_jobs=0, queued_mib=0, pending_jobs=0, pending_mib=0,
+                                 peak_reserved_mib=0, peak_outstanding_jobs=0, budget_stalls=0,
+                                 accepted_jobs=0, reserved_at_exit_mib=0)
+                    require(json.loads(result.stdout) == dict(schema=1, success=False, stats=stats, artifacts=None))
+                else:
+                    require(not result.stdout)
+                require(used.is_file() and used.stat().st_size == 0)
+                require(not any(Path(control["output"]).iterdir()) and not any(Path(control["launches"]).iterdir()))
+                require(not (ROOT / "unexpected-tool").exists())
+                require(not any(ROOT.glob("lookup-*")) and not any(ROOT.glob("run-*")))
+                denied += 1
+    finally:
+        marker.unlink()
+    return denied
+
+
 def exercise(*, switch=False):
     os.umask(0o077)
     revision = "d"*40
@@ -164,6 +203,7 @@ def exercise(*, switch=False):
             control.update(policy=str(stale), policy_sha256=sha256(stale.read_bytes()).hexdigest())
         if attempt == "approved":
             inspection = inspect_scopes(control, policy, body, switch=switch)
+            inspection["invalid_input_denials"] = reject_invalid_edits(control, policy, body)
         data = body + (b" " if attempt == "mismatch" else b"")
         proc = subprocess.run(["/renovo", "private-artifacts", "--stats"], env={}, capture_output=True,
                               input=encode(control)+b"\n"+data, timeout=45)
