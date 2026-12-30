@@ -564,6 +564,12 @@ mod tests {
             ("packages.typst.org", "/preview/index.json", "typst", "demo"),
             ("go.dev", "/dl/?mode=json", "golang-version", "go"),
             (
+                "www.nixsearch.com",
+                "/v2/pkg?name=nodejs",
+                "devbox",
+                "nodejs",
+            ),
+            (
                 "registry.buildpacks.io",
                 "/api/v1/buildpacks/example/pack",
                 "buildpacks-registry",
@@ -800,6 +806,7 @@ mod tests {
                                 | "galaxy"
                                 | "buildpacks-registry"
                                 | "glasskube-packages"
+                                | "devbox"
                         ) || matches!(grant.mode, Mode::Public))
                     {
                         assert_eq!(approved.as_ref(), Ok(&url));
@@ -1102,6 +1109,52 @@ mod tests {
         input["grant"]["mode"] = "bearer".into();
         input["bearer"] = "fixture".into();
         denied(input);
+    }
+
+    #[test]
+    fn devbox_public_search_preserves_the_exact_query_and_response_name() {
+        let scope = json!({"repository":"owner/repo","workspace":".","manager":"devbox",
+            "datasource":"devbox","package":"python3Packages.build_tool-1"});
+        let endpoint = "https://www.nixsearch.com/v2/pkg?name=python3Packages.build_tool-1";
+        let mut input = json!({"job":scope,"grant":{"scope":scope,"endpoint":endpoint,
+            "mode":"public","ttl_seconds":10}});
+        let message = input.to_string();
+        let read = |name: &str| {
+            let page = json!({"name":name,"releases":[{"version":"2.0.0"},{"version":"1.0.0"}]});
+            let body = format!("{page}200");
+            execute(message.as_bytes(), |transport, url, token| {
+                assert!(token.is_none());
+                assert_eq!(url.as_str(), endpoint);
+                assert_eq!(
+                    transport.response(url, body.as_bytes(), Some("fixture")),
+                    Err(Denied::InvalidEndpoint)
+                );
+                transport.response(url, body.as_bytes(), token)
+            })
+        };
+        assert_eq!(
+            read("python3Packages.build_tool-1").unwrap()["devbox:python3Packages.build_tool-1"],
+            ["1.0.0", "2.0.0"]
+        );
+        assert_eq!(
+            read("python3packages.build_tool-1"),
+            Err(Denied::InvalidResponse)
+        );
+        for name in [
+            "nodejs&name=other",
+            "nodejs%2Fother",
+            "nodejs/other",
+            "nodejs+other",
+        ] {
+            input["job"]["package"] = json!(name);
+            input["grant"]["scope"]["package"] = json!(name);
+            input["grant"]["endpoint"] =
+                json!(format!("https://www.nixsearch.com/v2/pkg?name={name}"));
+            assert_eq!(
+                check_route(input.to_string().as_bytes()),
+                Err(Denied::InvalidEndpoint)
+            );
+        }
     }
 
     #[test]

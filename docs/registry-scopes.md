@@ -38,6 +38,7 @@ independent review of their complete URLs and response formats.
 | nuget | `api.nuget.org` | Lowercase flat-container version index |
 | packagist | `repo.packagist.org` | One tagged or development P2 document |
 | docker | `hub.docker.com`, `registry-1.docker.io`, `quay.io` | [Image-specific tag routes](security.md#qualified-docker-image-grants) |
+| devbox | `www.nixsearch.com` | Public v2 package search by one exact name |
 | buildpacks-registry | `registry.buildpacks.io` | Public namespace and buildpack document |
 | glasskube-packages | `packages.dl.glasskube.dev` | Public versions YAML for one package |
 | galaxy | `galaxy.ansible.com` | Public v1 role search with exact owner and name |
@@ -50,10 +51,10 @@ independent review of their complete URLs and response formats.
 | terraform-provider | `registry.terraform.io` | Provider namespace and type |
 | terraform-module | `registry.terraform.io` | Module namespace, name and system |
 
-This list describes origin-specific checks for 36 of 48 datasources
+This list describes origin-specific checks for 37 of 48 datasources
 in the [lookup policy](../src/isolation/lookup.rs). It does not measure
 end-to-end provider parity. The Docker gateway also validates qualified
-Distribution paths. Galaxy, Quay, Puppet Forge and Go download queries remain public-only.
+Distribution paths. Devbox, Galaxy, Quay, Puppet Forge and Go download queries remain public-only.
 
 ## Runtime and build tool indexes
 
@@ -83,6 +84,17 @@ distribution URL does not authorize archive retrieval. On the
 checks the module component before resolution. The decoder excludes
 versions listed as yanked. Source descriptors and module files are
 outside this metadata operation.
+
+## Devbox package search
+
+The [pinned Devbox reader](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/devbox/index.ts)
+joins the [v2 registry root](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/devbox/common.ts)
+with `/pkg?name=` and the encoded package name. Renovo accepts exactly
+`/v2/pkg?name=nodejs` for `nodejs`. Its current package keys use ASCII
+letters, digits, dots, underscores and hyphens. They need no escaping.
+An extra parameter, encoded alias, different letter case, alternate port
+or bearer grant fails preflight. The response's top-level name must match
+the request before any versions can be returned.
 
 ## Buildpacks and Glasskube
 
@@ -451,8 +463,8 @@ exception cannot authorize them.
 Use the local toolchain from the [build instructions](../README.md).
 
 ```sh
-cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::) | test(public_buildpack_requires) | test(glasskube_versions_never) | test(galaxy_role_selects) | test(puppet_module_rejects) | test(flutter_linux_catalog) | test(sdk_channel_approvals) | test(clojars_artifact_responses) | test(hex_metadata_binds) | test(helm_archive_grants_only) | test(dependency_tags_are_only) | test(anaconda_metadata_requires) | test(typst_public_index) | test(isolation::typst::tests::)'
-cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized) | test(buildpack_and_glasskube) | test(galaxy_role_grants) | test(puppetfile_module_grant) | test(fvm_selects_only) | test(dotnet_sdk_requests_one) | test(helm_archive_uses_each) | test(typst_preview_index_keeps)'
+cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::) | test(devbox_public_search) | test(public_buildpack_requires) | test(glasskube_versions_never) | test(galaxy_role_selects) | test(puppet_module_rejects) | test(flutter_linux_catalog) | test(sdk_channel_approvals) | test(clojars_artifact_responses) | test(hex_metadata_binds) | test(helm_archive_grants_only) | test(dependency_tags_are_only) | test(anaconda_metadata_requires) | test(typst_public_index) | test(isolation::typst::tests::)'
+cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized) | test(devbox_grant_accepts) | test(buildpack_and_glasskube) | test(galaxy_role_grants) | test(puppetfile_module_grant) | test(fvm_selects_only) | test(dotnet_sdk_requests_one) | test(helm_archive_uses_each) | test(typst_preview_index_keeps)'
 ```
 
 The [pinned Galaxy responses](https://github.com/renovatebot/renovate/tree/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/galaxy/__fixtures__)
@@ -506,8 +518,8 @@ excludes network transport, the supervisor and workers. It gives no
 live index size or production memory guarantee.
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-45 paths on 36 origins in both modes. Of 13,500 decisions, 446 must return
-the exact approved URL and 13,054 must return an invalid endpoint. The
+46 paths on 37 origins in both modes. Of 13,800 decisions, 447 must return
+the exact approved URL and 13,353 must return an invalid endpoint. The
 Maven integration test checks the extracted coordinates for every
 Maven-backed manager on all three hosts and in both modes. It compares
 artifact-level admission with version-level denial. The GitHub test

@@ -149,6 +149,7 @@ enum MetadataRoute<'a> {
     GalaxyRole,
     Buildpack,
     Glasskube,
+    Devbox,
     TypstPreview,
     HexPackage,
     ClojarsArtifact,
@@ -282,6 +283,21 @@ fn metadata_route<'a>(
                 Err(Denied::InvalidEndpoint)
             };
         }
+    }
+    if origin == "www.nixsearch.com" {
+        // The Devbox extractor accepts only literal letters, digits, dots,
+        // hyphens and underscores. None require query escaping.
+        return if datasource == "devbox"
+            && host == origin
+            && endpoint.port().is_none()
+            && registry_path::component(package)
+            && endpoint.path() == "/v2/pkg"
+            && endpoint.query().and_then(|q| q.strip_prefix("name=")) == Some(package)
+        {
+            Ok(MetadataRoute::Devbox)
+        } else {
+            Err(Denied::InvalidEndpoint)
+        };
     }
     if origin == "galaxy.ansible.com" {
         return if datasource == "galaxy" && galaxy_role(package, endpoint) {
@@ -945,12 +961,13 @@ fn parse_metadata(
             crate::registry::galaxy_role(package, body)
         }
         MetadataRoute::Buildpack if token.is_empty() => crate::registry::buildpack(package, body),
-        MetadataRoute::Glasskube if token.is_empty() => {
+        MetadataRoute::Glasskube | MetadataRoute::Devbox if token.is_empty() => {
             crate::registry::planning_releases_for(datasource, package, body)
         }
         MetadataRoute::GoDownloads
         | MetadataRoute::Buildpack
         | MetadataRoute::Glasskube
+        | MetadataRoute::Devbox
         | MetadataRoute::GalaxyRole
         | MetadataRoute::PuppetModule
         | MetadataRoute::FlutterReleases

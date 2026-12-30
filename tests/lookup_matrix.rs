@@ -229,6 +229,38 @@ fn runtime_and_package_catalogs_preserve_real_extraction_keys() {
 }
 
 #[test]
+fn devbox_grant_accepts_only_the_v2_name_query() {
+    let deps = dependencies();
+    let dep = deps.iter().find(|d| d.datasource == "devbox").unwrap();
+    assert_eq!(dep.name, "widget");
+    let endpoint = "https://www.nixsearch.com/v2/pkg?name=widget";
+    let mut input = request(dep);
+    input["grant"]["endpoint"] = json!(endpoint);
+    assert_eq!(lookup::check_route(input.to_string().as_bytes()), Ok(()));
+    for invalid in [
+        "www.nixsearch.com/pkg?name=widget",
+        "www.nixsearch.com/v2/pkg?name=other",
+        "www.nixsearch.com/v2/pkg?name=widget&name=other",
+        "www.nixsearch.com/v2/pkg?name=%77idget",
+        "www.nixsearch.com/v2/pkg",
+        "www.nixsearch.com:8443/v2/pkg?name=widget",
+        "www.nixsearch.com./v2/pkg?name=widget",
+    ] {
+        input["grant"]["endpoint"] = json!(format!("https://{invalid}"));
+        assert_eq!(
+            lookup::check_route(input.to_string().as_bytes()),
+            Err(Denied::InvalidEndpoint)
+        );
+    }
+    input["grant"]["mode"] = json!("bearer");
+    input["grant"]["endpoint"] = json!(endpoint);
+    assert_eq!(
+        lookup::check_route(input.to_string().as_bytes()),
+        Err(Denied::InvalidEndpoint)
+    );
+}
+
+#[test]
 fn buildpack_and_glasskube_catalogs_exclude_artifact_and_manifest_urls() {
     let deps = dependencies();
     for (source, base, path, wrong) in [

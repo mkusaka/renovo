@@ -205,7 +205,7 @@ fn hyphenated_name(name: &str) -> bool {
     !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
-fn component(name: &str) -> bool {
+pub(super) fn component(name: &str) -> bool {
     !name.is_empty()
         && !matches!(name, "." | "..")
         && name
