@@ -177,6 +177,16 @@ fn send(a: &Approval<'_>, path: &str, body: Option<Value>) -> Result<Value> {
 // Ignore PR bodies, labels and reviewer profiles during deserialization.
 // Derived struct readers also reject repeated decision fields.
 #[derive(Deserialize, serde::Serialize)]
+#[serde(transparent)]
+struct Record<T>(
+    #[serde(
+        deserialize_with = "crate::unique_json::object",
+        bound(deserialize = "T: Deserialize<'de>")
+    )]
+    T,
+);
+
+#[derive(Deserialize, serde::Serialize)]
 struct Owner {
     id: u64,
 }
@@ -185,7 +195,7 @@ struct Owner {
 struct Repository {
     id: u64,
     full_name: String,
-    owner: Owner,
+    owner: Record<Owner>,
     archived: bool,
     disabled: bool,
 }
@@ -194,15 +204,15 @@ struct Repository {
 struct Tip {
     sha: String,
     r#ref: String,
-    user: Owner,
-    repo: Repository,
+    user: Record<Owner>,
+    repo: Record<Repository>,
 }
 
 #[derive(Deserialize, serde::Serialize)]
 struct Pull {
     id: u64,
     number: u64,
-    user: Owner,
+    user: Record<Owner>,
     // Both timestamps are nullable but required. The list endpoint omits
     // the separate merged flag, which must be a boolean when provided.
     #[serde(deserialize_with = "Deserialize::deserialize")]
@@ -210,13 +220,13 @@ struct Pull {
     #[serde(deserialize_with = "Deserialize::deserialize")]
     merged_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    merged_by: Option<Owner>,
+    merged_by: Option<Record<Owner>>,
     #[serde(default)]
     merged: bool,
     state: String,
     draft: bool,
-    head: Tip,
-    base: Tip,
+    head: Record<Tip>,
+    base: Record<Tip>,
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -227,8 +237,8 @@ struct ObjectId {
 #[derive(Deserialize, serde::Serialize)]
 struct Commit {
     sha: String,
-    tree: ObjectId,
-    parents: Option<Vec<ObjectId>>,
+    tree: Record<ObjectId>,
+    parents: Option<Vec<Record<ObjectId>>>,
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -240,7 +250,7 @@ struct Target {
 #[derive(Deserialize, serde::Serialize)]
 struct Reference {
     r#ref: String,
-    object: Target,
+    object: Record<Target>,
 }
 
 fn response(path: &str, bytes: &[u8]) -> Result<Value> {
@@ -249,14 +259,14 @@ fn response(path: &str, bytes: &[u8]) -> Result<Value> {
         serde_json::to_value(record).map_err(|_| FAILED)
     }
     match path {
-        "" => project::<Repository>(bytes),
-        "/pulls" => project::<Pull>(bytes),
-        _ if path.starts_with("/pulls?") => project::<Vec<Pull>>(bytes),
-        "/git/trees" | "/git/commits" => project::<ObjectId>(bytes),
-        _ if path.starts_with("/git/commits/") => project::<Commit>(bytes),
-        _ if path.starts_with("/git/matching-refs/") => project::<Vec<Reference>>(bytes),
-        "/git/refs" => project::<Reference>(bytes),
-        _ if path.starts_with("/git/ref/") => project::<Reference>(bytes),
+        "" => project::<Record<Repository>>(bytes),
+        "/pulls" => project::<Record<Pull>>(bytes),
+        _ if path.starts_with("/pulls?") => project::<Vec<Record<Pull>>>(bytes),
+        "/git/trees" | "/git/commits" => project::<Record<ObjectId>>(bytes),
+        _ if path.starts_with("/git/commits/") => project::<Record<Commit>>(bytes),
+        _ if path.starts_with("/git/matching-refs/") => project::<Vec<Record<Reference>>>(bytes),
+        "/git/refs" => project::<Record<Reference>>(bytes),
+        _ if path.starts_with("/git/ref/") => project::<Record<Reference>>(bytes),
         _ => Err(FAILED),
     }
 }
@@ -540,7 +550,7 @@ fn read_approval(
     if data.len() > 16384 {
         return Err(FAILED);
     }
-    let a: Approval<'_> = serde_json::from_slice(&data).map_err(|_| FAILED)?;
+    let a: Approval<'_> = crate::unique_json::from_object(&data).map_err(|_| FAILED)?;
     validate(&a)?;
     if require_author && a.bot_id == 0 {
         return Err(FAILED);
@@ -554,6 +564,35 @@ fn read_approval(
 #[cfg(test)]
 mod tests {
     #[test]
+    fn publication_decisions_require_named_records_at_every_level() {
+        for (path, value) in [
+            ("", json!([7,"a/b",{"id":3},false,false])),
+            (
+                "",
+                json!({"id":7,"full_name":"a/b","owner":[3],"archived":false,"disabled":false}),
+            ),
+            ("/git/trees", json!(["tree"])),
+            ("/git/commits/tip", json!({"sha":"tip","tree":["tree"]})),
+            (
+                "/git/commits/tip",
+                json!({"sha":"tip","tree":{"sha":"tree"},"parents":[["base"]]}),
+            ),
+            (
+                "/git/refs",
+                json!({"ref":"refs/heads/main","object":["commit","tip"]}),
+            ),
+            (
+                "/git/matching-refs/heads/main",
+                json!([["refs/heads/main",{"type":"commit","sha":"tip"}]]),
+            ),
+        ] {
+            assert_eq!(response(path, value.to_string().as_bytes()), Err(FAILED));
+        }
+        let approval = br#"["org/app",7,3,9,"main","base","tree","commit","unused"]"#;
+        assert!(crate::unique_json::from_object::<Approval<'_>>(approval).is_err());
+    }
+
+    #[test]
     fn remote_decisions_drop_display_data_and_reject_duplicate_identity() {
         let repo = json!({
             "id":7,"full_name":"a/b","owner":{"id":3},"archived":false,"disabled":false
@@ -563,6 +602,21 @@ mod tests {
             "id":101,"number":1,"user":{"id":4},"state":"open","draft":true,"head":tip,"base":tip,
             "closed_at":null,"merged_at":null,"merged":false
         });
+        for field in ["user", "merged_by"] {
+            let mut positional = pr.clone();
+            positional[field] = json!([4]);
+            assert_eq!(
+                response("/pulls", positional.to_string().as_bytes()),
+                Err(FAILED)
+            );
+            assert_eq!(
+                response(
+                    "/pulls?state=all",
+                    json!([positional]).to_string().as_bytes()
+                ),
+                Err(FAILED)
+            );
+        }
         let mut input = pr.clone();
         input.as_object_mut().unwrap().remove("merged");
         input["body"] = json!("x".repeat(65536));

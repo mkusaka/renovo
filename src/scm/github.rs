@@ -37,6 +37,7 @@ struct User {
 struct Repository {
     id: u64,
     full_name: String,
+    #[serde(deserialize_with = "crate::unique_json::object")]
     owner: User,
     archived: Option<bool>,
     disabled: Option<bool>,
@@ -46,6 +47,7 @@ struct Tip {
     sha: String,
     #[serde(rename = "ref")]
     branch: String,
+    #[serde(deserialize_with = "crate::unique_json::object")]
     repo: Repository,
 }
 #[derive(Deserialize, PartialEq, Eq)]
@@ -53,10 +55,15 @@ struct Pull {
     id: u64,
     number: u64,
     state: String,
+    #[serde(deserialize_with = "crate::unique_json::object")]
     user: User,
+    #[serde(deserialize_with = "crate::unique_json::object")]
     head: Tip,
+    #[serde(deserialize_with = "crate::unique_json::object")]
     base: Tip,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
     closed_at: Option<String>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
     merged_at: Option<String>,
     #[serde(default)]
     merged: bool,
@@ -65,6 +72,7 @@ struct Pull {
 #[derive(Deserialize)]
 struct Branch {
     name: String,
+    #[serde(deserialize_with = "crate::unique_json::object")]
     commit: Commit,
 }
 #[derive(Deserialize)]
@@ -78,7 +86,9 @@ struct Commit {
 pub(super) struct Snapshot {
     repository: String,
     owner_id: u64,
+    #[serde(deserialize_with = "crate::unique_json::object")]
     repository_metadata: Repository,
+    #[serde(deserialize_with = "crate::unique_json::object")]
     branch: Branch,
 }
 
@@ -177,7 +187,7 @@ fn matches(repo: &Repository, a: &Approval<'_>) -> bool {
 }
 
 fn check_repo(a: &Approval<'_>, get: &mut impl FnMut(&str) -> Result<Body>) -> Result<()> {
-    let repo: Repository = serde_json::from_slice(&get("")?).map_err(|_| FAILED)?;
+    let repo: Repository = crate::unique_json::from_object(&get("")?).map_err(|_| FAILED)?;
     if !matches(&repo, a) {
         return Err(STALE);
     }
@@ -185,13 +195,51 @@ fn check_repo(a: &Approval<'_>, get: &mut impl FnMut(&str) -> Result<Body>) -> R
 }
 fn tip(name: &str, width: usize, get: &mut impl FnMut(&str) -> Result<Body>) -> Result<String> {
     let branch: Branch =
-        serde_json::from_slice(&get(&format!("/branches/{}", name.replace('/', "%2F")))?)
+        crate::unique_json::from_object(&get(&format!("/branches/{}", name.replace('/', "%2F")))?)
             .map_err(|_| FAILED)?;
     if branch.name != name || !canonical_id(&branch.commit.sha, width) {
         return Err(STALE);
     }
     Ok(branch.commit.sha)
 }
+// Project rows one at a time. A server ignoring per_page cannot make
+// the verifier materialize an unbounded list before checking the limit.
+fn decode_page(body: &[u8]) -> Result<Vec<Pull>> {
+    use serde::de::{Deserializer, Error, SeqAccess, Visitor};
+
+    #[derive(Deserialize)]
+    #[serde(transparent)]
+    struct Row(#[serde(deserialize_with = "crate::unique_json::object")] Pull);
+    struct Page;
+
+    impl<'de> Visitor<'de> for Page {
+        type Value = Vec<Pull>;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a bounded page of pull requests")
+        }
+
+        fn visit_seq<A: SeqAccess<'de>>(
+            self,
+            mut seq: A,
+        ) -> std::result::Result<Vec<Pull>, A::Error> {
+            let mut rows = Vec::new();
+            while let Some(Row(row)) = seq.next_element()? {
+                if rows.len() == PAGE_SIZE {
+                    return Err(A::Error::custom(FAILED));
+                }
+                rows.push(row);
+            }
+            Ok(rows)
+        }
+    }
+
+    let mut decoder = serde_json::Deserializer::from_slice(body);
+    let rows = decoder.deserialize_seq(Page).map_err(|_| FAILED)?;
+    decoder.end().map_err(|_| FAILED)?;
+    Ok(rows)
+}
+
 fn read_page(
     a: &Approval<'_>,
     page: usize,
@@ -201,7 +249,7 @@ fn read_page(
         "/pulls?state=open&base={}&sort=created&direction=asc&per_page={PAGE_SIZE}&page={page}",
         a.base
     );
-    serde_json::from_slice(&get(&path)?).map_err(|_| FAILED)
+    decode_page(&get(&path)?)
 }
 
 fn list(a: &Approval<'_>, get: &mut impl FnMut(&str) -> Result<Body>) -> Result<Vec<Pull>> {
@@ -330,7 +378,7 @@ pub fn status(input: impl Read) -> Result<Vec<Decision>> {
     if data.len() > LIMIT {
         return Err(FAILED);
     }
-    let a: Approval<'_> = serde_json::from_slice(&data).map_err(|_| FAILED)?;
+    let a: Approval<'_> = crate::unique_json::from_object(&data).map_err(|_| FAILED)?;
     let root = format!("https://api.github.com/repos/{}", a.repository);
     let bearer = a.bearer;
     let start = Instant::now();
@@ -366,11 +414,30 @@ mod tests {
     fn row() -> Value {
         json!({
             "id":102,"number":2,"state":"open","user":{"id":4},
-            "title":"ignored","body":"private",
+            "title":"ignored","body":"private","merged_at":null,"closed_at":null,
             "head":{"repo":repo(),"sha":"a".repeat(40),"ref":"renovo/test"},
             "base":{"repo":repo(),"sha":"b".repeat(40),"ref":"main"}
         })
     }
+    #[test]
+    fn pages_require_named_records_explicit_lifecycle_and_exact_limits() {
+        let decode =
+            |rows: Vec<Value>| decode_page(&serde_json::to_vec(&rows).unwrap()).map(|r| r.len());
+        assert_eq!(decode(vec![row(); PAGE_SIZE]), Ok(PAGE_SIZE));
+        assert_eq!(decode(vec![row(); PAGE_SIZE + 1]), Err(FAILED));
+        assert!(decode_page(b"[] []").is_err());
+        for key in ["merged_at", "closed_at"] {
+            let mut partial = row();
+            partial.as_object_mut().unwrap().remove(key);
+            assert_eq!(decode(vec![row(), partial]), Err(FAILED));
+        }
+        for path in ["/user", "/head/repo/owner", "/base/repo/owner"] {
+            let mut malformed = row();
+            *malformed.pointer_mut(path).unwrap() = json!([3]);
+            assert_eq!(decode(vec![malformed]), Err(FAILED));
+        }
+    }
+
     fn scan(mut change: impl FnMut(usize, &str, &mut Value)) -> Result<Vec<Decision>> {
         let data = approval().to_string();
         let a: Approval<'_> = serde_json::from_str(&data).unwrap();

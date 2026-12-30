@@ -427,3 +427,11 @@ Missing or malformed status fields stop validation. An unavailable
 repository cannot be accepted by matching its name and numeric IDs alone.
 The networkless publication rehearsal changes each flag immediately
 before a draft POST and verifies that no write follows.
+
+### Named GitHub records
+
+The supervisor approval must be a JSON object. Commit parents, references,
+repository owners, user identities and branch tips also require named
+fields in GitHub replies. A list of positional values cannot stand in for
+an object. Collection endpoints still require arrays of records. Extra
+display metadata remains outside the projection.

@@ -200,3 +200,15 @@ head control substitutes the recorded merge SHA to ensure the CLI
 reports the newly observed revision instead of the stale ledger value.
 The two native replays passed all 21 SCM and 10 lifecycle checks per PR.
 No authenticated API call or publication was part of this comparison.
+
+### Live response boundaries
+
+The live reader projects each pull request from a named JSON object. Its
+head, base, repository, author and owner must also be objects. A missing
+`closed_at` or `merged_at` is incomplete evidence. An open pull request
+must explicitly supply null for both. The reader rejects a 51st row
+while decoding each page, including on the confirmation pass. It still
+requires the terminal empty page and rejects trailing input.
+
+These checks apply to the live pull list. Offline snapshots retain their
+existing compatibility rules. A valid list does not authorize a write.
