@@ -195,10 +195,45 @@ def trial(command, server, mode):
     print(f"PASS {mode} (anonymous reads = {count})", flush=True)
 
 
+def runner_trial(command, server):
+    """Model one extra runner descriptor inside the disposable namespace."""
+    setup = """
+import os, sys
+fd = os.open('/dev/null', os.O_RDONLY)
+os.set_inheritable(fd, True)
+os.execv(sys.argv[1], sys.argv[1:])
+"""
+    runner = command[:-2] + [
+        "--ro-bind", str(HERE / "public_plan_probe.py"), "/probe.py",
+        "/usr/bin/python3", "-IB", "-c", setup,
+    ]
+    data = FIXTURE.read_bytes()
+    server.mode = "normal"
+    results = []
+    for args, attempts in [(command, 1), (runner + command[-2:], 0),
+                           (runner + ["/usr/bin/python3", "-IB", "/probe.py", "/renovo"], 1)]:
+        server.reads = []
+        result = subprocess.run(args, input=data, env={}, capture_output=True, timeout=45)
+        if server.reads != [("/picocolors", True)] * attempts:
+            raise RuntimeError("unexpected registry activity at the runner boundary")
+        if attempts:
+            if result.returncode or result.stderr or not result.stdout:
+                raise RuntimeError("clean runner failed")
+            results.append(result.stdout)
+        elif (result.returncode != 1 or result.stdout
+              or result.stderr != b"renovo: public lookup failed\n"):
+            raise RuntimeError("inherited descriptor did not fail closed")
+    if results[0] != results[1]:
+        raise RuntimeError("runner changed public plan bytes")
+    print("PASS runner boundary (anonymous reads = 1, 0, 1)", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path, help="trusted Renovo executable")
-    binary = parser.parse_args().binary.resolve(strict=True)
+    parser.add_argument("--runner-only", action="store_true")
+    args = parser.parse_args()
+    binary = args.binary.resolve(strict=True)
     tls = runpy.run_path(str(HERE / "paired_tls.py"))
     with tempfile.TemporaryDirectory() as directory:
         cert = Path(directory) / "cert.pem"
@@ -225,6 +260,9 @@ def main():
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
+                runner_trial(command, server)
+                if args.runner_only:
+                    return
                 for mode in (
                     "normal", "dual", *ERRORS, "all_deprecated",
                     "workspace_direct", "workspace_alias", "workspace_external_alias",

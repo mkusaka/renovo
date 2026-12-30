@@ -1,5 +1,5 @@
 //! Supervisor for one trusted Renovo executable and one metadata grant.
-//! Linux checks inherited descriptors on credential-capable entry points.
+//! Linux checks inherited descriptors before either broker starts.
 //! This separates data flow. It does not isolate OS users or networks.
 use super::{Denied, RESPONSE_LIMIT, ResponseBuffer};
 use crate::sandbox::Cancellation;
@@ -203,9 +203,7 @@ fn run_mode(
         return Err(Denied::OutsideJob);
     }
     #[cfg(target_os = "linux")]
-    if broker == "lookup-channel" {
-        require_private_descriptors()?;
-    }
+    require_private_descriptors()?;
     #[cfg(target_os = "linux")]
     let executable = std::path::PathBuf::from("/proc/self/exe");
     #[cfg(not(target_os = "linux"))]
@@ -427,6 +425,7 @@ mod tests {
             } else {
                 assert_eq!(case, "inherited");
                 assert_eq!(require_private_descriptors(), Err(Denied::OutsideJob));
+                assert_eq!(public_plan(b"{}"), Err(Denied::OutsideJob));
                 assert_eq!(
                     run(b"{}", Duration::from_secs(5), &Cancellation::default()),
                     Err(Denied::OutsideJob)

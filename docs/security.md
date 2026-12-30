@@ -383,8 +383,12 @@ child before exec. Run these dedicated entry points single-threaded.
 The check is a point-in-time preflight, so it cannot prevent a concurrent
 thread from changing descriptors. It does not validate the origin of
 standard streams. The public planner and public-only broker accept ordinary
-caller environments. Their spawned reader also enforces the descriptor
-check, so close unrelated inheritable files before a live lookup.
+caller environments. Before starting either public child the supervisor
+applies the same descriptor check as the reader. Close unrelated inheritable
+files before a live lookup. The reference job uses
+[`public_plan_probe.py`](../scripts/public_plan_probe.py) to supply an
+empty environment, close nonstandard descriptors and capture the result
+before exposing a successful plan to the workflow.
 On other Unix systems the launcher enforces the descriptor policy.
 
 The four metadata commands and all three `private-artifacts` modes also
