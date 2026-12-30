@@ -24,13 +24,21 @@ MACHINES = {"x86_64": 62, "aarch64": 183}
 def verify(archive, manifest, binary, forbidden, arch="x86_64"):
     require(binary is not None and all(prefix not in binary for prefix in forbidden))
     require(0 < len(archive) <= 64 << 20)
-    check_contents(io.BytesIO(archive), hashlib.sha256(archive).hexdigest(), manifest, arch, binary)
+    checksum = hashlib.sha256(archive).hexdigest()
+    executable, sbom = _checked_digests(io.BytesIO(archive), checksum, manifest, arch, binary)
+    return dict(schema=1, arch=arch, archive_sha256=checksum,
+                binary_sha256=executable, sbom_sha256=sbom)
 
 
 def check_contents(archive, checksum, manifest, arch, binary):
     """Check authenticated content, optionally comparing a local build byte for byte."""
+    return _checked_digests(archive, checksum, manifest, arch, binary)[0]
+
+
+def _checked_digests(archive, checksum, manifest, arch, binary):
     require(manifest == (checksum + "  renovo.tar.gz\n").encode())
     digest = hashlib.sha256()
+    sbom = hashlib.sha256()
     expected = {
         "renovo": binary,
         "LICENSE": Path("LICENSE").read_bytes(),
@@ -61,6 +69,8 @@ def check_contents(archive, checksum, manifest, arch, binary):
                         require(len(chunk) == size)
                         if member.name == "renovo":
                             digest.update(chunk)
+                        elif member.name == "bom.cdx.json":
+                            sbom.update(chunk)
                         if member.name == "renovo" and offset == 0:
                             require(chunk[:7] == b"\x7fELF\x02\x01\x01")
                             require(chunk[18:20] == MACHINES[arch].to_bytes(2, "little"))
@@ -69,7 +79,7 @@ def check_contents(archive, checksum, manifest, arch, binary):
     except zlib.error as error:
         raise ValueError("invalid compressed archive") from error
     require(not expected)
-    return digest.hexdigest()
+    return digest.hexdigest(), sbom.hexdigest()
 
 
 def build_prefixes():
@@ -93,8 +103,9 @@ def main():
     try:
         archive = args.dist / "renovo.tar.gz"
         require(archive.stat().st_size <= 64 << 20)
-        verify(archive.read_bytes(), (args.dist / "SHA256SUMS").read_bytes(),
-               args.binary.read_bytes(), build_prefixes(), args.arch)
+        result = verify(archive.read_bytes(), (args.dist / "SHA256SUMS").read_bytes(),
+                        args.binary.read_bytes(), build_prefixes(), args.arch)
+        print(json.dumps(result, sort_keys=True))
     except (OSError, subprocess.SubprocessError, tarfile.TarError, EOFError, ValueError, KeyError):
         sys.exit("Preview archive failed verification")
 

@@ -1,14 +1,60 @@
+from contextlib import redirect_stderr, redirect_stdout
 import hashlib
 import io
+import json
 import tarfile
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from package import assemble
-from verify_preview import verify
+from verify_preview import MACHINES, main, verify
 
 
 class Candidate(unittest.TestCase):
     binary = b"\x7fELF\x02\x01\x01" + bytes(11) + b"\x3e\x00example"
+
+    def run_cli(self, arch, binary, archive, success):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "renovo.tar.gz").write_bytes(archive)
+            (root / "renovo").write_bytes(binary)
+            checksum = hashlib.sha256(archive).hexdigest()
+            (root / "SHA256SUMS").write_text(checksum + "  renovo.tar.gz\n")
+            argv = ["verify_preview.py", "--arch", arch, "--dist", directory,
+                    "--binary", str(root / "renovo")]
+            with patch("sys.argv", argv), patch("verify_preview.build_prefixes", return_value=()), \
+                    redirect_stdout(stdout), redirect_stderr(stderr):
+                if success:
+                    main()
+                else:
+                    with self.assertRaises(SystemExit) as error:
+                        main()
+                    self.assertEqual(error.exception.code, "Preview archive failed verification")
+                    self.assertEqual(stdout.getvalue(), "")
+            self.assertEqual(stderr.getvalue(), "")
+            self.assertNotIn(directory, stdout.getvalue())
+        return stdout.getvalue()
+
+    def test_cli_reports_only_verified_digests_and_architecture(self):
+        for arch, machine in MACHINES.items():
+            binary = self.binary[:18] + machine.to_bytes(2, "little") + self.binary[20:]
+            archive = assemble(binary, Path("Cargo.lock").read_text(),
+                               Path("LICENSE").read_bytes(), Path("README.md").read_bytes())
+            with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as package:
+                sbom = package.extractfile("bom.cdx.json").read()
+            result = self.run_cli(arch, binary, archive, True)
+            self.assertEqual(json.loads(result), dict(
+                schema=1, arch=arch, archive_sha256=hashlib.sha256(archive).hexdigest(),
+                binary_sha256=hashlib.sha256(binary).hexdigest(),
+                sbom_sha256=hashlib.sha256(sbom).hexdigest()))
+
+    def test_invalid_sbom_emits_no_digest_even_with_matching_archive_checksum(self):
+        with patch("package.inventory", return_value={"unexpected": "private diagnostic"}):
+            archive = assemble(self.binary, Path("Cargo.lock").read_text(),
+                               Path("LICENSE").read_bytes(), Path("README.md").read_bytes())
+        self.run_cli("x86_64", self.binary, archive, False)
 
     def check(self, binary, readme, forbidden=(), extra=b""):
         archive = assemble(binary, Path("Cargo.lock").read_text(),
@@ -37,7 +83,6 @@ class Candidate(unittest.TestCase):
                 self.check(binary, doc, forbidden, extra)
 
     def test_toolchain_and_registry_outside_home_are_checked(self):
-        from unittest.mock import patch
         from verify_preview import build_prefixes
         with patch("verify_preview.subprocess.run") as run, patch.dict(
                 "os.environ", {"CARGO_HOME": "/synthetic/registry"}):
