@@ -27,7 +27,9 @@ must match `bot_id`. Both `head.user.id` and `base.user.id` must match
 contradictory ownership stops recovery even with matching refs and SHAs.
 Open PRs must have explicit null `closed_at` and `merged_at` timestamps.
 The GitHub list can omit `merged`, but if present it must be boolean
-false. A closure between creation and confirmation is an uncertain write.
+false. The optional `merged_by` actor must be absent or null. A test
+merge SHA alone is valid on an open GitHub PR. A closure between
+creation and confirmation is an uncertain write.
 Use the read-only recovery procedure and review the existing PR.
 
 An exact existing open draft returns its number without a write. Creation
@@ -161,6 +163,11 @@ Before staging, run `renovo stage-check BASE TREE COMMIT` in the trusted
 local repository. It reads the approved objects without credentials. If a
 staging response is lost, replay the same approval against the same local
 commit. Confirm the returned remote ID before authorizing the draft.
+If the matching remote branch exists, recovery reads its commit, checks
+the exact tree and single parent, and rereads the target, staged ref and
+target again. Any mismatch stops this retry without a POST. If the branch
+is absent, staging can still create it. Revalidate approval before
+invoking the writer even when the previous response was lost.
 
 After a draft timeout, invoke `renovo github-status` with the same approval
 fields and a separate read-only credential for repository contents and PRs.

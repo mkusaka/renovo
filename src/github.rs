@@ -209,6 +209,8 @@ struct Pull {
     closed_at: Option<String>,
     #[serde(deserialize_with = "Deserialize::deserialize")]
     merged_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    merged_by: Option<Owner>,
     #[serde(default)]
     merged: bool,
     state: String,
@@ -327,6 +329,7 @@ fn checked_pull(a: &Approval<'_>, head: &str, pr: &Value) -> Result<ObservedPull
         || pr["user"]["id"].as_u64() != Some(a.bot_id)
         || pr.get("closed_at") != Some(&Value::Null)
         || pr.get("merged_at") != Some(&Value::Null)
+        || pr.get("merged_by").is_some_and(|value| !value.is_null())
         || pr.get("merged").is_some_and(|value| value != false)
         || pr["head"]["sha"] != a.commit
         || pr["base"]["sha"] != a.revision
@@ -566,6 +569,18 @@ mod tests {
         input["head"]["repo"]["owner"]["login"] = json!("ignored");
         let wire = input.to_string();
         assert_eq!(response("/pulls", wire.as_bytes()), Ok(pr.clone()));
+        let mut detail = input.clone();
+        detail["merged_by"] = Value::Null;
+        detail["merge_commit_sha"] = json!("a".repeat(40));
+        assert_eq!(
+            response("/pulls", detail.to_string().as_bytes()),
+            Ok(pr.clone())
+        );
+        detail["merged_by"] = json!({"id":9,"login":"ignored"});
+        let projected = response("/pulls", detail.to_string().as_bytes()).unwrap();
+        assert_eq!(projected["merged_by"], json!({"id":9}));
+        let page = response("/pulls?state=all", json!([detail]).to_string().as_bytes()).unwrap();
+        assert_eq!(page[0], projected);
         let list = format!("[{wire}]");
         assert_eq!(
             response("/pulls?state=all", list.as_bytes()),
@@ -678,6 +693,8 @@ mod tests {
             "merged",
             "closed_at",
             "merged_at",
+            "merged_by",
+            "merged_by_after_write",
             "changed_number",
             "changed_id",
             "zero_id",
@@ -735,6 +752,10 @@ mod tests {
                         "closed_after_write" if writes > 0 => saved["closed_at"] = json!("present"),
                         "closed_at" => saved["closed_at"] = json!("present"),
                         "merged_at" => saved["merged_at"] = json!("present"),
+                        "merged_by" => saved["merged_by"] = json!({"id":9}),
+                        "merged_by_after_write" if writes > 0 => {
+                            saved["merged_by"] = json!({"id":9})
+                        }
                         "merged" => saved["merged"] = json!(true),
                         "changed_number" => saved["number"] = json!(reads),
                         "ready" => saved["draft"] = json!(false),
@@ -791,6 +812,7 @@ mod tests {
                         | "changed_id_after_write"
                         | "wrong_owner_after_write"
                         | "closed_after_write"
+                        | "merged_by_after_write"
                 ))
             );
             if matches!(scenario, "new" | "existing") {
@@ -806,6 +828,7 @@ mod tests {
             "ambiguous",
             "closed",
             "changed_id",
+            "merged_by",
         ] {
             let mut reads = 0;
             let result = execute(Mode::Inspect, &a, |path, body| {
@@ -827,6 +850,11 @@ mod tests {
                             json!([row])
                         }
                         "missing" => json!([]),
+                        "merged_by" => {
+                            let mut row = pr.clone();
+                            row["merged_by"] = json!({"id":9});
+                            json!([row])
+                        }
                         "ambiguous" => json!([pr, pr]),
                         "closed" => json!([{"state":"closed"}]),
                         _ => json!([pr]),
@@ -868,6 +896,96 @@ mod tests {
 #[cfg(test)]
 mod stage_tests {
     use super::*;
+
+    #[test]
+    fn lost_ref_acknowledgement_rechecks_existing_commit_and_both_tips_without_writing() {
+        for width in [40, 64] {
+            let base = "a".repeat(width);
+            let tree = "b".repeat(width);
+            let commit = "c".repeat(width);
+            let local = "d".repeat(width);
+            let approval = Approval {
+                repository: "example/project",
+                repository_id: 7,
+                owner_id: 3,
+                bot_id: 4,
+                base: "main",
+                revision: &base,
+                tree: &tree,
+                commit: &local,
+                bearer: "synthetic",
+            };
+            let branch = format!("renovo/{base}/{tree}");
+            let reference = format!("refs/heads/{branch}");
+            let main = json!({"ref":"refs/heads/main","object":{"type":"commit","sha":base}});
+            let tip = json!({"ref":reference,"object":{"type":"commit","sha":commit}});
+            let meta = json!({"sha":commit,"tree":{"sha":tree},"parents":[{"sha":base}]});
+            let entries = vec![json!({"path":"package.json","content":"{}"})];
+            let mut writes = Vec::new();
+            let lost = stage_entries(&approval, entries.clone(), |path, body| {
+                if body.is_some() {
+                    writes.push(path.to_owned());
+                }
+                match path {
+                    "/git/ref/heads/main" => Ok(main.clone()),
+                    "/git/trees" => Ok(json!({"sha":tree})),
+                    "/git/commits" => Ok(json!({"sha":commit})),
+                    "/git/refs" => {
+                        assert_eq!(body, Some(json!({"ref":reference,"sha":commit})));
+                        Err(FAILED)
+                    }
+                    _ if path == format!("/git/matching-refs/heads/{branch}") => Ok(json!([])),
+                    _ if path == format!("/git/commits/{base}") => {
+                        Ok(json!({"sha":base,"tree":{"sha":local}}))
+                    }
+                    _ if path == format!("/git/commits/{commit}") => Ok(meta.clone()),
+                    _ => panic!("unexpected endpoint"),
+                }
+            });
+            assert_eq!(lost, Err(FAILED));
+            assert_eq!(writes, ["/git/trees", "/git/commits", "/git/refs"]);
+
+            let reads = [
+                ("/git/ref/heads/main".to_owned(), main.clone()),
+                (format!("/git/matching-refs/heads/{branch}"), json!([tip])),
+                (format!("/git/commits/{commit}"), meta),
+                ("/git/ref/heads/main".to_owned(), main.clone()),
+                (format!("/git/ref/heads/{branch}"), tip),
+                ("/git/ref/heads/main".to_owned(), main),
+            ];
+            for drift in [
+                Some((0, "/object/sha")),
+                Some((2, "/parents/0/sha")),
+                Some((2, "/tree/sha")),
+                Some((3, "/object/sha")),
+                Some((4, "/object/sha")),
+                Some((5, "/object/sha")),
+                None,
+            ] {
+                let mut steps = reads.clone();
+                if let Some((index, field)) = drift {
+                    *steps[index].1.pointer_mut(field).unwrap() = json!(local);
+                }
+                let mut steps = steps.into_iter();
+                let result = stage_entries(&approval, entries.clone(), |path, body| {
+                    assert!(body.is_none());
+                    let (expected, response) = steps.next().unwrap();
+                    assert_eq!(path, expected);
+                    Ok(response)
+                });
+                if let Some((index, _)) = drift {
+                    assert_eq!(result, Err(STALE));
+                    assert_eq!(steps.len(), reads.len() - index - 1);
+                } else {
+                    assert_eq!(
+                        result,
+                        Ok(json!({"commit":commit,"branch":branch,"created":false}))
+                    );
+                    assert_eq!(steps.len(), 0);
+                }
+            }
+        }
+    }
 
     #[test]
     fn remote_ref_is_create_only_and_bound_to_the_approved_tree() {
