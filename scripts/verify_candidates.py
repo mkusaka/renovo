@@ -40,7 +40,27 @@ def pair_digest(report):
     return hashlib.sha256(pair_line(report).encode("ascii")).hexdigest()
 
 
-def review_digest(raw, revision):
+def compare_receipts(paths, hashes):
+    """Cross-check the operator's native build log excerpts before emitting a pin."""
+    require(len(paths) == 2)
+    binaries, inventories = set(), set()
+    for arch, path in zip(("x86_64", "aarch64"), paths, strict=True):
+        with input_directory(path.parent) as directory, member(directory, path.name, 4096) as (stream, size):
+            raw = stream.read(4097)
+            require(len(raw) == size)
+        receipt = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object, parse_constant=invalid_constant)
+        require(isinstance(receipt, dict) and set(receipt) == {
+            "schema", "arch", "archive_sha256", "binary_sha256", "sbom_sha256"})
+        require(type(receipt["schema"]) is int and receipt["schema"] == 1 and receipt["arch"] == arch)
+        require(receipt["archive_sha256"] == hashes[arch])
+        require_pin(receipt["binary_sha256"])
+        require_pin(receipt["sbom_sha256"])
+        binaries.add(receipt["binary_sha256"])
+        inventories.add(receipt["sbom_sha256"])
+    require(len(binaries) == 2 and len(inventories) == 1)
+
+
+def review_digest(raw, revision, *, receipts=None):
     """Normalize one independently retrieved, operator-reviewed summary."""
     require(0 < len(raw) <= 4096)
     report = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object, parse_constant=invalid_constant)
@@ -55,6 +75,8 @@ def review_digest(raw, revision):
     signing = report["signing_run"]
     require(isinstance(signing, dict) and set(signing) == {"id", "attempt"})
     require(all(type(value) is int and 0 < value < 10**20 for value in signing.values()))
+    if receipts is not None:
+        compare_receipts(receipts, hashes)
     return pair_digest(report)
 
 
@@ -234,16 +256,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--review-digest", action="store_true",
                         help="hash one reviewed verify-pair summary from stdin without verifying signatures")
+    parser.add_argument("--build-receipts", type=Path, nargs=2, metavar=("X86_64", "AARCH64"),
+                        help="compare the two native build receipts during offline review")
     parser.add_argument("root", type=Path, nargs="?")
     parser.add_argument("revision")
     args = parser.parse_args()
     if args.review_digest:
         try:
             require(args.root is None)
-            print(review_digest(sys.stdin.buffer.read(4097), args.revision))
+            print(review_digest(sys.stdin.buffer.read(4097), args.revision, receipts=args.build_receipts))
             return
         except (OSError, ValueError, RecursionError):
+            if args.build_receipts is not None:
+                parser.exit(1, "Expected the reviewed pair summary and matching native build receipts.\n")
             parser.exit(1, "Expected one complete verify-pair summary for the reviewed revision.\n")
+    if args.build_receipts is not None:
+        parser.error("--build-receipts requires --review-digest")
     if args.root is None:
         parser.error("archive root required")
     try:

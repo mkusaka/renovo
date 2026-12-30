@@ -687,6 +687,25 @@ reviewed digest through the approval channel independently of the
 archives. Do not use a digest generated from an activation receipt
 to approve that same activation.
 
+To automate the comparison against both build logs, copy the single
+schema 1 JSON object printed by `verify_preview.py` in each native
+`Verify packaged Linux executable` step. Save each as a private regular
+file, without the log timestamp or other lines. Use the reviewed dispatch
+and verify the job and attempt in Actions. The receipts contain no run ID.
+
+```sh
+python3 -B scripts/verify_candidates.py --review-digest \
+  --build-receipts "${X86_RECEIPT:?}" "${ARM_RECEIPT:?}" \
+  "${REVISION:?}" < "${REVIEWED_SUMMARY:?}"
+```
+
+This checks x86_64 followed by aarch64. Each receipt must fit in 4 KiB
+and match the corresponding archive hash. Native executable hashes must
+differ and both builds must report the same lockfile inventory hash.
+Success prints the same pair digest. A disagreement suppresses the digest
+and should halt review. This offline comparison cannot authenticate log
+excerpts or establish that the rebuild and signing jobs succeeded.
+
 ### Recheck main immediately before promotion
 
 For a new Linux deployment add

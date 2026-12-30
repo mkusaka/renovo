@@ -3,11 +3,13 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 from package import assemble
+from verify_preview import verify
 import verify_candidates as candidate
 
 
@@ -38,6 +40,7 @@ class Pair(unittest.TestCase):
                         Path("LICENSE").read_bytes(), Path("README.md").read_bytes())
         (directory / "renovo.tar.gz").write_bytes(data)
         (directory / "SHA256SUMS").write_text(hashlib.sha256(data).hexdigest() + "  renovo.tar.gz\n")
+        return binary
 
     @patch("verify_candidates.subprocess.run")
     def test_pair_checks_each_claim_and_machine(self, run):
@@ -100,6 +103,46 @@ class Pair(unittest.TestCase):
         for raw in (line + line, line + b" " * 4096, line.replace(b'"id":', b'"id": 8, "id":')):
             with self.assertRaises(ValueError):
                 candidate.review_digest(raw, self.revision)
+
+    def test_review_with_native_preview_receipts(self):
+        paths, hashes, records = [], {}, []
+        for arch in ("x86_64", "aarch64"):
+            binary = self.create(arch, candidate.MACHINES[arch])
+            directory = self.root / ("renovo-linux-" + arch)
+            record = verify((directory / "renovo.tar.gz").read_bytes(),
+                            (directory / "SHA256SUMS").read_bytes(), binary, (), arch)
+            hashes[arch] = record["archive_sha256"]
+            records.append(record)
+            paths.append(self.root / (arch + ".json"))
+            paths[-1].write_text(json.dumps(record) + "\n")
+        row = dict(revision=self.revision, sha256=hashes, signing_run=dict(id=123, attempt=3))
+        raw = json.dumps(row).encode()
+
+        def review():
+            return subprocess.run([sys.executable, "-B", candidate.__file__, "--review-digest",
+                                   "--build-receipts", *paths, self.revision],
+                                  input=raw, capture_output=True, timeout=15)
+
+        result = review()
+        self.assertEqual((result.returncode, result.stderr), (0, b""))
+        self.assertEqual(result.stdout.decode(), candidate.pair_digest(row) + "\n")
+        with self.assertRaises(ValueError):
+            candidate.review_digest(raw, self.revision, receipts=paths[::-1])
+        first, second = records
+        for changed in [dict(schema=True), dict(arch="x86_64"), dict(extra=True),
+                        dict(archive_sha256=first["archive_sha256"]),
+                        dict(binary_sha256=first["binary_sha256"]), dict(sbom_sha256="d" * 64)]:
+            paths[1].write_text(json.dumps(dict(second, **changed)))
+            with self.assertRaises(ValueError):
+                candidate.review_digest(raw, self.revision, receipts=paths)
+        for invalid in [json.dumps(second) + " " * 4096, json.dumps(second) * 2,
+                        json.dumps(second).replace('"schema":', '"schema": 1, "schema":')]:
+            paths[1].write_text(invalid)
+            with self.assertRaises(ValueError):
+                candidate.review_digest(raw, self.revision, receipts=paths)
+        result = review()
+        self.assertEqual((result.returncode, result.stdout), (1, b""))
+        self.assertIn(b"matching native build receipts", result.stderr)
 
     def test_only_certificate_claims_can_bind_a_signing_attempt(self):
         original = verified()["verificationResult"]["signature"]["certificate"]["runInvocationURI"]
