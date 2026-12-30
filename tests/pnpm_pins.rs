@@ -240,6 +240,46 @@ fn every_importer_peer_requires_its_own_package_and_exact_snapshot() -> Result<(
 }
 
 #[test]
+fn snapshot_edges_bind_nested_aliases_and_optional_leaves_before_pinning()
+-> Result<(), &'static str> {
+    let digest = STANDARD.encode([73; 64]);
+    let package =
+        format!("  '@scope/child@2.0.0':\n    resolution: {{integrity: sha512-{digest}}}\n\n");
+    let edge = "      renamed: '@scope/child@2.0.0(fixed@0.9.2)'";
+    let child = "  '@scope/child@2.0.0(fixed@0.9.2)':\n    optionalDependencies:\n      extra: 0.1.3\n    transitivePeerDependencies:\n      - unbound-peer\n";
+    // The cycle through extra must not require recursive graph traversal.
+    let lock = graph()
+        .replace("snapshots:", &format!("{package}snapshots:"))
+        .replace(
+            "  extra@0.1.3: {}",
+            &format!("  extra@0.1.3:\n    dependencies:\n{edge}\n\n{child}"),
+        );
+    let result = run(MANIFEST, &lock)?;
+    assert_eq!(result.pins, 2);
+    assert_eq!(
+        result.lock,
+        lock.replace("^1.0.0", "1.2.3").replace("~0.1.0", "0.1.3")
+    );
+    for altered in [
+        lock.replace(child, ""),
+        lock.replace(&package, ""),
+        lock.replace(&package, &package.replace("sha512-", "sha1-")),
+        lock.replace(edge, &edge.replace("0.9.2", "0.9.3")),
+        lock.replace(edge, &format!("{edge}\n{edge}")),
+        lock.replace(edge, &format!("{edge}\n    optionalDependencies:\n{edge}")),
+        lock.replace(
+            "optionalDependencies:\n      extra: 0.1.3",
+            "optionalDependencies:\n      extra: 0.1.4",
+        ),
+        lock.replace(edge, "      renamed: link:../unverified"),
+        lock.replace("fixed@0.9.2: {}", "fixed@0.9.2: {}\n    optional: true"),
+    ] {
+        assert!(run(MANIFEST, &altered).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn stale_sibling_duplicate_identity_and_malformed_peer_context_block_all_edits() {
     let (manifest, lock) = mixed();
     for replacement in [

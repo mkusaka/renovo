@@ -141,6 +141,19 @@ fn excluded_files_cannot_block_an_inherited_group_on_missing_releases() -> Resul
 }
 
 #[test]
+fn multiple_segments_preserve_the_product_and_negate_the_whole_path() -> Result<(), String> {
+    let pattern = "@(WEB|api)/@(tools|.private)/package.@(toml|json)";
+    assert_eq!(selected(&[pattern])?, [FILES[3], FILES[2]]);
+    assert_eq!(
+        selected(&[&format!("!{pattern}")])?,
+        [FILES[4], FILES[5], FILES[0], FILES[1]]
+    );
+    let limit = "@(web|api)/@(tools|.private)/package.@(json|toml|yaml|yml|xml|ini|lock|cfg)";
+    assert_eq!(selected(&[limit])?, [FILES[3], FILES[2]]);
+    Ok(())
+}
+
+#[test]
 fn malformed_or_unbounded_extglobs_do_not_become_literal_paths() {
     for pattern in [
         "web/@(one|two",
@@ -148,7 +161,8 @@ fn malformed_or_unbounded_extglobs_do_not_become_literal_paths() {
         "web/@(one)/package.json",
         "web/*@(one|two).json",
         "web/@(one|two)?.json",
-        "@(web|api)/@(one|two)",
+        "@(web|api)@(one|two)",
+        "@(a|b|c)/@(x|y|z|w)/@(one|two|three)",
         "@(a|@(b|c))",
         "**/@(one|../two)/**",
         "@(web|*)/**",

@@ -796,7 +796,7 @@ restored credit. The separate Kani result requires a hosted run.
 
 ### FIFO order across cancellation
 
-Run `bash verification/models.sh` with Z3 to check all three model files.
+Run `bash verification/models.sh` with Z3 to check all four model files.
 The [rank model](fifo_rank.smt2) tracks any two pending survivors.
 Enqueue preserves their ranks. A successful dispatch shifts both ranks
 by one if neither was removed. A stable cancellation subtracts the
@@ -810,3 +810,20 @@ The [runtime replay](queue_history.rs) checks each of the 28 pairs from
 eight jobs with a permit returned at each of eight predicate visits.
 An unaffordable seven-unit survivor blocks a one-unit successor until
 another permit drops. The test checks the exact refund after each drop.
+
+### Dispatch bound for a surviving job
+
+The [progress model](fifo_progress.smt2) counts successful dispatches
+ahead of an accepted job. Its initial zero-based rank always equals the
+sum of its current rank, dispatched predecessors and cancelled predecessors.
+Consequently at most the initial rank of other jobs can be dispatched
+while the job stays queued. When all permits return, any accepted head
+fits on the next attempt. Repeated failed polls have no bound if a permit
+is retained. The argument assumes a single owner, stable cancellation and
+append-only admission. It gives no elapsed-time or thread fairness guarantee.
+
+The concrete replay runs all 511 cancellation masks for queues with zero
+through eight predecessors. It adds a smaller job at each attempt, removes
+at most one selected predecessor per pass, holds an outstanding permit
+until a failed attempt, then refunds and retries. It checks the accounting
+identity at dispatch, the number of waiting successors and final capacity.

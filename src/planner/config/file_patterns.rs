@@ -1,4 +1,4 @@
-//! Lower one literal minimatch alternative within a segment to a globset union.
+//! Lower literal minimatch alternatives in distinct segments to globset unions.
 //! No expansion into separate rules or per-dependency allocations.
 use serde_json::Value;
 
@@ -35,32 +35,49 @@ pub(super) fn normalize(patterns: &mut [Value]) -> Result<(), String> {
         if glob.len() > 4096 {
             return Err(UNSUPPORTED.into());
         }
-        let (before, tail) = glob.split_once("@(").ok_or(UNSUPPORTED)?;
-        let (arms, after) = tail.split_once(')').ok_or(UNSUPPORTED)?;
         let literal = |b: u8| b.is_ascii_alphanumeric() || b"._-@+".contains(&b);
-        // Literal affixes stay outside the union: foo-@(a|b)-client
-        // becomes foo-{a,b}-client. Other segments can still use globs.
-        let prefix = before.rsplit_once('/').map_or(before, |(_, part)| part);
-        let suffix = after.split_once('/').map_or(after, |(part, _)| part);
-        if !prefix.bytes().chain(suffix.bytes()).all(literal)
-            || !before
-                .bytes()
-                .chain(after.bytes())
-                .all(|b| literal(b) || b"/*?".contains(&b))
-            || !(2..=32).contains(&arms.split('|').count())
-            || arms.split('|').any(|arm| {
-                !(1..=128).contains(&arm.len())
-                    || matches!(arm, "." | "..")
-                    || !arm.bytes().all(literal)
-            })
-        {
-            return Err(UNSUPPORTED.into());
+        // Each segment can contain at most one union. Bound the product,
+        // even though no list of expanded paths is materialized here.
+        let mut combinations = 1;
+        let mut output = String::with_capacity(pattern.len());
+        if pattern.starts_with('!') {
+            output.push('!');
         }
-        // Keep the optional leading negation outside the union. Splitting a
-        // negative into positive patterns would reverse its meaning.
-        let start = pattern.len() - tail.len() - 2;
-        let end = pattern.len() - after.len();
-        pattern.replace_range(start..end, &format!("{{{}}}", arms.replace('|', ",")));
+        for (index, segment) in glob.split('/').enumerate() {
+            if index > 0 {
+                output.push('/');
+            }
+            let Some((prefix, tail)) = segment.split_once("@(") else {
+                // A source selector can contain an HTTPS scheme or port.
+                if !segment.bytes().all(|b| literal(b) || b"*?:".contains(&b)) {
+                    return Err(UNSUPPORTED.into());
+                }
+                output.push_str(segment);
+                continue;
+            };
+            let (arms, suffix) = tail.split_once(')').ok_or(UNSUPPORTED)?;
+            let count = arms.split('|').count();
+            if !prefix.bytes().chain(suffix.bytes()).all(literal)
+                || !(2..=32).contains(&count)
+                || arms.split('|').any(|arm| {
+                    !(1..=128).contains(&arm.len())
+                        || matches!(arm, "." | "..")
+                        || !arm.bytes().all(literal)
+                })
+            {
+                return Err(UNSUPPORTED.into());
+            }
+            combinations *= count;
+            if combinations > 32 {
+                return Err(UNSUPPORTED.into());
+            }
+            output.push_str(prefix);
+            output.push('{');
+            output.push_str(&arms.replace('|', ","));
+            output.push('}');
+            output.push_str(suffix);
+        }
+        *pattern = output;
     }
     Ok(())
 }

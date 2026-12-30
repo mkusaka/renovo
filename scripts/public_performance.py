@@ -10,6 +10,7 @@ import tempfile
 
 from benchmark import benchmark, wait_for_plan
 from scale_gate import concurrent_plans
+from workspace_scale import OUTPUT_LIMIT
 from public_corpus import read_files, probes
 
 
@@ -36,7 +37,7 @@ def launch_control():
 def measure(binary, files, runs):
     data = prepare(binary, files)
     control = launch_control()
-    raw = benchmark(str(binary), data, runs)
+    raw = benchmark(str(binary), data, runs, output_limit=OUTPUT_LIMIT)
     if raw["snapshot_sha256"] != hashlib.sha256(data).hexdigest() or len(raw["repeated"]) != runs:
         raise ValueError("inconsistent measurement")
     return dict(input_bytes=len(data), snapshot_sha256=raw["snapshot_sha256"],

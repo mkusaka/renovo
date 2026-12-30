@@ -22,7 +22,7 @@ pub(super) fn matches(name: &str) -> bool {
 // identical when identifying registry pins and local stage references.
 fn from_pattern(source: &str) -> Regex {
     Regex::new(&[
-        r"(?i)^[ \t]*FROM[ \t]+(?:\\[ \t]*\r?\n[ \t]*)?(?:--platform=(?:[a-z0-9_./-]+|\$[a-z_][a-z0-9_]*|\$\{[a-z_][a-z0-9_]*\})[ \t]+)?",
+        r"(?i)^[ \t]*FROM[ \t]+(?:\\[ \t]*\r?\n[ \t]*)?(?:--platform=(?:[a-z0-9_./-]+|\$[a-z_][a-z0-9_]*|\$\{[a-z_][a-z0-9_]*\})[ \t]+(?:\\[ \t]*\r?\n[ \t]*)?)?",
         source,
         r"(?:[ \t]+AS[ \t]+([a-z0-9_.-]+))?[ \t]*\r?$",
     ].concat()).expect("Dockerfile FROM pattern")
@@ -37,7 +37,7 @@ static IMAGE: LazyLock<Regex> = LazyLock::new(|| {
 static LOCAL: LazyLock<Regex> = LazyLock::new(|| from_pattern(r"([a-z0-9_.-]+)"));
 
 static ARG: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"^[ \t]*(?i:ARG)[ \t]+([A-Z_][A-Z0-9_]{0,127})=(?:([A-Za-z0-9._-]+)|"([A-Za-z0-9._-]+)")[ \t]*\r?$"#)
+    Regex::new(r#"^[ \t]*(?i:ARG)[ \t]+([A-Z_][A-Z0-9_]{0,127})=(?:([A-Za-z0-9._-]+)|"([A-Za-z0-9._-]+)"|'([A-Za-z0-9._-]+)')[ \t]*\r?$"#)
         .expect("Dockerfile ARG pattern")
 });
 
@@ -90,6 +90,7 @@ fn arguments<'a>(
             let tag = captures
                 .get(2)
                 .or_else(|| captures.get(3))
+                .or_else(|| captures.get(4))
                 .ok_or("missing argument value")?;
             // Never infer an image version from proxy or platform build args.
             if (matches!(key, "VERSION" | "TAG" | "VARIANT")
@@ -116,7 +117,8 @@ fn arguments<'a>(
         return Ok(());
     }
     let mut continuation = false;
-    for line in content.lines() {
+    for command in stage_lines(content) {
+        let line = command.trim_end_matches('\n');
         let instruction = line.trim();
         if instruction.starts_with('#') {
             continue;
@@ -174,7 +176,8 @@ fn stage_lines(content: &str) -> impl Iterator<Item = &str> {
             && line
                 .trim_end()
                 .strip_suffix('\\')
-                .is_some_and(|op| op.trim().eq_ignore_ascii_case("from"))
+                .and_then(|op| op.split_ascii_whitespace().next())
+                .is_some_and(|op| op.eq_ignore_ascii_case("from"))
             && let Some(next) = lines.peek()
         {
             let pair = &content[start..offset + next.len()];

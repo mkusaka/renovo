@@ -131,7 +131,7 @@ Most readers require a full three-component SemVer literal after removing suppor
 - Unsupported paths, expressions and constraints can yield no matches. An empty result does not establish a complete scan. Never prune existing branches based on this output.
 - Workspace references, URLs, overrides and compound ranges are unsupported. JSON escape sequences in a version are not decoded for editing.
 - Gemfile, Dockerfile, Gradle, Bazel, Swift, Podfile, Mix, gemspec, sbt, EDN, Leiningen and YAML readers are line-oriented and may miss declarations or match text in embedded literals. They are not complete parsers. Review changes before use.
-- [Multi-stage Dockerfile tests](../tests/dockerfile_stages.rs) cover identical tags in several literal `FROM` instructions. Renovo plans one update per image, preserves platform selectors, stage names and line endings, and rejects a proposed patch that updates only some matching stages. Distinct recognized tags of one image or duplicate stage aliases make the file ambiguous. A non-comment line containing `<<` holds the file to avoid editing embedded script text. A single continuation immediately after `FROM` may precede the platform or image. Platform-qualified `scratch` and references to earlier stage names preserve the last external image's role. Local stage references, digest pins and general variable expansion have no automatic version edit.
+- [Multi-stage Dockerfile tests](../tests/dockerfile_stages.rs) cover identical tags in several literal `FROM` instructions. Renovo plans one update per image, preserves platform selectors, stage names and line endings, and rejects a proposed patch that updates only some matching stages. Distinct recognized tags of one image or duplicate stage aliases make the file ambiguous. A non-comment line containing `<<` holds the file to avoid editing embedded script text. A single backslash continuation may follow `FROM` or the platform selector. Platform-qualified `scratch` and references to earlier stage names preserve the last external image's role. Local stage references, digest pins and general variable expansion have no automatic version edit.
 - Docker tags allow an optional v prefix and an exact hyphenated suffix such as -alpine3.20. The numeric precision and suffix must match the current image. Tags with other distributions, digest references and image-name variables are skipped.
 - Cargo handles bare one- and two-component requirements in ordinary strings, inline tables and expanded dependency tables. The [Cargo contract](../tests/cargo_requirements.rs) exercises the project and fuzz manifests directly. A stable release outside the current compatible range can advance the requirement while preserving its component count. For example, 0.4.9 satisfies 0.4 and 0.5.7 can move it to 0.5. This does not regenerate Cargo.lock or extend lockfile verification to range requirements.
 - Cargo alternate registries, Git, local paths, workspace inheritance at the consumer site, short operator-prefixed expressions and wildcard requirements are skipped.
@@ -938,13 +938,13 @@ With explicit Docker versioning and a release of `22-alpine`, one update
 changes only the `ARG` value. Renovo preserves the references and leaves
 any build-time overrides to the caller. It never evaluates the Dockerfile.
 
-The [reader](../src/providers/dockerfile.rs) considers up to 64 bare or
-double-quoted numeric defaults with uppercase ASCII identifier names of
+The [reader](../src/providers/dockerfile.rs) considers up to 64 bare,
+single-quoted or double-quoted numeric defaults with uppercase ASCII identifier names of
 at most 128 bytes. Names must be `TAG`, `VERSION`, `VARIANT`, or end in
-`_TAG` or `_VERSION`. A single-quoted default, an image-name argument, a partial tag like `${TAG}-slim`, and a
+`_TAG` or `_VERSION`. An image-name argument, a partial tag like `${TAG}-slim`, and a
 stage-local declaration alone produce no editable argument. For a recognized
 binding, any additional matching identifier outside comments or a line
-continuation anywhere in the file prevents an edit. This conservative check
+continuation outside a supported `FROM` operand prevents an edit. This conservative check
 can hold an unrelated occurrence of the same word. Multiple images sharing
 one argument and conflicting stage values are also held. The
 [tests](../tests/dockerfile_args.rs) check source order, stale references,
@@ -953,7 +953,7 @@ duplicate declarations, bounds and exact reconstruction.
 Run `python3 -B scripts/dockerfile_oracle.py REFERENCE --binary target/release/renovo`
 against the pinned reference tree. The script compares the reference
 Dockerfile extractor and rendered replacement templates with native
-extraction, patching and replanning for six files with seven image
+extraction, patching and replanning for nine files with ten image
 references. It also replays the hash-checked first upstream Dockerfile
 fixture. The Node digest stays fixed while the Puppeteer tag advances
 and every local stage name remains intact. It checks two deliberate holds where the reference extractor

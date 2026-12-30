@@ -274,6 +274,12 @@ fn indexed_strings_use_the_selected_field_and_skip_absent_positions() -> Result<
         ("$substringAfter(depType, 'pend') = 'encies'", "selected"),
         ("$split(packageFile, '/')[0] = 'web'", "selected"),
         ("$split(packageFile, '/')[2] = 'package.json'", "default"),
+        ("$split(packageFile, '/')[-1] = 'package.json'", "selected"),
+        ("$split(packageFile, '/')[-2] = 'web'", "selected"),
+        ("$split(packageFile, '/')[-3] = 'web'", "default"),
+        ("$split(depName, '/')[-1] = 'local'", "selected"),
+        ("$split(packageName, '/')[-1] = 'local'", "default"),
+        ("$split(depType, 'pend')[-1] = 'encies'", "selected"),
         (
             "$split(depName, 'c')[1] = 'al' and $split(packageName, 'r')[0] = 'lib'",
             "selected",
@@ -299,12 +305,79 @@ fn indexed_strings_use_the_selected_field_and_skip_absent_positions() -> Result<
         "$split(depName, /x/)[0] = 'foo'",
         "$split(depName, '-')[01] = 'foo'",
         "$split(depName, '-')[256] = 'foo'",
+        "$split(depName, '-')[-0] = 'foo'",
+        "$split(depName, '-')[-01] = 'foo'",
+        "$split(depName, '-')[-256] = 'foo'",
+        "$split(depName, '-')[--1] = 'foo'",
         "$split(depName, '-')[depType] = 'foo'",
         "$split(depName, '-')[0] != 'foo'",
         "$split($detectPlatform(sourceUrl), '-')[0]='github'",
         "$not($split(packageFile,'/')[0]='web')",
     ] {
         assert!(run("web/package.json", body, &[clause]).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn negative_index_uses_forward_nonoverlapping_delimiters() -> Result<(), String> {
+    let body = r#"{"dependencies":{"bookkkit":"1.0.0"}}"#;
+    for (clause, label) in [
+        ("$split(packageName,'kk')[-1]='kit'", "selected"),
+        ("$split(packageName,'kk')[-2]='boo'", "selected"),
+        ("$split(packageName,'kk')[-1]='it'", "default"),
+    ] {
+        assert_eq!(run("package.json", body, &[clause])?[0].name, label);
+    }
+    Ok(())
+}
+
+#[test]
+fn field_functions_keep_alias_role_and_literal_boundaries() -> Result<(), String> {
+    let body = r#"{"devDependencies":{"local":"npm:library@1.0.0"}}"#;
+    for (clause, label) in [
+        (
+            "$uppercase(depName)='LOCAL' and $uppercase(packageName)='LIBRARY'",
+            "selected",
+        ),
+        (
+            "$uppercase(depName)='LOCAL' and $uppercase(packageName)='LIBraRY'",
+            "default",
+        ),
+        ("$lowercase(depType)='devdependencies'", "selected"),
+        ("$lowercase(depType)='devDependencies'", "default"),
+        ("$uppercase(packageFile)='WEB/PACKAGE.JSON'", "selected"),
+        ("$length(packageFile)=16 and $length(depName)=5", "selected"),
+        ("$length(packageName)=5", "default"),
+        ("$count($split(currentValue,'.'))=3", "selected"),
+        ("$count($split(packageFile,'/'))=1", "default"),
+        ("$count($split(packageName,'/'))=1", "selected"),
+    ] {
+        assert_eq!(
+            run("web/package.json", body, &[clause])?[0].name,
+            label,
+            "{clause}"
+        );
+    }
+    for clause in [
+        "$uppercase(depName)=$uppercase(packageName)",
+        "$lowercase(depName)='local' and depName='local'",
+        "$lowercase($uppercase(depName))='local'",
+        "$uppercase($detectPlatform(sourceUrl))='GITHUB'",
+        "$length(packageFile)='16'",
+        "$length(depName)=05",
+        "$length(depName)=65536",
+        "$length(depName)!=5",
+        "$not($length(depName)=5)",
+        "$count($split(depName,''))=5",
+        "$count($split(depName,packageName))=1",
+        "$count($split(depName,'a',1))=1",
+        "$count(depName)=1",
+    ] {
+        assert!(
+            run("web/package.json", body, &[clause]).is_err(),
+            "{clause}"
+        );
     }
     Ok(())
 }

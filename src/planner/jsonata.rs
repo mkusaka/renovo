@@ -22,6 +22,10 @@ struct Term {
 
 enum Expected {
     Exact(Box<str>),
+    Lower(Box<str>),
+    Upper(Box<str>),
+    Length(u16),
+    Count(Box<str>, u16),
     Contains(Box<str>),
     Any(Box<[Box<str>]>),
     Segment(Box<Segment>),
@@ -29,6 +33,7 @@ enum Expected {
 
 enum Selection {
     Index(u8),
+    FromEnd(u8),
     Before,
     After,
 }
@@ -46,6 +51,16 @@ impl Expected {
                 let delimiter = part.delimiter.as_ref();
                 let selected = match part.selection {
                     Selection::Index(index) => actual.split(delimiter).nth(usize::from(index)),
+                    Selection::FromEnd(distance) => {
+                        // Count forward first. Splitting from the right would
+                        // change the chosen delimiter when matches overlap.
+                        let mut fields = actual.split(delimiter);
+                        fields
+                            .clone()
+                            .count()
+                            .checked_sub(usize::from(distance))
+                            .and_then(|index| fields.nth(index))
+                    }
                     Selection::Before => Some(
                         actual
                             .split_once(delimiter)
@@ -58,6 +73,20 @@ impl Expected {
                     ),
                 };
                 selected == Some(part.expected.as_ref())
+            }
+            // Only the input is converted. Comparing to a mixed-case literal
+            // must not silently turn into a case-insensitive comparison.
+            Self::Lower(value) => actual
+                .chars()
+                .flat_map(char::to_lowercase)
+                .eq(value.chars()),
+            Self::Upper(value) => actual
+                .chars()
+                .flat_map(char::to_uppercase)
+                .eq(value.chars()),
+            Self::Length(size) => actual.chars().count() == usize::from(*size),
+            Self::Count(delimiter, size) => {
+                actual.split(delimiter.as_ref()).count() == usize::from(*size)
             }
             Self::Exact(value) => value.as_ref() == actual,
             Self::Contains(value) => actual.contains(value.as_ref()),
@@ -158,9 +187,7 @@ impl Expressions {
 }
 
 fn literal(field: &Field, raw: &str) -> Option<Box<str>> {
-    let raw = raw.trim();
-    let quote = raw.chars().next().filter(|ch| matches!(ch, '\'' | '"'))?;
-    let literal = raw.strip_prefix(quote)?.strip_suffix(quote)?;
+    let literal = string_literal(raw)?;
     if *field == Field::Platform
         && !matches!(
             literal,
@@ -169,6 +196,13 @@ fn literal(field: &Field, raw: &str) -> Option<Box<str>> {
     {
         return None;
     }
+    Some(literal.into())
+}
+
+fn string_literal(raw: &str) -> Option<&str> {
+    let raw = raw.trim();
+    let quote = raw.chars().next().filter(|ch| matches!(ch, '\'' | '"'))?;
+    let literal = raw.strip_prefix(quote)?.strip_suffix(quote)?;
     if literal.is_empty()
         || !literal
             .bytes()
@@ -176,7 +210,39 @@ fn literal(field: &Field, raw: &str) -> Option<Box<str>> {
     {
         return None;
     }
-    Some(literal.into())
+    Some(literal)
+}
+
+fn size_literal(raw: &str) -> Option<u16> {
+    let number = raw.trim();
+    if (number.len() > 1 && number.starts_with('0')) || !number.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    number.parse().ok()
+}
+
+// Return a single field reference and a precompiled comparison. The fixed
+// count/split shape does not admit arbitrary subexpressions.
+fn string_test<'a>(key: &'a str, raw: &str) -> Option<(&'a str, Expected)> {
+    let call = key.strip_suffix(')')?;
+    if let Some(field) = call.strip_prefix("$lowercase(") {
+        return Some((field.trim(), Expected::Lower(string_literal(raw)?.into())));
+    }
+    if let Some(field) = call.strip_prefix("$uppercase(") {
+        return Some((field.trim(), Expected::Upper(string_literal(raw)?.into())));
+    }
+    if let Some(field) = call.strip_prefix("$length(") {
+        return Some((field.trim(), Expected::Length(size_literal(raw)?)));
+    }
+    let (field, delimiter) = call
+        .strip_prefix("$count($split(")?
+        .strip_suffix(')')?
+        .split_once(',')?;
+    Some((
+        field.trim(),
+        Expected::Count(string_literal(delimiter)?.into(), size_literal(raw)?),
+    ))
 }
 
 fn conjunction(text: &str) -> Option<Vec<Term>> {
@@ -209,15 +275,23 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
             let (args, index) = args.strip_suffix(']')?.split_once(")[")?;
             let (name, delimiter) = args.split_once(',')?;
             let index = index.trim();
-            if (index.len() > 1 && index.starts_with('0'))
-                || !index.bytes().all(|b| b.is_ascii_digit())
+            let distance = index.strip_prefix('-');
+            let digits = distance.unwrap_or(index);
+            if (digits.len() > 1 && digits.starts_with('0'))
+                || !digits.bytes().all(|b| b.is_ascii_digit())
             {
                 return None;
             }
-            (
-                name.trim(),
-                Some((delimiter, Selection::Index(index.parse::<u8>().ok()?))),
-            )
+            let number = digits.parse::<u8>().ok()?;
+            let selection = if distance.is_some() {
+                if number == 0 {
+                    return None;
+                }
+                Selection::FromEnd(number)
+            } else {
+                Selection::Index(number)
+            };
+            (name.trim(), Some((delimiter, selection)))
         } else if let Some((args, selection)) = key
             .strip_prefix("$substringBefore(")
             .map(|args| (args, Selection::Before))
@@ -231,6 +305,19 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
             }
             let (name, delimiter) = args.strip_suffix(')')?.split_once(',')?;
             (name.trim(), Some((delimiter, selection)))
+        } else {
+            (key, None)
+        };
+        let (key, comparison) = if let Some((field, test)) = string_test(key, raw) {
+            if segment.is_some()
+                || contains.is_some()
+                || membership
+                || unequal.is_some()
+                || not.is_some()
+            {
+                return None;
+            }
+            (field, Some(test))
         } else {
             (key, None)
         };
@@ -251,7 +338,12 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
         if not.is_some() && field == Field::Platform {
             return None;
         }
-        let expected = if let Some((delimiter, selection)) = segment {
+        let expected = if let Some(test) = comparison {
+            if field == Field::Platform {
+                return None;
+            }
+            test
+        } else if let Some((delimiter, selection)) = segment {
             if field == Field::Platform {
                 return None;
             }

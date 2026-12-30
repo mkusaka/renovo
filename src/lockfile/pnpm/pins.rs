@@ -107,8 +107,8 @@ impl<'a> Bindings<'a> {
     }
 }
 
-// Only index the two-space record identities. Deeper transitive metadata
-// stays opaque. Direct packages and their named peers require integrity.
+// Index the two-space record identities. Package metadata other than
+// integrity is not interpreted.
 fn records(text: &str, mut required: BTreeSet<Cow<'_, str>>, packages: bool) -> Option<()> {
     let mut seen = BTreeSet::new();
     let mut direct = false;
@@ -165,8 +165,84 @@ fn records(text: &str, mut required: BTreeSet<Cow<'_, str>>, packages: bool) -> 
     (required.is_empty() && (!packages || !direct || integrity)).then_some(())
 }
 
+// A lock alias uses the destination identity as its value. Only split
+// before the first peer context so @ in a nested peer is never an alias.
+fn target<'a>(key_name: &'a str, value: &'a str) -> Option<(&'a str, &'a str)> {
+    let head = value.split('(').next()?;
+    if let Some((name, _)) = head.rsplit_once('@') {
+        return key(name).then_some((name, value.get(name.len() + 1..)?));
+    }
+    Some((key_name, value))
+}
+
+// Check all edge destinations as a set, rather than traversing from each
+// importer. This handles cycles and shared subgraphs without recursion.
+// Peer list metadata names are not resolved edges.
+fn snapshot_edges<'a>(text: &'a str, bindings: &mut Bindings<'a>) -> Option<()> {
+    let mut rows = text.lines().filter(|line| !line.is_empty()).peekable();
+    let mut edges = 0;
+    while let Some(row) = rows.next() {
+        let record = row.strip_prefix("  ")?;
+        let empty = record.ends_with(": {}");
+        let identity = unquote(if empty {
+            record.strip_suffix(": {}")?
+        } else {
+            record.strip_suffix(':')?
+        })?;
+        let (name, version) = target("", identity)?;
+        if name.is_empty() {
+            return None;
+        }
+        bindings.bind(name, version)?;
+        let mut fields = BTreeSet::new();
+        let mut dependencies = BTreeSet::new();
+        let mut peers = BTreeSet::new();
+        while let Some(field) = rows.next_if(|line| line.starts_with("    ")) {
+            if empty || !fields.insert(field) {
+                return None;
+            }
+            if field == "    optional: true" {
+                continue;
+            }
+            let list = match field {
+                "    dependencies:" | "    optionalDependencies:" => false,
+                "    transitivePeerDependencies:" => true,
+                _ => return None,
+            };
+            let start = edges;
+            while let Some(edge) = rows.next_if(|line| line.starts_with("      ")) {
+                edges += 1;
+                if edges > 65_536 {
+                    return None;
+                }
+                if list {
+                    let peer = unquote(edge.strip_prefix("      - ")?)?;
+                    if !key(peer) || !peers.insert(peer) {
+                        return None;
+                    }
+                    continue;
+                }
+                let (name, value) = edge.strip_prefix("      ")?.split_once(": ")?;
+                let name = unquote(name)?;
+                if !key(name) || !dependencies.insert(name) {
+                    return None;
+                }
+                let (name, version) = target(name, unquote(value)?)?;
+                bindings.bind(name, version)?;
+            }
+            if edges == start {
+                return None;
+            }
+        }
+        if !empty && fields.is_empty() {
+            return None;
+        }
+    }
+    Some(())
+}
+
 // Validate all direct importer rows, including exact peer contexts. No
-// transitive graph or package-install permission is inferred from this walk.
+// registry completeness or package-install permission follows from this walk.
 fn walk<'a>(
     manifest: &'a str,
     lock: &'a str,
@@ -259,6 +335,7 @@ fn walk<'a>(
             return None;
         }
     }
+    snapshot_edges(snapshots, &mut bindings)?;
     records(packages, bindings.packages, true)?;
     records(snapshots, bindings.snapshots, false)
 }

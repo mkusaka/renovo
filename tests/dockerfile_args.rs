@@ -90,7 +90,9 @@ fn dynamic_unrelated_and_local_arguments_do_not_grant_updates() -> Result<(), St
         "ARG IMAGE=node:20\nFROM $IMAGE",
         "ARG HTTP_PROXY=20\nFROM node:$HTTP_PROXY",
         "ARG TARGETARCH=20\nFROM node:$TARGETARCH",
-        "ARG TAG='20'\nFROM node:$TAG",
+        "ARG TAG='20\nFROM node:$TAG",
+        "ARG TAG='20'bad\nFROM node:$TAG",
+        "ARG TAG='20\"\nFROM node:$TAG",
         "ARG TAG=20\nFROM node:$tag",
         "ARG TAG=20\nFROM node:$TAG_2",
     ] {
@@ -224,6 +226,42 @@ fn quoted_arguments_keep_the_same_exclusive_use_guards() -> Result<(), String> {
     for extra in ["RUN echo $VARIANT", "FROM other:$VARIANT", "ARG VARIANT"] {
         let body = format!("ARG VARIANT=\"1.2\"\nFROM rust:$VARIANT\n{extra}\n");
         assert!(providers::extract(FILE, &body).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn quoted_defaults_survive_platform_continuations_and_role_matching() -> Result<(), String> {
+    let config = "{versioning:'docker',groupName:'docker {{depType}}'}";
+    let releases = BTreeMap::from([("docker:node".into(), vec!["22".into()])]);
+    for instruction in [
+        "FROM node:$TAG",
+        "FROM \\\r\n  node:$TAG",
+        "FROM --platform=$BUILDPLATFORM \\\r\n  node:${TAG} AS build",
+    ] {
+        let body = format!("ARG TAG='20'\r\n{instruction}\r\n");
+        let deps = providers::extract(FILE, &body)?;
+        assert_eq!(deps.len(), 1);
+        let files = BTreeMap::from([(FILE.into(), body.clone())]);
+        let (groups, warnings) = planner::plan_with_files(
+            &[config],
+            &BTreeMap::new(),
+            &deps,
+            &releases,
+            None,
+            None,
+            Some(&files),
+        )?;
+        assert!(warnings.is_empty());
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].name, "docker final");
+        let patched = publish::reconstruct(&groups[0], &files)?;
+        assert_eq!(patched[FILE], body.replace("'20'", "'22'"));
+        let after = providers::extract(FILE, &patched[FILE])?;
+        assert!(planner::plan(CONFIG, &after, &releases)?.is_empty());
+        for extra in ["RUN echo $TAG", "FROM other:$TAG", "ARG TAG=21"] {
+            assert!(providers::extract(FILE, &format!("{body}{extra}\n")).is_err());
+        }
     }
     Ok(())
 }

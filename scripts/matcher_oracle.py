@@ -131,6 +131,13 @@ SELECTORS = [
     {"matchPackageNames": ["*", "!/^@other/"]},
     {"matchDepNames": ["*core"]},
     {"matchDepNames": ["*/core"]},
+    {"matchFileNames": ["@(web|apps)/@(tools|.private)/package.@(json|toml)"]},
+    {"matchFileNames": ["!@(web|apps)/@(tools|.private)/package.@(json|toml)"]},
+    {"matchPackageNames": ["@(@scope|@other)/@(core|lib)"]},
+    {"matchCategories": ["@(JS|rust)"]},
+    {"matchCategories": ["!@(JS|rust)"]},
+    {"matchSourceUrls": ["https://@(github.com|gitlab.com)/example/@(core|other)"]},
+    {"matchSourceUrls": ["!https://github.com/example/@(foo|bar)-ui"]},
     {"matchSourceUrls": ["https://github.com/*"]},
     {"matchSourceUrls": ["https://github.com/EXAMPLE/*"]},
     {"matchSourceUrls": ["https://github.com/**", "!**/core"]},
@@ -148,6 +155,20 @@ SELECTORS.extend({"matchJsonata": [expr]} for expr in (
     "$substringAfter(currentValue, '.') = '0.0'",
     "$substringAfter(depType, 'pend') = 'encies'",
     "$split(packageFile, '/')[0] = 'web'",
+    "$lowercase(packageName) = '@scope/core'",
+    "$uppercase(depName) = 'FOO-UI'",
+    "$uppercase(depName) = 'Foo-UI'",
+    "$uppercase(packageFile) = 'WEB/PACKAGE.JSON'",
+    "$lowercase(depType) = 'dependencies' and $length(depName) = 4",
+    "$length(packageFile) = 16",
+    "$count($split(packageFile,'/')) = 3",
+    "$count($split(currentValue,'.')) = 3",
+    "$count($split(packageName,'/')) = 1",
+    "$split(packageFile, '/')[-1] = 'package.json'",
+    "$split(packageFile, '/')[-2] = 'web'",
+    "$split(packageFile, '/')[-3] = 'apps'",
+    "$split(depName, '/')[-1] = 'core'",
+    "$split(depType, 'pend')[-1] = 'encies'",
     "$split(depName, '/')[1] = 'core'",
     "$split(packageName, '-')[0] = 'foo'",
     "$split(currentValue, '.')[2] = '0' and manager = 'npm'",
@@ -367,7 +388,7 @@ def compare_values(binary, selections):
 def reference(root, rows, scopes):
     verify(root)
     deps = [dict(packageFile=file, sourceUrl=source, packageName=name, depName=name,
-                 depType="dependencies", currentValue="1.0.0")
+                 depType="dependencies", categories=["js"], currentValue="1.0.0")
             for name, file, source in CASES]
     result = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],

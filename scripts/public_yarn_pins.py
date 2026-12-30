@@ -327,6 +327,18 @@ def pnpm_peer_mutations(lock, identity):
     yield before + header + between.replace("sha512-", "sha256-", 1) + header + after
 
 
+def pnpm_edge_mutations(lock, mixed):
+    """Corrupt a transitive destination without modifying any importer or record key."""
+    prefix, separator, snapshots = lock.rpartition("\nsnapshots:\n")
+    require(separator)
+    edge = ("      strip-ansi-cjs: strip-ansi@6.0.1\n" if mixed
+            else "      json-schema-to-ts: 3.1.1\n")
+    require(edge in snapshots and "999.999.999" not in snapshots)
+    stale = edge.replace("6.0.1" if mixed else "3.1.1", "999.999.999")
+    for replacement in (stale, edge + edge):
+        yield prefix + separator + snapshots.replace(edge, replacement, 1)
+
+
 def compare(root, binary, corpus, *, pnpm=False, mixed=False):
     verify(root)
     inventory = load((Path(__file__).resolve().parents[1] / "fixtures/public-corpus.json").read_bytes())
@@ -360,14 +372,14 @@ def compare(root, binary, corpus, *, pnpm=False, mixed=False):
     require(result["schema"] == 1 and result["pins"] == pins)
     if pnpm:
         identity = "yaml@2.7.0" if mixed else "ws@8.23.4"
-        for changed in pnpm_peer_mutations(lock, identity):
+        for changed in (*pnpm_peer_mutations(lock, identity), *pnpm_edge_mutations(lock, mixed)):
             try:
                 preview(manifest, changed)
             except subprocess.CalledProcessError as error:
                 require(error.returncode == 1 and not error.stdout
                         and error.stderr == b"renovo: invalid or unsupported pnpm development pin preview\n")
             else:
-                raise ValueError("unbound pnpm peer context accepted")
+                raise ValueError("invalid pnpm peer context or transitive edge accepted")
     source = "package_rule" if mixed else "best_practices"
     scoped, conflict = override_policies(manifest)
     try:

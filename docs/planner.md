@@ -23,8 +23,8 @@ pattern `*` matches every present value, including scoped packages.
 The negative pattern `!*` excludes single-segment values only. Regular
 expressions, including inverted expressions, keep their existing behavior.
 
-`matchFileNames` also supports one set of literal alternatives within
-a path segment. For example, this rule selects `package.json`
+`matchFileNames` also supports one set of literal alternatives per
+path segment. For example, this rule selects `package.json`
 outside two directory trees.
 
 ```json
@@ -43,12 +43,18 @@ periods, underscores, hyphens, `@` and `+` inside the alternatives.
 Literal prefixes and suffixes are allowed. For example,
 `apps/@(foo|bar)-client/**` selects both client trees while excluding
 `apps/bar-server`. A filename such as `package.@(json|toml)` matches either
-extension. Other path segments can use `*` and `?`. Nested alternatives
+extension. Multiple segments may contain alternatives if the product of
+their arm counts is at most 32. For example, `@(web|api)/@(tools|lib)/**`
+matches four directory combinations. A leading negation excludes all four.
+Other path segments can use `*` and `?`. Nested alternatives
 and wildcards in the segment containing the alternatives fail validation.
 An escaped operator such as `\@` retains its literal meaning.
 
 The same bounded alternatives work in `matchPackageNames`, `matchDepNames`,
-`matchManagers`, `matchDatasources`, `matchDepTypes` and `matchUpdateTypes`.
+`matchManagers`, `matchDatasources`, `matchDepTypes`, `matchUpdateTypes`,
+`matchCategories` and `matchSourceUrls`. A source pattern such as
+`https://@(github.com|gitlab.com)/example/@(core|tools)` requires source
+metadata and does not select nested paths.
 For example, `"matchPackageNames": ["@scope/@(core|tools)", "!@scope/tools"]`
 selects only the scoped core package. For an npm alias, `matchDepNames`
 tests the local name while `matchPackageNames` tests the registry identity.
@@ -69,7 +75,7 @@ slash. This change does not affect custom manager file discovery or path
 filters. Matching uses the package file supplied by the manager. It does
 not consult additional lock file paths or implement all minimatch syntax.
 Run `python3 -B scripts/matcher_oracle.py CHECKOUT --binary target/debug/renovo`
-to compare 52 selectors on 24 npm dependencies with the pinned reference.
+to compare 102 selectors on 24 npm dependencies with the pinned reference.
 The same command compares five rendered dependency labels and their four
 resulting branch partitions with Renovate's `applyUpdateConfig`.
 
@@ -352,12 +358,26 @@ per conjunction. Matching uses the borrowed field value.
 
 To select a path component, use `$split(packageFile, '/')[0] = 'web'`.
 The delimiter and comparison value use the same nonempty literal syntax.
-The index is a canonical unsigned decimal from 0 through 255. Equality
+The index is a canonical decimal from −255 through 255. Nonnegative indices
+count from zero. Negative indices count back from the end, so
+`$split(packageFile, '/')[-1] = 'package.json'` matches both root and nested
+manifests. Negative zero and leading zeros are rejected. Delimiters are
+matched from left to right even when counting from the end. Equality
 compares one borrowed segment and returns false if the index is absent.
 Nested calls, dynamic indices, inequality, membership and negation of
 this expression are rejected. The chosen field still counts toward the
 one-use limit in each conjunction. An npm alias can compare its local
 `depName` separately from the registry `packageName`.
+
+Use `$lowercase(depType) = 'devdependencies'` or
+`$uppercase(depName) = 'TOOL'` to convert a field before comparison.
+The literal keeps its exact case. `$length(packageFile) = 16` counts
+Unicode code points. `$count($split(packageFile,'/')) = 2` selects files
+one directory below the root. A missing delimiter leaves one component.
+Both counts require a decimal integer between 0 and 65535 without leading
+zeros. These four comparisons accept equality only, with the same field
+and literal restrictions as indexed split. They cannot be nested in other
+expressions or applied to a platform classification.
 
 Source classification supports a grouping comparison such as
 `$detectPlatform(sourceUrl) = 'github'`. Labels are `github`, `gitlab`,

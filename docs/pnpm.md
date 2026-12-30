@@ -128,6 +128,26 @@ eight also matched when reading only the final project document.
 The probe retained the original lock bytes and performed no public
 project installation. This comparison does not validate transitive edges.
 
+### Development pin graph checks
+
+The development pin preview, candidate checks and local review path
+bind each project's literal snapshot dependencies and optional dependencies
+to the destination package and exact snapshot, including scoped aliases
+and nested peer versions. The final project document is checked separately
+from an optional package manager document. Each snapshot needs a package
+with a SHA-512 integrity field. The reader rejects duplicate declarations,
+unsupported resolutions and dangling edges before returning any pins.
+It checks destinations as a set so a shared node or cycle does not trigger
+repeated traversal. Up to 65,536 edge and peer-list entries are accepted.
+Names in `transitivePeerDependencies` describe peer metadata and do not
+require installed records.
+
+These checks establish internal references in the supplied graph.
+They do not prove that all records are reachable, that a registry declared
+every edge or that the tarballs match the lock. The public pin comparison
+includes stale and duplicate ordinary and alias destinations in addition
+to its peer identity controls.
+
 ### Root peer freshness
 
 The pinned replay uses the same warm metadata and a stopped loopback

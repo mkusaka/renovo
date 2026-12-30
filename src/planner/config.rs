@@ -491,6 +491,8 @@ impl Resolver<'_> {
                 // Lower after merging so inherited negations retain their scope.
                 for key in [
                     "matchUpdateTypes",
+                    "matchCategories",
+                    "matchSourceUrls",
                     "matchPackageNames",
                     "matchDepNames",
                     "matchManagers",
@@ -751,8 +753,43 @@ mod tests {
     }
 
     #[test]
+    fn alternatives_on_source_hosts_and_categories_require_both_facts() -> Result<(), String> {
+        let source = r#"{
+            packageRules:[{
+                matchCategories:'@(JS|rust)',
+                matchSourceUrls:['https://@(github.com|gitlab.com)/example/@(core|tools)',
+                                 '!https://github.com/example/tools'],
+                groupName:'selected'
+            }]
+        }"#;
+        let config = read(&[source], &BTreeMap::new())?;
+        let rule = &config.package_rules[0];
+        let mut dep = crate::Dependency {
+            current: "1.0.0".into(),
+            datasource: "npm".into(),
+            file: "package.json".into(),
+            manager: "npm".into(),
+            name: "demo".into(),
+        };
+        let matches = |dep: &crate::Dependency, url| rule.matches(dep, url, "demo", None);
+        assert!(matches(&dep, Some("https://github.com/example/core")));
+        assert!(matches(&dep, Some("https://gitlab.com/example/tools")));
+        assert!(!matches(&dep, Some("https://github.com/example/tools")));
+        assert!(!matches(
+            &dep,
+            Some("https://github.com/example/core/other")
+        ));
+        assert!(!matches(&dep, None));
+        dep.manager = "dockerfile".into();
+        assert!(!matches(&dep, Some("https://github.com/example/core")));
+        Ok(())
+    }
+
+    #[test]
     fn unsupported_selector_alternatives_fail_during_resolution() {
         for key in [
+            "matchCategories",
+            "matchSourceUrls",
             "matchPackageNames",
             "matchDepNames",
             "matchManagers",

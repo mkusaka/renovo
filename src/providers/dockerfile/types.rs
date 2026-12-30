@@ -17,7 +17,11 @@ pub(in crate::providers) fn scan(content: &str) -> Result<Vec<Occurrence<'_>>, S
             return Err("mixed Dockerfile stage tags".into());
         }
         let before = &content[..span.start];
-        if let Some(prefix) = before.strip_suffix('"').unwrap_or(before).strip_suffix('=') {
+        if let Some(prefix) = before
+            .strip_suffix(['"', '\''])
+            .unwrap_or(before)
+            .strip_suffix('=')
+        {
             let key = prefix.split_ascii_whitespace().next_back().ok_or(INVALID)?;
             arguments.insert(key, (name, tag));
         }

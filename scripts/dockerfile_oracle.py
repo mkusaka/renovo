@@ -22,14 +22,17 @@ class Case(NamedTuple):
     stages: str
     references: int = 1
     newline: str = "\n"
-    quoted: bool = False
+    quote: str = ""
 
 
 VARIANT = Case("rust", "VARIANT", "1.60.0-bullseye", "1.61.0-bullseye",
-               "FROM\trust:${VARIANT}", quoted=True)
+               "FROM\trust:${VARIANT}", quote='"')
 
 CASES = (
     VARIANT,
+    Case("node", "TAG", "20", "22", "FROM node:$TAG", quote="'"),
+    Case("node", "TAG", "20", "22", "FROM \\\n  node:$TAG", newline="\r\n"),
+    Case("node", "TAG", "20", "22", "FROM --platform=$BUILDPLATFORM \\\n  node:${TAG} AS build", quote="'"),
     Case("node", "NODE_VERSION", "20.3.1", "20.4.0", "FROM node:${NODE_VERSION} AS build"),
     Case("registry.example:5000/org/app", "BASE_TAG", "2.04", "2.05",
          "FROM --platform=$BUILDPLATFORM registry.example:5000/org/app:$BASE_TAG", newline="\r\n"),
@@ -122,7 +125,9 @@ console.log(JSON.stringify({rows,roles,pinned}));
 
 
 def snapshot(case):
-    if case.quoted:
+    if case.quote == "'":
+        declaration = f"ARG {case.declaration}='{case.current}'{case.newline}"
+    elif case.quote:
         declaration = f'ARG\t{case.declaration}="{case.current}" {case.newline}'
     else:
         declaration = f"ARG {case.declaration}={case.current}{case.newline}"
