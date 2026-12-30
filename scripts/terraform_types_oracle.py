@@ -64,12 +64,14 @@ for (const [index,source] of sources.entries()) {
  }
  results.push(rows);
 }
-console.log(JSON.stringify(results));
+console.log(JSON.stringify({results}));
 """
 
 
-def reference(root):
+def reference(root, mark):
+    mark(1)
     verify(root)
+    mark(2)
     with TemporaryDirectory() as home:
         result = subprocess.run(
             ["node", "--permission", "--allow-fs-read=.", f"--allow-fs-read={home}",
@@ -79,9 +81,18 @@ def reference(root):
                  "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
             capture_output=True, check=True, timeout=300,
         )
-    bare, qualified, subdirectory, cli = load(result.stdout)
+    mark(3)
+    return decode(result.stdout)
+
+
+def decode(data):
+    envelope = load(data)
+    require(set(envelope) == {"results"} and isinstance(envelope["results"], list))
+    bare, qualified, subdirectory, cli = envelope["results"]
+    require(all(isinstance(rows, list) for rows in envelope["results"]))
     require(sorted(bare) == sorted(qualified) == sorted(subdirectory))
     require(sorted(cli) == sorted([*bare, CLI_ROW]))
+    require(sorted(bare) == EXPECTED)
     return sorted(bare)
 
 
@@ -94,7 +105,7 @@ EXPECTED = [
 ]
 
 
-def compare(rows, binary, manifest):
+def compare(rows, binary, manifest, mark):
     require(rows == EXPECTED)
     if manifest == CLI:
         rows = [*rows, CLI_ROW]
@@ -108,11 +119,14 @@ def compare(rows, binary, manifest):
         require(not result.stderr)
         return load(result.stdout)
 
+    mark(4)
     report = invoke("plan")
+    mark(5)
     require(report["dependencies"] == len(rows) and not report["warnings"])
     expected = {row[-1]: row for row in rows}
     final = manifest
     for group in report["groups"]:
+        mark(5)
         name = group["name"]
         require(group["display_group_name"] == name)
         _, source, _, package, old, _, _ = expected.pop(name)
@@ -120,23 +134,38 @@ def compare(rows, binary, manifest):
         update, = job["updates"]
         require(job["manager"] == "terraform" and update["dep"]["name"] == package)
         require(update["dep"]["datasource"] == source and update["next"] == targets[old])
+        mark(6)
         require(invoke("patch", name) == {"main.tf": manifest.replace(old, targets[old])})
         final = final.replace(old, targets[old])
+    mark(7)
     require(not expected)
     inputs["files"] = {"main.tf": final}
     again = invoke("plan")
     require(again["dependencies"] == len(rows) and not again["warnings"] and not again["groups"])
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--binary", type=Path, required=True)
     args = parser.parse_args()
+    phase = case = 0
+
+    def mark(code):
+        nonlocal phase
+        phase = code
+
     try:
-        rows = reference(args.root)
-        for manifest in SOURCES:
-            compare(rows, args.binary.resolve(strict=True), manifest)
+        rows = reference(args.root, mark)
+        for case, manifest in enumerate(SOURCES, 1):
+            mark(4)
+            compare(rows, args.binary.resolve(strict=True), manifest, mark)
         print(json.dumps(dict(revision=REVISION, declarations=13, groups=13, edits=13)))
-    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
-        sys.exit("Terraform declaration comparison failed")
+    except (OSError, ValueError, KeyError, TypeError, IndexError, subprocess.SubprocessError):
+        # Only internal phase and fixture numbers may enter public CI logs.
+        print(f"terraform_types_oracle.py: phase {phase} case {case}")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
