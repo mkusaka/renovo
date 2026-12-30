@@ -386,12 +386,25 @@ and package name. Each endpoint requires its own random marker and returns
 a distinct registry response. All six cross-manager replays must fail before
 HTTP. Three additional authenticated requests wait for the supervisor's
 grant socket to close. Each must disconnect within three seconds and return
-no worker payload. These checks cover bearer metadata reads, not Docker
-authentication challenges, package downloads or installation. Temporary
-trust is visible only in the test mount namespace. This uses the host
-loopback network and does not measure egress policy.
+no worker payload. Temporary trust is visible only in the test mount
+namespace. This uses the host loopback network and does not measure egress
+policy.
 
-A local Linux replay ran six suites, two at a time on one logical CPU.
+The Distribution checks use a qualified Docker image and the exact TLS
+host, port and repository path. One complete page succeeds. The broker
+rejects linked and partial pages, an unexpected range, incorrect repository
+identity, duplicate lengths, a truncated transfer, a 403 and two bearer
+challenges (on 401 and 200). The challenge realm and next link point back
+to the fixture. No follow-up request is allowed. Four more invocations
+change the declared host, port, repository path or caller and must cause
+zero reads. The test exercises only pre-authorized metadata requests.
+Token exchange, package downloads and installation remain outside its scope.
+
+A local ohm debug replay passed all 39 invocations with 27 HTTP requests
+including explicit denials and cancellations. The same run checked the
+absence of extra registry requests and worker output on refusal.
+
+An earlier Linux replay ran six suites, two at a time on one logical CPU.
 All 150 invocations passed, including 36 cross-manager denials and 18
 in-flight cancellations. This measures fixture reliability under contention.
 

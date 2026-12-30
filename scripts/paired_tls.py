@@ -38,7 +38,31 @@ ROUTES = {
 }
 
 
+DOCKER = {f"/v2/team/{case}/tags/list": case for case in (
+    "complete", "linked", "partial", "range", "challenge", "denied",
+    "identity", "duplicate", "truncated", "advertised",
+)}
+
+
 class Registry(http.server.BaseHTTPRequestHandler):
+    def docker_page(self, case):
+        # Even on failure the payload would otherwise be a valid page.
+        name = "team/other" if case == "identity" else "team/" + case
+        body = json.dumps(dict(name=name, tags=["2.3.4"])).encode()
+        self.send_response({"challenge": 401, "denied": 403, "partial": 206}.get(case, 200))
+        if case == "linked":
+            self.send_header("LiNk", '</forbidden>; rel="next"')
+        if case == "range":
+            self.send_header("Content-Range", f"bytes 0-{len(body)-1}/{len(body)+1}")
+        if case in ("challenge", "advertised"):
+            realm = f"https://127.0.0.1:{self.server.server_port}/forbidden"
+            self.send_header("WWW-Authenticate", f'Bearer realm="{realm}"')
+        if case == "duplicate":
+            self.send_header("content-length", str(len(body)))
+        self.send_header("Content-Length", str(len(body) + int(case == "truncated")))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
         expected = None if self.path == "/public" else ["Bearer synthetic-" + self.path[1:]]
         if self.path in self.server.markers:
@@ -50,6 +74,9 @@ class Registry(http.server.BaseHTTPRequestHandler):
             self.send_error(403)
             return
 
+        if self.path in DOCKER:
+            self.docker_page(DOCKER[self.path])
+            return
         if self.path in self.server.cancelled:
             admitted, disconnected = self.server.cancelled[self.path]
             self.connection.settimeout(15)
@@ -172,6 +199,42 @@ def private_jobs(binary, cert, server):
             result.result()
 
 
+def docker_jobs(binary, cert, server):
+    cmd = namespace(binary) + ["--ro-bind", str(cert), CA_BUNDLE, "/renovo", "lookup-paired"]
+    origin = f"127.0.0.1:{server.server_port}"
+
+    def check(path, image, *, caller=None, success=False):
+        scope = dict(repository="org/project", workspace="app", package=image,
+                     manager="dockerfile", datasource="docker")
+        grant = dict(scope=scope, endpoint=f"https://{origin}{path}", mode="bearer", ttl_seconds=30)
+        job = dict(scope, package=caller or image)
+        data = json.dumps(dict(job=job, grant=grant, bearer=server.markers[path])).encode()
+        result = subprocess.run(cmd, input=data, capture_output=True, env={}, timeout=PAIRED_TIMEOUT)
+        if success:
+            if result.returncode or result.stderr or json.loads(result.stdout) != ["2.3.4"]:
+                raise RuntimeError("complete Distribution page rejected")
+        elif (result.returncode != 1 or result.stdout
+              or result.stderr != b"renovo: paired metadata lookup failed\n"):
+            raise RuntimeError("unexpected Docker response")
+
+    for path, case in DOCKER.items():
+        check(path, f"{origin}/team/{case}", success=case == "complete")
+
+    # Only the declared package or caller changes. The actual endpoint
+    # remains the local fixture, including for every denied origin.
+    path = "/v2/team/complete/tags/list"
+    with server.lock:
+        before = server.seen.copy()
+    check(path, f"127.0.0.2:{server.server_port}/team/complete")
+    check(path, "127.0.0.1/team/complete")
+    check(path, f"{origin}/other/complete")
+    check(path, f"{origin}/team/complete", caller=f"{origin}/team/other")
+    with server.lock:
+        if before != server.seen:
+            raise RuntimeError("Docker scope mismatch reached the registry")
+    print("PASS Docker Distribution, 10 authenticated pages, 4 denials before transport", flush=True)
+
+
 def exercise(binary, cert, server):
     def run(name, expected=None):
         scope = {
@@ -220,6 +283,7 @@ def exercise(binary, cert, server):
     run("large", sorted(f"1.0.{i}" for i in range(LARGE)))
     run("broken")
     private_jobs(binary, cert, server)
+    docker_jobs(binary, cert, server)
     expected_reads = (
         "/metadata", "/public", "/denied", "/redirect", "/identity", "/reflect",
         "/parallel-a", "/parallel-b", "/held", "/large", "/broken",
@@ -227,7 +291,7 @@ def exercise(binary, cert, server):
     with server.lock:
         if server.seen != collections.Counter((*expected_reads, *server.markers)):
             raise RuntimeError("unexpected read count, endpoint or authorization")
-    print("PASS 25 invocations, 17 authorized HTTP requests, 6 cross-manager denials, 3 in-flight cancellations")
+    print("PASS 39 invocations, 27 authenticated or public requests, 6 cross-manager denials, 3 in-flight cancellations")
 
 
 def main():
@@ -252,6 +316,7 @@ def main():
                                 for manager in ROUTES}
             server.markers = {prefix + manager: "synthetic-" + secrets.token_hex(16)
                               for prefix in ("/private/", "/cancel/") for manager in ROUTES}
+            server.markers.update({path: "synthetic-" + secrets.token_hex(16) for path in DOCKER})
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.load_cert_chain(cert, key)
             server.socket = context.wrap_socket(server.socket, server_side=True)
