@@ -34,7 +34,9 @@ while read -r device point kind options tail; do
     case "$point,$kind,$options," in
         /,*,ro,*) root=1 ;;
         /tmp,tmpfs,rw,*)
-            for flag in nosuid nodev noexec; do
+            # Linux reports the requested 32 MiB as a KiB count.
+            case ",$options," in *,size=*,size=*,*) exit 1 ;; esac
+            for flag in nosuid nodev noexec size=32768k; do
                 case ",$options," in
                     *,"$flag",*) ;;
                     *) exit 1 ;;
@@ -59,11 +61,17 @@ bounded() {{
     case "$1" in ''|*[!0-9]*|0*) exit 1 ;; esac
     test "$1" -le "$2"
 }}
-IFS= read -r memory < /sys/fs/cgroup/memory.max
-IFS= read -r tasks < /sys/fs/cgroup/pids.max
-IFS= read -r cpu < /sys/fs/cgroup/cpu.max
-bounded "$memory" {memory}
-bounded "$tasks" {PID_LIMIT}
+read_control() {{
+    IFS= read -r value
+    extra=
+    if IFS= read -r extra || test -n "$extra"; then exit 1; fi
+}}
+read_control < /sys/fs/cgroup/memory.max
+bounded "$value" {memory}
+read_control < /sys/fs/cgroup/pids.max
+bounded "$value" {PID_LIMIT}
+read_control < /sys/fs/cgroup/cpu.max
+cpu=$value
 case "$cpu" in *" "*) ;; *) exit 1 ;; esac
 period=${{cpu#* }}
 case "$period" in ''|*[!0-9]*|0*) exit 1 ;; esac
@@ -143,15 +151,25 @@ pub(super) mod tests {
             ("mounts", MOUNTS.replace("nodev,", "")),
             ("mounts", MOUNTS.replace("noexec", "exec")),
             ("mounts", MOUNTS.replace("noexec", "x-noexec")),
+            ("mounts", MOUNTS.replace(",size=32768k", "")),
+            ("mounts", MOUNTS.replace("32768k", "32769k")),
+            ("mounts", MOUNTS.replace("32768k", "32768k,size=65536k")),
+            ("mounts", MOUNTS.replace("size=", "nr_inodes=")),
             ("dev", "lo: 0\neth0: 0\n".into()),
             ("memory.max", "67108865\n".into()),
             ("memory.max", "max\n".into()),
+            ("memory.max", "67108864\nmax\n".into()),
+            ("memory.max", "67108864".into()),
             ("pids.max", "65\n".into()),
             ("pids.max", "0\n".into()),
+            ("pids.max", "64\n65".into()),
             ("cpu.max", "max 100000\n".into()),
             ("cpu.max", "100001 100000\n".into()),
             ("cpu.max", "100000\n".into()),
             ("cpu.max", "100 100 100\n".into()),
+            ("cpu.max", "1000 50000\n\n".into()),
+            ("cpu.max", "0 50000\n".into()),
+            ("cpu.max", "1000 0\n".into()),
         ] {
             let path = root.path().join(name);
             let prior = fs::read(&path).unwrap();

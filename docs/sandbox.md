@@ -115,7 +115,13 @@ from the checks. No extra container or credential is required.
 
 Both the deployment check and the artifact guard require the scratch
 mount to report `nosuid`, `nodev` and `noexec` as separate options, in any
-order. They also reject the presence of `NPM_TOKEN`, `NODE_AUTH_TOKEN`,
+order. Linux must report the requested 32 MiB as a single `size=32768k`
+option. Missing, different or ambiguous sizes fail closed. Each artifact
+guard also requires exactly one newline-terminated record in each of
+`memory.max`, `pids.max` and `cpu.max`. These checks verify configured
+limits without filling the mount or stressing a controller.
+
+Both checks reject the presence of `NPM_TOKEN`, `NODE_AUTH_TOKEN`,
 `BUNDLE_RUBYGEMS__ORG`, `CARGO_REGISTRY_TOKEN`, `DOCKER_AUTH_CONFIG`,
 `REGISTRY_AUTH_FILE`, `GH_TOKEN` or `GITHUB_TOKEN`, even when empty.
 The checks never print their values. These names cover common accidental
