@@ -1815,3 +1815,34 @@ covers changes through `35ca82cf` only.
   eight GitHub publication and JSON checks and 16 GitLab checks. The
   transport and local Git entry point were substituted. The new checks
   have not been observed on a live host. Production remains on hold.
+
+### Cross-runtime checks and memory follow-up
+
+- P1 and P12. The [reference job for dd6cb74b](https://github.com/mkusaka/renovo/actions/runs/52770565756/job/163333980882)
+  passed. The new catalog comparison postdates that run. Local enumeration
+  identified 83 static presets, including three held presets. The older
+  CLI admitted 80 and produced nondefault assignments under 27 presets.
+  This is a smoke check. The 2,160 upstream assignment checks and two new
+  case-after-replacement groups still need a hosted comparison.
+- P2 and P6. The current Rust admission harness and Python launcher
+  agreed across 128 request shapes each in separate processes on retry.
+  The earlier CLI accepted the three unsupported extra fields. The
+  independent requirements example passed four focused tests including
+  16 boundary controls and 11 PyPI metadata cases. See
+  [provider measurements](protocol.md) for the decoder-only comparison.
+- P3 and P10. A synthetic policy matrix covered 14,400 decisions for
+  150 package pairs on 48 paths in two modes through the Trunk change.
+  Exactly 449 requests were admitted. Devbox and Orb passed 66 focused
+  checks. No private installation was run.
+- P4 and P13. Three deployment admission tests passed with substituted
+  probes, including a valid two-manager control and rejection before
+  launch at all three positional approval boundaries. Eight mutation
+  source tests passed. These checks do not certify actual isolation.
+- P8, P9 and P15. The [graph decoder](lockfile.md) rejected positional
+  requests and preserved the 16 MiB graph and 4 MiB pip input limits.
+  In one paired 12 MiB synthetic run, peak RSS fell from 25,900 to
+  16,680 KiB. This measures decoding alone. The lightweight benchmark
+  launcher passed 12 tests and reported a 7,040 KiB no-op baseline.
+  The absolute memory ceiling remains unchanged.
+- P16 and P17. The production rehearsal, signing and promotion gates
+  remain open. No local or hosted test is a production approval.
