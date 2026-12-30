@@ -67,7 +67,8 @@ class PublicPerformance(unittest.TestCase):
         for peaks in ((40, 30, 20, 10), (10, 20, 40, 30)):
             packets = []
 
-            def invoke(binary, snapshot, command, *, output_limit):
+            def invoke(binary, snapshot, command, *, output_limit, digest_only=False):
+                self.assertEqual(digest_only, bool(packets))
                 self.assertEqual(output_limit, 8 << 20)
                 self.assertEqual(command, "plan")
                 snapshot.seek(0)
@@ -78,6 +79,7 @@ class PublicPerformance(unittest.TestCase):
             extraction = SimpleNamespace(stdout=json.dumps(DEPS).encode())
             with patch.object(perf.subprocess, "run", return_value=extraction) as run, \
                     patch.object(benchmark, "invoke", side_effect=invoke), \
+                    patch.object(benchmark, "run_plan", side_effect=invoke), \
                     patch.object(perf, "launch_control", return_value=50):
                 row = perf.measure("local", FILES, 3)
             self.assertEqual(run.call_args.args[0], ["local", "extract"])
@@ -99,7 +101,8 @@ class PublicPerformance(unittest.TestCase):
     def test_unstable_output_is_rejected(self):
         with patch.object(perf, "prepare", return_value=b"body"), \
                 patch.object(perf, "launch_control", return_value=10), \
-                patch.object(benchmark, "invoke", side_effect=[({}, "one"), ({}, "two")]), \
+                patch.object(benchmark, "invoke", return_value=({}, "one")), \
+                patch.object(benchmark, "run_plan", return_value=({}, "two")), \
                 self.assertRaisesRegex(ValueError, "output changed"):
             perf.measure("local", FILES, 1)
 
