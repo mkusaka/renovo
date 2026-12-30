@@ -197,6 +197,28 @@ approval. It stores no response files and prints only aggregate results.
 Unexpected API shapes, unavailable public records or changed counts
 fail the optional refresh.
 
+### Historical GitHub Actions checks
+
+The public Actions replay uses [PR 477](https://github.com/mkusaka/ghactivity/pull/477)
+and [PR 487](https://github.com/mkusaka/ghactivity/pull/487). The
+[recorded projection](../fixtures/public-action-lifecycle.json) contains
+only lifecycle fields from the PR, review and latest check-run endpoints.
+Two reads produced the same selected fields. Both PRs were merged. Each
+had seven distinct successful checks on its head across two apps and an
+empty review page. The observations do not describe approval policy at
+merge time. No titles, review text, credential material or job logs are
+stored.
+
+After verifying the historical workflow bytes and both CodeQL pins,
+`scripts/public_actions_history.py` runs ten offline checks per PR. The
+original Renovate branch cannot match a Renovo ledger. Mapping the branch
+alone still holds a closed PR. A synthetic open, mergeable state with the
+same seven checks still lacks review evidence. Only a synthetic review
+allows the passing control. Changed app, conclusion, head or count holds
+the check gate. A stale approved update and incomplete observation are
+tested separately. The controls use historical inputs with simulated
+policy. Live approval and production shadow verification remain separate.
+
 ## Joining an SCM response to publisher state
 
 Use `renovo scm` for synthetic or independently captured open pull request

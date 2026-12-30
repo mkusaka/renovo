@@ -1,0 +1,214 @@
+{
+  "ghactivity-pr477": {
+    "repository": "mkusaka/ghactivity",
+    "merge": "485085a8aa53688509e8e5eef9285e5f122a8cc1",
+    "pull": {
+      "number": 477,
+      "state": "closed",
+      "user": {
+        "id": 29139614
+      },
+      "draft": false,
+      "merged": true,
+      "mergeable": null,
+      "mergeable_state": "unknown",
+      "auto_merge": null,
+      "base": {
+        "sha": "66496b6aab7ad64c9c78b4e02c38700ac5748901",
+        "ref": "main",
+        "repo": {
+          "id": 1035362841
+        }
+      },
+      "head": {
+        "sha": "53e2c3f6bec7db7744a21cd257fd9c25ed484610",
+        "ref": "renovate/github-actions-(non-major)",
+        "repo": {
+          "id": 1035362841
+        }
+      }
+    },
+    "reviews": [],
+    "runs": {
+      "total_count": 7,
+      "check_runs": [
+        {
+          "id": 153908657895,
+          "app": {
+            "id": 15368
+          },
+          "head_sha": "53e2c3f6bec7db7744a21cd257fd9c25ed484610",
+          "name": "ci",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 153908661935,
+          "app": {
+            "id": 15368
+          },
+          "head_sha": "53e2c3f6bec7db7744a21cd257fd9c25ed484610",
+          "name": "ghalint",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 153908662343,
+          "app": {
+            "id": 15368
+          },
+          "head_sha": "53e2c3f6bec7db7744a21cd257fd9c25ed484610",
+          "name": "codeql-actions",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 153908662350,
+          "app": {
+            "id": 15368
+          },
+          "head_sha": "53e2c3f6bec7db7744a21cd257fd9c25ed484610",
+          "name": "zizmor",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 153908662381,
+          "app": {
+            "id": 15368
+          },
+          "head_sha": "53e2c3f6bec7db7744a21cd257fd9c25ed484610",
+          "name": "pinact",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 153908662499,
+          "app": {
+            "id": 15368
+          },
+          "head_sha": "53e2c3f6bec7db7744a21cd257fd9c25ed484610",
+          "name": "jactionlint",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 153908792043,
+          "app": {
+            "id": 85455
+          },
+          "head_sha": "53e2c3f6bec7db7744a21cd257fd9c25ed484610",
+          "name": "Workers Builds: ghactivity",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
+  },
+  "ghactivity-pr487": {
+    "repository": "mkusaka/ghactivity",
+    "merge": "4bed94699a0f26c025de833fac4945e16144fd37",
+    "pull": {
+      "number": 487,
+      "state": "closed",
+      "user": {
+        "id": 29139614
+      },
+      "draft": false,
+      "merged": true,
+      "mergeable": null,
+      "mergeable_state": "unknown",
+      "auto_merge": null,
+      "base": {
+        "sha": "2655086546acb5c0cca240cda4c3e7589d7aeaaf",
+        "ref": "main",
+        "repo": {
+          "id": 1035362841
+        }
+      },
+      "head": {
+        "sha": "4a0448b81c8dcb22c35967fc049240d0bc6b7dc4",
+        "ref": "renovate/github-actions-(non-major)",
+        "repo": {
+          "id": 1035362841
+        }
+      }
+    },
+    "reviews": [],
+    "runs": {
+      "total_count": 7,
+      "check_runs": [
+        {
+          "id": 157238828567,
+          "app": {
+            "id": 15368
+          },
+          "head_sha": "4a0448b81c8dcb22c35967fc049240d0bc6b7dc4",
+          "name": "ci",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 157238838969,
+          "app": {
+            "id": 15368
+          },
+          "head_sha": "4a0448b81c8dcb22c35967fc049240d0bc6b7dc4",
+          "name": "zizmor",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 157238839379,
+          "app": {
+            "id": 15368
+          },
+          "head_sha": "4a0448b81c8dcb22c35967fc049240d0bc6b7dc4",
+          "name": "pinact",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 157238839455,
+          "app": {
+            "id": 15368
+          },
+          "head_sha": "4a0448b81c8dcb22c35967fc049240d0bc6b7dc4",
+          "name": "jactionlint",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 157238839586,
+          "app": {
+            "id": 15368
+          },
+          "head_sha": "4a0448b81c8dcb22c35967fc049240d0bc6b7dc4",
+          "name": "ghalint",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 157238839587,
+          "app": {
+            "id": 15368
+          },
+          "head_sha": "4a0448b81c8dcb22c35967fc049240d0bc6b7dc4",
+          "name": "codeql-actions",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 157238881827,
+          "app": {
+            "id": 85455
+          },
+          "head_sha": "4a0448b81c8dcb22c35967fc049240d0bc6b7dc4",
+          "name": "Workers Builds: ghactivity",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
+  }
+}

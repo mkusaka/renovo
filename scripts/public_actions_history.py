@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 
 from public_corpus import read_files
+import public_action_lifecycle
 
 TAG = re.compile(r"^[ \t]*(?:-\s+)?uses:\s+(actions/[\w-]+)@(v\d+)\b", re.MULTILINE)
 PIN = re.compile(r"^[ \t]*(?:-\s+)?uses:\s+github/codeql-action/(init|analyze)@"
@@ -97,6 +98,9 @@ def main():
                     edits = tags(binary, work, path, before, after)
                 else:
                     edits = annotated(helper, work, case, before, after)
+                    count = public_action_lifecycle.replay(binary, key, case, pair(before)[0], pair(after)[0])
+                    require(count == 10)
+                    print(key, count, "lifecycle controls")
                 print(key, case["merge"], edits, "identical")
     except (KeyError, IndexError, TypeError, ValueError, OSError, subprocess.SubprocessError):
         print("action history mismatch")
@@ -106,3 +110,4 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
