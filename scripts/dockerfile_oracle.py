@@ -117,11 +117,23 @@ import { extractPackageFile } from './lib/modules/manager/dockerfile/extract.ts'
 import { compile } from './lib/util/template/index.ts';
 import { applyPackageRules } from './lib/util/package-rules/index.ts';
 const {cases,stages,packageRules,fixture,extra} = JSON.parse(readFileSync(0, 'utf8'));
+function replacement(dep, newValue) {
+  const template = dep.autoReplaceStringTemplate;
+  try {
+    return compile(template, { newValue });
+  } catch (error) {
+    // The final Docker brace touches a Handlebars closing block. Record
+    // only this exact pinned parser difference, never a generic error.
+    if (template === 'ARG IMAGE_VERSION=${IMAGE_VERSION:-node:{{#if newValue}}{{newValue}}{{/if}}{{#if newDigest}}@{{newDigest}}{{/if}}}\\n'
+        && error?.message?.startsWith('Parse error on line 1:')) return null;
+    throw error;
+  }
+}
 const rows = cases.map(([content, newValue]) => {
   const file = extractPackageFile(content, 'Dockerfile', {});
   return file.deps.map(dep => ({
     name: dep.depName, datasource: dep.datasource, current: dep.currentValue,
-    before: dep.replaceString, after: compile(dep.autoReplaceStringTemplate, { newValue }),
+    before: dep.replaceString, after: replacement(dep, newValue),
     held: Boolean(dep.skipReason)
   }));
 });
@@ -328,7 +340,11 @@ def pinned_inputs(folder):
     return data.decode()
 
 
+PHASE = (0, 0)
+
+
 def replay(root, binary):
+    global PHASE
     verify(root)
     folder = root / "lib/modules/manager/dockerfile"
     fixture = pinned_inputs(folder)
@@ -342,19 +358,27 @@ def replay(root, binary):
         capture_output=True, check=True, timeout=300,
         env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
     )
+    PHASE = (1, 0)
     report = load(proc.stdout)
     rows = report["rows"]
     require(len(rows) == len(inputs))
     path = "Dockerfile"
     with tempfile.TemporaryDirectory() as work:
         check_roles(binary, work, report["roles"])
+        PHASE = (2, 0)
         check_fixture(binary, work, fixture, report["pinned"])
+        PHASE = (3, 0)
         check_additional(binary, work, extra, report["additional"])
-        for case, refs in zip(CASES, rows[:len(CASES)], strict=True):
+        differences = 0
+        for index, (case, refs) in enumerate(zip(CASES, rows[:len(CASES)], strict=True)):
+            PHASE = (4, index)
             source, before = snapshot(case)
             after = before.replace(case.current, case.target)
             expected = dict(name=case.image, datasource="docker", current=case.current)
-            require(refs == [dict(expected, before=before, after=after, held=False)] * case.references)
+            unquoted = case.self_default and not case.quote
+            differences += int(unquoted)
+            require(refs == [dict(expected, before=before, after=None if unquoted else after,
+                                  held=False)] * case.references)
             files = {path: source}
             releases = {"docker:" + case.image: [case.target]}
 
@@ -371,17 +395,20 @@ def replay(root, binary):
             job, = group["jobs"]
             require(job["updates"] == [dict(dep=dep, next=case.target)])
             files = invoke("patch", group["name"])
-            require(files == {path: source.replace(before, refs[0]["after"], 1)})
+            require(files == {path: source.replace(before, after, 1)})
             require(invoke("extract") == [dict(dep, current=case.target)])
             again = invoke("plan")
             require(again["dependencies"] == 1 and not again["groups"] and not again["warnings"])
+        PHASE = (5, 0)
+        require(differences == 1)
         for (source, images), refs in zip(HELD, rows[len(CASES):], strict=True):
             require(refs == [dict(name=name, datasource="docker", current="1.2", held=False,
                                   before="ARG TAG=1.2\n", after="ARG TAG=1.3\n") for name in images])
             result = run(binary, work, {path: source}, {}, "extract")
             require(result.returncode == 1 and not result.stdout)
             require(result.stderr == b"renovo: manifest parsing failed\n")
-    return dict(revision=REVISION, matched_files=len(CASES), references=sum(c.references for c in CASES),
+    return dict(revision=REVISION, matched_files=len(CASES) - differences, template_differences=differences,
+                references=sum(c.references for c in CASES),
                 held_files=len(HELD), typed_cases=len(STAGES) - 1, typed_held=1,
                 fixture_edits=3, fixture_digest_holds=5, pinned_examples=len(STAGES[11:]),
                 fixture_files=1 + len(extra), fixture_multiline_arg_holds=1)
@@ -395,6 +422,7 @@ def main():
     try:
         print(json.dumps(replay(args.root, args.binary.resolve(strict=True)), sort_keys=True))
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError, tarfile.TarError):
+        print(f"dockerfile_oracle.py: phase {PHASE[0]} case {PHASE[1]}")
         sys.exit("Dockerfile reference verification failed")
 
 

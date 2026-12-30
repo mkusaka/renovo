@@ -1430,3 +1430,20 @@ matches Renovate in six cases per manager with `groupSingleUpdates` set
 to false or true. The stable proposal name remains unchanged.
 Renovate delegates lock generation to Bun. The [transaction](lockfile.md#bun-text-lock-leaf-transactions)
 checks lock bytes against synthetic archive receipts independently.
+
+### Dockerfile ARG replacement compatibility
+
+The reference comparison separates extraction from template compilation.
+In the pinned Renovate build, the unquoted declaration
+`ARG IMAGE_VERSION=${IMAGE_VERSION:-node:20}` yields the expected Node
+tag, but its replacement template ends with a Handlebars block immediately
+next to the literal closing brace. The pinned compiler reports a parse
+error. The comparison requires that exact template and failure category
+on this one input. Every other compilation error fails the run. If
+upstream begins compiling it, review the difference before updating
+the expectation.
+
+Renovo uses the source span to replace only `20` with `22` and requires
+the second plan to be empty. This case contributes to the native checks
+and the separate template difference count. It does not contribute to
+the count of matching upstream replacements.

@@ -89,6 +89,22 @@ python3() {
         return subprocess.run(["bash", "-c", harness + tail, "driver", "x", "y", "private-helper"],
                               env={"failures": failures}, text=True, capture_output=True, timeout=10)
 
+    def test_only_matching_numeric_failure_locations_are_printed(self):
+        script = Path(__file__).with_name("verify_reference.sh").read_text()
+        driver = script[script.index("report_stage()"):script.index("compare_stage()")]
+        driver += """
+python3() { printf '%s' "$detail"; return 7; }
+report_stage scripts/dockerfile_oracle.py
+"""
+        good = "dockerfile_oracle.py: phase 4 case 18"
+        for detail in [good, good + "\nprivate-value", good + "00", "private-" + good,
+                       good.replace("dockerfile", "terraform_types"), ""]:
+            result = subprocess.run(["bash", "-eu", "-c", driver], env={"detail": detail},
+                                    capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 7)
+            self.assertEqual(result.stdout, "dockerfile_oracle.py\n")
+            self.assertEqual(result.stderr, good + "\n" if detail == good else "")
+
     def test_collects_independent_mismatches_and_refuses_success(self):
         for failures in ["", "shadow.py", "docker_calendar_oracle.py", "group_case_oracle.py public_replay.py",
                          "cargo_inheritance_oracle.py python_types_oracle.py group_benchmark.py"]:
