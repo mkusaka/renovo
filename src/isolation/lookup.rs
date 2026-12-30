@@ -582,6 +582,24 @@ mod tests {
                 "demo",
             ),
             (
+                "gitlab.com",
+                "/api/v4/projects/Org%2FSub%2FRepo/repository/tags",
+                "gitlab-tags",
+                "Org/Sub/Repo",
+            ),
+            (
+                "gitlab.com",
+                "/api/v4/projects/1/packages/npm/@org%2Fdemo",
+                "npm",
+                "@org/demo",
+            ),
+            (
+                "gitlab.com",
+                "/api/v4/groups/2/-/packages/maven/org/demo/tool/maven-metadata.xml",
+                "maven",
+                "org.demo:tool",
+            ),
+            (
                 "api.github.com",
                 "/repos/org/tool/tags",
                 "github-tags",
@@ -709,6 +727,12 @@ mod tests {
                 "crate",
                 "demo",
                 "https://crates.io/api/v1/crates/demo",
+            ),
+            (
+                "gitlabci-include",
+                "gitlab-tags",
+                "Org/Group/demo",
+                "https://gitlab.com/api/v4/projects/Org%2fGroup%2Fdemo/repository/tags",
             ),
             (
                 "github-actions",

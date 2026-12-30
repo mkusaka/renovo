@@ -13,6 +13,8 @@ independent review of their complete URLs and response formats.
 | --- | --- | --- |
 | github-tags | `api.github.com` | One repository's tag list |
 | github-releases | `api.github.com` | One repository's release list |
+| gitlab-tags | `gitlab.com` | One URL-encoded project tag list |
+| npm, maven | `gitlab.com` | Package-specific project, group or instance feed |
 | npm | `registry.npmjs.org` | Exact packument, including supported scoped spellings |
 | rubygems | `rubygems.org`, `api.rubygems.org` | Gem versions JSON |
 | crate | `crates.io` | Crate metadata or version list |
@@ -25,10 +27,38 @@ independent review of their complete URLs and response formats.
 | terraform-provider | `registry.terraform.io` | Provider namespace and type |
 | terraform-module | `registry.terraform.io` | Module namespace, name and system |
 
-This list describes origin-specific checks for 13 of 48 datasources
+This list describes origin-specific checks for 14 of 48 datasources
 in the [lookup policy](../src/isolation/lookup.rs). It does not measure
 end-to-end provider parity. The Docker gateway also validates qualified
 Distribution paths. The special Quay query remains public-only.
+
+## GitLab project and package metadata
+
+The `gitlabci-include` manager identifies a project by the exact path in
+the include. A `gitlab-tags` grant for `Org/Group/Tool` can select
+`/api/v4/projects/Org%2FGroup%2FTool/repository/tags` on `gitlab.com`.
+The path can refer to a user's project or a group with nested subgroups.
+The broker preserves case for every name. It accepts `%2F` and `%2f`
+only at the slash positions. Raw slashes, double encoding, numeric
+aliases, individual tags, repository files, branches and merge requests
+are outside this [tag-list contract](https://docs.gitlab.com/api/tags/#list-project-repository-tags).
+The separate GitLab SCM inspector retains its own approvals.
+
+The same host serves [npm](https://docs.gitlab.com/user/packages/npm_registry/)
+and [Maven](https://docs.gitlab.com/user/packages/maven_repository/)
+metadata. Only these three API prefixes select package feeds.
+
+- `/api/v4/packages/`
+- `/api/v4/projects/{id}/packages/`
+- `/api/v4/groups/{id}/-/packages/`
+
+The operator binds each exact URL and a positive decimal project or
+group ID where applicable. No project name is resolved to a number.
+The remaining path must select either the approved npm packument under
+`npm/` or the approved artifact-level index under `maven/`. A package
+grant cannot read the repository tag endpoint. Other public GitLab
+feed types and aliases are unsupported. A self-managed instance requires
+its own independently reviewed mirror grants.
 
 ## GitHub repository metadata
 
@@ -114,8 +144,8 @@ cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_re
 ```
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-17 paths on 15 origins in both modes. Of 5,100 decisions, 290 must return
-the exact approved URL and 4,810 must return an invalid endpoint. The
+20 paths on 16 origins in both modes. Of 6,000 decisions, 330 must return
+the exact approved URL and 5,670 must return an invalid endpoint. The
 Maven integration test checks the extracted coordinates for every
 Maven-backed manager on both hosts and in both modes. It compares
 artifact-level admission with version-level denial. The GitHub test

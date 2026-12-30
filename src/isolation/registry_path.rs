@@ -25,6 +25,7 @@ pub(super) fn matches(
                     == Some(package)
         }
         "repo.maven.apache.org" | "repo1.maven.org" => source == "maven" && maven(package, path),
+        "gitlab.com" => gitlab(source, package, path),
         "api.github.com" => github(source, package, path),
         "registry.terraform.io" => terraform(source, package, path),
         "proxy.golang.org" => source == "go" && go_list(package, path),
@@ -74,6 +75,84 @@ fn component(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
 
+// The trusted endpoint selects the package registry installation. The
+// package ID independently selects one index there. Never let a package
+// prefix match a repository operation or a qualified tag request.
+fn gitlab(source: &str, package: &str, path: &str) -> bool {
+    let Some(route) = path.strip_prefix("/api/v4/") else {
+        return false;
+    };
+    if source == "gitlab-tags" {
+        return route
+            .strip_prefix("projects/")
+            .and_then(|p| p.strip_suffix("/repository/tags"))
+            .is_some_and(|id| gitlab_project(package, id));
+    }
+    let feed = if let Some(feed) = route.strip_prefix("packages/") {
+        feed
+    } else {
+        let (prefix, delimiter) = if let Some(project) = route.strip_prefix("projects/") {
+            (project, "/packages/")
+        } else if let Some(group) = route.strip_prefix("groups/") {
+            (group, "/-/packages/")
+        } else {
+            return false;
+        };
+        let Some((id, feed)) = prefix.split_once(delimiter) else {
+            return false;
+        };
+        if id.starts_with('0')
+            || !id.bytes().all(|b| b.is_ascii_digit())
+            || id.parse::<u64>().is_err()
+        {
+            return false;
+        }
+        feed
+    };
+    match source {
+        "npm" => feed.strip_prefix("npm").is_some_and(|p| npm(package, p)),
+        "maven" => feed
+            .strip_prefix("maven/")
+            .is_some_and(|p| maven_metadata(package, p)),
+        _ => false,
+    }
+}
+
+// A tag grant uses the literal path from the include. Only the slash
+// separator has two wire spellings. Do not decode arbitrary URL escapes.
+fn gitlab_project(package: &str, encoded: &str) -> bool {
+    if !package.contains('/') {
+        return false;
+    }
+    let mut remaining = encoded;
+    for (index, part) in package.split('/').enumerate() {
+        if index != 0 {
+            let Some(rest) = remaining
+                .strip_prefix("%2F")
+                .or_else(|| remaining.strip_prefix("%2f"))
+            else {
+                return false;
+            };
+            remaining = rest;
+        }
+        if !component(part)
+            || !part
+                .as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_alphanumeric)
+            || part.ends_with(".git")
+            || part.ends_with(".atom")
+        {
+            return false;
+        }
+        let Some(rest) = remaining.strip_prefix(part) else {
+            return false;
+        };
+        remaining = rest;
+    }
+    remaining.is_empty()
+}
+
 // Metadata grants do not inherit SCM or publication authority.
 fn github(source: &str, package: &str, path: &str) -> bool {
     let suffix = match source {
@@ -99,12 +178,16 @@ fn github(source: &str, package: &str, path: &str) -> bool {
 // Group dots delimit directories. Dots in the artifact ID are literal.
 // Compare segments without allocating a rewritten repository path.
 fn maven(package: &str, path: &str) -> bool {
+    path.strip_prefix("/maven2/")
+        .is_some_and(|p| maven_metadata(package, p))
+}
+
+fn maven_metadata(package: &str, path: &str) -> bool {
     let Some((group, artifact)) = package.split_once(':') else {
         return false;
     };
     let Some((directory, name)) = path
-        .strip_prefix("/maven2/")
-        .and_then(|p| p.strip_suffix("/maven-metadata.xml"))
+        .strip_suffix("/maven-metadata.xml")
         .and_then(|p| p.rsplit_once('/'))
     else {
         return false;
@@ -260,6 +343,104 @@ mod tests {
             "/@scope/demo//",
         ] {
             assert!(!matches("npm", "@scope/demo", NPM, None, path));
+        }
+    }
+
+    #[test]
+    fn gitlab_paths_keep_user_group_and_subgroup_identity() {
+        const HOST: &str = "gitlab.com";
+        const ID: &str = "Org/Group/Tool";
+        const PATH: &str = "/api/v4/projects/Org%2fGroup%2FTool/repository/tags";
+        assert!(matches("gitlab-tags", ID, HOST, None, PATH));
+        assert!(!matches("gitlab-tags", ID, HOST, Some(4430), PATH));
+        assert!(!matches("gitlab-tags", ID, "gitlab.com.", None, PATH));
+        assert!(matches(
+            "gitlab-tags",
+            "User/Repo",
+            HOST,
+            None,
+            "/api/v4/projects/User%2FRepo/repository/tags"
+        ));
+        for id in [
+            "Org/Tool",
+            "Org/group/Tool",
+            "org/Group/Tool",
+            "Org/Group/tool",
+            "Org/Group/Tool/",
+            "Org%2fGroup/Tool",
+        ] {
+            assert!(!matches("gitlab-tags", id, HOST, None, PATH));
+        }
+        for encoded in [
+            "1",
+            "Org%2FTool",
+            "Org/Group/Tool",
+            "Org%2fGroup%252FTool",
+            "Org%2fGroup%2FTool%00",
+            "Org%2fGroup%2FTool%2f",
+            "Org%2FGroup%2F%54ool",
+        ] {
+            assert!(!matches(
+                "gitlab-tags",
+                ID,
+                HOST,
+                None,
+                &format!("/api/v4/projects/{encoded}/repository/tags")
+            ));
+        }
+        for suffix in [
+            "releases",
+            "repository/tags/v1",
+            "repository/files/README",
+            "merge_requests",
+            "packages/npm/demo",
+        ] {
+            assert!(!matches(
+                "gitlab-tags",
+                ID,
+                HOST,
+                None,
+                &PATH.replace("repository/tags", suffix)
+            ));
+        }
+        assert!(matches(
+            "gitlab-tags",
+            ID,
+            "git.example.invalid",
+            None,
+            "/feed"
+        ));
+    }
+
+    #[test]
+    fn gitlab_registry_prefixes_select_only_matching_package_indexes() {
+        const HOST: &str = "gitlab.com";
+        for (prefix, valid) in [
+            ("packages", true),
+            ("projects/1/packages", true),
+            ("groups/42/-/packages", true),
+            ("projects/0/packages", false),
+            ("projects/+1/packages", false),
+            ("projects/02/packages", false),
+            ("projects/1/repository/packages", false),
+            ("projects/1%2F2/packages", false),
+            ("groups/42/packages", false),
+        ] {
+            let npm = format!("/api/v4/{prefix}/npm/@org%2fdemo");
+            let maven = format!("/api/v4/{prefix}/maven/org/demo/tool/maven-metadata.xml");
+            assert_eq!(matches("npm", "@org/demo", HOST, None, &npm), valid);
+            assert_eq!(matches("maven", "org.demo:tool", HOST, None, &maven), valid);
+            assert!(!matches("npm", "@org/other", HOST, None, &npm));
+            assert!(!matches("maven", "org.other:tool", HOST, None, &maven));
+            assert!(!matches("npm", "@org/demo", HOST, None, &maven));
+            assert!(!matches("maven", "org.demo:tool", HOST, None, &npm));
+            assert!(!matches(
+                "npm",
+                "@org/demo",
+                HOST,
+                None,
+                &format!("{npm}/-/demo.tgz")
+            ));
         }
     }
 
