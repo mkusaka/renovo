@@ -183,10 +183,16 @@ with writer, control, open("/dev/null", "rb") as ambient:
             os.close(fd)
     for name in ("NPM_TOKEN", "NODE_AUTH_TOKEN", "BUNDLE_RUBYGEMS__ORG",
                  "CARGO_REGISTRY_TOKEN", "CARGO_REGISTRIES_CRATES_IO_TOKEN",
-                 "DOCKER_AUTH_CONFIG", "REGISTRY_AUTH_FILE",
+                 "DOCKER_AUTH_CONFIG", "DOCKER_CONFIG", "REGISTRY_AUTH_FILE",
+                 "BUNDLE_GEMS__EXAMPLE__INVALID", "GEM_HOST_API_KEY", "RUBYGEMS_API_KEY",
+                 "NPM_AUTH_TOKEN", "NPM_CONFIG_USERCONFIG", "npm_config_globalconfig",
+                 "npm_config_//packages.example.invalid/:_authToken",
+                 "CARGO_REGISTRIES_PRIVATE_TOKEN", "YARN_NPM_AUTH_TOKEN",
                  "GH_TOKEN", "GITHUB_TOKEN", "GITLAB_TOKEN", "RENOVATE_TOKEN"):
         reject(injected={name: "synthetic-marker"})
     reject(injected={"NPM_TOKEN": ""})
+    reject(injected={"BUNDLE_PRIVATE__INVALID": ""})
+    reject(injected={"npm_config_//packages.example.invalid/:_password": os.fsdecode(b"\xff")})
     reject(injected={"GITHUB_TOKEN": os.fsdecode(b"\xff")})
 "#,
         ])

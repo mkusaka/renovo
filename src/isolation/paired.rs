@@ -57,6 +57,51 @@ pub fn require_private_descriptors() -> Result<(), Denied> {
     Ok(())
 }
 
+// Compare ASCII names, including npm's lowercase entries and Bundler's
+// per-host variables. Match the key without parsing a registry URL or value.
+#[cfg(target_os = "linux")]
+fn ambient_credential(name: &mut [u8]) -> bool {
+    name.make_ascii_uppercase();
+    if let Some(setting) = name.strip_prefix(b"NPM_CONFIG_") {
+        let key = setting.rsplit(|&b| b == b':').next().unwrap_or_default();
+        return matches!(
+            key,
+            b"_AUTH"
+                | b"_AUTHTOKEN"
+                | b"_AUTH_TOKEN"
+                | b"AUTH_TOKEN"
+                | b"_PASSWORD"
+                | b"KEYFILE"
+                | b"USERCONFIG"
+                | b"GLOBALCONFIG"
+        );
+    }
+    if let Some(host) = name.strip_prefix(b"BUNDLE_") {
+        return host == b"LOCALHOST" || host.windows(2).any(|pair| pair == b"__");
+    }
+    if name.starts_with(b"CARGO_REGISTRIES_") && name.ends_with(b"_TOKEN") {
+        return true;
+    }
+    matches!(
+        &*name,
+        b"NPM_TOKEN"
+            | b"NPM_AUTH_TOKEN"
+            | b"NODE_AUTH_TOKEN"
+            | b"YARN_NPM_AUTH_TOKEN"
+            | b"YARN_NPM_AUTH_IDENT"
+            | b"GEM_HOST_API_KEY"
+            | b"RUBYGEMS_API_KEY"
+            | b"CARGO_REGISTRY_TOKEN"
+            | b"DOCKER_AUTH_CONFIG"
+            | b"DOCKER_CONFIG"
+            | b"REGISTRY_AUTH_FILE"
+            | b"GH_TOKEN"
+            | b"GITHUB_TOKEN"
+            | b"GITLAB_TOKEN"
+            | b"RENOVATE_TOKEN"
+    )
+}
+
 // Reject accidental service-wide credentials before touching the control
 // stream or consuming a pin. Only the launcher can remove inherited values.
 #[cfg(target_os = "linux")]
@@ -65,23 +110,16 @@ pub fn require_private_process() -> Result<(), Denied> {
     use zeroize::Zeroize;
 
     require_private_descriptors()?;
-    for name in [
-        "NPM_TOKEN",
-        "NODE_AUTH_TOKEN",
-        "BUNDLE_RUBYGEMS__ORG",
-        "CARGO_REGISTRY_TOKEN",
-        "CARGO_REGISTRIES_CRATES_IO_TOKEN",
-        "DOCKER_AUTH_CONFIG",
-        "REGISTRY_AUTH_FILE",
-        "GH_TOKEN",
-        "GITHUB_TOKEN",
-        "GITLAB_TOKEN",
-        "RENOVATE_TOKEN",
-    ] {
-        if let Some(value) = std::env::var_os(name) {
-            value.into_vec().zeroize();
-            return Err(Denied::OutsideJob);
-        }
+    // vars_os snapshots the whole environment. Drain even after rejection
+    // so every copied value is cleared, including non-UTF-8 credentials.
+    let mut denied = false;
+    for (name, value) in std::env::vars_os() {
+        value.into_vec().zeroize();
+        let mut name = Zeroizing::new(name.into_vec());
+        denied |= ambient_credential(&mut name);
+    }
+    if denied {
+        return Err(Denied::OutsideJob);
     }
     Ok(())
 }
@@ -349,6 +387,35 @@ fn exchange(
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn credential_names_distinguish_package_auth_from_ordinary_settings() {
+        let check = |key: &str| ambient_credential(&mut key.as_bytes().to_vec());
+        for key in [
+            "BUNDLE_RUBYGEMS__ORG",
+            "BUNDLE_PRIVATE___GEMS__EXAMPLE__INVALID",
+            "BUNDLE_LOCALHOST",
+            "npm_config_//registry.example.invalid:5443/team/:_authToken",
+            "NPM_CONFIG_//registry.example.invalid/:_password",
+            "NPM_CONFIG__AUTH",
+            "npm_config_keyfile",
+            "YARN_NPM_AUTH_IDENT",
+            "CARGO_REGISTRIES_INTERNAL_TOKEN",
+        ] {
+            assert!(check(key));
+        }
+        for key in [
+            "NPM_CONFIG_CACHE",
+            "npm_config_offline",
+            "BUNDLE_USER_HOME",
+            "BUNDLE_WITHOUT",
+            "CARGO_REGISTRIES_INTERNAL_INDEX",
+            "CARGO_HOME",
+            "LLVM_PROFILE_FILE",
+        ] {
+            assert!(!check(key));
+        }
+    }
 
     #[test]
     fn private_preflight_excludes_ambient_fds_only() {

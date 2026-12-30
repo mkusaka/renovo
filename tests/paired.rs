@@ -246,7 +246,7 @@ for role, error in (
     ("lookup-channel", b"metadata gateway failed"),
     ("read-channel", b"invalid worker channel"),
 ):
-    for authority in ("descriptor", "credential", "empty"):
+    for authority in ("descriptor", "credential", "empty", "npm", "bundler"):
         owner, grant = socket.socketpair()
         reader, output = socket.socketpair()
         unrelated, ambient = socket.socketpair()
@@ -257,6 +257,10 @@ for role, error in (
             extra = ()
             if authority == "descriptor":
                 extra = (ambient.fileno(),)
+            elif authority == "npm":
+                env["npm_config_//packages.example.invalid/:_authToken"] = "synthetic"
+            elif authority == "bundler":
+                env["BUNDLE_GEMS__EXAMPLE__INVALID"] = "synthetic"
             else:
                 env["DOCKER_AUTH_CONFIG"] = "" if authority == "empty" else "synthetic"
             result = subprocess.run([sys.argv[1], role], env=env,

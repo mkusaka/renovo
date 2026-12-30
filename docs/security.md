@@ -295,15 +295,28 @@ check, so close unrelated inheritable files before a live lookup.
 On other Unix systems the launcher enforces the descriptor policy.
 
 The four metadata commands and all three `private-artifacts` modes also
-reject ambient `NPM_TOKEN`, `NODE_AUTH_TOKEN`, `BUNDLE_RUBYGEMS__ORG`,
-`CARGO_REGISTRY_TOKEN`, `CARGO_REGISTRIES_CRATES_IO_TOKEN`,
-`DOCKER_AUTH_CONFIG`, `REGISTRY_AUTH_FILE`, `GH_TOKEN`, `GITHUB_TOKEN`,
-`GITLAB_TOKEN` and `RENOVATE_TOKEN`. Even empty or non-UTF-8 values fail.
-The check clears its temporary copy. A trusted launcher must still start
-the supervisor with a clean environment, since the original values remain
-in the process and custom credential names cannot be inferred. The private
-rehearsal also checks that the synthetic curl and Podman processes inherit
-no descriptors above stderr. It never inspects descriptor targets.
+reject ambient credential settings before reading control data. Name
+matching ignores ASCII case, including lowercase npm settings.
+
+- Node and Yarn reject `NPM_TOKEN`, `NPM_AUTH_TOKEN`, `NODE_AUTH_TOKEN`,
+  `YARN_NPM_AUTH_TOKEN` and `YARN_NPM_AUTH_IDENT`. Under `NPM_CONFIG_`,
+  the final key after an optional registry prefix cannot be `_auth`,
+  `_authToken`, `_auth_token`, `auth_token`, `_password`, `keyfile`,
+  `userconfig` or `globalconfig`.
+- Ruby rejects `GEM_HOST_API_KEY`, `RUBYGEMS_API_KEY`, `BUNDLE_LOCALHOST`
+  and `BUNDLE_` keys containing a double underscore, including Bundler's
+  encoded registry hosts such as `BUNDLE_GEMS__EXAMPLE__INVALID`.
+- Cargo rejects `CARGO_REGISTRY_TOKEN` and `CARGO_REGISTRIES_*_TOKEN`.
+- Container and SCM credentials include `DOCKER_AUTH_CONFIG`,
+  `DOCKER_CONFIG`, `REGISTRY_AUTH_FILE`, `GH_TOKEN`, `GITHUB_TOKEN`,
+  `GITLAB_TOKEN` and `RENOVATE_TOKEN`.
+
+Even empty or non-UTF-8 values fail. The check clears its environment
+snapshot. A trusted launcher must still start the supervisor with a clean
+environment, since the original values remain in the process and custom
+credential names cannot be inferred. The private rehearsal also checks
+that the synthetic curl and Podman processes inherit no descriptors above
+stderr. It never inspects descriptor targets.
 
 The ordinary nextest suite runs the descriptor regression in fresh
 processes with explicit inheritance, independent of build runner handles.
