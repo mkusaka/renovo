@@ -1,4 +1,4 @@
-"""Run the output-cap replay against focused production mutations in one rustc build."""
+"""Run worker input and output accounting replays against focused production mutations with standalone rustc builds."""
 
 from pathlib import Path
 import subprocess
@@ -49,17 +49,44 @@ def production():
     )
 
 
+INPUT_MUTATIONS = {
+    "accept_empty": ("manifest.is_empty()", "false"),
+    "reject_empty_lock": ("manifest.is_empty()", "manifest.is_empty() || lock.is_empty()"),
+    "ignore_manifest_limit": ("manifest.len() > MAX_BYTES", "false"),
+    "ignore_lock_limit": ("lock.len() > MAX_BYTES", "false"),
+    "reject_full_manifest": ("manifest.len() > MAX_BYTES", "manifest.len() >= MAX_BYTES"),
+    "reject_full_lock": ("lock.len() > MAX_BYTES", "lock.len() >= MAX_BYTES"),
+    "accept_manifest_nul": (r"manifest.contains('\0')", "false"),
+    "accept_lock_nul": (r"lock.contains('\0')", "false"),
+    "count_characters": ("manifest.len() + lock.len()", "manifest.chars().count() + lock.chars().count()"),
+    "omit_lock": ("manifest.len() + lock.len()", "manifest.len()"),
+    "double_manifest": ("manifest.len() + lock.len()", "manifest.len() * 2"),
+    "charge_header": ("manifest.len() + lock.len()", "manifest.len() + lock.len() + 1"),
+}
+
+
+def input_production():
+    artifact = (SANDBOX / "artifact.rs").read_text(encoding="utf-8")
+    limit = section(artifact, "const MAX_BYTES:", "/// Untrusted output.")
+    body = section(artifact, "pub fn worker_input_bytes(", "fn prepare(")
+    return "use super::SandboxError;\n" + limit + body
+
+
 def run():
+    campaign(variants(production(), MUTATIONS), SANDBOX / "supervisor/unix/output_replay.rs")
+    campaign(variants(input_production(), INPUT_MUTATIONS), ROOT / "verification/worker_frame.rs")
+
+
+def campaign(cases, replay):
     sandbox = (ROOT / "src/sandbox.rs").read_text(encoding="utf-8")
     errors = section(sandbox, "#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub enum SandboxError", "#[derive(Clone, Copy)]\npub struct Limits")
-    tests = (SANDBOX / "supervisor/unix/output_replay.rs").read_text(encoding="utf-8")
-    cases = variants(production(), MUTATIONS)
+    tests = replay.read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         driver = ["#![forbid(unsafe_code)]", errors]
         for name, source in cases.items():
             (work / f"{name}.rs").write_text(
-                source + "\nmod output_replay {\n" + tests + "\n}\n", encoding="utf-8"
+                source + "\nmod " + replay.stem + " {\n" + tests + "\n}\n", encoding="utf-8"
             )
             driver.append(f"mod {name};")
         (work / "campaign.rs").write_text("\n".join(driver), encoding="utf-8")
@@ -68,7 +95,7 @@ def run():
              "campaign.rs", "-o", "campaign"],
             cwd=work, check=True, timeout=180,
         )
-        evaluate(work, "./campaign", cases, "output_replay")
+        evaluate(work, "./campaign", cases, replay.stem)
 
 
 if __name__ == "__main__":

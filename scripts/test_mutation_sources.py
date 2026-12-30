@@ -19,6 +19,12 @@ class MutationSources(unittest.TestCase):
                 self.assertEqual(cases["baseline"], source)
                 self.assertEqual(len(set(cases.values())), len(module.MUTATIONS) + 1)
 
+    def test_worker_frame_mutations_are_unique(self):
+        source = output.input_production()
+        cases = budget.variants(source, output.INPUT_MUTATIONS)
+        self.assertEqual(cases["baseline"], source)
+        self.assertEqual(len(set(cases.values())), len(output.INPUT_MUTATIONS) + 1)
+
     def test_missing_or_ambiguous_anchor_is_fatal(self):
         for source in ("absent", "anchor anchor"):
             with self.subTest(source=source), self.assertRaises(SystemExit):

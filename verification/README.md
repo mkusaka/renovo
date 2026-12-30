@@ -643,3 +643,17 @@ must equal the exact balance. The test drains every remaining entry in
 order and checks the final capacity. The input generator has a fixed seed
 but the thread order is uncontrolled. This is a bounded runtime check,
 not a proof of fairness or all possible interleavings.
+
+### Worker frame mutation coverage
+
+The output campaign also compiles the production worker frame validator
+in a separate disposable Rust crate. The byte cap and function are
+extracted with unique source anchors. The tests pin the maximum to
+8 MiB for each input, distinguish an optional empty lock from a missing
+manifest, count multibyte UTF-8 independently of character counts, and
+reject NULs at the start, middle and end of either input.
+
+The local Ohm replay detected all 12 input mutations and all 14 output
+mutations. Each campaign first requires an unmodified successful run
+and checks the same test inventory for every variant. A build error,
+timeout or unrelated process failure cannot count as detection.
