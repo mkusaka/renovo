@@ -34,8 +34,8 @@ fn target_key(key: &str) -> bool {
     key.len() <= 128 && (3..=5).contains(&key.split('-').count()) && key.split('-').all(valid)
 }
 
-// A plain normal dependency owns the lock edge for two exact pairs.
-// SECTIONS visits that owner before a build declaration. Windows can
+// A plain normal dependency owns the lock edge for each supported pair.
+// SECTIONS visits it before dev and build declarations. Windows can
 // precede Unix in the document, so consult the complete target table.
 fn shares_normal_edge(
     parent: &Table,
@@ -44,7 +44,16 @@ fn shares_normal_edge(
     dep: &str,
 ) -> bool {
     let owner = match (section, target) {
-        ("build-dependencies", None) => Some(parent),
+        ("dev-dependencies", None) => Some(parent),
+        // Sharing with a third declaration is deliberately unsupported.
+        ("build-dependencies", None)
+            if parent
+                .get("dev-dependencies")
+                .and_then(|deps| deps.get(dep))
+                .is_none() =>
+        {
+            Some(parent)
+        }
         ("dependencies", Some(("cfg(windows)", targets))) => {
             targets.get("cfg(unix)").and_then(Item::as_table)
         }
@@ -91,6 +100,7 @@ fn inherited(
             }
             graph.report.target_specific += usize::from(target.is_some());
             if fields.len() == 1 && shares_normal_edge(parent, section, target, dep) {
+                graph.report.development += usize::from(section == "dev-dependencies");
                 graph.binding_required = true;
                 continue;
             }

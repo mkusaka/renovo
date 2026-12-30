@@ -330,27 +330,29 @@ widget.workspace = true
                       {"Cargo.toml": updated, "Cargo.lock": next_lock}, "sha256")
 
 
-def normal_and_build(binary, request, updated, expected_lock):
+def paired_role(binary, request, updated, expected_lock, role):
+    require(role in {"build", "dev"})
+    other = "dev" if role == "build" else "build"
     members = MEMBERS.copy()
     path = "apps/b/Cargo.toml"
-    members[path] += "\n[build-dependencies]\nwidget.workspace = true\n"
-    lock, before = resolve(ROOT, members, "1.0.0", REGISTRY, case="build")
-    next_lock, after = resolve(updated, members, "1.0.1", REGISTRY, case="build")
+    members[path] += f"\n[{role}-dependencies]\nwidget.workspace = true\n"
+    lock, before = resolve(ROOT, members, "1.0.0", REGISTRY, case=role)
+    next_lock, after = resolve(updated, members, "1.0.1", REGISTRY, case=role)
     require(lock == request["files"]["Cargo.lock"] and next_lock == expected_lock)
     files = {"Cargo.toml": ROOT, "Cargo.lock": lock, **members}
     binding = workspace_digest(files)
     report = subprocess.run([binary, "verify-cargo-graph"], env={}, capture_output=True,
                             input=json.dumps(dict(schema=1, files=files)).encode(), check=True, timeout=30)
     require(not report.stderr and load(report.stdout) == dict(
-        schema=1, direct=2, target_specific=2, optional=1, development=1,
+        schema=1, direct=2, target_specific=2, optional=1, development=2 if role == "dev" else 1,
         transitive=1, edges=5, workspace_binding_required=True, workspace_sha256=binding))
     check_proposal(binary, dict(request, files=files), None)
     trusted = approvals(before, after, "1.0.1", binding)
     publish_workspace(binary, dict(request, files=files, trusted=trusted),
-                      {"Cargo.toml": updated, "Cargo.lock": next_lock}, "sha1")
+                      {"Cargo.toml": updated, "Cargo.lock": next_lock}, "sha1" if role == "build" else "sha256")
     for changed in [
         members[path] + 'widget.features = ["fast"]\n',
-        members[path] + "[dev-dependencies]\nwidget.workspace = true\n",
+        members[path] + f"[{other}-dependencies]\nwidget.workspace = true\n",
     ]:
         altered = {**files, path: changed}
         rows = approvals(before, after, "1.0.1", workspace_digest(altered))
@@ -514,7 +516,8 @@ def replay(root, binary):
     reject_mixed_registry(binary, request, before)
     split_direct(binary, request, updated)
     paired_targets(binary, request, updated, expected_lock)
-    normal_and_build(binary, request, updated, expected_lock)
+    for role in ("dev", "build"):
+        paired_role(binary, request, updated, expected_lock, role)
     disabled_defaults(binary, request, updated)
     renamed_dependency(binary, request, updated, expected_lock)
     for variant in (explicit_owner(binary, request, updated, expected_lock),
@@ -536,9 +539,9 @@ def replay(root, binary):
     again = run(["plan"], dict(snapshot, files={**files, **patch}))
     require(not again["groups"] and not again["warnings"])
     return dict(revision=REVISION, members=2, inherited_edges=3, root_updates=2, changed_files=2,
-                resolved_edges=5, generated_locks=17, rename_holds=3, disabled_default_holds=3,
-                local_commits=8, idempotent_retries=8, stale_member_holds=8, owner_holds=4,
-                package_only_holds=2, normal_build_holds=3,
+                resolved_edges=5, generated_locks=19, rename_holds=3, disabled_default_holds=3,
+                local_commits=9, idempotent_retries=9, stale_member_holds=9, owner_holds=4,
+                package_only_holds=2, normal_build_holds=3, normal_dev_holds=3,
                 split_direct_graphs=2, paired_targets=2, missing_edge_holds=2, mixed_registry_holds=3,
                 **path_members(binary))
 

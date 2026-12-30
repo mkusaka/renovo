@@ -808,12 +808,14 @@ without invoking a compiler. Two plain inherited normal declarations
 for the same dependency under `cfg(unix)` and `cfg(windows)` count as two
 target declarations and one lock edge. Both must specify only
 `workspace = true` and each approval must bind the entire workspace.
-A second supported pair uses one unconditional normal declaration and
-one unconditional build declaration of the same inherited key. Both must
-also be plain and each receipt must bind all member manifests. The audit
+An unconditional normal declaration can also share one edge with either
+an unconditional build or development declaration of the same key. The
+development count includes each development declaration. Both must
+be plain and each receipt must bind all member manifests. The audit
 rejects other repeated names, including any third declaration, mixed
-conditional and unconditional roles and per-declaration options. It also rejects local package edges, nested
-workspaces, unreferenced shared dependencies and arbitrary cfg expressions. The member limit is 256 KiB
+conditional and unconditional roles and per-declaration options. It also
+rejects local package edges, nested workspaces, unreferenced shared
+dependencies and arbitrary cfg expressions. The member limit is 256 KiB
 per manifest, with at most 65,536 inherited declarations across the workspace.
 One approved root declaration can serve several members. The lock must
 represent the exact edge set of every member.
@@ -875,8 +877,8 @@ When any member supplies one of these options, every independently approved
 release row must contain the same lowercase hex `workspace_sha256`. This
 also applies to explicit `optional = false`. Existing approvals without
 these member options, explicit owners, package-only members, wildcards,
-`default-members`, paired targets, workspace aliases or split direct
-identities need no new field. If any row supplies the digest,
+`default-members`, paired targets, paired dependency roles, workspace
+aliases or split direct identities need no new field. If any row supplies the digest,
 all rows must match it. Use `lockfile::cargo::graph::workspace_sha256`
 on the original `files` map, or compute it as follows.
 
@@ -954,21 +956,22 @@ the same root and both workspace members. Both generated lockfiles must
 match their implicit-owner counterparts. The verifier holds stale
 approvals and three invalid owner paths with fresh approvals.
 
-The last pair removes all dependencies from the default member `alpha`.
+One pair removes all dependencies from the default member `alpha`.
 `beta` requests both dependencies and the same features. The metadata
 declarations, resolved graph and lock must independently show no edges
 from `alpha`. The planner must retain both members and both updates.
 The verifier rejects a missing member and an extra lock edge even after
 rebinding the approvals.
 
-A separate before/after comparison makes beta use the same inherited
-widget in both normal and build dependencies. Cargo reports one resolved
-edge with two dependency kinds in both runs. The lock bytes are identical
-to those without the build declaration. The verifier requires a fresh
+Separate before/after comparisons make beta use the same inherited
+widget in normal and build dependencies, then in normal and development
+dependencies. Cargo reports one resolved edge with two dependency kinds
+in each run. The lock bytes are identical to those with only a normal
+declaration. The verifier requires a fresh
 workspace binding despite the identical lock and rejects an added feature
-or third role even after rebinding. The full replay generates 17 locks.
+or third role even after rebinding. The full replay generates 19 locks.
 
-The eight successful Cargo comparisons also run through the local
+The nine successful Cargo comparisons also run through the local
 `branch-cargo-update` command in disposable repositories. Each first
 tracks a different `beta` manifest outside the default selection.
 Publication must fail without changing any refs. After restoring the
@@ -976,7 +979,8 @@ approved bytes in a new base commit, the replay checks the candidate's
 parent, branch name, complete file inventory and contents, including the
 excluded documentation and unchanged members. Retrying must return the
 same commit without changing HEAD or the checkout. The paired-target,
-renamed and explicit-owner fixtures use SHA-256 repositories. The others use SHA-1.
+paired development, renamed and explicit-owner fixtures use SHA-256
+repositories. The others use SHA-1.
 These checks use synthetic approvals and no remote.
 
 The [workspace regression cases](../tests/cargo_graph.rs) use synthetic

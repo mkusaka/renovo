@@ -1153,43 +1153,54 @@ widget = {{ workspace = true }}
 }
 
 #[test]
-fn normal_and_build_inheritance_share_one_lock_edge_with_full_binding() {
+fn paired_inherited_roles_share_one_lock_edge_with_full_binding() {
     let path = "apps/a/Cargo.toml";
     let expected = proposal(&workspace()).unwrap();
-    for (first, second) in [
-        ("dependencies", "build-dependencies"),
-        ("build-dependencies", "dependencies"),
+    for (role, other, development) in [
+        ("build-dependencies", "dev-dependencies", 1),
+        ("dev-dependencies", "build-dependencies", 2),
     ] {
-        let mut input = workspace();
-        let source = format!(
-            "[package]\nname = \"alpha\"\nversion = \"1.0.0\"\n[{first}]\nwidget.workspace = true\n[{second}]\nwidget = {{ workspace = true }}\n"
-        );
-        input["files"][path] = source.clone().into();
-        assert!(proposal(&input).is_err());
-        bind_workspace(&mut input);
-        assert_eq!(proposal(&input).unwrap(), expected);
-        let mut incomplete = input.clone();
-        incomplete["trusted"][0]
-            .as_object_mut()
-            .unwrap()
-            .remove("workspace_sha256");
-        assert!(proposal(&incomplete).is_err());
-        for changed in [
-            source.replace(
-                "widget.workspace = true",
-                "widget.workspace = true\nwidget.features = ['fast']",
-            ),
-            source.replace(
-                "workspace = true }",
-                "workspace = true, features = ['fast'] }",
-            ),
-            format!("{source}[dev-dependencies]\nwidget.workspace = true\n"),
-            format!("{source}[target.'cfg(unix)'.dependencies]\nwidget.workspace = true\n"),
-        ] {
-            let mut altered = input.clone();
-            altered["files"][path] = changed.into();
-            bind_workspace(&mut altered);
-            assert!(proposal(&altered).is_err());
+        for (first, second) in [("dependencies", role), (role, "dependencies")] {
+            let mut input = workspace();
+            let source = format!(
+                "[package]\nname = \"alpha\"\nversion = \"1.0.0\"\n[{first}]\nwidget.workspace = true\n[{second}]\nwidget = {{ workspace = true }}\n"
+            );
+            input["files"][path] = source.clone().into();
+            assert!(proposal(&input).is_err());
+            bind_workspace(&mut input);
+            let report = renovo::lockfile::cargo::graph::read_report(
+                json!({"schema":1,"files":input["files"]})
+                    .to_string()
+                    .as_bytes(),
+            )
+            .unwrap();
+            assert_eq!((report.development, report.edges), (development, 5));
+            assert_eq!(report.workspace_binding_required, Some(true));
+            assert_eq!(proposal(&input).unwrap(), expected);
+            let mut incomplete = input.clone();
+            incomplete["trusted"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("workspace_sha256");
+            assert!(proposal(&incomplete).is_err());
+            for changed in [
+                source.replace(
+                    "widget.workspace = true",
+                    "widget.workspace = true\nwidget.features = ['fast']",
+                ),
+                source.replace(
+                    "workspace = true }",
+                    "workspace = true, features = ['fast'] }",
+                ),
+                source.replace("[dependencies]", &format!("[{other}]")),
+                format!("{source}[{other}]\nwidget.workspace = true\n"),
+                format!("{source}[target.'cfg(unix)'.dependencies]\nwidget.workspace = true\n"),
+            ] {
+                let mut altered = input.clone();
+                altered["files"][path] = changed.into();
+                bind_workspace(&mut altered);
+                assert!(proposal(&altered).is_err());
+            }
         }
     }
 }
