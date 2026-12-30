@@ -104,7 +104,9 @@ class SplitChannels(unittest.TestCase):
             for required in ("--network=none", "--pid=private", "--pull=never", "--read-only",
                              "--cap-drop=all", "--security-opt=no-new-privileges",
                              "--http-proxy=false", "--log-driver=none", "--timeout=60",
-                             "--memory=256m", "--entrypoint=/probe"):
+                             "--memory=256m", "--memory-swap=256m", "--pids-limit=64",
+                             "--cpus=1", "--cgroups=enabled", "--cgroupns=private",
+                             "--entrypoint=/probe"):
                 self.assertEqual(args.count(required), 1)
             self.assertNotIn("--privileged", args)
             self.assertEqual("npm" in args, role != "split-reader")

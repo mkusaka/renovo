@@ -157,12 +157,71 @@ mod split {
         }
     }
 
-    pub(super) fn ready() {
+    // Match the artifact worker. Only a kernel with no swap controller
+    // may use the host's zero-swap fallback. Never ignore a read failure.
+    fn swap_disabled(
+        control: std::io::Result<String>,
+        meminfo: impl FnOnce() -> std::io::Result<String>,
+    ) -> bool {
+        match control {
+            Ok(limit) => limit == "0\n",
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                meminfo().is_ok_and(|info| {
+                    let mut totals = info.lines().filter_map(|line| {
+                        let mut fields = line.split_ascii_whitespace();
+                        (fields.next() == Some("SwapTotal:")).then_some(fields)
+                    });
+                    info.ends_with('\n')
+                        && totals.next().is_some_and(|fields| fields.eq(["0", "kB"]))
+                        && totals.next().is_none()
+                })
+            }
+            Err(_) => false,
+        }
+    }
+
+    #[test]
+    fn swap_requires_zero_or_a_kernel_without_swap() {
+        use std::io::ErrorKind::{NotFound, PermissionDenied};
+        let unused = || -> std::io::Result<String> { panic!("unexpected host fallback") };
+        assert!(swap_disabled(Ok("0\n".into()), unused));
+        for value in ["max\n", "1\n", "0", "0\n0\n", "00\n"] {
+            assert!(!swap_disabled(Ok(value.into()), unused));
+        }
+        assert!(!swap_disabled(Err(PermissionDenied.into()), unused));
+        assert!(!swap_disabled(Err(NotFound.into()), || Err(
+            PermissionDenied.into()
+        )));
+        let fallback = |text: &str| swap_disabled(Err(NotFound.into()), || Ok(text.to_owned()));
+        assert!(fallback(
+            "MemTotal: 100 kB\nSwapTotal:   0 kB\nSwapFree: 0 kB\n"
+        ));
+        for value in [
+            "",
+            "SwapFree: 0 kB\n",
+            "SwapTotal: 1 kB\n",
+            "SwapTotal: 0 MB\n",
+            "SwapTotal: 0 kB",
+            "SwapTotal: 0 kB extra\n",
+            "SwapTotal: 0 kB\nSwapTotal: 0 kB\n",
+        ] {
+            assert!(!fallback(value));
+        }
+    }
+
+    pub(super) fn check_budget() {
         assert!(within_budget(
             &fs::read_to_string("/sys/fs/cgroup/memory.max").unwrap(),
             &fs::read_to_string("/sys/fs/cgroup/pids.max").unwrap(),
             &fs::read_to_string("/sys/fs/cgroup/cpu.max").unwrap(),
         ));
+        assert!(swap_disabled(
+            fs::read_to_string("/sys/fs/cgroup/memory.swap.max"),
+            || fs::read_to_string("/proc/meminfo"),
+        ));
+    }
+
+    pub(super) fn ready() {
         assert!(!Path::new(NONCE).try_exists().unwrap());
         for ns in ["net", "pid", "mnt"] {
             emit(
@@ -345,6 +404,7 @@ fn main() {
         return adapter();
     }
     assert_eq!(std::process::id(), 1);
+    split::check_budget();
     assert!(!Path::new(HIT).try_exists().unwrap());
     if let Some(role) = env::args().nth(1) {
         split::ready();

@@ -614,9 +614,13 @@ The second probe runs npm and Bundler in sequence. Each job starts two
 concurrent containers from the same local image with networking disabled,
 a private temporary filesystem and 256 MiB per container (512 MiB per
 pair, excluding the host and runtime). The relay checks for a rootless
-cgroup v2 runtime before launching either role. Each role reads its own
-kernel ceilings for memory, tasks (at most 64) and CPU (at most one
-period of quota). Missing or unbounded controls fail before readiness.
+cgroup v2 runtime before launching either role. The single-container
+probe and both split roles read their own kernel ceilings for memory
+(at most 256 MiB), tasks (at most 64) and CPU (at most one period of
+quota) before starting the channels. They require zero swap allowance.
+If the kernel omits `memory.swap.max`, one `SwapTotal: 0 kB` record in
+`/proc/meminfo` is required and the host must keep swap disabled. A
+permission failure cannot trigger this fallback.
 For each of the network, PID and mount namespaces, both containers must
 report different inodes from one another and from the launcher. If the
 launcher cannot read its own namespace inodes the relay stops before
