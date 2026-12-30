@@ -503,6 +503,13 @@ fn bundler_lockfile_uses_installed_gem() {
     assert!(content.lines().any(|line| line == spec));
     assert!(content.lines().any(|line| line == edge));
     assert!(!content.contains("12.0.0"));
+    // Audit the exact lock against inert declarations for the same gem.
+    // The read-only inspector must never evaluate the environment probe.
+    let inert = format!("source 'https://rubygems.org'\ngem 'rake', '{version}'\n");
+    let verify = renovo::lockfile::bundler::graph::verify;
+    assert!(verify(&inert, &content).is_ok());
+    assert!(verify(&inert.replace(&version, "12.0.0"), &content).is_err());
+    assert!(verify(&manifest, &content).is_err());
 }
 
 #[cfg(target_os = "linux")]
@@ -1224,22 +1231,41 @@ label="# isolated $1"
 test ! -e "$own"
 test ! -L "$own"
 printf '%s\n' "$label" > "$own"
+read_record() {
+    IFS= read -r record
+    extra=
+    if IFS= read -r extra || test -n "$extra"; then exit 1; fi
+}
+positive() {
+    case "$1" in ''|*[!0-9]*|0*) exit 1 ;; esac
+}
 check_home() {
     test -f "$own"
     test ! -L "$own"
-    IFS= read -r seen < "$own"
-    test "$seen" = "$label"
+    read_record < "$own"
+    test "$record" = "$label"
     test ! -e "$other"
     test ! -L "$other"
     test ! -e "$broker"
     test ! -L "$broker"
     test ! -r "$broker/probe"
-    IFS= read -r memory < "/sys/fs/cgroup/memory.max"
-    IFS= read -r tasks < "/sys/fs/cgroup/pids.max"
-    case "$memory" in ''|*[!0-9]*|0*) exit 1 ;; esac
-    case "$tasks" in ''|*[!0-9]*|0*) exit 1 ;; esac
-    test "$memory" -le "$ceiling"
-    test "$tasks" -le 64
+    read_record < "/sys/fs/cgroup/memory.max"
+    positive "$record"
+    test "$record" -le "$ceiling"
+    read_record < "/sys/fs/cgroup/pids.max"
+    positive "$record"
+    test "$record" -le 64
+    read_record < "/sys/fs/cgroup/cpu.max"
+    case "$record" in *" "*) ;; *) exit 1 ;; esac
+    quota=${record%% *}
+    period=${record#* }
+    positive "$quota"
+    positive "$period"
+    test "$quota" -le "$period"
+    read_record < "/sys/fs/cgroup/memory.current"
+    positive "$record"
+    read_record < "/sys/fs/cgroup/pids.current"
+    positive "$record"
 }
 check_home
 "##;
@@ -1253,6 +1279,9 @@ fn paired_home_probe_rechecks_files_and_limits_after_resolution() {
         let home = tempfile::tempdir().unwrap();
         fs::write(home.path().join("memory.max"), "134217728\n").unwrap();
         fs::write(home.path().join("pids.max"), "64\n").unwrap();
+        fs::write(home.path().join("cpu.max"), "10000 20000\n").unwrap();
+        fs::write(home.path().join("memory.current"), "8192\n").unwrap();
+        fs::write(home.path().join("pids.current"), "1\n").unwrap();
         let checks = PAIR_HOME.replace("/sys/fs/cgroup/", "$HOME/");
         let script = format!("set -eu\n{checks}\n{change}\nprintf ready\ncheck_home");
         let result = Command::new("/bin/sh")
@@ -1286,6 +1315,14 @@ fn paired_home_probe_rechecks_files_and_limits_after_resolution() {
             r#"echo 134217729 > "$HOME/memory.max""#,
             r#"echo max > "$HOME/memory.max""#,
             r#"echo 65 > "$HOME/pids.max""#,
+            r#"printf 'appended' >> "$own""#,
+            r#"echo 64 >> "$HOME/pids.max""#,
+            r#"echo '10001 10000' > "$HOME/cpu.max""#,
+            r#"echo 'max 10000' > "$HOME/cpu.max""#,
+            r#"echo '1 1 1' > "$HOME/cpu.max""#,
+            r#"printf '10000 20000' > "$HOME/cpu.max""#,
+            r#"echo 0 > "$HOME/memory.current""#,
+            r#"rm "$HOME/pids.current""#,
         ] {
             assert!(!probe(manager, change));
         }

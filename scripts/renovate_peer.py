@@ -1,5 +1,6 @@
-"""Audit pinned npm, Go, Bundler, NuGet, pip, PEP 621, Dockerfile and Cargo managers as a disposable v1 peer. Synthetic data only."""
+"""Audit pinned GitHub Actions, npm, Bun runtime, Go, Bundler, NuGet, pip, PEP 621, Dockerfile and Cargo managers as a disposable v1 peer. Synthetic data only."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -197,6 +198,15 @@ def admit():
     elif path is not None and (any(c in '\\:' or ord(c) < 32 or 127 <= ord(c) <= 159 for c in path)
             or any(p in ('', '.', '..') or p.rstrip('. ').lower() == '.git' for p in path.split('/'))):
         error = 'invalid_path'
+    elif path == 'bun.lock':
+        # The single-file wire does not model lock declarations. Only
+        # acknowledge bytes approved independently by the comparison runner.
+        import hashlib
+        if op == 'extract' and hashlib.sha256(request['contents'].encode()).hexdigest() in bun_locks:
+            result = dict(Ok=dict(op=op, dependencies=[]))
+            print(json.dumps(dict(schema=1, id=int(data['id']), result=result)))
+            sys.exit(0)
+        error = 'rejected'
     elif op == 'edit':
         # The two writable fixture profiles require the matching identity
         # before Node receives any filesystem permission.
@@ -244,13 +254,13 @@ async function respond(){
   }
   check(op==='extract'||op==='edit');
   const file=op==='extract'?request.file:request.update.dep.file;
+  const npmPin=/^([~^]?)((?:0|[1-9]\d{0,14})(?:\.(?:0|[1-9]\d{0,14})){2})$/;
   let npmValue;
   if(file==='package.json' && op==='edit'){
     // This bridge only edits literal three-part pins and the simple
     // caret/tilde forms. A target may repeat or omit the current operator.
     const {dep,next}=request.update;
-    const pin=/^([~^]?)((?:0|[1-9]\d{0,14})(?:\.(?:0|[1-9]\d{0,14})){2})$/;
-    const from=pin.exec(dep.current), to=pin.exec(next);
+    const from=npmPin.exec(dep.current), to=npmPin.exec(next);
     check(from && to && (!to[1] || to[1]===from[1]));
     npmValue=from[1]+to[2];
   }
@@ -258,6 +268,89 @@ async function respond(){
   // warning on stderr, even when LOG_LEVEL is fatal. Keep wire checks strict.
   const {init}=await import('./lib/logger/index.ts');
   await init();
+  if(file==='.bun-version'){
+    const version=/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/;
+    const current=request.contents.trimEnd();
+    const suffix=request.contents.slice(current.length);
+    check(version.test(current) && ['','\n','\r\n'].includes(suffix));
+    const {extractPackageFile}=await import('./lib/modules/manager/bun-version/index.ts');
+    const {api}=await import('./lib/modules/versioning/npm/index.ts');
+    function confirm(source,expected){
+      const {deps}=extractPackageFile(source);
+      const d=deps[0];
+      check(deps.length===1 && d.depName==='Bun' && d.packageName==='bun' && d.datasource==='npm'
+        && !d.skipReason && d.currentValue===expected);
+      return {file,name:d.packageName,current:expected,datasource:d.datasource,manager:'bun-version'};
+    }
+    const pin=confirm(request.contents,current);
+    if(op==='extract')return {op,dependencies:[pin]};
+    const {dep,next}=request.update;
+    check(Object.entries(pin).every(([k,v])=>dep[k]===v) && version.test(next) && next!==current);
+    const target=api.getNewValue({currentValue:current,currentVersion:current,newVersion:next,rangeStrategy:'bump'});
+    check(target===next);
+    const contents=target+suffix;
+    confirm(contents,next);
+    return {op,contents};
+  }
+  if(/^\.github\/workflows\/[a-z][a-z0-9-]{0,47}\.ya?ml$/.test(file)){
+    // A fixed block layout cannot reinterpret shell text or expressions
+    // as action references. Only full release tags are admitted.
+    check(request.contents.length<=2048);
+    const lines=request.contents.split('\n');
+    check(lines.length===11 && /^name: [a-zA-Z0-9 -]{1,64}$/.test(lines[0])
+      && lines[1]==='on: push' && lines[2]==='jobs:' && lines[3]==='  build:'
+      && lines[4]==='    runs-on: self-hosted' && lines[5]==='    steps:'
+      && lines[8]==='  reuse:' && lines[10]==='');
+    const tag=/^v(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/;
+    const rows=[6,7,9].map((index,i)=>{
+      const prefix=i===2?'    uses: ':'      - uses: ';
+      check(lines[index].startsWith(prefix));
+      const raw=lines[index].slice(prefix.length);
+      const m=/^(["']?)([a-z][a-z0-9-]{0,38}\/[a-z][a-z0-9-]{0,63})(\/\.github\/workflows\/[a-z][a-z0-9-]{0,47}\.ya?ml)?@(v[\d.]+)\1$/.exec(raw);
+      check(m && Boolean(m[3])===(i===2) && tag.test(m[4]));
+      return {index,prefix,role:i===2?'workflow':'action',
+              pin:{file,name:m[2],current:m[4],manager:'github-actions',datasource:'github-tags'}};
+    });
+    check(new Set(rows.map(row=>row.pin.name)).size===rows.length);
+    // This single-manifest profile supplies no actions.lock. Seed the
+    // manager's missing-lock observation without a filesystem lookup.
+    const memory=await import('./lib/util/cache/memory/index.ts');
+    const {buildCacheKey}=await import('./lib/util/cache/package/key.ts');
+    const {actionsLockFile}=await import('./lib/modules/manager/github-actions/common.ts');
+    memory.init();
+    memory.set(buildCacheKey('github-actions',actionsLockFile),Promise.resolve({type:'missing'}));
+    const {extractPackageFile}=await import('./lib/modules/manager/github-actions/extract.ts');
+    async function confirm(source){
+      const {deps}=await extractPackageFile(source,file,{});
+      check(deps.length===rows.length);
+      for(const [i,{index,prefix,role,pin}] of rows.entries()){
+        const d=deps[i];
+        check(d.depName===pin.name && (d.packageName??d.depName)===pin.name && d.depType===role
+          && d.datasource===pin.datasource && d.currentValue===pin.current && d.versioning==='github-actions'
+          && !d.skipReason && !d.currentDigest && !d.currentDigestShort && !d.digestManagedExternally
+          && d.replaceString===lines[index].slice(prefix.length));
+      }
+      return deps;
+    }
+    const deps=await confirm(request.contents);
+    if(op==='extract')return {op,dependencies:rows.map(row=>row.pin)};
+    const {dep,next}=request.update;
+    const pos=rows.findIndex(({pin})=>Object.entries(pin).every(([k,v])=>dep[k]===v));
+    check(pos>=0 && tag.test(next) && next!==dep.current);
+    const {api}=await import('./lib/modules/versioning/github-actions/index.ts');
+    const target=api.getNewValue({currentValue:dep.current,currentVersion:dep.current,
+                                  newVersion:next,rangeStrategy:'replace'});
+    check(target===next);
+    const {compile}=await import('./lib/util/template/index.ts');
+    const replacement=compile(deps[pos].autoReplaceStringTemplate,{depName:dep.name,newValue:target});
+    check(replacement===deps[pos].replaceString.replace('@'+dep.current,'@'+target));
+    const {index,prefix,pin}=rows[pos];
+    lines[index]=prefix+replacement;
+    pin.current=target;
+    const contents=lines.join('\n');
+    await confirm(contents);
+    return {op,contents};
+  }
   if(file==='Dockerfile'){
     // Fixed multistage grammar. Never expand arguments or run the build.
     const lines=request.contents.split('\n');
@@ -564,8 +657,13 @@ async function respond(){
     const {extractPackageFile}=await import('./lib/modules/manager/cargo/extract.ts');
     const {deps}=await extractPackageFile(request.contents,file);
     const dependencies=deps.map(d=>{
-      check(d.datasource==='crate' && typeof d.depName==='string' && typeof d.currentValue==='string');
-      return {file,name:d.depName,current:d.currentValue,datasource:'crate',manager:'cargo'};
+      // Wire identity is the registry crate. Keep Renovate's declaration
+      // alias on the original record for its source-aware replacement.
+      const name=d.packageName??d.depName;
+      check(d.datasource==='crate' && !d.skipReason && !d.managerData?.registryName && !d.registryUrls
+        && typeof d.depName==='string' && d.depName.length>0 && typeof name==='string' && name.length>0
+        && typeof d.currentValue==='string' && d.currentValue.length>0);
+      return {file,name,current:d.currentValue,datasource:'crate',manager:'cargo'};
     });
     if(op==='extract')return {op,dependencies};
     const {dep,next}=request.update;
@@ -583,20 +681,57 @@ async function respond(){
   }
   check(file==='package.json');
   const {extractPackageJson}=await import('./lib/modules/manager/npm/extract/common/package-file.ts');
+  function packageTool(parsed){
+    const nested=Object.hasOwn(parsed,'devEngines');
+    if(!nested && !Object.hasOwn(parsed,'packageManager'))return;
+    let name,version,onFail;
+    if(nested){
+      check(!Object.hasOwn(parsed,'packageManager') && Object.keys(parsed.devEngines).length===1);
+      const tool=parsed.devEngines.packageManager;
+      check(Object.keys(tool).every(k=>['name','version','onFail'].includes(k)));
+      ({name,version,onFail}=tool);
+      check([undefined,'warn','ignore','error'].includes(onFail));
+    }else{
+      const parts=parsed.packageManager.split('@');
+      check(parts.length===2);
+      [name,version]=parts;
+    }
+    check(['npm','pnpm','bun','yarn'].includes(name) && typeof version==='string'
+      && /^\d/.test(version) && npmPin.test(version));
+    const registry=name==='yarn' && Number(version.split('.')[0])>1?'@yarnpkg/cli-dist':name;
+    return {name,registry,version,onFail,section:nested?'devEngines.packageManager':'packageManager'};
+  }
   function observe(source){
     const parsed=JSON.parse(source);
-    check(Object.keys(parsed).every(k=>['name','version','dependencies','devDependencies'].includes(k)));
+    check(Object.keys(parsed).every(k=>['name','private','version','dependencies','devDependencies','packageManager','devEngines'].includes(k)));
+    if(Object.hasOwn(parsed,'private'))check(typeof parsed.private==='boolean');
     if(Object.hasOwn(parsed,'name'))check(typeof parsed.name==='string' && /^[a-z][a-z0-9-]{0,63}$/.test(parsed.name));
     if(Object.hasOwn(parsed,'version'))check(typeof parsed.version==='string' && /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(parsed.version));
+    const tool=packageTool(parsed);
+    let checkedTool=false;
     const {deps}=extractPackageJson(parsed,file);
     const dependencies=deps.map(d=>{
       d.packageName ??= d.depName;
-      check(d.datasource==='npm' && d.packageName===d.depName && typeof d.currentValue==='string');
+      check(d.datasource==='npm' && typeof d.currentValue==='string');
+      if(d.depType==='packageManager' || d.depType==='devEngines.packageManager'){
+        check(tool && !checkedTool && !d.skipReason && !d.npmPackageAlias && d.depType===tool.section
+          && d.depName===tool.name && d.packageName===tool.registry && d.currentValue===tool.version);
+        checkedTool=true;
+      }else if(d.npmPackageAlias===true){
+        const validName=/^(?:@[A-Za-z0-9._-]{1,100}\/)?[A-Za-z0-9._-]{1,100}$/;
+        check(!d.skipReason && typeof d.depName==='string' && typeof d.packageName==='string'
+          && npmPin.test(d.currentValue) && validName.test(d.packageName)
+          && validName.test(d.depName) && ['dependencies','devDependencies'].includes(d.depType)
+          && parsed[d.depType]?.[d.depName]==='npm:'+d.packageName+'@'+d.currentValue);
+      }else{
+        check(d.packageName===d.depName && !d.currentValue.startsWith('npm:'));
+      }
       return {file,name:d.packageName,current:d.currentValue,datasource:'npm',manager:'npm'};
     });
-    return {deps,dependencies,name:parsed.name,version:parsed.version};
+    check(checkedTool===Boolean(tool));
+    return {deps,dependencies,name:parsed.name,version:parsed.version,isPrivate:parsed.private,onFail:tool?.onFail};
   }
-  const {deps,dependencies,name,version}=observe(request.contents);
+  const {deps,dependencies,name,version,isPrivate,onFail}=observe(request.contents);
   if(op==='extract')return {op,dependencies};
   const {dep}=request.update;
   const matches=dependencies.flatMap((d,i)=>Object.entries(d).every(([k,v])=>dep[k]===v)?[i]:[]);
@@ -607,11 +742,12 @@ async function respond(){
       upgrade:{...deps[pos],newValue:npmValue}});
   check(typeof contents==='string');
   const result=observe(contents);
-  check(result.name===name && result.version===version);
+  check(result.name===name && result.version===version && result.isPrivate===isPrivate && result.onFail===onFail);
   const {deps:updated,dependencies:after}=result;
   dependencies[pos].current=npmValue;
   check(after.length===dependencies.length
-    && deps.every((d,i)=>d.depType===updated[i].depType)
+    && deps.every((d,i)=>d.depType===updated[i].depType && d.depName===updated[i].depName
+      && d.npmPackageAlias===updated[i].npmPackageAlias)
     && dependencies.every((d,i)=>Object.entries(d).every(([k,v])=>after[i][k]===v)));
   return {op,contents};
 }
@@ -624,7 +760,9 @@ writeFileSync(1,out);
 """
 
 
-def launcher(root, peer, *, writable=None, pip_policy=False):
+def launcher(root, peer, *, writable=None, pip_policy=False, bun_locks=()):
+    require(len(bun_locks) <= 2 and (not bun_locks or writable is None))
+    approved = [hashlib.sha256(body.encode()).hexdigest() for body in bun_locks]
     require(not pip_policy or writable == "requirements.txt")
     require(writable in (None, "Cargo.toml", "requirements.txt"))
     node = shutil.which("node")
@@ -637,6 +775,7 @@ import os, sys
 if sys.argv[1:] != ['provider']:
     sys.exit(1)
 allow_metadata = {not pip_policy!r}
+bun_locks = {approved!r}
 {ADMISSION}
 scratch = os.getcwd()
 os.chdir({str(root)!r})
@@ -892,7 +1031,7 @@ def marker_snapshot(*, updated=False):
                 releases={"pypi:alpha": ["1.2.4"], "pypi:widget": ["2.0.1"]})
 
 
-def check_two_edits(binary, peer, directory, initial, expected, group, dependencies):
+def check_two_edits(binary, peer, directory, initial, expected, group, dependencies, *, patch_files=None):
     reports = []
     for updated, snapshot in enumerate((initial, expected)):
         data = json.dumps(snapshot).encode()
@@ -906,7 +1045,8 @@ def check_two_edits(binary, peer, directory, initial, expected, group, dependenc
         if not updated:
             patch = subprocess.run([binary, "patch", group], input=data, env={}, cwd=directory,
                                    capture_output=True, timeout=30, check=True)
-            require(not patch.stderr and load(patch.stdout) == expected["files"])
+            target = expected["files"] if patch_files is None else patch_files
+            require(not patch.stderr and load(patch.stdout) == target)
     return reports
 
 
@@ -1014,6 +1154,55 @@ def edit_snapshot(name, *, updated=False):
 
 def nuget_assets_snapshot(*, updated=False):
     return edit_snapshot("nuget-assets.json", updated=updated)
+
+
+def check_bun_rebound(binary, root, directory):
+    import bun_oracle
+
+    pairs = bun_oracle.evidence()
+    initial, updated = (bun_oracle.fixture(pairs, ids) for ids in ((), (0, 1)))
+    reference = load(bun_oracle.CAPTURE.read_bytes())
+    require(reference["revision"] == bun_oracle.REVISION)
+    require(reference["evidence_sha256"] == hashlib.sha256(bun_oracle.RECEIPTS.read_bytes()).hexdigest())
+    row = reference["results"][bun_oracle.CASES.index((0, 1))]
+    require(row["lockFiles"] == ["bun.lock"] and row["manifest"] == updated["package.json"])
+    peer = Path(directory) / "bun-peer"
+    launcher(root, peer, bun_locks=(initial["bun.lock"], updated["bun.lock"]))
+    common = dict(config='{"groupName":"weekly","enabledManagers":["bun"]}',
+                  releases={"npm:" + name: ["1.1.0"] for name in bun_oracle.NAMES})
+    return check_two_edits(binary, peer, directory, dict(files=initial, **common), dict(files=updated, **common),
+                           "weekly", 2, patch_files={"package.json": row["manifest"]})
+
+
+def npm_tool_snapshot(*, nested, updated=False):
+    manifest = dict(name="demo", version="1.0.0", dependencies={"widget": "1.1.0" if updated else "1.0.0"})
+    if nested:
+        registry, target = "pnpm", "9.2.0"
+        manifest["devEngines"] = {"packageManager": {
+            "onFail": "warn", "version": target if updated else "9.1.0", "name": registry,
+        }}
+    else:
+        registry, target = "@yarnpkg/cli-dist", "4.2.0"
+        manifest["packageManager"] = "yarn@" + (target if updated else "4.1.0")
+    return dict(config='{"groupName":"toolchain"}',
+                files={"package.json": json.dumps(manifest, separators=(",", ":")) + "\n"},
+                releases={"npm:" + registry: [target], "npm:widget": ["1.1.0"]})
+
+
+def actions_snapshot(*, updated=False):
+    return edit_snapshot("actions-peer-profile.json", updated=updated)
+
+
+def npm_alias_snapshot(*, updated=False):
+    return edit_snapshot("npm-alias-profile.json", updated=updated)
+
+
+def bun_runtime_snapshot(*, updated=False):
+    return edit_snapshot("bun-runtime-profile.json", updated=updated)
+
+
+def cargo_alias_snapshot(*, updated=False):
+    return edit_snapshot("cargo-alias-profile.json", updated=updated)
 
 
 def pep621_snapshot(*, updated=False):
@@ -1177,7 +1366,27 @@ def run(root, binary, mark=lambda _code: None):
         mark(85)
         project = check_two_edits(binary, peer, directory, pep621_snapshot(),
                                   pep621_snapshot(updated=True), "python", 3)
-        return dict(report, pep621=project, dockerfile_external=external, nuget_assets=assets,
+        mark(86)
+        aliases = check_two_edits(binary, Path(directory) / "cargo-peer", directory, cargo_alias_snapshot(),
+                                  cargo_alias_snapshot(updated=True), "rust", 3)
+        mark(87)
+        runtime = check_two_edits(binary, peer, directory, bun_runtime_snapshot(),
+                                  bun_runtime_snapshot(updated=True), "bun-toolchain", 3)
+        mark(88)
+        rebound = check_bun_rebound(binary, root, directory)
+        mark(89)
+        npm_aliases = check_two_edits(binary, peer, directory, npm_alias_snapshot(),
+                                      npm_alias_snapshot(updated=True), "aliased", 2)
+        tools = []
+        for nested in (False, True):
+            mark(91 if nested else 90)
+            tools.append(check_two_edits(binary, peer, directory, npm_tool_snapshot(nested=nested),
+                                         npm_tool_snapshot(nested=nested, updated=True), "toolchain", 2))
+        mark(92)
+        actions = check_two_edits(binary, peer, directory, actions_snapshot(),
+                                  actions_snapshot(updated=True), "actions", 3)
+        return dict(report, github_actions=actions, npm_tools=tools, npm_alias=npm_aliases, bun_rebound=rebound, bun_runtime=runtime,
+                    cargo_alias=aliases, pep621=project, dockerfile_external=external, nuget_assets=assets,
                     bundler_projects=projects, bundler_groups=gems, pip_markers=markers,
                     docker_go_cases=docker_go, boundary_cases=boundaries,
                     registry_page_cases=registry_pages, npm_page_cases=pages,

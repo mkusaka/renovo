@@ -1,4 +1,4 @@
-"""Offline projection of a pnpm/action-setup input alongside its action tag."""
+"""Offline npm tool inputs alongside the action tag."""
 import argparse
 import json
 import os
@@ -13,6 +13,14 @@ from groups_oracle import verify
 FILE = ".github/workflows/ci.yml"
 CASES = (("9", "9.1.2", "9.9.3", "9"), ("9", "9.1.2", "10.2.7", "10"),
          ("'9.1'", "9.1.2", "10.2.7", "10.2"), ("9.1.2", "9.1.2", "10.2.7", "10.2.7"))
+TOOL_CASES = (("1", "1.1.0", "1.2.3", "1"), ("1", "1.1.0", "2.0.0", "2"),
+             ("'1.1'", "1.1.0", "1.2.3", "1.2"), ("1.1.0", "1.1.0", "1.2.3", "1.2.3"))
+PROFILES = (
+    ("pnpm/action-setup", "v3", "version", "pnpm", CASES),
+    ("oven-sh/setup-bun", "v2", "bun-version", "bun", TOOL_CASES),
+    ("biomejs/setup-biome", "v2", "version", "@biomejs/biome", TOOL_CASES),
+    ("cloudflare/wrangler-action", "v2", "wranglerVersion", "wrangler", TOOL_CASES),
+)
 TYPED = """jobs:
   release:
     uses: 'example/tools/.github/workflows/release.yaml@v1'
@@ -30,12 +38,14 @@ RULES = [
 ]
 PROBE = """
 import {readFileSync} from 'node:fs';
+import {init} from './lib/logger/index.ts';
 import {extractPackageFile} from './lib/modules/manager/github-actions/extract.ts';
 import {actionsLockFile} from './lib/modules/manager/github-actions/common.ts';
 import * as memory from './lib/util/cache/memory/index.ts';
 import {buildCacheKey} from './lib/util/cache/package/key.ts';
 import {applyPackageRules} from './lib/util/package-rules/index.ts';
 import npm from './lib/modules/versioning/npm/index.ts';
+await init();
 memory.init();
 memory.set(buildCacheKey('github-actions', actionsLockFile), Promise.resolve({type:'missing'}));
 const rows = [];
@@ -61,20 +71,21 @@ console.log(JSON.stringify({rows,types}));
 """
 
 
-def workflow(value):
+def workflow(value, action="pnpm/action-setup", tag="v3", key="version"):
     return f"""jobs:
   test:
     steps:
       - name: Install
-        uses: pnpm/action-setup@v3
+        uses: {action}@{tag}
         with:
-          version: {value} # retain
+          {key}: {value} # retain
 """
 
 
 def reference(root):
     verify(root)
-    data = [(FILE, workflow(value), current, target) for value, current, target, _ in CASES]
+    data = [(FILE, workflow(value, action, tag, key), current, target)
+            for action, tag, key, _, cases in PROFILES for value, current, target, _ in cases]
     proc = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
         cwd=root, env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
@@ -93,12 +104,14 @@ def reference(root):
 
 def compare(rows, binary):
     with tempfile.TemporaryDirectory() as work:
-        for row, (value, current, target, expected) in zip(rows, CASES, strict=True):
+        vectors = [(name, tag, key, package, *case)
+                   for name, tag, key, package, cases in PROFILES for case in cases]
+        for row, (name, tag, key, package, value, current, target, expected) in zip(rows, vectors, strict=True):
             label = value.strip("'")
-            require(row == ["pnpm/action-setup", "github-tags", "v3", "pnpm", "npm",
+            require(row == [name, "github-tags", tag, package, "npm",
                             "uses-with", label, expected])
-            inputs = dict(files={FILE: workflow(value)}, config="{versioning:'loose'}",
-                          releases={"github-tags:pnpm/action-setup": ["v3"], "npm:pnpm": [current, target]})
+            inputs = dict(files={FILE: workflow(value, name, tag, key)}, config="{versioning:'loose'}",
+                          releases={"github-tags:" + name: [tag], "npm:" + package: [current, target]})
 
             def invoke(*args):
                 result = subprocess.run([binary, *args], input=json.dumps(inputs).encode(), env={}, cwd=work,
@@ -117,7 +130,7 @@ def compare(rows, binary):
             job, = group["jobs"]
             require(job["updates"] == [dict(dep=tool, next=expected)])
             inputs["files"] = invoke("patch", group["name"])
-            require(inputs["files"] == {FILE: workflow(value.replace(label, expected))})
+            require(inputs["files"] == {FILE: workflow(value.replace(label, expected), name, tag, key)})
             require(invoke("extract") == [action, dict(tool, current=expected)])
             again = invoke("plan")
             require(not again["groups"] and not again["warnings"])
@@ -152,9 +165,10 @@ def main():
     args = parser.parse_args()
     try:
         compare(reference(args.root), args.binary.resolve(strict=True))
-        print(json.dumps(dict(revision=REVISION, tool_edits=3, same_line=1, independent_action=1, typed=4), sort_keys=True))
+        print(json.dumps(dict(revision=REVISION, tool_edits=12, same_line=4, independent_action=1, typed=4),
+                         sort_keys=True))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
-        sys.exit("Workflow pnpm input comparison failed")
+        sys.exit("Workflow npm tool input comparison failed")
 
 
 if __name__ == "__main__":

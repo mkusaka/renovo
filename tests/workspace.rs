@@ -765,6 +765,51 @@ fn shared_lock_reports_intermediate_and_outer_pnpm_markers_once() -> Result<(), 
 }
 
 #[test]
+fn noncanonical_locks_are_conflicts_without_changing_ownership() -> Result<(), String> {
+    use renovo::workspace::{Blocker, discover_for_plan};
+    let rust = "ui/CARGO.LOCK";
+    let shrinkwrap = "ui/NPM-shrinkwrap.json";
+    let marker = "ui/apps/PNPM-WORKSPACE.YML";
+    let member = "ui/apps/web/YARN.LOCK";
+    let sibling = "UI/apps/web/YARN.LOCK";
+    let files = BTreeMap::from([
+        ("ui/Cargo.toml".into(), "[workspace]".into()),
+        (
+            "ui/package.json".into(),
+            r#"{"workspaces":["apps/*"]}"#.into(),
+        ),
+        ("ui/apps/web/package.json".into(), "{}".into()),
+        ("ui/package-lock.json".into(), "{}".into()),
+        (rust.into(), String::new()),
+        (shrinkwrap.into(), String::new()),
+        (marker.into(), String::new()),
+        (member.into(), String::new()),
+        (sibling.into(), String::new()),
+    ]);
+    let groups = [
+        changes("locks", &[member, rust, shrinkwrap, sibling]),
+        changes("catalog", &[marker]),
+    ];
+    let graph = discover_for_plan(&files, &groups)?;
+    let [cargo, npm] = graph.workspaces.as_slice() else {
+        panic!("expected Cargo and npm owners")
+    };
+    assert_eq!(cargo.lockfile, "ui/Cargo.lock");
+    let cargo = cargo.shared_lock.as_ref().unwrap();
+    assert_eq!(cargo.affected_groups["locks"], [rust]);
+    assert!(cargo.blockers.contains(&Blocker::MissingBaseLock));
+    assert_eq!(cargo.conflicts, [rust]);
+    assert_eq!(npm.lockfile, "ui/package-lock.json");
+    let npm = npm.shared_lock.as_ref().unwrap();
+    assert_eq!(npm.affected_groups["locks"], [shrinkwrap, member]);
+    assert_eq!(npm.affected_groups["catalog"], [marker]);
+    assert_eq!(npm.conflicts, [shrinkwrap, marker, member]);
+    assert!(npm.blockers.contains(&Blocker::ConflictingLocks));
+    assert!(!npm.blockers.contains(&Blocker::MissingBaseLock));
+    Ok(())
+}
+
+#[test]
 fn linked_lock_updates_keep_their_manager_and_group_scope() -> Result<(), String> {
     use renovo::workspace::{Blocker, discover_for_plan, ensure_independent};
     let node = "ui/package-lock.json";

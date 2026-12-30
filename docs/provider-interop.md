@@ -202,6 +202,26 @@ native wire responses for both operators, operator changes, an empty
 target, a dist-tag and an alias replacement. The separate range and
 alias oracles continue to cover planning behavior.
 
+The alias profile accepts an existing literal `npm:package@version` in
+dependencies or devDependencies when the pinned extractor reports the
+same alias, section, registry target and exact or simple range. The
+wire name is the registry target. The pinned editor receives both names.
+Re-extraction verifies that the local key, alias flag and target survive.
+Ambiguous edits and changes to the alias target fail. The paired fixture
+`fixtures/npm-alias-profile.json` mirrors `tests/npm_alias.rs` with two
+scoped/unscoped directions, decoy releases for local keys and CRLF.
+It checks caret and tilde bumps and a zero-edit repeat.
+
+Two package manager profiles pair an ordinary pin with a root
+`packageManager` for Yarn 4 or a `devEngines.packageManager` object
+for pnpm. The bridge checks the exact tool name, three-part version,
+section and registry package against the pinned npm extractor. Modern
+Yarn uses `@yarnpkg/cli-dist` while its declaration still uses `yarn`.
+Re-extraction rejects changes across the Yarn registry boundary and
+changes to `onFail`. Only one tool declaration is allowed. Runtime
+objects, arrays, checksums and ranges are outside this profile.
+No package manager or Corepack process runs.
+
 The separate metadata probe checks a local npm inventory decoder against
 the Rust CLI. The Python launcher rejects duplicate keys anywhere in the
 page, non-finite numbers, malformed rows, conflicting version fields and
@@ -280,6 +300,38 @@ then requires zero edits on those updated bytes. The synthetic launcher
 test inspects Node's file permissions in each operation and checks the Cargo
 write survives npm metadata and dependency edits unchanged.
 
+### Read-only Bun runtime peer
+
+The runtime comparison pairs `.bun-version` and a `package.json` development
+dependency on the npm package `bun`. The pinned runtime manager reports
+`Bun` as a display name and `bun` as its package name. The bridge uses the
+latter for the wire identity and checks the manager, datasource and
+current pin before accepting the pinned npm versioner's replacement.
+It accepts only canonical three-part numbers with LF, CRLF or no final
+newline, and rechecks the new value through the runtime extractor.
+
+The shared `fixtures/bun-runtime-profile.json` checks both edits against
+one release entry. The package's own version and a held npm dependency
+stay unchanged. The repeat pass emits no edits. No lock is present in
+this fixture. Bun lock-aware package manager checks run independently
+in `scripts/bun_oracle.py`.
+
+### Bun manager selection across the wire
+
+A second comparison uses the two-package lock fixtures and verified
+synthetic receipts from `scripts/bun_oracle.py`. The supervisor enables
+only Bun, identifies its sibling lock, then restores the original npm
+identity for the single-manifest peer. The peer checks that the package's
+boolean `private` field stays unchanged. The grouped manifest must equal
+the pinned Bun manager's captured output. The caller supplies the updated
+lock independently for the zero-edit repeat.
+
+The read-only launcher accepts up to two operator-approved lock digests.
+An exact `bun.lock` match returns an empty declaration list before Node
+starts. Unapproved bytes and lock edit requests fail. No lock contents
+are embedded in the launcher. This checks manager selection and manifest
+edits. The single-file peer does not parse, regenerate or authorize locks.
+
 ### Direct Cargo edit check
 
 The same script starts a separate Cargo peer on a two-dependency slice of
@@ -292,6 +344,14 @@ the pinned tree. Each edit must match both the temporary file and the
 native output, including comments and unrelated features. The npm peer
 retains its read-only filesystem policy. This fixture does not run Cargo,
 create a lockfile, contact a registry or evaluate repository code.
+
+The alias case in `fixtures/cargo-alias-profile.json` includes a renamed
+build dependency, a Unix target requirement and a held dev dependency.
+The wire name is the registry crate (`compiler`). The pinned updater
+receives both that name and the declaration key (`local`). An ambiguous
+edit identity, a skipped dependency or a custom registry is rejected.
+The native and process checks compare the complete grouped patch,
+including the package version, and verify zero repeat edits.
 
 ### Direct Go module edit check
 
@@ -348,6 +408,60 @@ files. A second reference with the same initial version stays unchanged.
 Variables, bracket ranges, version overrides and discovered lockfiles
 are rejected. A v1 frame cannot establish sibling lockfile absence in a
 real checkout. The native workspace and publication gates remain required.
+
+### Read-only GitHub Actions peer
+
+`fixtures/actions-peer-profile.json` pairs two action steps with a reusable
+workflow. The comparison uses the pinned GitHub Actions extractor,
+versioner and replacement template. Each declaration must match its
+repository, role, tag and exact quoted or bare reference. The workflow
+subpath stays in the template. The registry key is the owner/repository.
+The bridge checks the rendered replacement against that one source span,
+then re-extracts all three declarations. A package rule holds checkout.
+The quoted action and reusable workflow change together, then a repeat
+must produce no edits.
+
+This profile accepts a fixed block layout with full `vX.Y.Z` tags only.
+It excludes digests, branches, expressions, shell steps and extra
+metadata. The harness supplies a missing-lock result in memory, so the
+manager does not read repository files. The peer has no write grant,
+makes no network requests and never runs workflow code. Separate Actions oracles cover
+runner labels, container images, services and runtime inputs.
+
+### Offline npm tools in GitHub Actions
+
+The [tool comparison](../scripts/actions_pnpm_oracle.py) supplies each
+literal action input to the pinned Actions extractor and npm versioner.
+The Git reference and the tool pin are independent. A lowercase full
+commit ID stays untouched.
+
+| Action | Input | Offline release key |
+| --- | --- | --- |
+| `pnpm/action-setup` | `with.version` | `npm:pnpm` |
+| `oven-sh/setup-bun` | `with.bun-version` | `npm:bun` |
+| `biomejs/setup-biome` | `with.version` | `npm:@biomejs/biome` |
+| `cloudflare/wrangler-action` | `with.wranglerVersion` | `npm:wrangler` |
+
+The native scanner accepts a decimal major, quoted major.minor or
+three-component release. Each profile checks an unchanged major line,
+a major update, a quoted two-component label and a full pin. The
+[tests](../tests/actions_pnpm.rs) check unrelated keys and unchanged
+action references. These inputs use offline release catalogs. They
+do not grant the workflow manager access to npm credentials.
+
+### Terraform public provider addresses
+
+The [Terraform comparison](../scripts/terraform_types_oracle.py) exercises
+the same local provider key with `hashicorp/aws` and
+`registry.terraform.io/hashicorp/aws`. The pinned extractor must agree
+on the package and declaration name and identify the public registry for
+the qualified form. Both patches keep the source text intact. Only the
+literal version changes.
+
+The explicit form is limited to lowercase namespace/type pairs at the
+exact hostname. Ports, alternate hosts, paths with extra components and
+the legacy `terraform-providers` namespace are outside this profile.
+Module sources and lookup permissions are unchanged.
 
 ### Pinned Dockerfile peer
 
@@ -461,6 +575,12 @@ Code 82 covers the two-project Gemfile replay and its source checks.
 Code 83 covers NuGet private assets and central references.
 Code 84 covers Dockerfile platform selectors and external image roles.
 Code 85 covers static Python project pins and the optional dependency hold.
+Code 86 covers Cargo aliases, build and target edits and a dev dependency hold.
+Code 87 covers a Bun runtime pin and npm development dependency.
+Code 88 covers Bun manager selection with single-manifest npm wire identity.
+Code 89 covers npm alias registry and declaration names.
+Codes 90 and 91 cover root Yarn and nested pnpm declarations.
+Code 92 covers action and reusable workflow tag templates.
 
 ### Contract runner budgets
 

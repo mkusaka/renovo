@@ -13,10 +13,10 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from renovate_peer import (ADMISSION, compare_mixed_steps, docker_external_snapshot, docker_go_vectors,
+from renovate_peer import (ADMISSION, actions_snapshot, bun_runtime_snapshot, compare_mixed_steps, docker_external_snapshot, docker_go_vectors,
                            dockerfile_snapshot,
                            go_mixed_snapshot, launcher, marker_snapshot,
-                           mixed_pip_snapshot, mixed_reference, npm_edit_vectors, npm_page_vectors,
+                           mixed_pip_snapshot, mixed_reference, npm_alias_snapshot, npm_edit_vectors, npm_page_vectors, npm_tool_snapshot,
                            nuget_assets_snapshot, nuget_snapshot, pep621_snapshot, registry_page_vectors,
                            ruby_group_snapshot, ruby_projects_snapshot)
 from wire import verify, verify_boundaries
@@ -74,6 +74,12 @@ class PipPeer(unittest.TestCase):
             peer, restricted = root / "peer", root / "restricted"
             with patch("renovate_peer.shutil.which", return_value=str(root / "missing-node")):
                 launcher(root / "absent", peer)
+                bun = root / "bun"
+                marker = '{"lockfileVersion": 2}\n'
+                launcher(root / "absent", bun, bun_locks=(marker,))
+                self.assertNotIn("lockfileVersion", bun.read_text())
+                with self.assertRaises(ValueError):
+                    launcher(root / "absent", bun, writable="Cargo.toml", bun_locks=(marker,))
                 launcher(root / "absent", restricted, writable="requirements.txt", pip_policy=True)
             self.assertEqual(verify_boundaries(peer), 16)
 
@@ -86,6 +92,14 @@ class PipPeer(unittest.TestCase):
                 self.assertEqual(json.loads(result.stdout), dict(schema=1, id=identifier, result=expected))
 
             reject = {"Err": "rejected"}
+            lock = dict(op="extract", file="bun.lock", contents=marker)
+            check(bun, lock, {"Ok": dict(op="extract", dependencies=[])})
+            check(bun, lock, {"Err": "unsupported_schema"}, schema=2)
+            check(bun, dict(lock, contents=marker.rstrip()), reject)
+            check(peer, lock, reject)
+            check(restricted, lock, reject)
+            dep = dict(file="bun.lock", manager="bun", datasource="npm", name="demo", current="1.0.0")
+            check(bun, dict(op="edit", contents=marker, update=dict(dep=dep, next="1.1.0")), reject)
             description = {"Ok": dict(op="describe", operations=["describe", "extract", "edit", "releases"],
                                       max_bytes=16 << 20)}
             for program in (peer, restricted):
@@ -139,7 +153,16 @@ class PipPeer(unittest.TestCase):
                   if (source.startsWith('# mislabeled')) console.error('writer invoked on wrong identity');
                   if (!process.permission.has('fs.read',path)) throw Error();
                   if (source.startsWith('# read') && process.permission.has('fs.write',path)) throw Error();
-                  return {deps:[{depName:'widget',datasource:'crate',currentValue:'1.0.0'}]};
+                  const dep={depName:'widget',datasource:'crate',currentValue:'1.0.0'};
+                  if (source.includes('package = "compiler"')) {
+                    dep.depName='local';
+                    dep.packageName='compiler';
+                  }
+                  if (source.startsWith('# skip'))dep.skipReason='path-dependency';
+                  if (source.startsWith('# custom'))dep.managerData={registryName:'alt'};
+                  if (source.startsWith('# routed'))dep.registryUrls=['https://example.invalid'];
+                  if (source.startsWith('# repeat'))return {deps:[dep,{...dep,depName:'another'}]};
+                  return {deps:[dep]};
                 }
             """)
             module("workers/repository/update/branch/auto-replace.ts", """
@@ -147,6 +170,8 @@ class PipPeer(unittest.TestCase):
                 export function doAutoReplace(upgrade,source) {
                   const dir=process.env.RENOVO_SCRATCH;
                   if (process.permission.has('fs.write',dir+'/package.json')) throw Error();
+                  if (source.includes('package = "compiler"') &&
+                      (upgrade.packageName!=='compiler' || upgrade.depName!=='local')) throw Error();
                   const result=source.replace(upgrade.currentValue,upgrade.newValue);
                   writeFileSync(dir+'/Cargo.toml',result);
                   return result;
@@ -163,6 +188,7 @@ class PipPeer(unittest.TestCase):
                 export function updateDependency({fileContent,upgrade}) {
                   const doc=JSON.parse(fileContent);
                   doc.dependencies.widget=upgrade.newValue;
+                  if(upgrade.newValue==='1.0.7')doc.private=false;
                   if(upgrade.newValue==='1.0.8')doc.name='renamed';
                   if(upgrade.newValue==='1.0.9')doc.version='2.0.0';
                   return JSON.stringify(doc);
@@ -183,6 +209,19 @@ class PipPeer(unittest.TestCase):
             for wrong in (dict(cargo, manager="npm"), dict(cargo, datasource="npm")):
                 bad = request(op="edit", contents="# mislabeled\n" + toml, update=dict(dep=wrong, next="1.1.0"))
                 self.assertEqual(bad, {"Err": "rejected"})
+            alias = '[build-dependencies]\nlocal = { package = "compiler", version = "1.0.0" }\n'
+            compiler = dict(cargo, name="compiler")
+            self.assertEqual(request(op="extract", file="Cargo.toml", contents=alias)["Ok"]["dependencies"],
+                             [compiler])
+            for comment in ("skip", "custom", "routed"):
+                self.assertEqual(request(op="extract", file="Cargo.toml", contents=f"# {comment}\n" + alias),
+                                 {"Err": "rejected"})
+            for body, dep in [(alias, dict(compiler, name="local")), ("# repeat\n" + alias, compiler)]:
+                self.assertEqual(request(op="edit", contents=body, update=dict(dep=dep, next="1.1.0")),
+                                 {"Err": "rejected"})
+            self.assertFalse((scratch / "Cargo.toml").exists())
+            renamed = request(op="edit", contents=alias, update=dict(dep=compiler, next="1.1.0"))
+            self.assertEqual(renamed, {"Ok": dict(op="edit", contents=alias.replace("1.0.0", "1.1.0"))})
             updated = request(op="edit", contents=toml, update=dict(dep=cargo, next="1.1.0"))
             self.assertEqual(updated, {"Ok": dict(op="edit", contents=toml.replace("1.0.0", "1.1.0"))})
             manifest = '{"name":"sample","version":"1.0.0","dependencies":{"widget":"1.0.0"}}'
@@ -190,6 +229,11 @@ class PipPeer(unittest.TestCase):
             changed = request(op="edit", contents=manifest, update=dict(dep=npm, next="1.1.0"))
             self.assertEqual(changed, {"Ok": dict(op="edit", contents=manifest.replace(
                 '"widget":"1.0.0"', '"widget":"1.1.0"'))})
+            private = manifest.replace('{"name"', '{"private":true,"name"')
+            self.assertEqual(request(op="edit", contents=private, update=dict(dep=npm, next="1.0.7")),
+                             {"Err": "rejected"})
+            self.assertEqual(request(op="extract", file="package.json", contents=private.replace("true", '"true"')),
+                             {"Err": "rejected"})
             for target in ("1.0.8", "1.0.9"):
                 self.assertEqual(request(op="edit", contents=manifest, update=dict(dep=npm, next=target)),
                                  {"Err": "rejected"})
@@ -288,6 +332,149 @@ class PipPeer(unittest.TestCase):
             for row in reversed(rows[2:]):
                 text = exchange(op="edit", contents=text, update=dict(dep=row, next="1.2.4"))["Ok"]["contents"]
             self.assertEqual(text, docker_external_snapshot(updated=True)["files"]["Dockerfile"])
+            self.assertEqual(list(scratch.iterdir()), [])
+
+    def test_bun_runtime_checks_registry_identity_and_terminator(self):
+        node = shutil.which("node")
+        if not node or not Path("/usr/bin/python3").exists():
+            self.skipTest("requires Node and the Linux launcher")
+        if int(subprocess.check_output([node, "-p", "process.versions.node.split('.')[0]"])) < 24:
+            self.skipTest("requires Node 24")
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory) / "source"
+            scratch = Path(directory) / "scratch"
+            scratch.mkdir()
+            install_logger(work)
+            manager = work / "lib/modules/manager/bun-version/index.ts"
+            manager.parent.mkdir(parents=True)
+            manager.write_text("""
+                export function extractPackageFile(source){
+                  const currentValue=source.trim();
+                  return {deps:[{depName:'Bun',packageName:currentValue==='1.0.8'?'wrong':'bun',
+                    datasource:'npm',currentValue,skipReason:currentValue==='1.0.9'?'skip':undefined}]};
+                }
+            """)
+            versioner = work / "lib/modules/versioning/npm/index.ts"
+            versioner.parent.mkdir(parents=True)
+            versioner.write_text("""
+                export const api={getNewValue({currentValue,newVersion,rangeStrategy}){
+                  return rangeStrategy==='bump' && newVersion!=='1.0.7'?newVersion:currentValue;
+                }};
+            """)
+            peer = Path(directory) / "peer"
+            launcher(work, peer)
+
+            def exchange(**request):
+                frame = dict(min_schema=1, max_schema=1, id=9, request=request)
+                proc = subprocess.run([peer, "provider"], cwd=scratch, env={}, check=True,
+                                      timeout=15, capture_output=True, input=json.dumps(frame).encode())
+                self.assertFalse(proc.stderr)
+                return json.loads(proc.stdout)["result"]
+
+            file = ".bun-version"
+            source = bun_runtime_snapshot()["files"][file]
+            expected = bun_runtime_snapshot(updated=True)["files"][file]
+            dep = dict(file=file, name="bun", current="1.0.0", datasource="npm", manager="bun-version")
+            self.assertEqual(exchange(op="extract", file=file, contents=source),
+                             {"Ok": dict(op="extract", dependencies=[dep])})
+            for suffix in ("", "\n", "\r\n"):
+                result = exchange(op="edit", contents=source.rstrip() + suffix, update=dict(dep=dep, next="1.0.1"))
+                self.assertEqual(result, {"Ok": dict(op="edit", contents=expected.rstrip() + suffix)})
+            for value in ("latest", "1.0", "v1.0.0", "1.0.0\n\n", "1.0.0 # old", "01.0.0"):
+                self.assertEqual(exchange(op="extract", file=file, contents=value), {"Err": "rejected"})
+            for target in ("1.0.0", "1.0.7", "1.0.8", "1.0.9"):
+                self.assertEqual(exchange(op="edit", contents=source, update=dict(dep=dep, next=target)),
+                                 {"Err": "rejected"})
+            for wrong in (dict(dep, name="Bun"), dict(dep, manager="npm"), dict(dep, manager="bun")):
+                self.assertEqual(exchange(op="edit", contents=source, update=dict(dep=wrong, next="1.0.1")),
+                                 {"Err": "rejected"})
+            self.assertEqual(list(scratch.iterdir()), [])
+
+    def test_actions_validates_workflow_roles_and_pinned_templates(self):
+        node = shutil.which("node")
+        if not node or not Path("/usr/bin/python3").exists():
+            self.skipTest("requires Node and the Linux launcher")
+        if int(subprocess.check_output([node, "-p", "process.versions.node.split('.')[0]"])) < 24:
+            self.skipTest("requires Node 24")
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory) / "source"
+            scratch = Path(directory) / "scratch"
+            scratch.mkdir()
+
+            def module(name, text):
+                path = work / "lib" / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+
+            module("util/cache/memory/index.ts", """
+                export function init(){globalThis.cacheReady=true}
+                export function set(key,value){
+                  if(!globalThis.cacheReady || key!=='github-actions:actions.lock')throw Error();
+                  globalThis.lock=value;
+                }
+            """)
+            module("util/cache/package/key.ts", "export const buildCacheKey=(name,path)=>name+':'+path;")
+            module("modules/manager/github-actions/common.ts", "export const actionsLockFile='actions.lock';")
+            module("modules/manager/github-actions/extract.ts", r"""
+                export async function extractPackageFile(source) {
+                  if((await globalThis.lock).type!=='missing')throw Error();
+                  const deps=source.split('\n').filter(line=>line.includes('uses: ')).map(line=>{
+                    const replaceString=line.split('uses: ')[1];
+                    const [path,currentValue]=replaceString.replaceAll('"','').split('@');
+                    const depName=path.split('/').slice(0,2).join('/');
+                    const workflow=path.includes('/.github/workflows/');
+                    const depType=workflow && currentValue!=='v1.0.9'?'workflow':'action';
+                    return {depName,depType,currentValue,datasource:'github-tags',versioning:'github-actions',
+                      replaceString,digestManagedExternally:currentValue==='v1.0.8',
+                      autoReplaceStringTemplate:replaceString.replace(currentValue,'TARGET')};
+                  });
+                  return {deps};
+                }
+            """)
+            module("modules/versioning/github-actions/index.ts", """
+                export const api={getNewValue({rangeStrategy,newVersion}){
+                  return rangeStrategy==='replace' && newVersion!=='v1.0.6'?newVersion:null;
+                }};
+            """)
+            module("util/template/index.ts", """
+                export function compile(template,{newValue}){
+                  if(newValue==='v1.0.7')template=template.replace('check.yml','other.yml');
+                  return template.replace('TARGET',newValue);
+                }
+            """)
+            peer = Path(directory) / "peer"
+            install_logger(work)
+            launcher(work, peer)
+
+            def exchange(**request):
+                frame = dict(min_schema=1, max_schema=1, id=43, request=request)
+                proc = subprocess.run([peer, "provider"], cwd=scratch, env={}, check=True,
+                                      timeout=15, capture_output=True, input=json.dumps(frame).encode())
+                reply = json.loads(proc.stdout)
+                self.assertEqual((reply["id"], reply["schema"]), (43, 1))
+                return reply["result"]
+
+            file = ".github/workflows/ci.yml"
+            source = actions_snapshot()["files"][file]
+            expected = actions_snapshot(updated=True)["files"][file]
+            deps = exchange(op="extract", file=file, contents=source)["Ok"]["dependencies"]
+            pins = [("actions/checkout", "v4.1.0"), ("actions/setup-node", "v4.0.0"), ("example/templates", "v1.0.0")]
+            self.assertEqual(deps, [dict(name=name, current=version, file=file, manager="github-actions",
+                                         datasource="github-tags") for name, version in pins])
+            for before, after in [("actions/checkout", "actions/setup-node"), ("v4.1.0", "main"),
+                                  ("v4.1.0", "a" * 40), ("v4.1.0", "v4"), ("- uses:", "- run:"),
+                                  ("/.github/workflows/check.yml", ""), ("v1.0.0", "v1.0.8")]:
+                changed = source.replace(before, after, 1)
+                self.assertNotEqual(changed, source)
+                self.assertEqual(exchange(op="extract", file=file, contents=changed), {"Err": "rejected"})
+            for target in ("v1.0.6", "v1.0.7", "v1.0.8", "v1.0.9", "1.1.0", "v1.0.0"):
+                self.assertEqual(exchange(op="edit", contents=source, update=dict(dep=deps[2], next=target)),
+                                 {"Err": "rejected"})
+            for dep, target in [(deps[2], "v1.0.1"), (deps[1], "v4.0.1")]:
+                update = dict(dep=dep, next=target)
+                source = exchange(op="edit", contents=source, update=update)["Ok"]["contents"]
+                self.assertEqual(exchange(op="edit", contents=source, update=update), {"Err": "rejected"})
+            self.assertEqual(source, expected)
             self.assertEqual(list(scratch.iterdir()), [])
 
     def test_pep621_checks_group_labels_and_postimage(self):
@@ -527,13 +714,40 @@ class PipPeer(unittest.TestCase):
             extract.write_text("""
                 if (!globalThis.ready) console.error('logger must precede manager import');
                 export function extractPackageJson(input) {
-                  return {deps:Object.entries(input.dependencies).map(([depName,currentValue])=>
-                    ({depName,currentValue,datasource:'npm'}))};
+                  const deps=[];
+                  for (const depType of ['dependencies','devDependencies']){
+                    for (const [depName,value] of Object.entries(input[depType]??{})){
+                      const d={depName,depType,currentValue:value,datasource:'npm'};
+                      if(value.startsWith('npm:')){
+                        const split=value.lastIndexOf('@');
+                        d.npmPackageAlias=true;
+                        d.packageName=value.slice(4,split);
+                        d.currentValue=value.slice(split+1);
+                        if(d.currentValue==='1.0.8')d.packageName='unexpected';
+                      }
+                      deps.push(d);
+                    }
+                  }
+                  if(input.packageManager||input.devEngines){
+                    const [depName,currentValue]=input.packageManager?.split('@')??
+                      [input.devEngines.packageManager.name,input.devEngines.packageManager.version];
+                    const depType=input.packageManager?'packageManager':'devEngines.packageManager';
+                    const modern=depName==='yarn' && Number(currentValue.split('.')[0])>=2;
+                    if(currentValue!=='4.1.8')deps.push({depName,currentValue,depType,datasource:'npm',
+                      packageName:modern && currentValue!=='4.1.9'?'@yarnpkg/cli-dist':depName});
+                  }
+                  return {deps};
                 }
             """)
             update.write_text("""
                 export function updateDependency({fileContent,upgrade}) {
+                  if(upgrade.npmPackageAlias){
+                    const prefix='npm:'+upgrade.packageName+'@';
+                    const result=fileContent.replace(prefix+upgrade.currentValue,prefix+upgrade.newValue);
+                    return upgrade.newValue==='^1.0.9'?result.replace('web-ui','alternate'):result;
+                  }
                   const edited=fileContent.replace(upgrade.currentValue,upgrade.newValue);
+                  if(upgrade.newValue==='9.2.9')return edited.replace('warn','error');
                   return upgrade.newValue==='1.0.9' ? edited.replace('2.0.0','2.9.0') : edited;
                 }
             """)
@@ -553,6 +767,41 @@ class PipPeer(unittest.TestCase):
                 self.assertEqual((response.returncode, response.stderr), (0, b""))
                 self.assertEqual(json.loads(response.stdout), dict(schema=1, id=1, result=expected))
 
+            file = "package.json"
+            source = npm_alias_snapshot()["files"][file]
+            expected = npm_alias_snapshot(updated=True)["files"][file]
+            aliases = [dict(name=name, file=file, manager="npm", datasource="npm", current=value)
+                       for name, value in (("@example/ui", "^1.2.3"), ("tools", "~1.2.3"))]
+            check_edit(dict(op="extract", contents=source, file=file), {"Ok": dict(op="extract", dependencies=aliases)})
+            for dep, target in [(dict(aliases[0], name="web-ui"), "1.3.4"), (aliases[0], "1.0.9")]:
+                check_edit(dict(op="edit", contents=source, update=dict(dep=dep, next=target)), {"Err": "rejected"})
+            for value in ("1.0.8", "latest", "^1.2.3 || ^2.0.0"):
+                changed = source.replace("^1.2.3", value)
+                check_edit(dict(op="extract", contents=changed, file=file), {"Err": "rejected"})
+            duplicate = source.replace("npm:tools@~1.2.3", "npm:@example/ui@^1.2.3")
+            check_edit(dict(op="edit", contents=duplicate, update=dict(dep=aliases[0], next="1.3.4")),
+                       {"Err": "rejected"})
+            middle = source.replace("~1.2.3", "~1.3.4")
+            for before, after, dep in [(source, middle, aliases[1]), (middle, expected, aliases[0])]:
+                check_edit(dict(op="edit", contents=before, update=dict(dep=dep, next="1.3.4")),
+                           {"Ok": dict(op="edit", contents=after)})
+            for nested, name, current, target, wrong in [
+                (False, "@yarnpkg/cli-dist", "4.1.0", "4.2.0", "1.22.22"),
+                (True, "pnpm", "9.1.0", "9.2.0", "9.2.9"),
+            ]:
+                body = npm_tool_snapshot(nested=nested)["files"][file]
+                dep = dict(name=name, file=file, manager="npm", datasource="npm", current=current)
+                for next_version, outcome in [(target, {"Ok": dict(op="edit", contents=body.replace(current, target))}),
+                                              (wrong, {"Err": "rejected"})]:
+                    check_edit(dict(op="edit", contents=body, update=dict(dep=dep, next=next_version)), outcome)
+            root_tool = npm_tool_snapshot(nested=False)["files"][file]
+            for value in ("yarn@4.1.8", "yarn@4.1.9", "yarn@4.1.0+sha512.dead", "npm@^1.0.0", "other@1.0.0"):
+                changed = root_tool.replace("yarn@4.1.0", value)
+                check_edit(dict(op="extract", contents=changed, file=file), {"Err": "rejected"})
+            nested = npm_tool_snapshot(nested=True)["files"][file]
+            for change in ('"onFail":"run"', '"onFail":"warn","extra":true'):
+                changed = nested.replace('"onFail":"warn"', change)
+                check_edit(dict(op="extract", contents=changed, file=file), {"Err": "rejected"})
             for request, expected in npm_edit_vectors():
                 check_edit(request, expected)
             request, _ = next(npm_edit_vectors())

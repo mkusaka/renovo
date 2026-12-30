@@ -55,12 +55,18 @@ pub(super) fn node_lock(files: &Files, root: &str) -> (&'static str, &'static st
     }
 }
 
+fn is_pnpm_marker(name: &str) -> bool {
+    PNPM_MARKERS
+        .iter()
+        .any(|marker| name.eq_ignore_ascii_case(marker))
+}
+
 fn pnpm_roots(files: &Files) -> BTreeSet<&str> {
     files
         .keys()
         .filter(|file| {
             let name = file.rsplit('/').next().unwrap_or_default();
-            PNPM_MARKERS.contains(&name)
+            is_pnpm_marker(name)
         })
         .map(|file| directory(file))
         .collect()
@@ -104,32 +110,39 @@ fn marker_dirs(workspace: &Workspace, present: impl Fn(&str) -> bool) -> BTreeSe
 }
 
 fn marker_conflicts(
-    files: &Files,
     w: &Workspace,
-    pnpm: &BTreeSet<&str>,
+    pnpm: &BTreeMap<&str, Vec<&str>>,
     conflicts: &mut BTreeSet<String>,
-) {
+    remaining: &mut usize,
+) -> Result<(), String> {
     if w.manager == "cargo" || pnpm.is_empty() {
-        return;
+        return Ok(());
     }
-    // Check each marker directory once, even when many members share it.
-    for dir in marker_dirs(w, |dir| pnpm.contains(dir)) {
-        for name in PNPM_MARKERS {
+    // Keep original paths for diagnostics. Only the canonical spelling
+    // can own a pnpm workspace, regardless of the host filesystem.
+    for dir in marker_dirs(w, |dir| pnpm.contains_key(dir)) {
+        for &marker in &pnpm[dir] {
+            let name = marker.rsplit('/').next().unwrap_or_default();
             if w.manager == "pnpm" && dir == w.root && name == "pnpm-workspace.yaml" {
                 continue;
             }
-            let marker = at(dir, name);
-            if files.contains_key(&marker) {
-                conflicts.insert(marker);
+            // Unlike the two canonical names, case variants can multiply
+            // across many owners. Charge before copying each variant.
+            if !PNPM_MARKERS.contains(&name) {
+                *remaining = remaining
+                    .checked_sub(marker.len() + 1)
+                    .ok_or("workspace marker budget exceeded")?;
             }
+            conflicts.insert(marker.to_owned());
         }
     }
+    Ok(())
 }
 
 fn lock_manager(name: &str) -> Option<&'static str> {
     match name {
-        "Cargo.lock" => Some("cargo"),
-        name if NPM_LOCKS.contains(&name) => Some("npm"),
+        name if name.eq_ignore_ascii_case("Cargo.lock") => Some("cargo"),
+        name if super::node_lock_name(name).is_some() => Some("npm"),
         _ => None,
     }
 }
@@ -141,7 +154,8 @@ fn scope(path: &str) -> Option<(&str, &'static str)> {
     let name = path.rsplit('/').next()?;
     let manager = match name {
         "Cargo.toml" => "cargo",
-        "package.json" | "pnpm-workspace.yaml" | "pnpm-workspace.yml" => "npm",
+        "package.json" => "npm",
+        name if is_pnpm_marker(name) => "npm",
         _ => lock_manager(name)?,
     };
     Some((directory(path), manager))
@@ -185,7 +199,7 @@ pub(crate) fn attach(mut graph: Graph, files: &Files, groups: &[Group]) -> Resul
         for update in &group.updates {
             let path = update.dep.file.as_str();
             let name = path.rsplit('/').next().unwrap_or_default();
-            if PNPM_MARKERS.contains(&name) {
+            if is_pnpm_marker(name) {
                 markers
                     .entry(directory(path))
                     .or_default()
@@ -203,8 +217,8 @@ pub(crate) fn attach(mut graph: Graph, files: &Files, groups: &[Group]) -> Resul
     }
     // Catalog edits can affect several owners or sit between one owner
     // and its member. Charge each distinct propagated group/path pair.
+    let mut remaining = 4_000_000usize;
     if !markers.is_empty() {
-        let mut remaining = 4_000_000usize;
         for (index, workspace) in graph.workspaces.iter().enumerate() {
             if workspace.manager == "cargo" {
                 continue;
@@ -230,11 +244,11 @@ pub(crate) fn attach(mut graph: Graph, files: &Files, groups: &[Group]) -> Resul
     }
     // Visit actual lock inputs once instead of allocating a speculative
     // path for each supported format in every member directory.
-    let mut pnpm = BTreeSet::new();
+    let mut pnpm = BTreeMap::<&str, Vec<&str>>::new();
     for path in files.keys() {
         let name = path.rsplit('/').next().unwrap_or_default();
-        if PNPM_MARKERS.contains(&name) {
-            pnpm.insert(directory(path));
+        if is_pnpm_marker(name) {
+            pnpm.entry(directory(path)).or_default().push(path);
         } else if let Some(manager) = lock_manager(name)
             && let Some(&index) = owners.get(&(directory(path), manager))
             && *path != graph.workspaces[index].lockfile
@@ -246,7 +260,7 @@ pub(crate) fn attach(mut graph: Graph, files: &Files, groups: &[Group]) -> Resul
     for (index, pending) in changes {
         let owner = &mut graph.workspaces[index];
         let mut conflicts = pending.conflicts;
-        marker_conflicts(files, owner, &pnpm, &mut conflicts);
+        marker_conflicts(owner, &pnpm, &mut conflicts, &mut remaining)?;
         let mut blockers = vec![Blocker::SharedResolutionDisabled];
         match files.get(&owner.lockfile) {
             None => blockers.push(Blocker::MissingBaseLock),
@@ -322,8 +336,33 @@ pub fn ensure_independent<'a>(
 
 #[cfg(test)]
 mod tests {
-    use super::{Workspace, ancestors, marker_dirs};
-    use std::{cell::Cell, collections::BTreeSet};
+    use super::{Workspace, ancestors, marker_conflicts, marker_dirs};
+    use std::{
+        cell::Cell,
+        collections::{BTreeMap, BTreeSet},
+    };
+
+    #[test]
+    fn case_variants_are_charged_once_per_owner_before_copying() {
+        let owner = Workspace {
+            manager: "pnpm",
+            manifest: "pnpm-workspace.yaml".into(),
+            root: ".".into(),
+            lockfile: "pnpm-lock.yaml".into(),
+            members: vec!["a/package.json".into(), "b/package.json".into()],
+            shared_lock: None,
+        };
+        let variant = "PNPM-workspace.yaml";
+        let markers = BTreeMap::from([(".", vec!["pnpm-workspace.yaml", variant])]);
+        let mut remaining = variant.len() + 1;
+        let mut conflicts = BTreeSet::new();
+        marker_conflicts(&owner, &markers, &mut conflicts, &mut remaining).unwrap();
+        assert_eq!(conflicts, BTreeSet::from([variant.to_owned()]));
+        assert_eq!(remaining, 0);
+        conflicts.clear();
+        assert!(marker_conflicts(&owner, &markers, &mut conflicts, &mut remaining).is_err());
+        assert!(conflicts.is_empty());
+    }
 
     #[test]
     fn marker_search_reuses_shared_ancestors_and_checks_component_boundaries() {

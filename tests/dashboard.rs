@@ -735,3 +735,89 @@ fn ownership_holds_require_an_existing_pr_and_cannot_offer_approval_or_quota() {
         }
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn github_edit_joins_two_observations_before_consuming_the_revision() {
+    use renovo::reconcile::dashboard::{
+        github::Binding,
+        store::{Error, Store},
+    };
+    use std::{fs, os::unix::fs::PermissionsExt};
+    let root = tempfile::tempdir().unwrap();
+    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let store = Store::open(&root.path().canonicalize().unwrap(), 10, 7).unwrap();
+    let actors = BTreeSet::from([42]);
+    let base = "b".repeat(40);
+    let trusted = issue(&base, &actors);
+    let dashboard = render(&base, &[entry("frontend")]).unwrap();
+    store
+        .initialize(trusted.previous_revision, &dashboard)
+        .unwrap();
+    let binding = Binding {
+        installation_id: 17,
+        issue_id: 90,
+    };
+    let before = dashboard.body();
+    let after = before.replace("- [ ]", "- [x]");
+    let fresh = json!({"id":90,"number":7,"state":"open","body":after,"user":{"id":99}});
+    let hook = json!({"action":"edited","repository":{"id":10,"archived":false},
+        "installation":{"id":17},"sender":{"id":42,"type":"User"},
+        "changes":{"body":{"from":before}},"issue":fresh});
+    let consume = |a: &str, b: &str| {
+        binding.consume_edit(&store, &dashboard, &trusted, a.as_bytes(), b.as_bytes())
+    };
+    let event = hook.to_string();
+    let read = fresh.to_string();
+    for (path, value) in [
+        ("/action", json!("opened")),
+        ("/installation/id", json!(0)),
+        ("/repository/id", json!(11)),
+        ("/repository/archived", json!(true)),
+        ("/sender/type", json!("Bot")),
+        ("/sender/id", json!(41)),
+        ("/changes/body/from", json!("stale")),
+        (
+            "/changes",
+            json!({"body":{"from":before},"title":{"from":"old"}}),
+        ),
+    ] {
+        let mut changed = hook.clone();
+        *changed.pointer_mut(path).unwrap() = value;
+        assert_eq!(consume(&changed.to_string(), &read), Err(Error::Rejected));
+    }
+    for (key, value) in [
+        ("id", json!(91)),
+        ("number", json!(8)),
+        ("state", json!("closed")),
+        ("user", json!({"id":42})),
+        ("body", json!(before)),
+        ("pull_request", json!(null)),
+    ] {
+        let mut changed = fresh.clone();
+        changed[key] = value;
+        assert_eq!(consume(&event, &changed.to_string()), Err(Error::Rejected));
+        let mut delivery = hook.clone();
+        delivery["issue"] = changed;
+        assert_eq!(consume(&delivery.to_string(), &read), Err(Error::Rejected));
+    }
+    for raw in [
+        event.replacen('{', r#"{"\u0061ction":"edited","#, 1),
+        format!("{event}[]"),
+        " ".repeat(1024 * 1024 + 1),
+    ] {
+        assert_eq!(consume(&raw, &read), Err(Error::Rejected));
+    }
+    assert_eq!(
+        consume(&event, &read.replacen('{', r#"{"id":90,"#, 1)),
+        Err(Error::Rejected)
+    );
+    let approved = consume(&event, &read).unwrap();
+    assert_eq!(approved.len(), 1);
+    assert_eq!(approved[0].group.name, "frontend");
+    assert_eq!(consume(&event, &read), Err(Error::Conflict));
+    assert_eq!(
+        store.recover(&dashboard, &trusted, &after).unwrap(),
+        approved
+    );
+}

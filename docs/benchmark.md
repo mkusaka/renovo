@@ -1177,3 +1177,32 @@ The output contains case numbers and measurements only. The combined
 limit checks summed process peaks. Choose actual budgets from operator
 measurements. This optional rehearsal does not change the approval
 fingerprint or the activation path.
+
+### Bounded permit decoding and report replay
+
+The public reader enforces the existing 32-permit ceiling while decoding.
+The supervisor independently checks it before authorizing a lookup.
+The two isolated Ohm builds used the same snapshot decoder and public
+permit type with unrelated payload types stubbed. The baseline removed
+only the early ceiling. Five Linux process launches per input read
+VmHWM after decoding and before dropping the returned permits.
+
+| Permit rows | Input bytes | Median baseline KiB | Median with ceiling KiB |
+| --- | ---: | ---: | ---: |
+| 32 | 1,817 | 1,436 | 1,416 |
+| 131,072 | 7,077,977 | 23,736 | 2,368 |
+
+The oversized sample repeated a synthetic row. It was never eligible
+for a registry operation. This trial measures only parsing. The small
+difference at 32 rows is within the observed variation.
+
+The bounded benchmark validates the initial JSON report. It streams
+subsequent reports into a SHA-256 comparison under the same output
+limit. The four-worker launcher also hashes chunks as they arrive.
+For a separate five-run Linux trial, pipe 8 MiB of spaces through
+`/bin/cat -` using `benchmark.run_plan` with an 8 MiB output limit.
+Start Python tracemalloc immediately before each call and record its
+peak before checking the digest. Median traced allocation was 9,058,340
+bytes with buffered capture and 137,534 bytes with streaming. All ten
+digests matched. The payload isolates capture overhead. These figures
+exclude child RSS and do not estimate production planning memory.

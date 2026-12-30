@@ -47,9 +47,12 @@ specs and transitive edges (including requirements on Bundler itself).
 No gems are installed, no Ruby is evaluated and the result grants no edit
 or publication authority.
 
-The reader accepts one RubyGems.org source, an explicit Ruby release and
-a single GEM section with PLATFORMS, DEPENDENCIES, RUBY VERSION and
-BUNDLED WITH. It checks both direct and transitive constraints against
+The reader accepts one RubyGems.org source and a single GEM section
+with PLATFORMS, DEPENDENCIES and BUNDLED WITH. A literal Ruby release
+and RUBY VERSION must either agree or both be absent. This follows
+[Bundler's runtime selection](https://ruby-doc.org/3.4.1/stdlibs/bundler/Bundler/Definition.html#method-i-locked_ruby_version)
+and [lock section ordering](https://ruby-doc.org/3.4.1/stdlibs/bundler/Bundler/LockfileGenerator.html#method-i-generate-21).
+It checks both direct and transitive constraints against
 three-part numeric selections. Up to two bounds may use `=`, `!=`, `>`, `>=`,
 `<`, `<=` or `~>` with one to three numeric components. The reader
 normalizes a plain numeric Gemfile requirement such as `5.2.6` to `= 5.2.6`
@@ -63,10 +66,22 @@ or proving the lock lists every edge published by the registry.
 The supported layouts include the pinned Rails control's literal groups,
 require option, default GitHub shorthand and two explicit platform lists.
 A Windows/JRuby-only declaration can lack a spec on the supported native
-MRI platforms. Only `x86_64-linux`, `x86_64-darwin-19` and portable `ruby`
-single-platform locks are accepted. The portable case excludes those
-platform lists. Dynamic declarations, Git dependencies, path sources,
-multiple platforms and checksum sections are held. Inputs use LF and
+MRI platforms (`x86_64-linux` or `x86_64-darwin-19` alone). Portable
+specs without platform conditions can also use `ruby` and Linux labels
+for a single architecture (`x86_64` or `aarch64`), including a generic
+Linux label and at most one libc suffix (`-gnu` or `-musl`). Duplicate
+labels, mixed architectures, dynamic declarations, Git dependencies
+and path sources are held.
+
+For Bundler 2.6 through 4.x, a CHECKSUMS section may list portable
+specs. Rows must match every selected gem and version exactly once
+in sorted order. Installed gems may have no cached digest. Any supplied
+SHA-256 must be 64 lowercase hexadecimal digits. This checks inventory
+and syntax only. The write path still requires trusted archive hashes.
+The artifact lane checks the offline installed Rake lock against an
+inert equivalent Gemfile and rejects a stale pin.
+
+Inputs use LF and
 at most 4,096 bytes per line, 1 MiB per manifest, 8 MiB per lock and
 16 MiB per JSON envelope. Limits are 4,096 direct declarations, 16,384
 specs and 65,536 edges.
@@ -808,12 +823,15 @@ without invoking a compiler. Two plain inherited normal declarations
 for the same dependency under `cfg(unix)` and `cfg(windows)` count as two
 target declarations and one lock edge. Both must specify only
 `workspace = true` and each approval must bind the entire workspace.
-Two unconditional declarations for the same key may also share one
-edge across any two distinct roles (normal, development or build).
-Both must be plain and each receipt must bind all member manifests.
+Unconditional declarations for the same key may share one edge
+across any two or all three roles (normal, development and build).
+Each receipt must bind all member manifests. Each declaration must
+be plain with one exception. When the key appears only in normal and
+development dependencies for that member, the development declaration
+may also specify additive `features` under the validation rules below.
 The development count includes each development declaration. The audit
-rejects other repeated names, including any third declaration, mixed
-conditional and unconditional roles and per-declaration options. It also
+rejects other repeated names, mixed conditional and unconditional roles
+and any other per-declaration option on a shared edge. It also
 rejects local package edges, nested workspaces, unreferenced shared
 dependencies and arbitrary cfg expressions. The member limit is 256 KiB
 per manifest, with at most 65,536 inherited declarations across the workspace.
@@ -877,7 +895,7 @@ When any member supplies one of these options, every independently approved
 release row must contain the same lowercase hex `workspace_sha256`. This
 also applies to explicit `optional = false`. Existing approvals without
 these member options, explicit owners, package-only members, wildcards,
-`default-members`, paired targets, paired dependency roles, workspace
+`default-members`, paired targets, shared dependency roles, workspace
 aliases or split direct identities need no new field. If any row supplies the digest,
 all rows must match it. Use `lockfile::cargo::graph::workspace_sha256`
 on the original `files` map, or compute it as follows.
@@ -963,15 +981,19 @@ from `alpha`. The planner must retain both members and both updates.
 The verifier rejects a missing member and an extra lock edge even after
 rebinding the approvals.
 
-Separate before/after comparisons make `beta` use the inherited
-`widget` in normal and build, normal and development, then development
-and build dependencies. Cargo reports one resolved edge with two dependency kinds
-in each run. The lock bytes are identical to those with only a normal
-declaration. The verifier requires a fresh
-workspace binding despite the identical lock and rejects an added feature
-or third role even after rebinding. The full replay generates 21 locks.
+The `beta` member also uses the inherited `widget` across all three
+pairs of roles and in all three roles together. Each comparison checks
+that Cargo reports exactly the declared kinds on one resolved edge.
+The lock bytes are identical to those with only a normal declaration.
+The verifier requires a fresh workspace binding despite the identical
+lock. Another comparison moves the only request for `fast` from
+`alpha` to the development declaration in `beta`. Cargo metadata must
+report `fast` on that declaration and the resolved package, while the
+normal role and the optional declaration in `alpha` inherit only
+`shared`. Duplicate features or an extra conditional declaration are
+held even after rebinding. The full replay generates 25 locks.
 
-The ten successful Cargo comparisons also run through the local
+The twelve successful Cargo comparisons also run through the local
 `branch-cargo-update` command in disposable repositories. Each first
 tracks a different `beta` manifest outside the default selection.
 Publication must fail without changing any refs. After restoring the
@@ -979,9 +1001,8 @@ approved bytes in a new base commit, the replay checks the candidate's
 parent, branch name, complete file inventory and contents, including the
 excluded documentation and unchanged members. Retrying must return the
 same commit without changing HEAD or the checkout. The paired-target,
-normal with development, development with build, renamed and
-explicit-owner fixtures use SHA-256
-repositories. The others use SHA-1.
+renamed and explicit-owner fixtures use SHA-256 repositories, as do
+the shared role cases that include development. The others use SHA-1.
 These checks use synthetic approvals and no remote.
 
 The [workspace regression cases](../tests/cargo_graph.rs) use synthetic
@@ -1177,8 +1198,8 @@ with a transitive dependency. Present peers count toward both `direct` and
 `peer_edges`. Only missing peers explicitly marked optional count toward
 `absent_optional`. Every present version must satisfy its peer range.
 Unmatched metadata, required peers without records and overlaps with
-ordinary, dev or optional declarations hold. The planner, dev-pin preview
-and artifact replacement modes still exclude root peers.
+ordinary, dev or optional declarations hold. The planner, approved range
+floors and artifact replacement modes still exclude root peers.
 
 The five accepted cases cover required and optional shared records, an
 independent required peer, an absent optional peer and an optional-only
@@ -1187,6 +1208,19 @@ preserved every parsed lock object for these five inputs with
 `install --offline --package-lock-only --ignore-scripts --no-audit --no-fund`.
 Arborist reports ordinary and dev edges when those declarations shadow
 a root peer. Both cases remain unsupported to avoid ambiguous ownership.
+
+Development pins may preserve disjoint root peers. Every peer declaration,
+metadata field and installed package record must stay byte-identical.
+Four cases pin only the development range and yield no further changes
+on a second preview. npm 11.21.3 preserved all eight parsed lock objects
+before and after those pins in the same offline rehearsal. The other five
+cases hold, including an optional-only project without a development pin.
+The local branch path independently reconstructs both outputs from the
+committed inputs, checks convergence under the selected policy and requires
+the supervisor's digest over the base, policy and original and proposed bytes.
+A [branch regression](../tests/npm_pins.rs) covers a shared peer and a
+missing optional peer together, including rejection of stale approvals,
+retry and withdrawal.
 
 Some npm v3 locks mark packages shared by the development and optional
 dependency trees with `devOptional: true`. When any such marker occurs,

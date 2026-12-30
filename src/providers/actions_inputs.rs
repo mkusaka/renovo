@@ -10,7 +10,25 @@ pub(crate) struct Tool {
     pub(super) package: &'static str,
 }
 
-const TOOLS: [Tool; 4] = [
+const TOOLS: [Tool; 7] = [
+    Tool {
+        reference: "biomejs/setup-biome",
+        key: "version:",
+        datasource: "npm",
+        package: "@biomejs/biome",
+    },
+    Tool {
+        reference: "cloudflare/wrangler-action",
+        key: "wranglerVersion:",
+        datasource: "npm",
+        package: "wrangler",
+    },
+    Tool {
+        reference: "oven-sh/setup-bun",
+        key: "bun-version:",
+        datasource: "npm",
+        package: "bun",
+    },
     Tool {
         reference: "pnpm/action-setup",
         key: "version:",

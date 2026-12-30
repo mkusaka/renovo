@@ -13,14 +13,23 @@ PROBE = """
 import { json } from 'node:stream/consumers';
 import { extractPackageFile } from './lib/modules/manager/custom/jsonata/index.ts';
 import { resolveConfigPresets } from './lib/config/presets/index.ts';
+import { JsonataMatcher } from './lib/util/package-rules/jsonata.ts';
 const {config} = await resolveConfigPresets({extends: ['customManagers:biomeVersions']});
 if(config.customManagers.length!==1) throw Error();
+const {cases, inputs, clauses} = await json(process.stdin);
+const matcher = new JsonataMatcher();
+const outcomes = [];
+for (const matchJsonata of clauses) {
+  const row = [];
+  for (const input of inputs) row.push(await matcher.matches(input, {matchJsonata}));
+  outcomes.push(row);
+}
 const rows = [];
-for (const {source, manager, file} of await json(process.stdin)) {
+for (const {source, manager, file} of cases) {
   const result = await extractPackageFile(source, file, manager ?? config.customManagers[0]);
   rows.push((result?.deps ?? []).map(d => [d.depName ?? d.packageName, d.datasource, d.currentValue]));
 }
-console.log(JSON.stringify({rows}));
+console.log(JSON.stringify({rows, outcomes}));
 """
 
 
@@ -50,6 +59,59 @@ def fixtures():
     yield selector, data, {}, ["beta"]
 
 
+# The same two manifest rows exercise different roles, paths and alias keys.
+CLAUSES = [
+    ["$uppercase(packageName) = 'LIBRARY'"],
+    ["$uppercase(depName) = 'local'"],
+    ["$lowercase(packageFile) = 'web/package.json'"],
+    ["$lowercase(depType) != 'dependencies'"],
+    ["$not($uppercase(manager) = 'PIPENV')"],
+    ["$substringBefore(packageFile, '/') = 'web'"],
+    ["$substringAfter(packageName, '/') = 'tool'"],
+    ["$substringBefore(depName, '-') = 'local'"],
+    ["$split(packageName, '/')[1] = 'tool'"],
+    ["$not($contains(depName,'local')) and manager = 'npm'"],
+    ["depType in ['dependencies']", "packageName = '@scope/tool'"],
+    ["depName = 'local' and depType = 'devDependencies'"],
+]
+
+
+def inputs():
+    return [dict(depName=name, packageName=package, depType=role, packageFile=path,
+                 manager="npm", datasource="npm", currentValue="1.0.0")
+            for name, package, role, path in [
+                ("local", "library", "dependencies", "web/package.json"),
+                ("builder", "@scope/tool", "devDependencies", "api/package.json"),
+            ]]
+
+
+def check_rules(binary, outcomes):
+    entries = inputs()
+    payload = dict(files={}, releases={})
+    for row in entries:
+        pin = "npm:" + row["packageName"] + "@1.0.0"
+        payload["files"][row["packageFile"]] = json.dumps({row["depType"]: {row["depName"]: pin}})
+        payload["releases"]["npm:" + row["packageName"]] = ["1.1.0"]
+    for clauses, expected in zip(CLAUSES, outcomes, strict=True):
+        payload["config"] = json.dumps(dict(groupName="default", packageRules=[
+            dict(matchJsonata=clauses, groupName="selected")]))
+        proc = subprocess.run([binary, "plan"], input=json.dumps(payload).encode(), env={},
+                              capture_output=True, timeout=30, check=True)
+        require(not proc.stderr)
+        plan = load(proc.stdout)
+        require(plan["dependencies"] == 2 and not plan["warnings"])
+        actual = {}
+        for group in plan["groups"]:
+            require(group["name"] in ("selected", "default"))
+            for job in group["jobs"]:
+                for update in job["updates"]:
+                    path = update["dep"]["file"]
+                    require(path not in actual and update["next"] == "1.1.0")
+                    actual[path] = group["name"] == "selected"
+        require(all(type(v) is bool for v in expected))
+        require(actual == {row["packageFile"]: v for row, v in zip(entries, expected, strict=True)})
+
+
 def compare(root, binary):
     verify(root)
     rows = []
@@ -67,9 +129,12 @@ def compare(root, binary):
         names.append(["@biomejs/biome"])
     proc = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
-        cwd=root, input=json.dumps(rows).encode(), capture_output=True, check=True, timeout=240,
+        cwd=root, input=json.dumps(dict(cases=rows, inputs=inputs(), clauses=CLAUSES)).encode(),
+        capture_output=True, check=True, timeout=240,
         env=dict(PATH=os.environ["PATH"], LOG_LEVEL="fatal", RENOVATE_X_IGNORE_RE2="true"))
-    reference = load(proc.stdout)["rows"]
+    report = load(proc.stdout)
+    check_rules(binary, report["outcomes"])
+    reference = report["rows"]
     for case, expected, upstream in zip(rows, names, reference, strict=True):
         require(upstream == [[name, "npm", "1.0.0"] for name in expected])
         config = dict(enabledManagers=["custom.jsonata"])
@@ -86,7 +151,8 @@ def compare(root, binary):
         require(deps == [dict(manager="custom.jsonata", file=case["file"], name=name,
                               datasource=source, current=current)
                          for name, source, current in upstream])
-    return dict(revision=REVISION, cases=len(names), dependencies=sum(map(len, names)), differences=0)
+    return dict(revision=REVISION, cases=len(names), rule_decisions=len(CLAUSES) * len(inputs()),
+                dependencies=sum(map(len, names)), differences=0)
 
 
 if __name__ == "__main__":

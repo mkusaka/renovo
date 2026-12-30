@@ -439,8 +439,8 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
             if segment.is_some()
                 || predicate.is_some()
                 || membership
-                || unequal.is_some()
-                || not.is_some()
+                || ((unequal.is_some() || not.is_some())
+                    && !matches!(test, Expected::Lower(_) | Expected::Upper(_)))
             {
                 return None;
             }

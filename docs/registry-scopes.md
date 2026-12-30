@@ -87,7 +87,8 @@ Each reader expects a JSON array of tag objects with a string `name`.
 It keeps stable three-part semantic versions after its own normalization.
 A runtime key cannot select another runtime, a fork or a releases page.
 The separate `github-tags` contract still requires a repository key.
-These checks do not discover older pages or prove release completeness.
+The GitHub single-page check below also applies to runtime tags.
+An index advertising older pages fails admission to the planner.
 
 The Gradle wrapper reader uses `gradle-version:gradle`. Only
 `/versions/all` is eligible on `services.gradle.org`. An extracted
@@ -440,12 +441,58 @@ suffix such as `.git`, a nested action directory or another API operation
 does not identify a valid list endpoint. An action in a subdirectory
 must use the repository key supplied by the extractor.
 
-The proxy neither follows redirects nor requests another page. These
-checks do not establish list completeness. A metadata approval does not
-authorize reading pull requests, files, commits, workflow runs, release
-assets or the latest release endpoint. SCM requests and publication use
-separate approvals. The offline setup-action runtime catalogs still
-cannot enable `github-actions` plus `github-releases` live lookup.
+GitHub [indicates pagination with the Link response header](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api).
+For authenticated and anonymous metadata requests on this origin the
+broker includes response headers in the existing 16 MiB response budget.
+It requires one complete 200 response, at most 64 KiB of headers and no
+Link, partial range or authentication challenge. An otherwise valid
+first page with a next link fails before version selection. This affects
+large tag histories including the fixed runtime repositories. A missing
+header alone cannot prove the registry supplied every release.
+
+The broker never follows response URLs. A metadata approval cannot
+authorize pull requests, files, commits, workflow runs, release assets
+or the latest release endpoint. SCM requests and publication use separate
+approvals. The offline setup-action runtime catalogs still cannot enable
+`github-actions` plus `github-releases` live lookup. Other mirror origins
+retain their own response contracts.
+
+### Importing an approved public GitHub snapshot
+
+For a repository with multiple pages, a trusted Rust caller can use
+[`isolation::github_pages::insert`](../src/isolation/github_pages.rs)
+to populate the candidate map passed to `planner::plan_with_diagnostics`.
+This is an offline operation for `github-tags` and `github-releases`.
+Supply the ordered URL and SHA-256 manifest through a separate authenticated
+channel. Deriving the pins from untrusted receipts at import time would
+defeat the approval. No tokens, private responses or authorization headers
+belong in these fixtures.
+
+Each approved URL must use the exact owner, repository, operation and
+query order, for example
+`https://api.github.com/repos/owner/tool/tags?per_page=50&page=1`.
+Each digest covers a full response as captured with included HTTP headers
+and the three-byte final status suffix. Up to 128 numbered pages of
+1–100 items each must fit within a single 16 MiB aggregate budget.
+A nonfinal page must be full. The final page can be empty only for a
+single-page empty catalog. Draft releases count towards page size and
+are excluded from the resulting candidates.
+
+Each nonfinal page must link to its exact approved successor. Every page
+after the first must link back to the approved predecessor. Optional
+first and last links must match their approved destinations. The parser
+accepts only one Link header with comma-separated `<URL>; rel="next"`
+style entries. Numeric repository aliases, reordered query parameters,
+missing links, repeated rows, changed digests and unsolicited pages
+fail the complete import. Existing lookup keys cannot be overwritten.
+The reader verifies declared continuity. The producer still needs to
+establish consistency across collection times because numbered pages can
+shift between requests.
+
+No link induces another request. The live route still rejects query
+parameters. Future live pagination would require independent one-shot
+approval of every exact URL, one aggregate deadline and an authenticated
+snapshot identity before any complete list could be used.
 
 ## Go toolchain downloads
 

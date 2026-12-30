@@ -43,13 +43,31 @@ def wait_for_plan(pid, timeout=60, *, capture=None):
         raise
 
 
-def run_plan(binary, snapshot, command="plan", *, output_limit=None):
+class DigestCapture:
+    """A write-only capture for replaying a previously checked report."""
+
+    def __init__(self):
+        import hashlib
+        self.size = 0
+        self.digest = hashlib.sha256()
+
+    def __len__(self):
+        return self.size
+
+    def extend(self, chunk):
+        self.digest.update(chunk)
+        self.size += len(chunk)
+
+
+def run_plan(binary, snapshot, command="plan", *, output_limit=None, digest_only=False):
     from contextlib import ExitStack
     import tempfile
 
     with ExitStack() as stack, open(os.devnull, "wb") as sink:
         capture = None
         if output_limit is None:
+            if digest_only:
+                raise ValueError("streaming requires an output limit")
             output = stack.enter_context(tempfile.TemporaryFile())
         else:
             if type(output_limit) is not int or output_limit <= 0:
@@ -57,7 +75,7 @@ def run_plan(binary, snapshot, command="plan", *, output_limit=None):
             reader, writer = os.pipe()
             stack.callback(os.close, reader)
             output = stack.enter_context(os.fdopen(writer, "wb", buffering=0))
-            data = bytearray()
+            data = DigestCapture() if digest_only else bytearray()
             capture = reader, data, output_limit
         snapshot.seek(0)
         redirects = [(os.POSIX_SPAWN_DUP2, file.fileno(), fd)
@@ -79,7 +97,7 @@ def run_plan(binary, snapshot, command="plan", *, output_limit=None):
             "wall_ns": elapsed,
             "child_max_rss_kib": usage.ru_maxrss,
             "child_cpu_seconds": usage.ru_utime + usage.ru_stime,
-        }, data
+        }, data.digest.hexdigest() if digest_only else data
 
 
 def invoke(binary, snapshot, command="plan", *, output_limit=None):
@@ -105,7 +123,12 @@ def benchmark(binary, data, count, *, command="plan", output_limit=None):
         first, digest = invoke(binary, snapshot, command, **options)
         repeated = []
         for _ in range(count):
-            sample, current = invoke(binary, snapshot, command, **options)
+            if output_limit is None:
+                sample, current = invoke(binary, snapshot, command)
+            else:
+                # The first run validated schema and JSON. Every subsequent
+                # byte must match it, including trailing whitespace.
+                sample, current = run_plan(binary, snapshot, command, digest_only=True, **options)
             if current != digest:
                 raise ValueError("plan output changed across invocations")
             repeated.append(sample)
@@ -122,7 +145,6 @@ def benchmark(binary, data, count, *, command="plan", output_limit=None):
 def four_usage(binary, command, limit, descriptors):
     """Spawn four audited plans without the fixture generator's resident heap."""
     from concurrent.futures import ThreadPoolExecutor
-    import hashlib
     from threading import Barrier
 
     if (len(descriptors) != 4 or len(set(descriptors)) != 4 or min(descriptors) < 3
@@ -137,8 +159,8 @@ def four_usage(binary, command, limit, descriptors):
     def worker(fd):
         with os.fdopen(fd, "rb") as stream:
             barrier.wait()
-            metrics, data = run_plan(binary, stream, command, output_limit=limit)
-        return metrics["child_max_rss_kib"], metrics["wall_ns"], hashlib.sha256(data).hexdigest()
+            metrics, digest = run_plan(binary, stream, command, output_limit=limit, digest_only=True)
+        return metrics["child_max_rss_kib"], metrics["wall_ns"], digest
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         rows = list(pool.map(worker, descriptors))

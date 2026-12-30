@@ -4,6 +4,7 @@
 #[cfg(unix)]
 pub mod channel;
 mod docker;
+pub mod github_pages;
 mod go_downloads;
 mod julia;
 pub mod lookup;
@@ -435,7 +436,8 @@ fn metadata_route<'a>(
         .filter(|(registry, _)| *registry == "localhost" || registry.contains(['.', ':']));
     let Some((registry, repository)) = qualified else {
         // These two Distribution origins also serve unqualified names.
-        // Preserve the existing response identity check for those names.
+        // The URL still names one exact wire repository. Keep this name
+        // for the response check, including an approved library prefix.
         if matches!(host, "quay.io" | "registry-1.docker.io") {
             let repo = path
                 .strip_suffix("/tags/list")
@@ -446,6 +448,7 @@ fn metadata_route<'a>(
             if !repo.split('/').all(repository_part) || (repo != package && !library) {
                 return Err(Denied::InvalidEndpoint);
             }
+            return Ok(MetadataRoute::Distribution(repo));
         }
         return Ok(MetadataRoute::Generic);
     };
@@ -1020,13 +1023,20 @@ fn parse_metadata(
 }
 
 impl CurlTransport {
+    // A GitHub repository list can look like a complete JSON document
+    // even when only the first page is present. Never follow a response
+    // link under the authority of this single, operator-approved GET.
+    fn requires_headers(&self, endpoint: &Url) -> bool {
+        self.datasource == "docker" || endpoint.host_str() == Some("api.github.com")
+    }
+
     fn command(&self, endpoint: &Url) -> Result<Command, Denied> {
         let remaining = self.expires.saturating_duration_since(Instant::now());
         if remaining < Duration::from_millis(1) {
             return Err(Denied::Expired);
         }
         let mut command = curl_command(endpoint, remaining.min(Duration::from_secs(30)));
-        if self.datasource == "docker" {
+        if self.requires_headers(endpoint) {
             command.arg("--include");
         }
         #[cfg(test)]
@@ -1068,7 +1078,7 @@ impl CurlTransport {
         data: &[u8],
         bearer: Option<&str>,
     ) -> Result<Vec<String>, Denied> {
-        let page = if self.datasource == "docker" {
+        let page = if self.requires_headers(endpoint) {
             docker::single_page(data)?
         } else {
             data
@@ -1366,6 +1376,66 @@ mod gateway_tests {
     }
 
     #[test]
+    fn github_metadata_requires_a_complete_approved_response() {
+        for (source, operation, field) in [
+            ("github-tags", "tags", "name"),
+            ("github-releases", "releases", "tag_name"),
+        ] {
+            let transport = CurlTransport {
+                test_ca: None,
+                datasource: source.to_owned(),
+                package: "owner/tool".to_owned(),
+                expires: Instant::now() + Duration::from_secs(30),
+                result: None,
+            };
+            let endpoint = format!("https://api.github.com/repos/owner/tool/{operation}");
+            let url = query_free_https(&endpoint).unwrap();
+            let mirror = query_free_https("https://mirror.invalid/tool").unwrap();
+            let includes = |url| {
+                transport
+                    .command(url)
+                    .unwrap()
+                    .get_args()
+                    .filter(|arg| *arg == "--include")
+                    .count()
+            };
+            assert_eq!(includes(&url), 1);
+            assert_eq!(includes(&mirror), 0);
+            let data = format!(r#"[{{"{field}":"v1.2.3"}}]200"#);
+            for token in [None, Some("fixture")] {
+                let complete =
+                    format!("HTTP/2 200\r\nContent-Type: application/json\r\n\r\n{data}");
+                assert_eq!(
+                    transport
+                        .response(&url, complete.as_bytes(), token)
+                        .unwrap(),
+                    ["v1.2.3"]
+                );
+                assert_eq!(
+                    transport.response(&mirror, data.as_bytes(), token).unwrap(),
+                    ["v1.2.3"]
+                );
+                assert_eq!(
+                    transport.response(&url, data.as_bytes(), token),
+                    Err(Denied::InvalidResponse)
+                );
+                for header in [
+                    "Link: <https://api.github.com/repos/owner/tool/tags?page=2>; rel=next",
+                    "lInK: <https://other.invalid/releases>; rel=last",
+                    "Content-Range: bytes 0-1/20",
+                    "WWW-Authenticate: Bearer",
+                ] {
+                    let reply = format!("HTTP/1.1 200 OK\r\n{header}\r\n\r\n{data}");
+                    assert_eq!(
+                        transport.response(&url, reply.as_bytes(), token),
+                        Err(Denied::InvalidResponse)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn docker_broker_preserves_tie_order_after_binding_the_package() {
         let url = query_free_https(grant().endpoint).unwrap();
         let page = br#"{"name":"library/demo","tags":["1.3","v1.3","1.3"]}200"#;
@@ -1511,6 +1581,48 @@ mod gateway_tests {
                     panic!("mismatched image route reached the credential store")
                 });
                 assert!(matches!(denied, Err(Denied::InvalidEndpoint)));
+            }
+        }
+    }
+
+    #[test]
+    fn unqualified_distribution_reads_require_the_wire_repository() {
+        for (host, package, repository) in [
+            ("quay.io", "team/base", "team/base"),
+            ("registry-1.docker.io", "team/base", "team/base"),
+            ("registry-1.docker.io", "base", "library/base"),
+            ("registry-1.docker.io", "base", "base"),
+        ] {
+            let endpoint = format!("https://{host}/v2/{repository}/tags/list");
+            let url = query_free_https(&endpoint).unwrap();
+            let transport = CurlTransport {
+                test_ca: None,
+                datasource: "docker".to_owned(),
+                package: package.to_owned(),
+                expires: Instant::now() + Duration::from_secs(30),
+                result: None,
+            };
+            for token in [None, Some("fixture")] {
+                let reply = |body: &str| {
+                    let bytes = format!("HTTP/2 200\r\n\r\n{body}200");
+                    transport.response(&url, bytes.as_bytes(), token)
+                };
+                let good = format!(r#"{{"name":"{repository}","tags":["v1","v2"]}}"#);
+                assert_eq!(reply(&good).unwrap(), ["v1", "v2"]);
+                let wrong = if repository == "base" {
+                    "library/base"
+                } else {
+                    "base"
+                };
+                for invalid in [
+                    r#"{"tags":["v1"]}"#,
+                    r#"{"results":[{"name":"v1"}]}"#,
+                    r#"{"name":"team/base","tags":[{"name":"v1"}]}"#,
+                    &good.replace(repository, wrong),
+                    &good.replace("\"tags\"", "\"results\""),
+                ] {
+                    assert_eq!(reply(invalid), Err(Denied::InvalidResponse));
+                }
             }
         }
     }

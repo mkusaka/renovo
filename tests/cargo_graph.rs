@@ -1153,7 +1153,7 @@ widget = {{ workspace = true }}
 }
 
 #[test]
-fn paired_inherited_roles_share_one_lock_edge_with_full_binding() {
+fn inherited_roles_share_one_lock_edge_with_full_binding() {
     let path = "apps/a/Cargo.toml";
     let expected = proposal(&workspace()).unwrap();
     let normal = "dependencies";
@@ -1187,16 +1187,46 @@ fn paired_inherited_roles_share_one_lock_edge_with_full_binding() {
                 .unwrap()
                 .remove("workspace_sha256");
             assert!(proposal(&incomplete).is_err());
+            let triple = format!("{source}[{other}]\nwidget.workspace = true\n");
+            let mut all = input.clone();
+            all["files"][path] = triple.clone().into();
+            assert!(proposal(&all).is_err());
+            bind_workspace(&mut all);
+            assert_eq!(proposal(&all).unwrap(), expected);
+            for (role, changed) in [
+                (
+                    first,
+                    source.replace(
+                        "widget.workspace = true",
+                        "widget.workspace = true\nwidget.features = ['fast']",
+                    ),
+                ),
+                (
+                    second,
+                    source.replace(
+                        "workspace = true }",
+                        "workspace = true, features = ['fast'] }",
+                    ),
+                ),
+            ] {
+                let mut altered = input.clone();
+                altered["files"][path] = changed.into();
+                assert!(proposal(&altered).is_err());
+                bind_workspace(&mut altered);
+                if other == build && role == dev {
+                    assert_eq!(proposal(&altered).unwrap(), expected);
+                } else {
+                    assert!(proposal(&altered).is_err());
+                }
+            }
             for changed in [
                 source.replace(
                     "widget.workspace = true",
-                    "widget.workspace = true\nwidget.features = ['fast']",
+                    "widget.workspace = true\nwidget.features = ['fast', 'fast']",
                 ),
-                source.replace(
-                    "workspace = true }",
-                    "workspace = true, features = ['fast'] }",
-                ),
-                format!("{source}[{other}]\nwidget.workspace = true\n"),
+                source.replace("workspace = true }", "workspace = true, features = [] }"),
+                format!("{triple}widget.features = ['fast']\n"),
+                format!("{triple}[target.'cfg(unix)'.dependencies]\nwidget.workspace = true\n"),
                 format!("{source}[target.'cfg(unix)'.dependencies]\nwidget.workspace = true\n"),
             ] {
                 let mut altered = input.clone();

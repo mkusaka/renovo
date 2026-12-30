@@ -1,4 +1,4 @@
-//! Inert single-platform Bundler graph evidence. No gems are downloaded.
+//! Inert Bundler graph evidence. No gems are downloaded.
 use renovo::lockfile::bundler::graph::verify;
 use serde_json::{Value, json};
 use std::{
@@ -168,4 +168,96 @@ fn exclusions_apply_to_direct_transitive_and_bundler_requirements() {
     assert!(verify(&manifest, &lock.replace("!= 2.2.15", "!= 2.2.16")).is_err());
     let reversed = lock.replace(">= 3.1.0, != 3.1.1", "!= 3.1.1, >= 3.1.0");
     assert!(verify(&manifest, &reversed).is_err());
+}
+
+#[test]
+fn ruby_version_is_optional_only_as_a_matched_pair() {
+    let manifest = MANIFEST.replace("ruby \"3.2.1\"\n", "");
+    let lock = LOCK.replace("RUBY VERSION\n   ruby 3.2.1p70\n\n", "");
+    let original = serde_json::to_value(verify(MANIFEST, LOCK).unwrap()).unwrap();
+    assert_eq!(
+        serde_json::to_value(verify(&manifest, &lock).unwrap()).unwrap(),
+        original
+    );
+    assert!(verify(&manifest, LOCK).is_err());
+    assert!(verify(MANIFEST, &lock).is_err());
+    assert!(verify(&format!("{manifest}ruby ENV.fetch('VERSION')\n"), &lock).is_err());
+    for invalid in [
+        "",
+        "3.2.1",
+        "3.2.1p",
+        "3.2.1p70p0",
+        "3.2.1p70\n\nRUBY VERSION\n   ruby 3.2.1p70",
+    ] {
+        assert!(verify(MANIFEST, &LOCK.replace("3.2.1p70", invalid)).is_err());
+    }
+}
+
+#[test]
+fn portable_inventory_matches_every_selected_gem_without_trusting_the_hashes() {
+    let manifest = "source 'https://rubygems.org'\ngem 'app', '1.2.3'\n";
+    let lock = "GEM
+  remote: https://rubygems.org/
+  specs:
+    app (1.2.3)
+      helper (~> 2)
+    helper (2.1.0)
+
+PLATFORMS
+  ruby
+  x86_64-linux-gnu
+
+DEPENDENCIES
+  app (= 1.2.3)
+
+BUNDLED WITH
+   4.0.1
+";
+    let rows = format!("  app (1.2.3)\n  helper (2.1.0) sha256={}", "c".repeat(64));
+    let inventory = |body: &str| {
+        lock.replace(
+            "BUNDLED WITH",
+            &format!("CHECKSUMS\n{body}\n\nBUNDLED WITH"),
+        )
+    };
+    let candidate = inventory(&rows);
+    let expected = json!({"schema":1,"direct":1,"unversioned":0,"platform_without_spec":0,"specs":2,"edges":1});
+    for body in [
+        lock.to_owned(),
+        candidate.clone(),
+        inventory("  app (1.2.3)\n  helper (2.1.0)"),
+        candidate.replace(&"c".repeat(64), &"a".repeat(64)),
+        candidate.replace("  ruby\n", ""),
+        candidate.replace("x86_64-linux-gnu", "x86_64-linux-musl"),
+        candidate.replace("x86_64-linux-gnu", "aarch64-linux-gnu\n  aarch64-linux"),
+    ] {
+        assert_eq!(
+            serde_json::to_value(verify(manifest, &body).unwrap()).unwrap(),
+            expected
+        );
+    }
+    for body in [
+        "  app (1.2.3)".to_owned(),
+        rows.replace("helper", "other"),
+        rows.replace("2.1.0", "2.1.1"),
+        rows.replace("sha256=", "sha512="),
+        rows.replace(&"c".repeat(64), &"C".repeat(64)),
+        rows.replace(&"c".repeat(64), &"a".repeat(63)),
+        format!("{rows}\n  helper (2.1.0)"),
+        "  helper (2.1.0)\n  app (1.2.3)".to_owned(),
+        format!("{rows}\n\nCHECKSUMS\n{rows}"),
+    ] {
+        assert!(verify(manifest, &inventory(&body)).is_err());
+    }
+    for body in [
+        candidate.replace("x86_64-linux-gnu", "ruby"),
+        candidate.replace("x86_64-linux-gnu", "x86_64-linux\n  aarch64-linux"),
+        candidate.replace("x86_64-linux-gnu", "unknown"),
+        candidate.replace("x86_64-linux-gnu", "x86_64-linux-gnu\n  x86_64-linux-musl"),
+        candidate.replace("4.0.1", "2.5.0"),
+        candidate.replace("2.1.0", "2.1.0-x86_64-linux"),
+        lock.replace("2.1.0", "2.1.0-x86_64-linux"),
+    ] {
+        assert!(verify(manifest, &body).is_err());
+    }
 }

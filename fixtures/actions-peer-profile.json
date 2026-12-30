@@ -1,0 +1,20 @@
+{
+  "files": {
+    ".github/workflows/ci.yml": "name: Example\non: push\njobs:\n  build:\n    runs-on: self-hosted\n    steps:\n      - uses: actions/checkout@v4.1.0\n      - uses: \"actions/setup-node@v4.0.0\"\n  reuse:\n    uses: example/templates/.github/workflows/check.yml@v1.0.0\n"
+  },
+  "config": "{\"groupName\":\"actions\",\"packageRules\":[{\"matchDepTypes\":[\"action\"],\"matchPackageNames\":[\"actions/checkout\"],\"enabled\":false}]}",
+  "releases": {
+    "github-tags:actions/checkout": [
+      "v4.1.1"
+    ],
+    "github-tags:actions/setup-node": [
+      "v4.0.1"
+    ],
+    "github-tags:example/templates": [
+      "v1.0.1"
+    ]
+  },
+  "updated": {
+    ".github/workflows/ci.yml": "name: Example\non: push\njobs:\n  build:\n    runs-on: self-hosted\n    steps:\n      - uses: actions/checkout@v4.1.0\n      - uses: \"actions/setup-node@v4.0.1\"\n  reuse:\n    uses: example/templates/.github/workflows/check.yml@v1.0.1\n"
+  }
+}

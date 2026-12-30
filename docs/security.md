@@ -199,8 +199,11 @@ For Distribution lookups on `quay.io` and `registry-1.docker.io`, even
 an unqualified image must match the repository in
 `/v2/<repository>/tags/list`. For example, `team/demo` matches
 `/v2/team/demo/tags/list`. Docker Hub's Distribution host also accepts
-`/v2/library/demo/tags/list` for `demo`. The existing response identity
-checks remain in force. Explicitly approved custom mirrors on other hosts
+`/v2/library/demo/tags/list` for `demo`. The response must use the exact
+wire repository in `name` (`library/demo` in that example), with `tags`
+as strings or null. A missing identity, an alternative library prefix
+or a Hub-style result fails both public and bearer reads.
+Explicitly approved custom mirrors on other hosts
 retain their own paths. Configure the exact approved registry.
 The broker never rewrites an endpoint, follows a redirect or requests a
 token from a challenge URL. Supply a short-lived bearer scoped to the
@@ -208,7 +211,7 @@ approved repository. A 401 ends the attempt and consumes the lease.
 
 ### Public Quay tag lookup
 
-The only query string permitted by one-shot lookup is the exact active
+For Docker, one-shot lookup permits a query only on the exact active
 first-page operation for an approved public Quay image. For example,
 `quay.io/team/base` requires this endpoint.
 
@@ -610,8 +613,12 @@ TLS replay above exercises the genuine transport.
 The second probe runs npm and Bundler in sequence. Each job starts two
 concurrent containers from the same local image with networking disabled,
 a private temporary filesystem and 256 MiB per container (512 MiB per
-pair, excluding the host and runtime). The relay checks distinct network,
-PID and mount namespace inodes before forwarding the fixed request from
+pair, excluding the host and runtime). The relay checks for a rootless
+cgroup v2 runtime before launching either role. Each role reads its own
+kernel ceilings for memory, tasks (at most 64) and CPU (at most one
+period of quota). Missing or unbounded controls fail before readiness.
+The relay checks distinct network, PID and mount namespace inodes
+before forwarding the fixed request from
 `read-channel` to `lookup-channel`. Only the broker creates the synthetic
 bearer and checks its use in the transport. The reader requires the exact
 release array and checks that neither the broker marker nor its request
