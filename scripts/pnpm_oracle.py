@@ -259,6 +259,26 @@ def peer_importers(run, binary, root, registry, original):
     return count
 
 
+def optional_leaves(run, binary, root, registry, blobs, pairs):
+    """Compare fresh optional resolutions, then verify installation after shutdown."""
+    data = transaction(pairs[OLD], blobs)
+    result = subprocess.run([binary, "verify-pnpm", "trial", data["revision"]], cwd=root, env={},
+                            input=json.dumps(data).encode(), capture_output=True, timeout=20, check=True)
+    require(not result.stderr and json.loads(result.stdout) == pairs[NEW])
+    frozen = root / "optional-frozen"
+    frozen.mkdir()
+    for name, text in pairs[NEW].items():
+        (frozen / name).write_bytes(text.encode())
+    run(frozen, "install", "--registry=" + registry, "--offline", "--frozen-lockfile",
+        "--ignore-scripts", "--ignore-pnpmfile")
+    for package, version in [(PACKAGE, NEW), (DEV, NEW), (OTHER, OLD)]:
+        installed = frozen / "node_modules" / package / "package.json"
+        require(json.loads(installed.read_bytes()) == dict(name=package, version=version))
+    for name, text in pairs[NEW].items():
+        require((frozen / name).read_bytes() == text.encode())
+    return dict(updated=2, optional=1, frozen_offline=1)
+
+
 def shared_files(version):
     def member(name, **deps):
         return json.dumps(dict(name=name, private=True, version=OLD, **deps), indent=2) + "\n"
@@ -358,6 +378,7 @@ def replay(binary, pnpm, root):
     blobs = {p: {v: archive(p, v) for v in (OLD, NEW)} for p in (PACKAGE, DEV)}
     blobs[OTHER] = {OLD: archive(OTHER, OLD)}
     locks = {}
+    optional = {}
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Registry) as server:
         registry = f"http://127.0.0.1:{server.server_port}"
         server.routes = {}
@@ -377,6 +398,19 @@ def replay(binary, pnpm, root):
                 (warm / "package.json").write_text(manifest(version))
                 run(warm, "install", "--registry=" + registry, "--ignore-scripts", "--ignore-pnpmfile")
                 locks[version] = (warm / "pnpm-lock.yaml").read_bytes().decode()
+                # An offline lockfile-only run can omit optional packages even
+                # with a warm cache. Resolve both controls against the loopback
+                # registry and require the expected optional snapshot.
+                directory = root / ("optional-" + version)
+                directory.mkdir()
+                package = json.loads(manifest(version))
+                package["optionalDependencies"] = package.pop("dependencies")
+                source = json.dumps(package, indent=2) + "\n"
+                (directory / "package.json").write_text(source)
+                run(directory, "install", "--registry=" + registry, "--ignore-scripts", "--ignore-pnpmfile")
+                lock = (directory / "pnpm-lock.yaml").read_bytes().decode()
+                require(lock.count("    optional: true\n") == 1)
+                optional[version] = {"package.json": source, "pnpm-lock.yaml": lock}
                 require(not server.invalid.is_set())
             with server.lock:
                 require(server.reads == server.routes.keys())
@@ -413,6 +447,7 @@ def replay(binary, pnpm, root):
                 membership_cases=workspace_members(run, binary, root),
                 importer_cases=workspace_importers(run, binary, root),
                 peer_cases=peer_importers(run, binary, root, registry, locks[OLD]),
+                optional=optional_leaves(run, binary, root, registry, blobs, optional),
                 shared=shared_update(run, binary, root, registry, blobs))
 
 

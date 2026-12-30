@@ -466,3 +466,36 @@ fn overflowing_components_and_overlong_tags_do_not_hide_valid_releases() -> Resu
     }
     Ok(())
 }
+
+#[test]
+fn rounded_migration_orders_valid_advances_and_never_downgrades() -> Result<(), String> {
+    let config = "{versioning:'docker-rounded', separateMajorMinor:false}";
+    for prefix in ["", "1.", "1.2.", "1.2.3.", "1.2.3.4."] {
+        let before = format!("{prefix}9007199254740991");
+        let low = format!("{prefix}9007199254740992");
+        let high = format!("{prefix}9007199254740993");
+        let text = format!("FROM org/image:{before}\n");
+        let deps = providers::extract("Dockerfile", &text)?;
+        for (first, last) in [(&low, &high), (&high, &low)] {
+            let releases =
+                BTreeMap::from([("docker:org/image".into(), vec![first.clone(), last.clone()])]);
+            let groups = planner::plan(config, &deps, &releases)?;
+            let update = &groups[0].updates[0];
+            assert_eq!(&update.next, last);
+            let patched = providers::edit(&text, update)?;
+            assert_eq!(patched, format!("FROM org/image:{last}\n"));
+            let after = providers::extract("Dockerfile", &patched)?;
+            assert!(planner::plan(config, &after, &releases)?.is_empty());
+        }
+        // Binary64 compares the first two differing fields as equal,
+        // so the following component alone would promote an older tag.
+        let old = format!("FROM org/image:{high}.1\n");
+        let deps = providers::extract("Dockerfile", &old)?;
+        assert_eq!(deps.len(), 1);
+        let releases = BTreeMap::from([("docker:org/image".into(), vec![format!("{low}.2")])]);
+        assert!(planner::plan(config, &deps, &releases)?.is_empty());
+    }
+    let npm = providers::extract("package.json", r#"{"dependencies":{"demo":"1.0.0"}}"#)?;
+    assert!(planner::plan(config, &npm, &BTreeMap::new()).is_err());
+    Ok(())
+}

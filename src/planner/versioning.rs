@@ -32,6 +32,8 @@ pub(super) enum Versioning {
     Npm,
     Loose,
     Docker,
+    #[serde(rename = "docker-rounded")]
+    DockerRounded,
     #[serde(rename = "docker-calendar")]
     DockerCalendar,
 }
@@ -49,7 +51,7 @@ impl Versioning {
         match self {
             Self::Npm => npm_pin(raw).map(|v| (v, 3)),
             Self::Semver => Version::parse(raw).ok().map(|v| (v, 3)),
-            Self::Loose | Self::Docker => numeric_pin(raw),
+            Self::Loose | Self::Docker | Self::DockerRounded => numeric_pin(raw),
             Self::DockerCalendar => docker_month(raw).map(|version| (version, 2)),
         }
     }
@@ -59,7 +61,7 @@ impl Versioning {
             Self::Semver => Version::parse(raw.strip_prefix('v').unwrap_or(raw)).ok(),
             Self::Npm => npm_pin(raw),
             Self::DockerCalendar => docker_month(raw),
-            Self::Loose | Self::Docker => {
+            Self::Loose | Self::Docker | Self::DockerRounded => {
                 let raw = if prefix == "v" {
                     raw.strip_prefix('v')?
                 } else {
@@ -284,6 +286,23 @@ pub(crate) fn image_rank<'a>(version: &'a Version, revision: &'a str) -> impl Or
         Revision(revision),
         DockerMarker(version.pre.as_str()),
     )
+}
+
+// Migration ordering is only applied to already validated Docker tags.
+// Nonnegative, finite binary64 values sort by their unsigned bit patterns.
+// An empty revision denotes a tag with at most three numeric components.
+pub(super) fn rounded_image_cmp(a: &Version, tail_a: &str, b: &Version, tail_b: &str) -> Ordering {
+    let head = |v: &Version| [v.major, v.minor, v.patch].map(|n| (n as f64).to_bits());
+    let number = |part: &str| part.parse::<f64>().expect("validated revision").to_bits();
+    head(a)
+        .cmp(&head(b))
+        .then_with(|| {
+            tail_a
+                .split_terminator('.')
+                .map(number)
+                .cmp(tail_b.split_terminator('.').map(number))
+        })
+        .then_with(|| DockerMarker(a.pre.as_str()).cmp(&DockerMarker(b.pre.as_str())))
 }
 
 #[cfg(test)]

@@ -41,8 +41,12 @@ or pushing a ref. Keep the JSON input outside the repository.
   a letter or scoped names in single quotes, such as `'@scope/leaf'` and
   `'@scope/leaf@1.2.3'`. The trusted URL must bind the full package scope
   and use only the leaf name in the tarball filename.
-  Use exact stable three-part pins in `dependencies` or
-  `devDependencies`, one SHA-512 resolution per leaf and empty snapshots.
+  Use exact stable three-part pins in `dependencies`, `devDependencies` or
+  `optionalDependencies` and one SHA-512 resolution per leaf. Each package
+  must appear in exactly one section. Required and development leaves have
+  empty snapshots. Optional leaves must have just the `optional: true`
+  snapshot field and an exact resolved version. A skipped optional
+  package with no resolution cannot authorize a change.
   No ranges, aliases, scripts, workspace links, peers, transitive edges,
   patches or extra YAML fields. Noncanonical ordering or formatting fails.
 - The manifest may also have string `name`, `version`, `license` and
@@ -79,6 +83,12 @@ The script checks all direct versions using
 `pnpm list --lockfile-only`, then performs two `--frozen-lockfile --offline`
 installs in fresh directories. It verifies the installed manifests and
 unchanged lock bytes. Scripts and pnpm hooks are disabled throughout.
+The replay also resolves two fresh controls with an optional production
+leaf in place of the required one. An offline lockfile-only trial on
+pnpm 11.25.0 omitted an optional package despite a warm store. Both
+controls now resolve against the disposable registry before it shuts
+down. A fresh frozen offline install must contain the updated optional
+package, updated scoped development leaf and unchanged third package.
 No external registry or package code is needed. This exercises the pinned
 tool and synthetic leaves only. It does not certify arbitrary package graphs.
 
@@ -184,7 +194,9 @@ packages:
 - The root and members must have unique package names, stable versions
   and `private: true`. Only the root may declare a package manager.
   Member packages cannot double as external dependencies. This profile
-  excludes links, catalogs, scripts, peer suffixes and transitive edges.
+  excludes links, catalogs, scripts, peer suffixes, optional declarations
+  and transitive edges. A shared snapshot may have both optional and
+  required consumers, so a single importer's flag is insufficient.
 - Each workspace has at most 256 direct declarations. The manifests
   together and the lock each have a 1 MiB limit, individual manifests
   have a 256 KiB limit and the marker has a 64 KiB limit.

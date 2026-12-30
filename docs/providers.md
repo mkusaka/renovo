@@ -669,17 +669,24 @@ before package rules. Exact spelling, precision and flavor checks also
 apply when the publisher independently reconstructs the patch. The
 [custom Docker tests](../tests/custom_docker.rs) exercise both planning
 entry points, byte offsets, rejected partial captures and routing conflicts.
-The Docker replay compares five inputs with the pinned regex manager
-and Docker versioning API. Two reverse the order of `1.3` and `v1.03`
+The Docker replay compares five inputs with each pinned custom manager
+and the Docker versioning API. Two reverse the order of `1.3` and `v1.03`
 through all three registry page shapes to check the observed winner.
 
 Use lowercase repository paths without a port, up to 255 bytes. A tag
 capture cannot stop before a digest or inside a larger tag. Captured
 datasources and versioning are disabled for this template. The dependency
-record contains no manager-instance ID, so other custom regex managers in
-the same configuration must select either the same Docker templates or
-a fixed non-Docker datasource. JSON projections keep their existing
-SemVer validation. The template adds no network permissions.
+record contains no manager-instance ID, so other custom managers of the
+same type must select either the same Docker templates or a fixed
+non-Docker datasource. The template adds no network permissions.
+
+The same two literal templates work with structural JSONata projections
+and direct dependency records. For example, use
+`images.{"depName":image,"currentValue":tag}` on
+`{"images":[{"image":"org/base","tag":"v1.2-slim"}]}`. Only the selected
+unescaped tag is editable. A second JSON key with the same text is
+untouched. The manager stays `custom.jsonata`. Docker defaults for this
+manager and `custom.regex` apply independently.
 
 ## Cross-manager grouping replay
 
@@ -1039,7 +1046,7 @@ constraint.
 The result is `[null, 1]`. The inspector models the upstream numeric
 comparator, including positive binary64 rounding, last equal candidate
 and numeric month ordering. It returns indices only. Do not use it
-to approve an image, grant a request or construct a patch. Normal
+to approve an image, grant a request or construct a patch. Default
 planning keeps exact numeric comparison, tag length and calendar checks.
 
 Send literal ASCII tags using letters, digits, periods, underscores and
@@ -1122,7 +1129,7 @@ the greater revision in both cases. Leading zeroes still produce a tie.
 entire tag within 128 ASCII bytes, including the prefix and suffix, and
 each component within 0 through 9007199254740991 (the largest safe
 JavaScript integer). This avoids the byte, integer and rounding differences.
-Renovo keeps exact integer ordering above that threshold where supported.
+The `docker` strategy keeps exact integer ordering above that threshold where supported.
 Converting to floating point could suppress a real update or let the
 order of the response select a smaller integer. An oversized candidate
 is skipped without discarding a valid alternative.
@@ -1139,6 +1146,25 @@ the numeric tail.
 These checks require the pinned comparator and the native planner to
 produce their respective expected results. They do not change the baseline
 counts above.
+
+#### Opt-in Docker rounding for migrations
+
+For a Docker package rule that needs the pinned upstream numeric tie
+behavior, set `versioning: "docker-rounded"`. This Renovo extension
+compares valid tag components as binary64 and preserves the final
+candidate on a tie. From `1.2.3.1`, the list
+`["1.2.3.18446744073709551617", "1.2.3.18446744073709551616"]` therefore
+selects the second tag. A replan from that tag suppresses the single-unit
+increment that exact `docker` ordering would find.
+
+The current tag must still advance in exact order as well as rounded order.
+For instance, going from `9007199254740993.1` to `9007199254740992.2`
+would lower the major component, even though the rounded majors tie and
+the second field increases. The planner rejects that downgrade. Version
+constraints, update kinds, precision, flavor and parser limits retain
+their ordinary Docker rules. The mode rejects other datasources.
+The replay tests the 35 precision controls and eight wide revisions again
+in this mode against the pinned winners, independently of the exact runs.
 
 #### Offline verification record
 

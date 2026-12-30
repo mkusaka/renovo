@@ -64,6 +64,9 @@ fn collect<'a>(docs: &'a Documents<'_>) -> Result<(Importers<'a>, Leaves<'a>), S
         let name = manifest["name"].as_str().ok_or(BAD)?;
         if !key(name)
             || !names.insert(name)
+            // One shared snapshot may have both optional and required
+            // consumers. Keep the single-importer grammar out of this path.
+            || manifest.get(super::OPTIONAL).is_some()
             || manifest["private"] != true
             || (dir != "." && manifest.get("packageManager").is_some())
         {

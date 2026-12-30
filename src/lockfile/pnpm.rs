@@ -15,7 +15,8 @@ const BAD: &str = "unsupported pnpm leaf transaction";
 const PREFIX: &str = "lockfileVersion: '9.0'\n\nsettings:\n  autoInstallPeers: true\n";
 const DEDUPE: &str = "  dedupePeers: true\n";
 const RESOLUTION: &str = "    resolution: {integrity: ";
-const SECTIONS: [&str; 2] = ["dependencies", "devDependencies"];
+const OPTIONAL: &str = "optionalDependencies";
+const SECTIONS: [&str; 3] = ["dependencies", "devDependencies", OPTIONAL];
 
 fn stable(value: &str) -> Result<Version, String> {
     super::exact_version(value)
@@ -77,6 +78,7 @@ impl<'a> Graph<'a> {
                     | "packageManager"
                     | "dependencies"
                     | "devDependencies"
+                    | OPTIONAL
             )
         }) || ["name", "version", "license", "description"]
             .iter()
@@ -213,7 +215,12 @@ impl<'a> Graph<'a> {
         for &name in &self.record_order {
             let leaf = self.leaves[name];
             let q = quote(name);
-            writeln!(out, "\n  {q}{name}@{}{q}: {{}}", leaf.version).unwrap();
+            let snapshot = if leaf.section == OPTIONAL {
+                "\n    optional: true"
+            } else {
+                " {}"
+            };
+            writeln!(out, "\n  {q}{name}@{}{q}:{snapshot}", leaf.version).unwrap();
         }
         out
     }

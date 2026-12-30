@@ -33,8 +33,7 @@ struct Spec {
 
 impl Spec {
     fn docker(&self) -> bool {
-        self.custom_type == "regex"
-            && self.datasource_template.as_deref() == Some("docker")
+        self.datasource_template.as_deref() == Some("docker")
             && self.versioning_template.as_deref() == Some("docker")
     }
 
@@ -44,9 +43,7 @@ impl Spec {
 
     fn conflicts_with_docker(&self) -> bool {
         let source = self.datasource_template.as_deref();
-        self.custom_type == "regex"
-            && !self.docker()
-            && source.is_none_or(|name| name == "docker" || name.contains('{'))
+        !self.docker() && source.is_none_or(|name| name == "docker" || name.contains('{'))
     }
 }
 
@@ -166,10 +163,11 @@ impl<'de> Deserialize<'de> for CustomManagers {
         }
         // Dependencies carry a manager and datasource, but no per-match
         // versioning field. Never assign a Docker template to another route.
-        if managers.iter().any(|m| m.spec.docker())
-            && managers.iter().any(|m| m.spec.conflicts_with_docker())
-        {
-            return Err(D::Error::custom("ambiguous custom Docker versioning"));
+        for kind in ["regex", "jsonata"] {
+            let same = || managers.iter().filter(|m| m.spec.custom_type == kind);
+            if same().any(|m| m.spec.docker()) && same().any(|m| m.spec.conflicts_with_docker()) {
+                return Err(D::Error::custom("ambiguous custom Docker versioning"));
+            }
         }
         Ok(Self(managers))
     }
@@ -379,9 +377,34 @@ impl Hit {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct DockerTemplates {
+    regex: bool,
+    jsonata: bool,
+}
+
+impl DockerTemplates {
+    pub(crate) fn matches(self, dep: &Dependency) -> bool {
+        dep.datasource == "docker"
+            && match dep.manager.as_str() {
+                MANAGER => self.regex,
+                JSON_MANAGER => self.jsonata,
+                _ => false,
+            }
+    }
+}
+
 impl CustomManagers {
-    pub(crate) fn docker(&self) -> bool {
-        self.0.iter().any(|m| m.spec.docker())
+    pub(crate) fn docker(&self) -> DockerTemplates {
+        let has = |kind: &str| {
+            self.0
+                .iter()
+                .any(|m| m.spec.custom_type == kind && m.spec.docker())
+        };
+        DockerTemplates {
+            regex: has("regex"),
+            jsonata: has("jsonata"),
+        }
     }
 
     pub(crate) fn retain_enabled(&mut self, names: &[String]) {

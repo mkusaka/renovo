@@ -84,3 +84,69 @@ fn docker_template_cannot_reclassify_another_custom_datasource() -> Result<(), S
     assert!(custom.extract("tool.txt", "npm:tool=1.2").is_err());
     Ok(())
 }
+
+const JSON: &str = r#"{customManagers:[{
+    customType:'jsonata',fileFormat:'json',managerFilePatterns:['images.json'],
+    datasourceTemplate:'docker',versioningTemplate:'docker',
+    matchStrings:['images.{"depName": image, "currentValue": tag}']
+}],packageRules:[{matchManagers:['custom.jsonata'],groupName:'images'}]}"#;
+
+#[test]
+fn docker_json_uses_only_selected_tag_spans() -> Result<(), String> {
+    let file = "images.json";
+    let body = r#"{"note":"v1.2-slim","images":[{"image":"org/base","tag":"v1.2-slim"},{"image":"org/tool","tag":"1.2.3.4"}]}"#;
+    let records = JSON.replace(
+        r#"images.{"depName": image, "currentValue": tag}"#,
+        "images",
+    );
+    let releases = BTreeMap::from([
+        (
+            "docker:org/base".into(),
+            vec!["1.03-slim".into(), "1.4-full".into()],
+        ),
+        ("docker:org/tool".into(), vec!["1.2.3.5".into()]),
+    ]);
+    for (config, text) in [
+        (JSON, body.to_owned()),
+        (
+            records.as_str(),
+            body.replace("\"image\"", "\"depName\"")
+                .replace("\"tag\"", "\"currentValue\""),
+        ),
+    ] {
+        let custom = CustomManagers::parse(config)?;
+        let deps = custom.extract(file, &text)?;
+        assert_eq!(deps.len(), 2);
+        let groups = planner::plan(config, &deps, &releases)?;
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].name, "images");
+        let files = BTreeMap::from([(file.into(), text.clone())]);
+        let patched = publish::reconstruct_with(&groups[0], &files, &custom)?;
+        let expected = text
+            .replace(":\"v1.2-slim\"}", ":\"1.03-slim\"}")
+            .replace("1.2.3.4", "1.2.3.5");
+        assert_eq!(patched[file], expected);
+        let after = custom.extract(file, &patched[file])?;
+        assert!(planner::plan(config, &after, &releases)?.is_empty());
+        for tag in ["latest", "1.2@sha256:bad", r#"\u0031.2"#] {
+            assert!(custom.extract(file, &text.replace("1.2.3.4", tag)).is_err());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn json_and_regex_docker_modes_do_not_cross_manager_boundaries() -> Result<(), String> {
+    let json = "{customType:'jsonata',fileFormat:'json',managerFilePatterns:['tools.json'],matchStrings:['tools']}";
+    let mixed =
+        |config: &str| config.replacen("customManagers:[", &format!("customManagers:[{json},"), 1);
+    assert!(CustomManagers::parse(&mixed(JSON)).is_err());
+    let config = mixed(CONFIG);
+    let custom = CustomManagers::parse(&config)?;
+    let input = r#"{"tools":[{"depName":"org/base","datasource":"docker","currentValue":"1.2"}]}"#;
+    assert!(custom.extract("tools.json", input).is_err());
+    let deps = custom.extract("tools.json", &input.replace("1.2", "1.2.0"))?;
+    let releases = BTreeMap::from([("docker:org/base".into(), vec!["v1.3.0".into()])]);
+    assert!(planner::plan(&config, &deps, &releases)?.is_empty());
+    Ok(())
+}

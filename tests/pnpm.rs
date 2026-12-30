@@ -102,6 +102,49 @@ fn exact_manifest_and_lock_change_preserves_the_other_leaf() {
 }
 
 #[test]
+fn optional_leaves_require_both_the_importer_role_and_the_snapshot_flag() {
+    let mut input = request();
+    let mut wanted = expected();
+    for files in [&mut input["files"], &mut wanted] {
+        files["package.json"] = files["package.json"]
+            .as_str()
+            .unwrap()
+            .replace("dependencies", "optionalDependencies")
+            .into();
+        let lock = files["pnpm-lock.yaml"].as_str().unwrap();
+        let (header, body) = lock.split_once("    dependencies:\n").unwrap();
+        let (demo, rest) = body.split_once("    devDependencies:\n").unwrap();
+        let (other, rest) = rest.split_once("\npackages:\n").unwrap();
+        let rest = rest.replacen(": {}", ":\n    optional: true", 1);
+        files["pnpm-lock.yaml"] = format!(
+            "{header}    devDependencies:\n{other}    optionalDependencies:\n{demo}\npackages:\n{rest}"
+        ).into();
+    }
+    assert_eq!(proposal(&input).unwrap(), wanted);
+    let lock = input["files"]["pnpm-lock.yaml"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    for wrong in [
+        lock.replace(":\n    optional: true", ": {}"),
+        lock.replace("optional: true", "optional: false"),
+        lock.replace("other@1.0.0: {}", "other@1.0.0:\n    optional: true"),
+        lock.replace("optionalDependencies", "dependencies"),
+    ] {
+        input["files"]["pnpm-lock.yaml"] = wrong.into();
+        assert!(proposal(&input).is_err());
+    }
+    input["files"]["pnpm-lock.yaml"] = lock.into();
+    input["files"]["package.json"] = MANIFEST
+        .replace(
+            "\"private\": true",
+            "\"optionalDependencies\": {\"demo\":\"1.0.0\"}",
+        )
+        .into();
+    assert!(proposal(&input).is_err());
+}
+
+#[test]
 fn scoped_keys_bind_exact_owner_and_tarball_leaf() {
     const SCOPED_ARCHIVE: &str = "H4sIAAAAAAACA+3NsQrCMBCA4TxKyCxtIm0GJ18laJQqTUrSFkF8d1MdBGcRwf9b/uNuuMHtzu7o6+HZ6pRjEB+mC9s0jxbv1bptX/OyN8aurZBafMGUR5fKe/Gfriq43quNVNtDdxmn5Ou976NaSTX7lLsYlpupTKXVTQAAAAAAAAAAAAAAAAAAfsUdEHZMMgAoAAA=";
     const SCOPED_DIGEST: &str = "sha512-ZI8N1H/SWlAtcZuB+4eqztKlWGA5XQEPy2o56slwEQRjVAqMnCgfu65x8cQ/1KJnal/DvRmIqTSMn37DX/woZw==";
@@ -413,6 +456,21 @@ fn shared_pnpm_roster_updates_all_users_and_one_lock_without_publication() {
         assert!(!cli(dir.path(), command, "weekly", &data).status.success());
     }
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn shared_pnpm_does_not_apply_single_importer_optional_flags() {
+    let mut data = shared_request();
+    data["files"][API] = data["files"][API]
+        .as_str()
+        .unwrap()
+        .replace("dependencies", "optionalDependencies")
+        .into();
+    data["files"][SHARED] = shared_lock(LOCK, "1.0.0")
+        .replace("    dependencies:", "    optionalDependencies:")
+        .into();
+    let bytes = serde_json::to_vec(&data).unwrap();
+    assert!(renovo::publish::pnpm_workspace(&bytes, "weekly", &"a".repeat(40)).is_err());
 }
 
 #[test]

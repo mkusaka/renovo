@@ -229,6 +229,7 @@ impl Selector {
 }
 
 pub(super) struct Projection {
+    docker: bool,
     selector: Selector,
     metadata: Metadata,
     current: Path,
@@ -326,6 +327,7 @@ impl Projection {
         let current = current.ok_or("missing JSON current value")?;
         selector.check_target(&current)?;
         Ok(Self {
+            docker: spec.docker(),
             selector,
             metadata: Metadata::Projected {
                 name: name.ok_or("missing JSON name")?,
@@ -353,6 +355,7 @@ impl Projection {
             return Err("ambiguous JSON template".into());
         }
         Ok(Self {
+            docker: spec.docker(),
             selector,
             metadata: Metadata::Record {
                 name: name.cloned(),
@@ -427,7 +430,7 @@ impl Projection {
                 datasource,
                 version,
                 start..end,
-                false,
+                self.docker,
             )?);
         }
         Ok(())
