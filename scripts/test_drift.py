@@ -31,3 +31,20 @@ class Drift(unittest.TestCase):
                                   ("other", "added"): 1, ("other", "modified"): 1})
         self.assertNotIn("private", repr(counts))
         self.assertFalse(drift.file_delta(old, old))
+
+    def test_changed_roots_classified_by_kind_and_exact_fixture_name(self):
+        old = {"manager/npm": "1", "manager/hidden": "2", "datasource/npm": "3",
+               "manager/custom.jsonata": "4", "lib/workers": "1", "platform/x": "1"}
+        new = {"manager/npm": "7", "datasource/npm": "4", "manager/custom.jsonata": "4",
+               "datasource/new": "1", "manager/NPM": "2", "lib/workers": "5"}
+        contracts = {"Manager": {"npm"}, "Datasource": {"new"}}
+        self.assertEqual(drift.exposure(old, new, contracts), {
+            ("manager", True, "modified"): 1, ("manager", False, "removed"): 1,
+            ("manager", False, "added"): 1, ("datasource", False, "modified"): 1,
+            ("datasource", True, "added"): 1,
+        })
+        with patch.object(drift, "fixture_ids", return_value=contracts):
+            report = drift.render_exposure(old, new)
+        self.assertIn("| manager | no | 1 | 1 | 0 |", report)
+        self.assertNotIn("hidden", report)
+        self.assertNotIn("npm", report)

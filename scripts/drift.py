@@ -5,6 +5,7 @@ import re
 import sys
 from urllib.request import urlopen
 
+from provider_inventory import ROOT, fixture_ids
 from upstream import REPO, REVISION, inventory, render, REPORT, tree
 
 
@@ -32,6 +33,35 @@ def file_delta(before, after):
     return counts
 
 
+def exposure(before, after, fixtures):
+    """Classify changed manager and datasource roots using reviewed local IDs."""
+    counts = Counter()
+    for key in before.keys() | after.keys():
+        kind, _, name = key.partition("/")
+        if kind not in ("manager", "datasource") or before.get(key) == after.get(key):
+            continue
+        covered = name in fixtures[kind.capitalize()]
+        if key not in before:
+            change = "added"
+        elif key not in after:
+            change = "removed"
+        else:
+            change = "modified"
+        counts[kind, covered, change] += 1
+    return counts
+
+
+def render_exposure(before, after):
+    changes = exposure(before, after, fixture_ids(ROOT))
+    lines = ["| Changed roots | Matrix entry | Added | Removed | Modified |",
+             "| --- | --- | ---: | ---: | ---: |"]
+    for kind in ("manager", "datasource"):
+        for covered in (True, False):
+            counts = [str(changes[kind, covered, step]) for step in ("added", "removed", "modified")]
+            lines.append("| " + " | ".join([kind, "yes" if covered else "no"] + counts) + " |")
+    return "\n".join(lines)
+
+
 def report():
     with urlopen(f"https://api.github.com/repos/{REPO}/commits/main", timeout=30) as response:
         head = json.load(response)["sha"]
@@ -44,6 +74,7 @@ def report():
     current = original if head == REVISION else tree(head)
     after = inventory(current)
     counts = summarize(before, after)
+    matrix = render_exposure(before, after)
     print("## Upstream module changes\n")
     print(f"Compared the reviewed pin with [Renovate {head[:12]}](https://github.com/{REPO}/compare/{REVISION}...{head}).\n")
     print("| Module tree | Added | Removed | Modified |")
@@ -51,6 +82,10 @@ def report():
     for kind in ("manager", "datasource", "versioning", "platform", "lib"):
         row = [str(counts[kind, change]) for change in ("added", "removed", "modified")]
         print("| " + " | ".join([kind] + row) + " |")
+    print("\n" + matrix)
+    print("\nA matching fixture ID does not establish compatibility. Review changed managers "
+          "against provider_matrix and datasources against registry_matrix. "
+          "Inspect unmapped roots for new contracts or renamed adapters.")
     files = file_delta(original, current)
     print("\n| TypeScript paths in lib | Added | Removed | Modified |")
     print("| --- | ---: | ---: | ---: |")

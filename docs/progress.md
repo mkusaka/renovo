@@ -1098,3 +1098,21 @@ this environment. This replay does not replace the pre-signing review.
 
 These results apply only to this main revision. Later workspace, provider,
 credential and budget changes require new verification.
+
+### Follow-up checks on 2026-12-30
+
+Replaying the same two upstream trees against the local fixture inventory
+found one modified manager and three modified datasources with exact
+fixture IDs. No changed manager or datasource lacked a matching ID. The
+scheduled summary now reports added, removed and modified counts separately
+for mapped and unmapped IDs, without printing unreviewed path names.
+The matrix covers examples only. Review changes to grammar, credential
+scope and lockfile semantics even if every name matches.
+
+[The branch test](https://github.com/mkusaka/renovo/actions/runs/52714151767)
+passed formatting and Clippy, then stopped at an outdated assumption that
+a five-component Docker tag must be rejected. The corrected integration
+test requires one dependency with the literal five-component tag intact.
+The replacement run must still exercise planning, editing and convergence.
+The wider comparison retains the six explicit calendar, two upper bound
+and two exact numeric ordering differences recorded in the provider guide.
