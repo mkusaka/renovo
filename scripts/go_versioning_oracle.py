@@ -67,10 +67,12 @@ def compare(binary, module, current, target, expected):
 
 
 def run(root, corpus, binary):
+    from go_pseudo_oracle import run as compare_pseudo
+
     cases = list(controls(corpus))
     values = capture(root, [dict(current=current, target=target) for _, current, target in cases])
     changes = sum(compare(binary, *case, value) for case, value in zip(cases, values, strict=True))
-    return dict(revision=REVISION, cases=len(cases), changes=changes)
+    return dict(revision=REVISION, cases=len(cases), changes=changes, pseudo=compare_pseudo(root, corpus, binary))
 
 
 if __name__ == "__main__":

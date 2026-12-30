@@ -2686,3 +2686,26 @@ The age-buffer migration accounts for manager values and preserves explicit
 manager clears. Fixed best-practices age probes reject manager-local ages
 that their report cannot represent. Clockless dev-pin policies continue to
 reject manager release-age settings.
+
+### Go pseudo-version digest policy
+
+For a Go module requirement, Renovo first selects a release using the
+ordinary version rules. It treats a selected `vM.0.0-YYYYMMDDhhmmss-REVISION`
+as a digest update when the current pin has the same numeric core and the
+two 12-character lowercase hexadecimal revisions differ. The selected
+release then receives the digest group, schedule, and minimum release age.
+The age check uses the trusted publication timestamp for the exact catalog
+label. A selected release that fails the digest age check is withheld without
+falling back to an older release.
+
+The comparison uses the hash-verified `trending/go.mod` declaration for
+`github.com/motemen/go-loghttp` at `v0.0.0-20231107055348-29ae44b293f4`.
+It supplies synthetic release labels and compares the pinned Renovate lookup,
+the resulting native group, and the edited manifest. A separate native test
+uses a three-day digest age rule and checks one second before the cutoff,
+the exact cutoff, and a missing publication timestamp.
+
+This profile covers only the no-base-tag pseudo-version form. Other
+pseudo-version forms retain ordinary version policy. Catalog input controls
+release availability, and the existing source and publication checks govern
+filesystem and Git writes.
