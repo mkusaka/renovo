@@ -229,6 +229,37 @@ fn runtime_and_package_catalogs_preserve_real_extraction_keys() {
 }
 
 #[test]
+fn pod_subspec_grant_selects_the_public_root_overview_only() {
+    let deps = dependencies();
+    let dep = deps.iter().find(|d| d.datasource == "pod").unwrap();
+    assert_eq!(dep.name, "Widget");
+    let endpoint = "https://trunk.cocoapods.org/api/v1/pods/Widget";
+    let mut input = request(dep);
+    input["grant"]["endpoint"] = json!(endpoint);
+    assert_eq!(lookup::check_route(input.to_string().as_bytes()), Ok(()));
+    for invalid in [
+        "trunk.cocoapods.org/api/v1/pods/Widget/Core",
+        "trunk.cocoapods.org/api/v1/pods/widget",
+        "trunk.cocoapods.org/api/v1/pods/Widget/specs/latest",
+        "trunk.cocoapods.org/api/v1/pods/Widget/owners",
+        "trunk.cocoapods.org/api/v1/pods/Widget?name=Other",
+        "cdn.cocoapods.org/api/v1/pods/Widget",
+    ] {
+        input["grant"]["endpoint"] = json!(format!("https://{invalid}"));
+        assert_eq!(
+            lookup::check_route(input.to_string().as_bytes()),
+            Err(Denied::InvalidEndpoint)
+        );
+    }
+    input["grant"]["mode"] = json!("bearer");
+    input["grant"]["endpoint"] = json!(endpoint);
+    assert_eq!(
+        lookup::check_route(input.to_string().as_bytes()),
+        Err(Denied::InvalidEndpoint)
+    );
+}
+
+#[test]
 fn circleci_orb_grant_accepts_only_the_encoded_v3_filter() {
     let deps = dependencies();
     let dep = deps.iter().find(|d| d.datasource == "orb").unwrap();

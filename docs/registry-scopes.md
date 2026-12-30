@@ -38,6 +38,7 @@ independent review of their complete URLs and response formats.
 | nuget | `api.nuget.org` | Lowercase flat-container version index |
 | packagist | `repo.packagist.org` | One tagged or development P2 document |
 | docker | `hub.docker.com`, `registry-1.docker.io`, `quay.io` | [Image-specific tag routes](security.md#qualified-docker-image-grants) |
+| pod | `trunk.cocoapods.org` | Public overview for one root pod |
 | orb | `circleci.com` | One public v3 package using an exact encoded name filter |
 | devbox | `www.nixsearch.com` | Public v2 package search by one exact name |
 | buildpacks-registry | `registry.buildpacks.io` | Public namespace and buildpack document |
@@ -52,7 +53,7 @@ independent review of their complete URLs and response formats.
 | terraform-provider | `registry.terraform.io` | Provider namespace and type |
 | terraform-module | `registry.terraform.io` | Module namespace, name and system |
 
-This list describes origin-specific checks for 38 of 48 datasources
+This list describes origin-specific checks for 39 of 48 datasources
 in the [lookup policy](../src/isolation/lookup.rs). It does not measure
 end-to-end provider parity. The Docker gateway also validates qualified
 Distribution paths. CircleCI, Devbox, Galaxy, Quay, Puppet Forge and Go download queries remain public-only.
@@ -85,6 +86,23 @@ distribution URL does not authorize archive retrieval. On the
 checks the module component before resolution. The decoder excludes
 versions listed as yanked. Source descriptors and module files are
 outside this metadata operation.
+
+## CocoaPods Trunk overview
+
+The [Trunk server](https://github.com/CocoaPods/trunk.cocoapods.org/blob/6583ef9d9a664a132e74439a96f347bfc1ac6c4c/app/controllers/api/pods_controller.rb)
+serves the published versions and owner details for a single pod without
+requiring an authenticated owner. The [Trunk client](https://github.com/CocoaPods/cocoapods-trunk/blob/1e6d8c93241ba09a7e2e2c732caaabee8acde6ed/lib/pod/command/trunk/info.rb)
+reads the version names from that overview. For the `Podfile` entry
+`Widget/Core`, the extracted root is `Widget` and only
+`/api/v1/pods/Widget` on Trunk is eligible. The response has no root
+key, so the URL is the identity check. The decoder discards owners
+without building a JSON tree and returns only distinct version names.
+
+The public grant excludes bearer credentials, specs and owner endpoints.
+The CDN's version shard format used by the [pinned Renovate
+reader](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/pod/index.ts)
+is outside this contract. Trunk is an explicit alternative chosen by an
+operator. No CDN or automatic fallback is enabled.
 
 ## CircleCI public orbs
 
@@ -484,9 +502,14 @@ exception cannot authorize them.
 Use the local toolchain from the [build instructions](../README.md).
 
 ```sh
-cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::) | test(orb_public_search) | test(devbox_public_search) | test(public_buildpack_requires) | test(glasskube_versions_never) | test(galaxy_role_selects) | test(puppet_module_rejects) | test(flutter_linux_catalog) | test(sdk_channel_approvals) | test(clojars_artifact_responses) | test(hex_metadata_binds) | test(helm_archive_grants_only) | test(dependency_tags_are_only) | test(anaconda_metadata_requires) | test(typst_public_index) | test(isolation::typst::tests::)'
-cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized) | test(circleci_orb_grant) | test(devbox_grant_accepts) | test(buildpack_and_glasskube) | test(galaxy_role_grants) | test(puppetfile_module_grant) | test(fvm_selects_only) | test(dotnet_sdk_requests_one) | test(helm_archive_uses_each) | test(typst_preview_index_keeps)'
+cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::) | test(pod_overview_returns) | test(orb_public_search) | test(devbox_public_search) | test(public_buildpack_requires) | test(glasskube_versions_never) | test(galaxy_role_selects) | test(puppet_module_rejects) | test(flutter_linux_catalog) | test(sdk_channel_approvals) | test(clojars_artifact_responses) | test(hex_metadata_binds) | test(helm_archive_grants_only) | test(dependency_tags_are_only) | test(anaconda_metadata_requires) | test(typst_public_index) | test(isolation::typst::tests::)'
+cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized) | test(pod_subspec_grant) | test(circleci_orb_grant) | test(devbox_grant_accepts) | test(buildpack_and_glasskube) | test(galaxy_role_grants) | test(puppetfile_module_grant) | test(fvm_selects_only) | test(dotnet_sdk_requests_one) | test(helm_archive_uses_each) | test(typst_preview_index_keeps)'
 ```
+
+Replaying the [pinned Devbox sample](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/devbox/index.spec.ts)
+returned 21.7.3, 22.0.0 and 22.2.0 for `nodejs` and rejected a different
+package name. The pinned CircleCI v3 sample produced ten versions from
+3.0.0 through 4.2.0. The mirror decoder rejected the same v3 page.
 
 Both public Heroku Buildpacks samples in the pinned reader tests
 lacked a top-level package ID. The mirror decoder rejected both.
@@ -547,8 +570,8 @@ excludes network transport, the supervisor and workers. It gives no
 live index size or production memory guarantee.
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-47 paths on 38 origins in both modes. Of 14,100 decisions, 448 must return
-the exact approved URL and 13,652 must return an invalid endpoint. The
+48 paths on 39 origins in both modes. Of 14,400 decisions, 449 must return
+the exact approved URL and 13,951 must return an invalid endpoint. The
 Maven integration test checks the extracted coordinates for every
 Maven-backed manager on all three hosts and in both modes. It compares
 artifact-level admission with version-level denial. The GitHub test

@@ -111,6 +111,7 @@ fn approved_url(approved_endpoint: &str) -> Result<Url, Denied> {
                     | registry_path::DOTNET
                     | registry_path::BUILDPACKS
                     | registry_path::GLASSKUBE
+                    | registry_path::TRUNK
             )
         )
     {
@@ -151,6 +152,7 @@ enum MetadataRoute<'a> {
     Glasskube,
     Devbox,
     CircleOrb,
+    PodOverview,
     TypstPreview,
     HexPackage,
     ClojarsArtifact,
@@ -357,6 +359,9 @@ fn metadata_route<'a>(
     }
     if !registry_path::matches(datasource, package, host, endpoint.port(), endpoint.path()) {
         return Err(Denied::InvalidEndpoint);
+    }
+    if host == registry_path::TRUNK {
+        return Ok(MetadataRoute::PodOverview);
     }
     if host == registry_path::BUILDPACKS {
         return Ok(MetadataRoute::Buildpack);
@@ -990,7 +995,9 @@ fn parse_metadata(
             crate::registry::planning_releases_for(datasource, package, body)
         }
         MetadataRoute::CircleOrb if token.is_empty() => crate::registry::public_orb(package, body),
+        MetadataRoute::PodOverview if token.is_empty() => crate::registry::pod_versions(body),
         MetadataRoute::GoDownloads
+        | MetadataRoute::PodOverview
         | MetadataRoute::CircleOrb
         | MetadataRoute::Buildpack
         | MetadataRoute::Glasskube

@@ -1,6 +1,7 @@
 //! Match package identities at known metadata origins without rewriting
 //! URLs or guessing the layout of an operator's private mirror.
 
+pub(super) const TRUNK: &str = "trunk.cocoapods.org";
 pub(super) const BUILDPACKS: &str = "registry.buildpacks.io";
 pub(super) const GLASSKUBE: &str = "packages.dl.glasskube.dev";
 pub(super) const DOTNET: &str = "dotnetcli.blob.core.windows.net";
@@ -56,6 +57,13 @@ pub(super) fn matches(
                     .and_then(|p| p.strip_suffix("/meta.json"))
                     == Some(package)
         }
+        TRUNK => {
+            source == "pod"
+                && component(package)
+                && path.strip_prefix("/api/v1/pods/") == Some(package)
+        }
+        // Trunk overview JSON and the CDN's shard files are different protocols.
+        "cdn.cocoapods.org" => false,
         BUILDPACKS => {
             source == "buildpacks-registry"
                 && package

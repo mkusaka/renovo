@@ -564,6 +564,12 @@ mod tests {
             ("packages.typst.org", "/preview/index.json", "typst", "demo"),
             ("go.dev", "/dl/?mode=json", "golang-version", "go"),
             (
+                "trunk.cocoapods.org",
+                "/api/v1/pods/Widget",
+                "pod",
+                "Widget",
+            ),
+            (
                 "circleci.com",
                 "/api/v3/orb/packages?filter%5Bname%5D=example%2Forb",
                 "orb",
@@ -814,6 +820,7 @@ mod tests {
                                 | "glasskube-packages"
                                 | "devbox"
                                 | "orb"
+                                | "pod"
                         ) || matches!(grant.mode, Mode::Public))
                     {
                         assert_eq!(approved.as_ref(), Ok(&url));
@@ -1116,6 +1123,49 @@ mod tests {
         input["grant"]["mode"] = "bearer".into();
         input["bearer"] = "fixture".into();
         denied(input);
+    }
+
+    #[test]
+    fn pod_overview_returns_only_version_names_and_discards_owners() {
+        let scope = json!({"repository":"owner/repo","workspace":".","manager":"cocoapods",
+            "datasource":"pod","package":"Widget"});
+        let endpoint = "https://trunk.cocoapods.org/api/v1/pods/Widget";
+        let input = json!({"job":scope,"grant":{"scope":scope,"endpoint":endpoint,
+            "mode":"public","ttl_seconds":10}})
+        .to_string();
+        let page = json!({"versions":[{"name":"1.2.3","created_at":"2024-01-01"},{"name":"1.2"}],
+            "owners":[{"name":"9.9.9","email":"fixture@example.invalid"}]});
+        let read = |value: &Value| {
+            let body = format!("{value}200");
+            execute(input.as_bytes(), |transport, url, token| {
+                assert!(token.is_none());
+                assert_eq!(url.as_str(), endpoint);
+                assert_eq!(
+                    transport.response(url, body.as_bytes(), Some("fixture")),
+                    Err(Denied::InvalidEndpoint)
+                );
+                transport.response(url, body.as_bytes(), token)
+            })
+        };
+        assert_eq!(
+            read(&page).unwrap(),
+            std::collections::BTreeMap::from([(
+                "pod:Widget".to_owned(),
+                vec!["1.2".to_owned(), "1.2.3".to_owned()]
+            )])
+        );
+        for bad in [
+            json!({"name":"1.2"}),
+            json!({"name":"1.2/other"}),
+            json!(["1.2.3"]),
+        ] {
+            let mut invalid = page.clone();
+            invalid["versions"][0] = bad;
+            assert_eq!(read(&invalid), Err(Denied::InvalidResponse));
+        }
+        let mut invalid = page;
+        invalid["next"] = json!("page-2");
+        assert_eq!(read(&invalid), Err(Denied::InvalidResponse));
     }
 
     #[test]
