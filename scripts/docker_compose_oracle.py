@@ -101,7 +101,7 @@ def defaults(folder):
     return [pinned, plain, quoted]
 
 
-def replay(root, binary):
+def replay(root, binary, mark=lambda _code: None):
     verify(root)
     folder = root / "lib/modules/manager/docker-compose/__fixtures__"
     sources = []
@@ -129,12 +129,16 @@ def replay(root, binary):
     require(len(sources) == len(set(sources)) == 21)
     paths = PATHS + [FILE] * (len(sources) - len(PATHS))
     inputs = list(zip(paths, sources, strict=True))
+    mark(11)
     reference = probe(root, inputs, PROBE)
+    require(len(reference) == len(inputs))
     releases = {"docker:" + name: [target] for name, (_, target) in PINS.items()}
     releases["docker:redis"] = ["5.0.1"]
     options = dict(versioning="docker", groupName="services", groupSingleUpdates=True, separateMajorMinor=False)
     with tempfile.TemporaryDirectory() as work:
         for index, ((path, source), rows) in enumerate(zip(inputs, reference, strict=True)):
+            # Only a fixed synthetic case number crosses the CI log boundary.
+            mark(20 + index)
             snapshot = dict(config=json.dumps(options), files={path: source}, releases=releases)
 
             def run(*args):
@@ -209,7 +213,13 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path)
     parser.add_argument("--binary", type=Path, required=True)
     args = parser.parse_args()
+    stage = 10
+
+    def record(code):
+        global stage
+        stage = code
+
     try:
-        print(json.dumps(replay(args.root, args.binary.resolve(strict=True)), sort_keys=True))
+        print(json.dumps(replay(args.root, args.binary.resolve(strict=True), record), sort_keys=True))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
-        parser.exit(1, "Compose reference comparison failed\n")
+        parser.exit(stage, "Compose reference comparison failed\n")
