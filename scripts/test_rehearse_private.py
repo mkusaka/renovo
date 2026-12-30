@@ -32,6 +32,17 @@ class ScopeRecovery(unittest.TestCase):
         with patch.object(rehearsal.subprocess, "run", side_effect=invoke):
             return rehearsal.inspect_scopes(self.control, b'{"issued_at":1000}', b"batch", switch=switch)
 
+    def test_child_evidence_requires_unique_fields_and_exact_json_types(self):
+        expected = dict(schema=1, stats=dict(success=True))
+        rehearsal.expect_record(b'{"stats":{"success":true},"schema":1}', expected)
+        for data in (b'{"schema":1,"stats":{"success":1}}',
+                     b'{"schema":true,"stats":{"success":true}}',
+                     b'{"schema":1.0,"stats":{"success":true}}',
+                     b'{"schema":1,"stats":{"success":false,"success":true}}',
+                     b'{"schema":1,"stats":{"success":true}}' + b' ' * 4096):
+            with self.subTest(data=data[:60]), self.assertRaises(ValueError):
+                rehearsal.expect_record(data, expected)
+
     def test_child_tools_require_only_standard_inheritable_descriptors(self):
         with patch.object(rehearsal.os, "listdir", return_value=["0", "1", "2", "3", "4"]), \
                 patch.object(rehearsal.os, "get_inheritable") as flag:

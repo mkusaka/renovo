@@ -24,6 +24,18 @@ def require(ok):
         raise ValueError("private rehearsal mismatch")
 
 
+def expect_record(raw, expected):
+    """Do not let duplicate fields or JSON numbers stand in for booleans."""
+    def unique(fields):
+        result = dict(fields)
+        require(len(result) == len(fields))
+        return result
+
+    require(0 < len(raw) <= 4096)
+    record = json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
+    require(json.dumps(record, sort_keys=True) == json.dumps(expected, sort_keys=True))
+
+
 def claim_identity(path):
     """Reject incomplete claims and detect replacement during a replay."""
     require(path.exists())
@@ -108,7 +120,7 @@ def inspect_scopes(control, policy, body, *, switch=False):
         require(claims.setdefault(pin, identity) == identity)
         if accept:
             require(result.returncode == 0 and not result.stderr)
-            require(json.loads(result.stdout) == dict(schema=1, offline=True, scopes_checked=2))
+            expect_record(result.stdout, dict(schema=1, offline=True, scopes_checked=2))
         else:
             require(result.returncode == 1 and not result.stdout)
             require(result.stderr == b"renovo: private artifact batch failed\n")
@@ -187,7 +199,7 @@ def reject_invalid_edits(control, policy, body):
                     stats = dict(queued_jobs=0, queued_mib=0, pending_jobs=0, pending_mib=0,
                                  peak_reserved_mib=0, peak_outstanding_jobs=0, budget_stalls=0,
                                  accepted_jobs=0, reserved_at_exit_mib=0)
-                    require(json.loads(result.stdout) == dict(schema=1, success=False, stats=stats, artifacts=None))
+                    expect_record(result.stdout, dict(schema=1, success=False, stats=stats, artifacts=None))
                 else:
                     require(not result.stdout)
                 claim_identity(used)
@@ -280,11 +292,14 @@ def exercise(*, switch=False):
         expected = dict(queued_jobs=count, queued_mib=count*128, pending_jobs=0, pending_mib=0,
                         peak_reserved_mib=count*128, peak_outstanding_jobs=count, budget_stalls=0,
                         accepted_jobs=count, reserved_at_exit_mib=0)
-        require(json.loads(proc.stdout) == dict(schema=1, success=approved, stats=expected, artifacts=summary))
+        expect_record(proc.stdout, dict(schema=1, success=approved, stats=expected, artifacts=summary))
         if approved:
             result, = output.iterdir()
-            require(result.name == "artifacts.json" and result.stat().st_mode & 0o077 == 0)
-            require(json.loads(result.read_bytes()) == LOCKS)
+            info = result.lstat()
+            require(result.name == "artifacts.json" and stat.S_ISREG(info.st_mode))
+            require(stat.S_IMODE(info.st_mode) == 0o600 and info.st_uid == os.getuid())
+            require(info.st_nlink == 1 and 0 < info.st_size <= 4096)
+            expect_record(result.read_bytes(), LOCKS)
             require(len({(ROOT / ("run-"+key)).read_text() for key in IMAGES}) == 2)
             for item in [*ROOT.glob("run-*"), *ROOT.glob("lookup-*")]:
                 item.unlink()
@@ -312,5 +327,5 @@ if __name__ == "__main__":
             args = parser.parse_args()
             run(args.binary, Path(__file__), ("curl", "podman"),
                 ["--switch"] if args.previous is not None else [], previous=args.previous)
-    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+    except (OSError, ValueError, TypeError, KeyError, RecursionError, subprocess.SubprocessError):
         raise SystemExit("Private CLI rehearsal failed") from None
