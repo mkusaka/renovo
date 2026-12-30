@@ -273,6 +273,36 @@ with patch("activate.os." + sys.argv[3], side_effect=stop_after):
             with self.assertRaises(ValueError):
                 activate(*args)
 
+    def test_promotion_receipt_binds_approvals_without_private_inputs(self):
+        from activate import activate
+        from test_verify_candidates import Pair
+
+        pair = Pair("test_pair_checks_each_claim_and_machine")
+        pair.setUp()
+        self.addCleanup(pair.doCleanups)
+        archive = pair.root / "renovo-linux-x86_64" / "renovo.tar.gz"
+        approved = hashlib.sha256(archive.read_bytes()).hexdigest()
+        policy = (b"private-settings", 1, 1001)
+        shadow = (self.root / "private-corpus", 1234, 567, "d" * 64)
+
+        def git(argv, **kwargs):
+            data = pair.revision.encode() if argv[1] == "rev-parse" else b""
+            return subprocess.CompletedProcess(argv, 0, stdout=data)
+
+        with patch("activate.platform.machine", return_value="x86_64"), \
+             patch("activate.subprocess.run", side_effect=git), patch("verify_candidates.authenticate"), \
+             patch("activate.service_uid", return_value=1001), patch("activate.validate_deployment"), \
+             patch("rollout_shadow.validate"), patch("release_checks.check", return_value={"revision": pair.revision}):
+            result = activate(pair.root, pair.revision, self.root, self.first, approved,
+                              policy=policy, shadow=shadow, promote_main=True)
+        self.assertEqual(result["evidence"], {
+            "schema": 1, "arch": "x86_64", "archive_sha256": approved,
+            "policy_sha256": hashlib.sha256(policy[0]).hexdigest(),
+            "shadow_sha256": shadow[3], "max_rss_kib": 1234, "max_median_ms": 567,
+        })
+        self.assertNotIn("private", json.dumps(result))
+        self.assertEqual(current(self.root), result["current"])
+
     def test_sandbox_policy_is_bounded_pinned_and_service_owned(self):
         def checked(data):
             return approved_policy(io.BytesIO(data), hashlib.sha256(data).hexdigest())

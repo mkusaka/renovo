@@ -260,6 +260,17 @@ def activate(archives, revision, directory, expected, approved, *, policy=None, 
                               timeout=15).stdout.strip()
     require(git("rev-parse", "HEAD") == revision.encode())
     require(not git("status", "--porcelain", "--untracked-files=all"))
+    evidence = {}
+    if promote_main:
+        require(policy is not None and shadow is not None)
+        # Construct before switching. Bind approvals to the actual policy
+        # bytes and omit manager settings, input paths and service identity.
+        evidence = {"evidence": {
+            "schema": 1, "arch": arch, "archive_sha256": approved,
+            "policy_sha256": hashlib.sha256(policy[0]).hexdigest(),
+            "shadow_sha256": shadow[3], "max_rss_kib": shadow[1],
+            "max_median_ms": shadow[2],
+        }}
     with check_pair(archives, revision) as (report, binaries, copies):
         require(report["sha256"][arch] == approved)
         with copies[arch].open("rb") as source, gzip.GzipFile(fileobj=source, mode="rb") as gz, \
@@ -267,9 +278,10 @@ def activate(archives, revision, directory, expected, approved, *, policy=None, 
             entry = archive.next()
             require(entry and entry.name == "renovo" and entry.isreg())
             with archive.extractfile(entry) as stream:
-                return switch_stream(directory, expected, stream, entry.size, binaries[arch],
-                                     policy=policy, shadow=shadow,
-                                     promote=revision if promote_main else None)
+                receipt = switch_stream(directory, expected, stream, entry.size, binaries[arch],
+                                        policy=policy, shadow=shadow,
+                                        promote=revision if promote_main else None)
+                return {**receipt, **evidence}
 
 
 if __name__ == "__main__":

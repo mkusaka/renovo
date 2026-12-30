@@ -552,7 +552,14 @@ fresh main ref read. It verifies the installed file and current pointer
 again before replacement. A missing check, an unexpected revision or a
 query failure leaves the previous selection in place. A verified binary
 may remain staged for retry. The JSON result includes the run and job
-IDs under `checks`. Archive authentication is still mandatory. The check
+IDs under `checks`. With `--promote-main`, the `evidence` object also
+records schema 1, host architecture, approved archive SHA-256, SHA-256 of
+the policy bytes, reviewed shadow corpus digest and the two enforced
+budgets. Record the complete successful response in the operator's
+private deployment log. The response binds those inputs to `previous`,
+`current` and the checked revision without copying credentials, policy
+contents or corpus paths. It is an observation, not a signature.
+Archive authentication is still mandatory. The check
 cannot lock a remote ref and grants no authority by itself.
 
 For a separately authorized rollback use the previous signed pair with

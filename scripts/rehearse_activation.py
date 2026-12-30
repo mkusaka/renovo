@@ -195,6 +195,11 @@ def exercise(public=False):
                 require(label != "main moved" and audits == count and current(install) == expected)
                 if promote:
                     require(result.pop("checks") == gate(revision, remote))
+                    require(result.pop("evidence") == {
+                        "schema": 1, "arch": platform.machine(), "archive_sha256": pin,
+                        "policy_sha256": digest(policy(limit)[0]), "shadow_sha256": shadow[3],
+                        "max_rss_kib": shadow[1], "max_median_ms": shadow[2],
+                    })
                 require(result == {"previous": previous, "current": expected})
                 previous = expected
             require(review.call_count == int(promote and audits == count))
