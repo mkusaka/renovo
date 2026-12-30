@@ -53,6 +53,7 @@ fn paired_unix(target: Option<(&str, &Table)>, dep: &str) -> bool {
 
 fn inherited(
     parent: &Table,
+    shared: &Table,
     target: Option<(&str, &Table)>,
     graph: &mut Graph<'_>,
     edges: &mut BTreeSet<String>,
@@ -95,6 +96,13 @@ fn inherited(
                             if !valid(name) || !seen.insert(name) {
                                 return None;
                             }
+                        }
+                    }
+                    "default-features" => {
+                        // Never infer an effective override across Cargo editions.
+                        // Only admit a repetition of a disabled workspace default.
+                        if value.as_bool()? || shared.get(dep)?.get(key)?.as_bool()? {
+                            return None;
                         }
                     }
                     "optional" if section == "dependencies" => {
@@ -249,6 +257,7 @@ pub(super) fn members(manifest: &Table, files: &Files, graph: &mut Graph<'_>) ->
         return None;
     }
     let list = ws.get("members")?.as_array()?;
+    let shared = ws.get("dependencies")?.as_table()?;
 
     let mut roots = Roots::new();
     let mut paths = BTreeSet::new();
@@ -310,6 +319,7 @@ pub(super) fn members(manifest: &Table, files: &Files, graph: &mut Graph<'_>) ->
         let mut edges = BTreeSet::new();
         inherited(
             doc.as_table(),
+            shared,
             None,
             graph,
             &mut edges,
@@ -327,6 +337,7 @@ pub(super) fn members(manifest: &Table, files: &Files, graph: &mut Graph<'_>) ->
                 }
                 inherited(
                     fields.as_table()?,
+                    shared,
                     Some((key, targets)),
                     graph,
                     &mut edges,

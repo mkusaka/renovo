@@ -1177,3 +1177,51 @@ fn other_repeated_target_declarations_are_held_even_after_rebinding() {
         assert!(proposal(&invalid).is_err(), "{to}");
     }
 }
+
+#[test]
+fn member_may_repeat_only_an_explicitly_disabled_workspace_default() {
+    let mut input = workspace();
+    let root = "Cargo.toml";
+    let member = "apps/a/Cargo.toml";
+    let source = input["files"][root].as_str().unwrap().replace(
+        r#"widget = { version = "1.0.0" }"#,
+        r#"widget = { version = "1.0.0", default-features = false }"#,
+    );
+    input["files"][root] = source.clone().into();
+    input["files"][member] = format!(
+        "{}widget.default-features = false\n",
+        input["files"][member].as_str().unwrap()
+    )
+    .into();
+    assert!(proposal(&input).is_err());
+    bind_workspace(&mut input);
+    let patch = proposal(&input).unwrap();
+    assert_eq!(patch[root], source.replace("1.0.0", "1.0.1"));
+    assert_eq!(
+        patch["Cargo.lock"],
+        proposal(&workspace()).unwrap()["Cargo.lock"]
+    );
+    for (file, from, to) in [
+        (root, ", default-features = false", ""),
+        (root, "default-features = false", "default-features = true"),
+        (
+            member,
+            "default-features = false",
+            "default-features = true",
+        ),
+        (
+            member,
+            "default-features = false",
+            "default-features = 'false'",
+        ),
+    ] {
+        let mut invalid = input.clone();
+        invalid["files"][file] = input["files"][file]
+            .as_str()
+            .unwrap()
+            .replace(from, to)
+            .into();
+        bind_workspace(&mut invalid);
+        assert!(proposal(&invalid).is_err(), "{file} {to}");
+    }
+}

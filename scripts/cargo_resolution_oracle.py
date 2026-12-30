@@ -28,7 +28,7 @@ def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def install(vendor, name, version, *, split=False):
+def install(vendor, name, version, *, split=False, with_default=False):
     # The directory source and the approved archive have identical bytes.
     package = f"{name}-{version}"
     body = f'[package]\nname = "{name}"\nversion = "{version}"\nedition = "2021"\n'
@@ -36,6 +36,8 @@ def install(vendor, name, version, *, split=False):
         support = "2.0.0" if split and name == "tool" else "1.0.0"
         body += f'[dependencies]\nsupport = "={support}"\n[features]\n'
         body += "".join(f"{feature} = []\n" for feature in FEATURES[name])
+    if with_default and name == "widget":
+        body += 'default = ["enabled"]\nenabled = []\n'
     files = {"Cargo.toml": body.encode(), "src/lib.rs": b""}
     stream = io.BytesIO()
     with tarfile.open(fileobj=stream, mode="w", format=tarfile.USTAR_FORMAT) as archive:
@@ -102,7 +104,17 @@ def check_target_pair(metadata):
     require(all(kind["kind"] is None for kind in edge["dep_kinds"]))
 
 
-def resolve(manifest, members, version, registry, *, mixed=False, split=False, paired=False):
+def check_disabled(metadata):
+    widget, = [pkg for pkg in metadata["packages"] if pkg["name"] == "widget"]
+    require(widget["features"]["default"] == ["enabled"])
+    consumers = [pkg["name"] for pkg in metadata["packages"] for dep in pkg["dependencies"]
+                 if dep["name"] == "widget" and dep["uses_default_features"] is False]
+    require(sorted(consumers) == ["alpha", "beta"])
+    node, = [row for row in metadata["resolve"]["nodes"] if row["id"] == widget["id"]]
+    require(sorted(node["features"]) == ["fast", "shared"])
+
+
+def resolve(manifest, members, version, registry, *, mixed=False, split=False, paired=False, disabled=False):
     """No project inputs. Only the two fixed member manifests and their synthetic graph."""
     require(set(members) == {"apps/a/Cargo.toml", "apps/b/Cargo.toml"})
     require(version in ("1.0.0", "1.0.1"))
@@ -125,7 +137,8 @@ def resolve(manifest, members, version, registry, *, mixed=False, split=False, p
             (path.parent / "src/lib.rs").write_bytes(b"")
             path.write_text(body)
         versions = {name: version if name in ("widget", "tool") else "1.0.0" for name in EDGES}
-        archives = {name: install(vendor, name, versions[name], split=split) for name in FEATURES}
+        archives = {name: install(vendor, name, versions[name], split=split, with_default=disabled)
+                    for name in FEATURES}
         if split:
             versions["support 1.0.0"] = versions.pop("support")
             archives["support 1.0.0"] = archives.pop("support")
@@ -146,6 +159,8 @@ def resolve(manifest, members, version, registry, *, mixed=False, split=False, p
         check(lock.decode(), metadata, versions, archives, registry, mixed=mixed, split=split)
         if paired:
             check_target_pair(metadata)
+        if disabled:
+            check_disabled(metadata)
         return lock.decode(), archives
 
 

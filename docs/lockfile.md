@@ -741,11 +741,15 @@ An inherited member dependency may request additive `features` as an
 array of 1–128 distinct names, each 1–64 ASCII letters, digits, underscores
 or hyphens. Normal dependency sections, including target-specific ones, may
 set a Boolean `optional`. An optional dependency still needs a lock edge.
-Member-level source, version and `default-features` overrides are rejected.
+A member can repeat `default-features = false` when the corresponding
+workspace declaration explicitly sets the same value. An omitted workspace
+setting, an attempt to enable defaults, a non-Boolean value or any member
+source or version override is held. This deliberately avoids relying on
+edition-specific override semantics.
 The graph validator compares exact dependency references for every package
 before and after the edit, including disambiguating version strings.
 
-When any member supplies either option, every independently approved
+When any member supplies one of these options, every independently approved
 release row must contain the same lowercase hex `workspace_sha256`. This
 also applies to explicit `optional = false`. Existing approvals without
 these member options, wildcards, `default-members`, paired targets or
@@ -803,11 +807,18 @@ local edge versions and requires exact Cargo output for a fully bound
 `widget` and `tool` update. It also holds stale bindings, swapped outgoing
 versions and an attempted update of `support` itself.
 
-The final two resolutions replace the ordinary `widget` declaration in
+Two resolutions replace the ordinary `widget` declaration in
 `beta` with matching Unix and Windows declarations. Cargo metadata must
 report both target kinds on one edge. Cargo emits the same lockfile bytes
 as for the unconditional declaration. The oracle requires a fresh approval
 over the changed member despite the unchanged lockfile.
+
+The last two resolutions provide a synthetic `widget` crate whose
+`default` feature activates `enabled`. The workspace disables defaults
+and `alpha` repeats that choice explicitly. Cargo must report disabled
+defaults for both members and activate only the requested `shared` and
+`fast` features. The verifier compares both complete output files and
+rejects three conflicting or incomplete settings after rebinding.
 
 The [workspace regression cases](../tests/cargo_graph.rs) use synthetic
 members and check unchanged input drift, staged and unstaged worktree

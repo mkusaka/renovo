@@ -35,6 +35,22 @@ class CargoResolution(unittest.TestCase):
                         self.assertEqual(tar.extractfile(f"{package}/{path}").read(), raw)
                         self.assertEqual(oracle.digest(raw), digest)
 
+    def test_disabled_defaults_are_checked_on_consumers_and_resolved_crate(self):
+        widget = dict(name="widget", id="widget", features={"default": ["enabled"]}, dependencies=[])
+        packages = [dict(name=name, dependencies=[dict(name="widget", uses_default_features=False)])
+                    for name in ("alpha", "beta")]
+        node = dict(id="widget", features=["shared", "fast"])
+        metadata = dict(packages=[widget, *packages], resolve=dict(nodes=[node]))
+        oracle.check_disabled(metadata)
+        for row in packages:
+            row["dependencies"][0]["uses_default_features"] = True
+            with self.assertRaises(ValueError):
+                oracle.check_disabled(metadata)
+            row["dependencies"][0]["uses_default_features"] = False
+        node["features"].append("enabled")
+        with self.assertRaises(ValueError):
+            oracle.check_disabled(metadata)
+
     def test_paired_target_kinds_are_bound_to_one_normal_edge(self):
         kinds = [dict(kind=None, target=target) for target in ("cfg(windows)", "cfg(unix)")]
         beta = dict(id="beta", name="beta", dependencies=[

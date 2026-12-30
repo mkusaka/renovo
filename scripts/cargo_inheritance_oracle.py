@@ -325,6 +325,30 @@ widget.workspace = true
                    {"Cargo.toml": updated, "Cargo.lock": next_lock})
 
 
+def disabled_defaults(binary, request, updated):
+    def disable(source):
+        return source.replace('features = ["shared"]', 'features = ["shared"], default-features = false')
+
+    members = MEMBERS.copy()
+    path = "apps/a/Cargo.toml"
+    members[path] = members[path].replace("optional = true", "optional = true, default-features = false")
+    manifest = disable(ROOT)
+    lock, before = resolve(manifest, members, "1.0.0", REGISTRY, disabled=True)
+    next_lock, after = resolve(disable(updated), members, "1.0.1", REGISTRY, disabled=True)
+    files = {"Cargo.toml": manifest, "Cargo.lock": lock, **members}
+    trusted = approvals(before, after, "1.0.1", workspace_digest(files))
+    check_proposal(binary, dict(request, files=files, trusted=trusted),
+                   {"Cargo.toml": disable(updated), "Cargo.lock": next_lock})
+    # A fresh binding cannot turn a conflicting override into a repetition.
+    for changed in [
+        {**files, "Cargo.toml": ROOT},
+        {**files, "Cargo.toml": manifest.replace("default-features = false", "default-features = true")},
+        {**files, path: members[path].replace("default-features = false", "default-features = true")},
+    ]:
+        rows = approvals(before, after, "1.0.1", workspace_digest(changed))
+        check_proposal(binary, dict(request, files=changed, trusted=rows), None)
+
+
 def replay(root, binary):
     metadata(ROOT, "1.0.0")
     targets = {"tool": "1.0.1", "widget": "1.0.1"}
@@ -385,6 +409,7 @@ def replay(root, binary):
     reject_mixed_registry(binary, request, before)
     split_direct(binary, request, updated)
     paired_targets(binary, request, updated, expected_lock)
+    disabled_defaults(binary, request, updated)
     for index in range(len(trusted)):
         changed = trusted.copy()
         changed[index] = dict(changed[index], resolved_dependencies=[])
@@ -398,7 +423,7 @@ def replay(root, binary):
     again = run(["plan"], dict(snapshot, files={**files, **patch}))
     require(not again["groups"] and not again["warnings"])
     return dict(revision=REVISION, members=2, inherited_edges=3, root_updates=2, changed_files=2,
-                resolved_edges=5, generated_locks=7, split_direct_graphs=2, paired_targets=2, missing_edge_holds=2, mixed_registry_holds=3,
+                resolved_edges=5, generated_locks=9, disabled_default_holds=3, split_direct_graphs=2, paired_targets=2, missing_edge_holds=2, mixed_registry_holds=3,
                 **path_members(binary))
 
 
