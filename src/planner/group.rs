@@ -162,6 +162,9 @@ enum Field {
     Sanitized,
     Current,
     Kind,
+    IsMajor,
+    IsMinor,
+    IsPatch,
     File,
     Directory,
     Parent,
@@ -190,6 +193,7 @@ impl Part {
     }
 
     fn variable(operation: Operation, field: &str) -> Option<Self> {
+        let raw = matches!(operation, Operation::Original);
         let field = match field {
             "manager" => Field::Manager,
             "datasource" => Field::Datasource,
@@ -199,6 +203,9 @@ impl Part {
             "depNameSanitized" => Field::Sanitized,
             "currentValue" => Field::Current,
             "updateType" => Field::Kind,
+            "isMajor" if raw => Field::IsMajor,
+            "isMinor" if raw => Field::IsMinor,
+            "isPatch" if raw => Field::IsPatch,
             "packageFile" => Field::File,
             "packageFileDir" => Field::Directory,
             "parentDir" => Field::Parent,
@@ -374,6 +381,12 @@ impl GroupName {
                         }
                         Field::Current => &dep.current,
                         Field::Kind => kind,
+                        // flattenUpdates sets only the active flag. Absent
+                        // Handlebars fields render as empty strings.
+                        Field::IsMajor if kind == "major" => "true",
+                        Field::IsMinor if kind == "minor" => "true",
+                        Field::IsPatch if kind == "patch" => "true",
+                        Field::IsMajor | Field::IsMinor | Field::IsPatch => "",
                         Field::File => &dep.file,
                         Field::Directory => directory,
                         Field::Parent => directory.rsplit('/').next().unwrap_or_default(),
@@ -518,6 +531,33 @@ impl GroupKey {
 mod tests {
     use crate::{custom, planner::plan, providers};
     use std::collections::BTreeMap;
+
+    #[test]
+    fn update_flags_render_only_for_the_selected_kind() -> Result<(), String> {
+        let deps = providers::extract("package.json", r#"{"dependencies":{"tool":"1.0.0"}}"#)?;
+        let config = r#"{
+            groupName:'flags major={{isMajor}} minor={{{isMinor}}} patch={{isPatch}}',
+            groupSlug:'m{{isMajor}}n{{isMinor}}p{{isPatch}}'
+        }"#;
+        for (version, expected) in [
+            ("2.0.0", "flags major=true minor= patch= [mtruenp] (major)"),
+            ("1.1.0", "flags major= minor=true patch= [mntruep]"),
+            ("1.0.1", "flags major= minor= patch=true [mnptrue]"),
+        ] {
+            let releases = BTreeMap::from([("npm:tool".into(), vec![version.into()])]);
+            let groups = plan(config, &deps, &releases)?;
+            assert_eq!(groups.len(), 1);
+            assert_eq!(groups[0].name, expected);
+        }
+        for unsupported in [
+            "{groupName:'{{uppercase isMajor}}'}",
+            "{groupSlug:'{{lowercase isPatch}}'}",
+            "{groupName:'{{#if isMinor}}minor{{/if}}'}",
+        ] {
+            assert!(plan(unsupported, &deps, &BTreeMap::new()).is_err());
+        }
+        Ok(())
+    }
 
     #[test]
     fn sanitized_templates_only_transform_supported_package_identifiers() {

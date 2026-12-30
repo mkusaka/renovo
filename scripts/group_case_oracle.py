@@ -1,4 +1,4 @@
-"""Compare case, replacement and split lookup helpers on fixed minor updates against pinned Renovate."""
+"""Compare group helpers and update flags on fixed minor updates against pinned Renovate."""
 import argparse
 import json
 from pathlib import Path
@@ -12,7 +12,9 @@ from groups_oracle import capture
 def run(root, binary):
     names = ["Alpha-Core", "Beta-Thing", "other", "two", "core-core-web", "core-web", "api-ui-kit"]
     names.extend(["api-tools", "db-tools", "@org/helper", "small", "govern", "first", "second"])
+    names.append("flag-probe")
     rules = [
+        dict(matchDepNames=["flag-probe"], groupName="flags major={{isMajor}} minor={{{isMinor}}} patch={{isPatch}}"),
         dict(matchDepNames=["api-tools", "db-tools"], groupName="{{lookup (split packageName '-') 1}}"),
         dict(matchDepNames=["@org/helper"], groupName='service {{{lookup (split depName "/") 1}}}'),
         dict(matchDepNames=["small"], groupName="missing:{{lookup (split packageName '-') 9}}end"),
@@ -37,6 +39,7 @@ def run(root, binary):
                          ("MINOR app/front-admin/package.json", ["other", "two"]),
                          ("alpha-core NPM", ["Alpha-Core"]),
                          ("api ui kit", ["api-ui-kit"]),
+                         ("flags major= minor=true patch=", ["flag-probe"]),
                          ("folder app", ["first"]),
                          ("major 1", ["govern"]),
                          ("missing:end", ["small"]),

@@ -1085,12 +1085,19 @@ changes. A category entry does not imply extraction support for that manager.
 
 Both double and triple braces interpolate raw text once. Supported fields
 are `manager`, `datasource`, `depType`, `depName`, `depNameSanitized`, `packageName`, `currentValue`,
-`updateType`, `packageFile`, `packageFileDir` and `parentDir`. For
+`updateType`, `isMajor`, `isMinor`, `isPatch`, `packageFile`, `packageFileDir` and `parentDir`. For
 `clients/web/package.json`, the directory is `clients/web` and the parent
 is `web`. Both are empty at the repository root. Expansion is bounded to
 4 KiB. Group labels remain untrusted data. Missing lookups withhold other
 updates sharing the same rendered group. Distinct rendered labels select
 candidates independently.
+
+For a single update type, Renovate sets only the matching flag. For
+example, `Updates (breaking={{isMajor}})` expands to
+`Updates (breaking=true)` on a major update and `Updates (breaking=)`
+on a minor update. Inactive flags expand to empty text. These fields support
+direct interpolation only. Text helpers and conditional blocks on flags
+are rejected. An explicit slug must still be valid after expansion.
 
 The `lowercase` and `uppercase` helpers accept one field with an ASCII
 value. For example, `{{lowercase parentDir}} {{uppercase manager}}`
@@ -1116,7 +1123,7 @@ allow ASCII letters, digits, spaces, `/`, `_`, `-`, `@` and `:` up to
 128 bytes each. The replacement also accepts periods. Patterns, escapes
 and substitution tokens such as `$1` are unsupported. Input and rendered
 labels are limited to 4 KiB. The [helper comparison](../scripts/group_case_oracle.py)
-checks 11 group titles and their 14 updates against pinned Renovate.
+checks 12 group titles and their 15 updates against pinned Renovate.
 
 With the original npm manifest, `depName` uses the local declaration
 key and `packageName` uses the registry package. For the declaration
