@@ -149,7 +149,15 @@ fn matches_id(row: &Value, path: &str, expected: &Value) -> Result<bool> {
     }
 }
 
-fn check_branch_repository_ids(row: &Value) -> Result<()> {
+fn check_gitea_or_forgejo(row: &Value) -> Result<()> {
+    // These providers populate the merge actor and commit on completed
+    // merges. GitHub can expose a test merge SHA for an open pull request.
+    if ["merged_by", "merge_commit_sha"]
+        .iter()
+        .any(|field| row.get(field).is_some_and(|value| !value.is_null()))
+    {
+        return Err(BAD);
+    }
     for side in ["base", "head"] {
         let tip = &row[side];
         let repository = id(tip, "/repo/id")?;
@@ -318,7 +326,7 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
         } else {
             let gitlab = matches!(platform, Platform::Gitlab);
             if matches!(platform, Platform::Gitea | Platform::Forgejo) {
-                check_branch_repository_ids(&row)?;
+                check_gitea_or_forgejo(&row)?;
             }
             if (!cloud
                 && (row.get("merged").is_some_and(|v| v != false)

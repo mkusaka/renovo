@@ -81,6 +81,33 @@ fn redundant_repository_ids_cannot_contradict_an_observed_target_or_source() {
 }
 
 #[test]
+fn merge_evidence_on_nominally_open_rows_prevents_closure() {
+    for platform in ["gitea", "forgejo"] {
+        let mut input = projected(platform);
+        input["desired"] = json!([]);
+        let row = &mut input["pages"][0][0];
+        row["merged"] = json!(false);
+        for field in ["closed_at", "merged_at", "merged_by", "merge_commit_sha"] {
+            row[field] = Value::Null;
+        }
+        assert_eq!(action(&input), Ok(Action::Close));
+        for (field, value) in [
+            ("closed_at", json!("2025-01-01T00:00:00Z")),
+            ("merged_at", json!("2025-01-01T00:00:00Z")),
+            ("merged_by", json!({"id":4})),
+            ("merge_commit_sha", json!("f".repeat(40))),
+        ] {
+            let mut changed = input.clone();
+            changed["pages"][0][0][field] = value;
+            assert!(action(&changed).is_err(), "{platform} {field}");
+        }
+    }
+    let mut github = projected("github");
+    github["pages"][0][0]["merge_commit_sha"] = json!("f".repeat(40));
+    assert_eq!(action(&github), Ok(Action::Unchanged));
+}
+
+#[test]
 fn target_and_projected_row_each_bind_the_approved_revision() {
     for platform in ["gitea", "forgejo"] {
         let valid = projected(platform);

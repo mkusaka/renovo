@@ -360,6 +360,14 @@ redundant scalar. If present it must be a positive integer equal to that
 side's `repo.id`. A null, negative or inconsistent ID invalidates the
 capture. A consistent fork remains foreign.
 
+For both projections an open row may omit `merged_by` and
+`merge_commit_sha` or supply nulls. Any non-null value conflicts with
+the open state. Gitea populates both fields after a merge in the
+[single-request](https://github.com/go-gitea/gitea/blob/v1.24.6/services/convert/pull.go#L266-L269)
+and [list](https://github.com/go-gitea/gitea/blob/v1.24.6/services/convert/pull.go#L470-L473)
+converters. The Forgejo SDK above declares both fields as nullable.
+This conservative check is scoped to these two projections.
+
 A missing page list is invalid. Represent a completed empty query as
 `[[]]`, or one empty HAL page for SCM-Manager. Mark all partial captures
 incomplete. A missing ledger item, pending CodeCommit detail, stale
