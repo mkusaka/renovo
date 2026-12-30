@@ -1340,3 +1340,80 @@ fn ambiguous_and_shadowed_workspace_aliases_cannot_be_reapproved() {
     let single = MANIFEST.replace("widget = {", r#"alias = { package = "widget","#);
     assert!(verify(&single, &lock()).is_err());
 }
+
+fn explicit_owner(owner: &str) -> Value {
+    let mut input = workspace();
+    let member = &mut input["files"]["apps/b/Cargo.toml"];
+    *member = member
+        .as_str()
+        .unwrap()
+        .replace("[package]", &format!("[package]\nworkspace = {owner}"))
+        .into();
+    input
+}
+
+#[test]
+fn member_can_confirm_only_its_exact_reviewed_virtual_root() {
+    let mut input = explicit_owner(r#""../..""#);
+    assert!(proposal(&input).is_err());
+    bind_workspace(&mut input);
+    let expected = proposal(&workspace()).unwrap();
+    assert_eq!(proposal(&input).unwrap(), expected);
+    let mut stale = workspace();
+    stale["trusted"] = input["trusted"].clone();
+    assert!(proposal(&stale).is_err());
+    for owner in [
+        "true",
+        "[]",
+        r#""""#,
+        r#"".""#,
+        r#""..""#,
+        r#""../../..""#,
+        r#"".././..""#,
+        r#""../../""#,
+        r#""..//..""#,
+        r#""../../other""#,
+        r#""../a""#,
+        r#""/../..""#,
+        r#"'..\..'"#,
+    ] {
+        let mut wrong = explicit_owner(owner);
+        bind_workspace(&mut wrong);
+        assert!(proposal(&wrong).is_err(), "{owner}");
+    }
+    transaction::commit(
+        input,
+        expected,
+        "verify-cargo-update",
+        "branch-cargo-update",
+    );
+}
+
+#[test]
+fn explicit_owner_requires_a_regular_member_even_for_identical_blob_bytes() {
+    use transaction::{baseline, cli, git};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let mut input = baseline(path, explicit_owner(r#""../..""#));
+    bind_workspace(&mut input);
+    let member = "apps/b/Cargo.toml";
+    let id = git(path, &["rev-parse", &format!("HEAD:{member}")]);
+    git(
+        path,
+        &["update-index", "--cacheinfo", "120000", id.trim(), member],
+    );
+    git(path, &["commit", "-qm", "nonregular member"]);
+    input["revision"] = git(path, &["rev-parse", "HEAD"]).trim().into();
+    let before = git(path, &["show-ref"]);
+    assert!(
+        cli(path, "verify-cargo-update", "weekly", &input)
+            .status
+            .success()
+    );
+    assert!(
+        !cli(path, "branch-cargo-update", "weekly", &input)
+            .status
+            .success()
+    );
+    assert_eq!(git(path, &["show-ref"]), before);
+}

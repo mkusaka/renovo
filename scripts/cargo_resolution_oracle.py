@@ -127,7 +127,7 @@ def check_rename(metadata):
 
 def resolve(manifest, members, version, registry, *, case="plain"):
     """No project inputs. Only the two fixed member manifests and their synthetic graph."""
-    require(case in {"plain", "mixed", "split", "paired", "disabled", "renamed"})
+    require(case in {"plain", "mixed", "split", "paired", "disabled", "renamed", "owner"})
     mixed = case == "mixed"
     split = case == "split"
     require(set(members) == {"apps/a/Cargo.toml", "apps/b/Cargo.toml"})
@@ -162,8 +162,8 @@ def resolve(manifest, members, version, registry, *, case="plain"):
                                                  "LD_LIBRARY_PATH") if key in os.environ}
         env.update(CARGO_HOME=str(home), CARGO_NET_OFFLINE="true")
 
-        def cargo(*args):
-            return subprocess.run(["cargo", *args, "--offline"], cwd=root, env=env,
+        def cargo(*args, cwd=root):
+            return subprocess.run(["cargo", *args, "--offline"], cwd=cwd, env=env,
                                   stdin=subprocess.DEVNULL, check=True, timeout=30, capture_output=True).stdout
 
         cargo("generate-lockfile")
@@ -177,6 +177,16 @@ def resolve(manifest, members, version, registry, *, case="plain"):
             check_disabled(metadata)
         elif case == "renamed":
             check_rename(metadata)
+        elif case == "owner":
+            # Running from the non-default package selects beta. The
+            # inherited graph still belongs to the same virtual root.
+            child = load(cargo("metadata", "--format-version", "1", "--locked", "--all-features",
+                               cwd=root / "apps/b"))
+            beta, = [item["id"] for item in metadata["packages"] if item["name"] == "beta"]
+            require(Path(child["workspace_root"]) == Path(metadata["workspace_root"]) == root.resolve())
+            require(sorted(child["workspace_members"]) == sorted(metadata["workspace_members"]))
+            require(child["workspace_default_members"] == [beta] and child["resolve"]["root"] == beta)
+            require((root / "Cargo.lock").read_bytes() == lock)
         return lock.decode(), archives
 
 

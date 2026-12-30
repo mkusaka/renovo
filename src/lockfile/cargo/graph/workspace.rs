@@ -330,11 +330,16 @@ pub(super) fn members(manifest: &Table, files: &Files, graph: &mut Graph<'_>) ->
             return None;
         }
         version(v).ok()?;
-        if !valid(name)
-            || package.contains_key("workspace")
-            || graph.direct.contains_key(name)
-            || shared.contains_key(name)
-        {
+        if let Some(owner) = package.get("workspace") {
+            // The member is already selected by this virtual root. An
+            // explicit owner can only confirm that same root, never add
+            // another member or redirect discovery to another manifest.
+            if !owner.as_str()?.split('/').eq(dir.split('/').map(|_| "..")) {
+                return None;
+            }
+            graph.binding_required = true;
+        }
+        if !valid(name) || graph.direct.contains_key(name) || shared.contains_key(name) {
             return None;
         }
         let mut edges = BTreeSet::new();

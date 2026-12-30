@@ -678,6 +678,16 @@ for editions 2015, 2018, 2021 and 2024. The resolved member version must
 match its local lock record. A shared dependency update never rewrites
 the workspace package version.
 
+An already selected member can explicitly confirm the virtual root using
+`package.workspace`. The value must consist of exactly one `..` per
+directory component, separated by single forward slashes. For example,
+`apps/b/Cargo.toml` can specify `workspace = "../.."` under `[package]`.
+Each approval must bind all workspace inputs. The verifier compares
+components without opening any path from the manifest. The declaration
+cannot add a member or redirect inheritance to another workspace.
+Branch creation still requires a regular tracked member blob, even when
+a symlink would have the same blob ID.
+
 A virtual workspace can rename a registry dependency once, for example
 `local_widget = { package = "widget", version = "1.0.0" }`. Members must
 inherit `local_widget`. The lock, update group and authenticated approvals
@@ -761,7 +771,7 @@ before and after the edit, including disambiguating version strings.
 When any member supplies one of these options, every independently approved
 release row must contain the same lowercase hex `workspace_sha256`. This
 also applies to explicit `optional = false`. Existing approvals without
-these member options, wildcards, `default-members`, paired targets,
+these member options, explicit owners, wildcards, `default-members`, paired targets,
 workspace aliases or split direct identities need no new field. If any row supplies the digest,
 all rows must match it. Use `lockfile::cargo::graph::workspace_sha256`
 on the original `files` map, or compute it as follows.
@@ -829,20 +839,26 @@ defaults for both members and activate only the requested `shared` and
 `fast` features. The verifier compares both complete output files and
 rejects three conflicting or incomplete settings after rebinding.
 
-The final pair renames `widget` to `local_widget`. Cargo must retain the
+Another pair renames `widget` to `local_widget`. Cargo must retain the
 canonical package ID on both renamed member edges. The verifier compares
 the exact outputs and holds an approval for the local name, a stale digest
 and an incorrectly inherited registry name even with a fresh digest.
 
-The five successful Cargo comparisons also run through the local
+The last pair gives `beta` an explicit `package.workspace`. Invoking
+locked metadata from that member must select `beta` while retaining
+the same root and both workspace members. Both generated lockfiles must
+match their implicit-owner counterparts. The verifier holds stale
+approvals and three invalid owner paths with fresh approvals.
+
+The six successful Cargo comparisons also run through the local
 `branch-cargo-update` command in disposable repositories. Each first
 tracks a different `beta` manifest outside the default selection.
 Publication must fail without changing any refs. After restoring the
 approved bytes in a new base commit, the replay checks the candidate's
 parent, branch name, complete file inventory and contents, including the
 excluded documentation and unchanged members. Retrying must return the
-same commit without changing HEAD or the checkout. The paired-target and
-renamed fixtures use SHA-256 repositories. The others use SHA-1.
+same commit without changing HEAD or the checkout. The paired-target,
+renamed and explicit-owner fixtures use SHA-256 repositories. The others use SHA-1.
 These checks use synthetic approvals and no remote.
 
 The [workspace regression cases](../tests/cargo_graph.rs) use synthetic

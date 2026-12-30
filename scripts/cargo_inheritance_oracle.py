@@ -375,6 +375,30 @@ def renamed_dependency(binary, request, updated, expected_lock):
     check_proposal(binary, dict(candidate, files=wrong, trusted=rebound), None)
 
 
+def explicit_owner(binary, request, updated, expected_lock):
+    member = "apps/b/Cargo.toml"
+
+    def owner(path):
+        return MEMBERS[member].replace("[package]", f'[package]\nworkspace = "{path}"')
+
+    members = {**MEMBERS, member: owner("../..")}
+    lock, before = resolve(ROOT, members, "1.0.0", REGISTRY, case="owner")
+    next_lock, after = resolve(updated, members, "1.0.1", REGISTRY, case="owner")
+    require(lock == request["files"]["Cargo.lock"] and next_lock == expected_lock)
+    files = {**request["files"], member: members[member]}
+    check_proposal(binary, dict(request, files=files), None)
+    trusted = approvals(before, after, "1.0.1", workspace_digest(files))
+    publish_workspace(binary, dict(request, files=files, trusted=trusted),
+                      {"Cargo.toml": updated, "Cargo.lock": next_lock}, "sha256")
+    # Do not submit redirected paths to Cargo. A fresh digest cannot
+    # authorize a different parent or a noncanonical path to the owner.
+    for path in ("..", "../../..", ".././.."):
+        changed = {**files, member: owner(path)}
+        rows = approvals(before, after, "1.0.1", workspace_digest(changed))
+        check_proposal(binary, dict(request, files=changed, trusted=rows), None)
+    return files
+
+
 def replay(root, binary):
     metadata(ROOT, "1.0.0")
     targets = {"tool": "1.0.1", "widget": "1.0.1"}
@@ -437,6 +461,10 @@ def replay(root, binary):
     paired_targets(binary, request, updated, expected_lock)
     disabled_defaults(binary, request, updated)
     renamed_dependency(binary, request, updated, expected_lock)
+    owned = explicit_owner(binary, request, updated, expected_lock)
+    confirmed = run(["plan"], dict(snapshot, files=owned))
+    require(not confirmed["warnings"] and confirmed["workspaces"] == plan["workspaces"])
+    require(confirmed["groups"] == plan["groups"])
     for index in range(len(trusted)):
         changed = trusted.copy()
         changed[index] = dict(changed[index], resolved_dependencies=[])
@@ -451,8 +479,8 @@ def replay(root, binary):
     again = run(["plan"], dict(snapshot, files={**files, **patch}))
     require(not again["groups"] and not again["warnings"])
     return dict(revision=REVISION, members=2, inherited_edges=3, root_updates=2, changed_files=2,
-                resolved_edges=5, generated_locks=11, rename_holds=3, disabled_default_holds=3,
-                local_commits=5, idempotent_retries=5, stale_member_holds=5,
+                resolved_edges=5, generated_locks=13, rename_holds=3, disabled_default_holds=3,
+                local_commits=6, idempotent_retries=6, stale_member_holds=6, owner_holds=4,
                 split_direct_graphs=2, paired_targets=2, missing_edge_holds=2, mixed_registry_holds=3,
                 **path_members(binary))
 
