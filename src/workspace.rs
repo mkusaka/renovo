@@ -117,6 +117,56 @@ fn inherits_from_workspace(table: &dyn toml_edit::TableLike) -> bool {
         == Some(true)
 }
 
+// Keep unexpanded declarations on their original path. npm can cancel
+// entire negated globs when a later positive pattern matches one arm.
+// Only literal exclusions are unambiguous in a brace declaration.
+fn npm_members(members: Vec<String>) -> Result<Vec<String>, String> {
+    if !members.iter().any(|p| p.contains(['{', '}'])) {
+        return Ok(members);
+    }
+    let mut expanded = Vec::new();
+    let mut excluded = false;
+    for member in members {
+        excluded |= member.starts_with('!');
+        let path = member.strip_prefix('!').unwrap_or(&member);
+        if member.len() > 512
+            || member.starts_with('!') && member.ends_with('/')
+            || !path
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-@/{},".contains(&b))
+        {
+            return Err("unsupported npm workspace alternative".into());
+        }
+        if let Some((before, tail)) = member.split_once('{') {
+            let (arms, after) = tail.split_once('}').ok_or("missing closing brace")?;
+            if excluded
+                || !(before.is_empty() || before.ends_with('/'))
+                || !(after.is_empty() || after.starts_with('/'))
+                || !(2..=16).contains(&arms.split(',').count())
+            {
+                return Err("invalid npm workspace alternatives".into());
+            }
+            for arm in arms.split(',') {
+                if !(1..=128).contains(&arm.len())
+                    || !arm
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"._-@".contains(&b))
+                    || !crate::git::valid_path(arm)
+                {
+                    return Err("invalid npm workspace alternative".into());
+                }
+                expanded.push(format!("{before}{arm}{after}"));
+            }
+        } else {
+            expanded.push(member);
+        }
+        if expanded.len() > 4096 {
+            return Err("workspace declaration limit exceeded".into());
+        }
+    }
+    Ok(expanded)
+}
+
 fn declaration(
     file: &str,
     source: &str,
@@ -125,10 +175,14 @@ fn declaration(
     if file.ends_with("package.json") {
         let manifest: Npm =
             serde_json::from_str(source).map_err(|_| "invalid npm workspace declaration")?;
-        return Ok(manifest.workspaces.map(|value| Declaration {
-            members: match value {
-                NpmMembers::Object { packages } | NpmMembers::List(packages) => packages,
-            },
+        let Some(value) = manifest.workspaces else {
+            return Ok(None);
+        };
+        let packages = match value {
+            NpmMembers::Object { packages } | NpmMembers::List(packages) => packages,
+        };
+        return Ok(Some(Declaration {
+            members: npm_members(packages)?,
             ..Declaration::default()
         }));
     }

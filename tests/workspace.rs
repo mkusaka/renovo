@@ -127,7 +127,17 @@ fn unsafe_paths_and_invalid_metadata_rejected() {
         "C:/apps",
         "**/.git/**",
         "x//bad",
-        "foo/{a,b}",
+        "foo/{a}",
+        "foo/{a,b}{c,d}",
+        "foo/{a,b}/{c,d}",
+        "foo/{a,,b}",
+        "foo/{a/../x,b}",
+        "foo/{.git,b}",
+        "foo/{..,b}",
+        "foo/{a,b*}",
+        "foo/{a,b}/../bar",
+        "foo/{a,b}suffix",
+        "!foo/{a,b}",
         "!",
     ] {
         let source = serde_json::json!({"workspaces":[pattern]}).to_string();
@@ -226,6 +236,74 @@ fn distinct_groups_share_a_lock_plan_without_sharing_jobs() -> Result<(), String
     groups.reverse();
     assert_eq!(graph, discover_for_plan(&files, &groups)?);
     Ok(())
+}
+
+#[test]
+fn npm_alternatives_account_for_each_member_and_group() -> Result<(), String> {
+    use renovo::workspace::{Blocker, discover_for_plan, ensure_independent};
+    let mut files = BTreeMap::from([
+        (
+            "tools/package.json".into(),
+            r#"{"workspaces":{"packages":["packages/{web,api}","!packages/api","packages/api"]}}"#
+                .into(),
+        ),
+        ("tools/package-lock.json".into(), "{}".into()),
+        ("tools/packages/api/package.json".into(), "{}".into()),
+        ("tools/packages/web/package.json".into(), "{}".into()),
+        ("tools/packages/core/package.json".into(), "{}".into()),
+    ]);
+    let api = "tools/packages/api/package.json";
+    let web = "tools/packages/web/package.json";
+    let core = "tools/packages/core/package.json";
+    let groups = [changes("paired", &[web, api, core]), changes("ui", &[web])];
+    let graph = discover_for_plan(&files, &groups)?;
+    assert!(graph.warnings.is_empty());
+    let workspace = &graph.workspaces[0];
+    assert_eq!(workspace.members, [api, web]);
+    let lock = workspace.shared_lock.as_ref().unwrap();
+    assert_eq!(lock.affected_groups["paired"], [api, web]);
+    assert_eq!(lock.affected_groups["ui"], [web]);
+    assert_eq!(lock.blockers, [Blocker::SharedResolutionDisabled]);
+    assert!(ensure_independent(&files, [api].into_iter()).is_err());
+    ensure_independent(&files, [core].into_iter())?;
+
+    files.remove(web);
+    let graph = discover_for_plan(&files, &[changes("service", &[api])])?;
+    assert_eq!(graph.warnings.len(), 1);
+    let lock = graph.workspaces[0].shared_lock.as_ref().unwrap();
+    assert!(lock.blockers.contains(&Blocker::IncompleteMembership));
+    assert!(ensure_independent(&files, [core].into_iter()).is_err());
+    Ok(())
+}
+
+#[test]
+fn npm_literal_exclusions_follow_brace_expansion() -> Result<(), String> {
+    let graph = graph(&[
+        (
+            "package.json",
+            r#"{"workspaces":["{packages,apps}/tool","!packages/tool"]}"#,
+        ),
+        ("packages/tool/package.json", "{}"),
+        ("apps/tool/package.json", "{}"),
+    ])?;
+    assert!(graph.warnings.is_empty());
+    assert_eq!(graph.workspaces[0].members, ["apps/tool/package.json"]);
+    Ok(())
+}
+
+#[test]
+fn brace_expansion_cannot_bypass_budgets_or_cargo_validation() {
+    for patterns in [
+        vec!["!packages/web", "packages/{api,web}"],
+        vec!["packages/{api,web}", "!packages/*", "packages/web"],
+        vec!["packages/{api,web}", "!packages/web/"],
+        vec!["{a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q}"],
+        vec!["{a,b}"; 2049],
+    ] {
+        let source = serde_json::json!({"workspaces":patterns}).to_string();
+        assert!(graph(&[("package.json", &source)]).is_err());
+    }
+    assert!(graph(&[("Cargo.toml", "[workspace]\nmembers=['{a,b}']")]).is_err());
 }
 
 #[test]

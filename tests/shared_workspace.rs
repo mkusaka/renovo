@@ -163,6 +163,7 @@ fn detects_missing_review_members_implicit_paths_and_competing_locks() {
     }
     for declaration in [
         json!(["*", "api"]),
+        json!(["{web,api}"]),
         json!(["web", "web"]),
         json!(["../web", "api"]),
         json!(["./web", "api"]),

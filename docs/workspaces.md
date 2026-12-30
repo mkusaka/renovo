@@ -43,14 +43,35 @@ manifests do not create a workspace implicitly.
 - Match directory paths using case-sensitive `*`, `?` and recursive `**`.
   A single star does not cross a slash. Paths are rooted at the declaring
   manifest's directory. The matcher ignores descendants of `node_modules`.
-  Absolute paths, parent traversal in globs, backslashes, brace expansion,
-  character classes and conflicting claims are rejected.
+  Absolute paths, parent traversal in globs, backslashes, character classes
+  and conflicting claims are rejected. Cargo does not accept brace expansion.
 - A positive selector matching no observed manifest or an unresolved
   explicit Cargo parent generates a warning. Capturing only some of a
   wildcard's matches can still leave a partial graph without warnings.
   A complete source snapshot is essential before acting on membership.
 - Limits are 16,384 manifests, 256 roots, 4,096 patterns, 512 bytes per
   pattern and four million potential pattern/manifest pairs.
+
+### Literal npm workspace alternatives
+
+For an npm declaration such as `["packages/{web,api}", "!packages/api"]`,
+discovery checks both paths and assigns only `packages/web/package.json`
+to the shared lock. Adding `"packages/api"` at the end restores that member.
+Both forms matched the filesystem and virtual lockfile results from
+`@npmcli/map-workspaces` 5.0.3 in npm 11.21.3 on synthetic packages.
+
+Use one brace list as a complete directory segment in a positive selector.
+Each list accepts 2–16 literal names, each 1–128 ASCII letters, digits,
+underscores, hyphens, periods or `@` characters. Normal path safety checks
+still apply. Each arm counts toward both discovery budgets. An absent arm
+raises the same incomplete-membership warning as a missing literal path.
+
+In a declaration using braces, put all brace selectors before exclusions.
+Other selectors must be literal paths, without a trailing slash on an
+exclusion. A negated brace or wildcard can
+interact with later inclusions by cancelling a whole npm exclusion, so
+these combinations are rejected. Brace discovery does not enable implicit
+membership in `verify-workspace`, which still requires explicit paths.
 
 ## Execution boundary
 
