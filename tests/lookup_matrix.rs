@@ -155,7 +155,7 @@ fn offline_route_requires_one_unambiguous_envelope() {
     let route = json!({"job":scope,"grant":grant});
     let text = route.to_string();
     let check = |value: &str| lookup::check_route(value.as_bytes());
-    let exact = format!("{text:<65536}");
+    let exact = format!("{text:<width$}", width = 1_usize << 16);
     assert!(check(&exact).is_ok());
     assert!(check(&format!("{exact} ")).is_err());
     for invalid in [
