@@ -864,11 +864,15 @@ Files are checked on demand, so a later mismatch can follow successful
 earlier metadata reads. It prevents worker dispatch for the whole batch.
 
 Open a new scoped file store per approved batch. For the store's lifetime
-it remembers up to 4,096 private SHA-256 fingerprints and the manager that
-first used each token. It never emits these fingerprints. Reusing the same
-bearer for another manager fails before that manager's request, even when
-both files have valid scope headers and use the same registry. A single
-manager may reuse a token across separately approved workspace bindings.
+it remembers up to 4,096 private SHA-256 fingerprints, each bound to the
+first approved manager and canonical HTTPS origin (including a nondefault
+port). It never emits these fingerprints. Reuse by another manager or at
+another origin fails before the second request, even with independently
+valid scope headers. For example, one GitHub Actions job must use separate
+tokens for tags on `api.github.com` and images on `ghcr.io`. The same
+manager can reuse a token on the same origin across separately approved
+package and workspace bindings. A shared origin can still host multiple
+tenants, so operators must check each exact path and permission separately.
 This also applies to offline scope inspection. It cannot detect shared
 secrets in separate stores or batches. Legacy unbound files and external
 secret stores retain their own credential separation policy.

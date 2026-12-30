@@ -87,6 +87,99 @@ mod tests {
     }
 
     #[test]
+    fn scoped_bearer_is_bound_to_one_manager_and_https_origin() {
+        let root = tempfile::tempdir().unwrap();
+        fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        let mut store = PrivateFiles::open_scoped(root.path()).unwrap();
+        let mut check = |handle: &str,
+                         workspace: &str,
+                         source: &str,
+                         package: &str,
+                         endpoint: &str,
+                         token: &str| {
+            let grant = RegistryGrant {
+                manager: "github-actions",
+                workspace,
+                datasource: source,
+                package,
+                endpoint,
+                ..crate::isolation::gateway_tests::grant()
+            };
+            let binding = json!({
+                "schema":1, "handle":handle, "repository":grant.repository,
+                "workspace":workspace, "manager":grant.manager, "datasource":source,
+                "package":package, "endpoint":endpoint
+            });
+            let path = root.path().join(handle);
+            fs::write(&path, format!("{binding}\n{token}")).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+            store.resolve_for(handle, &grant).map(drop)
+        };
+        let token = "synthetic-first";
+        let rejected = Err(super::Denied::InvalidCredential);
+        let tags = "https://api.github.com/repos/org/demo/tags";
+        let image = "https://ghcr.io/v2/org/image/tags/list";
+        assert_eq!(
+            check("first", "web", "github-tags", "org/demo", tags, token),
+            Ok(())
+        );
+        assert_eq!(
+            check(
+                "second",
+                "api",
+                "github-tags",
+                "org/tool",
+                "https://api.github.com/repos/org/tool/tags",
+                token
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            check("image", "api", "docker", "ghcr.io/org/image", image, token),
+            rejected
+        );
+        assert_eq!(
+            check(
+                "image",
+                "api",
+                "docker",
+                "ghcr.io/org/image",
+                image,
+                "synthetic-second"
+            ),
+            Ok(())
+        );
+        let mirror = "https://registry.invalid:8443/v2/org/image/tags/list";
+        let third = "synthetic-third";
+        assert_eq!(
+            check(
+                "mirror",
+                "api",
+                "docker",
+                "registry.invalid:8443/org/image",
+                mirror,
+                third
+            ),
+            Ok(())
+        );
+        for (host, package) in [
+            ("registry.invalid", "registry.invalid/org/image"),
+            ("registry.invalid:9443", "registry.invalid:9443/org/image"),
+            ("other.invalid:8443", "other.invalid:8443/org/image"),
+        ] {
+            let endpoint = format!("https://{host}/v2/org/image/tags/list");
+            assert_eq!(
+                check("sibling", "api", "docker", package, &endpoint, third),
+                rejected
+            );
+        }
+        assert_eq!(
+            check("third", "web", "github-tags", "org/demo", tags, token),
+            Ok(())
+        );
+    }
+
+    #[test]
     fn scoped_file_needs_every_bound_field_and_never_downgrades_to_raw() {
         let root = tempfile::tempdir().unwrap();
         fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
