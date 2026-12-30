@@ -27,7 +27,7 @@ import {mergeChildConfig} from './lib/config/utils.ts';
 import {resolveConfigPresets} from './lib/config/presets/index.ts';
 import {applyPackageRules} from './lib/util/package-rules/index.ts';
 import {branchifyUpgrades} from './lib/workers/repository/updates/branchify.ts';
-const {profile,rows}=JSON.parse(readFileSync(0,"utf8"));
+const {profile,rows,majorCases}=JSON.parse(readFileSync(0,"utf8"));
 const {config}=await resolveConfigPresets(profile);
 const opts=mergeChildConfig({...getConfig(),errors:[],warnings:[],semanticCommits:'disabled'},config);
 const files={}, names=[];
@@ -48,8 +48,47 @@ for(const updateType of ['digest','pinDigest']){
 }
 const report=await branchifyUpgrades(opts,files);
 const branches=report.branches.map(b=>[b.branchName,b.upgrades.map(u=>[u.manager,u.depName])]);
-console.log(JSON.stringify({names,branches,errors:report.errors.length,warnings:report.warnings.length}));
+const choices=[];
+for(const {options,kind} of majorCases){
+ const {config}=await resolveConfigPresets(options);
+ const policy=mergeChildConfig(getConfig(),config);
+ const selected=[];
+ for(const [manager,datasource,name] of [
+   ['dockerfile','docker','demo'], ['npm','npm','@types/node'], ['npm','npm','@types/node-extra']
+ ]){
+  const rule=await applyPackageRules({...policy,manager,datasource,depName:name,
+    packageName:name,currentValue:'1.0.0',updateType:kind});
+  if(rule.enabled!==false) selected.push(name);
+ }
+ choices.push(selected.sort());
+}
+console.log(JSON.stringify({names,branches,choices,errors:report.errors.length,warnings:report.warnings.length}));
 """
+
+
+def major_cases():
+    disable = "docker:disableMajor"
+    enable = "docker:enableMajor"
+    node = "helpers:disableTypesNodeMajor"
+    for presets in ([disable], [enable, disable], [disable, enable], [node], [disable, node]):
+        for kind in ("major", "minor", "patch"):
+            yield dict(options=dict(extends=presets), kind=kind)
+    yield dict(options=dict(extends=[disable, node], packageRules=[
+        dict(matchDatasources=["docker"], matchUpdateTypes=["major"], enabled=True)]), kind="major")
+
+
+def compare_major(binary, cases, choices):
+    files = {"Dockerfile": "FROM demo:1.0.0\n", "package.json": json.dumps(
+        {"dependencies": {"@types/node": "1.0.0", "@types/node-extra": "1.0.0"}})}
+    for case, expected in zip(cases, choices, strict=True):
+        target = {"major": "2.0.0", "minor": "1.1.0", "patch": "1.0.1"}[case["kind"]]
+        releases = {key: [target] for key in ("docker:demo", "npm:@types/node", "npm:@types/node-extra")}
+        payload = dict(files=files, config=json.dumps(case["options"]), releases=releases)
+        report = run(binary, "plan", payload)
+        require(report["dependencies"] == 3 and not report["warnings"])
+        actual = sorted((u["dep"]["name"], u["next"]) for g in report["groups"]
+                        for job in g["jobs"] for u in job["updates"])
+        require(actual == [(name, target) for name in expected])
 
 
 def snapshot():
@@ -84,14 +123,16 @@ def run(binary, command, payload):
 
 def compare(root, binary):
     verify(root)
+    policies = list(major_cases())
     probe = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
-        cwd=root, input=json.dumps(dict(profile=PROFILE, rows=ROWS)).encode(), capture_output=True,
+        cwd=root, input=json.dumps(dict(profile=PROFILE, rows=ROWS, majorCases=policies)).encode(), capture_output=True,
         check=True, timeout=300, env={"PATH": os.environ["PATH"],
                                     "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
     )
     result = load(probe.stdout)
     require(result["errors"] == result["warnings"] == 0)
+    compare_major(binary, policies, result["choices"])
     selectors = {(manager, name): (title, slug) for manager, name, title, slug in result["names"]}
     require(len(selectors) == 17 and len(result["branches"]) == 9)
     plan = run(binary, "plan", snapshot())
@@ -118,7 +159,7 @@ def compare(root, binary):
         label = title or "github-tags:" + row["action"].rsplit("/", 1)[0]
         require(report["update_type"] == kind and report["status"] == "checks_passed")
         require(report["group"] == (f"{label} [{slug}]" if slug else label))
-    return dict(revision=REVISION, groups=len(observed), updates=15, digest_checks=2, different=0)
+    return dict(revision=REVISION, groups=len(observed), updates=15, digest_checks=2, policy_cases=len(policies), different=0)
 
 
 if __name__ == "__main__":

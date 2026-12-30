@@ -265,3 +265,39 @@ fn literal_package_exception_keeps_an_in_range_floor_but_permits_major_replaceme
     }
     Ok(())
 }
+
+#[test]
+fn major_presets_follow_datasource_and_exact_package_precedence() -> Result<(), String> {
+    let mut deps = renovo::providers::extract("Dockerfile", "FROM demo:1.0.0\n")?;
+    deps.extend(renovo::providers::extract(
+        "package.json",
+        r#"{"dependencies":{"@types/node":"1.0.0","@types/node-extra":"1.0.0"}}"#,
+    )?);
+    assert_eq!(deps.len(), 3);
+    let disable = "docker:disableMajor";
+    let enable = "docker:enableMajor";
+    let node = "helpers:disableTypesNodeMajor";
+    for (extends, image, types) in [
+        ([disable, node], false, false),
+        ([disable, enable], true, true),
+        ([enable, disable], false, true),
+        ([node, enable], true, false),
+    ] {
+        let config = serde_json::json!({"extends":extends}).to_string();
+        for version in ["1.0.1", "1.1.0", "2.0.0"] {
+            let releases = ["docker:demo", "npm:@types/node", "npm:@types/node-extra"]
+                .into_iter()
+                .map(|key| (key.to_owned(), vec![version.to_owned()]))
+                .collect();
+            let groups = plan(&config, &deps, &releases)?;
+            let names: Vec<_> = groups
+                .iter()
+                .flat_map(|g| g.updates.iter().map(|u| u.dep.name.as_str()))
+                .collect();
+            assert!(names.contains(&"@types/node-extra"));
+            assert_eq!(names.contains(&"demo"), image || version != "2.0.0");
+            assert_eq!(names.contains(&"@types/node"), types || version != "2.0.0");
+        }
+    }
+    Ok(())
+}

@@ -44,6 +44,13 @@ fn preset(name: &str) -> Option<Value> {
     }
     Some(match name {
         "renovo:recommendedGroups" => return recommended::projection(),
+        "docker:disableMajor" | "docker:enableMajor" => json!({"packageRules":[{
+            "matchDatasources":["docker"],"matchUpdateTypes":["major"],
+            "enabled":name == "docker:enableMajor"
+        }]}),
+        "helpers:disableTypesNodeMajor" => json!({"packageRules":[{
+            "matchPackageNames":["@types/node"],"matchUpdateTypes":["major"],"enabled":false
+        }]}),
         "schedule:daily" => json!({"schedule":["* 0-3 * * *"]}),
         "schedule:earlyMondays" => json!({"schedule":["* 0-3 * * 1"]}),
         "schedule:weekly" => json!({"extends":["schedule:earlyMondays"]}),

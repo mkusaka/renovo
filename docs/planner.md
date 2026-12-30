@@ -1451,6 +1451,16 @@ expansions include unimplemented policy, security, replacement or grouping
 rules. An explicit list of supported presets allows staged adoption and
 does not provide the full behavior of those bundles.
 
+### Major-update presets
+
+`docker:disableMajor` and `docker:enableMajor` append a rule matching the
+Docker datasource and the major update type. This applies across managers.
+`helpers:disableTypesNodeMajor` targets major updates of exactly
+`@types/node`. It does not select similarly prefixed packages. Ordinary
+package rule ordering applies, including a later explicit override.
+These presets leave minor and patch updates alone. They do not turn on
+digest pinning, authorize a pull request or disable a manager.
+
 ## Docker image flavors
 
 The Docker datasource treats the dash suffix as an exact, case-sensitive
