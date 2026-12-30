@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 from benchmark import benchmark
-from compare import load, require
+from compare import load, normalize, require
 from rule_index_benchmark import fixture as rule_fixture
 
 COMMAND = "inspect-best-practices-groups"
@@ -37,7 +37,8 @@ def inspect(binary):
 
 def verify_groups(data, count):
     report = load(data)
-    require(report["schema"] == 1 and report["dependencies"] == count and not report["warnings"])
+    normalize(report, reference=False, require_checked_files=True)
+    require(type(report["dependencies"]) is int and report["dependencies"] == count and not report["warnings"])
     require(len(report["groups"]) == 2)
     pending = {label: {f"dep-{i}" for i in range(start, count, 2)}
                for start, label in enumerate(("even", "odd"))}
@@ -47,6 +48,8 @@ def verify_groups(data, count):
         require(job["workspace"] == "." and job["manager"] == "npm")
         for update in job["updates"]:
             name = update["dep"]["name"]
+            require(update["dep"] == dict(name=name, manager="npm", datasource="npm",
+                                          file="package.json", current="1.0.0"))
             require(name in names and update["next"] == "1.1.0")
             names.remove(name)
         require(not names)
