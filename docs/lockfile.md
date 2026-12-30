@@ -1061,6 +1061,10 @@ The opt-in graph commands also handle non-leaf direct packages. Existing
   streams both compressed archives against SHA-512. It trusts the supervisor
   to inspect package identity, lifecycle scripts and metadata independently.
   Keep this input outside worker control.
+  Both artifact and locked-range reviews require named records, at most
+  256 updates and 256 approval pairs, and unique decoded keys throughout.
+  This includes nested package metadata and each input/output digest map.
+  An absent or null `locked_only` selects the artifact mode.
 - `branch-npm-update GROUP BASE_SHA` requires the same evidence, checks the
   committed files and competing root locks and creates a local branch.
   Grouped edits are all-or-nothing. The previous root declaration may differ

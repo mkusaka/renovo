@@ -374,6 +374,51 @@ fn nested_floor() -> (Value, Value) {
 }
 
 #[test]
+fn graph_reviews_require_named_objects_and_unique_nodes_in_both_modes() {
+    let mut req = request();
+    req["locked_only"] = Value::Null;
+    assert_eq!(check(&req).unwrap(), sample()["expected"]);
+    for side in ["old", "new"] {
+        let mut bad = req.clone();
+        let evidence = &req["trusted"][0][side];
+        bad["trusted"][0][side] = json!([
+            evidence["node"],
+            evidence["script_free"],
+            evidence["tgz_base64"]
+        ]);
+        assert!(check(&bad).is_err());
+    }
+    let pair = &req["trusted"][0];
+    let mut positional = req.clone();
+    positional["trusted"][0] = json!([pair["package"], pair["old"], pair["new"]]);
+    assert!(check(&positional).is_err());
+
+    let (locked, _) = nested_floor();
+    let mut positional = locked.clone();
+    let binding = &locked["locked_only"];
+    positional["locked_only"] = json!([binding["before"], binding["after"]]);
+    assert!(check(&positional).is_err());
+
+    for review in [&req, &locked] {
+        let mut bad = review.clone();
+        bad["group"]["updates"][0]["dep"]["unexpected"] = true.into();
+        assert!(check(&bad).is_err());
+    }
+    for (review, key, shadow) in [
+        (&req, "node", r#""v\u0065rsion":"shadow""#),
+        (&req, "files", r#""packag\u0065.json":"shadow""#),
+        (&locked, "before", r#""packag\u0065.json":"shadow""#),
+        (&locked, "after", r#""package-lock.js\u006fn":"shadow""#),
+    ] {
+        let source = review.to_string();
+        let prefix = format!(r#""{key}":{{"#);
+        let bad = source.replacen(&prefix, &format!("{prefix}{shadow},"), 1);
+        assert_ne!(bad, source);
+        assert!(publish::npm_update(bad.as_bytes(), "weekly", &"a".repeat(40), false).is_err());
+    }
+}
+
+#[test]
 fn locked_only_preserves_nested_nodes_and_creates_one_clean_branch() {
     let (req, expected) = nested_floor();
     assert_eq!(check(&req).unwrap(), expected);

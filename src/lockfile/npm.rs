@@ -1,6 +1,6 @@
 //! Nested npm v3 inspection, locked range floors and flat artifact changes.
 pub mod pins;
-use super::{batch::Release, package_name, parse, provenance, yarn::permits};
+use super::{batch::Release, package_name, parse, provenance, review, yarn::permits};
 use crate::{Group, publish};
 use semver::Version;
 use serde::Deserialize;
@@ -461,9 +461,16 @@ pub fn read_report(input: impl Read) -> Result<Value, &'static str> {
     .ok_or(BAD)
 }
 
+// Package nodes have an open metadata schema. Preserve duplicate-key
+// and integer checks at every depth inside this otherwise typed review.
+fn strict_node<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Value, D::Error> {
+    super::Strict::deserialize(d).map(|node| node.0)
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Evidence {
+    #[serde(deserialize_with = "strict_node")]
     node: Value,
     script_free: bool,
     tgz_base64: String,
@@ -472,22 +479,29 @@ struct Evidence {
 #[serde(deny_unknown_fields)]
 struct Approval {
     package: String,
+    #[serde(deserialize_with = "crate::unique_json::object")]
     old: Evidence,
+    #[serde(deserialize_with = "crate::unique_json::object")]
     new: Evidence,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Request {
     revision: String,
+    #[serde(deserialize_with = "review::files::<2, _>")]
     files: Files,
+    #[serde(deserialize_with = "review::group")]
     group: Group,
+    #[serde(deserialize_with = "review::objects")]
     trusted: Vec<Approval>,
-    locked_only: Option<Binding>,
+    locked_only: Option<review::Object<Binding>>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Binding {
+    #[serde(deserialize_with = "review::files::<2, _>")]
     before: Files,
+    #[serde(deserialize_with = "review::files::<2, _>")]
     after: Files,
 }
 
@@ -555,7 +569,7 @@ fn raise_locked_floors(req: &Request, binding: &Binding) -> Option<Files> {
 }
 
 fn propose(req: &Request) -> Option<Files> {
-    if let Some(binding) = &req.locked_only {
+    if let Some(review::Object(binding)) = &req.locked_only {
         return raise_locked_floors(req, binding);
     }
     let mut old = parse(req.files.get(MANIFEST)?).ok()?;
@@ -649,8 +663,7 @@ pub(crate) fn checked(
     {
         return Err(BAD);
     }
-    let super::Strict(raw) = serde_json::from_slice(bytes).map_err(|_| BAD)?;
-    let req: Request = serde_json::from_value(raw).map_err(|_| BAD)?;
+    let req: Request = crate::unique_json::from_object(bytes).map_err(|_| BAD)?;
     if req.revision != base || req.group.name != name {
         return Err(BAD);
     }

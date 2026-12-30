@@ -16,6 +16,7 @@ pub mod npm;
 pub mod pip;
 pub mod pnpm;
 pub mod receipt;
+pub(crate) mod review;
 pub mod shared;
 pub mod yarn;
 
