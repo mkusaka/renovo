@@ -280,6 +280,22 @@ then requires zero edits on those updated bytes. The synthetic launcher
 test inspects Node's file permissions in each operation and checks the Cargo
 write survives npm metadata and dependency edits unchanged.
 
+### Read-only Bun runtime peer
+
+The runtime comparison pairs `.bun-version` and a `package.json` development
+dependency on the npm package `bun`. The pinned runtime manager reports
+`Bun` as a display name and `bun` as its package name. The bridge uses the
+latter for the wire identity and checks the manager, datasource and
+current pin before accepting the pinned npm versioner's replacement.
+It accepts only canonical three-part numbers with LF, CRLF or no final
+newline, and rechecks the new value through the runtime extractor.
+
+The shared `fixtures/bun-runtime-profile.json` checks both edits against
+one release entry. The package's own version and a held npm dependency
+stay unchanged. The repeat pass emits no edits. No lock is present in
+this fixture. Bun lock-aware package manager checks run independently
+in `scripts/bun_oracle.py`.
+
 ### Direct Cargo edit check
 
 The same script starts a separate Cargo peer on a two-dependency slice of
@@ -470,6 +486,7 @@ Code 83 covers NuGet private assets and central references.
 Code 84 covers Dockerfile platform selectors and external image roles.
 Code 85 covers static Python project pins and the optional dependency hold.
 Code 86 covers Cargo aliases, build and target edits and a dev dependency hold.
+Code 87 covers a Bun runtime pin and npm development dependency.
 
 ### Contract runner budgets
 

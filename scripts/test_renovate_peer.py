@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from renovate_peer import (ADMISSION, compare_mixed_steps, docker_external_snapshot, docker_go_vectors,
+from renovate_peer import (ADMISSION, bun_runtime_snapshot, compare_mixed_steps, docker_external_snapshot, docker_go_vectors,
                            dockerfile_snapshot,
                            go_mixed_snapshot, launcher, marker_snapshot,
                            mixed_pip_snapshot, mixed_reference, npm_edit_vectors, npm_page_vectors,
@@ -312,6 +312,62 @@ class PipPeer(unittest.TestCase):
             for row in reversed(rows[2:]):
                 text = exchange(op="edit", contents=text, update=dict(dep=row, next="1.2.4"))["Ok"]["contents"]
             self.assertEqual(text, docker_external_snapshot(updated=True)["files"]["Dockerfile"])
+            self.assertEqual(list(scratch.iterdir()), [])
+
+    def test_bun_runtime_checks_registry_identity_and_terminator(self):
+        node = shutil.which("node")
+        if not node or not Path("/usr/bin/python3").exists():
+            self.skipTest("requires Node and the Linux launcher")
+        if int(subprocess.check_output([node, "-p", "process.versions.node.split('.')[0]"])) < 24:
+            self.skipTest("requires Node 24")
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory) / "source"
+            scratch = Path(directory) / "scratch"
+            scratch.mkdir()
+            install_logger(work)
+            manager = work / "lib/modules/manager/bun-version/index.ts"
+            manager.parent.mkdir(parents=True)
+            manager.write_text("""
+                export function extractPackageFile(source){
+                  const currentValue=source.trim();
+                  return {deps:[{depName:'Bun',packageName:currentValue==='1.0.8'?'wrong':'bun',
+                    datasource:'npm',currentValue,skipReason:currentValue==='1.0.9'?'skip':undefined}]};
+                }
+            """)
+            versioner = work / "lib/modules/versioning/npm/index.ts"
+            versioner.parent.mkdir(parents=True)
+            versioner.write_text("""
+                export const api={getNewValue({currentValue,newVersion,rangeStrategy}){
+                  return rangeStrategy==='bump' && newVersion!=='1.0.7'?newVersion:currentValue;
+                }};
+            """)
+            peer = Path(directory) / "peer"
+            launcher(work, peer)
+
+            def exchange(**request):
+                frame = dict(min_schema=1, max_schema=1, id=9, request=request)
+                proc = subprocess.run([peer, "provider"], cwd=scratch, env={}, check=True,
+                                      timeout=15, capture_output=True, input=json.dumps(frame).encode())
+                self.assertFalse(proc.stderr)
+                return json.loads(proc.stdout)["result"]
+
+            file = ".bun-version"
+            source = bun_runtime_snapshot()["files"][file]
+            expected = bun_runtime_snapshot(updated=True)["files"][file]
+            dep = dict(file=file, name="bun", current="1.0.0", datasource="npm", manager="bun-version")
+            self.assertEqual(exchange(op="extract", file=file, contents=source),
+                             {"Ok": dict(op="extract", dependencies=[dep])})
+            for suffix in ("", "\n", "\r\n"):
+                result = exchange(op="edit", contents=source.rstrip() + suffix, update=dict(dep=dep, next="1.0.1"))
+                self.assertEqual(result, {"Ok": dict(op="edit", contents=expected.rstrip() + suffix)})
+            for value in ("latest", "1.0", "v1.0.0", "1.0.0\n\n", "1.0.0 # old", "01.0.0"):
+                self.assertEqual(exchange(op="extract", file=file, contents=value), {"Err": "rejected"})
+            for target in ("1.0.0", "1.0.7", "1.0.8", "1.0.9"):
+                self.assertEqual(exchange(op="edit", contents=source, update=dict(dep=dep, next=target)),
+                                 {"Err": "rejected"})
+            for wrong in (dict(dep, name="Bun"), dict(dep, manager="npm"), dict(dep, manager="bun")):
+                self.assertEqual(exchange(op="edit", contents=source, update=dict(dep=wrong, next="1.0.1")),
+                                 {"Err": "rejected"})
             self.assertEqual(list(scratch.iterdir()), [])
 
     def test_pep621_checks_group_labels_and_postimage(self):

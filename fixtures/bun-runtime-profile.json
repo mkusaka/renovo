@@ -1,0 +1,19 @@
+{
+  "config": "{\"groupName\":\"bun-toolchain\",\"packageRules\":[{\"matchManagers\":[\"npm\"],\"matchDepTypes\":[\"dependencies\"],\"enabled\":false}]}",
+  "files": {
+    "package.json": "{\"name\":\"demo\",\"version\":\"1.0.0\",\"dependencies\":{\"held\":\"1.0.0\"},\"devDependencies\":{\"bun\":\"1.0.0\"}}\n",
+    ".bun-version": "1.0.0\r\n"
+  },
+  "releases": {
+    "npm:bun": [
+      "1.0.1"
+    ],
+    "npm:held": [
+      "1.0.1"
+    ]
+  },
+  "updated": {
+    ".bun-version": "1.0.1\r\n",
+    "package.json": "{\"name\":\"demo\",\"version\":\"1.0.0\",\"dependencies\":{\"held\":\"1.0.0\"},\"devDependencies\":{\"bun\":\"1.0.1\"}}\n"
+  }
+}

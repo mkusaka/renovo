@@ -1,4 +1,4 @@
-"""Audit pinned npm, Go, Bundler, NuGet, pip, PEP 621, Dockerfile and Cargo managers as a disposable v1 peer. Synthetic data only."""
+"""Audit pinned npm, Bun runtime, Go, Bundler, NuGet, pip, PEP 621, Dockerfile and Cargo managers as a disposable v1 peer. Synthetic data only."""
 import argparse
 import json
 from pathlib import Path
@@ -258,6 +258,30 @@ async function respond(){
   // warning on stderr, even when LOG_LEVEL is fatal. Keep wire checks strict.
   const {init}=await import('./lib/logger/index.ts');
   await init();
+  if(file==='.bun-version'){
+    const version=/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/;
+    const current=request.contents.trimEnd();
+    const suffix=request.contents.slice(current.length);
+    check(version.test(current) && ['','\n','\r\n'].includes(suffix));
+    const {extractPackageFile}=await import('./lib/modules/manager/bun-version/index.ts');
+    const {api}=await import('./lib/modules/versioning/npm/index.ts');
+    function confirm(source,expected){
+      const {deps}=extractPackageFile(source);
+      const d=deps[0];
+      check(deps.length===1 && d.depName==='Bun' && d.packageName==='bun' && d.datasource==='npm'
+        && !d.skipReason && d.currentValue===expected);
+      return {file,name:d.packageName,current:expected,datasource:d.datasource,manager:'bun-version'};
+    }
+    const pin=confirm(request.contents,current);
+    if(op==='extract')return {op,dependencies:[pin]};
+    const {dep,next}=request.update;
+    check(Object.entries(pin).every(([k,v])=>dep[k]===v) && version.test(next) && next!==current);
+    const target=api.getNewValue({currentValue:current,currentVersion:current,newVersion:next,rangeStrategy:'bump'});
+    check(target===next);
+    const contents=target+suffix;
+    confirm(contents,next);
+    return {op,contents};
+  }
   if(file==='Dockerfile'){
     // Fixed multistage grammar. Never expand arguments or run the build.
     const lines=request.contents.split('\n');
@@ -1021,6 +1045,10 @@ def nuget_assets_snapshot(*, updated=False):
     return edit_snapshot("nuget-assets.json", updated=updated)
 
 
+def bun_runtime_snapshot(*, updated=False):
+    return edit_snapshot("bun-runtime-profile.json", updated=updated)
+
+
 def cargo_alias_snapshot(*, updated=False):
     return edit_snapshot("cargo-alias-profile.json", updated=updated)
 
@@ -1189,7 +1217,10 @@ def run(root, binary, mark=lambda _code: None):
         mark(86)
         aliases = check_two_edits(binary, Path(directory) / "cargo-peer", directory, cargo_alias_snapshot(),
                                   cargo_alias_snapshot(updated=True), "rust", 3)
-        return dict(report, cargo_alias=aliases, pep621=project, dockerfile_external=external, nuget_assets=assets,
+        mark(87)
+        runtime = check_two_edits(binary, peer, directory, bun_runtime_snapshot(),
+                                  bun_runtime_snapshot(updated=True), "bun-toolchain", 3)
+        return dict(report, bun_runtime=runtime, cargo_alias=aliases, pep621=project, dockerfile_external=external, nuget_assets=assets,
                     bundler_projects=projects, bundler_groups=gems, pip_markers=markers,
                     docker_go_cases=docker_go, boundary_cases=boundaries,
                     registry_page_cases=registry_pages, npm_page_cases=pages,
