@@ -12,10 +12,10 @@ from groups_oracle import capture
 
 
 BUCKET_PROBE = """
-import { readFileSync } from 'node:fs';
+import { json } from 'node:stream/consumers';
 import semver from './lib/modules/versioning/semver/index.ts';
 import { groupReleasesIntoBuckets } from './lib/workers/repository/process/lookup/bucket.ts';
-const cases = JSON.parse(readFileSync(0, 'utf8'));
+const cases = await json(process.stdin);
 const targets = cases.map(({config, versions}) => {
   const releases = versions.map(version => ({ version }));
   const buckets = groupReleasesIntoBuckets(config, '1.0.0', releases, semver);

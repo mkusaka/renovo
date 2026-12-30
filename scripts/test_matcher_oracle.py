@@ -34,3 +34,12 @@ class ManagerCases(unittest.TestCase):
                     oracle.subprocess, "run", return_value=SimpleNamespace(stdout=raw)):
                 with self.assertRaises(ValueError):
                     oracle.manager_cases("renovo")
+
+    def test_reference_failure_does_not_echo_inputs(self):
+        for category in ("EAGAIN", "TypeError", "unclassified"):
+            failure = SimpleNamespace(returncode=1, stderr=f"private {category} data".encode())
+            with patch.object(oracle, "verify"), patch.object(
+                    oracle.subprocess, "run", return_value=failure):
+                with self.assertRaises(SystemExit) as error:
+                    oracle.reference(".", [], [])
+            self.assertEqual(str(error.exception), f"Matcher reference failed ({category})")

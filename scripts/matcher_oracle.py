@@ -11,13 +11,13 @@ from groups_oracle import verify
 from provider_inventory import ROOT, fixture_ids, upstream_ids
 
 PROBE = """
-import { readFileSync } from 'node:fs';
+import { json } from 'node:stream/consumers';
 import { getConfig } from './lib/config/defaults.ts';
 import { applyUpdateConfig } from './lib/workers/repository/updates/flatten.ts';
 import { applyPackageRules } from './lib/util/package-rules/index.ts';
 import { getManagerConfig, mergeChildConfig } from './lib/config/index.ts';
 import { getFilteredFileList } from './lib/workers/repository/extract/file-match.ts';
-const { selectors, dependencies, labels, pathCases, managerRows, scopes } = JSON.parse(readFileSync(0, 'utf8'));
+const { selectors, dependencies, labels, pathCases, managerRows, scopes } = await json(process.stdin);
 const defaults = getConfig();
 const paths = pathCases.map(({manager, files, config}) =>
   getFilteredFileList(getManagerConfig(mergeChildConfig(defaults, config), manager), files).sort()
@@ -226,6 +226,15 @@ def compare_managers(binary, snapshot, scopes, expected):
         key for key in scopes[0] if key not in {"ignorePaths", "ignoreDeps"}))
 
 
+def probe_failure(stderr):
+    # Never copy a command, a stack trace, or a configuration value to CI.
+    for category in (b"EAGAIN", b"ERR_ACCESS_DENIED", b"ERR_MODULE_NOT_FOUND",
+                     b"SyntaxError", b"TypeError", b"RangeError", b"ReferenceError"):
+        if category in stderr:
+            return category.decode("ascii")
+    return "unclassified"
+
+
 def reference(root, rows, scopes):
     verify(root)
     deps = [dict(packageFile=file, sourceUrl=source, packageName=name, depName=name)
@@ -234,9 +243,11 @@ def reference(root, rows, scopes):
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
         cwd=root, input=json.dumps(dict(selectors=SELECTORS, dependencies=deps, labels=LABELS,
                                         pathCases=path_cases(), managerRows=rows, scopes=scopes)).encode(),
-        capture_output=True, check=True, timeout=300,
+        capture_output=True, check=False, timeout=300,
         env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
     )
+    if result.returncode:
+        raise SystemExit(f"Matcher reference failed ({probe_failure(result.stderr)})")
     return load(result.stdout)
 
 
