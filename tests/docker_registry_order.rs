@@ -74,3 +74,19 @@ fn planning_cli_preserves_order_while_inventory_cli_sorts() {
         assert_eq!(actual, expected);
     }
 }
+
+#[test]
+fn long_lists_do_not_reuse_semver_maxima_or_leak_across_orderings() -> Result<(), String> {
+    let source = "FROM org/image:1.2\n";
+    let deps = providers::extract("Dockerfile", source)?;
+    let mut tags: Vec<_> = (0..40).map(|n| format!("1.{}", 10 + n)).collect();
+    tags.extend(["v2.03", "2.3"].map(String::from));
+    let mut releases = BTreeMap::from([("docker:org/image".into(), tags)]);
+    for expected in ["2.3", "v2.03", "2.3"] {
+        let groups = planner::plan(CONFIG, &deps, &releases)?;
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].updates[0].next, expected);
+        releases.get_mut("docker:org/image").unwrap().reverse();
+    }
+    Ok(())
+}

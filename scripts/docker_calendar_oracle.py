@@ -155,6 +155,18 @@ def check(binary, case, work):
                                 input=json.dumps(snapshot).encode(), capture_output=True)
         return json.loads(result.stdout)
 
+    if "-tie" in case.name:
+        # An early duplicate of the winner must not reverse the final
+        # preference. Exercise both upstream page shapes and the CLI.
+        tags = [case.releases[-1], *case.releases]
+        for page in ({"name": image, "tags": tags},
+                     {"results": [{"name": tag} for tag in tags]}):
+            result = subprocess.run(
+                [binary, "releases-for-plan", "docker", image], env={}, cwd=work,
+                input=json.dumps(page).encode(), capture_output=True, check=True, timeout=30)
+            observed = json.loads(result.stdout)
+            require(observed == list(case.releases))
+            snapshot["releases"][f"docker:{image}"] = observed
     report = run("plan")
     require(report["schema"] == 1 and not report["warnings"])
     require(report["dependencies"] == 1)
@@ -198,7 +210,8 @@ def replay(root, binary):
     return dict(revision=REVISION, cases=len(CASES), expected_differences=differences,
                 matches=sum(c.renovo == c.upstream for c in CASES),
                 ordinary_cases=len(ordinary), ordinary_matches=sum(c.renovo == c.upstream for c in ordinary),
-                calendar_inputs_with_numeric_parity=len(strict))
+                calendar_inputs_with_numeric_parity=len(strict),
+                ordered_registry_pages=2 * sum("-tie" in c.name for c in CASES))
 
 
 def main():
