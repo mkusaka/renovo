@@ -512,7 +512,8 @@ dashboard alone does not revoke the approval.
 `scripts/rehearse.py` exercises these transitions in disposable SHA-1 and
 SHA-256 repositories. It also replays a retired approval as a negative
 control to demonstrate the stateless command's limit. The rehearsal uses
-synthetic PRs and does not implement a durable controller.
+synthetic PRs. The [Linux store tests](../tests/dashboard.rs) exercise
+the durable filter separately, including restart and pending edit recovery.
 
 ## Durable approval consumption on Linux
 
@@ -538,9 +539,11 @@ body, actor ID and revision history. Never store tokens in the issue body.
    validates the edit and compares its previous revision with stored state.
    It persists the accepted revision and pending batch before returning
    approvals. Concurrent consumers of one edit have a single winner.
-3. Record the approvals in the supervisor's own durable lifecycle state using
-   the scoped issue revision as an idempotency key. Reconcile remote changes
-   with fresh conditional checks. After verifying the bot's replacement
+3. Record the accepted edit in the supervisor's trusted lifecycle state
+   using its scoped issue revision as an idempotency key. Before each
+   lifecycle evaluation, [filter active approvals](#filtering-active-approvals)
+   against the latest plan. Reconcile remote changes with fresh conditional
+   checks. After verifying the bot's replacement
    dashboard, call `advance(expected_revision, posted_revision, &dashboard)`
    to acknowledge the batch and accept future edits. The same operation
    records a bot refresh when no batch is pending. Reusing an earlier
@@ -549,7 +552,9 @@ body, actor ID and revision history. Never store tokens in the issue body.
    independently verify the issue, base, current editor authorization and
    latest body. Reconstruct the original dashboard from trusted planning
    state and use `recover(&dashboard, &trusted_issue, latest_body)` to derive
-   the same approvals. Recovery is repeatable. Deduplicate by issue revision.
+   the still-active subset of that edit. Recovery is repeatable until a
+   plan retires a grant or the batch is acknowledged. An empty result can
+   mean all grants were retired. Deduplicate by issue revision.
    If the bot already refreshed the remote issue, verify the earlier batch
    was durably recorded before acknowledging that refresh. If provenance or
    state is uncertain, hold further writes and reconcile manually.
@@ -566,6 +571,54 @@ The ledger refuses malformed state, state larger than 4 MiB and additional
 revisions after 4,096 unique IDs. Before reaching the limit, drain pending
 edits, retire the issue and enroll a new managed issue with a new private
 directory. Preserve the old ledger and reject events for the retired issue.
+
+### Filtering active approvals
+
+Call the Linux library method
+`store.retain_for_plan(expected_revision, base, desired, verified)`.
+The supervisor must authenticate the installation, repository, issue,
+branch, current revision, event and editor on its own. For each still
+authorized edit supply a `VerifiedApproval` containing its numeric
+`actor_id`, original edit `revision` and a reference to the approved base
+and group. The expected revision is the **current** issue revision. It
+can differ from the original edit revision after a bot refresh.
+
+- Pass `None` for an incomplete plan or uncertain authorization data.
+  The call returns no approvals and preserves the ledger. Suspend writes.
+- Pass `Some(&groups)` for a complete desired set and include **all**
+  independently reverified claims. A missing claim permanently retires
+  the corresponding grant. Use `Some(&[])` for confirmed removal of all
+  work. A changed base, changed group or withdrawn actor also retires the
+  old grant. Omitting a group removes its outstanding checkbox from the
+  accepted edit scope even if the issue still displays it.
+- Supply only the returned subset to `lifecycle`. The filter never derives
+  approvals from stored fingerprints. A duplicate claim returns at most
+  one approval. A retired grant cannot return through `recover` or by
+  replaying a previously valid approval. A new verified bot revision and
+  a fresh authorized edit can approve returning work.
+- A verified replacement dashboard passed to `advance` also withdraws
+  grants absent from its rows, moved to a different base or explicitly
+  marked as requiring approval again. Always render the full desired set.
+  Call the filter even when the bot has no reason to update the issue.
+
+The filter accepts at most 256 desired groups, 1,024 desired updates and
+256 verified claims. Group fingerprints use SHA-256 over a domain tag,
+a row count, the group name and sorted six-field update rows with
+length-prefixed UTF-8 fields. The ledger records the actor and original
+revision for each active fingerprint. The ledger must remain private
+and trusted. A fingerprint does not authenticate a claim or prevent
+rollback. Serialize all plan observations in the supervisor, including
+multiple scans at the same issue revision. Persist the new plan checkpoint
+only after the filter succeeds. On an uncertain outcome, replay the same
+verified observation before processing a later one. The file lock does
+not order external plans or update the supervisor's checkpoint.
+
+Older v1 inboxes without stored approval scope remain readable through
+`checkpoint()`. They cannot supply grants, recover pending approvals or
+accept new edits until a verified bot refresh through `advance`. Reconcile
+any earlier pending batch manually, preserve revision history, and request
+fresh approvals. Do not delete or recreate the ledger. Older readers that
+reject unknown fields cannot open a refreshed ledger.
 
 ## Check run evidence
 

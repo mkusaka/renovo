@@ -38,6 +38,8 @@ pub struct Dashboard {
     body: String,
     base: String,
     boxes: Vec<(usize, Group)>,
+    #[cfg(target_os = "linux")]
+    displayed: BTreeSet<store::Fingerprint>,
 }
 
 // Each field is a single code span. Escaping backslashes as well as reserved
@@ -78,6 +80,8 @@ pub fn render(base: &str, entries: &[Entry]) -> Result<Dashboard, String> {
         "## Dependency dashboard\n\nBase `{base}`\n\nCheck a box to approve that update group for this base.\n"
     );
     let mut boxes = Vec::new();
+    #[cfg(target_os = "linux")]
+    let mut displayed = BTreeSet::new();
     let mut seen = BTreeSet::new();
     let mut numbers = BTreeSet::new();
     let mut count = 0usize;
@@ -144,6 +148,14 @@ pub fn render(base: &str, entries: &[Entry]) -> Result<Dashboard, String> {
                 });
             }
         }
+        #[cfg(target_os = "linux")]
+        displayed.insert(store::fingerprint(
+            &entry.name,
+            entry
+                .versions
+                .iter()
+                .map(|row| row.each_ref().map(String::as_str)),
+        ));
         if let Some(p) = position {
             boxes.push((
                 p,
@@ -158,6 +170,8 @@ pub fn render(base: &str, entries: &[Entry]) -> Result<Dashboard, String> {
         body,
         base: base.into(),
         boxes,
+        #[cfg(target_os = "linux")]
+        displayed,
     })
 }
 

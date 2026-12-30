@@ -2,7 +2,9 @@
 //! stable across atomic replacements of the state file. The trusted supervisor
 //! must control the directory and all ancestors for the store's lifetime.
 use super::{Approval, Dashboard, MAX_BODY, TrustedIssue, VerifiedEdit, issue_revision, revision};
+use crate::{Group, reconcile::key};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeSet,
     fs::{self, File},
@@ -39,6 +41,73 @@ pub struct Store {
     issue_number: u64,
 }
 
+/// Independently rechecked by the supervisor for this issue and installation.
+/// The ledger can only remove these claims, never construct them.
+pub struct VerifiedApproval<'a> {
+    pub actor_id: u64,
+    pub revision: &'a str,
+    pub approval: &'a Approval,
+}
+
+pub(super) type Fingerprint = [u8; 32];
+
+// Same update ordering as lifecycle comparison. Field boundaries and row count
+// are explicit even if a future manager allows a separator in a package name.
+pub(super) fn fingerprint<'a>(
+    name: &'a str,
+    rows: impl Iterator<Item = [&'a str; 6]>,
+) -> Fingerprint {
+    let mut rows: Vec<_> = rows.collect();
+    rows.sort_unstable();
+    let mut hash = Sha256::new();
+    hash.update(b"renovo/dashboard/group/v1");
+    hash.update((rows.len() as u64).to_be_bytes());
+    for value in std::iter::once(name).chain(rows.into_iter().flatten()) {
+        hash.update((value.len() as u64).to_be_bytes());
+        hash.update(value.as_bytes());
+    }
+    hash.finalize().into()
+}
+
+fn identity(group: &Group) -> Fingerprint {
+    fingerprint(&group.name, group.updates.iter().map(key))
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Grant {
+    group: Fingerprint,
+    actor: u64,
+    revision: String,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Scope {
+    editable: BTreeSet<Fingerprint>,
+    active: Vec<Grant>,
+}
+
+impl Scope {
+    fn refresh(&mut self, dashboard: &Dashboard) {
+        self.editable = dashboard.boxes.iter().map(|(_, g)| identity(g)).collect();
+        self.active.retain(|grant| {
+            dashboard.displayed.contains(&grant.group) && !self.editable.contains(&grant.group)
+        });
+    }
+
+    fn valid(&self, seen: &BTreeSet<String>) -> bool {
+        let mut groups = BTreeSet::new();
+        self.editable.len() + self.active.len() <= 256
+            && self.active.iter().all(|g| {
+                g.actor != 0
+                    && seen.contains(&g.revision)
+                    && !self.editable.contains(&g.group)
+                    && groups.insert(g.group)
+            })
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Pending {
@@ -58,6 +127,8 @@ struct State {
     current: String,
     seen: BTreeSet<String>,
     pending: Option<Pending>,
+    // Older inboxes have no trusted grant history. Require a bot refresh.
+    scope: Option<Scope>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -144,6 +215,10 @@ impl Store {
             || state.seen.len() > MAX_REVISIONS
             || !state.seen.contains(&state.current)
             || state.seen.iter().any(|r| !issue_revision(r))
+            || state
+                .scope
+                .as_ref()
+                .is_some_and(|scope| !scope.valid(&state.seen))
             || state.pending.as_ref().is_some_and(|p| {
                 p.actor_id == 0
                     || p.previous == state.current
@@ -183,6 +258,8 @@ impl Store {
         if !issue_revision(posted) {
             return Err(Error::Rejected);
         }
+        let mut scope = Scope::default();
+        scope.refresh(dashboard);
         self.commit(
             &lock,
             &State {
@@ -194,6 +271,7 @@ impl Store {
                 current: posted.into(),
                 seen: BTreeSet::from([posted.into()]),
                 pending: None,
+                scope: Some(scope),
             },
         )
     }
@@ -231,6 +309,21 @@ impl Store {
             .approvals(issue, event)
             .map_err(|_| Error::Rejected)?;
         state.next(event.previous_revision, event.revision)?;
+        let scope = state.scope.as_mut().ok_or(Error::Conflict)?;
+        for approval in &approvals {
+            let group = identity(&approval.group);
+            if !scope.editable.remove(&group) {
+                return Err(Error::Conflict);
+            }
+            scope.active.push(Grant {
+                group,
+                actor: event.actor_id,
+                revision: event.revision.into(),
+            });
+        }
+        if !scope.valid(&state.seen) {
+            return Err(Error::InvalidState);
+        }
         state.pending = Some(Pending {
             previous: event.previous_revision.into(),
             actor_id: event.actor_id,
@@ -263,9 +356,82 @@ impl Store {
             before: &state.canonical,
             after: &pending.after,
         };
-        dashboard
+        let scope = state.scope.as_ref().ok_or(Error::Conflict)?;
+        let mut approvals = dashboard
             .approvals(issue, &event)
-            .map_err(|_| Error::Rejected)
+            .map_err(|_| Error::Rejected)?;
+        approvals.retain(|a| {
+            let group = identity(&a.group);
+            scope.active.iter().any(|g| {
+                g.revision == state.current && g.actor == pending.actor_id && g.group == group
+            })
+        });
+        Ok(approvals)
+    }
+
+    /// Supply all independently verified approvals for a complete plan. A
+    /// missing claim is retired. None means incomplete: no grants, no mutation.
+    /// Serialize observations in the supervisor, including plans at the same
+    /// issue revision. A later plan cannot restore a retired claim.
+    pub fn retain_for_plan(
+        &self,
+        expected: &str,
+        base: &str,
+        desired: Option<&[Group]>,
+        verified: &[VerifiedApproval<'_>],
+    ) -> Result<Vec<Approval>, Error> {
+        let lock = self.lock()?;
+        let mut state = self.read()?;
+        if state.current != expected {
+            return Err(Error::Conflict);
+        }
+        let Some(desired) = desired else {
+            return Ok(Vec::new());
+        };
+        if !revision(base) || desired.len() > 256 || verified.len() > 256 {
+            return Err(Error::Rejected);
+        }
+        let mut names = BTreeSet::new();
+        let mut groups = BTreeSet::new();
+        let mut remaining = 1024;
+        for group in desired {
+            if group.name.trim().is_empty()
+                || !names.insert(&group.name)
+                || group.updates.is_empty()
+                || group.updates.len() > remaining
+            {
+                return Err(Error::Rejected);
+            }
+            remaining -= group.updates.len();
+            if state.base == base {
+                groups.insert(identity(group));
+            }
+        }
+        let scope = state.scope.as_mut().ok_or(Error::Conflict)?;
+        let old = (scope.editable.len(), scope.active.len());
+        scope.editable.retain(|id| groups.contains(id));
+        let mut kept = Vec::new();
+        let mut valid = BTreeSet::new();
+        for item in verified {
+            let approval = item.approval;
+            if approval.base != base || approval.group.updates.len() > 1024 {
+                continue;
+            }
+            let group = identity(&approval.group);
+            if groups.contains(&group)
+                && scope.active.iter().any(|g| {
+                    g.actor == item.actor_id && g.revision == item.revision && g.group == group
+                })
+                && valid.insert(group)
+            {
+                kept.push(approval.clone());
+            }
+        }
+        scope.active.retain(|g| valid.contains(&g.group));
+        if old != (scope.editable.len(), scope.active.len()) {
+            self.commit(&lock, &state)?;
+        }
+        Ok(kept)
     }
 
     /// After recording the batch and confirming a bot-authored canonical
@@ -280,6 +446,11 @@ impl Store {
         let mut state = self.read()?;
         state.next(expected, posted)?;
         state.pending = None;
+        let scope = state.scope.get_or_insert_with(Scope::default);
+        if state.base != dashboard.base {
+            scope.active.clear();
+        }
+        scope.refresh(dashboard);
         state.base.clone_from(&dashboard.base);
         state.canonical.clone_from(&dashboard.body);
         self.commit(&lock, &state)

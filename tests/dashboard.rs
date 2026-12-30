@@ -175,7 +175,7 @@ fn bounded_rendering_encodes_markdown_without_display_collisions() -> Result<(),
 #[cfg(target_os = "linux")]
 mod persistent {
     use super::*;
-    use renovo::reconcile::dashboard::store::{Error, Store};
+    use renovo::reconcile::dashboard::store::{Error, Store, VerifiedApproval};
     use std::{
         fs,
         os::unix::fs::{PermissionsExt, symlink},
@@ -186,6 +186,175 @@ mod persistent {
         let dir = tempfile::tempdir().unwrap();
         fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
         dir
+    }
+
+    #[test]
+    fn withdrawals_survive_recovery_and_exact_group_return() -> Result<(), Error> {
+        let dir = private();
+        let base = "a".repeat(40);
+        let actors = BTreeSet::from([42]);
+        let scope = issue(&base, &actors);
+        let mut tools = entry("tools");
+        let mut extra = tools.versions[0].clone();
+        extra[3] = "second".into();
+        tools.versions.push(extra);
+        let dashboard = render(&base, &[tools.clone(), entry("other")]).unwrap();
+        let after = dashboard.body().replace("- [ ]", "- [x]");
+        let store = Store::open(dir.path(), 10, 7)?;
+        store.initialize("rev-55", &dashboard)?;
+        let approved = store.consume(&dashboard, &scope, &edit(dashboard.body(), &after))?;
+        let verified: Vec<_> = approved
+            .iter()
+            .map(|approval| VerifiedApproval {
+                revision: "rev-56",
+                actor_id: 42,
+                approval,
+            })
+            .collect();
+        let mut groups = [approved[0].group.clone(), approved[1].group.clone()];
+        groups[0].updates.reverse();
+        assert_eq!(
+            store.retain_for_plan("rev-55", &base, Some(&[]), &verified),
+            Err(Error::Conflict)
+        );
+        assert!(
+            store
+                .retain_for_plan("rev-56", &base, None, &[])?
+                .is_empty()
+        );
+        assert_eq!(
+            store.retain_for_plan("rev-56", &base, Some(&groups), &verified)?,
+            approved
+        );
+        assert_eq!(
+            store.retain_for_plan("rev-56", &base, Some(&groups[..1]), &verified)?,
+            approved[..1]
+        );
+        let reopened = Store::open(dir.path(), 10, 7)?;
+        assert_eq!(reopened.recover(&dashboard, &scope, &after)?, approved[..1]);
+        assert_eq!(
+            reopened.retain_for_plan("rev-56", &base, Some(&groups), &verified)?,
+            approved[..1]
+        );
+        tools.approval_required = false;
+        let refreshed = render(&base, &[tools]).unwrap();
+        reopened.advance("rev-56", "rev-57", &refreshed)?;
+        assert_eq!(
+            store.retain_for_plan("rev-57", &base, Some(&groups), &verified)?,
+            approved[..1]
+        );
+        assert!(
+            store
+                .retain_for_plan("rev-57", &base, Some(&[]), &verified)?
+                .is_empty()
+        );
+        assert!(
+            reopened
+                .retain_for_plan("rev-57", &base, Some(&groups), &verified)?
+                .is_empty()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn changed_evidence_retires_verified_approvals() -> Result<(), Error> {
+        let base = "a".repeat(40);
+        let actors = BTreeSet::from([42]);
+        let scope = issue(&base, &actors);
+        let dashboard = render(&base, &[entry("tools")]).unwrap();
+        let after = dashboard.body().replace("- [ ]", "- [x]");
+        for mismatch in ["revision", "actor", "base", "target", "omitted", "refresh"] {
+            let dir = private();
+            let store = Store::open(dir.path(), 10, 7)?;
+            store.initialize("rev-55", &dashboard)?;
+            let approved = store.consume(&dashboard, &scope, &edit(dashboard.body(), &after))?;
+            let mut claim = VerifiedApproval {
+                revision: "rev-56",
+                actor_id: 42,
+                approval: &approved[0],
+            };
+            let mut group = approved[0].group.clone();
+            let mut observed = base.clone();
+            let mut expected = "rev-56";
+            match mismatch {
+                "revision" => claim.revision = "rev-55",
+                "actor" => claim.actor_id = 45,
+                "base" => observed = "b".repeat(40),
+                "target" => group.updates[0].next = "1.3.0".into(),
+                "refresh" => {
+                    store.advance("rev-56", "rev-57", &render(&base, &[]).unwrap())?;
+                    expected = "rev-57";
+                }
+                _ => (),
+            }
+            let verified = if mismatch == "omitted" {
+                &[][..]
+            } else {
+                std::slice::from_ref(&claim)
+            };
+            assert!(
+                store
+                    .retain_for_plan(expected, &observed, Some(&[group]), verified)?
+                    .is_empty(),
+                "{mismatch}"
+            );
+            let original = VerifiedApproval {
+                revision: "rev-56",
+                actor_id: 42,
+                approval: &approved[0],
+            };
+            assert!(
+                store
+                    .retain_for_plan(
+                        expected,
+                        &base,
+                        Some(std::slice::from_ref(&approved[0].group)),
+                        &[original]
+                    )?
+                    .is_empty()
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn withdrawn_checkboxes_and_legacy_inboxes_need_a_fresh_revision() -> Result<(), Error> {
+        let dir = private();
+        let base = "a".repeat(40);
+        let actors = BTreeSet::from([42]);
+        let mut scope = issue(&base, &actors);
+        let dashboard = render(&base, &[entry("tools")]).unwrap();
+        let after = dashboard.body().replace("- [ ]", "- [x]");
+        let mut event = edit(dashboard.body(), &after);
+        let store = Store::open(dir.path(), 10, 7)?;
+        store.initialize("rev-55", &dashboard)?;
+        store.retain_for_plan("rev-55", &base, Some(&[]), &[])?;
+        assert_eq!(
+            store.consume(&dashboard, &scope, &event),
+            Err(Error::Conflict)
+        );
+        store.advance("rev-55", "rev-57", &dashboard)?;
+        scope.previous_revision = "rev-57";
+        scope.latest_revision = "rev-58";
+        event.previous_revision = "rev-57";
+        event.revision = "rev-58";
+        store.consume(&dashboard, &scope, &event)?;
+        let path = dir.path().join("dashboard-v1.json");
+        let mut legacy: serde_json::Value = serde_json::from_slice(&fs::read(&path)?).unwrap();
+        legacy.as_object_mut().unwrap().remove("scope");
+        fs::write(&path, serde_json::to_vec(&legacy).unwrap())?;
+        assert_eq!(store.checkpoint()?.revision, "rev-58");
+        assert_eq!(
+            store.recover(&dashboard, &scope, &after),
+            Err(Error::Conflict)
+        );
+        assert_eq!(
+            store.retain_for_plan("rev-58", &base, Some(&[]), &[]),
+            Err(Error::Conflict)
+        );
+        store.advance("rev-58", "rev-59", &dashboard)?;
+        assert!(store.advance("rev-59", "rev-55", &dashboard).is_err());
+        Ok(())
     }
 
     #[test]
