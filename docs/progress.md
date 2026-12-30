@@ -1955,3 +1955,30 @@ covers changes through `35ca82cf` only.
   A second consumption conflicted and recovery returned the same grant.
   Delivery authentication and independent revision ordering still
   require a trusted controller.
+
+### Offline acceptance probes after ca02ff0d
+
+- P2 and P6. The pinned Actions extractor, versioner and templates
+  reproduced three dependencies, two edits and a clean repeat with a
+  previous CLI. Sixteen tool cases agreed with the isolated workflow
+  scanner. The peer remains read-only.
+- P3 and P10. The GitHub page importer accepted 128 pinned responses
+  totalling 16 MiB. Adding one byte or one page rejected the whole
+  import. A prior CLI selected the final release in the captured list.
+  The importer makes no requests and cannot authorize pagination.
+- P5 and P12. The concurrent main update included case conversion and
+  new pattern selectors. The integrated case comparisons passed 510
+  focused checks against JSONata and 24 checks on two npm aliases.
+  A prior CLI exercised the report projection with equivalent selectors.
+  The hosted test uses the pinned Renovate matcher directly.
+- P7 and P9. The lock ownership harness covered ten fixed importer
+  outcomes, case variants and the marker budget. The Bundler projection
+  passed seven graph checks and 15 synthetic Rake layouts. These probes
+  do not validate the installed image.
+- P15. The [measurement notes](benchmark.md#bounded-permit-decoding-and-report-replay)
+  separate decoder RSS from the Python capture allocation. Twenty-three
+  local benchmark, scale and shadow tests passed.
+- P17. The [ARM64 test failure](https://github.com/mkusaka/renovo/actions/runs/52786739381/job/163389296300)
+  concerned an expected group label. The test now checks the major
+  suffix for the Node 20 to 22 update and keeps the exact patch and
+  empty replan assertions. A fresh run is required.
