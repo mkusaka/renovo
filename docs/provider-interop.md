@@ -428,6 +428,27 @@ manager does not read repository files. The peer has no write grant,
 makes no network requests and never runs workflow code. Separate Actions oracles cover
 runner labels, container images, services and runtime inputs.
 
+### Offline npm tools in GitHub Actions
+
+The [tool comparison](../scripts/actions_pnpm_oracle.py) supplies each
+literal action input to the pinned Actions extractor and npm versioner.
+The Git reference and the tool pin are independent. A lowercase full
+commit ID stays untouched.
+
+| Action | Input | Offline release key |
+| --- | --- | --- |
+| `pnpm/action-setup` | `with.version` | `npm:pnpm` |
+| `oven-sh/setup-bun` | `with.bun-version` | `npm:bun` |
+| `biomejs/setup-biome` | `with.version` | `npm:@biomejs/biome` |
+| `cloudflare/wrangler-action` | `with.wranglerVersion` | `npm:wrangler` |
+
+The native scanner accepts a decimal major, quoted major.minor or
+three-component release. Each profile checks an unchanged major line,
+a major update, a quoted two-component label and a full pin. The
+[tests](../tests/actions_pnpm.rs) check unrelated keys and unchanged
+action references. These inputs use offline release catalogs. They
+do not grant the workflow manager access to npm credentials.
+
 ### Pinned Dockerfile peer
 
 A read-only launcher compares two explicit image tags on distinct names

@@ -1,4 +1,4 @@
-//! Offline pnpm inputs must not lend npm credentials to a workflow manager.
+//! Offline npm tool inputs must not lend npm credentials to a workflow manager.
 use renovo::{
     Update,
     isolation::{Denied, lookup},
@@ -115,6 +115,104 @@ fn no_cross_step_script_or_expression_matches() -> Result<(), String> {
                 .any(|d| d.datasource == "npm"),
             "{step}"
         );
+    }
+    Ok(())
+}
+
+#[test]
+fn setup_bun_preserves_the_action_tag_and_never_borrows_npm_grants() -> Result<(), String> {
+    let source = workflow("v2", "'1.1.0'")
+        .replace("pnpm/action-setup", "oven-sh/setup-bun")
+        .replace("version:", "bun-version:");
+    let deps = providers::extract(FILE, &source)?;
+    let [action, tool] = deps.as_slice() else {
+        return Err("expected action and Bun input".into());
+    };
+    assert_eq!(action.name, "oven-sh/setup-bun");
+    assert_eq!(tool.name, "bun");
+    assert_eq!(tool.manager, "github-actions");
+    assert_eq!(tool.datasource, "npm");
+    let scope = json!({"repository":"example/sample","workspace":".github/workflows","manager":tool.manager,"datasource":tool.datasource,"package":tool.name});
+    let request = json!({"job":scope,"grant":{"scope":scope,"endpoint":"https://registry.npmjs.org/bun","mode":"public","ttl_seconds":30}});
+    assert_eq!(
+        lookup::check(request.to_string().as_bytes()),
+        Err(Denied::OutsideJob)
+    );
+    let files = BTreeMap::from([(FILE.to_owned(), source.clone())]);
+    let config =
+        "{versioning:'loose',packageRules:[{matchDepTypes:['uses-with'],groupName:'tools'}]}";
+    let releases = BTreeMap::from([
+        ("github-tags:oven-sh/setup-bun".into(), vec!["v2".into()]),
+        (
+            "npm:bun".into(),
+            vec!["1.2.3".into(), "2.0.0-beta.1".into()],
+        ),
+    ]);
+    let (groups, warnings) = planner::plan_with_files(
+        &[config],
+        &BTreeMap::new(),
+        &deps,
+        &releases,
+        None,
+        None,
+        Some(&files),
+    )?;
+    assert!(warnings.is_empty());
+    let [group] = groups.as_slice() else {
+        return Err("expected one tool group".into());
+    };
+    assert_eq!(group.name, "tools");
+    let updated = publish::reconstruct(group, &files)?;
+    assert_eq!(updated[FILE], source.replace("'1.1.0'", "'1.2.3'"));
+    for changed in [
+        source.replace("bun-version:", "version:"),
+        source.replace("oven-sh/setup-bun", "other/setup-bun"),
+        source.replace("with:", "env:"),
+        source.replace("'1.1.0'", "latest"),
+        source.replace("'1.1.0'", "1.10"),
+    ] {
+        assert_eq!(providers::extract(FILE, &changed)?.len(), 1);
+    }
+    Ok(())
+}
+
+#[test]
+fn biome_and_wrangler_inputs_follow_only_their_own_action() -> Result<(), String> {
+    let sha = "a1".repeat(20);
+    for (action, key, package, other) in [
+        (
+            "biomejs/setup-biome",
+            "version:",
+            "@biomejs/biome",
+            "wranglerVersion:",
+        ),
+        (
+            "cloudflare/wrangler-action",
+            "wranglerVersion:",
+            "wrangler",
+            "version:",
+        ),
+    ] {
+        let source = workflow(&sha, "'1.1.0'")
+            .replace("pnpm/action-setup", action)
+            .replace("version:", key);
+        let deps = providers::extract(FILE, &source)?;
+        let [tool] = deps.as_slice() else {
+            return Err("expected only the tool for a digest-pinned action".into());
+        };
+        assert_eq!(tool.name, package);
+        assert_eq!(tool.manager, "github-actions");
+        assert_eq!(tool.datasource, "npm");
+        let releases = BTreeMap::from([(format!("npm:{package}"), vec!["1.2.3".into()])]);
+        let groups = planner::plan("{}", &deps, &releases)?;
+        let [group] = groups.as_slice() else {
+            return Err("expected one tool update".into());
+        };
+        let changed = providers::edit(&source, &group.updates[0])?;
+        assert_eq!(changed, source.replace("'1.1.0'", "'1.2.3'"));
+        assert!(providers::extract(FILE, &source.replace(key, other))?.is_empty());
+        assert!(providers::extract(FILE, &source.replace(key, "WRANGLERVERSION:"))?.is_empty());
+        assert!(providers::extract(FILE, &source.replace("'1.1.0'", "'^1.1.0'"))?.is_empty());
     }
     Ok(())
 }
