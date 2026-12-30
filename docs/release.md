@@ -204,6 +204,11 @@ push runs of CI and Reference checks for the exact main revision, then
 reads main again. A newer failed or pending check prevents reuse of a
 previous success. A revision with no matching reference run cannot be
 signed through this path. Use a revision covered by both push workflows.
+Both repository objects on each run must identify the reviewed project
+by full name and numeric ID. The CI and Reference workflow IDs are pinned
+alongside their paths in `scripts/release_checks.py`. A repository transfer,
+replacement or workflow recreation requires independent review of those
+bindings before another signing or promotion attempt.
 The review job records both run IDs and checks the latest jobs for each
 run. The test, SCM observation, comparison, fuzz, coverage and verification
 jobs must each have a unique successful result. Missing or skipped required

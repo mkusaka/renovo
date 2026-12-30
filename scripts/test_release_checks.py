@@ -8,7 +8,8 @@ class ReleaseChecks(unittest.TestCase):
     def setUp(self):
         self.sha = "d" * 64
         self.main = dict(ref="refs/heads/main", object=dict(type="commit", sha=self.sha))
-        self.row = dict(head_sha=self.sha, head_branch="main", repository=dict(full_name=REPO),
+        self.row = dict(head_sha=self.sha, head_branch="main", repository=dict(full_name=REPO, id=1516288288),
+                        head_repository=dict(full_name=REPO, id=1516288288),
                         run_number=2, run_attempt=1, event="push", status="completed", conclusion="success", id=900)
         self.count = 2
         self.changes = {}
@@ -31,6 +32,8 @@ class ReleaseChecks(unittest.TestCase):
         name = path.split("/")[3]
         prefix = ".github/workflows/" + name
         rows = [dict(self.row, path=prefix), dict(self.row, path=prefix, run_number=1, id=899)]
+        for row in rows:
+            row["workflow_id"] = {"ci.yml": 472677535, "reference.yml": 472745028}[name]
         if name == "reference.yml":
             rows[0]["id"] = 901
             rows[0].update(self.changes)
@@ -160,6 +163,18 @@ class ReleaseChecks(unittest.TestCase):
                        dict(run_number=1.0), dict(repository=None), dict(repository={})):
             self.older = change
             with self.subTest(change=change), self.assertRaises(ValueError):
+                check(self.sha, self.fetch)
+
+    def test_recreated_workflow_or_repository_cannot_inherit_signing_authority(self):
+        for key in ("repository", "head_repository"):
+            for identity in (None, {}, dict(full_name=REPO, id=7), dict(full_name=REPO, id=1516288288.0),
+                             dict(full_name="other/renovo", id=1516288288)):
+                self.changes = {key: identity}
+                with self.subTest(key=key, identity=identity), self.assertRaises(ValueError):
+                    check(self.sha, self.fetch)
+        for workflow in (None, 472677535, 472745028.0, "472745028"):
+            self.changes = dict(workflow_id=workflow)
+            with self.subTest(workflow=workflow), self.assertRaises(ValueError):
                 check(self.sha, self.fetch)
 
     def test_ref_requires_a_commit_object(self):

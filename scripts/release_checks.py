@@ -6,6 +6,9 @@ import subprocess
 import sys
 
 REPO = "mkusaka/renovo"
+# Recreating a repository or workflow under the same name requires review.
+REPO_ID = 1516288288
+WORKFLOW_IDS = {"ci.yml": 472677535, "reference.yml": 472745028}
 REQUIRED = {
     "ci.yml": ("test", "scm-observation"),
     "reference.yml": ("verify", "compare", "coverage", "fuzz"),
@@ -56,6 +59,11 @@ def completed_jobs(get, run_id, names, revision, seen, attempt):
     return found
 
 
+def reviewed_repository(value):
+    return (isinstance(value, dict) and type(value.get("id")) is int
+            and value["id"] == REPO_ID and value.get("full_name") == REPO)
+
+
 def successful_runs(revision, get):
     reports = {}
     # Run numbers are scoped to a workflow. A run ID identifies one run
@@ -69,7 +77,8 @@ def successful_runs(revision, get):
         for run in runs:
             require(isinstance(run, dict) and run.get("head_sha") == revision and
                     run.get("event") == "push" and run.get("head_branch") == "main" and
-                    isinstance(run.get("repository"), dict) and run["repository"].get("full_name") == REPO and
+                    reviewed_repository(run.get("repository")) and reviewed_repository(run.get("head_repository")) and
+                    type(run.get("workflow_id")) is int and run["workflow_id"] == WORKFLOW_IDS[filename] and
                     run.get("path") == ".github/workflows/" + filename and
                     type(run.get("run_number")) is int and run["run_number"] > 0 and
                     type(run.get("id")) is int and run["id"] > 0 and run["id"] not in seen_ids)

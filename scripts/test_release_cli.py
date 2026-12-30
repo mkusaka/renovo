@@ -86,7 +86,9 @@ class ReleaseClients(unittest.TestCase):
             calls.append(prefix + [f"repos/{REPO}/actions/workflows/{name}/runs?"
                                    f"branch=main&event=push&head_sha={sha}&per_page=100"])
             run = dict(id=run_id, run_number=1, run_attempt=1, head_sha=sha, head_branch="main", event="push",
-                       path=".github/workflows/" + name, repository=dict(full_name=REPO),
+                       path=".github/workflows/" + name, repository=dict(full_name=REPO, id=1516288288),
+                       head_repository=dict(full_name=REPO, id=1516288288),
+                       workflow_id={"ci.yml": 472677535, "reference.yml": 472745028}[name],
                        status="completed", conclusion="success")
             responses.append(dict(total_count=1, workflow_runs=[run]))
         jobs = {}

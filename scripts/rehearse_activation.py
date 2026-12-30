@@ -139,7 +139,9 @@ def exercise(public=False):
                             f"&head_sha={revision}&per_page=100"):
                 return {"total_count": 1, "workflow_runs": [{
                     "id": run, "head_sha": revision, "head_branch": "main",
-                    "repository": {"full_name": release_checks.REPO}, "event": "push",
+                    "repository": {"full_name": release_checks.REPO, "id": release_checks.REPO_ID},
+                    "head_repository": {"full_name": release_checks.REPO, "id": release_checks.REPO_ID},
+                    "workflow_id": release_checks.WORKFLOW_IDS[workflow], "event": "push",
                     "path": ".github/workflows/" + workflow, "run_number": 1, "run_attempt": 1,
                     "status": "completed", "conclusion": "success"}]}
         raise AssertionError("unexpected query")
