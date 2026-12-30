@@ -108,6 +108,29 @@ fn catalog<'a>(lines: &mut Peekable<impl Iterator<Item = &'a str>>) -> Option<()
     (!names.is_empty()).then_some(())
 }
 
+// These policy scalars do not change package selection. Recognizing them
+// here never applies a policy or grants permission to install dependencies.
+fn policy_tail<'a>(lines: impl Iterator<Item = &'a str>) -> bool {
+    let mut keys = BTreeSet::new();
+    for line in lines {
+        let Some((key, value)) = line.split_once(": ") else {
+            return false;
+        };
+        let valid = match key {
+            "minimumReleaseAge" => {
+                (value == "0" || !value.starts_with(['0', '+'])) && value.parse::<u32>().is_ok()
+            }
+            "minimumReleaseAgeStrict" | "strictDepBuilds" | "blockExoticSubdeps" => value == "true",
+            "trustPolicy" => value == "no-downgrade",
+            _ => false,
+        };
+        if !valid || !keys.insert(key) {
+            return false;
+        }
+    }
+    true
+}
+
 pub(super) fn read(source: &str) -> Result<Option<Declaration>, String> {
     let mut lines = source
         .lines()
@@ -148,7 +171,7 @@ pub(super) fn read(source: &str) -> Result<Option<Declaration>, String> {
     if trailing && catalog(&mut lines).is_none() {
         return Ok(None);
     }
-    Ok(if lines.next().is_none() { spec } else { None })
+    Ok(if policy_tail(lines) { spec } else { None })
 }
 
 #[cfg(test)]

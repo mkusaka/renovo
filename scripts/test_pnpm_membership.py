@@ -21,6 +21,8 @@ class Membership(unittest.TestCase):
                 paths.append("apps/docs")
             if "apps/**" in source:
                 paths.extend(["apps", "apps/a/sub"])
+            if source.startswith('packages:\n- "."\n'):
+                paths.clear()
             if (directory / "package.json").is_file():
                 paths.append(".")
             return json.dumps([{"path": str(directory / folder)} for folder in paths])
@@ -48,7 +50,7 @@ class Membership(unittest.TestCase):
             return subprocess.CompletedProcess(argv, 0, json.dumps(report).encode(), b"")
 
         with tempfile.TemporaryDirectory() as scratch, patch.object(oracle.subprocess, "run", side_effect=plan):
-            self.assertEqual(oracle.workspace_members(members, "offline-cli", Path(scratch)), 6)
+            self.assertEqual(oracle.workspace_members(members, "offline-cli", Path(scratch)), 8)
         self.assertCountEqual(catalogs, ["package.json", "pnpm-workspace.yaml"])
 
     def test_both_catalog_positions_are_replayed(self):

@@ -863,9 +863,68 @@ fn pnpm_package_lists_route_members_and_root_to_one_lock() -> Result<(), String>
 }
 
 #[test]
+fn pnpm_root_policy_preserves_ownership_without_enabling_jobs() -> Result<(), String> {
+    use renovo::workspace::{Blocker, discover_for_plan, ensure_independent};
+    let marker = "pnpm-workspace.yaml";
+    let root = "package.json";
+    let child = "apps/web/package.json";
+    let policy = "minimumReleaseAge: 10080\nminimumReleaseAgeStrict: true\nstrictDepBuilds: true\ntrustPolicy: no-downgrade\nblockExoticSubdeps: true\n";
+    for (packages, expected) in [
+        ("packages:\n- \".\"\n", vec![root]),
+        (
+            "packages: ['apps/*']\ncatalog:\n  a: 1.0.0\n",
+            vec![child, root],
+        ),
+    ] {
+        let files = BTreeMap::from([
+            (marker.into(), format!("{packages}{policy}")),
+            (root.into(), "{}".into()),
+            (child.into(), "{}".into()),
+        ]);
+        let plan = discover_for_plan(&files, &[changes("all", &[root, child])])?;
+        assert!(plan.warnings.is_empty());
+        let owner = &plan.workspaces[0];
+        assert_eq!(owner.manager, "pnpm");
+        assert_eq!(owner.lockfile, "pnpm-lock.yaml");
+        let lock = owner.shared_lock.as_ref().unwrap();
+        assert_eq!(lock.affected_groups["all"], expected);
+        assert_eq!(
+            lock.blockers,
+            [Blocker::SharedResolutionDisabled, Blocker::MissingBaseLock]
+        );
+        for path in [root, child] {
+            assert!(ensure_independent(&files, [path].into_iter()).is_err());
+        }
+    }
+    for tail in [
+        "minimumReleaseAge: 10080",
+        "minimumReleaseAgeStrict: true",
+        "strictDepBuilds: true",
+        "trustPolicy: no-downgrade",
+        "blockExoticSubdeps: true",
+        "allowBuilds:\n  foo: true",
+        "sharedWorkspaceLockfile: false",
+    ] {
+        let yaml = format!("packages: ['.']\n{policy}{tail}");
+        assert!(
+            graph(&[(marker, &yaml), (root, "{}")])?
+                .workspaces
+                .is_empty()
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn unsupported_pnpm_yaml_remains_a_lock_guard() -> Result<(), String> {
     for source in [
         "packages: *external",
+        "packages: ['apps/*']\nminimumReleaseAge: +100",
+        "packages: ['apps/*']\nminimumReleaseAge: 010",
+        "packages: ['apps/*']\nminimumReleaseAge: 4294967296",
+        "packages: ['apps/*']\nstrictDepBuilds: *alias",
+        "packages: ['apps/*']\nminimumReleaseAgeStrict: [true]",
+        "packages: ['apps/*']\ntrustPolicy: no-downgrade\n  nested: true",
         "packages: ['apps/* # not a comment']",
         "packages: ['apps/*']#not-a-comment",
         "packages: ['apps/*']\ncatalog:\n  react: *anchor",

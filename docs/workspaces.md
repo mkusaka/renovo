@@ -289,8 +289,20 @@ entry uses two spaces of indentation, a unique plain or quoted package
 name (quote scoped names), and a SemVer value optionally prefixed by
 `^`, `~` or `=`. The reader borrows at most 4,096 names of at most 214
 bytes each. A pin may contain at most 96 bytes. An invalid entry drops
-the entire membership declaration. YAML aliases, named catalogs, complex
-scalars, other settings, a `.yml` spelling and unsupported forms remain
+the entire membership declaration.
+
+After the list and optional catalog, ownership discovery accepts five
+top-level policy settings at most once each. `minimumReleaseAge` takes a
+canonical unsigned 32-bit decimal integer. `minimumReleaseAgeStrict`,
+`strictDepBuilds` and `blockExoticSubdeps` accept only `true`, and
+`trustPolicy` accepts only `no-downgrade`. These settings do not change
+the selected paths. The planner does not apply the settings or infer
+permission to run installs. For example, the
+[public yaml-dts-gen declaration](https://github.com/mkusaka/yaml-dts-gen/blob/9f7650f66c105039a010c4036452958ee9ae72ae/pnpm-workspace.yaml)
+selects just the root package with all five settings present.
+
+YAML aliases, named catalogs, complex scalars, other settings, a
+`.yml` spelling and unsupported forms remain
 conservative lock guards. Explicit npm declarations retain
 their own owner and report a competing pnpm marker.
 
@@ -307,8 +319,9 @@ plus one per distinct association against a four-million-unit budget.
 
 Local `pnpm 11.25.0` recursive list probes covered block and inline selectors,
 an excluded directory, hidden directories, recursive parent membership
-and a virtual root. Six cases include both positions of a default
-catalog and a scoped package.
+and a virtual root. The eight cases include both positions of a default
+catalog, a scoped package and two policy examples selecting the root
+alone or the root and its application packages.
 The pinned `scripts/pnpm_oracle.py` replay compares the same synthetic inputs
 with the Rust planner in the reference lane.
 

@@ -103,7 +103,11 @@ def transaction(files, blobs):
 
 def workspace_members(run, binary, root):
     catalog = "catalog:\n  react: '^18.0.0'\n  '@scope/name': 1.0.0 # pin\n"
+    policy = ("minimumReleaseAge: 10080\nminimumReleaseAgeStrict: true\n"
+              "strictDepBuilds: true\ntrustPolicy: no-downgrade\nblockExoticSubdeps: true\n")
     cases = [
+        ('packages:\n- "."\n' + policy, True, []),
+        ("packages: ['apps/*']\n" + policy, True, ["apps/a", "apps/docs"]),
         ("packages: # members\n  - 'apps/*' # all\n  - '!apps/docs'\n" + catalog, True, ["apps/a"]),
         (catalog + "packages: ['apps/*', '!apps/docs',] # selected\n", False, ["apps/a"]),
         ("packages:\n  - 'apps/*'\n  - '!apps/docs'\n", True, ["apps/a"]),
