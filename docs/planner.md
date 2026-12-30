@@ -304,6 +304,12 @@ does not require that extra lookup.
 }
 ```
 
+For literal membership use `manager in ['npm', 'pipenv']`. Lists contain
+one to 32 quoted strings. Each comparison is exact and case-sensitive.
+Empty lists, computed members, nested lists and trailing commas are rejected.
+The same limits apply to the platform function, with label validation per item.
+Lists are parsed once without expanding combinations of conditions.
+
 Expressions are limited to 512 ASCII bytes. Use single or double quotes
 around a nonempty literal of letters, digits or characters from `_@./+:-`.
 Unsupported fields, operators, escaping and functions fail configuration

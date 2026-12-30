@@ -1,4 +1,4 @@
-//! A closed set of JSONata equality predicates. No expression runtime.
+//! A closed set of JSONata equality and membership predicates. No expression runtime.
 use crate::Dependency;
 use serde::{Deserialize, Deserializer, de::Error};
 
@@ -15,7 +15,21 @@ enum Field {
 
 struct Term {
     field: Field,
-    literal: Box<str>,
+    expected: Expected,
+}
+
+enum Expected {
+    Exact(Box<str>),
+    Any(Box<[Box<str>]>),
+}
+
+impl Expected {
+    fn accepts(&self, actual: &str) -> bool {
+        match self {
+            Self::Exact(value) => value.as_ref() == actual,
+            Self::Any(values) => values.iter().any(|value| value.as_ref() == actual),
+        }
+    }
 }
 
 pub(super) struct Expressions(Vec<Vec<Term>>);
@@ -94,7 +108,7 @@ impl Expressions {
                         }
                     },
                 };
-                if actual != term.literal.as_ref() {
+                if !term.expected.accepts(actual) {
                     continue 'alternatives;
                 }
             }
@@ -107,10 +121,44 @@ impl Expressions {
     }
 }
 
+fn literal(field: &Field, raw: &str) -> Option<Box<str>> {
+    let raw = raw.trim();
+    let quote = raw.chars().next().filter(|ch| matches!(ch, '\'' | '"'))?;
+    let literal = raw.strip_prefix(quote)?.strip_suffix(quote)?;
+    if *field == Field::Platform
+        && !matches!(
+            literal,
+            "github"
+                | "gitlab"
+                | "forgejo"
+                | "gitea"
+                | "azure"
+                | "bitbucket"
+                | "bitbucket-server"
+        )
+    {
+        return None;
+    }
+    if literal.is_empty()
+        || !literal
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_@./+:-".contains(&b))
+    {
+        return None;
+    }
+    Some(literal.into())
+}
+
 fn conjunction(text: &str) -> Option<Vec<Term>> {
     let mut terms = Vec::<Term>::new();
     for token in text.split(" and ") {
-        let (key, raw) = token.split_once('=')?;
+        let (key, raw, membership) = match token.split_once(" in ") {
+            Some((key, raw)) => (key, raw, true),
+            None => {
+                let (key, raw) = token.split_once('=')?;
+                (key, raw, false)
+            }
+        };
         let field = match key.trim() {
             "manager" => Field::Manager,
             "datasource" => Field::Datasource,
@@ -124,34 +172,20 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
         if terms.iter().any(|term| term.field == field) {
             return None;
         }
-        let raw = raw.trim();
-        let quote = raw.chars().next().filter(|ch| matches!(ch, '\'' | '"'))?;
-        let literal = raw.strip_prefix(quote)?.strip_suffix(quote)?;
-        if field == Field::Platform
-            && !matches!(
-                literal,
-                "github"
-                    | "gitlab"
-                    | "forgejo"
-                    | "gitea"
-                    | "azure"
-                    | "bitbucket"
-                    | "bitbucket-server"
-            )
-        {
-            return None;
-        }
-        if literal.is_empty()
-            || !literal
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"_@./+:-".contains(&b))
-        {
-            return None;
-        }
-        terms.push(Term {
-            field,
-            literal: literal.into(),
-        });
+        let expected = if membership {
+            let list = raw.trim().strip_prefix('[')?.strip_suffix(']')?;
+            let mut values = Vec::new();
+            for item in list.split(',') {
+                if values.len() == 32 {
+                    return None;
+                }
+                values.push(literal(&field, item)?);
+            }
+            Expected::Any(values.into_boxed_slice())
+        } else {
+            Expected::Exact(literal(&field, raw)?)
+        };
+        terms.push(Term { field, expected });
     }
     Some(terms)
 }

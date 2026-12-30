@@ -66,6 +66,10 @@ fn terms_cannot_cross_alternatives_or_confuse_aliases_and_packages() -> Result<(
 fn unresolved_roles_only_block_when_they_can_affect_the_result() -> Result<(), String> {
     let path = "requirements.txt";
     let body = "widget==1.0.0\n";
+    let exact = "manager in ['npm', 'pip_requirements'] and depName in ['a','widget']";
+    assert_eq!(run(path, body, &[exact])?[0].name, "selected");
+    let miss = "depType in ['dependencies'] and depName in ['Widget', 'wid']";
+    assert_eq!(run(path, body, &[miss])?[0].name, "default");
     for clauses in [
         ["depType='dependencies'", "manager='pip_requirements'"],
         ["packageName='widget'", "depType='dependencies'"],
