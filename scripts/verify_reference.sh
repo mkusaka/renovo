@@ -88,7 +88,7 @@ report_stage() {
     status=$?
     # Reconstruct an allowlisted numeric location. Never forward a failed
     # tool's output, even if the first line looks like a valid diagnostic.
-    if [[ $output =~ ^(dockerfile_oracle|terraform_types_oracle)\.py:\ phase\ ([0-9]{1,3})\ case\ ([0-9]{1,3})$ ]] &&
+    if [[ $output =~ ^(dockerfile_oracle|terraform_types_oracle|empty_groups_oracle)\.py:\ phase\ ([0-9]{1,3})\ case\ ([0-9]{1,3})$ ]] &&
        [[ ${script##*/} == "${BASH_REMATCH[1]}.py" ]]; then
       printf '%s: phase %s case %s\n' "${script##*/}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" >&2
     fi

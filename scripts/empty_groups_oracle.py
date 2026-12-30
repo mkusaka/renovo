@@ -58,7 +58,12 @@ console.log(JSON.stringify({partitions}));
 
 
 class ComparisonError(ValueError):
-    """A failure with a safe-to-print synthetic case index."""
+    """Phase 1 checks pinned Renovate. Phase 2 checks the native planner."""
+
+    def __init__(self, phase, case, reason):
+        self.phase = phase
+        self.case = case
+        super().__init__(f"case {case}: {reason}")
 
 
 def cases():
@@ -181,15 +186,15 @@ def compare(root, binary):
         try:
             reference = partition(groups)
         except (TypeError, ValueError):
-            raise ComparisonError(f"case {case}: invalid pinned Renovate partition") from None
+            raise ComparisonError(1, case, "invalid pinned Renovate partition") from None
         if reference != expected:
-            raise ComparisonError(f"case {case}: pinned Renovate partition differs from fixture")
+            raise ComparisonError(1, case, "pinned Renovate partition differs from fixture")
         try:
             actual = native(binary, config["policy"], manifest, target)
         except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError):
-            raise ComparisonError(f"case {case}: native plan failed or returned invalid output") from None
+            raise ComparisonError(2, case, "native plan failed or returned invalid output") from None
         if actual != expected:
-            raise ComparisonError(f"case {case}: native partition differs from pinned Renovate")
+            raise ComparisonError(2, case, "native partition differs from pinned Renovate")
     return dict(revision=REVISION, cases=len(matrix), updates=len(matrix)*len(NAMES), different=0)
 
 
@@ -201,6 +206,7 @@ if __name__ == "__main__":
     try:
         print(json.dumps(compare(args.root.resolve(strict=True), args.binary.resolve(strict=True))))
     except ComparisonError as error:
+        print(f"empty_groups_oracle.py: phase {error.phase} case {error.case}")
         sys.exit(f"Empty group comparison failed ({error})")
     except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError):
         sys.exit("Empty group comparison failed")

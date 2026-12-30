@@ -105,6 +105,21 @@ report_stage scripts/dockerfile_oracle.py
             self.assertEqual(result.stdout, "dockerfile_oracle.py\n")
             self.assertEqual(result.stderr, good + "\n" if detail == good else "")
 
+    def test_group_failure_identifies_only_the_phase_and_case(self):
+        script = Path(__file__).with_name("verify_reference.sh").read_text()
+        driver = script[script.index("report_stage()"):script.index("compare_stage()")]
+        driver += """
+python3() { printf '%s' "$detail"; return 1; }
+report_stage scripts/empty_groups_oracle.py
+"""
+        good = "empty_groups_oracle.py: phase 2 case 43"
+        for detail in [good, good + "\nprivate-value", good.replace("empty_groups", "dockerfile")]:
+            result = subprocess.run(["bash", "-eu", "-c", driver], env={"detail": detail},
+                                    capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout, "empty_groups_oracle.py\n")
+            self.assertEqual(result.stderr, good + "\n" if detail == good else "")
+
     def test_collects_independent_mismatches_and_refuses_success(self):
         for failures in ["", "shadow.py", "docker_calendar_oracle.py", "group_case_oracle.py public_replay.py",
                          "cargo_inheritance_oracle.py python_types_oracle.py group_benchmark.py"]:
