@@ -219,3 +219,59 @@ fn mixed_service_fragments_edit_only_physical_declarations() -> Result<(), Strin
     }
     Ok(())
 }
+
+#[test]
+fn whole_image_fallback_preserves_expression_and_only_edits_default_tag() -> Result<(), String> {
+    let source = concat!(
+        "version: \"3.7\"\r\n",
+        "services:\r\n",
+        "  redis:\r\n",
+        "    image: ${REDIS_IMAGE:-redis:5.0.0} # redis:5.0.0\r\n",
+        "  cache:\r\n",
+        "    image: \"${_CACHE2:-redis:5.0.0}\"\r\n",
+        "  debug:\r\n",
+        "    image: ${DEBUG:-redis:5.0.0}\r\n",
+        "    build: ./debug\r\n",
+    );
+    let deps = providers::extract(FILE, source)?;
+    assert_eq!(deps.len(), 2);
+    let releases = BTreeMap::from([("docker:redis".into(), vec!["5.0.1".into()])]);
+    let config = "{versioning:'docker'}";
+    let groups = planner::plan(config, &deps, &releases)?;
+    assert_eq!(groups[0].updates.len(), 1);
+    let update = &groups[0].updates[0];
+    let edited = providers::edit(source, update)?;
+    assert_eq!(edited, source.replacen("5.0.0}", "5.0.1}", 2));
+    let after = providers::extract(FILE, &edited)?;
+    assert_eq!(after.len(), 2);
+    assert!(planner::plan(config, &after, &releases)?.is_empty());
+    for value in [
+        "${REDIS_IMAGE:-redis:5.0.0@sha256:abcd}",
+        "${REDIS_IMAGE:-redis:5.0.0",
+        "${REDIS_IMAGE:-redis:${TAG:-5.0.0}}",
+        "${REDIS_IMAGE:-redis}:5.0.0",
+        "${REDIS_IMAGE-redis:5.0.0}",
+        "${1REDIS:-redis:5.0.0}",
+        "${REDIS-IMAGE:-redis:5.0.0}",
+        "$${REDIS_IMAGE:-redis:5.0.0}",
+        "'${REDIS_IMAGE:-redis:5.0.0}'",
+        "redis:${TAG:-5.0.0}",
+    ] {
+        let body = format!("services:\n  db:\n    image: {value}\n");
+        assert!(providers::extract(FILE, &body)?.is_empty());
+        assert!(providers::edit(&body, update).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn default_image_in_a_shared_fragment_has_one_editable_span() -> Result<(), String> {
+    let body = SHARED.replace("debian:11", "${BASE:-debian:11}");
+    let deps = providers::extract(FILE, &body)?;
+    assert_eq!(deps.len(), 1);
+    let releases = BTreeMap::from([("docker:debian".into(), vec!["12".into()])]);
+    let groups = planner::plan("{versioning:'docker'}", &deps, &releases)?;
+    let edited = providers::edit(&body, &groups[0].updates[0])?;
+    assert_eq!(edited, body.replace("debian:11", "debian:12"));
+    Ok(())
+}

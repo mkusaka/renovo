@@ -482,6 +482,38 @@ fn legacy_compose(content: &str) -> bool {
     })
 }
 
+/// Accept a whole-image fallback without consulting the environment.
+/// The editable span excludes the variable, braces and any YAML quotes.
+fn compose_image(file: &str, content: &str, raw: &str, end: usize) -> Option<Hit> {
+    let (value, quote) = scalar(raw)?;
+    let mut end = end - quote;
+    let image = if let Some(body) = value.strip_prefix("${") {
+        let (variable, fallback) = body.strip_suffix('}')?.split_once(":-")?;
+        let mut bytes = variable.bytes();
+        if raw.starts_with('\'')
+            || !matches!(bytes.next(), Some(b'a'..=b'z' | b'A'..=b'Z' | b'_'))
+            || !bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        {
+            return None;
+        }
+        end -= 1;
+        fallback
+    } else {
+        value
+    };
+    let caps = COMPOSE_IMAGE.captures(image)?;
+    if !super::image_pin(&caps[2]) {
+        return None;
+    }
+    Some(hit(
+        file,
+        content,
+        ("docker-compose", "docker"),
+        &caps[1],
+        end - caps[2].len()..end,
+    ))
+}
+
 /// Inspect direct child properties only. A later build or merge key can
 /// invalidate a previously observed image, so remember each service start.
 pub(super) fn compose(file: &str, content: &str) -> Vec<Hit> {
@@ -554,18 +586,8 @@ pub(super) fn compose(file: &str, content: &str) -> Vec<Hit> {
                 blocked = true;
             } else if key == Some("image") {
                 seen_image = true;
-                if let Some((value, quote)) = scalar(value.trim_start())
-                    && let Some(caps) = COMPOSE_IMAGE.captures(value)
-                    && super::image_pin(&caps[2])
-                {
-                    let end = end - quote;
-                    hits.push(hit(
-                        file,
-                        content,
-                        ("docker-compose", "docker"),
-                        &caps[1],
-                        end - caps[2].len()..end,
-                    ));
+                if let Some(image) = compose_image(file, content, value.trim_start(), end) {
+                    hits.push(image);
                 }
             }
         }

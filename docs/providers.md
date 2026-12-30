@@ -667,10 +667,18 @@ hold the file.
 The [Compose tests](../tests/docker_compose.rs) cover local builds,
 script bodies, nested environment keys, digest pins, quotes and CRLF.
 
+A whole-image default such as `${REDIS_IMAGE:-redis:5.0.0}` can be
+unquoted or double-quoted. Only the tag inside the fallback changes.
+Renovo reads no environment variables. Single-quoted expressions, nested
+variables, partial tags, escaped dollars, invalid variable names and
+digest-pinned fallbacks stay untouched. The pinned upstream
+`docker-compose.3-default-val.yml` fixture supplies the digest control.
+Two derived examples omit the digest and exercise both quoting forms.
+
 One [strict fragment reader](../src/providers/text/compose_anchor.rs)
-handles a single top-level `x-` anchor containing only a literal image.
+handles a single top-level `x-` anchor containing one image declaration.
 At least one service must merge it. Each remaining service must merge
-that anchor once or declare a literal image of its own. Only simple
+that anchor once or declare an image of its own. Only simple
 environment lists may follow either declaration. The reader checks the
 entire document before editing each physical declaration once. Another
 alias, an override, a local build, a digest or an unrelated section holds
@@ -693,8 +701,7 @@ test. It confirms one Debian declaration for two consumers. Two derived
 cases add a direct service with a different image and then the same
 image. A repeated tag edits both source declarations while preserving the
 merge keys. This replay supplies a numeric target using explicit Docker
-ordering, independent of
-the upstream Debian version selector.
+ordering, independent of the upstream Debian version selector.
 This replay never starts Compose or connects to a registry.
 
 ## Dockerfile external image options

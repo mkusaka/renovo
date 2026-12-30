@@ -1,4 +1,4 @@
-"""Compare numeric image edits on three immutable Renovate Compose fixtures."""
+"""Compare numeric image edits and holds on pinned Renovate Compose fixtures."""
 import argparse
 import hashlib
 import json
@@ -50,6 +50,18 @@ def fragment(spec):
     return textwrap.dedent(example).strip()
 
 
+def defaults(folder):
+    data = (folder / "docker-compose.3-default-val.yml").read_bytes()
+    require(hashlib.sha256(data).hexdigest() ==
+            "ef29c26c3824d87b4bea3f4078ad8a8fa5c4616ba07946043f48f7294c675791")
+    pinned = data.decode()
+    plain = pinned.replace("@sha256:abcd", "")
+    expression = "${REDIS_IMAGE:-redis:5.0.0}"
+    require(expression in plain and pinned != plain)
+    quoted = plain.replace(expression, f'"{expression}"')
+    return [pinned, plain, quoted]
+
+
 def replay(root, binary):
     verify(root)
     folder = root / "lib/modules/manager/docker-compose/__fixtures__"
@@ -67,12 +79,14 @@ def replay(root, binary):
     shared = fragment(folder.parent / "extract.spec.ts")
     mixed = shared + "\n  db:\n    image: 'postgres:9.4.0'\n"
     fragments = [shared, mixed, mixed.replace("postgres:9.4.0", "debian:11")]
-    sources.extend([duplicate, *CONTROLS, *fragments])
-    paths = PATHS + [FILE] * (1 + len(CONTROLS) + len(fragments))
+    fallbacks = defaults(folder)
+    sources.extend([duplicate, *CONTROLS, *fallbacks, *fragments])
+    paths = PATHS + [FILE] * (len(sources) - len(PATHS))
     inputs = list(zip(paths, sources, strict=True))
     reference = probe(root, inputs, PROBE)
     releases = {"docker:" + name: [target] for name, (_, target) in PINS.items()}
     releases["docker:debian"] = ["12"]
+    releases["docker:redis"] = ["5.0.1"]
     options = dict(versioning="docker", groupName="services", groupSingleUpdates=True, separateMajorMinor=False)
     with tempfile.TemporaryDirectory() as work:
         for index, ((path, source), rows) in enumerate(zip(inputs, reference, strict=True)):
@@ -86,6 +100,21 @@ def replay(root, binary):
             extracted = run("extract")
             report = run("plan")
             require(not report["warnings"])
+            if source in fallbacks:
+                digest = "@sha256:abcd" if source == fallbacks[0] else ""
+                require(rows == [["redis", "docker", "5.0.0", "redis:5.0.0" + digest]])
+                if digest:
+                    # A tag-only patch would leave this digest stale.
+                    require(not extracted and not report["groups"])
+                    continue
+                require(extracted == [dict(manager="docker-compose", datasource="docker",
+                                           file=path, name="redis", current="5.0.0")])
+                group, = report["groups"]
+                snapshot["files"] = run("patch", group["name"])
+                require(snapshot["files"] == {path: source.replace("redis:5.0.0", "redis:5.0.1")})
+                again = run("plan")
+                require(again["dependencies"] == 1 and not again["warnings"] and not again["groups"])
+                continue
             if index >= len(inputs) - len(fragments):
                 wanted = [["debian", "docker", "11", "debian:11"]]
                 if source == mixed:
@@ -128,7 +157,8 @@ def replay(root, binary):
             require(again["dependencies"] == len(names) and not again["warnings"] and not again["groups"])
     return dict(revision=REVISION, files=len(FIXTURES), numeric_edits=6,
                 additional_reference_rows=18, repeated_service_edits=3,
-                local_build_controls=len(CONTROLS), shared_fragments=len(fragments))
+                local_build_controls=len(CONTROLS), shared_fragments=len(fragments),
+                default_image_edits=len(fallbacks) - 1, held_default_digests=1)
 
 
 if __name__ == "__main__":

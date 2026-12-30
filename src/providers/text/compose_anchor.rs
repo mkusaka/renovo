@@ -1,6 +1,6 @@
 //! A single image fragment shared exclusively by literal service merges.
-use super::{COMPOSE_IMAGE, compose_code, scalar, service_name};
-use crate::providers::{Hit, hit, image_pin};
+use super::{compose_code, compose_image, service_name};
+use crate::providers::Hit;
 use std::collections::BTreeSet;
 
 fn identifier(value: &str) -> bool {
@@ -21,19 +21,8 @@ fn variable(item: &str) -> bool {
 }
 
 fn literal(file: &str, content: &str, start: usize, line: &str, prefix: &str) -> Option<Hit> {
-    let (value, quote) = scalar(line.strip_prefix(prefix)?.trim_start())?;
-    let caps = COMPOSE_IMAGE.captures(value)?;
-    if !image_pin(&caps[2]) {
-        return None;
-    }
-    let end = start + line.len() - quote;
-    Some(hit(
-        file,
-        content,
-        ("docker-compose", "docker"),
-        &caps[1],
-        end - caps[2].len()..end,
-    ))
+    let raw = line.strip_prefix(prefix)?.trim_start();
+    compose_image(file, content, raw, start + line.len())
 }
 
 /// Consume every non-comment line. No unexamined alias, override or
