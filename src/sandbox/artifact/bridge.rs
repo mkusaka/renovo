@@ -58,7 +58,7 @@ fn run(dir: &Path, payload: &[u8], limit: usize) -> Result<Vec<u8>, SandboxError
     fs::write(dir.join("memory.max"), "67108864\n").unwrap();
     fs::write(dir.join("memory.peak"), "4194304\n").unwrap();
     let mut command = Command::new("/bin/sh");
-    let mut source = script(&fake, true);
+    let mut source = script(&fake, true, "");
     source.push_str(&memory::TRAILER.replace("/sys/fs/cgroup/", "../"));
     command.env_clear().current_dir(dir).args(["-c", &source]);
     supervisor::supervise(
@@ -201,6 +201,33 @@ fn all_guarded_recipes_preserve_frame_boundaries_and_the_optional_meter() {
                 }
             }
         }
+    }
+}
+
+#[test]
+fn controller_failure_after_a_successful_resolver_discards_the_lock() {
+    use crate::sandbox::worker::tests::install;
+    let npm = r#"{"name":"fixture","dependencies":{"demo":"1.0.0"}}"#;
+    for (name, data) in [
+        ("memory.events", "oom 1\noom_kill 0\n"),
+        ("memory.events", "oom 0\noom_kill 1\n"),
+        ("memory.events", "oom 0\noom_kill 0\noom_group_kill 1\n"),
+        ("memory.events", "oom 0\noom_kill 0\noom 0\n"),
+        ("memory.events", "oom_kill 0\n"),
+        ("pids.events", "max 1\n"),
+        ("pids.events", "max 0\nmax 0\n"),
+        ("pids.events", "max 0\nmax 1"),
+        ("pids.events", ""),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path();
+        install(dir);
+        fs::write(dir.join(name), data).unwrap();
+        assert_eq!(
+            guarded(dir, "npm", npm, None, false),
+            Err(SandboxError::Failed)
+        );
+        assert!(dir.join("workspace/package-lock.json").is_file());
     }
 }
 

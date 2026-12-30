@@ -135,7 +135,7 @@ fn frame(mut edited: String, previous: Option<&str>) -> String {
     edited
 }
 
-fn script(recipe: &Recipe, has_previous: bool) -> String {
+fn script(recipe: &Recipe, has_previous: bool, verify: &str) -> String {
     let prior = if has_previous {
         format!(
             r#"tail -c "+$((manifest_size + 1))" {manifest} > {lock}
@@ -170,6 +170,7 @@ test "$(wc -c < {manifest})" -eq "$((manifest_size + prior_size))"
 {prior}
 test "$(wc -c < {manifest})" -eq "$manifest_size"
 ( {generate} ) </dev/null >/dev/null 2>&1
+{verify}
 test -f {lock}
 test ! -L {lock}
 cat {lock}
@@ -293,7 +294,8 @@ fn invocation(
 ) -> Result<Invocation, SandboxError> {
     let (recipe, edited) = prepare(job, manifest, previous_lock)?;
     let mut command = super::worker::preflight(limits);
-    command.push_str(&script(&recipe, previous_lock.is_some()));
+    let verify = super::worker::VERIFY;
+    command.push_str(&script(&recipe, previous_lock.is_some(), verify));
     if measure {
         command.push_str(memory::TRAILER);
     }
@@ -381,7 +383,7 @@ mod tests {
         };
         let (recipe, edited) = prepare(&job, source, None).unwrap();
         assert!(edited.contains("1.1.0"));
-        let cmd = script(&recipe, false);
+        let cmd = script(&recipe, false, super::super::worker::VERIFY);
         assert!(!cmd.contains("never-interpolate"));
         assert!(cmd.contains("--offline"));
         assert!(cmd.contains("--ignore-scripts"));
@@ -402,6 +404,7 @@ mod tests {
             let command = launch.flags.last().unwrap();
             let (guard, _) = command.split_once("IFS= read -r frame").unwrap();
             assert!(guard.contains(super::super::worker::CHECK));
+            assert!(command.contains(super::super::worker::VERIFY));
             assert!(guard.contains(r#"bounded "$memory" 268435456"#));
             assert!(!command.contains("never-interpolate"));
         }
@@ -445,7 +448,7 @@ mod tests {
         let mut child = Command::new("/bin/sh")
             .env_clear()
             .current_dir(root.path())
-            .args(["-c", &script(&fake, previous)])
+            .args(["-c", &script(&fake, previous, "")])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

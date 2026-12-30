@@ -139,6 +139,17 @@ with no delegated control fails this check. On hosts without per-job
 swap accounting the operator must keep swap disabled for the entire
 run. The guard observes the kernel state only at entry.
 
+After the resolver exits and before emitting any lock bytes, every
+artifact job checks its fresh cgroup for failed allocations or forks.
+`memory.events` must report zero for `oom`, `oom_kill` and, if present,
+`oom_group_kill`. The `max` counter in `pids.events` must also be zero.
+A missing required counter, duplicate, truncated record or failed event
+rejects the output even when the resolver returned success. Ordinary
+memory reclaim events can occur under pressure and do not by themselves
+indicate a failed operation. The deployment probe performs the same
+checks after its tool checks. These checks use shell builtins and emit
+no cgroup data.
+
 Before reading manifests, the guard rejects multiple mounts at `/`,
 `/tmp` or `/sys/fs/cgroup` and any mount nested under `/tmp`. This keeps
 the workspace, home and temporary Cargo directory on one scratch mount.

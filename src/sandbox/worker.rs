@@ -121,6 +121,31 @@ else
 fi
 "#;
 
+// A resolver may exit successfully despite losing a subprocess. Each job
+// owns a fresh cgroup, so all failure counters must still be zero.
+pub(super) const VERIFY: &str = r#"
+oom=0 killed=0 group_killed=0 denied=0
+while read -r key count extra; do
+    test -z "$extra"
+    case "$key" in
+        oom) test "$oom:$count" = 0:0; oom=1 ;;
+        oom_kill) test "$killed:$count" = 0:0; killed=1 ;;
+        oom_group_kill) test "$group_killed:$count" = 0:0; group_killed=1 ;;
+    esac
+done < /sys/fs/cgroup/memory.events
+test -z "$key$count$extra"
+test "$oom$killed" = 11
+while read -r key count extra; do
+    test -z "$extra"
+    if test "$key" = max; then
+        test "$denied:$count" = 0:0
+        denied=1
+    fi
+done < /sys/fs/cgroup/pids.events
+test -z "$key$count$extra"
+test "$denied" = 1
+"#;
+
 // Only numeric supervisor policy limits enter the script. Keep the
 // checks in a separate shell scope with no access to the input frame.
 pub(super) fn preflight(limits: Limits) -> String {
@@ -168,6 +193,8 @@ pub(super) mod tests {
     pub(crate) fn install(root: &std::path::Path) -> [(&'static str, &'static str); 7] {
         fs::create_dir(root.join("fd")).unwrap();
         fs::write(root.join("memory.swap.max"), "0\n").unwrap();
+        fs::write(root.join("memory.events"), "oom 0\noom_kill 0\n").unwrap();
+        fs::write(root.join("pids.events"), "max 0\n").unwrap();
         for number in ["0", "1", "2"] {
             std::os::unix::fs::symlink("/dev/null", root.join("fd").join(number)).unwrap();
         }

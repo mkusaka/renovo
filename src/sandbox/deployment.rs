@@ -115,7 +115,11 @@ pub fn check_deployment(input: impl Read) -> Result<usize, SandboxError> {
     }
     check(&bytes, owner, |manager, image, limits| {
         let tools = capability(manager)?;
-        let command = format!("{}{tools}{OBSERVE}", super::worker::CHECK);
+        let command = format!(
+            "{}{tools}{}{OBSERVE}",
+            super::worker::CHECK,
+            super::worker::VERIFY
+        );
         let flags = spec(image, &["/bin/sh", "-c", &command], limits)?;
         supervisor::run(flags, limits, &Cancellation::default(), None, 4096)
     })
