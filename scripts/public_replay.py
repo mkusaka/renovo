@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -45,6 +46,24 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+STAGE_SECONDS = 600
+
+
+def run_stage(argv, **options):
+    # The trusted drivers use nested commands. A direct child timeout alone
+    # would leave those commands running against the next stage's scratch.
+    with subprocess.Popen(argv, start_new_session=True, **options) as child:
+        try:
+            return subprocess.CompletedProcess(argv, child.wait(timeout=STAGE_SECONDS))
+        except (subprocess.TimeoutExpired, KeyboardInterrupt):
+            try:
+                os.killpg(child.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            child.wait()
+            raise
+
+
 def execute(binary, helper, corpus, npm_corpus, reference, *, approved=None):
     node = shutil.which("node")
     if (not node or not all(path.is_dir() for path in (corpus, npm_corpus, reference))
@@ -72,15 +91,17 @@ def execute(binary, helper, corpus, npm_corpus, reference, *, approved=None):
         if not plan or len({name for name, _, _ in plan}) != len(plan):
             raise ValueError("empty replay plan or duplicate stage")
         for label, script, args in plan:
-            # Only trusted local drivers run. Each driver owns its child timeouts.
+            # Keep the outer deadline independent of nested command limits.
             argv = [sys.executable, "-B", "-E", "-s", ROOT / "scripts" / (script + ".py"), *args]
             try:
-                result = subprocess.run(argv, cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
-                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                result = run_stage(argv, cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 if result.returncode < 0:
                     failures[label] = {"signal": -result.returncode}
                 elif result.returncode > 0:
                     failures[label] = {"exit_code": result.returncode}
+            except subprocess.TimeoutExpired:
+                failures[label] = {"timeout_seconds": STAGE_SECONDS}
             except (OSError, subprocess.SubprocessError):
                 failures[label] = {"driver_error": True}
             status = "failed" if label in failures else "passed"

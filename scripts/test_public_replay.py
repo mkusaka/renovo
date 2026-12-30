@@ -34,7 +34,7 @@ class PublicReplay(unittest.TestCase):
     def invoke(self, side_effect):
         out, err = io.StringIO(), io.StringIO()
         with patch("sys.argv", self.args), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
-                patch.object(replay.subprocess, "run", side_effect=side_effect) as run:
+                patch.object(replay, "run_stage", side_effect=side_effect) as run:
             result = replay.main()
         for text in (out.getvalue(), err.getvalue()):
             self.assertNotIn(str(self.root), text)
@@ -102,6 +102,31 @@ class PublicReplay(unittest.TestCase):
                           if Path(call.args[0][4]).name == "public_yarn_pins.py"], [False, True])
         self.assertEqual(len(seen), 1)
         self.assertFalse(seen.pop().exists())
+
+    def test_timeout_does_not_hide_later_results_or_report_argv(self):
+        def run(argv, **options):
+            if Path(argv[4]).name == "public_custom.py":
+                raise subprocess.TimeoutExpired(["private diagnostic"], replay.STAGE_SECONDS)
+            return subprocess.CompletedProcess(argv, 0)
+
+        status, report, calls = self.invoke(run)
+        self.assertEqual(status, 1)
+        self.assertEqual(report["failures"], {"public_custom": {"timeout_seconds": 600}})
+        self.assertEqual(report["stages"]["performance"], "passed")
+        self.assertEqual(report["passed"], calls.call_count - 1)
+
+    def test_deadline_kills_the_stage_group_and_reaps_the_driver(self):
+        with patch.object(subprocess, "Popen") as start, patch.object(replay.os, "killpg") as kill:
+            child = start.return_value.__enter__.return_value
+            child.pid = 123
+            child.wait.side_effect = [subprocess.TimeoutExpired(["test"], 600), -9]
+            with self.assertRaises(subprocess.TimeoutExpired):
+                replay.run_stage(["test"], env={})
+            start.assert_called_once_with(["test"], env={}, start_new_session=True)
+            kill.assert_called_once_with(123, replay.signal.SIGKILL)
+            self.assertEqual(child.wait.call_count, 2)
+            child.wait.assert_any_call(timeout=600)
+            child.wait.assert_called_with()
 
     def test_empty_or_duplicate_plans_never_dispatch(self):
         for plan in ([], [("actions", "public_actions_history", ()), ("actions", "public_lifecycle", ())]):

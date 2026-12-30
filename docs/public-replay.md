@@ -85,6 +85,10 @@ stderr. The JSON report on stdout contains both build hashes and per-stage
 results. The `failures` map is empty on success. Each failed stage records
 its process `exit_code`, a positive `signal` number if terminated directly
 by a signal, or `driver_error: true` when no process status was available.
+Each driver runs in its own POSIX session with a ten-minute deadline.
+On expiry the coordinator kills the stage process group, waits for the
+driver and records `timeout_seconds` with value 600. Subsequent stages
+still run. This covers commands that stay in the stage process group.
 The `best_practices` driver maps a nested child timeout to exit code 124
 and a child signal to 128 plus the signal number (137 for SIGKILL).
 Comparison failures and other child errors return 1. These diagnostics
