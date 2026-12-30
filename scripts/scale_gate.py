@@ -1,12 +1,14 @@
-"""Check one synthetic npm group in both 4,096 directories and one dense manifest."""
+"""Exercise dense and sparse npm plans and both Git object formats."""
 import argparse
 import hashlib
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 from benchmark import benchmark
 from scale import fixture
+from git_scale import trial
 
 
 def verify(data, count):
@@ -101,6 +103,12 @@ def main():
                               "median_ms": round(wall, 3)}), flush=True)
             failed |= rss > args.max_rss_kib or wall > args.max_median_ms
         dense_patch(args.binary, count)
+        binaries = {"candidate": Path(args.binary).resolve(strict=True)}
+        for algorithm in ("sha1", "sha256"):
+            results = trial(binaries, algorithm, 256, 3)
+            print(json.dumps({"git": algorithm, "files": 256, "results": results}), flush=True)
+            failed |= any(row["median_ms"]["candidate"] > args.max_median_ms
+                          for row in results.values())
         return int(failed)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         parser.exit(2, "Scale check failed\n")

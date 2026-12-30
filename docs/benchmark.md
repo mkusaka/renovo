@@ -706,8 +706,11 @@ execution order. Reported median wall time includes process startup,
 Git operations and serialization. It excludes fixture preparation,
 receipt validation and hashing. JSON output contains counts, timings
 and SHA-256 digests of the CLI outputs. It omits executable paths and
-file contents. The unit tests use mocks. The full measurement only
-runs on explicit request.
+file contents. The unit tests use mocks. CI also runs the release binary through
+both object formats with 256 files, one warm-up and three timed trials.
+Each command must meet the scale gate median limit (5 seconds by default).
+The RSS budget applies to the npm planner. Git subprocess memory is
+not included. Comparing two binaries remains opt-in.
 
 An earlier local 256-file comparison with three timed pairs measured
 staged review before and after batching. SHA-1 medians were 12,147.9
