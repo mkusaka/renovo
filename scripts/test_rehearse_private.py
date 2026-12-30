@@ -112,6 +112,68 @@ class ScopeRecovery(unittest.TestCase):
             self.assertFalse(marker.exists())
             unexpected.unlink(missing_ok=True)
 
+    def test_paired_worker_contract_rejects_shared_or_incomplete_runs(self):
+        _, body = rehearsal.workload()
+        jobs = self.root / "worker-case"
+        events = self.root / "worker-calls"
+        markers = [self.root / "pair-npm", self.root / "pair-bundler"]
+
+        def exercise(failure=None):
+            seen = []
+
+            def invoke(args, **options):
+                mode = json.loads(jobs.read_bytes())["paired"]
+                seen.append(mode)
+                command = "artifacts" if mode == "files" else "artifact-memory"
+                self.assertEqual(args, ["/renovo", command])
+                self.assertEqual(options["env"], {})
+                batch = json.loads(options["input"])
+                self.assertEqual(batch["files"], {
+                    "apps/site/package.json": rehearsal.MANIFEST,
+                    "apps/site/package-lock.json": "previous-npm",
+                    "services/api/Gemfile": rehearsal.GEMFILE,
+                    "services/api/Gemfile.lock": "previous-bundler",
+                })
+                self.assertEqual(batch["workers"], 2)
+                self.assertEqual(batch["managers"]["npm"]["memory_mib"], 128)
+                self.assertEqual(batch["managers"]["bundler"]["memory_mib"], 96)
+                serial = mode in ("serial", "excess")
+                self.assertEqual(batch["capacity_mib"], 128 if serial else 224)
+                markers[0].write_text("first")
+                markers[1].write_text("first" if failure == "reuse" else "second")
+                events.write_bytes(b"ir+ir+" if serial and failure != "overlap" else b"iirr++")
+                if mode == "excess":
+                    if failure == "incomplete":
+                        events.write_bytes(b"ir+ir")
+                    return subprocess.CompletedProcess(args, 1, b"partial" if failure == "leak" else b"",
+                                                       b"renovo: artifact batch failed\n")
+                if mode == "files":
+                    result = {"apps/site/package-lock.json": rehearsal.LOCKS["package-lock.json"],
+                              "services/api/Gemfile.lock": rehearsal.LOCKS["Gemfile.lock"]}
+                    if failure == "cross":
+                        result["apps/site/package-lock.json"] = result["services/api/Gemfile.lock"]
+                else:
+                    stats = dict(queued_jobs=2, queued_mib=224, pending_jobs=0, pending_mib=0,
+                                 peak_reserved_mib=128 if serial else 224, accepted_jobs=2,
+                                 peak_outstanding_jobs=1 if serial else 2, budget_stalls=int(serial),
+                                 reserved_at_exit_mib=128 if failure == "reserved" else 0)
+                    workers = [dict(maximum_bytes=100663296, peak_bytes=4096),
+                               dict(maximum_bytes=134217728, peak_bytes=8192)]
+                    if failure == "swap":
+                        workers[0]["maximum_bytes"] = workers[1]["maximum_bytes"]
+                    result = dict(schema=1, stats=stats, workers=workers, largest_worker_peak_bytes=8192)
+                return subprocess.CompletedProcess(args, 0, rehearsal.encode(result), b"")
+
+            with patch.object(rehearsal.subprocess, "run", side_effect=invoke):
+                rehearsal.paired_workers(body)
+            return seen
+
+        self.assertEqual(exercise(), ["files", "parallel", "serial", "excess"])
+        for failure in ("reuse", "overlap", "incomplete", "leak", "cross", "reserved", "swap"):
+            with self.subTest(failure=failure), self.assertRaises(ValueError):
+                exercise(failure)
+            self.assertFalse(any(path.exists() for path in [jobs, events, *markers]))
+
     def test_worker_source_checks_require_completed_resolver_output(self):
         _, body = rehearsal.workload()
         fixture = self.root / "worker-case"

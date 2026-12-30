@@ -1030,6 +1030,21 @@ substitution with a path, Git or plugin source. Each case requires one
 runtime preflight and one complete worker response. An early denial or
 partial output fails the rehearsal. These probes use no replay claims.
 
+Four more offline batches pair an npm job in `apps/site` with a Bundler
+job in `services/api`. Each synthetic Podman invocation must have a
+distinct container name, the exact private tmpfs and resource options,
+and only its own edited manifest and prior lock in stdin. Both launch
+scripts create `workspace` on their own container's `/tmp`. The first
+batch checks both lockfile paths. Two memory reports exercise 128 MiB
+and 96 MiB reservations together at 224 MiB and serially at 128 MiB.
+A fourth batch supplies a reported maximum one byte above the npm
+reservation after the Bundler worker finishes. It must return no samples.
+
+These checks exercise the CLI, admission counters and launch contract.
+The synthetic measurements do not establish kernel enforcement or actual
+mount separation. The independent [OCI checks](sandbox.md) require real
+rootless containers.
+
 Bubblewrap must support `--unshare-net` and the host must permit network
 namespace creation and loopback setup. A denied setup ends the rehearsal
 without retrying on the host network. Both curl and Podman are synthetic adapters and

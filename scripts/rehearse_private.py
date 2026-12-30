@@ -100,6 +100,9 @@ def tool(command):
         print('{"host":{"security":{"rootless":true},"cgroupVersion":"v2"}}')
     else:
         require(args[0] == "run" and args[-2] == "-c")
+        sample = json.loads(worker.read_bytes()) if worker.exists() else None
+        if sample and "paired" in sample:
+            return paired_reply(args, sample["paired"])
         require({"--network=none", "--pull=never", "--http-proxy=false", "--read-only",
                  "--user=65534:65534", "--cap-drop=all", "--memory=128m"} <= set(args))
         if not worker.exists():
@@ -107,7 +110,6 @@ def tool(command):
         name, = [k for k, v in IMAGES.items() if args[-3] == v]
         manifest = MANIFEST.replace("1.0.0", "1.1.0") if name == "npm" else GEMFILE.replace("12.0.0", "13.2.1")
         data = manifest.encode("utf-8")
-        sample = json.loads(worker.read_bytes()) if worker.exists() else None
         prior = sample["prior"].encode() if sample else b""
         frame = f"{len(data)}:{len(prior)}\n".encode("ascii")
         require(sys.stdin.buffer.read() == frame + data + prior)
@@ -154,6 +156,111 @@ def route_checks():
                 require(result.stderr == b"renovo: metadata route check failed\n")
     finally:
         marker.unlink()
+
+
+# The two managers use distinct immutable images and differently sized
+# reservations even when the aggregate budget requires sequential dispatch.
+PAIR = {"npm": ("apps/site", "package-lock.json", 128, 8192),
+        "bundler": ("services/api", "Gemfile.lock", 96, 4096)}
+
+
+def paired_reply(args, mode):
+    """Inspect the actual launcher contract without running a container."""
+    name, = [key for key, image in IMAGES.items() if args[-3] == image]
+    _, lock, memory, peak = PAIR[name]
+    maximum = memory * 1024 * 1024
+    # Compare the complete option multiset. A second --network or --memory
+    # must not override a checked value. No bind or shared volume is valid.
+    expected = ["--interactive", "--rm", "--pull=never", "--network=none",
+                "--no-hosts", "--http-proxy=false", "--image-volume=ignore",
+                "--read-only", "--read-only-tmpfs=false",
+                "--tmpfs=/tmp:rw,nosuid,nodev,noexec,size=32m,mode=1777",
+                "--workdir=/tmp", "--env=HOME=/tmp", "--user=65534:65534",
+                "--cap-drop=all", "--security-opt=no-new-privileges",
+                "--ipc=private", "--pid=private", "--uts=private", "--cgroupns=private",
+                "--cgroups=enabled", "--cpus=1", "--log-driver=none", "--sdnotify=ignore",
+                "--pids-limit=64", f"--memory={memory}m", f"--memory-swap={memory}m",
+                "--timeout=30", "--entrypoint=/bin/sh"]
+    require(sorted(args[2:-3]) == sorted(expected))
+    launch = args[1].removeprefix("--name=renovo-")
+    require(launch != args[1] and len(launch) == 24 and launch.isascii() and launch.isalnum())
+    script = args[-1]
+    steps = [f'bounded "$memory" {maximum}', 'bounded "$tasks" 64',
+             "umask 077\nmkdir workspace\ncd workspace\n", "IFS= read -r frame",
+             "npm install --offline" if name == "npm" else "bundle lock --local",
+             "/sys/fs/cgroup/memory.events", "/sys/fs/cgroup/pids.events", "cat " + lock]
+    cursor = 0
+    for step in steps:
+        cursor = script.index(step, cursor) + len(step)
+    require(("bundle lock" if name == "npm" else "npm install") not in script)
+    require(all(workspace not in script for workspace, *_ in PAIR.values()))
+    require(("RENOVO-MEMORY/1" in script[cursor:]) == (mode != "files"))
+    manifest = (MANIFEST.replace("1.0.0", "1.1.0") if name == "npm"
+                else GEMFILE.replace("12.0.0", "13.2.1")).encode()
+    prior = ("previous-" + name).encode()
+    frame = f"{len(manifest)}:{len(prior)}\n".encode()
+    require(sys.stdin.buffer.read() == frame + manifest + prior)
+    reply = LOCKS[lock].encode()
+    if mode != "files":
+        if mode == "excess" and name == "npm":
+            maximum += 1
+        reply += f"\0RENOVO-MEMORY/1\n{maximum}\n{peak}\n".encode()
+    with (ROOT / ("pair-" + name)).open("x") as marker:
+        marker.write(launch)
+    sys.stdout.buffer.write(reply)
+    sys.stdout.buffer.flush()
+    with (ROOT / "worker-calls").open("ab") as calls:
+        calls.write(b"+")
+
+
+def paired_workers(body):
+    """Exercise two offline jobs before creating any policy or secret file."""
+    fixture, calls = ROOT / "worker-case", ROOT / "worker-calls"
+    markers = [ROOT / ("pair-" + name) for name in PAIR]
+    batch = json.loads(body)
+    expected = {}
+    for update in batch["group"]["updates"]:
+        dep = update["dep"]
+        name = dep["manager"]
+        workspace, lock, memory, _ = PAIR[name]
+        batch["managers"][name]["memory_mib"] = memory
+        source = batch["files"].pop(dep["file"])
+        dep["file"] = workspace + "/" + dep["file"]
+        batch["files"][dep["file"]] = source
+        path = workspace + "/" + lock
+        batch["files"][path] = "previous-" + name
+        expected[path] = LOCKS[lock]
+    for mode, capacity in [("files", 224), ("parallel", 224), ("serial", 128), ("excess", 128)]:
+        try:
+            fixture.write_bytes(encode(dict(paired=mode)))
+            calls.write_bytes(b"")
+            batch["capacity_mib"] = capacity
+            command = "artifacts" if mode == "files" else "artifact-memory"
+            result = subprocess.run(["/renovo", command], input=encode(batch), env={},
+                                    capture_output=True, timeout=30)
+            events = calls.read_bytes()
+            require(sorted(events) == sorted(b"ir+ir+"))
+            require(len({marker.read_text() for marker in markers}) == 2)
+            if capacity == 128:
+                require(events == b"ir+ir+")
+            if mode == "excess":
+                require(result.returncode == 1 and not result.stdout)
+                require(result.stderr == b"renovo: artifact batch failed\n")
+                continue
+            require(result.returncode == 0 and not result.stderr)
+            if mode == "files":
+                expect_record(result.stdout, expected)
+                continue
+            stats = dict(queued_jobs=2, queued_mib=224, pending_jobs=0, pending_mib=0,
+                         peak_reserved_mib=capacity, peak_outstanding_jobs=2 if capacity == 224 else 1,
+                         budget_stalls=0 if capacity == 224 else 1, accepted_jobs=2, reserved_at_exit_mib=0)
+            workers = [dict(maximum_bytes=96 * 1024 * 1024, peak_bytes=4096),
+                       dict(maximum_bytes=128 * 1024 * 1024, peak_bytes=8192)]
+            expect_record(result.stdout, dict(schema=1, stats=stats, workers=workers,
+                                              largest_worker_peak_bytes=8192))
+        finally:
+            for path in [fixture, calls, *markers]:
+                path.unlink(missing_ok=True)
 
 
 def worker_sources(body):
@@ -485,6 +592,7 @@ if __name__ == "__main__":
             route_checks()
             hub_aliases()
             worker_sources(workload()[1])
+            paired_workers(workload()[1])
             exercise(switch="--switch" in sys.argv)
         else:
             parser = argparse.ArgumentParser(description=__doc__)
