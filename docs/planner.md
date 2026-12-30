@@ -2154,9 +2154,14 @@ rules. The bundle preserves the five explicit slugs for API Platform,
 Glimmer, go-openapi, Illuminate and Symfony. Individual presets retain short labels when
 unambiguous. Their slugs participate in group identity before rendering.
 For example, a package rule setting `groupSlug: "all-minor-patch"` joins
-the matching `group:allNonMajor` group. Repeating its title alone resets
-the slug and splits the group. In both cases the plan displays the slug
-when explicitly requested or needed to distinguish the two labels.
+the matching `group:allNonMajor` group for minor and patch updates.
+Major updates keep their individual groups when they have no group name.
+The SemVer planner ignores the slug on an unnamed update type only when
+the same setting resolves with a group name for another update type of
+the same dependency. A slug with no such group still fails validation.
+The group name must render to a nonempty label. Repeating the preset
+title alone resets the slug and splits the group. The plan displays the
+slug when explicitly requested or needed to distinguish the two labels.
 
 The regression test compares the digest of the 55 resolved rule objects
 against the pinned `resolveConfigPresets` result. To reproduce the reference,
@@ -2574,7 +2579,8 @@ ecosystem should leave these packages separate. This test checks group
 labels and membership, exact update identity and checked paths. It
 accepts a short label from a standalone preset, but any rendered slug
 must agree with the upstream selector. The [reset comparison](../scripts/empty_groups_oracle.py)
-also checks eight slug override cases against pinned branch partitions. It does not compare branch names,
+also checks eight patch and four major slug overrides against pinned branch
+partitions. It does not compare branch names,
 message topics or the behavior of an untested package family.
 
 The Gradle and Node.js message-only presets and the full recommended
