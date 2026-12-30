@@ -1,5 +1,6 @@
 """Compare Dockerfile ARG extraction and replacement templates on synthetic inputs."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -21,9 +22,14 @@ class Case(NamedTuple):
     stages: str
     references: int = 1
     newline: str = "\n"
+    quoted: bool = False
 
+
+VARIANT = Case("rust", "VARIANT", "1.60.0-bullseye", "1.61.0-bullseye",
+               "FROM\trust:${VARIANT}", quoted=True)
 
 CASES = (
+    VARIANT,
     Case("node", "NODE_VERSION", "20.3.1", "20.4.0", "FROM node:${NODE_VERSION} AS build"),
     Case("registry.example:5000/org/app", "BASE_TAG", "2.04", "2.05",
          "FROM --platform=$BUILDPLATFORM registry.example:5000/org/app:$BASE_TAG", newline="\r\n"),
@@ -60,14 +66,18 @@ STAGES = [
     "FROM scratch\nCOPY --from=gcr.io/k8s-skaffold/skaffold:v0.11.0 /usr/bin/skaffold /usr/bin/skaffold\n",
     "FROM node:6.12.3 as frontend\n\n# comment\nENV foo=bar\nCOPY --from=frontend /usr/bin/node /usr/bin/node\n",
     "FROM node:6.12.3 as frontend\n\n# comment\nENV foo=bar\nCOPY --from=0 /usr/bin/node /usr/bin/node\n",
+    "\ufeffFROM node:6.12.3 as frontend\n\n",
+    'ARG\tVARIANT="1.60.0-bullseye" \nFROM\trust:${VARIANT}\n',
 ]
 
 ROLES = [
     ("node", "alpine"), ("node",), ("node",), ("alpine", "node"),
     ("node", "node", "alpine"), ("node", "node"), ("node", "alpine"), ("node", "alpine"),
     (FRONTEND, "alpine"), ("alpine",), (FRONTEND,), (SKAFFOLD,), ("node",), ("node",),
+    ("node",), ("rust",),
 ]
 PINS = {
+    "rust": {"1.60.0-bullseye": "1.61.0-bullseye"},
     "node": {"20.1.0": "20.2.0", "6.12.3": "6.12.4"},
     "alpine": {"3.18": "3.19", "3.13.5": "3.13.6"},
     FRONTEND: {"1.1.7": "1.1.8", "1.9.0": "1.9.1"},
@@ -79,7 +89,7 @@ import { readFileSync } from 'node:fs';
 import { extractPackageFile } from './lib/modules/manager/dockerfile/extract.ts';
 import { compile } from './lib/util/template/index.ts';
 import { applyPackageRules } from './lib/util/package-rules/index.ts';
-const {cases,stages,packageRules} = JSON.parse(readFileSync(0, 'utf8'));
+const {cases,stages,packageRules,fixture} = JSON.parse(readFileSync(0, 'utf8'));
 const rows = cases.map(([content, newValue]) => {
   const file = extractPackageFile(content, 'Dockerfile', {});
   return file.deps.map(dep => ({
@@ -98,12 +108,18 @@ for (const body of stages) {
   }
   roles.push(declarations);
 }
-console.log(JSON.stringify({rows,roles}));
+const pinned = extractPackageFile(fixture, '1.Dockerfile', {}).deps
+  .filter(dep => dep.datasource === 'docker')
+  .map(d => [d.depName, d.currentValue, d.depType, d.currentDigest]);
+console.log(JSON.stringify({rows,roles,pinned}));
 """
 
 
 def snapshot(case):
-    declaration = f"ARG {case.declaration}={case.current}{case.newline}"
+    if case.quoted:
+        declaration = f'ARG\t{case.declaration}="{case.current}" {case.newline}'
+    else:
+        declaration = f"ARG {case.declaration}={case.current}{case.newline}"
     body = declaration + (case.stages + "\n").replace("\n", case.newline)
     return body, declaration
 
@@ -123,7 +139,8 @@ def check_roles(binary, work, roles):
         groups = {}
         current, targets = {}, {}
         for image in ordered:
-            pin, = [tag for tag in PINS[image] if f"{image}:{tag}" in source or f"={tag}\n" in source]
+            pin, = [tag for tag in PINS[image]
+                    if f"{image}:{tag}" in source or f"={tag}\n" in source or f'="{tag}"' in source]
             current[image] = pin
             targets[image] = PINS[image][pin]
         require(len(rows) == len(ordered))
@@ -167,13 +184,42 @@ def check_roles(binary, work, roles):
         require(not report["warnings"] and not report["groups"])
 
 
+def check_fixture(binary, work, source, rows):
+    name = "buildkite/puppeteer"
+    digest = "sha256:d743b4141b02fcfb8beb68f92b4cd164f60ee457bf2d053f36785bf86de16b0d"
+    require(rows == [["node", "8.11.3-alpine", "stage", digest], [name, "1.1.1", "final", None]])
+    path = "1.Dockerfile"
+    releases = {"docker:" + name: ["1.1.2"], "docker:node": ["8.11.4-alpine"]}
+    files = {path: source}
+
+    def invoke(*args):
+        result = run(binary, work, files, releases, *args)
+        result.check_returncode()
+        return load(result.stdout)
+
+    require(invoke("extract") == [dict(manager="dockerfile", name=name, datasource="docker",
+                                       file=path, current="1.1.1")])
+    report = invoke("plan")
+    require(report["dependencies"] == 1 and not report["warnings"])
+    group, = report["groups"]
+    files = invoke("patch", group["name"])
+    require(files == {path: source.replace("puppeteer:1.1.1", "puppeteer:1.1.2")})
+    again = invoke("plan")
+    require(again["dependencies"] == 1 and not again["warnings"] and not again["groups"])
+
+
 def replay(root, binary):
     verify(root)
+    data = (root / "lib/modules/manager/dockerfile/__fixtures__/1.Dockerfile").read_bytes()
+    require(hashlib.sha256(data).hexdigest() ==
+            "d82da23404f8b3324b0e74e27ff5b1a0abe5f75faf179054ab4efc418752e37e")
+    fixture = data.decode()
+    require(snapshot(VARIANT)[0] == STAGES[-1])
     inputs = [(snapshot(case)[0], case.target) for case in CASES]
     inputs.extend((source, "1.3") for source, _ in HELD)
     proc = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
-        cwd=root, input=json.dumps(dict(cases=inputs, stages=STAGES, packageRules=RULES)).encode(),
+        cwd=root, input=json.dumps(dict(cases=inputs, stages=STAGES, packageRules=RULES, fixture=fixture)).encode(),
         capture_output=True, check=True, timeout=300,
         env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
     )
@@ -183,9 +229,10 @@ def replay(root, binary):
     path = "Dockerfile"
     with tempfile.TemporaryDirectory() as work:
         check_roles(binary, work, report["roles"])
+        check_fixture(binary, work, fixture, report["pinned"])
         for case, refs in zip(CASES, rows[:len(CASES)], strict=True):
             source, before = snapshot(case)
-            after = before.replace("=" + case.current, "=" + case.target)
+            after = before.replace(case.current, case.target)
             expected = dict(name=case.image, datasource="docker", current=case.current)
             require(refs == [dict(expected, before=before, after=after, held=False)] * case.references)
             files = {path: source}
@@ -214,7 +261,8 @@ def replay(root, binary):
             result = run(binary, work, {path: source}, {}, "extract")
             require(result.returncode == 1 and not result.stdout)
     return dict(revision=REVISION, matched_files=len(CASES), references=sum(c.references for c in CASES),
-                held_files=len(HELD), typed_cases=len(STAGES) - 1, typed_held=1)
+                held_files=len(HELD), typed_cases=len(STAGES) - 1, typed_held=1,
+                fixture_edits=1, fixture_digest_holds=1)
 
 
 def main():

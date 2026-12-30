@@ -24,7 +24,7 @@ static IMAGE: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 static ARG: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^[ \t]*(?i:ARG)[ \t]+([A-Z_][A-Z0-9_]{0,127})=([A-Za-z0-9._-]+)[ \t]*\r?$")
+    Regex::new(r#"^[ \t]*(?i:ARG)[ \t]+([A-Z_][A-Z0-9_]{0,127})=(?:([A-Za-z0-9._-]+)|"([A-Za-z0-9._-]+)")[ \t]*\r?$"#)
         .expect("Dockerfile ARG pattern")
 });
 
@@ -46,7 +46,7 @@ struct Argument<'a> {
     tokens: usize,
 }
 
-/// Bind only global, unquoted defaults that have no other use in the file.
+/// Bind only global literal defaults that have no other use in the file.
 /// Count bare identifier tokens too, so a stage-local ARG, shadowing or
 /// indirect use invalidates the binding without evaluating any instructions.
 fn arguments<'a>(
@@ -74,9 +74,12 @@ fn arguments<'a>(
         }
         if let Some(captures) = ARG.captures(line.trim_end_matches('\n')) {
             let key = captures.get(1).ok_or("missing argument name")?.as_str();
-            let tag = captures.get(2).ok_or("missing argument value")?;
+            let tag = captures
+                .get(2)
+                .or_else(|| captures.get(3))
+                .ok_or("missing argument value")?;
             // Never infer an image version from proxy or platform build args.
-            if (matches!(key, "VERSION" | "TAG")
+            if (matches!(key, "VERSION" | "TAG" | "VARIANT")
                 || key.ends_with("_VERSION")
                 || key.ends_with("_TAG"))
                 && image_pin(tag.as_str())
@@ -143,6 +146,15 @@ fn stages<'a>(
     content: &'a str,
     mut visit: impl FnMut(&'a str, Range<usize>) -> Result<(), String>,
 ) -> Result<(), String> {
+    // Parse without the leading UTF-8 marker, but return byte offsets in
+    // the original snapshot even for the first directive or argument.
+    let body = content.strip_prefix('\u{feff}').unwrap_or(content);
+    let shift = content.len() - body.len();
+    let mut visit = |name: &'a str, span: Range<usize>| {
+        let adjusted = span.start + shift..span.end + shift;
+        visit(name, adjusted)
+    };
+    let content = body;
     let frontend = syntax(content);
     if let Some((name, tag)) = frontend {
         let start = tag.as_ptr().addr() - content.as_ptr().addr();

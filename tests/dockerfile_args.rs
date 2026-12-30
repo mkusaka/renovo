@@ -181,3 +181,49 @@ fn repeated_argument_uses_share_one_span() -> Result<(), String> {
     );
     Ok(())
 }
+
+#[test]
+fn quoted_variant_and_leading_marker_keep_the_original_offsets() -> Result<(), String> {
+    let releases = BTreeMap::from([
+        ("docker:rust".into(), vec!["1.61.0-bullseye".into()]),
+        ("docker:node".into(), vec!["6.12.4".into()]),
+        ("docker:docker/dockerfile".into(), vec!["1.4".into()]),
+    ]);
+    for source in [
+        "\u{feff}FROM node:6.12.3 as frontend\n\n",
+        "ARG\tVARIANT=\"1.60.0-bullseye\" \nFROM\trust:${VARIANT}\n",
+        "\u{feff}ARG VARIANT=\"1.60.0-bullseye\"\r\nFROM rust:$VARIANT\r\n",
+        "\u{feff}# syntax=docker/dockerfile:1.3\nFROM node:6.12.3\n",
+    ] {
+        let deps = providers::extract(FILE, source)?;
+        assert!(!deps.is_empty());
+        let mut edited = source.to_owned();
+        for group in planner::plan(CONFIG, &deps, &releases)? {
+            for update in group.updates {
+                edited = providers::edit(&edited, &update)?;
+            }
+        }
+        let expected = source
+            .replace("6.12.3", "6.12.4")
+            .replace("1.60.0-bullseye", "1.61.0-bullseye")
+            .replace("dockerfile:1.3", "dockerfile:1.4");
+        assert_eq!(edited, expected);
+        let after = providers::extract(FILE, &edited)?;
+        assert_eq!(after.len(), deps.len());
+        assert!(planner::plan(CONFIG, &after, &releases)?.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn quoted_arguments_keep_the_same_exclusive_use_guards() -> Result<(), String> {
+    for default in ["\"1.2", "1.2\"", "\"1.2\"-slim", "\"$VER\"", "\"1.2 x\""] {
+        let body = format!("ARG VARIANT={default}\nFROM rust:$VARIANT\n");
+        assert!(providers::extract(FILE, &body)?.is_empty());
+    }
+    for extra in ["RUN echo $VARIANT", "FROM other:$VARIANT", "ARG VARIANT"] {
+        let body = format!("ARG VARIANT=\"1.2\"\nFROM rust:$VARIANT\n{extra}\n");
+        assert!(providers::extract(FILE, &body).is_err());
+    }
+    Ok(())
+}

@@ -735,9 +735,10 @@ digest combinations and variable substitution are outside this subset.
 The [external image tests](../tests/dockerfile_external.rs) cover exact
 reconstruction, isolated edits and an empty second plan. The pinned
 Dockerfile comparison checks `syntax`, `stage` and `final` rules in
-instruction order. Six inputs come from the pinned Renovate Dockerfile
+instruction order. Eight inputs come from the pinned Renovate Dockerfile
 extractor tests and cover frontend placement, a Skaffold registry copy,
-a named stage and a numeric stage. The full matrix has 13 supported
+a named stage, a numeric stage, a UTF-8 byte order mark and a quoted
+argument. The full matrix has 15 supported
 layouts and one ambiguous identity.
 
 ## Dockerfile tag arguments
@@ -755,10 +756,10 @@ With explicit Docker versioning and a release of `22-alpine`, one update
 changes only the `ARG` value. Renovo preserves the references and leaves
 any build-time overrides to the caller. It never evaluates the Dockerfile.
 
-The [reader](../src/providers/dockerfile.rs) considers up to 64 unquoted,
-numeric defaults with uppercase ASCII identifier names of at most 128 bytes.
-Names must be `TAG`, `VERSION`, or end in `_TAG` or `_VERSION`. A quoted
-default, an image-name argument, a partial tag like `${TAG}-slim`, and a
+The [reader](../src/providers/dockerfile.rs) considers up to 64 bare or
+double-quoted numeric defaults with uppercase ASCII identifier names of
+at most 128 bytes. Names must be `TAG`, `VERSION`, `VARIANT`, or end in
+`_TAG` or `_VERSION`. A single-quoted default, an image-name argument, a partial tag like `${TAG}-slim`, and a
 stage-local declaration alone produce no editable argument. For a recognized
 binding, any additional matching identifier outside comments or a line
 continuation anywhere in the file prevents an edit. This conservative check
@@ -770,8 +771,10 @@ duplicate declarations, bounds and exact reconstruction.
 Run `python3 -B scripts/dockerfile_oracle.py REFERENCE --binary target/release/renovo`
 against the pinned reference tree. The script compares the reference
 Dockerfile extractor and rendered replacement templates with native
-extraction, patching and replanning for five synthetic files with six image
-references. It checks two deliberate holds where the reference extractor
+extraction, patching and replanning for six files with seven image
+references. It also replays the hash-checked first upstream Dockerfile
+fixture. The Node digest stays fixed while the Puppeteer tag advances
+and every local stage name remains intact. It checks two deliberate holds where the reference extractor
 returns dependencies for a shared argument or an additional script use.
 This comparison does not run a builder or test upstream publication.
 

@@ -16,12 +16,14 @@ pub(in crate::providers) fn scan(content: &str) -> Result<Vec<Occurrence<'_>>, S
         if pins.insert(name, tag).is_some_and(|old| old != tag) {
             return Err("mixed Dockerfile stage tags".into());
         }
-        if let Some(prefix) = content[..span.start].strip_suffix('=') {
+        let before = &content[..span.start];
+        if let Some(prefix) = before.strip_suffix('"').unwrap_or(before).strip_suffix('=') {
             let key = prefix.split_ascii_whitespace().next_back().ok_or(INVALID)?;
             arguments.insert(key, (name, tag));
         }
         Ok(())
     })?;
+    let content = content.strip_prefix('\u{feff}').unwrap_or(content);
     let mut aliases = BTreeSet::new();
     let mut order = Vec::new();
     let mut count = 0;
