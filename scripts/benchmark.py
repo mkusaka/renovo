@@ -1,17 +1,10 @@
 #!/usr/bin/env python3
 """Measure end-to-end Linux renovo plan invocations without a registry or SCM."""
 
-import argparse
-from contextlib import ExitStack
-import hashlib
-import json
 import os
-from pathlib import Path
 import select
 import signal
-import statistics
 import sys
-import tempfile
 import time
 
 
@@ -51,6 +44,9 @@ def wait_for_plan(pid, timeout=60, *, capture=None):
 
 
 def run_plan(binary, snapshot, command="plan", *, output_limit=None):
+    from contextlib import ExitStack
+    import tempfile
+
     with ExitStack() as stack, open(os.devnull, "wb") as sink:
         capture = None
         if output_limit is None:
@@ -87,6 +83,9 @@ def run_plan(binary, snapshot, command="plan", *, output_limit=None):
 
 
 def invoke(binary, snapshot, command="plan", *, output_limit=None):
+    import hashlib
+    import json
+
     metrics, data = run_plan(binary, snapshot, command, output_limit=output_limit)
     report = json.loads(data)
     if not isinstance(report, dict) or type(report.get("schema")) is not int or report["schema"] != 1:
@@ -95,6 +94,10 @@ def invoke(binary, snapshot, command="plan", *, output_limit=None):
 
 
 def benchmark(binary, data, count, *, command="plan", output_limit=None):
+    import hashlib
+    import statistics
+    import tempfile
+
     options = {} if output_limit is None else {"output_limit": output_limit}
     with tempfile.TemporaryFile() as snapshot:
         snapshot.write(data)
@@ -116,7 +119,34 @@ def benchmark(binary, data, count, *, command="plan", output_limit=None):
     }
 
 
+def rejection_usage(output, errors, binary, *args):
+    # This entry point runs under -I -S. Keep imports above limited to the
+    # wait loop. Linux wait4 includes the launch footprint before exec.
+    if min(output, errors) < 3 or output == errors or not os.path.isabs(binary):
+        raise ValueError("invalid measurement descriptors or binary")
+    actions = [(os.POSIX_SPAWN_DUP2, output, 1), (os.POSIX_SPAWN_DUP2, errors, 2),
+               (os.POSIX_SPAWN_CLOSE, output), (os.POSIX_SPAWN_CLOSE, errors)]
+    start = time.perf_counter_ns()
+    pid = os.posix_spawn(binary, [binary, *args], {}, file_actions=actions)
+    _, status, stats = wait_for_plan(pid)
+    elapsed = time.perf_counter_ns() - start
+    # A separate no-op child records the approximate minimum measurable
+    # peak. Never subtract it from the planner value or the release gate.
+    pid = os.posix_spawn("/bin/true", ["true"], {}, file_actions=actions)
+    _, probe_status, probe = wait_for_plan(pid)
+    if probe_status:
+        raise ValueError("launch control failed")
+    print(os.waitstatus_to_exitcode(status), stats.ru_maxrss, elapsed, probe.ru_maxrss)
+
+
 def main():
+    if sys.argv[1:2] == ["--rejection-usage"]:
+        rejection_usage(int(sys.argv[2]), int(sys.argv[3]), *sys.argv[4:])
+        return
+    import argparse
+    import json
+    from pathlib import Path
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", type=Path, nargs="?", default=Path("fixtures/mixed.json"))
     parser.add_argument("--binary", default="target/release/renovo")

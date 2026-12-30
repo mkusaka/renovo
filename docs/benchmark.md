@@ -1061,3 +1061,30 @@ reaches EOF and the child sleeps on output, sample its Linux VmHWM,
 drain the pipe and verify the complete output and exit status. This
 isolates the loaded executable and excludes the Python launcher.
 These figures measure the inspector only, outside normal planning.
+
+### Measuring the envelope launch floor
+
+The envelope comparison now starts a small isolated Python worker with
+site initialization disabled. This process imports only the modules
+needed for process accounting before it calls the candidate with an
+empty environment. The worker follows each request with a separate
+`/bin/true` invocation. `launch_control_kib` reports the maximum no-op
+peak per binary. The original peak remains unadjusted. Both peaks must
+stay within 32 MiB. Only the candidate call contributes to the 2,000 ms
+median gate. The existing status, exact diagnostic and empty stdout
+checks still apply.
+
+On a contended Linux host the same historical debug binary in both
+slots produced the following two-run peaks, including warmup.
+
+| Request | First slot KiB | Second slot KiB | Launch control KiB |
+| --- | ---: | ---: | ---: |
+| Candidate | 32,404 | 34,992 | 7,040 |
+| Public | 20,328 | 18,780 | 7,040 |
+| Locked | 20,212 | 19,788 | 7,040 |
+
+The second candidate slot exceeded the budget and all timed runs
+exceeded 2 seconds. This local trial validates the measurement path.
+It cannot qualify a release or estimate a change between revisions.
+Repeat on both native release builds before comparing the new results
+with the earlier preview.

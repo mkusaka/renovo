@@ -1,15 +1,12 @@
 """Measure typed request decoding before any network lookup or Git write on Linux."""
 import argparse
 import json
-import os
 from pathlib import Path
 import statistics
 import subprocess
 import sys
 import tempfile
-import time
 
-from benchmark import wait_for_plan
 from compare import require
 from manifest_memory import workload
 
@@ -17,16 +14,17 @@ from manifest_memory import workload
 def sample(binary, command, stream, expected):
     stream.seek(0)
     with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
-        actions = [(os.POSIX_SPAWN_DUP2, f.fileno(), n)
-                   for n, f in enumerate((stream, output, errors))]
-        start = time.perf_counter_ns()
-        pid = os.posix_spawn(binary, [binary, *command], {}, file_actions=actions)
-        _, status, stats = wait_for_plan(pid)
-        wall = (time.perf_counter_ns() - start) / 1e6
+        descriptors = output.fileno(), errors.fileno()
+        measured = subprocess.run(
+            [sys.executable, "-I", "-S", "-B", str(Path(__file__).with_name("benchmark.py")),
+             "--rejection-usage", *map(str, descriptors), str(binary), *command],
+            env={}, stdin=stream, pass_fds=descriptors, capture_output=True, check=True, timeout=130)
+        status, peak, elapsed, control = map(int, measured.stdout.split())
+        require(not measured.stderr and peak > 0 and elapsed > 0 and control > 0)
         errors.seek(0)
-        require(os.waitstatus_to_exitcode(status) == 1 and output.tell() == 0)
+        require(status == 1 and output.tell() == 0)
         require(errors.read(128) == b"renovo: " + expected + b"\n")
-        return stats.ru_maxrss, wall
+        return peak, elapsed / 1e6, control
 
 
 def compare(before, after, runs):
@@ -47,6 +45,7 @@ def compare(before, after, runs):
                     observations[j].append(sample((before, after)[j], args, stream, expected))
             reports[name] = dict(input_bytes=sizes,
                 peak_kib=[max(x[0] for x in seq) for seq in observations],
+                launch_control_kib=[max(x[2] for x in seq) for seq in observations],
                 median_ms=[round(statistics.median(x[1] for x in seq[1:]), 2)
                            for seq in observations])
         return reports
@@ -88,6 +87,9 @@ def gate(metrics):
     for report in metrics.values():
         require(1048576 < report["input_bytes"] < 16777216)
         require(len(report["peak_kib"]) == len(report["median_ms"]) == 2)
+        controls = report.get("launch_control_kib")
+        require(type(controls) is list and len(controls) == 2)
+        require(all(type(rss) is int and 0 < rss <= 32768 for rss in controls))
         require(all(type(rss) is int and 0 < rss <= 32768 for rss in report["peak_kib"]))
         require(all(type(ms) in (int, float) and 0 < ms <= 2000 for ms in report["median_ms"]))
 
