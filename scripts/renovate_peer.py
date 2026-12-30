@@ -9,7 +9,7 @@ import tempfile
 
 from compare import load, require
 from groups_oracle import verify
-from wire import verify as verify_wire
+from wire import exchange as wire_exchange, verify as verify_wire
 
 
 # Run before loading Node or upstream modules. The Python decoder rejects
@@ -104,11 +104,21 @@ async function respond(){
     return {op,versions:Object.keys(versions).sort()};
   }
   check(op==='extract'||op==='edit');
+  const file=op==='extract'?request.file:request.update.dep.file;
+  let npmValue;
+  if(file==='package.json' && op==='edit'){
+    // This bridge only edits literal three-part pins and the simple
+    // caret/tilde forms. A target may repeat or omit the current operator.
+    const {dep,next}=request.update;
+    const pin=/^([~^]?)((?:0|[1-9]\d{0,14})(?:\.(?:0|[1-9]\d{0,14})){2})$/;
+    const from=pin.exec(dep.current), to=pin.exec(next);
+    check(from && to && (!to[1] || to[1]===from[1]));
+    npmValue=from[1]+to[2];
+  }
   // A manager's first trace otherwise emits an uninitialized-logger
   // warning on stderr, even when LOG_LEVEL is fatal. Keep wire checks strict.
   const {init}=await import('./lib/logger/index.ts');
   await init();
-  const file=op==='extract'?request.file:request.update.dep.file;
   if(file==='Dockerfile'){
     // Fixed multistage grammar. Never expand arguments or run the build.
     const lines=request.contents.split('\n');
@@ -299,23 +309,33 @@ async function respond(){
     return {op,contents};
   }
   check(file==='package.json');
-  const parsed=JSON.parse(request.contents);
-  check(Object.keys(parsed).every(k=>['dependencies','devDependencies'].includes(k)));
   const {extractPackageJson}=await import('./lib/modules/manager/npm/extract/common/package-file.ts');
-  const {deps}=extractPackageJson(parsed,file);
-  const dependencies=deps.map(d=>{
-    d.packageName ??= d.depName;
-    check(d.datasource==='npm' && d.packageName===d.depName && typeof d.currentValue==='string');
-    return {file,name:d.packageName,current:d.currentValue,datasource:'npm',manager:'npm'};
-  });
+  function observe(source){
+    const parsed=JSON.parse(source);
+    check(Object.keys(parsed).every(k=>['dependencies','devDependencies'].includes(k)));
+    const {deps}=extractPackageJson(parsed,file);
+    const dependencies=deps.map(d=>{
+      d.packageName ??= d.depName;
+      check(d.datasource==='npm' && d.packageName===d.depName && typeof d.currentValue==='string');
+      return {file,name:d.packageName,current:d.currentValue,datasource:'npm',manager:'npm'};
+    });
+    return {deps,dependencies};
+  }
+  const {deps,dependencies}=observe(request.contents);
   if(op==='extract')return {op,dependencies};
-  const {dep,next}=request.update;
+  const {dep}=request.update;
   const matches=dependencies.flatMap((d,i)=>Object.entries(d).every(([k,v])=>dep[k]===v)?[i]:[]);
-  check(matches.length===1 && typeof next==='string');
+  check(matches.length===1 && typeof npmValue==='string');
+  const pos=matches[0];
   const {updateDependency}=await import('./lib/modules/manager/npm/update/dependency/index.ts');
   const contents=updateDependency({fileContent:request.contents,packageFile:file,
-      upgrade:{...deps[matches[0]],newValue:next}});
+      upgrade:{...deps[pos],newValue:npmValue}});
   check(typeof contents==='string');
+  const {deps:updated,dependencies:after}=observe(contents);
+  dependencies[pos].current=npmValue;
+  check(after.length===dependencies.length
+    && deps.every((d,i)=>d.depType===updated[i].depType)
+    && dependencies.every((d,i)=>Object.entries(d).every(([k,v])=>after[i][k]===v)));
   return {op,contents};
 }
 let result;
@@ -349,6 +369,34 @@ if writable is not None:
 os.execve(args[0], args, {{'RENOVO_SCRATCH':scratch, 'RENOVATE_X_IGNORE_RE2':'true', 'LOG_LEVEL':'fatal'}})
 """)
     peer.chmod(0o500)
+
+
+def npm_edit_vectors():
+    for current, target, expected in [
+        ("1.0.0", "", None), ("1.0.0", "latest", None),
+        ("1.0.0", "npm:other@1.1.0", None), ("^1.0.0", "~1.1.0", None),
+        ("^1.0.0", "1.1.0", "^1.1.0"), ("~1.0.0", "~1.0.1", "~1.0.1"),
+    ]:
+        dep = dict(file="package.json", name="demo", manager="npm", datasource="npm", current=current)
+
+        def manifest(value):
+            return json.dumps({"dependencies": {"demo": value, "keep": "2.0.0"}}, separators=(",", ":"))
+
+        request = dict(op="edit", contents=manifest(current), update=dict(dep=dep, next=target))
+        result = {"Err": "rejected"} if expected is None else {"Ok": dict(op="edit", contents=manifest(expected))}
+        yield request, result
+
+
+def check_npm_edits(binary, peer, directory):
+    count = 0
+    for request, expected in npm_edit_vectors():
+        frame = dict(id=99, min_schema=1, max_schema=1, request=request)
+        for program in (binary, peer):
+            proc = wire_exchange(program, directory, json.dumps(frame).encode())
+            require(not proc.returncode and not proc.stderr)
+            require(load(proc.stdout) == dict(schema=1, id=99, result=expected))
+        count += 1
+    return count
 
 
 def mixed_pip_snapshot():
@@ -658,7 +706,9 @@ def run(root, binary, mark=lambda _code: None):
         dockerfile = check_dockerfile(binary, peer, directory)
         mark(72)
         frontend = check_dockerfile(binary, peer, directory, frontend=True)
-        return dict(report, wire_exchanges=wire_exchanges, stale_edits_held=1, metadata_versions=2, cargo=cargo_report,
+        mark(73)
+        npm_edits = check_npm_edits(binary, peer, directory)
+        return dict(report, npm_edit_cases=npm_edits, wire_exchanges=wire_exchanges, stale_edits_held=1, metadata_versions=2, cargo=cargo_report,
                     gomod=go_report, gomod_mixed=go_mixed, bundler=ruby_report, nuget=nuget,
                     pip_requirements=pip_report, pip_mixed=pip_mixed, pip_order_steps=mixed_steps,
                     dockerfile=dockerfile, dockerfile_frontend=frontend, rejected_requirements=3)

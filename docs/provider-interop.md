@@ -173,6 +173,15 @@ names directly, without the repository-wide manager normalization pass.
 In the local trial that larger import exceeded the shared 60-second
 deadline under load. The focused import completed five extractions in
 one manifest and four edit comparisons across two groups in 19 seconds.
+For direct edits the synthetic peer accepts three decimal components
+with up to 15 digits each, optionally preceded by a caret or tilde. A
+replacement may repeat the current operator or leave it implicit. The
+peer re-extracts every resulting declaration to check the selected
+replacement and all unchanged pins. Six requests compare the peer and
+native wire responses for both operators, operator changes, an empty
+target, a dist-tag and an alias replacement. The separate range and
+alias oracles continue to cover planning behavior.
+
 The separate metadata probe checks the bridge's local npm page decoder.
 It does not run Renovate's HTTP datasource. A stale original version must
 be rejected without emitting edited content. The peer is for these
@@ -320,7 +329,8 @@ Code 40 checks the pinned exchange count. Codes 60–69 identify npm groups,
 npm release and stale edit, Cargo, Go, mixed Go, NuGet, Bundler, pip,
 mixed pip and unsupported requirements respectively. Code 70 identifies
 the separate six-step mixed-order comparison. Codes 71 and 72 cover the
-Dockerfile stage and frontend profiles respectively.
+Dockerfile stage and frontend profiles respectively. Code 73 identifies
+the npm edit comparisons.
 
 ### Contract runner budgets
 

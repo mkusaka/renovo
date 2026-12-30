@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from renovate_peer import (compare_mixed_steps, dockerfile_snapshot, go_mixed_snapshot, launcher,
-                           mixed_pip_snapshot, mixed_reference, nuget_snapshot)
+                           mixed_pip_snapshot, mixed_reference, npm_edit_vectors, nuget_snapshot)
 from wire import verify
 
 
@@ -253,7 +253,8 @@ class PipPeer(unittest.TestCase):
             """)
             update.write_text("""
                 export function updateDependency({fileContent,upgrade}) {
-                  return fileContent.replace(upgrade.currentValue,upgrade.newValue);
+                  const edited=fileContent.replace(upgrade.currentValue,upgrade.newValue);
+                  return upgrade.newValue==='1.0.9' ? edited.replace('2.0.0','2.9.0') : edited;
                 }
             """)
             install_logger(root)
@@ -265,6 +266,19 @@ class PipPeer(unittest.TestCase):
             def run(raw):
                 return subprocess.run([peer, "provider"], cwd=root, env={}, timeout=15,
                                       capture_output=True, input=raw)
+
+            def check_edit(request, expected):
+                frame = dict(id=1, min_schema=1, max_schema=1, request=request)
+                response = run(json.dumps(frame).encode())
+                self.assertEqual((response.returncode, response.stderr), (0, b""))
+                self.assertEqual(json.loads(response.stdout), dict(schema=1, id=1, result=expected))
+
+            for request, expected in npm_edit_vectors():
+                check_edit(request, expected)
+            request, _ = next(npm_edit_vectors())
+            for target in ("1.0.9", "01.2.3", "1.2.3 || 2.0.0"):
+                request["update"]["next"] = target
+                check_edit(request, {"Err": "rejected"})
 
             base = dict(id=0, min_schema=0, max_schema=65535, request=dict(op="describe"))
             reply = run(json.dumps(base).encode())
