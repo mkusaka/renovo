@@ -1104,7 +1104,8 @@ changes. A category entry does not imply extraction support for that manager.
 
 Both double and triple braces interpolate raw text once. Supported fields
 are `manager`, `datasource`, `depType`, `depName`, `depNameSanitized`, `packageName`, `currentValue`,
-`updateType`, `isMajor`, `isMinor`, `isPatch`, `packageFile`, `packageFileDir` and `parentDir`. For
+`updateType`, `isMajor`, `isMinor`, `isPatch`, `isPinDigest`, `packageFile`,
+`packageFileDir` and `parentDir`. For
 `clients/web/package.json`, the directory is `clients/web` and the parent
 is `web`. Both are empty at the repository root. Expansion is bounded to
 4 KiB. Group labels remain untrusted data. Missing lookups withhold other
@@ -1121,13 +1122,23 @@ on flags are rejected. An explicit slug must still be valid after expansion.
 
 Single-line group names and slugs accept `{{#if isMajor}}breaking{{else}}safe{{/if}}`
 and `{{#unless isPatch}}review{{/unless}}`. Both helpers take exactly one
-of the three update flags and allow an optional `{{else}}`. Digest updates
-leave all three flags unset. Nesting is limited to eight blocks, with
+of the four update flags or a supported predicate, with optional `{{else}}`.
+A first digest pin sets `isPinDigest`. Refreshing an existing digest leaves
+all four flags unset. Nesting is limited to eight blocks, with
 at most 64 tags per template. The parser checks expressions in both
 arms and assigns each part a mask of applicable update types. Rendering
 only expands the selected parts. Multiline blocks, escaped delimiters,
 dynamic conditions and alternative helpers fail during configuration
 loading. Existing dependency metadata requirements still apply to both arms.
+
+Supported predicates are `(or isMinor isPatch)`, `(and isMajor isMinor)` and
+`(equals updateType 'major')`. The first two combine two to four flags.
+Equality takes `updateType` and a single- or double-quoted value in either
+order. Values are `major`, `minor`, `patch`, `digest` and `pinDigest`.
+Renovo plans one update type at a time. Different flags therefore cannot
+both be true on one update. Parenthesized predicates cannot be nested.
+The helper probe compares six name, slug and singleton visibility cases
+with pinned title and branch data across major, minor and patch releases.
 
 The `lowercase` and `uppercase` helpers accept one field with an ASCII
 value. For example, `{{lowercase parentDir}} {{uppercase manager}}`

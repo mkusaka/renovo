@@ -164,9 +164,7 @@ enum Field {
     Sanitized,
     Current,
     Kind,
-    IsMajor,
-    IsMinor,
-    IsPatch,
+    Flag(u8),
     File,
     Directory,
     Parent,
@@ -207,12 +205,10 @@ impl Part {
             "depNameSanitized" => Field::Sanitized,
             "currentValue" => Field::Current,
             "updateType" => Field::Kind,
-            "isMajor" if raw => Field::IsMajor,
-            "isMinor" if raw => Field::IsMinor,
-            "isPatch" if raw => Field::IsPatch,
             "packageFile" => Field::File,
             "packageFileDir" => Field::Directory,
             "parentDir" => Field::Parent,
+            _ if raw => Field::Flag(conditions::flag(field)?),
             _ => return None,
         };
         Some(Self::Variable(field, operation, mask))
@@ -409,10 +405,8 @@ impl GroupName {
                         Field::Kind => kind,
                         // flattenUpdates sets only the active flag. Absent
                         // Handlebars fields render as empty strings.
-                        Field::IsMajor if kind == "major" => "true",
-                        Field::IsMinor if kind == "minor" => "true",
-                        Field::IsPatch if kind == "patch" => "true",
-                        Field::IsMajor | Field::IsMinor | Field::IsPatch => "",
+                        Field::Flag(flag) if *flag == conditions::bit(kind) => "true",
+                        Field::Flag(_) => "",
                         Field::File => &dep.file,
                         Field::Directory => directory,
                         Field::Parent => directory.rsplit('/').next().unwrap_or_default(),
@@ -620,6 +614,26 @@ mod tests {
     }
 
     #[test]
+    fn update_predicates_fold_without_reading_repository_properties() -> Result<(), String> {
+        let deps = providers::extract("package.json", r#"{"dependencies":{"a":"1.0.0"}}"#)?;
+        let source = concat!(
+            "{{#if (or isMinor isPatch)}}small{{else}}other{{/if}}",
+            "{{#unless (and isMinor isMajor)}} ok{{/unless}}",
+            "{{#if (equals updateType 'digest')}} hash{{/if}}",
+            "{{#if (equals 'pinDigest' updateType)}} pin={{isPinDigest}}{{/if}}"
+        );
+        let value = serde_json::json!(source);
+        let template: super::GroupName = serde_json::from_value(value).unwrap();
+        let render = |kind| template.render(&deps[0], kind);
+        assert_eq!(render("major")?, "other ok");
+        assert_eq!(render("minor")?, "small ok");
+        assert_eq!(render("patch")?, "small ok");
+        assert_eq!(render("digest")?, "other ok hash");
+        assert_eq!(render("pinDigest")?, "other ok pin=true");
+        Ok(())
+    }
+
+    #[test]
     fn reject_unbalanced_or_dynamic_group_blocks_before_scanning() {
         for body in [
             "{{#if isMajor}}",
@@ -628,6 +642,12 @@ mod tests {
             "{{#if isPatch}}ok{{else}}{{unknown}}{{/if}}",
             "{{#if isMajor extra}}a{{/if}}",
             "{{#if (equals updateType major)}}a{{/if}}",
+            "{{#if (equals updateType 'invalid')}}a{{/if}}",
+            "{{#if (equals updateType 'major' extra)}}a{{/if}}",
+            "{{#if (or isPatch)}}a{{/if}}",
+            "{{#if (or isPatch isMinor isMajor isMajor isPatch)}}a{{/if}}",
+            "{{#if (and isPatch constructor)}}a{{/if}}",
+            "{{#if (or isPatch (and isMinor isMajor))}}a{{/if}}",
             "{{{#if isMajor}}}a{{/if}}",
             "{{else}}",
             "{{/unless}}",

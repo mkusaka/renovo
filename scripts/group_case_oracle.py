@@ -58,6 +58,56 @@ def compare_buckets(root, binary):
     return len(cases)
 
 
+CONDITIONAL_PROBE = """
+import { json } from 'node:stream/consumers';
+import { getConfig } from './lib/config/defaults.ts';
+import { applyUpdateConfig } from './lib/workers/repository/updates/flatten.ts';
+const cases = await json(process.stdin);
+const reports = cases.map(({config, kind, target}) => {
+  const [newMajor, newMinor] = target.split('.').map(Number);
+  const flag = 'is' + kind[0].toUpperCase() + kind.slice(1);
+  const update = applyUpdateConfig({
+    ...getConfig(), ...config, depName:'tool', packageName:'tool', manager:'npm',
+    datasource:'npm', packageFile:'package.json', currentValue:'1.0.0',
+    newVersion:target, newValue:target, newMajor, newMinor, updateType:kind, [flag]:true,
+  });
+  return [update.groupName, update.groupSlug, update.branchName];
+});
+console.log(JSON.stringify({reports}));
+"""
+
+
+def compare_conditionals(root, binary):
+    cases = []
+    for kind, target in [("major", "2.0.0"), ("minor", "1.1.0"), ("patch", "1.0.1")]:
+        for single in (True, False):
+            config = dict(
+                separateMajorMinor=False, groupSingleUpdates=single,
+                groupName="{{#if (or isMinor isPatch)}}safe{{else}}breaking{{/if}} {{uppercase manager}}",
+                groupSlug="{{#unless (equals updateType 'major')}}safe-{{/unless}}{{updateType}}",
+            )
+            cases.append(dict(config=config, kind=kind, target=target))
+    probe = subprocess.run(
+        ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", CONDITIONAL_PROBE],
+        input=json.dumps(cases).encode(), capture_output=True, timeout=120, check=True, cwd=root,
+        env={"PATH": os.environ["PATH"], "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
+    )
+    for case, expected in zip(cases, load(probe.stdout)["reports"], strict=True):
+        title, slug, branch = expected
+        require(branch == "renovate/" + slug)
+        snapshot = dict(config=json.dumps(case["config"]),
+                        files={"package.json": '{"dependencies":{"tool":"1.0.0"}}'},
+                        releases={"npm:tool": [case["target"]]})
+        proc = subprocess.run([binary, "plan"], input=json.dumps(snapshot).encode(),
+                              env={}, capture_output=True, timeout=15, check=True)
+        result = load(proc.stdout)
+        require(not result["warnings"] and len(result["groups"]) == 1)
+        group = result["groups"][0]
+        require(group["name"] == f"{title} [{slug}]")
+        require(group["display_group_name"] == (title if case["config"]["groupSingleUpdates"] else None))
+    return len(cases)
+
+
 def run(root, binary):
     names = ["Alpha-Core", "Beta-Thing", "other", "two", "core-core-web", "core-web", "api-ui-kit"]
     names.extend(["api-tools", "db-tools", "@org/helper", "small", "govern", "first", "second"])
@@ -66,7 +116,7 @@ def run(root, binary):
         dict(matchDepNames=["if-probe"],
              groupName="{{#if isMinor}}conditional {{uppercase manager}}{{else}}wrong{{/if}}"),
         dict(matchDepNames=["unless-probe"],
-             groupName="{{#unless isMajor}}conditional NPM{{/unless}}"),
+             groupName="{{#unless (and isMajor isPatch)}}conditional NPM{{/unless}}"),
         dict(matchDepNames=["nested-probe"],
              groupName="{{#if isMajor}}wrong{{else}}{{#unless isPatch}}nested {{updateType}}{{/unless}}{{/if}}"),
         dict(matchDepNames=["else-probe"],
@@ -111,7 +161,8 @@ def run(root, binary):
                          ("web", ["core-core-web", "core-web"])])
     require(not reference["warnings"] and compare(snapshot, reference, binary) == 0)
     return dict(revision=REVISION, groups=len(observed), updates=len(names),
-                bucket_cases=compare_buckets(root, binary), differences=0)
+                bucket_cases=compare_buckets(root, binary),
+                conditional_cases=compare_conditionals(root, binary), differences=0)
 
 
 if __name__ == "__main__":
