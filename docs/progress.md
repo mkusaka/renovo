@@ -1150,3 +1150,38 @@ to the stated inputs and does not replace the hosted candidate checks.
   workflow ID checks on the main revision 1c109628 accepted the six
   previously recorded job IDs. No signing, release, production shadow
   or activation has taken place.
+
+### Local native exercise on 2026-12-30
+
+The Linux debug executable with SHA-256
+`cfb41afedf7800dca55f68fa141354c8fc984567f19225578ce9c4840aa33756`
+was built with ohm-rust 1.100.0-18 and mold. These measurements describe
+that binary, without a reproducibility or release claim.
+
+- The hash-checked upstream SemVer and Docker modules supplied the reference
+  results. Ten range filters matched. Of 631 Docker cases 621 matched.
+  The remaining ten agreed with the reviewed difference categories.
+  Every selected Docker tag passed an exact patch and empty replan.
+- The npm workspace replay passed 29 cases. Local pnpm 11.25.0 passed
+  six membership cases and two frozen installs. The Ruby snapshot
+  produced 21 direct declarations, 89 specs and 122 edges. Independently
+  replacing each edge constraint with an impossible one led to 122 holds
+  by both the native and Python verifiers.
+- The loopback TLS harness used synthetic credentials. Its 25 invocations
+  included 17 approved reads, six cross-manager denials and three
+  in-flight cancellations. These counts describe overlapping controls.
+  The provider protocol passed 12 wire cases and 16 recovery cases.
+- Four simultaneous planner invocations returned the same bytes as the
+  individually audited 4,096-update sparse and dense plans. Each reported
+  27,840 KiB via wait4. Identical values can reflect launcher memory.
+  The sum of 111,360 KiB is not a measurement of shared or cgroup memory.
+- Public metadata for tslib and compare-versions supplied 47 and 37
+  versions. The package-scoped CLI reader, planner and two edits yielded
+  an empty replan. The environment-cleared live transport could not
+  resolve the public registry locally. The pages were fetched separately
+  without registry credentials. The private namespace rehearsal and
+  production worker limits still require the hosted environment.
+
+Both local Clippy attempts ended with SIGKILL. Formatting passed for the
+integrated verification tree. Neither observation replaces the final
+main CI result.
