@@ -72,6 +72,39 @@ class RubyLockCoverage(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ruby.evidence({**FILES, "Gemfile": manifest})
 
+    def test_transitive_edges_bind_their_parent_version_and_bundler(self):
+        lock = LOCK.replace("      beta (~> 1.3)", "      support (> 1, <= 1.5)")
+        lock = lock.replace("      bundler", "      bundler (>= 2, != 2.2.0)")
+        lock = lock.replace("    beta (1.3.5)", "    support (1.5.0)\n      beta (= 1.3.5)\n    beta (1.3.5)")
+        report, _ = ruby.evidence({**FILES, "Gemfile.lock": lock})
+        self.assertEqual((report["specs"], report["edges"]), (5, 3))
+        for old, new in [
+            ("!= 2.2.0", "!= 2.3.0"),
+            ("<= 1.5", "< 1.5"),
+            ("beta (= 1.3.5)", "beta (= 1.3.4)"),
+            ("support (> 1, <= 1.5)", "support (> 1, <= 1.5, != 1.3)"),
+            ("support (> 1, <= 1.5)", "support\n      support"),
+            ("support (> 1, <= 1.5)", "alpha"),
+            ("support (> 1, <= 1.5)", "beta"),
+            ("      bundler (>= 2, != 2.2.0)", "      bundler (unknown)"),
+        ]:
+            with self.subTest(old=old, new=new), self.assertRaises(ValueError):
+                ruby.evidence({**FILES, "Gemfile.lock": lock.replace(old, new)})
+
+    def test_mutated_public_edges_require_redacted_cli_denial(self):
+        text = LOCK.replace("      beta (~> 1.3)", "      actionpack (= 5.2.6)")
+        text = text.replace("      bundler", "      bundler (>= 1.3.0)\n    actionpack (5.2.6)")
+        ruby.evidence({**FILES, "Gemfile.lock": text})
+        envelope = dict(schema=1, manifest=MANIFEST, lock=text)
+        denied = subprocess.CompletedProcess([], 1, b"", b"renovo: invalid or unsupported Bundler graph\n")
+        with patch.object(subprocess, "run", return_value=denied) as run:
+            ruby.reject_stale_edges("renovo", ".", envelope)
+            self.assertEqual(run.call_count, 2)
+        for result in [(0, b"{}", b""), (1, b"", b"details"), (1, b"partial", denied.stderr)]:
+            with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], *result)):
+                with self.assertRaises(ValueError):
+                    ruby.reject_stale_edges("renovo", ".", envelope)
+
     def test_trial_checks_both_plans_patch_and_second_pass(self):
         _, literals = ruby.evidence(FILES)
         extracted = [dict(manager="bundler", datasource="rubygems", file="Gemfile",

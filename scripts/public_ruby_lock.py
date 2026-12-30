@@ -2,14 +2,15 @@
 """Replay one hash-pinned public Gemfile and Gemfile.lock as inert text.
 
 Only the reviewed snapshot grammar is recognized. Check all direct requirement
-identities, constraints and selected numeric versions independently of Renovo.
-The native inspector checks every supplied transitive constraint and reachability.
+identities, transitive constraints, reachability and selected numeric versions
+independently of Renovo. Bundler tool edges use the recorded tool version.
 This is neither a Ruby parser nor an independent solver for dependency resolution,
 artifact checksums, installation or the availability of synthetic releases.
 The controlled patch changes only Gemfile. Never publish it as a lock update.
 """
 import argparse
 import json
+import operator
 from pathlib import Path
 import re
 import subprocess
@@ -25,6 +26,10 @@ NAME = r"[a-zA-Z0-9_.-]+"
 NUM = r"(?:0|[1-9][0-9]{0,8})"
 TRIPLE = rf"{NUM}\.{NUM}\.{NUM}"
 BOUND = rf"(?:~>|>=|<) {NUM}(?:\.{NUM}){{0,2}}"
+TRANSITIVE = rf"(?:~>|>=|<=|!=|=|>|<) {NUM}(?:\.{NUM}){{0,2}}"
+EDGE = re.compile(rf"      ({NAME})(?: \(({TRANSITIVE}(?:, {TRANSITIVE})?)\))?")
+COMPARISONS = {"<": operator.lt, "<=": operator.le, "=": operator.eq,
+               "!=": operator.ne, ">=": operator.ge, ">": operator.gt}
 OPTIONS = r"(?:require: false|(?:platforms|groups): \[:\w+(?:, :\w+)*\])"
 DECL = re.compile(
     rf" *gem '(?P<name>{NAME})'(?:, '(?P<a>{BOUND})')?"
@@ -57,10 +62,8 @@ def satisfied(version, bound):
     operator, raw = bound.split(" ")
     parts = [int(n) for n in raw.split(".")]
     base = tuple(parts + [0] * (3 - len(parts)))
-    if operator == "<":
-        return version < base
-    if operator == ">=":
-        return version >= base
+    if operator in COMPARISONS:
+        return COMPARISONS[operator](version, base)
     require(operator == "~>")
     count = max(1, len(parts) - 1)
     return version >= base and version[:count] == base[:count]
@@ -74,17 +77,21 @@ def evidence(files):
     require(re.fullmatch(r"PLATFORMS\n  [a-zA-Z0-9_.-]+", platforms))
     require(re.fullmatch(rf"RUBY VERSION\n   ruby {TRIPLE}p[0-9]+", ruby))
     require(re.fullmatch(rf"BUNDLED WITH\n   {TRIPLE}", bundler))
-    specs, edges = {}, []
+    specs, children = {}, {}
+    parent = None
+    edges = 0
     for line in gems[len(header):].splitlines():
         match = re.fullmatch(rf"    ({NAME}) \(({TRIPLE})(-[a-zA-Z0-9_.-]+)?\)", line)
         if match:
-            require(match[1] not in specs and (not match[3] or match[1] not in deps))
-            specs[match[1]] = match[2]
+            parent = match[1]
+            require(parent != "bundler" and parent not in specs and (not match[3] or parent not in deps))
+            specs[parent] = match[2]
+            children[parent] = {}
         else:
-            edge = re.fullmatch(rf"      ({NAME})(?: \([^()]+\))?", line)
-            require(edge and specs)
-            edges.append(edge[1])
-    require(all(edge in specs or edge == "bundler" for edge in edges))
+            edge = EDGE.fullmatch(line)
+            require(edge and parent and edge[1] != parent and edge[1] not in children[parent])
+            children[parent][edge[1]] = edge[2].split(", ") if edge[2] else []
+            edges += 1
     require(direct.startswith("DEPENDENCIES\n"))
     pinned = {}
     for line in direct.splitlines()[1:]:
@@ -93,14 +100,25 @@ def evidence(files):
         pinned[match[1]] = match[2].split(", ") if match[2] else []
     require(pinned == deps)
     missing = deps.keys() - specs.keys()
-    if missing:
-        require(missing <= restricted and platforms == "PLATFORMS\n  x86_64-darwin-19")
-    for name, bounds in deps.items():
-        if name in missing:
-            continue
-        selected = tuple(map(int, specs[name].split(".")))
-        require(all(satisfied(selected, bound) for bound in bounds))
-    counts = dict(direct=len(deps), platform_without_spec=len(missing), specs=len(specs), edges=len(edges),
+    require(missing == restricted)
+    if restricted:
+        require(platforms == "PLATFORMS\n  x86_64-darwin-19")
+    versions = {name: tuple(map(int, text.split("."))) for name, text in specs.items()}
+    versions["bundler"] = tuple(map(int, bundler.split()[-1].split(".")))
+    active = set(deps) - missing
+    require(active)
+    for name in active:
+        require(all(satisfied(versions[name], bound) for bound in deps[name]))
+    pending, seen = active.copy(), set()
+    while pending:
+        parent = pending.pop()
+        seen.add(parent)
+        for child, bounds in children[parent].items():
+            require(child in versions and all(satisfied(versions[child], bound) for bound in bounds))
+            if child != "bundler" and child not in seen:
+                pending.add(child)
+    require(seen == set(specs))
+    counts = dict(direct=len(deps), platform_without_spec=len(missing), specs=len(specs), edges=edges,
                   unversioned=sum(not b for b in deps.values()), literals=len(literals))
     return counts, {name: (bound, offset, specs[name]) for name, (bound, offset) in literals.items()}
 
@@ -170,6 +188,26 @@ def trial(binary, files, literals):
         return dict(locked_groups=0, controlled_groups=1, edits=len(expected), followup_groups=0)
 
 
+def reject_stale_edges(binary, work, envelope):
+    # Keep all direct declarations, selected versions and counts intact.
+    for original, stale in [
+        ("      actionpack (= 5.2.6)", "      actionpack (= 5.2.7)"),
+        ("      bundler (>= 1.3.0)", "      bundler (>= 3.0.0)"),
+    ]:
+        require(original in envelope["lock"])
+        changed = envelope["lock"].replace(original, stale, 1)
+        try:
+            evidence({"Gemfile": envelope["manifest"], "Gemfile.lock": changed})
+        except ValueError:
+            pass
+        else:
+            raise ValueError("independent inspection accepted stale Ruby constraint")
+        proc = subprocess.run([binary, "verify-bundler-graph"], cwd=work, env={}, timeout=30,
+                              input=json.dumps(dict(envelope, lock=changed)).encode(), capture_output=True)
+        require(proc.returncode == 1 and not proc.stdout
+                and proc.stderr == b"renovo: invalid or unsupported Bundler graph\n")
+
+
 def replay(root, binary):
     directory = root / PROJECT
     names = ("Gemfile", "Gemfile.lock")
@@ -187,6 +225,7 @@ def replay(root, binary):
         require(not proc.stderr and json.loads(proc.stdout) == {
             "schema": 1, **{key: value for key, value in counts.items() if key != "literals"}
         })
+        reject_stale_edges(binary, work, envelope)
     results = trial(binary, files, literals)
     require(results["edits"] == 9)
     return {**counts, **results}
@@ -205,3 +244,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

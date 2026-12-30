@@ -236,7 +236,12 @@ python3 -B scripts/public_performance.py "$SNAPSHOTS" --binary target/release/re
   peers remain outside the update set. Wildcard peers are outside the caret widening contract.
   The controller does not resolve a new lockfile during this test. Lock-only
   changes and publishing remain on hold.
-- The Ruby lock contains 89 specs. The locked-only plan proposed no edits.
+- The Ruby lock contains 89 specs. The independent Python reader checks
+  every reachable edge against the selected version, including constraints
+  on Bundler itself. All 122 edges must be accounted for. The Python and
+  Rust readers must both reject mutations to the Action Pack and Bundler
+  bounds that leave every selected version and count unchanged.
+  The locked-only plan proposed no edits.
   A separate trial exercised nine edits under explicit rules and checked
   that a second plan was empty.
 - The [tap update](https://github.com/mkusaka/homebrew-tap/commit/ee9ebaa4a5c180edf2201ddbce1a3f421bcdeffb)
