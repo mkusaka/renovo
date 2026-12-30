@@ -535,6 +535,58 @@ fn shared_pnpm_roster_matches_only_unescaped_literal_rows() {
 }
 
 #[test]
+fn shared_pnpm_paths_and_total_manifest_bytes_are_bounded() {
+    let verify = |input: &Value| {
+        renovo::publish::pnpm_workspace(
+            &serde_json::to_vec(input).unwrap(),
+            "weekly",
+            &"a".repeat(40),
+        )
+    };
+    // Keep each component within its individual limit. The full path,
+    // including the slash and package.json, occupies exactly 512 bytes.
+    let path = format!(
+        "{}/{}/{}",
+        "a".repeat(165),
+        "b".repeat(165),
+        "c".repeat(167)
+    );
+    for dir in [path.clone(), format!("{path}d")] {
+        let mut input = shared_request();
+        add_empty_member(&mut input, &dir, 0);
+        assert_eq!(verify(&input).is_ok(), dir == path);
+    }
+
+    let mut input = shared_request();
+    for i in 1..=3 {
+        add_empty_member(&mut input, &format!("idle{i}"), i);
+    }
+    let files = &mut input["files"];
+    let active = files[API].as_str().unwrap().len() + files[WEB].as_str().unwrap().len();
+    let limit = 256 * 1024;
+    let pad = |source: &Value, size: usize| {
+        let mut text = source.as_str().unwrap().to_owned();
+        text.extend(std::iter::repeat_n(' ', size - text.len()));
+        Value::String(text)
+    };
+    for file in ["package.json", "idle1/package.json", "idle2/package.json"] {
+        files[file] = pad(&files[file], limit);
+    }
+    let final_file = "idle3/package.json";
+    files[final_file] = pad(&files[final_file], limit - active);
+    assert!(verify(&input).is_ok());
+    // Exceed the aggregate budget by one byte without crossing any
+    // individual limit, then exceed only one manifest's limit.
+    let files = &mut input["files"];
+    files[final_file] = format!("{} ", files[final_file].as_str().unwrap()).into();
+    assert!(verify(&input).is_err());
+    let files = &mut input["files"];
+    files[final_file] = files[final_file].as_str().unwrap().trim_end().into();
+    files["package.json"] = format!("{} ", files["package.json"].as_str().unwrap()).into();
+    assert!(verify(&input).is_err());
+}
+
+#[test]
 fn shared_pnpm_roster_budget_and_literal_order_are_exact() {
     use std::fmt::Write as _;
     let verify = |input: &Value| {

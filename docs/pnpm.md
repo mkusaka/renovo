@@ -210,3 +210,32 @@ in different dependency sections. Two archives cover three receipts.
 The test compares all replacement bytes and requires a fresh frozen
 lockfile-only check with scripts and hooks disabled. It also verifies
 that a partial update and a replay against the updated base are rejected.
+
+### Isolated replay evidence
+
+Five checks passed in a small Ohm Rust harness linked with mold. The
+harness used the actual strict JSON reader, archive verification, approval
+binding, workspace roster, graph and lock renderer. It checked exact
+replacement lock bytes, stale inputs, invalid evidence, directory and
+member limits, and all three literal quoting styles. The compiler's
+reported peak RSS was 204,680 KiB. This is a build measurement for the
+harness only. Its manifest edit was a fixed fixture substitution. The
+complete CLI still needs to replay the planner and provider edits and
+compare them with pnpm's independent frozen installation.
+
+An expanded six-test run also passed the exact 512-byte member path,
+256 KiB manifest and 1 MiB combined manifest boundaries. Each limit
+was tested independently with a one-byte overflow.
+
+A second Ohm harness substituted the earlier Renovo CLI's `plan`, `patch`
+and development-pin preview commands for the isolated fixture edit. The
+new receipt and lock code then passed `scripts/pnpm_oracle.py` against
+pnpm 11.29.1. The loopback registry served five synthetic archives for
+`renovo-fixture-a`, `renovo-fixture-a-extra` and `@renovo-fixture/dev`.
+Two direct lock lists, two byte comparisons and two offline frozen
+installs passed, along with eight membership, ten importer and six peer
+checks. The separate four-importer proposal changed three manifests
+and one lock using two archives. Its fresh offline frozen lockfile-only
+check passed and both stale and partial proposals were held. The
+split run exercised actual provider edits but did not test a single
+current binary, branch creation or publication.

@@ -1,12 +1,55 @@
 """Exercise the pnpm replay driver without requiring a package manager."""
+import base64
+import hashlib
+import io
 import json
 from pathlib import Path
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
 
 import pnpm_oracle as oracle
+
+
+class RegistryFixtures(unittest.TestCase):
+    def test_loopback_routes_and_receipts_match_the_archives(self):
+        updated = ("renovo-fixture-a", "@renovo-fixture/dev")
+        extra = "renovo-fixture-a-extra"
+        registry = "http://127.0.0.1:1234"
+        blobs = {}
+        for name in (*updated, extra):
+            versions = ["1.0.0"] if name == extra else ["1.0.0", "1.1.0"]
+            blobs[name] = {version: oracle.archive(name, version) for version in versions}
+            pack = json.loads(oracle.metadata(registry, name, blobs[name]))
+            self.assertEqual(pack["name"], name)
+            self.assertEqual(pack["dist-tags"]["latest"], versions[-1])
+            for version, blob in blobs[name].items():
+                with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as archive:
+                    item, = archive.getmembers()
+                    self.assertEqual(item.name, "package/package.json")
+                    self.assertTrue(item.isfile())
+                    self.assertEqual(json.load(archive.extractfile(item)), dict(name=name, version=version))
+                leaf = name.rsplit("/", 1)[-1]
+                digest = "sha512-" + base64.b64encode(hashlib.sha512(blob).digest()).decode()
+                dist = dict(tarball=f"{registry}/{name}/-/{leaf}-{version}.tgz", integrity=digest)
+                self.assertEqual(pack["versions"][version], dict(name=name, version=version, dist=dist))
+        tx = oracle.transaction(oracle.shared_files("1.0.0"), blobs)
+        self.assertEqual(tuple(item["package"] for item in tx["trusted"]), updated)
+        for receipt, item in zip(tx["trusted"], tx["archives"], strict=True):
+            name = receipt["package"]
+            leaf = name.rsplit("/", 1)[-1]
+            self.assertEqual(receipt["resolved"], f"https://registry.npmjs.org/{name}/-/{leaf}-1.1.0.tgz")
+            self.assertEqual(item["package"], name)
+            raw = base64.b64decode(item["tgz_base64"], validate=True)
+            self.assertEqual(raw, blobs[name]["1.1.0"])
+            digest = "sha512-" + base64.b64encode(hashlib.sha512(raw).digest()).decode()
+            self.assertEqual(receipt["integrity"], digest)
+        before = json.loads(tx["files"]["apps/web/package.json"])
+        after = json.loads(oracle.shared_files("1.1.0")["apps/web/package.json"])
+        self.assertEqual(before["devDependencies"], {updated[0]: "1.0.0", extra: "1.0.0"})
+        self.assertEqual(after["devDependencies"], {updated[0]: "1.1.0", extra: "1.0.0"})
 
 
 class Membership(unittest.TestCase):
