@@ -63,8 +63,17 @@ manifests do not create a workspace implicitly.
   workspace alias. A matching key in a sibling workspace cannot satisfy it.
   Missing keys produce one warning per manifest and block lock generation.
   This checks the presence of defaults only. Cargo still validates values,
-  feature combinations and edition constraints. Implicit path-dependency
-  membership is outside the current model.
+  feature combinations and edition constraints.
+- Cargo also adds in-tree path dependencies transitively from root packages
+  and selected members. Local dependency paths are relative to the declaring
+  package. Inherited paths resolve from the workspace root, only when a member
+  actually uses that alias. Explicit exclusions still apply. Paths outside
+  the workspace are never followed. Missing in-tree manifests raise a warning.
+  The traversal reuses the supplied map and keeps the owner and active
+  package documents in memory. A shared budget of four million units charges
+  each traversed edge for its base and dependency path bytes plus the number
+  of exclusions. Cycles and repeated edges do not requeue an existing member.
+  This does not resolve symlinks or enable shared lock execution.
 - Match directory paths using case-sensitive `*`, `?` and recursive `**`.
   A single star does not cross a slash. Paths are rooted at the declaring
   manifest's directory. The matcher ignores descendants of `node_modules`.

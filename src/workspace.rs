@@ -1,5 +1,6 @@
 //! Offline, diagnostic workspace membership. Never infer authorization or access
 //! the filesystem from repository-provided roots, selectors or package metadata.
+mod cargo;
 mod locks;
 use globset::{GlobBuilder, GlobMatcher};
 pub use locks::{Blocker, SharedLock, discover_for_plan, ensure_independent};
@@ -233,7 +234,6 @@ fn declaration<'a>(
     file: &'a str,
     source: &str,
     references: &mut BTreeMap<&'a str, Option<String>>,
-    warnings: &mut BTreeSet<String>,
 ) -> Result<Option<Declaration>, String> {
     if file.ends_with("package.json") {
         let manifest: Npm =
@@ -265,9 +265,6 @@ fn declaration<'a>(
         return Ok(None);
     };
     let workspace = workspace.as_table_like().ok_or("invalid Cargo workspace")?;
-    if missing_inheritance(table, Some(workspace)) {
-        warnings.insert(format!("{file}: unresolved Cargo workspace inheritance"));
-    }
     Ok(Some(Declaration {
         members: cargo_list(workspace.get("members"))?,
         exclude: cargo_list(workspace.get("exclude"))?,
@@ -468,7 +465,7 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
             return Err("invalid or excessive workspace manifests".into());
         }
         manifests.push((file.as_str(), basename));
-        if let Some(spec) = declaration(file, source, &mut references, &mut warnings)? {
+        if let Some(spec) = declaration(file, source, &mut references)? {
             patterns += spec.members.len() + spec.exclude.len();
             if patterns > MAX_PATTERNS || declarations.len() >= 256 {
                 return Err("workspace declaration limit exceeded".into());
@@ -481,6 +478,7 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
     }
     let mut graph = Graph::default();
     let mut owners = BTreeMap::new();
+    let mut path_budget = 4_000_000usize;
     for (&file, spec) in &declarations {
         let root = directory(file);
         let npm = file.ends_with("package.json");
@@ -555,25 +553,16 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
         if selectors.iter().zip(matched).any(|(s, m)| s.include && !m) {
             warnings.insert(format!("{file}: unmatched workspace member pattern"));
         }
-        // Keep only the referenced paths in memory during discovery.
-        // Reparse one owner and one inherited member at a time.
-        if !npm && members.iter().any(|m| references.contains_key(m.as_str())) {
-            let doc = toml_edit::ImDocument::parse(files[file].as_str())
-                .map_err(|_| "invalid Cargo workspace declaration")?;
-            let owner = doc
-                .as_table()
-                .get("workspace")
-                .and_then(toml_edit::Item::as_table_like);
-            for member in &members {
-                if !references.contains_key(member.as_str()) {
-                    continue;
-                }
-                let child = toml_edit::ImDocument::parse(files[member].as_str())
-                    .map_err(|_| "invalid Cargo workspace member")?;
-                if missing_inheritance(child.as_table(), owner) {
-                    warnings.insert(format!("{member}: unresolved Cargo workspace inheritance"));
-                }
-            }
+        if !npm {
+            cargo::expand(
+                files,
+                file,
+                &selectors,
+                &mut owners,
+                &mut members,
+                &mut warnings,
+                &mut path_budget,
+            )?;
         }
         graph.workspaces.push(Workspace {
             manager,

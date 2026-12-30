@@ -531,6 +531,71 @@ fn conflicts_and_missing_workspace_inputs_are_explicit() -> Result<(), String> {
 }
 
 #[test]
+fn cargo_path_members_follow_inherited_aliases_and_transitive_edges() -> Result<(), String> {
+    use renovo::workspace::{discover_for_plan, ensure_independent};
+    let root = r#"[workspace]
+members = ["apps/cli"]
+exclude = ["libs/excluded"]
+[workspace.dependencies]
+alias = { package = "engine", path = "libs/core" }
+unused = { path = "libs/unused" }
+"#;
+    let cli = r#"[dependencies]
+alias.workspace = true
+[dev-dependencies]
+excluded = { path = "../../libs/excluded" }
+"#;
+    let core = "[target.'cfg(unix)'.build-dependencies]\nhelper={path='../helper'}";
+    let helper = "[dev-dependencies]\nengine={path='../core'}";
+    let mut files = BTreeMap::from([
+        ("web/Cargo.toml".into(), root.into()),
+        ("web/apps/cli/Cargo.toml".into(), cli.into()),
+        ("web/libs/core/Cargo.toml".into(), core.into()),
+        ("web/libs/helper/Cargo.toml".into(), helper.into()),
+        ("web/libs/excluded/Cargo.toml".into(), String::new()),
+        ("web/libs/unused/Cargo.toml".into(), String::new()),
+    ]);
+    let target = "web/libs/helper/Cargo.toml";
+    let plan = discover_for_plan(&files, &[changes("weekly", &[target])])?;
+    assert!(plan.warnings.is_empty());
+    let workspace = &plan.workspaces[0];
+    assert_eq!(
+        workspace.members,
+        ["web/apps/cli/Cargo.toml", "web/libs/core/Cargo.toml", target]
+    );
+    let lock = workspace.shared_lock.as_ref().unwrap();
+    assert_eq!(lock.affected_groups["weekly"], [target]);
+    assert!(ensure_independent(&files, [target].into_iter()).is_err());
+    ensure_independent(&files, ["web/libs/excluded/Cargo.toml"].into_iter())?;
+    files.remove(target);
+    assert_eq!(
+        discover(&files)?.warnings,
+        ["web/libs/core/Cargo.toml: unresolved Cargo workspace path dependency"]
+    );
+    Ok(())
+}
+
+#[test]
+fn cargo_root_path_members_stay_in_scope_and_reject_nested_owners() -> Result<(), String> {
+    let project = "[workspace]\n[dependencies]\nlocal={path='./core/'}";
+    let outside = "[workspace]\n[dependencies]\nparent={path='..'}";
+    let result = graph(&[
+        ("Cargo.toml", project),
+        ("core/Cargo.toml", ""),
+        ("fuzz/Cargo.toml", outside),
+    ])?;
+    assert!(result.warnings.is_empty());
+    assert_eq!(result.workspaces[0].members, ["core/Cargo.toml"]);
+    assert!(result.workspaces[1].members.is_empty());
+    assert!(graph(&[("Cargo.toml", project), ("core/Cargo.toml", "[workspace]")]).is_err());
+    for path in ["/absolute", "C:/invalid", ".git", "child/../.git/objects"] {
+        let source = format!("[workspace]\n[dependencies]\nx={{path='{path}'}}");
+        assert!(graph(&[("Cargo.toml", &source)]).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn cargo_inheritance_uses_the_owning_workspace_and_dependency_alias() -> Result<(), String> {
     use renovo::workspace::{Blocker, discover_for_plan, ensure_independent};
     let root = "[workspace]\nmembers=['member']\n[workspace.dependencies]\n";

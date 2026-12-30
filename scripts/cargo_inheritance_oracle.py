@@ -115,6 +115,57 @@ def metadata(root_manifest, required):
             require(not edges)
 
 
+def path_members(binary):
+    # All crates are synthetic. An unused workspace path is not itself an edge.
+    files = {"Cargo.toml": """[workspace]
+resolver = "3"
+members = ["apps/cli"]
+exclude = ["libs/excluded"]
+[workspace.dependencies]
+alias = { package = "engine", path = "libs/core" }
+unused = { path = "libs/unused" }
+"""}
+    for directory, name, edges in [
+        ("apps/cli", "cli", """[dependencies]
+alias.workspace = true
+[dev-dependencies]
+excluded = { path = "../../libs/excluded" }
+"""),
+        ("libs/core", "engine", "[build-dependencies]\nhelper = { path = '../helper' }"),
+        ("libs/helper", "helper", ""),
+        ("libs/excluded", "excluded", ""),
+        ("libs/unused", "unused", ""),
+    ]:
+        header = f'[package]\nname = "{name}"\nversion = "1.0.0"\nedition = "2021"\n'
+        files[f"{directory}/Cargo.toml"] = header + edges
+    with TemporaryDirectory() as work:
+        root = Path(work)
+        for file, body in files.items():
+            path = root / file
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(body)
+            if file != "Cargo.toml":
+                (path.parent / "src").mkdir()
+                (path.parent / "src/lib.rs").write_bytes(b"")
+        env = {key: os.environ[key] for key in ("PATH", "HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN",
+                                                 "LD_LIBRARY_PATH") if key in os.environ}
+        env.update(CARGO_HOME=str(root / "cargo-home"), CARGO_NET_OFFLINE="true")
+        metadata_result = subprocess.run(
+            ["cargo", "metadata", "--format-version", "1", "--no-deps", "--offline"],
+            cwd=work, env=env, check=True, timeout=30, capture_output=True)
+        data = load(metadata_result.stdout)
+        paths = sorted(Path(p["manifest_path"]).relative_to(root).as_posix()
+                       for p in data["packages"] if p["id"] in data["workspace_members"])
+        require(paths == ["apps/cli/Cargo.toml", "libs/core/Cargo.toml", "libs/helper/Cargo.toml"])
+        snapshot = dict(files=files, config="{}", releases={})
+        result = subprocess.run([binary, "plan"], cwd=work, env={}, check=True, timeout=30,
+                                input=json.dumps(snapshot).encode(), capture_output=True)
+        plan = load(result.stdout)
+        owner, = plan["workspaces"]
+        require(not result.stderr and not plan["warnings"] and owner["members"] == paths)
+        return len(paths)
+
+
 def replay(root, binary):
     metadata(ROOT, "1.0.0")
     targets = {"tool": "1.0.1", "widget": "1.0.1"}
@@ -177,7 +228,8 @@ def replay(root, binary):
     require(patch["Cargo.lock"] == expected_lock)
     again = run(["plan"], dict(snapshot, files={**files, **patch}))
     require(not again["groups"] and not again["warnings"])
-    return dict(revision=REVISION, members=2, inherited_edges=3, root_updates=2, changed_files=2)
+    return dict(revision=REVISION, members=2, inherited_edges=3, root_updates=2, changed_files=2,
+                path_members=path_members(binary))
 
 
 def main():
