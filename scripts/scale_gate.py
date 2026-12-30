@@ -62,11 +62,20 @@ class MemoryBudgetExceeded(ValueError):
 def concurrent_plans(binary, cases, max_rss_kib, *, command="plan", max_total_kib=None,
                      output_limit=OUTPUT_LIMIT):
     """Measure two copies of each workload from a fresh Linux launcher."""
-    if len(cases) != 2 or max_rss_kib <= 0:
+    if len(cases) != 2:
+        raise ValueError("invalid concurrent plan budget")
+    return concurrent_batch(binary, cases * 2, max_rss_kib, command=command,
+                            max_total_kib=max_total_kib, output_limit=output_limit)
+
+
+def concurrent_batch(binary, cases, max_rss_kib, *, command="plan", max_total_kib=None,
+                     output_limit=OUTPUT_LIMIT):
+    """Measure four supplied workloads and check each report in input order."""
+    if len(cases) != 4 or max_rss_kib <= 0:
         raise ValueError("invalid concurrent plan budget")
     with ExitStack() as stack:
         descriptors = []
-        for snapshot, _ in cases * 2:
+        for snapshot, _ in cases:
             source = stack.enter_context(tempfile.TemporaryFile())
             source.write(snapshot)
             source.flush()
@@ -79,7 +88,7 @@ def concurrent_plans(binary, cases, max_rss_kib, *, command="plan", max_total_ki
     if child.stderr:
         raise ValueError("unexpected measurement diagnostics")
     rows = []
-    for line, (_, expected) in zip(child.stdout.decode("ascii").splitlines(), cases * 2, strict=True):
+    for line, (_, expected) in zip(child.stdout.decode("ascii").splitlines(), cases, strict=True):
         rss, ns, digest = line.split()
         if digest != expected:
             raise ValueError("concurrent report drift")

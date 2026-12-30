@@ -675,6 +675,30 @@ four reports must each match the serial digest. A failed contention
 check fails reference verification while the independent public
 replay still runs. The contention result is not an activation receipt.
 
+### Four different public inputs per batch
+
+The reference driver also runs the 16 approved pairs in export order.
+Each batch combines the two range strategies and two catalog selections
+from one history. The driver compares each serial plan with the pinned
+reference before passing its exact output digest to the four-process
+launcher. A report in the wrong slot fails even if the set of reports
+is unchanged and the misplaced outputs have different bytes.
+
+```sh
+python3 -B scripts/mixed_shadow.py "$PUBLIC_SHADOW" --binary "$RENOVO" --public-npm \
+  --max-rss-kib 65536 --max-median-ms 2000 --max-total-kib 196608
+```
+
+For a different reviewed corpus, use `--approved` with the independently
+reviewed `rollout_shadow.py` commitment. The corpus must contain a
+positive multiple of four pairs. The commitment covers ordered input
+pairs, the per-child RSS cap and the serial median limit. Review the
+combined limit separately. A successful run reports only aggregates.
+The sum of child peaks bounds the batch conservatively. It cannot show
+that all four peaks coincided. The slowest concurrent duration is an
+observation, outside the serial median gate. This exercise does not
+authorize activation.
+
 ### Concurrent local recovery
 
 For the first changed group of each public trial, four local CLI

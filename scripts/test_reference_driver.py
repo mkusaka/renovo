@@ -125,7 +125,7 @@ report_stage scripts/empty_groups_oracle.py
 
     def test_collects_independent_mismatches_and_refuses_success(self):
         for failures in [
-            "", "shadow.py", "manager_schedule_oracle.py", "manager_age_oracle.py",
+            "", "shadow.py", "mixed_shadow.py", "manager_schedule_oracle.py", "manager_age_oracle.py",
             "pr_limits_oracle.py",
             "docker_calendar_oracle.py", "group_case_oracle.py public_replay.py",
             "cargo_inheritance_oracle.py python_types_oracle.py group_benchmark.py",
@@ -133,6 +133,7 @@ report_stage scripts/empty_groups_oracle.py
             result = self.exercise(failures)
             self.assertEqual(result.returncode, int(bool(failures)))
             self.assertEqual(result.stdout.splitlines()[-1], "public_replay.py")
+            self.assertEqual(result.stdout.splitlines().count("mixed_shadow.py"), 1)
             self.assertEqual(result.stdout.splitlines().count("manager_age_oracle.py"), 1)
             self.assertEqual(result.stdout.splitlines().count("pr_limits_oracle.py"), 1)
             self.assertFalse("private-" in result.stdout + result.stderr)

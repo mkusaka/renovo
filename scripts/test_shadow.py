@@ -6,10 +6,39 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
-from shadow import audit, REVISION
+from shadow import audit, audit_with_digest, REVISION
 
 
 class Shadow(unittest.TestCase):
+    @patch("shadow.benchmark")
+    @patch("shadow.run_plan")
+    def test_internal_digest_matches_exact_report_on_pass_and_difference(self, run, bench):
+        data = b"snapshot"
+        output = b'{ "schema": 1, "groups": [], "warnings": [] }\n'
+        expected_digest = hashlib.sha256(output).hexdigest()
+        report = json.loads(output)
+        reference = dict(
+            report, revision=REVISION, snapshot_sha256=hashlib.sha256(data).hexdigest()
+        )
+        run.return_value = {"child_max_rss_kib": 10}, output
+        bench.return_value = dict(
+            report_sha256=expected_digest, first={"child_max_rss_kib": 10},
+            repeated_peak_child_rss_kib=10, repeated_median_wall_ns=100,
+        )
+        for warnings, budget, differences, over_budget in [
+            ([], 10, 0, False),
+            (["expected"], 10, 1, False),
+            ([], 9, 0, True),
+        ]:
+            with self.subTest(warnings=warnings, budget=budget):
+                inputs = (data, dict(reference, warnings=warnings), "renovo", 3, budget, 1)
+                result, digest = audit_with_digest(*inputs)
+                self.assertEqual(digest, expected_digest)
+                self.assertEqual(result["differences"], differences)
+                self.assertIs(result["over_budget"], over_budget)
+                self.assertEqual(audit(*inputs), result)
+                self.assertNotIn(digest, str(result))
+
     @unittest.skipUnless(sys.platform == "linux", "Linux accounting")
     def test_each_planner_report_is_bounded_before_parsing(self):
         data = b"private"

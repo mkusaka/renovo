@@ -15,8 +15,9 @@ from upstream import REVISION
 OUTPUT_LIMIT = 16 << 20
 
 
-def audit(data, reference, binary, runs, max_rss, max_wall_ms, *, max_total_kib=None,
-          observe_overlap=False, allow_missing_overlap=False):
+def audit_with_digest(data, reference, binary, runs, max_rss, max_wall_ms, *, max_total_kib=None,
+                      observe_overlap=False, allow_missing_overlap=False):
+    """Return counters and the exact planner report digest for internal consumers."""
     require(reference["revision"] == REVISION)
     require(reference["snapshot_sha256"] == hashlib.sha256(data).hexdigest())
     expected = normalize(reference, reference=True)
@@ -47,7 +48,7 @@ def audit(data, reference, binary, runs, max_rss, max_wall_ms, *, max_total_kib=
     if max_total_kib is not None:
         require(type(max_total_kib) is int and max_total_kib > 0)
     if differences or warnings or result["over_budget"]:
-        return result
+        return result, digest
     if max_total_kib is not None:
         from scale_gate import MemoryBudgetExceeded, concurrent_plans
         try:
@@ -66,6 +67,15 @@ def audit(data, reference, binary, runs, max_rss, max_wall_ms, *, max_total_kib=
             if not allow_missing_overlap:
                 raise
             result["overlap"] = {"complete_sweeps": 0}
+    return result, digest
+
+
+def audit(data, reference, binary, runs, max_rss, max_wall_ms, *, max_total_kib=None,
+          observe_overlap=False, allow_missing_overlap=False):
+    result, _ = audit_with_digest(
+        data, reference, binary, runs, max_rss, max_wall_ms,
+        max_total_kib=max_total_kib, observe_overlap=observe_overlap,
+        allow_missing_overlap=allow_missing_overlap)
     return result
 
 
