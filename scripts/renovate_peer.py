@@ -319,6 +319,90 @@ def mixed_pip_snapshot():
                 releases={"pypi:alpha": ["1.2.4"], "pypi:widget": ["2.0.1"], "pypi:local-tool": ["7.0.1"]})
 
 
+# Separate from protocol traffic. The pinned reference consumes only the
+# synthetic fixture defined above, never a caller's repository policy.
+MIXED_REPLAY = r"""
+import {readFileSync, writeFileSync} from 'node:fs';
+import {init} from './lib/logger/index.ts';
+await init();
+const {GlobalConfig}=await import('./lib/config/global.ts');
+const {extractPackageFile:pip}=await import('./lib/modules/manager/pip_requirements/extract.ts');
+const {extractPackageFile:regex}=await import('./lib/modules/manager/custom/regex/index.ts');
+const {doAutoReplace}=await import('./lib/workers/repository/update/branch/auto-replace.ts');
+const {files,config,releases}=JSON.parse(readFileSync(0,'utf8'));
+const custom=JSON.parse(config).customManagers[0];
+const file='requirements.txt';
+const root=process.env.RENOVO_SCRATCH;
+GlobalConfig.set({localDir:root});
+const traces=[];
+for(const order of [['local-tool','alpha','widget'],['alpha','widget','local-tool']]){
+  let source=files[file];
+  writeFileSync(root+'/'+file,source);
+  const steps=[];
+  for(const name of order){
+    const local=name==='local-tool';
+    const data=local ? await regex(source,file,custom) : await pip(source);
+    const index=data.deps.findIndex(d=>d.depName===name);
+    const dep=data.deps[index];
+    if(!dep || dep.skipReason || dep.datasource!=='pypi' || data.deps.length!==(local?1:2))
+      throw Error('unexpected declaration');
+    const target=releases['pypi:'+name][0];
+    const upgrade={...(local?custom:{}),...dep,depIndex:index,packageFile:file,
+      manager:local?'regex':'pip_requirements',newValue:local?target:'=='+target,newVersion:target};
+    const next=await doAutoReplace(upgrade,source,false);
+    if(typeof next!=='string' || next===source || readFileSync(root+'/'+file,'utf8')!==next)
+      throw Error('unexpected edit');
+    steps.push(next);
+    source=next;
+  }
+  traces.push(steps);
+}
+console.log(JSON.stringify({traces}));
+"""
+
+
+def mixed_reference(root):
+    node = shutil.which("node")
+    require(node and Path(node).is_absolute())
+    with tempfile.TemporaryDirectory() as scratch:
+        path = str(Path(scratch, "requirements.txt"))
+        probe = subprocess.run(
+            [node, "--permission", "--allow-fs-read=.",
+             "--allow-fs-read=" + scratch, "--allow-fs-write=" + path,
+             "--input-type=module", "-e", MIXED_REPLAY],
+            env={"RENOVO_SCRATCH": scratch, "RENOVATE_X_IGNORE_RE2": "true", "LOG_LEVEL": "fatal"},
+            input=json.dumps(mixed_pip_snapshot()).encode(), cwd=root, timeout=90,
+            check=True, capture_output=True,
+        )
+        return load(probe.stdout)["traces"]
+
+
+def compare_mixed_steps(traces, patch):
+    original = mixed_pip_snapshot()
+    source = original["files"]["requirements.txt"]
+    previous = {"local-tool": "7.0.0", "alpha": "1.2.3", "widget": "2.0.0"}
+    for trace, order in zip(traces, [list(previous), ["alpha", "widget", "local-tool"]], strict=True):
+        expected = source
+        catalog = {"pypi:" + key: [version] for key, version in previous.items()}
+        for observed, key in zip(trace, order, strict=True):
+            package = "pypi:" + key
+            catalog[package] = original["releases"][package]
+            expected = expected.replace(previous[key], catalog[package][0])
+            require(observed == expected)
+            require(patch(dict(original, releases=catalog.copy())) == {"requirements.txt": expected})
+    return 6
+
+
+def check_mixed_orders(root, binary, directory):
+    def patch(data):
+        result = subprocess.run([binary, "patch", "python"], input=json.dumps(data).encode(),
+                                env={}, cwd=directory, capture_output=True, timeout=30, check=True)
+        require(not result.stderr)
+        return load(result.stdout)
+
+    return compare_mixed_steps(mixed_reference(root), patch)
+
+
 def check_mixed_pip(binary, peer, directory):
     data = json.dumps(mixed_pip_snapshot()).encode()
     result = subprocess.run([binary, "check-provider", peer], input=data, env={}, cwd=directory,
@@ -491,9 +575,11 @@ def run(root, binary, mark=lambda _code: None):
         for unsupported in ("-r more.txt", "alpha>=1.0", "alpha==1.2.3 --hash=sha256:00"):
             require(exchange(dict(op="extract", file="requirements.txt", contents=unsupported))
                     == {"Err": "rejected"})
+        mark(70)
+        mixed_steps = check_mixed_orders(root, binary, directory)
         return dict(report, wire_exchanges=wire_exchanges, stale_edits_held=1, metadata_versions=2, cargo=cargo_report,
                     gomod=go_report, gomod_mixed=go_mixed, bundler=ruby_report, nuget=nuget,
-                    pip_requirements=pip_report, pip_mixed=pip_mixed,
+                    pip_requirements=pip_report, pip_mixed=pip_mixed, pip_order_steps=mixed_steps,
                     rejected_requirements=3)
 
 

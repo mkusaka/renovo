@@ -6,7 +6,8 @@ import subprocess
 import tempfile
 import unittest
 
-from renovate_peer import go_mixed_snapshot, launcher, mixed_pip_snapshot, nuget_snapshot
+from renovate_peer import (compare_mixed_steps, go_mixed_snapshot, launcher, mixed_pip_snapshot,
+                           mixed_reference, nuget_snapshot)
 from wire import verify
 
 
@@ -240,7 +241,31 @@ class PipPeer(unittest.TestCase):
                   return edited;
                 }
             """)
+            install_logger(work)
+            module("modules/manager/custom/regex/index.ts", """
+                if (!globalThis.ready) throw Error('logger must precede mixed manager import');
+                export function extractPackageFile(source, file, custom) {
+                  const match = new RegExp(custom.matchStrings[0]).exec(source);
+                  return {deps:[{...match.groups,datasource:custom.datasourceTemplate}]};
+                }
+            """)
             filename = "requirements.txt"
+            traces = mixed_reference(work)
+
+            def patch(snapshot):
+                catalog = snapshot["releases"]
+                return {filename: ("# local-tool=" + catalog["pypi:local-tool"][0] +
+                                   "\nalpha==" + catalog["pypi:alpha"][0] +
+                                   "\nwidget==" + catalog["pypi:widget"][0] + "\n")}
+
+            self.assertEqual(compare_mixed_steps(traces, patch), 6)
+            with self.assertRaises(ValueError):
+                compare_mixed_steps(traces[:1], patch)
+            with self.assertRaises(ValueError):
+                compare_mixed_steps(traces, lambda _: {filename: traces[0][-1]})
+            traces[1][1] += " "
+            with self.assertRaises(ValueError):
+                compare_mixed_steps(traces, patch)
             peer = root / "peer"
 
             def exchange(**request):
@@ -253,7 +278,6 @@ class PipPeer(unittest.TestCase):
 
             with self.assertRaises(ValueError):
                 launcher(work, peer, writable="../other")
-            install_logger(work)
             launcher(work, peer, writable=filename)
             text = "alpha==1.0.0\nzulu==2.0.0\n"
             extracted = exchange(op="extract", file=filename, contents=text)

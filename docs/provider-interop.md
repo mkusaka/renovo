@@ -274,10 +274,16 @@ or disclosure of the custom target in an incoming edit. The offline patch
 must still contain all three updates. The report counts one group, two
 native edits and one custom dependency.
 
+Outside the provider channel, a separate reference run uses only this
+fixed synthetic fixture. Renovate's regex and pip extractors drive three
+`doAutoReplace` steps in each order, with the local edit first and last.
+The comparison checks each scratch write and all six intermediate states
+against Renovo patches with the corresponding release sets.
+
 The independent Python peer also checks a custom-only group, an incomplete
-local release map, two editors
-targeting the same pin and a regex whose match depends on a native pin.
-The last three cases must fail before negotiation.
+local release map, two editors targeting the same pin and a regex whose
+match depends on a native pin. The last three cases must fail before
+negotiation.
 
 The independent launcher test uses synthetic functions to check wire
 projection, stale input, local replacement rejection, path restrictions and
@@ -291,7 +297,8 @@ and launcher setup. Codes 20–37 and 41–58 correspond to zero-based contract
 vector positions in `scripts/wire.py` for the pinned peer and native binary.
 Code 40 checks the pinned exchange count. Codes 60–69 identify npm groups,
 npm release and stale edit, Cargo, Go, mixed Go, NuGet, Bundler, pip,
-mixed pip and unsupported requirements respectively.
+mixed pip and unsupported requirements respectively. Code 70 identifies
+the separate six-step mixed-order comparison.
 
 ### Contract runner budgets
 
