@@ -1,6 +1,6 @@
 //! Keep manifest-only edits from bypassing unsupported NuGet lock updates.
 use regex::Regex;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 type Files = BTreeMap<String, String>;
@@ -18,18 +18,18 @@ pub(crate) fn has_lock_setting(source: &str) -> bool {
     LOCK_SETTING.is_match(source)
 }
 
-pub(crate) fn shared(name: &str) -> bool {
+fn shared(name: &str) -> bool {
     name.ends_with(".props") || name.ends_with(".targets")
 }
 
 // NuGet.Client probes this name before packages.lock.json. Only spaces
 // become underscores. Dots in the project stem remain significant.
-pub(crate) fn project_lock(name: &str) -> Option<String> {
+fn project_lock(name: &str) -> Option<String> {
     let (stem, _) = name.rsplit_once('.')?;
     (!stem.is_empty()).then(|| format!("packages.{}.lock.json", stem.replace(' ', "_")))
 }
 
-pub(crate) fn named_lock(name: &str) -> bool {
+fn named_lock(name: &str) -> bool {
     let Some((prefix, rest)) = name.split_once('.') else {
         return false;
     };
@@ -41,68 +41,82 @@ pub(crate) fn named_lock(name: &str) -> bool {
             .is_some_and(|suffix| suffix.eq_ignore_ascii_case(SUFFIX))
 }
 
-// Central version declarations can affect multiple projects. Without an
-// evaluated import graph even a project outside this directory may import it.
-fn any_locked_project(files: &Files) -> bool {
-    files.iter().any(|(file, source)| {
-        let name = file.rsplit('/').next().unwrap_or_default();
-        name.eq_ignore_ascii_case("packages.lock.json")
-            || named_lock(name)
-            || (super::xml::nuget_file(name) && LOCK_SETTING.is_match(source))
-    })
+pub(crate) const HOLD: &str = "NuGet lock verification required";
+
+/// Only index proposed manifests. Both snapshot and tracked Git checks
+/// inspect each candidate lock once, without folding directory names.
+#[derive(Default)]
+pub(crate) struct Scope<'a> {
+    manifests: BTreeSet<&'a str>,
+    directories: BTreeSet<&'a str>,
+    named: BTreeSet<(&'a str, String)>,
+    ancestors: BTreeSet<&'a str>,
+    central: bool,
 }
 
-fn locked(file: &str, source: &str, files: &Files) -> bool {
-    if LOCK_SETTING.is_match(source) {
-        return true;
-    }
-    let mut path = String::with_capacity(file.len() + 24);
-    let ancestors = file.rmatch_indices('/').map(|(i, _)| i + 1).chain([0]);
-    for (depth, start) in ancestors.enumerate() {
-        path.clear();
-        path.push_str(&file[..start]);
-        if depth == 0 {
-            path.push_str("packages.lock.json");
-            if files.contains_key(&path) {
-                return true;
+impl<'a> Scope<'a> {
+    pub(crate) fn collect(paths: impl Iterator<Item = &'a str>) -> Result<Self, String> {
+        let mut scope = Self::default();
+        for path in paths {
+            let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+            if !manifest(name) || !scope.manifests.insert(path) {
+                continue;
             }
-            if let Some(lock) = project_lock(&file[start..]) {
-                path.truncate(start);
-                path.push_str(&lock);
-                if files.contains_key(&path) {
-                    return true;
+            // A shared declaration may affect a project in any subtree.
+            if shared(name) {
+                scope.central = true;
+                break;
+            }
+            scope.directories.insert(dir);
+            if let Some(lock) = project_lock(name) {
+                scope.named.insert((dir, lock.to_ascii_lowercase()));
+            }
+            scope.ancestors.insert("");
+            for (end, _) in path.match_indices('/') {
+                scope.ancestors.insert(&path[..end]);
+                if scope.ancestors.len() > 4096 {
+                    return Err(HOLD.into());
                 }
             }
         }
-        // A nearer props file may import a parent. Do not interpret project
-        // expressions, conditions, or repository-controlled paths here.
-        for name in [
-            "Directory.Build.props",
-            "Directory.Build.targets",
-            "Directory.Packages.props",
-        ] {
-            path.truncate(start);
-            path.push_str(name);
-            if files.get(&path).is_some_and(|s| LOCK_SETTING.is_match(s)) {
-                return true;
-            }
-        }
+        Ok(scope)
     }
-    false
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.manifests.is_empty()
+    }
+
+    /// Reject a matching lock immediately. For other files, indicate
+    /// whether the caller must inspect the original for lock settings.
+    pub(crate) fn needs_source(&self, path: &str) -> Result<bool, String> {
+        let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+        if (name.eq_ignore_ascii_case("packages.lock.json")
+            && (self.central || self.directories.contains(dir)))
+            || (named_lock(name)
+                && (self.central
+                    || self.directories.contains(dir)
+                        && self.named.contains(&(dir, name.to_ascii_lowercase()))))
+        {
+            return Err(HOLD.into());
+        }
+        Ok(manifest(name)
+            && (self.central
+                || self.manifests.contains(path)
+                || shared(name) && self.ancestors.contains(dir)))
+    }
 }
 
-pub(crate) fn check(file: &str, source: &str, files: &Files) -> Result<(), String> {
-    let name = file.rsplit('/').next().unwrap_or_default();
-    if !manifest(name) {
-        return Ok(());
-    }
-    let held = if shared(name) {
-        any_locked_project(files)
-    } else {
-        locked(file, source, files)
-    };
-    if held {
-        return Err("NuGet lock verification required".into());
+pub(crate) fn check(group: &crate::Group, files: &Files) -> Result<(), String> {
+    let scope = Scope::collect(group.updates.iter().map(|u| u.dep.file.as_str()))?;
+    if !scope.is_empty() {
+        for (file, source) in files {
+            // Preserve the conservative shared-edit check for legacy
+            // snapshot inputs without expanding Git's tracked blob set.
+            let legacy = scope.central && file.rsplit('/').next() == Some("packages.config");
+            if (scope.needs_source(file)? || legacy) && has_lock_setting(source) {
+                return Err(HOLD.into());
+            }
+        }
     }
     Ok(())
 }

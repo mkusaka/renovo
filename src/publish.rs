@@ -104,6 +104,7 @@ pub fn check_plan<'a>(
     }
     providers::mise::check(group, files)?;
     providers::terraform::check(group, files)?;
+    providers::nuget::check(group, files)?;
     let mut paths = Vec::new();
     for chunk in group.updates.chunk_by(|a, b| a.dep.file == b.dep.file) {
         let path = chunk[0].dep.file.as_str();
@@ -112,7 +113,6 @@ pub fn check_plan<'a>(
             return Err("unordered planner group".into());
         }
         let original = files.get(path).ok_or("missing manifest")?;
-        providers::nuget::check(path, original, files)?;
         if chunk.len() > 1
             && !providers::bun_scope(path, files)
             && providers::npm_batch::check(path, original, chunk)?
@@ -147,6 +147,7 @@ pub(crate) fn reconstruct_observed(
     }
     providers::mise::check(group, files)?;
     providers::terraform::check(group, files)?;
+    providers::nuget::check(group, files)?;
     if files.contains_key(crate::lockfile::gradle::XML)
         && group
             .updates
@@ -165,13 +166,7 @@ pub(crate) fn reconstruct_observed(
             return Err("duplicate planned dependency".into());
         }
         let original = files.get(file).ok_or("missing manifest")?;
-        let current = match staged.get(file) {
-            Some(current) => current,
-            None => {
-                providers::nuget::check(file, original, files)?;
-                original
-            }
-        };
+        let current = staged.get(file).unwrap_or(original);
         let changed = transform(files, custom, current, update, &mut observe)?;
         staged.insert(file.clone(), changed);
     }

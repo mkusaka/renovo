@@ -2152,3 +2152,50 @@ The [upstream comparison](https://github.com/renovatebot/renovate/compare/f9ee0f
 covered 25 commits after the pin. The manager, datasource, versioning and
 platform registries remained unchanged. The previously recorded NuGet
 lock-path behavior still requires a separate compatibility decision.
+
+### Verification of the grouped update fix
+
+[Branch CI](https://github.com/mkusaka/renovo/actions/runs/52810602980/job/163471075032)
+passed at `f62c26d` before the fast-forward to main. Nextest reported
+1,465 passes and 34 skips. Separate ignored-test invocations reported
+31 passes. All 572 Python tests passed. The offline npm, Cargo and
+Bundler workers completed. The nine serial shadow controls had no
+differences, warnings or budget violations.
+
+| Input | Peak child RSS (KiB) | Elapsed (ms) |
+|---|---:|---:|
+| 4,096 singleton jobs | 35,184 | 19.368 median |
+| 4,096 updates in one job | 36,128 | 14.627 median |
+| Four concurrent planners | 84,304 summed peaks | 28.484 slowest |
+
+These measurements precede the inline storage change. Measurements
+from other runners cannot establish paired memory savings. The main
+reference and preview workflows have separate acceptance gates.
+
+### Public inputs and the deployment decision
+
+The [earlier reference run](https://github.com/mkusaka/renovo/actions/runs/52796809546/job/163423908700)
+completed 27 public replay stages. The 16 public npm history pairs
+produced no differences, warnings or budget violations. Peak RSS was
+23,328 KiB and the slowest median was 3.216 ms. The overall job failed
+in a separate grouping check. These observations apply to that build.
+
+Public histories can supply deployment comparisons when they represent
+the intended workload. Review the reference independently, bind the
+exact inputs and limits, and protect the approved copy from changes.
+Public availability does not establish representativeness. The example
+limits do not authorize deployment.
+
+At `78b13ee`, all 618 local Python tests passed after verifying the
+source files against the revision. This includes the same-size reference
+substitution test. Hosted Rust checks are separate.
+
+### NuGet snapshot and Git consistency
+
+Project-only dry runs could accept mixed-case lock filenames that the
+tracked Git inventory later rejected. A common scope now selects lock
+basenames and project settings for both checks. Unrelated directories
+and other project stems remain independent. The group indexes proposed
+paths once, so a group with several projects needs a single inventory
+scan. Separate groups still scan separately. Formatting passed. The new
+CLI cases await hosted execution.

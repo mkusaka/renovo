@@ -336,16 +336,22 @@ a sibling `packages.lock.json`, a project-specific lock or a lock setting in the
 ancestor's `Directory.Build.props`, `Directory.Build.targets` or
 `Directory.Packages.props`. Shared props and targets are held if any
 supported project in the snapshot has a lock setting or any default lock
-or project-specific lock is present. Legacy `packages.config` is outside this check.
+or project-specific lock is present. Editing legacy `packages.config` does not trigger this check. A supplied
+`packages.config` with a lock-setting token still holds a shared edit in
+the snapshot. Git does not load this legacy file as settings evidence.
 
 The [NuGet client](https://github.com/NuGet/NuGet.Client/blob/c818110d3e29217adde422e18795b09f7c8928f6/src/NuGet.Core/NuGet.ProjectModel/ProjectLockFile/PackagesLockFileUtilities.cs)
 checks for `packages.<project>.lock.json` before the shared default.
 It strips the final project extension and replaces spaces with underscores.
 For example, `App Web.Core.csproj` can use `packages.App_Web.Core.lock.json`.
 A lock for another stem in the same directory does not block a project-only
-edit. A shared declaration must account for every such lock. Project
-snapshots check canonical filenames. The Git inventory additionally checks
-ASCII case variants of lock filenames.
+edit. A shared declaration must account for every such lock. Both the snapshot and Git inventory match lock filenames without
+regard to ASCII case. Directory names retain their exact spelling. The
+[regression cases](../tests/nuget_snapshot_consistency.rs) cover both
+default and project-specific lock names. Each check indexes the proposed
+manifests once per group and visits each inventory entry at most once.
+A project scope spanning more than 4,096 distinct ancestor directories,
+including the root, requires separate review.
 
 For a snapshot-only plan or patch the caller must supply complete
 project, ancestor and lock inputs. Local branch creation and the staged
