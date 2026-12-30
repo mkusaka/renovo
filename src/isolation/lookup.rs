@@ -58,16 +58,6 @@ struct Request<'a> {
     bearer: Option<&'a str>,
 }
 
-fn relative(value: &str) -> bool {
-    !value.contains(['\\', ':'])
-        && !value.chars().any(char::is_control)
-        && value.split('/').all(|part| {
-            !part.trim().is_empty()
-                && !matches!(part, "." | "..")
-                && !part.eq_ignore_ascii_case(".git")
-        })
-}
-
 // Emit a closed match and the exact same audit list. Duplicate pairs are
 // unreachable patterns and fail compilation. Fixture changes cannot grant
 // new access without an explicit policy change.
@@ -493,8 +483,8 @@ fn execute(
 
 fn approved_route(job: &Scope<'_>, grant: &Grant<'_>) -> Result<Url, Denied> {
     if job != &grant.scope
-        || !relative(job.repository)
-        || (job.workspace != "." && !relative(job.workspace))
+        || !super::scope_path(job.repository)
+        || (job.workspace != "." && !super::scope_path(job.workspace))
         || !supported(job.manager, job.datasource)
         || job.package.trim().is_empty()
         || job.package.chars().any(char::is_control)
@@ -682,6 +672,28 @@ mod tests {
             ))
             .is_err()
         );
+    }
+
+    #[test]
+    fn matching_scope_paths_follow_the_git_metadata_boundary() {
+        for field in ["repository", "workspace"] {
+            for path in ["owner/.git.", "owner/.GiT ", "owner/.GIT... ", ".git./repo"] {
+                let mut input = request();
+                input["job"][field] = path.into();
+                input["grant"]["scope"][field] = path.into();
+                assert_eq!(
+                    check_route(input.to_string().as_bytes()),
+                    Err(Denied::OutsideJob)
+                );
+                denied(input);
+            }
+            for path in ["owner/.github", "owner/.gitmodules", "owner/two words"] {
+                let mut input = request();
+                input["job"][field] = path.into();
+                input["grant"]["scope"][field] = path.into();
+                assert_eq!(check_route(input.to_string().as_bytes()), Ok(()));
+            }
+        }
     }
 
     #[test]

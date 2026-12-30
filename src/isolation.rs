@@ -89,6 +89,12 @@ pub enum Denied {
     InvalidResponse,
 }
 
+// Scope paths follow the Git manifest boundary, including .git aliases.
+// The root workspace sentinel is handled separately and is never a repo.
+fn scope_path(value: &str) -> bool {
+    crate::git::valid_path(value) && value.split('/').all(|part| !part.trim().is_empty())
+}
+
 fn approved_url(approved_endpoint: &str) -> Result<Url, Denied> {
     let endpoint = canonical_https(approved_endpoint)?;
     if endpoint.query().is_some() {
@@ -571,7 +577,7 @@ impl RegistryGateway {
     }
 
     fn authorize(repository: &str, job: &Job, grant: &RegistryGrant<'_>) -> Result<Url, Denied> {
-        if repository.trim().is_empty()
+        if !scope_path(repository)
             || repository != grant.repository
             || job.workspace != grant.workspace
             || !permits_read(job, grant.manager, grant.package, grant.datasource)
@@ -1019,6 +1025,39 @@ mod gateway_tests {
             RegistryGateway::issue("owner/repo", &job(), grant(), bad),
             Err(Denied::InvalidCredential)
         ));
+    }
+
+    #[test]
+    fn matching_malformed_repositories_never_reach_secret_resolution() {
+        for repository in [
+            ".",
+            "/repo",
+            "owner//repo",
+            "owner/ /repo",
+            "owner/../repo",
+            "owner/.Git",
+            "owner/.GIT... ",
+            "owner/repo\n",
+            "owner:repo",
+        ] {
+            let route = RegistryGrant {
+                repository,
+                ..grant()
+            };
+            assert!(matches!(
+                RegistryGateway::issue_with(repository, &job(), route, |_| panic!(
+                    "invalid scope reached the credential resolver"
+                )),
+                Err(Denied::OutsideJob)
+            ));
+        }
+        for repository in ["repo", "org/group/repo", "owner/.github", "owner/two words"] {
+            let route = RegistryGrant {
+                repository,
+                ..grant()
+            };
+            assert!(RegistryGateway::authorize(repository, &job(), &route).is_ok());
+        }
     }
 
     #[test]

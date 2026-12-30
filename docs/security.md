@@ -119,6 +119,13 @@ also validates supported package identity fields when present in registry
 metadata. Absence of an identity field does not authenticate a response.
 The administrator must still bind every endpoint to its authorized package.
 
+Matching job and grant strings alone cannot authorize a malformed repository
+path. The registry gateway and the lookup command check Git path syntax and
+reject whitespace-only components before resolving a handle or using a
+transport. Git metadata aliases such as `.GiT.` are reserved. The lookup
+command applies the same policy to workspace paths, permitting `.` only
+as the root workspace. Paths such as `.github` and `.gitmodules` remain valid.
+
 ### Check one route before provisioning a credential
 
 Run `renovo lookup --check-route` on a trusted private pipe containing
