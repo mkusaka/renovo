@@ -45,6 +45,7 @@ REQUIRED_STEPS = {
     ),
     "scm-observation": ("Verify remote snapshot and incomplete-group hold",),
     "compare": (
+        "Measure accepted and rejected provider inventories",
         "Rehearse private workers and lost publication responses with synthetic tools",
         "Run cargo test --locked --test lookup_matrix live_public_picocolors_metadata -- --ignored",
         "Plan a public dependency from a reviewed permit",

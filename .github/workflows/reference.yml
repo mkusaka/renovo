@@ -38,7 +38,13 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - run: sudo apt-get update && sudo apt-get install -y mold podman
-      - run: cargo build --release --locked --bin renovo --example group_benchmark --example provider_action_history
+      - run: cargo build --release --locked --bin renovo --example group_benchmark --example provider_action_history --example provider_memory
+      - name: Measure accepted and rejected provider inventories
+        run: |
+          for pass in 1 2 3; do
+            target/release/examples/provider_memory invalid --gate
+            target/release/examples/provider_memory valid --gate
+          done
       - name: Rehearse private workers and lost publication responses with synthetic tools
         env:
           RENOVO_REHEARSAL: podman

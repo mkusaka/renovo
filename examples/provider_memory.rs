@@ -25,15 +25,27 @@ fn fixture(valid: bool) -> Vec<u8> {
     out
 }
 
+fn check_peak(valid: bool, kib: u64) -> Result<(), &'static str> {
+    // Linux process high-water mark includes the synthetic transport.
+    let limit = if valid { 24 * 1024 } else { 12 * 1024 };
+    if (1..=limit).contains(&kib) {
+        Ok(())
+    } else {
+        Err("provider process outside memory budget")
+    }
+}
+
 fn main() -> Result<(), &'static str> {
-    let valid = match std::env::args_os()
-        .nth(1)
-        .as_deref()
-        .and_then(std::ffi::OsStr::to_str)
-    {
+    let mut args = std::env::args_os().skip(1);
+    let valid = match args.next().as_deref().and_then(std::ffi::OsStr::to_str) {
         Some("valid") => true,
         Some("invalid") => false,
         _ => return Err("expected valid or invalid"),
+    };
+    let gate = match args.next() {
+        Some(flag) if flag == "--gate" && args.next().is_none() => true,
+        None => false,
+        _ => return Err("expected optional --gate"),
     };
     let payload = fixture(valid);
     let client = Client::connect(|input, output| {
@@ -67,5 +79,20 @@ fn main() -> Result<(), &'static str> {
         .and_then(|value| value.parse::<u64>().ok())
         .ok_or("peak unavailable")?;
     println!("valid={valid} bytes={} peak_kib={peak}", payload.len());
+    if gate {
+        check_peak(valid, peak)?;
+    }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn requires_a_measured_peak_within_each_absolute_budget() {
+        for (valid, limit) in [(true, 24_576), (false, 12_288)] {
+            assert!(super::check_peak(valid, 0).is_err());
+            assert!(super::check_peak(valid, limit).is_ok());
+            assert!(super::check_peak(valid, limit + 1).is_err());
+        }
+    }
 }

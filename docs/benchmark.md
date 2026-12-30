@@ -1088,3 +1088,15 @@ exceeded 2 seconds. This local trial validates the measurement path.
 It cannot qualify a release or estimate a change between revisions.
 Repeat on both native release builds before comparing the new results
 with the earlier preview.
+
+### Provider response memory gate
+
+The reference job runs `target/release/examples/provider_memory` three
+times per mode with `--gate`. Each sample starts a fresh process.
+The maximum Linux VmHWM is 12 MiB for the unsorted input and 24 MiB for
+the sorted inventory. Both ceilings leave room above the initial isolated
+measurements in [the protocol notes](protocol.md). All six invocations
+must return the expected semantic outcome and a positive measurement
+within budget. Omit the flag to observe an experimental build above the
+ceiling. This checks the Rust client with a synthetic in-process transport.
+External runtimes, registry memory and system-wide concurrency are separate.
