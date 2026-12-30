@@ -1846,3 +1846,45 @@ covers changes through `35ca82cf` only.
   The absolute memory ceiling remains unchanged.
 - P16 and P17. The production rehearsal, signing and promotion gates
   remain open. No local or hosted test is a production approval.
+
+### Evidence through the 1f7423d5 verification branch
+
+- P0 and P11. Both [CI jobs on dd6cb74b](https://github.com/mkusaka/renovo/actions/runs/52770565879)
+  passed, including a hosted GitHub read against main. The next push
+  superseded unstarted fuzz, coverage, proof and preview jobs. Ten local
+  focused GitLab checks passed with substituted transport. The live
+  GitLab path still needs an operator-approved project.
+- P2 and P6. Four of 504 local Python tests timed out on peer processes.
+  All four passed in focused retries without changing the deadlines.
+  Focused Ruby and pip checks against pinned modules preserved grouped
+  edits, comments and line endings. Named requirements profiles were
+  checked with the historical CLI. A full current suite is still required.
+- P3 and P4. The synthetic authorization matrix now covers 15,000
+  decisions for 150 pairs on 50 routes in two modes. A total of 451 were
+  admitted. All 7,500 bearer cases also exercised the gateway and read
+  proxy entry points. No external credentials were used. The command
+  preflight rejected 21 ambient credential variants. Local worker shell
+  checks exercised 198 denials, 12 benign controls and four clean shells.
+  No hosted proof of these latest worker changes is claimed.
+- P5. The isolated selector harness covered first-delimiter substring
+  controls and missing role evidence. Six matcher driver tests passed.
+  Hosted Renovate comparison is pending for the additional selectors.
+- P8 and P9. npm 11 preserved four deeper optional dependency snapshots
+  and four explicit floor snapshots offline. Focused Rust checks accepted
+  two edits and rejected seven controls for the deeper path, then
+  accepted two and rejected six for the floor. The harness used a prior
+  manifest editor and a root workspace. The current Git-backed integration
+  tests are separate from these isolated checks.
+- P14. Local Z3 4.13.3 returned the required 14 unsatisfiable
+  counterexample queries and 13 satisfiable controls across three models.
+  The Ohm scheduler replay passed 16 scheduler tests, one pair test and
+  two supervisor tests. Stable cancellation covered all 224 combinations
+  of survivor pair and refund position.
+- P15 and P17. The [ec7b9f24 ARM64 preview](https://github.com/mkusaka/renovo/actions/runs/52779243584/job/163363614346)
+  passed 1,329 tests with 34 skipped and reproduced both the executable
+  and archive offline. The 192-manifest capture reported 20,912 KiB on
+  both builds. See the [launcher experiment](benchmark.md#concurrent-plan-launcher-isolation)
+  for limits on interpreting the concurrent measurement. The six local
+  isolated protocol trials peaked at 3,516 KiB for rejected inventories
+  and 10,932 KiB for accepted ones. The release checks passed 18 local
+  tests. These results do not complete release qualification.
