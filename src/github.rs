@@ -472,7 +472,10 @@ mod tests {
         let wire = input.to_string();
         assert_eq!(response("/pulls", wire.as_bytes()), Ok(pr.clone()));
         let list = format!("[{wire}]");
-        assert_eq!(response("/pulls?state=all", list.as_bytes()), Ok(json!([pr])));
+        assert_eq!(
+            response("/pulls?state=all", list.as_bytes()),
+            Ok(json!([pr]))
+        );
         let duplicate = wire.replacen(r#""id":7"#, r#""id":9,"id":7"#, 1);
         assert_eq!(response("/pulls", duplicate.as_bytes()), Err(FAILED));
     }

@@ -156,7 +156,10 @@ fn terminal_filters_keep_excluded_rows_out_of_edits() -> Result<(), String> {
         {"depName":"b","datasource":"NPM","currentValue":"1.0.0"},
         {"other":true}
     ]}"#;
-    for selector in ["tools[datasource='npm']", r#"$.tools[ datasource = "npm" ]"#] {
+    for selector in [
+        "tools[datasource='npm']",
+        r#"$.tools[ datasource = "npm" ]"#,
+    ] {
         let manager = CustomManagers::parse(&config(selector, json!({})))?;
         let mut deps = manager.extract(FILE, source)?;
         assert_eq!(deps.len(), 1);
