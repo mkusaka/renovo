@@ -45,7 +45,13 @@ pub(crate) struct Object<T>(#[serde(deserialize_with = "object")] pub(crate) T);
 pub(crate) fn objects<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     d: D,
 ) -> Result<Vec<T>, D::Error> {
-    rows(d, 256, 256, |Object(row)| (1, row))
+    objects_up_to::<256, _, _>(d)
+}
+
+pub(crate) fn objects_up_to<'de, const LIMIT: usize, D: Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Vec<T>, D::Error> {
+    rows(d, LIMIT, LIMIT, |Object(row)| (1, row))
 }
 
 // Limit row count and aggregate cost separately. The caller can unwrap

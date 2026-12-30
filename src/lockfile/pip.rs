@@ -1,5 +1,6 @@
 //! Offline, paired replacement of Python requirements and complete hash rows.
 //! No interpreter, package manager, artifact download or unpacking.
+use super::review;
 use crate::{Dependency, Group, planner};
 use semver::Version;
 use serde::Deserialize;
@@ -214,17 +215,22 @@ impl Artifact {
 #[serde(deny_unknown_fields)]
 struct Approval {
     package: String,
+    #[serde(deserialize_with = "review::objects_up_to::<2, _, _>")]
     old: Vec<Artifact>,
+    #[serde(deserialize_with = "review::objects_up_to::<2, _, _>")]
     new: Vec<Artifact>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Review {
     revision: String,
+    #[serde(deserialize_with = "review::group")]
     group: Group,
+    #[serde(deserialize_with = "review::files::<1, _>")]
     files: Files,
     source_sha256: String,
     replacement_sha256: String,
+    #[serde(deserialize_with = "review::objects")]
     trusted: Vec<Approval>,
 }
 
@@ -301,8 +307,7 @@ pub(crate) fn checked(
     {
         return Err(BAD);
     }
-    let super::Strict(raw) = serde_json::from_slice(bytes).map_err(|_| BAD)?;
-    let req: Review = serde_json::from_value(raw).map_err(|_| BAD)?;
+    let req: Review = crate::unique_json::from_object(bytes).map_err(|_| BAD)?;
     if req.revision != base || req.group.name != name {
         return Err(BAD);
     }

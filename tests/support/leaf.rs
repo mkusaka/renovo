@@ -72,24 +72,41 @@ pub fn baseline(dir: &Path, mut input: Value) -> Value {
 // deserializer alone would accept each as a complete, valid approval.
 fn malformed_reviews(input: &Value) -> [Value; 4] {
     let pair = &input["trusted"][0];
-    let positional = |record: &Value| {
-        serde_json::json!([
-            record["version"],
-            record["resolved"],
-            record["integrity"],
-            record["script_free_leaf"],
-            record["tgz_base64"]
-        ])
+    let positional = |side: &str| {
+        let mut bad = input.clone();
+        let record = &mut bad["trusted"][0][side];
+        if record.is_array() {
+            let artifact = &mut record[0];
+            *artifact = if artifact.get("yanked").is_some() {
+                serde_json::json!([
+                    artifact["filename"],
+                    artifact["sha256"],
+                    artifact["yanked"],
+                    artifact["data_base64"]
+                ])
+            } else {
+                serde_json::json!([
+                    artifact["filename"],
+                    artifact["sha256"],
+                    artifact["data_base64"]
+                ])
+            };
+        } else {
+            *record = serde_json::json!([
+                record["version"],
+                record["resolved"],
+                record["integrity"],
+                record["script_free_leaf"],
+                record["tgz_base64"]
+            ]);
+        }
+        bad
     };
-    let mut old = input.clone();
-    old["trusted"][0]["old"] = positional(&pair["old"]);
-    let mut new = input.clone();
-    new["trusted"][0]["new"] = positional(&pair["new"]);
     let mut row = input.clone();
     row["trusted"][0] = serde_json::json!([pair["package"], pair["old"], pair["new"]]);
     let mut unknown = input.clone();
     unknown["group"]["updates"][0]["dep"]["unexpected"] = true.into();
-    [old, new, row, unknown]
+    [positional("old"), positional("new"), row, unknown]
 }
 
 pub fn commit(request: Value, expected: Value, verify: &str, branch: &str) {
@@ -97,7 +114,10 @@ pub fn commit(request: Value, expected: Value, verify: &str, branch: &str) {
     let path = dir.path();
     let input = baseline(path, request);
     let before = git(path, &["show-ref"]);
-    if matches!(verify, "verify-yarn" | "verify-bun") {
+    if matches!(
+        verify,
+        "verify-yarn" | "verify-bun" | "verify-gradle" | "verify-pip-hashes"
+    ) {
         for bad in malformed_reviews(&input) {
             assert!(!cli(path, verify, "weekly", &bad).status.success());
             assert!(!cli(path, branch, "weekly", &bad).status.success());

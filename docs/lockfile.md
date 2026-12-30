@@ -981,6 +981,9 @@ The supervisor binds the complete input and expected output with
 `group` and a complete `trusted` list. Each approval names a package and
 supplies its ordered `old` and `new` arrays of artifact evidence.
 Each item includes filename, SHA-256, yanked status and base64 bytes.
+The decoder accepts one requirements file and at most two artifact records
+per side. It requires named fields throughout and rejects unknown fields,
+positional records and duplicate decoded keys before checking any hashes.
 Renovo checks the name, version, archive signature bytes and payload digest.
 Only a universal py3-none-any wheel and a gzip source distribution are
 supported, at most one of each. Old hashes must match the exact input rows.
@@ -1011,7 +1014,9 @@ The `files` map contains exactly `gradle/libs.versions.toml` and
 approved SHA-256 maps for both complete inputs and both complete results in
 `before` and `after`. Each update requires one `trusted` record keyed by Maven
 `group:artifact`, with aligned `old` and `new` arrays of JAR and POM evidence.
-Each item contains `filename`, lowercase `sha256` and `data_base64`. The verifier
+Each item contains `filename`, lowercase `sha256` and `data_base64`.
+The decoder requires named records, unique decoded keys, at most 128
+approvals and at most two artifacts on each side. The verifier
 checks file names and bytes against those receipts, the prior XML checksums,
 the JAR ZIP header and explicit Maven 4.0.0 POM group, artifact and version.
 The supervisor remains responsible for source authenticity, artifact identity
