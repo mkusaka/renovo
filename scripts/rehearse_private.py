@@ -126,6 +126,36 @@ def encode(value):
     return json.dumps(value, separators=(",", ":")).encode()
 
 
+def route_checks():
+    """A valid check must be just as offline as a rejected one."""
+    marker = ROOT / "inspecting"
+    unexpected = ROOT / "unexpected-tool"
+    scope = dict(repository="org/project", workspace="app", manager="npm",
+                 datasource="npm", package="demo")
+    grant = dict(scope=scope, mode="bearer", endpoint="https://registry.invalid/npm", ttl_seconds=30)
+    route = dict(job=scope, grant=grant)
+    marker.touch(exist_ok=False)
+    try:
+        require(not unexpected.exists())
+        for request, valid in (
+            (dict(route, grant=dict(grant, mode="public")), True),
+            (route, True),
+            (dict(route, job=dict(scope, workspace="other")), False),
+            (dict(route, bearer=None), False),
+        ):
+            result = subprocess.run(["/renovo", "lookup", "--check-route"], env={}, close_fds=True,
+                                    input=encode(request), capture_output=True, timeout=15)
+            require(not unexpected.exists())
+            if valid:
+                require(result.returncode == 0 and not result.stderr)
+                expect_record(result.stdout, dict(routes_checked=1))
+            else:
+                require(result.returncode == 1 and not result.stdout)
+                require(result.stderr == b"renovo: metadata route check failed\n")
+    finally:
+        marker.unlink()
+
+
 def worker_sources(body):
     """Replay resolver output before provisioning any approval or secret."""
     fixture = ROOT / "worker-case"
@@ -452,6 +482,7 @@ if __name__ == "__main__":
         elif __file__ == "/exercise.py":
             require(sys.argv[1:] in (["--child"], ["--child", "--switch"]))
             os.umask(0o077)
+            route_checks()
             hub_aliases()
             worker_sources(workload()[1])
             exercise(switch="--switch" in sys.argv)

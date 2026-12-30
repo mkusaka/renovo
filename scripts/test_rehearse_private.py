@@ -75,6 +75,43 @@ class ScopeRecovery(unittest.TestCase):
             self.assertFalse((self.root / "hub-case").exists())
             self.assertFalse((self.root / "hub-calls").exists())
 
+    def test_route_checks_fail_on_tool_start_or_ambiguous_diagnostics(self):
+        marker = self.root / "inspecting"
+        unexpected = self.root / "unexpected-tool"
+
+        def exercise(failure=None):
+            decisions = []
+
+            def invoke(args, **options):
+                self.assertTrue(marker.is_file())
+                self.assertEqual(args, ["/renovo", "lookup", "--check-route"])
+                self.assertEqual(options["env"], {})
+                self.assertTrue(options["capture_output"] and options["close_fds"])
+                message = json.loads(options["input"])
+                allowed = message["job"] == message["grant"]["scope"] and "bearer" not in message
+                decisions.append((message["grant"]["mode"], allowed))
+                if failure == ("launch-success" if allowed else "launch-denied"):
+                    unexpected.touch()
+                if allowed:
+                    out = b'{"routes_checked":1}'
+                    if failure == "duplicate":
+                        out = b'{"routes_checked":0,"routes_checked":1}'
+                    return subprocess.CompletedProcess(args, 0, out, b"")
+                err = b"marker" if failure == "diagnostic" else b"renovo: metadata route check failed\n"
+                return subprocess.CompletedProcess(args, 1, b"", err)
+
+            with patch.object(rehearsal.subprocess, "run", side_effect=invoke):
+                rehearsal.route_checks()
+            return decisions
+
+        self.assertEqual(exercise(), [("public", True), ("bearer", True),
+                                      ("bearer", False), ("bearer", False)])
+        for failure in ("launch-success", "launch-denied", "duplicate", "diagnostic"):
+            with self.subTest(failure=failure), self.assertRaises(ValueError):
+                exercise(failure)
+            self.assertFalse(marker.exists())
+            unexpected.unlink(missing_ok=True)
+
     def test_worker_source_checks_require_completed_resolver_output(self):
         _, body = rehearsal.workload()
         fixture = self.root / "worker-case"

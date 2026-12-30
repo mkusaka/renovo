@@ -216,14 +216,14 @@ fn route_cli_is_count_only_and_rejects_credential_fields() {
             .unwrap();
         child.wait_with_output().unwrap()
     };
+    // Compare exact bytes without printing untrusted output on failure.
+    // A parsed Value would silently accept duplicate count fields.
+    let expected = serde_json::to_vec_pretty(&json!({"routes_checked":1})).unwrap();
     for mode in ["public", "bearer"] {
         input["grant"]["mode"] = json!(mode);
         let result = invoke(&input);
         assert!(result.status.success() && result.stderr.is_empty());
-        assert_eq!(
-            serde_json::from_slice::<Value>(&result.stdout).unwrap(),
-            json!({"routes_checked":1})
-        );
+        assert!(result.stdout == expected);
         for (field, value) in [
             ("bearer", json!(null)),
             ("bearer", json!("synthetic-marker")),
@@ -233,7 +233,7 @@ fn route_cli_is_count_only_and_rejects_credential_fields() {
             invalid[field] = value;
             let result = invoke(&invalid);
             assert!(!result.status.success() && result.stdout.is_empty());
-            assert_eq!(result.stderr, b"renovo: metadata route check failed\n");
+            assert!(result.stderr == b"renovo: metadata route check failed\n");
         }
     }
 }

@@ -977,6 +977,12 @@ python3 -I -B scripts/rehearse_private.py --binary "$BUILD"
 ```
 
 The driver uses disposable mount, PID and network namespaces.
+The first four invocations exercise `lookup --check-route` without
+credentials. Both accepted modes, a mismatched workspace and an explicit
+null bearer run with a marker that detects any curl or Podman attempt.
+The rehearsal checks count-only success records and exact, redacted
+failure messages. These invocations do not consume replay claims.
+
 Before issuing the artifact grants it checks 17 synthetic Hub lookups
 with the current binary. Eight use accepted aliases across the current
 and compatibility endpoints, including the default library namespace.
