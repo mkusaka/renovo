@@ -622,17 +622,43 @@ async function respond(){
   }
   check(file==='package.json');
   const {extractPackageJson}=await import('./lib/modules/manager/npm/extract/common/package-file.ts');
+  function packageTool(parsed){
+    const nested=Object.hasOwn(parsed,'devEngines');
+    if(!nested && !Object.hasOwn(parsed,'packageManager'))return;
+    let name,version,onFail;
+    if(nested){
+      check(!Object.hasOwn(parsed,'packageManager') && Object.keys(parsed.devEngines).length===1);
+      const tool=parsed.devEngines.packageManager;
+      check(Object.keys(tool).every(k=>['name','version','onFail'].includes(k)));
+      ({name,version,onFail}=tool);
+      check([undefined,'warn','ignore','error'].includes(onFail));
+    }else{
+      const parts=parsed.packageManager.split('@');
+      check(parts.length===2);
+      [name,version]=parts;
+    }
+    check(['npm','pnpm','bun','yarn'].includes(name) && typeof version==='string'
+      && /^\d/.test(version) && npmPin.test(version));
+    const registry=name==='yarn' && Number(version.split('.')[0])>1?'@yarnpkg/cli-dist':name;
+    return {name,registry,version,onFail,section:nested?'devEngines.packageManager':'packageManager'};
+  }
   function observe(source){
     const parsed=JSON.parse(source);
-    check(Object.keys(parsed).every(k=>['name','private','version','dependencies','devDependencies'].includes(k)));
+    check(Object.keys(parsed).every(k=>['name','private','version','dependencies','devDependencies','packageManager','devEngines'].includes(k)));
     if(Object.hasOwn(parsed,'private'))check(typeof parsed.private==='boolean');
     if(Object.hasOwn(parsed,'name'))check(typeof parsed.name==='string' && /^[a-z][a-z0-9-]{0,63}$/.test(parsed.name));
     if(Object.hasOwn(parsed,'version'))check(typeof parsed.version==='string' && /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(parsed.version));
+    const tool=packageTool(parsed);
+    let checkedTool=false;
     const {deps}=extractPackageJson(parsed,file);
     const dependencies=deps.map(d=>{
       d.packageName ??= d.depName;
       check(d.datasource==='npm' && typeof d.currentValue==='string');
-      if(d.npmPackageAlias===true){
+      if(d.depType==='packageManager' || d.depType==='devEngines.packageManager'){
+        check(tool && !checkedTool && !d.skipReason && !d.npmPackageAlias && d.depType===tool.section
+          && d.depName===tool.name && d.packageName===tool.registry && d.currentValue===tool.version);
+        checkedTool=true;
+      }else if(d.npmPackageAlias===true){
         const validName=/^(?:@[A-Za-z0-9._-]{1,100}\/)?[A-Za-z0-9._-]{1,100}$/;
         check(!d.skipReason && typeof d.depName==='string' && typeof d.packageName==='string'
           && npmPin.test(d.currentValue) && validName.test(d.packageName)
@@ -643,9 +669,10 @@ async function respond(){
       }
       return {file,name:d.packageName,current:d.currentValue,datasource:'npm',manager:'npm'};
     });
-    return {deps,dependencies,name:parsed.name,version:parsed.version,isPrivate:parsed.private};
+    check(checkedTool===Boolean(tool));
+    return {deps,dependencies,name:parsed.name,version:parsed.version,isPrivate:parsed.private,onFail:tool?.onFail};
   }
-  const {deps,dependencies,name,version,isPrivate}=observe(request.contents);
+  const {deps,dependencies,name,version,isPrivate,onFail}=observe(request.contents);
   if(op==='extract')return {op,dependencies};
   const {dep}=request.update;
   const matches=dependencies.flatMap((d,i)=>Object.entries(d).every(([k,v])=>dep[k]===v)?[i]:[]);
@@ -656,7 +683,7 @@ async function respond(){
       upgrade:{...deps[pos],newValue:npmValue}});
   check(typeof contents==='string');
   const result=observe(contents);
-  check(result.name===name && result.version===version && result.isPrivate===isPrivate);
+  check(result.name===name && result.version===version && result.isPrivate===isPrivate && result.onFail===onFail);
   const {deps:updated,dependencies:after}=result;
   dependencies[pos].current=npmValue;
   check(after.length===dependencies.length
@@ -1088,6 +1115,21 @@ def check_bun_rebound(binary, root, directory):
                            "weekly", 2, patch_files={"package.json": row["manifest"]})
 
 
+def npm_tool_snapshot(*, nested, updated=False):
+    manifest = dict(name="demo", version="1.0.0", dependencies={"widget": "1.1.0" if updated else "1.0.0"})
+    if nested:
+        registry, target = "pnpm", "9.2.0"
+        manifest["devEngines"] = {"packageManager": {
+            "onFail": "warn", "version": target if updated else "9.1.0", "name": registry,
+        }}
+    else:
+        registry, target = "@yarnpkg/cli-dist", "4.2.0"
+        manifest["packageManager"] = "yarn@" + (target if updated else "4.1.0")
+    return dict(config='{"groupName":"toolchain"}',
+                files={"package.json": json.dumps(manifest, separators=(",", ":")) + "\n"},
+                releases={"npm:" + registry: [target], "npm:widget": ["1.1.0"]})
+
+
 def npm_alias_snapshot(*, updated=False):
     return edit_snapshot("npm-alias-profile.json", updated=updated)
 
@@ -1272,7 +1314,12 @@ def run(root, binary, mark=lambda _code: None):
         mark(89)
         npm_aliases = check_two_edits(binary, peer, directory, npm_alias_snapshot(),
                                       npm_alias_snapshot(updated=True), "aliased", 2)
-        return dict(report, npm_alias=npm_aliases, bun_rebound=rebound, bun_runtime=runtime,
+        tools = []
+        for nested in (False, True):
+            mark(91 if nested else 90)
+            tools.append(check_two_edits(binary, peer, directory, npm_tool_snapshot(nested=nested),
+                                         npm_tool_snapshot(nested=nested, updated=True), "toolchain", 2))
+        return dict(report, npm_tools=tools, npm_alias=npm_aliases, bun_rebound=rebound, bun_runtime=runtime,
                     cargo_alias=aliases, pep621=project, dockerfile_external=external, nuget_assets=assets,
                     bundler_projects=projects, bundler_groups=gems, pip_markers=markers,
                     docker_go_cases=docker_go, boundary_cases=boundaries,

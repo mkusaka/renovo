@@ -16,7 +16,7 @@ from unittest.mock import patch
 from renovate_peer import (ADMISSION, bun_runtime_snapshot, compare_mixed_steps, docker_external_snapshot, docker_go_vectors,
                            dockerfile_snapshot,
                            go_mixed_snapshot, launcher, marker_snapshot,
-                           mixed_pip_snapshot, mixed_reference, npm_alias_snapshot, npm_edit_vectors, npm_page_vectors,
+                           mixed_pip_snapshot, mixed_reference, npm_alias_snapshot, npm_edit_vectors, npm_page_vectors, npm_tool_snapshot,
                            nuget_assets_snapshot, nuget_snapshot, pep621_snapshot, registry_page_vectors,
                            ruby_group_snapshot, ruby_projects_snapshot)
 from wire import verify, verify_boundaries
@@ -641,6 +641,14 @@ class PipPeer(unittest.TestCase):
                       deps.push(d);
                     }
                   }
+                  if(input.packageManager||input.devEngines){
+                    const [depName,currentValue]=input.packageManager?.split('@')??
+                      [input.devEngines.packageManager.name,input.devEngines.packageManager.version];
+                    const depType=input.packageManager?'packageManager':'devEngines.packageManager';
+                    const modern=depName==='yarn' && Number(currentValue.split('.')[0])>=2;
+                    if(currentValue!=='4.1.8')deps.push({depName,currentValue,depType,datasource:'npm',
+                      packageName:modern && currentValue!=='4.1.9'?'@yarnpkg/cli-dist':depName});
+                  }
                   return {deps};
                 }
             """)
@@ -652,6 +660,7 @@ class PipPeer(unittest.TestCase):
                     return upgrade.newValue==='^1.0.9'?result.replace('web-ui','alternate'):result;
                   }
                   const edited=fileContent.replace(upgrade.currentValue,upgrade.newValue);
+                  if(upgrade.newValue==='9.2.9')return edited.replace('warn','error');
                   return upgrade.newValue==='1.0.9' ? edited.replace('2.0.0','2.9.0') : edited;
                 }
             """)
@@ -689,6 +698,23 @@ class PipPeer(unittest.TestCase):
             for before, after, dep in [(source, middle, aliases[1]), (middle, expected, aliases[0])]:
                 check_edit(dict(op="edit", contents=before, update=dict(dep=dep, next="1.3.4")),
                            {"Ok": dict(op="edit", contents=after)})
+            for nested, name, current, target, wrong in [
+                (False, "@yarnpkg/cli-dist", "4.1.0", "4.2.0", "1.22.22"),
+                (True, "pnpm", "9.1.0", "9.2.0", "9.2.9"),
+            ]:
+                body = npm_tool_snapshot(nested=nested)["files"][file]
+                dep = dict(name=name, file=file, manager="npm", datasource="npm", current=current)
+                for next_version, outcome in [(target, {"Ok": dict(op="edit", contents=body.replace(current, target))}),
+                                              (wrong, {"Err": "rejected"})]:
+                    check_edit(dict(op="edit", contents=body, update=dict(dep=dep, next=next_version)), outcome)
+            root_tool = npm_tool_snapshot(nested=False)["files"][file]
+            for value in ("yarn@4.1.8", "yarn@4.1.9", "yarn@4.1.0+sha512.dead", "npm@^1.0.0", "other@1.0.0"):
+                changed = root_tool.replace("yarn@4.1.0", value)
+                check_edit(dict(op="extract", contents=changed, file=file), {"Err": "rejected"})
+            nested = npm_tool_snapshot(nested=True)["files"][file]
+            for change in ('"onFail":"run"', '"onFail":"warn","extra":true'):
+                changed = nested.replace('"onFail":"warn"', change)
+                check_edit(dict(op="extract", contents=changed, file=file), {"Err": "rejected"})
             for request, expected in npm_edit_vectors():
                 check_edit(request, expected)
             request, _ = next(npm_edit_vectors())

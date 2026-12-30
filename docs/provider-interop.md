@@ -212,6 +212,16 @@ Ambiguous edits and changes to the alias target fail. The paired fixture
 scoped/unscoped directions, decoy releases for local keys and CRLF.
 It checks caret and tilde bumps and a zero-edit repeat.
 
+Two package manager profiles pair an ordinary pin with a root
+`packageManager` for Yarn 4 or a `devEngines.packageManager` object
+for pnpm. The bridge checks the exact tool name, three-part version,
+section and registry package against the pinned npm extractor. Modern
+Yarn uses `@yarnpkg/cli-dist` while its declaration still uses `yarn`.
+Re-extraction rejects changes across the Yarn registry boundary and
+changes to `onFail`. Only one tool declaration is allowed. Runtime
+objects, arrays, checksums and ranges are outside this profile.
+No package manager or Corepack process runs.
+
 The separate metadata probe checks a local npm inventory decoder against
 the Rust CLI. The Python launcher rejects duplicate keys anywhere in the
 page, non-finite numbers, malformed rows, conflicting version fields and
@@ -515,6 +525,7 @@ Code 86 covers Cargo aliases, build and target edits and a dev dependency hold.
 Code 87 covers a Bun runtime pin and npm development dependency.
 Code 88 covers Bun manager selection with single-manifest npm wire identity.
 Code 89 covers npm alias registry and declaration names.
+Codes 90 and 91 cover root Yarn and nested pnpm declarations.
 
 ### Contract runner budgets
 
