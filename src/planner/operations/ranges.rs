@@ -171,6 +171,13 @@ pub enum DevPinSource {
 }
 
 fn preview_strategy(root: &Map<String, Value>) -> Option<Vec<bool>> {
+    // This policy preview has no trusted clock to evaluate manager windows.
+    if root
+        .get("npm")
+        .is_some_and(|options| options.get("schedule").is_some())
+    {
+        return None;
+    }
     // Accept only reviewed companion presets and fields that cannot change
     // which declarations are selected. In particular a repository bump
     // strategy precedes the dev-specific preset rule in both public cases.

@@ -200,6 +200,8 @@ fn policy_rejects_missing_fields_conflicting_overrides_and_unrelated_rules() {
         "{extends:['config:best-practices'],ignorePaths:['package.json']}",
         "{extends:['config:best-practices'],enabledManagers:['cargo']}",
         "{extends:['config:best-practices'],schedule:'on monday'}",
+        "{extends:['config:best-practices'],npm:{schedule:'* 1 * * MON'}}",
+        "{extends:['config:best-practices'],npm:{schedule:null}}",
         "{extends:['config:best-practices'],unknown:true}",
         "{extends:[':pinDevDependencies'],extends:[':pinDevDependencies']}",
         "{packageRules:[{matchDepTypes:['devDependencies'],matchPackageNames:['extra'],rangeStrategy:'pin'}]}",
