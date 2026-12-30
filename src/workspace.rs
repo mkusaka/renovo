@@ -315,14 +315,7 @@ impl<'a> Selector<'a> {
     }
 
     fn parse(raw: &'a str, include: bool) -> Result<Self, String> {
-        let path = selector_text(raw);
-        if path.len() > 512
-            || (path != "." && !crate::git::valid_path(path))
-            || path.contains(['{', '}', '[', ']'])
-            || path.starts_with('!')
-        {
-            return Err("invalid workspace pattern".into());
-        }
+        let path = selector_text(raw)?;
         let pattern = if path.contains(['*', '?']) {
             let glob = GlobBuilder::new(path)
                 .literal_separator(true)
@@ -351,9 +344,17 @@ fn hidden_segments(path: &str) -> usize {
     path.split('/').filter(|part| part.starts_with('.')).count()
 }
 
-fn selector_text(raw: &str) -> &str {
+fn selector_text(raw: &str) -> Result<&str, String> {
     let raw = raw.strip_prefix("./").unwrap_or(raw);
-    raw.strip_suffix('/').unwrap_or(raw)
+    let path = raw.strip_suffix('/').unwrap_or(raw);
+    if path.len() > 512
+        || (path != "." && !crate::git::valid_path(path))
+        || path.contains(['{', '}', '[', ']'])
+        || path.starts_with('!')
+    {
+        return Err("invalid workspace pattern".into());
+    }
+    Ok(path)
 }
 
 fn selectors(spec: &Declaration, npm: bool) -> Result<Vec<Selector<'_>>, String> {
@@ -423,6 +424,97 @@ fn selectors(spec: &Declaration, npm: bool) -> Result<Vec<Selector<'_>>, String>
         .into_values()
         .chain(negatives.into_values())
         .collect())
+}
+
+// For positive literal lists a candidate can match at most one normalized
+// key. Keep only sorted borrowed paths and one flag per distinct key.
+// Input and candidate-pair budgets always apply before indexing.
+struct Matcher<'a> {
+    literals: Vec<&'a str>,
+    rules: Vec<Selector<'a>>,
+    matched: Vec<bool>,
+    npm: bool,
+    recursive: bool,
+    directory_path: String,
+}
+
+impl<'a> Matcher<'a> {
+    fn new(spec: &'a Declaration, npm: bool) -> Result<Self, String> {
+        let literal = spec.exclude.is_empty()
+            && spec
+                .members
+                .iter()
+                .all(|raw| !raw.starts_with('!') && !raw.contains(['*', '?']));
+        let (literals, rules) = if literal {
+            let mut paths = Vec::with_capacity(spec.members.len());
+            for raw in &spec.members {
+                paths.push(selector_text(raw)?);
+            }
+            paths.sort_unstable();
+            paths.dedup();
+            (paths, Vec::new())
+        } else {
+            (Vec::new(), selectors(spec, npm)?)
+        };
+        Ok(Self {
+            matched: vec![false; literals.len() + rules.len()],
+            recursive: npm && rules.iter().any(|s| s.recursive),
+            literals,
+            rules,
+            npm,
+            directory_path: String::new(),
+        })
+    }
+
+    fn matches(&mut self, relative: &str, owner: bool) -> bool {
+        if self.rules.is_empty() {
+            let Ok(index) = self.literals.binary_search(&relative) else {
+                return false;
+            };
+            self.matched[index] = true;
+            return true;
+        }
+        // npm globbing treats a directory itself as a match for its trailing /**.
+        if self.recursive {
+            self.directory_path.clear();
+            self.directory_path.push_str(relative);
+            self.directory_path.push('/');
+        }
+        let hidden = if self.npm {
+            hidden_segments(relative)
+        } else {
+            0
+        };
+        let mut include = false;
+        for (selector, seen) in self.rules.iter().zip(&mut self.matched) {
+            // npm's filesystem ignore list also matches dot directories.
+            if self.npm && selector.include && selector.hidden != hidden {
+                continue;
+            }
+            let path = if self.npm && selector.recursive {
+                self.directory_path.as_str()
+            } else {
+                relative
+            };
+            if selector.matches(path) && (!owner || selector.root) {
+                *seen = true;
+                if !selector.suppressed {
+                    include = selector.include;
+                }
+            }
+        }
+        include
+    }
+
+    fn missing(&self) -> bool {
+        if self.rules.is_empty() {
+            return self.matched.contains(&false);
+        }
+        self.rules
+            .iter()
+            .zip(&self.matched)
+            .any(|(rule, &seen)| rule.include && !seen)
+    }
 }
 
 // Only selected members need an identity. Keep ordinary unescaped names
@@ -508,10 +600,7 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
         } else {
             ("cargo", "Cargo.lock")
         };
-        let selectors = selectors(spec, npm)?;
-        let mut matched = vec![false; selectors.len()];
-        let recursive = npm && selectors.iter().any(|s| s.recursive);
-        let mut directory_path = String::new();
+        let mut matcher = Matcher::new(spec, npm)?;
         let mut members = Vec::new();
         let mut names = BTreeSet::new();
         for &(candidate, basename) in &manifests {
@@ -531,36 +620,7 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
             if relative.split('/').any(|s| s == "node_modules") {
                 continue;
             }
-            // Filesystem globbing treats a directory itself as a match
-            // for its trailing /**. Reuse one scratch string per root.
-            if recursive {
-                directory_path.clear();
-                directory_path.push_str(relative);
-                directory_path.push('/');
-            }
-            let hidden = if npm { hidden_segments(relative) } else { 0 };
-            let mut include = false;
-            for (selector, seen) in selectors.iter().zip(&mut matched) {
-                // npm's filesystem ignore list also matches dot directories.
-                if npm && selector.include && selector.hidden != hidden {
-                    continue;
-                }
-                let path = if npm && selector.recursive {
-                    directory_path.as_str()
-                } else {
-                    relative
-                };
-                if selector.matches(path) {
-                    if candidate == file && !selector.root {
-                        continue;
-                    }
-                    *seen = true;
-                    if !selector.suppressed {
-                        include = selector.include;
-                    }
-                }
-            }
-            if include && candidate != file {
+            if matcher.matches(relative, candidate == file) && candidate != file {
                 if declarations.contains_key(candidate) || owners.insert(candidate, file).is_some()
                 {
                     return Err("ambiguous workspace membership".into());
@@ -571,14 +631,14 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
                 members.push(candidate.to_owned());
             }
         }
-        if selectors.iter().zip(matched).any(|(s, m)| s.include && !m) {
+        if matcher.missing() {
             warnings.insert(format!("{file}: unmatched workspace member pattern"));
         }
         if !npm {
             cargo::expand(
                 files,
                 file,
-                &selectors,
+                &matcher.rules,
                 &mut owners,
                 &mut members,
                 &mut warnings,
@@ -658,6 +718,39 @@ mod tests {
         spec.members.resize(MAX_PATTERNS, "apps/b".into());
         let result = super::selectors(&spec, true);
         assert!(result.is_err_and(|e| e == "workspace exclusion budget exceeded"));
+    }
+
+    #[test]
+    fn indexed_literals_preserve_matching_and_warnings() -> Result<(), String> {
+        let mut spec = super::Declaration::default();
+        for i in (0..1024).rev() {
+            spec.members.push(format!("./packages/{i}/"));
+            spec.members.push(format!("packages/{i}"));
+        }
+        spec.members.push(".".into());
+        spec.members.push(".hidden".into());
+        let mut generic = super::Declaration {
+            members: spec.members.clone(),
+            ..super::Declaration::default()
+        };
+        generic.members.push("!unrelated".into());
+        let mut index = super::Matcher::new(&spec, true)?;
+        let mut reference = super::Matcher::new(&generic, true)?;
+        assert!(index.rules.is_empty());
+        assert_eq!(index.literals.len(), 1026);
+        assert!(reference.literals.is_empty());
+        for path in [".", ".hidden", "packages", "packages/00"] {
+            let root = path == ".";
+            assert_eq!(index.matches(path, root), reference.matches(path, root));
+        }
+        for i in 0..1024 {
+            let path = format!("packages/{i}");
+            assert!(index.matches(&path, false));
+            assert!(reference.matches(&path, false));
+            assert_eq!(index.missing(), i < 1023);
+            assert_eq!(index.missing(), reference.missing());
+        }
+        Ok(())
     }
 
     #[test]

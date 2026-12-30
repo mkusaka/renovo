@@ -33,19 +33,29 @@ def sample(count):
 
 class WorkspaceScale(unittest.TestCase):
     def test_full_fixture_has_one_bounded_chain_and_two_distinct_selectors(self):
-        files = json.loads(scale.fixture())["files"]
+        raw = scale.fixture()
+        self.assertLess(len(raw), 16 << 20)
+        files = json.loads(raw)["files"]
         self.assertEqual(len(files), 3075)
+        self.assertLessEqual(max(map(len, files)), 4096)
+        self.assertLessEqual(len(files), 16_384)
+        self.assertLessEqual(scale.COUNT + 2, 4096)
+        self.assertEqual((scale.COUNT + 2) * (len(files) - 1), 3_153_924)
+        path_cost = 0
         self.assertNotIn("pnpm/package.json", files)
         self.assertEqual(json.loads(files["npm/package.json"])["workspaces"],
                          [f"apps/{i:04d}" for i in range(scale.COUNT)])
         for i in range(scale.COUNT):
-            item = tomllib.loads(files[f"cargo/apps/{i:04d}/Cargo.toml"])
+            path = f"cargo/apps/{i:04d}/Cargo.toml"
+            item = tomllib.loads(files[path])
             self.assertTrue(item["package"]["version"]["workspace"])
             deps = item["dependencies"]
             if i + 1 < scale.COUNT:
                 self.assertEqual(deps[f"app-{i+1}"]["path"], f"../{i+1:04d}")
+                path_cost += len(path) + len(deps[f"app-{i+1}"]["path"])
             else:
                 self.assertEqual(deps, {"widget": "1.0.0"})
+        self.assertEqual(path_cost, 33_759)
         for n in (0, True, 1025):
             with self.assertRaises(ValueError):
                 scale.fixture(n)

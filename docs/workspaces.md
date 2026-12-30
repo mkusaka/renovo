@@ -93,7 +93,10 @@ manifests do not create a workspace implicitly.
   excess entry. The raw bound allows four additional bytes for `!`, `./`
   and a trailing slash. Cargo lists are checked before copying paths out
   of the TOML document. Literal paths borrow their normalized text. Only
-  selectors containing `*` or `?` require a compiled glob.
+  selectors containing `*` or `?` require a compiled glob. With positive
+  literals only, discovery sorts the borrowed paths once and uses binary
+  search per candidate. Normalized duplicates share a single match flag.
+  Inputs are charged in full before this optimization.
   Repeated identical globs count against both input and matching budgets.
   Discovery compiles each raw glob once per polarity, retaining repeated
   events for npm exclusion processing. Each owner has a separate budget
