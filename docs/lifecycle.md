@@ -613,6 +613,18 @@ only after the filter succeeds. On an uncertain outcome, replay the same
 verified observation before processing a later one. The file lock does
 not order external plans or update the supervisor's checkpoint.
 
+The Linux integration test
+`supervisor_supplies_only_active_grants_to_the_executable` uses a synthetic
+trusted adapter, a private temporary ledger and the actual `dashboard` and
+`lifecycle` commands. It rechecks the original edit on every scan, including
+after a complete removal and a restart. The returning group requires a
+fresh approval whether the old PR is open or closed.
+
+Production still needs an SCM controller that authenticates dashboard edit
+history, actor membership and complete plan ordering. Neither command can
+establish those facts from stdin. The live GitHub review reader verifies a
+separate PR approval scope and cannot authorize dashboard checkboxes.
+
 Older v1 inboxes without stored approval scope remain readable through
 `checkpoint()`. They cannot supply grants, recover pending approvals or
 accept new edits until a verified bot refresh through `advance`. Reconcile

@@ -189,6 +189,87 @@ mod persistent {
     }
 
     #[test]
+    fn supervisor_supplies_only_active_grants_to_the_executable() -> Result<(), Error> {
+        let dir = private();
+        let base = "b".repeat(64);
+        let actors = BTreeSet::from([42]);
+        let scope = issue(&base, &actors);
+        let target: renovo::Group = serde_json::from_value(json!({
+            "name": "tools", "updates": [{"dep": {"file": "package.json", "manager": "npm",
+            "datasource": "npm", "name": "@scope/widget", "current": "1.0.0"}, "next": "1.2.0"}]
+        }))
+        .unwrap();
+        let mut old = target.clone();
+        old.updates[0].next = "1.1.0".into();
+        let mut state = json!({
+            "base": base, "complete": true, "desired": [target],
+            "open": [{"number":3,"group":old,"head":"d".repeat(64),"manually_edited":false,"bot_owned":true}],
+            "policy":{"dependencyDashboard":true,"dependencyDashboardApproval":true}
+        });
+        let mut row = entry("tools");
+        row.number = Some(3);
+        let dashboard = render(&base, &[row]).unwrap();
+        assert_eq!(
+            invoke("dashboard", &state)["proposal"]["body"],
+            dashboard.body()
+        );
+        let store = Store::open(dir.path(), 10, 7)?;
+        store.initialize("rev-55", &dashboard)?;
+        let checked = dashboard.body().replace("- [ ]", "- [x]");
+        let event = edit(dashboard.body(), &checked);
+        store.consume(&dashboard, &scope, &event)?;
+
+        // A synthetic trusted adapter rechecks the edit independently on
+        // every scan. CLI output and the ledger alone cannot supply a grant.
+        let scan = |request: &mut serde_json::Value,
+                    groups: Option<&[renovo::Group]>|
+         -> Result<_, Error> {
+            let reopened = Store::open(dir.path(), 10, 7)?;
+            let approved = dashboard.approvals(&scope, &event).unwrap();
+            let claim = VerifiedApproval {
+                actor_id: event.actor_id,
+                revision: event.revision,
+                approval: &approved[0],
+            };
+            request["approvals"] =
+                json!(reopened.retain_for_plan(scope.latest_revision, &base, groups, &[claim])?);
+            request["complete"] = json!(groups.is_some());
+            request["desired"] = json!(groups.unwrap_or_default());
+            Ok(invoke("lifecycle", request))
+        };
+        let current = Some(std::slice::from_ref(&target));
+        let active = scan(&mut state, current)?;
+        assert_eq!(active["decisions"][0]["action"], "update");
+        state["dashboard"] = active["dashboard_update"].clone();
+        let incomplete = scan(&mut state, None)?;
+        assert_eq!(incomplete["decisions"][0]["action"], "hold_incomplete");
+        assert!(incomplete["dashboard_update"].is_null());
+        assert_eq!(
+            scan(&mut state, current)?["decisions"][0]["action"],
+            "update"
+        );
+        let removed = scan(&mut state, Some(&[]))?;
+        assert_eq!(removed["decisions"][0]["action"], "close");
+        assert_eq!(removed["dashboard_update"], json!([]));
+        state["dashboard"] = removed["dashboard_update"].clone();
+        assert!(store.recover(&dashboard, &scope, &checked)?.is_empty());
+        assert_eq!(
+            scan(&mut state, current)?["decisions"][0]["action"],
+            "request_approval"
+        );
+        assert_eq!(
+            invoke("dashboard", &state)["proposal"]["body"],
+            dashboard.body()
+        );
+        state["open"] = json!([]);
+        assert_eq!(
+            scan(&mut state, current)?["decisions"][0]["action"],
+            "request_approval"
+        );
+        Ok(())
+    }
+
+    #[test]
     fn withdrawals_survive_recovery_and_exact_group_return() -> Result<(), Error> {
         let dir = private();
         let base = "a".repeat(40);
@@ -487,36 +568,37 @@ mod persistent {
     }
 }
 
+fn invoke(command: &str, state: &serde_json::Value) -> serde_json::Value {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
+        .arg(command)
+        .env_clear()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(&serde_json::to_vec(state).unwrap())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
+}
+
 #[test]
 fn cli_proposes_only_complete_dashboard_changes() {
     use sha2::{Digest, Sha256};
-    use std::io::Write;
-    use std::process::{Command, Stdio};
-    let invoke = |state: &serde_json::Value| {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_renovo"))
-            .arg("dashboard")
-            .env_clear()
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(&serde_json::to_vec(state).unwrap())
-            .unwrap();
-        let out = child.wait_with_output().unwrap();
-        assert!(out.status.success());
-        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
-    };
     let mut state = json!({"base":"a".repeat(40),"complete":false,"open":[],"desired":[
         {"name":"@team","updates":[{"dep":{"file":"package.json","manager":"npm","datasource":"npm",
         "name":"@scope/demo","current":"1.0.0"},"next":"1.1.0"}]}],
         "policy":{"dependencyDashboard":true,"dependencyDashboardApproval":true}});
-    assert!(invoke(&state)["proposal"].is_null());
+    assert!(invoke("dashboard", &state)["proposal"].is_null());
     state["complete"] = true.into();
-    let response = invoke(&state);
+    let response = invoke("dashboard", &state);
     assert_eq!(response["expected_base"], state["base"]);
     let body = response["proposal"]["body"].as_str().unwrap();
     assert!(body.contains("- [ ]") && !body.contains('@'));
@@ -529,5 +611,5 @@ fn cli_proposes_only_complete_dashboard_changes() {
             .unwrap()
             .dashboard_update
     );
-    assert!(invoke(&state)["proposal"].is_null());
+    assert!(invoke("dashboard", &state)["proposal"].is_null());
 }

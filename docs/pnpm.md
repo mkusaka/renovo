@@ -135,3 +135,14 @@ synthetic unmatched peer in the yaml-dts-gen projection left the six
 listed direct versions unchanged. An offline frozen comparison of that
 public input lacked cached metadata, so only the warmed synthetic test
 is used to classify the peer mismatch.
+
+The debug CLI with SHA-256
+`00dc5db9ab0b6e58d97e5a7c5970eca38c6e51f09f289600c0869782a2c05885`
+passed the complete pnpm 11.29.1 replay on Node 24.24.0. One initial
+importer-generation subprocess exceeded 45 seconds. Running the importer
+and peer checks separately with a longer local deadline succeeded. A
+full retry with the original 45-second subprocess deadline then passed
+all six peer cases, ten importer cases, eight membership comparisons and
+the two-leaf update with both frozen installs and byte checks. The same
+binary rejected an unmatched optional wildcard peer in both a selected
+preview and a supplied candidate. The matching one-pin control passed.
