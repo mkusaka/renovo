@@ -10,7 +10,7 @@ import tarfile
 import tempfile
 from typing import NamedTuple
 
-from compare import REVISION, load, require
+from compare import REVISION, load, require, unique
 from groups_oracle import verify
 
 
@@ -163,6 +163,14 @@ def check_roles(binary, work, roles):
         # A repeated identity cannot be split across stage and final roles.
         if index == 5:
             require(result.returncode == 1 and not result.stdout)
+            require(result.stderr == b"renovo: invalid or unsupported config\n")
+            # This is a role conflict, not a failure to parse the file.
+            plain = run(binary, work, files, releases, "extract")
+            plain.check_returncode()
+            require(json.loads(plain.stdout, object_pairs_hook=unique) == [
+                dict(file="Dockerfile", manager="dockerfile", datasource="docker",
+                     name="node", current="20.1.0")
+            ])
             continue
         result.check_returncode()
         report = load(result.stdout)
@@ -197,7 +205,7 @@ def check_fixture(binary, work, source, rows):
     def invoke(*args):
         result = run(binary, work, files, releases, *args)
         result.check_returncode()
-        return load(result.stdout)
+        return json.loads(result.stdout, object_pairs_hook=unique)
 
     require(invoke("extract") == [dict(manager="dockerfile", name=name, datasource="docker",
                                        file=path, current="1.1.1")])
@@ -210,12 +218,25 @@ def check_fixture(binary, work, source, rows):
     require(again["dependencies"] == 1 and not again["warnings"] and not again["groups"])
 
 
-def replay(root, binary):
-    verify(root)
-    data = (root / "lib/modules/manager/dockerfile/__fixtures__/1.Dockerfile").read_bytes()
+def pinned_inputs(folder):
+    # groups_oracle.verify covers production TypeScript. Bind its excluded
+    # test sources too before treating an inline example as an upstream case.
+    spec = (folder / "extract.spec.ts").read_bytes()
+    require(hashlib.sha256(spec).hexdigest() ==
+            "d308fc1891020135caf72ec78fba2b7b5f11aea11085e8f45e78cacfa14889f2")
+    combined = spec.decode().replace("' + '", "")
+    for body in STAGES[8:]:
+        literal = json.dumps(body)[1:-1].replace(r'\"', '"').replace(r'\ufeff', r'\uFEFF')
+        require("'" + literal + "'" in combined)
+    data = (folder / "__fixtures__/1.Dockerfile").read_bytes()
     require(hashlib.sha256(data).hexdigest() ==
             "d82da23404f8b3324b0e74e27ff5b1a0abe5f75faf179054ab4efc418752e37e")
-    fixture = data.decode()
+    return data.decode()
+
+
+def replay(root, binary):
+    verify(root)
+    fixture = pinned_inputs(root / "lib/modules/manager/dockerfile")
     require(snapshot(VARIANT)[0] == STAGES[-1])
     inputs = [(snapshot(case)[0], case.target) for case in CASES]
     inputs.extend((source, "1.3") for source, _ in HELD)
@@ -262,9 +283,10 @@ def replay(root, binary):
                                   before="ARG TAG=1.2\n", after="ARG TAG=1.3\n") for name in images])
             result = run(binary, work, {path: source}, {}, "extract")
             require(result.returncode == 1 and not result.stdout)
+            require(result.stderr == b"renovo: manifest parsing failed\n")
     return dict(revision=REVISION, matched_files=len(CASES), references=sum(c.references for c in CASES),
                 held_files=len(HELD), typed_cases=len(STAGES) - 1, typed_held=1,
-                fixture_edits=1, fixture_digest_holds=1)
+                fixture_edits=1, fixture_digest_holds=1, pinned_examples=len(STAGES[8:]))
 
 
 def main():

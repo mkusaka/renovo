@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import textwrap
 
-from compare import REVISION, require
+from compare import REVISION, require, unique
 from groups_oracle import verify
 from semver_oracle import probe
 
@@ -124,7 +124,9 @@ def replay(root, binary):
                    fragments[-1]: [debian, debian]})
     for source in fallbacks[1:]:
         inline[source] = [("redis", "5.0.0", "5.0.1")]
+    require(len(inline) == 12)
     sources.extend([duplicate, *CONTROLS, fallbacks[0], *inline])
+    require(len(sources) == len(set(sources)) == 21)
     paths = PATHS + [FILE] * (len(sources) - len(PATHS))
     inputs = list(zip(paths, sources, strict=True))
     reference = probe(root, inputs, PROBE)
@@ -138,13 +140,13 @@ def replay(root, binary):
             def run(*args):
                 result = subprocess.run([binary, *args], env={}, cwd=work, timeout=30, check=True,
                                         input=json.dumps(snapshot).encode(), capture_output=True)
-                return json.loads(result.stdout)
+                return json.loads(result.stdout, object_pairs_hook=unique)
 
             if source in inline:
                 snapshot["releases"] = {"docker:" + name: [new] for name, _, new in inline[source]}
             extracted = run("extract")
             report = run("plan")
-            require(not report["warnings"])
+            require(not report["warnings"] and report["dependencies"] == len(extracted))
             if source == fallbacks[0]:
                 # A tag-only patch would leave this digest stale.
                 require(rows == [["redis", "docker", "5.0.0", "redis:5.0.0@sha256:abcd"]])
