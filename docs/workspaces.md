@@ -346,6 +346,14 @@ at or below the marker directory. Duplicate updates and multiple members
 do not duplicate a path. Propagation charges the group and path byte lengths
 plus one per distinct association against a four-million-unit budget.
 
+For marker propagation and conflict checks, the planner walks directories
+from each member towards the root. When the previous member shares a
+directory, that directory and its ancestors have already been checked.
+The planner retains the previous path and the matching marker set. A
+regression test counts 1,162 marker lookups per pass for 1,000 sibling
+packages below a 160-component root, down from 163,161 with independent
+ancestor walks. The counts measure directory probes only.
+
 Local `pnpm 11.25.0` recursive list probes covered block and inline selectors,
 an excluded directory, hidden directories, recursive parent membership
 and a virtual root. The eight cases include both positions of a default

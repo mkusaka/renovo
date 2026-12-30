@@ -75,11 +75,30 @@ struct Pending<'a> {
 }
 
 fn marker_dirs(workspace: &Workspace, present: impl Fn(&str) -> bool) -> BTreeSet<&str> {
-    std::iter::once(&workspace.manifest)
-        .chain(&workspace.members)
-        .flat_map(|source| ancestors(source))
-        .filter(|dir| present(dir))
-        .collect()
+    let mut matches = BTreeSet::new();
+    if present(".") {
+        matches.insert(".");
+    }
+    // Siblings in the sorted inventory share every ancestor above their
+    // first common directory. Stop there without caching all path prefixes.
+    let mut previous = "";
+    for source in std::iter::once(&workspace.manifest).chain(&workspace.members) {
+        let mut path = source.as_str();
+        while let Some((dir, _)) = path.rsplit_once('/') {
+            if previous
+                .strip_prefix(dir)
+                .is_some_and(|tail| tail.starts_with('/'))
+            {
+                break;
+            }
+            if present(dir) {
+                matches.insert(dir);
+            }
+            path = dir;
+        }
+        previous = source;
+    }
+    matches
 }
 
 fn marker_conflicts(
@@ -287,4 +306,49 @@ pub fn ensure_independent<'a>(
         return Err("shared or incomplete workspace locks are unsupported".into());
     }
     targets.for_npm().check(files)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Workspace, ancestors, marker_dirs};
+    use std::{cell::Cell, collections::BTreeSet};
+
+    #[test]
+    fn marker_search_reuses_shared_ancestors_and_checks_component_boundaries() {
+        let root = "d/".repeat(160);
+        let mut owner = Workspace {
+            manager: "pnpm",
+            manifest: format!("{root}pnpm-workspace.yaml"),
+            root: root.trim_end_matches('/').into(),
+            lockfile: format!("{root}pnpm-lock.yaml"),
+            members: (0..1000)
+                .map(|i| format!("{root}apps/{i:04}/package.json"))
+                .collect(),
+            shared_lock: None,
+        };
+        let count = Cell::new(0);
+        let markers = marker_dirs(&owner, |dir| {
+            count.set(count.get() + 1);
+            dir == "." || dir == owner.root.as_str()
+        });
+        assert_eq!(count.get(), 1162);
+        assert_eq!(markers, BTreeSet::from([".", owner.root.as_str()]));
+
+        // A sibling with a common byte prefix may not share the directory.
+        owner.members = [
+            "app/u-extra/package.json",
+            "app/u/a/package.json",
+            "app/u/package.json",
+            "app/u/sub/package.json",
+            "app/ui/package.json",
+            "app/na\u{ef}ve/package.json",
+        ]
+        .map(str::to_owned)
+        .into();
+        let expected: BTreeSet<_> = std::iter::once(&owner.manifest)
+            .chain(&owner.members)
+            .flat_map(|path| ancestors(path))
+            .collect();
+        assert_eq!(marker_dirs(&owner, |_| true), expected);
+    }
 }
