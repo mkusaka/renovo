@@ -2370,3 +2370,24 @@ recognized declarations. The presets `:npm`, `:gomod`, `:meteor` and
 `dockerfile` and `docker-compose`. `:includeNodeModules` resets the
 root ignore list to empty, including default exclusions beyond Node.
 These presets do not supply registry permissions or install tools.
+
+### Static grouping preset audit
+
+The [catalog comparison](../scripts/group_catalog_oracle.py) checks the
+83 static names from the pinned group module separately from generated
+monorepo presets. For each of the 80 accepted names it compares 27 npm
+minor updates with the result of the upstream package rules. It supplies
+one explicit null source per package. A missing source is a different
+case and can block planning.
+
+The 2,160 decisions include negative matches. A preset for a different
+ecosystem should leave these packages separate. This test checks group
+labels and membership, exact update identity and checked paths. It
+accepts an omitted slug on a legacy native label, but any rendered slug
+must agree with the upstream selector. It does not compare branch names,
+message topics or the behavior of an untested package family.
+
+The Gradle and Node.js message-only presets and the full recommended
+bundle must continue to report an unsupported configuration until the
+planner can execute their complete policies. The separate recommended
+group projection remains opt-in.
