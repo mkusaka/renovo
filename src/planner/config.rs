@@ -45,6 +45,10 @@ fn preset(name: &str) -> Option<Value> {
     }
     Some(match name {
         "renovo:recommendedGroups" => return recommended::projection(),
+        ":npm" | ":gomod" | ":meteor" => json!({(name.strip_prefix(':')?):{"enabled":true}}),
+        ":docker" => json!({"docker-compose":{"enabled":true},"dockerfile":{"enabled":true}}),
+        ":enablePreCommit" => json!({"pre-commit":{"enabled":true}}),
+        ":includeNodeModules" => json!({"ignorePaths":[]}),
         "docker:disableMajor" | "docker:enableMajor" => json!({"packageRules":[{
             "matchDatasources":["docker"],"matchUpdateTypes":["major"],
             "enabled":name == "docker:enableMajor"
@@ -259,6 +263,9 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
                 for (field, entry) in options {
                     match field.as_str() {
                         "ignoreDeps" => append(previous, field, entry)?,
+                        "enabled" if entry.is_boolean() => {
+                            previous.insert(field, entry);
+                        }
                         "rangeStrategy" if !npm_like => {
                             return Err("unsupported manager range strategy".into());
                         }
@@ -652,6 +659,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn manager_presets_merge_their_own_switch_only() -> Result<(), String> {
+        let base = "{npm:{enabled:false,ignoreDeps:['local']},nuget:{enabled:false}}";
+        let toggles = "{extends:[':npm',':gomod',':docker',':meteor',':enablePreCommit']}";
+        let catalog = BTreeMap::new();
+        let policy = read(&[base, toggles], &catalog)?;
+        for name in [
+            "npm",
+            "gomod",
+            "dockerfile",
+            "docker-compose",
+            "meteor",
+            "pre-commit",
+        ] {
+            assert_eq!(policy.managers[name].enabled, Some(true), "{name}");
+        }
+        assert_eq!(policy.managers["nuget"].enabled, Some(false));
+        assert_eq!(policy.managers["npm"].ignore_deps, ["local"]);
+        let reversed = read(&[toggles, base], &catalog)?;
+        assert_eq!(reversed.managers["npm"].enabled, Some(false));
+        let reset = normalize(&["{extends:[':includeNodeModules']}"], &catalog)?.0;
+        assert_eq!(reset["ignorePaths"], json!([]));
+        Ok(())
+    }
+
+    #[test]
     fn alternatives_keep_package_and_local_names_distinct() -> Result<(), String> {
         let catalog = BTreeMap::from([(
             "local:shared".into(),
@@ -810,11 +842,25 @@ mod path_tests {
         assert!(retained("nuget:{ignorePaths:['src/**']}", "cargo", "src")?);
         for bad in [
             "nuget:{ignorePaths:[false]}",
-            "nuget:{enabled:true}",
+            "nuget:{enabled:'false'}",
+            "nuget:{enabled:null}",
             "nuget:[]",
         ] {
             assert!(retained(bad, "cargo", "src").is_err());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn manager_toggle_is_local_and_cannot_override_the_allowlist() -> Result<(), String> {
+        assert!(!retained("nuget:{enabled:false}", "nuget", "src")?);
+        assert!(retained("nuget:{enabled:false}", "cargo", "src")?);
+        assert!(retained("nuget:{enabled:true}", "nuget", "src")?);
+        assert!(!retained(
+            "enabledManagers:['cargo'],nuget:{enabled:true}",
+            "nuget",
+            "src"
+        )?);
         Ok(())
     }
 }

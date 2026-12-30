@@ -26,6 +26,7 @@ const scoped = scopes.map(config => {
   const merged = mergeChildConfig(defaults, config);
   return managerRows.filter(({manager, file, name}) => {
     const options = getManagerConfig(merged, manager);
+    if (Object.hasOwn(config[manager], 'enabled') && options.enabled === false) return false;
     return getFilteredFileList(options, [file]).length > 0 && !options.ignoreDeps?.includes(name);
   }).map(row => row.manager).sort();
 });
@@ -235,7 +236,7 @@ def manager_cases(binary):
     require(len(deps) == len(rows) == 123 and set(names) <= rows.keys())
     selected = [rows[name] for name in names]
     scopes = []
-    for offset in range(4):
+    for offset in range(6):
         config = {"ignorePaths": ["**"], "ignoreDeps": ["unused-root-name"]}
         for i, row in enumerate(selected):
             options = [
@@ -243,6 +244,8 @@ def manager_cases(binary):
                 {"ignorePaths": [], "includePaths": ["absent/**"]},
                 {"ignorePaths": [], "ignoreDeps": [row["name"]]},
                 {"ignorePaths": [row["file"]]},
+                {"ignorePaths": [], "enabled": False},
+                {"ignorePaths": [], "enabled": True},
             ]
             config[row["manager"]] = options[(i + offset) % len(options)]
         scopes.append(config)
@@ -261,8 +264,8 @@ def compare_managers(binary, snapshot, scopes, expected):
         require(report["dependencies"] == 123 and not report["warnings"])
         kept = [u["dep"]["manager"] for g in report["groups"] for j in g["jobs"] for u in j["updates"]]
         require(sorted(kept) == retained)
-    require(sorted(manager for row in expected for manager in row) == sorted(
-        key for key in scopes[0] if key not in {"ignorePaths", "ignoreDeps"}))
+    retained = sorted(key for key in scopes[0] if key not in {"ignorePaths", "ignoreDeps"})
+    require(sorted(manager for row in expected for manager in row) == sorted(retained * 2))
 
 
 def probe_failure(stderr):

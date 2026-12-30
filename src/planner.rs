@@ -86,6 +86,7 @@ struct Config {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 struct ManagerOptions {
+    enabled: Option<bool>,
     update_internal_deps: Option<bool>,
     ignore_deps: Vec<String>,
     range_strategy: Option<RangeStrategy>,
@@ -259,6 +260,9 @@ impl Config {
     // No layer can clear a root ignoreDeps list.
     fn file_scope(&self, dep: &Dependency) -> Option<&[String]> {
         let options = self.managers.get(dep.manager.as_str());
+        if options.is_some_and(|opts| opts.enabled == Some(false)) {
+            return None;
+        }
         let ignore_paths = options
             .and_then(|opts| opts.ignore_paths.as_ref())
             .or(self.ignore_paths.as_ref());

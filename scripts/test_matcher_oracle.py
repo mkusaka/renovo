@@ -56,7 +56,7 @@ class ManagerCases(unittest.TestCase):
         self.assertEqual(run.call_args.args[0], ["renovo", "extract"])
         self.assertEqual(json.loads(run.call_args.kwargs["input"]), snapshot)
         self.assertEqual(len(selected), 117)
-        self.assertEqual(len(scopes), 4)
+        self.assertEqual(len(scopes), 6)
         for row in selected:
             options = [config[row["manager"]] for config in scopes]
             self.assertCountEqual(options, [
@@ -64,6 +64,8 @@ class ManagerCases(unittest.TestCase):
                 {"ignorePaths": [], "includePaths": ["absent/**"]},
                 {"ignorePaths": [], "ignoreDeps": [row["name"]]},
                 {"ignorePaths": [row["file"]]},
+                {"ignorePaths": [], "enabled": False},
+                {"ignorePaths": [], "enabled": True},
             ])
 
     def test_rejects_object_reports_and_duplicate_row_fields(self):
