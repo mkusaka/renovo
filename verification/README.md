@@ -638,6 +638,41 @@ truncating a cost to 32 bits and refunding one unit too little). These
 are bounded runtime checks. They do not exhaust atomic interleavings or
 establish host memory limits.
 
+#### Symbolic supervisor arithmetic
+
+The [SMT-LIB model](supervisor.smt2) uses 64-bit bit vectors for the
+shared counter, live reservations and each positive request. It compares
+sums after widening both operands to 65 bits. In particular, two requests
+may each fit the original balance while their sum exceeds `u64::MAX`.
+An individual request may also exceed the entire configured budget.
+
+Run from the repository root with Z3 on PATH. An `unknown` result fails
+the check. Allow time for all six counterexample queries.
+
+```sh
+answers=$(z3 -smt2 verification/supervisor.smt2) &&
+  test "$answers" = "$(printf 'unsat\n%.0s' 1 2 3 4 5 6; printf 'sat\n%.0s' 1 2 3 4 5 6)"
+```
+
+Z3 4.13.3 via its local SMT-LIB API returned six `unsat` results, then
+six `sat` results. The first four queries check initialization, debit,
+refusal and refund. Together they preserve the mathematical sum of
+free and held capacity for each modeled transition. The next two check
+exact admission of two competing claims in either order and commutation
+of a fitting debit with an unrelated refund. The controls witness a full
+maximum-sized claim, an oversized refusal, a successful retry after a
+refund, a stale decision that would overcommit, a duplicate refund that
+would wrap, and a wrapped sum that would admit too much.
+
+The mapping assumes `SupervisorBudget::reserve` applies `checked_sub`
+to the value at each successful atomic update, with retries rechecking
+the new balance. A refusal concerns only the observed balance. A later
+refund may allow the same request. `BatchPermit::drop` returns a genuine
+outstanding amount exactly once. Aggregate arithmetic cannot establish
+permit identity, Rust memory ordering, fairness, or eventual cleanup.
+The model is maintained by hand. The runtime replay above exercises
+the corresponding Rust implementation independently.
+
 ### Pending cancellation after queue rotation
 
 The scheduler unit suite advances an eight-entry queue by zero through
