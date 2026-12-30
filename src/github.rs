@@ -12,6 +12,8 @@ struct Approval<'a> {
     repository: &'a str,
     repository_id: u64,
     owner_id: u64,
+    #[serde(default)]
+    bot_id: u64,
     base: &'a str,
     revision: &'a str,
     tree: &'a str,
@@ -198,6 +200,13 @@ struct Tip {
 #[derive(Deserialize, serde::Serialize)]
 struct Pull {
     number: u64,
+    user: Owner,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    closed_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    merged_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    merged: Option<bool>,
     state: String,
     draft: bool,
     head: Tip,
@@ -300,28 +309,56 @@ fn check_refs(
     Ok(())
 }
 
+fn checked_pull(a: &Approval<'_>, head: &str, pr: &Value) -> Result<(u64, bool)> {
+    if pr["state"] != "open"
+        || pr["user"]["id"].as_u64() != Some(a.bot_id)
+        || !pr["closed_at"].is_null()
+        || !pr["merged_at"].is_null()
+        || pr.get("merged").is_some_and(|value| value != false)
+        || pr["head"]["sha"] != a.commit
+        || pr["base"]["sha"] != a.revision
+        || pr["head"]["ref"] != head
+        || pr["base"]["ref"] != a.base
+        || ["head", "base"]
+            .iter()
+            .any(|side| !matches_repository(a, &pr[side]["repo"]))
+    {
+        return Err(STALE);
+    }
+    let number = pr["number"].as_u64().filter(|n| *n > 0).ok_or(FAILED)?;
+    Ok((number, pr["draft"].as_bool().ok_or(STALE)?))
+}
+
+fn find_pull(
+    a: &Approval<'_>,
+    head: &str,
+    query: &str,
+    api: &mut impl FnMut(&str, Option<Value>) -> Result<Value>,
+) -> Result<Option<(u64, bool)>> {
+    let list = api(query, None)?;
+    let found = match list.as_array().ok_or(FAILED)?.as_slice() {
+        [] => None,
+        [pr] => Some(checked_pull(a, head, pr)?),
+        _ => return Err(STALE),
+    };
+    let end = api(&format!("{query}&page=2"), None)?;
+    if !end.as_array().ok_or(FAILED)?.is_empty() {
+        return Err(STALE);
+    }
+    Ok(found)
+}
+
 fn execute(
     mode: Mode,
     a: &Approval<'_>,
     mut api: impl FnMut(&str, Option<Value>) -> Result<Value>,
 ) -> Result<Value> {
     validate(a)?;
+    if a.bot_id == 0 {
+        return Err(FAILED);
+    }
     let (owner, _) = a.repository.split_once('/').ok_or(FAILED)?;
     let head = format!("renovo/{}/{}", a.revision, a.tree);
-    let check = |pr: &Value| -> Result<u64> {
-        if pr["state"] != "open"
-            || pr["head"]["sha"] != a.commit
-            || pr["base"]["sha"] != a.revision
-            || pr["head"]["ref"] != head
-            || pr["base"]["ref"] != a.base
-            || ["head", "base"]
-                .iter()
-                .any(|side| !matches_repository(a, &pr[side]["repo"]))
-        {
-            return Err(STALE);
-        }
-        pr["number"].as_u64().filter(|n| *n > 0).ok_or(FAILED)
-    };
     let meta = api(&format!("/git/commits/{}", a.commit), None)?;
     if meta["sha"] != a.commit
         || meta["tree"]["sha"] != a.tree
@@ -333,44 +370,45 @@ fn execute(
     // A retargeted PR still owns its staged head. Filtering by base
     // would hide it on a lost-response retry.
     let query = format!("/pulls?state=all&head={owner}:{head}&per_page=2");
-    let list = api(&query, None)?;
-    if mode == Mode::Inspect {
-        let found = match list.as_array().ok_or(FAILED)?.as_slice() {
-            [] => Value::Null,
-            [pr] => json!({"number":check(pr)?,"draft":pr["draft"].as_bool().ok_or(STALE)?}),
-            _ => return Err(STALE),
-        };
-        check_refs(a, &head, &mut api)?;
-        return Ok(json!({"pull_request":found,"head":a.commit,"base":a.revision}));
-    }
-    let (pr, created) = match list.as_array().ok_or(FAILED)?.as_slice() {
-        [pr] => (pr.clone(), false),
-        [] => {
-            check_refs(a, &head, &mut api)?;
-            let body = json!({"title":"Update dependency manifests","head":head,"base":a.base,"draft":true,
-                "maintainer_can_modify":false});
-            (api("/pulls", Some(body))?, true)
-        }
-        _ => return Err(STALE),
-    };
-    if pr["draft"] != true {
+    let first = find_pull(a, &head, &query, &mut api)?;
+    if mode == Mode::Draft && matches!(first, Some((_, false))) {
         return Err(STALE);
     }
-    let number = check(&pr)?;
     check_refs(a, &head, &mut api)?;
-    Ok(json!({"number":number,"created":created}))
+    if first != find_pull(a, &head, &query, &mut api)? {
+        return Err(STALE);
+    }
+    if mode == Mode::Inspect {
+        let found = first.map(|(number, draft)| json!({"number":number,"draft":draft}));
+        return Ok(json!({"pull_request":found,"head":a.commit,"base":a.revision}));
+    }
+    if let Some((number, _)) = first {
+        return Ok(json!({"number":number,"created":false}));
+    }
+    let body = json!({"title":"Update dependency manifests","head":head,"base":a.base,"draft":true,
+        "maintainer_can_modify":false});
+    let created = api("/pulls", Some(body))?;
+    let (number, draft) = checked_pull(a, &head, &created)?;
+    if !draft {
+        return Err(STALE);
+    }
+    check_refs(a, &head, &mut api)?;
+    if find_pull(a, &head, &query, &mut api)? != Some((number, true)) {
+        return Err(STALE);
+    }
+    Ok(json!({"number":number,"created":true}))
 }
 
 /// Accept exactly one trusted approval over a private pipe. Never read repository JSON here.
 pub fn draft(input: impl Read) -> Result<Value> {
-    read_approval(input, |a| {
+    read_approval(input, true, |a| {
         execute(Mode::Draft, a, |path, body| request(a, path, body))
     })
 }
 
 /// Reconcile an interrupted draft request with a read-only credential.
 pub fn status(input: impl Read) -> Result<Value> {
-    read_approval(input, |a| {
+    read_approval(input, true, |a| {
         execute(Mode::Inspect, a, |path, body| {
             if body.is_some() {
                 return Err(FAILED);
@@ -390,7 +428,7 @@ pub fn check_stage(revision: &str, tree: &str, commit: &str) -> Result<Value> {
 }
 
 pub fn stage(input: impl Read) -> Result<Value> {
-    read_approval(input, |a| {
+    read_approval(input, false, |a| {
         let entries =
             crate::git::approved_entries(a.revision, a.tree, a.commit).map_err(|_| STALE)?;
         stage_entries(a, entries, |path, body| request(a, path, body))
@@ -471,6 +509,7 @@ fn stage_entries(
 
 fn read_approval(
     input: impl Read,
+    require_author: bool,
     operation: impl FnOnce(&Approval<'_>) -> Result<Value>,
 ) -> Result<Value> {
     let mut data = Zeroizing::new(Vec::with_capacity(16385));
@@ -483,6 +522,9 @@ fn read_approval(
     }
     let a: Approval<'_> = serde_json::from_slice(&data).map_err(|_| FAILED)?;
     validate(&a)?;
+    if require_author && a.bot_id == 0 {
+        return Err(FAILED);
+    }
     confirm_repository(&a)?;
     let result = operation(&a)?;
     confirm_repository(&a)?;
@@ -497,7 +539,9 @@ mod tests {
             "id":7,"full_name":"a/b","owner":{"id":3},"archived":false,"disabled":false
         });
         let tip = json!({"ref":"main","sha":"abc","repo":repo});
-        let pr = json!({"number":1,"state":"open","draft":true,"head":tip,"base":tip});
+        let pr = json!({
+            "number":1,"user":{"id":4},"state":"open","draft":true,"head":tip,"base":tip
+        });
         let mut input = pr.clone();
         input["body"] = json!("x".repeat(65536));
         input["head"]["repo"]["owner"]["login"] = json!("ignored");
@@ -567,6 +611,7 @@ mod tests {
             repository: "example/project",
             repository_id: 7,
             owner_id: 3,
+            bot_id: 4,
             base: "main",
             revision: &revision,
             tree: &tree,
@@ -574,12 +619,19 @@ mod tests {
             bearer: "synthetic",
         };
         let head = format!("renovo/{revision}/{tree}");
-        let pr = json!({"number":7,"draft":true,"state":"open",
+        let pr = json!({"number":7,"user":{"id":4},"draft":true,"state":"open",
             "head":{"ref":head,"sha":commit,"repo":{"full_name":a.repository,"id":7,"owner":{"id":3},"archived":false,"disabled":false}},
             "base":{"ref":"main","sha":revision,"repo":{"full_name":a.repository,"id":7,"owner":{"id":3},"archived":false,"disabled":false}}});
         for scenario in [
             "new",
             "existing",
+            "author",
+            "merged",
+            "closed_at",
+            "merged_at",
+            "changed_number",
+            "missing_after_write",
+            "terminal",
             "closed",
             "ready",
             "unknown_draft",
@@ -597,17 +649,32 @@ mod tests {
             "unrelated_ref",
         ] {
             let mut writes = 0;
+            let mut reads = 0;
             let result = execute(Mode::Draft, &a, |path, body| {
                 if path.starts_with("/git/commits/") {
                     return Ok(
                         json!({"sha":commit,"tree":{"sha":if scenario=="wrong_tree" {"wrong"}else{&tree}},"parents":[{"sha":revision}]}),
                     );
                 }
+                if path.ends_with("&page=2") {
+                    return Ok(if scenario == "terminal" && reads == 2 {
+                        json!([pr])
+                    } else {
+                        json!([])
+                    });
+                }
                 if path.starts_with("/pulls?") {
+                    reads += 1;
                     assert!(!path.contains("&base="));
                     let mut saved = pr.clone();
                     match scenario {
                         "existing" | "moved_existing" => {}
+                        "new" if writes > 0 => {}
+                        "author" => saved["user"]["id"] = json!(9),
+                        "closed_at" => saved["closed_at"] = json!("present"),
+                        "merged_at" => saved["merged_at"] = json!("present"),
+                        "merged" => saved["merged"] = json!(true),
+                        "changed_number" => saved["number"] = json!(reads),
                         "ready" => saved["draft"] = json!(false),
                         "archived" => saved["base"]["repo"]["archived"] = json!(true),
                         "disabled" => saved["head"]["repo"]["disabled"] = json!(true),
@@ -653,7 +720,7 @@ mod tests {
                 writes,
                 usize::from(matches!(
                     scenario,
-                    "new" | "stale_after_write" | "moved_after_write"
+                    "new" | "stale_after_write" | "moved_after_write" | "missing_after_write"
                 ))
             );
             if matches!(scenario, "new" | "existing") {
@@ -669,6 +736,9 @@ mod tests {
                     return Ok(
                         json!({"sha":commit,"tree":{"sha":tree},"parents":[{"sha":revision}]}),
                     );
+                }
+                if path.ends_with("&page=2") {
+                    return Ok(json!([]));
                 }
                 if path.starts_with("/pulls?") {
                     return Ok(match scenario {
@@ -697,6 +767,12 @@ mod tests {
                 _ => assert_eq!(result, Err(STALE)),
             }
         }
+        a.bot_id = 0;
+        assert_eq!(
+            execute(Mode::Draft, &a, |_, _| panic!("unexpected network request")),
+            Err(FAILED)
+        );
+        a.bot_id = 4;
         a.repository = "example/../project";
         assert_eq!(
             execute(Mode::Draft, &a, |_, _| panic!("unexpected network request")),
@@ -725,6 +801,7 @@ mod stage_tests {
             repository: "example/project",
             repository_id: 7,
             owner_id: 3,
+            bot_id: 4,
             base: "main",
             revision: &base,
             tree: &tree,

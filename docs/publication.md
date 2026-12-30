@@ -6,11 +6,28 @@ An operator can call `renovo github-draft` for a commit already staged by an ind
 - `repository_id` and `owner_id` are positive JSON integers from the
   independently approved destination. All three GitHub publication commands
   now require them. Existing callers must add both before upgrading.
+- `bot_id` is the independently approved positive GitHub user ID for the PR author. Both `github-draft` and `github-status` require this field. Set it from the authenticated publisher identity before upgrading. The read-only recovery token can belong to a different account.
 - `base` is a simple branch name without slashes. `revision` is its approved full lowercase object ID. Use either 40 or 64 hex digits consistently for all local and remote objects. Each endpoint must support the selected Git object format.
 - `tree` is the approved tree ID from the local branch plan. `commit` is the exact staged single-parent commit ID.
 - `bearer` is an ephemeral repository-scoped credential for reading contents and creating pull requests. Never pass it via arguments, repository files, environment, or logs. This process has no need for registry or Git write credentials.
 
-The publisher verifies commit ancestry and tree, queries both open and closed pull requests and rechecks both refs before creating a draft. The lookup uses the staged head across all bases. A retargeted PR blocks a retry even when its new base has the same commit. An exact existing open draft returns its number without a write. Closed, conflicting and ambiguous results fail. It never updates, closes or merges. Failed responses may follow a successful write. Retry with identical approval to reconcile. Check the remote state manually if reconciliation fails. GitHub does not offer a transaction spanning ref inspection and draft creation. If a ref moves during creation, the postcondition can detect the mismatch but cannot undo the write.
+The publisher verifies commit ancestry and tree and lists pull requests
+in all states for the staged head across all bases. A retargeted PR
+blocks a retry even when the new base has the same commit. Each query
+must return at most one PR and an empty second page. The same PR number,
+author, draft state and ref identities must be observed before and after
+checking the two branch tips. Closed or merged evidence, an unexpected
+author or an ambiguous list stops the request.
+
+An exact existing open draft returns its number without a write. Creation
+requires two matching empty observations. The supervisor must bind the
+writer credential to the approved bot before invocation. The publisher
+checks the author again on the POST response and confirms the PR through
+a fresh list after rechecking both refs. These checks cannot undo a
+write or make GitHub operations atomic. An error may follow a successful
+write, including when a new PR is temporarily missing from list results.
+Use the read-only recovery procedure below. The publisher never updates,
+closes or merges a PR.
 
 Transport uses a fixed HTTPS host, no inherited curl configuration, redirects or proxy environment, bounded responses and a header pipe. The local tests exercise simulated REST responses. No live PR, credential or repository was used for these tests. The draft command requires a separate writer for Git objects.
 
@@ -83,8 +100,8 @@ read-only command before retrying.
 
 ## Staging an approved commit
 
-`renovo github-stage` uses the same private approval fields but a different
-credential. Only the staging service receives repository contents write
+`renovo github-stage` uses the private repository and commit approval
+fields with a separate credential. It does not require `bot_id`. Only the staging service receives repository contents write
 permission. Its `commit` is the approved **local** commit on the exact
 content-addressed branch. The controller must approve the source repository,
 destination repository and complete tree together. Do not direct a private
@@ -199,8 +216,10 @@ done
 The test loses the ref and draft creation responses, retries with the
 original approvals and checks the read-only recovery path. The normal
 sequence requires exactly one tree, commit, ref and draft POST. Separate
-controls exercise wrong names, wrong object types and movement after
-draft submission. These checks cover client behavior against scripted
+controls exercise wrong names, object types, author changes, closed
+or merged evidence, pagination drift and movement after draft submission.
+A simulated lost postcondition also checks that the writer cannot report
+success or send a second POST when the new PR is missing. These checks cover client behavior against scripted
 responses. Live GitHub permissions, rate limits and write races require
 independent testing.
 

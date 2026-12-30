@@ -114,6 +114,8 @@ def exercise(object_format):
         steps = guarded
         approval = dict(repository=REPO, repository_id=7, owner_id=3, base="main", revision=base, tree=tree,
                         commit=commit if role == "stage" else remote, bearer="synthetic-" + role)
+        if role != "stage":
+            approval["bot_id"] = 4
         STATE.write_text(json.dumps(dict(role=role, pending=steps, posts=[], calls=[])))
         with subprocess.Popen(["/renovo", "github-" + role], cwd=repo, env=env,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -159,15 +161,20 @@ def exercise(object_format):
         base_get, (matching, None, [ref(head, remote)]), meta, base_get, head_get, base_get,
     ], dict(commit=remote, branch=head, created=False))
     listing = f"/pulls?state=all&head=example:{head}&per_page=2"
-    empty = [meta, (listing, None, []), head_get, base_get]
+    terminal = (listing + "&page=2", None, [])
+
+    def seen(*rows):
+        return [(listing, None, list(rows)), terminal]
+
+    empty = [meta, *seen(), head_get, base_get, *seen()]
     status = dict(head=remote, base=base, pull_request=None)
     exchange("status", empty, status)
     draft = dict(title=title, head=head, base="main", draft=True, maintainer_can_modify=False)
     exchange("draft", [*empty, ("/pulls", draft, None)], None)
-    pr = dict(number=7, state="open", draft=True,
+    pr = dict(number=7, user=dict(id=4), state="open", draft=True,
               base=dict(ref="main", sha=base, repo=identity),
               head=dict(ref=head, sha=remote, repo=identity))
-    found = [meta, (listing, None, [pr]), head_get, base_get]
+    found = [meta, *seen(pr), head_get, base_get, *seen(pr)]
     status["pull_request"] = dict(number=7, draft=True)
     exchange("status", found, status)
     exchange("draft", found, dict(number=7, created=False))
@@ -183,9 +190,19 @@ def exercise(object_format):
     require(not posts)
 
     # A reviewer can change draft state while the writer recovers a lost response.
-    ready = [meta, (listing, None, [dict(pr, draft=False)])]
-    exchange("draft", ready, stale=True)
-    exchange("status", [*ready, head_get, base_get], dict(status, pull_request=dict(number=7, draft=False)))
+    ready = seen(dict(pr, draft=False))
+    exchange("draft", [meta, *ready], stale=True)
+    exchange("status", [meta, *ready, head_get, base_get, *ready],
+             dict(status, pull_request=dict(number=7, draft=False)))
+    # Contradictory terminal metadata, a different author or a changing list
+    # must never cause a fresh write or establish recovery.
+    for mode in ("draft", "status"):
+        for wrong in (dict(pr, user=dict(id=5)), dict(pr, closed_at="present"),
+                      dict(pr, merged_at="present"), dict(pr, merged=True)):
+            exchange(mode, [meta, (listing, None, [wrong])], stale=True)
+        exchange(mode, [*empty[:-2], *seen(pr)], stale=True)
+        exchange(mode, [*found[:-2], *seen(dict(pr, number=8))], stale=True)
+        exchange(mode, [*found[:-1], (terminal[0], None, [pr])], stale=True)
     require(not posts)
 
     # Refuse a recycled repository name, ownership changes before the
@@ -208,16 +225,19 @@ def exercise(object_format):
     wrong_type["object"]["type"] = "tree"
     exchange("stage", [wrong_base], stale=True)
     exchange("stage", [(base_get[0], None, wrong_type)], stale=True)
-    exchange("status", [*found[:2], (head_get[0], None, ref("unrelated", remote))], stale=True)
-    exchange("draft", [*empty[:3], (base_get[0], None, wrong_type)], stale=True)
+    exchange("status", [*found[:3], (head_get[0], None, ref("unrelated", remote))], stale=True)
+    exchange("draft", [*empty[:4], (base_get[0], None, wrong_type)], stale=True)
     require(not posts)
 
     # A successful POST can race a branch move. Neither the writer nor the
     # independent read-only retry may report an approved draft in this state.
     moved = (head_get[0], None, ref(head, "b" * len(base)))
     exchange("draft", [*empty, ("/pulls", draft, pr), moved], stale=True)
-    exchange("status", [*found[:2], moved], stale=True)
-    require(posts == Counter(["/pulls"]))
+    exchange("status", [*found[:3], moved], stale=True)
+    # A matching creation response still needs an independent list after the
+    # postcondition ref checks. A missing PR is an uncertain write, never a retry.
+    exchange("draft", [*empty, ("/pulls", draft, pr), head_get, base_get, *seen()], stale=True)
+    require(posts == Counter(["/pulls", "/pulls"]))
     require(clients.isdisjoint(transports))
     require(git("rev-parse", "HEAD") == base and manifest.read_text() == original)
     require(not git("status", "--porcelain"))
