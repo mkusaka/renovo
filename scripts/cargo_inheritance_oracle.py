@@ -300,6 +300,31 @@ def split_direct(binary, request, updated):
                 and report.stderr == b"renovo: invalid or unsupported Cargo graph\n")
 
 
+def paired_targets(binary, request, updated, expected_lock):
+    members = MEMBERS.copy()
+    members["apps/b/Cargo.toml"] = members["apps/b/Cargo.toml"].replace(
+        "[dependencies]", """[target.'cfg(unix)'.dependencies]
+widget.workspace = true
+
+[target.'cfg(windows)'.dependencies]""")
+    lock, before = resolve(ROOT, members, "1.0.0", REGISTRY, paired=True)
+    next_lock, after = resolve(updated, members, "1.0.1", REGISTRY, paired=True)
+    require(lock == request["files"]["Cargo.lock"] and next_lock == expected_lock)
+    files = {"Cargo.toml": ROOT, "Cargo.lock": lock, **members}
+    binding = workspace_digest(files)
+    report = subprocess.run([binary, "verify-cargo-graph"], env={}, capture_output=True,
+                            input=json.dumps(dict(schema=1, files=files)).encode(), check=True, timeout=30)
+    require(not report.stderr and load(report.stdout) == dict(
+        schema=1, direct=2, target_specific=4, optional=1, development=1,
+        transitive=1, edges=5, workspace_binding_required=True, workspace_sha256=binding))
+    # Lock bytes alone cannot distinguish a normal declaration from the
+    # two target declarations. A receipt for the unpaired member must fail.
+    check_proposal(binary, dict(request, files=files), None)
+    trusted = approvals(before, after, "1.0.1", binding)
+    check_proposal(binary, dict(request, files=files, trusted=trusted),
+                   {"Cargo.toml": updated, "Cargo.lock": next_lock})
+
+
 def replay(root, binary):
     metadata(ROOT, "1.0.0")
     targets = {"tool": "1.0.1", "widget": "1.0.1"}
@@ -359,6 +384,7 @@ def replay(root, binary):
     request = dict(files=files, revision=base, trusted=trusted, group=dict(name="shared", updates=job["updates"]))
     reject_mixed_registry(binary, request, before)
     split_direct(binary, request, updated)
+    paired_targets(binary, request, updated, expected_lock)
     for index in range(len(trusted)):
         changed = trusted.copy()
         changed[index] = dict(changed[index], resolved_dependencies=[])
@@ -372,7 +398,7 @@ def replay(root, binary):
     again = run(["plan"], dict(snapshot, files={**files, **patch}))
     require(not again["groups"] and not again["warnings"])
     return dict(revision=REVISION, members=2, inherited_edges=3, root_updates=2, changed_files=2,
-                resolved_edges=5, generated_locks=5, split_direct_graphs=2, missing_edge_holds=2, mixed_registry_holds=3,
+                resolved_edges=5, generated_locks=7, split_direct_graphs=2, paired_targets=2, missing_edge_holds=2, mixed_registry_holds=3,
                 **path_members(binary))
 
 

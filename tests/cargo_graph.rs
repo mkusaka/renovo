@@ -1103,3 +1103,77 @@ fn reapproval_cannot_allow_incoming_edges_on_selected_workspace_targets() {
     assert_eq!(report.edges, 7);
     assert!(proposal(&input).is_err());
 }
+
+fn paired_workspace(first: &str, second: &str) -> Value {
+    let mut input = workspace();
+    input["files"]["apps/a/Cargo.toml"] = format!(
+        r#"[package]
+name = "alpha"
+version = "1.0.0"
+
+[target.'{first}'.dependencies]
+widget.workspace = true
+
+[target.'{second}'.dependencies]
+widget = {{ workspace = true }}
+"#
+    )
+    .into();
+    input
+}
+
+#[test]
+fn opposite_plain_targets_share_one_bound_lock_edge_in_either_order() {
+    let expected = proposal(&workspace()).unwrap();
+    for (first, second) in [("cfg(unix)", "cfg(windows)"), ("cfg(windows)", "cfg(unix)")] {
+        let mut input = paired_workspace(first, second);
+        assert!(proposal(&input).is_err());
+        bind_workspace(&mut input);
+        let report = renovo::lockfile::cargo::graph::read_report(
+            json!({"schema":1,"files":input["files"]})
+                .to_string()
+                .as_bytes(),
+        )
+        .unwrap();
+        assert_eq!((report.target_specific, report.edges), (2, 5));
+        assert_eq!(report.workspace_binding_required, Some(true));
+        assert_eq!(proposal(&input).unwrap(), expected);
+    }
+}
+
+#[test]
+fn other_repeated_target_declarations_are_held_even_after_rebinding() {
+    let input = paired_workspace("cfg(unix)", "cfg(windows)");
+    let path = "apps/a/Cargo.toml";
+    for (from, to) in [
+        ("cfg(windows)", r#"cfg(target_os = "linux")"#),
+        ("cfg(unix)", r#"cfg(target_arch = "wasm32")"#),
+        ("cfg(unix)'.dependencies", "cfg(unix)'.build-dependencies"),
+        (
+            "cfg(windows)'.dependencies",
+            "cfg(windows)'.dev-dependencies",
+        ),
+        ("workspace = true }", "workspace = true, optional = false }"),
+        (
+            "widget.workspace = true",
+            "widget.workspace = true\nwidget.features = ['fast']",
+        ),
+        (
+            "widget.workspace = true",
+            "widget.workspace = true\n[dependencies]\nwidget.workspace = true",
+        ),
+        (
+            "widget.workspace = true",
+            "widget.workspace = true\n[target.'x86_64-unknown-linux-gnu'.dependencies]\nwidget.workspace = true",
+        ),
+    ] {
+        let mut invalid = input.clone();
+        invalid["files"][path] = input["files"][path]
+            .as_str()
+            .unwrap()
+            .replace(from, to)
+            .into();
+        bind_workspace(&mut invalid);
+        assert!(proposal(&invalid).is_err(), "{to}");
+    }
+}

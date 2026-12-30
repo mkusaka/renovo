@@ -35,6 +35,22 @@ class CargoResolution(unittest.TestCase):
                         self.assertEqual(tar.extractfile(f"{package}/{path}").read(), raw)
                         self.assertEqual(oracle.digest(raw), digest)
 
+    def test_paired_target_kinds_are_bound_to_one_normal_edge(self):
+        kinds = [dict(kind=None, target=target) for target in ("cfg(windows)", "cfg(unix)")]
+        beta = dict(id="beta", name="beta", dependencies=[
+            dict(kind, name="widget", optional=False) for kind in kinds])
+        node = dict(id="beta", deps=[dict(name="widget", dep_kinds=kinds)])
+        metadata = dict(packages=[beta], resolve=dict(nodes=[node]))
+        oracle.check_target_pair(metadata)
+        for changed in [kinds[:1], kinds + kinds, [dict(kinds[0], kind="dev"), kinds[1]]]:
+            node["deps"][0]["dep_kinds"] = changed
+            with self.assertRaises(ValueError):
+                oracle.check_target_pair(metadata)
+        node["deps"][0]["dep_kinds"] = kinds
+        beta["dependencies"][0]["optional"] = True
+        with self.assertRaises(ValueError):
+            oracle.check_target_pair(metadata)
+
     def test_independent_resolved_graph_and_lock_both_have_to_match(self):
         archives = {name: name.encode() for name in oracle.FEATURES}
         versions = {name: "1.0.0" for name in oracle.EDGES}

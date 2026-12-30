@@ -684,9 +684,14 @@ Members may also declare inherited dependencies under up to
 `cfg(target_os = "linux")` or `cfg(target_arch = "wasm32")` forms and
 three- to five-component target names such as `x86_64-unknown-linux-gnu`.
 It checks target syntax only and includes edges from every platform
-without invoking a compiler. Local package edges, nested workspaces,
-duplicate dependency names within a member, unreferenced shared dependencies,
-and arbitrary cfg expressions are rejected. The member limit is 256 KiB
+without invoking a compiler. Two plain inherited normal declarations
+for the same dependency under `cfg(unix)` and `cfg(windows)` count as two
+target declarations and one lock edge. Both must specify only
+`workspace = true` and each approval must bind the entire workspace.
+The audit rejects all other repeated names within a member, including
+a third target, an unconditional declaration, distinct dependency roles
+and per-target options. It also rejects local package edges, nested
+workspaces, unreferenced shared dependencies and arbitrary cfg expressions. The member limit is 256 KiB
 per manifest, with at most 65,536 inherited declarations across the workspace.
 One approved root declaration can serve several members. The lock must
 represent the exact edge set of every member.
@@ -743,8 +748,8 @@ before and after the edit, including disambiguating version strings.
 When any member supplies either option, every independently approved
 release row must contain the same lowercase hex `workspace_sha256`. This
 also applies to explicit `optional = false`. Existing approvals without
-these member options, wildcards, `default-members` or split direct
-identities need no new field. If any row supplies the digest,
+these member options, wildcards, `default-members`, paired targets or
+split direct identities need no new field. If any row supplies the digest,
 all rows must match it. Use `lockfile::cargo::graph::workspace_sha256`
 on the original `files` map, or compute it as follows.
 
@@ -797,6 +802,12 @@ The oracle checks both six-edge graphs, refuses missing and incorrect
 local edge versions and requires exact Cargo output for a fully bound
 `widget` and `tool` update. It also holds stale bindings, swapped outgoing
 versions and an attempted update of `support` itself.
+
+The final two resolutions replace the ordinary `widget` declaration in
+`beta` with matching Unix and Windows declarations. Cargo metadata must
+report both target kinds on one edge. Cargo emits the same lockfile bytes
+as for the unconditional declaration. The oracle requires a fresh approval
+over the changed member despite the unchanged lockfile.
 
 The [workspace regression cases](../tests/cargo_graph.rs) use synthetic
 members and check unchanged input drift, staged and unstaged worktree

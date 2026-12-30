@@ -34,15 +34,33 @@ fn target_key(key: &str) -> bool {
     key.len() <= 128 && (3..=5).contains(&key.split('-').count()) && key.split('-').all(valid)
 }
 
+// Only identical, plain inherited declarations in this exact pair are
+// interchangeable for lock ownership. The Unix entry always owns the
+// edge, regardless of table order. Any third use still collides with it.
+fn paired_unix(target: Option<(&str, &Table)>, dep: &str) -> bool {
+    let Some(("cfg(windows)", targets)) = target else {
+        return false;
+    };
+    targets
+        .get("cfg(unix)")
+        .and_then(|unix| unix.get("dependencies"))
+        .and_then(|deps| deps.get(dep))
+        .and_then(Item::as_table_like)
+        .is_some_and(|fields| {
+            fields.len() == 1 && fields.get("workspace").and_then(Item::as_bool) == Some(true)
+        })
+}
+
 fn inherited(
     parent: &Table,
-    target: bool,
+    target: Option<(&str, &Table)>,
     graph: &mut Graph<'_>,
     edges: &mut BTreeSet<String>,
     used: &mut BTreeSet<String>,
     remaining: &mut usize,
 ) -> Option<()> {
-    if target && (parent.is_empty() || parent.iter().any(|(k, _)| !SECTIONS.contains(&k))) {
+    if target.is_some() && (parent.is_empty() || parent.iter().any(|(k, _)| !SECTIONS.contains(&k)))
+    {
         return None;
     }
     for section in SECTIONS {
@@ -52,10 +70,15 @@ fn inherited(
         for (dep, spec) in deps.as_table()?.iter() {
             *remaining = remaining.checked_sub(1)?;
             let fields = spec.as_table_like()?;
-            if !fields.get("workspace")?.as_bool()?
-                || !graph.direct.contains_key(dep)
-                || !edges.insert(dep.to_owned())
-            {
+            if !fields.get("workspace")?.as_bool()? || !graph.direct.contains_key(dep) {
+                return None;
+            }
+            graph.report.target_specific += usize::from(target.is_some());
+            if section == "dependencies" && fields.len() == 1 && paired_unix(target, dep) {
+                graph.binding_required = true;
+                continue;
+            }
+            if !edges.insert(dep.to_owned()) {
                 return None;
             }
             for (key, value) in fields.iter() {
@@ -81,7 +104,6 @@ fn inherited(
                 }
                 graph.binding_required = true;
             }
-            graph.report.target_specific += usize::from(target);
             graph.report.development += usize::from(section == "dev-dependencies");
             used.insert(dep.to_owned());
         }
@@ -288,7 +310,7 @@ pub(super) fn members(manifest: &Table, files: &Files, graph: &mut Graph<'_>) ->
         let mut edges = BTreeSet::new();
         inherited(
             doc.as_table(),
-            false,
+            None,
             graph,
             &mut edges,
             &mut used,
@@ -305,7 +327,7 @@ pub(super) fn members(manifest: &Table, files: &Files, graph: &mut Graph<'_>) ->
                 }
                 inherited(
                     fields.as_table()?,
-                    true,
+                    Some((key, targets)),
                     graph,
                     &mut edges,
                     &mut used,

@@ -90,7 +90,19 @@ def check(lock, metadata, versions, archives, registry, *, mixed=False, split=Fa
             require(sorted(node["features"]) == sorted(FEATURES[name]))
 
 
-def resolve(manifest, members, version, registry, *, mixed=False, split=False):
+def check_target_pair(metadata):
+    beta, = [pkg for pkg in metadata["packages"] if pkg["name"] == "beta"]
+    expected = ["cfg(unix)", "cfg(windows)"]
+    declarations = [dep for dep in beta["dependencies"] if dep["name"] == "widget"]
+    require(sorted(dep["target"] for dep in declarations) == expected)
+    require(all(dep["kind"] is None and not dep["optional"] for dep in declarations))
+    node, = [item for item in metadata["resolve"]["nodes"] if item["id"] == beta["id"]]
+    edge, = [edge for edge in node["deps"] if edge["name"] == "widget"]
+    require(sorted(kind["target"] for kind in edge["dep_kinds"]) == expected)
+    require(all(kind["kind"] is None for kind in edge["dep_kinds"]))
+
+
+def resolve(manifest, members, version, registry, *, mixed=False, split=False, paired=False):
     """No project inputs. Only the two fixed member manifests and their synthetic graph."""
     require(set(members) == {"apps/a/Cargo.toml", "apps/b/Cargo.toml"})
     require(version in ("1.0.0", "1.0.1"))
@@ -132,6 +144,8 @@ def resolve(manifest, members, version, registry, *, mixed=False, split=False):
         metadata = load(cargo("metadata", "--format-version", "1", "--locked", "--all-features"))
         require((root / "Cargo.lock").read_bytes() == lock)
         check(lock.decode(), metadata, versions, archives, registry, mixed=mixed, split=split)
+        if paired:
+            check_target_pair(metadata)
         return lock.decode(), archives
 
 
