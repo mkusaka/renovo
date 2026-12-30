@@ -489,7 +489,7 @@ pub(super) fn compose(file: &str, content: &str) -> Vec<Hit> {
         .lines()
         .any(|line| line.starts_with("x-") && compose_code(line).contains('&'))
     {
-        return compose_anchor::locate(file, content).into_iter().collect();
+        return compose_anchor::locate(file, content).unwrap_or_default();
     }
     let legacy = legacy_compose(content);
     let mut names = std::collections::BTreeSet::new();

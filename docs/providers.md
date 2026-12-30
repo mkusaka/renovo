@@ -645,9 +645,10 @@ script bodies, nested environment keys, digest pins, quotes and CRLF.
 
 One [strict fragment reader](../src/providers/text/compose_anchor.rs)
 handles a single top-level `x-` anchor containing only a literal image.
-Every service must merge the same anchor once. Only simple environment
-lists may follow the merge. The reader checks the entire document before
-offering one edit. Another alias, an override, a local build, a digest or
+At least one service must merge it. Each remaining service must merge
+that anchor once or declare a literal image of its own. Only simple
+environment lists may follow either declaration. The reader checks the
+entire document before editing each physical declaration once. Another alias, an override, a local build, a digest or
 an unrelated section holds the file. This applies only to the block
 layout with two-space indentation used by the pinned fragment example.
 
@@ -662,7 +663,10 @@ A variant of the versionless fixture repeats the Node tag in two registry
 services and one local build. A single Node update edits both registry
 services and leaves the build output name unchanged.
 The fragment example is read from the hash-checked upstream extractor
-test. It confirms one Debian declaration for two consumers. This replay
+test. It confirms one Debian declaration for two consumers. Two derived
+cases add a direct service with a different image and then the same
+image. A repeated tag edits both source declarations while preserving the
+merge keys. This replay
 supplies a numeric target using explicit Docker ordering, independent of
 the upstream Debian version selector.
 This replay never starts Compose or connects to a registry.

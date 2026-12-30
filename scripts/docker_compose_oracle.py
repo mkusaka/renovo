@@ -64,13 +64,16 @@ def replay(root, binary):
         "  worker:\n", "  secondary:\n    image: node:10.0.0\n  worker:\n")
     duplicate = duplicate.replace("image: app-local-debug", "image: node:10.0.0")
     require(duplicate.count("node:10.0.0") == 3)
-    sources.extend([duplicate, *CONTROLS, fragment(folder.parent / "extract.spec.ts")])
-    paths = PATHS + [FILE] * (2 + len(CONTROLS))
+    shared = fragment(folder.parent / "extract.spec.ts")
+    mixed = shared + "\n  db:\n    image: 'postgres:9.4.0'\n"
+    fragments = [shared, mixed, mixed.replace("postgres:9.4.0", "debian:11")]
+    sources.extend([duplicate, *CONTROLS, *fragments])
+    paths = PATHS + [FILE] * (1 + len(CONTROLS) + len(fragments))
     inputs = list(zip(paths, sources, strict=True))
     reference = probe(root, inputs, PROBE)
     releases = {"docker:" + name: [target] for name, (_, target) in PINS.items()}
     releases["docker:debian"] = ["12"]
-    options = dict(versioning="docker", groupName="services", groupSingleUpdates=True)
+    options = dict(versioning="docker", groupName="services", groupSingleUpdates=True, separateMajorMinor=False)
     with tempfile.TemporaryDirectory() as work:
         for index, ((path, source), rows) in enumerate(zip(inputs, reference, strict=True)):
             snapshot = dict(config=json.dumps(options), files={path: source}, releases=releases)
@@ -83,15 +86,22 @@ def replay(root, binary):
             extracted = run("extract")
             report = run("plan")
             require(not report["warnings"])
-            if index == len(inputs) - 1:
-                require(rows == [["debian", "docker", "11", "debian:11"]])
-                require(extracted == [dict(manager="docker-compose", datasource="docker",
-                                           file=path, name="debian", current="11")])
+            if index >= len(inputs) - len(fragments):
+                wanted = [["debian", "docker", "11", "debian:11"]]
+                if source == mixed:
+                    wanted.append(["postgres", "docker", "9.4.0", "postgres:9.4.0"])
+                elif source != shared:
+                    wanted.append(wanted[0])
+                require(rows == wanted)
+                require(extracted == [dict(manager="docker-compose", datasource=kind,
+                                           file=path, name=name, current=old)
+                                      for name, kind, old, _ in wanted])
                 group, = report["groups"]
                 snapshot["files"] = run("patch", group["name"])
-                require(snapshot["files"] == {path: source.replace("debian:11", "debian:12")})
+                expected = source.replace("debian:11", "debian:12").replace("postgres:9.4.0", "postgres:9.4.1")
+                require(snapshot["files"] == {path: expected})
                 again = run("plan")
-                require(again["dependencies"] == 1 and not again["warnings"] and not again["groups"])
+                require(again["dependencies"] == len(rows) and not again["warnings"] and not again["groups"])
                 continue
             if index > len(FIXTURES):
                 require(rows == extracted == [] and not report["groups"])
@@ -118,7 +128,7 @@ def replay(root, binary):
             require(again["dependencies"] == len(names) and not again["warnings"] and not again["groups"])
     return dict(revision=REVISION, files=len(FIXTURES), numeric_edits=6,
                 additional_reference_rows=18, repeated_service_edits=3,
-                local_build_controls=len(CONTROLS), shared_fragments=1)
+                local_build_controls=len(CONTROLS), shared_fragments=len(fragments))
 
 
 if __name__ == "__main__":

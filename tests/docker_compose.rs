@@ -182,3 +182,40 @@ fn a_single_compose_fragment_is_rewritten_once_for_both_services() -> Result<(),
     }
     Ok(())
 }
+
+#[test]
+fn mixed_service_fragments_edit_only_physical_declarations() -> Result<(), String> {
+    let source = format!("{SHARED}  db:\n    image: 'postgres:9.4.0'\n");
+    let deps = providers::extract(FILE, &source)?;
+    assert_eq!(deps.len(), 2);
+    let releases = BTreeMap::from([
+        ("docker:debian".into(), vec!["12".into()]),
+        ("docker:postgres".into(), vec!["9.5.0".into()]),
+    ]);
+    let config = "{versioning:'docker',groupName:'images',separateMajorMinor:false}";
+    let groups = planner::plan(config, &deps, &releases)?;
+    assert_eq!(groups.len(), 1);
+    let files = BTreeMap::from([(FILE.into(), source.clone())]);
+    let patched = publish::reconstruct(&groups[0], &files)?;
+    let expected = source
+        .replace("debian:11", "debian:12")
+        .replace("postgres:9.4.0", "postgres:9.5.0");
+    assert_eq!(patched[FILE], expected);
+
+    let repeated = source.replace("postgres:9.4.0", "debian:11");
+    let deps = providers::extract(FILE, &repeated)?;
+    assert_eq!(deps.len(), 2);
+    let groups = planner::plan(config, &deps, &releases)?;
+    assert_eq!(groups[0].updates.len(), 1);
+    let edited = providers::edit(&repeated, &groups[0].updates[0])?;
+    assert_eq!(edited, repeated.replace("debian:11", "debian:12"));
+    for invalid in [
+        format!("{source}    build: ./db\n"),
+        source.replace("<<: *shared_settings", "image: node:10.0.0"),
+        source.replace("image: 'postgres:9.4.0'", "<<: *other"),
+    ] {
+        assert!(providers::extract(FILE, &invalid)?.is_empty());
+        assert!(providers::edit(&invalid, &groups[0].updates[0]).is_err());
+    }
+    Ok(())
+}
