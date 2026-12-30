@@ -1371,3 +1371,21 @@ post-change registry matrix and latest platform checks remain pending.
   aggregate peak PSS. The executor did not expose worker cgroups.
 - The next full Clippy attempt ended with signal 9 before a successful
   build. Hosted jobs and updated native tests remain necessary.
+
+### Additional reference checks
+
+- P5. A standalone Ohm build of the literal predicate parser and evaluator
+  matched 296 string-comparison results from JSONata 2.2.1 over 37 rows
+  and eight expressions. This comparison did not run deserialization or
+  Renovate package-rule merging. Six predicates were added to the pinned
+  package-rule comparison.
+- P9. npm 11 reported a local peer error for both required and optional
+  peer edges shadowed by an independently reachable child. None of the
+  244 peer declarations in four public snapshots had that layout.
+- P10. The [Docker controls](providers.md#docker-differential-replay)
+  include a checkpointed local replay. Separate native and pinned
+  expectations passed. There were 653 matching choices in 691 cases.
+  This does not establish full upstream filtering or registry parity.
+- P12. The reviewed inventory now binds 4,865 upstream paths to object
+  IDs. A comparison with the observed 4,869-path tree reported ten
+  changed roots. The pinned revision is unchanged.

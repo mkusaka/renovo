@@ -1,4 +1,4 @@
-//! A closed set of JSONata equality and membership predicates. No expression runtime.
+//! A closed set of JSONata comparison and membership predicates. No expression runtime.
 use crate::Dependency;
 use serde::{Deserialize, Deserializer, de::Error};
 
@@ -21,6 +21,7 @@ struct Term {
 
 enum Expected {
     Exact(Box<str>),
+    Different(Box<str>),
     Contains(Box<str>),
     Any(Box<[Box<str>]>),
 }
@@ -29,6 +30,7 @@ impl Expected {
     fn accepts(&self, actual: &str) -> bool {
         match self {
             Self::Exact(value) => value.as_ref() == actual,
+            Self::Different(value) => value.as_ref() != actual,
             Self::Contains(value) => actual.contains(value.as_ref()),
             Self::Any(values) => values.iter().any(|value| value.as_ref() == actual),
         }
@@ -161,7 +163,8 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
             let (key, raw) = token.split_once('=')?;
             (key, raw, false)
         };
-        let field = match key.trim() {
+        let unequal = key.strip_suffix('!');
+        let field = match unequal.unwrap_or(key).trim() {
             "manager" => Field::Manager,
             "datasource" => Field::Datasource,
             "packageName" => Field::PackageName,
@@ -175,7 +178,12 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
         if terms.iter().any(|term| term.field == field) {
             return None;
         }
-        let expected = if contains.is_some() {
+        let expected = if unequal.is_some() {
+            if membership || contains.is_some() || field == Field::Platform {
+                return None;
+            }
+            Expected::Different(literal(&field, raw)?)
+        } else if contains.is_some() {
             if field == Field::Platform {
                 return None;
             }

@@ -209,3 +209,26 @@ fn contains_distinguishes_literal_substrings_roles_and_alias_targets() -> Result
     }
     Ok(())
 }
+
+#[test]
+fn inequality_compares_extracted_values_and_local_aliases() -> Result<(), String> {
+    let body = r#"{"dependencies":{"local":"npm:library@1.0.0"}}"#;
+    for (expression, wanted) in [
+        ("packageName!='local' and depName!='library'", "selected"),
+        ("packageName != 'library' or depName != 'local'", "default"),
+        ("manager != 'NPM' and datasource != 'crate'", "selected"),
+        ("depType != 'dependencies' and manager = 'npm'", "default"),
+        (
+            "depType != 'devDependencies' and currentValue != '1.1.0'",
+            "selected",
+        ),
+        (
+            "packageFile!='package.json' or currentValue!='1.0.0'",
+            "default",
+        ),
+    ] {
+        let groups = run("package.json", body, &[expression])?;
+        assert_eq!(groups[0].name, wanted, "{expression}");
+    }
+    Ok(())
+}

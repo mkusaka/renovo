@@ -288,7 +288,12 @@ checks fetch a remote preset.
 
 `matchJsonata` accepts a nonempty array of up to 32 expressions in
 `packageRules`. Expressions are alternatives. Inside an expression, join
-exact, case-sensitive string comparisons with ` and `. Separate conjunctions
+exact, case-sensitive string comparisons with ` and `. The operators
+`=` and `!=` compare one extracted string to one quoted literal. For
+example, `depType != 'devDependencies' and packageName != 'example'`
+excludes both a role and a registry name. Inequality requires the
+same field evidence as equality. It cannot turn missing role evidence
+into a match. It is unavailable on the platform function. Separate conjunctions
 with ` or `. AND binds more tightly than OR. The entire array may contain
 at most 32 alternatives after splitting on OR. In each conjunction, `manager`,
 `datasource`, `packageName`, `packageFile`, `depName`, `depType` and
