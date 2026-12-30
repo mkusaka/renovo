@@ -138,6 +138,10 @@ impl<'a> Session<'a> {
         if request.is_empty() || request.len() > MAX || !out.is_fresh() {
             return Err(io::ErrorKind::InvalidInput.into());
         }
+        self.deliver(request, out).inspect_err(|_| out.reject())
+    }
+
+    fn deliver(&self, request: &[u8], out: &mut Frame) -> io::Result<()> {
         loop {
             remaining(self.deadline)?;
             self.check_identity()?;
@@ -193,7 +197,8 @@ fn attempt(
         loop {
             diagnostics.discard(false)?;
             socket.set_read_timeout(Some(remaining(deadline)?.min(IO_SLICE)))?;
-            let n = match socket.read(&mut buf) {
+            let limit = buf.len().min(MAX - out.bytes().len() + 1);
+            let n = match socket.read(&mut buf[..limit]) {
                 Err(error) if stalled(&error) => continue,
                 result => result?,
             };

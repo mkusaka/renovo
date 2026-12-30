@@ -109,6 +109,22 @@ def main():
     response = dict(schema=2 if mode == "future" else 1, id=msg["id"], result=result)
     raw = json.dumps(response, ensure_ascii=False, indent=1).encode()
     assert len(raw) <= LIMIT
+    if mode == "truncated":
+        raw = raw[:-1]
+    if mode in ("full", "overflow"):
+        with open(os.path.join(os.path.dirname(__file__), "started"), "x") as marker:
+            marker.write(str(os.getpid()))
+        sys.stdout.buffer.write(raw)
+        remaining = LIMIT - len(raw)
+        while remaining:
+            size = min(remaining, 32749)
+            sys.stdout.buffer.write(b" " * size)
+            remaining -= size
+        if mode == "overflow":
+            sys.stdout.buffer.write(b" ")
+            sys.stdout.buffer.flush()
+            time.sleep(30)
+        return
     for start in range(0, len(raw), 997):
         sys.stdout.buffer.write(raw[start:start + 997])
         sys.stdout.buffer.flush()

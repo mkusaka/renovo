@@ -25,13 +25,29 @@ impl Frame {
     pub(super) fn bytes(&self) -> &[u8] {
         &self.bytes
     }
+
+    pub(super) fn reject(&mut self) {
+        self.bytes = Vec::new();
+        self.rejected = true;
+    }
 }
 
 impl Write for Frame {
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {
         if self.rejected || data.len() > MAX - self.bytes.len() {
-            self.rejected = true;
+            self.reject();
             return Err(io::Error::other("provider frame too large"));
+        }
+        let needed = self.bytes.len() + data.len();
+        let capacity = self.bytes.capacity();
+        if needed > capacity {
+            // An irregular first chunk can make automatic doubling exceed MAX.
+            let target = needed.max((capacity * 2).clamp(8, MAX));
+            let additional = target - self.bytes.len();
+            if self.bytes.try_reserve_exact(additional).is_err() {
+                self.reject();
+                return Err(io::ErrorKind::OutOfMemory.into());
+            }
         }
         self.bytes.extend_from_slice(data);
         Ok(data.len())
@@ -204,4 +220,17 @@ impl<T: Fn(&[u8], &mut Frame) -> io::Result<()>> Provider for Client<T> {
         }
         Ok(versions)
     }
+}
+
+#[test]
+fn irregular_writes_bound_capacity_and_release_rejected_frames() {
+    let mut frame = Frame::default();
+    let chunk = vec![0; MAX / 2 + 1];
+    frame.write_all(&chunk).unwrap();
+    frame.write_all(&chunk[..MAX / 2 - 1]).unwrap();
+    assert_eq!(frame.bytes.len(), MAX);
+    assert_eq!(frame.bytes.capacity(), MAX);
+    assert!(frame.write_all(&[0]).is_err());
+    assert_eq!(frame.bytes.capacity(), 0);
+    assert!(frame.write_all(b"{}").is_err());
 }

@@ -23,7 +23,9 @@ The connected client implements the same Provider trait as Native.
 Keep one client per session. The transport must isolate each exchange,
 enforce a deadline and stream one response through the supplied writer.
 Request and reply frames are each bounded to 16 MiB. Overflow poisons the
-reply even if a transport ignores the write error. The client rejects
+reply even if a transport ignores the write error. The frame writer caps
+geometric growth at the wire limit even when chunks have irregular sizes.
+Allocation failures and overflows release the buffered prefix. The client rejects
 wrong IDs, schema mismatches, unrelated operations, cross-file extraction
 results and unordered or duplicate releases. Transport details never
 appear in domain errors.
@@ -40,7 +42,10 @@ with a supervisor-selected absolute path to a trusted, non-forking Renovo
 binary. Each call starts the provider subcommand in an empty temporary
 directory with a cleared environment, bounded stderr and a private
 socket for stdin and stdout. A single deadline spans writes, reads and
-exit. The transport terminates and waits for the direct child on failure.
+exit. The transport reads at most one byte past the reply limit. It terminates
+and waits for the direct child on failure. A failed delivery discards and
+poisons the output frame even when a complete JSON prefix arrived before
+the process failed. The client validates JSON after a successful exit.
 Select a positive deadline no greater than 60 seconds.
 
 The supervisor permits 64 KiB of diagnostics per process over a separate

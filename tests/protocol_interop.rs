@@ -100,6 +100,7 @@ fn complete_json_requires_a_supported_schema_and_timely_successful_exit() {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     for (mode, error) in [
         ("future", "invalid provider response"),
+        ("truncated", "invalid provider response"),
         ("exit-error", "provider unavailable"),
     ] {
         let (_dir, file) = peer(mode);
@@ -408,4 +409,37 @@ fn recovery_cannot_extend_the_original_deadline() {
     let error = session.exchange(b"{}", &mut Frame::default()).unwrap_err();
     assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn oversized_replies_cancel_the_peer_and_poison_even_a_complete_prefix() {
+    use renovo::protocol::process::Session;
+
+    let _fixtures = FIXTURES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    for mode in ["full", "overflow", "exit-error"] {
+        let (dir, path) = peer(mode);
+        let session = Session::new(&path, TIMEOUT, true).unwrap();
+        let result = Client::connect(|request, out| {
+            let status = session.exchange(request, out);
+            if mode == "full" {
+                return status;
+            }
+            assert_eq!(status.unwrap_err().kind(), std::io::ErrorKind::Other);
+            assert!(out.write_all(b"{}").is_err());
+            // Even an adapter ignoring the transport failure cannot approve the prefix.
+            Ok(())
+        });
+        if mode == "full" {
+            assert!(result.is_ok());
+        } else {
+            assert_eq!(result.err().as_deref(), Some("invalid provider response"));
+        }
+        if mode != "exit-error" {
+            let marker = fs::read_to_string(dir.path().join("started")).unwrap();
+            let pid: u32 = marker.parse().unwrap();
+            assert!(!Path::new(&format!("/proc/{pid}")).exists());
+        }
+    }
 }
