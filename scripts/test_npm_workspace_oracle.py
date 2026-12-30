@@ -25,16 +25,22 @@ class WorkspaceReplay(unittest.TestCase):
             side = "files" if version == "1.1.0" else "candidates"
             declaration = json.loads((cwd / "package.json").read_text())["workspaces"]
             wrapped = isinstance(declaration, dict)
-            request = oracle.chained_workspace({}, [], "a" * 40, packages_object=wrapped)
+            local = json.loads((cwd / "package.json").read_text())["dependencies"]["api"]
+            self.assertIn(local, ("0.1.0", "^0.1.0"))
+            self.assertEqual(json.loads((cwd / "api/package.json").read_text())["devDependencies"]["ui"], local)
+            self.assertEqual(json.loads((cwd / "ui/package.json").read_text())["dependencies"]["web"], local)
+            caret = local.startswith("^")
+            request = oracle.chained_workspace({}, [], "a" * 40, packages_object=wrapped, caret=caret)
             expected = ["web", "api", "ui"]
             self.assertEqual(declaration, {"packages": expected} if wrapped else expected)
             self.assertEqual(json.loads(request[side]["package-lock.json"])["packages"][""]["workspaces"], declaration)
-            calls.append((wrapped, side, "--omit=dev" in command))
+            calls.append((wrapped, caret, side, "--omit=dev" in command))
             lock.write_text(request[side]["package-lock.json"])
 
         with patch("shutil.which", return_value="npm"), patch("subprocess.run", side_effect=install):
-            self.assertEqual(oracle.check_member_chain()["generated_locks"], 8)
-        self.assertEqual(calls, [(wrapped, side, omit) for wrapped in (False, True)
+            self.assertEqual(oracle.check_member_chain()["generated_locks"], 12)
+        forms = [(False, False), (True, False), (False, True)]
+        self.assertEqual(calls, [(wrapped, caret, side, omit) for wrapped, caret in forms
                                  for side in ("files", "candidates") for omit in (False, True)])
         with patch("shutil.which", return_value="npm"), patch("subprocess.run"), self.assertRaises(ValueError):
             oracle.check_member_chain()

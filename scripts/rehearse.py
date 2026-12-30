@@ -239,6 +239,10 @@ def rehearse(binary, archive=None, object_format="sha1"):
             chained = npm_workspace_oracle.chained_workspace(receipt, payload["archives"], revision)
             # A resolver may not collapse the approved packages object to its array.
             require(not run(*verify, data=dict(wrapped, candidates=chained["candidates"]), ok=False))
+            caret = npm_workspace_oracle.chained_workspace(receipt, payload["archives"], revision, caret=True)
+            linked_publication(binary, caret, object_format)
+            # Local ranges are immutable even when an exact pin would still resolve.
+            require(not run(*verify, data=dict(caret, candidates=chained["candidates"]), ok=False))
             linked_publication(binary, chained, object_format)
             # The unedited intermediary has no grant to change a local link.
             candidate = json.loads(chained["candidates"]["package-lock.json"])

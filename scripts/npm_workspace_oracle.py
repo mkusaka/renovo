@@ -69,25 +69,28 @@ def linked_workspace(receipt, archives, revision, *, sibling=False, development=
                 archives=archives)
 
 
-def chained_workspace(receipt, archives, revision, *, packages_object=False):
+def chained_workspace(receipt, archives, revision, *, packages_object=False, caret=False):
     """The unchanged ui member connects api to web without a registry grant."""
     request = linked_workspace(receipt, archives, revision)
     request["members"].insert(1, "ui/package.json")
     files = request["files"]
     root = load(files["package.json"])
+    local = "^0.1.0" if caret else "0.1.0"
+    root["dependencies"]["api"] = local
     root["workspaces"].append("ui")
     if packages_object:
         root["workspaces"] = {"packages": root["workspaces"]}
     files["package.json"] = json.dumps(root)
     api = load(files["api/package.json"])
-    api["devDependencies"] = {"ui": "0.1.0"}
+    api["devDependencies"] = {"ui": local}
     files["api/package.json"] = json.dumps(api)
-    ui = dict(version="0.1.0", dependencies={"web": "0.1.0"})
+    ui = dict(version="0.1.0", dependencies={"web": local})
     files["ui/package.json"] = json.dumps(dict(ui, name="ui", private=True))
     for snapshot in (files, request["candidates"]):
         doc = load(snapshot["package-lock.json"])
         packages = doc["packages"]
         packages[""]["workspaces"] = root["workspaces"]
+        packages[""]["dependencies"] = root["dependencies"]
         packages["api"]["devDependencies"] = api["devDependencies"]
         packages["ui"] = ui
         packages["node_modules/ui"] = dict(link=True, resolved="ui")
@@ -101,7 +104,8 @@ def check_member_chain():
     require(npm)
     for packages_object in (False, True):
         generate_chain(npm, chained_workspace({}, [], "a" * 40, packages_object=packages_object))
-    return dict(generated_locks=8, members=3, local_edges=3)
+    generate_chain(npm, chained_workspace({}, [], "a" * 40, caret=True))
+    return dict(generated_locks=12, members=3, local_edges=3)
 
 
 def generate_chain(npm, request):

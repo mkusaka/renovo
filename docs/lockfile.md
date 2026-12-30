@@ -252,7 +252,9 @@ peer dependencies, transitive registry dependencies and additional nodes
 are rejected.
 
 The private root or a member can list another member under `dependencies`
-or `devDependencies` with that member's exact, stable version. Each version component must fit
+or `devDependencies` with that member's exact, stable version or a caret
+whose full lower bound equals that version. For a member at `0.1.1`,
+`^0.1.1` is eligible and `^0.1.0` remains on hold. Each version component must fit
 a JavaScript safe integer. The validator checks names, versions and lock
 links for every declared member and matches each to its own manifest.
 Local edges must remain unchanged. They take no registry receipts and
@@ -262,7 +264,7 @@ or form acyclic chains across production and development roles. One
 removes members with no unresolved local dependency. Any remaining
 member indicates a cycle, including a self-link. The root can point
 to any member. The same edge cannot appear under both roles
-or switch roles during a transaction. Dependencies on the root, ranges,
+or switch roles during a transaction. Dependencies on the root, other ranges,
 path specifications and redirects remain unsupported.
 
 An offline npm 11.21.3 replay added `"dependencies": {"api": "0.1.0"}` to
@@ -299,12 +301,39 @@ The root depends on `api`, `api` declares `ui` for development and `ui`
 depends on `web`. Starting with each original two-member lock, npm
 11.21.3 generated the expected three-member lock under both default
 selection and `--omit=dev` for both the array and the packages object.
-All eight runs used empty caches, offline
+A third variant uses an array and three unmodified `^0.1.0` local links.
+All twelve runs use empty caches, offline
 mode, lockfile-only output and disabled scripts. Each run retains
 its captured registry version. An empty cache cannot resolve a new
 registry version from the older lock. The archive-backed rehearsal
 separately checks the approved registry change while keeping all
 intermediate bytes fixed, including the unedited `ui` manifest.
+
+### Public layout checks
+
+The [five npm snapshots](../fixtures/public-npm-graph.json) cover four
+repositories including the pre-rename control for currdir-mcp-server.
+Their v3 locks contain no `npm:` dependency aliases and no workspace links.
+Two holds have a scoped manifest name but an unscoped root in the lock,
+both in the top-level name and the empty package record. The stale
+currdir-mcp-server and mcp-notify-server locks have 164 and 267 non-root
+records respectively. No automatic identity repair is part of an update.
+
+For a separate layout sample, the [npm CLI 11.21.3 lock](https://github.com/npm/cli/blob/ae0528e68635c6bb921f851e9e6700e583f217a6/package-lock.json)
+contains 1,168 non-root records and 16 workspace links. Counting only
+production and development declarations on the root and member records,
+15 root dependencies and 12 member dependencies name linked members.
+All 27 use a caret, and 26 lower bounds match the member version exactly.
+The remaining edge declares `^9.1.2` for Arborist at `9.9.4`. Arborist
+and the mock registry also form a development cycle. That graph, with
+its wildcard membership and transitive packages, is still unsupported.
+
+The [setup-node lock](https://github.com/actions/setup-node/blob/8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce/package-lock.json)
+has seven `npm:` alias declarations. Three point to packages also installed
+under their ordinary names at the root. For example, `string-width-cjs`
+resolves to `string-width` 4.2.3 alongside 5.1.2. Treating those paths as
+one registry leaf would lose version information. The inspection of
+published lock documents grants no approval to modify them.
 
 The [dense graph test](../tests/shared_workspace.rs) covers 128 members,
 8,128 distinct links and rejection of a back edge. The adjacency masks

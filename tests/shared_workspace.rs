@@ -324,7 +324,8 @@ fn exact_root_to_member_dependency_preserves_leaf_consensus_and_link() {
     for (section, name, version) in [
         ("devDependencies", "api", "0.1.2"),
         ("dependencies", "api", "0.1.1"),
-        ("dependencies", "api", "^0.1.0"),
+        ("dependencies", "api", "^0.1.1"),
+        ("dependencies", "api", "^0.1"),
         ("dependencies", "api", "workspace:*"),
         ("dependencies", "api", "file:api"),
         ("dependencies", "workspace-probe", "0.1.0"),
@@ -405,10 +406,42 @@ fn member_links_are_exact_in_either_order_and_never_rewritten() {
 }
 
 #[test]
+fn unchanged_caret_links_require_the_installed_member_as_the_floor() {
+    for section in ["dependencies", "devDependencies"] {
+        let mut f = root_link("", section, "api", "^0.1.0");
+        sibling(&mut f, "api", section, "web", "^0.1.0");
+        f.check().unwrap();
+        change(f.candidates.get_mut("package-lock.json").unwrap(), |doc| {
+            doc["packages"]["api"][section]["web"] = "0.1.0".into()
+        });
+        assert!(f.check().is_err());
+    }
+    let mut f = root_link("", "dependencies", "api", "^0.1.0");
+    change(f.snapshot.get_mut("api/package.json").unwrap(), |api| {
+        api["version"] = "0.1.1".into()
+    });
+    for files in [&mut f.snapshot, &mut f.candidates] {
+        change(files.get_mut("package-lock.json").unwrap(), |lock| {
+            lock["packages"]["api"]["version"] = "0.1.1".into()
+        });
+    }
+    // SemVer-compatible, but the declared lower bound is not identical.
+    assert!(f.check().is_err());
+    let mut f = fixture("");
+    sibling(&mut f, "web", "dependencies", "api", "^0.1.0");
+    sibling(&mut f, "api", "devDependencies", "web", "^0.1.0");
+    assert!(f.check().is_err());
+    let mut f = fixture("");
+    sibling(&mut f, "api", "dependencies", "picocolors", "^1.1.0");
+    assert!(f.check().is_err());
+}
+
+#[test]
 fn changed_or_ambiguous_member_links_cannot_be_approved() {
     for (section, to, version) in [
         ("dependencies", "web", "0.1.1"),
-        ("dependencies", "web", "^0.1.0"),
+        ("dependencies", "web", "^0.1.1"),
+        ("dependencies", "web", "~0.1.0"),
         ("dependencies", "web", "file:../web"),
         ("devDependencies", "web", "0.1.1"),
         ("dependencies", "api", "0.1.0"),

@@ -310,16 +310,16 @@ impl Graph {
             };
             for (package, current) in entries.as_object_mut().ok_or(INVALID)? {
                 let old = current.as_str().ok_or(INVALID)?;
-                let version = stable(old)?;
                 if !package_name(package) || !seen.insert(package.clone()) {
                     return Err(INVALID.into());
                 }
                 if let Some(Some((local, target))) = self.names.get(package) {
-                    // An exact, unchanged local edge may resolve to an
-                    // already verified link. It is never a registry pin.
-                    // A workspace link exists independently of whether
-                    // its consumer is a production or development edge.
-                    if old != local
+                    // A local edge can use the member version literally or
+                    // as its exact caret floor. Never choose another version
+                    // from a range or apply this rule to a registry leaf.
+                    let floor = old.strip_prefix('^').unwrap_or(old);
+                    let version = stable(floor)?;
+                    if floor != local
                         || approved.targets.contains_key(package.as_str())
                         || version.major.max(version.minor).max(version.patch) >= 1 << 53
                     {
@@ -330,6 +330,7 @@ impl Graph {
                     }
                     continue;
                 }
+                let version = stable(old)?;
                 if self
                     .leaves
                     .insert(package.clone(), old.to_owned())
