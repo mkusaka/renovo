@@ -95,6 +95,41 @@ def proposal(files):
     return targets, trusted, {"Cargo.toml": manifest, "Cargo.lock": lock}
 
 
+def check_order(binary, request, expected):
+    """Only the order within a resolved dependency list binds a receipt."""
+    group, trusted = request["group"], request["trusted"]
+    updates = group["updates"]
+    require(len(updates) == len(trusted) == 2)
+
+    def check(case, output):
+        proc = subprocess.run([binary, "verify-cargo-update", group["name"], request["revision"]],
+                              input=json.dumps(case).encode(), env={}, capture_output=True, timeout=30)
+        if output is None:
+            require(proc.returncode == 1 and not proc.stdout)
+            require(proc.stderr == b"renovo: invalid or unsupported Cargo graph\n")
+        else:
+            require(proc.returncode == 0 and not proc.stderr and load(proc.stdout) == output)
+
+    for reverse_updates, reverse_receipts in ((True, False), (False, True), (True, True)):
+        batch = dict(group, updates=updates[::-1] if reverse_updates else updates)
+        check(dict(request, group=batch, trusted=trusted[::-1] if reverse_receipts else trusted), expected)
+    for index, row in enumerate(trusted):
+        deps = row["resolved_dependencies"]
+        require(deps[::-1] != deps)
+        altered = trusted.copy()
+        altered[index] = dict(row, resolved_dependencies=deps[::-1])
+        check(dict(request, trusted=altered), None)
+
+    # Deliberately repeat literals outside of their spans, including before
+    # the first edit. These synthetic files never reach the branch command.
+    marker = f'# café "1.1.7" "0.4.7" "{trusted[0]["previous_checksum"]}"\r\n'
+
+    def annotated(files):
+        return {path: marker + text + "\n" + marker for path, text in files.items()}
+
+    check(dict(request, files=annotated(request["files"])), annotated(expected))
+
+
 def disposable_branch(binary, request, expected):
     # Create a repository containing only the two hash-checked text inputs.
     # There is no checkout, remote, build, or direct use of the staged project.
@@ -162,6 +197,7 @@ def replay(binary, snapshots, root):
     request = dict(files=files, revision=base, trusted=trusted, group=dict(name="trial", updates=job["updates"]))
     actual = run(["verify-cargo-update", "trial", base], request)
     require(actual == proposal_files)
+    check_order(binary, request, proposal_files)
     disposable_branch(binary, request, proposal_files)
     _, after = audit(actual)
     require(after == expected)

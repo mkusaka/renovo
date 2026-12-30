@@ -64,3 +64,52 @@ class CargoBranchReplay(unittest.TestCase):
         for mode in ("wrong-tip", "wrong-name", "extra", "stale", "duplicate"):
             with self.subTest(mode=mode), self.assertRaises(ValueError):
                 self.exercise(mode)
+
+
+class CargoBatchReplay(unittest.TestCase):
+    def exercise(self, mode):
+        cases = []
+        rejections = []
+        rows = [dict(package=name, resolved_dependencies=["one", "two"], previous_checksum="f" * 64)
+                for name in ("rustix", "signal-hook")]
+        request = dict(revision="a" * 40, files=BEFORE, trusted=rows,
+                       group=dict(name="trial", updates=["rustix", "signal-hook"]))
+        original = json.dumps(request)
+
+        def dispatch(argv, **options):
+            self.assertEqual(argv, ["offline-cli", "verify-cargo-update", "trial", "a" * 40])
+            self.assertEqual(options["env"], {})
+            data = json.loads(options["input"])
+            changed = [row["package"] for row in data["trusted"]
+                       if row["resolved_dependencies"] != ["one", "two"]]
+            if changed:
+                self.assertEqual(len(changed), 1)
+                rejections.extend(changed)
+                if mode != "accept":
+                    err = b"renovo: invalid or unsupported Cargo graph\n"
+                    return subprocess.CompletedProcess(argv, 1, b"", err if mode != "leak" else err + b"detail")
+            updates = data["group"]["updates"]
+            receipts = [row["package"] for row in data["trusted"]]
+            annotated = data["files"] != BEFORE
+            cases.append((updates != request["group"]["updates"], receipts != request["group"]["updates"], annotated))
+            result = {k: text.replace(BEFORE[k], AFTER[k]) for k, text in data["files"].items()}
+            if mode == "comments" and annotated:
+                result = AFTER
+            if mode == "reorder" and updates != receipts:
+                result = BEFORE
+            return subprocess.CompletedProcess(argv, 0, json.dumps(result).encode(), b"")
+
+        with patch.object(oracle.subprocess, "run", side_effect=dispatch):
+            oracle.check_order("offline-cli", request, AFTER)
+        self.assertEqual(original, json.dumps(request))
+        self.assertEqual(rejections, ["rustix", "signal-hook"])
+        self.assertCountEqual(cases, [(True, False, False), (False, True, False),
+                                      (True, True, False), (False, False, True)])
+
+    def test_only_edge_order_is_binding(self):
+        self.exercise("normal")
+
+    def test_reordering_leaks_and_unrelated_edits_fail(self):
+        for mode in ("accept", "leak", "comments", "reorder"):
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                self.exercise(mode)

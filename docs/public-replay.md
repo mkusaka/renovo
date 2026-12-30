@@ -208,7 +208,11 @@ python3 -B scripts/public_performance.py "$SNAPSHOTS" --binary target/release/re
 
 - The Cargo graph stage checks both Rust projects, then proposes synthetic
   patch updates for `rustix` and `signal-hook` in lunox. Pinned Renovate checks
-  the manifest edit. The replay checks the lock bytes independently, verifies
+  the manifest edit. All four orderings of the update and receipt batches
+  must yield identical bytes. Reversing the dependency list in either
+  receipt must fail with a redacted diagnostic. A synthetic copy repeats
+  version and checksum literals inside UTF-8 comments to catch unintended
+  replacements. The replay checks the lock bytes independently, verifies
   one disposable branch and retries the identical request. The fixture
   archives are synthetic and do not verify registry availability.
 - The two Rust projects produced no updates with only locked releases.
