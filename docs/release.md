@@ -496,8 +496,8 @@ temporary storage. This does not verify real signatures or authorize a release.
 
 ### Bind activation to reviewed shadow plans
 
-Use a private read-only directory holding complete snapshot and reference
-pairs. Review the inputs and choose the limits independently of the candidate.
+Use a trusted read-only directory holding complete snapshot and reference
+pairs. Public inputs are acceptable when they represent the intended workload. Review the inputs and choose the limits independently of the candidate.
 On the trusted operator machine compute the commitment with
 `python3 -B scripts/rollout_shadow.py "$CORPUS" --max-rss-kib 65536 --max-median-ms 2000`.
 The limits here are examples. Retain the approved digest outside the
@@ -546,8 +546,9 @@ The digest commits to the ordered contents and budgets. It does not
 authenticate names, ownership or filesystem identities. Each pass opens
 the directory afresh. A byte-identical replacement between passes may
 therefore be accepted. The reader does not lock the filesystem, reject
-hard links or prevent concurrent writes. Use an immutable, private
-snapshot on trusted storage for the full operation.
+hard links or prevent concurrent writes. Use an immutable snapshot
+on trusted storage throughout the operation. Restrict access to sensitive
+inputs and keep deployment approvals separate from the corpus.
 
 The nine checked-in oracle pairs exercise this path with synthetic plans.
 They cannot supply production evidence. The operator still needs actual

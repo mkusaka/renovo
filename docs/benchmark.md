@@ -981,14 +981,15 @@ records per-child peak RSS and repeated median wall time.
 ```sh
 python3 -B scripts/scale.py "$BASELINE" "$CANDIDATE" --count 4096 --releases 1 --runs 11
 python3 -B scripts/scale.py "$BASELINE" "$CANDIDATE" --count 16384 --releases 1 --runs 11
+python3 -B scripts/scale.py "$BASELINE" "$CANDIDATE" --dense --count 4096 --runs 11
 python3 -B scripts/scale_gate.py --binary "$BASELINE"
 python3 -B scripts/scale_gate.py --binary "$CANDIDATE"
 ```
 
-The scale gate checks a 4,096-job sparse plan and a 4,096-update dense
-plan with one job, then replays them concurrently. Compare the serialized
-report bytes and keep both sparse counts and the dense control when
-evaluating the allocation change.
+The matched dense command checks one job with 4,096 updates and also
+validates both complete reports against the workload. The scale gate
+checks sparse and dense plans separately for each binary, then replays
+them concurrently.
 
 ### Concurrent planner memory
 

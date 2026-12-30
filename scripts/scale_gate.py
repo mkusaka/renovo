@@ -10,7 +10,7 @@ from pathlib import Path
 
 from benchmark import benchmark, run_plan
 from compare import load
-from scale import fixture
+from scale import dense_fixture, fixture, verify_dense
 from git_scale import trial
 from workspace_scale import OUTPUT_LIMIT, measure as measure_workspaces
 
@@ -33,35 +33,6 @@ def verify(data, count):
         expected.remove(job["workspace"])
     if expected:
         raise ValueError("incomplete plan")
-
-
-def dense_fixture(count):
-    pins = {f"dep-{i}": "1.0.0" for i in range(count)}
-    manifest = json.dumps({"dependencies": pins}, separators=(",", ":"))
-    return json.dumps({"files": {"package.json": manifest},
-                       "config": "{groupName:'all'}",
-                       "releases": {"npm:" + name: ["1.1.0"] for name in pins}},
-                      separators=(",", ":")).encode()
-
-
-def verify_dense(data, count):
-    report = load(data)
-    group, = report["groups"]
-    job, = group["jobs"]
-    if (report["schema"] != 1 or report["warnings"] or report["dependencies"] != count
-            or group["name"] != "all" or group["checked_files"] != ["package.json"]
-            or job["manager"] != "npm" or job["workspace"] != "." or len(job["updates"]) != count):
-        raise ValueError("unexpected dense plan")
-    expected = {f"dep-{i}" for i in range(count)}
-    for update in job["updates"]:
-        dep = update["dep"]
-        if (dep["file"] != "package.json" or dep["manager"] != "npm"
-                or dep["datasource"] != "npm" or dep["current"] != "1.0.0"
-                or update["next"] != "1.1.0"):
-            raise ValueError("incorrect dense update")
-        expected.remove(dep["name"])
-    if expected:
-        raise ValueError("incomplete dense plan")
 
 
 def dense_patch(binary, count):
