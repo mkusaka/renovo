@@ -35,6 +35,7 @@ REGIONAL_WINDOWS = WINDOWS + (
     "after 09:00pm on sun through thu",
     "after 00:00 and before 04:00 on sun to mon",
     "before 05:00 and after 21:00 on Fri to Sat",
+    "at 1am on sunday", "at 2am on sunday", "at 3am on sunday",
 )
 
 # UTC boundaries, including the repeated hour, skipped hour, a 30-minute
@@ -63,17 +64,32 @@ REGIONAL = {
 def regional_instants():
     return {
         name: [(datetime.fromisoformat(t) + timedelta(seconds=offset)).isoformat()
-               for t in boundaries for offset in (-3600, -1, 0, 1799, 1800, 3599, 3600)]
+               for t in boundaries for offset in (-3600, -1, 0, 1, 1799, 1800, 3599, 3600)]
         for name, boundaries in REGIONAL.items()
     }
+
+# A real hour separates the two identical wall times. Hold a two-member
+# group before the age cutoff, and permit it on the second occurrence only.
+FOLDS = {
+    "America/New_York": ("at 1am on sunday", "2024-11-03T05:00:00Z"),
+    "Europe/Berlin": ("at 2am on sunday", "2024-10-27T00:00:00Z"),
+}
+
+
+def fold_inputs():
+    return {zone: dict(index=REGIONAL_WINDOWS.index(window), published=first)
+            for zone, (window, first) in FOLDS.items()}
+
 
 PROBE = r"""
 import {readFileSync} from 'node:fs';
 import {Settings} from 'luxon';
+import {mock} from 'node:test';
+import {checkMinimumReleaseAge} from './lib/util/minimum-release-age.ts';
 import {migrateConfig} from './lib/config/migration.ts';
 import {resolveConfigPresets} from './lib/config/presets/index.ts';
 import {hasValidTimezone,hasValidSchedule,isScheduledNow} from './lib/workers/repository/update/branch/schedule.ts';
-const {zones,instants,windows}=JSON.parse(readFileSync(0,'utf8'));
+const {zones,instants,windows,folds}=JSON.parse(readFileSync(0,'utf8'));
 const schedules=windows.map(text=>{
   const {schedule}=migrateConfig({schedule:[text]}).migratedConfig;
   if(!schedule?.length || !hasValidSchedule(schedule)[0]) throw Error('Invalid window');
@@ -88,22 +104,64 @@ for(const name of zones) {
     return schedules.map(schedule=>isScheduledNow({timezone,schedule})?'1':'0').join('');
   });
 }
-console.log(JSON.stringify(result));
+const eligible={};
+for(const [zone,{published,index}] of Object.entries(folds)){
+  const start=Date.parse(published);
+  mock.timers.enable({apis:['Date'],now:start});
+  try {
+    eligible[zone]=[0,3599,3600,3601].map(seconds=>{
+      mock.timers.setTime(start+seconds*1000);
+      Settings.now=()=>Date.now();
+      const age=checkMinimumReleaseAge({minimumReleaseAge:'1 hour',minimumReleaseAgeBuffer:null},published);
+      return !age.isPending && isScheduledNow({timezone:zone,schedule:schedules[index]});
+    });
+  } finally {
+    mock.timers.reset();
+  }
+}
+console.log(JSON.stringify({result,eligible}));
 """
+
+
+def check_folds(binary, eligible):
+    require(set(eligible) == set(FOLDS))
+    files = {"package.json": json.dumps(dict(private=True, workspaces=["api", "web"]))}
+    for member in ("api", "web"):
+        files[f"{member}/package.json"] = json.dumps(dict(name=member, dependencies=dict(demo="1.0.0")))
+    for zone, (window, first) in FOLDS.items():
+        require(eligible[zone] == [False, False, True, False])
+        start = int(datetime.fromisoformat(first).timestamp())
+        config = dict(timezone=zone, schedule=[window], groupName="batch", minimumGroupSize=2,
+                      minimumReleaseAge="1 hour", minimumReleaseAgeBuffer=None)
+        for seconds, ready in zip((0, 3599, 3600, 3601), eligible[zone], strict=True):
+            clock = dict(now=start+seconds, published={"npm:demo": {"1.0.1": start}})
+            snapshot = dict(files=files, releases={"npm:demo": ["1.0.1"]}, config=json.dumps(config), time=clock)
+            proc = subprocess.run([binary, "plan"], input=json.dumps(snapshot).encode(),
+                                  env={}, capture_output=True, check=True, timeout=30)
+            report = load(proc.stdout)
+            groups, warnings = normalize(report, reference=False, require_checked_files=True)
+            rows = tuple(("npm", "npm", "demo", "1.0.0", path, "1.0.1")
+                         for path in ("api/package.json", "web/package.json"))
+            require(not proc.stderr and report["dependencies"] == 2 and not warnings)
+            require(groups == ({("batch", rows): 1} if ready else {}))
+    return sum(map(len, eligible.values()))
 
 
 def compare(root, binary, regional=False):
     verify(root)
     instants = regional_instants() if regional else dict.fromkeys(ZONES, INSTANTS)
     windows = REGIONAL_WINDOWS if regional else WINDOWS
-    payload = json.dumps(dict(zones=list(instants), instants=instants, windows=windows))
+    payload = json.dumps(dict(zones=list(instants), instants=instants, windows=windows,
+                              folds=fold_inputs() if regional else {}))
     proc = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
         cwd=root, input=payload.encode(), capture_output=True, check=True, timeout=300,
         env={"PATH": os.environ["PATH"], "TZ": "UTC", "LOG_LEVEL": "fatal",
              "RENOVATE_X_IGNORE_RE2": "true"},
     )
-    observed = load(proc.stdout)
+    data = load(proc.stdout)
+    observed = data["result"]
+    fold_checks = check_folds(binary, data["eligible"]) if regional else 0
     require(set(observed) == set(instants))
     names = [f"window-{i}" for i in range(len(windows))]
     rules = [{"matchPackageNames": [name], "schedule": [text]}
@@ -128,8 +186,11 @@ def compare(root, binary, regional=False):
                           for name, bit in zip(names, bits, strict=True) if bit == "1")
             require(not warnings and groups == {("batch", tuple(rows)): 1})
     count = sum(map(len, instants.values()))
-    return {"revision": REVISION, "zones": len(instants), "zone_instants": count,
-            "decisions": count * len(windows), "different": 0}
+    report = {"revision": REVISION, "zones": len(instants), "zone_instants": count,
+              "decisions": count * len(windows), "different": 0}
+    if regional:
+        report["fold_checks"] = fold_checks
+    return report
 
 
 if __name__ == "__main__":

@@ -1162,10 +1162,19 @@ time zone data, which may have a different revision. The comparison here
 covers selected historical transitions and does not predict future changes.
 
 Run `python3 -B scripts/fixed_zone_oracle.py RENOVATE_ROOT --regional --binary target/release/renovo`
-to check 6,300 decisions across 16 regions and 175 pairs of zones and
-instants. The corpus includes the half-hour transition on Lord Howe
-Island and midnight in Kathmandu. Rust tests separately exercise the
-first and last supported instant in every included region.
+to check 7,800 decisions across 16 regions and 200 pairs of zones and
+instants. The 39 schedules include Sunday 01:00, 02:00 and 03:00
+exact-second checks. The corpus covers the half-hour transition on Lord
+Howe Island and midnight in Kathmandu. Rust tests separately exercise
+the first and last supported instant in every included region.
+
+Eight additional plans check two npm workspace members during repeated
+hours in New York and Berlin. A release published at the first occurrence
+must wait one real hour. The second occurrence qualifies and a second
+later the exact-time window has closed. The reference combines Renovate's
+schedule and release-age helpers with the same synthetic clock and an
+explicitly disabled age buffer. Renovo must plan the two updates together
+only at that second occurrence.
 
 ## Group identity and manager boundaries
 
