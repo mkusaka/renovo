@@ -293,7 +293,16 @@ exact, case-sensitive string comparisons with ` and `. The operators
 example, `depType != 'devDependencies' and packageName != 'example'`
 excludes both a role and a registry name. Inequality requires the
 same field evidence as equality. It cannot turn missing role evidence
-into a match. It is unavailable on the platform function. Separate conjunctions
+into a match. It is unavailable on the platform function.
+
+Wrap one string comparison, membership test or literal substring test
+in `$not(...)` to invert its result. For example,
+`$not($contains(packageFile,'vendor/')) and $not(depType in ['devDependencies','peerDependencies'])`
+selects other roles outside paths containing `vendor/`. A missing role
+still requires metadata. Nested negations, negated platform tests and
+negating an entire conjunction or disjunction are unsupported.
+
+Separate conjunctions
 with ` or `. AND binds more tightly than OR. The entire array may contain
 at most 32 alternatives after splitting on OR. In each conjunction, `manager`,
 `datasource`, `packageName`, `packageFile`, `depName`, `depType` and

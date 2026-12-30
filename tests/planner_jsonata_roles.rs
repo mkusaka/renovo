@@ -232,3 +232,29 @@ fn inequality_compares_extracted_values_and_local_aliases() -> Result<(), String
     }
     Ok(())
 }
+
+#[test]
+fn not_is_local_to_one_resolved_string_comparison() -> Result<(), String> {
+    let path = "package.json";
+    let body = r#"{"dependencies":{"local":"npm:library@1.0.0"}}"#;
+    for (clause, label) in [
+        (
+            "$not($contains(depName, 'lib')) and packageName='library'",
+            "selected",
+        ),
+        ("$not($contains(packageName, 'lib'))", "default"),
+        (
+            "$not(depType in ['devDependencies','peerDependencies'])",
+            "selected",
+        ),
+        (
+            "$not(depType in ['dependencies']) or depName='absent'",
+            "default",
+        ),
+        ("$not(depName!='local')", "selected"),
+        ("$not(currentValue='1.0.0')", "default"),
+    ] {
+        assert_eq!(run(path, body, &[clause])?[0].name, label, "{clause}");
+    }
+    Ok(())
+}

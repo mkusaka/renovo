@@ -132,6 +132,10 @@ SELECTORS = [
 SELECTORS.extend({"matchJsonata": [expr]} for expr in (
     "$contains(packageName, 'core')",
     "$contains(packageName, 'Core')",
+    "$not($contains(packageName, 'core'))",
+    "$not(depName in ['@scope/core','hosted']) and manager = 'npm'",
+    "$not(depType = 'dependencies') or packageFile = 'package.json'",
+    "$not(currentValue != '1.0.0')",
     "$contains(packageFile,'web/') and $contains(currentValue,'.0.')",
     "$contains(depType,'pend') and $contains(depName,'@scope/')",
     "manager != 'npm'",

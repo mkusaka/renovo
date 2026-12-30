@@ -17,11 +17,11 @@ enum Field {
 struct Term {
     field: Field,
     expected: Expected,
+    negated: bool,
 }
 
 enum Expected {
     Exact(Box<str>),
-    Different(Box<str>),
     Contains(Box<str>),
     Any(Box<[Box<str>]>),
 }
@@ -30,7 +30,6 @@ impl Expected {
     fn accepts(&self, actual: &str) -> bool {
         match self {
             Self::Exact(value) => value.as_ref() == actual,
-            Self::Different(value) => value.as_ref() != actual,
             Self::Contains(value) => actual.contains(value.as_ref()),
             Self::Any(values) => values.iter().any(|value| value.as_ref() == actual),
         }
@@ -114,7 +113,8 @@ impl Expressions {
                         }
                     },
                 };
-                if !term.expected.accepts(actual) {
+                // Only invert a comparison after its field has been resolved.
+                if term.expected.accepts(actual) == term.negated {
                     continue 'alternatives;
                 }
             }
@@ -153,6 +153,11 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
     let mut terms = Vec::<Term>::new();
     for token in text.split(" and ") {
         let token = token.trim();
+        let not = token.strip_prefix("$not(");
+        let token = match not {
+            Some(inner) => inner.strip_suffix(')')?.trim(),
+            None => token,
+        };
         let contains = token.strip_prefix("$contains(");
         let (key, raw, membership) = if let Some(args) = contains {
             let (key, raw) = args.strip_suffix(')')?.split_once(',')?;
@@ -178,11 +183,14 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
         if terms.iter().any(|term| term.field == field) {
             return None;
         }
+        if not.is_some() && field == Field::Platform {
+            return None;
+        }
         let expected = if unequal.is_some() {
             if membership || contains.is_some() || field == Field::Platform {
                 return None;
             }
-            Expected::Different(literal(&field, raw)?)
+            Expected::Exact(literal(&field, raw)?)
         } else if contains.is_some() {
             if field == Field::Platform {
                 return None;
@@ -201,7 +209,11 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
         } else {
             Expected::Exact(literal(&field, raw)?)
         };
-        terms.push(Term { field, expected });
+        terms.push(Term {
+            field,
+            expected,
+            negated: not.is_some() ^ unequal.is_some(),
+        });
     }
     Some(terms)
 }
