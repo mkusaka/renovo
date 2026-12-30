@@ -1490,3 +1490,19 @@ conditions and signer checks. Later changes require their own validation.
   The new threaded test exercised 512 refund subsets at two capacities.
   A later attempt at a combined Clippy metadata run ended on signal 9.
   Hosted checks remain necessary.
+
+### Dispatch ownership and local reruns
+
+A tracked dispatch now holds a reservation on its ledger through worker
+join. An independent dispatch sharing that handle cannot pass an empty
+ledger check during the first authorization callback. Manual records
+cannot interleave with that batch. Three local Ohm tests of dispatch,
+scheduler and ledger code passed with a single-manifest harness and a
+stand-in for the runtime. They do not establish a cap across separate
+ledgers or verify a live Podman cleanup.
+
+Of 452 Python tests in a local run, 450 passed and two subprocess tests
+timed out at their existing 10 and 15 second bounds. Both passed on a
+separate unchanged retry. The later dependency and mutation test selections
+passed four and six cases respectively. These results span multiple
+revisions and are not a single clean final CI run.
