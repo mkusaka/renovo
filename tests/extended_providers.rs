@@ -837,7 +837,15 @@ fn short_tags_require_matching_precision_and_an_actual_release() -> Result<(), S
             );
         }
     }
-    for tag in ["1.2.3.4.5", "1..2", "latest", "v2-", "1e3"] {
+    // Docker treats e3 as an attached prerelease marker, never an exponent.
+    let deps = extract("Dockerfile", "FROM node:1e3\n")?;
+    assert_eq!(deps.len(), 1);
+    assert_eq!(deps[0].current, "1e3");
+    let releases = std::collections::BTreeMap::from([("docker:node".into(), vec!["1".into()])]);
+    assert!(planner::plan("{versioning:'loose'}", &deps, &releases)?.is_empty());
+    let groups = planner::plan("{versioning:'docker'}", &deps, &releases)?;
+    assert_eq!(groups[0].updates[0].next, "1");
+    for tag in ["1.2.3.4.5", "1..2", "latest", "v2-", "1e+3"] {
         assert!(
             extract("Dockerfile", &format!("FROM node:{tag}\n"))?.is_empty(),
             "{tag}"
