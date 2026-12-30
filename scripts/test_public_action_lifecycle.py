@@ -15,6 +15,37 @@ class ActionLifecycle(unittest.TestCase):
         self.cases = {k: row for k, row in cases.items() if k.startswith("ghactivity-")}
         self.assertEqual(set(self.cases), {"ghactivity-pr477", "ghactivity-pr487"})
 
+    def test_trending_tags_have_no_historical_runs_to_support_a_pass(self):
+        cases = history.load((history.FIXTURES / "public-actions-history.json").read_bytes())
+        self.assertEqual(set(history.TAGS), {"trending-pr374", "trending-pr379"})
+        for key, change in history.TAGS.items():
+            case = cases[key]
+            source = history.evidence(key, case)
+            controls = list(history.tag_controls(key, case, change))
+            self.assertEqual([status for _, status in controls], [
+                "hold_changed", "hold_pull_request", "hold_checks",
+                "hold_checks", "hold_approval", "hold_incomplete",
+            ])
+            first = controls[0][0]["observed"]
+            for phase in ("before", "after"):
+                self.assertEqual(first[phase], source["pull"])
+            self.assertEqual(first["review_pages"], [[]])
+            for request, _ in controls:
+                self.assertEqual(request["observed"]["runs"], {"total_count": 0, "check_runs": []})
+                self.assertEqual(request["observed"]["after"]["id"], source["pull"]["id"])
+                self.assertNotIn("bearer", request)
+                update, = request["expected"]["group"]["updates"]
+                self.assertEqual((update["dep"]["name"], update["dep"]["current"], update["next"]), change)
+                self.assertEqual(update["dep"]["file"], case["path"])
+            approved = controls[3][0]["observed"]["review_pages"][0][0]
+            self.assertEqual(approved["commit_id"], source["pull"]["head"]["sha"])
+            self.assertIsNone(controls[4][0]["approval"])
+            self.assertFalse(controls[5][0]["observed"]["complete"])
+            for wrong in ((change[0], change[1], "v99"), history.TAGS[
+                    "trending-pr379" if key == "trending-pr374" else "trending-pr374"]):
+                with self.assertRaises(ValueError):
+                    list(history.tag_controls(key, case, wrong))
+
     def test_real_checks_stay_head_bound_and_do_not_replace_approval(self):
         heads, runs = set(), set()
         for key, case in self.cases.items():

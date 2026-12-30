@@ -54,7 +54,7 @@ def tags(binary, work, path, before, after):
         edits = int(source == before)
         require(run("check-provider", binary) == dict(schema=1, manifests=1, dependencies=3,
                                                       custom_dependencies=0, groups=edits, edits=edits))
-    return 1
+    return changed, dict(old)[changed], dict(new)[changed]
 
 
 def pair(source):
@@ -120,7 +120,13 @@ def main():
                 before, after = [read_files(args.root / f"{key}-{side}", {path: case[side]})[path]
                                  for side in ("before", "after")]
                 if key.startswith("trending-"):
-                    edits = tags(binary, work, path, before, after)
+                    change = tags(binary, work, path, before, after)
+                    checks = list(public_action_lifecycle.tag_controls(key, case, change))
+                    require(len(checks) == 6)
+                    for request, status in checks:
+                        public_action_lifecycle.check(binary, request, status)
+                    print(key, "6 lifecycle controls")
+                    edits = 1
                 else:
                     check_pinned(binary, work, path, before, after)
                     edits = annotated(helper, work, case, before, after)

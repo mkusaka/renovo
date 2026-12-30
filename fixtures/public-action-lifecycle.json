@@ -210,5 +210,77 @@
         }
       ]
     }
+  },
+  "trending-pr374": {
+    "repository": "mkusaka/trending",
+    "merge": "005392b44e5784af1ed2681759e664324708f2df",
+    "pull": {
+      "id": 1501398246,
+      "number": 374,
+      "state": "closed",
+      "user": {
+        "id": 29139614
+      },
+      "draft": false,
+      "merged": true,
+      "mergeable": null,
+      "mergeable_state": "unknown",
+      "auto_merge": null,
+      "base": {
+        "sha": "05f8acac68e30c71128e1d947a7949c8f528fd9f",
+        "ref": "main",
+        "repo": {
+          "id": 231072455
+        }
+      },
+      "head": {
+        "sha": "0760f43e049c09b575912b34203fcfee3db2b539",
+        "ref": "renovate/actions-checkout-4.x",
+        "repo": {
+          "id": 231072455
+        }
+      }
+    },
+    "reviews": [],
+    "runs": {
+      "total_count": 0,
+      "check_runs": []
+    }
+  },
+  "trending-pr379": {
+    "repository": "mkusaka/trending",
+    "merge": "6f80a4a4a5bc0784f75480af85033c74dadb3c43",
+    "pull": {
+      "id": 1632953616,
+      "number": 379,
+      "state": "closed",
+      "user": {
+        "id": 29139614
+      },
+      "draft": false,
+      "merged": true,
+      "mergeable": null,
+      "mergeable_state": "unknown",
+      "auto_merge": null,
+      "base": {
+        "sha": "2115481122d40399d9bde08bb6b05ca8d3d55ee2",
+        "ref": "main",
+        "repo": {
+          "id": 231072455
+        }
+      },
+      "head": {
+        "sha": "20d2af128a138843aac1684aedd4de1b13988908",
+        "ref": "renovate/actions-setup-go-5.x",
+        "repo": {
+          "id": 231072455
+        }
+      }
+    },
+    "reviews": [],
+    "runs": {
+      "total_count": 0,
+      "check_runs": []
+    }
   }
 }

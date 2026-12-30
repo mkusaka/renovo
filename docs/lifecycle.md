@@ -224,15 +224,28 @@ fail the optional refresh.
 
 ### Historical GitHub Actions checks
 
-The public Actions replay uses [PR 477](https://github.com/mkusaka/ghactivity/pull/477)
-and [PR 487](https://github.com/mkusaka/ghactivity/pull/487). The
-[recorded projection](../fixtures/public-action-lifecycle.json) contains
-only lifecycle fields from the PR, review and latest check-run endpoints.
-Two reads produced the same selected fields. Both PRs were merged. Each
-had seven distinct successful checks on its head across two apps and an
-empty review page. The observations do not describe approval policy at
+The [recorded projection](../fixtures/public-action-lifecycle.json)
+covers four historical PRs in two repositories. Two reads of each
+pull request, review list and latest check-run list returned the same
+selected fields. The observations do not describe approval policy at
 merge time. No titles, review text, credential material or job logs are
 stored.
+
+The trending cases [374](https://github.com/mkusaka/trending/pull/374)
+and [379](https://github.com/mkusaka/trending/pull/379) changed
+`actions/checkout` from v3 to v4 and `actions/setup-go` from v4 to v5,
+respectively. Both returned an empty review list and zero latest check
+runs for their PR heads. This does not show whether checks ran at merge
+time. After the byte comparison, the script binds the verified tag change
+to its PR, merge and first parent. Six controls per case hold the original
+Renovate branch, a renamed closed PR, a simulated open PR without runs,
+the same PR with synthetic review approval, a missing supervisor approval,
+and an incomplete collection. The replay never invents successful runs.
+
+The ghactivity cases [PR 477](https://github.com/mkusaka/ghactivity/pull/477)
+and [PR 487](https://github.com/mkusaka/ghactivity/pull/487) were merged.
+Each had seven distinct successful checks on its head across two apps and
+an empty review page.
 
 After verifying the historical workflow bytes and both CodeQL pins,
 `scripts/public_actions_history.py` runs ten offline checks per PR. The
