@@ -1272,6 +1272,13 @@ access are rejected. An absent segment expands to empty text, so use a
 literal prefix or suffix if a segment might be missing. The renderer
 borrows one segment and never builds a list of the other segments.
 
+A conditional can compare one segment to a quoted literal, as in
+`{{#if (equals (lookup (split packageName '-') 1) 'ui')}}client{{else}}other{{/if}}`.
+A missing segment differs from an empty one. At index one, `api--ui`
+has an empty segment whereas `api` has no segment. Only the former
+matches an empty string. The same constant index and literal restrictions
+apply inside a conditional.
+
 A single case helper may wrap the complete constant-index lookup.
 For example, `{{lowercase (lookup (split packageName '-') 1)}}` maps
 `Api-Core` and `Db-CORE` to the label `core` while preserving both
@@ -1291,7 +1298,7 @@ scope. For example, `@first/widget` and `@second/widget` can then share a
 group named `widget`. Other patterns, escapes and substitution tokens such
 as `$1` are unsupported. Input and rendered
 labels are limited to 4 KiB. The [helper comparison](../scripts/group_case_oracle.py)
-checks 24 group titles and their 32 updates against pinned Renovate.
+checks 26 group titles and their 35 updates against pinned Renovate.
 
 With the original npm manifest, `depName` uses the local declaration
 key and `packageName` uses the registry package. For the declaration

@@ -93,16 +93,21 @@ impl Lookup {
         Some((field, separator, index.trim_ascii()))
     }
 
-    fn parse(args: &str, case: Option<LetterCase>) -> Option<(Operation, &str)> {
+    fn indexed(args: &str) -> Option<(&str, &str, u8)> {
         let (field, separator, index) = Self::split_args(args)?;
         if !index.bytes().all(|b| b.is_ascii_digit()) || index.len() > 1 && index.starts_with('0') {
             return None;
         }
+        Some((field, separator, index.parse().ok()?))
+    }
+
+    fn parse(args: &str, case: Option<LetterCase>) -> Option<(Operation, &str)> {
+        let (field, separator, index) = Self::indexed(args)?;
         Some((
             Operation::Lookup(Box::new(Self {
                 case,
                 separator: separator.into(),
-                index: index.parse().ok()?,
+                index,
             })),
             field,
         ))

@@ -147,6 +147,7 @@ def run(root, binary):
     names = ["Alpha-Core", "Beta-Thing", "other", "two", "core-core-web", "core-web", "api-ui-kit"]
     names.extend(["api-tools", "db-tools", "@org/helper", "small", "govern", "first", "second"])
     names.extend(["flag-probe", "if-probe", "unless-probe", "nested-probe", "else-probe"])
+    names.extend(["part-ui", "part--ui", "part"])
     names.extend(["Api-Core", "Db-CORE", "nested-dir"])
     names.extend(["@org/kit", "base-helper"])
     names.extend(["@first/widget", "@second/widget", "lib-lib-item", "old-old", "exact"])
@@ -177,6 +178,8 @@ def run(root, binary):
              groupName="flags major={{isMajor}} minor={{{isMinor}}} patch={{isPatch}}"),
         dict(matchDepNames=["flag-probe"], matchUpdateTypes=["!@(minor|patch)"],
              groupName="unexpected update type"),
+        dict(matchDepNames=["part-ui", "part--ui", "part"],
+             groupName="{{#if (equals (lookup (split packageName '-') 1) '')}}blank part{{else}}other part{{/if}}"),
         dict(matchDepNames=["Api-Core", "Db-CORE"],
              groupName="shared {{lowercase (lookup (split packageName '-') 1)}}"),
         dict(matchDepNames=["nested-dir"],
@@ -206,6 +209,7 @@ def run(root, binary):
                          ("alpha-core NPM", ["Alpha-Core"]),
                          ("api ui kit", ["api-ui-kit"]),
                          ("base YXBwL2Zyb250LWFkbWlu", ["base-helper"]),
+                         ("blank part", ["part--ui"]),
                          ("conditional NPM", ["if-probe", "unless-probe"]),
                          ("end old-new", ["old-old"]),
                          ("flags major= minor=true patch=", ["flag-probe"]),
@@ -213,6 +217,7 @@ def run(root, binary):
                          ("major 1", ["govern"]),
                          ("missing:end", ["small"]),
                          ("nested minor", ["else-probe", "nested-probe"]),
+                         ("other part", ["part", "part-ui"]),
                          ("outside tools", ["if-directory", "if-local"]),
                          ("owned tools", ["@team/shared"]),
                          ("parent admin", ["second"]),

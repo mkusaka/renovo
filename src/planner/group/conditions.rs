@@ -120,6 +120,7 @@ enum TextTest {
     Equals(Box<str>),
     Contains(Box<str>),
     Segment {
+        index: Option<u8>,
         separator: Box<str>,
         expected: Box<str>,
     },
@@ -157,11 +158,24 @@ impl Comparison {
         let body = expression.strip_prefix('(')?.strip_suffix(')')?;
         let mut words = body.split_ascii_whitespace();
         let helper = words.next()?;
-        let (field, literal, separator) = match helper {
+        let (field, literal, segment) = match helper {
             "includes" => {
                 let (field, separator, expected) =
                     super::Lookup::split_args(body.trim_ascii_start().strip_prefix("includes")?)?;
-                (field, expected, Some(separator))
+                (field, expected, Some((separator, None)))
+            }
+            "equals" if words.clone().next() == Some("(lookup") => {
+                let args = body
+                    .trim_ascii_start()
+                    .strip_prefix("equals")?
+                    .trim_ascii_start()
+                    .strip_prefix("(lookup")?;
+                let (lookup, expected) = args.rsplit_once(')')?;
+                if !expected.starts_with(|c: char| c.is_ascii_whitespace()) {
+                    return None;
+                }
+                let (field, separator, index) = super::Lookup::indexed(lookup)?;
+                (field, expected.trim_ascii(), Some((separator, Some(index))))
             }
             "containsString" | "equals" => {
                 let (mut field, mut literal) = (words.next()?, words.next()?);
@@ -201,8 +215,9 @@ impl Comparison {
         }
         Some(Self {
             field,
-            test: match separator {
-                Some(separator) => TextTest::Segment {
+            test: match segment {
+                Some((separator, index)) => TextTest::Segment {
+                    index,
                     separator: separator.into(),
                     expected: literal.into(),
                 },
@@ -243,11 +258,16 @@ impl Comparison {
             TextTest::Contains(literal) => value.contains(literal.as_ref()),
             TextTest::Equals(literal) => value == literal.as_ref(),
             TextTest::Segment {
+                index,
                 separator,
                 expected,
-            } => value
-                .split(separator.as_ref())
-                .any(|part| part == expected.as_ref()),
+            } => {
+                let mut parts = value.split(separator.as_ref());
+                match index {
+                    Some(i) => parts.nth(usize::from(*i)) == Some(expected.as_ref()),
+                    None => parts.any(|part| part == expected.as_ref()),
+                }
+            }
         })
     }
 }

@@ -291,3 +291,30 @@ fn case_after_segment_selection_groups_distinct_names_without_changing_targets()
     }
     Ok(())
 }
+
+#[test]
+fn compare_a_selected_segment_without_coercing_missing_values() -> Result<(), String> {
+    let deps = [dep("api-ui"), dep("api--ui"), dep("api")];
+    let releases: BTreeMap<_, _> = deps
+        .iter()
+        .map(|d| (format!("npm:{}", d.name), vec!["1.1.0".into()]))
+        .collect();
+    let config = r#"{groupName:"{{#if (equals (lookup (split packageName '-') 1) '')}}empty{{else}}other{{/if}}"}"#;
+    let groups = plan(config, &deps, &releases)?;
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[0].name, "empty");
+    assert_eq!(groups[0].updates.len(), 1);
+    assert_eq!(groups[0].updates[0].dep.name, "api--ui");
+    assert_eq!(groups[1].updates.len(), 2);
+    for invalid in [
+        "equals (lookup (split packageName '-') -1) 'ui'",
+        "equals (lookup (split packageName '-') 256) 'ui'",
+        "equals (lookup (split packageName '-') 1)'ui'",
+        "equals (lookup (split packageName '-') 1) depName",
+        "equals (lookup (split env '-') 1) 'ui'",
+    ] {
+        let config = serde_json::json!({"groupName":format!("{{{{#if ({invalid})}}}}hit{{{{else}}}}miss{{{{/if}}}}")});
+        assert!(plan(&config.to_string(), &deps, &releases).is_err());
+    }
+    Ok(())
+}
