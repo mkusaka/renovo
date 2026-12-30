@@ -859,6 +859,9 @@ and verifies that a fresh inspection-only policy cannot start dispatch.
 The fixture deliberately puts the synthetic npm binding in the Bundler
 slot. It expects a refusal, repairs the file and expects the consumed
 policy to fail again. A new inspection pin must verify both routes.
+Every attempt must leave an empty, singly linked mode 0600 replay
+marker owned by the supervisor. On replay the marker's device, inode
+and change time must remain unchanged, including across binary switches.
 The `inspection` summary counts two checked scopes, one stale binding
 denial, one replay denial and one dispatch denial. The driver also
 checks for unexpected tool calls and output or launch records during

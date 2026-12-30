@@ -19,7 +19,7 @@ class ScopeRecovery(unittest.TestCase):
         root.start()
         self.addCleanup(root.stop)
         self.control = {}
-        for directory in ("output", "launches", "secrets"):
+        for directory in ("output", "launches", "secrets", "state"):
             path = self.root / directory
             path.mkdir()
             self.control[directory] = str(path)
@@ -44,7 +44,6 @@ class ScopeRecovery(unittest.TestCase):
                     rehearsal.check_descriptors()
 
     def test_switch_uses_same_state_for_each_selection_and_stops_on_replay(self):
-        self.control["state"] = str(self.root / "state")
         seen = set()
         selections = []
         versions = {}
@@ -55,6 +54,8 @@ class ScopeRecovery(unittest.TestCase):
             pin = control["policy_sha256"]
             fresh = pin not in seen
             seen.add(pin)
+            if fresh:
+                (self.root / "state" / ("used-" + pin)).touch(mode=0o600, exist_ok=False)
             if args[0] != "/renovo":
                 selected = os.readlink(args[0])
                 if selected == "/previous":
@@ -80,6 +81,8 @@ class ScopeRecovery(unittest.TestCase):
         self.assertEqual(selections, [("/previous", True), ("/renovo", False), ("/renovo", True),
                                       ("/previous", False), ("/previous", False), ("/previous", True)])
         self.assertEqual(list(versions.values()), [[1, 2, 1], [2, 1], [1]])
+        for marker in (self.root / "state").iterdir():
+            marker.unlink()
         seen.clear()
         selections.clear()
         versions.clear()
@@ -104,6 +107,8 @@ class ScopeRecovery(unittest.TestCase):
             self.assertEqual(rehearsal.sha256(data).hexdigest(), control["policy_sha256"])
             fresh = data not in seen
             seen.add(data)
+            if fresh:
+                (self.root / "state" / ("used-" + control["policy_sha256"])).touch(mode=0o600, exist_ok=False)
             correct = self.binding.read_bytes() == b"bundler"
             check_only = args[2:] == ["--check-scopes"]
             calls.append((fresh, correct, check_only))
@@ -117,9 +122,31 @@ class ScopeRecovery(unittest.TestCase):
                                  (True, True, True), (True, True, False)])
         self.assertFalse((self.root / "inspecting").exists())
 
+    def test_generic_denial_without_a_stable_replay_marker_is_insufficient(self):
+        for failure in ("missing", "replaced", "nonempty", "linked"):
+            calls = []
+
+            def invoke(args, **options):
+                pin = json.loads(options["input"].split(b"\n", 1)[0])["policy_sha256"]
+                marker = self.root / "state" / ("used-" + pin)
+                calls.append(pin)
+                if marker.exists():
+                    marker.rename(self.root / "old")
+                if failure != "missing":
+                    marker.touch(mode=0o600, exist_ok=False)
+                if failure == "nonempty":
+                    marker.write_bytes(b"x")
+                if failure == "linked":
+                    (self.root / "link").hardlink_to(marker)
+                return subprocess.CompletedProcess(args, 1, b"", b"renovo: private artifact batch failed\n")
+
+            with self.subTest(failure=failure), self.assertRaisesRegex(ValueError, "^private rehearsal mismatch$"):
+                self.exercise(invoke)
+            self.assertEqual(len(calls), 2 if failure == "replaced" else 1)
+            for marker in (self.root / "state").iterdir():
+                marker.unlink()
+
     def test_invalid_worker_inputs_are_reapproved_and_denied_before_launch(self):
-        self.control["state"] = str(self.root / "state")
-        Path(self.control["state"]).mkdir()
         body = rehearsal.encode(dict(files={"package.json": rehearsal.MANIFEST}))
         seen = set()
 
@@ -134,7 +161,7 @@ class ScopeRecovery(unittest.TestCase):
             self.assertNotEqual(batch, body)
             self.assertNotIn(pin, seen)
             seen.add(pin)
-            (self.root / "state" / ("used-" + pin)).touch(exist_ok=False)
+            (self.root / "state" / ("used-" + pin)).touch(mode=0o600, exist_ok=False)
             if policy["schema"] == 2:
                 self.assertEqual(args[-1], "--stats")
                 stats = dict(queued_jobs=0, queued_mib=0, pending_jobs=0, pending_mib=0,
@@ -167,7 +194,7 @@ class ScopeRecovery(unittest.TestCase):
             digest = request["policy_sha256"]
             grant = Path(request["policy"]).read_bytes()
             self.assertEqual(rehearsal.sha256(grant).hexdigest(), digest)
-            (self.root / "state" / ("used-" + digest)).touch(exist_ok=False)
+            (self.root / "state" / ("used-" + digest)).touch(mode=0o600, exist_ok=False)
             if Path(request["policy"]).name == "raw":
                 self.assertEqual(json.loads(grant)["batch_sha256"], rehearsal.sha256(body).hexdigest())
                 for manager in rehearsal.IMAGES:
@@ -191,6 +218,8 @@ class ScopeRecovery(unittest.TestCase):
     def test_unexpected_tool_or_private_output_stops_the_rehearsal(self):
         for failure in ("tool", "stdout", "stderr", "artifact", "launch"):
             def invoke(args, **options):
+                pin = json.loads(options["input"].split(b"\n", 1)[0])["policy_sha256"]
+                (self.root / "state" / ("used-" + pin)).touch(mode=0o600, exist_ok=False)
                 if failure == "tool":
                     (self.root / "unexpected-tool").touch()
                 if failure in ("artifact", "launch"):
@@ -202,5 +231,7 @@ class ScopeRecovery(unittest.TestCase):
                 self.exercise(invoke)
             self.assertEqual(self.binding.read_bytes(), b"bundler")
             self.assertFalse((self.root / "inspecting").exists())
+            for marker in (self.root / "state").iterdir():
+                marker.unlink()
             for path in ("inspect-0", "unexpected-tool", "output/marker", "launches/marker"):
                 (self.root / path).unlink(missing_ok=True)

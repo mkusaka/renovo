@@ -130,7 +130,8 @@ class WorkerSwitch(unittest.TestCase):
             policy = json.loads(grant)
             used = workspace / "state" / ("used-" + pin)
             ok = not used.exists() and policy["batch_sha256"] == sha256(raw).hexdigest()
-            used.touch()
+            if not used.exists():
+                used.touch(mode=0o600, exist_ok=False)
             inspection = args[-1] == "--check-scopes"
             ok &= policy["schema"] == (3 if inspection else 2)
             files = json.loads(raw)["files"]

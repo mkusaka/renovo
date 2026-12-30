@@ -6,6 +6,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import time
@@ -21,6 +22,15 @@ LOCKS = {"package-lock.json": '{"lockfileVersion":3,"packages":{"":{"dependencie
 def require(ok):
     if not ok:
         raise ValueError("private rehearsal mismatch")
+
+
+def claim_identity(path):
+    """Reject incomplete claims and detect replacement during a replay."""
+    require(path.exists())
+    info = path.lstat()
+    require(stat.S_ISREG(info.st_mode) and stat.S_IMODE(info.st_mode) == 0o600)
+    require(info.st_uid == os.getuid() and info.st_nlink == 1 and info.st_size == 0)
+    return info.st_dev, info.st_ino, info.st_ctime_ns
 
 
 def check_descriptors():
@@ -82,10 +92,20 @@ def inspect_scopes(control, policy, body, *, switch=False):
         path.write_bytes(data)
         return dict(control, policy=str(path), policy_sha256=sha256(data).hexdigest())
 
+    claims = {}
+
     def probe(request, *, accept=False, dispatch=False, binary="/renovo"):
+        pin = request["policy_sha256"]
+        marker = Path(request["state"]) / ("used-" + pin)
+        if pin in claims:
+            require(claim_identity(marker) == claims[pin])
+        else:
+            require(not os.path.lexists(marker))
         args = [] if dispatch else ["--check-scopes"]
         result = subprocess.run([binary, "private-artifacts", *args], env={}, capture_output=True,
                                 input=encode(request)+b"\n"+body, timeout=15)
+        identity = claim_identity(marker)
+        require(claims.setdefault(pin, identity) == identity)
         if accept:
             require(result.returncode == 0 and not result.stderr)
             require(json.loads(result.stdout) == dict(schema=1, offline=True, scopes_checked=2))
@@ -170,7 +190,7 @@ def reject_invalid_edits(control, policy, body):
                     require(json.loads(result.stdout) == dict(schema=1, success=False, stats=stats, artifacts=None))
                 else:
                     require(not result.stdout)
-                require(used.is_file() and used.stat().st_size == 0)
+                claim_identity(used)
                 require(not any(Path(control["output"]).iterdir()) and not any(Path(control["launches"]).iterdir()))
                 require(not (ROOT / "unexpected-tool").exists())
                 require(not any(ROOT.glob("lookup-*")) and not any(ROOT.glob("run-*")))
@@ -206,6 +226,7 @@ def exercise(*, switch=False):
     grant = ROOT / "grants" / "policy"
     grant.write_bytes(policy)
     inspection = None
+    approved_claim = None
     offsets = {"mismatch": 1, "scope": 2, "raw": 3}
     for attempt in (*offsets, "approved", "replay"):
         for route in routes:
@@ -247,7 +268,11 @@ def exercise(*, switch=False):
             if not approved:
                 marker.unlink()
         require(not (ROOT / "unexpected-tool").exists())
-        require(used.is_file() and used.stat().st_size == 0)
+        identity = claim_identity(used)
+        if approved:
+            approved_claim = identity
+        if attempt == "replay":
+            require(identity == approved_claim)
         require(proc.returncode == (0 if approved else 1))
         require(proc.stderr == (b"" if approved else b"renovo: private artifact batch failed\n"))
         count = 2 if approved else 0
