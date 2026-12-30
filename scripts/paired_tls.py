@@ -44,6 +44,10 @@ DOCKER = {f"/v2/team/{case}/tags/list": case for case in (
 )}
 
 
+AUTH_DENIALS = {f"/auth/{manager}/{status}": (manager, status)
+                for manager in ("npm", "bundler") for status in (401, 403)}
+
+
 class Registry(http.server.BaseHTTPRequestHandler):
     def docker_page(self, case):
         # Even on failure the payload would otherwise be a valid page.
@@ -103,6 +107,9 @@ class Registry(http.server.BaseHTTPRequestHandler):
             # Hold the responses until all three credentials have been checked.
             self.server.overlap.wait(timeout=10)
             metadata = ROUTES[self.path.removeprefix("/private/")][2]
+        if self.path in AUTH_DENIALS:
+            manager, code = AUTH_DENIALS[self.path]
+            metadata = ROUTES[manager][2]
         body = b'{"name":"demo","versions":{' if self.path == "/broken" else json.dumps(metadata).encode()
         try:
             self.send_response(code)
@@ -129,6 +136,12 @@ def namespace(binary):
     ]
 
 
+def invoke(server, command, data):
+    with server.lock:
+        server.invocations += 1
+    return subprocess.run(command, input=data, capture_output=True, env={}, timeout=PAIRED_TIMEOUT)
+
+
 def private_jobs(binary, cert, server):
     cmd = namespace(binary) + ["--ro-bind", str(cert), CA_BUNDLE, "/renovo"]
 
@@ -143,8 +156,7 @@ def private_jobs(binary, cert, server):
 
     def paired(owner, caller):
         data = envelope("/private/" + owner, owner, caller)
-        result = subprocess.run(cmd + ["lookup-paired"], input=data, capture_output=True,
-                                env={}, timeout=PAIRED_TIMEOUT)
+        result = invoke(server, cmd + ["lookup-paired"], data)
         if owner == caller:
             if result.returncode or result.stderr or json.loads(result.stdout) != [ROUTES[owner][1]]:
                 raise RuntimeError("private registry result mismatch")
@@ -163,6 +175,8 @@ def private_jobs(binary, cert, server):
             worker.settimeout(5)
             with subprocess.Popen(cmd + ["lookup-channel"], stdin=private, stdout=broker,
                                   stderr=subprocess.PIPE, env={}, close_fds=True) as child:
+                with server.lock:
+                    server.invocations += 1
                 private.close()
                 broker.close()
                 try:
@@ -198,6 +212,31 @@ def private_jobs(binary, cert, server):
         for result in cancelled:
             result.result()
 
+    def refuse(data):
+        result = invoke(server, cmd + ["lookup-paired"], data)
+        if (result.returncode != 1 or result.stdout
+                or result.stderr != b"renovo: paired metadata lookup failed\n"):
+            raise RuntimeError("credential denial exposed a result")
+
+    # Return valid release data behind both HTTP failures. A successful
+    # response decoder alone cannot establish permission to read it.
+    for path, (manager, _) in AUTH_DENIALS.items():
+        refuse(envelope(path, manager, manager))
+    with server.lock:
+        before = server.seen.copy()
+    for manager in ("npm", "bundler"):
+        original = envelope(f"/auth/{manager}/401", manager, manager)
+        changed = json.loads(original)
+        changed["job"]["package"] = "other"
+        refuse(json.dumps(changed).encode())
+        changed = json.loads(original)
+        changed["bearer"] = ""
+        refuse(json.dumps(changed).encode())
+    with server.lock:
+        if before != server.seen:
+            raise RuntimeError("invalid package or empty bearer reached the registry")
+    print("PASS npm and Bundler, 4 HTTP denials, 4 denials before transport", flush=True)
+
 
 def docker_jobs(binary, cert, server):
     cmd = namespace(binary) + ["--ro-bind", str(cert), CA_BUNDLE, "/renovo", "lookup-paired"]
@@ -209,7 +248,7 @@ def docker_jobs(binary, cert, server):
         grant = dict(scope=scope, endpoint=f"https://{origin}{path}", mode="bearer", ttl_seconds=30)
         job = dict(scope, package=caller or image)
         data = json.dumps(dict(job=job, grant=grant, bearer=server.markers[path])).encode()
-        result = subprocess.run(cmd, input=data, capture_output=True, env={}, timeout=PAIRED_TIMEOUT)
+        result = invoke(server, cmd, data)
         if success:
             if result.returncode or result.stderr or json.loads(result.stdout) != ["2.3.4"]:
                 raise RuntimeError("complete Distribution page rejected")
@@ -259,7 +298,7 @@ def exercise(binary, cert, server):
         if name != "untrusted":
             cmd.extend(["--ro-bind", str(cert), CA_BUNDLE])
         cmd.extend(["/renovo", "lookup-paired"])
-        result = subprocess.run(cmd, input=envelope, capture_output=True, env={}, timeout=PAIRED_TIMEOUT)
+        result = invoke(server, cmd, envelope)
         if expected is None:
             valid = (result.returncode != 0 and not result.stdout
                      and result.stderr == b"renovo: paired metadata lookup failed\n")
@@ -291,7 +330,9 @@ def exercise(binary, cert, server):
     with server.lock:
         if server.seen != collections.Counter((*expected_reads, *server.markers)):
             raise RuntimeError("unexpected read count, endpoint or authorization")
-    print("PASS 39 invocations, 27 authenticated or public requests, 6 cross-manager denials, 3 in-flight cancellations")
+        requests = sum(server.seen.values())
+    print(f"PASS {server.invocations} invocations, {requests} authenticated or public requests, "
+          f"{len(ROUTES)*(len(ROUTES)-1)} cross-manager denials, {len(server.cancelled)} in-flight cancellations")
 
 
 def main():
@@ -310,13 +351,15 @@ def main():
         with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Registry) as server:
             server.lock = threading.Lock()
             server.seen = collections.Counter()
+            server.invocations = 0
             server.overlap = threading.Barrier(len(ROUTES))
             server.cancelling = threading.Barrier(len(ROUTES))
             server.cancelled = {"/cancel/" + manager: (threading.Event(), threading.Event())
                                 for manager in ROUTES}
             server.markers = {prefix + manager: "synthetic-" + secrets.token_hex(16)
                               for prefix in ("/private/", "/cancel/") for manager in ROUTES}
-            server.markers.update({path: "synthetic-" + secrets.token_hex(16) for path in DOCKER})
+            server.markers.update({path: "synthetic-" + secrets.token_hex(16)
+                                   for path in (*DOCKER, *AUTH_DENIALS)})
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.load_cert_chain(cert, key)
             server.socket = context.wrap_socket(server.socket, server_side=True)

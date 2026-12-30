@@ -400,9 +400,15 @@ change the declared host, port, repository path or caller and must cause
 zero reads. The test exercises only pre-authorized metadata requests.
 Token exchange, package downloads and installation remain outside its scope.
 
-A local ohm debug replay passed all 39 invocations with 27 HTTP requests
-including explicit denials and cancellations. The same run checked the
-absence of extra registry requests and worker output on refusal.
+The npm and Bundler endpoints each serve valid package data with a 401
+and a 403. Both statuses must prevent worker output. Changing the caller's
+package or providing an empty bearer must fail before transport.
+
+The expanded local ohm debug replay passed 47 invocations with 31 HTTP
+requests, including the explicit denials and cancellations. The earlier
+39-invocation run made 27 requests before adding the npm and Bundler
+failure cases. The harness counts process launches and compares every
+observed request against the expected path and authorization value.
 
 An earlier Linux replay ran six suites, two at a time on one logical CPU.
 All 150 invocations passed, including 36 cross-manager denials and 18
