@@ -67,6 +67,9 @@ lines and stale or non-increasing edits. A release needs at least one
 non-yanked file. Non-triple releases reject the entire input. This covers
 a constrained subset of requirements syntax and PyPI data. Project identity
 and metadata origin remain the supervisor's responsibility.
+The peer validates all PyPI metadata, including fields ignored by the
+selector. It rejects duplicate decoded keys, non-finite numbers, unpaired
+surrogates and nesting beyond 127 containers.
 
 The peer limits both frames to 16 MiB and each manifest or metadata body
 to 1,048,576 characters. It limits manifests to 16,384 newline characters

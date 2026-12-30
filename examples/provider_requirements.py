@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -IS
 """Offline v1 comparison peer for strict Python requirements pins on Linux."""
 import json
+import math
 import re
 import sys
 
@@ -30,8 +31,24 @@ def unique(pairs):
     return result
 
 
-def parse(text):
-    return json.loads(text, object_pairs_hook=unique)
+def finite(text):
+    value = float(text)
+    require(math.isfinite(value))
+    return value
+
+
+def validate_page(value, depth=0):
+    if type(value) is dict:
+        require(depth < 127)
+        for key, child in value.items():
+            string(key)
+            validate_page(child, depth + 1)
+    elif type(value) is list:
+        require(depth < 127)
+        for child in value:
+            validate_page(child, depth + 1)
+    elif type(value) is str:
+        string(value)
 
 
 def unsigned(text):
@@ -42,7 +59,8 @@ def unsigned(text):
 
 def string(value):
     require(type(value) is str)
-    value.encode("utf-8")
+    if not value.isascii():
+        value.encode("utf-8")
 
 
 def decode(data):
@@ -111,7 +129,9 @@ def pins(file, text):
 
 def releases(body):
     require(isinstance(body, str) and len(body) <= 2**20)
-    page = parse(body)["releases"]
+    data = json.loads(body, object_pairs_hook=unique, parse_int=finite, parse_float=finite, parse_constant=finite)
+    validate_page(data)
+    page = data["releases"]
     require(isinstance(page, dict))
     versions = []
     for number, files in page.items():

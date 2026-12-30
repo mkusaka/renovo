@@ -19,6 +19,17 @@ def frame(request):
 
 
 class RequirementsPeer(unittest.TestCase):
+    def test_invalid_pypi_metadata_cannot_hide_behind_available_files(self):
+        def inventory(metadata):
+            return PEER["releases"]('{"releases":{"1.2.3":[{},{"metadata":' + metadata + '}]}}')
+
+        for metadata in ("NaN", "Infinity", "-Infinity", "1e999", r'"\ud800"', r'{"\udc00":1}',
+                         r'{"x":1,"\u0078":2}', "[" * 124 + "0" + "]" * 124):
+            with self.assertRaises(ValueError):
+                inventory(metadata)
+        for metadata in ("-1.25", r'"\ud800\udc00"', "[" * 123 + "0" + "]" * 123):
+            self.assertEqual(inventory(metadata), ["1.2.3"])
+
     def test_exact_fields_before_negotiation(self):
         fields = dict(file=DEP["file"], contents="widget==1.0.0\n", update=dict(dep=DEP, next="1.1.0"),
                       datasource="pypi", body="{}")
