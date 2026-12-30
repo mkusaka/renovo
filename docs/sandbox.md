@@ -236,7 +236,12 @@ removes the lifetime overlap between up to two 8 MiB input payloads
 (plus the length header) and parser allocations. The caller still owns
 its original manifest and previous lock. Releasing a buffer does not
 guarantee an immediate RSS decrease. Each result is decoded once per
-job, with an index for its updates. The supervisor checks the shared
+job, with an index for its updates. npm drops its manifest index before
+loading the lock. Its JSON reader retains selected direct entries and
+the edited declarations. It also tracks object keys until each map
+closes to reject duplicates, including escaped names. Broad maps
+therefore still require memory proportional to their keys. The
+supervisor checks the shared
 cancellation signal before validation and again before handing back a
 successful result. Cancellation does not interrupt the parser itself.
 

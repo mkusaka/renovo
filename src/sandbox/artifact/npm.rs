@@ -1,13 +1,14 @@
 //! Check each updated declaration against its npm v2/v3 root and direct node.
 //! A successful result does not authenticate package sources or transitive edges.
+mod projection;
 use crate::{
     Update,
-    lockfile::{Strict, npm::range, package_name},
+    lockfile::{npm::range, package_name},
     providers,
 };
 use semver::Version;
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::borrow::Cow;
 
 fn matches(requirement: &str, update: &Update, version: &str) -> bool {
     let spec = update.dep.current.as_str();
@@ -35,24 +36,57 @@ fn matches(requirement: &str, update: &Update, version: &str) -> bool {
     }
 }
 
-fn binds(packages: &Value, manifest: &str, updates: &[Update]) -> Option<()> {
-    let root = packages.get("")?.as_object()?;
+struct Target<'a> {
+    local: Cow<'a, str>,
+    section: &'static str,
+    alias: bool,
+    update: &'a Update,
+}
+
+fn section(key: &str) -> bool {
+    matches!(
+        key,
+        "dependencies" | "devDependencies" | "optionalDependencies" | "peerDependencies"
+    )
+}
+
+// Drop the full declaration index before parsing the lock. Only aliases
+// require owned names because registry names can borrow the original job.
+fn select<'a>(manifest: &str, updates: &'a [Update]) -> Option<Vec<Target<'a>>> {
     let types = providers::npm_dep_types("package.json", manifest).ok()?;
-    let mut keys = BTreeSet::new();
-    let mut path = String::new();
+    let mut targets = Vec::with_capacity(updates.len());
     for update in updates {
         let dep = &update.dep;
         let item = types.get(&dep.name, &dep.current)?;
-        let local = item.alias.as_deref().unwrap_or(&dep.name);
-        if !matches!(
-            item.section,
-            "dependencies" | "devDependencies" | "optionalDependencies" | "peerDependencies"
-        ) || !package_name(local)
-            || !package_name(&dep.name)
-            || !keys.insert(local)
-        {
+        let local = match &item.alias {
+            Some(alias) => Cow::Owned(alias.clone()),
+            None => Cow::Borrowed(dep.name.as_str()),
+        };
+        if !section(item.section) || !package_name(&local) || !package_name(&dep.name) {
             return None;
         }
+        targets.push(Target {
+            local,
+            section: item.section,
+            alias: item.alias.is_some(),
+            update,
+        });
+    }
+    targets.sort_unstable_by(|a, b| a.local.cmp(&b.local));
+    let repeated = targets.windows(2).any(|p| p[0].local == p[1].local);
+    if repeated {
+        return None;
+    }
+    Some(targets)
+}
+
+fn binds(packages: &Value, targets: &[Target<'_>]) -> Option<()> {
+    let root = packages.get("")?.as_object()?;
+    let mut path = String::new();
+    for item in targets {
+        let update = item.update;
+        let dep = &update.dep;
+        let local = item.local.as_ref();
         path.clear();
         path.push_str("node_modules/");
         path.push_str(local);
@@ -62,7 +96,7 @@ fn binds(packages: &Value, manifest: &str, updates: &[Update]) -> Option<()> {
         }
         let raw = root.get(item.section)?.get(local)?.as_str()?;
         let name = node.get("name");
-        let requirement = if item.alias.is_some() {
+        let requirement = if item.alias {
             if name?.as_str()? != dep.name {
                 return None;
             }
@@ -83,11 +117,14 @@ fn binds(packages: &Value, manifest: &str, updates: &[Update]) -> Option<()> {
 }
 
 pub(super) fn recognizes(content: &str, manifest: &str, updates: &[Update]) -> bool {
-    let Ok(Strict(v)) = serde_json::from_str(content) else {
+    let Some(targets) = select(manifest, updates) else {
         return false;
     };
-    matches!(v["lockfileVersion"].as_u64(), Some(2 | 3))
-        && binds(&v["packages"], manifest, updates).is_some()
+    let Ok(v) = projection::read(content, &targets) else {
+        return false;
+    };
+    let version = v["lockfileVersion"].as_u64();
+    matches!(version, Some(2 | 3)) && binds(&v["packages"], &targets).is_some()
 }
 
 #[cfg(test)]
@@ -102,6 +139,39 @@ mod tests {
         Update {
             dep,
             next: next.into(),
+        }
+    }
+
+    #[test]
+    fn skip_transitive_payloads_but_keep_the_strict_decoding_contract() {
+        use crate::lockfile::Strict;
+        let source = r#"{"dependencies":{"demo":"1.0.0"}}"#;
+        let updates = [planned(source, "1.1.0")];
+        let targets = select(source, &updates).unwrap();
+        let minimal = json!({"lockfileVersion":3,"packages":{
+            "":{"dependencies":{"demo":"1.1.0"}},
+            "node_modules/demo":{"version":"1.1.0"}
+        }});
+        let mut graph = minimal.clone();
+        for i in 0..4096 {
+            let path = format!("node_modules/demo/node_modules/other{i}");
+            graph["packages"][path] = json!({"version":"1.0.0","files":["a","b"]});
+        }
+        let raw = graph.to_string();
+        assert_eq!(projection::read(&raw, &targets).unwrap(), minimal);
+        assert!(recognizes(&raw, source, &updates));
+
+        for metadata in [
+            r#"{"x":1,"\u0078":2}"#,
+            r#"[{"k":"\udfff"}]"#,
+            r#"{"x":1.2}"#,
+            r#"{"x":1e999}"#,
+            r#"{"x":[1,null,"text",false,true,{"k":-3}]}"#,
+            r#"1}{}"#,
+        ] {
+            let input = format!(r#"{{"metadata":{metadata}}}"#);
+            let strict = serde_json::from_str::<Strict>(&input).is_ok();
+            assert_eq!(projection::read(&input, &targets).is_ok(), strict);
         }
     }
 
