@@ -783,6 +783,65 @@ mod tests {
     }
 
     #[test]
+    fn offline_batch_separates_opted_in_workspaces_and_always_separates_managers() {
+        // Both npm jobs request the same package at the same mirror. A
+        // third job uses RubyGems on that mirror in the web workspace.
+        let mut batch = reviewed_batch();
+        let mut second = job().updates.remove(0);
+        second.dep.file = "api/package.json".into();
+        batch["group"]["updates"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!(second));
+        batch["files"]["api/package.json"] = batch["files"]["web/package.json"].clone();
+        let bytes = serde_json::to_vec(&batch).unwrap();
+        let inspect = |schema: u8, isolated: bool, tokens: [&str; 3]| {
+            let mut grant = policy();
+            grant["schema"] = json!(schema);
+            grant["batch_sha256"] = json!(format!("{:x}", Sha256::digest(&bytes)));
+            let routes = grant["routes"].as_array_mut().unwrap();
+            let mut api = routes[1].clone();
+            api["workspace"] = json!("api");
+            api["handle"] = json!("npm-2");
+            routes.push(api);
+
+            let secrets = private_dir();
+            for (route, token) in routes.iter_mut().zip(tokens) {
+                let manager = route["manager"].as_str().unwrap();
+                let workspace = route["workspace"].as_str().unwrap();
+                let endpoint = format!("https://mirror.invalid/{workspace}/{manager}/demo");
+                route["endpoint"] = json!(endpoint);
+                let mut header = route.clone();
+                header["repository"] = json!(REPO);
+                header["schema"] = json!(1);
+                let path = secrets.path().join(header["handle"].as_str().unwrap());
+                fs::write(&path, format!("{header}\n{token}")).unwrap();
+                fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+            }
+            let mut store = if isolated {
+                PrivateFiles::open_workspace_scoped(secrets.path())
+            } else {
+                PrivateFiles::open_scoped(secrets.path())
+            }?;
+            source(&grant).check_files(REPO, REV, &bytes, &mut store)
+        };
+
+        let unique = ["ruby-token", "web-token", "api-token"];
+        let shared_npm = ["ruby-token", "npm-token", "npm-token"];
+        let shared_managers = ["same-token", "same-token", "api-token"];
+        for isolated in [false, true] {
+            assert_eq!(inspect(2, isolated, unique), Err(Denied::OutsideJob));
+            assert_eq!(inspect(3, isolated, unique), Ok(3));
+            assert_eq!(
+                inspect(3, isolated, shared_managers),
+                Err(Denied::InvalidCredential)
+            );
+        }
+        assert_eq!(inspect(3, false, shared_npm), Ok(3));
+        assert_eq!(inspect(3, true, shared_npm), Err(Denied::InvalidCredential));
+    }
+
+    #[test]
     fn dispatch_binds_the_whole_reviewed_batch_before_any_secret_lookup() {
         use crate::sandbox::inspection::Ledger;
         struct NoNetwork(usize);
