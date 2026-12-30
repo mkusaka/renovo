@@ -1768,3 +1768,28 @@ covers changes through `35ca82cf` only.
 - P17. Promotion verification now checks mismatched receipts on simulated
   initial activation and upgrade. Six input and five promotion tests
   passed. No deployment, signing or promotion was performed.
+
+### Main integration at a40817ef and subsequent focused checks
+
+- P1 and P2. The [pinned comparison](https://github.com/mkusaka/renovo/actions/runs/52761785157/job/163304120105)
+  passed after earlier Compose and peer failures. The later mixed peer
+  grants restrict writes to the selected manifest. Individual Cargo and
+  npm edits matched. The combined process timed out locally. The npm
+  page decoder matched 12 current Rust projections including duplicate
+  fields. A historical CLI matched ten of those twelve.
+- P3. A separate public permit now admits the exact Go runtime catalog.
+  Four focused checks passed including refusal of changed queries. No
+  bearer or private module access was exercised. The Go download catalog
+  has narrower historical coverage than the pinned website source.
+- P8. Offline npm 11.21.3 reproduced all six development link projections.
+  Focused tests checked role drift and both Git object widths. The real
+  Git rehearsal with a CLI double cannot validate the native graph.
+- P10. The pinned Hex capture yielded 19 active releases from 20 rows.
+  The focused suite passed 39 tests. The same-name private package was
+  denied at the public origin.
+- P12. The reviewed tree comparison found three changed reference inputs
+  in addition to ten changed roots. All 19 inventory and drift tests passed.
+- P15 and P17. Both Linux preview builds and the SCM observation passed.
+  The [inspector measurement](benchmark.md#docker-ordering-inspector)
+  covers only the read-only comparison. Neither the historical main checks
+  nor local checks authorize a subsequent build or promotion.

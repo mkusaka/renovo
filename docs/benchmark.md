@@ -1028,3 +1028,36 @@ All three controls passed. Identical peaks may reflect the process launch
 floor. This comparison tests reproducibility on one runner. It cannot
 measure the change between revisions or establish a memory advantage over
 Renovate. Keep the isolated ownership measurement separate.
+
+The matching [ARM64 preview](https://github.com/mkusaka/renovo/actions/runs/52761785133/job/163304124885)
+also passed. Its peak was 21,012 KiB in both builds on all three controls.
+Candidate medians were 31.31 and 37.61 ms, public 56.02 and 55.75 ms,
+locked 43.66 and 56.12 ms. Runner timings are observations only.
+
+### Docker ordering inspector
+
+The original decoder materialized all candidate slices before checking
+page limits. The revised decoder borrows the current tag and the leading
+candidate. It stores one position per completed page. Both versions
+retain the bounded input bytes.
+
+| Literal request | Bytes | Previous median KiB | Streaming median KiB |
+| --- | ---: | ---: | ---: |
+| 16 pages of 16,380 candidates | 1,048,449 | 6,404 | 2,304 |
+| One rejected page of 262,140 candidates | 1,048,569 | 6,272 | 2,304 |
+
+Five Linux runs per input and build used the production ordering module
+and marker comparator in a standalone Ohm harness with mold and opt-level
+1. Each page uses current tag `1` and repeated candidate `2` without extra
+whitespace. The harness writes the JSON positions or a fixed denial.
+Both builds selected the last occurrence in each accepted page and
+rejected the large page. The marker replay agreed on 9,000 pages and
+691 fixed cases matched the expected positions or equivalent tag names.
+
+The first child-resource measurement returned 48,496 KiB everywhere,
+including the parent process launch footprint. For the table, fill a
+pipe before attaching it to stdout. Wait until the input file offset
+reaches EOF and the child sleeps on output, sample its Linux VmHWM,
+drain the pipe and verify the complete output and exit status. This
+isolates the loaded executable and excludes the Python launcher.
+These figures measure the inspector only, outside normal planning.
