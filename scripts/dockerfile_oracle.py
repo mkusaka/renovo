@@ -24,6 +24,7 @@ class Case(NamedTuple):
     newline: str = "\n"
     quote: str = ""
     whole: bool = False
+    self_default: bool = False
 
 
 VARIANT = Case("rust", "VARIANT", "1.60.0-bullseye", "1.61.0-bullseye",
@@ -32,6 +33,9 @@ VARIANT = Case("rust", "VARIANT", "1.60.0-bullseye", "1.61.0-bullseye",
 CASES = (
     VARIANT,
     Case("node", "IMAGE", "20", "22", "FROM $IMAGE", whole=True),
+    Case("node", "IMAGE_VERSION", "20", "22", "FROM $IMAGE_VERSION AS build",
+         whole=True, self_default=True),
+    Case("node", "BASE", "20", "22", "FROM $BASE", quote='"', whole=True, self_default=True),
     Case("nginx", "base", "1.19", "1.20", "FROM $base as stage1", whole=True),
     Case("nginx", "BASE", "1.19", "1.20", "FROM ${BASE} AS stage1", whole=True),
     Case("alpine", "IMAGE_VERSION", "3.15.4", "3.15.5", "FROM $IMAGE_VERSION AS stage1", whole=True),
@@ -142,7 +146,10 @@ console.log(JSON.stringify({rows,roles,pinned,additional}));
 
 def snapshot(case):
     value = case.image + ":" + case.current if case.whole else case.current
-    if case.quote == "'":
+    if case.self_default:
+        fallback = "$" + "{" + case.declaration + ":-" + case.quote + value + case.quote + "}"
+        declaration = f"ARG {case.declaration}={fallback}{case.newline}"
+    elif case.quote == "'":
         declaration = f"ARG {case.declaration}='{value}'{case.newline}"
     elif case.quote:
         declaration = f'ARG\t{case.declaration}="{value}" {case.newline}'

@@ -946,7 +946,10 @@ must preserve the exact case of its declaration. Tag-only names are
 `TAG`, `VERSION`, `VARIANT`, `*_TAG` and `*_VERSION`. The names `BASE`,
 `IMAGE`, `*_IMAGE`, `VERSION` and `*_VERSION` may instead bind
 a complete tagged image such as `ARG BASE_IMAGE=registry.example:5000/team/app:1.2`
-followed by `FROM ${BASE_IMAGE}`. The repository and port stay fixed.
+followed by `FROM ${BASE_IMAGE}`. A default such as
+`ARG BASE=${BASE:-nginx:1.19}` may use a bare or double-quoted complete
+image when both identifiers match exactly. References to a different
+argument and defaults for a partial tag are held. The repository and port stay fixed.
 Only the tag can change. An untagged image, a partial tag like `${TAG}-slim`, and a
 stage-local declaration alone produce no editable argument. For a recognized
 binding, any additional matching identifier outside comments or a line
@@ -959,7 +962,7 @@ duplicate declarations, bounds and exact reconstruction.
 Run `python3 -B scripts/dockerfile_oracle.py REFERENCE --binary target/release/renovo`
 against the pinned reference tree. The script compares the reference
 Dockerfile extractor and rendered replacement templates with native
-extraction, patching and replanning for twenty files with twenty-one image
+extraction, patching and replanning for twenty-two files with twenty-three image
 references. The four hash-checked upstream Dockerfile fixtures exercise
 three edits, a Puppeteer tag, an Alpine tag in a multiline argument
 and a frontend syntax tag. Five digest references and the Alpine argument

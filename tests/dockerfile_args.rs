@@ -403,3 +403,36 @@ fn continued_argument_binds_one_assignment_with_original_offsets() -> Result<(),
     }
     Ok(())
 }
+
+#[test]
+fn self_default_is_limited_to_one_complete_literal_image() -> Result<(), String> {
+    for value in ["nginx:1.19", "\"nginx:1.19\""] {
+        let text = format!("ARG BASE=${{BASE:-{value}}}\r\nFROM $BASE AS web\r\n");
+        let deps = providers::extract(FILE, &text)?;
+        assert_eq!(deps.len(), 1);
+        assert_eq!(deps[0].name, "nginx");
+        let update = Update {
+            dep: deps[0].clone(),
+            next: "1.20".into(),
+        };
+        let edited = providers::edit(&text, &update)?;
+        assert_eq!(edited, text.replace("1.19", "1.20"));
+        assert!(providers::edit(&edited, &update).is_err());
+        for extra in ["ARG BASE", "RUN echo $BASE", "FROM other:$BASE"] {
+            assert!(providers::extract(FILE, &format!("{text}{extra}\n")).is_err());
+        }
+    }
+    for value in [
+        "${base:-nginx:1.19}",
+        "${OTHER:-nginx:1.19}",
+        "${BASE:-nginx:$TAG}",
+        "${BASE:-nginx:1.19@sha256:abc}",
+        "${BASE:-'nginx:1.19'}",
+        "${BASE:-nginx:1.19}-slim",
+    ] {
+        let text = format!("ARG BASE={value}\nFROM $BASE\n");
+        assert!(providers::extract(FILE, &text)?.is_empty(), "{text}");
+    }
+    assert!(providers::extract(FILE, "ARG TAG=${TAG:-20}\nFROM node:$TAG\n")?.is_empty());
+    Ok(())
+}

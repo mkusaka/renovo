@@ -67,17 +67,21 @@ class PublicPerformance(unittest.TestCase):
         for peaks in ((40, 30, 20, 10), (10, 20, 40, 30)):
             packets = []
 
-            def invoke(binary, snapshot, command, *, output_limit):
+            report = b'{"schema":1}'
+            digest = hashlib.sha256(report).hexdigest()
+
+            def capture(binary, snapshot, command, *, output_limit, digest_only=False):
+                self.assertEqual(digest_only, bool(packets))
                 self.assertEqual(output_limit, 8 << 20)
                 self.assertEqual(command, "plan")
                 snapshot.seek(0)
                 packets.append(snapshot.read())
                 i = len(packets) - 1
-                return {"wall_ns": (80, 30, 10, 20)[i], "child_max_rss_kib": peaks[i]}, "stable"
+                return {"wall_ns": (80, 30, 10, 20)[i], "child_max_rss_kib": peaks[i]}, digest if digest_only else report
 
             extraction = SimpleNamespace(stdout=json.dumps(DEPS).encode())
             with patch.object(perf.subprocess, "run", return_value=extraction) as run, \
-                    patch.object(benchmark, "invoke", side_effect=invoke), \
+                    patch.object(benchmark, "run_plan", side_effect=capture), \
                     patch.object(perf, "launch_control", return_value=50):
                 row = perf.measure("local", FILES, 3)
             self.assertEqual(run.call_args.args[0], ["local", "extract"])
@@ -90,7 +94,7 @@ class PublicPerformance(unittest.TestCase):
             self.assertEqual(body["releases"], {"npm:demo": ["1.0.0", "1.0.1"]})
             self.assertEqual(row["input_bytes"], len(packets[0]))
             self.assertEqual(row["snapshot_sha256"], hashlib.sha256(packets[0]).hexdigest())
-            self.assertEqual(row["report_sha256"], "stable")
+            self.assertEqual(row["report_sha256"], digest)
             self.assertEqual(row["repeated_runs"], 3)
             self.assertEqual(row["median_ns"], 20)
             self.assertEqual(row["peak_rss_kib"], 40)
@@ -99,7 +103,7 @@ class PublicPerformance(unittest.TestCase):
     def test_unstable_output_is_rejected(self):
         with patch.object(perf, "prepare", return_value=b"body"), \
                 patch.object(perf, "launch_control", return_value=10), \
-                patch.object(benchmark, "invoke", side_effect=[({}, "one"), ({}, "two")]), \
+                patch.object(benchmark, "run_plan", side_effect=[({}, b'{"schema":1}'), ({}, "two")]), \
                 self.assertRaisesRegex(ValueError, "output changed"):
             perf.measure("local", FILES, 1)
 

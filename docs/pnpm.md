@@ -318,3 +318,30 @@ and one lock using two archives. Its fresh offline frozen lockfile-only
 check passed and both stale and partial proposals were held. The
 split run exercised actual provider edits but did not test a single
 current binary, branch creation or publication.
+
+### Optional and peer transaction replay
+
+The focused Ohm and mold run used pnpm 11.29.1 and Node 24.24.0.
+Two concurrent package manager processes were killed during initial
+trials. A serial replay on two CPUs with a 192 MiB Node old-space limit
+passed with the original per-command deadlines. The heap limit is not a
+measurement of total memory.
+
+- Both direct package listings and frozen offline installations matched.
+  The development pin preview agreed with the six frozen peer checks.
+  Two more frozen checks covered simultaneous scoped development and
+  production peers. Five range controls covered retained and held pins.
+- A fresh optional installation contained all three expected releases.
+  The development edit kept the optional production range unchanged.
+- Each four-importer workspace produced three edited manifests and one
+  lock using two archives. Both the production/development pair and the
+  production/optional pair matched the independently generated references.
+  Fresh frozen checks passed. Each workspace held all four invalid requests.
+
+The harness used the strict transaction decoder, archive checks, npm
+declaration locator, graph projection and lock reconstruction. It supplied
+the three workspace updates directly and substituted command dispatch,
+literal roster handling and the final manifest span replacement.
+It did not test the planner, workspace discovery or Git publication.
+An earlier 11.25.0 run did not reproduce the required error classification
+for an unbound peer. Only the pinned version passed these controls.

@@ -53,7 +53,10 @@ static ARG: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&[
         r"^[ \t]*(?i:ARG)[ \t]+",
         CONTINUATION,
-        r#"([A-Za-z_][A-Za-z0-9_]{0,127})=(?:([A-Za-z0-9._:/@-]+)|"([A-Za-z0-9._:/@-]+)"|'([A-Za-z0-9._:/@-]+)')[ \t]*\r?$"#,
+        r"([A-Za-z_][A-Za-z0-9_]{0,127})=(?:",
+        r#"([A-Za-z0-9._:/@-]+)|"([A-Za-z0-9._:/@-]+)"|'([A-Za-z0-9._:/@-]+)'|"#,
+        r#"\$\{([A-Za-z_][A-Za-z0-9_]{0,127}):-(?:([A-Za-z0-9._:/-]+)|"([A-Za-z0-9._:/-]+)")\}"#,
+        r")[ \t]*\r?$",
     ].concat()).expect("Dockerfile ARG pattern")
 });
 
@@ -77,6 +80,7 @@ struct Argument<'a> {
     span: Range<usize>,
     image: Option<&'a str>,
     whole: bool,
+    self_default: bool,
     references: usize,
     tokens: usize,
 }
@@ -109,10 +113,18 @@ fn arguments<'a>(
         }
         if let Some(captures) = ARG.captures(line.trim_end_matches('\n')) {
             let key = captures.get(1).ok_or("missing argument name")?.as_str();
+            // A self-default contributes one more occurrence of the key.
+            // It cannot refer to a different argument or supply a partial tag.
+            let fallback = captures.get(5);
+            if fallback.is_some_and(|name| name.as_str() != key) {
+                continue;
+            }
             let tag = captures
                 .get(2)
                 .or_else(|| captures.get(3))
                 .or_else(|| captures.get(4))
+                .or_else(|| captures.get(6))
+                .or_else(|| captures.get(7))
                 .ok_or("missing argument value")?;
             // Never infer an image version from proxy or platform build args.
             // Classify the declaration without changing its identity.
@@ -132,6 +144,7 @@ fn arguments<'a>(
             } else if (version
                 || suffix.eq_ignore_ascii_case("tag")
                 || key.eq_ignore_ascii_case("variant"))
+                && fallback.is_none()
                 && image_pin(tag.as_str())
             {
                 (None, tag.start())
@@ -147,6 +160,7 @@ fn arguments<'a>(
                     span: base + start..base + tag.end(),
                     image,
                     whole: image.is_some(),
+                    self_default: fallback.is_some(),
                     references: 0,
                     tokens: 0,
                 },
@@ -200,7 +214,7 @@ fn arguments<'a>(
         .collect();
     ordered.sort_unstable_by_key(|(_, _, arg)| arg.span.start);
     for (image, key, arg) in ordered {
-        if continuation || arg.tokens != arg.references + 1 {
+        if continuation || arg.tokens != arg.references + 1 + usize::from(arg.self_default) {
             return Err("ambiguous Dockerfile image argument".into());
         }
         visit(

@@ -1982,3 +1982,21 @@ covers changes through `35ca82cf` only.
   concerned an expected group label. The test now checks the major
   suffix for the Node 20 to 22 update and keeps the exact patch and
   empty replan assertions. A fresh run is required.
+
+### Integrated replay after f719853
+
+- P5 and P12. The isolated Rust matcher agreed on 3,348 decisions
+  including source URLs and category arrays. Additional pinned probes
+  covered 65 update-type and flag comparisons and 80 compound cases.
+  These counts are separate from the hosted end-to-end comparison.
+- P7 and P9. The [pnpm observations](pnpm.md) use the CI-pinned version
+  with a focused transaction driver. They do not establish general peer
+  resolution. The Dockerfile source replay includes a literal fallback
+  in a global ARG and rejects ambiguous references.
+- P13 and P15. The hosted [dispatch decoder correction](https://github.com/mkusaka/renovo/actions/runs/52782951496)
+  passed on its verification branch. The public performance tests now
+  check schema parsing on the initial sample and digest-only reads on
+  repeats. All eight focused tests passed after integration.
+- P16 and P17. Shadow contention is exercised against reviewed inputs.
+  The production corpus, independent authorization and signed promotion
+  remain outside these local checks. No release has been authorized.
