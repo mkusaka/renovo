@@ -7,6 +7,16 @@ known registries to their metadata contracts. A matching path never
 creates an approval. Other origins, including private mirrors, still need
 independent review of their complete URLs and response formats.
 
+## Bearer authorization
+
+The low-level job proxy, the registry gateway and the lookup protocol
+pass bearer grants through the same operation check. A URL must use
+canonical HTTPS with no query, match its datasource and package, and
+select an operation explicitly eligible for credentials. The response
+decoder applies the same operation check to authenticated reads. A new
+typed route starts public-only. Existing generic mirror grants still
+require a trusted operator to approve the exact URL and reader.
+
 ## Known public origins
 
 | Datasource | Origin | Metadata contract |
@@ -589,10 +599,22 @@ RSS on one Linux run, including the input buffer. This measurement
 excludes network transport, the supervisor and workers. It gives no
 live index size or production memory guarantee.
 
+An isolated Julia replay projected one stable version from a synthetic
+16 MiB document containing a large file manifest. Adding one byte
+caused rejection. A single debug test process peaked at 19,596 KiB RSS
+including construction of the input buffer. This excludes transport,
+the supervisor and any worker. The Trunk control projected two version
+names and omitted a synthetic owner with a version-like name.
+
 The typed grant matrix checks all 150 manager and datasource pairs at
 50 paths on 41 origins in both modes. Of 15,000 decisions, 451 must return
-the exact approved URL and 14,549 must return an invalid endpoint. The
-Maven integration test checks the extracted coordinates for every
+the exact approved URL and 14,549 must return an invalid endpoint.
+The same 7,500 bearer inputs also exercise the job proxy and the gateway.
+Exactly 213 should reach a synthetic resolver that stops without issuing
+a credential. The remaining 7,287 must stop before resolution. No test
+performs a transfer or claims network-level egress isolation.
+
+The Maven integration test checks the extracted coordinates for every
 Maven-backed manager on all three hosts and in both modes. It compares
 artifact-level admission with version-level denial. The GitHub test
 checks all 22 registered manager and datasource pairs with extracted

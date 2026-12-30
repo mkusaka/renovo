@@ -1,6 +1,6 @@
 //! One metadata request per supervisor invocation. No worker controls the grant.
 //! Accept a private pipe only. Never log, serialize or persist its input.
-use super::{CurlTransport, Denied, approved_url, scoped_bearer};
+use super::{CurlTransport, Denied, bearer_endpoint, scoped_bearer};
 use crate::unique_json::object;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -492,12 +492,14 @@ fn approved_route(job: &Scope<'_>, grant: &Grant<'_>) -> Result<Url, Denied> {
     {
         return Err(Denied::OutsideJob);
     }
-    let url = match grant.mode {
-        Mode::Public => super::canonical_https(grant.endpoint)?,
-        Mode::Bearer => approved_url(grant.endpoint)?,
-    };
-    super::metadata_route(job.datasource, job.package, &url)?;
-    Ok(url)
+    match grant.mode {
+        Mode::Public => {
+            let url = super::canonical_https(grant.endpoint)?;
+            super::metadata_route(job.datasource, job.package, &url)?;
+            Ok(url)
+        }
+        Mode::Bearer => bearer_endpoint(job.datasource, job.package, grant.endpoint),
+    }
 }
 
 fn deadline(start: Instant, grant: &Grant<'_>) -> Result<Instant, Denied> {
@@ -555,6 +557,67 @@ mod tests {
     fn request() -> Value {
         let scope = json!({"repository":"owner/repo", "workspace":"app", "manager":"npm", "datasource":"npm","package":"demo"});
         json!({"job":scope,"grant":{"scope":scope,"endpoint":"https://registry.example.invalid/demo","mode":"public","ttl_seconds":10}})
+    }
+
+    // Compare wire admission against both library entry points. The
+    // synthetic resolver never returns a credential or starts a transfer.
+    fn check_bearer_boundary(grant: &Grant<'_>, expected: bool) {
+        use crate::isolation::{Job, ReadProxy, RegistryGateway, RegistryGrant, RegistryTransport};
+
+        struct Offline;
+        impl RegistryTransport for Offline {
+            fn get(&mut self, _: &Url, _: &str) -> u16 {
+                panic!("preflight must never perform a read");
+            }
+        }
+
+        let scope = &grant.scope;
+        let job = Job {
+            manager: scope.manager.into(),
+            workspace: scope.workspace.into(),
+            updates: vec![crate::Update {
+                dep: crate::Dependency {
+                    current: "1.0.0".into(),
+                    datasource: scope.datasource.into(),
+                    file: "manifest".into(),
+                    manager: scope.manager.into(),
+                    name: scope.package.into(),
+                },
+                next: "1.2.0".into(),
+            }],
+        };
+        let expires = Instant::now() + Duration::from_secs(30);
+        let route = RegistryGrant {
+            repository: scope.repository,
+            workspace: scope.workspace,
+            manager: scope.manager,
+            datasource: scope.datasource,
+            package: scope.package,
+            endpoint: grant.endpoint,
+            expires,
+        };
+        let mut calls = 0;
+        let result = RegistryGateway::issue_with(scope.repository, &job, route, |_| {
+            calls += 1;
+            Err(Denied::InvalidCredential)
+        });
+        assert_eq!(calls, usize::from(expected));
+        let proxy = ReadProxy::issue(
+            &job,
+            scope.manager,
+            scope.package,
+            grant.endpoint,
+            expires,
+            Zeroizing::new("fixture-only".into()),
+            Offline,
+        );
+        if expected {
+            assert!(matches!(result, Err(Denied::InvalidCredential)));
+            assert!(proxy.is_ok());
+        } else {
+            assert!(matches!(result, Err(Denied::InvalidEndpoint)));
+            assert!(matches!(proxy, Err(Denied::InvalidEndpoint)));
+        }
     }
 
     #[test]
@@ -818,7 +881,7 @@ mod tests {
                         mode,
                     };
                     let approved = approved_route(&grant.scope, &grant);
-                    if datasource == source
+                    let expected = datasource == source
                         && (!matches!(
                             source,
                             "typst"
@@ -834,8 +897,11 @@ mod tests {
                                 | "orb"
                                 | "pod"
                                 | "julia"
-                        ) || matches!(grant.mode, Mode::Public))
-                    {
+                        ) || matches!(grant.mode, Mode::Public));
+                    if matches!(grant.mode, Mode::Bearer) {
+                        check_bearer_boundary(&grant, expected);
+                    }
+                    if expected {
                         assert_eq!(approved.as_ref(), Ok(&url));
                     } else {
                         assert_eq!(approved, Err(Denied::InvalidEndpoint));

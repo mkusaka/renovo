@@ -99,28 +99,22 @@ fn scope_path(value: &str) -> bool {
     crate::git::valid_path(value) && value.split('/').all(|part| !part.trim().is_empty())
 }
 
-fn approved_url(approved_endpoint: &str) -> Result<Url, Denied> {
+// Query strings remain forbidden for authenticated requests, even if
+// an anonymous operation explicitly authorizes one fixed query.
+fn query_free_https(approved_endpoint: &str) -> Result<Url, Denied> {
     let endpoint = canonical_https(approved_endpoint)?;
-    // Shared public indexes never accept a bearer credential.
-    if endpoint.query().is_some()
-        || endpoint.as_str() == FLUTTER_RELEASES
-        || matches!(
-            endpoint.host_str(),
-            Some(
-                typst::HOST
-                    | registry_path::HELM_ARCHIVE
-                    | registry_path::DOTNET
-                    | registry_path::BUILDPACKS
-                    | registry_path::GLASSKUBE
-                    | registry_path::TRUNK
-                    | registry_path::JULIA_DOWNLOADS
-                    | registry_path::JULIAUP_DOWNLOADS
-            )
-        )
-    {
+    if endpoint.query().is_some() {
         return Err(Denied::InvalidEndpoint);
     }
     Ok(endpoint)
+}
+
+// Shared by the job proxy, the registry gateway and the wire protocol.
+// Authorize the parsed operation before invoking any secret resolver.
+fn bearer_endpoint(datasource: &str, package: &str, endpoint: &str) -> Result<Url, Denied> {
+    let url = query_free_https(endpoint)?;
+    metadata_route(datasource, package, &url)?.require_bearer_support()?;
+    Ok(url)
 }
 
 fn canonical_https(approved_endpoint: &str) -> Result<Url, Denied> {
@@ -165,6 +159,21 @@ enum MetadataRoute<'a> {
     Anaconda(&'a str),
 }
 
+impl MetadataRoute<'_> {
+    // New operations are anonymous until explicitly reviewed here.
+    fn require_bearer_support(&self) -> Result<(), Denied> {
+        match self {
+            Self::Generic
+            | Self::Distribution(_)
+            | Self::Hub
+            | Self::HexPackage
+            | Self::ClojarsArtifact
+            | Self::Anaconda(_) => Ok(()),
+            _ => Err(Denied::InvalidEndpoint),
+        }
+    }
+}
+
 fn repository_part(part: &str) -> bool {
     !part.is_empty()
         && !matches!(part, "." | "..")
@@ -194,7 +203,7 @@ fn hub_tags(package: &str, path: &str) -> bool {
     }
 }
 
-// One named first-page operation. Private grants always pass approved_url,
+// One named first-page operation. Private grants always pass query_free_https,
 // which rejects every query string before reaching the registry matcher.
 fn quay_tags(package: &str, endpoint: &Url) -> bool {
     let Some((namespace, image)) = package
@@ -518,8 +527,7 @@ impl<T: RegistryTransport> ReadProxy<T> {
         if sources.any(|other| other != source) || !permits_read(job, manager, package, source) {
             return Err(Denied::OutsideJob);
         }
-        let endpoint = approved_url(approved_endpoint)?;
-        metadata_route(source, package, &endpoint)?;
+        let endpoint = bearer_endpoint(source, package, approved_endpoint)?;
         let workspace = job.workspace.as_str();
         let fields = [manager, source, package, approved_endpoint, workspace];
         if !scoped_bearer(&token, &fields) {
@@ -805,9 +813,7 @@ impl RegistryGateway {
         if grant.expires <= Instant::now() {
             return Err(Denied::Expired);
         }
-        let url = approved_url(grant.endpoint)?;
-        metadata_route(grant.datasource, grant.package, &url)?;
-        Ok(url)
+        bearer_endpoint(grant.datasource, grant.package, grant.endpoint)
     }
 
     /// Resolve one credential on the broker side after checking the full
@@ -980,50 +986,31 @@ fn parse_metadata(
     if body.len() > RESPONSE_LIMIT {
         return Err(Denied::InvalidResponse);
     }
-    let names = match metadata_route(datasource, package, endpoint)? {
+    let route = metadata_route(datasource, package, endpoint)?;
+    if !token.is_empty() {
+        route.require_bearer_support()?;
+    }
+    let names = match route {
         MetadataRoute::ClojarsArtifact => crate::registry::clojars(package, body),
         MetadataRoute::HexPackage => crate::registry::hexpm(package, body),
         MetadataRoute::Anaconda(full_name) => crate::registry::anaconda(full_name, body),
         MetadataRoute::Distribution(name) => crate::registry::docker_v2_tags(name, body),
         MetadataRoute::Hub => crate::registry::docker_hub_tags(body),
-        MetadataRoute::Quay if token.is_empty() => crate::registry::docker_quay_tags(body),
-        MetadataRoute::TypstPreview if token.is_empty() => return typst::releases(package, body),
-        MetadataRoute::HelmIndex if token.is_empty() => crate::registry::helm_index(body, package),
-        MetadataRoute::DotnetSdk(channel) if token.is_empty() => {
-            crate::registry::dotnet_sdk(channel, body)
-        }
-        MetadataRoute::GoDownloads if token.is_empty() => go_downloads::releases(body),
-        MetadataRoute::FlutterReleases if token.is_empty() => crate::registry::flutter_linux(body),
-        MetadataRoute::PuppetModule if token.is_empty() => {
-            crate::registry::puppet_module(package, body)
-        }
-        MetadataRoute::GalaxyRole if token.is_empty() => {
-            crate::registry::galaxy_role(package, body)
-        }
-        MetadataRoute::Buildpack if token.is_empty() => crate::registry::buildpack(package, body),
-        MetadataRoute::Glasskube | MetadataRoute::Devbox if token.is_empty() => {
+        MetadataRoute::Quay => crate::registry::docker_quay_tags(body),
+        MetadataRoute::TypstPreview => return typst::releases(package, body),
+        MetadataRoute::HelmIndex => crate::registry::helm_index(body, package),
+        MetadataRoute::DotnetSdk(channel) => crate::registry::dotnet_sdk(channel, body),
+        MetadataRoute::GoDownloads => go_downloads::releases(body),
+        MetadataRoute::FlutterReleases => crate::registry::flutter_linux(body),
+        MetadataRoute::PuppetModule => crate::registry::puppet_module(package, body),
+        MetadataRoute::GalaxyRole => crate::registry::galaxy_role(package, body),
+        MetadataRoute::Buildpack => crate::registry::buildpack(package, body),
+        MetadataRoute::Generic | MetadataRoute::Glasskube | MetadataRoute::Devbox => {
             crate::registry::planning_releases_for(datasource, package, body)
         }
-        MetadataRoute::CircleOrb if token.is_empty() => crate::registry::public_orb(package, body),
-        MetadataRoute::PodOverview if token.is_empty() => crate::registry::pod_versions(body),
-        MetadataRoute::JuliaVersions if token.is_empty() => julia::releases(body),
-        MetadataRoute::GoDownloads
-        | MetadataRoute::JuliaVersions
-        | MetadataRoute::PodOverview
-        | MetadataRoute::CircleOrb
-        | MetadataRoute::Buildpack
-        | MetadataRoute::Glasskube
-        | MetadataRoute::Devbox
-        | MetadataRoute::GalaxyRole
-        | MetadataRoute::PuppetModule
-        | MetadataRoute::FlutterReleases
-        | MetadataRoute::DotnetSdk(_)
-        | MetadataRoute::Quay
-        | MetadataRoute::TypstPreview
-        | MetadataRoute::HelmIndex => {
-            return Err(Denied::InvalidEndpoint);
-        }
-        MetadataRoute::Generic => crate::registry::planning_releases_for(datasource, package, body),
+        MetadataRoute::CircleOrb => crate::registry::public_orb(package, body),
+        MetadataRoute::PodOverview => crate::registry::pod_versions(body),
+        MetadataRoute::JuliaVersions => julia::releases(body),
     }
     .map_err(|_| Denied::InvalidResponse)?;
     if !token.is_empty() && names.iter().any(|name| name.contains(token)) {
@@ -1351,7 +1338,7 @@ mod gateway_tests {
     fn mismatched_response_package_is_rejected() {
         assert_eq!(
             parse_metadata(
-                &approved_url(grant().endpoint).unwrap(),
+                &query_free_https(grant().endpoint).unwrap(),
                 "npm",
                 "demo",
                 br#"{"name":"other","versions":{"1.2.3":{}}}200"#,
@@ -1380,7 +1367,7 @@ mod gateway_tests {
 
     #[test]
     fn docker_broker_preserves_tie_order_after_binding_the_package() {
-        let url = approved_url(grant().endpoint).unwrap();
+        let url = query_free_https(grant().endpoint).unwrap();
         let page = br#"{"name":"library/demo","tags":["1.3","v1.3","1.3"]}200"#;
         let names = parse_metadata(&url, "docker", "demo", page, "fixture").unwrap();
         assert_eq!(names, ["v1.3", "1.3"]);
@@ -1396,7 +1383,7 @@ mod gateway_tests {
     fn quay_page_is_complete_public_and_ordered() {
         let endpoint =
             "https://quay.io/api/v1/repository/team/base/tag/?limit=100&page=1&onlyActiveTags=true";
-        assert_eq!(approved_url(endpoint), Err(Denied::InvalidEndpoint));
+        assert_eq!(query_free_https(endpoint), Err(Denied::InvalidEndpoint));
         let url = canonical_https(endpoint).unwrap();
         let parse =
             |body: &[u8], token| parse_metadata(&url, "docker", "quay.io/team/base", body, token);
@@ -1531,7 +1518,7 @@ mod gateway_tests {
     #[test]
     fn qualified_distribution_responses_require_the_exact_repository() {
         let package = "images.example.invalid/base";
-        let url = approved_url("https://images.example.invalid/v2/base/tags/list").unwrap();
+        let url = query_free_https("https://images.example.invalid/v2/base/tags/list").unwrap();
         let parse = |body: &[u8]| parse_metadata(&url, "docker", package, body, "fixture");
         assert_eq!(
             parse(br#"{"name":"base","tags":["1.3","v1.3","1.3"]}200"#).unwrap(),
@@ -1550,7 +1537,7 @@ mod gateway_tests {
         ] {
             assert_eq!(parse(body.as_bytes()), Err(Denied::InvalidResponse));
         }
-        let custom = approved_url("https://mirror.example.invalid/feed").unwrap();
+        let custom = query_free_https("https://mirror.example.invalid/feed").unwrap();
         let bare = br#"{"name":"base","tags":["1.0"]}200"#;
         assert_eq!(
             parse_metadata(&custom, "docker", package, bare, "fixture"),
@@ -1561,7 +1548,7 @@ mod gateway_tests {
     #[test]
     fn hub_tags_require_matching_origin_namespace_and_a_complete_page() {
         let hub = "https://hub.docker.com/v2/repositories/library/base/tags/";
-        let url = approved_url(hub).unwrap();
+        let url = query_free_https(hub).unwrap();
         let page = br#"{"count":2,"next":null,"previous":null,
             "results":[{"name":"1.3","images":[]},{"name":"v1.3"}]}200"#;
         for package in [
@@ -1589,7 +1576,7 @@ mod gateway_tests {
             "https://hub.docker.com/v2/repositories/library/base/tags/latest",
             "https://hub.docker.com/v2/namespaces/team/repositories/base/tags",
         ] {
-            let wrong = approved_url(endpoint).unwrap();
+            let wrong = query_free_https(endpoint).unwrap();
             assert_eq!(
                 parse_metadata(&wrong, "docker", "base", page, "fixture"),
                 Err(Denied::InvalidEndpoint)
@@ -1611,7 +1598,7 @@ mod gateway_tests {
             );
         }
         let endpoint = "https://registry-1.docker.io/v2/library/base/tags/list";
-        let dist = approved_url(endpoint).unwrap();
+        let dist = query_free_https(endpoint).unwrap();
         let response = br#"{"name":"library/base","tags":["1.3"]}200"#;
         assert_eq!(
             parse_metadata(&dist, "docker", "base", response, "fixture").unwrap(),
@@ -1660,7 +1647,7 @@ mod gateway_tests {
     #[test]
     fn response_status_and_reflection_are_checked() {
         let page = br#"{"tags":["1.2.3"]}200"#;
-        let url = approved_url(grant().endpoint).unwrap();
+        let url = query_free_https(grant().endpoint).unwrap();
         assert_eq!(
             parse_metadata(&url, "docker", "demo", page, "fixture").unwrap(),
             ["1.2.3"]
