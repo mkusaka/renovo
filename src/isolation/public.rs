@@ -16,6 +16,9 @@ const INVALID: &str = "public lookup not approved";
 type Releases = BTreeMap<String, Vec<String>>;
 
 fn endpoint(manager: &str, name: &str) -> Result<(&'static str, String), &'static str> {
+    if manager == "gomod" {
+        return go_endpoint(name).map(|url| ("go", url));
+    }
     if !crate::lockfile::package_name(name) {
         return Err(INVALID);
     }
@@ -33,6 +36,40 @@ fn endpoint(manager: &str, name: &str) -> Result<(&'static str, String), &'stati
         )),
         _ => Err(INVALID),
     }
+}
+
+// Public lookup never performs vanity-domain discovery, follows a configured
+// GOPROXY or invokes the Go toolchain. The broker rechecks the escaped path.
+fn go_endpoint(module: &str) -> Result<String, &'static str> {
+    let (host, _) = module.split_once('/').ok_or(INVALID)?;
+    if module.len() > 512
+        || !host.contains('.')
+        || host.split('.').any(|label| {
+            label.is_empty()
+                || label.starts_with('-')
+                || label.ends_with('-')
+                || !label
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        })
+        || module
+            .split('/')
+            .any(|part| part.is_empty() || part.starts_with('.') || part.ends_with('.'))
+    {
+        return Err(INVALID);
+    }
+    let mut url = String::from("https://proxy.golang.org/");
+    for byte in module.bytes() {
+        if !byte.is_ascii_alphanumeric() && !b"/._-~".contains(&byte) {
+            return Err(INVALID);
+        }
+        if byte.is_ascii_uppercase() {
+            url.push('!');
+        }
+        url.push(char::from(byte.to_ascii_lowercase()));
+    }
+    url.push_str("/@v/list");
+    Ok(url)
 }
 
 /// All names must be approved before the first network operation. Each scope
@@ -80,6 +117,7 @@ fn gather(
     for dep in deps {
         let (source, endpoint) = endpoint(&dep.manager, &dep.name)?;
         if source != dep.datasource
+            || (dep.manager == "gomod" && dep.file.rsplit('/').next() != Some("go.mod"))
             || !crate::git::valid_path(&dep.file)
             || !allow.remove(&Permit {
                 file: dep.file.clone(),
@@ -235,6 +273,100 @@ mod tests {
             });
             assert_eq!(calls, 2);
             assert_eq!(result.is_err(), drift);
+        }
+    }
+}
+
+#[cfg(test)]
+mod go_tests {
+    use super::*;
+
+    fn request(module: &str, file: &str, datasource: &str) -> (Permit, Dependency) {
+        let permit = Permit {
+            file: file.into(),
+            manager: "gomod".into(),
+            package: module.into(),
+        };
+        let dependency = Dependency {
+            file: file.into(),
+            manager: "gomod".into(),
+            name: module.into(),
+            current: "v1.0.0".into(),
+            datasource: datasource.into(),
+        };
+        (permit, dependency)
+    }
+
+    #[test]
+    fn go_proxy_escapes_the_path_but_preserves_approval_identity() -> Result<(), String> {
+        let (permit, dep) = request("example.org/SDK/Client", "backend/go.mod", "go");
+        let releases = gather("owner/repo", vec![permit], &[dep], |bytes, key| {
+            let envelope: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+            assert_eq!(
+                envelope["grant"]["endpoint"],
+                "https://proxy.golang.org/example.org/!s!d!k/!client/@v/list"
+            );
+            assert_eq!(envelope["grant"]["mode"], "public");
+            assert_eq!(envelope["job"]["workspace"], "backend");
+            assert_eq!(envelope["job"]["package"], "example.org/SDK/Client");
+            assert_eq!(envelope["grant"]["scope"], envelope["job"]);
+            assert!(envelope.get("bearer").is_none());
+            assert_eq!(key, "go:example.org/SDK/Client");
+            Ok(BTreeMap::from([(key, vec!["v1.1.0".into()])]))
+        })?;
+        assert_eq!(releases["go:example.org/SDK/Client"], ["v1.1.0"]);
+        Ok(())
+    }
+
+    #[test]
+    fn approved_module_list_flows_to_path_major_selection() -> Result<(), String> {
+        let file = "backend/go.mod";
+        let module = "example.org/SDK/Client";
+        let files = BTreeMap::from([(
+            file.to_owned(),
+            format!("module example.org/service\n\nrequire {module} v1.0.0\n"),
+        )]);
+        let deps = crate::providers::extract_in_snapshot(file, &files)?;
+        let (policy, _) = crate::planner::prepare(&["{}"], &BTreeMap::new())?;
+        let scoped = policy.workspace(deps, &files)?.public_scope(None, None)?;
+        let (permit, _) = request(module, file, "go");
+        let releases = gather(
+            "owner/repo",
+            vec![permit],
+            scoped.dependencies(),
+            |_, key| {
+                let candidates = crate::registry::releases("go", b"v1.0.0\nv1.1.0\nv2.0.0\n")
+                    .map_err(|_| INVALID)?;
+                Ok(BTreeMap::from([(key, candidates)]))
+            },
+        )?;
+        let (report, _) = scoped.plan(&releases, None, None)?;
+        assert!(report.warnings.is_empty());
+        assert_eq!(report.groups.len(), 1);
+        let updates = &report.groups[0].updates;
+        assert_eq!(updates.len(), 1);
+        assert_eq!(updates[0].dep.name, module);
+        assert_eq!(updates[0].next, "v1.1.0");
+        Ok(())
+    }
+
+    #[test]
+    fn invalid_go_batch_is_rejected_before_any_read() {
+        for (name, path, source) in [
+            ("example.org/!sdk", "go.mod", "go"),
+            ("example.org/../sdk", "go.mod", "go"),
+            ("example.org/sdk?version", "go.mod", "go"),
+            ("EXAMPLE.org/sdk", "go.mod", "go"),
+            ("example.org/sdk", "go.sum", "go"),
+            ("go", "go.mod", "golang-version"),
+            ("example.org/sdk", "go.mod", "golang-version"),
+            ("example.org/sdk", "go.mod", "npm"),
+            ("example.org/%2Fsecret", "go.mod", "go"),
+            ("example..org/sdk", "go.mod", "go"),
+        ] {
+            let (first, a) = request("example.org/SDK", "api/go.mod", "go");
+            let (second, b) = request(name, path, source);
+            assert!(gather("owner/repo", vec![first, second], &[a, b], |_, _| panic!()).is_err());
         }
     }
 }

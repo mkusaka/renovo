@@ -308,7 +308,19 @@ Review that choice independently of repository content. An unused permit,
 a permit for another workspace or an empty list fails before dispatch.
 Use offline `plan` if no external lookup is needed.
 
-npm, Cargo and Bundler use fixed HTTPS origins with no credentials, no redirect, and
+For Go, approve the exact mixed-case module path and its `go.mod` file
+under manager `gomod`. Only the `go` datasource is eligible. For example,
+`example.org/SDK/Client` maps to
+`https://proxy.golang.org/example.org/!s!d!k/!client/@v/list`. The original
+name remains in the permit, job and lookup key. The supervisor never
+contacts the module host, invokes Go, consults GOPROXY or fetches a
+module archive. Never approve a private module for this public service.
+An unapproved toolchain or other datasource stops the entire batch.
+The preflight requires a lowercase dotted domain, at least one path
+segment and at most 512 bytes. List entries require a v-prefixed semantic
+version. The planner still enforces module path major compatibility.
+
+npm, Bun, Cargo, Bundler and Go modules use fixed HTTPS origins with no credentials, no redirect, and
 no operator-supplied URL. Each scope uses one sequential request, even if
 a second workspace has the same package. A changed version list between
 requests fails the plan. Limits are 32 requests, ten seconds per transfer,
