@@ -917,3 +917,23 @@ The Git scale gate checks both object formats against real CLI output.
 Promotion rechecks the reviewed corpus after the last audit, in addition
 to checking each pair before execution. It still relies on trusted
 read-only storage and an independently supplied digest.
+
+### Scope and registry verification at 42039253
+
+[Main CI](https://github.com/mkusaka/renovo/actions/runs/52693647869)
+passed 891 regular Nextest cases and skipped 26. The independent TLS
+selection passed seven cases including the distinct npm and Bun grant
+test. Four rootless sandbox cases, the paired offline container, all
+six artifact cases and the three registry-to-worker cases passed.
+Both [preview builds](https://github.com/mkusaka/renovo/actions/runs/52693647787)
+passed. See [memory measurements](benchmark.md).
+
+The [reference run](https://github.com/mkusaka/renovo/actions/runs/52693647781)
+passed verification and coverage but failed in the Node matcher subprocess.
+The next push superseded fuzzing. The failed probe did not expose stderr,
+so the original cause is unconfirmed. A separate Node 24 reproduction
+found that synchronous stdin reads can return EAGAIN after initialization
+of a nonblocking pipe. Both matcher and release bucket probes now consume
+JSON asynchronously. The regression uses the actual input statements
+with a payload above one MiB and no repository imports. This checks
+transport separately from agreement with the pinned implementation.

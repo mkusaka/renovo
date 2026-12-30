@@ -381,6 +381,35 @@ The table excludes those repeat builds. These measurements cover the
 CLI only. They cannot establish relative CPU speed, worker memory usage
 or live registry performance.
 
+### Native preview controls at revision `42039253`
+
+The [x86_64 job](https://github.com/mkusaka/renovo/actions/runs/52693647787/job/163076142487)
+and [aarch64 job](https://github.com/mkusaka/renovo/actions/runs/52693647787/job/163076142965)
+passed on Ubuntu 24.04. Each cell below describes the packaged CLI.
+The wall times are medians of three repetitions after an initial process.
+The peak RSS includes that first process.
+
+| Synthetic workload | x86_64 ms | x86_64 KiB | aarch64 ms | aarch64 KiB |
+| --- | ---: | ---: | ---: | ---: |
+| Plan 4,096 updates in 4,096 jobs | 25.587 | 28,316 | 25.137 | 26,892 |
+| Plan 4,096 updates in one job | 18.536 | 30,216 | 18.621 | 28,792 |
+| Plan 192 npm manifests | 141.59 | 22,260 | 154.65 | 21,008 |
+| Reject invalid `plan-public` input | 34.68 | 22,244 | 46.72 | 21,016 |
+| Reject invalid `branch-locked` input | 34.64 | 22,244 | 43.60 | 21,016 |
+
+Relative to `4e16bf0f`, the 4,096-job peak rose by 564 KiB on x86_64 and
+460 KiB on aarch64. Those jobs ran on separate hosted machines and did
+not record matching full plan digests across revisions. A controlled
+rerun on the same host is needed to attribute the difference. The
+192-manifest test did record the same full plan digest across revisions
+and architectures. Its peak rose by 140 KiB on x86_64 and fell by 80 KiB
+on aarch64.
+
+Both architectures produced matching snapshot and staged-review digests
+for each Git object format in the 256-file control. This control records
+elapsed time only. The table does not measure Git subprocess memory,
+concurrent isolated workers or production traffic.
+
 ## Object validation and worker memory
 
 The [Linux CI test](https://github.com/mkusaka/renovo/actions/runs/52540786328/job/162557745489)

@@ -1,10 +1,48 @@
-"""Check the native extract/plan wire distinction without a reference checkout."""
+"""Check matcher and group probe input handling without a reference checkout."""
 import json
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from group_case_oracle import BUCKET_PROBE
 import matcher_oracle as oracle
+
+
+class ProbeInput(unittest.TestCase):
+    def test_large_nonblocking_stdin(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("Node is unavailable")
+        with TemporaryDirectory() as cwd:
+            options = dict(cwd=cwd, env={}, capture_output=True, timeout=15, check=True)
+            help_text = subprocess.run([node, "--help"], **options).stdout
+            permission = next((flag for flag in ("--permission", "--experimental-permission")
+                               if flag.encode() in help_text), None)
+            if permission is None:
+                self.skipTest("Node lacks permission mode")
+
+            # Accessing stdin before the read leaves the pipe nonblocking.
+            # Send more than a pipe buffer, including multibyte characters.
+            rows = ["x" * 4095 + "\u4f8b"] * 256
+            for probe, boundary, field, payload in [
+                (oracle.PROBE, "const defaults =", "pathCases", {"pathCases": rows}),
+                (BUCKET_PROBE, "const targets =", "cases", rows),
+            ]:
+                with self.subTest(field=field):
+                    prefix, marker, _ = probe.partition(boundary)
+                    self.assertTrue(marker)
+                    # Keep the real input statement and built-in imports.
+                    # No checkout or filesystem permission is needed.
+                    reader = "\n".join(line for line in prefix.splitlines()
+                                       if "from './lib/" not in line)
+                    script = f"void process.stdin.isTTY;\n{reader}\nconsole.log(JSON.stringify({field}));"
+                    proc = subprocess.run(
+                        [node, permission, "--input-type=module", "-e", script],
+                        input=json.dumps(payload, ensure_ascii=False).encode(), **options)
+                    self.assertTrue(json.loads(proc.stdout) == rows)
 
 
 class ManagerCases(unittest.TestCase):
