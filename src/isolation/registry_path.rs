@@ -34,22 +34,7 @@ pub(super) fn matches(
                     .strip_prefix("/v2/")
                     .and_then(|p| p.strip_suffix("/tags/list"))
                     .and_then(|repo| repo.split_once('/'))
-                    .is_some_and(|(owner, image)| {
-                        !image.is_empty()
-                            && owner
-                                .as_bytes()
-                                .first()
-                                .is_some_and(u8::is_ascii_alphanumeric)
-                            && owner
-                                .as_bytes()
-                                .last()
-                                .is_some_and(u8::is_ascii_alphanumeric)
-                            && owner.bytes().all(|b| {
-                                b.is_ascii_lowercase()
-                                    || b.is_ascii_digit()
-                                    || matches!(b, b'-' | b'_')
-                            })
-                    })
+                    .is_some_and(|(owner, image)| !image.is_empty() && github_owner(owner))
         }
         "services.gradle.org" => {
             source == "gradle-version" && package == "gradle" && path == "/versions/all"
@@ -188,6 +173,7 @@ pub(super) fn matches(
                     .and_then(|file| file.strip_suffix(".json"))
                     == Some(package)
         }
+        "maven.pkg.github.com" => source == "maven" && github_maven(package, path),
         "repo.maven.apache.org" | "repo1.maven.org" => source == "maven" && maven(package, path),
         "gitlab.com" => gitlab(source, package, path),
         "api.github.com" => github(source, package, path),
@@ -351,15 +337,45 @@ fn github(source: &str, package: &str, path: &str) -> bool {
         return false;
     };
     component(owner)
-        && component(repo)
-        && !repo
-            .as_bytes()
-            .last_chunk::<4>()
-            .is_some_and(|tail| tail.eq_ignore_ascii_case(b".git"))
+        && github_repo(repo)
         && path
             .strip_prefix("/repos/")
             .and_then(|p| p.strip_suffix(suffix))
             .is_some_and(|name| name.eq_ignore_ascii_case(package))
+}
+
+fn github_owner(owner: &str) -> bool {
+    owner
+        .as_bytes()
+        .first()
+        .is_some_and(u8::is_ascii_alphanumeric)
+        && owner
+            .as_bytes()
+            .last()
+            .is_some_and(u8::is_ascii_alphanumeric)
+        && owner
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_'))
+}
+
+fn github_repo(repo: &str) -> bool {
+    component(repo)
+        && !repo
+            .as_bytes()
+            .last_chunk::<4>()
+            .is_some_and(|tail| tail.eq_ignore_ascii_case(b".git"))
+}
+
+// The operator selects a literal registry repository in the exact grant
+// URL. Neither the consumer repository nor groupId determines that owner.
+fn github_maven(package: &str, path: &str) -> bool {
+    let Some((owner, rest)) = path.strip_prefix('/').and_then(|p| p.split_once('/')) else {
+        return false;
+    };
+    let Some((repo, metadata)) = rest.split_once('/') else {
+        return false;
+    };
+    github_owner(owner) && github_repo(repo) && maven_metadata(package, metadata)
 }
 
 // Group dots delimit directories. Dots in the artifact ID are literal.
@@ -979,6 +995,35 @@ mod tests {
                 None,
                 "/enterprise/feed"
             ));
+        }
+    }
+
+    #[test]
+    fn github_maven_binds_a_literal_registry_repository_and_coordinates() {
+        const HOST: &str = "maven.pkg.github.com";
+        const ID: &str = "org.example:demo";
+        const PATH: &str = "/org-1/Tools.v2/org/example/demo/maven-metadata.xml";
+        assert!(matches("maven", ID, HOST, None, PATH));
+        assert!(!matches("maven", ID, HOST, Some(8443), PATH));
+        assert!(!matches("maven", ID, &format!("{HOST}."), None, PATH));
+        assert!(!matches("github-tags", "org-1/Tools.v2", HOST, None, PATH));
+        assert!(!matches("maven", "org.other:demo", HOST, None, PATH));
+        assert!(!matches("maven", "org.example:other", HOST, None, PATH));
+        for prefix in [
+            "",
+            "/org-1",
+            "//tools",
+            "/org-1/",
+            "/org-1/*",
+            "/Org-1/tools",
+            "/org-1/Tools.git",
+            "/org-1/..",
+            "/org-1/Tools%2Fother",
+            "/org%2D1/tools",
+            "/org-1/tools/extra",
+        ] {
+            let path = format!("{prefix}/org/example/demo/maven-metadata.xml");
+            assert!(!matches("maven", ID, HOST, None, &path));
         }
     }
 

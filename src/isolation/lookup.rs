@@ -597,7 +597,9 @@ mod tests {
             expires,
         };
         let mut calls = 0;
-        let result = RegistryGateway::issue_with(scope.repository, &job, route, |_| {
+        let result = RegistryGateway::issue_with(scope.repository, &job, route, |approved| {
+            assert_eq!(approved.repository, scope.repository);
+            assert_eq!(approved.endpoint, grant.endpoint);
             calls += 1;
             Err(Denied::InvalidCredential)
         });
@@ -818,6 +820,12 @@ mod tests {
             (
                 "repo.maven.apache.org",
                 "/maven2/org/example/demo/maven-metadata.xml",
+                "maven",
+                "org.example:demo",
+            ),
+            (
+                "maven.pkg.github.com",
+                "/publisher/Tools/org/example/demo/maven-metadata.xml",
                 "maven",
                 "org.example:demo",
             ),

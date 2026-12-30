@@ -61,6 +61,7 @@ require a trusted operator to approve the exact URL and reader.
 | dotnet-version | `dotnetcli.blob.core.windows.net` | Public SDK release document for one approved channel |
 | golang-version | `go.dev` | Anonymous current download list for package `go` |
 | go | `proxy.golang.org` | Case-encoded module version list |
+| maven | `maven.pkg.github.com` | Literal approved GitHub owner and repository followed by artifact metadata |
 | maven | `repo.maven.apache.org`, `repo1.maven.org` | Artifact-level Maven version metadata |
 | terraform-provider | `registry.terraform.io` | Provider namespace and type |
 | terraform-module | `registry.terraform.io` | Module namespace, name and system |
@@ -611,6 +612,23 @@ archives fall outside this route. Extracting a Maven wrapper distribution
 URL does not grant access to its ZIP. The XML parser independently
 compares supplied group and artifact fields with the package key.
 
+## GitHub Packages Maven
+
+A trusted grant must fix both the lowercase owner and the repository in
+the [GitHub Packages repository URL](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-apache-maven-registry).
+For example, the artifact `org.example:demo` can be approved at
+`https://maven.pkg.github.com/publisher/Tools/org/example/demo/maven-metadata.xml`.
+Neither a wildcard repository nor a Git clone alias is accepted. The
+consumer repository is independently checked against the job. It need
+not be the publisher. The resolver receives the exact approved URL
+including the registry repository, with no substitution from the job.
+
+The same group and artifact comparisons apply as for Maven Central.
+The XML cannot prove who controls the publisher. Choosing a trusted
+publisher and configuring its exact endpoint remain operator decisions.
+No Basic authentication, token exchange or repository discovery is added.
+The offline checks do not establish credential acceptance by GitHub.
+
 ## Limits of origin matching
 
 A chart name alone cannot identify a Helm repository. Many independent
@@ -705,15 +723,15 @@ the supervisor and any worker. The Trunk control projected two version
 names and omitted a synthetic owner with a version-like name.
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-52 paths on 43 origins in both modes. Of 15,600 decisions, 519 must return
-the exact approved URL and 15,081 must return an invalid endpoint.
-The same 7,800 bearer inputs also exercise the job proxy and the gateway.
-Exactly 247 should reach a synthetic resolver that stops without issuing
-a credential. The remaining 7,553 must stop before resolution. No test
+53 paths on 44 origins in both modes. Of 15,900 decisions, 537 must return
+the exact approved URL and 15,363 must return an invalid endpoint.
+The same 7,950 bearer inputs also exercise the job proxy and the gateway.
+Exactly 256 should reach a synthetic resolver that stops without issuing
+a credential. The remaining 7,694 must stop before resolution. No test
 performs a transfer or claims network-level egress isolation.
 
 The Maven integration test checks the extracted coordinates for every
-Maven-backed manager on all three hosts and in both modes. It compares
+Maven-backed manager on all four hosts and in both modes. It compares
 artifact-level admission with version-level denial. The GitHub test
 checks all 22 registered manager and datasource pairs with extracted
 repository names. Both grant modes must reject swapped list endpoints

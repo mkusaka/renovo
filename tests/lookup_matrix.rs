@@ -692,6 +692,7 @@ fn maven_coordinates_from_all_managers_select_only_artifact_metadata() {
             "https://repo.maven.apache.org/maven2",
             "https://repo1.maven.org/maven2",
             "https://repo.clojars.org",
+            "https://maven.pkg.github.com/publisher/Tools",
         ] {
             let root = format!("{repository}/{directory}/{artifact}");
             for mode in ["public", "bearer"] {
