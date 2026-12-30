@@ -48,6 +48,37 @@ fn action(input: &Value) -> Result<Action, &'static str> {
 }
 
 #[test]
+fn gitea_redundant_repository_ids_cannot_contradict_an_observed_target_or_source() {
+    for strict in [true, false] {
+        let mut input = projected("gitea");
+        if !strict {
+            let fields = input.as_object_mut().unwrap();
+            fields.remove("base_sha");
+            fields.remove("observed_base");
+        }
+        input["desired"] = json!([]);
+        assert_eq!(action(&input), Ok(Action::Close));
+        for side in ["head", "base"] {
+            let mut evidence = input.clone();
+            evidence["pages"][0][0][side]["repo_id"] = json!(7);
+            assert_eq!(action(&evidence), Ok(Action::Close));
+            for value in [Value::Null, json!(-1), json!(0), json!(9), json!("7")] {
+                evidence["pages"][0][0][side]["repo_id"] = value;
+                assert!(action(&evidence).is_err(), "{side}");
+            }
+        }
+
+        let row = &mut input["pages"][0][0];
+        row["head"]["repo_id"] = json!(9);
+        row["head"]["repo"]["id"] = json!(9);
+        assert_eq!(action(&input), Ok(Action::HoldForeign));
+        input["pages"][0][0]["user"]["id"] = json!(14);
+        input["pages"][0][0]["head"]["repo"] = Value::Null;
+        assert!(action(&input).is_err());
+    }
+}
+
+#[test]
 fn target_and_projected_row_each_bind_the_approved_revision() {
     for platform in ["gitea", "forgejo"] {
         let valid = projected(platform);

@@ -349,6 +349,14 @@ replay inputs can omit `observed_base`, in which case the supervisor must
 check the branch independently. Azure `source_refs` remain mandatory in
 either mode. SCM-Manager always requires an independent target tip.
 
+Gitea's [branch schema](https://github.com/go-gitea/gitea/blob/v1.24.6/modules/structs/pull.go#L65-L72)
+and [response builder](https://github.com/go-gitea/gitea/blob/v1.24.6/services/convert/pull.go#L107-L191)
+supply a scalar `repo_id` alongside the nested repository. Preserve it
+when capturing either branch. Basic and strict projections may omit the
+redundant scalar. If present it must be a positive integer equal to that
+side's `repo.id`. A null, negative or inconsistent ID invalidates the
+capture. A consistent fork remains foreign.
+
 A missing page list is invalid. Represent a completed empty query as
 `[[]]`, or one empty HAL page for SCM-Manager. Mark all partial captures
 incomplete. A missing ledger item, pending CodeCommit detail, stale

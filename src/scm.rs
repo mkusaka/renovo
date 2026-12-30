@@ -149,6 +149,19 @@ fn matches_id(row: &Value, path: &str, expected: &Value) -> Result<bool> {
     }
 }
 
+fn check_gitea_repositories(row: &Value) -> Result<()> {
+    for side in ["base", "head"] {
+        let tip = &row[side];
+        let repository = id(tip, "/repo/id")?;
+        // Projected rows can omit the redundant scalar, but a supplied
+        // repo_id must identify the same repository as the nested object.
+        if tip.get("repo_id").is_some() && id(tip, "/repo_id")? != repository {
+            return Err(BAD);
+        }
+    }
+    Ok(())
+}
+
 fn branch(name: &str, qualified: bool) -> Result<&str> {
     if qualified {
         name.strip_prefix("refs/heads/")
@@ -304,6 +317,9 @@ fn normalize(input: Input) -> Result<Vec<Decision>> {
             vendor::server(&row, &repository_id, &bot_id, &base, approved)?
         } else {
             let gitlab = matches!(platform, Platform::Gitlab);
+            if matches!(platform, Platform::Gitea) {
+                check_gitea_repositories(&row)?;
+            }
             if (!cloud
                 && (row.get("merged").is_some_and(|v| v != false)
                     || ["merged_at", "closed_at"]
