@@ -157,7 +157,7 @@ def exercise(object_format, *, switch=False):
     observed = ("", None, identity)
     previous_writers = []
 
-    def exchange(role, steps, expected=None, *, stale=False, mismatch=None, bot_id=4):
+    def exchange(role, steps, expected=None, *, stale=False, mismatch=None, bot_id=4, pin=None):
         writer = client_for(role, steps, switch)
         if writer == "/previous":
             require(expected is None and mismatch is None)
@@ -181,6 +181,8 @@ def exercise(object_format, *, switch=False):
                         commit=commit if role == "stage" else remote, bearer="synthetic-" + role)
         if role != "stage" and bot_id is not None:
             approval["bot_id"] = bot_id
+        if pin is not None:
+            approval["expected_pull"] = pin
         STATE.write_text(json.dumps(dict(role=role, pending=steps, posts=[], calls=[])))
         with subprocess.Popen([writer, "github-" + role], cwd=repo, env=env,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -248,8 +250,9 @@ def exercise(object_format, *, switch=False):
     found = [meta, *seen(pr), head_get, base_get, *seen(pr)]
     status["pull_request"] = dict(number=7, draft=True)
     exchange("status", found, status)
-    exchange("draft", found, dict(number=7, created=False))
-    exchange("status", found, status)
+    pin = dict(id=pr["id"], number=pr["number"])
+    exchange("draft", found, dict(number=7, created=False), pin=pin)
+    exchange("status", found, status, pin=pin)
     one_creation = Counter(["/git/trees", "/git/commits", "/git/refs", "/pulls"])
     require(posts == one_creation)
     recovery = dict(clients=len(clients), requests=len(transports), posts=dict(posts))
@@ -267,6 +270,12 @@ def exercise(object_format, *, switch=False):
                         requests=len(transports) - recovery["requests"], posts=dict(posts))
     posts.clear()
     completed_clients, completed_requests = len(clients), len(transports)
+    # A controller with an independent receipt must never replace a lost PR.
+    for mode in ("draft", "status"):
+        exchange(mode, [meta, *seen()], stale=True, pin=pin)
+        exchange(mode, [meta, *seen(dict(pr, id=102))], stale=True, pin=pin)
+        exchange(mode, [meta, *seen(dict(pr, number=8))], stale=True, pin=pin)
+    require(not posts)
 
     # All malformed actor IDs must be rejected before the first GET.
     for mode in ("draft", "status"):
@@ -377,7 +386,7 @@ def checked_summary(raw, object_format, *, switch=False):
     expected = dict(simulated=True, object_format=object_format, clients=7, requests=66,
                     posts=writes, lost_responses=2, recovered=True,
                     acknowledged=dict(clients=2, requests=30, posts=writes.copy()),
-                    held=dict(clients=73, requests=340, posts={"/pulls": 8}))
+                    held=dict(clients=79, requests=364, posts={"/pulls": 8}))
     if switch:
         expected["previous_writers"] = ["stage", "draft"]
     verify_json(raw, expected)

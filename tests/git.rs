@@ -1455,11 +1455,16 @@ fn hidden_manifest_lock(
     let temp = tempfile::tempdir()?;
     let dir = temp.path();
     git(dir, &["init", "-q", "-b", "main"])?;
-    let snapshot = serde_json::json!({
+    let mut snapshot = serde_json::json!({
         "files":{(path):source},
         "config":format!("{{packageRules:[{{matchManagers:['{manager}'],groupName:'weekly'}}]}}"),
         "releases":{(release):["22.1.1"]}
     });
+    if manager == "terraform" {
+        // Keep the other declaration current. A missing lookup holds the
+        // entire weekly group before the publisher can inspect the tree.
+        snapshot["releases"]["github-releases:hashicorp/terraform"] = serde_json::json!(["1.8.1"]);
+    }
     fs::create_dir_all(dir.join("service/app"))?;
     fs::write(dir.join(path), source)?;
     fs::create_dir_all(dir.join("service/ap"))?;
@@ -1481,7 +1486,8 @@ fn hidden_manifest_lock(
 
     if manager == "terraform" {
         let mut cli = snapshot.clone();
-        cli["releases"] = serde_json::json!({"github-releases:hashicorp/terraform":["1.8.2"]});
+        cli["releases"][release] = serde_json::json!(["22.1.0"]);
+        cli["releases"]["github-releases:hashicorp/terraform"] = serde_json::json!(["1.8.2"]);
         assert!(branch(dir, &base, &cli)?.status.success());
     }
     fs::write(dir.join(path), source.replace("22.1.0", "22.1.1"))?;
