@@ -68,7 +68,9 @@ impl Report {
     ) {
         let initial = object.len();
         object.retain(|k, _| {
-            matches!(k.as_str(), "extends" | "ignorePresets") || allowed.contains(&k.as_str())
+            matches!(k.as_str(), "extends" | "ignorePresets")
+                || allowed.contains(&k.as_str())
+                || !rule && config::manager_key(k)
         });
         if rule {
             self.unsupported_rule_keys += initial - object.len();

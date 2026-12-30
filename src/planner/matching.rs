@@ -207,7 +207,14 @@ impl<const EXCLUDE: bool> PathFilter<EXCLUDE> {
         match self {
             Self::Cleared => !EXCLUDE,
             Self::Positive(globs, literals) => {
-                globs.is_match(file) || literals.iter().any(|path| file.contains(path))
+                globs.is_match(file)
+                    || literals.iter().any(|path| {
+                        if EXCLUDE {
+                            file.contains(path)
+                        } else {
+                            file == path
+                        }
+                    })
             }
             Self::Extended(patterns) => patterns.matches(file),
         }
@@ -238,12 +245,11 @@ impl<'de, const EXCLUDE: bool> Deserialize<'de> for PathFilter<EXCLUDE> {
                     .map_err(D::Error::custom)?,
             );
         }
-        // Renovate also tests each ignorePaths entry as a raw substring.
-        // includePaths has no such fallback.
-        let literals = if EXCLUDE { paths } else { Vec::new() };
+        // The literal fallback also covers valid path names with glob
+        // metacharacters. Inclusion uses equality and exclusion uses contains.
         Ok(Self::Positive(
             builder.build().map_err(D::Error::custom)?,
-            literals,
+            paths,
         ))
     }
 }

@@ -171,13 +171,8 @@ pub fn review(
             .is_some_and(|list| !list.contains(&dep.manager))
         || cfg.ignore_deps.contains(&dep.name)
         || cfg
-            .ignore_paths
-            .as_ref()
-            .is_some_and(|p| p.matches(&dep.file))
-        || cfg
-            .include_paths
-            .as_ref()
-            .is_some_and(|p| !p.matches(&dep.file))
+            .file_scope(&dep)
+            .is_none_or(|ignored| ignored.contains(&dep.name))
         || !policy.enabled
         || policy.allowed.is_some_and(|r| !r.matches(&current))
     {

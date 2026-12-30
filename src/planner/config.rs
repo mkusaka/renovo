@@ -2,6 +2,7 @@
 mod ecosystems;
 mod file_patterns;
 mod groups;
+mod managers;
 mod monorepos;
 mod recommended;
 use super::Config;
@@ -217,6 +218,10 @@ fn normalize_label(key: &str, value: &mut Value) {
     }
 }
 
+pub(super) fn manager_key(name: &str) -> bool {
+    managers::IDS.binary_search(&name).is_ok()
+}
+
 fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<(), String> {
     for (key, mut value) in source {
         match key.as_str() {
@@ -225,8 +230,8 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
             | "matchManagers" | "matchPackageNames" | "matchSourceUrls" | "matchUpdateTypes" => {
                 append(target, key, value)?
             }
-            "npm" | "bun" | "nuget" => {
-                let npm_like = key != "nuget";
+            name if manager_key(name) => {
+                let npm_like = matches!(name, "npm" | "bun");
                 let Value::Object(options) = value else {
                     return Err("invalid manager options".into());
                 };
@@ -236,7 +241,7 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
                 };
                 for (field, entry) in options {
                     match field.as_str() {
-                        "ignoreDeps" if npm_like => append(previous, field, entry)?,
+                        "ignoreDeps" => append(previous, field, entry)?,
                         "rangeStrategy" if !npm_like => {
                             return Err("unsupported manager range strategy".into());
                         }
@@ -527,9 +532,20 @@ pub(super) fn recommended_groups(catalog: String) -> Result<Config, String> {
 }
 
 pub(super) fn read(layers: &[&str], catalog: &BTreeMap<String, String>) -> Result<Config, String> {
-    let (value, projected) = normalize(layers, catalog)?;
+    let (mut value, projected) = normalize(layers, catalog)?;
+    // Extract only the known root manager keys. The derived decoder must
+    // still reject unknown fields, including a serialized "managers" map.
+    let root = value.as_object_mut().ok_or("expected configuration object")?;
+    let mut scoped = BTreeMap::new();
+    for &name in managers::IDS {
+        if let Some(raw) = root.remove(name) {
+            let options = serde_json::from_value(raw).map_err(|_| "invalid manager options")?;
+            scoped.insert(name, options);
+        }
+    }
     let mut config: Config =
         serde_json::from_value(value).map_err(|e| format!("invalid config: {e}"))?;
+    config.managers = scoped;
     config.projected_groups = projected;
     if config.package_rules.iter().any(|rule| {
         rule.versioning.is_some()

@@ -49,9 +49,8 @@ struct Config {
     range_strategy: Option<RangeStrategy>,
     ignore_deps: Vec<String>,
     ignore_paths: Option<PathFilter<true>>,
-    npm: ManagerOptions,
-    bun: ManagerOptions,
-    nuget: ManagerOptions,
+    #[serde(skip)]
+    managers: BTreeMap<&'static str, ManagerOptions>,
     include_paths: Option<PathFilter<false>>,
     major: Kind,
     minor: Kind,
@@ -230,6 +229,28 @@ impl Rule {
 }
 
 impl Config {
+    fn manager_range(&self, manager: &str) -> Option<RangeStrategy> {
+        self.managers.get(manager).and_then(|opts| opts.range_strategy)
+    }
+
+    // Return the manager-local exclusions only for eligible manifests.
+    // No layer can clear a root ignoreDeps list.
+    fn file_scope(&self, dep: &Dependency) -> Option<&[String]> {
+        let options = self.managers.get(dep.manager.as_str());
+        let ignore_paths = options
+            .and_then(|opts| opts.ignore_paths.as_ref())
+            .or(self.ignore_paths.as_ref());
+        let include_paths = options
+            .and_then(|opts| opts.include_paths.as_ref())
+            .or(self.include_paths.as_ref());
+        if ignore_paths.is_some_and(|p| p.matches(&dep.file))
+            || include_paths.is_some_and(|p| !p.matches(&dep.file))
+        {
+            return None;
+        }
+        Some(options.map_or(&[], |opts| opts.ignore_deps.as_slice()))
+    }
+
     fn uses_dep_name(&self) -> bool {
         let template = |name: &Setting<GroupName>, slug: &Setting<GroupSlug>| {
             name.resolve(None).is_some_and(GroupName::uses_dep_name)
@@ -343,11 +364,7 @@ impl Config {
             multi_minor: self.separate_multiple_minor.unwrap_or(false),
             patch: self.separate_minor_patch.unwrap_or(false),
             allowed: self.allowed_versions.as_ref(),
-            range_strategy: match dep.manager.as_str() {
-                "npm" => self.npm.range_strategy.or(self.range_strategy),
-                "bun" => self.bun.range_strategy.or(self.range_strategy),
-                _ => self.range_strategy,
-            },
+            range_strategy: self.manager_range(&dep.manager).or(self.range_strategy),
         };
         for rule in rules {
             if rule
@@ -711,15 +728,27 @@ pub fn plan_prepared(
     // from the registry package. Scan each manifest at most once here.
     let mut alias_files = BTreeSet::new();
     let all_names = cfg.uses_dep_name();
+    let needs_names = |name: &str| {
+        all_names
+            || cfg
+                .managers
+                .get(name)
+                .is_some_and(|opts| !opts.ignore_deps.is_empty())
+    };
+    let npm = needs_names("npm") || needs_names("bun");
+    let cargo = needs_names("cargo");
+    let terraform = needs_names("terraform");
     if let Some(files) = files
-        && (all_names || !cfg.npm.ignore_deps.is_empty() || !cfg.bun.ignore_deps.is_empty())
+        && (npm || cargo || terraform)
     {
         for (path, manifest) in files {
-            if all_names
+            if terraform
                 && (path.ends_with(".tf") || path.ends_with(".tofu"))
                 && manifest.contains("required_providers")
-                || path.rsplit('/').next() == Some("package.json") && manifest.contains("npm:")
-                || all_names
+                || npm
+                    && path.rsplit('/').next() == Some("package.json")
+                    && manifest.contains("npm:")
+                || cargo
                     && path.rsplit('/').next() == Some("Cargo.toml")
                     && (manifest.contains('\\')
                         || manifest.split("package").skip(1).any(|tail| {
@@ -761,32 +790,13 @@ pub fn plan_prepared(
         {
             continue;
         }
-        let options = match dep.manager.as_str() {
-            "npm" => Some(&cfg.npm),
-            "bun" => Some(&cfg.bun),
-            "nuget" => Some(&cfg.nuget),
-            _ => None,
-        };
-        let ignore_paths = options
-            .and_then(|opts| opts.ignore_paths.as_ref())
-            .or(cfg.ignore_paths.as_ref());
-        let include_paths = options
-            .and_then(|opts| opts.include_paths.as_ref())
-            .or(cfg.include_paths.as_ref());
-        if ignore_paths.is_some_and(|p| p.matches(&dep.file))
-            || include_paths.is_some_and(|p| !p.matches(&dep.file))
-        {
+        let Some(ignored) = cfg.file_scope(dep) else {
             continue;
-        }
+        };
         let named_declaration = matches!(
             (dep.manager.as_str(), dep.datasource.as_str()),
             ("cargo", "crate") | ("terraform", "terraform-provider")
         ) && alias_files.contains(dep.file.as_str());
-        let ignored: &[String] = match dep.manager.as_str() {
-            "npm" => &cfg.npm.ignore_deps,
-            "bun" => &cfg.bun.ignore_deps,
-            _ => &[],
-        };
         let local_alias =
             (all_names || !ignored.is_empty()) && alias_files.contains(dep.file.as_str());
         let needs_alias = matches!(dep.manager.as_str(), "npm" | "bun")

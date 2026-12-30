@@ -94,7 +94,7 @@ pub fn migrate_with_renovate_age_buffer(input: &str) -> Result<String, String> {
 pub fn migrate_with_npm_auto(input: &str) -> Result<String, String> {
     let migrated = migrate(input)?;
     let parsed = super::config::read(&[&migrated], &BTreeMap::new())?;
-    if parsed.range_strategy.is_some() || parsed.npm.range_strategy.is_some() {
+    if parsed.range_strategy.is_some() || parsed.manager_range("npm").is_some() {
         return Ok(migrated);
     }
     let mut root = super::document::parse(&migrated)?;

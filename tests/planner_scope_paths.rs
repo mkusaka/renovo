@@ -63,7 +63,7 @@ fn invalid_scopes_and_shapes_are_rejected_before_replacement() {
         "{npm:{includePaths:[false]}}",
         "{bun:{ignorePaths:'vendor/'}}",
         "{nuget:{rangeStrategy:'auto'}}",
-        "{nuget:{ignoreDeps:['widget']}}",
+        "{nuget:{ignoreDeps:'widget'}}",
         "{packageRules:[{matchManagers:['npm'],npm:{ignorePaths:[]}}]}",
     ] {
         let reset = "{npm:{includePaths:[]},bun:{ignorePaths:[]}}";
