@@ -688,3 +688,17 @@ A persistent checkout change during the external
 calls suppresses the report and blocks activation before deployment probes.
 These observations do not lock a checkout or detect a change that was
 reverted between reads. Use a dedicated immutable checkout for promotion.
+
+### Required step coverage
+
+The main push review checks 34 named steps across six jobs. The CI test
+job must include the retry replay, dependency review, doctests, Python
+suite, shadow and scale gates, both planner inputs, fuzz compilation,
+loopback authentication and paired tests. The reference comparison must
+include the live public metadata lookup. Each required step must occur
+once with a successful conclusion. The unit suite checks the labels
+against the committed workflows and simulates each omission and skip.
+
+The two native preview builds are direct dependencies of the manual
+review job. The push check receipt covers CI and Reference checks only.
+A historical step replay cannot authorize a different revision.

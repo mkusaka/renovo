@@ -1328,3 +1328,27 @@ The earlier CLI accepted all 53 synthetic object-shaped registry pages
 when a key was repeated using its escaped spelling. The shared decoder
 now rejects a repeated key before parsing its second value. The
 post-change registry matrix and latest platform checks remain pending.
+
+### Reverification and hosted evidence on 2026-12-30
+
+- P7. The pinned pnpm 11.29.1 rehearsal passed on retry at the original
+  deadline, including two byte comparisons, two frozen offline checks,
+  eight membership cases, ten importer cases and six peer cases.
+- P10. The native CLI matched the strict and portable calendar policies
+  in 48 assertions. The unfiltered upstream comparison remains separate.
+- P11. The approval store now retires obsolete scopes between complete
+  plans. An incomplete plan cannot release a grant. The executable
+  adapter uses synthetic verified evidence. A trusted event source
+  remains necessary for deployment.
+- P13. One local selection passed 71 of 72 cases. The OCI descriptor
+  regression ran against a build predating the new object guard. The
+  next compilation was killed by signal 9. Keep this regression open
+  pending a consistent rebuild. An earlier verification branch at
+  6403246c failed the simulated approval marker check for invalid input.
+  The current driver distinguishes pre-claim NUL rejection from stale
+  declarations that consume approval.
+- P17. All 19 release-focused Python tests passed. The step validator
+  accepted the 34 required steps from the six successful jobs of
+  CI run 52708682913 and Reference checks run 52708682995 at 1c109628.
+  Only step metadata was replayed. No current main approval, artifact
+  signature or production activation is implied.
