@@ -132,8 +132,8 @@ def main():
                     edits = annotated(helper, work, case, before, after)
                     current, target = pair(before)[0], pair(after)[0]
                     require(public_action_lifecycle.replay(binary, key, case, current, target) == 10)
-                    require(public_action_scm.replay(binary, key, case, current, target) == 12)
-                    print(key, "10 lifecycle and 12 SCM controls")
+                    require(public_action_scm.replay(binary, key, case, current, target) == 21)
+                    print(key, "10 lifecycle and 21 SCM controls")
                 print(key, case["merge"], edits, "identical")
     except (KeyError, IndexError, TypeError, ValueError, OSError, subprocess.SubprocessError):
         print("action history mismatch")

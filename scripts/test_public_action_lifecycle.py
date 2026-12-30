@@ -127,7 +127,7 @@ class ActionLifecycle(unittest.TestCase):
             request, _ = next(history.controls(data, case["path"], "a" * 40, "c" * 40))
             scope = request["expected"]
             rows = list(scm.cases(data, scope))
-            self.assertEqual([action for _, action in rows], [
+            self.assertEqual([action for _, action in rows[:12]], [
                 scm.BAD, "hold_foreign", "unchanged", "hold_foreign", "hold_foreign",
                 scm.IDENTITY, scm.IDENTITY, scm.IDENTITY, "hold_manual", "hold_incomplete",
                 "hold_incomplete", scm.BAD,
@@ -139,9 +139,37 @@ class ActionLifecycle(unittest.TestCase):
             for sample, _ in rows:
                 self.assertNotIn("bearer", sample)
                 self.assertEqual(sample["repository_id"], scope["repository_id"])
+            for sample, _ in rows[:12]:
                 self.assertEqual(sample["desired"], [scope["group"]])
             with self.assertRaises(ValueError):
                 list(scm.cases(data, dict(scope, repository_id=1)))
+
+    def test_recovery_and_retirement_require_current_scope_and_ownership(self):
+        for key, case in self.cases.items():
+            data = history.evidence(key, case)
+            request, _ = next(history.controls(data, case["path"], "a" * 40, "c" * 40))
+            scope = request["expected"]
+            rows = list(scm.cases(data, scope))[12:]
+            samples, decisions = zip(*rows)
+            self.assertEqual([d["action"] for d in decisions], [
+                "hold_incomplete", "hold_incomplete", "create", "unchanged", "hold_incomplete",
+                "hold_incomplete", "hold_foreign", "hold_manual", "close",
+            ])
+            self.assertEqual([(bool(s["records"]), bool(s["pages"][0])) for s in samples[:3]],
+                             [(False, True), (True, False), (False, False)])
+            for decision in decisions[:3]:
+                self.assertIsNone(decision["number"])
+                self.assertIsNone(decision["expected_head"])
+            for sample, decision in rows[3:]:
+                self.assertEqual(decision["number"], scope["number"])
+                self.assertEqual(decision["expected_head"], sample["pages"][0][0]["head"]["sha"])
+                self.assertEqual(sample["records"][0]["head"], scope["head"])
+            self.assertEqual(samples[3]["desired"][0]["updates"], scope["group"]["updates"][::-1])
+            self.assertEqual(len(samples[4]["desired"][0]["updates"]), 1)
+            self.assertFalse(samples[4]["complete"])
+            self.assertEqual(samples[5], dict(samples[-1], complete=False))
+            self.assertNotEqual(decisions[-2]["expected_head"], scope["head"])
+            self.assertTrue(all(s["desired"] == [] for s in samples[5:]))
 
     def test_historical_scm_rejects_partial_denials(self):
         key, case = next(iter(self.cases.items()))

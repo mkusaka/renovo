@@ -171,8 +171,32 @@ The real closed rows are rejected by the open-PR reader. Simulating
 an open PR on the original Renovate branch produces a foreign hold.
 Only mapping its source to the synthetic ledger branch yields unchanged.
 
-The remaining controls change the author, fork, repository ID, owner,
+Further controls change the author, fork, repository ID, owner,
 archive flag, recorded head, target SHA or pagination. A duplicate PR
 or inconsistent identity invalidates the snapshot. A moved target
 holds the entire plan. These runs cannot establish current ownership
 or authorize a write.
+
+### Recovering ownership and retiring a group
+
+Nine further observations per PR exercise the same read-only CLI
+against a synthetic ledger and the two historical CodeQL updates.
+Each observation stands alone. No real PR is reopened or closed.
+
+| Evidence | Expected decision |
+| --- | --- |
+| Mapped open PR without a publisher record | `hold_incomplete` |
+| Publisher record without an open PR in the response | `hold_incomplete` |
+| Complete observation with both absent and the group desired | `create` |
+| Matching group with both updates in reverse order | `unchanged` |
+| Incomplete plan missing one or both updates | `hold_incomplete` in both cases |
+| Group withdrawn but PR belongs to a different author | `hold_foreign` |
+| Group withdrawn but the observed head moved | `hold_manual` |
+| Complete withdrawal with matching owner, branch and head | `close` |
+
+The first three decisions must have no PR number or head precondition.
+The remaining decisions carry the observed number and head. The moved
+head control substitutes the recorded merge SHA to ensure the CLI
+reports the newly observed revision instead of the stale ledger value.
+The two native replays passed all 21 SCM and 10 lifecycle checks per PR.
+No authenticated API call or publication was part of this comparison.
