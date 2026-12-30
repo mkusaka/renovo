@@ -76,12 +76,46 @@ class WorkspaceReplay(unittest.TestCase):
 
     def test_replay_uses_only_reviewed_cases(self):
         with patch.object(oracle, "compare_plan") as compare, patch("shutil.which") as which, \
+                patch.object(oracle, "compare_chain_plan") as chain, \
                 patch.object(oracle, "compare_diagnostics", return_value=10) as diagnostics:
             self.assertEqual(oracle.replay(Path(__file__)),
                              {"replayed": 29, "duplicate_names": 3, "diagnostic_owners": 10})
             diagnostics.assert_called_once()
+            chain.assert_called_once()
             self.assertEqual(compare.call_count, len(oracle.CASES) + len(oracle.LOCK_CASES))
             which.assert_not_called()
+
+    def test_chain_plan_needs_only_the_registry_leaf(self):
+        fixture = oracle.chained_workspace({}, [], "a" * 40)
+        paths = ["api/package.json", "web/package.json"]
+        owner = dict(manager="npm", root=".", manifest="package.json",
+                     lockfile="package-lock.json", members=fixture["members"])
+        group = dict(name="weekly", checked_files=paths, jobs=[
+            dict(manager="npm", workspace=update["dep"]["file"].split("/")[0], updates=[update])
+            for update in fixture["group"]["updates"]])
+        shared = dict(affected_groups={"weekly": paths}, conflicts=[], blockers=["shared_resolution_disabled"])
+        before = dict(dependencies=5, warnings=[], groups=[group], workspaces=[dict(owner, shared_lock=shared)])
+        after = dict(dependencies=5, warnings=[], groups=[], workspaces=[owner])
+        edits = {path: fixture["files"][path].replace("1.1.0", "1.1.1") for path in paths}
+
+        def check(*responses):
+            def command(argv, *, input, **kwargs):
+                snapshot = json.loads(input)
+                self.assertEqual(snapshot["releases"], {"npm:picocolors": ["1.1.1"]})
+                self.assertEqual(snapshot["files"]["ui/package.json"], fixture["files"]["ui/package.json"])
+                return subprocess.CompletedProcess(argv, 0, json.dumps(next(outputs)).encode(), b"")
+
+            outputs = iter(responses)
+            with patch("subprocess.run", side_effect=command):
+                oracle.compare_chain_plan("fixture", ".")
+
+        check(before, edits, after)
+        with self.assertRaises(ValueError):
+            check(dict(before, warnings=["missing releases"]))
+        with self.assertRaises(ValueError):
+            check(before, {**edits, "ui/package.json": "{}"})
+        with self.assertRaises(ValueError):
+            check(before, edits, before)
 
     def test_manifest_order_and_job_binding(self):
         files = oracle.fixture(["packages/**"], oracle.NESTED)

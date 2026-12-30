@@ -368,6 +368,14 @@ rows need a lookup, use the offline plan. Empty permits are rejected.
 The file-aware library planner uses the same identity checks. APIs without
 source manifests cannot infer membership.
 
+The npm workspace replay includes three named members connected by
+production and development dependencies. The snapshot supplies releases
+only for the shared registry leaf. The plan must retain all five extracted
+declarations, schedule exactly the two leaf consumers and report the
+shared-resolution hold. The replay compares both manifest edits byte for
+byte, applies the independently checked lock and requires an empty second
+plan with the same membership. No registry lookup or credentials are used.
+
 Exact npm tool declarations in `packageManager` and
 `devEngines.packageManager` follow the same local-key rule. For example,
 a child named `yarn` suppresses a root `yarn@4.0.0` lookup by default.

@@ -339,6 +339,37 @@ def compare_alias_conflicts(binary, cwd, snapshot, baseline):
     require(not expected and load(proc.stdout) == baseline)
 
 
+def compare_chain_plan(binary, cwd):
+    """A named workspace link must never need a synthetic registry release."""
+    request = chained_workspace({}, [], "a" * 40)
+    snapshot = dict(files=request["files"], config='{"groupName":"weekly"}',
+                    releases={"npm:picocolors": ["1.1.1"]})
+
+    def run(*args):
+        proc = subprocess.run([binary, *args], cwd=cwd, input=json.dumps(snapshot).encode(),
+                              capture_output=True, timeout=30, env={}, check=True)
+        require(not proc.stderr)
+        return load(proc.stdout)
+
+    owner = dict(manager="npm", root=".", manifest="package.json",
+                 lockfile="package-lock.json", members=request["members"])
+    paths = ["api/package.json", "web/package.json"]
+    shared = dict(affected_groups={"weekly": paths}, conflicts=[], blockers=["shared_resolution_disabled"])
+    plan = run("plan")
+    require(plan["dependencies"] == 5 and not plan["warnings"])
+    require(plan["workspaces"] == [dict(owner, shared_lock=shared)])
+    group, = plan["groups"]
+    require(group["name"] == "weekly" and group["checked_files"] == paths)
+    require(group["jobs"] == [dict(manager="npm", workspace=path.split("/")[0], updates=[update])
+                              for path, update in zip(paths, request["group"]["updates"], strict=True)])
+    patch = {path: request["files"][path].replace("1.1.0", "1.1.1") for path in paths}
+    require(run("patch", "weekly") == patch)
+    snapshot["files"] = {**request["files"], **patch, **request["candidates"]}
+    again = run("plan")
+    require(again["dependencies"] == 5 and not again["warnings"] and not again["groups"])
+    require(again["workspaces"] == [owner])
+
+
 class ReplayMismatch(ValueError):
     """Names only a synthetic check, never process output."""
 
@@ -356,6 +387,10 @@ def replay(binary):
             owners = compare_diagnostics(binary, scratch)
         except (ValueError, TypeError, KeyError, IndexError, OSError, subprocess.SubprocessError):
             raise ReplayMismatch("mixed workspace diagnostics failed") from None
+        try:
+            compare_chain_plan(binary, scratch)
+        except (ValueError, TypeError, KeyError, IndexError, OSError, subprocess.SubprocessError):
+            raise ReplayMismatch("workspace chain planning failed") from None
     return dict(replayed=len(CASES) + len(LOCK_CASES), duplicate_names=sum(case[2] is None for case in CASES),
                 diagnostic_owners=owners)
 
