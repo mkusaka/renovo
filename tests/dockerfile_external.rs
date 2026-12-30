@@ -22,7 +22,10 @@ fn external_image_updates_only_option_tokens_and_preserves_command_text() -> Res
     assert_eq!(groups.len(), 1);
     let files = BTreeMap::from([("Dockerfile".into(), body.into())]);
     let patch = publish::reconstruct(&groups[0], &files)?;
-    let expected = body.replace("from=repo:5000/team/tool:1.2", "from=repo:5000/team/tool:1.10");
+    let expected = body.replace(
+        "from=repo:5000/team/tool:1.2",
+        "from=repo:5000/team/tool:1.10",
+    );
     assert_eq!(patch["Dockerfile"], expected);
     let updated = providers::extract("Dockerfile", &expected)?;
     assert!(planner::plan(config, &updated, &releases)?.is_empty());
