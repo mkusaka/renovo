@@ -23,7 +23,7 @@ pub struct SharedLock {
 
 type Files = BTreeMap<String, String>;
 
-const NPM_LOCKS: &[&str] = &[
+pub(super) const NPM_LOCKS: &[&str] = &[
     "npm-shrinkwrap.json",
     "package-lock.json",
     "pnpm-lock.yaml",
@@ -32,7 +32,7 @@ const NPM_LOCKS: &[&str] = &[
     "bun.lockb",
 ];
 
-const PNPM_MARKERS: [&str; 2] = ["pnpm-workspace.yaml", "pnpm-workspace.yml"];
+pub(super) const PNPM_MARKERS: [&str; 2] = ["pnpm-workspace.yaml", "pnpm-workspace.yml"];
 
 // A single Yarn or Bun lock identifies a workspace artifact without
 // changing how each manifest's provider or execution manager is selected.
@@ -278,5 +278,5 @@ pub fn ensure_independent<'a>(
     if !graph.warnings.is_empty() {
         return Err("shared or incomplete workspace locks are unsupported".into());
     }
-    targets.check(files)
+    targets.for_npm().check(files)
 }

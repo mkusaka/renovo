@@ -184,6 +184,7 @@ pub fn resolver_inputs(
     const BAD: &str = "invalid locked resolver input";
     let paths = group.updates.iter().map(|u| u.dep.file.as_str());
     crate::workspace::NpmTargets::new(paths)
+        .for_npm()
         .check(originals)
         .map_err(|_| BAD)?;
     if group.updates.iter().any(|u| {

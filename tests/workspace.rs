@@ -1134,3 +1134,42 @@ fn independent_npm_inputs_reject_shrinkwrap_in_their_own_directory() -> Result<(
     ];
     ensure_independent(&files, unrelated.into_iter())
 }
+
+#[test]
+fn mixed_lock_inventory_distinguishes_manifest_review_from_npm_jobs() -> Result<(), String> {
+    use renovo::{publish, workspace::ensure_independent};
+    let path = "app/ui/package.json";
+    let manifest = r#"{"dependencies":{"widget":"1.0.0"}}"#;
+    let group = changes("tools", &[path]);
+    let base = "a".repeat(40);
+    let mut files = BTreeMap::from([(path.to_string(), manifest.to_string())]);
+    let patch = publish::reconstruct(&group, &files)?;
+    let check = |files: &BTreeMap<String, String>| {
+        let mut actual = changes("tools", &[path]);
+        if files.contains_key("app/ui/bun.lock") || files.contains_key("app/ui/bun.lockb") {
+            actual.updates[0].dep.manager = "bun".into();
+        }
+        publish::validate(&actual, files, &patch, &base, &base)
+    };
+    for name in ["yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb"] {
+        let other = format!("app/ui/{name}");
+        files.insert(other.clone(), String::new());
+        check(&files)?;
+        assert!(ensure_independent(&files, [path].into_iter()).is_err());
+        files.insert("app/ui/package-lock.json".into(), "{}".into());
+        assert!(check(&files).is_err());
+        files.remove(&other);
+        check(&files)?;
+        ensure_independent(&files, [path].into_iter())?;
+        files.remove("app/ui/package-lock.json");
+    }
+    files.insert("app/ui/yarn.lock".into(), String::new());
+    files.insert("app/ui/bun.lock".into(), String::new());
+    assert!(check(&files).is_err());
+    files.remove("app/ui/yarn.lock");
+    files.insert("app/u/pnpm-workspace.yaml".into(), String::new());
+    check(&files)?;
+    files.insert("app/pnpm-workspace.yml".into(), String::new());
+    assert!(check(&files).is_err());
+    Ok(())
+}

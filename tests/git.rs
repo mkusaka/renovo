@@ -276,6 +276,20 @@ fn checked_manifest_and_lock_are_one_transaction() -> Result<()> {
     assert!(!locked(dir, "branch-verified", &request)?.status.success());
     let refs = format!("renovo/{now}/*");
     assert!(git(dir, &["branch", "--list", &refs])?.is_empty());
+    let mut previous = "npm-shrinkwrap.json";
+    for other in ["bun.lock", "bun.lockb", "yarn.lock", "pnpm-lock.yaml"] {
+        git(dir, &["rm", "-q", previous])?;
+        fs::write(dir.join(other), "unreviewed competing lock")?;
+        git(dir, &["add", other])?;
+        git(dir, &["commit", "-qm", "different competing lock"])?;
+        let now = git(dir, &["rev-parse", "HEAD"])?;
+        request["snapshot"]["revision"] = now.clone().into();
+        let denied = locked(dir, "branch-verified", &request)?;
+        assert!(!denied.status.success() && denied.stdout.is_empty());
+        let refs = format!("renovo/{now}/*");
+        assert!(git(dir, &["branch", "--list", &refs])?.is_empty());
+        previous = other;
+    }
     Ok(())
 }
 

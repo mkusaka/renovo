@@ -251,6 +251,16 @@ shared artifact only. Each manifest still gets its own job and selects its
 provider independently. A root Bun lock does not switch every child job
 to Bun or grant it Bun credentials. Binary locks are markers only.
 
+An independent npm job holds when its package directory already contains
+a Yarn, Bun or pnpm lock. A generic manifest-only review can retain one
+of these formats, but cannot silently choose between multiple locks.
+Git checks the approved base for competing inputs before creating,
+staging or restoring a branch. A pnpm workspace marker at the package
+directory or an ancestor prevents independent publication. Marker checks
+use full directory components, so `app/u` does not match `app/ui`.
+The dedicated Yarn, Bun and pnpm commands still require their own
+reviewed pair and reject competing manager configuration.
+
 The Yarn and Bun reference checks extend their leaf snapshots with an
 additional workspace package to exercise grouping and isolation. These
 synthetic planner checks do not establish native workspace regeneration

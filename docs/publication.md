@@ -126,6 +126,24 @@ changes are limited to 256 files, 8 MiB of content and 8 MiB of encoded
 request data. The tests simulate REST responses and do not exercise live
 GitHub writes.
 
+### Administrative migration drafts
+
+Start with a [checked migration branch](planner.md#checked-local-migration-branch).
+Inspect the entire change before approving its tree, including retained
+comments and values. Run `renovo stage-check BASE TREE LOCAL_COMMIT` without
+credentials, keeping local HEAD at BASE. For a supported standalone Renovate
+config path, both that check and `github-stage` regenerate the migration from
+committed bytes. They require one file and an exact match. A mixed update,
+a formatting-only deviation, a manual edit or a stale HEAD stops staging.
+This check covers the supported migration paths only. Embedded configuration
+and custom filenames still need independent review.
+
+After separate authorization, use the staging and draft sequence above.
+The draft service checks the approved tree and parent remotely. It cannot
+repeat local migration validation, so bind its approval to the verified
+stage result. A generic draft title does not distinguish an administrative
+change. Keep its review separate from dependency update approvals.
+
 ## Recovery after a lost response
 
 Before staging, run `renovo stage-check BASE TREE COMMIT` in the trusted

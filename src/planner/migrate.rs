@@ -338,6 +338,22 @@ fn inspect(path: &str, original: &str) -> Result<Decision, String> {
     )))
 }
 
+// A permitted path and a matching Git tree alone cannot establish that an
+// administrative change came from the migration planner. Reconstruct it from
+// committed input and compare the entire proposal, including comments.
+pub(crate) fn verify_staged(base: &str, files: &BTreeMap<String, String>) -> Result<(), String> {
+    let Some(path) = files.keys().find(|path| config_path(path)) else {
+        return Ok(());
+    };
+    if files.len() != 1 {
+        return Err("migration must be staged separately".into());
+    }
+    match snapshot(path, base)?.decision {
+        Decision::Ready(checked) if checked.files() == files => Ok(()),
+        _ => Err("staged configuration differs from migration".into()),
+    }
+}
+
 struct Snapshot {
     revision: String,
     originals: BTreeMap<String, String>,

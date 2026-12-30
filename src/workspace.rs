@@ -97,7 +97,14 @@ fn directory(path: &str) -> &str {
 // Match exact Git directories. Only the companion basename is folded
 // to catch conflicting lockfiles on case-insensitive checkouts.
 #[derive(Default)]
-pub(crate) struct NpmTargets<'a>(BTreeSet<&'a str>);
+pub(crate) struct NpmTargets<'a>(BTreeMap<&'a str, Option<&'static str>>);
+
+fn node_lock_name(name: &str) -> Option<&'static str> {
+    locks::NPM_LOCKS
+        .iter()
+        .copied()
+        .find(|candidate| name.eq_ignore_ascii_case(candidate))
+}
 
 impl<'a> NpmTargets<'a> {
     pub(crate) fn new(paths: impl Iterator<Item = &'a str>) -> Self {
@@ -110,24 +117,55 @@ impl<'a> NpmTargets<'a> {
 
     pub(crate) fn add(&mut self, path: &'a str) {
         let name = path.rsplit('/').next().unwrap_or_default();
-        let manifest = name.eq_ignore_ascii_case("package.json");
-        if manifest || name.eq_ignore_ascii_case("package-lock.json") {
-            self.0.insert(directory(path));
+        if name.eq_ignore_ascii_case("package.json") {
+            self.0.entry(directory(path)).or_default();
+        } else if let Some(lock) = node_lock_name(name) {
+            self.0.insert(directory(path), Some(lock));
         }
+    }
+
+    // Independent npm jobs always generate a package-lock. A generic
+    // manifest-only change may instead belong to a sole Yarn or Bun lock.
+    pub(crate) fn for_npm(mut self) -> Self {
+        for lock in self.0.values_mut() {
+            lock.get_or_insert("package-lock.json");
+        }
+        self
     }
 
     pub(crate) fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
-    pub(crate) fn conflicts(&self, path: &str) -> bool {
+    pub(crate) fn conflicts(&mut self, path: &str) -> bool {
         let name = path.rsplit('/').next().unwrap_or_default();
-        name.eq_ignore_ascii_case("npm-shrinkwrap.json") && self.0.contains(directory(path))
+        let Some(lock) = node_lock_name(name) else {
+            let marker = locks::PNPM_MARKERS
+                .iter()
+                .any(|m| name.eq_ignore_ascii_case(m));
+            if !marker {
+                return false;
+            }
+            let dir = directory(path);
+            if dir == "." || self.0.contains_key(dir) {
+                return true;
+            }
+            let prefix = format!("{dir}/");
+            return self
+                .0
+                .range(prefix.as_str()..)
+                .next()
+                .is_some_and(|(root, _)| root.starts_with(&prefix));
+        };
+        let Some(owner) = self.0.get_mut(directory(path)) else {
+            return false;
+        };
+        name != lock || lock == "npm-shrinkwrap.json" || *owner.get_or_insert(lock) != lock
     }
 
-    pub(crate) fn check(&self, files: &BTreeMap<String, String>) -> Result<(), String> {
+    pub(crate) fn check(mut self, files: &BTreeMap<String, String>) -> Result<(), String> {
         if !self.is_empty() && files.keys().any(|path| self.conflicts(path)) {
-            return Err("competing npm shrinkwrap".into());
+            return Err("competing JavaScript lock inputs".into());
         }
         Ok(())
     }
@@ -718,6 +756,28 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
 #[cfg(test)]
 mod tests {
     use super::{MAX_PATTERNS, MAX_RAW_PATTERN, Npm, Pattern, Selector};
+
+    #[test]
+    fn paired_javascript_locks_cannot_admit_another_format() {
+        let manifest = "site/package.json";
+        for approved in [
+            "package-lock.json",
+            "yarn.lock",
+            "bun.lock",
+            "pnpm-lock.yaml",
+        ] {
+            let lock = format!("site/{approved}");
+            for name in super::locks::NPM_LOCKS {
+                let sibling = format!("site/{name}");
+                for paths in [[manifest, lock.as_str()], [lock.as_str(), manifest]] {
+                    let mut targets = super::NpmTargets::new(paths.into_iter());
+                    assert!(!targets.conflicts(&lock));
+                    assert_eq!(targets.conflicts(&sibling), *name != approved);
+                    assert!(!targets.conflicts(&format!("site-extra/{name}")));
+                }
+            }
+        }
+    }
 
     #[test]
     fn npm_stops_before_decoding_a_malformed_tail() {

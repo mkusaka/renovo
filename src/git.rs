@@ -339,18 +339,17 @@ pub fn valid_path(path: &str) -> bool {
 /// Check the tracked base even when a submitted snapshot omits companion
 /// locks. The locked resolver also calls this before it starts a worker.
 pub fn check_npm_companions(patch: &VerifiedPatch) -> Result<(), String> {
-    check_shrinkwrap(patch.revision(), patch.files().keys().map(String::as_str))
+    check_node_locks(patch.revision(), patch.files().keys().map(String::as_str))
 }
 
-fn check_shrinkwrap<'a>(base: &str, paths: impl Iterator<Item = &'a str>) -> Result<(), String> {
-    let targets = crate::workspace::NpmTargets::new(paths);
+fn check_node_locks<'a>(base: &str, paths: impl Iterator<Item = &'a str>) -> Result<(), String> {
+    let mut targets = crate::workspace::NpmTargets::new(paths);
     if targets.is_empty() {
         return Ok(());
     }
-    visit_tree(
-        &["ls-tree", "-r", "-z", "--full-tree", base],
-        |path, _| !std::str::from_utf8(path).is_ok_and(|name| targets.conflicts(name)),
-    )
+    visit_tree(&["ls-tree", "-r", "-z", "--full-tree", base], |path, _| {
+        !std::str::from_utf8(path).is_ok_and(|name| targets.conflicts(name))
+    })
 }
 
 fn staged_diff(index: &Path, base: &str, commit: &str) -> Result<Vec<u8>, String> {
@@ -438,8 +437,9 @@ pub(crate) fn approved_entries(
         paths.push(path.to_owned());
         modes.push(mode);
     }
-    check_shrinkwrap(base, paths.iter().map(String::as_str))?;
+    check_node_locks(base, paths.iter().map(String::as_str))?;
     let mut files = read_blobs(&index, commit, &paths, 8 * 1024 * 1024)?;
+    crate::planner::migrate::verify_staged(base, &files)?;
     let mut entries = Vec::with_capacity(paths.len());
     for (path, mode) in paths.into_iter().zip(modes) {
         let contents = files.remove(&path).ok_or("missing staged blob")?;
@@ -585,7 +585,7 @@ pub(crate) fn check_workspace(
     }
     let index = Path::new(if cfg!(windows) { "NUL" } else { "/dev/null" });
     if !members.is_empty() {
-        check_shrinkwrap(base, members.iter().map(String::as_str))?;
+        check_node_locks(base, members.iter().map(String::as_str))?;
     }
     let mut forbidden = Vec::new();
     for manifest in std::iter::once("package.json").chain(members.iter().map(String::as_str)) {
@@ -788,7 +788,7 @@ pub fn move_candidate(base: &str, tree: &str, commit: &str, restore: bool) -> Re
         // Withdrawal remains available for previously staged stale pairs.
         let diff = staged_diff(&index, base, commit)?;
         let text = std::str::from_utf8(&diff).map_err(|_| "unsupported path")?;
-        check_shrinkwrap(base, text.split('\0').skip(1).step_by(2))?;
+        check_node_locks(base, text.split('\0').skip(1).step_by(2))?;
     }
     let transaction = format!(
         "start\nverify HEAD {base}\ncreate {to} {commit}\ndelete {from} {commit}\nprepare\ncommit\n"
