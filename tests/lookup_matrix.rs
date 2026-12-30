@@ -229,6 +229,46 @@ fn runtime_and_package_catalogs_preserve_real_extraction_keys() {
 }
 
 #[test]
+fn julia_runtime_grants_exclude_general_packages_and_binaries() {
+    let deps = dependencies();
+    let runtime = deps.iter().find(|d| d.datasource == "julia").unwrap();
+    let package = deps
+        .iter()
+        .find(|d| d.datasource == "julia-general-metadata")
+        .unwrap();
+    assert_eq!(runtime.name, "julia");
+    for host in ["julialang-s3.julialang.org", "julialang2.s3.amazonaws.com"] {
+        let endpoint = format!("https://{host}/bin/versions.json");
+        let mut input = request(runtime);
+        input["grant"]["endpoint"] = json!(endpoint);
+        assert_eq!(lookup::check_route(input.to_string().as_bytes()), Ok(()));
+        input["grant"]["mode"] = json!("bearer");
+        assert_eq!(
+            lookup::check_route(input.to_string().as_bytes()),
+            Err(Denied::InvalidEndpoint)
+        );
+        input["grant"]["mode"] = json!("public");
+        for invalid in [
+            "bin/versions-schema.json",
+            "bin/versions.json?all=1",
+            "bin/linux/release.tar.gz",
+        ] {
+            input["grant"]["endpoint"] = json!(format!("https://{host}/{invalid}"));
+            assert_eq!(
+                lookup::check_route(input.to_string().as_bytes()),
+                Err(Denied::InvalidEndpoint)
+            );
+        }
+        let mut general = request(package);
+        general["grant"]["endpoint"] = json!(endpoint);
+        assert_eq!(
+            lookup::check_route(general.to_string().as_bytes()),
+            Err(Denied::InvalidEndpoint)
+        );
+    }
+}
+
+#[test]
 fn pod_subspec_grant_selects_the_public_root_overview_only() {
     let deps = dependencies();
     let dep = deps.iter().find(|d| d.datasource == "pod").unwrap();

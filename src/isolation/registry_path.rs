@@ -1,6 +1,8 @@
 //! Match package identities at known metadata origins without rewriting
 //! URLs or guessing the layout of an operator's private mirror.
 
+pub(super) const JULIA_DOWNLOADS: &str = "julialang-s3.julialang.org";
+pub(super) const JULIAUP_DOWNLOADS: &str = "julialang2.s3.amazonaws.com";
 pub(super) const TRUNK: &str = "trunk.cocoapods.org";
 pub(super) const BUILDPACKS: &str = "registry.buildpacks.io";
 pub(super) const GLASSKUBE: &str = "packages.dl.glasskube.dev";
@@ -56,6 +58,9 @@ pub(super) fn matches(
                     .strip_prefix('/')
                     .and_then(|p| p.strip_suffix("/meta.json"))
                     == Some(package)
+        }
+        JULIA_DOWNLOADS | JULIAUP_DOWNLOADS => {
+            source == "julia" && package == "julia" && path == "/bin/versions.json"
         }
         TRUNK => {
             source == "pod"

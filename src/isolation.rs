@@ -5,6 +5,7 @@
 pub mod channel;
 mod docker;
 mod go_downloads;
+mod julia;
 pub mod lookup;
 #[cfg(unix)]
 pub mod paired;
@@ -112,6 +113,8 @@ fn approved_url(approved_endpoint: &str) -> Result<Url, Denied> {
                     | registry_path::BUILDPACKS
                     | registry_path::GLASSKUBE
                     | registry_path::TRUNK
+                    | registry_path::JULIA_DOWNLOADS
+                    | registry_path::JULIAUP_DOWNLOADS
             )
         )
     {
@@ -153,6 +156,7 @@ enum MetadataRoute<'a> {
     Devbox,
     CircleOrb,
     PodOverview,
+    JuliaVersions,
     TypstPreview,
     HexPackage,
     ClojarsArtifact,
@@ -359,6 +363,12 @@ fn metadata_route<'a>(
     }
     if !registry_path::matches(datasource, package, host, endpoint.port(), endpoint.path()) {
         return Err(Denied::InvalidEndpoint);
+    }
+    if matches!(
+        host,
+        registry_path::JULIA_DOWNLOADS | registry_path::JULIAUP_DOWNLOADS
+    ) {
+        return Ok(MetadataRoute::JuliaVersions);
     }
     if host == registry_path::TRUNK {
         return Ok(MetadataRoute::PodOverview);
@@ -996,7 +1006,9 @@ fn parse_metadata(
         }
         MetadataRoute::CircleOrb if token.is_empty() => crate::registry::public_orb(package, body),
         MetadataRoute::PodOverview if token.is_empty() => crate::registry::pod_versions(body),
+        MetadataRoute::JuliaVersions if token.is_empty() => julia::releases(body),
         MetadataRoute::GoDownloads
+        | MetadataRoute::JuliaVersions
         | MetadataRoute::PodOverview
         | MetadataRoute::CircleOrb
         | MetadataRoute::Buildpack

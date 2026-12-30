@@ -38,6 +38,7 @@ independent review of their complete URLs and response formats.
 | nuget | `api.nuget.org` | Lowercase flat-container version index |
 | packagist | `repo.packagist.org` | One tagged or development P2 document |
 | docker | `hub.docker.com`, `registry-1.docker.io`, `quay.io` | [Image-specific tag routes](security.md#qualified-docker-image-grants) |
+| julia | `julialang-s3.julialang.org`, `julialang2.s3.amazonaws.com` | Stable runtime keys in the public release index |
 | pod | `trunk.cocoapods.org` | Public overview for one root pod |
 | orb | `circleci.com` | One public v3 package using an exact encoded name filter |
 | devbox | `www.nixsearch.com` | Public v2 package search by one exact name |
@@ -53,7 +54,7 @@ independent review of their complete URLs and response formats.
 | terraform-provider | `registry.terraform.io` | Provider namespace and type |
 | terraform-module | `registry.terraform.io` | Module namespace, name and system |
 
-This list describes origin-specific checks for 39 of 48 datasources
+This list describes origin-specific checks for 40 of 48 datasources
 in the [lookup policy](../src/isolation/lookup.rs). It does not measure
 end-to-end provider parity. The Docker gateway also validates qualified
 Distribution paths. CircleCI, Devbox, Galaxy, Quay, Puppet Forge and Go download queries remain public-only.
@@ -86,6 +87,25 @@ distribution URL does not authorize archive retrieval. On the
 checks the module component before resolution. The decoder excludes
 versions listed as yanked. Source descriptors and module files are
 outside this metadata operation.
+
+## Julia runtime index
+
+A `Project.toml` runtime pin under `[compat]` has the key `julia:julia`.
+It may use the public `/bin/versions.json` index at the host listed by
+the [Julia downloads page](https://github.com/JuliaLang/www.julialang.org/blob/eac1ef8ffa23754ef0a2c00d3e7f379cf04cffd4/downloads/manual-downloads.md)
+or the host used by [juliaup](https://github.com/JuliaLang/juliaup/blob/528d252fb1895603c42a482259c0d5869ffbc129/scripts/versiondb/updateversiondb.jl).
+Each grant binds exactly one URL. A grant on either host cannot switch
+to the other, use a bearer credential or retrieve an archive. These
+endpoints are unrelated to Julia General package metadata or repository
+clones. The package route still needs its own registry and UUID checks.
+
+The [release reader](../src/isolation/julia.rs) borrows version keys
+from the response, reads the Boolean stability flags and skips archive
+metadata. Only stable semantic versions are returned. A stable flag on
+a prerelease, duplicate release or stability field, invalid key, empty
+selection or trailing data invalidates the response. The reader caps
+the entire catalog at 4,096 literal version keys of at most 64 bytes
+each, including nonstable rows. The 16 MiB transport limit still applies.
 
 ## CocoaPods Trunk overview
 
@@ -502,8 +522,8 @@ exception cannot authorize them.
 Use the local toolchain from the [build instructions](../README.md).
 
 ```sh
-cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::) | test(pod_overview_returns) | test(orb_public_search) | test(devbox_public_search) | test(public_buildpack_requires) | test(glasskube_versions_never) | test(galaxy_role_selects) | test(puppet_module_rejects) | test(flutter_linux_catalog) | test(sdk_channel_approvals) | test(clojars_artifact_responses) | test(hex_metadata_binds) | test(helm_archive_grants_only) | test(dependency_tags_are_only) | test(anaconda_metadata_requires) | test(typst_public_index) | test(isolation::typst::tests::)'
-cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized) | test(pod_subspec_grant) | test(circleci_orb_grant) | test(devbox_grant_accepts) | test(buildpack_and_glasskube) | test(galaxy_role_grants) | test(puppetfile_module_grant) | test(fvm_selects_only) | test(dotnet_sdk_requests_one) | test(helm_archive_uses_each) | test(typst_preview_index_keeps)'
+cargo nextest run --locked --lib -E 'test(every_metadata_pair_respects_known_registry_ownership) | test(route_preflight_binds_known_metadata_paths_in_both_modes) | test(isolation::registry_path::tests::) | test(isolation::julia::tests::) | test(julia_runtime_grants) | test(pod_overview_returns) | test(orb_public_search) | test(devbox_public_search) | test(public_buildpack_requires) | test(glasskube_versions_never) | test(galaxy_role_selects) | test(puppet_module_rejects) | test(flutter_linux_catalog) | test(sdk_channel_approvals) | test(clojars_artifact_responses) | test(hex_metadata_binds) | test(helm_archive_grants_only) | test(dependency_tags_are_only) | test(anaconda_metadata_requires) | test(typst_public_index) | test(isolation::typst::tests::)'
+cargo nextest run --locked --test lookup_matrix -E 'test(terraform_job_cannot_resolve_a_credential_for_its_sibling_route) | test(maven_coordinates_from_all_managers) | test(github_list_grants_preserve_extracted_repositories) | test(runtime_and_package_catalogs_preserve_real_extraction_keys) | test(raw_runtime_tags_are_normalized) | test(julia_runtime_grants) | test(pod_subspec_grant) | test(circleci_orb_grant) | test(devbox_grant_accepts) | test(buildpack_and_glasskube) | test(galaxy_role_grants) | test(puppetfile_module_grant) | test(fvm_selects_only) | test(dotnet_sdk_requests_one) | test(helm_archive_uses_each) | test(typst_preview_index_keeps)'
 ```
 
 Replaying the [pinned Devbox sample](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/devbox/index.spec.ts)
@@ -570,8 +590,8 @@ excludes network transport, the supervisor and workers. It gives no
 live index size or production memory guarantee.
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-48 paths on 39 origins in both modes. Of 14,400 decisions, 449 must return
-the exact approved URL and 13,951 must return an invalid endpoint. The
+50 paths on 41 origins in both modes. Of 15,000 decisions, 451 must return
+the exact approved URL and 14,549 must return an invalid endpoint. The
 Maven integration test checks the extracted coordinates for every
 Maven-backed manager on all three hosts and in both modes. It compares
 artifact-level admission with version-level denial. The GitHub test

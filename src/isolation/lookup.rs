@@ -564,6 +564,18 @@ mod tests {
             ("packages.typst.org", "/preview/index.json", "typst", "demo"),
             ("go.dev", "/dl/?mode=json", "golang-version", "go"),
             (
+                "julialang-s3.julialang.org",
+                "/bin/versions.json",
+                "julia",
+                "julia",
+            ),
+            (
+                "julialang2.s3.amazonaws.com",
+                "/bin/versions.json",
+                "julia",
+                "julia",
+            ),
+            (
                 "trunk.cocoapods.org",
                 "/api/v1/pods/Widget",
                 "pod",
@@ -821,6 +833,7 @@ mod tests {
                                 | "devbox"
                                 | "orb"
                                 | "pod"
+                                | "julia"
                         ) || matches!(grant.mode, Mode::Public))
                     {
                         assert_eq!(approved.as_ref(), Ok(&url));
@@ -1123,6 +1136,31 @@ mod tests {
         input["grant"]["mode"] = "bearer".into();
         input["bearer"] = "fixture".into();
         denied(input);
+    }
+
+    #[test]
+    fn julia_runtime_grants_discard_file_manifests_and_nonstable_keys() {
+        let scope = json!({"repository":"owner/repo","workspace":".","manager":"julia",
+            "datasource":"julia","package":"julia"});
+        let body = br#"{"1.4.5":{"stable":true,"files":[{"version":"8.0.0","url":"ignored"}]},
+            "1.5.0-rc1":{"stable":false},"1.3.4":{"stable":true}}200"#;
+        for host in ["julialang-s3.julialang.org", "julialang2.s3.amazonaws.com"] {
+            let endpoint = format!("https://{host}/bin/versions.json");
+            let input = json!({"job":scope,"grant":{"scope":scope,"endpoint":endpoint,
+                "mode":"public","ttl_seconds":10}})
+            .to_string();
+            let names = execute(input.as_bytes(), |transport, url, token| {
+                assert!(token.is_none());
+                assert_eq!(url.as_str(), endpoint);
+                assert_eq!(
+                    transport.response(url, body, Some("fixture")),
+                    Err(Denied::InvalidEndpoint)
+                );
+                transport.response(url, body, token)
+            })
+            .unwrap();
+            assert_eq!(names["julia:julia"], ["1.3.4", "1.4.5"]);
+        }
     }
 
     #[test]
