@@ -41,6 +41,7 @@ require a trusted operator to approve the exact URL and reader.
 | github-releases | `api.github.com` | One repository's release list |
 | gitlab-tags | `gitlab.com` | One URL-encoded project tag list |
 | npm, maven | `gitlab.com` | Package-specific project, group or instance feed |
+| unity3d | `packages.unity.com` | One literal Unity package, anonymous reads only |
 | npm | `registry.npmjs.org` | Exact packument, including supported scoped spellings |
 | npm | `npm.pkg.github.com` | One lowercase scoped package with exact version identities |
 | rubygems | `rubygems.org`, `api.rubygems.org` | Gem versions JSON |
@@ -66,7 +67,7 @@ require a trusted operator to approve the exact URL and reader.
 | terraform-provider | `registry.terraform.io` | Provider namespace and type |
 | terraform-module | `registry.terraform.io` | Module namespace, name and system |
 
-This list describes origin-specific checks for 40 of 48 datasources
+This list describes origin-specific checks for 41 of 48 datasources
 in the [lookup policy](../src/isolation/lookup.rs). It does not measure
 end-to-end provider parity. The Docker gateway also validates qualified
 Distribution paths. CircleCI, Devbox, Galaxy, Quay, Puppet Forge and Go download queries remain public-only.
@@ -461,6 +462,24 @@ bearer for this operation. It never exchanges a user credential for a
 registry token or follows an authentication challenge. These offline
 checks do not establish that a particular credential works with GHCR.
 
+## Unity Package Manager metadata
+
+The exact URL `https://packages.unity.com/com.unity.xr.openxr` selects
+one package in the default registry. The matcher enforces the
+[Unity naming rules](https://docs.unity3d.com/6000.0/Documentation/Manual/cus-naming.html)
+for lowercase reverse-domain names up to 214 ASCII characters. It rejects
+extra segments, escaped aliases and bearer credentials. A custom scope
+never creates a grant.
+
+The reader follows the pinned [Renovate package request](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/unity3d-packages/index.ts)
+and [version record schema](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/unity3d-packages/schema.ts).
+The `time` map must contain strings. Each version object must supply
+its version, and Renovo additionally checks it against its key. The
+[pinned examples](https://github.com/renovatebot/renovate/blob/f9ee0f07010bbb1d12c10a3119d24c4d916ff114/lib/modules/datasource/unity3d-packages/index.spec.ts)
+include nameless documents. The URL establishes the package identity.
+Any supplied package names must agree with it. This lookup only collects
+versions. It does not fetch package archives or use changelog links.
+
 ## Credentialed RubyGems metadata
 
 The [versions endpoint](https://guides.rubygems.org/rubygems-org-api/#gem-version-methods)
@@ -754,11 +773,11 @@ the supervisor and any worker. The Trunk control projected two version
 names and omitted a synthetic owner with a version-like name.
 
 The typed grant matrix checks all 150 manager and datasource pairs at
-53 paths on 44 origins in both modes. Of 15,900 decisions, 537 must return
-the exact approved URL and 15,363 must return an invalid endpoint.
-The same 7,950 bearer inputs also exercise the job proxy and the gateway.
+54 paths on 45 origins in both modes. Of 16,200 decisions, 538 must return
+the exact approved URL and 15,662 must return an invalid endpoint.
+The same 8,100 bearer inputs also exercise the job proxy and the gateway.
 Exactly 256 should reach a synthetic resolver that stops without issuing
-a credential. The remaining 7,694 must stop before resolution. No test
+a credential. The remaining 7,844 must stop before resolution. No test
 performs a transfer or claims network-level egress isolation.
 
 The Maven integration test checks the extracted coordinates for every

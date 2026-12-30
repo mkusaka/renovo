@@ -13,6 +13,7 @@ pub(super) const HELM_ARCHIVE: &str = "charts.helm.sh";
 pub(super) const GHCR: &str = "ghcr.io";
 pub(super) const GEMS: &str = "rubygems.org";
 pub(super) const GEMS_API: &str = "api.rubygems.org";
+pub(super) const UNITY: &str = "packages.unity.com";
 pub(super) const NPM: &str = "registry.npmjs.org";
 pub(super) const GITHUB_NPM: &str = "npm.pkg.github.com";
 pub(super) const ANACONDA: &str = "api.anaconda.org";
@@ -160,6 +161,14 @@ pub(super) fn matches(
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b == b'_')
                 && path.strip_prefix("/api/packages/") == Some(package)
+        }
+        UNITY => {
+            source == "unity3d"
+                && package.len() <= 214
+                && package.contains('.')
+                && !package.bytes().any(|b| b.is_ascii_uppercase())
+                && package.split('.').all(component)
+                && path.strip_prefix('/') == Some(package)
         }
         NPM => source == "npm" && npm(package, path),
         GITHUB_NPM => {
@@ -521,6 +530,46 @@ fn npm(package: &str, path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unity_default_registry_only_selects_literal_reverse_domain_names() {
+        let route =
+            |package: &str| matches("unity3d", package, UNITY, None, &format!("/{package}"));
+        for key in ["com.example.widget", "org.1game.xr_test-beta"] {
+            assert!(route(key));
+        }
+        for key in [
+            "widget",
+            "com.Unity.demo",
+            "com..widget",
+            "com.example/tool",
+            "com.example.",
+            "com.example%2ftool",
+            "@com.example/tool",
+        ] {
+            assert!(!route(key));
+        }
+        assert!(route(&format!("com.{}", "x".repeat(210))));
+        assert!(!route(&format!("com.{}", "x".repeat(211))));
+        let package = "com.example.widget";
+        let path = "/com.example.widget";
+        assert!(!matches("unity3d", package, UNITY, Some(444), path));
+        assert!(!matches(
+            "unity3d",
+            package,
+            "packages.unity.com.",
+            None,
+            path
+        ));
+        assert!(!matches(
+            "unity3d",
+            package,
+            UNITY,
+            None,
+            "/com.example.widget/"
+        ));
+        assert!(!matches("npm", package, UNITY, None, path));
+    }
 
     #[test]
     fn github_packages_binds_scoped_npm_names_only() {

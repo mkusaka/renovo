@@ -141,6 +141,7 @@ enum MetadataRoute<'a> {
     Generic,
     GithubNpm,
     NpmRegistry,
+    Unity,
     RubyGems,
     Distribution(&'a str),
     Hub,
@@ -388,6 +389,9 @@ fn metadata_route<'a>(
     }
     if matches!(host, registry_path::GEMS | registry_path::GEMS_API) {
         return Ok(MetadataRoute::RubyGems);
+    }
+    if host == registry_path::UNITY {
+        return Ok(MetadataRoute::Unity);
     }
     if host == registry_path::NPM {
         return Ok(MetadataRoute::NpmRegistry);
@@ -1017,6 +1021,7 @@ fn parse_metadata(
         MetadataRoute::NpmRegistry | MetadataRoute::RubyGems if token.is_empty() => {
             crate::registry::planning_releases_for(datasource, package, body)
         }
+        MetadataRoute::Unity => crate::registry::unity_versions(package, body),
         MetadataRoute::RubyGems => crate::registry::authenticated_gem_versions(package, body),
         MetadataRoute::GithubNpm | MetadataRoute::NpmRegistry => {
             crate::registry::complete_npm(package, body)
@@ -1517,6 +1522,44 @@ mod gateway_tests {
             ] {
                 assert_eq!(read(&url, &bad, "fixture"), Err(Denied::InvalidResponse));
             }
+        }
+    }
+
+    #[test]
+    fn unity_package_reads_match_the_public_release_schema() {
+        const PACKAGE: &str = "com.unity.xr.openxr";
+        let url = query_free_https("https://packages.unity.com/com.unity.xr.openxr").unwrap();
+        let read = |page: &str, token| {
+            parse_metadata(
+                &url,
+                "unity3d",
+                PACKAGE,
+                format!("{page}200").as_bytes(),
+                token,
+            )
+        };
+        let good = r#"{"versions":{"1.14.2":{"version":"1.14.2"}},"time":{"1.14.2":"2025-03-27T10:54:45.412Z"}}"#;
+        assert_eq!(read(good, "").unwrap(), ["1.14.2"]);
+        assert_eq!(read(good, "fixture"), Err(Denied::InvalidEndpoint));
+        assert!(read(r#"{"versions":{},"time":{}}"#, "").unwrap().is_empty());
+        for page in [
+            r#"{"versions":{"1.0.0":{"version":"1.0.0"}}}"#,
+            r#"{"versions":{"1.0.0":{}},"time":{}}"#,
+            r#"{"versions":{"1.0.0":{"version":"2.0.0"}},"time":{}}"#,
+            r#"{"name":"com.other.demo","versions":{},"time":{}}"#,
+            r#"{"versions":{"1.0.0":{"name":"com.other.demo","version":"1.0.0"}},"time":{}}"#,
+            r#"{"versions":{},"time":{"1.2.3":false}}"#,
+        ] {
+            assert_eq!(read(page, ""), Err(Denied::InvalidResponse));
+        }
+        for key in [
+            "com.other.demo",
+            "com.Unity.xr.openxr",
+            "demo",
+            "org..demo",
+            "com.unity/xr",
+        ] {
+            assert!(metadata_route("unity3d", key, &url).is_err());
         }
     }
 

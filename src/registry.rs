@@ -47,6 +47,7 @@ enum Mode {
     PublicNpm,
     CompleteNpm,
     RubyGems,
+    Unity,
     Anaconda,
     HexPm,
     Clojars,
@@ -216,6 +217,10 @@ fn gem_row(row: &Value, number: &str, expected: Option<&str>) -> bool {
             })
         && row.get("prerelease").is_some_and(Value::is_boolean)
         && row.get("name").is_none_or(|v| v.as_str() == expected)
+}
+
+pub(crate) fn unity_versions(package: &str, body: &[u8]) -> Result<Vec<String>, String> {
+    parse("unity3d", Some(package), body, Mode::Unity)
 }
 
 /// Only the exact SDK channel in the approved URL selects this decoder.
@@ -818,6 +823,15 @@ fn parse(
                 .get("versions")
                 .and_then(Value::as_object)
                 .ok_or("missing package versions")?;
+            if mode == Mode::Unity {
+                let times = data
+                    .get("time")
+                    .and_then(Value::as_object)
+                    .ok_or("missing Unity release times")?;
+                if !times.values().all(Value::is_string) {
+                    return Err("invalid Unity release time".into());
+                }
+            }
             if complete_npm && data.get("name").and_then(Value::as_str) != expected {
                 return Err("missing npm package identity".into());
             }
@@ -828,6 +842,9 @@ fn parse(
                         .is_some_and(|v| v.as_str() != Some(name))
                 {
                     return Err("invalid package version".into());
+                }
+                if mode == Mode::Unity && package.get("version").is_none() {
+                    return Err("missing Unity package version".into());
                 }
                 if complete_npm
                     && (package.get("name").and_then(Value::as_str) != expected

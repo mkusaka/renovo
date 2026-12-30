@@ -626,6 +626,12 @@ mod tests {
     fn every_metadata_pair_respects_known_registry_ownership() {
         for (host, path, source, package) in [
             ("registry.npmjs.org", "/demo", "npm", "demo"),
+            (
+                "packages.unity.com",
+                "/com.unity.xr.openxr",
+                "unity3d",
+                "com.unity.xr.openxr",
+            ),
             ("npm.pkg.github.com", "/@org%2fdemo", "npm", "@org/demo"),
             ("packages.typst.org", "/preview/index.json", "typst", "demo"),
             ("go.dev", "/dl/?mode=json", "golang-version", "go"),
@@ -912,6 +918,7 @@ mod tests {
                                 | "orb"
                                 | "pod"
                                 | "julia"
+                                | "unity3d"
                         ) || matches!(grant.mode, Mode::Public));
                     if matches!(grant.mode, Mode::Bearer) {
                         check_bearer_boundary(&grant, expected);
