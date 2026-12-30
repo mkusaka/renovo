@@ -1,0 +1,16 @@
+{
+  "config": "{\"enabledManagers\":[\"mise\"],\"packageRules\":[{\"matchManagers\":[\"mise\"],\"matchDepTypes\":[\"tools\"],\"groupName\":\"toolchain\"}]}",
+  "files": {
+    ".mise.toml": "[tools]\nnode = { version = \"22.1.0\" } # keep 22.1.0\n",
+    "app/mise.toml": "[tools]\nnode = [ \"22.1.0\" ] # keep 22.1.0\n"
+  },
+  "releases": {
+    "node-version:node": [
+      "22.1.1"
+    ]
+  },
+  "updated": {
+    ".mise.toml": "[tools]\nnode = { version = \"22.1.1\" } # keep 22.1.0\n",
+    "app/mise.toml": "[tools]\nnode = [ \"22.1.1\" ] # keep 22.1.0\n"
+  }
+}

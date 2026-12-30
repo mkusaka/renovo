@@ -1341,6 +1341,13 @@ pub(crate) fn edit_scoped(content: &str, update: &Update, bun: bool) -> Result<S
     {
         return Err("unsupported nonnumeric version".into());
     }
+    if dep.manager == "mise"
+        && dep.datasource == "node-version"
+        && numeric_pin(current).is_some_and(|(_, precision)| precision == 3)
+        && (!parsed.pre.is_empty() || !parsed.build.is_empty())
+    {
+        return Err("expected a numeric mise node release".into());
+    }
     if dep.manager == "terraform"
         && dep.datasource == "github-releases"
         && (!parsed.pre.is_empty()

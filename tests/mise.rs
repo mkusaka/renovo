@@ -48,3 +48,60 @@ fn lock_scope_uses_complete_directory_segments() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[path = "support/provider_fixture.rs"]
+mod provider_fixture;
+
+#[test]
+fn inline_and_single_element_nodes_are_tool_declarations() -> Result<(), String> {
+    provider_fixture::verify(
+        include_str!("../fixtures/mise-profile.json"),
+        "toolchain",
+        2,
+        2,
+    )
+}
+
+#[test]
+fn node_selection_does_not_guess_between_versions_or_backends() -> Result<(), String> {
+    let path = "mise.toml";
+    let source = "[tools]\r\nnode = [ { version = '22.1.0' } ] # keep 22.1.0\r\n";
+    let deps = providers::extract(path, source)?;
+    let [dep] = deps.as_slice() else {
+        return Err("expected one node".into());
+    };
+    assert_eq!(dep.name, "node");
+    assert_eq!(dep.datasource, "node-version");
+    let mut update = Update {
+        dep: dep.clone(),
+        next: "22.1.1".into(),
+    };
+    assert_eq!(
+        providers::edit(source, &update)?,
+        source.replacen("22.1.0", "22.1.1", 1)
+    );
+    for selector in [
+        "[]",
+        "['22.1.0','24.0.0']",
+        "[{version='22.1.0'},'22.1.0']",
+        "{ version = '22.1.0', version_prefix = 'v' }",
+        "{version='latest'}",
+        "['22']",
+        "['22.1.0+build']",
+        "[['22.1.0']]",
+        "{ version = 'ref:main' }",
+        r#"[ "22.1.\u0030" ]"#,
+    ] {
+        let changed = format!("[tools]\nnode = {selector}\n");
+        assert!(providers::extract(path, &changed)?.is_empty(), "{selector}");
+        assert!(providers::edit(&changed, &update).is_err());
+    }
+    assert!(providers::extract(path, &format!("{source}nodejs='22.1.0'\n")).is_err());
+    assert!(
+        providers::extract(path, &format!("{source}[tasks.setup]\nrun='ignored'\n"))?.is_empty()
+    );
+    assert!(providers::extract(".prototools", "node = { version = '22.1.0' }")?.is_empty());
+    update.next = "22.1.1+build".into();
+    assert!(providers::edit(source, &update).is_err());
+    Ok(())
+}

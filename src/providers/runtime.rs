@@ -92,6 +92,24 @@ pub(super) fn parse(file: &str, content: &str, name: &str) -> Result<Vec<Hit>, S
     Ok(hits)
 }
 
+// The upstream manager reads an array's first selector as primary. Do
+// not infer which entry to edit when a tool has multiple selectors.
+fn single_node_pin(value: &toml_edit::Value) -> Option<&toml_edit::Value> {
+    let selector = match value.as_array() {
+        Some(array) if array.len() == 1 => array.get(0)?,
+        Some(_) => return None,
+        None => value,
+    };
+    let version = match selector.as_inline_table() {
+        Some(table) if table.len() == 1 => table.get("version")?,
+        Some(_) => return None,
+        None => selector,
+    };
+    super::numeric_pin(version.as_str()?)
+        .is_some_and(|(_, precision)| precision == 3)
+        .then_some(version)
+}
+
 pub(super) fn tools(file: &str, content: &str, manager: &str) -> Result<Vec<Hit>, String> {
     let doc = ImDocument::parse(content).map_err(|_| "invalid tool versions TOML")?;
     let mut hits = Vec::new();
@@ -103,7 +121,27 @@ pub(super) fn tools(file: &str, content: &str, manager: &str) -> Result<Vec<Hit>
             .and_then(toml_edit::Item::as_table_like)
     };
     if let Some(tools) = tools {
+        if manager == "mise" && tools.get("node").is_some() && tools.get("nodejs").is_some() {
+            return Err("ambiguous mise node selectors".into());
+        }
         for (key, pin) in tools.iter() {
+            let Some(pin) = pin.as_value() else {
+                continue;
+            };
+            let pin = if pin.is_str() {
+                pin
+            } else if manager == "mise"
+                && key == "node"
+                && tools.len() == 1
+                && doc.as_table().len() == 1
+            {
+                let Some(selected) = single_node_pin(pin) else {
+                    continue;
+                };
+                selected
+            } else {
+                continue;
+            };
             if let Some((source, name)) = tool(key)
                 && let (Some(value), Some(span)) = (pin.as_str(), pin.span())
                 && super::runtime_pin(value)

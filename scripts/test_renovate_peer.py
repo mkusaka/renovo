@@ -16,7 +16,7 @@ from unittest.mock import patch
 from renovate_peer import (ADMISSION, actions_snapshot, bun_runtime_snapshot, compare_mixed_steps, docker_external_snapshot, docker_go_vectors,
                            dockerfile_snapshot,
                            gitlab_snapshot, go_mixed_snapshot, launcher, marker_snapshot,
-                           mixed_pip_snapshot, mixed_reference, npm_alias_snapshot, npm_edit_vectors, npm_page_vectors, npm_tool_snapshot,
+                           mise_snapshot, mixed_pip_snapshot, mixed_reference, npm_alias_snapshot, npm_edit_vectors, npm_page_vectors, npm_tool_snapshot,
                            nuget_assets_snapshot, nuget_snapshot, pep621_snapshot, precommit_snapshot, registry_page_vectors,
                            ruby_group_snapshot, ruby_projects_snapshot)
 from wire import verify, verify_boundaries
@@ -421,6 +421,38 @@ class PipPeer(unittest.TestCase):
 
             yield module, exchange
             self.assertEqual(list(scratch.iterdir()), [])
+
+    def test_mise_requires_only_a_single_unlocked_selector(self):
+        with self.read_only_manager() as (module, exchange):
+            module("config/global.ts", """
+                export const GlobalConfig={set({localDir}) {
+                  if(!localDir.endsWith('/.renovo-mise-empty'))throw Error();
+                  globalThis.emptyDir=localDir;
+                }};
+            """)
+            module("modules/manager/mise/extract.ts", r"""
+                export async function extractPackageFile(source) {
+                  if(!globalThis.emptyDir)throw Error();
+                  const currentValue=source.split('"')[1];
+                  return {deps:[{currentValue,depName:'node',packageName:'node',datasource:'node-version',
+                    depType:'tools'}],lockFiles:currentValue==='22.1.9'?['mise.lock']:undefined};
+                }
+            """)
+            for file, source in mise_snapshot()["files"].items():
+                expected = mise_snapshot(updated=True)["files"][file]
+                deps = exchange(op="extract", file=file, contents=source)["Ok"]["dependencies"]
+                self.assertEqual(deps, [dict(file=file, name="node", current="22.1.0",
+                                             manager="mise", datasource="node-version")])
+                update = dict(dep=deps[0], next="22.1.1")
+                self.assertEqual(exchange(op="edit", contents=source, update=update),
+                                 {"Ok": dict(op="edit", contents=expected)})
+                for target in ("22.1.9", "22", "22.1.0"):
+                    self.assertEqual(exchange(op="edit", contents=source, update=dict(update, next=target)),
+                                     {"Err": "rejected"})
+                for selector in ['[ "22.1.0", "24.1.0" ]', '{ version = "22.1.0", tag_regex = "x" }',
+                                 '{ version = "22.1.0" ]', '[ "22.1.9" ]']:
+                    changed = "[tools]\nnode = " + selector + "\n"
+                    self.assertEqual(exchange(op="extract", file=file, contents=changed), {"Err": "rejected"})
 
     def test_precommit_keeps_repository_identity_during_edits(self):
         with self.read_only_manager() as (module, exchange):

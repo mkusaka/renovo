@@ -12,6 +12,7 @@ pub(crate) fn supports(dep: &Dependency) -> bool {
             | "github-actions"
             | "gitlabci-include"
             | "pre-commit"
+            | "mise"
             | "composer"
             | "deno"
             | "gomod"
@@ -82,6 +83,9 @@ impl<'a> Index<'a> {
             }
             ("dockerfile", "docker") => name.is_some_and(super::dockerfile::matches),
             ("cargo", "crate") => name == Some("Cargo.toml"),
+            ("mise", "node-version") => {
+                dep.name == "node" && matches!(name, Some("mise.toml" | ".mise.toml"))
+            }
             ("pre-commit", "github-tags" | "gitlab-tags") => {
                 matches!(
                     name,
@@ -118,6 +122,23 @@ impl<'a> Index<'a> {
                         content,
                         super::text::dependencies(&dep.file, content, "gitlab")?,
                     )?,
+                    "mise" => {
+                        let items = super::runtime::tools(&dep.file, content, "mise")?;
+                        items
+                            .into_iter()
+                            .filter(|item| {
+                                item.dep.datasource == "node-version" && item.dep.name == "node"
+                            })
+                            .map(|item| Occurrence {
+                                source: "node-version",
+                                name: item.dep.name,
+                                current: &content[item.span],
+                                kind: Some("tools"),
+                                alias: None,
+                                promoted: false,
+                            })
+                            .collect()
+                    }
                     "pre-commit" => {
                         repository_refs(content, super::text::precommit(&dep.file, content))?
                     }

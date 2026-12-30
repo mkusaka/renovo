@@ -409,6 +409,25 @@ Variables, bracket ranges, version overrides and discovered lockfiles
 are rejected. A v1 frame cannot establish sibling lockfile absence in a
 real checkout. The native workspace and publication gates remain required.
 
+### Read-only mise node selectors
+
+The pinned mise manager maps a primary `node` tool to
+`node-version:node` with role `tools`. It also treats the first entry of
+a longer array as primary. Renovo leaves multi-entry arrays unchanged.
+The new native structured profile requires `node` as the only tool in
+a tools-only document and an exact numeric triple. It accepts a
+version-only inline table or a singleton array of a string or that
+table. Explicit selector options, task definitions and escaped versions
+stay outside the profile. Conflicting node and nodejs keys are rejected.
+
+`fixtures/mise-profile.json` groups two selectors in separate files.
+The read-only bridge checks the pinned extractor before and after
+substituting one quoted value and verifies that it reports no lock.
+The operator's source directory must have no entry at the fixed empty
+probe location. No config, lock or task is written, read from a
+checkout, installed or run. Independent native checks cover byte
+preservation and holding possible lock owners.
+
 ### Mise manifest companion checks
 
 Mise can consult a sibling `mise.lock` or a shared ancestor lock, including
@@ -650,6 +669,7 @@ Codes 90 and 91 cover root Yarn and nested pnpm declarations.
 Code 92 covers action and reusable workflow tag templates.
 Code 93 covers GitLab CI include mappings and lists.
 Code 94 covers the pre-commit repository pair.
+Code 95 covers inline and singleton mise node selectors.
 
 ### Contract runner budgets
 

@@ -1,4 +1,4 @@
-"""Audit pinned pre-commit, GitLab CI, GitHub Actions, npm, Bun runtime, Go, Bundler, NuGet, pip, PEP 621, Dockerfile and Cargo managers as a disposable v1 peer. Synthetic data only."""
+"""Audit pinned mise, pre-commit, GitLab CI, GitHub Actions, npm, Bun runtime, Go, Bundler, NuGet, pip, PEP 621, Dockerfile and Cargo managers as a disposable v1 peer. Synthetic data only."""
 import argparse
 import hashlib
 import json
@@ -382,6 +382,37 @@ async function respond(){
     lines[2]=lines[2].replace(before.replaceString,replacement);
     const contents=lines.join('\n');
     confirm(contents,next);
+    return {op,contents};
+  }
+  if(file==='.mise.toml' || file==='app/mise.toml'){
+    check(request.contents.length<=512);
+    const lines=request.contents.split('\n');
+    check(lines.length===3 && lines[0]==='[tools]' && lines[2]==='');
+    const version=/^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/;
+    const entry=/^node = (\[ )?(\{ version = )?"([\d.]+)"( \})?( \])?(?: # [a-zA-Z0-9 .-]{1,64})?$/.exec(lines[1]);
+    check(entry && version.test(entry[3]) && (entry[1]||entry[2])
+      && !!entry[1]===!!entry[5] && !!entry[2]===!!entry[4]);
+    const pin={file,name:'node',current:entry[3],manager:'mise',datasource:'node-version'};
+    const {existsSync}=await import('node:fs');
+    const localDir=process.cwd()+'/.renovo-mise-empty';
+    check(!existsSync(localDir));
+    const {GlobalConfig}=await import('./lib/config/global.ts');
+    GlobalConfig.set({localDir});
+    const {extractPackageFile}=await import('./lib/modules/manager/mise/extract.ts');
+    async function confirm(source,expected){
+      const {deps,lockFiles}=await extractPackageFile(source,file);
+      const d=deps[0];
+      check(!lockFiles && deps.length===1 && d.depType==='tools' && d.datasource===pin.datasource
+        && d.depName===pin.name && d.packageName===pin.name && d.currentValue===expected
+        && !d.lockedVersion && !d.skipReason && !d.registryUrls);
+    }
+    await confirm(request.contents,pin.current);
+    if(op==='extract')return {op,dependencies:[pin]};
+    const {dep,next}=request.update;
+    check(Object.entries(pin).every(([k,v])=>dep[k]===v) && version.test(next) && next!==pin.current);
+    lines[1]=lines[1].replace('"'+dep.current+'"','"'+next+'"');
+    const contents=lines.join('\n');
+    await confirm(contents,next);
     return {op,contents};
   }
   if(file==='.pre-commit-config.yaml'){
@@ -1257,6 +1288,10 @@ def npm_tool_snapshot(*, nested, updated=False):
                 releases={"npm:" + registry: [target], "npm:widget": ["1.1.0"]})
 
 
+def mise_snapshot(*, updated=False):
+    return edit_snapshot("mise-profile.json", updated=updated)
+
+
 def precommit_snapshot(*, updated=False):
     return edit_snapshot("precommit-profile.json", updated=updated)
 
@@ -1467,7 +1502,10 @@ def run(root, binary, mark=lambda _code: None):
         mark(94)
         hooks = check_two_edits(binary, peer, directory, precommit_snapshot(),
                                 precommit_snapshot(updated=True), "hooks", 2)
-        return dict(report, precommit=hooks, gitlab_include=gitlab,
+        mark(95)
+        mise = check_two_edits(binary, peer, directory, mise_snapshot(),
+                               mise_snapshot(updated=True), "toolchain", 2)
+        return dict(report, mise=mise, precommit=hooks, gitlab_include=gitlab,
                     github_actions=actions, npm_tools=tools, npm_alias=npm_aliases, bun_rebound=rebound, bun_runtime=runtime,
                     cargo_alias=aliases, pep621=project, dockerfile_external=external, nuget_assets=assets,
                     bundler_projects=projects, bundler_groups=gems, pip_markers=markers,
