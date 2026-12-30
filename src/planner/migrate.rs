@@ -66,6 +66,12 @@ pub fn migrate_with_renovate_age_buffer(input: &str) -> Result<String, String> {
                 .iter()
                 .map(|r| (r.minimum_release_age, r.minimum_release_age_buffer)),
         )
+        .chain(
+            parsed
+                .managers
+                .values()
+                .map(|opts| (opts.minimum_release_age, opts.minimum_release_age_buffer)),
+        )
     {
         max_age = max_age.max(age.unwrap_or_default().0);
         max_buffer = max_buffer.max(buffer.unwrap_or_default().0);

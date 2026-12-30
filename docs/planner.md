@@ -2664,3 +2664,25 @@ then checks explicitly modified copies that add only the optional root
 setting. Normal planning also rejects a standalone configuration containing
 the optional setting. The inspection reports policy observations and grants
 no authority to change manifests, run package managers, or publish updates.
+
+### Manager release-age policies
+
+A supported manager block can set `minimumReleaseAge` and
+`minimumReleaseAgeBuffer`. Each field inherits independently. A manager
+value overrides the repository value, a per-kind option overrides the
+manager, and matching package rules apply last. An explicit manager
+`null` clears the inherited field. A buffer applies only while the
+effective age is positive. A positive age requires the trusted clock
+and a release timestamp.
+
+The pinned comparison uses four policy layers on the original Pi npm
+and Lunox Cargo manifests, with synthetic patch releases and timestamps.
+It checks exact group membership at and around age cutoffs and checks
+which missing timestamps hold updates. The original public policies
+have no manager-local ages. The comparison exercises manifest planning
+and does not resolve package locks.
+
+The age-buffer migration accounts for manager values and preserves explicit
+manager clears. Fixed best-practices age probes reject manager-local ages
+that their report cannot represent. Clockless dev-pin policies continue to
+reject manager release-age settings.

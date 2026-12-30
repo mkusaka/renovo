@@ -56,6 +56,9 @@ pub(super) fn supports(rule: &Map<String, Value>) -> bool {
 fn validated(review: &super::Review) -> Result<&Config, String> {
     let cfg = &review.settings;
     if !review.age_probes_supported
+        || cfg.managers.values().any(|opts| {
+            opts.minimum_release_age.is_some() || opts.minimum_release_age_buffer.is_some()
+        })
         || [
             &cfg.major,
             &cfg.minor,
@@ -73,7 +76,7 @@ fn validated(review: &super::Review) -> Result<&Config, String> {
 
 /// Return twenty policy observations for the fixed 'tool' 1.2.3 fixture.
 /// Only direct root and ordered rule overrides of the pinned age policy
-/// participate. Unsupported per-kind age layers fail instead of guessing
+/// participate. Additional manager and per-kind age layers fail instead of guessing
 /// how a full Renovate run would apply them.
 pub fn inspect(source: &str) -> Result<Report, String> {
     let review = checked(source).ok_or(INVALID)?;

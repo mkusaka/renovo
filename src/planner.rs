@@ -87,6 +87,10 @@ struct Config {
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 struct ManagerOptions {
     schedule: Option<Schedule>,
+    #[serde(default, deserialize_with = "time::age_override")]
+    minimum_release_age: Option<Age>,
+    #[serde(default, deserialize_with = "time::age_override")]
+    minimum_release_age_buffer: Option<Age>,
     group_single_updates: Option<bool>,
     enabled: Option<bool>,
     update_internal_deps: Option<bool>,
@@ -416,10 +420,12 @@ impl Config {
                 .or(self.schedule.as_ref()),
             age: options
                 .minimum_release_age
+                .or_else(|| manager.and_then(|opts| opts.minimum_release_age))
                 .or(self.minimum_release_age)
                 .unwrap_or_default(),
             buffer: options
                 .minimum_release_age_buffer
+                .or_else(|| manager.and_then(|opts| opts.minimum_release_age_buffer))
                 .or(self.minimum_release_age_buffer)
                 .unwrap_or_default(),
             group: options.group_name.resolve(self.group_name.as_ref()),

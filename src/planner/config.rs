@@ -321,8 +321,14 @@ fn merge(target: &mut Map<String, Value>, source: Map<String, Value>) -> Result<
                             // An explicit manager null clears the inherited window.
                             previous.insert(field, json!([]));
                         }
-                        "includePaths" | "ignorePaths" | "rangeStrategy" | "updateInternalDeps"
-                        | "groupSingleUpdates" | "schedule" => {
+                        "includePaths"
+                        | "ignorePaths"
+                        | "rangeStrategy"
+                        | "updateInternalDeps"
+                        | "groupSingleUpdates"
+                        | "schedule"
+                        | "minimumReleaseAge"
+                        | "minimumReleaseAgeBuffer" => {
                             validate_replacement(&field, &entry)?;
                             previous.insert(field, entry);
                         }
