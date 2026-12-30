@@ -65,6 +65,42 @@ class WorkerSwitch(unittest.TestCase):
                     rehearsal.local_build()
                 path.write_bytes(original)
 
+    def test_private_control_switch_requires_both_installed_builds_and_exact_report(self):
+        previous, candidate = b"previous", b"candidate"
+        before, after = (sha256(data).hexdigest() for data in (previous, candidate))
+        for name, data in ((before, previous), (after, candidate)):
+            (self.root / name).write_bytes(data)
+            (self.root / name).chmod(0o500)
+        (self.root / "current").symlink_to(before)
+        switch = dict(selections=3, replay_denials=3)
+        report = dict(simulated=True, workers=2, denied=4, accepted=1, inspection=dict(
+            scopes_checked=2, stale_denials=1, replay_denials=1, dispatch_denials=1,
+            invalid_input_denials=4, switch=switch))
+        data = json.dumps(report).encode()
+        runtime = dict(HOME="/fixture/home", XDG_RUNTIME_DIR="/fixture/runtime")
+        with patch.dict(os.environ, dict(runtime, GITHUB_TOKEN="synthetic", HTTPS_PROXY="synthetic"), clear=True), \
+                patch.object(rehearsal.subprocess, "run") as child:
+            child.return_value = subprocess.CompletedProcess([], 0, data, b"")
+            self.assertEqual(rehearsal.private_switch(self.root, candidate), switch)
+            args, options = child.call_args
+            self.assertEqual(args[0][1:], ["-IB", "scripts/rehearse_private.py", "--binary",
+                                           self.root / after, "--previous", self.root / before])
+            self.assertEqual(options["env"], dict(runtime, PATH="/usr/bin:/bin", RENOVO_REHEARSAL="podman"))
+            self.assertEqual(options["stdin"], subprocess.DEVNULL)
+            self.assertTrue(options["check"] and options["capture_output"])
+            for out, err in ((data, b"unexpected"), (b"{}", b""),
+                             (data.replace(b'"denied": 4', b'"denied": 3'), b""),
+                             (data.replace(b'"accepted": 1', b'"accepted": true'), b""),
+                             (b'{"extra":1,' + data[1:], b""),
+                             (b'{"workers":2,' + data[1:], b"")):
+                child.return_value = subprocess.CompletedProcess([], 0, out, err)
+                with self.assertRaises(ValueError):
+                    rehearsal.private_switch(self.root, candidate)
+            child.reset_mock()
+            with self.assertRaises(ValueError):
+                rehearsal.private_switch(self.root, previous)
+            child.assert_not_called()
+
     def test_distinct_images_and_switch_order(self):
         before, after = b"previous", b"candidate"
         capacities, selected = [], []

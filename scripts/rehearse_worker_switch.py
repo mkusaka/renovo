@@ -146,6 +146,31 @@ def exercise(root, previous, candidate):
                 wrong_image_denied=True, replay=True, rollback=True)
 
 
+def private_switch(root, candidate):
+    """Use both installed binaries under a separate, synthetic registry supervisor."""
+    before = activate.current(root)
+    after = sha256(candidate).hexdigest()
+    require(before != "empty" and before != after)
+    activate.installed(root / after)
+    env = {"PATH": "/usr/bin:/bin", "RENOVO_REHEARSAL": "podman"}
+    for key in ("HOME", "XDG_RUNTIME_DIR"):
+        if key in os.environ:
+            env[key] = os.environ[key]
+    command = [sys.executable, "-IB", "scripts/rehearse_private.py",
+               "--binary", root / after, "--previous", root / before]
+    result = subprocess.run(command, env=env, capture_output=True, check=True,
+                            stdin=subprocess.DEVNULL, timeout=105)
+    require(not result.stderr and 0 < len(result.stdout) <= 1024)
+    report = activate.decode_record(result.stdout)
+    expected = dict(simulated=True, workers=2, denied=4, accepted=1, inspection=dict(
+        scopes_checked=2, stale_denials=1, replay_denials=1, dispatch_denials=1,
+        invalid_input_denials=4, switch=dict(selections=3, replay_denials=3)))
+    require(json.dumps(report, sort_keys=True) == json.dumps(expected, sort_keys=True))
+    require(activate.current(root) == before)
+    activate.installed(root / after)
+    return expected["inspection"]["switch"]
+
+
 def main():
     trusted_checkout()
     candidate = local_build()
@@ -159,6 +184,7 @@ def main():
         subprocess.run(["/usr/bin/strip", "--strip-all", "-o", previous, "target/debug/renovo"],
                        capture_output=True, check=True, stdin=subprocess.DEVNULL, timeout=60)
         report = exercise(install, read(previous), candidate)
+        report["private_control_switch"] = private_switch(install, candidate)
     print(json.dumps(report, sort_keys=True))
 
 
