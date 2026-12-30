@@ -546,3 +546,19 @@ including unchanged members. Intermediate owners still cause a hold.
 Staging and restoration check ancestor declarations again. A diff changing
 the root `package-lock.json` can represent a reviewed root transaction,
 so those checks still require the operator's independent tree approval.
+
+## Scheduled npm groups
+
+The reference lane runs `scripts/age_migration_oracle.py` on the two-member
+`fixtures/npm-workspace` snapshot. It combines Renovate's independently
+captured monthly UTC window with its patch release-age threshold. Renovo
+migrates the one-day policy with `--renovate-age-buffer`, including the
+30-minute buffer. At 03:59:59 UTC on January 1 the release is one second
+too young. At 04:00:00 and 04:59:59 both manifests must change together.
+At 05:00:00 the window closes.
+
+The replay checks the exact manifest previews and the shared resolution
+hold. It also checks a missing release timestamp, a minimum group size of
+three, a stricter age rule on one member and convergence on the reviewed
+after-snapshot. These are new-group planning checks. They do not run
+Renovate's live branch workflow or authorize a shared lockfile write.

@@ -2,6 +2,7 @@
 import json
 import unittest
 
+import age_migration_oracle as ages
 import schedule_oracle as oracle
 
 
@@ -17,6 +18,17 @@ class ScheduleOracle(unittest.TestCase):
         self.assertEqual(rows["after 10pm and before 5am on friday"][15:18], "110")
         self.assertEqual(rows["* 1 L * *"][-2:], "01")
         self.assertEqual(rows["* 1 * FEB MON#1"], rows["* 1 1-7 FEB MON"])
+
+    def test_shared_workspace_cutoffs_require_both_pinned_controls(self):
+        patch = [{"elapsed": 88199, "pending": True}, {"elapsed": 88200, "pending": False}]
+        published, windows = ages.workspace_windows(self.report, patch)
+        self.assertEqual([(now - published, ready) for now, ready in windows],
+                         [(88199, False), (88200, True), (91799, True), (91800, False)])
+        with self.assertRaises(ValueError):
+            ages.workspace_windows(self.report, patch[::-1])
+        self.report["results"]["monthly"] = "1" * len(oracle.INSTANTS)
+        with self.assertRaises(ValueError):
+            ages.workspace_windows(self.report, patch)
 
     def test_corpus_must_match_pin_inputs_and_coverage(self):
         for key, altered in [

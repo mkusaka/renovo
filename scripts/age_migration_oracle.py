@@ -6,6 +6,7 @@ checks the release timestamp. Renovo runs its actual migration and plan or
 digest review commands, without invoking a registry or writing to Git.
 """
 import argparse
+from datetime import datetime
 import hashlib
 import json
 import os
@@ -15,6 +16,7 @@ import sys
 
 from compare import REVISION, load, normalize, require
 from groups_oracle import verify
+import schedule_oracle
 
 NOW = 1_700_000_000
 CURRENT_RULES = ["> 1 day", ">= 1 day", "<1d", "<= 24 hours"]
@@ -167,6 +169,60 @@ def current_decisions(binary, installed):
     return len(decisions)
 
 
+def workspace_windows(report, patch):
+    """Intersect independently captured UTC windows and the patch-age boundary."""
+    schedule_oracle.validate(report)
+    require(patch == [{"elapsed": 88199, "pending": True}, {"elapsed": 88200, "pending": False}])
+    instants = [int(datetime.fromisoformat(instant.replace("Z", "+00:00")).timestamp())
+                for instant in report["instants"][1:5]]
+    published = instants[1] - patch[1]["elapsed"]
+    windows = [(now, bit == "1" and now - published >= patch[1]["elapsed"])
+               for now, bit in zip(instants, report["results"]["monthly"][1:5], strict=True)]
+    require([ready for _, ready in windows] == [False, True, True, False])
+    return published, windows
+
+
+def workspace_decisions(binary, patch):
+    published, windows = workspace_windows(load(schedule_oracle.REFERENCE.read_bytes()), patch)
+    fixture = Path(__file__).resolve().parents[1] / "fixtures/npm-workspace"
+    paths = ["api/package.json", "web/package.json"]
+    files = ["package.json", "package-lock.json", *paths]
+    before = {path: (fixture / "before" / path).read_text() for path in files}
+    after = {path: (fixture / "after" / path).read_text() for path in files}
+    owner = dict(manager="npm", root=".", manifest="package.json", lockfile="package-lock.json", members=paths)
+    shared = dict(affected_groups={"weekly": paths}, conflicts=[], blockers=["shared_resolution_disabled"])
+    config = call(binary, ["migrate", "--renovate-age-buffer"], dict(
+        PROFILES[1], groupName="weekly", minimumGroupSize=2, schedule=["monthly"], timezone="UTC"))
+    require(config["minimumReleaseAgeBuffer"] == "30 minutes")
+    expected = []
+    for path in paths:
+        dep = dict(manager="npm", datasource="npm", file=path, name="picocolors", current="1.1.0")
+        expected.append(dict(manager="npm", workspace=path.split("/")[0], updates=[dict(dep=dep, next="1.1.1")]))
+
+    def check(now, ready, *, rules=config, source=before, missing=False):
+        releases = {"npm:picocolors": ["1.1.1"]}
+        dates = {} if missing else {"npm:picocolors": {"1.1.1": published}}
+        request = dict(files=source, releases=releases, config=json.dumps(rules),
+                       time=dict(now=now, published=dates))
+        plan = call(binary, ["plan"], request)
+        require(plan["dependencies"] == 2)
+        require(plan["warnings"] == (["npm:picocolors: missing release timestamp"] if missing else []))
+        require(plan["workspaces"] == [dict(owner, shared_lock=shared) if ready else owner])
+        require(plan["groups"] == ([dict(name="weekly", checked_files=paths, jobs=expected)] if ready else []))
+        if ready:
+            require(call(binary, ["patch", "weekly"], request) == {path: after[path] for path in paths})
+
+    for now, ready in windows:
+        check(now, ready)
+    cutoff = windows[1][0]
+    check(cutoff, False, missing=True)
+    check(cutoff, False, rules=dict(config, minimumGroupSize=3))
+    check(cutoff, False, rules=dict(config, packageRules=[
+        dict(matchFileNames=[paths[0]], minimumReleaseAge="2 days")]))
+    check(cutoff, False, source=after)
+    return len(windows) + 4
+
+
 def compare(root, binary):
     verify(root)
     reference = subprocess.run(
@@ -198,11 +254,11 @@ def compare(root, binary):
             for case in cases:
                 require(eligible(binary, output, kind, case["elapsed"]) is not case["pending"])
                 count += 1
-    require(rows[1]["patch"][-1]["elapsed"] == 88200)
+    workspace = workspace_decisions(binary, rows[1]["patch"])
     require(eligible(binary, PROFILES[1], "patch", 86400))
     require(not eligible(binary, call(binary, migrate, PROFILES[1]), "patch", 86400))
     return {"revision": REVISION, "profiles": len(rows), "kinds": len(KINDS),
-            "decisions": count, "current_age_decisions": current, "skipped": len(SKIPPED), "different": 0, "unflagged_threshold_preserved": True}
+            "workspace_decisions": workspace, "decisions": count, "current_age_decisions": current, "skipped": len(SKIPPED), "different": 0, "unflagged_threshold_preserved": True}
 
 
 if __name__ == "__main__":
