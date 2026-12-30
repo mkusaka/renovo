@@ -845,7 +845,10 @@ fn short_tags_require_matching_precision_and_an_actual_release() -> Result<(), S
     assert!(planner::plan("{versioning:'loose'}", &deps, &releases)?.is_empty());
     let groups = planner::plan("{versioning:'docker'}", &deps, &releases)?;
     assert_eq!(groups[0].updates[0].next, "1");
-    for tag in ["1.2.3.4.5", "1..2", "latest", "v2-", "1e+3"] {
+    let extended = extract("Dockerfile", "FROM node:1.2.3.4.5\n")?;
+    assert_eq!(extended.len(), 1);
+    assert_eq!(extended[0].current, "1.2.3.4.5");
+    for tag in ["1..2", "latest", "v2-", "1e+3"] {
         assert!(
             extract("Dockerfile", &format!("FROM node:{tag}\n"))?.is_empty(),
             "{tag}"
