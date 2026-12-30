@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-import actions_fixture_matrix as matrix
+import actions_fixture_oracle as matrix
 
 
 class ActionsInventory(unittest.TestCase):

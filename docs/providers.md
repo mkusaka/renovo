@@ -601,7 +601,7 @@ The [tests](../tests/actions_manifest.rs) cover grouped edits, scripts, nested i
 
 Run `python3 -B scripts/actions_manifest_oracle.py REFERENCE --binary BINARY` with the prepared pinned reference. Five synthetic cases compare extracted identities and exact replacement bytes against the upstream extractor and templates. One updates a reusable workflow alongside two annotated SHA references to subpaths of the same repository. The digest pair models the public CodeQL history. Both pins must stay byte-identical during the tag edit. All five cases re-extract and replan without contacting registries.
 
-The same command compares [four complete upstream workflows](../scripts/actions_fixture_matrix.py).
+The same command compares [four complete upstream workflows](../scripts/actions_fixture_oracle.py).
 It checks each fixture hash before probing. The reviewed inventory tracks
 role, datasource, name, version, digest length and skip reason for each
 occurrence. An upstream change to a skip reason or duplicate count requires

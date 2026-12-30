@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-import actions_fixture_matrix as matrix
+import actions_fixture_oracle as matrix
 from compare import REVISION, load, require
 from groups_oracle import verify
 
