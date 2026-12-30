@@ -1045,3 +1045,22 @@ fn pnpm_catalog_updates_reach_every_related_owner_once() -> Result<(), String> {
     assert_eq!(web.conflicts, [marker]);
     Ok(())
 }
+
+#[test]
+fn readme_only_directories_differ_between_npm_and_cargo_wildcards() -> Result<(), String> {
+    let files = [
+        ("package.json", r#"{"workspaces":["apps/*"]}"#),
+        ("apps/a/package.json", "{}"),
+        ("apps/spare/README.md", "No manifest"),
+        ("Cargo.toml", "[workspace]\nmembers=['apps/*']"),
+        ("apps/a/Cargo.toml", "[package]"),
+    ];
+    let npm = graph(&files[..3])?;
+    assert!(npm.warnings.is_empty());
+    let mixed = graph(&files)?;
+    let warning = "Cargo.toml: missing Cargo workspace member manifest";
+    assert_eq!(mixed.warnings, [warning]);
+    assert_eq!(mixed.workspaces[0].members, ["apps/a/Cargo.toml"]);
+    assert_eq!(mixed.workspaces[1], npm.workspaces[0]);
+    Ok(())
+}

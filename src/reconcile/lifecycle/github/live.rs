@@ -107,6 +107,31 @@ fn pages<T>(
     Err(STALE)
 }
 
+fn reviews(body: Body) -> Result<(Vec<Review>, Option<usize>)> {
+    Ok((decode(body)?, None))
+}
+
+fn checks(body: Body) -> Result<(Vec<super::super::Run>, Option<usize>)> {
+    let runs: RunList = decode(body)?;
+    Ok((runs.check_runs, Some(runs.total_count)))
+}
+
+// A matching PR head cannot detect a dismissal or rerun. Revisit each
+// projected page in order, including the empty sentinel, and drop it at once.
+fn confirm<T: PartialEq>(
+    first: &[Vec<T>],
+    mut fetch: impl FnMut(usize) -> Result<(Vec<T>, Option<usize>)>,
+) -> Result<()> {
+    let count: usize = first.iter().map(Vec::len).sum();
+    for (index, expected) in first.iter().enumerate() {
+        let (rows, total) = fetch(index + 1)?;
+        if &rows != expected || total.is_some_and(|n| n != count) {
+            return Err(STALE);
+        }
+    }
+    Ok(())
+}
+
 fn scan(mut a: Request<'_>, mut get: impl FnMut(&str) -> Result<Body>) -> Result<Report> {
     let (owner, name) = a.repository.split_once('/').ok_or(FAILED)?;
     if !component(owner)
@@ -135,17 +160,17 @@ fn scan(mut a: Request<'_>, mut get: impl FnMut(&str) -> Result<Body>) -> Result
     recheck(&a, &mut get)?;
     let path = format!("/pulls/{}", a.expected.number);
     let before: Pull = decode(get(&path)?)?;
-    let review_pages = pages(|page| {
-        let rows: Vec<Review> = decode(get(&format!("{path}/reviews?per_page=100&page={page}"))?)?;
-        Ok((rows, None))
-    })?;
-    let runs = pages(|page| {
-        let rows: RunList = decode(get(&format!(
+    let review_path = |page| format!("{path}/reviews?per_page=100&page={page}");
+    let check_path = |page| {
+        format!(
             "/commits/{}/check-runs?filter=latest&per_page=100&page={page}",
             a.expected.head
-        ))?)?;
-        Ok((rows.check_runs, Some(rows.total_count)))
-    })?;
+        )
+    };
+    let review_pages = pages(|page| reviews(get(&review_path(page))?))?;
+    let runs = pages(|page| checks(get(&check_path(page))?))?;
+    confirm(&review_pages, |page| reviews(get(&review_path(page))?))?;
+    confirm(&runs, |page| checks(get(&check_path(page))?))?;
     let check_runs: Vec<_> = runs.into_iter().flatten().collect();
     let after = decode(get(&path)?)?;
     recheck(&a, &mut get)?;
@@ -238,26 +263,28 @@ mod tests {
         let result = scan(serde_json::from_str(&data).unwrap(), |p| {
             i += 1;
             let mut row = match (i, p) {
-                (1 | 10, "") => snapshot["before"]["head"]["repo"].clone(),
-                (2 | 11, "/branches/main") => {
+                (1 | 14, "") => snapshot["before"]["head"]["repo"].clone(),
+                (2 | 15, "/branches/main") => {
                     json!({"name":"main","commit":{"sha":"b".repeat(width)}})
                 }
-                (3 | 12, "/branches/renovo%2Ftest") => {
+                (3 | 16, "/branches/renovo%2Ftest") => {
                     json!({"name":"renovo/test","commit":{"sha":"a".repeat(width)}})
                 }
                 (4, "/pulls/2") => snapshot["before"].clone(),
-                (5, "/pulls/2/reviews?per_page=100&page=1") => snapshot["review_pages"][0].clone(),
-                (6, "/pulls/2/reviews?per_page=100&page=2") => json!([]),
-                (7, p) if p == format!("{path}1") => snapshot["runs"].clone(),
-                (8, p) if p == format!("{path}2") => json!({"total_count":1,"check_runs":[]}),
-                (9, "/pulls/2") => snapshot["after"].clone(),
+                (5 | 9, "/pulls/2/reviews?per_page=100&page=1") => {
+                    snapshot["review_pages"][0].clone()
+                }
+                (6 | 10, "/pulls/2/reviews?per_page=100&page=2") => json!([]),
+                (7 | 11, p) if p == format!("{path}1") => snapshot["runs"].clone(),
+                (8 | 12, p) if p == format!("{path}2") => json!({"total_count":1,"check_runs":[]}),
+                (13, "/pulls/2") => snapshot["after"].clone(),
                 _ => panic!("unexpected request"),
             };
             change(i, &mut row);
             Ok(Zeroizing::new(row.to_string().into_bytes()))
         });
         if result.is_ok() {
-            assert_eq!(i, 12);
+            assert_eq!(i, 16);
         }
         result
     }
@@ -267,7 +294,7 @@ mod tests {
         let report = replay_width(64, |_, _| {}).unwrap();
         assert_eq!(report.status, Status::ChecksPassed);
         let result = replay_width(64, |step, row| {
-            if step == 12 {
+            if step == 16 {
                 row["commit"]["sha"] = json!("a".repeat(40));
             }
         });
@@ -277,10 +304,10 @@ mod tests {
     #[test]
     fn exact_get_sequence_uses_only_the_trusted_target() {
         assert_eq!(replay(|_, _| {}).unwrap().status, Status::ChecksPassed);
-        for i in [1, 2, 3, 10, 11, 12] {
+        for i in [1, 2, 3, 14, 15, 16] {
             let result = replay(|step, row| {
                 if step == i {
-                    if i == 1 || i == 10 {
+                    if i == 1 || i == 14 {
                         row["owner"]["id"] = json!(8);
                     } else {
                         row["commit"]["sha"] = json!("c".repeat(40));
@@ -289,14 +316,14 @@ mod tests {
             });
             assert_eq!(result.unwrap_err(), STALE);
         }
-        for (step, path, expected) in [
-            (4, "/user/id", Status::HoldChanged),
-            (5, "/0/user/id", Status::HoldReviews),
-            (7, "/check_runs/0/app/id", Status::HoldChecks),
-            (9, "/head/repo/id", Status::HoldChanged),
+        for (steps, path, expected) in [
+            ([4, 4], "/user/id", Status::HoldChanged),
+            ([5, 9], "/0/user/id", Status::HoldReviews),
+            ([7, 11], "/check_runs/0/app/id", Status::HoldChecks),
+            ([13, 13], "/head/repo/id", Status::HoldChanged),
         ] {
             assert_eq!(
-                replay(|i, row| if i == step {
+                replay(|i, row| if steps.contains(&i) {
                     *row.pointer_mut(path).unwrap() = json!(66);
                 })
                 .unwrap()
@@ -307,12 +334,59 @@ mod tests {
     }
 
     #[test]
+    fn second_pass_detects_dismissal_rerun_and_page_drift() {
+        let (_, snapshot) = fixture();
+        for (step, path, value) in [
+            (9, "/0/state", json!("DISMISSED")),
+            (9, "/0/id", json!(57)),
+            (9, "/0/user/id", json!(12)),
+            (9, "/0/commit_id", json!("b".repeat(40))),
+            (9, "", json!([])),
+            (10, "", snapshot["review_pages"][0].clone()),
+            (12, "", snapshot["runs"].clone()),
+            (11, "/check_runs/0/id", json!(43)),
+            (11, "/check_runs/0/status", json!("queued")),
+            (11, "/check_runs/0/conclusion", json!("failure")),
+            (11, "/check_runs/0/app/id", json!(10)),
+            (11, "/check_runs/0/name", json!("other")),
+            (11, "/check_runs/0/head_sha", json!("b".repeat(40))),
+            (11, "/total_count", json!(2)),
+            (12, "/total_count", json!(0)),
+        ] {
+            let result = replay(|i, row| {
+                if i == step {
+                    *row.pointer_mut(path).unwrap() = value.clone();
+                }
+            });
+            assert_eq!(result.unwrap_err(), STALE);
+        }
+    }
+
+    #[test]
+    fn second_pass_ignores_unrelated_response_fields() {
+        let result = replay(|i, row| match i {
+            9 => row[0]["body"] = json!("updated comment"),
+            11 => row["check_runs"][0]["details_url"] = json!("ignored"),
+            _ => {}
+        });
+        assert_eq!(result.unwrap().status, Status::ChecksPassed);
+    }
+
+    #[test]
     fn unstable_or_truncated_pages_fail_closed() {
+        let (_, snapshot) = fixture();
         for step in [6, 7, 8] {
-            assert_eq!(replay(|i,row| if i==step {
-                if i==6 { *row=json!([{"id":45,"user":{"id":3},"state":"COMMENTED","commit_id":"a".repeat(40)}]); }
-                else {row["total_count"]=json!(2);}
-            }).unwrap_err(),STALE);
+            let result = replay(|i, row| {
+                if i != step {
+                    return;
+                }
+                if i == 6 {
+                    *row = snapshot["review_pages"][0].clone();
+                } else {
+                    row["total_count"] = json!(2);
+                }
+            });
+            assert_eq!(result.unwrap_err(), STALE);
         }
         assert!(pages(|_| Ok((vec![0; 101], None))).is_err());
         assert!(pages(|_| Ok((vec![0; 100], None))).is_err());
@@ -320,6 +394,13 @@ mod tests {
         assert!(pages(|_| Ok((Vec::<u8>::new(), Some(2)))).is_err());
         let full = pages(|p| Ok((vec![0; if p == 11 { 0 } else { 100 }], Some(1000)))).unwrap();
         assert_eq!(full.len(), 11);
+        let mut seen = 0;
+        confirm(&full, |page| {
+            seen = page;
+            Ok((full[page - 1].clone(), Some(1000)))
+        })
+        .unwrap();
+        assert_eq!(seen, 11);
     }
 
     #[test]

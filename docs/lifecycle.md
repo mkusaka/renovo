@@ -151,11 +151,19 @@ arguments, logs, job environments and untrusted worker processes.
 The fixed GitHub.com GET transport reads repository metadata, base and
 Renovo branch tips, then the PR detail. It collects PR reviews and latest
 check runs for the ledger head with 100 entries per page through a final
-empty page, up to 1,000 entries each. Check totals must remain constant.
+empty page, up to 1,000 entries each. It repeats both collections in
+the same order, comparing one page at a time with the first pass. Both
+terminal pages must still be empty. Check totals must remain constant.
+Review IDs, authors, commits and states must match in order, as must
+check IDs, apps, names, heads, statuses and conclusions. A dismissal
+or rerun can therefore invalidate the observation even if the PR head
+stays fixed. Unused fields such as review text are ignored.
+
 It then rereads the PR, repository and both branches. Malformed responses,
 pagination discrepancies, identity or branch drift and transport failures
 never produce a passing result. The collector caps responses at 64 MiB
-in aggregate and starts no request after 90 seconds. The 4 MiB input
+across both passes and all other GETs, and starts no request after 90
+seconds. This requires at most 52 GETs per collection. The 4 MiB input
 limit still applies.
 
 The supervisor supplies the authenticated approval independently. GETs

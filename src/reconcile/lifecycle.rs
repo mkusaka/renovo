@@ -137,7 +137,7 @@ struct RunList {
     check_runs: Vec<Run>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq, Eq)]
 struct Run {
     id: u64,
     app: CheckApp,
@@ -146,7 +146,7 @@ struct Run {
     status: String,
     conclusion: Option<String>,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq, Eq)]
 struct CheckApp {
     id: u64,
 }

@@ -89,6 +89,9 @@ manifests do not create a workspace implicitly.
   For Cargo `*` and literal-prefix `apps/*` patterns, observed child
   directories without a Cargo.toml also produce a warning. Regular files
   at the wildcard level and explicitly excluded directories are ignored.
+  The same README-only directory beside an npm member was skipped by
+  `@npmcli/map-workspaces` 5.0.3 in a filesystem probe. The Cargo check
+  applies only to Cargo owners.
   This inventory scan charges the shared Cargo path budget for each
   observed file and any additional exclusion checks. Empty directories
   and omitted trees remain invisible. A complete source snapshot is

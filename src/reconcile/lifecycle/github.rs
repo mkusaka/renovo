@@ -57,7 +57,7 @@ struct Pull {
     head: Tip,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq, Eq)]
 struct Review {
     id: u64,
     user: Identity,
