@@ -258,3 +258,38 @@ fn not_is_local_to_one_resolved_string_comparison() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[test]
+fn indexed_strings_use_the_selected_field_and_skip_absent_positions() -> Result<(), String> {
+    let body = r#"{"dependencies":{"local":"npm:library@1.0.0"}}"#;
+    for (clause, label) in [
+        ("$split(packageFile, '/')[0] = 'web'", "selected"),
+        ("$split(packageFile, '/')[2] = 'package.json'", "default"),
+        (
+            "$split(depName, 'c')[1] = 'al' and $split(packageName, 'r')[0] = 'lib'",
+            "selected",
+        ),
+        ("$split(packageName, 'c')[1] = 'al'", "default"),
+        ("$split(currentValue, '.')[1] = '0'", "selected"),
+        ("$split(depType, 'pend')[0] = 'de'", "selected"),
+    ] {
+        assert_eq!(
+            run("web/package.json", body, &[clause])?[0].name,
+            label,
+            "{clause}"
+        );
+    }
+    for clause in [
+        "$split(depName, '')[0] = 'foo'",
+        "$split(depName, /x/)[0] = 'foo'",
+        "$split(depName, '-')[01] = 'foo'",
+        "$split(depName, '-')[256] = 'foo'",
+        "$split(depName, '-')[depType] = 'foo'",
+        "$split(depName, '-')[0] != 'foo'",
+        "$split($detectPlatform(sourceUrl), '-')[0]='github'",
+        "$not($split(packageFile,'/')[0]='web')",
+    ] {
+        assert!(run("web/package.json", body, &[clause]).is_err());
+    }
+    Ok(())
+}

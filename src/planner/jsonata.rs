@@ -24,11 +24,24 @@ enum Expected {
     Exact(Box<str>),
     Contains(Box<str>),
     Any(Box<[Box<str>]>),
+    Segment(Box<Segment>),
+}
+
+struct Segment {
+    delimiter: Box<str>,
+    index: u8,
+    expected: Box<str>,
 }
 
 impl Expected {
     fn accepts(&self, actual: &str) -> bool {
         match self {
+            Self::Segment(part) => {
+                actual
+                    .split(part.delimiter.as_ref())
+                    .nth(usize::from(part.index))
+                    == Some(part.expected.as_ref())
+            }
             Self::Exact(value) => value.as_ref() == actual,
             Self::Contains(value) => actual.contains(value.as_ref()),
             Self::Any(values) => values.iter().any(|value| value.as_ref() == actual),
@@ -169,7 +182,26 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
             (key, raw, false)
         };
         let unequal = key.strip_suffix('!');
-        let field = match unequal.unwrap_or(key).trim() {
+        let key = unequal.unwrap_or(key).trim();
+        // Select a single literal segment. No regular expressions, evaluated
+        // indices, paths or conversion of absent positions to empty strings.
+        let (key, segment) = if let Some(args) = key.strip_prefix("$split(") {
+            if contains.is_some() || membership || unequal.is_some() || not.is_some() {
+                return None;
+            }
+            let (args, index) = args.strip_suffix(']')?.split_once(")[")?;
+            let (name, delimiter) = args.split_once(',')?;
+            let index = index.trim();
+            if (index.len() > 1 && index.starts_with('0'))
+                || !index.bytes().all(|b| b.is_ascii_digit())
+            {
+                return None;
+            }
+            (name.trim(), Some((delimiter, index.parse::<u8>().ok()?)))
+        } else {
+            (key, None)
+        };
+        let field = match key {
             "manager" => Field::Manager,
             "datasource" => Field::Datasource,
             "packageName" => Field::PackageName,
@@ -186,7 +218,16 @@ fn conjunction(text: &str) -> Option<Vec<Term>> {
         if not.is_some() && field == Field::Platform {
             return None;
         }
-        let expected = if unequal.is_some() {
+        let expected = if let Some((delimiter, index)) = segment {
+            if field == Field::Platform {
+                return None;
+            }
+            Expected::Segment(Box::new(Segment {
+                delimiter: literal(&field, delimiter)?,
+                index,
+                expected: literal(&field, raw)?,
+            }))
+        } else if unequal.is_some() {
             if membership || contains.is_some() || field == Field::Platform {
                 return None;
             }

@@ -343,6 +343,15 @@ from the same alphabet. Regular expressions, field references, nested calls
 and additional arguments are rejected. Each field can still occur only once
 per conjunction. Matching uses the borrowed field value.
 
+To select a path component, use `$split(packageFile, '/')[0] = 'web'`.
+The delimiter and comparison value use the same nonempty literal syntax.
+The index is a canonical unsigned decimal from 0 through 255. Equality
+compares one borrowed segment and returns false if the index is absent.
+Nested calls, dynamic indices, inequality, membership and negation of
+this expression are rejected. The chosen field still counts toward the
+one-use limit in each conjunction. An npm alias can compare its local
+`depName` separately from the registry `packageName`.
+
 Source classification supports a grouping comparison such as
 `$detectPlatform(sourceUrl) = 'github'`. Labels are `github`, `gitlab`,
 `gitea`, `forgejo`, `azure`, `bitbucket` or `bitbucket-server`.
