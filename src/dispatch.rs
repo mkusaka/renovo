@@ -56,7 +56,7 @@ fn validate_runtime(req: &Runtime) -> Result<(), &'static str> {
 #[cfg(target_os = "linux")]
 impl Runtime {
     /// Validate every configured manager before the operator probe launches.
-    pub(crate) fn deployment_profiles(&self) -> Result<Vec<(&str, Limits)>, &'static str> {
+    pub(crate) fn deployment_profiles(&self) -> Result<Vec<(&str, &str, Limits)>, &'static str> {
         validate_runtime(self)?;
         if self.managers.is_empty() {
             return Err(INVALID);
@@ -71,7 +71,7 @@ impl Runtime {
                 }
                 crate::sandbox::validate_policy(&policy.image, policy.limits())
                     .map_err(|_| INVALID)?;
-                Ok((policy.image.as_str(), policy.limits()))
+                Ok((manager.as_str(), policy.image.as_str(), policy.limits()))
             })
             .collect()
     }

@@ -77,14 +77,23 @@ no registry login. Podman still needs its own local configuration.
 The check starts one disposable container per configured manager,
 sequentially, under the actual offline profile. It uses rootless Podman
 with cgroup v2 and checks the same CPU, PID and memory controls as the
-BusyBox probe. It requires the trusted image to provide POSIX `/bin/sh`
-and `cat`. The shell checks a read-only root, writable private tmpfs,
+BusyBox probe. The shell checks a read-only root, writable private tmpfs,
 loopback-only networking, UID and GID 65534, no effective capabilities
 and no new privileges. It reports the kernel UID map to the supervisor,
 which requires namespace root to map to the operator's service UID and
 65534 to map to a distinct nonzero UID. This assumes the normal direct
 rootless mapping. Nested namespaces and custom mappings need independent
 verification.
+
+Each manager image must provide a POSIX `/bin/sh` and an executable on
+its configured PATH. The probe looks up `npm` for npm, `bundle` for
+Bundler and `cargo` for Cargo. It does not start the package manager.
+In a fresh scratch directory it splits nine fixed bytes into a five-byte
+manifest and a four-byte lock using `mkdir`, `wc -c`, `tail -c +6`,
+`truncate -s` and `cat`. The Cargo probe also exercises `touch`.
+The probe verifies both outputs without emitting them. A successful
+lookup cannot establish the tool version, cache contents or ability to
+resolve real dependencies.
 
 Success returns only `{"schema":1,"offline":true,"profiles_checked":1}`
 for this example. Missing tools, unreadable controls or other unsupported
@@ -282,29 +291,48 @@ Run `cargo nextest run --lib dispatch::tests` to check the examples.
 ### Comparing the same fixture under a tighter budget
 
 On the provisioned Linux runner with the three preloaded tool images,
-Rake version and readable cgroup v2 `memory.peak`, opt into a second
-budget profile while running the mixed fixture.
+Rake version and readable cgroup v2 `memory.peak`, enable two additional
+budget profiles while running the mixed fixture.
 
 ```sh
 RENOVO_TIGHT_BUDGET=1 cargo test --locked --test artifact real_mixed_batch_stays_within_two_worker_reservations -- --ignored --exact --test-threads=1 --show-output
 ```
 
-| Expected reservations | Ordinary | Tight |
-| --- | ---: | ---: |
-| Worker limit | 512 MiB | 128 MiB |
-| Queue total | 1536 MiB | 384 MiB |
-| Batch capacity and peak reserved | 1024 MiB | 256 MiB |
-| Peak outstanding / FIFO stalls | 2 / 1 | 2 / 1 |
-| Outstanding at exit | 0 MiB | 0 MiB |
+| Expected reservations | Ordinary | Tight | Serial |
+| --- | ---: | ---: | ---: |
+| Worker limit | 512 MiB | 128 MiB | 128 MiB |
+| Queue total | 1536 MiB | 384 MiB | 384 MiB |
+| Batch capacity and peak reserved | 1024 MiB | 256 MiB | 128 MiB |
+| Peak outstanding / FIFO stalls | 2 / 1 | 2 / 1 | 1 / 2 |
+| Outstanding at exit | 0 MiB | 0 MiB | 0 MiB |
 
-The second run must reproduce all three lockfiles byte for byte. A separate
+Both additional runs must reproduce all three lockfiles byte for byte. A separate
 instrumented pass under each configuration prints sanitized numeric reports.
-The tight pass requires three positive peak readings and three exact 128 MiB
-limits. Missing counters fail this opt-in. Compare reports by
+The tight and serial passes each require three positive peak readings
+and three exact 128 MiB limits. Missing counters fail this opt-in. Compare reports by
 `stats.peak_reserved_mib`. The test deliberately leaves three slots available
-in both runs. It verifies admission under memory pressure from reservations
+in all three runs. It verifies admission under memory pressure from reservations
 without inducing an out-of-memory event. These synthetic projects establish
 neither real-world memory savings nor a recommended default.
+
+#### Hosted observations at `78c5bdc`
+
+[CI job 162751902348](https://github.com/mkusaka/renovo/actions/runs/52596725755/job/162751902348)
+ran the mixed npm, Cargo and Bundler fixture in separate rootless
+containers. All three profiles accepted three jobs, reproduced the
+same lockfiles and released every reservation. Separate instrumented
+runs recorded the largest individual worker cgroup peak in each profile.
+
+| Profile | Largest worker peak (bytes) | MiB |
+| --- | ---: | ---: |
+| Ordinary | 36,995,072 | 35.28 |
+| Tight | 36,806,656 | 35.10 |
+| Serial | 37,302,272 | 35.57 |
+
+These measurements include charged cache pages and exclude supervisor
+memory. They do not identify a specific manager or measure simultaneous
+service usage. This run predates the deployment tool lookup and split
+diagnostic. It exercised the actual resolver commands on synthetic inputs.
 
 ### Measuring worker memory
 

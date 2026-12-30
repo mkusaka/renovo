@@ -12,9 +12,33 @@ struct Request {
     runtime: crate::dispatch::Runtime,
 }
 
+// Verify executable lookup without running a package manager. Exercise the
+// same regular-file split used by the artifact bridge on synthetic bytes.
+fn capability(manager: &str) -> Result<String, SandboxError> {
+    let lookup = match manager {
+        "npm" => r#"test -x "$(command -v npm)""#,
+        "bundler" => r#"test -x "$(command -v bundle)""#,
+        "cargo" => r#"test -x "$(command -v cargo)"; touch probe"#,
+        _ => return Err(INVALID),
+    };
+    Ok(format!(
+        r#"(
+set -eu
+mkdir renovo-deployment-marker
+cd renovo-deployment-marker
+{lookup}
+printf '%s' inputlock > manifest
+test "$(wc -c < manifest)" -eq 9
+tail -c +6 manifest > lock
+truncate -s 5 manifest
+test "$(cat manifest)" = input
+test "$(cat lock)" = lock
+)
+"#
+    ))
+}
+
 const OBSERVE: &str = r#"
-test ! -e renovo-deployment-marker
-printf '%s' ok > renovo-deployment-marker
 cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/pids.max /sys/fs/cgroup/cpu.max
 printf 'UID_MAP\n'
 cat /proc/self/uid_map
@@ -62,15 +86,15 @@ fn validate_observation(bytes: &[u8], limits: Limits, service: u32) -> Result<()
 fn check(
     input: &[u8],
     owner: u32,
-    mut probe: impl FnMut(&str, Limits) -> Result<Vec<u8>, SandboxError>,
+    mut probe: impl FnMut(&str, &str, Limits) -> Result<Vec<u8>, SandboxError>,
 ) -> Result<usize, SandboxError> {
     let request: Request = serde_json::from_slice(input).map_err(|_| INVALID)?;
     if request.schema != 1 || owner == 0 || owner != request.service_uid {
         return Err(INVALID);
     }
     let profiles = request.runtime.deployment_profiles().map_err(|_| INVALID)?;
-    for &(image, limits) in &profiles {
-        validate_observation(&probe(image, limits)?, limits, owner)?;
+    for &(manager, image, limits) in &profiles {
+        validate_observation(&probe(manager, image, limits)?, limits, owner)?;
     }
     Ok(profiles.len())
 }
@@ -88,8 +112,9 @@ pub fn check_deployment(input: impl Read) -> Result<usize, SandboxError> {
     if bytes.len() > 65536 {
         return Err(INVALID);
     }
-    check(&bytes, owner, |image, limits| {
-        let command = format!("{}{OBSERVE}", super::worker::CHECK);
+    check(&bytes, owner, |manager, image, limits| {
+        let tools = capability(manager)?;
+        let command = format!("{}{tools}{OBSERVE}", super::worker::CHECK);
         let flags = spec(image, &["/bin/sh", "-c", &command], limits)?;
         supervisor::run(flags, limits, &Cancellation::default(), None, 4096)
     })
@@ -113,6 +138,43 @@ mod tests {
             "managers":{"cargo":profile,"npm":profile}}})
     }
     #[test]
+    fn verifies_each_tool_and_file_split_without_starting_the_manager() {
+        use std::os::unix::fs::symlink;
+        use std::process::Command;
+
+        assert!(capability("unknown").is_err());
+        for (manager, program) in [("npm", "npm"), ("cargo", "cargo"), ("bundler", "bundle")] {
+            let tools = tempfile::tempdir().unwrap();
+            let bin = tools.path();
+            for utility in ["mkdir", "cat", "wc", "tail", "truncate"] {
+                symlink(format!("/bin/{utility}"), bin.join(utility)).unwrap();
+            }
+            let source = capability(manager).unwrap();
+            let run = |expected| {
+                let scratch = tempfile::tempdir().unwrap();
+                let result = Command::new("/bin/sh")
+                    .env_clear()
+                    .env("PATH", bin)
+                    .current_dir(scratch.path())
+                    .args(["-c", &source])
+                    .output()
+                    .unwrap();
+                assert!(result.stdout.is_empty());
+                assert_eq!(result.status.success(), expected);
+            };
+            run(false);
+            symlink("/bin/false", bin.join(program)).unwrap();
+            if manager == "cargo" {
+                run(false);
+                symlink("/bin/touch", bin.join("touch")).unwrap();
+            }
+            run(true);
+            fs::remove_file(bin.join("truncate")).unwrap();
+            run(false);
+        }
+    }
+
+    #[test]
     fn verifies_all_profiles_against_the_operating_uid() {
         let mut calls = 0;
         let mut request = request();
@@ -120,7 +182,8 @@ mod tests {
         let result = check(
             &serde_json::to_vec(&request).unwrap(),
             1001,
-            |image, limits| {
+            |manager, image, limits| {
+                assert_eq!(manager, if calls == 0 { "cargo" } else { "npm" });
                 assert!(image.starts_with("sha256:"));
                 calls += 1;
                 assert_eq!(limits.memory_mib, 64);
@@ -149,7 +212,7 @@ mod tests {
             let mut req = request();
             *req.pointer_mut(key).unwrap() = value;
             let bytes = serde_json::to_vec(&req).unwrap();
-            assert!(check(&bytes, 1001, |_, _| panic!("unexpected probe")).is_err());
+            assert!(check(&bytes, 1001, |_, _, _| panic!("unexpected probe")).is_err());
         }
     }
 
