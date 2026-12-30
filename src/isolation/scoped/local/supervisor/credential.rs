@@ -52,6 +52,63 @@ mod tests {
         time::{Duration, Instant},
     };
 
+    fn resolve_fixture(
+        root: &std::path::Path,
+        store: &mut PrivateFiles,
+        handle: &str,
+        grant: &RegistryGrant<'_>,
+        token: &str,
+    ) -> Result<(), super::Denied> {
+        let binding = json!({
+            "schema":1, "handle":handle, "repository":grant.repository,
+            "workspace":grant.workspace, "manager":grant.manager, "datasource":grant.datasource,
+            "package":grant.package, "endpoint":grant.endpoint
+        });
+        let path = root.join(handle);
+        fs::write(&path, format!("{binding}\n{token}")).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        store.resolve_for(handle, grant).map(drop)
+    }
+
+    #[test]
+    fn workspace_isolation_is_explicit_and_never_reassigns_a_token() {
+        for isolate in [false, true] {
+            let root = tempfile::tempdir().unwrap();
+            fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+            let mut store = if isolate {
+                PrivateFiles::open_workspace_scoped(root.path())
+            } else {
+                PrivateFiles::open_scoped(root.path())
+            }
+            .unwrap();
+            let mut check = |handle: &str, workspace: &str, package: &str, token: &str| {
+                let endpoint = format!("https://mirror.invalid/{workspace}/npm/{package}");
+                let grant = RegistryGrant {
+                    workspace,
+                    package,
+                    endpoint: &endpoint,
+                    ..crate::isolation::gateway_tests::grant()
+                };
+                resolve_fixture(root.path(), &mut store, handle, &grant, token)
+            };
+            let token = "synthetic-first";
+            assert_eq!(check("alpha", "web", "demo", token), Ok(()));
+            assert_eq!(check("beta", "web", "tool", token), Ok(()));
+            let expected = if isolate {
+                Err(super::Denied::InvalidCredential)
+            } else {
+                Ok(())
+            };
+            assert_eq!(check("gamma", "web/api", "demo", token), expected);
+            assert_eq!(check("delta", "other", "demo", token), expected);
+            assert_eq!(
+                check("epsilon", "web/api", "demo", "synthetic-next"),
+                Ok(())
+            );
+            assert_eq!(check("zeta", "web", "demo", token), Ok(()));
+        }
+    }
+
     #[test]
     fn copied_bearer_cannot_cross_managers_even_with_correct_headers() {
         let root = tempfile::tempdir().unwrap();
@@ -63,15 +120,7 @@ mod tests {
                 workspace,
                 ..crate::isolation::gateway_tests::grant()
             };
-            let binding = json!({
-                "schema":1, "handle":handle, "repository":grant.repository,
-                "workspace":workspace, "manager":manager, "datasource":grant.datasource,
-                "package":grant.package, "endpoint":grant.endpoint
-            });
-            let path = root.path().join(handle);
-            fs::write(&path, format!("{binding}\n{token}")).unwrap();
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
-            store.resolve_for(handle, &grant).map(drop)
+            resolve_fixture(root.path(), &mut store, handle, &grant, token)
         };
         assert_eq!(check("npm", "web", "first", "synthetic-a"), Ok(()));
         assert_eq!(check("npm", "api", "second", "synthetic-a"), Ok(()));
@@ -105,15 +154,7 @@ mod tests {
                 endpoint,
                 ..crate::isolation::gateway_tests::grant()
             };
-            let binding = json!({
-                "schema":1, "handle":handle, "repository":grant.repository,
-                "workspace":workspace, "manager":grant.manager, "datasource":source,
-                "package":package, "endpoint":endpoint
-            });
-            let path = root.path().join(handle);
-            fs::write(&path, format!("{binding}\n{token}")).unwrap();
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
-            store.resolve_for(handle, &grant).map(drop)
+            resolve_fixture(root.path(), &mut store, handle, &grant, token)
         };
         let token = "synthetic-first";
         let rejected = Err(super::Denied::InvalidCredential);

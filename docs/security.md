@@ -873,9 +873,18 @@ tokens for tags on `api.github.com` and images on `ghcr.io`. The same
 manager can reuse a token on the same origin across separately approved
 package and workspace bindings. A shared origin can still host multiple
 tenants, so operators must check each exact path and permission separately.
-This also applies to offline scope inspection. It cannot detect shared
-secrets in separate stores or batches. Legacy unbound files and external
-secret stores retain their own credential separation policy.
+
+For a shared mirror that requires distinct workspace credentials, set
+`isolate_workspace_tokens` to `true` in a trusted schema 2 control or
+open the store with `PrivateFiles::open_workspace_scoped`. Each bearer
+is then also bound to the exact first workspace. A child directory
+counts as another workspace. A separately approved package in the same
+workspace can still use that token at the same origin. Omit this field
+to retain manager and origin separation without workspace separation.
+
+These checks apply to offline scope inspection and dispatch. They cannot
+detect shared secrets in separate stores or batches. Legacy unbound
+files and external stores retain their own credential separation policy.
 
 External providers can override `SecretStore::resolve_for` to check the
 approved grant as well. The default forwards the handle and original
@@ -1026,6 +1035,7 @@ The directory containing the policy counts as the first of the five.
 | `policy` | Absolute path to the private schema 2 dispatch grant |
 | `secrets` | Private token directory |
 | `scoped_credentials` | Omit for schema 2. Only an explicit `true` is also permitted. |
+| `isolate_workspace_tokens` | Optional `true` for schema 2 only. Rejects cross-workspace bearer reuse. |
 | `state` | Persistent replay state shared across invocations |
 | `launches` | Empty directory reserved for this batch's launch ledger |
 | `output` | Empty directory reserved for this batch's result |
@@ -1047,9 +1057,11 @@ JSON objects. Positional arrays are rejected even with the expected values.
 An invalid control fails before a pin is consumed. A malformed policy,
 route or binding encountered after claiming a pin leaves it consumed.
 Both control versions reject null or non-boolean scope flags and duplicate
-fields. Bound mode never retries a credential as a raw bearer. Do not let
-the repository choose the control schema. An operator retaining schema 1 must explicitly enable scoped
-credentials to enforce file bindings.
+fields. Schema 1 rejects `isolate_workspace_tokens`. Schema 2 rejects
+an explicit `false` for this field. Bound mode never retries a credential
+as a raw bearer. Do not let the repository choose the control schema.
+An operator retaining schema 1 must explicitly enable scoped credentials
+to enforce file bindings.
 
 The remaining stdin bytes are the complete schema 1
 [artifact request](sandbox.md#batch-supervisor), limited to 16 MiB. Close

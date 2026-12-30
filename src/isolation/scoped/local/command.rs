@@ -26,6 +26,8 @@ struct Control<'a> {
     secrets: &'a Path,
     #[serde(default, deserialize_with = "explicit_scope")]
     scoped_credentials: Option<bool>,
+    #[serde(default, deserialize_with = "explicit_scope")]
+    isolate_workspace_tokens: Option<bool>,
     launches: &'a Path,
     output: &'a Path,
 }
@@ -35,11 +37,23 @@ fn explicit_scope<'de, D: serde::Deserializer<'de>>(data: D) -> Result<Option<bo
     bool::deserialize(data).map(Some)
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum FileMode {
+    Raw,
+    Scoped,
+    Workspace,
+}
+
 impl Control<'_> {
-    fn scoped(&self) -> Result<bool, Denied> {
-        match self.schema {
-            1 => Ok(self.scoped_credentials.unwrap_or(false)),
-            2 if self.scoped_credentials != Some(false) => Ok(true),
+    fn file_mode(&self) -> Result<FileMode, Denied> {
+        match (
+            self.schema,
+            self.scoped_credentials,
+            self.isolate_workspace_tokens,
+        ) {
+            (1, None | Some(false), None) => Ok(FileMode::Raw),
+            (1, Some(true), None) | (2, None | Some(true), None) => Ok(FileMode::Scoped),
+            (2, None | Some(true), Some(true)) => Ok(FileMode::Workspace),
             _ => Err(BAD),
         }
     }
@@ -293,8 +307,8 @@ fn prepare(
         return Err(BAD);
     }
     let control: Control<'_> = crate::unique_json::from_object(&header).map_err(|_| BAD)?;
-    let scoped = control.scoped()?;
-    if require_scoped && !scoped {
+    let mode = control.file_mode()?;
+    if require_scoped && mode == FileMode::Raw {
         return Err(BAD);
     }
     let digest = pin(control.policy_sha256)?;
@@ -314,10 +328,10 @@ fn prepare(
     if !ledger.entries().map_err(|_| BAD)?.is_empty() {
         return Err(BAD);
     }
-    let store = if scoped {
-        PrivateFiles::open_scoped(control.secrets)?
-    } else {
-        PrivateFiles::open(control.secrets)?
+    let store = match mode {
+        FileMode::Workspace => PrivateFiles::open_workspace_scoped(control.secrets)?,
+        FileMode::Scoped => PrivateFiles::open_scoped(control.secrets)?,
+        FileMode::Raw => PrivateFiles::open(control.secrets)?,
     };
     let info = fs::symlink_metadata(control.policy).map_err(|_| BAD)?;
     length(&info, owner)?;
@@ -458,21 +472,34 @@ mod tests {
             );
             let control: Control<'_> =
                 crate::unique_json::from_object(input.as_bytes()).map_err(|_| BAD)?;
-            control.scoped()
+            control.file_mode()
         };
         let raw = r#","scoped_credentials":false"#;
         let bound = r#","scoped_credentials":true"#;
-        assert_eq!(mode(1, ""), Ok(false));
-        assert_eq!(mode(1, raw), Ok(false));
-        assert_eq!(mode(1, bound), Ok(true));
-        assert_eq!(mode(2, ""), Ok(true));
-        assert_eq!(mode(2, bound), Ok(true));
+        assert_eq!(mode(1, ""), Ok(FileMode::Raw));
+        assert_eq!(mode(1, raw), Ok(FileMode::Raw));
+        assert_eq!(mode(1, bound), Ok(FileMode::Scoped));
+        assert_eq!(mode(2, ""), Ok(FileMode::Scoped));
+        assert_eq!(mode(2, bound), Ok(FileMode::Scoped));
         assert!(mode(2, raw).is_err());
         assert!(mode(3, bound).is_err());
+        let isolated = r#","isolate_workspace_tokens":true"#;
+        assert_eq!(mode(2, isolated), Ok(FileMode::Workspace));
+        assert_eq!(
+            mode(2, &format!("{bound}{isolated}")),
+            Ok(FileMode::Workspace)
+        );
+        assert!(mode(2, &format!("{raw}{isolated}")).is_err());
+        assert!(mode(1, isolated).is_err());
+        assert!(mode(1, &format!("{bound}{isolated}")).is_err());
         for schema in [1, 2] {
             assert!(mode(schema, r#","scoped_credentials":null"#).is_err());
             assert!(mode(schema, r#","scoped_credentials":"true""#).is_err());
             assert!(mode(schema, &format!("{bound}{bound}")).is_err());
+            assert!(mode(schema, r#","isolate_workspace_tokens":false"#).is_err());
+            assert!(mode(schema, r#","isolate_workspace_tokens":null"#).is_err());
+            assert!(mode(schema, r#","isolate_workspace_tokens":"true""#).is_err());
+            assert!(mode(schema, &format!("{isolated}{isolated}")).is_err());
         }
     }
 

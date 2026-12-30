@@ -37,12 +37,14 @@ pub struct PrivateFiles {
     path: PathBuf,
     owner: u32,
     scopes: Option<BTreeMap<CredentialId, CredentialScope>>,
+    isolate_workspace_tokens: bool,
 }
 
 // Keep the authority, never the package path or the credential itself.
 struct CredentialScope {
     manager: Box<str>,
     origin: Box<str>,
+    workspace: Option<Box<str>>,
 }
 
 // A handle and a binding header can both be correct while the operator
@@ -87,6 +89,7 @@ impl PrivateFiles {
             path: path.to_owned(),
             owner,
             scopes: None,
+            isolate_workspace_tokens: false,
         })
     }
 
@@ -96,6 +99,14 @@ impl PrivateFiles {
     pub fn open_scoped(path: &Path) -> Result<Self, Denied> {
         let mut store = Self::open(path)?;
         store.scopes = Some(BTreeMap::new());
+        Ok(store)
+    }
+
+    /// Bind each bearer to its first workspace as well as its manager
+    /// and registry origin. Use one store per approved repository batch.
+    pub fn open_workspace_scoped(path: &Path) -> Result<Self, Denied> {
+        let mut store = Self::open_scoped(path)?;
+        store.isolate_workspace_tokens = true;
         Ok(store)
     }
 
@@ -186,12 +197,16 @@ impl SecretStore for PrivateFiles {
             // the scheme, hostname and any non-default port, never the path.
             let endpoint = endpoint.ok_or(BAD)?;
             let origin = &endpoint[..url::Position::BeforePath];
+            let workspace = self.isolate_workspace_tokens.then_some(grant.workspace);
             let id = CredentialId(Sha256::digest(token.as_bytes()).into());
             let full = scopes.len() >= 4096;
             match scopes.entry(id) {
                 Entry::Occupied(entry) => {
                     let scope = entry.get();
-                    if scope.manager.as_ref() != grant.manager || scope.origin.as_ref() != origin {
+                    if scope.manager.as_ref() != grant.manager
+                        || scope.origin.as_ref() != origin
+                        || scope.workspace.as_deref() != workspace
+                    {
                         return Err(Denied::InvalidCredential);
                     }
                 }
@@ -202,6 +217,7 @@ impl SecretStore for PrivateFiles {
                     entry.insert(CredentialScope {
                         manager: grant.manager.into(),
                         origin: origin.into(),
+                        workspace: workspace.map(Into::into),
                     });
                 }
             }
