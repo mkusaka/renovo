@@ -294,13 +294,29 @@ base path would require review. A different feed host keeps its own
 explicit route. A version-index approval cannot authorize downloading
 a package or its manifest from `api.nuget.org`.
 
+### Composer release metadata
+
+A `packagist` grant for `example/demo` on `repo.packagist.org` can
+select exactly one of the [Packagist P2 documents](https://packagist.org/apidoc).
+The tagged releases are at `/p2/example/demo.json` and branch versions
+at `/p2/example/demo~dev.json`. Selecting one URL does not issue a second
+request. The route validator checks the
+[Composer name syntax](https://getcomposer.org/doc/04-schema.md#name)
+before matching both path segments. The project can include a double
+hyphen between words. The vendor cannot. This prevents a package spelling
+that includes `~dev` from designating the branch feed as a tagged page.
+A known origin does not imply a complete response. The response parser
+still requires the single matching package entry and checks supplied names.
+
+### Offline registry routing coverage
+
 The offline `every_metadata_pair_respects_known_registry_ownership` test
-checks nine known origins against all 150 manager and datasource pairs
-in both public and bearer modes. Its 2,700 decisions include 200 matching
-routes that must preserve the original URL and 2,500 substitutions that
-must report an invalid endpoint. The nine origins cover the public npm,
-RubyGems, crates.io, PyPI, NuGet and Docker paths in the matcher. They
-cover six of the 48 datasources in the lookup table. Other origins,
+checks ten known origins against all 150 manager and datasource pairs
+in both public and bearer modes. Its 3,000 decisions include 202 matching
+routes that must preserve the original URL and 2,798 substitutions that
+must report an invalid endpoint. The ten origins cover the public npm,
+RubyGems, crates.io, PyPI, NuGet, Packagist and Docker paths in the matcher.
+They cover seven of the 48 datasources in the lookup table. Other origins,
 including private mirrors, still rely on separately reviewing the exact
 grant. The test does not check server behavior or contact the registries.
 

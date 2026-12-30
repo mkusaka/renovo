@@ -24,6 +24,7 @@ pub(super) fn matches(
                     .and_then(|file| file.strip_suffix(".json"))
                     == Some(package)
         }
+        "repo.packagist.org" => source == "packagist" && packagist(package, path),
         "api.nuget.org" => {
             // The flat-container versions response carries no package ID.
             // Compare the lowercase wire spelling without changing the grant.
@@ -67,6 +68,38 @@ fn component(name: &str) -> bool {
         && name
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
+fn packagist(package: &str, path: &str) -> bool {
+    // Composer permits double hyphens only between project words.
+    fn valid_part(name: &str, project: bool) -> bool {
+        let word = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
+        let mut bytes = name.bytes().peekable();
+        if !bytes.next().is_some_and(word) {
+            return false;
+        }
+        while let Some(b) = bytes.next() {
+            if word(b) {
+                continue;
+            }
+            if project && b == b'-' {
+                bytes.next_if_eq(&b'-');
+            }
+            if !matches!(b, b'.' | b'_' | b'-') || !bytes.next().is_some_and(word) {
+                return false;
+            }
+        }
+        true
+    }
+    let Some((vendor, project)) = package.split_once('/') else {
+        return false;
+    };
+    valid_part(vendor, false)
+        && valid_part(project, true)
+        && path
+            .strip_prefix("/p2/")
+            .and_then(|file| file.strip_prefix(package))
+            .is_some_and(|suffix| matches!(suffix, ".json" | "~dev.json"))
 }
 
 fn npm(package: &str, path: &str) -> bool {
@@ -125,6 +158,68 @@ mod tests {
         ] {
             assert!(!matches("npm", "@scope/demo", NPM, None, path));
         }
+    }
+
+    #[test]
+    fn packagist_grants_bind_one_vendor_and_project_for_each_p2_page() {
+        const HOST: &str = "repo.packagist.org";
+        for name in [
+            "example/demo",
+            "vendor-2/tool--kit",
+            "symfony/console",
+            "a1.b_c/d.e_f",
+        ] {
+            for suffix in [".json", "~dev.json"] {
+                let path = format!("/p2/{name}{suffix}");
+                assert!(matches("packagist", name, HOST, None, &path));
+                assert!(!matches("packagist", name, HOST, Some(8443), &path));
+                assert!(!matches(
+                    "packagist",
+                    name,
+                    "repo.packagist.org.",
+                    None,
+                    &path
+                ));
+            }
+        }
+        for name in [
+            "example",
+            "Example/demo",
+            "example/demo~dev",
+            "a--b/demo",
+            "a/b---c",
+            "a/b._c",
+            "a/-b",
+            "a/b.",
+            "a/b/c",
+            "a/",
+            "/b",
+        ] {
+            assert!(!matches(
+                "packagist",
+                name,
+                HOST,
+                None,
+                &format!("/p2/{name}.json")
+            ));
+        }
+        for path in [
+            "/packages.json",
+            "/p2/example/other.json",
+            "/p2/other/demo~dev.json",
+            "/p2/example/demo.json/",
+            "/p2/example/demo~other.json",
+            "/p2/example%2Fdemo.json",
+        ] {
+            assert!(!matches("packagist", "example/demo", HOST, None, path));
+        }
+        assert!(matches(
+            "packagist",
+            "example/demo",
+            "mirror.invalid",
+            None,
+            "/feed"
+        ));
     }
 
     #[test]

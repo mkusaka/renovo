@@ -559,27 +559,46 @@ mod tests {
 
     #[test]
     fn every_metadata_pair_respects_known_registry_ownership() {
-        for (host, path, source) in [
-            ("registry.npmjs.org", "/demo", "npm"),
-            ("rubygems.org", "/api/v1/versions/demo.json", "rubygems"),
-            ("api.rubygems.org", "/api/v1/versions/demo.json", "rubygems"),
-            ("crates.io", "/api/v1/crates/demo", "crate"),
-            ("pypi.org", "/pypi/demo/json", "pypi"),
+        for (host, path, source, package) in [
+            ("registry.npmjs.org", "/demo", "npm", "demo"),
+            (
+                "rubygems.org",
+                "/api/v1/versions/demo.json",
+                "rubygems",
+                "demo",
+            ),
+            (
+                "api.rubygems.org",
+                "/api/v1/versions/demo.json",
+                "rubygems",
+                "demo",
+            ),
+            ("crates.io", "/api/v1/crates/demo", "crate", "demo"),
+            ("pypi.org", "/pypi/demo/json", "pypi", "demo"),
             (
                 "api.nuget.org",
                 "/v3-flatcontainer/demo/index.json",
                 "nuget",
+                "demo",
+            ),
+            (
+                "repo.packagist.org",
+                "/p2/example/demo.json",
+                "packagist",
+                "example/demo",
             ),
             (
                 "hub.docker.com",
                 "/v2/repositories/library/demo/tags",
                 "docker",
+                "demo",
             ),
-            ("quay.io", "/v2/demo/tags/list", "docker"),
+            ("quay.io", "/v2/demo/tags/list", "docker", "demo"),
             (
                 "registry-1.docker.io",
                 "/v2/library/demo/tags/list",
                 "docker",
+                "demo",
             ),
         ] {
             let endpoint = format!("https://{host}{path}");
@@ -592,7 +611,7 @@ mod tests {
                             workspace: ".",
                             manager,
                             datasource,
-                            package: "demo",
+                            package,
                         },
                         endpoint: &endpoint,
                         ttl_seconds: 10,
@@ -648,6 +667,12 @@ mod tests {
                 "crate",
                 "demo",
                 "https://crates.io/api/v1/crates/demo",
+            ),
+            (
+                "composer",
+                "packagist",
+                "example/demo",
+                "https://repo.packagist.org/p2/example/demo~dev.json",
             ),
             (
                 "nuget",
