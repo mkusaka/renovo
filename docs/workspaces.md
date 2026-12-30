@@ -35,7 +35,14 @@ manifests do not create a workspace implicitly.
 ## Matching and completeness
 
 - npm accepts `workspaces` as an array or an object with a `packages`
-  array. Patterns are applied in order, and a leading `!` excludes a match.
+  array. A leading `!` adds a pending exclusion. Following npm's
+  `@npmcli/map-workspaces` 5.0.3, a later positive pattern whose text
+  matches a pending exclusion cancels that entire exclusion. For example,
+  `["packages/*", "!packages/*", "packages/api"]` restores every package.
+  The reverse case `["packages/*", "!packages/api", "packages/*"]` still
+  excludes `api`. When a match is removed during a scan, npm skips the
+  immediate successor until the next scan. Remaining exclusions apply to
+  both the positive pattern text and the final directory paths.
 - Cargo uses explicit `workspace.members`, then `workspace.exclude`.
   A member's explicit `package.workspace` may point to an ancestor in the
   same snapshot using dot components. It must agree with observed ownership.
@@ -57,8 +64,9 @@ manifests do not create a workspace implicitly.
   of the TOML document. Literal paths borrow their normalized text. Only
   selectors containing `*` or `?` require a compiled glob.
   Repeated identical globs count against both input and matching budgets.
-  After applying the limits, discovery compiles the last occurrence of
-  each raw glob per inclusion or exclusion. Missing positive patterns
+  Discovery compiles each raw glob once per polarity, retaining repeated
+  events for npm exclusion processing. Each owner has a separate budget
+  of four million exclusion comparisons. Missing positive patterns
   continue to warn even if the same glob also excludes paths.
 
 ### npm member identity
@@ -101,7 +109,7 @@ membership in `verify-workspace`, which still requires explicit paths.
 
 With Node 24 and npm 11.21.3 installed, run
 `python3 -B scripts/npm_workspace_oracle.py --capture` to verify the
-eight synthetic reference outcomes using npm's bundled
+thirteen synthetic reference outcomes using npm's bundled
 `@npmcli/map-workspaces` 5.0.3. Three inputs are expected to produce
 duplicate-name errors. The command reports `compared_with_renovo: 0`
 in this mode. Run the comparison with the built planner using

@@ -268,6 +268,7 @@ enum Pattern<'a> {
 struct Selector<'a> {
     root: bool,
     include: bool,
+    suppressed: bool,
     pattern: Pattern<'a>,
 }
 
@@ -280,8 +281,7 @@ impl<'a> Selector<'a> {
     }
 
     fn parse(raw: &'a str, include: bool) -> Result<Self, String> {
-        let raw = raw.strip_prefix("./").unwrap_or(raw);
-        let path = raw.strip_suffix('/').unwrap_or(raw);
+        let path = selector_text(raw);
         if path.len() > 512
             || (path != "." && !crate::git::valid_path(path))
             || path.contains(['{', '}', '[', ']'])
@@ -301,12 +301,19 @@ impl<'a> Selector<'a> {
         Ok(Self {
             root: path == ".",
             include,
+            suppressed: false,
             pattern,
         })
     }
 }
 
+fn selector_text(raw: &str) -> &str {
+    let raw = raw.strip_prefix("./").unwrap_or(raw);
+    raw.strip_suffix('/').unwrap_or(raw)
+}
+
 fn selectors(spec: &Declaration, npm: bool) -> Result<Vec<Selector<'_>>, String> {
+    use std::collections::btree_map::Entry;
     let members = spec.members.iter().map(|raw| {
         if let Some(path) = raw.strip_prefix('!').filter(|_| npm) {
             (path, false)
@@ -315,19 +322,57 @@ fn selectors(spec: &Declaration, npm: bool) -> Result<Vec<Selector<'_>>, String>
         }
     });
     let excludes = spec.exclude.iter().map(|raw| (raw.as_str(), false));
-    // Keep the final occurrence so intervening patterns retain their
-    // precedence. A positive glob must still report missing matches even
-    // when it also appears as an exclusion. Charge all entries upstream.
-    let mut globs = BTreeSet::new();
-    let mut result = Vec::new();
-    for (raw, include) in members.chain(excludes).rev() {
-        if raw.contains(['*', '?']) && !globs.insert((raw, include)) {
-            continue;
+    let mut positives = BTreeMap::new();
+    let mut negatives = BTreeMap::new();
+    let mut pending = Vec::<&str>::new();
+    let mut remaining = 4_000_000usize;
+    for (raw, include) in members.chain(excludes) {
+        // Reuse matchers but keep repeated events. A second inclusion can
+        // cancel a previously skipped exclusion, even with identical text.
+        let target = if include {
+            &mut positives
+        } else {
+            &mut negatives
+        };
+        if let Entry::Vacant(slot) = target.entry(raw) {
+            slot.insert(Selector::parse(raw, include)?);
         }
-        result.push(Selector::parse(raw, include)?);
+        if !include {
+            pending.push(raw);
+        } else if npm && !pending.is_empty() {
+            remaining = remaining
+                .checked_sub(pending.len())
+                .ok_or("workspace exclusion budget exceeded")?;
+            let text = selector_text(raw);
+            // map-workspaces 5.0.3 advances its cursor after removing a
+            // matching exclusion. The immediate successor stays pending.
+            let mut skip = false;
+            pending.retain(|&key| {
+                if std::mem::take(&mut skip) {
+                    return true;
+                }
+                skip = negatives[key].matches(text);
+                !skip
+            });
+        }
     }
-    result.reverse();
-    Ok(result)
+    pending.sort_unstable();
+    pending.dedup();
+    negatives.retain(|key, _| pending.binary_search(key).is_ok());
+    if npm && !negatives.is_empty() {
+        if positives.len() * negatives.len() > remaining {
+            return Err("workspace exclusion budget exceeded".into());
+        }
+        for (raw, item) in &mut positives {
+            // Keep suppressed positives for missing-member diagnostics.
+            let text = selector_text(raw);
+            item.suppressed = negatives.values().any(|rule| rule.matches(text));
+        }
+    }
+    Ok(positives
+        .into_values()
+        .chain(negatives.into_values())
+        .collect())
 }
 
 // Only selected members need an identity. Keep ordinary unescaped names
@@ -422,7 +467,9 @@ pub fn discover(files: &BTreeMap<String, String>) -> Result<Graph, String> {
                         continue;
                     }
                     *seen = true;
-                    include = selector.include;
+                    if !selector.suppressed {
+                        include = selector.include;
+                    }
                 }
             }
             if include && candidate != file {
@@ -482,20 +529,34 @@ mod tests {
     }
 
     #[test]
-    fn repeated_globs_retain_only_the_last_of_each_polarity() -> Result<(), String> {
+    fn repeated_globs_compile_once_without_losing_exclusion_events() -> Result<(), String> {
         let mut spec = super::Declaration {
-            members: vec!["apps/*".into(); MAX_PATTERNS - 3],
+            members: vec!["apps/*".into(); MAX_PATTERNS - 4],
             exclude: Vec::new(),
         };
         spec.members.push("!apps/*".into());
+        spec.members.push("!apps/*".into());
         spec.members.push("apps/web".into());
-        spec.members.push("apps/*".into());
         let reduced = super::selectors(&spec, true)?;
         assert_eq!(reduced.len(), 3);
-        assert!(!reduced[0].include);
-        assert!(!reduced[1].matches("apps/api"));
-        assert!(reduced[2].include && reduced[2].matches("apps/api"));
+        assert!(reduced[0].suppressed && reduced[1].suppressed);
+        assert!(!reduced[2].include);
+        spec.members.push("apps/web".into());
+        let restored = super::selectors(&spec, true)?;
+        assert_eq!(restored.len(), 2);
+        assert!(restored.iter().all(|s| s.include && !s.suppressed));
         Ok(())
+    }
+
+    #[test]
+    fn repeated_exclusion_scans_are_bounded() {
+        let mut spec = super::Declaration {
+            members: vec!["!apps/a".into(); MAX_PATTERNS / 2],
+            exclude: Vec::new(),
+        };
+        spec.members.resize(MAX_PATTERNS, "apps/b".into());
+        let result = super::selectors(&spec, true);
+        assert!(result.is_err_and(|e| e == "workspace exclusion budget exceeded"));
     }
 
     #[test]

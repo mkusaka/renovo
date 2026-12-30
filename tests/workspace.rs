@@ -62,9 +62,28 @@ fn nested_root_scope_and_negation() -> Result<(), String> {
         root.members,
         [
             "web/packages/a/once/package.json",
+            "web/packages/a/twice/package.json",
             "web/packages/nested/ui/package.json"
         ]
     );
+    Ok(())
+}
+
+#[test]
+fn npm_cancels_entire_exclusions_when_the_later_pattern_matches() -> Result<(), String> {
+    let all = ["packages/api/package.json", "packages/web/package.json"];
+    let members = |patterns: &str| -> Result<Vec<String>, String> {
+        let manifest = format!(r#"{{"workspaces":[{patterns}]}}"#);
+        let mut result = graph(&[("package.json", &manifest), (all[0], "{}"), (all[1], "{}")])?;
+        assert!(result.warnings.is_empty());
+        Ok(result.workspaces.remove(0).members)
+    };
+    let restored = r#""packages/*","!packages/*","packages/api""#;
+    let excluded = r#""packages/*","!packages/api","packages/*""#;
+    let adjacent = r#""packages/*","!packages/*","!packages/api","packages/api""#;
+    assert_eq!(members(restored)?, all);
+    assert_eq!(members(excluded)?, [all[1]]);
+    assert_eq!(members(adjacent)?, [all[1]]);
     Ok(())
 }
 
