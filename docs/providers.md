@@ -323,10 +323,21 @@ documented above, so independently review unsupported YAML forms as well.
 When the reviewed change includes a tag, use
 `providers::digest::apply_annotated` with both exact labels. Every targeted
 reference must end with a standalone comment such as `# v4` or `# v4.2.1`.
-Extra prose, missing labels and conflicting comments stop the edit. The new
+The exact prefixes `# @`, `# pin @`, `# tag=` and `# renovate: tag=`
+are also accepted before the approved tag. Extra prose, missing labels,
+unrecognized prefixes and conflicting comments stop the edit. The new
 numeric tag must advance with the same component count. Existing quote
 style, spacing and line endings are preserved. The supervisor must verify
 the correspondence of each tag to its approved commit before use.
+
+The same annotation parser guards `review-digest`, which requires a
+three-component tag and only returns a policy decision. The
+[digest comparison](../scripts/digest_oracle.py) isolates eight action
+lines from the hash-checked upstream `workflow_2.yml` and `workflow_4.yml`.
+It checks the exact current commit and label with the reference manager
+before evaluating synthetic metadata and release age. Each line has its
+own approval. A workflow mixing tags for the same action would require
+separate review and remains outside the single-approval path.
 
 ## Reviewed Batect wrapper pair
 

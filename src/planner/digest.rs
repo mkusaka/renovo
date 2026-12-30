@@ -92,7 +92,7 @@ fn identify(
                 || if pin {
                     !suffix.is_empty()
                 } else {
-                    suffix.strip_prefix("# ") != Some(tag)
+                    !crate::providers::digest::matches_annotation(suffix, tag)
                 }
             {
                 return Err("conflicting workflow tag".into());

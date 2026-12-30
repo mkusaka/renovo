@@ -37,6 +37,18 @@ pub fn apply(file: &str, content: &str, approved: &Approval<'_>) -> Result<Strin
     substitute(file, content, approved, None)
 }
 
+/// The approval owns only the exact trailing tag. A recognized annotation
+/// prefix stays byte-identical, and any trailing prose invalidates the match.
+pub(crate) fn matches_annotation(comment: &str, tag: &str) -> bool {
+    let Some(text) = comment.strip_prefix("# ") else {
+        return false;
+    };
+    let text = text.trim_start_matches(' ');
+    ["", "@", "pin @", "tag=", "renovate: tag="]
+        .into_iter()
+        .any(|prefix| text.strip_prefix(prefix) == Some(tag))
+}
+
 /// Require and replace an exact trailing version comment on every approved
 /// occurrence. Both labels must be v-prefixed numeric tags of equal precision.
 pub fn apply_annotated(
@@ -98,10 +110,11 @@ fn substitute(
                     .next()
                     .unwrap_or("")
                     .trim_end_matches(' ');
-                let label = suffix
-                    .split_once('#')
-                    .map(|(_, text)| text.trim_start_matches(' '));
-                if label != Some(old) || !suffix.contains("# ") {
+                let comment = suffix
+                    .strip_prefix(['\'', '"'])
+                    .unwrap_or(suffix)
+                    .trim_start_matches(' ');
+                if !matches_annotation(comment, old) {
                     return Err("missing or conflicting version comment".into());
                 }
                 let end = offset + suffix.len();

@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -43,6 +44,8 @@ for(const row of rows) {
   if(deps.length!==1 || deps[0].datasource!=='github-tags' || deps[0].currentValue!==row.tag)
     throw Error('Action extraction mismatch');
   const [dep]=deps;
+  if (row.current!==row.tag && dep.currentDigest!==row.current)
+    throw Error('Action commit mismatch');
   normalizeDepNames(dep);
   const release={version:row.tag,newDigest:row.metadata.sha};
   if(row.published!==null) release.releaseTimestamp=new Date(row.published*1000).toISOString();
@@ -107,9 +110,39 @@ def cases():
     return rows
 
 
+def approved_examples(root, template):
+    # Exercise individual step lines in isolation. A whole upstream workflow
+    # can use several tags for the same action and cannot share one approval.
+    folder = root / "lib/modules/manager/github-actions/__fixtures__"
+    expected = {
+        2: ("e344d569ccbfcbfc42d75e7b2a990479a1e82ab54233494aef735cfb930b5a39",
+            ["renovate: tag=", "tag=", "renovate: tag="]),
+        4: ("38e186bb3181468d78f608f775d5175e1be9ef0813d1c8ace8f3b3e6137f9ceb",
+            ["", "@", "pin @", "tag=", ""]),
+    }
+    pattern = re.compile(r"      - uses: ([\w./-]+)@([0-9a-f]{40}) +# +"
+                         r"(renovate: tag=|tag=|pin @|@|)(v\d+\.\d+\.\d+)")
+    rows = []
+    for number, (digest, forms) in expected.items():
+        data = (folder / f"workflow_{number}.yml").read_bytes()
+        require(hashlib.sha256(data).hexdigest() == digest)
+        observed = []
+        for line in data.decode().splitlines():
+            if match := pattern.fullmatch(line):
+                action, current, form, tag = match.groups()
+                observed.append(form)
+                workflow = f"jobs:\n  build:\n    steps:\n{line}\n"
+                rows.append(dict(template, action=action, current=current, tag=tag,
+                                 workflow=workflow, source_sha256=hashlib.sha256(workflow.encode()).hexdigest()))
+        require(observed == forms)
+    return rows
+
+
 def compare(root, binary):
     verify(root)
     rows = cases()
+    examples = approved_examples(root, rows[6])
+    rows.extend(examples)
     probe = subprocess.run(
         ["node", "--permission", "--allow-fs-read=.", "--input-type=module", "-e", PROBE],
         cwd=root, input=json.dumps(rows).encode(), capture_output=True, check=True, timeout=300,
@@ -124,11 +157,12 @@ def compare(root, binary):
     for kind in ("digest", "pinDigest"):
         require([r["status"] for r in reference[:8] if r["update_type"] == kind] ==
                 ["missing_timestamp", "too_recent", "checks_passed", "checks_passed"])
-    require([(r["update_type"], r["status"]) for r in reference[8:]] == [
+    require([(r["update_type"], r["status"]) for r in reference[8:12]] == [
         ("pinDigest", "checks_passed"), ("pinDigest", "checks_passed"),
         ("digest", "disabled"), ("digest", "checks_passed"),
     ])
-    return {"revision": REVISION, "cases": len(rows), "different": 0}
+    require(all(r == reference[6] for r in reference[12:]))
+    return {"revision": REVISION, "cases": len(rows), "fixture_lines": len(examples), "different": 0}
 
 
 def main():

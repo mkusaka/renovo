@@ -315,3 +315,35 @@ fn generated_workflows_preserve_nested_script_bytes_and_unselected_matrix_rows()
     assert_eq!(cases, 48);
     Ok(())
 }
+
+#[test]
+fn reviewed_comments_preserve_known_prefixes_and_reject_prose() -> Result<(), String> {
+    use renovo::providers::digest::apply_annotated;
+
+    for prefix in ["@", "pin @", "tag=", "renovate: tag="] {
+        let input = body().replace(
+            &format!("@{OLD}'"),
+            &format!("@{OLD}'  #   {prefix}v1.2.3  "),
+        );
+        let approved = approval(&input);
+        let edited = apply_annotated(FILE, &input, &approved, "v1.2.3", "v2.0.0")?;
+        let expected = apply(FILE, &input, &approved)?.replace("v1.2.3", "v2.0.0");
+        assert_eq!(edited, expected);
+        assert!(providers::extract(FILE, &edited)?.is_empty());
+        for invalid in [
+            "pin v1.2.3",
+            "tag= v1.2.3",
+            "renovate: tag=v1.2.3 # later",
+            "renovate: tag=v1.2.3 extra",
+            "tag=@v1.2.3",
+            "pin @v1.2.4",
+            "renovate: tag=v1.2.30",
+        ] {
+            let modified = input.replace(&format!("{prefix}v1.2.3"), invalid);
+            let review = approval(&modified);
+            let result = apply_annotated(FILE, &modified, &review, "v1.2.3", "v2.0.0");
+            assert!(result.is_err());
+        }
+    }
+    Ok(())
+}
